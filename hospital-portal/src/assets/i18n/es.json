@@ -11009,8 +11009,27 @@
       "sending": "Sending…",
       "sent": "Request sent to the platform administrators.",
       "failed": "The request could not be sent. Try again.",
-      "required": "This field is required."
-    }
+      "required": "This field is required.",
+      "sentTitle": "Solicitudes enviadas",
+      "sentEmpty": "Su hospital aún no ha enviado ninguna solicitud a la plataforma.",
+      "sentLoadFailed": "No se pudieron cargar las solicitudes enviadas.",
+      "reference": "N.º de ref. {{reference}}",
+      "sentByMe": "enviada por usted",
+      "sentBy": "enviada por {{name}}",
+      "readOn": "leída el {{date}}",
+      "handledOn": "atendida el {{date}}",
+      "showMessage": "Ver el mensaje",
+      "hideMessage": "Ocultar el mensaje",
+      "followUp": "Reiterar",
+      "followUpSubject": "Seguimiento ref. {{reference}}: {{subject}}",
+      "more": "Ver más",
+      "status": {
+        "SENT": "Enviada",
+        "READ": "Leída",
+        "HANDLED": "Atendida"
+      }
+    },
+    "openChat": "Abrir la conversación"
   },
   "common": {
     "loading": "Cargando…"
@@ -14047,14 +14066,55 @@
     "AGGREGATE_ONLY_NOTE": "Solo recuentos: esta página nunca muestra historiales de pacientes.",
     "TOP_DIAGNOSES": "Diagnósticos principales",
     "BY_HOSPITAL": "Por hospital",
-    "BY_HOSPITAL_HINT": "Los diagnósticos principales de cada hospital para el mes.",
+    "BY_HOSPITAL_HINT": "Los principales diagnósticos de cada hospital en el período.",
     "TOTAL_SHOWN": "{{count}} registrados entre los diagnósticos mostrados",
     "RECORDED_TOTAL": "{{count}} registrados",
     "LEADING": "Principal: {{diagnosis}}",
     "NO_DATA": "No se registraron diagnósticos en este período.",
     "LOAD_FAILED": "Error al cargar los datos de diagnóstico",
     "PREVIOUS_MONTH": "Mes anterior",
-    "NEXT_MONTH": "Mes siguiente"
+    "NEXT_MONTH": "Mes siguiente",
+    "PERIOD_TYPE": "Período",
+    "PERIOD_MONTH": "Mes",
+    "PERIOD_WEEK": "Semana",
+    "PREVIOUS_WEEK": "Semana anterior",
+    "NEXT_WEEK": "Semana siguiente",
+    "WEEK_LABEL": "Semana {{week}} ({{from}} – {{to}})",
+    "HOSPITAL_FILTER": "Establecimiento",
+    "HOSPITAL_FILTER_DEFAULT": "Ámbito actual",
+    "EXPORT": "Exportar (CSV)",
+    "IMMEDIATE": "Notificación inmediata",
+    "NOTIFIABLE_TITLE": "Enfermedades de notificación inmediata",
+    "NOTIFIABLE_CASES_ONE": "{{disease}}: {{count}} caso registrado",
+    "NOTIFIABLE_CASES_OTHER": "{{disease}}: {{count}} casos registrados",
+    "NOTIFIABLE_HINT": "Lista provisional (guía IDSR de la OMS y RSI 2005), a confirmar por su aprobador. No se notifica nada automáticamente.",
+    "CSV": {
+      "PERIOD": "Período",
+      "HOSPITAL": "Establecimiento",
+      "DIAGNOSIS": "Diagnóstico",
+      "CODES": "Códigos CIE-10",
+      "IMMEDIATE": "Notificación inmediata",
+      "COUNT": "Recuento",
+      "YES": "Sí",
+      "ALL_HOSPITALS": "Todos los establecimientos",
+      "FILE_NAME": "vigilancia"
+    },
+    "DISEASE": {
+      "MALARIA": "Paludismo",
+      "CHOLERA": "Cólera",
+      "MENINGOCOCCAL_MENINGITIS": "Meningitis meningocócica",
+      "MEASLES": "Sarampión",
+      "YELLOW_FEVER": "Fiebre amarilla",
+      "VIRAL_HAEMORRHAGIC_FEVER": "Fiebre hemorrágica viral",
+      "DENGUE": "Fiebre del dengue",
+      "PLAGUE": "Peste",
+      "POLIOMYELITIS": "Poliomielitis",
+      "ANTHRAX": "Carbunco",
+      "RABIES": "Rabia",
+      "SMALLPOX": "Viruela",
+      "SARS": "SRAS",
+      "NOVEL_INFLUENZA": "Gripe (nuevo subtipo)"
+    }
   },
   "REPORTS": {
     "DEACTIVATE_CONFIRM": "¿Desactivar el informe {{name}}? Sus ejecuciones programadas se detienen.",

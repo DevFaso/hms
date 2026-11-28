@@ -102,6 +102,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     private final ChatAttachmentRepository chatAttachmentRepository;
     private final FileUploadService fileUploadService;
     private final com.example.hms.repository.PatientHospitalRegistrationRepository patientHospitalRegistrationRepository;
+    private final ChatInBasketNotifier chatInBasketNotifier;
 
     @Override
     @Transactional
@@ -204,6 +205,14 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         notificationService.createNotification("chat.newMessage.notification",
             new Object[]{(sender.getFirstName() + " " + sender.getLastName()).trim()},
             recipient.getUsername(), "CHAT_MESSAGE");
+
+        // QA D4086: the message reaches the recipient's inbox, one item per conversation. A patient has no inbox.
+        if (!isPatientOnly(recipient)) {
+            chatInBasketNotifier.messageSent(sender.getId(),
+                ((sender.getFirstName() == null ? "" : sender.getFirstName()) + " "
+                    + (sender.getLastName() == null ? "" : sender.getLastName())).trim(),
+                recipient.getId());
+        }
 
         return chatMessageMapper.toChatMessageResponseDTO(saved, persistedAttachments);
     }
@@ -492,6 +501,22 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         List<ChatMessage> messages = chatMessageRepository.findUnreadMessages(sender, recipient);
         messages.forEach(m -> m.setRead(true));
         chatMessageRepository.saveAll(messages);
+        // QA D4086: the conversation is read, so its inbox item goes.
+        chatInBasketNotifier.conversationRead(sender.getId(), recipient.getId());
+    }
+
+    /** A user whose only role is PATIENT: they read messages in the patient app, not in an inbox. */
+    private static boolean isPatientOnly(User user) {
+        if (user.getUserRoles() == null || user.getUserRoles().isEmpty()) {
+            return false;
+        }
+        return user.getUserRoles().stream()
+            .filter(ur -> ur.getRole() != null && ur.getRole().getName() != null)
+            .map(ur -> {
+                String roleName = ur.getRole().getName();
+                return roleName.startsWith(ROLE_PREFIX) ? roleName : ROLE_PREFIX + roleName;
+            })
+            .allMatch(ROLE_PATIENT::equals);
     }
 
     @Override

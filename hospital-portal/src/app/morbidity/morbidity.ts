@@ -9,16 +9,28 @@ import {
 
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { MorbidityDashboard, MorbidityService } from './morbidity.service';
-import { DiagnosisBarsComponent } from './diagnosis-bars/diagnosis-bars.component';
+import {
+  DiagnosisSlice,
+  HospitalOption,
+  MorbidityDashboard,
+  MorbidityPeriodType,
+  MorbidityService,
+} from './morbidity.service';
+import { DiagnosisBarsComponent, diseaseLabel } from './diagnosis-bars/diagnosis-bars.component';
 import { ToastService } from '../core/toast.service';
+import { csvCell } from '../pharmacy/stock-consumption';
+import { saveBlob } from '../shared/download-file';
+import { PluralPipe } from '../shared/i18n/plural';
 
 /**
  * Disease surveillance: the diagnoses recorded most in a given month.
  *
- * <p>Scope comes from the BACKEND, not from anything this page sends —
- * there is no hospital selector, because the server decides from the
- * caller's own authorities. A hospital admin gets their own facility;
+ * <p>Scope comes from the BACKEND. QA D4087 (r82): the hospital selector
+ * only lists what the server offers (`hospitalOptions`: the caller's own
+ * hospitals), and the server refuses any other; a week view (ISO week)
+ * sits beside the month; listed diseases are grouped and the ones reported
+ * immediately are flagged; « Exporter » downloads the counts shown (CSV,
+ * aggregate only, never a patient row). A hospital admin gets their own facility;
  * an unscoped super-admin additionally gets `byHospital`, which is what
  * answers "malaria is highest at A, cholera at B".
  *
@@ -29,7 +41,7 @@ import { ToastService } from '../core/toast.service';
 @Component({
   selector: 'app-morbidity',
   standalone: true,
-  imports: [FormsModule, TranslateModule, DiagnosisBarsComponent],
+  imports: [FormsModule, TranslateModule, DiagnosisBarsComponent, PluralPipe],
   templateUrl: './morbidity.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './morbidity.scss',
@@ -47,13 +59,42 @@ export class MorbidityComponent implements OnInit {
   failed = signal(false);
   /** Selected month as yyyy-MM — the same shape the API takes. */
   month = signal<string>(MorbidityComponent.currentMonth());
+  /** QA D4087: month or ISO week. */
+  periodType = signal<MorbidityPeriodType>('MONTH');
+  /** QA D4087: the Monday (yyyy-MM-dd, local calendar) of the selected ISO week. */
+  weekStart = signal<string>(MorbidityComponent.mondayOf(new Date()));
+  /** QA D4087: the hospital chosen in the selector; null = the page's own scope. */
+  hospitalId = signal<string | null>(null);
+  /**
+   * The hospitals offered. Kept from the last answer that offered any: a super-admin's choices come
+   * from the network view, which a narrowed answer no longer carries.
+   */
+  hospitalOptions = signal<HospitalOption[]>([]);
+
+  /** Rows flagged « déclaration immédiate » with at least one case, network or hospital. */
+  readonly notifiableRows = computed<DiagnosisSlice[]>(() =>
+    (this.data()?.overall ?? []).filter((s) => s.immediatelyNotifiable && s.count > 0),
+  );
 
   readonly isNetwork = computed(() => this.data()?.scope === 'NETWORK');
   readonly hasBreakdown = computed(() => (this.data()?.byHospital?.length ?? 0) > 0);
 
-  /** Disable "next" once the selected month reaches the current one. */
-  readonly atLatestMonth = computed(() => this.month() >= MorbidityComponent.currentMonth());
-  readonly atEarliestMonth = computed(() => this.month() <= MorbidityComponent.earliestMonth());
+  /** Disable "next" once the selected month (or week) reaches the current one. */
+  readonly atLatestMonth = computed(() =>
+    this.periodType() === 'WEEK'
+      ? this.weekStart() >= MorbidityComponent.mondayOf(new Date())
+      : this.month() >= MorbidityComponent.currentMonth(),
+  );
+  readonly atEarliestMonth = computed(() =>
+    this.periodType() === 'WEEK'
+      ? this.weekStart() <= MorbidityComponent.earliestWeek()
+      : this.month() <= MorbidityComponent.earliestMonth(),
+  );
+
+  /** The period as the API takes it: yyyy-MM or yyyy-Www. */
+  readonly periodParam = computed(() =>
+    this.periodType() === 'WEEK' ? MorbidityComponent.isoWeek(this.weekStart()) : this.month(),
+  );
 
   ngOnInit(): void {
     this.load();
@@ -62,37 +103,123 @@ export class MorbidityComponent implements OnInit {
   load(): void {
     this.loading.set(true);
     this.failed.set(false);
-    this.morbidityService.topDiagnoses(this.month()).subscribe({
-      next: (dashboard) => {
-        this.data.set(dashboard);
-        this.loading.set(false);
-      },
-      error: () => {
-        // Explicit error state rather than an empty chart: "no diagnoses
-        // this month" and "the request failed" must not look alike.
-        this.data.set(null);
-        this.failed.set(true);
-        this.loading.set(false);
-        this.toast.error(this.translate.instant('MORBIDITY.LOAD_FAILED'));
-      },
-    });
+    this.morbidityService
+      .topDiagnoses(this.periodParam(), {
+        periodType: this.periodType(),
+        hospitalId: this.hospitalId(),
+      })
+      .subscribe({
+        next: (dashboard) => {
+          this.data.set(dashboard);
+          if ((dashboard.hospitalOptions?.length ?? 0) > 0) {
+            this.hospitalOptions.set(dashboard.hospitalOptions ?? []);
+          }
+          this.loading.set(false);
+        },
+        error: () => {
+          // Explicit error state rather than an empty chart: "no diagnoses
+          // this month" and "the request failed" must not look alike.
+          this.data.set(null);
+          this.failed.set(true);
+          this.loading.set(false);
+          this.toast.error(this.translate.instant('MORBIDITY.LOAD_FAILED'));
+        },
+      });
   }
 
   previousMonth(): void {
     if (this.atEarliestMonth()) return;
-    this.month.set(MorbidityComponent.shift(this.month(), -1));
+    if (this.periodType() === 'WEEK') {
+      this.weekStart.set(MorbidityComponent.addDays(this.weekStart(), -7));
+    } else {
+      this.month.set(MorbidityComponent.shift(this.month(), -1));
+    }
     this.load();
   }
 
   nextMonth(): void {
     if (this.atLatestMonth()) return;
-    this.month.set(MorbidityComponent.shift(this.month(), 1));
+    if (this.periodType() === 'WEEK') {
+      this.weekStart.set(MorbidityComponent.addDays(this.weekStart(), 7));
+    } else {
+      this.month.set(MorbidityComponent.shift(this.month(), 1));
+    }
     this.load();
+  }
+
+  /** QA D4087: switch between the month and the ISO week; the week shown is the current one. */
+  setPeriodType(type: MorbidityPeriodType): void {
+    if (this.periodType() === type) return;
+    this.periodType.set(type);
+    this.load();
+  }
+
+  /** QA D4087: narrow to one of the hospitals offered, or back to the page's own scope (''). */
+  setHospital(hospitalId: string): void {
+    this.hospitalId.set(hospitalId || null);
+    this.load();
+  }
+
+  /**
+   * QA D4087: the counts shown, as CSV: one line per diagnosis (and per hospital in the network
+   * view). Counts only: no patient appears in the file.
+   */
+  exportCsv(): void {
+    const data = this.data();
+    if (!data) return;
+    const t = (key: string): string => this.translate.instant(`MORBIDITY.CSV.${key}`);
+    const yes = t('YES');
+    const scopeName = data.scope === 'NETWORK' ? t('ALL_HOSPITALS') : (data.hospitalName ?? '');
+    const line = (hospital: string, s: DiagnosisSlice): (string | number)[] => [
+      this.periodParam(),
+      hospital,
+      diseaseLabel(this.translate, s),
+      (s.codes?.length ? s.codes : s.code ? [s.code] : []).join(' '),
+      s.immediatelyNotifiable ? yes : '',
+      s.count,
+    ];
+    const header = [
+      t('PERIOD'),
+      t('HOSPITAL'),
+      t('DIAGNOSIS'),
+      t('CODES'),
+      t('IMMEDIATE'),
+      t('COUNT'),
+    ];
+    const rows = [
+      ...data.overall.map((s) => line(scopeName, s)),
+      ...(data.byHospital ?? []).flatMap((h) => h.top.map((s) => line(h.hospitalName, s))),
+    ];
+    const csv = [header, ...rows].map((row) => row.map(csvCell).join(';')).join('\r\n');
+    saveBlob(
+      new Blob(['\ufeff', csv, '\r\n'], { type: 'text/csv;charset=utf-8' }),
+      `${t('FILE_NAME')}-${this.periodParam()}.csv`,
+    );
+  }
+
+  /** The disease name a row shows (its translated name when it is a listed disease). */
+  label(slice: DiagnosisSlice): string {
+    return diseaseLabel(this.translate, slice);
   }
 
   /** Localize the display while retaining yyyy-MM for the API and navigation. */
   monthLabel(): string {
     const locale = this.translate.currentLang || 'fr';
+    if (this.periodType() === 'WEEK') {
+      const [, week] = MorbidityComponent.isoWeek(this.weekStart()).split('-W');
+      const format = new Intl.DateTimeFormat(locale, {
+        day: 'numeric',
+        month: 'short',
+        timeZone: 'UTC',
+      });
+      const from = new Date(`${this.weekStart()}T00:00:00Z`);
+      const to = new Date(`${MorbidityComponent.addDays(this.weekStart(), 6)}T00:00:00Z`);
+      return this.translate.instant('MORBIDITY.WEEK_LABEL', {
+        week: Number(week),
+        from: format.format(from),
+        to: format.format(to),
+      });
+    }
     return new Intl.DateTimeFormat(locale, {
       month: 'long',
       year: 'numeric',
@@ -108,7 +235,50 @@ export class MorbidityComponent implements OnInit {
   /** The single diagnosis leading a hospital, for the card subtitle. */
   leadDiagnosis(index: number): string {
     const top = this.data()?.byHospital?.[index]?.top ?? [];
-    return top.length > 0 ? top[0].display : '';
+    return top.length > 0 ? this.label(top[0]) : '';
+  }
+
+  /* ── week arithmetic (yyyy-MM-dd strings, computed in UTC) ─────── */
+
+  /** The Monday of the week holding `day`, in the reader's calendar, as yyyy-MM-dd. */
+  static mondayOf(day: Date): string {
+    const utc = new Date(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()));
+    const offset = (utc.getUTCDay() + 6) % 7; // Monday = 0
+    utc.setUTCDate(utc.getUTCDate() - offset);
+    return utc.toISOString().slice(0, 10);
+  }
+
+  static addDays(isoDate: string, days: number): string {
+    const d = new Date(`${isoDate}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  }
+
+  /** The ISO week (yyyy-Www) whose Monday is `monday`: the year is the one of its Thursday. */
+  static isoWeek(monday: string): string {
+    const thursday = new Date(`${MorbidityComponent.addDays(monday, 3)}T00:00:00Z`);
+    const year = thursday.getUTCFullYear();
+    const firstThursday = new Date(Date.UTC(year, 0, 4));
+    const firstMonday = new Date(`${MorbidityComponent.mondayOfUtc(firstThursday)}T00:00:00Z`);
+    const week = Math.round((thursday.getTime() - firstMonday.getTime()) / (7 * 86_400_000)) + 1;
+    return `${year}-W${String(week).padStart(2, '0')}`;
+  }
+
+  private static mondayOfUtc(day: Date): string {
+    const utc = new Date(day.getTime());
+    utc.setUTCDate(utc.getUTCDate() - ((utc.getUTCDay() + 6) % 7));
+    return utc.toISOString().slice(0, 10);
+  }
+
+  /** The oldest Monday the backend serves: within 36 months of today. */
+  private static earliestWeek(): string {
+    const now = new Date();
+    const limit = new Date(
+      now.getFullYear(),
+      now.getMonth() - MorbidityComponent.MAX_MONTHS_BACK,
+      now.getDate(),
+    );
+    return MorbidityComponent.addDays(MorbidityComponent.mondayOf(limit), 7);
   }
 
   /* ── month arithmetic (yyyy-MM strings, no Date parsing) ────────── */

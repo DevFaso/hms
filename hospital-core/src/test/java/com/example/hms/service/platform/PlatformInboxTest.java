@@ -8,7 +8,9 @@ import com.example.hms.model.Hospital;
 import com.example.hms.model.User;
 import com.example.hms.payload.dto.clinical.CreateInBasketItemRequest;
 import com.example.hms.repository.HospitalRepository;
+import com.example.hms.repository.InBasketItemRepository;
 import com.example.hms.repository.UserRepository;
+import com.example.hms.repository.platform.PlatformRequestRepository;
 import com.example.hms.security.context.HospitalContext;
 import com.example.hms.security.context.HospitalContextHolder;
 import com.example.hms.service.InBasketService;
@@ -256,7 +258,7 @@ class PlatformInboxTest {
         when(users.findById(requester)).thenReturn(Optional.of(admin));
         HospitalContextHolder.setContext(HospitalContext.builder()
             .activeHospitalId(hospitalId).permittedHospitalIds(Set.of(hospitalId)).build());
-        PlatformRequestService service = new PlatformRequestService(inbox, hospitals, users);
+        PlatformRequestService service = new PlatformRequestService(inbox, hospitals, users, keptRequests(), mock(InBasketItemRepository.class));
 
         UUID id = service.send(requester, "  Plan  ", " Dix comptes de plus, s'il vous plaît. ");
 
@@ -277,7 +279,7 @@ class PlatformInboxTest {
         when(hospitals.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         HospitalContextHolder.setContext(HospitalContext.builder()
             .activeHospitalId(hospitalId).permittedHospitalIds(Set.of(hospitalId)).build());
-        return new PlatformRequestService(inbox, hospitals, users);
+        return new PlatformRequestService(inbox, hospitals, users, keptRequests(), mock(InBasketItemRepository.class));
     }
 
     @Test
@@ -338,7 +340,8 @@ class PlatformInboxTest {
     @Test
     @DisplayName("a request needs a subject and a message within their limits, each refusal naming its field")
     void aRequestIsValidatedFieldByField() {
-        PlatformRequestService service = new PlatformRequestService(inbox, mock(HospitalRepository.class), users);
+        PlatformRequestService service = new PlatformRequestService(inbox, mock(HospitalRepository.class), users, keptRequests(),
+            mock(InBasketItemRepository.class));
         UUID requester = UUID.randomUUID();
 
         assertThatThrownBy(() -> service.send(requester, " ", ""))
@@ -351,5 +354,16 @@ class PlatformInboxTest {
             .isInstanceOfSatisfying(FieldBusinessException.class,
                 refusal -> assertThat(refusal.getField()).isEqualTo("message"));
         verifyNoInteractions(inBasket);
+    }
+
+    /** QA D4704: a store that keeps each request and gives it an id, as the database does. */
+    static PlatformRequestRepository keptRequests() {
+        PlatformRequestRepository repository = mock(PlatformRequestRepository.class);
+        when(repository.save(any())).thenAnswer(call -> {
+            com.example.hms.model.platform.PlatformRequest request = call.getArgument(0);
+            request.setId(UUID.randomUUID());
+            return request;
+        });
+        return repository;
     }
 }

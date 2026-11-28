@@ -1,7 +1,20 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { DiagnosisSlice } from '../morbidity.service';
+
+/**
+ * QA D4087: the name a row shows. A listed disease (`diseaseKey`) is named in the reader's
+ * language, whatever ICD-10 spelling it was recorded under; any other row keeps its display.
+ */
+export function diseaseLabel(translate: TranslateService, slice: DiagnosisSlice): string {
+  if (slice.diseaseKey) {
+    const key = `MORBIDITY.DISEASE.${slice.diseaseKey}`;
+    const name = translate.instant(key);
+    if (name && name !== key) return name;
+  }
+  return slice.display;
+}
 
 /**
  * Ranked horizontal bars for a set of diagnoses.
@@ -31,6 +44,7 @@ import { DiagnosisSlice } from '../morbidity.service';
   styleUrl: './diagnosis-bars.component.scss',
 })
 export class DiagnosisBarsComponent {
+  private readonly translate = inject(TranslateService);
   slices = input.required<DiagnosisSlice[]>();
   /** Bar fill colour, so the network chart and per-hospital cards can differ. */
   color = input<string>('var(--dx-bar, #0e7c6b)');
@@ -52,8 +66,19 @@ export class DiagnosisBarsComponent {
     return Math.max((count / max) * 100, 1.5);
   }
 
-  /** Stable track key — a null ICD code falls back to the display text. */
+  /** Stable track key — a listed disease, else its ICD code, else the display text. */
   trackKey(slice: DiagnosisSlice): string {
-    return slice.code ?? slice.display;
+    return slice.diseaseKey ?? slice.code ?? slice.display;
+  }
+
+  /** QA D4087: the row's name (a listed disease in the reader's language). */
+  label(slice: DiagnosisSlice): string {
+    return diseaseLabel(this.translate, slice);
+  }
+
+  /** QA D4087: every code counted in the row; a row of one code shows that code. */
+  codes(slice: DiagnosisSlice): string[] {
+    if (slice.codes && slice.codes.length > 0) return slice.codes;
+    return slice.code ? [slice.code] : [];
   }
 }

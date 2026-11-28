@@ -78,7 +78,10 @@ describe('MorbidityComponent', () => {
     expect(component).toBeTruthy();
     const now = new Date();
     const expected = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    expect(mockService.topDiagnoses).toHaveBeenCalledWith(expected);
+    expect(mockService.topDiagnoses).toHaveBeenCalledWith(expected, {
+      periodType: 'MONTH',
+      hospitalId: null,
+    });
     expect(component.month()).toBe(expected);
   });
 
@@ -97,7 +100,7 @@ describe('MorbidityComponent', () => {
       'January 2026',
     );
     component.load();
-    expect(mockService.topDiagnoses).toHaveBeenCalledWith('2026-01');
+    expect(mockService.topDiagnoses).toHaveBeenCalledWith('2026-01', jasmine.anything());
   });
 
   it('renders a hospital-scoped response without a breakdown', async () => {
@@ -140,7 +143,7 @@ describe('MorbidityComponent', () => {
     component.previousMonth();
 
     expect(component.month()).toBe('2026-07');
-    expect(mockService.topDiagnoses).toHaveBeenCalledWith('2026-07');
+    expect(mockService.topDiagnoses).toHaveBeenCalledWith('2026-07', jasmine.anything());
   });
 
   it('rolls the year back correctly across January', async () => {
@@ -161,6 +164,122 @@ describe('MorbidityComponent', () => {
     component.nextMonth();
 
     expect(mockService.topDiagnoses).not.toHaveBeenCalled();
+  });
+
+  /* ── QA D4087 (r82) ─────────────────────────────────────────────── */
+
+  it('D4087: the week view asks for the current ISO week and steps by seven days', async () => {
+    await build();
+    mockService.topDiagnoses.calls.reset();
+
+    component.setPeriodType('WEEK');
+
+    const [period, options] = mockService.topDiagnoses.calls.mostRecent().args;
+    expect(period).toMatch(/^\d{4}-W\d{2}$/);
+    expect(options.periodType).toBe('WEEK');
+    expect(component.atLatestMonth()).toBeTrue();
+
+    component.previousMonth();
+    expect(component.weekStart()).toBe(
+      MorbidityComponent.addDays(MorbidityComponent.mondayOf(new Date()), -7),
+    );
+  });
+
+  it('D4087: ISO weeks are numbered from the week holding 4 January', () => {
+    expect(MorbidityComponent.isoWeek('2025-12-29')).toBe('2026-W01');
+    expect(MorbidityComponent.isoWeek('2026-12-28')).toBe('2026-W53');
+    expect(MorbidityComponent.isoWeek('2026-11-23')).toBe('2026-W48');
+    expect(MorbidityComponent.isoWeek('2021-01-04')).toBe('2021-W01');
+    expect(MorbidityComponent.mondayOf(new Date(2026, 10, 28))).toBe('2026-11-23');
+  });
+
+  it('D4087: offers the hospitals the server lists and asks for the one chosen', async () => {
+    mockService.topDiagnoses.and.returnValue(
+      of({
+        ...hospitalScoped(),
+        hospitalOptions: [
+          { hospitalId: 'h1', hospitalName: 'Hospital A' },
+          { hospitalId: 'h2', hospitalName: 'Hospital B' },
+        ],
+      }),
+    );
+    await build();
+    const select = fixture.nativeElement.querySelector(
+      '[data-testid="morbidity-hospital-filter"]',
+    ) as HTMLSelectElement;
+    expect(select).not.toBeNull();
+    expect(select.options.length).toBe(3);
+
+    component.setHospital('h2');
+    expect(mockService.topDiagnoses).toHaveBeenCalledWith(jasmine.any(String), {
+      periodType: 'MONTH',
+      hospitalId: 'h2',
+    });
+  });
+
+  it('D4087: no hospital selector when the server offers no choice', async () => {
+    await build();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="morbidity-hospital-filter"]'),
+    ).toBeNull();
+  });
+
+  it('D4087: flags the diseases reported immediately and names a listed disease', async () => {
+    mockService.topDiagnoses.and.returnValue(
+      of({
+        ...hospitalScoped(),
+        overall: [
+          {
+            code: 'B54',
+            display: 'Malaria, unspecified',
+            count: 140,
+            diseaseKey: 'MALARIA',
+            codes: ['B54', 'B50.9'],
+            immediatelyNotifiable: false,
+          },
+          {
+            code: 'A00',
+            display: 'Cholera',
+            count: 1,
+            diseaseKey: 'CHOLERA',
+            codes: ['A00'],
+            immediatelyNotifiable: true,
+          },
+        ],
+      }),
+    );
+    await build();
+
+    expect(component.notifiableRows().length).toBe(1);
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="morbidity-notifiable"]'),
+    ).not.toBeNull();
+    expect(fixture.nativeElement.querySelectorAll('[data-testid="dx-notifiable"]').length).toBe(1);
+    // Both malaria codes are shown on the one row.
+    expect(fixture.nativeElement.querySelectorAll('.dx-bars__code').length).toBe(3);
+  });
+
+  it('D4087: exports the counts shown, without any patient field', async () => {
+    mockService.topDiagnoses.and.returnValue(of(networkScoped()));
+    await build();
+    let saved: Blob | null = null;
+    spyOn(URL, 'createObjectURL').and.callFake((blob: Blob | MediaSource) => {
+      saved = blob as Blob;
+      return 'blob:x';
+    });
+    spyOn(URL, 'revokeObjectURL');
+    spyOn(HTMLAnchorElement.prototype, 'click');
+
+    component.exportCsv();
+
+    expect(saved).not.toBeNull();
+    const text = await (saved as unknown as Blob).text();
+    const lines = text.replace('\ufeff', '').trim().split('\r\n');
+    // Header, the network row, and one row per hospital diagnosis.
+    expect(lines.length).toBe(4);
+    expect(lines[0].split(';').length).toBe(6);
+    expect(text).toContain('Hospital B');
+    expect(text).toContain('121');
   });
 
   it('rolls the year forward correctly across December', async () => {

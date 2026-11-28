@@ -11009,8 +11009,27 @@
       "sending": "Sending…",
       "sent": "Request sent to the platform administrators.",
       "failed": "The request could not be sent. Try again.",
-      "required": "This field is required."
-    }
+      "required": "This field is required.",
+      "sentTitle": "Requests sent",
+      "sentEmpty": "Your hospital has not sent any request to the platform yet.",
+      "sentLoadFailed": "The requests sent could not be loaded.",
+      "reference": "Ref. {{reference}}",
+      "sentByMe": "sent by you",
+      "sentBy": "sent by {{name}}",
+      "readOn": "read on {{date}}",
+      "handledOn": "handled on {{date}}",
+      "showMessage": "Show the message",
+      "hideMessage": "Hide the message",
+      "followUp": "Follow up",
+      "followUpSubject": "Follow-up of ref. {{reference}}: {{subject}}",
+      "more": "Show more",
+      "status": {
+        "SENT": "Sent",
+        "READ": "Read",
+        "HANDLED": "Handled"
+      }
+    },
+    "openChat": "Open the conversation"
   },
   "common": {
     "loading": "Loading…"
@@ -14047,14 +14066,55 @@
     "AGGREGATE_ONLY_NOTE": "Counts only — this page never shows patient records.",
     "TOP_DIAGNOSES": "Top diagnoses",
     "BY_HOSPITAL": "By hospital",
-    "BY_HOSPITAL_HINT": "Each hospital's own leading diagnoses for the month.",
+    "BY_HOSPITAL_HINT": "Each hospital's own top diagnoses for the period.",
     "TOTAL_SHOWN": "{{count}} recorded across the diagnoses shown",
     "RECORDED_TOTAL": "{{count}} recorded",
     "LEADING": "Leading: {{diagnosis}}",
     "NO_DATA": "No diagnoses were recorded in this period.",
     "LOAD_FAILED": "Failed to load the diagnosis data",
     "PREVIOUS_MONTH": "Previous month",
-    "NEXT_MONTH": "Next month"
+    "NEXT_MONTH": "Next month",
+    "PERIOD_TYPE": "Period",
+    "PERIOD_MONTH": "Month",
+    "PERIOD_WEEK": "Week",
+    "PREVIOUS_WEEK": "Previous week",
+    "NEXT_WEEK": "Next week",
+    "WEEK_LABEL": "Week {{week}} ({{from}} – {{to}})",
+    "HOSPITAL_FILTER": "Hospital",
+    "HOSPITAL_FILTER_DEFAULT": "Current scope",
+    "EXPORT": "Export (CSV)",
+    "IMMEDIATE": "Report immediately",
+    "NOTIFIABLE_TITLE": "Diseases reported immediately",
+    "NOTIFIABLE_CASES_ONE": "{{disease}}: {{count}} case recorded",
+    "NOTIFIABLE_CASES_OTHER": "{{disease}}: {{count}} cases recorded",
+    "NOTIFIABLE_HINT": "Provisional list (WHO IDSR guidelines and IHR 2005), to be confirmed by your approver. Nothing is reported automatically.",
+    "CSV": {
+      "PERIOD": "Period",
+      "HOSPITAL": "Hospital",
+      "DIAGNOSIS": "Diagnosis",
+      "CODES": "ICD-10 codes",
+      "IMMEDIATE": "Report immediately",
+      "COUNT": "Count",
+      "YES": "Yes",
+      "ALL_HOSPITALS": "All hospitals",
+      "FILE_NAME": "surveillance"
+    },
+    "DISEASE": {
+      "MALARIA": "Malaria",
+      "CHOLERA": "Cholera",
+      "MENINGOCOCCAL_MENINGITIS": "Meningococcal meningitis",
+      "MEASLES": "Measles",
+      "YELLOW_FEVER": "Yellow fever",
+      "VIRAL_HAEMORRHAGIC_FEVER": "Viral haemorrhagic fever",
+      "DENGUE": "Dengue",
+      "PLAGUE": "Plague",
+      "POLIOMYELITIS": "Poliomyelitis",
+      "ANTHRAX": "Anthrax",
+      "RABIES": "Rabies",
+      "SMALLPOX": "Smallpox",
+      "SARS": "SARS",
+      "NOVEL_INFLUENZA": "Influenza (new subtype)"
+    }
   },
   "REPORTS": {
     "DEACTIVATE_CONFIRM": "Deactivate the report {{name}}? Its scheduled runs stop.",

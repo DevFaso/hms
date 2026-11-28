@@ -374,6 +374,30 @@ describe('InBasketPanelComponent', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/encounters', 'enc-42']);
   });
 
+  it('D4086: a chat item opens the conversation with its sender, and only that item', () => {
+    inBasketSpy.getItems.and.returnValue(
+      of(
+        mockPage([
+          mockItem({
+            id: 'chat-1',
+            itemType: 'MESSAGE',
+            referenceType: 'CHAT_CONVERSATION',
+            referenceId: 'user-7',
+          }),
+          mockItem({ id: 'lab-1' }),
+        ]),
+      ),
+    );
+    const router = TestBed.inject(Router);
+    spyOn(router, 'navigate').and.resolveTo(true);
+    fixture.detectChanges();
+
+    const buttons = fixture.nativeElement.querySelectorAll('[data-testid="in-basket-open-chat"]');
+    expect(buttons.length).toBe(1);
+    (buttons[0] as HTMLButtonElement).click();
+    expect(router.navigate).toHaveBeenCalledWith(['/chat'], { queryParams: { with: 'user-7' } });
+  });
+
   it('D3866 (r77/r81): every action of an item is a house button, never a bare browser one', () => {
     inBasketSpy.getItems.and.returnValue(
       of(
