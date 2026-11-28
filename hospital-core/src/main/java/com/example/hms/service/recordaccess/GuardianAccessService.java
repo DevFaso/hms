@@ -429,21 +429,22 @@ public class GuardianAccessService {
     // ── The overview ────────────────────────────────────────────────────────
 
     private GuardianAccessOverviewDTO overviewOf(Patient patient) {
+        UUID patientId = patient.getId();
         MinorPortalRights.Band band = minorPortalRights.rightsOf(patient).band();
         LocalDateTime now = LocalDateTime.now(clock);
         List<GuardianAccessOverviewDTO.GrantResponse> grants = patientProxyRepository
-            .findByGrantorPatient_IdAndStatus(patient.getId(), ProxyStatus.ACTIVE).stream()
+            .findByGrantorPatient_IdAndStatus(patientId, ProxyStatus.ACTIVE).stream()
             .sorted(Comparator.comparing(PatientProxy::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())))
             .map(grant -> toGrant(grant, now))
             .toList();
         List<GuardianAccessWithdrawalDTO> withdrawals = patientProxyRepository
-            .findByGrantorPatient_IdAndStatus(patient.getId(), ProxyStatus.REVOKED).stream()
+            .findByGrantorPatient_IdAndStatus(patientId, ProxyStatus.REVOKED).stream()
             .filter(grant -> grant.getRevokedByUserId() != null && grant.getRevokedAt() != null)
             .sorted(Comparator.comparing(PatientProxy::getRevokedAt).reversed())
             .map(GuardianAccessService::toWithdrawal)
             .toList();
-        boolean sharingClosed = optOutRepository.existsByPatient_IdAndRevokedAtIsNull(patient.getId());
-        return new GuardianAccessOverviewDTO(patient.getId(), band != MinorPortalRights.Band.ADULT, band.name(),
+        boolean sharingClosed = optOutRepository.existsByPatient_IdAndRevokedAtIsNull(patientId);
+        return new GuardianAccessOverviewDTO(patientId, band != MinorPortalRights.Band.ADULT, band.name(),
             sharingClosed, grants, withdrawals);
     }
 

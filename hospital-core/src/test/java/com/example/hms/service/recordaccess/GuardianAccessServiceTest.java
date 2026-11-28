@@ -181,7 +181,7 @@ class GuardianAccessServiceTest {
         AuditEventRequestDTO audit = auditOf(AuditEventType.GUARDIAN_ACCESS_GRANTED);
         assertThat(audit.getUserId()).isEqualTo(deskUserId);
         assertThat(audit.getHospitalId()).isEqualTo(hospitalId);
-        assertThat(((Map<?, ?>) audit.getDetails()).get("holderCodeConfirmed")).isEqualTo(true);
+        assertThat(details(audit)).containsEntry("holderCodeConfirmed", true);
         assertThat(String.valueOf(audit.getDetails())).doesNotContain("AN-2017-0042");
     }
 
@@ -404,8 +404,8 @@ class GuardianAccessServiceTest {
         assertThat(existing.isVerifiedParentOrGuardian()).isTrue();
         assertThat(existing.getGrantedByStaffUserId()).isEqualTo(deskUserId);
         assertThat(existing.getPermissions()).as("what the holder was given is kept").isEqualTo("VIEW_APPOINTMENTS");
-        assertThat(((Map<?, ?>) auditOf(AuditEventType.GUARDIAN_ACCESS_GRANTED).getDetails())
-            .get("verifiedExistingGrant")).isEqualTo(true);
+        assertThat(details(auditOf(AuditEventType.GUARDIAN_ACCESS_GRANTED)))
+            .containsEntry("verifiedExistingGrant", true);
 
         UUID childId = child.getId();
         GuardianAccessGrantRequestDTO request = grantRequest(GuardianRelationship.MOTHER);
@@ -426,7 +426,7 @@ class GuardianAccessServiceTest {
         verify(patientProxyRepository, never()).save(any());
         AuditEventRequestDTO audit = auditOf(AuditEventType.GUARDIAN_ACCESS_REFUSED);
         assertThat(audit.getStatus()).isEqualTo(AuditStatus.FAILURE);
-        assertThat(((Map<?, ?>) audit.getDetails()).get("reason")).isEqualTo("DOCUMENT_DOES_NOT_MATCH");
+        assertThat(details(audit)).containsEntry("reason", "DOCUMENT_DOES_NOT_MATCH");
     }
 
     @Test
@@ -628,8 +628,13 @@ class GuardianAccessServiceTest {
             " B1234567 ", true, minorCoApproved);
     }
 
-    private static List<String> componentNames(Class<?> record) {
-        return Arrays.stream(record.getRecordComponents()).map(RecordComponent::getName).toList();
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> details(AuditEventRequestDTO audit) {
+        return (Map<String, Object>) audit.getDetails();
+    }
+
+    private static List<String> componentNames(Class<?> recordType) {
+        return Arrays.stream(recordType.getRecordComponents()).map(RecordComponent::getName).toList();
     }
 
     private AuditEventRequestDTO auditOf(AuditEventType type) {

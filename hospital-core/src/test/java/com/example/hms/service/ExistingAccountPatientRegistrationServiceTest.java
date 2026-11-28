@@ -155,10 +155,10 @@ class ExistingAccountPatientRegistrationServiceTest {
         assertThat(role.getValue().isNoInvitation()).isTrue();
         assertThat(patientAssignment.getActive()).isTrue();
 
-        ArgumentCaptor<PatientRequestDTO> record = ArgumentCaptor.forClass(PatientRequestDTO.class);
-        verify(patientService).createPatientOnConfirmedStaffAccount(record.capture(), eq(Locale.FRENCH));
-        assertThat(record.getValue().getUserId()).isEqualTo(nurse.getId());
-        assertThat(record.getValue().getHospitalId()).isEqualTo(hospitalA);
+        ArgumentCaptor<PatientRequestDTO> registered = ArgumentCaptor.forClass(PatientRequestDTO.class);
+        verify(patientService).createPatientOnConfirmedStaffAccount(registered.capture(), eq(Locale.FRENCH));
+        assertThat(registered.getValue().getUserId()).isEqualTo(nurse.getId());
+        assertThat(registered.getValue().getHospitalId()).isEqualTo(hospitalA);
         verify(patientService, never()).createPatientByStaff(any(), any());
 
         ArgumentCaptor<AuditEventRequestDTO> audit = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
