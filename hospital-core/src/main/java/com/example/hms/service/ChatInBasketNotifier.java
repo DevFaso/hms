@@ -4,7 +4,9 @@ import com.example.hms.enums.InBasketItemStatus;
 import com.example.hms.enums.InBasketItemType;
 import com.example.hms.enums.InBasketPriority;
 import com.example.hms.payload.dto.clinical.CreateInBasketItemRequest;
+import com.example.hms.config.SecurityConstants;
 import com.example.hms.repository.InBasketItemRepository;
+import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
 import com.example.hms.service.i18n.NotificationLocales;
 import com.example.hms.utility.MessageUtil;
 import lombok.RequiredArgsConstructor;
@@ -16,7 +18,10 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * QA D4086 (r82): a staff chat message reaches its recipient's inbox.
@@ -42,13 +47,35 @@ public class ChatInBasketNotifier {
 
     public static final String CHAT_CONVERSATION = "CHAT_CONVERSATION";
 
+    /**
+     * The roles whose holders read the whole in-basket (QA D1461): an item filed for anybody else
+     * would be stored and never seen. A hospital administrator with no other role reads only the
+     * death-dispute reviews, so a chat to them stays in the chat.
+     */
+    static final Set<String> INBOX_READER_ROLE_CODES = Set.of(
+        SecurityConstants.ROLE_DOCTOR, SecurityConstants.ROLE_NURSE, SecurityConstants.ROLE_MIDWIFE,
+        SecurityConstants.ROLE_PHARMACIST, SecurityConstants.ROLE_PHARMACY_VERIFIER,
+        SecurityConstants.ROLE_RECEPTIONIST, SecurityConstants.ROLE_LAB_TECHNICIAN,
+        SecurityConstants.ROLE_LAB_MANAGER, SecurityConstants.ROLE_LAB_DIRECTOR,
+        SecurityConstants.ROLE_BILLING_SPECIALIST);
+
+    /** Both spellings a stored role code may have, upper-cased as the query compares them. */
+    private static final Set<String> INBOX_READER_DB_CODES = INBOX_READER_ROLE_CODES.stream()
+        .flatMap(code -> Stream.of(code, code.replaceFirst("^ROLE_", "")))
+        .collect(Collectors.toUnmodifiableSet());
+
     private final InBasketService inBasketService;
     private final InBasketItemRepository inBasketItemRepository;
     private final PlatformTransactionManager transactionManager;
+    private final UserRoleHospitalAssignmentRepository assignmentRepository;
 
     /** A message from {@code senderId} to {@code recipientId} was saved. */
     public void messageSent(UUID senderId, String senderName, UUID recipientId) {
         afterCommit(() -> inNewTransaction(() -> {
+            if (assignmentRepository.findActiveHospitalsByUserAndAnyRoleCode(recipientId, INBOX_READER_DB_CODES)
+                    .isEmpty()) {
+                return; // nobody who reads the in-basket: the message stays in the chat
+            }
             if (inBasketItemRepository.existsByReferenceIdAndReferenceTypeAndRecipientUser_IdAndStatusNot(
                     senderId, CHAT_CONVERSATION, recipientId, InBasketItemStatus.ACKNOWLEDGED)) {
                 return;

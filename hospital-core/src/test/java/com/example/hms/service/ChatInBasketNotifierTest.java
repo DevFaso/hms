@@ -5,6 +5,7 @@ import com.example.hms.enums.InBasketItemType;
 import com.example.hms.i18n.TestMessageSources;
 import com.example.hms.payload.dto.clinical.CreateInBasketItemRequest;
 import com.example.hms.repository.InBasketItemRepository;
+import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
 import com.example.hms.utility.MessageUtil;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,13 +34,18 @@ class ChatInBasketNotifierTest {
     private InBasketService inBasket;
     private InBasketItemRepository items;
     private ChatInBasketNotifier notifier;
+    private UserRoleHospitalAssignmentRepository assignments;
 
     @BeforeEach
     void setUp() {
         MessageUtil.setMessageSource(TestMessageSources.bundles());
         inBasket = mock(InBasketService.class);
         items = mock(InBasketItemRepository.class);
-        notifier = new ChatInBasketNotifier(inBasket, items, mock(PlatformTransactionManager.class));
+        assignments = mock(UserRoleHospitalAssignmentRepository.class);
+        // By default the recipient holds a role that reads the in-basket.
+        org.mockito.Mockito.lenient().when(assignments.findActiveHospitalsByUserAndAnyRoleCode(any(), any()))
+            .thenReturn(java.util.List.of(mock(UserRoleHospitalAssignmentRepository.HeldHospital.class)));
+        notifier = new ChatInBasketNotifier(inBasket, items, mock(PlatformTransactionManager.class), assignments);
     }
 
     @AfterEach
@@ -95,5 +101,20 @@ class ChatInBasketNotifierTest {
         doThrow(new IllegalStateException("database down")).when(inBasket).createItem(any());
 
         assertThatCode(() -> notifier.messageSent(sender, "Awa", recipient)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("a recipient who holds no role that reads the in-basket gets no item (QA D1461)")
+    void aRecipientWhoCannotReadTheInBasketGetsNoItem() {
+        when(assignments.findActiveHospitalsByUserAndAnyRoleCode(any(), any())).thenReturn(java.util.List.of());
+
+        notifier.messageSent(sender, "Awa Ouedraogo", recipient);
+
+        verify(inBasket, never()).createItem(any());
+        ArgumentCaptor<java.util.Set<String>> codes = ArgumentCaptor.captor();
+        verify(assignments).findActiveHospitalsByUserAndAnyRoleCode(org.mockito.ArgumentMatchers.eq(recipient),
+            codes.capture());
+        assertThat(codes.getValue()).contains("ROLE_NURSE", "NURSE").doesNotContain("ROLE_HOSPITAL_ADMIN",
+            "HOSPITAL_ADMIN", "ROLE_SUPER_ADMIN");
     }
 }

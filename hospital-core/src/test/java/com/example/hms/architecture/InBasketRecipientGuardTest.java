@@ -136,6 +136,10 @@ class InBasketRecipientGuardTest {
         // check, for the hospital's billing staff.
         Map.entry("DispenseBillingDeferralFollowUp.java", codes(setConstant(
             com.example.hms.service.pharmacy.DispenseBillingDeferralFollowUp.class, "BILLING_ROLE_CODES"))),
+        // QA D4086 (r82): a staff chat message, for its recipient when they hold a role that reads the
+        // whole in-basket.
+        Map.entry("ChatInBasketNotifier.java", codes(setConstant(
+            com.example.hms.service.ChatInBasketNotifier.class, "INBOX_READER_ROLE_CODES"))),
         // The store itself: every sender above reaches it through createItem.
         Map.entry("InBasketServiceImpl.java", Set.of()));
 
