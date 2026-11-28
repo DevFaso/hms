@@ -21,6 +21,7 @@ import { ToastService } from '../core/toast.service';
 import { csvCell } from '../pharmacy/stock-consumption';
 import { saveBlob } from '../shared/download-file';
 import { PluralPipe } from '../shared/i18n/plural';
+import { localDateString } from '../shared/date-utils';
 
 /**
  * Disease surveillance: the diagnoses recorded most in a given month.
@@ -238,36 +239,29 @@ export class MorbidityComponent implements OnInit {
     return top.length > 0 ? this.label(top[0]) : '';
   }
 
-  /* ── week arithmetic (yyyy-MM-dd strings, computed in UTC) ─────── */
+  /* ── week arithmetic (yyyy-MM-dd strings, on the reader's calendar) ─ */
 
   /** The Monday of the week holding `day`, in the reader's calendar, as yyyy-MM-dd. */
   static mondayOf(day: Date): string {
-    const utc = new Date(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()));
-    const offset = (utc.getUTCDay() + 6) % 7; // Monday = 0
-    utc.setUTCDate(utc.getUTCDate() - offset);
-    return utc.toISOString().slice(0, 10);
+    const d = new Date(day.getFullYear(), day.getMonth(), day.getDate());
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); // Monday = 0
+    return localDateString(d);
   }
 
   static addDays(isoDate: string, days: number): string {
-    const d = new Date(`${isoDate}T00:00:00Z`);
-    d.setUTCDate(d.getUTCDate() + days);
-    return d.toISOString().slice(0, 10);
+    const d = new Date(`${isoDate}T00:00:00`);
+    d.setDate(d.getDate() + days);
+    return localDateString(d);
   }
 
   /** The ISO week (yyyy-Www) whose Monday is `monday`: the year is the one of its Thursday. */
   static isoWeek(monday: string): string {
-    const thursday = new Date(`${MorbidityComponent.addDays(monday, 3)}T00:00:00Z`);
-    const year = thursday.getUTCFullYear();
-    const firstThursday = new Date(Date.UTC(year, 0, 4));
-    const firstMonday = new Date(`${MorbidityComponent.mondayOfUtc(firstThursday)}T00:00:00Z`);
+    const thursday = new Date(`${MorbidityComponent.addDays(monday, 3)}T00:00:00`);
+    const year = thursday.getFullYear();
+    const firstMonday = new Date(`${MorbidityComponent.mondayOf(new Date(year, 0, 4))}T00:00:00`);
+    // Rounded: a daylight-saving change between the two Mondays moves the gap by an hour.
     const week = Math.round((thursday.getTime() - firstMonday.getTime()) / (7 * 86_400_000)) + 1;
     return `${year}-W${String(week).padStart(2, '0')}`;
-  }
-
-  private static mondayOfUtc(day: Date): string {
-    const utc = new Date(day.getTime());
-    utc.setUTCDate(utc.getUTCDate() - ((utc.getUTCDay() + 6) % 7));
-    return utc.toISOString().slice(0, 10);
   }
 
   /** The oldest Monday the backend serves: within 36 months of today. */

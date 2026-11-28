@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, output, signal } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { DatePipe } from '@angular/common';
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
+import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { TranslateModule } from '@ngx-translate/core';
 
 /** How far the platform got with a request (PlatformRequestService.Status). */
@@ -37,7 +38,7 @@ export interface SentPlatformRequestPage {
 @Component({
   selector: 'app-sent-platform-requests',
   standalone: true,
-  imports: [TranslateModule, DatePipe],
+  imports: [TranslateModule, ServerTimePipe, DateTimePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="sent-requests" data-testid="sent-platform-requests">
@@ -71,7 +72,7 @@ export interface SentPlatformRequestPage {
                 {{
                   'inBasket.platformRequest.reference' | translate: { reference: request.reference }
                 }}
-                · {{ request.sentAt | date: 'short' }} ·
+                · {{ request.sentAt | serverTime | dateTime }} ·
                 {{
                   request.sentByMe
                     ? ('inBasket.platformRequest.sentByMe' | translate)
@@ -82,13 +83,13 @@ export interface SentPlatformRequestPage {
                   ·
                   {{
                     'inBasket.platformRequest.handledOn'
-                      | translate: { date: (request.handledAt | date: 'short') }
+                      | translate: { date: (request.handledAt | serverTime | dateTime) }
                   }}
                 } @else if (request.status === 'READ' && request.readAt) {
                   ·
                   {{
                     'inBasket.platformRequest.readOn'
-                      | translate: { date: (request.readAt | date: 'short') }
+                      | translate: { date: (request.readAt | serverTime | dateTime) }
                   }}
                 }
               </p>

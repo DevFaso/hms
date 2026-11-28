@@ -82,15 +82,17 @@
           </select>
         </label>
       }
-      <button
-        type="button"
-        class="export-btn"
-        [disabled]="loading() || !data()"
-        (click)="exportCsv()"
-        data-testid="morbidity-export"
-      >
-        {{ 'MORBIDITY.EXPORT' | translate }}
-      </button>
+      @if (data()) {
+        <button
+          type="button"
+          class="export-btn"
+          [disabled]="loading()"
+          (click)="exportCsv()"
+          data-testid="morbidity-export"
+        >
+          {{ 'MORBIDITY.EXPORT' | translate }}
+        </button>
+      }
     </div>
   </header>
 
