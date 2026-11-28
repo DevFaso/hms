@@ -17799,7 +17799,10 @@
       "INSURER_TO_CLAIM": "La parte de la aseguradora aún no se ha reclamado: cree y envíe la solicitud de reembolso. El paciente solo paga su parte."
     },
     "CHECKOUT": {
-      "PATIENT_SHARE_OPTION": "parte del paciente {{patient}} (de {{charge}})"
+      "PATIENT_SHARE_OPTION": "parte del paciente {{patient}} (de {{charge}})",
+      "TOP_UP_OPTION": "complemento a pagar {{due}}",
+      "TOP_UP_TITLE": "Complemento a pagar",
+      "TOP_UP_HINT": "la parte de la aseguradora bajó después del pago del paciente; queda este importe por cobrar."
     }
   }
 }

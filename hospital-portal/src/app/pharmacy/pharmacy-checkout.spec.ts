@@ -313,6 +313,103 @@ describe('PharmacyCheckoutComponent (QA D264)', () => {
     expect(view.amount).toBe(75);
   });
 
+  describe('review of #1408: a paid fill whose patient owes more is a top-up', () => {
+    const topUpFill = {
+      id: 'd-top',
+      patientId: 'p-1',
+      medicationName: 'Métronidazole',
+      patientName: 'Adama Traoré',
+      quantityDispensed: 10,
+      chargeAmount: 300,
+      paid: true,
+      patientDueAmount: 225,
+    };
+
+    function openTopUp(): {
+      view: PharmacyCheckoutComponent;
+      el: HTMLElement;
+      f: ComponentFixture<PharmacyCheckoutComponent>;
+    } {
+      create(3600, false);
+      svc.listDispensesByPharmacy.and.returnValue(
+        of({
+          data: {
+            content: [
+              topUpFill,
+              // Paid whole: nothing more owed, so it stays out.
+              { id: 'd-done', status: 'COMPLETED', paid: true, patientDueAmount: null },
+            ],
+          },
+        }) as never,
+      );
+      svc.getDispense.and.returnValue(of({ data: topUpFill } as unknown as DispenseResult));
+      const f = TestBed.createComponent(PharmacyCheckoutComponent);
+      const view = f.componentInstance;
+      f.detectChanges();
+      view.pickDispense('d-top');
+      f.detectChanges();
+      return { view, el: f.nativeElement as HTMLElement, f };
+    }
+
+    it('is listed as a top-up, and a fill paid whole is not', () => {
+      const { view, el } = openTopUp();
+      expect(view.dispenses().map((d) => d.id)).toEqual(['d-top']);
+      expect(el.querySelector('#dispenseId option[value="d-top"]')?.textContent).toContain(
+        'R82_PHARMACY.CHECKOUT.TOP_UP_OPTION',
+      );
+    });
+
+    it('pre-fills exactly what is due, read-only, and takes the payment', () => {
+      const { view, el } = openTopUp();
+      expect(view.isTopUp()).toBeTrue();
+      expect(view.isPaid()).toBeFalse();
+      expect(view.amount).toBe(225);
+      expect((el.querySelector('#amount') as HTMLInputElement).readOnly).toBeTrue();
+      expect(el.querySelector('[data-testid="checkout-top-up"]')?.textContent).toContain(
+        'R82_PHARMACY.CHECKOUT.TOP_UP_TITLE',
+      );
+      expect(el.querySelector('[data-testid="checkout-already-paid"]')).toBeNull();
+      svc.createPayment.and.returnValue(of({ data: { id: 'pay-top' } }) as never);
+      view.submit();
+      expect(svc.createPayment).toHaveBeenCalledTimes(1);
+      expect(svc.createPayment.calls.mostRecent().args[0].amount).toBe(225);
+    });
+
+    it('lets the cashier take a mobile-money top-up as usual', () => {
+      const { view } = openTopUp();
+      view.paymentMethod = 'MOBILE_MONEY';
+      view.mobileMoneyOperator = 'ORANGE_MONEY';
+      view.referenceNumber = 'OM-123456';
+      svc.createPayment.and.returnValue(of({ data: { id: 'pay-top' } }) as never);
+      view.submit();
+      const sent = svc.createPayment.calls.mostRecent().args[0];
+      expect(sent.paymentMethod).toBe('MOBILE_MONEY');
+      expect(sent.mobileMoneyOperator).toBe('ORANGE_MONEY');
+      expect(sent.amount).toBe(225);
+    });
+
+    for (const width of [390, 1440]) {
+      it(`fits the top-up form at ${width} px`, () => {
+        const { el, f } = openTopUp();
+        el.style.display = 'block';
+        el.style.width = `${width}px`;
+        document.body.appendChild(el);
+        f.detectChanges();
+        const hint = el.querySelector('[data-testid="checkout-top-up"]') as HTMLElement;
+        const amount = el.querySelector('#amount') as HTMLElement;
+        // The rows this change adds (the top-up notice, the fixed amount) stay inside the page. The page's other
+        // rows are not measured here: in this test the labels are raw keys, wider than any real text.
+        expect(hint.getBoundingClientRect().right).toBeLessThanOrEqual(
+          el.getBoundingClientRect().right + 0.5,
+        );
+        expect(amount.getBoundingClientRect().right).toBeLessThanOrEqual(
+          el.getBoundingClientRect().right + 0.5,
+        );
+        el.remove();
+      });
+    }
+  });
+
   it('exposes the current lookup/payment step and hides steps on the receipt', () => {
     const c = create(2250);
     fixture.detectChanges();

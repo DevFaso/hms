@@ -82,7 +82,10 @@
                 ({{ d.patientMrn }})
               }
               · {{ d.medicationName }} · {{ d.quantityDispensed | countUnit: d.unit }} ·
-              @if (d.patientShareAmount !== null && d.patientShareAmount !== undefined) {
+              @if (topUpDue(d); as due) {
+                <!-- Review of #1408: a paid fill whose patient owes more is a top-up of that amount. -->
+                {{ 'R82_PHARMACY.CHECKOUT.TOP_UP_OPTION' | translate: { due: (due | cfa: 'XOF') } }}
+              } @else if (d.patientShareAmount !== null && d.patientShareAmount !== undefined) {
                 <!-- QA D4753 (r82): an insured fill lists what the patient pays, not the whole charge. -->
                 {{
                   'R82_PHARMACY.CHECKOUT.PATIENT_SHARE_OPTION'
@@ -138,6 +141,12 @@
   @if (dispense() && !isPaid() && !receipt()) {
     <section class="card no-print">
       <h3>{{ 'PHARMACY_CHECKOUT.STEP_PAYMENT' | translate }}</h3>
+      @if (isTopUp()) {
+        <p class="field-hint" role="status" data-testid="checkout-top-up">
+          <strong>{{ 'R82_PHARMACY.CHECKOUT.TOP_UP_TITLE' | translate }}</strong> —
+          {{ 'R82_PHARMACY.CHECKOUT.TOP_UP_HINT' | translate }}
+        </p>
+      }
       <div class="form-row">
         <label for="amount">{{ 'PHARMACY_CHECKOUT.AMOUNT_XOF' | translate }} *</label>
         <input
@@ -147,7 +156,7 @@
           min="1"
           step="1"
           [(ngModel)]="amount"
-          [readonly]="hasCharge()"
+          [readonly]="hasCharge() || isTopUp()"
         />
         <!-- QA D843: the server's price, as text as well as in the read-only box -->
         @if (hasCharge()) {

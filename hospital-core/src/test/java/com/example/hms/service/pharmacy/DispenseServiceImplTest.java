@@ -2369,6 +2369,36 @@ class DispenseServiceImplTest {
             assertThat(service.getDispense(dispenseId).getPaid()).isTrue();
         }
 
+        /** Review of #1408: 10 x 100 = 1 000; the patient paid 250 of it; the insurer's share now is 500. */
+        @Test
+        @DisplayName("review of #1408: a paid fill whose patient share grew says what is still due, a top-up")
+        void reviewOf1408_aPaidFillSaysWhatIsStillDue() {
+            Dispense dispense = buildDispense(DispenseStatus.COMPLETED);
+            dispense.setMedicationCatalogItem(catalogItem);
+            inventoryItem.setUnitPrice(new BigDecimal("100"));
+            inventoryItem.setFreeOfChargeReason(null);
+            when(inventoryItemRepository.findByPharmacyIdAndMedicationCatalogItemId(pharmacyId, catalogItem.getId()))
+                    .thenReturn(Optional.of(inventoryItem));
+            FillCoverShare cover = mock(FillCoverShare.class);
+            service.setFillCoverShare(cover);
+            when(cover.insurerShare(dispense, hospitalId)).thenReturn(new BigDecimal("500"));
+            when(dispenseRepository.findById(dispenseId)).thenReturn(Optional.of(dispense));
+            when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+            when(dispenseMapper.toResponseDTO(dispense)).thenReturn(DispenseResponseDTO.builder().id(dispenseId).build());
+            when(paymentRepository.existsByDispense_IdAndStatus(
+                    dispense.getId(), com.example.hms.enums.PharmacyPaymentStatus.POSTED)).thenReturn(true);
+            when(paymentRepository.sumPostedForDispense(dispenseId)).thenReturn(new BigDecimal("250"));
+
+            DispenseResponseDTO read = service.getDispense(dispenseId);
+
+            assertThat(read.getPaid()).isTrue();
+            assertThat(read.getPatientDueAmount()).isEqualByComparingTo("250");
+
+            // Paid in full for the share it owes now: nothing more is due.
+            when(paymentRepository.sumPostedForDispense(dispenseId)).thenReturn(new BigDecimal("500"));
+            assertThat(service.getDispense(dispenseId).getPatientDueAmount()).isNull();
+        }
+
         @Test
         @DisplayName("should throw when dispense not found")
         void shouldThrowWhenNotFound() {
@@ -3141,6 +3171,46 @@ class DispenseServiceImplTest {
             Page<DispenseResponseDTO> result = service.listByPharmacy(pharmacyId, pageable);
 
             assertThat(result.getContent()).extracting(DispenseResponseDTO::getPaid).containsExactly(true, false);
+        }
+
+        @Test
+        @DisplayName("review of #1408: the checkout's list offers a paid fill a top-up only while its patient owes more")
+        void reviewOf1408_listOffersATopUp() {
+            Pageable pageable = PageRequest.of(0, 50);
+            Dispense shortFill = buildDispense(DispenseStatus.COMPLETED);
+            shortFill.setMedicationCatalogItem(catalogItem);
+            Dispense wholeFill = buildDispense(DispenseStatus.COMPLETED);
+            wholeFill.setId(UUID.randomUUID());
+            wholeFill.setMedicationCatalogItem(catalogItem);
+            inventoryItem.setUnitPrice(new BigDecimal("100"));
+            inventoryItem.setFreeOfChargeReason(null);
+            when(inventoryItemRepository.findByPharmacyIdAndMedicationCatalogItemId(pharmacyId, catalogItem.getId()))
+                    .thenReturn(Optional.of(inventoryItem));
+            FillCoverShare cover = mock(FillCoverShare.class);
+            service.setFillCoverShare(cover);
+            // The claim was rejected: the insurer pays nothing of the 1 000 now; 250 was paid.
+            when(cover.insurerShare(shortFill, hospitalId)).thenReturn(BigDecimal.ZERO);
+            DispenseResponseDTO shortDto = DispenseResponseDTO.builder().id(shortFill.getId()).build();
+            DispenseResponseDTO wholeDto = DispenseResponseDTO.builder().id(wholeFill.getId()).build();
+            when(pharmacyRepository.findById(pharmacyId)).thenReturn(Optional.of(pharmacy));
+            when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+            when(dispenseRepository.findByPharmacyId(pharmacyId, pageable))
+                    .thenReturn(new PageImpl<>(List.of(shortFill, wholeFill)));
+            when(dispenseMapper.toResponseDTO(shortFill)).thenReturn(shortDto);
+            when(dispenseMapper.toResponseDTO(wholeFill)).thenReturn(wholeDto);
+            when(paymentRepository.findPaidDispenseIds(List.of(shortFill.getId(), wholeFill.getId())))
+                    .thenReturn(List.of(shortFill.getId(), wholeFill.getId()));
+            when(paymentRepository.sumPostedByDispense(any())).thenReturn(List.of(
+                    new Object[] {shortFill.getId(), new BigDecimal("250")},
+                    new Object[] {wholeFill.getId(), new BigDecimal("1000")}));
+
+            List<DispenseResponseDTO> rows = service.listByPharmacy(pharmacyId, pageable).getContent();
+
+            assertThat(rows.get(0).getPatientDueAmount()).isEqualByComparingTo("750");
+            assertThat(rows.get(0).getChargeAmount()).isEqualByComparingTo("1000");
+            // A fill paid whole is never priced again: no share is read for it.
+            assertThat(rows.get(1).getPatientDueAmount()).isNull();
+            verify(cover, never()).insurerShare(eq(wholeFill), any());
         }
 
         @Test

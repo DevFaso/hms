@@ -17799,7 +17799,10 @@
       "INSURER_TO_CLAIM": "La part de l’assureur n’est pas encore réclamée : créez et envoyez la demande de remboursement. Le patient ne paie que sa part."
     },
     "CHECKOUT": {
-      "PATIENT_SHARE_OPTION": "part du patient {{patient}} (sur {{charge}})"
+      "PATIENT_SHARE_OPTION": "part du patient {{patient}} (sur {{charge}})",
+      "TOP_UP_OPTION": "complément à payer {{due}}",
+      "TOP_UP_TITLE": "Complément à payer",
+      "TOP_UP_HINT": "la part de l’assureur a baissé après le paiement du patient ; il reste ce montant à encaisser."
     }
   }
 }

@@ -1910,7 +1910,65 @@ public class DispenseServiceImpl implements DispenseService {
         // QA D843: a paid fill was offered at the checkout with nothing saying so.
         dto.setPaid(paymentRepository.existsByDispense_IdAndStatus(
                 dispense.getId(), com.example.hms.enums.PharmacyPaymentStatus.POSTED));
+        if (Boolean.TRUE.equals(dto.getPaid()) && dispense.getStatus() != DispenseStatus.CANCELLED) {
+            withPatientDue(dto, java.util.Objects.requireNonNullElse(
+                    paymentRepository.sumPostedForDispense(dispense.getId()), BigDecimal.ZERO));
+        }
         return dto;
+    }
+
+    /**
+     * Review of #1408: on a paid fill, what the patient still owes when the insurer's share fell after they paid
+     * (the patient's share now, {@link #withShares}, less what was paid), so the checkout offers exactly that as a
+     * top-up. The server takes the same figure ({@code PharmacyPaymentServiceImpl}); nothing is set when nothing
+     * more is owed. Expects {@code chargeAmount} and the shares already set.
+     */
+    private static void withPatientDue(DispenseResponseDTO dto, BigDecimal paid) {
+        if (dto.getChargeAmount() == null) {
+            return;
+        }
+        BigDecimal patientShare = dto.getPatientShareAmount() != null ? dto.getPatientShareAmount()
+                : dto.getChargeAmount();
+        BigDecimal due = patientShare.subtract(paid);
+        dto.setPatientDueAmount(due.signum() > 0 ? due : null);
+    }
+
+    /**
+     * Review of #1408: a paid fill of the checkout's list, priced and offered a top-up only when what was paid is
+     * below its charge (an insured fill: only its patient's share was taken); a fill paid whole owes nothing more.
+     */
+    private void withTopUpIfShort(DispenseResponseDTO dto, Dispense fill, BigDecimal paid) {
+        BigDecimal charge = DispenseCharge.of(fill, inventoryItemRepository).orElse(null);
+        if (charge == null || paid.compareTo(charge) >= 0) {
+            return;
+        }
+        DispenseResponseDTO priced = new DispenseResponseDTO();
+        priced.setChargeAmount(charge);
+        withShares(priced, fill);
+        withPatientDue(priced, paid);
+        if (priced.getPatientDueAmount() != null) {
+            dto.setChargeAmount(charge);
+            dto.setInsurerShareAmount(priced.getInsurerShareAmount());
+            dto.setPatientShareAmount(priced.getPatientShareAmount());
+            dto.setPatientDueAmount(priced.getPatientDueAmount());
+        }
+    }
+
+    /** Review of #1408: what was paid on each of these fills, in one read; a fill with no payment is absent. */
+    private java.util.Map<UUID, BigDecimal> paidOn(java.util.Collection<UUID> dispenseIds) {
+        if (dispenseIds.isEmpty()) {
+            return java.util.Map.of();
+        }
+        java.util.Map<UUID, BigDecimal> paid = new java.util.HashMap<>();
+        java.util.List<Object[]> rows = paymentRepository.sumPostedByDispense(dispenseIds);
+        if (rows != null) {
+            for (Object[] row : rows) {
+                if (row[0] instanceof UUID id && row[1] instanceof BigDecimal sum) {
+                    paid.put(id, sum);
+                }
+            }
+        }
+        return paid;
     }
 
     /**
@@ -2044,6 +2102,8 @@ public class DispenseServiceImpl implements DispenseService {
                 ? java.util.Set.of()
                 : new java.util.HashSet<>(paymentRepository.findPaidDispenseIds(
                         page.getContent().stream().map(Dispense::getId).toList()));
+        // Review of #1408: what was paid on the paid rows, so a fill whose patient share grew is offered a top-up.
+        java.util.Map<UUID, BigDecimal> paidAmounts = paidOn(paid);
         return page.map(d -> {
             DispenseResponseDTO dto = dispenseMapper.toResponseDTO(d);
             dto.setPaid(paid.contains(d.getId()));
@@ -2052,6 +2112,8 @@ public class DispenseServiceImpl implements DispenseService {
                 dto.setChargeAmount(DispenseCharge.of(d, inventoryItemRepository).orElse(null));
                 // QA D4753 (r82): and the patient's share of it when a plan covers it.
                 withShares(dto, d);
+            } else if (d.getStatus() != DispenseStatus.CANCELLED) {
+                withTopUpIfShort(dto, d, paidAmounts.getOrDefault(d.getId(), BigDecimal.ZERO));
             }
             return dto;
         });
