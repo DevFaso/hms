@@ -188,4 +188,32 @@ describe('global overflow class (D2230 / D2231)', () => {
       'rgba(0, 0, 0, 0)',
     );
   });
+
+  it('keeps neighbouring buttons apart on a phone (QA D5007)', () => {
+    // The rule sits under a phone-width media query, which the test browser is not at;
+    // it is read from the loaded global stylesheet instead.
+    const phoneRules: CSSStyleRule[] = [];
+    for (const sheet of Array.from(document.styleSheets)) {
+      let rules: CSSRuleList;
+      try {
+        rules = sheet.cssRules;
+      } catch {
+        continue;
+      }
+      for (const rule of Array.from(rules)) {
+        if (rule instanceof CSSMediaRule && /max-width:\s*640px/.test(rule.conditionText)) {
+          for (const inner of Array.from(rule.cssRules)) {
+            if (inner instanceof CSSStyleRule) phoneRules.push(inner);
+          }
+        }
+      }
+    }
+    const spacing = phoneRules.find(
+      (r) => r.selectorText.includes('.page-actions') && r.selectorText.includes('.actions-cell'),
+    );
+    expect(spacing).withContext('the phone-width button spacing rule').toBeDefined();
+    expect(spacing!.selectorText).toContain('button');
+    expect(spacing!.style.marginTop).toBe('2px');
+    expect(spacing!.style.marginLeft).toBe('2px');
+  });
 });

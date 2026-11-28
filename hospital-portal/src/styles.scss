@@ -382,6 +382,36 @@ fieldset {
   min-width: 0;
 }
 
+/* 5. QA D5007 (r82): on a phone, neighbouring buttons never touch. A toolbar that
+   wraps stacked its buttons with no space between the lines (« Grille tarifaire »,
+   « Organismes payeurs », « Planification »), and a cell's buttons sat side by side
+   with no gap (« Administration des affectations », « Dispensation »). Each button
+   keeps a 2 px margin all round, so two neighbours are at least 4 px apart, whatever
+   gap the row sets. Zero specificity: a button a page spaces on purpose keeps it.
+   Guarded by e2e/layout-overflow.spec.ts (`buttons-touch`). */
+@media (max-width: 640px) {
+  :where(
+      .page-actions,
+      .header-actions,
+      .page-header-actions,
+      .detail-header-actions,
+      .toolbar-actions,
+      .hero-actions,
+      .action-group,
+      .row-actions,
+      .actions-cell,
+      .table-actions,
+      .detail-actions,
+      .card-actions,
+      .filter-switch,
+      .chip-row,
+      td
+    )
+    > :where(button, a[class*='btn'], [role='button'], .icon-btn) {
+    margin: 2px;
+  }
+}
+
 /* 2. KPI / stat cards: a long amount (« 13 550 F CFA ») wraps inside its card
    rather than spilling past the edge. Flex and grid children default to
    min-width: auto (their content's width), which is what pushed it out. */

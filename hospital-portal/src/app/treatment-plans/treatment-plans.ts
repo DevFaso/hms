@@ -92,6 +92,8 @@ export class TreatmentPlansComponent implements OnInit {
   staffList = signal<StaffResponse[]>([]);
   /** Every staff row of the scope, the caller's own included whatever their role. */
   private readonly allStaff = signal<StaffResponse[]>([]);
+  /** The staff list has answered (rows or an error), so an empty author can be explained. */
+  readonly staffLoaded = signal(false);
   /** The author named by the plan being edited, when it is not in the staff list. */
   private editAuthorName = '';
 
@@ -118,9 +120,14 @@ export class TreatmentPlansComponent implements OnInit {
 
     this.load();
     this.loadAssignedHospitals();
-    this.staffService.list().subscribe((s) => {
-      this.allStaff.set(s ?? []);
-      this.staffList.set((s ?? []).filter(isClinicalProvider));
+    this.staffService.list().subscribe({
+      next: (s) => {
+        this.allStaff.set(s ?? []);
+        this.staffList.set((s ?? []).filter(isClinicalProvider));
+        this.staffLoaded.set(true);
+      },
+      // QA D5004 (r82): a refused list said nothing; the form now says the author is missing.
+      error: () => this.staffLoaded.set(true),
     });
     this.initPatientSearch();
   }
@@ -143,6 +150,14 @@ export class TreatmentPlansComponent implements OnInit {
     // QA D1127: the author never sets APPROVED (the server refuses it); another
     // clinician approves from the plan's detail. Shown only on a plan that is
     // already approved, so the edit keeps reading its status.
+    // QA D5004 (r82): a plan that does not exist yet opens as a draft or in review; it is
+    // archived, cancelled or sent back for revisions only once it exists (the server agrees).
+    if (!this.editing()) {
+      return ['DRAFT', 'IN_REVIEW'].map((value) => ({
+        value,
+        label: this.translate.instant(`PORTAL.ENUM.TREATMENT_PLAN_STATUS.${value}`),
+      }));
+    }
     const statuses = ['DRAFT', 'IN_REVIEW', 'REVISIONS_REQUIRED', 'ARCHIVED', 'CANCELLED'];
     if (this.form?.status === 'APPROVED') {
       statuses.splice(3, 0, 'APPROVED');

@@ -71,6 +71,9 @@ const SILENT_403_PATTERNS = [
   // Rule-status labels keep their explicit provisional fallback when a role
   // cannot read the hospital's overview. Writes/sign-offs remain page refusals.
   /\/hospitals\/[^/?]+\/clinical-rules(\?|$)/,
+  // QA D5006 (r82): the register of unresolved urgent alerts is the administrator's and
+  // the médecin-chef's; any other doctor reads the server's reason on the page itself.
+  /\/urgent-alerts\/incidents(\?|$)/,
 ];
 
 /**
