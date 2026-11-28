@@ -38,6 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -453,6 +454,77 @@ class LabInventoryServiceImplTest {
         assertThat(item.getQuantity()).isEqualTo(9);
         service.removeLot(ITEM_ID, id);
         assertThatThrownBy(() -> service.removeLot(ITEM_ID, id)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("QA D4146: the lot typed with a new item is its first lot; an item edited with a lot gets one too")
+    void d4146_theLotTypedWithTheItemIsItsFirstLot() {
+        lotsInMemory();
+        when(hospitalRepository.findById(HOSPITAL_ID)).thenReturn(Optional.of(hospital));
+        when(mapper.toEntity(any(), any())).thenReturn(item);
+        requestDto.setLotNumber(" LOT-NEW ");
+        requestDto.setExpirationDate(java.time.LocalDate.parse("2027-02-28"));
+        item.setQuantity(100);
+
+        service.create(HOSPITAL_ID, requestDto, LOCALE);
+        assertThat(lots).singleElement().satisfies(l -> {
+            assertThat(l.getLotNumber()).isEqualTo("LOT-NEW");
+            assertThat(l.getQuantity()).isEqualTo(100);
+        });
+
+        // With lots, an edit of the item keeps the quantity its lots give it.
+        requestDto.setQuantity(5);
+        doAnswer(inv -> { item.setQuantity(5); return null; }).when(mapper).updateEntity(any(), any());
+        service.update(ITEM_ID, requestDto, LOCALE);
+        assertThat(item.getQuantity()).isEqualTo(100);
+    }
+
+    @Test
+    @DisplayName("QA D4146: an item without lots, edited with a lot number, gets its first lot")
+    void d4146_anItemEditedWithALotNumberGetsItsFirstLot() {
+        lotsInMemory();
+        requestDto.setLotNumber("LOT-X");
+        service.update(ITEM_ID, requestDto, LOCALE);
+        assertThat(lots).extracting(com.example.hms.model.LabInventoryLot::getLotNumber).containsExactly("LOT-X");
+    }
+
+    @Test
+    @DisplayName("QA D4146: a lot needs its number and a quantity of zero or more; a rename onto another lot is refused")
+    void d4146_aLotNeedsItsNumberAndQuantity_andARenameOntoAnotherLotIsRefused() {
+        lotsInMemory();
+        com.example.hms.payload.dto.LabInventoryLotRequestDTO blank = lot("LOT-Z", "2027-01-01", 1);
+        blank.setLotNumber(" ");
+        assertThatThrownBy(() -> service.addLot(ITEM_ID, blank))
+            .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class,
+                e -> assertThat(e.getField()).isEqualTo("lotNumber"));
+        com.example.hms.payload.dto.LabInventoryLotRequestDTO negative = lot("LOT-Z", "2027-01-01", 1);
+        negative.setQuantity(-1);
+        assertThatThrownBy(() -> service.addLot(ITEM_ID, negative))
+            .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class,
+                e -> assertThat(e.getField()).isEqualTo("quantity"));
+
+        service.addLot(ITEM_ID, lot("LOT-A", "2027-01-31", 4));
+        service.addLot(ITEM_ID, lot("LOT-B", "2027-06-30", 6));
+        UUID second = lots.get(1).getId();
+        com.example.hms.payload.dto.LabInventoryLotRequestDTO rename = lot("lot-a", "2027-06-30", 6);
+        assertThatThrownBy(() -> service.updateLot(ITEM_ID, second, rename)).isInstanceOf(BusinessRuleException.class);
+    }
+
+    @Test
+    @DisplayName("QA D4146: the inventory list carries each item's lots, read in one query")
+    void d4146_theListCarriesEachItemsLots() {
+        lotsInMemory();
+        service.addLot(ITEM_ID, lot("LOT-A", "2027-01-31", 4));
+        lots.forEach(l -> l.setItem(item));
+        Pageable pageable = PageRequest.of(0, 20);
+        when(inventoryRepository.findByHospitalIdAndActiveTrue(HOSPITAL_ID, pageable))
+            .thenReturn(new PageImpl<>(List.of(item)));
+        when(lotRepository.findActiveForItems(any())).thenReturn(List.copyOf(lots));
+
+        Page<LabInventoryItemResponseDTO> page = service.getByHospital(HOSPITAL_ID, pageable, LOCALE);
+
+        assertThat(page.getContent()).singleElement()
+            .satisfies(dto -> assertThat(dto.getLots()).extracting(l -> l.getLotNumber()).containsExactly("LOT-A"));
     }
 
     @Test

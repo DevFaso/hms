@@ -1273,6 +1273,10 @@ class TransfusionServiceImplTest {
         assertThat(service.listAssignableUnits(plasma.getId())).extracting(BloodUnitResponseDTO::getId)
             .containsExactly(aPlasma.getId(), abPlasma.getId());
         assertThat(service.listAssignableUnits()).hasSize(5);
+        assertThat(service.listAssignableUnits((UUID) null)).hasSize(5);
+        // A patient with no group on file: the request's product only.
+        plasma.setBloodGroup(null);
+        assertThat(service.listAssignableUnits(plasma.getId())).hasSize(3);
     }
 
     @Test
