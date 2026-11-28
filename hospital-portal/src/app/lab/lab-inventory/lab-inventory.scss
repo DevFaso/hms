@@ -249,3 +249,45 @@
   margin-top: 1rem;
 }
 @include lane-header.header;
+
+/* QA D4146 (r81, r82): the lots of the item, one row each; the fields wrap on a phone. */
+.lots {
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 8px;
+  padding: 0.75rem;
+  margin: 0.75rem 0 0;
+  min-width: 0;
+
+  legend {
+    font-weight: 600;
+    padding: 0 0.25rem;
+  }
+}
+
+.lot-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.5rem;
+  align-items: end;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border, #e2e8f0);
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  label {
+    min-width: 0;
+  }
+
+  input {
+    width: 100%;
+    box-sizing: border-box;
+  }
+}
+
+.lot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

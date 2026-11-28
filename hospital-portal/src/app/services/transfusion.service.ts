@@ -10,7 +10,14 @@ export type BloodProductType =
   'WHOLE_BLOOD' | 'PACKED_RED_CELLS' | 'FRESH_FROZEN_PLASMA' | 'PLATELETS' | 'CRYOPRECIPITATE';
 
 export type BloodUnitStatus =
-  'AVAILABLE' | 'CROSSMATCHED' | 'ISSUED' | 'TRANSFUSED' | 'RETURNED' | 'DISCARDED' | 'EXPIRED';
+  | 'AVAILABLE'
+  | 'CROSSMATCHED'
+  | 'ISSUED'
+  | 'TRANSFUSED'
+  | 'RETURNED'
+  | 'DISCARDED'
+  | 'EXPIRED'
+  | 'QUARANTINED';
 
 export type TransfusionRequestStatus =
   'REQUESTED' | 'CROSSMATCHED' | 'ISSUED' | 'COMPLETED' | 'CANCELLED';
@@ -711,8 +718,10 @@ export class TransfusionService {
     return this.http.get<VerifierCandidate[]>(`${this.baseUrl}/verifier-candidates`);
   }
 
-  listAssignableUnits(): Observable<BloodUnitResponse[]> {
-    return this.http.get<BloodUnitResponse[]>(`${this.baseUrl}/units/assignable`);
+  /** QA D4955: with a request, only its product, ABO/Rh compatible with the patient's group on file. */
+  listAssignableUnits(requestId?: string | null): Observable<BloodUnitResponse[]> {
+    const params = requestId ? new HttpParams().set('requestId', requestId) : undefined;
+    return this.http.get<BloodUnitResponse[]>(`${this.baseUrl}/units/assignable`, { params });
   }
 
   /** QA D4178: the laboratory records what became of a bag it issued and that was never hung. */

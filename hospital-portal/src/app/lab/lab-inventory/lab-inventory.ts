@@ -18,6 +18,7 @@ import {
   LabInstrumentService,
   LabInventoryItemResponse,
   LabInventoryItemRequest,
+  LabInventoryLot,
 } from '../../services/lab-instrument.service';
 import { AuthService } from '../../auth/auth.service';
 import { ToastService } from '../../core/toast.service';
@@ -36,6 +37,12 @@ const SAVE_FIELD_LABELS: Readonly<Record<string, string>> = {
   itemCode: 'LAB_INVENTORY.ITEM_CODE',
   quantity: 'LAB_INVENTORY.QUANTITY',
   reorderThreshold: 'LAB_INVENTORY.REORDER_THRESHOLD',
+};
+
+/** QA D4146: the lot form's fields, named in a refusal. */
+const LOT_FIELD_LABELS: Readonly<Record<string, string>> = {
+  lotNumber: 'LAB_INVENTORY.LOT_NUMBER',
+  quantity: 'LAB_INVENTORY.QUANTITY',
 };
 
 @Component({
@@ -95,6 +102,68 @@ export class LabInventoryComponent implements OnInit {
   saving = signal(false);
 
   form: LabInventoryItemRequest = this.emptyForm();
+
+  /** QA D4146 (r81, r82): the lots of the item being edited, and the lot being added. */
+  editingLots = signal<LabInventoryLot[]>([]);
+  lotBusy = signal(false);
+  newLot: LabInventoryLot = this.emptyLot();
+
+  /** The item has lots: its quantity, lot and expiry come from them, edited lot by lot. */
+  hasLots(): boolean {
+    return this.editingLots().length > 0;
+  }
+
+  addLot(): void {
+    const id = this.editingId();
+    if (!id || this.lotBusy()) return;
+    this.lotBusy.set(true);
+    this.instrumentService.addInventoryLot(id, this.newLot).subscribe({
+      next: (item) => this.lotSaved(item, 'LAB_INVENTORY.LOT_ADDED'),
+      error: (err) => this.lotFailed(err),
+    });
+  }
+
+  saveLot(lot: LabInventoryLot): void {
+    const id = this.editingId();
+    if (!id || !lot.id || this.lotBusy()) return;
+    this.lotBusy.set(true);
+    this.instrumentService.updateInventoryLot(id, lot.id, lot).subscribe({
+      next: (item) => this.lotSaved(item, 'LAB_INVENTORY.LOT_UPDATED'),
+      error: (err) => this.lotFailed(err),
+    });
+  }
+
+  async removeLot(lot: LabInventoryLot): Promise<void> {
+    const id = this.editingId();
+    if (!id || !lot.id || this.lotBusy()) return;
+    if (!(await this.confirmService.ask({ titleKey: 'LAB_INVENTORY.CONFIRM_REMOVE_LOT' }))) return;
+    this.lotBusy.set(true);
+    this.instrumentService.removeInventoryLot(id, lot.id).subscribe({
+      next: (item) => this.lotSaved(item, 'LAB_INVENTORY.LOT_REMOVED'),
+      error: (err) => this.lotFailed(err),
+    });
+  }
+
+  private lotSaved(item: LabInventoryItemResponse, key: string): void {
+    this.lotBusy.set(false);
+    this.toast.success(this.translate.instant(key));
+    this.editingLots.set((item.lots ?? []).map((lot) => ({ ...lot })));
+    this.form = { ...this.form, quantity: item.quantity };
+    this.newLot = this.emptyLot();
+    this.loadItems();
+  }
+
+  private lotFailed(err: unknown): void {
+    this.lotBusy.set(false);
+    this.toast.error(
+      labelledRefusalReason(err, this.translate, LOT_FIELD_LABELS) ??
+        this.translate.instant('LAB_INVENTORY.SAVE_ERROR'),
+    );
+  }
+
+  private emptyLot(): LabInventoryLot {
+    return { lotNumber: '', expirationDate: null, quantity: 0 };
+  }
 
   ngOnInit(): void {
     this.loadItems();
@@ -161,12 +230,15 @@ export class LabInventoryComponent implements OnInit {
       notes: item.notes,
     };
     this.editingId.set(item.id);
+    this.editingLots.set((item.lots ?? []).map((lot) => ({ ...lot })));
+    this.newLot = this.emptyLot();
     this.showForm.set(true);
   }
 
   cancelForm(): void {
     this.showForm.set(false);
     this.editingId.set(null);
+    this.editingLots.set([]);
     this.form = this.emptyForm();
   }
 

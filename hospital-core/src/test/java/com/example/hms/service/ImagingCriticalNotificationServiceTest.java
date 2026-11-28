@@ -355,6 +355,36 @@ class ImagingCriticalNotificationServiceTest {
         assertThat(report.getCriticalEscalationLevel()).isEqualTo((short) 3);
     }
 
+    /** QA D4952 (r82): the covering doctor and the médecin-chef read the prescriber's notice word for word. */
+    @Test
+    void d4952_eachStepTellsItsRecipientWhichStepReachedThem() {
+        ImagingReport cover = flagged();
+        cover.setCriticalNotifiedAt(LocalDateTime.now().minusMinutes(16));
+        ImagingReport lead = flagged();
+        lead.setCriticalNotifiedAt(LocalDateTime.now().minusMinutes(35));
+        lead.setCriticalEscalationLevel((short) 1);
+        when(imagingReportRepository.findCriticalAwaitingEscalation(any())).thenReturn(List.of(cover, lead));
+        when(ladder.seniors(hospitalId, com.example.hms.service.lab.CriticalResultEscalationLadder.Step.COVER,
+            "dr.ordering")).thenReturn(new java.util.LinkedHashSet<>(List.of("dr.cover")));
+        when(ladder.seniors(hospitalId, com.example.hms.service.lab.CriticalResultEscalationLadder.Step.MEDICAL_LEAD,
+            "dr.ordering")).thenReturn(new java.util.LinkedHashSet<>(List.of("dr.chef")));
+
+        service.escalateOverdue();
+
+        ArgumentCaptor<String> toCover = ArgumentCaptor.forClass(String.class);
+        verify(notificationService).created(toCover.capture(), eq("dr.cover"), eq("CRITICAL_IMAGING_FINDING_ESCALATION"));
+        assertThat(toCover.getValue()).contains("médecin de couverture");
+        ArgumentCaptor<String> toChef = ArgumentCaptor.forClass(String.class);
+        verify(notificationService).created(toChef.capture(), eq("dr.chef"), eq("CRITICAL_IMAGING_FINDING_ESCALATION"));
+        assertThat(toChef.getValue()).contains("prend ce patient en charge maintenant");
+        ArgumentCaptor<String> toPrescriber = ArgumentCaptor.forClass(String.class);
+        verify(notificationService, times(2)).created(toPrescriber.capture(), eq("dr.ordering"),
+            eq("CRITICAL_IMAGING_FINDING_ESCALATION"));
+        assertThat(toPrescriber.getAllValues()).allSatisfy(text -> assertThat(text)
+            .startsWith("ESCALADE — résultat d'imagerie critique non acquitté :")
+            .doesNotContain("couverture"));
+    }
+
     @Test
     void escalationKeepsFiringWithNoRoundCap() {
         ImagingReport report = flagged();

@@ -4872,6 +4872,10 @@
       "COMPLETED_HINT": "Requests whose results are all validated",
       "CANCELLED": "Cancelled"
     },
+    "CULTURE_TITLE": "Culture result",
+    "CULTURE_PENDING": "No culture report yet: the laboratory has not recorded one.",
+    "CULTURE_OPEN": "Open the culture report",
+    "CULTURE_ORGANISMS": "Organisms",
     "TIMELINE": {
       "TITLE": "Specimen and timeline",
       "ORDERED": "Ordered",
@@ -5361,6 +5365,16 @@
     "COPY_ERROR": "The message could not be copied."
   },
   "LAB_INVENTORY": {
+    "LOTS": "Lots in stock",
+    "LOTS_HINT": "Each lot has its own expiry and quantity; the item's quantity is their sum.",
+    "ADD_LOT": "Add the lot",
+    "REMOVE_LOT": "Remove the lot",
+    "LOT_ADDED": "Lot added",
+    "LOT_UPDATED": "Lot updated",
+    "LOT_REMOVED": "Lot removed",
+    "CONFIRM_REMOVE_LOT": "Remove this lot from the stock?",
+    "MORE_LOTS_ONE": "+ {{count}} other lot",
+    "MORE_LOTS_OTHER": "+ {{count}} other lots",
     "TITLE": "Lab Inventory",
     "SUBTITLE": "Manage consumables, reagents, and supplies",
     "LOADING": "Loading inventory…",
@@ -5960,8 +5974,6 @@
     "TOAST": {
       "VITALS_LOAD_FAILED": "Failed to load vitals",
       "MEDS_LOAD_FAILED": "Failed to load medications",
-      "ORDERS_CULTURE_ONLY": "Only open orders of a test configured as a culture are listed.",
-      "ORDERS_NONE_OPEN": "No open culture order. Only open orders of a test configured as a culture can take a culture report.",
       "ORDERS_LOAD_FAILED": "Failed to load orders",
       "HANDOFFS_LOAD_FAILED": "Failed to load handoffs",
       "REASON_REQUIRED": "A reason is required for Hold/Refuse",
@@ -10977,6 +10989,8 @@
     "acknowledgedBy": "Acknowledged by {{name}} · {{time}}",
     "acknowledgedBySomebody": "Acknowledged by another member of the team · {{time}}",
     "openPlatformItem": "Open",
+    "openImagingRequest": "Open the request",
+    "openBloodBank": "Open the blood bank",
     "platformRequest": {
       "open": "Write to the platform",
       "title": "Request to the platform",
@@ -13833,6 +13847,8 @@
     "LATE_ENTRY": "late entry"
   },
   "MICRO": {
+    "ORDERS_NONE_OPEN": "No open culture order. Only open orders of a test configured as a culture can take a culture report.",
+    "ORDERS_CULTURE_ONLY": "Only open orders of a test configured as a culture are listed.",
     "OTHER_REPORTS_EARLIER_MANY": "This order also has earlier reports:",
     "OTHER_REPORTS_EARLIER": "This order also has an earlier report:",
     "OTHER_REPORTS_LATER": "A later report exists for this order: read it before relying on this one.",
@@ -13907,6 +13923,7 @@
     "COL_SOURCE": "Source",
     "COL_STATUS": "Status",
     "COL_GROWTH": "Growth",
+    "COL_ORDER": "Order",
     "INTERP_SUSCEPTIBLE": "Susceptible",
     "INTERP_INTERMEDIATE": "Intermediate",
     "INTERP_RESISTANT": "Resistant",
@@ -14558,6 +14575,7 @@
     "UNIT_STATUS_TRANSFUSED": "Transfused",
     "UNIT_STATUS_RETURNED": "Returned",
     "UNIT_STATUS_DISCARDED": "Discarded",
+    "UNIT_STATUS_QUARANTINED": "Quarantined (reaction workup)",
     "UNIT_STATUS_EXPIRED": "Expired",
     "LOAD_ERROR": "Could not load blood bank records",
     "REQUEST_CREATED": "Transfusion request raised",

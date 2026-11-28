@@ -15,5 +15,10 @@ public enum BloodUnitStatus {
     /** Destroyed — breach of cold chain, reaction workup, or damage. Terminal. */
     DISCARDED,
     /** Past its expiry date. Terminal. */
-    EXPIRED
+    EXPIRED,
+    /**
+     * QA D4160 (r81, r82): the bag of a transfusion reaction, kept by the laboratory as evidence for the workup.
+     * Never back to stock; destroyed (DISCARDED, with its reason) once the workup is done.
+     */
+    QUARANTINED
 }

@@ -199,7 +199,8 @@ final class ComputedKeys {
             new Open("any role code supplied to a check, including X-Role-Code via ActingContext and PatientInsuranceServiceImpl; resolveOrNull falls back to the code when no label exists"));
         r.put("com/example/hms/service/ImagingCriticalNotificationService.java|message.key()",
             new Open("a NotificationText built by the service; each NotificationText.of / key(...) call is a literal site of its own"));
-        r.put("com/example/hms/service/ImagingCriticalNotificationService.java|message.key() #2",
+        // QA D4952: the escalation's notice is the step's own (cover, médecin-chef), built as message is.
+        r.put("com/example/hms/service/ImagingCriticalNotificationService.java|sent.key()",
             new Open("a NotificationText built by the service; each NotificationText.of / key(...) call is a literal site of its own"));
         r.put("com/example/hms/service/LabTestDefinitionServiceImpl.java|first.messageKey()",
             new Open("the first finding of the definition validator; each finding is built with a literal key"));

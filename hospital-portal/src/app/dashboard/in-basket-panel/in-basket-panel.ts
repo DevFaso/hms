@@ -39,6 +39,15 @@ export const NOTE_TO_SIGN_REFERENCE = 'ENCOUNTER_NOTE_SIGNATURE';
  */
 export const IMAGING_PREAUTH_REFERENCE = 'IMAGING_PREAUTH';
 
+/**
+ * QA D4953 (r82): a physician's task to authorise a nurse's or a midwife's imaging request
+ * (ImagingAuthorisationRequestFollowUp.REFERENCE_TYPE; its reference is the imaging order). It opens the request.
+ */
+export const IMAGING_AWAITING_PHYSICIAN_REFERENCE = 'IMAGING_AWAITING_PHYSICIAN';
+
+/** QA D4953 / D4167: the blood bank's tasks (requests, bags to recover, releases), opened on the blood bank. */
+const BLOOD_BANK_REFERENCE_PREFIXES = ['TRANSFUSION_', 'BLOOD_UNIT_'];
+
 /** QA D4100 (r81): the filter of the urgent items, beside the type filters. */
 export const CRITICAL_FILTER = 'CRITICAL';
 
@@ -160,6 +169,32 @@ export class InBasketPanelComponent {
     if (link) this.router.navigate(link);
   }
 
+  /**
+   * QA D4953 (r82): the page where a clinical task is done — the imaging request to authorise, or the blood bank.
+   * Null for an item handled in place or that has no page.
+   */
+  workLink(
+    item: InBasketItem,
+  ): { path: string[]; query?: Record<string, string>; labelKey: string } | null {
+    if (item.referenceType === IMAGING_AWAITING_PHYSICIAN_REFERENCE && item.referenceId) {
+      return {
+        path: ['/imaging'],
+        query: { order: item.referenceId },
+        labelKey: 'inBasket.openImagingRequest',
+      };
+    }
+    const type = item.referenceType ?? '';
+    if (BLOOD_BANK_REFERENCE_PREFIXES.some((prefix) => type.startsWith(prefix))) {
+      return { path: ['/transfusions'], labelKey: 'inBasket.openBloodBank' };
+    }
+    return null;
+  }
+
+  openWork(item: InBasketItem): void {
+    const link = this.workLink(item);
+    if (link) this.router.navigate(link.path, link.query ? { queryParams: link.query } : undefined);
+  }
+
   isNoteToSign(item: InBasketItem): boolean {
     return item.referenceType === NOTE_TO_SIGN_REFERENCE && !!item.encounterId;
   }
@@ -275,9 +310,11 @@ export class InBasketPanelComponent {
     // clock; forcing 12-hour produced "15 juil., 10:00 AM" — French date,
     // American time.
     return d.toLocaleString(currentLocale(), {
+      // QA D4161 (r81, r82): the lane screens' date and time — « 28 nov. 2026, 05:34 », with the year.
+      year: 'numeric',
       month: 'short',
       day: 'numeric',
-      hour: 'numeric',
+      hour: '2-digit',
       minute: '2-digit',
     });
   }

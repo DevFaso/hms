@@ -118,7 +118,7 @@
       aria-labelledby="diagnostics-lab-title"
       data-focus-return="[data-focus-place=lab-tabs] .tab.active || [data-focus-place=lab-search] input"
     >
-      <table>
+      <table data-cards-tablet>
         <thead>
           <tr>
             <th scope="col">{{ 'LAB.ORDER_CODE' | translate }}</th>
@@ -424,6 +424,42 @@
               @if (detailAwaitingValidation()) {
                 <p class="awaiting-validation" data-testid="detail-awaiting-validation">
                   {{ 'LAB.STATE.AWAITING_VALIDATION' | translate }}
+                </p>
+              }
+            </div>
+          }
+
+          @if (detailCultures(); as cultures) {
+            <!-- QA D4145 (r81, r82): a culture order shows its culture reports and opens them. -->
+            <div class="notes-section detail-result" data-testid="detail-cultures">
+              <span class="field-label">{{ 'LAB.CULTURE_TITLE' | translate }}</span>
+              @for (c of cultures; track c.id) {
+                <div class="result-line" [attr.data-testid]="'detail-culture-' + c.id">
+                  <strong>{{
+                    (c.growthResult ? 'MICRO.GROWTH_' + c.growthResult : 'MICRO.GROWTH_PENDING')
+                      | translate
+                  }}</strong>
+                  <span class="cell-secondary">{{ 'MICRO.STATUS_' + c.status | translate }}</span>
+                  @if (cultureOrganisms(c); as found) {
+                    <span
+                      >{{ 'LAB.CULTURE_ORGANISMS' | translate }}{{ 'COMMON.COLON' | translate }}
+                      {{ found }}</span
+                    >
+                  }
+                  <span class="cell-secondary">{{
+                    c.finalizedAt || c.createdAt | serverTime | dateTime
+                  }}</span>
+                  <a
+                    class="result-link"
+                    routerLink="/microbiology"
+                    [queryParams]="{ culture: c.id }"
+                    [attr.data-testid]="'detail-culture-link-' + c.id"
+                    >{{ 'LAB.CULTURE_OPEN' | translate }}</a
+                  >
+                </div>
+              } @empty {
+                <p class="cell-secondary" data-testid="detail-culture-pending">
+                  {{ 'LAB.CULTURE_PENDING' | translate }}
                 </p>
               }
             </div>

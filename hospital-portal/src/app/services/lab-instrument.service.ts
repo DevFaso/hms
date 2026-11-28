@@ -60,6 +60,15 @@ export interface LabInventoryItemRequest {
   notes?: string;
 }
 
+/** QA D4146 (r81, r82): one lot of an inventory item. */
+export interface LabInventoryLot {
+  id?: string;
+  lotNumber: string;
+  expirationDate?: string | null;
+  quantity: number;
+  expired?: boolean;
+}
+
 export interface LabInventoryItemResponse {
   id: string;
   name: string;
@@ -76,6 +85,8 @@ export interface LabInventoryItemResponse {
   lowStock: boolean;
   expired: boolean;
   notes?: string;
+  /** QA D4146: the item's active lots, first to expire first; its quantity is their sum. */
+  lots?: LabInventoryLot[];
   createdAt: string;
   updatedAt?: string;
 }
@@ -169,6 +180,23 @@ export class LabInstrumentService {
     request: LabInventoryItemRequest,
   ): Observable<LabInventoryItemResponse> {
     return this.http.put<LabInventoryItemResponse>(`/lab/inventory/${id}`, request);
+  }
+
+  /** QA D4146: a new lot of an item (the item's quantity becomes the sum of its lots). */
+  addInventoryLot(itemId: string, lot: LabInventoryLot): Observable<LabInventoryItemResponse> {
+    return this.http.post<LabInventoryItemResponse>(`/lab/inventory/${itemId}/lots`, lot);
+  }
+
+  updateInventoryLot(
+    itemId: string,
+    lotId: string,
+    lot: LabInventoryLot,
+  ): Observable<LabInventoryItemResponse> {
+    return this.http.put<LabInventoryItemResponse>(`/lab/inventory/${itemId}/lots/${lotId}`, lot);
+  }
+
+  removeInventoryLot(itemId: string, lotId: string): Observable<LabInventoryItemResponse> {
+    return this.http.delete<LabInventoryItemResponse>(`/lab/inventory/${itemId}/lots/${lotId}`);
   }
 
   deactivateInventoryItem(id: string): Observable<void> {

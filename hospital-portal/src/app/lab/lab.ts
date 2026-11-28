@@ -1,4 +1,5 @@
 import { PersonNamePipe } from '../shared/pipes/person-name.pipe';
+import { MicroCultureResponse, MicroService } from '../services/micro.service';
 import { textMatches, rankPeopleByName } from '../shared/person-search';
 import {
   Component,
@@ -127,6 +128,7 @@ export class LabComponent implements OnInit {
   /** QA D227: a readable order code, not the raw id. */
   readonly shortOrderCode = shortOrderCode;
   private readonly labService = inject(LabService);
+  private readonly microService = inject(MicroService);
   /** Rex on #1150: the order flow's requests end with the page (no order placed after leaving it). */
   private readonly destroyRef = inject(DestroyRef);
   private readonly hospitalService = inject(HospitalService);
@@ -257,6 +259,8 @@ export class LabComponent implements OnInit {
 
   /** Lab requests drawer: the open order's results, as the server graded them. */
   detailResults = signal<LabResultResponse[]>([]);
+  /** QA D4145 (r81, r82): the culture reports of a culture order, null while they are read or for another test. */
+  detailCultures = signal<MicroCultureResponse[] | null>(null);
   detailResultsLoading = signal(false);
   /**
    * The results the drawer shows a value for: released (validated) and not
@@ -1176,6 +1180,20 @@ export class LabComponent implements OnInit {
         },
       });
     }
+    // QA D4145 (r81, r82): a culture is resulted in Microbiologie, not as a lab result, and its order showed
+    // nothing once « Terminée ». The order shows its culture reports (outcome, organisms) and opens them.
+    this.detailCultures.set(null);
+    if (order.labTestCulture && order.patientId) {
+      this.microService.listForPatient(order.patientId).subscribe({
+        next: (list) => {
+          if (generation !== this.detailGeneration) return;
+          this.detailCultures.set((list ?? []).filter((c) => c.labOrderId === order.id));
+        },
+        error: () => {
+          if (generation === this.detailGeneration) this.detailCultures.set([]);
+        },
+      });
+    }
     // QA D962: a rejected specimen and its reason show on the order, so the
     // ordering doctor sees why a new sample is needed.
     this.detailSpecimens.set([]);
@@ -1189,8 +1207,17 @@ export class LabComponent implements OnInit {
     });
   }
 
+  /** QA D4145: the organisms a culture grew, named. */
+  cultureOrganisms(culture: MicroCultureResponse): string {
+    return (culture.isolates ?? [])
+      .map((isolate) => isolate.organismName)
+      .filter((name) => !!name)
+      .join(', ');
+  }
+
   closeDetail(): void {
     ++this.detailGeneration;
+    this.detailCultures.set(null);
     this.selectedOrder.set(null);
     this.detailSpecimens.set([]);
     this.detailResults.set([]);

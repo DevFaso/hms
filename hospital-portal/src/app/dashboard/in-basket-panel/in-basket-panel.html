@@ -216,6 +216,16 @@
                 {{ 'inBasket.openPlatformItem' | translate }}
               </button>
             }
+            @if (workLink(item); as link) {
+              <button
+                type="button"
+                class="btn-secondary btn-sm btn-review"
+                data-testid="in-basket-open-work"
+                (click)="openWork(item)"
+              >
+                {{ link.labelKey | translate }}
+              </button>
+            }
             @if (isNoteToSign(item)) {
               <button
                 type="button"

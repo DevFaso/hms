@@ -127,6 +127,6 @@ class StaffFacingTextFrenchTest {
         com.example.hms.service.i18n.NotificationText escalationText =
             ReflectionTestUtils.invokeMethod(service, "buildText", critical, true);
         String escalation = escalationText.render(messageSource, java.util.Locale.FRENCH);
-        assertThat(escalation).startsWith("ESCALADE - résultat de laboratoire critique non acquitté : ");
+        assertThat(escalation).startsWith("ESCALADE — résultat de laboratoire critique non acquitté : ");
     }
 }

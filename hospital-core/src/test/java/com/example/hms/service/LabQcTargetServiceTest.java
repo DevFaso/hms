@@ -29,6 +29,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 /**
  * r63 D2304: the lab director's QC target. Saving creates or replaces the
@@ -106,6 +108,24 @@ class LabQcTargetServiceTest {
         LabQcTargetRequestDTO zeroSd = request("4.0", "0");
         assertThatThrownBy(() -> service.save(zeroSd))
             .isInstanceOfSatisfying(FieldBusinessException.class, ex -> assertThat(ex.getField()).isEqualTo("targetSd"));
+    }
+
+    /** QA D4956 (r82): a target was accepted on a culture test while every run on it is refused. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"culture", "qualitative"})
+    void d4956_aCultureOrQualitativeTestTakesNoTarget(String kind) {
+        if ("culture".equals(kind)) {
+            potassium.setCulture(true);
+        } else {
+            potassium.setExpectedResult("Négatif");
+        }
+        when(definitionRepository.findById(potassium.getId())).thenReturn(Optional.of(potassium));
+
+        LabQcTargetRequestDTO target = request("4.0", "0.1");
+        assertThatThrownBy(() -> service.save(target))
+            .isInstanceOfSatisfying(FieldBusinessException.class,
+                ex -> assertThat(ex.getField()).isEqualTo("testDefinitionId"));
+        verify(targetRepository, never()).save(any());
     }
 
     @Test

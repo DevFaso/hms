@@ -4872,6 +4872,10 @@
       "COMPLETED_HINT": "Solicitudes con todos los resultados validados",
       "CANCELLED": "Canceladas"
     },
+    "CULTURE_TITLE": "Resultado del cultivo",
+    "CULTURE_PENDING": "Aún no hay informe de cultivo: el laboratorio no ha registrado ninguno.",
+    "CULTURE_OPEN": "Abrir el informe de cultivo",
+    "CULTURE_ORGANISMS": "Microorganismos",
     "TIMELINE": {
       "TITLE": "Muestra y seguimiento",
       "ORDERED": "Solicitada",
@@ -5361,6 +5365,16 @@
     "COPY_ERROR": "The message could not be copied."
   },
   "LAB_INVENTORY": {
+    "LOTS": "Lotes en stock",
+    "LOTS_HINT": "Cada lote tiene su caducidad y su cantidad; la cantidad del artículo es su suma.",
+    "ADD_LOT": "Añadir el lote",
+    "REMOVE_LOT": "Retirar el lote",
+    "LOT_ADDED": "Lote añadido",
+    "LOT_UPDATED": "Lote modificado",
+    "LOT_REMOVED": "Lote retirado",
+    "CONFIRM_REMOVE_LOT": "¿Retirar este lote del stock?",
+    "MORE_LOTS_ONE": "+ {{count}} lote más",
+    "MORE_LOTS_OTHER": "+ {{count}} lotes más",
     "TITLE": "Inventario de laboratorio",
     "SUBTITLE": "Gestionar consumibles, reactivos y suministros",
     "LOADING": "Cargando inventario…",
@@ -5960,8 +5974,6 @@
     "TOAST": {
       "VITALS_LOAD_FAILED": "Error al cargar los signos vitales",
       "MEDS_LOAD_FAILED": "Error al cargar los medicamentos",
-      "ORDERS_CULTURE_ONLY": "Solo se proponen las órdenes abiertas de una prueba configurada como cultivo.",
-      "ORDERS_NONE_OPEN": "Ninguna orden de cultivo abierta. Solo una orden abierta de una prueba configurada como cultivo puede recibir un informe de cultivo.",
       "ORDERS_LOAD_FAILED": "Error al cargar las órdenes",
       "HANDOFFS_LOAD_FAILED": "Error al cargar los traspasos",
       "REASON_REQUIRED": "Se requiere un motivo para pausar o rechazar",
@@ -10977,6 +10989,8 @@
     "acknowledgedBy": "Confirmada por {{name}} · {{time}}",
     "acknowledgedBySomebody": "Confirmada por otro miembro del equipo · {{time}}",
     "openPlatformItem": "Open",
+    "openImagingRequest": "Abrir la solicitud",
+    "openBloodBank": "Abrir el banco de sangre",
     "platformRequest": {
       "open": "Write to the platform",
       "title": "Request to the platform",
@@ -13833,6 +13847,8 @@
     "LATE_ENTRY": "registro tardío"
   },
   "MICRO": {
+    "ORDERS_NONE_OPEN": "Ninguna orden de cultivo abierta. Solo una orden abierta de una prueba configurada como cultivo puede recibir un informe de cultivo.",
+    "ORDERS_CULTURE_ONLY": "Solo se proponen las órdenes abiertas de una prueba configurada como cultivo.",
     "OTHER_REPORTS_EARLIER_MANY": "Esta solicitud también tiene informes anteriores:",
     "OTHER_REPORTS_EARLIER": "Esta solicitud también tiene un informe anterior:",
     "OTHER_REPORTS_LATER": "Existe un informe más reciente para esta solicitud: léalo antes de fiarse de este.",
@@ -13907,6 +13923,7 @@
     "COL_SOURCE": "Origen",
     "COL_STATUS": "Estado",
     "COL_GROWTH": "Crecimiento",
+    "COL_ORDER": "Solicitud",
     "INTERP_SUSCEPTIBLE": "Sensible",
     "INTERP_INTERMEDIATE": "Intermedio",
     "INTERP_RESISTANT": "Resistente",
@@ -14558,6 +14575,7 @@
     "UNIT_STATUS_TRANSFUSED": "Transfundida",
     "UNIT_STATUS_RETURNED": "Devuelta",
     "UNIT_STATUS_DISCARDED": "Desechada",
+    "UNIT_STATUS_QUARANTINED": "En cuarentena (estudio de la reacción)",
     "UNIT_STATUS_EXPIRED": "Caducada",
     "LOAD_ERROR": "No se pudieron cargar los datos del banco de sangre",
     "REQUEST_CREATED": "Solicitud de transfusión registrada",

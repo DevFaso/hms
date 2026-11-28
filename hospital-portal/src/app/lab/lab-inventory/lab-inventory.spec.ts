@@ -360,6 +360,51 @@ describe('LabInventoryComponent', () => {
     flushItems();
   });
 
+  // QA D4146 (r81, r82): a second lot of the same reagent could not be recorded.
+  it('QA D4146 — lists the other lots and adds a lot to the item being edited', () => {
+    fixture.detectChanges();
+    flushItems({
+      ...PAGED,
+      content: [
+        mockItem({
+          lotNumber: 'LOT-01',
+          lots: [
+            { id: 'l-1', lotNumber: 'LOT-01', quantity: 3, expirationDate: '2026-12-20' },
+            { id: 'l-2', lotNumber: 'LOT-02', quantity: 10, expirationDate: '2027-06-30' },
+          ],
+        }),
+      ],
+    });
+    fixture.detectChanges();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="inventory-more-lots"]')
+        ?.textContent,
+    ).toContain('LAB_INVENTORY.MORE_LOTS_ONE');
+
+    component.openEdit(component.items()[0]);
+    expect(component.hasLots()).toBeTrue();
+    component.newLot = { lotNumber: 'LOT-03', expirationDate: '2027-09-30', quantity: 5 };
+    component.addLot();
+
+    const req = httpMock.expectOne(
+      (r) => r.url.endsWith('/lab/inventory/item-1/lots') && r.method === 'POST',
+    );
+    expect(req.request.body.lotNumber).toBe('LOT-03');
+    req.flush(
+      mockItem({
+        quantity: 18,
+        lots: [
+          { id: 'l-1', lotNumber: 'LOT-01', quantity: 3 },
+          { id: 'l-2', lotNumber: 'LOT-02', quantity: 10 },
+          { id: 'l-3', lotNumber: 'LOT-03', quantity: 5 },
+        ],
+      }),
+    );
+    expect(component.editingLots().length).toBe(3);
+    expect(component.form.quantity).toBe(18);
+    flushItems();
+  });
+
   it('should handle save error', () => {
     fixture.detectChanges();
     flushItems();

@@ -83,10 +83,12 @@
       </div>
     } @else {
       <div class="table-wrap">
-        <table class="data-table" data-testid="cultures-table">
+        <table class="data-table" data-testid="cultures-table" data-cards-tablet>
           <thead>
             <tr>
               <th>{{ 'MICRO.COL_CREATED' | translate }}</th>
+              <!-- QA D4145: the order a report belongs to, to tell two reports of one patient apart. -->
+              <th>{{ 'MICRO.COL_ORDER' | translate }}</th>
               <th>{{ 'MICRO.COL_PATIENT' | translate }}</th>
               <th>{{ 'MICRO.COL_TEST' | translate }}</th>
               <th>{{ 'MICRO.COL_SOURCE' | translate }}</th>
@@ -104,6 +106,7 @@
                 tabindex="0"
               >
                 <td>{{ culture.createdAt | serverTime | dateTime }}</td>
+                <td>{{ shortOrderCode(culture.labOrderCode) || '—' }}</td>
                 <td>{{ culture.patientName || '—' }}</td>
                 <td>{{ culture.labTestName || '—' }}</td>
                 <td>{{ culture.specimenSource || '—' }}</td>
@@ -126,6 +129,9 @@
                   >
                     {{ growthLabel(culture.growthResult) }}
                   </span>
+                  @if (organisms(culture); as found) {
+                    <span class="cell-secondary" data-testid="culture-organisms">{{ found }}</span>
+                  }
                 </td>
               </tr>
             }

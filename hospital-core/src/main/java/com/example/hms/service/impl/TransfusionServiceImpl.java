@@ -468,6 +468,27 @@ public class TransfusionServiceImpl implements TransfusionService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<BloodUnitResponseDTO> listAssignableUnits(UUID requestId) {
+        if (requestId == null) {
+            return listAssignableUnits();
+        }
+        TransfusionRequest request = loadRequestScoped(requestId);
+        // The screen a crossmatch would use (currentScreen), read without moving the request onto it.
+        PatientBloodGroup group = request.getPatient() == null || request.getHospital() == null
+            ? request.getBloodGroup()
+            : bloodGroupRepository.findByPatient_IdAndHospital_IdAndSupersededFalse(
+                    request.getPatient().getId(), request.getHospital().getId())
+                .orElse(request.getBloodGroup());
+        return unitRepository.findAssignable(requireHospital(), LocalDate.now(clock)).stream()
+            .filter(unit -> unit.getProductType() == request.getProductType())
+            .filter(unit -> group == null || group.getAboGroup() == null
+                || serologicallyCompatible(group, unit, request) || isPlateletRhOnlyMismatch(group, unit, request))
+            .map(mapper::toDto)
+            .toList();
+    }
+
+    @Override
     public BloodUnitResponseDTO discardUnit(UUID unitId, String reason) {
         if (!StringUtils.hasText(reason)) {
             throw new com.example.hms.exception.FieldBusinessException("reason", "transfusion.unit.discardReasonRequired");
@@ -1457,6 +1478,10 @@ public class TransfusionServiceImpl implements TransfusionService {
         if (status == BloodUnitStatus.ISSUED || status == BloodUnitStatus.TRANSFUSED) {
             return true;
         }
+        // QA D4160: a reaction's bag, quarantined, was hung.
+        if (status == BloodUnitStatus.QUARANTINED) {
+            return true;
+        }
         // Discarded after it went out: never recovered, or hung and then stopped (a reaction).
         return status == BloodUnitStatus.DISCARDED
             && (bag.getReturnOutcome() == com.example.hms.enums.BloodUnitReturnOutcome.NOT_RECOVERED
@@ -2013,7 +2038,8 @@ public class TransfusionServiceImpl implements TransfusionService {
 
         // The implicated bag is evidence for the workup, not stock. A delayed
         // reaction to a bag that ran to the end leaves it what it is: transfused.
-        discardHungUnit(administration.getBloodUnit(),
+        // QA D4160: it is « en quarantaine », kept by the laboratory, not « détruite ».
+        quarantineHungUnit(administration, administration.getBloodUnit(),
             MessageUtil.resolve(com.example.hms.service.i18n.NotificationLocales.STAFF,
                 "transfusion.reaction.discardReason", reactionLabel(request.getReactionType())));
         completeRequestIfDone(administration.getRequest());
@@ -2272,7 +2298,30 @@ public class TransfusionServiceImpl implements TransfusionService {
         }
     }
 
-    /** The bag behind a stopped transfusion or a reaction; a transfused or discarded one stays as it is. */
+    /**
+     * QA D4160 (r81, r82): the bag of a reaction read « Détruite » while the haemovigilance task said it was kept as
+     * evidence. It is quarantined: never back to stock, destroyed by the laboratory once the workup is done. A bag
+     * already transfused, quarantined or destroyed by the laboratory stays as it is.
+     */
+    private void quarantineHungUnit(TransfusionAdministration administration, BloodUnit unit, String reason) {
+        if (unit == null) {
+            return;
+        }
+        // A bag the bedside stop of this administration discarded moments before the reaction was written is the
+        // reaction's bag too; one the laboratory destroyed (another reason) stays destroyed.
+        boolean discardedByTheStop = unit.getStatus() == BloodUnitStatus.DISCARDED
+            && unit.getReturnOutcome() == null
+            && Objects.equals(unit.getDiscardReason(), administration.getStopReason());
+        if (unit.getStatus() == BloodUnitStatus.QUARANTINED || unit.getStatus() == BloodUnitStatus.TRANSFUSED
+                || (unit.getStatus() == BloodUnitStatus.DISCARDED && !discardedByTheStop)) {
+            return;
+        }
+        unit.setStatus(BloodUnitStatus.QUARANTINED);
+        unit.setDiscardReason(reason);
+        unitRepository.save(unit);
+    }
+
+    /** The bag behind a stopped transfusion; a transfused or discarded one stays as it is. */
     private void discardHungUnit(BloodUnit unit, String reason) {
         if (unit != null && unit.getStatus() != BloodUnitStatus.DISCARDED
                 && unit.getStatus() != BloodUnitStatus.TRANSFUSED) {

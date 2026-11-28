@@ -4301,4 +4301,10 @@
                  splitStatements="true" stripComments="false"/>
     </changeSet>
 
+    <!-- V495 (QA D4146): the lots of a lab inventory item (lot, expiry, quantity each); backfilled from the item's own lot. -->
+    <changeSet id="V495-lab-inventory-lots" author="hms-team" runOnChange="false">
+        <sqlFile path="V495__lab_inventory_lots.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
 </databaseChangeLog>

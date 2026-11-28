@@ -50,6 +50,7 @@ class LabInventoryServiceImplTest {
     @Mock private HospitalRepository hospitalRepository;
     @Mock private LabInventoryItemMapper mapper;
     @Mock private MessageSource messageSource;
+    @Mock private com.example.hms.repository.LabInventoryLotRepository lotRepository;
 
     @InjectMocks
     private LabInventoryServiceImpl service;
@@ -358,5 +359,96 @@ class LabInventoryServiceImplTest {
             .isInstanceOf(AccessDeniedException.class);
 
         verify(inventoryRepository, never()).save(any());
+    }
+
+    // ── QA D4146 (r81, r82): several lots of one item ─────────────
+
+    /** The lot rows of the item, kept in memory as the repository would. */
+    private final java.util.List<com.example.hms.model.LabInventoryLot> lots = new java.util.ArrayList<>();
+
+    private void lotsInMemory() {
+        when(inventoryRepository.findByIdAndActiveTrue(ITEM_ID)).thenReturn(Optional.of(item));
+        when(inventoryRepository.save(any(LabInventoryItem.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(mapper.toDto(any(LabInventoryItem.class))).thenAnswer(inv -> {
+            LabInventoryItem it = inv.getArgument(0);
+            LabInventoryItemResponseDTO dto = new LabInventoryItemResponseDTO();
+            dto.setQuantity(it.getQuantity());
+            dto.setLotNumber(it.getLotNumber());
+            dto.setExpirationDate(it.getExpirationDate());
+            return dto;
+        });
+        when(lotRepository.save(any(com.example.hms.model.LabInventoryLot.class))).thenAnswer(inv -> {
+            com.example.hms.model.LabInventoryLot lot = inv.getArgument(0);
+            if (lot.getId() == null) {
+                lot.setId(UUID.randomUUID());
+                lots.add(lot);
+            }
+            return lot;
+        });
+        when(lotRepository.findActiveForItem(ITEM_ID)).thenAnswer(inv -> lots.stream()
+            .filter(com.example.hms.model.LabInventoryLot::isActive)
+            .sorted(java.util.Comparator.comparing(com.example.hms.model.LabInventoryLot::getExpirationDate,
+                java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
+            .toList());
+        when(lotRepository.findByItem_IdAndLotNumberIgnoreCase(any(), anyString())).thenAnswer(inv -> lots.stream()
+            .filter(l -> l.getLotNumber().equalsIgnoreCase(inv.getArgument(1))).findFirst());
+        when(lotRepository.findByIdAndItem_Id(any(), any())).thenAnswer(inv -> lots.stream()
+            .filter(l -> l.getId().equals(inv.getArgument(0))).findFirst());
+    }
+
+    private static com.example.hms.payload.dto.LabInventoryLotRequestDTO lot(String number, String expiry, int quantity) {
+        return com.example.hms.payload.dto.LabInventoryLotRequestDTO.builder().lotNumber(number)
+            .expirationDate(java.time.LocalDate.parse(expiry)).quantity(quantity).build();
+    }
+
+    @Test
+    @DisplayName("QA D4146: a second lot of an item is recorded beside the first; the item sums them")
+    void d4146_aSecondLotIsRecordedBesideTheFirst() {
+        item.setLotNumber("LOT-01");
+        item.setExpirationDate(java.time.LocalDate.now().plusDays(20));
+        item.setQuantity(3);
+        lotsInMemory();
+
+        LabInventoryItemResponseDTO after = service.addLot(ITEM_ID,
+            lot("LOT-02", java.time.LocalDate.now().plusDays(200).toString(), 10));
+
+        assertThat(lots).extracting(com.example.hms.model.LabInventoryLot::getLotNumber)
+            .containsExactlyInAnyOrder("LOT-01", "LOT-02");
+        assertThat(after.getLots()).hasSize(2);
+        assertThat(item.getQuantity()).isEqualTo(13);
+        // The lot used first is the one that expires first.
+        assertThat(item.getLotNumber()).isEqualTo("LOT-01");
+    }
+
+    @Test
+    @DisplayName("QA D4146: the same lot twice is refused; a used-up lot leaves the stock")
+    void d4146_theSameLotTwiceIsRefused_andAUsedUpLotLeavesTheStock() {
+        lotsInMemory();
+        service.addLot(ITEM_ID, lot("LOT-A", "2027-01-31", 4));
+        service.addLot(ITEM_ID, lot("LOT-B", "2027-06-30", 6));
+        com.example.hms.payload.dto.LabInventoryLotRequestDTO again = lot("lot-a", "2027-02-01", 1);
+
+        assertThatThrownBy(() -> service.addLot(ITEM_ID, again)).isInstanceOf(BusinessRuleException.class);
+
+        UUID first = lots.get(0).getId();
+        service.removeLot(ITEM_ID, first);
+        assertThat(item.getQuantity()).isEqualTo(6);
+        assertThat(item.getLotNumber()).isEqualTo("LOT-B");
+        assertThat(item.getExpirationDate()).isEqualTo(java.time.LocalDate.parse("2027-06-30"));
+    }
+
+    @Test
+    @DisplayName("QA D4146: an empty first lot gives way to the next lot that has stock")
+    void d4146_theItemShowsTheFirstLotThatStillHasStock() {
+        LabInventoryItem it = new LabInventoryItem();
+        com.example.hms.model.LabInventoryLot empty = com.example.hms.model.LabInventoryLot.builder()
+            .lotNumber("OLD").quantity(0).expirationDate(java.time.LocalDate.parse("2026-12-01")).build();
+        com.example.hms.model.LabInventoryLot full = com.example.hms.model.LabInventoryLot.builder()
+            .lotNumber("NEW").quantity(5).expirationDate(java.time.LocalDate.parse("2027-05-01")).build();
+
+        LabInventoryServiceImpl.summarise(it, List.of(empty, full));
+
+        assertThat(it.getQuantity()).isEqualTo(5);
+        assertThat(it.getLotNumber()).isEqualTo("NEW");
     }
 }

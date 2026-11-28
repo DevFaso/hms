@@ -374,6 +374,38 @@ describe('InBasketPanelComponent', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/encounters', 'enc-42']);
   });
 
+  it('QA D4953 (r82): an imaging request to authorise opens it; a blood bank task opens the blood bank', () => {
+    inBasketSpy.getItems.and.returnValue(
+      of(
+        mockPage([
+          mockItem({
+            id: 'img-1',
+            referenceType: 'IMAGING_AWAITING_PHYSICIAN',
+            referenceId: 'order-7',
+          }),
+          mockItem({ id: 'bb-1', referenceType: 'BLOOD_UNIT_TO_RECOVER', referenceId: 'unit-3' }),
+          mockItem({ id: 'lab-1' }),
+        ]),
+      ),
+    );
+    const router = TestBed.inject(Router);
+    spyOn(router, 'navigate').and.resolveTo(true);
+    fixture.detectChanges();
+
+    const buttons = fixture.nativeElement.querySelectorAll('[data-testid="in-basket-open-work"]');
+    expect(buttons.length).toBe(2);
+    (buttons[0] as HTMLButtonElement).click();
+    expect(router.navigate).toHaveBeenCalledWith(['/imaging'], {
+      queryParams: { order: 'order-7' },
+    });
+    (buttons[1] as HTMLButtonElement).click();
+    expect(router.navigate).toHaveBeenCalledWith(['/transfusions'], undefined);
+  });
+
+  it('QA D4161 (r82): an item date names the year, like every lane screen', () => {
+    expect(component.formatDate('2026-11-27T05:34:00')).toContain('2026');
+  });
+
   it('D3866 (r77/r81): every action of an item is a house button, never a bare browser one', () => {
     inBasketSpy.getItems.and.returnValue(
       of(

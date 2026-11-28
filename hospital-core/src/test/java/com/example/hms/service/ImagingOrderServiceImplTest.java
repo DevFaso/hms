@@ -2892,6 +2892,25 @@ class ImagingOrderServiceImplTest {
         verify(imagingOrderRepository, never()).save(any());
     }
 
+    /** QA D4954 (r82): check-in and start of a pending request answered with the wrong reason. */
+    @Test
+    void d4954_checkInStartAndExamRecordOfAPendingRequestSayItWaitsForAPhysician() {
+        nursesPendingRequest(UUID.randomUUID());
+        signInAs(UUID.randomUUID(), TECHNICIAN);
+
+        assertThatThrownBy(() -> imagingOrderService.updateOrderStatus(orderId, step(ImagingOrderStatus.IN_PROGRESS)))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .hasMessage("imaging.order.awaitingPhysician");
+        assertThatThrownBy(() -> imagingOrderService.checkInPatient(orderId))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .hasMessage("imaging.order.awaitingPhysician");
+        com.example.hms.payload.dto.imaging.ImagingExamRecordRequestDTO record =
+            new com.example.hms.payload.dto.imaging.ImagingExamRecordRequestDTO();
+        assertThatThrownBy(() -> imagingOrderService.recordExam(orderId, record))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .hasMessage("imaging.order.awaitingPhysician");
+    }
+
     @Test
     void d4140_anOrderWrittenBeforeTheFlag_placedByANurseAndUnsigned_isNotStartedEither() {
         UUID nurse = UUID.randomUUID();
