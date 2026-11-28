@@ -773,7 +773,29 @@
     "SEATS_COUNT_ONE": "{{count}} licencia de usuario incluida",
     "SEATS_COUNT_OTHER": "{{count}} licencias de usuario incluidas",
     "USED_BY_ONE": "Usado por {{count}} organización",
-    "USED_BY_OTHER": "Usado por {{count}} organizaciones"
+    "USED_BY_OTHER": "Usado por {{count}} organizaciones",
+    "MODULE": {
+      "ADMISSIONS_TITLE": "Hospitalizaciones",
+      "ADMISSIONS_DESCRIPTION": "Ingresos, camas y altas",
+      "BILLING_TITLE": "Facturación",
+      "BILLING_DESCRIPTION": "Facturas, caja y aseguradoras",
+      "BLOOD_BANK_TITLE": "Banco de sangre",
+      "BLOOD_BANK_DESCRIPTION": "Reservas de sangre y transfusiones",
+      "EMERGENCY_TITLE": "Urgencias",
+      "EMERGENCY_DESCRIPTION": "Triaje y atención de urgencias",
+      "IMAGING_TITLE": "Imagenología",
+      "IMAGING_DESCRIPTION": "Solicitudes e informes de imagen",
+      "LAB_TITLE": "Laboratorio",
+      "LAB_DESCRIPTION": "Análisis y resultados",
+      "MATERNITY_TITLE": "Maternidad",
+      "MATERNITY_DESCRIPTION": "Embarazo, trabajo de parto y parto",
+      "MICROBIOLOGY_TITLE": "Microbiología",
+      "MICROBIOLOGY_DESCRIPTION": "Cultivos y antibiogramas",
+      "PATIENT_PORTAL_TITLE": "Portal del paciente",
+      "PATIENT_PORTAL_DESCRIPTION": "Acceso de los pacientes a su historia",
+      "PHARMACY_TITLE": "Farmacia",
+      "PHARMACY_DESCRIPTION": "Dispensación y existencias de medicamentos"
+    }
   },
   "ORG_REGION": {
     "TITLE": "Residencia de datos",
@@ -16949,7 +16971,10 @@
       "NO_ACTIVE_PLAN": "Ningún plan activo que asignar: cree uno más arriba.",
       "HISTORY": "Planes anteriores",
       "HISTORY_LINE": "del {{from}} al {{to}}",
-      "LOAD_FAILED": "No se pudieron cargar las asignaciones. Inténtelo de nuevo."
+      "LOAD_FAILED": "No se pudieron cargar las asignaciones. Inténtelo de nuevo.",
+      "SAME_PLAN_HINT": "Este ya es el plan de esta organización: cambie las licencias o la periodicidad para modificar la suscripción.",
+      "SAME_PLAN_REFUSAL": "No cambia nada: mismo plan, mismas licencias y misma periodicidad.",
+      "SEATS_ABOVE_PLAN": "Más licencias de las que incluye el plan ({{included}}): verifique el precio acordado."
     },
     "AUDIT_TABS": {
       "LABEL": "Pantallas de auditoría",

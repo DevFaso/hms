@@ -390,7 +390,7 @@ export class ReportsComponent implements OnInit {
       return;
     }
     refuseFields(root, [], ['rep-run-period'], '');
-    this.runFor.set(null);
+    // QA D4703: the dialog stays open until the server answers, so a refusal is said on the period field.
     this.runNow(definition, token);
   }
 
@@ -401,6 +401,7 @@ export class ReportsComponent implements OnInit {
     this.reportsService.runNow(definition.id, periodToken).subscribe({
       next: (run) => {
         this.actingOnId.set(null);
+        if (this.runFor()?.id === definition.id) this.runFor.set(null);
         if (run.status === 'SUCCEEDED') {
           this.toast.success(this.translate.instant('REPORTS.RUN_SENT'));
           this.runNotice.set({
@@ -417,8 +418,19 @@ export class ReportsComponent implements OnInit {
         this.toggleRuns(definition);
       },
       error: (err) => {
-        this.toast.error(err?.error?.message ?? this.translate.instant('REPORTS.RUN_NOW_FAILED'));
         this.actingOnId.set(null);
+        // QA D4703: a refusal (a period that has not ended, already sent, unreadable, a stopped report) is said
+        // on the period field of the open dialog, in the server's words.
+        const reason = refusalReason(err);
+        if (reason && this.runFor()?.id === definition.id) {
+          const root = this.host.nativeElement;
+          refuseFields(root, [{ id: 'rep-run-period', message: reason }], ['rep-run-period']);
+          focusFirstInvalid(root, ['rep-run-period']);
+          return;
+        }
+        this.toast.error(
+          reason ?? err?.error?.message ?? this.translate.instant('REPORTS.RUN_NOW_FAILED'),
+        );
       },
     });
   }

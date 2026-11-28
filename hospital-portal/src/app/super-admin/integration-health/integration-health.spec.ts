@@ -132,6 +132,23 @@ describe('IntegrationHealthComponent', () => {
     expect(host.textContent).not.toContain('FHIR Reference Sandbox');
   });
 
+  it('a stub integration never shows a failing or healthy pill beside « not configured » (D4702)', () => {
+    const summary = fakeSummary();
+    summary.integrations[0].stub = true;
+    summary.integrations[0].rolledUpStatus = 'FAILING';
+    service.getInventory.and.returnValue(of(summary));
+
+    const fixture = setupFixture();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const pill = host.querySelector(
+      '[data-testid="integration-status-eligibility"]',
+    ) as HTMLElement;
+    // The pill reads the « no history » status (the raw value: no translations are loaded here), never FAILING.
+    expect(pill.textContent?.trim()).toBe('NO_HISTORY');
+    expect(pill.style.color).not.toContain('239, 68, 68'); // not the failing red
+  });
+
   it('shows the error panel when the inventory call fails', () => {
     service.getInventory.and.returnValue(throwError(() => new Error('boom')));
 

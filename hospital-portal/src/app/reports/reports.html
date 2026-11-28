@@ -74,15 +74,18 @@
               <td class="actions-cell">
                 <!-- QA D4023: three buttons of the house system, wrapping inside the cell at 390 px. -->
                 <div class="row-actions">
-                  <button
-                    class="btn-primary btn-sm"
-                    type="button"
-                    data-testid="report-run"
-                    [disabled]="actingOnId() === def.id"
-                    (click)="openRun(def)"
-                  >
-                    {{ 'REPORTS.RUN_NOW' | translate }}
-                  </button>
+                  <!-- QA D4703: a stopped report is not run; « Reprendre » comes first. -->
+                  @if (def.active) {
+                    <button
+                      class="btn-primary btn-sm"
+                      type="button"
+                      data-testid="report-run"
+                      [disabled]="actingOnId() === def.id"
+                      (click)="openRun(def)"
+                    >
+                      {{ 'REPORTS.RUN_NOW' | translate }}
+                    </button>
+                  }
                   <button
                     class="btn-secondary btn-sm"
                     type="button"
@@ -218,6 +221,7 @@
         class="btn-primary"
         type="button"
         data-testid="report-run-confirm"
+        [disabled]="actingOnId() === def.id"
         (click)="confirmRun()"
       >
         {{ 'REPORTS.RUN_CONFIRM' | translate }}
