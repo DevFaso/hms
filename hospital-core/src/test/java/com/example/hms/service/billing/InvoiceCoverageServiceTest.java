@@ -462,6 +462,27 @@ class InvoiceCoverageServiceTest {
     }
 
     @Test
+    @DisplayName("QA D4228: a coverage of RAMU linked to a plan of another payer bills no payer share at all, never "
+        + "the other payer; linked to RAMU's own plan it bills RAMU")
+    void aPlanOfAnotherPayerIsNeverBilled() {
+        Payer ramu = payers.findByIdAndHospitalId(plan.getPayerId(), HOSPITAL_A).orElseThrow();
+        Payer other = Payer.builder().hospitalId(HOSPITAL_A).code("MUT-TEST-A").name("Mutuelle Test A").build();
+        other.setId(UUID.randomUUID());
+        when(payers.findByHospitalIdOrderByCodeAsc(HOSPITAL_A)).thenReturn(List.of(other, ramu));
+        coverage.setPayerCode("MUT-TEST-A");
+        UUID patientId = invoice.getPatient().getId();
+        LocalDate day = LocalDate.of(2026, 11, 22);
+
+        assertThat(service.billedCoverage(patientId, HOSPITAL_A, day)).isEmpty();
+        assertThat(service.quote(patientId, HOSPITAL_A, day, new BigDecimal("2000"), null, null)).isEmpty();
+        assertThat(service.applyAtIssue(invoice, BILLING_A)).isEqualByComparingTo("0");
+        assertThat(ledger).isEmpty();
+
+        coverage.setPayerCode("RAMU");
+        assertThat(service.billedCoverage(patientId, HOSPITAL_A, day)).contains(coverage);
+    }
+
+    @Test
     @DisplayName("BC2 issued with RAMU 80 %, lab excluded: payers 5 600 (1 600 + 0 + 4 000), patient 2 900")
     void issuingAppliesTheCoverage() {
         BigDecimal applied = service.applyAtIssue(invoice, BILLING_A);

@@ -600,6 +600,36 @@ class PayerCatalogueServiceTest {
             .isInstanceOf(FieldBusinessException.class);
     }
 
+    @Test
+    @DisplayName("QA D4228: a coverage of one payer is never linked to a plan of another payer of the hospital; a "
+        + "coverage naming no payer of the hospital takes any of its plans")
+    void aPlanIsLinkedOnlyToItsOwnInsurersCoverage() {
+        Payer testA = payer(true);
+        Payer r82 = withId(Payer.builder().hospitalId(HOSPITAL).code("R82B-MUT").name("Mutuelle R82-BILLING")
+            .payerType(PayerType.MUTUELLE).active(true).build());
+        when(payers.findByHospitalIdOrderByCodeAsc(HOSPITAL)).thenReturn(List.of(testA, r82));
+        PayerPlan essentielle = plan(testA, TODAY.minusDays(30), null);
+        when(plans.findByIdAndHospitalId(essentielle.getId(), HOSPITAL)).thenReturn(Optional.of(essentielle));
+        UUID planId = essentielle.getId();
+
+        // By the code (case and spaces ignored), then by the insurer name when the code names no payer.
+        assertThatThrownBy(() -> service.requirePlanOfRecordedInsurer(planId, " r82b-mut ", null, HOSPITAL))
+            .isInstanceOfSatisfying(FieldBusinessException.class, refused -> {
+                assertThat(refused.getField()).isEqualTo("payerPlanId");
+                assertThat(refused.getMessage()).isEqualTo("La formule Formule Test Essentielle est de Mutuelle "
+                    + "Test A (FICTIVE), mais cette couverture est chez Mutuelle R82-BILLING. Choisissez une formule "
+                    + "de Mutuelle R82-BILLING.");
+            });
+        assertThatThrownBy(() -> service.requirePlanOfRecordedInsurer(planId, "AUTRE", "mutuelle  r82-billing",
+            HOSPITAL)).isInstanceOf(FieldBusinessException.class);
+
+        // Its own payer, a code or name of no payer here, or no plan: let through.
+        service.requirePlanOfRecordedInsurer(planId, "MUT-TEST-A", "Mutuelle R82-BILLING", HOSPITAL);
+        service.requirePlanOfRecordedInsurer(planId, "CNSS-X", "Caisse inconnue", HOSPITAL);
+        service.requirePlanOfRecordedInsurer(planId, null, null, HOSPITAL);
+        service.requirePlanOfRecordedInsurer(null, "R82B-MUT", null, HOSPITAL);
+    }
+
     /**
      * QA D3601 (r72): another hospital's plan is read at that hospital (the row's own), never through the acting
      * scope; a plan of any other hospital than the one named for it is dropped, and a payer of another hospital is

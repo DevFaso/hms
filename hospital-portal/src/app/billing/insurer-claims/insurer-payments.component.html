@@ -84,6 +84,7 @@
               name="receivedDate"
               required
               data-testid="insurer-payment-date"
+              [attr.max]="today"
               [ngModel]="receivedDate()"
               (ngModelChange)="receivedDate.set($event ?? '')"
             />

@@ -612,6 +612,31 @@ public class PayerCatalogueService {
     }
 
     /**
+     * QA D4228: the plan {@code planId} of {@code hospitalId} is a plan of the insurer the coverage row names
+     * ({@link CoverageInsurer}); refused, naming both payers, when the row names another payer of the hospital. A row
+     * that names no payer of the hospital, or a plan not found there, is let through (the link checks the plan).
+     */
+    @Transactional(readOnly = true)
+    public void requirePlanOfRecordedInsurer(UUID planId, String recordedCode, String recordedName,
+                                             UUID hospitalId) {
+        if (planId == null || hospitalId == null) {
+            return;
+        }
+        PayerPlan plan = planRepository.findByIdAndHospitalId(planId, hospitalId).orElse(null);
+        if (plan == null) {
+            return;
+        }
+        List<Payer> payers = payerRepository.findByHospitalIdOrderByCodeAsc(hospitalId);
+        Optional<Payer> named = CoverageInsurer.conflictWith(payers, plan.getPayerId(), recordedCode, recordedName);
+        if (named.isPresent()) {
+            String planPayer = payers.stream().filter(payer -> payer.getId().equals(plan.getPayerId()))
+                .map(Payer::getName).findFirst().orElse("");
+            throw new FieldBusinessException(FIELD_PAYER_PLAN, "billing.payerPlan.otherInsurer", plan.getName(),
+                planPayer, named.get().getName());
+        }
+    }
+
+    /**
      * The audit row of a patient's coverage linked to a plan ({@code planId}) or unlinked (null): ids only, written
      * after the commit of the caller's transaction.
      */

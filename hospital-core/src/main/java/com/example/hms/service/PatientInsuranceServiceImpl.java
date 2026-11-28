@@ -160,6 +160,9 @@ public class PatientInsuranceServiceImpl implements PatientInsuranceService {
 
         // Apply changes (do not touch assignment here)
         patientInsuranceMapper.updateEntityFromDto(existing, dto, targetPatient);
+        // QA D4228: an edit of the insurer keeps the plan only when it is still that insurer's plan.
+        payerCatalogueService.requirePlanOfRecordedInsurer(existing.getPayerPlanId(), existing.getPayerCode(),
+            existing.getProviderName(), hospitalOf(existing));
 
         PatientInsurance saved = patientInsuranceRepository.save(existing);
         auditPlanLink(planLink, saved);
@@ -800,6 +803,9 @@ public class PatientInsuranceServiceImpl implements PatientInsuranceService {
             if (insurance.getAssignment() == null || !insurance.isVisibleAt(hospitalId)) {
                 throw notFound.get();
             }
+            // QA D4228: the plan billed is a plan of the insurer the row names, never another payer's.
+            payerCatalogueService.requirePlanOfRecordedInsurer(payerPlanId, insurance.getPayerCode(),
+                insurance.getProviderName(), hospitalId);
         }
         insurance.setPayerPlanId(payerPlanId);
         return new PlanLink(hospitalId, actorUserId);

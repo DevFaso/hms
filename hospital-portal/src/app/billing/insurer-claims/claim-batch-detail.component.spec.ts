@@ -381,4 +381,103 @@ describe('ClaimBatchDetailComponent (QA D3983)', () => {
     render(['ROLE_ACCOUNTANT'], sent);
     expect(host().querySelector('[data-testid="claim-batch-cancel"]')).toBeNull();
   });
+
+  it('QA D4851: a refusal carries the payer decision date, required before any call', async () => {
+    render(['ROLE_ACCOUNTANT'], sent);
+    const component = fixture.componentInstance;
+    component.start(line, 'refuse');
+    fixture.detectChanges();
+    expect(host().querySelector('[data-testid="claim-action-decided-on"]')).not.toBeNull();
+    component.amount.set('2800');
+    component.reason.set('Acte hors garantie');
+
+    component.decidedOn.set('');
+    await component.confirmAction(line);
+    expect(claims.refuseLine).not.toHaveBeenCalled();
+
+    component.decidedOn.set('2026-12-05');
+    await component.confirmAction(line);
+    expect(claims.refuseLine.calls.mostRecent().args[1]).toEqual(
+      jasmine.objectContaining({ decidedOn: '2026-12-05', reason: 'Acte hors garantie' }),
+    );
+  });
+
+  it('QA D4851: each refusal shows the decision date, who recorded it and when', () => {
+    const refused: ClaimLine = {
+      ...line,
+      refusals: [
+        {
+          id: 'r-1',
+          claimLineId: 'line-1',
+          amount: 3000,
+          reasonClass: 'PATIENT_SIDE',
+          reason: 'Acte hors garantie',
+          resolution: 'REBILL_PATIENT',
+          decidedOn: '2026-12-05',
+          recordedByName: 'Aminata Comptable',
+          recordedAt: '2026-12-06T09:30:00',
+        },
+        {
+          id: 'r-0',
+          claimLineId: 'line-1',
+          amount: 100,
+          reasonClass: 'DISPUTED',
+          reason: 'Ancien refus',
+          resolution: 'CONTEST',
+          recordedByName: 'Aminata Comptable',
+          recordedAt: '2026-12-01T09:30:00',
+        },
+      ],
+    };
+    render(['ROLE_ACCOUNTANT'], { ...sent, lines: [refused] });
+
+    expect(
+      host().querySelector('[data-testid="claim-refusal-meta-r-1"]')!.textContent!.trim(),
+    ).toBe('INSURER_CLAIMS.BATCH.REFUSAL_META');
+    expect(
+      host().querySelector('[data-testid="claim-refusal-meta-r-0"]')!.textContent!.trim(),
+    ).toBe('INSURER_CLAIMS.BATCH.REFUSAL_META_NO_DECISION');
+  });
+
+  it('QA D4852: a recorded receipt is shown, and its form opens only to correct it', () => {
+    render(['ROLE_ACCOUNTANT'], { ...sent, payerReceivedOn: '2026-12-03' });
+    expect(host().querySelector('[data-testid="claim-receipt-recorded"]')).not.toBeNull();
+    expect(host().querySelector('[data-testid="claim-received-on"]')).toBeNull();
+
+    host().querySelector<HTMLButtonElement>('[data-testid="claim-receipt-change"]')!.click();
+    fixture.detectChanges();
+    expect(host().querySelector('[data-testid="claim-received-on"]')).not.toBeNull();
+  });
+
+  it('QA D4850: finance corrects the send date with a reason, confirmed first; others never see it', async () => {
+    render(['ROLE_BILLING_SPECIALIST'], sent);
+    expect(host().querySelector('[data-testid="claim-send-date-correct"]')).toBeNull();
+    (fixture.nativeElement as HTMLElement).remove();
+    TestBed.resetTestingModule();
+
+    render(['ROLE_ACCOUNTANT'], sent);
+    claims.correctSendDate = jasmine
+      .createSpy('correctSendDate')
+      .and.returnValue(
+        of({ ...sent, submittedOn: '2026-12-01', submittedOnFirst: '2026-12-02' } as ClaimBatch),
+      );
+    host().querySelector<HTMLButtonElement>('[data-testid="claim-send-date-correct"]')!.click();
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    expect(component.sendDateNew()).toBe('2026-12-02');
+
+    component.sendDateReason.set(' ');
+    await component.confirmSendDateCorrection();
+    expect(claims.correctSendDate).not.toHaveBeenCalled();
+
+    component.sendDateNew.set('2026-12-01');
+    component.sendDateReason.set('Faute de frappe à l’envoi');
+    await component.confirmSendDateCorrection();
+    expect(confirm.ask).toHaveBeenCalled();
+    expect(claims.correctSendDate).toHaveBeenCalledWith('batch-1', {
+      submittedOn: '2026-12-01',
+      reason: 'Faute de frappe à l’envoi',
+    });
+    expect(component.correctingSendDate()).toBeFalse();
+  });
 });

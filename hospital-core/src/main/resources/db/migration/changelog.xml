@@ -4301,4 +4301,11 @@
                  splitStatements="true" stripComments="false"/>
     </changeSet>
 
+    <!-- V485 (QA D4850, D4851, r82): a corrected bordereau send date with its reason, and the payer's decision date
+         of a refusal. Additive. Range V485-V489 is reserved for the r82 billing lane. -->
+    <changeSet id="V485-insurer-claim-dates" author="hms-team" runOnChange="false">
+        <sqlFile path="V485__insurer_claim_dates.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
 </databaseChangeLog>

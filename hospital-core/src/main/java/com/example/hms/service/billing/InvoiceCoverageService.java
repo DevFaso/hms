@@ -821,6 +821,12 @@ public class InvoiceCoverageService {
         if (plan.isEmpty()) {
             return Optional.empty();
         }
+        // QA D4228: a coverage whose plan is of another payer than the insurer it names bills no payer at all,
+        // never the plan's payer in the insurer's place; the desk links the right plan.
+        if (CoverageInsurer.conflictWith(payerRepository.findByHospitalIdOrderByCodeAsc(hospitalId),
+                plan.get().getPayerId(), insurance.getPayerCode(), insurance.getProviderName()).isPresent()) {
+            return Optional.empty();
+        }
         UUID planId = plan.get().getId();
         Optional<PayerPlanTerms> terms = termsRepository
             .findByPlanIdAndHospitalIdOrderByEffectiveFromAscCreatedAtAsc(planId, hospitalId).stream()
