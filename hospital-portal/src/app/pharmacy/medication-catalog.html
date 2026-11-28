@@ -216,6 +216,7 @@
                     'PHARMACY.CATALOG_SCOPE.NATIONAL_BADGE' | translate
                   }}</span>
                 }
+                {{ ' ' }}
                 @if (item.essentialList) {
                   <span class="badge badge-essential">{{
                     'PHARMACY.BADGE_ESSENTIAL' | translate
@@ -446,11 +447,13 @@
                   </label>
                 }
                 @if (inGlobalView()) {
-                  <small class="field-hint" id="catalog-scope-hint">{{
+                  {{ ' '
+                  }}<small class="field-hint" id="catalog-scope-hint">{{
                     'PHARMACY.CATALOG_SCOPE.GLOBAL_VIEW_HINT' | translate
                   }}</small>
                 } @else if (scopeOptions().length > 1) {
-                  <small class="field-hint" id="catalog-scope-hint">{{
+                  {{ ' '
+                  }}<small class="field-hint" id="catalog-scope-hint">{{
                     'PHARMACY.CATALOG_SCOPE.HINT' | translate
                   }}</small>
                 }
