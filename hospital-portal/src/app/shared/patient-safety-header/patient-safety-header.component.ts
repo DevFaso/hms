@@ -23,6 +23,7 @@ import { KeyLabelPipe } from '../pipes/key-label.pipe';
 import { ServerTimePipe } from '../pipes/server-time.pipe';
 import { serverDateOrInstant } from '../date-utils';
 import { BloodGroupStatusComponent } from '../blood-group-status/blood-group-status.component';
+import { hasBloodGroupContent } from '../blood-group-status/blood-group-status';
 import { BloodRequestLinkComponent } from '../blood-request-link/blood-request-link.component';
 
 type LoadState = 'loading' | 'ready' | 'error' | 'hidden';
@@ -70,6 +71,8 @@ export class PatientSafetyHeaderComponent implements OnChanges, OnDestroy {
    * delivery, post-partum) and where the prescriber writes orders. Off on the other screens.
    */
   readonly bloodRequest = input<boolean>(false);
+  /** QA D4950: a flag from another hospital is not « missing » even with no group here. */
+  protected readonly hasBloodGroupContent = hasBloodGroupContent;
 
   protected readonly state = signal<LoadState>('loading');
   protected readonly summary = signal<PatientStoryboard | null>(null);

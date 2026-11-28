@@ -16314,6 +16314,10 @@
     "NOT_ATTESTED": "Non attesté"
   },
   "LAB_CRITICAL_PENDING": {
+    "ACK_STATUS": "Relecture",
+    "ACK_PENDING": "En attente de la relecture d’un clinicien",
+    "ACK_DONE": "Relu par {{name}}, {{date}}",
+    "VALUE_CLINICAL": "La valeur n’est montrée qu’aux cliniciens.",
     "TITLE": "Résultats critiques à relire",
     "SUBTITLE": "Résultats de laboratoire critiques de cet hôpital qu’aucun clinicien n’a encore relus",
     "WHAT_TO_DO": "Chaque résultat ci-dessous continue d’alerter. Appelez le prescripteur, ou le clinicien de garde, et assurez-vous qu’un médecin, un infirmier ou une sage-femme relise la valeur dans e-Keneya : c’est ce qui arrête les alertes.",

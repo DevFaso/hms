@@ -640,6 +640,48 @@ class ImagingReportServiceImplTest {
             .hasMessageContaining("already been acknowledged");
     }
 
+    /** QA D4951 (r82): the radiologist who signed a critical finding acknowledged it himself and ended the ladder. */
+    @Test
+    void d4951_theSignerOfACriticalFindingCannotAcknowledgeIt() {
+        ImagingReport report = reportReadBy(UUID.randomUUID(), null);
+        report.setCriticalResultFlaggedAt(LocalDateTime.now().minusMinutes(40));
+        User signerUser = new User();
+        signerUser.setId(callerUserId);
+        Staff signer = new Staff();
+        signer.setId(UUID.randomUUID());
+        signer.setHospital(hospital);
+        signer.setUser(signerUser);
+        report.setSignedBy(signer);
+
+        assertThatThrownBy(() -> imagingReportService.acknowledgeCriticalResult(reportId))
+            .isInstanceOf(BusinessException.class)
+            .hasMessageContaining("not by its author");
+        assertThat(report.getCriticalResultAcknowledgedAt()).isNull();
+        assertThat(report.getCriticalResultAcknowledgedBy()).isNull();
+        verify(imagingReportRepository, never()).save(any(ImagingReport.class));
+    }
+
+    @Test
+    void d4951_theInterpreterOfACriticalFindingCannotAcknowledgeIt() {
+        ImagingReport report = reportReadBy(callerUserId, callerUserId);
+        report.setCriticalResultFlaggedAt(LocalDateTime.now().minusMinutes(40));
+
+        assertThatThrownBy(() -> imagingReportService.acknowledgeCriticalResult(reportId))
+            .isInstanceOf(BusinessException.class)
+            .hasMessageContaining("not by its author");
+        assertThat(report.getCriticalResultAcknowledgedAt()).isNull();
+    }
+
+    @Test
+    void d4951_aClinicianWhoDidNotReadTheReportAcknowledgesIt() {
+        ImagingReport report = reportReadBy(UUID.randomUUID(), UUID.randomUUID());
+        report.setCriticalResultFlaggedAt(LocalDateTime.now().minusMinutes(40));
+
+        imagingReportService.acknowledgeCriticalResult(reportId);
+
+        assertThat(report.getCriticalResultAcknowledgedBy()).isSameAs(caller);
+    }
+
     // ── Administrative status ────────────────────────────────────────────
 
     @Test

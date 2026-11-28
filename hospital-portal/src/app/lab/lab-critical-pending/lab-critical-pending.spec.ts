@@ -78,6 +78,31 @@ describe('LabCriticalPendingComponent', () => {
     expect(host().querySelector('button[data-testid*="acknowledge"]')).toBeNull();
   });
 
+  // QA D4152 (coordinator's decision): an administrator's list never prints the value, even a payload that has one.
+  it('QA D4152 — never prints the value; says the read-back is pending, or who read it back', () => {
+    setup('h-1');
+    fixture.detectChanges();
+    httpMock
+      .expectOne((r) => r.url === '/lab-results/hospital/h-1/critical/unacknowledged')
+      .flush([
+        row({ id: 'pending' }),
+        row({
+          id: 'done',
+          criticalNotifiedAt: '2026-11-19T05:00:00',
+          criticalReadBackAt: '2026-11-19T05:20:00',
+          criticalReadBackBy: 'Dr Test',
+        }),
+      ]);
+    fixture.detectChanges();
+
+    expect(host().textContent).not.toContain('HB 5.5');
+    expect(host().querySelector('[data-testid="critical-pending-value-clinical"]')).not.toBeNull();
+    const acks = Array.from(host().querySelectorAll('[data-testid="critical-pending-ack"]')).map(
+      (el) => el.textContent?.trim(),
+    );
+    expect(acks).toEqual(['LAB_CRITICAL_PENDING.ACK_PENDING', 'LAB_CRITICAL_PENDING.ACK_DONE']);
+  });
+
   it('says it could not load rather than drawing an empty list', () => {
     setup('h-1');
     fixture.detectChanges();

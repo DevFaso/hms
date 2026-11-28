@@ -16314,6 +16314,10 @@
     "NOT_ATTESTED": "No atestada"
   },
   "LAB_CRITICAL_PENDING": {
+    "ACK_STATUS": "Repetición",
+    "ACK_PENDING": "En espera de la repetición de un clínico",
+    "ACK_DONE": "Repetido por {{name}}, {{date}}",
+    "VALUE_CLINICAL": "El valor solo se muestra a los clínicos.",
     "TITLE": "Resultados críticos por repetir",
     "SUBTITLE": "Resultados de laboratorio críticos de este hospital que ningún clínico ha repetido todavía",
     "WHAT_TO_DO": "Cada resultado sigue alertando. Llame al médico solicitante, o al clínico de guardia, y asegúrese de que un médico, enfermero o partera repita el valor en e-Keneya: eso detiene las alertas.",

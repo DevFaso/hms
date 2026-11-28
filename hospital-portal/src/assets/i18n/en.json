@@ -16314,6 +16314,10 @@
     "NOT_ATTESTED": "Not attested"
   },
   "LAB_CRITICAL_PENDING": {
+    "ACK_STATUS": "Read-back",
+    "ACK_PENDING": "Waiting for a clinician's read-back",
+    "ACK_DONE": "Read back by {{name}}, {{date}}",
+    "VALUE_CLINICAL": "The value is shown to clinicians only.",
     "TITLE": "Critical results awaiting read-back",
     "SUBTITLE": "Critical lab results of this hospital that no clinician has read back yet",
     "WHAT_TO_DO": "Each result below is still paging. Call the ordering clinician, or the clinician on duty, and make sure a doctor, nurse or midwife reads the value back in e-Keneya: that is what stops the alerts.",

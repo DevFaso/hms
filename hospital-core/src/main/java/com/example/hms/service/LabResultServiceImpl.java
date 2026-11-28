@@ -1341,10 +1341,25 @@ public class LabResultServiceImpl implements LabResultService {
         requireReleasedForClinician(labResult);
 
         UUID actorId = authService.getCurrentUserId();
+        requireNotResultSender(labResult, actorId);
         LabResult updated = criticalValueNotificationService.recordReadBack(
             labResult, request.getRepeatedValue(), actorId, resolveActorDisplay(actorId),
             acknowledgingRole(), request.getChannel());
         return labResultMapper.toResponseDTO(updated);
+    }
+
+    /**
+     * QA D4951 (r82) class: a critical value is read back by the clinician who receives it, never by whoever sent
+     * it — the person who released the result or phoned it through. The roles of the endpoint already keep the
+     * laboratory out; this also covers a clinician who entered and released a result himself.
+     */
+    private static void requireNotResultSender(LabResult labResult, UUID actorId) {
+        if (actorId == null) {
+            return;
+        }
+        if (actorId.equals(labResult.getReleasedByUserId()) || actorId.equals(labResult.getCriticalCommunicatedByUserId())) {
+            throw new BusinessException("lab.criticalReadBack.bySender");
+        }
     }
 
     /** The clinical role the caller acts under (the endpoint admits only these), for the acknowledgement record. */

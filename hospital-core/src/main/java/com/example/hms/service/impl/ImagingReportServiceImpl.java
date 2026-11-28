@@ -348,6 +348,7 @@ public class ImagingReportServiceImpl implements ImagingReportService {
             throw new AccessDeniedException(
                 "Only a clinician with a staff profile at this hospital can acknowledge a critical finding.");
         }
+        requireNotReportAuthor(report);
 
         report.setCriticalResultAcknowledgedBy(acknowledger);
         report.setCriticalResultAcknowledgedAt(LocalDateTime.now());
@@ -876,6 +877,26 @@ public class ImagingReportServiceImpl implements ImagingReportService {
         }
         throw new com.example.hms.exception.ClientSafeAccessDeniedException(
             com.example.hms.utility.MessageUtil.resolveOrRaw("imaging.report.authorOnly"));
+    }
+
+    /**
+     * QA D4951 (r82): the acknowledgement of a critical finding is the treating clinicians' receipt of it. The
+     * radiologist (or doctor) who interpreted or signed the report is its sender: his own acknowledgement ended the
+     * escalation and then refused the prescriber's, though no treating clinician had taken the call. The lab rule is
+     * the same (the laboratory never reads back its own critical value). Another radiologist may still acknowledge.
+     */
+    private void requireNotReportAuthor(ImagingReport report) {
+        UUID caller = roleValidator.getCurrentUserId();
+        if (caller == null) {
+            return;
+        }
+        if (caller.equals(userIdOf(report.getSignedBy())) || caller.equals(userIdOf(report.getInterpretingProvider()))) {
+            throw new com.example.hms.exception.BusinessException("imaging.report.criticalAckByAuthor");
+        }
+    }
+
+    private static UUID userIdOf(Staff staff) {
+        return staff != null && staff.getUser() != null ? staff.getUser().getId() : null;
     }
 
     /** The authenticated caller's staff profile AT THIS HOSPITAL, or null. */

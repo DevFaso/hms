@@ -36,3 +36,25 @@ export function shownBloodGroup(
 ): string | null {
   return status?.confirmed || status?.declared || declared || null;
 }
+
+/**
+ * QA D4950 (r82): a safety flag that follows the patient across hospitals — an antibody, a severe transfusion
+ * reaction, an emergency RhD positive exposure — is shown even where this hospital has no group on file. A screen
+ * that hides the blood-group line, or calls the chart « empty », when no group is typed or confirmed asks this
+ * first (`scripts/blood-group-status.test.mjs`).
+ */
+export function hasBloodSafetyFlag(status: BloodGroupStatus | null | undefined): boolean {
+  return (
+    status?.alloImmunised === true ||
+    status?.severeTransfusionReaction === true ||
+    status?.rhdPositiveExposed === true
+  );
+}
+
+/** The blood-group line has something to show: a group (typed or confirmed) or a safety flag. */
+export function hasBloodGroupContent(
+  status: BloodGroupStatus | null | undefined,
+  declared?: string | null,
+): boolean {
+  return !!shownBloodGroup(status, declared) || hasBloodSafetyFlag(status);
+}

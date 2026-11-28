@@ -270,7 +270,7 @@ public class LabResultController {
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime since,
             @RequestHeader(name = "Accept-Language", required = false) Locale locale) {
         LocalDateTime sinceTime = since != null ? since : LocalDateTime.now().minusHours(24);
-        return ResponseEntity.ok(labResultService.getCriticalResults(hospitalId, sinceTime, locale));
+        return ResponseEntity.ok(forCaller(labResultService.getCriticalResults(hospitalId, sinceTime, locale)));
     }
 
     @GetMapping("/hospital/{hospitalId}/critical/unacknowledged")
@@ -279,7 +279,25 @@ public class LabResultController {
     public ResponseEntity<List<LabResultResponseDTO>> getUnacknowledgedCriticalResults(
             @PathVariable UUID hospitalId,
             @RequestHeader(name = "Accept-Language", required = false) Locale locale) {
-        return ResponseEntity.ok(labResultService.getCriticalResultsRequiringAcknowledgment(hospitalId, locale));
+        return ResponseEntity.ok(forCaller(labResultService.getCriticalResultsRequiringAcknowledgment(hospitalId, locale)));
+    }
+
+    /** The roles that read a critical value itself on the two critical lists. */
+    private static final String[] CRITICAL_VALUE_READERS =
+        {"DOCTOR", "LAB_SCIENTIST", "LAB_DIRECTOR", "QUALITY_MANAGER", "NURSE", "MIDWIFE"};
+
+    /**
+     * QA D4152 (coordinator's decision): an administrator (a hospital admin, or a super-admin, holding no clinical
+     * or laboratory role of their own) reads the critical lists without the value: the test, the patient, the
+     * times, the acknowledgement and who gave it ({@link com.example.hms.service.support.LabResultAdministrativeView}).
+     */
+    private static List<LabResultResponseDTO> forCaller(List<LabResultResponseDTO> results) {
+        org.springframework.security.core.Authentication auth =
+            org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (com.example.hms.security.ClinicalActor.holdsOwnRoleQuietly(auth, CRITICAL_VALUE_READERS)) {
+            return results;
+        }
+        return com.example.hms.service.support.LabResultAdministrativeView.criticalResults(results);
     }
 
     /** QA D429: the lab audit row names the event, the result and its patient. Ids only. */

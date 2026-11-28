@@ -795,6 +795,54 @@ class LabResultServiceImplWorkflowTest {
             () -> labResultService.recordCriticalReadBack(labResultId, request, Locale.US));
     }
 
+    /** QA D4951 (r82) class: whoever released or phoned a critical value never reads it back himself. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"released", "communicated"})
+    void d4951_theSenderOfACriticalValueCannotReadItBack(String sentBy) {
+        UUID labResultId = UUID.randomUUID();
+        UUID actor = UUID.randomUUID();
+        LabResult labResult = buildReleasedLabResult(labResultId);
+        labResult.setResultValue("6.9");
+        if ("released".equals(sentBy)) {
+            labResult.setReleasedByUserId(actor);
+        } else {
+            labResult.setCriticalCommunicatedByUserId(actor);
+        }
+        when(authService.getCurrentUserId()).thenReturn(actor);
+        when(labResultRepository.findById(labResultId)).thenReturn(Optional.of(labResult));
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        CriticalValueReadBackRequestDTO request = new CriticalValueReadBackRequestDTO();
+        request.setRepeatedValue("6.9");
+
+        assertThatThrownBy(() -> labResultService.recordCriticalReadBack(labResultId, request, Locale.US))
+            .isInstanceOf(com.example.hms.exception.BusinessException.class)
+            .satisfies(e -> assertThat(e.getMessage()).containsAnyOf("bySender", "phoned through"));
+        verify(criticalValueNotificationService, never())
+            .recordReadBack(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void d4951_aReceivingClinicianReadsBackAResultSomeoneElseReleased() {
+        UUID labResultId = UUID.randomUUID();
+        LabResult labResult = buildReleasedLabResult(labResultId);
+        labResult.setReleasedByUserId(UUID.randomUUID());
+        labResult.setCriticalCommunicatedByUserId(UUID.randomUUID());
+        UUID actor = UUID.randomUUID();
+        when(authService.getCurrentUserId()).thenReturn(actor);
+        when(labResultRepository.findById(labResultId)).thenReturn(Optional.of(labResult));
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(criticalValueNotificationService.recordReadBack(any(), any(), any(), any(), any(), any()))
+            .thenReturn(labResult);
+        CriticalValueReadBackRequestDTO request = new CriticalValueReadBackRequestDTO();
+        request.setRepeatedValue("6.9");
+
+        labResultService.recordCriticalReadBack(labResultId, request, Locale.US);
+
+        verify(criticalValueNotificationService)
+            .recordReadBack(any(), org.mockito.ArgumentMatchers.eq("6.9"), org.mockito.ArgumentMatchers.eq(actor),
+                any(), any(), any());
+    }
+
     /** QA D709: GET answered 404 for the unreleased result, the read-back 200 and acknowledged it. */
     @Test
     void criticalReadBackOfAnUnreleasedResultReadsAsNotFound() {
