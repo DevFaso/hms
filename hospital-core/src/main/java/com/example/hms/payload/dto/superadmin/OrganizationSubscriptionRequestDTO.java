@@ -2,7 +2,6 @@ package com.example.hms.payload.dto.superadmin;
 
 import com.example.hms.model.platform.OrganizationSubscription;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.PositiveOrZero;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -21,8 +20,12 @@ public class OrganizationSubscriptionRequestDTO {
     @NotNull
     private UUID planId;
 
-    @PositiveOrZero
-    private int seatLimit;
+    /**
+     * QA r82 D4706: a wrapper, so a body that does not state it (or names it
+     * differently, `seats`) reaches the service as missing and is refused on
+     * this field instead of storing a 0-seat subscription.
+     */
+    private Integer seatLimit;
 
     /**
      * PR #228 review — typed as the enum so unknown values are rejected

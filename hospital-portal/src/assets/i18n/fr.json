@@ -784,9 +784,19 @@
     "DISTRIBUTION": "Répartition",
     "RETAG": "Réétiqueter",
     "EDIT_TITLE": "Modifier la région",
+    "HISTORY_NO_REASON": "Sans motif (enregistré avant que le motif soit obligatoire)",
+    "HISTORY_BY": "par {{user}}",
+    "HISTORY_REAFFIRMED": "{{to}} confirmée",
+    "HISTORY_CHANGE": "{{from}} → {{to}}",
+    "HISTORY_EMPTY": "Aucun changement de région enregistré pour cette organisation.",
+    "HISTORY_ERROR": "Impossible de charger l'historique des régions.",
+    "HISTORY_LOADING": "Chargement de l'historique…",
+    "HISTORY_TITLE": "Historique des régions",
+    "SHOW_HISTORY": "Historique",
+    "SAVED": "Région de {{org}} enregistrée : {{region}}.",
     "FIELD": {
       "REGION": "Région",
-      "REASON": "Motif (audité, optionnel)",
+      "REASON": "Motif (audité, obligatoire)",
       "REASON_PLACEHOLDER": "p. ex. Organisation transférée sous la juridiction sénégalaise"
     },
     "COL": {
@@ -795,7 +805,8 @@
       "REGION": "Région"
     },
     "ERROR": {
-      "UPDATE_FAILED": "La mise à jour de la région a échoué. Réessayez."
+      "UPDATE_FAILED": "La mise à jour de la région a échoué. Réessayez.",
+      "REASON_REQUIRED": "Indiquez le motif du changement de région."
     },
     "CODE": {
       "BF": "Burkina Faso (BF)",
@@ -6132,11 +6143,14 @@
     "CREATE": "Créer une organisation",
     "CREATED": "Organisation créée",
     "CREATE_FIRST": "Créez votre première organisation.",
-    "DELETE": "Supprimer l'organisation",
-    "DELETED": "Organisation supprimée",
-    "DELETE_CONFIRM": "Êtes-vous sûr de vouloir supprimer",
-    "DELETE_FAILED": "Échec de la suppression de l'organisation",
-    "DELETE_WARNING": "Cette action est irréversible. Toutes les données associées seront définitivement supprimées.",
+    "DELETE": "Désactiver l'organisation",
+    "DELETED": "Organisation désactivée",
+    "DELETE_CONFIRM": "Désactiver l'organisation",
+    "DELETE_FAILED": "Échec de la désactivation de l'organisation",
+    "DELETE_WARNING": "Rien n'est supprimé : l'organisation, ses établissements et leurs données sont conservés. Une organisation encore en service ne se désactive pas d'ici : suspendez-la ou archivez-la, avec un motif, depuis sa page de cycle de vie.",
+    "OPEN_LIFECYCLE": "Ouvrir la page de cycle de vie",
+    "DEACTIVATING": "Désactivation…",
+    "DEACTIVATE": "Désactiver",
     "EDIT": "Modifier l'organisation",
     "LOADING": "Chargement des organisations…",
     "LOAD_FAILED": "Échec du chargement des organisations",
@@ -13491,7 +13505,8 @@
     "ALL_STATUSES": "Tous les statuts",
     "ROT_HEALTHY": "Sain",
     "ROT_WARNING": "Avertissement",
-    "ROT_FORCE_REQUIRED": "Forçage requis",
+    "ROT_FORCE_REQUIRED": "Rotation échue",
+    "ROT_RESET_PENDING": "Réinitialisation en attente",
     "ROTATION_LOAD_ERROR": "Échec du chargement des données de rotation",
     "ROTATION_EMPTY": "Aucun utilisateur à afficher",
     "PASSWORD_AGE": "Âge du mot de passe",
@@ -16931,7 +16946,7 @@
       "PLAN": "Plan d’abonnement",
       "CHOOSE_PLAN": "Choisir un plan",
       "SEATS": "Licences utilisateurs",
-      "SEATS_INVALID": "Saisissez un nombre entier de licences, zéro ou plus.",
+      "SEATS_INVALID": "Saisissez un nombre entier de licences, au moins 1.",
       "BILLING_PERIOD": "Période de facturation",
       "PERIOD": {
         "MONTHLY": "mensuelle",

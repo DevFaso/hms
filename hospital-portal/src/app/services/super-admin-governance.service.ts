@@ -59,7 +59,8 @@ export interface ForcePasswordResetResponse {
   results: ResetResult[];
 }
 
-export type PasswordRotationStatus = 'HEALTHY' | 'WARNING' | 'FORCE_REQUIRED';
+/** QA r82 D4710: RESET_PENDING = a password change pending before the rotation date; FORCE_REQUIRED = the rotation date has come. */
+export type PasswordRotationStatus = 'HEALTHY' | 'WARNING' | 'RESET_PENDING' | 'FORCE_REQUIRED';
 
 export interface PasswordRotationRow {
   userId: string;

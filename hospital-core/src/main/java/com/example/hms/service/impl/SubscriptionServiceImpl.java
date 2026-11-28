@@ -267,6 +267,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     ) {
         Organization organization = organizationRepository.findById(organizationId)
             .orElseThrow(() -> new ResourceNotFoundException("organization.notFound", organizationId));
+        requireAssignableOrganization(organization);
         SubscriptionPlan plan = planRepository.findByIdForUpdate(request.getPlanId())
             .orElseThrow(() -> new ResourceNotFoundException(SUBSCRIPTION_PLAN_NOT_FOUND_KEY, request.getPlanId()));
 
@@ -276,6 +277,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         if (!plan.isActive()) {
             throw new com.example.hms.exception.FieldBusinessException("planId", "subscription.plan.inactive", plan.getTierCode());
         }
+        requireSeatLimit(request.getSeatLimit());
 
         OrganizationSubscription.BillingPeriod requestedPeriod = request.getBillingPeriod() == null
             ? OrganizationSubscription.BillingPeriod.MONTHLY
@@ -320,6 +322,32 @@ public class SubscriptionServiceImpl implements SubscriptionService {
             .startedAt(Instant.now())
             .build();
         return mapper.toDto(subscriptionRepository.save(sub));
+    }
+
+    /**
+     * QA r82 D4706: a plan goes only to an organization in service. A
+     * deactivated, suspended or archived one answered 201 and held an ACTIVE
+     * subscription nobody could use. Named on the organization the form picks.
+     */
+    private static void requireAssignableOrganization(Organization organization) {
+        if (!organization.isActive()
+                || organization.getLifecycleState() != com.example.hms.enums.OrganizationLifecycleState.ACTIVE) {
+            throw new FieldBusinessException("organizationId", "subscription.organization.inactive",
+                organization.getName());
+        }
+    }
+
+    /**
+     * QA r82 D4706: the seat count is stated, at least one. A body that named
+     * it differently (`seats`) bound nothing and stored a 0-seat subscription.
+     * Refused rather than defaulted to the plan's included seats: the form
+     * already proposes that number, and a silent default would hide a typo in
+     * an API call the same way 0 did.
+     */
+    private static void requireSeatLimit(Integer seatLimit) {
+        if (seatLimit == null || seatLimit < 1) {
+            throw new FieldBusinessException("seatLimit", "subscription.seatLimit.required");
+        }
     }
 
     @Override
