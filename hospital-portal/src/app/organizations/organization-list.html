@@ -124,11 +124,13 @@
                   </button>
                   <button
                     class="action-link delete"
-                    [title]="'COMMON.DELETE' | translate"
-                    [attr.aria-label]="'COMMON.DELETE' | translate"
+                    data-test="organization-deactivate"
+                    [title]="'ORGANIZATIONS.DELETE' | translate"
+                    [attr.aria-label]="'ORGANIZATIONS.DELETE' | translate"
                     (click)="confirmDelete(org)"
                   >
-                    <span class="material-symbols-outlined">delete</span>
+                    <!-- QA r82 D4705: this only deactivates (or is refused); nothing is deleted. -->
+                    <span class="material-symbols-outlined" aria-hidden="true">block</span>
                   </button>
                 </div>
               </td>
@@ -359,9 +361,19 @@
               {{ 'ORGANIZATIONS.DELETE_CONFIRM' | translate }}
               <strong>{{ deletingOrg()?.name }}</strong>{{ 'COMMON.QUESTION_MARK' | translate }}
             </p>
-            <p class="delete-detail">
+            <p class="delete-detail" data-test="organization-deactivate-warning">
               {{ 'ORGANIZATIONS.DELETE_WARNING' | translate }}
             </p>
+            @if (deletingOrg(); as org) {
+              <a
+                class="lifecycle-link"
+                data-test="organization-lifecycle-link"
+                [routerLink]="['/organizations', org.id]"
+                (click)="cancelDelete()"
+              >
+                {{ 'ORGANIZATIONS.OPEN_LIFECYCLE' | translate }}
+              </a>
+            }
           </div>
         </div>
         <div class="modal-actions">
@@ -374,7 +386,11 @@
             [disabled]="deleting()"
             (click)="executeDelete()"
           >
-            {{ deleting() ? ('COMMON.DELETING' | translate) : ('COMMON.DELETE' | translate) }}
+            {{
+              deleting()
+                ? ('ORGANIZATIONS.DEACTIVATING' | translate)
+                : ('ORGANIZATIONS.DEACTIVATE' | translate)
+            }}
           </button>
         </div>
       </dialog>

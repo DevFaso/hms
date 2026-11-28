@@ -785,9 +785,19 @@
     "DISTRIBUTION": "Distribution",
     "RETAG": "Retag",
     "EDIT_TITLE": "Update region",
+    "HISTORY_NO_REASON": "No reason (recorded before a reason was required)",
+    "HISTORY_BY": "by {{user}}",
+    "HISTORY_REAFFIRMED": "{{to}} confirmed",
+    "HISTORY_CHANGE": "{{from}} → {{to}}",
+    "HISTORY_EMPTY": "No region change recorded for this organization.",
+    "HISTORY_ERROR": "Could not load the region history.",
+    "HISTORY_LOADING": "Loading the history…",
+    "HISTORY_TITLE": "Region history",
+    "SHOW_HISTORY": "History",
+    "SAVED": "Region of {{org}} saved: {{region}}.",
     "FIELD": {
       "REGION": "Region",
-      "REASON": "Reason (audited, optional)",
+      "REASON": "Reason (audited, required)",
       "REASON_PLACEHOLDER": "e.g. Tenant relocated to Senegal jurisdiction"
     },
     "COL": {
@@ -796,7 +806,8 @@
       "REGION": "Region"
     },
     "ERROR": {
-      "UPDATE_FAILED": "Region update failed. Try again."
+      "UPDATE_FAILED": "Region update failed. Try again.",
+      "REASON_REQUIRED": "Give the reason for the region change."
     },
     "CODE": {
       "BF": "Burkina Faso (BF)",
@@ -6133,11 +6144,14 @@
     "CREATE": "Create Organization",
     "CREATED": "Organization created",
     "CREATE_FIRST": "Create your first organization.",
-    "DELETE": "Delete Organization",
-    "DELETED": "Organization deleted",
-    "DELETE_CONFIRM": "Are you sure you want to delete",
-    "DELETE_FAILED": "Failed to delete organization",
-    "DELETE_WARNING": "This action cannot be undone. All associated data will be permanently removed.",
+    "DELETE": "Deactivate organization",
+    "DELETED": "Organization deactivated",
+    "DELETE_CONFIRM": "Deactivate the organization",
+    "DELETE_FAILED": "Failed to deactivate the organization",
+    "DELETE_WARNING": "Nothing is deleted: the organization, its facilities and their data are kept. An organization still in service is not deactivated from here: suspend or archive it, with a reason, from its lifecycle page.",
+    "OPEN_LIFECYCLE": "Open the lifecycle page",
+    "DEACTIVATING": "Deactivating…",
+    "DEACTIVATE": "Deactivate",
     "EDIT": "Edit Organization",
     "LOADING": "Loading organizations…",
     "LOAD_FAILED": "Failed to load organizations",
@@ -13492,7 +13506,8 @@
     "ALL_STATUSES": "All statuses",
     "ROT_HEALTHY": "Healthy",
     "ROT_WARNING": "Warning",
-    "ROT_FORCE_REQUIRED": "Force required",
+    "ROT_FORCE_REQUIRED": "Rotation overdue",
+    "ROT_RESET_PENDING": "Password reset pending",
     "ROTATION_LOAD_ERROR": "Failed to load rotation data",
     "ROTATION_EMPTY": "No users to show",
     "PASSWORD_AGE": "Password age",
@@ -16936,7 +16951,7 @@
       "PLAN": "Plan",
       "CHOOSE_PLAN": "Choose a plan",
       "SEATS": "User seats",
-      "SEATS_INVALID": "Enter a whole number of seats, zero or more.",
+      "SEATS_INVALID": "Enter a whole number of seats, at least 1.",
       "BILLING_PERIOD": "Billing period",
       "PERIOD": {
         "MONTHLY": "monthly",

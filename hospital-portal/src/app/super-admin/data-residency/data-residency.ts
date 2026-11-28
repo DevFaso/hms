@@ -9,11 +9,20 @@ import {
 
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { catchError, of } from 'rxjs';
 
 import { DataResidencyService } from '../../services/data-residency.service';
-import { OrganizationRegion, OrganizationRegionRow } from '../../services/data-residency.model';
+import {
+  OrganizationRegion,
+  OrganizationRegionChange,
+  OrganizationRegionRow,
+} from '../../services/data-residency.model';
+import { ToastService } from '../../core/toast.service';
+import { refusalReason, refusedFieldReasons } from '../../shared/refusal-reason';
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
+import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
+import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
 import { OrgTextPipe } from '../../shared/pipes/org-text.pipe';
 import { InlineSubFormDirective } from '../../shared/a11y/inline-sub-form.directive';
 import { InlineDiscardAskComponent } from '../../shared/a11y/inline-discard-ask.component';
@@ -27,6 +36,25 @@ interface EditState {
   reason: string;
   busy: boolean;
   error: string | null;
+  /** QA r82 D4709: why the reason was refused (a key, or the server's own words), shown under it. */
+  reasonError: string | null;
+}
+
+/** QA r82 D4709: the region changes of one organisation, read from its audit trail. */
+interface HistoryState {
+  organizationId: string;
+  organizationName: string;
+  organizationCode: string;
+  loading: boolean;
+  error: boolean;
+  changes: OrganizationRegionChange[];
+}
+
+const REASON_FIELD_ID = 'org-region-reason';
+
+function focusReason(): void {
+  // After the error renders, so a screen reader reads it with the field.
+  setTimeout(() => document.getElementById(REASON_FIELD_ID)?.focus());
 }
 
 @Component({
@@ -40,6 +68,9 @@ interface EditState {
     OrgTextPipe,
     InlineSubFormDirective,
     InlineDiscardAskComponent,
+    DateTimePipe,
+    ServerTimePipe,
+    SubmitGuardDirective,
   ],
   templateUrl: './data-residency.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -47,6 +78,9 @@ interface EditState {
 })
 export class DataResidencyComponent implements OnInit {
   private readonly service = inject(DataResidencyService);
+  private readonly toast = inject(ToastService);
+  private readonly translate = inject(TranslateService);
+  readonly reasonFieldId = REASON_FIELD_ID;
 
   readonly loading = signal(true);
   readonly errored = signal(false);
@@ -54,6 +88,7 @@ export class DataResidencyComponent implements OnInit {
   readonly availableRegions = signal<OrganizationRegion[]>([]);
   readonly filterRegion = signal<OrganizationRegion | ''>('');
   readonly editing = signal<EditState | null>(null);
+  readonly history = signal<HistoryState | null>(null);
 
   readonly visibleRows = computed<OrganizationRegionRow[]>(() => {
     const filter = this.filterRegion();
@@ -113,7 +148,43 @@ export class DataResidencyComponent implements OnInit {
       reason: '',
       busy: false,
       error: null,
+      reasonError: null,
     });
+    // The organisation's past changes sit next to the form, so the reason is
+    // written knowing what was decided before.
+    this.openHistory(row);
+  }
+
+  /** QA r82 D4709: show the organisation's region changes, newest first. */
+  openHistory(
+    row: Pick<OrganizationRegionRow, 'organizationId' | 'organizationName' | 'organizationCode'>,
+  ): void {
+    this.history.set({
+      organizationId: row.organizationId,
+      organizationName: row.organizationName,
+      organizationCode: row.organizationCode,
+      loading: true,
+      error: false,
+      changes: [],
+    });
+    this.service.getRegionHistory(row.organizationId).subscribe({
+      next: (changes) =>
+        this.history.update((current) =>
+          current?.organizationId === row.organizationId
+            ? { ...current, loading: false, changes }
+            : current,
+        ),
+      error: () =>
+        this.history.update((current) =>
+          current?.organizationId === row.organizationId
+            ? { ...current, loading: false, error: true }
+            : current,
+        ),
+    });
+  }
+
+  closeHistory(): void {
+    this.history.set(null);
   }
 
   cancelEdit(): void {
@@ -126,20 +197,31 @@ export class DataResidencyComponent implements OnInit {
 
   submitEdit(): void {
     const state = this.editing();
-    if (!state) return;
-    this.editing.set({ ...state, busy: true, error: null });
+    if (!state || state.busy) return;
+    const reason = state.reason?.trim() ?? '';
+    // QA r82 D4709: a region change is audited with its reason; none, no call.
+    if (!reason) {
+      this.editing.set({ ...state, error: null, reasonError: 'ORG_REGION.ERROR.REASON_REQUIRED' });
+      focusReason();
+      return;
+    }
+    this.editing.set({ ...state, busy: true, error: null, reasonError: null });
     this.service
-      .updateRegion(state.organizationId, {
-        region: state.region,
-        reason: state.reason?.trim() || undefined,
-      })
+      .updateRegion(state.organizationId, { region: state.region, reason })
       .pipe(
-        catchError(() => {
+        catchError((err: unknown) => {
+          const onReason = refusedFieldReasons(err, { reason: REASON_FIELD_ID })[0]?.[1] ?? null;
           this.editing.update((current) =>
             current
-              ? { ...current, busy: false, error: 'ORG_REGION.ERROR.UPDATE_FAILED' }
+              ? {
+                  ...current,
+                  busy: false,
+                  reasonError: onReason,
+                  error: onReason ? null : (refusalReason(err) ?? 'ORG_REGION.ERROR.UPDATE_FAILED'),
+                }
               : current,
           );
+          if (onReason) focusReason();
           return of(null);
         }),
       )
@@ -149,6 +231,14 @@ export class DataResidencyComponent implements OnInit {
           rows.map((r) => (r.organizationId === updated.organizationId ? updated : r)),
         );
         this.editing.set(null);
+        // QA r82 D4709: the save is confirmed, and the history shows it at once.
+        this.toast.success(
+          this.translate.instant('ORG_REGION.SAVED', {
+            org: updated.organizationName,
+            region: this.translate.instant('ORG_REGION.CODE.' + updated.region),
+          }),
+        );
+        this.openHistory(updated);
       });
   }
 
