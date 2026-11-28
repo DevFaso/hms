@@ -5,7 +5,6 @@ import com.example.hms.model.ImagingReport;
 import com.example.hms.model.LabResult;
 import com.example.hms.model.Patient;
 import com.example.hms.model.UrgentAlertIncident;
-import com.example.hms.model.pro.ProResponse;
 import com.example.hms.repository.ImagingReportRepository;
 import com.example.hms.repository.LabResultRepository;
 import com.example.hms.repository.pro.ProResponseRepository;

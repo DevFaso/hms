@@ -47,6 +47,13 @@ import java.util.function.Predicate;
 @ProvisionalRule(ClinicalRuleSetKey.URGENT_ALERT_ESCALATION)
 public class VitalSetAlertCurrency {
 
+    /** The newborn finding types a vital set measures ({@code NewbornAlertType} names). */
+    private static final String THERMOREGULATION = "THERMOREGULATION";
+    private static final String CARDIOVASCULAR = "CARDIOVASCULAR";
+    private static final String RESPIRATORY = "RESPIRATORY";
+    private static final String OXYGENATION = "OXYGENATION";
+    private static final String GLUCOSE = "GLUCOSE";
+
     /** The later sets read for one alert: far more than a day of quarter-hourly rounds. */
     private static final int LATER_SETS = 200;
 
@@ -83,7 +90,7 @@ public class VitalSetAlertCurrency {
 
     /** The newborn finding types a vital set measures (an Apgar or a danger sign it does not). */
     private static final java.util.Set<String> VITAL_SET_NEWBORN_TYPES =
-        java.util.Set.of("THERMOREGULATION", "CARDIOVASCULAR", "RESPIRATORY", "OXYGENATION", "GLUCOSE");
+        java.util.Set.of(THERMOREGULATION, CARDIOVASCULAR, RESPIRATORY, OXYGENATION, GLUCOSE);
 
     /**
      * QA D4910 (r82): a newborn ASSESSMENT's URGENT finding of {@code alertType}, assessed at {@code assessedAt} on
@@ -203,14 +210,14 @@ public class VitalSetAlertCurrency {
             return null;
         }
         return switch (alertType) {
-            case "THERMOREGULATION" -> outside(reading.getTemperatureCelsius(),
+            case THERMOREGULATION -> outside(reading.getTemperatureCelsius(),
                 NewbornAlertRules.NICE_INFECTION_TEMPERATURE_LOW, NewbornAlertRules.WHO_DANGER_TEMPERATURE_ABOVE);
-            case "CARDIOVASCULAR" -> outside(asDouble(reading.getHeartRateBpm()),
+            case CARDIOVASCULAR -> outside(asDouble(reading.getHeartRateBpm()),
                 NewbornAlertRules.CONCERN_HEART_RATE_LOW, NewbornAlertRules.CONCERN_HEART_RATE_HIGH);
-            case "RESPIRATORY" -> outside(asDouble(reading.getRespiratoryRateBpm()),
+            case RESPIRATORY -> outside(asDouble(reading.getRespiratoryRateBpm()),
                 NewbornAlertRules.RESPIRATORY_LOW, NewbornAlertRules.CONCERN_RESPIRATORY_HIGH);
-            case "OXYGENATION" -> below(reading.getSpo2Percent(), NewbornAlertRules.CONCERN_SPO2);
-            case "GLUCOSE" -> below(reading.getBloodGlucoseMgDl(), NewbornAlertRules.GLUCOSE_FIRST_PERIOD_MG_DL);
+            case OXYGENATION -> below(reading.getSpo2Percent(), NewbornAlertRules.CONCERN_SPO2);
+            case GLUCOSE -> below(reading.getBloodGlucoseMgDl(), NewbornAlertRules.GLUCOSE_FIRST_PERIOD_MG_DL);
             default -> null;
         };
     }
@@ -301,11 +308,11 @@ public class VitalSetAlertCurrency {
     /** The value the newborn rules read for each URGENT finding type of a vital set; none for any other type. */
     static List<Object> newbornValues(String alertType, PatientVitalSign reading) {
         return switch (alertType) {
-            case "THERMOREGULATION" -> Arrays.asList(reading.getTemperatureCelsius());
-            case "CARDIOVASCULAR" -> Arrays.asList(reading.getHeartRateBpm());
-            case "RESPIRATORY" -> Arrays.asList(reading.getRespiratoryRateBpm());
-            case "OXYGENATION" -> Arrays.asList(reading.getSpo2Percent());
-            case "GLUCOSE" -> Arrays.asList(reading.getBloodGlucoseMgDl());
+            case THERMOREGULATION -> Arrays.asList(reading.getTemperatureCelsius());
+            case CARDIOVASCULAR -> Arrays.asList(reading.getHeartRateBpm());
+            case RESPIRATORY -> Arrays.asList(reading.getRespiratoryRateBpm());
+            case OXYGENATION -> Arrays.asList(reading.getSpo2Percent());
+            case GLUCOSE -> Arrays.asList(reading.getBloodGlucoseMgDl());
             default -> Arrays.asList((Object) null);
         };
     }

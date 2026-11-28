@@ -537,7 +537,7 @@ public class ObstetricAlertEscalationWorker {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean escalateOne(UUID escalationId) {
-        return escalateOne(escalationId, null);
+        return pass(escalationId, null);
     }
 
     /**
@@ -548,6 +548,11 @@ public class ObstetricAlertEscalationWorker {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean escalateOne(UUID escalationId, StepBells bells) {
+        return pass(escalationId, bells);
+    }
+
+    /** The pass of {@link #escalateOne(UUID, StepBells)}, in the caller's (the public entry's) transaction. */
+    private boolean pass(UUID escalationId, StepBells bells) {
         Optional<ObstetricAlertEscalation> found = escalationRepository.findById(escalationId);
         if (found.isEmpty()) {
             return false;
@@ -607,7 +612,6 @@ public class ObstetricAlertEscalationWorker {
         Object messageArg = alertMessageArg(row.getAlertMessageKey(), row.getAlertMessageArgs(), row.getAlertMessage());
         String storedType = row.getTypeLabel() == null ? "" : row.getTypeLabel();
         String storedMessage = row.getAlertMessage() == null ? "" : row.getAlertMessage();
-        boolean unresolved = UrgentEscalationSupport.unresolved(step);
         long minutes = UrgentEscalationSupport.minutesSince(row.getFirstNoticeFiledAt(), now);
         // QA D4106 (r81): each step says what it did (passed to the covering clinician, to the médecin-chef), and
         // the last step and every reminder after it say « non résolue »; all say for how long. Staff-locale text
@@ -631,25 +635,35 @@ public class ObstetricAlertEscalationWorker {
             throw new UrgentAlertNotDeliveredException();
         }
         if (ladder != null) {
-            // The clinicians this step adds get the staff SMS (the patient's initials, nothing clinical).
-            Set<String> added = new LinkedHashSet<>(ladder.addedAt(row.getHospitalId(), step, documenter));
-            added.removeIf(u -> documenter != null && u.equalsIgnoreCase(documenter));
-            ladder.smsAfterCommit(added, com.example.hms.utility.SmsPatientLabel.initials(patient.orElse(null)),
-                row.getId());
-            // From the last step on the alert is on the register of incidents; the administrators are flagged
-            // once, when it opens, with no clinical text.
-            if (unresolved) {
-                // QA D4102: one flag to the administrators per patient with unanswered alerts, not one per alert.
-                boolean firstOfPatient = !ladder.incidentOpenForPatient(row.getHospitalId(), row.getPatientId());
-                ladder.openIncident(UrgentAlertIncident.SOURCE_URGENT_ALERT, row.getId(), row.getHospitalId(), now,
-                    minutes, delivery.reached(), firstOfPatient);
-            }
+            afterStep(row, step, documenter, patient.orElse(null), new StepOutcome(now, minutes, delivery.reached()));
         }
         if (delivery.reached() == 0) {
             log.error("Urgent alert {} at hospital {} reached the step {} with no clinician to tell",
                 row.getId(), row.getHospitalId(), step);
         }
         return true;
+    }
+
+    /** When a step was taken, how long the alert had waited, and how many clinicians it reached. */
+    private record StepOutcome(LocalDateTime at, long minutes, int reached) {
+    }
+
+    /**
+     * The clinicians a step adds get the staff SMS (the patient's initials, nothing clinical). From the last step on
+     * the alert is on the register of incidents; the administrators are flagged once, when it opens, with no
+     * clinical text.
+     */
+    private void afterStep(ObstetricAlertEscalation row, CriticalResultEscalationLadder.Step step, String documenter,
+                           Patient patient, StepOutcome outcome) {
+        Set<String> added = new LinkedHashSet<>(ladder.addedAt(row.getHospitalId(), step, documenter));
+        added.removeIf(u -> documenter != null && u.equalsIgnoreCase(documenter));
+        ladder.smsAfterCommit(added, com.example.hms.utility.SmsPatientLabel.initials(patient), row.getId());
+        if (UrgentEscalationSupport.unresolved(step)) {
+            // QA D4102: one flag to the administrators per patient with unanswered alerts, not one per alert.
+            boolean firstOfPatient = !ladder.incidentOpenForPatient(row.getHospitalId(), row.getPatientId());
+            ladder.openIncident(UrgentAlertIncident.SOURCE_URGENT_ALERT, row.getId(), row.getHospitalId(),
+                outcome.at(), outcome.minutes(), outcome.reached(), firstOfPatient);
+        }
     }
 
     /** The step of the ladder due now; without the ladder (a unit test of the circles), the default minutes. */
@@ -1052,13 +1066,24 @@ public class ObstetricAlertEscalationWorker {
     }
 
     /** A notice of the ladder: its key and arguments, its staff-locale text, the minutes it has waited. */
-    private record Notice(String key, Object[] args, String message, long minutes) {
+    private record Notice(String key, List<Object> args, String message, long minutes) {
+        Notice {
+            args = args == null ? List.of() : java.util.Collections.unmodifiableList(new ArrayList<>(args));
+        }
+
+        Notice(String key, Object[] args, String message, long minutes) {
+            this(key, args == null ? null : java.util.Arrays.asList(args), message, minutes);
+        }
+
+        Object[] argsArray() {
+            return args.toArray();
+        }
     }
 
     private Delivery deliver(ObstetricAlertEscalation row, Notice notice, String patientName, Set<String> usernames,
                              String notificationType, Set<String> alreadyRang, StepBells bells) {
         String messageKey = notice.key();
-        Object[] args = notice.args();
+        Object[] args = notice.argsArray();
         String message = notice.message();
         String documenter = usernameOf(row.getDocumentedByUserId());
         List<String> others = usernames.stream()
@@ -1135,7 +1160,7 @@ public class ObstetricAlertEscalationWorker {
         int rung = 0;
         for (String username : usernames) {
             if (bell(bells, new StepBells.Bell(username, row.getPatientId(), false, notice.key(),
-                    java.util.Arrays.asList(notice.args()), notificationType, row.getId(), notice.minutes()))) {
+                    notice.args(), notificationType, row.getId(), notice.minutes()))) {
                 rung++;
             }
         }

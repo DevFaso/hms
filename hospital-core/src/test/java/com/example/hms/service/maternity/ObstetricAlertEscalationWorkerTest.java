@@ -40,6 +40,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -824,7 +825,7 @@ class ObstetricAlertEscalationWorkerTest {
 
         // Nothing rung while the sweep takes the steps; each alert still files its own item to acknowledge.
         verify(notificationService, never()).createNotification(any(), any(), any(), any());
-        verify(inBasketService, org.mockito.Mockito.times(2)).createItemInNewTransaction(any());
+        verify(inBasketService, times(2)).createItemInNewTransaction(any());
 
         worker.ringGrouped(bells);
 

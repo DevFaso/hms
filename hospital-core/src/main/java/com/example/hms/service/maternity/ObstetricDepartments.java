@@ -5,9 +5,9 @@ import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
 import com.example.hms.service.clinicalrules.ProvisionalRule;
 
 import java.text.Normalizer;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 /**
  * QA D4902 (r82), coordinator decision of 2026-11-28: an on-call shift takes over the first notice of an obstetric
@@ -25,8 +25,10 @@ import java.util.regex.Pattern;
 @ProvisionalRule(ClinicalRuleSetKey.URGENT_ALERT_ESCALATION)
 public final class ObstetricDepartments {
 
-    private static final Pattern NAME = Pattern.compile(
-        "\\b(matern\\w*|obstetr\\w*|gyna?eco\\w*|accouch\\w*|labou?r|delivery|midwi\\w*|sages?[- ]?femmes?)\\b");
+    /** A word of the department's name or code that starts so names maternity or obstetrics. */
+    private static final List<String> WORD_STARTS = List.of("matern", "obstetr", "gyneco", "gynaeco", "accouch", "midwi");
+    /** Whole words that do. */
+    private static final Set<String> WORDS = Set.of("labor", "labour", "delivery");
     private static final Set<String> CODES = Set.of("MAT", "MATER", "MATERNITE", "MATERNITY", "OBS", "OB", "OBGYN",
         "OB-GYN", "GYN", "GYO", "GO");
 
@@ -45,7 +47,23 @@ public final class ObstetricDepartments {
         if (code != null && CODES.contains(fold(code).trim().toUpperCase(Locale.ROOT))) {
             return true;
         }
-        return (name != null && NAME.matcher(fold(name)).find()) || (code != null && NAME.matcher(fold(code)).find());
+        return namesObstetrics(name) || namesObstetrics(code);
+    }
+
+    private static boolean namesObstetrics(String text) {
+        if (text == null) {
+            return false;
+        }
+        String folded = fold(text);
+        if (folded.replace('-', ' ').contains("sage femme") || folded.replace('-', ' ').contains("sages femmes")) {
+            return true;
+        }
+        for (String word : folded.split("[^a-z]+")) {
+            if (WORDS.contains(word) || WORD_STARTS.stream().anyMatch(word::startsWith)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String fold(String text) {
