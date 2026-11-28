@@ -165,6 +165,63 @@
     color: var(--cal-error);
   }
 
+  /* QA D5005 (r82): on a phone the page opens on the list of the week (see the
+     component). Each filter stacks its label above a full-width select, and the
+     toolbar's buttons keep a gap so no two touch. */
+  @media (max-width: 640px) {
+    padding: 1rem;
+
+    &__header {
+      flex-wrap: wrap;
+    }
+
+    &__filters {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.75rem;
+    }
+
+    &__filter {
+      flex-direction: column;
+      align-items: stretch;
+
+      select {
+        width: 100%;
+        min-height: 44px;
+      }
+    }
+
+    [role='tablist'],
+    [role='toolbar'],
+    .fc button + button {
+      gap: 0.5rem;
+    }
+
+    button {
+      min-height: 44px;
+    }
+
+    h2 {
+      font-size: 1.05rem;
+    }
+
+    /* The list's time and patient: the time takes what it needs and the patient's
+       name wraps under it instead of being cut at the screen's edge. Selected by the
+       ARIA roles FullCalendar renders (its class names are hashed). */
+    [role='listitem'] [role='button'] > div > div {
+      min-width: 0;
+      overflow: visible;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    [role='listitem'] [role='button'] > div > div:first-child {
+      flex: 0 0 auto;
+      width: auto;
+      white-space: nowrap;
+    }
+  }
+
   /* QA D4224 (round 81): what the event styles mean. The entries wrap, so
      the legend never widens the page. */
   &__legend {

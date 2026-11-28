@@ -1844,7 +1844,8 @@
     "LEGEND": "Legend",
     "LEGEND_ACTIVE": "Scheduled or in progress",
     "EVENT_TITLE_WITH_STATUS": "{{status}} — {{title}}",
-    "TIMED_SLOTS": "Time slots"
+    "TIMED_SLOTS": "Time slots",
+    "NO_APPOINTMENTS": "No appointment in this period."
   },
   "AUDIT": {
     "ALL_EVENT_TYPES": "All Event Types",
@@ -4439,6 +4440,7 @@
     "SECTOR_PLACEHOLDER": "e.g., Secteur 30",
     "STATE": "State",
     "SUBTITLE": "Manage hospitals and healthcare facilities",
+    "SUBTITLE_READ": "The hospitals and health facilities of the network",
     "TITLE": "Hospitals",
     "UNASSIGNED": "Unassigned",
     "UPDATED": "Hospital updated",
@@ -10521,6 +10523,7 @@
     "ACTIVE": "Active",
     "AUTHOR": "Author",
     "AUTHOR_STAFF": "Author / Staff",
+    "AUTHOR_SELF_MISSING": "Your staff record at this hospital could not be found, so the plan has no author yet. Ask the hospital administrator to check your assignment here.",
     "CANCELLED": "Cancelled",
     "CHANGE_PATIENT": "Change Patient",
     "CLOSE_DETAIL": "Close detail",
@@ -12719,7 +12722,7 @@
       "VPO": "OPV (oral polio)",
       "HEPB0": "Hepatitis B (birth dose)"
     },
-    "VACCINE_CODE_HINT": "Filled from the PEV vaccine chosen (CDC CVX table, checked 2026-10-30), or from an earlier dose of the same vaccine in this chart. Optional and editable; MenAfriVac and the malaria vaccine have no CVX code.",
+    "VACCINE_CODE_HINT": "Filled from the PEV vaccine chosen (CDC CVX table, checked 30 October 2026), or from an earlier dose of the same vaccine in this chart. Optional and editable; MenAfriVac and the malaria vaccine have no CVX code.",
     "SOCIAL_EMPTY": "Record at least one item (habits, occupation, living situation or notes) before saving a new version."
   },
   "MATERNITY": {
@@ -13578,6 +13581,8 @@
     "NO_BASELINE_YET": "No baseline exists yet",
     "EXPORT_ERROR": "The export failed",
     "TEMPLATE_IMPORTED": "{{count}} rules imported into rule set {{code}}",
+    "IMPORT_CONFIRM_TITLE": "Import this template?",
+    "IMPORT_CONFIRM_MESSAGE": "Each import creates a new rule set, even when one was already made from this template.",
     "SIMULATE_TITLE": "Simulate: {{title}}",
     "SCENARIO": "Scenario",
     "SCENARIO_HINT": "e.g. Roll out MFA to all clinicians",
@@ -13603,7 +13608,27 @@
       "PASSWORD_MIN_LENGTH": "Password Minimum Length",
       "SESSION_MANAGEMENT": "Default Session Management Policy",
       "SESSION_TIMEOUT": "Session Timeout",
-      "ROLE_MANAGEMENT": "Default Role Management Policy"
+      "ROLE_MANAGEMENT": "Default Role Management Policy",
+      "DESC_DEFAULT_ORG": "Default organization for hospitals without specific organization assignment",
+      "DESC_ACCESS_CONTROL": "Default access control rules for healthcare organizations",
+      "DESC_PATIENT_DATA_ACCESS": "Controls access to patient data based on role",
+      "DESC_ADMIN_ENDPOINT_ACCESS": "Controls access to administrative endpoints",
+      "DESC_DATA_PROTECTION": "Default data protection and privacy rules",
+      "DESC_AUDIT_LOGGING": "Default audit logging requirements",
+      "DESC_AUDIT_SENSITIVE": "Audit all sensitive medical operations",
+      "DESC_PASSWORD_POLICY": "Default password strength requirements",
+      "DESC_PASSWORD_MIN_LENGTH": "Minimum password length requirement",
+      "DESC_SESSION_MANAGEMENT": "Default session management and timeout rules",
+      "DESC_SESSION_TIMEOUT": "Session timeout in minutes",
+      "DESC_ROLE_MANAGEMENT": "Default role assignment and management rules",
+      "TPL_ROLE_SEGREGATION": "Role segregation",
+      "TPL_LEAST_PRIVILEGE": "Operational least privilege",
+      "TPL_VPN": "VPN enforced access",
+      "TPL_GEOFENCE": "Geo-fenced sessions",
+      "TPL_DEVICE_PATCH": "Device patch compliance",
+      "TPL_QUARANTINE": "Quarantine non-compliant",
+      "TPL_ADAPTIVE_MFA": "Adaptive MFA",
+      "TPL_CREDENTIAL_ROTATION": "Credential rotation"
     }
   },
   "EDUCATION": {
@@ -14345,7 +14370,7 @@
       "FIELD_ENABLED": "Allow the release with no physician reachable",
       "EDIT_SETTING": "Change this setting",
       "SETTING_SAVED": "Setting saved",
-      "PROVISIONAL_NOTE": "Provisional rule (research report of 2026-11-26), to be signed off by the médecin-chef and a CNTS/CRTS biologist before use with patients.",
+      "PROVISIONAL_NOTE": "Provisional rule (research report of 26 November 2026), to be signed off by the médecin-chef and a CNTS/CRTS biologist before use with patients.",
       "ROLE_ROLE_LAB_SCIENTIST": "Laboratory scientist",
       "ROLE_ROLE_LAB_TECHNICIAN": "Laboratory technician",
       "ROLE_ROLE_LAB_MANAGER": "Laboratory manager",

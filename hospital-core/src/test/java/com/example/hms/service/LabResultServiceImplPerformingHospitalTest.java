@@ -238,7 +238,7 @@ class LabResultServiceImplPerformingHospitalTest {
         org.mockito.Mockito.lenient().when(authService.getCurrentUserId()).thenReturn(doctorId);
         org.mockito.Mockito.lenient().when(roleValidator.hasRole(doctorId, ordering.getId(), "ROLE_LAB_SCIENTIST")).thenReturn(false);
         org.mockito.Mockito.lenient().when(roleValidator.isMidwife(doctorId, ordering.getId())).thenReturn(false);
-        org.mockito.Mockito.lenient().when(roleValidator.isDoctor(doctorId, ordering.getId())).thenReturn(false);
+        org.mockito.Mockito.lenient().when(roleValidator.isSigningPhysician(doctorId, ordering.getId())).thenReturn(false);
         org.mockito.Mockito.lenient().when(roleValidator.isNurse(doctorId, ordering.getId())).thenReturn(false);
         org.mockito.Mockito.lenient().when(roleValidator.isLabTechnician(doctorId, ordering.getId())).thenReturn(false);
         org.mockito.Mockito.lenient().when(roleValidator.isLabManager(doctorId, ordering.getId())).thenReturn(false);
@@ -341,7 +341,7 @@ class LabResultServiceImplPerformingHospitalTest {
         when(roleValidator.requireActiveHospitalId()).thenReturn(ordering.getId());
         when(authService.getCurrentUserId()).thenReturn(doctorId);
         when(authService.hasRole("ROLE_SUPER_ADMIN")).thenReturn(false);
-        when(roleValidator.isDoctor(doctorId, ordering.getId())).thenReturn(true);
+        when(roleValidator.isSigningPhysician(doctorId, ordering.getId())).thenReturn(true);
         when(labResultMapper.toResponseDTO(result)).thenReturn(mapped);
 
         service.signLabResult(result.getId(), null, Locale.ENGLISH);
@@ -422,7 +422,7 @@ class LabResultServiceImplPerformingHospitalTest {
         when(roleValidator.requireActiveHospitalId()).thenReturn(performing.getId());
         when(authService.getCurrentUserId()).thenReturn(labUserId);
         when(authService.hasRole("ROLE_SUPER_ADMIN")).thenReturn(false);
-        when(roleValidator.isDoctor(labUserId, performing.getId())).thenReturn(false);
+        when(roleValidator.isSigningPhysician(labUserId, performing.getId())).thenReturn(false);
         when(roleValidator.isMidwife(labUserId, performing.getId())).thenReturn(false);
         when(roleValidator.isLabScientist(labUserId, performing.getId())).thenReturn(true);
         when(labResultMapper.toResponseDTO(result)).thenReturn(mapped);
