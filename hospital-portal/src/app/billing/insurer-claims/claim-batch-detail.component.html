@@ -106,7 +106,7 @@
                     at: (b.sendDateCorrectedAt | serverTime | dateTime),
                     by: b.sendDateCorrectedByName || '—',
                     first: (b.submittedOnFirst | dayMonth: undefined : true),
-                    reason: b.sendDateCorrectionReason || '—',
+                    reason: b.sendDateCorrectionReason,
                   }
           }}
         </p>
@@ -561,7 +561,7 @@
                         }
                       </span>
                       <!-- QA D4851: the payer's decision date, who recorded the refusal and when. -->
-                      <span
+                      <div
                         class="claims-history-meta"
                         [attr.data-testid]="'claim-refusal-meta-' + refusal.id"
                       >
@@ -577,7 +577,7 @@
                                   at: (refusal.recordedAt | serverTime | dateTime),
                                 }
                         }}
-                      </span>
+                      </div>
                     </li>
                   }
                 </ul>

@@ -449,6 +449,23 @@ describe('ClaimBatchDetailComponent (QA D3983)', () => {
     expect(host().querySelector('[data-testid="claim-received-on"]')).not.toBeNull();
   });
 
+  it('QA D4850: the send-date form pressed empty marks its fields and sends nothing', async () => {
+    render(['ROLE_ACCOUNTANT'], sent);
+    claims.correctSendDate = jasmine.createSpy('correctSendDate');
+    host().querySelector<HTMLButtonElement>('[data-testid="claim-send-date-correct"]')!.click();
+    fixture.detectChanges();
+    fixture.componentInstance.sendDateNew.set('');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expectEmptySubmitRefusal(fixture, {
+      button: '[data-testid="claim-send-date-confirm"]',
+      sent: claims.correctSendDate,
+    });
+    expect(confirm.ask).not.toHaveBeenCalled();
+  });
+
   it('QA D4850: finance corrects the send date with a reason, confirmed first; others never see it', async () => {
     render(['ROLE_BILLING_SPECIALIST'], sent);
     expect(host().querySelector('[data-testid="claim-send-date-correct"]')).toBeNull();
