@@ -169,20 +169,14 @@ public class FillCoverShare {
      * the two came first.
      */
     public Optional<BigDecimal> claimRuleShare(Dispense fill, UUID hospitalId) {
-        if (fill == null || hospitalId == null) {
-            return Optional.empty();
-        }
         Optional<BigDecimal> cover = coverShare(fill, hospitalId);
-        if (cover.isPresent()) {
+        if (cover.isPresent() || fill == null) {
             return cover;
-        }
-        BigDecimal charge = DispenseCharge.of(fill, inventoryItemRepository).orElse(null);
-        if (charge == null) {
-            return Optional.empty();
         }
         UUID patientId = fill.getPatient() != null ? fill.getPatient().getId() : null;
         UUID prescriptionId = fill.getPrescription() != null ? fill.getPrescription().getId() : null;
-        return planShareOn(patientId, hospitalId, charge, prescriptionId, serviceDay(fill));
+        return DispenseCharge.of(fill, inventoryItemRepository).flatMap(charge ->
+                planShareOn(patientId, hospitalId, charge, prescriptionId, serviceDay(fill)));
     }
 
     /**
@@ -194,19 +188,17 @@ public class FillCoverShare {
      * read here runs in the caller's transaction (the counter's, the checkout's, the claim's, the card's).
      */
     public BigDecimal insurerShare(Dispense fill, UUID hospitalId) {
-        BigDecimal claimed = fill != null && fill.getId() != null
-                ? Objects.requireNonNullElse(claimRepository.sumLiveForDispense(fill.getId()), BigDecimal.ZERO)
-                : BigDecimal.ZERO;
-        BigDecimal byRule;
-        if (claimed.signum() <= 0 && fill != null && fill.getId() != null
-                && claimRepository.existsByDispenseIdAndClaimStatus(fill.getId(), PharmacyClaimStatus.REJECTED)) {
-            byRule = coverShare(fill, hospitalId).orElse(BigDecimal.ZERO);
-        } else {
-            byRule = claimRuleShare(fill, hospitalId).orElse(BigDecimal.ZERO);
+        if (fill == null || fill.getId() == null) {
+            return BigDecimal.ZERO;
         }
-        BigDecimal share = claimed.max(byRule).max(BigDecimal.ZERO);
-        BigDecimal charge = fill != null ? DispenseCharge.of(fill, inventoryItemRepository).orElse(null) : null;
-        return charge != null ? share.min(charge) : share;
+        BigDecimal claimed = Objects.requireNonNullElse(claimRepository.sumLiveForDispense(fill.getId()),
+                BigDecimal.ZERO);
+        boolean refused = claimed.signum() <= 0
+                && claimRepository.existsByDispenseIdAndClaimStatus(fill.getId(), PharmacyClaimStatus.REJECTED);
+        BigDecimal byRule = (refused ? coverShare(fill, hospitalId) : claimRuleShare(fill, hospitalId))
+                .orElse(BigDecimal.ZERO);
+        BigDecimal share = claimed.max(byRule);
+        return DispenseCharge.of(fill, inventoryItemRepository).map(share::min).orElse(share);
     }
 
     private static boolean isCover(DispenseBillingDeferral deferral) {

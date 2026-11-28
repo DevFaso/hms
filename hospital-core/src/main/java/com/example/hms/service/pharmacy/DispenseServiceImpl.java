@@ -934,10 +934,9 @@ public class DispenseServiceImpl implements DispenseService {
             status = "UNPAID";
         }
         // QA D4753 (r82): the insurer's share by the claim's rule, read before any claim exists, and the patient's.
-        BigDecimal insurer = settlement.charge().signum() > 0 && fillCoverShare != null
-                ? java.util.Objects.requireNonNullElse(fillCoverShare.insurerShare(dispense, hospitalId),
-                        BigDecimal.ZERO)
-                : BigDecimal.ZERO;
+        BigDecimal insurer = fillCoverShare == null ? BigDecimal.ZERO
+                : java.util.Objects.requireNonNullElse(fillCoverShare.insurerShare(dispense, hospitalId),
+                        BigDecimal.ZERO);
         BigDecimal patientShare = settlement.charge().subtract(insurer).max(BigDecimal.ZERO);
         return com.example.hms.payload.dto.pharmacy.DispensePaymentStatusDTO.builder()
                 .dispenseId(dispense.getId())
@@ -1920,15 +1919,20 @@ public class DispenseServiceImpl implements DispenseService {
      * claim exists. Nothing is set when the insurer pays nothing of it.
      */
     private void withShares(DispenseResponseDTO dto, Dispense dispense) {
-        if (fillCoverShare == null || dto.getChargeAmount() == null || dispense.getPharmacy() == null
-                || dispense.getPharmacy().getHospital() == null) {
+        if (fillCoverShare == null || dto.getChargeAmount() == null) {
             return;
         }
-        BigDecimal insurer = fillCoverShare.insurerShare(dispense, dispense.getPharmacy().getHospital().getId());
+        BigDecimal insurer = fillCoverShare.insurerShare(dispense, hospitalIdOf(dispense));
         if (insurer != null && insurer.signum() > 0) {
             dto.setInsurerShareAmount(insurer);
             dto.setPatientShareAmount(dto.getChargeAmount().subtract(insurer).max(BigDecimal.ZERO));
         }
+    }
+
+    /** The hospital of the fill's pharmacy, or null. */
+    private static UUID hospitalIdOf(Dispense dispense) {
+        return dispense.getPharmacy() != null && dispense.getPharmacy().getHospital() != null
+                ? dispense.getPharmacy().getHospital().getId() : null;
     }
 
     @Override

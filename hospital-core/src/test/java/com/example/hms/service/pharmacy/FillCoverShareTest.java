@@ -238,4 +238,24 @@ class FillCoverShareTest {
         // The cover recorded 1 200, but the plan pays 1 170 of this fill: the larger share standing is the claim's.
         assertThat(share.insurerShare(fill, hospitalId)).isEqualByComparingTo("1170");
     }
+
+    @Test
+    @DisplayName("QA D4753 (r82): no fill, an unsaved fill or an unpriced one has no insurer share; the share never exceeds the charge")
+    void theInsurerShareEdges() {
+        planPaysThreeQuarters();
+        assertThat(share.insurerShare(null, hospitalId)).isEqualByComparingTo("0");
+        assertThat(share.claimRuleShare(null, hospitalId)).isEmpty();
+        Dispense unsaved = new Dispense();
+        assertThat(share.insurerShare(unsaved, hospitalId)).isEqualByComparingTo("0");
+
+        // A claim above the charge (an old one) is capped at the charge.
+        when(claims.sumLiveForDispense(fill.getId())).thenReturn(new BigDecimal("9999"));
+        assertThat(share.insurerShare(fill, hospitalId)).isEqualByComparingTo("1560");
+
+        // Unpriced: the plan has nothing to share.
+        when(claims.sumLiveForDispense(fill.getId())).thenReturn(BigDecimal.ZERO);
+        when(inventory.findByPharmacyIdAndMedicationCatalogItemId(any(), any())).thenReturn(Optional.empty());
+        assertThat(share.claimRuleShare(fill, hospitalId)).isEmpty();
+        assertThat(share.insurerShare(fill, hospitalId)).isEqualByComparingTo("0");
+    }
 }

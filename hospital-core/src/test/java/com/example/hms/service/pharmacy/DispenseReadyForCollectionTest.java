@@ -908,6 +908,36 @@ class DispenseReadyForCollectionTest {
         }
 
         @Test
+        @DisplayName("QA D4753 (r82): the checkout reads the patient share, on the fill and in the pharmacy's list")
+        void theCheckoutReadsThePatientShare() {
+            inventoryItem.setFreeOfChargeReason(null);
+            inventoryItem.setUnitPrice(new BigDecimal("900"));
+            Dispense d = preparedFill();
+            when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+            when(dispenseRepository.findById(dispenseId)).thenReturn(Optional.of(d));
+            when(dispenseMapper.toResponseDTO(any(Dispense.class)))
+                    .thenAnswer(inv -> DispenseResponseDTO.builder().id(((Dispense) inv.getArgument(0)).getId()).build());
+            FillCoverShare cover = mock(FillCoverShare.class);
+            when(cover.insurerShare(any(), eq(hospitalId))).thenReturn(new BigDecimal("6750"));
+            service.setFillCoverShare(cover);
+
+            DispenseResponseDTO one = service.getDispense(dispenseId);
+            assertThat(one.getInsurerShareAmount()).isEqualByComparingTo("6750");
+            assertThat(one.getPatientShareAmount()).isEqualByComparingTo("2250");
+
+            when(pharmacyRepository.findById(d.getPharmacy().getId())).thenReturn(Optional.of(d.getPharmacy()));
+            when(dispenseRepository.findByPharmacyId(eq(d.getPharmacy().getId()), any()))
+                    .thenReturn(new org.springframework.data.domain.PageImpl<>(java.util.List.of(d)));
+            DispenseResponseDTO listed = service.listByPharmacy(d.getPharmacy().getId(),
+                    org.springframework.data.domain.PageRequest.of(0, 20)).getContent().get(0);
+            assertThat(listed.getPatientShareAmount()).isEqualByComparingTo("2250");
+
+            // No insurer share: nothing is set, the checkout takes the charge.
+            when(cover.insurerShare(any(), eq(hospitalId))).thenReturn(BigDecimal.ZERO);
+            assertThat(service.getDispense(dispenseId).getPatientShareAmount()).isNull();
+        }
+
+        @Test
         @DisplayName("an item the store documented as free is handed over with nothing to pay, and the status carries the reason")
         void aDocumentedFreeItemIsHandedOver() {
             inventoryItem.setUnitPrice(null);
