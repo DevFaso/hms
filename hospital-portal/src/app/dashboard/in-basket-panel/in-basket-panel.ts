@@ -160,6 +160,18 @@ export class InBasketPanelComponent {
     if (link) this.router.navigate(link);
   }
 
+  /**
+   * QA D4086: a chat message filed in the inbox (one item per conversation). It opens that
+   * conversation; reading it there removes the item.
+   */
+  isChatConversation(item: InBasketItem): boolean {
+    return item.referenceType === 'CHAT_CONVERSATION' && !!item.referenceId;
+  }
+
+  openChat(item: InBasketItem): void {
+    this.router.navigate(['/chat'], { queryParams: { with: item.referenceId } });
+  }
+
   isNoteToSign(item: InBasketItem): boolean {
     return item.referenceType === NOTE_TO_SIGN_REFERENCE && !!item.encounterId;
   }

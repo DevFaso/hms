@@ -20,4 +20,12 @@ public interface MorbidityAnalyticsService {
      * @param limit maximum ranked rows (per hospital, and overall)
      */
     MorbidityDashboardDTO topDiagnoses(YearMonth month, int limit);
+
+    /**
+     * QA D4087 (r82): the same ranking for a month or an ISO week, optionally narrowed to one of
+     * the caller's OWN hospitals. {@code hospitalFilter} is honoured for a verified super-admin in
+     * global view, or when the caller administers that hospital; any other hospital answers as
+     * unknown (404), never with its counts.
+     */
+    MorbidityDashboardDTO topDiagnoses(SurveillancePeriod period, int limit, java.util.UUID hospitalFilter);
 }

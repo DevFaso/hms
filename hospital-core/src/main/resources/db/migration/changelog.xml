@@ -4301,4 +4301,10 @@
                  splitStatements="true" stripComments="false"/>
     </changeSet>
 
+    <!-- V470 (QA D4704, r82): a hospital's requests to the platform are kept so their sender can follow them. -->
+    <changeSet id="V470-platform-requests" author="hms-team" runOnChange="false">
+        <sqlFile path="V470__platform_requests.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="false"/>
+    </changeSet>
+
 </databaseChangeLog>

@@ -216,6 +216,16 @@
                 {{ 'inBasket.openPlatformItem' | translate }}
               </button>
             }
+            @if (isChatConversation(item)) {
+              <button
+                type="button"
+                class="btn-secondary btn-sm btn-review"
+                data-testid="in-basket-open-chat"
+                (click)="openChat(item)"
+              >
+                {{ 'inBasket.openChat' | translate }}
+              </button>
+            }
             @if (isNoteToSign(item)) {
               <button
                 type="button"

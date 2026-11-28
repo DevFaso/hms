@@ -13,25 +13,83 @@
       </p>
     </div>
 
-    <div class="month-nav">
+    <div class="period-controls">
+      <!-- QA D4087: a week view beside the month, a hospital filter among the caller's own, an export. -->
+      <div class="period-type" role="group" [attr.aria-label]="'MORBIDITY.PERIOD_TYPE' | translate">
+        <button
+          type="button"
+          class="period-type__btn"
+          [class.period-type__btn--active]="periodType() === 'MONTH'"
+          [attr.aria-pressed]="periodType() === 'MONTH'"
+          [disabled]="loading()"
+          (click)="setPeriodType('MONTH')"
+          data-testid="morbidity-period-month"
+        >
+          {{ 'MORBIDITY.PERIOD_MONTH' | translate }}
+        </button>
+        <button
+          type="button"
+          class="period-type__btn"
+          [class.period-type__btn--active]="periodType() === 'WEEK'"
+          [attr.aria-pressed]="periodType() === 'WEEK'"
+          [disabled]="loading()"
+          (click)="setPeriodType('WEEK')"
+          data-testid="morbidity-period-week"
+        >
+          {{ 'MORBIDITY.PERIOD_WEEK' | translate }}
+        </button>
+      </div>
+      <div class="month-nav">
+        <button
+          type="button"
+          class="month-nav__btn"
+          [disabled]="loading() || atEarliestMonth()"
+          (click)="previousMonth()"
+          [attr.aria-label]="
+            (periodType() === 'WEEK' ? 'MORBIDITY.PREVIOUS_WEEK' : 'MORBIDITY.PREVIOUS_MONTH')
+              | translate
+          "
+        >
+          ‹
+        </button>
+        <span class="month-nav__label">{{ monthLabel() }}</span>
+        <button
+          type="button"
+          class="month-nav__btn"
+          [disabled]="loading() || atLatestMonth()"
+          (click)="nextMonth()"
+          [attr.aria-label]="
+            (periodType() === 'WEEK' ? 'MORBIDITY.NEXT_WEEK' : 'MORBIDITY.NEXT_MONTH') | translate
+          "
+        >
+          ›
+        </button>
+      </div>
+      @if (hospitalOptions().length > 1) {
+        <label class="hospital-filter">
+          <span>{{ 'MORBIDITY.HOSPITAL_FILTER' | translate }}</span>
+          <select
+            class="filter-select"
+            [value]="hospitalId() ?? ''"
+            [disabled]="loading()"
+            (change)="setHospital($any($event.target).value)"
+            data-testid="morbidity-hospital-filter"
+          >
+            <option value="">{{ 'MORBIDITY.HOSPITAL_FILTER_DEFAULT' | translate }}</option>
+            @for (option of hospitalOptions(); track option.hospitalId) {
+              <option [value]="option.hospitalId">{{ option.hospitalName }}</option>
+            }
+          </select>
+        </label>
+      }
       <button
         type="button"
-        class="month-nav__btn"
-        [disabled]="loading() || atEarliestMonth()"
-        (click)="previousMonth()"
-        [attr.aria-label]="'MORBIDITY.PREVIOUS_MONTH' | translate"
+        class="export-btn"
+        [disabled]="loading() || !data()"
+        (click)="exportCsv()"
+        data-testid="morbidity-export"
       >
-        ‹
-      </button>
-      <span class="month-nav__label">{{ monthLabel() }}</span>
-      <button
-        type="button"
-        class="month-nav__btn"
-        [disabled]="loading() || atLatestMonth()"
-        (click)="nextMonth()"
-        [attr.aria-label]="'MORBIDITY.NEXT_MONTH' | translate"
-      >
-        ›
+        {{ 'MORBIDITY.EXPORT' | translate }}
       </button>
     </div>
   </header>
@@ -48,6 +106,19 @@
       {{ 'COMMON.RETRY' | translate }}
     </button>
   } @else if (data()) {
+    @if (notifiableRows().length > 0) {
+      <div class="notifiable-alert" role="status" data-testid="morbidity-notifiable">
+        <strong>{{ 'MORBIDITY.NOTIFIABLE_TITLE' | translate }}</strong>
+        <ul>
+          @for (row of notifiableRows(); track row.diseaseKey ?? row.code ?? row.display) {
+            <li>
+              {{ 'MORBIDITY.NOTIFIABLE_CASES' | plural: row.count : { disease: label(row) } }}
+            </li>
+          }
+        </ul>
+        <p class="notifiable-alert__hint">{{ 'MORBIDITY.NOTIFIABLE_HINT' | translate }}</p>
+      </div>
+    }
     <section class="panel">
       <div class="panel__head">
         <h2>{{ 'MORBIDITY.TOP_DIAGNOSES' | translate }}</h2>
