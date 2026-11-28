@@ -799,6 +799,11 @@ public class SecurityConfig {
                 .hasAnyAuthority(ROLE_NURSE, ROLE_MIDWIFE, ROLE_DOCTOR, ROLE_PHARMACIST, ROLE_RADIOLOGIST,
                         ROLE_ANESTHESIOLOGIST, ROLE_PHYSIOTHERAPIST, ROLE_SUPER_ADMIN)
 
+                // QA D4282: the desk's channel preferences, refused to other roles
+                // before the body is read (the handler admits these two only).
+                .requestMatchers(HttpMethod.PUT, "/patients/*/channel-preferences")
+                .hasAnyAuthority(ROLE_HOSPITAL_ADMIN, ROLE_RECEPTIONIST)
+
                 .requestMatchers(HttpMethod.PUT, API_PATIENTS_PATTERN)
                 .hasAnyAuthority(ROLE_HOSPITAL_ADMIN, ROLE_RECEPTIONIST, ROLE_DOCTOR, ROLE_NURSE, ROLE_MIDWIFE)
 
@@ -908,7 +913,14 @@ public class SecurityConfig {
                 // here would answer a hospital user 403, telling them it exists.
                 .requestMatchers("/provider/**").authenticated()
 
-                // Organizations and security management
+                // Organizations and security management. QA D4282: every write
+                // under /organizations is the super-admin's alone; refused here,
+                // before the body is read, so a hospital admin gets 403 and not
+                // the request's field list.
+                .requestMatchers(HttpMethod.POST, "/organizations/**").hasAuthority(ROLE_SUPER_ADMIN)
+                .requestMatchers(HttpMethod.PUT, "/organizations/**").hasAuthority(ROLE_SUPER_ADMIN)
+                .requestMatchers(HttpMethod.PATCH, "/organizations/**").hasAuthority(ROLE_SUPER_ADMIN)
+                .requestMatchers(HttpMethod.DELETE, "/organizations/**").hasAuthority(ROLE_SUPER_ADMIN)
                 .requestMatchers("/organizations/**")
                 .hasAnyAuthority(ROLE_SUPER_ADMIN, ROLE_HOSPITAL_ADMIN)
 

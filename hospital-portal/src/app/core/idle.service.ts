@@ -18,8 +18,8 @@ export const PAGE_RELOAD = { reload: (): void => globalThis.location.reload() };
 interface TabMessage {
   /** The tab's binding: only tabs of the same account listen to each other. */
   b: string | null;
-  /** `a` = activity, `l` = the screen was locked. */
-  t: 'a' | 'l';
+  /** `a` = activity, `l` = the screen was locked, `u` = the server lifted the lock. */
+  t: 'a' | 'l' | 'u';
 }
 
 /**
@@ -36,7 +36,9 @@ interface TabMessage {
  *
  * Tabs of the same account share their activity, so a tab left in the
  * background does not lock the session while its neighbour is being used;
- * when one locks, they all show the lock screen.
+ * when one locks, they all show the lock screen. When one unlocks, the others
+ * reload and ask the server (QA D4805): the refresh answer says whether the
+ * lock was lifted after the one they remember, and only then do they open.
  */
 @Injectable({ providedIn: 'root' })
 export class IdleService implements OnDestroy {
@@ -150,6 +152,8 @@ export class IdleService implements OnDestroy {
   unlock(): void {
     this.persistLock(false);
     this.lockReported = false;
+    // QA D4805: the other tabs of the session leave their lock screens too.
+    this.tell('u');
     if (this.reloadOnUnlock) {
       // The page behind the lock never loaded: it stays hidden until the reload.
       this.reloadOnUnlock = false;
@@ -189,6 +193,29 @@ export class IdleService implements OnDestroy {
     this.lockReported = true;
     this.reloadOnUnlock = true;
     this.zone.run(() => this.enterLock());
+  }
+
+  /**
+   * QA D4805: the session restore found the session unlocked on the server,
+   * which last lifted its lock at `unlockedAt` (server clock; `serverNow` is
+   * that clock's time of the answer). A lock this tab remembers from before
+   * then was lifted by another tab: it is forgotten, so the tab opens unlocked
+   * and does not lock the session again. A lock from after it (one the server
+   * never heard of) is kept, and reported again when the shell starts.
+   */
+  forgetLockLiftedSince(unlockedAt: number | null | undefined, serverNow?: number): void {
+    if (!this.isBrowser || typeof unlockedAt !== 'number' || !Number.isFinite(unlockedAt)) return;
+    let lockedAt: number;
+    try {
+      if (sessionStorage.getItem(IdleService.IDLE_KEY) !== 'true') return;
+      lockedAt = Number(sessionStorage.getItem(IdleService.LOCK_TS_KEY));
+    } catch {
+      return;
+    }
+    if (!Number.isFinite(lockedAt) || lockedAt <= 0) return;
+    // This browser's clock against the server's, measured on the same answer.
+    const skew = typeof serverNow === 'number' && serverNow > 0 ? Date.now() - serverNow : 0;
+    if (lockedAt - skew < unlockedAt) this.persistLock(false);
   }
 
   /** Tells the server about the lock again when the first attempt did not get through. */
@@ -295,6 +322,12 @@ export class IdleService implements OnDestroy {
       // The session is locked on the server already: this tab only follows.
       this.lockReported = true;
       this.zone.run(() => this.enterLock());
+    } else if (message.t === 'u' && this.locked() && ssoTabState() === null) {
+      // Another tab unlocked the session. This tab's page is out of the
+      // document: it reloads, and the restore asks the server whether the lock
+      // it remembers was lifted (a message alone unlocks nothing). A tab signed
+      // in at the identity provider unlocks with its own sign-in.
+      PAGE_RELOAD.reload();
     }
   }
 

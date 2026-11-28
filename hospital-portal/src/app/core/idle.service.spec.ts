@@ -173,6 +173,59 @@ describe('IdleService — the lock is reported to the server and hides the page'
     expect(idle.contentHidden()).toBeFalse();
   }));
 
+  it('QA D4805: a remembered lock lifted later on the server is forgotten, measured on the server clock', () => {
+    const now = Date.now();
+    // This browser's clock runs an hour ahead of the server's.
+    const serverNow = now - 3_600_000;
+    sessionStorage.setItem('hms_idle_locked', 'true');
+    sessionStorage.setItem('hms_lock_ts', String(now - 600_000));
+
+    idle.forgetLockLiftedSince(serverNow - 1_000, serverNow);
+
+    expect(sessionStorage.getItem('hms_idle_locked')).toBeNull();
+    expect(sessionStorage.getItem('hms_lock_ts')).toBeNull();
+  });
+
+  it('QA D4805: no unlock on record, or a lock newer than it, keeps the remembered lock', () => {
+    const now = Date.now();
+    sessionStorage.setItem('hms_idle_locked', 'true');
+    sessionStorage.setItem('hms_lock_ts', String(now - 1_000));
+
+    idle.forgetLockLiftedSince(null, now);
+    idle.forgetLockLiftedSince(undefined, now);
+    idle.forgetLockLiftedSince(now - 60_000, now);
+
+    expect(sessionStorage.getItem('hms_idle_locked')).toBe('true');
+  });
+
+  it('QA D4805: an unlock tells the other tabs; a locked tab that hears it reloads to ask the server', fakeAsync(() => {
+    sessionStorage.setItem('hms.session.tab', 'binding-1');
+    const reload = spyOn(PAGE_RELOAD, 'reload');
+    idle.start(60_000);
+    idle.lock();
+    http.expectOne('/auth/session/lock').flush(null);
+    const channel = (idle as unknown as { channel: BroadcastChannel | null }).channel;
+    const told = channel ? spyOn(channel, 'postMessage') : null;
+
+    idle.unlock();
+    if (told) expect(told).toHaveBeenCalledWith({ b: 'binding-1', t: 'u' });
+
+    const heard = (m: unknown) => (idle as unknown as { heard(m: unknown): void }).heard(m);
+    // Unlocked: the message changes nothing.
+    heard({ b: 'binding-1', t: 'u' });
+    expect(reload).not.toHaveBeenCalled();
+    // Locked: another tab of the same account unlocked, this one reloads.
+    idle.lock();
+    http.expectOne('/auth/session/lock').flush(null);
+    heard({ b: 'other-account', t: 'u' });
+    expect(reload).not.toHaveBeenCalled();
+    heard({ b: 'binding-1', t: 'u' });
+    expect(reload).toHaveBeenCalledTimes(1);
+    // The message itself unlocks nothing.
+    expect(idle.locked()).toBeTrue();
+    sessionStorage.removeItem('hms.session.tab');
+  }));
+
   it('leaving by signing out forgets the lock and never puts the page back', fakeAsync(() => {
     idle.start(60_000);
     idle.lock();

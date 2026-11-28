@@ -1865,9 +1865,15 @@
     "WRITE_PATCH": "Modificación: {{entity}}",
     "WRITE_DELETE": "Eliminación: {{entity}}",
     "WRITE_ENTITY_UNKNOWN": "registro",
-    "WRITE_ROUTE": { "INVOICE_EMAILED": "Envío de la factura por correo" },
+    "WRITE_ROUTE": {
+      "INVOICE_EMAILED": "Envío de la factura por correo",
+      "FAMILY_ACCESS_GRANTED": "Acceso familiar concedido",
+      "FAMILY_ACCESS_REVOKED": "Acceso familiar retirado"
+    },
     "DETAIL_OPEN": "Mostrar el detalle",
     "DETAIL_RECIPIENTS": "Destinatarios",
+    "DETAIL_BENEFICIARY": "Concedido a",
+    "DETAIL_SECTIONS": "Secciones compartidas",
     "DETAIL_REASON": "Motivo",
     "DETAIL_ATTACHMENT": "PDF de la factura adjunto",
     "RECIPIENT_KIND": {
@@ -15048,7 +15054,7 @@
   "MFA": {
     "CHALLENGE_CODE_HINT": "Introduzca el código de 6 dígitos de su aplicación de autenticación o un código de respaldo de 8 caracteres.",
     "CHALLENGE_NOT_ENROLLED": "Su cuenta requiere autenticación multifactor, pero aún no la ha configurado. Actívela ahora.",
-    "CHALLENGE_SIGNED_IN_AS": "Sesión iniciada como {{username}}",
+    "CHALLENGE_ACCOUNT": "Cuenta: {{username}}",
     "CHALLENGE_TITLE": "Verifique su identidad",
     "CHALLENGE_VERIFY": "Verificar",
     "CHALLENGE_VERIFYING": "Verificando…",

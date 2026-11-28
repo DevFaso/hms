@@ -66,6 +66,44 @@ public class PasswordResetServiceImpl implements PasswordResetService {
     private static final Pattern PHONE_SHAPED = Pattern.compile("[+\\d][\\d\\s().-]*");
     private static final SecureRandom FALLBACK_RANDOM = new SecureRandom();
 
+    /** Reset links asked for anonymously, per account (this instance's memory). */
+    private final ResetLinkLimiter linkLimiter = new ResetLinkLimiter();
+
+    /**
+     * QA D4802: at most {@link #MAX_LINKS} reset links per account every
+     * {@link #WINDOW_MS}, so a stranger cannot flood one person's inbox or phone
+     * (or spend the platform's SMS) by asking again and again.
+     */
+    static final class ResetLinkLimiter {
+        static final int MAX_LINKS = 3;
+        static final long WINDOW_MS = 15 * 60 * 1000L;
+        static final int MAX_TRACKED = 10_000;
+        private final java.util.Map<UUID, java.util.Deque<Long>> issued = new java.util.concurrent.ConcurrentHashMap<>();
+
+        boolean tryIssue(UUID accountId, long now) {
+            if (accountId == null) {
+                return true;
+            }
+            if (issued.size() > MAX_TRACKED) {
+                issued.entrySet().removeIf(entry -> {
+                    Long last = entry.getValue().peekLast();
+                    return last == null || now - last >= WINDOW_MS;
+                });
+            }
+            java.util.Deque<Long> times = issued.computeIfAbsent(accountId, id -> new java.util.ArrayDeque<>());
+            synchronized (times) {
+                while (!times.isEmpty() && now - times.peekFirst() >= WINDOW_MS) {
+                    times.pollFirst();
+                }
+                if (times.size() >= MAX_LINKS) {
+                    return false;
+                }
+                times.addLast(now);
+                return true;
+            }
+        }
+    }
+
     /* ===================== ISSUE ===================== */
 
     @Override
@@ -100,6 +138,13 @@ public class PasswordResetServiceImpl implements PasswordResetService {
         boolean typedPhone = !typed.contains("@") && looksLikePhone(typed);
         User user = resolveAccount(typed, typedPhone);
         if (user == null || user.isDeleted()) {
+            return;
+        }
+        // QA D4802: a few links per account per window, whoever asks and from
+        // wherever; the anonymous caller's answer is the same either way.
+        if (!linkLimiter.tryIssue(user.getId(), clock.millis())) {
+            log.warn("🔑 Password reset not sent for user {}: too many links asked for this account recently",
+                user.getId());
             return;
         }
         boolean hasEmail = user.getEmail() != null && !user.getEmail().isBlank();

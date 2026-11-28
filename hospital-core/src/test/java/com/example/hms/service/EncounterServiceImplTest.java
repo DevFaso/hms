@@ -4073,4 +4073,29 @@ class EncounterServiceImplTest {
         assertThat(summary.getFollowUpInstructions()).isEqualTo("as signed");
         verify(dischargeSummaryRepository, never()).save(summary);
     }
+
+    @Test
+    void byDoctor_aHospitalClinicianGetsOneAnswerForUnknownAndOtherHospitalsStaff_D4282() {
+        UUID mine = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        when(roleValidator.requireActiveHospitalId()).thenReturn(mine);
+        // Unknown everywhere.
+        when(staffRepository.findByUsernameOrLicenseOrRoleCode("nobody")).thenReturn(java.util.Optional.empty());
+        // A doctor of another hospital.
+        Hospital elsewhere = new Hospital();
+        elsewhere.setId(other);
+        User theirUser = new User();
+        theirUser.setId(UUID.randomUUID());
+        Staff theirs = new Staff();
+        theirs.setId(UUID.randomUUID());
+        theirs.setHospital(elsewhere);
+        theirs.setUser(theirUser);
+        when(staffRepository.findByUsernameOrLicenseOrRoleCode("dr.elsewhere")).thenReturn(java.util.Optional.of(theirs));
+        when(staffRepository.findById(theirs.getId())).thenReturn(java.util.Optional.of(theirs));
+
+        assertThat(service.getEncountersByDoctorIdentifier("nobody", java.util.Locale.FRENCH)).isEmpty();
+        assertThat(service.getEncountersByDoctorIdentifier("dr.elsewhere", java.util.Locale.FRENCH)).isEmpty();
+        assertThat(service.getEncountersByDoctorIdentifier("   ", java.util.Locale.FRENCH)).isEmpty();
+        verify(encounterRepository, never()).findByStaff_Id(any());
+    }
 }

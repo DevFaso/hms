@@ -167,6 +167,21 @@ public class EncounterServiceImpl implements EncounterService {
     @Override
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public List<EncounterResponseDTO> getEncountersByDoctorIdentifier(String identifier, Locale locale) {
+        // SECURITY: Determine caller's active hospital once to avoid repeated lookups
+        UUID activeHospitalId = roleValidator.requireActiveHospitalId();
+        if (activeHospitalId != null) {
+            // QA D4282: for a hospital's clinician, an identifier that names nobody,
+            // somebody at another hospital, or no care provider here all get the
+            // same empty list, so the search tells nothing about other hospitals' staff.
+            Staff own = findStaffByIdentifier(identifier)
+                .filter(s -> s.getHospital() != null && activeHospitalId.equals(s.getHospital().getId()))
+                .filter(s -> s.getUser() != null
+                    && roleValidator.isEncounterProvider(s.getUser().getId(), activeHospitalId))
+                .orElse(null);
+            if (own == null) {
+                return List.of();
+            }
+        }
         UUID staffId = resolveStaffIdByIdentifier(identifier);
         Staff staff = staffRepository.findById(staffId)
             .orElseThrow(() -> new ResourceNotFoundException(MSG_STAFF_NOT_FOUND, staffId));
@@ -177,8 +192,6 @@ public class EncounterServiceImpl implements EncounterService {
             throw new BusinessException(MSG_ENCOUNTER_STAFF_INVALID);
         }
 
-        // SECURITY: Determine caller's active hospital once to avoid repeated lookups
-        UUID activeHospitalId = roleValidator.requireActiveHospitalId();
         return encounterRepository.findByStaff_Id(staffId).stream()
             .filter(e ->
                 activeHospitalId == null // super-admin
@@ -187,6 +200,18 @@ public class EncounterServiceImpl implements EncounterService {
             .filter(e -> !e.isPrescriptionAnchor())
             .map(encounterMapper::toEncounterResponseDTO)
             .toList();
+    }
+
+    /** The staff record an identifier names (UUID | email | username | license/roleCode), if any. */
+    private java.util.Optional<Staff> findStaffByIdentifier(String identifier) {
+        if (identifier == null || identifier.isBlank()) {
+            return java.util.Optional.empty();
+        }
+        try {
+            return staffRepository.findById(resolveStaffIdByIdentifier(identifier.trim()));
+        } catch (ResourceNotFoundException unknown) {
+            return java.util.Optional.empty();
+        }
     }
 
     /** Accepts UUID | email | username | license/roleCode and returns Staff ID. */

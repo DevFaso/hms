@@ -1865,9 +1865,15 @@
     "WRITE_PATCH": "Modification : {{entity}}",
     "WRITE_DELETE": "Suppression : {{entity}}",
     "WRITE_ENTITY_UNKNOWN": "enregistrement",
-    "WRITE_ROUTE": { "INVOICE_EMAILED": "Envoi de la facture par e-mail" },
+    "WRITE_ROUTE": {
+      "INVOICE_EMAILED": "Envoi de la facture par e-mail",
+      "FAMILY_ACCESS_GRANTED": "Accès famille accordé",
+      "FAMILY_ACCESS_REVOKED": "Accès famille retiré"
+    },
     "DETAIL_OPEN": "Afficher le détail",
     "DETAIL_RECIPIENTS": "Destinataires",
+    "DETAIL_BENEFICIARY": "Accordé à",
+    "DETAIL_SECTIONS": "Parties partagées",
     "DETAIL_REASON": "Motif",
     "DETAIL_ATTACHMENT": "PDF de la facture joint",
     "RECIPIENT_KIND": {
@@ -15048,7 +15054,7 @@
   "MFA": {
     "CHALLENGE_CODE_HINT": "Saisissez le code à 6 chiffres de votre application d'authentification ou un code de secours à 8 caractères.",
     "CHALLENGE_NOT_ENROLLED": "Votre compte exige l'authentification à deux facteurs, mais vous ne l'avez pas encore configurée. Veuillez l'activer maintenant.",
-    "CHALLENGE_SIGNED_IN_AS": "Connecté en tant que {{username}}",
+    "CHALLENGE_ACCOUNT": "Compte : {{username}}",
     "CHALLENGE_TITLE": "Vérifiez votre identité",
     "CHALLENGE_VERIFY": "Vérifier",
     "CHALLENGE_VERIFYING": "Vérification…",

@@ -116,6 +116,20 @@ public interface UserRoleHospitalAssignmentRepository extends JpaRepository<User
     List<UserRoleHospitalAssignment> findByUser_IdAndActiveTrue(UUID userId);
 
     /**
+     * QA D4801: the names and codes of the establishments an account is active
+     * in, and of their organisations (one row per assignment: hospital name,
+     * hospital code, organisation name, organisation code; any may be null).
+     * Read by the password rule only; nothing of it is returned to a caller.
+     */
+    @Query("SELECT h.name, h.code, o.name, o.code FROM UserRoleHospitalAssignment a JOIN a.hospital h "
+        + "LEFT JOIN h.organization o WHERE a.user.id = :userId AND a.active = true")
+    List<Object[]> findPlaceNamesOfUser(@Param("userId") UUID userId);
+
+    /** QA D4801: the same four names for one establishment (an account being created there). */
+    @Query("SELECT h.name, h.code, o.name, o.code FROM Hospital h LEFT JOIN h.organization o WHERE h.id = :hospitalId")
+    List<Object[]> findPlaceNamesOfHospital(@Param("hospitalId") UUID hospitalId);
+
+    /**
      * Platform admin rules 2026-11-20, rule 1a: every CLINICAL hospital that
      * shares an organisation with one of these hospitals. The organisation
      * admin's scope ({@code UserAccountAccess.organisationHospitalIds}) is

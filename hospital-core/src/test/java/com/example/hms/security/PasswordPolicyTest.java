@@ -61,6 +61,49 @@ class PasswordPolicyTest {
         assertThat(PasswordPolicy.problemKey(password, AWA)).isNull();
     }
 
+    @ParameterizedTest(name = "QA D4801: \"{0}\" is built on a name once its accents are dropped")
+    @ValueSource(strings = {"Traore#9Kq", "xxTRAOREyy", "Reinit2026"})
+    void aNameWithoutItsAccentsIsStillTheName(String password) {
+        Identity reinit = new Identity("r.reinit", "Awa", "Réinit", null, null);
+        Identity awa = AWA;
+        assertThat(PasswordPolicy.problemKey(password, password.startsWith("Reinit") ? reinit : awa))
+            .isEqualTo(PasswordPolicy.CONTAINS_IDENTITY_KEY);
+    }
+
+    @Test
+    @DisplayName("QA D4801: the account's establishments and organisation, by name or code, accents or not")
+    void theEstablishmentsNamesAreRefused() {
+        Identity atWork = new Identity("awa.traore", "Awa", "Traoré", null, null,
+            List.of("Centre Médical Wendpanga", "CMW-OUAGA", "Réseau Kôrô Santé", "TWP"));
+        assertThat(PasswordPolicy.problemKey("Wendpanga1", atWork)).isEqualTo(PasswordPolicy.CONTAINS_IDENTITY_KEY);
+        assertThat(PasswordPolicy.problemKey("wendpanga#2026", atWork)).isEqualTo(PasswordPolicy.CONTAINS_IDENTITY_KEY);
+        assertThat(PasswordPolicy.problemKey("ouaga!2026Zz", atWork)).isEqualTo(PasswordPolicy.CONTAINS_IDENTITY_KEY);
+        assertThat(PasswordPolicy.problemKey("Koro-9876-zq", atWork)).isEqualTo(PasswordPolicy.CONTAINS_IDENTITY_KEY);
+        // Generic words of a name ("Centre", "Médical", "Santé") and a three-letter code refuse nothing alone.
+        assertThat(PasswordPolicy.problemKey("Xk9#Centre-vLm", atWork)).isNull();
+        assertThat(PasswordPolicy.problemKey("Xk9#qTWPvLm", atWork)).isNull();
+        // Without the places the same passwords are not about this account.
+        assertThat(PasswordPolicy.problemKey("Wendpanga1", AWA)).isNull();
+    }
+
+    @Test
+    @DisplayName("QA D4801: Identity.of reads the account's establishments through the configured lookup")
+    void identityOfReadsThePlaces() {
+        com.example.hms.model.User account = new com.example.hms.model.User();
+        account.setUsername("awa.traore");
+        try {
+            PasswordPolicy.readPlacesWith(user -> List.of("Wendpanga"));
+            assertThat(PasswordPolicy.problemKey("Wendpanga1", Identity.of(account)))
+                .isEqualTo(PasswordPolicy.CONTAINS_IDENTITY_KEY);
+            PasswordPolicy.readPlacesWith(user -> {
+                throw new IllegalStateException("no database");
+            });
+            assertThat(Identity.of(account).places()).isEmpty();
+        } finally {
+            PasswordPolicy.readPlacesWith(null);
+        }
+    }
+
     @Test
     @DisplayName("a short first name is not held against a password, and an account with no details is still checked")
     void edges() {
