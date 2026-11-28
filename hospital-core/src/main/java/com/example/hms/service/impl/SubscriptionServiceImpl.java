@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.hms.service.FeatureFlagService;
+import com.example.hms.service.subscription.PlanModuleCatalogue;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -70,7 +71,21 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     @Override
     @Transactional(readOnly = true)
     public List<String> listFeatureKeyCatalogue() {
-        return featureFlagService.catalogueKeys();
+        return planKeyCatalogue();
+    }
+
+    /**
+     * QA D4700 (r82): what a plan may name - the modules it sells
+     * ({@link PlanModuleCatalogue}) and the platform's feature flags - each once.
+     */
+    private List<String> planKeyCatalogue() {
+        List<String> catalogue = new ArrayList<>(PlanModuleCatalogue.KEYS);
+        for (String flag : featureFlagService.catalogueKeys()) {
+            if (catalogue.stream().noneMatch(flag::equalsIgnoreCase)) {
+                catalogue.add(flag);
+            }
+        }
+        return List.copyOf(catalogue);
     }
 
     /**
@@ -80,10 +95,14 @@ public class SubscriptionServiceImpl implements SubscriptionService {
      * word. Each key is kept in the catalogue's own spelling, once.
      */
     private List<String> requireKnownFeatureKeys(String raw) {
+        return requireKnownFeatureKeys(raw, "subscription.plan.featureKeys.unknown");
+    }
+
+    private List<String> requireKnownFeatureKeys(String raw, String refusalKey) {
         if (raw == null || raw.isBlank()) {
             return List.of();
         }
-        List<String> catalogue = featureFlagService.catalogueKeys();
+        List<String> catalogue = planKeyCatalogue();
         List<String> kept = new ArrayList<>();
         List<String> unknown = new ArrayList<>();
         for (String part : raw.split(",")) {
@@ -99,8 +118,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
             }
         }
         if (!unknown.isEmpty()) {
-            throw new FieldBusinessException("featureKeys", "subscription.plan.featureKeys.unknown",
-                String.join(", ", unknown));
+            throw new FieldBusinessException("featureKeys", refusalKey, String.join(", ", unknown));
         }
         return kept;
     }
@@ -188,6 +206,8 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         SubscriptionPlan plan = planRepository.findByIdForUpdate(planId)
             .orElseThrow(() -> new ResourceNotFoundException(SUBSCRIPTION_PLAN_NOT_FOUND_KEY, planId));
         if (!plan.isActive()) {
+            // QA D4700 (r82): a plan goes back in the catalogue only with keys an edit would accept.
+            requireKnownFeatureKeys(plan.getFeatureKeys(), "subscription.plan.reactivate.unknownKeys");
             plan.setActive(true);
             plan = planRepository.save(plan);
         }

@@ -773,7 +773,29 @@
     "SEATS_COUNT_ONE": "{{count}} user seat included",
     "SEATS_COUNT_OTHER": "{{count}} user seats included",
     "USED_BY_ONE": "Used by {{count}} organization",
-    "USED_BY_OTHER": "Used by {{count}} organizations"
+    "USED_BY_OTHER": "Used by {{count}} organizations",
+    "MODULE": {
+      "ADMISSIONS_TITLE": "Admissions",
+      "ADMISSIONS_DESCRIPTION": "Admissions, beds and discharges",
+      "BILLING_TITLE": "Billing",
+      "BILLING_DESCRIPTION": "Invoices, cash desk and insurers",
+      "BLOOD_BANK_TITLE": "Blood bank",
+      "BLOOD_BANK_DESCRIPTION": "Blood stock and transfusions",
+      "EMERGENCY_TITLE": "Emergency",
+      "EMERGENCY_DESCRIPTION": "Triage and emergency care",
+      "IMAGING_TITLE": "Imaging",
+      "IMAGING_DESCRIPTION": "Imaging orders and reports",
+      "LAB_TITLE": "Laboratory",
+      "LAB_DESCRIPTION": "Lab orders and results",
+      "MATERNITY_TITLE": "Maternity",
+      "MATERNITY_DESCRIPTION": "Pregnancy, labour and delivery",
+      "MICROBIOLOGY_TITLE": "Microbiology",
+      "MICROBIOLOGY_DESCRIPTION": "Cultures and susceptibility testing",
+      "PATIENT_PORTAL_TITLE": "Patient portal",
+      "PATIENT_PORTAL_DESCRIPTION": "Patients’ access to their record",
+      "PHARMACY_TITLE": "Pharmacy",
+      "PHARMACY_DESCRIPTION": "Dispensing and medicine stock"
+    }
   },
   "ORG_REGION": {
     "TITLE": "Data Residency",
@@ -16949,7 +16971,10 @@
       "NO_ACTIVE_PLAN": "No active plan to assign: create one above.",
       "HISTORY": "Previous plans",
       "HISTORY_LINE": "from {{from}} to {{to}}",
-      "LOAD_FAILED": "The assignments could not be loaded. Try again."
+      "LOAD_FAILED": "The assignments could not be loaded. Try again.",
+      "SAME_PLAN_HINT": "This is already the organisation’s plan: change the seats or the billing period to change the subscription.",
+      "SAME_PLAN_REFUSAL": "Nothing changes: same plan, same seats and same billing period.",
+      "SEATS_ABOVE_PLAN": "More seats than the plan includes ({{included}}): check the agreed price."
     },
     "AUDIT_TABS": {
       "LABEL": "Audit screens",
