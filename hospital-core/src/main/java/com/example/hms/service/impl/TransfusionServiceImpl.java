@@ -471,7 +471,8 @@ public class TransfusionServiceImpl implements TransfusionService {
     @Transactional(readOnly = true)
     public List<BloodUnitResponseDTO> listAssignableUnits(UUID requestId) {
         if (requestId == null) {
-            return listAssignableUnits();
+            return unitRepository.findAssignable(requireHospital(), LocalDate.now(clock))
+                .stream().map(mapper::toDto).toList();
         }
         TransfusionRequest request = loadRequestScoped(requestId);
         // The screen a crossmatch would use (currentScreen), read without moving the request onto it.

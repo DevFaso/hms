@@ -248,7 +248,9 @@ public class LabInventoryServiceImpl implements LabInventoryService {
 
     private LabInventoryItemResponseDTO withLots(LabInventoryItem item) {
         LabInventoryItemResponseDTO dto = mapper.toDto(item);
-        dto.setLots(lotRepository.findActiveForItem(item.getId()).stream().map(LabInventoryServiceImpl::lotDto).toList());
+        if (dto != null) {
+            dto.setLots(lotRepository.findActiveForItem(item.getId()).stream().map(LabInventoryServiceImpl::lotDto).toList());
+        }
         return dto;
     }
 
@@ -274,7 +276,8 @@ public class LabInventoryServiceImpl implements LabInventoryService {
             .lotNumber(lot.getLotNumber())
             .expirationDate(lot.getExpirationDate())
             .quantity(lot.getQuantity())
-            .expired(lot.getExpirationDate() != null && !lot.getExpirationDate().isAfter(java.time.LocalDate.now()))
+            .expired(lot.getExpirationDate() != null
+                && !lot.getExpirationDate().isAfter(java.time.LocalDate.now(java.time.ZoneId.systemDefault())))
             .build();
     }
 

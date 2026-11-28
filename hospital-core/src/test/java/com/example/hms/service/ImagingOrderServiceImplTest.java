@@ -2904,9 +2904,9 @@ class ImagingOrderServiceImplTest {
         assertThatThrownBy(() -> imagingOrderService.checkInPatient(orderId))
             .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
             .hasMessage("imaging.order.awaitingPhysician");
-        com.example.hms.payload.dto.imaging.ImagingExamRecordRequestDTO record =
+        com.example.hms.payload.dto.imaging.ImagingExamRecordRequestDTO examRecord =
             new com.example.hms.payload.dto.imaging.ImagingExamRecordRequestDTO();
-        assertThatThrownBy(() -> imagingOrderService.recordExam(orderId, record))
+        assertThatThrownBy(() -> imagingOrderService.recordExam(orderId, examRecord))
             .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
             .hasMessage("imaging.order.awaitingPhysician");
     }

@@ -232,6 +232,20 @@ public class ImagingCriticalNotificationService {
         return Boolean.TRUE.equals(other.getLatestVersion());
     }
 
+    /**
+     * QA D4952 (r82): as the lab's notices do, the covering doctor and the médecin-chef are told which step reached
+     * them; the prescriber keeps the plain escalation, and the unresolved steps say how long, to everyone.
+     */
+    private static NotificationText noticeFor(String recipient, String prescriber,
+                                              CriticalResultEscalationLadder.Step step, boolean unresolved,
+                                              NotificationText message) {
+        if (unresolved || (prescriber != null && recipient.equalsIgnoreCase(prescriber))) {
+            return message;
+        }
+        return NotificationText.of(step == CriticalResultEscalationLadder.Step.COVER ? COVER_KEY : LEAD_KEY,
+            message.args());
+    }
+
     private boolean escalateOne(ImagingReport report, LocalDateTime now) {
         if (handedOverToANewerVersion(report)) {
             return false;
@@ -256,13 +270,7 @@ public class ImagingCriticalNotificationService {
         Set<String> chain = escalationRecipients(report, step);
         String prescriber = resolveOrderingUsername(report);
         for (String recipient : chain) {
-            // QA D4952 (r82): as the lab's notices do, the covering doctor and the médecin-chef are told which step
-            // reached them; the prescriber keeps the plain escalation, and the unresolved steps say how long.
-            NotificationText sent = message;
-            if (!unresolved && (prescriber == null || !recipient.equalsIgnoreCase(prescriber))) {
-                sent = NotificationText.of(step == CriticalResultEscalationLadder.Step.COVER ? COVER_KEY : LEAD_KEY,
-                    message.args());
-            }
+            NotificationText sent = noticeFor(recipient, prescriber, step, unresolved, message);
             notificationService.createNotification(sent.key(), sent.args(), recipient, ESCALATION_TYPE);
         }
         if (step != CriticalResultEscalationLadder.Step.REMINDER) {
