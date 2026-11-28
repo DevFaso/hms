@@ -170,15 +170,12 @@ public class EncounterServiceImpl implements EncounterService {
         // SECURITY: Determine caller's active hospital once to avoid repeated lookups
         UUID activeHospitalId = roleValidator.requireActiveHospitalId();
         if (activeHospitalId != null) {
-            // QA D4282: for a hospital's clinician, an identifier that names nobody,
-            // somebody at another hospital, or no care provider here all get the
-            // same empty list, so the search tells nothing about other hospitals' staff.
-            Staff own = findStaffByIdentifier(identifier)
-                .filter(s -> s.getHospital() != null && activeHospitalId.equals(s.getHospital().getId()))
-                .filter(s -> s.getUser() != null
-                    && roleValidator.isEncounterProvider(s.getUser().getId(), activeHospitalId))
-                .orElse(null);
-            if (own == null) {
+            // QA D4282: for a hospital's clinician, an identifier that names nobody
+            // and one that names somebody at another hospital (or no longer active
+            // here) get the same empty list: the search tells nothing about other
+            // hospitals' staff.
+            UUID named = staffIdOrNull(identifier);
+            if (named == null || !staffRepository.existsByIdAndHospital_IdAndActiveTrue(named, activeHospitalId)) {
                 return List.of();
             }
         }
@@ -202,16 +199,22 @@ public class EncounterServiceImpl implements EncounterService {
             .toList();
     }
 
-    /** The staff record an identifier names (UUID | email | username | license/roleCode), if any. */
-    private java.util.Optional<Staff> findStaffByIdentifier(String identifier) {
+    /** The staff id an identifier names (UUID | email | username | license/roleCode), or null; never throws. */
+    private UUID staffIdOrNull(String identifier) {
         if (identifier == null || identifier.isBlank()) {
-            return java.util.Optional.empty();
+            return null;
         }
-        try {
-            return staffRepository.findById(resolveStaffIdByIdentifier(identifier.trim()));
-        } catch (ResourceNotFoundException unknown) {
-            return java.util.Optional.empty();
+        String typed = identifier.trim();
+        if (typed.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")) {
+            return UUID.fromString(typed);
         }
+        if (typed.contains("@")) {
+            java.util.List<Staff> matches = staffRepository.findByUserEmail(typed);
+            if (!matches.isEmpty()) {
+                return matches.get(0).getId();
+            }
+        }
+        return staffRepository.findByUsernameOrLicenseOrRoleCode(typed).map(Staff::getId).orElse(null);
     }
 
     /** Accepts UUID | email | username | license/roleCode and returns Staff ID. */

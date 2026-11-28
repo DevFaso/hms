@@ -4091,7 +4091,7 @@ class EncounterServiceImplTest {
         theirs.setHospital(elsewhere);
         theirs.setUser(theirUser);
         when(staffRepository.findByUsernameOrLicenseOrRoleCode("dr.elsewhere")).thenReturn(java.util.Optional.of(theirs));
-        when(staffRepository.findById(theirs.getId())).thenReturn(java.util.Optional.of(theirs));
+        when(staffRepository.existsByIdAndHospital_IdAndActiveTrue(theirs.getId(), mine)).thenReturn(false);
 
         assertThat(service.getEncountersByDoctorIdentifier("nobody", java.util.Locale.FRENCH)).isEmpty();
         assertThat(service.getEncountersByDoctorIdentifier("dr.elsewhere", java.util.Locale.FRENCH)).isEmpty();
