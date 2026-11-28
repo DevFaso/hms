@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { GovernanceNamePipe } from './default-names';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   ApprovalSummary,
@@ -38,6 +39,8 @@ export class SecurityTabComponent implements OnInit {
   private readonly service = inject(SuperAdminGovernanceService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  /** QA D5010 (r82): an import creates a rule set, so it is confirmed first. */
+  private readonly confirmService = inject(ConfirmService);
 
   saving = signal(false);
 
@@ -175,8 +178,20 @@ export class SecurityTabComponent implements OnInit {
 
   /* ── Templates / rule sets ── */
 
-  importTemplate(template: RuleTemplate): void {
+  async importTemplate(template: RuleTemplate): Promise<void> {
+    // QA D5010 (r82): one click created a rule set, and a double click two. The
+    // button is disabled while the import runs, and the import is confirmed first.
+    if (this.saving()) return;
     this.saving.set(true);
+    const confirmed = await this.confirmService.ask({
+      titleKey: 'ADMIN_GOV.IMPORT_CONFIRM_TITLE',
+      messageKey: 'ADMIN_GOV.IMPORT_CONFIRM_MESSAGE',
+      confirmKey: 'ADMIN_GOV.IMPORT_TEMPLATE',
+    });
+    if (!confirmed) {
+      this.saving.set(false);
+      return;
+    }
     // The backend always creates a NEW rule set from the template.
     this.service.importTemplate(template.code).subscribe({
       next: (res) => {

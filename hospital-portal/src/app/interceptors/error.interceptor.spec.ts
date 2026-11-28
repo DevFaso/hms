@@ -907,6 +907,11 @@ describe('errorInterceptor', () => {
   for (const url of [
     '/hospitals/h1/clinical-rules',
     '/api/hospitals/h1/clinical-rules?view=labels',
+    // QA D5006 (r82): a doctor who is not the médecin-chef reads the server's reason on the register page.
+    '/api/urgent-alerts/incidents',
+    // Review of #1415 (F1): a nursing-notes read refused at another hospital stays in its panel.
+    '/api/nurse/notes?patientId=p1&hospitalId=h2',
+    '/api/nurse/notes/n1?hospitalId=h2',
   ]) {
     it(`a refused optional rule overview preserves the page and propagates the 403: ${url}`, () => {
       let error: HttpErrorResponse | undefined;

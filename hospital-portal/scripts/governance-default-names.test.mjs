@@ -1,76 +1,66 @@
+// QA D4318 (r81) and r82 (« English labels » seen again): every name and description the
+// platform writes into an organization's security governance (V3 seed, OrganizationSecuritySeeder,
+// the rule-set templates of SecurityRuleGovernanceServiceImpl) is stored in English, so the
+// portal reads each one through a translation key (admin-governance/default-names.ts). A new
+// seeded text without a key would show English on a French screen again.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-/**
- * QA D4318 (r81, r82): the policies and rules the platform seeds for every organization
- * are stored in English with codes (« Default access control rules for healthcare
- * organizations », DEFAULT_ACCESS_CONTROL), and « Gouvernance » showed them as stored.
- * Every name and description the seeder writes has a translation key in
- * admin-governance/default-names.ts, and every code it writes is in the set the screen
- * does not show; the French bundle has each key.
- */
-const here = dirname(fileURLToPath(import.meta.url));
+const core = '../hospital-core/src/main';
 const seeder = readFileSync(
-  resolve(
-    here,
-    '../../hospital-core/src/main/java/com/example/hms/seed/OrganizationSecuritySeeder.java',
-  ),
+  `${core}/java/com/example/hms/seed/OrganizationSecuritySeeder.java`,
   'utf8',
 );
-const constants = readFileSync(
-  resolve(
-    here,
-    '../../hospital-core/src/main/java/com/example/hms/config/OrganizationSecurityConstants.java',
-  ),
+const templates = readFileSync(
+  `${core}/java/com/example/hms/service/SecurityRuleGovernanceServiceImpl.java`,
   'utf8',
 );
-const names = readFileSync(resolve(here, '../src/app/admin-governance/default-names.ts'), 'utf8');
-const fr = JSON.parse(readFileSync(resolve(here, '../src/assets/i18n/fr.json'), 'utf8'));
+const map = readFileSync('src/app/admin-governance/default-names.ts', 'utf8');
+const fr = JSON.parse(readFileSync('src/assets/i18n/fr.json', 'utf8'));
+const en = JSON.parse(readFileSync('src/assets/i18n/en.json', 'utf8'));
 
-function written(field) {
-  return [...seeder.matchAll(new RegExp(`\\.${field}\\("([^"]+)"\\)`, 'g'))].map((m) => m[1]);
+function mapped(text) {
+  // The seeded texts hold no apostrophe; the map quotes each one in single quotes, and a
+  // long entry may sit on two lines.
+  const needle = `'${text}':`;
+  const at = map.indexOf(needle);
+  if (at < 0) return null;
+  const match = /^\s*'([^']+)'/.exec(map.slice(at + needle.length));
+  return match ? match[1] : null;
 }
 
-function mapping(source, constName) {
-  const block = new RegExp(`${constName}[^=]*=\\s*\\{([\\s\\S]*?)\\n\\};`).exec(source);
-  assert.ok(block, `${constName} not found`);
-  return Object.fromEntries(
-    [...block[1].matchAll(/'([^']+)':\s*'([^']+)'/g)].map((m) => [m[1], m[2]]),
+function resolve(bundle, key) {
+  return key.split('.').reduce((node, part) => (node ? node[part] : undefined), bundle);
+}
+
+const seeded = [
+  ...[...seeder.matchAll(/\.(?:name|description)\("([^"]+)"\)/g)].map((m) => m[1]),
+  ...[...templates.matchAll(/createDefinition\(\s*"([^"]+)"/g)].map((m) => m[1]),
+];
+
+test('the seeds and templates are found', () => {
+  assert.ok(
+    seeded.length >= 30,
+    `expected the seeded names and descriptions, found ${seeded.length}`,
   );
-}
-
-function frText(key) {
-  return key.split('.').reduce((node, part) => (node == null ? undefined : node[part]), fr);
-}
-
-test('every name and description the seeder writes reads in French', () => {
-  const known = {
-    ...mapping(names, 'GOVERNANCE_DEFAULT_NAMES'),
-    ...mapping(names, 'GOVERNANCE_DEFAULT_DESCRIPTIONS'),
-  };
-  const texts = [...written('name'), ...written('description')];
-  assert.ok(texts.length >= 20, `only ${texts.length} seeded texts found`);
-  const missing = texts.filter((text) => !known[text]);
-  assert.deepEqual(missing, [], 'seeded texts with no translation key');
-  const untranslated = Object.values(known).filter((key) => typeof frText(key) !== 'string');
-  assert.deepEqual(untranslated, [], 'keys missing from fr.json');
 });
 
-test('every code the seeder writes for a policy or rule is one the screen does not show', () => {
-  const codes = [...seeder.matchAll(/\.code\(OrganizationSecurityConstants\.(\w+)\)/g)].map((m) => {
-    const value = new RegExp(`${m[1]}\\s*=\\s*"([^"]+)"`).exec(constants);
-    assert.ok(value, `${m[1]} not found in OrganizationSecurityConstants`);
-    return value[1];
-  });
-  assert.ok(codes.length >= 10, `only ${codes.length} seeded codes found`);
-  const hidden = /GOVERNANCE_DEFAULT_CODES[^=]*=\s*new Set\(\[([\s\S]*?)\]\)/.exec(names);
-  assert.ok(hidden, 'GOVERNANCE_DEFAULT_CODES not found');
-  const set = new Set([...hidden[1].matchAll(/'([^']+)'/g)].map((m) => m[1]));
-  assert.deepEqual(
-    codes.filter((code) => !set.has(code)),
-    [],
-  );
+test('every platform-written governance text has a key, in French and in English', () => {
+  const missing = [];
+  for (const text of new Set(seeded)) {
+    const key = mapped(text);
+    if (!key) {
+      missing.push(`${text}: no key in default-names.ts`);
+      continue;
+    }
+    for (const [lang, bundle] of [
+      ['fr', fr],
+      ['en', en],
+    ]) {
+      if (typeof resolve(bundle, key) !== 'string')
+        missing.push(`${text}: ${key} missing in ${lang}.json`);
+    }
+  }
+  assert.deepEqual(missing, []);
 });

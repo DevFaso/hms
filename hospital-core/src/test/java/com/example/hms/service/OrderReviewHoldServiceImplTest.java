@@ -96,7 +96,6 @@ class OrderReviewHoldServiceImplTest {
         when(disputes.findById(any())).thenAnswer(call -> Optional.of(DeathDispute.builder().build()));
         when(roles.requireActiveHospitalId()).thenReturn(hospital);
         when(roles.getCurrentUserId()).thenReturn(actor);
-        when(roles.isDoctor(actor, hospital)).thenReturn(true);
         when(roles.isSigningPhysician(actor, hospital)).thenReturn(true);
         when(roles.isClinicianOrPharmacist(actor, hospital)).thenReturn(true);
         order = new Prescription();
@@ -187,7 +186,6 @@ class OrderReviewHoldServiceImplTest {
     @Test
     @DisplayName("the role of signing at this hospital: not the original prescriber, and a nurse or an admin is refused")
     void wrongRole() {
-        when(roles.isDoctor(actor, hospital)).thenReturn(false);
         when(roles.isSigningPhysician(actor, hospital)).thenReturn(false);
         when(roles.isHospitalAdmin(actor, hospital)).thenReturn(true);
         when(roles.isNurse(actor, hospital)).thenReturn(true);
@@ -232,7 +230,6 @@ class OrderReviewHoldServiceImplTest {
         request.setId(hold.getOrderId());
         hold.setOrderType(OrderReviewType.TRANSFUSION_REQUEST);
         when(requests.findById(hold.getOrderId())).thenReturn(Optional.of(request));
-        when(roles.isDoctor(actor, hospital)).thenReturn(false);
         when(roles.isSigningPhysician(actor, hospital)).thenReturn(false);
         UUID id = hold.getId();
         OrderReviewDecisionDTO decision = reconfirm(2);
@@ -366,7 +363,6 @@ class OrderReviewHoldServiceImplTest {
         flag.setId(UUID.randomUUID());
         when(holds.lockById(flag.getId())).thenReturn(Optional.of(flag));
         when(roles.isNurse(actor, hospital)).thenReturn(true);
-        when(roles.isDoctor(actor, hospital)).thenReturn(false);
         when(roles.isSigningPhysician(actor, hospital)).thenReturn(false);
         service.recordAssessment(flag.getId(), OrderReviewDecisionDTO.builder().reason("Stable, continuing").build());
         assertThat(flag.getStatus()).isEqualTo(OrderReviewStatus.ASSESSED);
@@ -377,7 +373,6 @@ class OrderReviewHoldServiceImplTest {
     void assessmentRole() {
         hold.setOrderType(OrderReviewType.RUNNING_TRANSFUSION);
         hold.setStatus(OrderReviewStatus.ASSESSMENT_DUE);
-        when(roles.isDoctor(actor, hospital)).thenReturn(false);
         when(roles.isSigningPhysician(actor, hospital)).thenReturn(false);
         UUID id = hold.getId();
         OrderReviewDecisionDTO decision = OrderReviewDecisionDTO.builder().reason("x").build();
@@ -436,7 +431,6 @@ class OrderReviewHoldServiceImplTest {
     @Test
     @DisplayName("a review-only role is not an authorized prescriber: a pharmacist or a nurse decides nothing")
     void reviewOnlyRole() {
-        when(roles.isDoctor(actor, hospital)).thenReturn(false);
         when(roles.isSigningPhysician(actor, hospital)).thenReturn(false);
         when(roles.hasRole(any(), any(), any())).thenReturn(true);
         UUID id = hold.getId();
@@ -663,10 +657,11 @@ class OrderReviewHoldServiceImplTest {
     }
 
     @Test
-    @DisplayName("a prescription is reviewed with the authority of signing it: a surgeon's role does not sign one")
-    void aSurgeonCannotReconfirmAPrescription() {
-        when(roles.isDoctor(actor, hospital)).thenReturn(false);
-        when(roles.isSigningPhysician(actor, hospital)).thenReturn(true);
+    @DisplayName("a prescription is reviewed with the authority of signing it: no doctor, physician or surgeon role, no review")
+    void aNonPrescriberCannotReconfirmAPrescription() {
+        // QA D5002 (r82): the sign endpoint admits a doctor, a physician and a surgeon (ClinicalActor's
+        // doctor equivalence), so the review asks the same three: isSigningPhysician.
+        when(roles.isSigningPhysician(actor, hospital)).thenReturn(false);
         UUID id = hold.getId();
         OrderReviewDecisionDTO decision = reconfirm(4);
 

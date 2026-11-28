@@ -38,8 +38,10 @@
             </span>
           </button>
           <div class="policy-title">
-            <span class="cell-main" [title]="policy.code">{{ policy.name | govName }}</span>
-            @if (!isPlatformCode(policy.code)) {
+            <span class="cell-main">{{ policy.name | govName }}</span>
+            <!-- QA r82: the platform's own policies show their translated name only;
+                 a policy a person created keeps its code beside it. -->
+            @if (!platformWritten(policy.name)) {
               <code>{{ policy.code }}</code>
             }
             {{ ' '
@@ -114,11 +116,8 @@
                   @for (rule of policy.rules; track rule.id) {
                     <tr>
                       <td>
-                        <div class="cell-main" [title]="rule.code">{{ rule.name | govName }}</div>
-                        @if (rule.description) {
-                          <div class="cell-sub">{{ rule.description | govName }}</div>
-                        }
-                        @if (!isPlatformCode(rule.code)) {
+                        <div class="cell-main">{{ rule.name | govName }}</div>
+                        @if (!platformWritten(rule.name)) {
                           <div class="cell-sub">
                             <code>{{ rule.code }}</code>
                           </div>

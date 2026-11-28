@@ -20,59 +20,42 @@ export const GOVERNANCE_DEFAULT_NAMES: Readonly<Record<string, string>> = {
   'Default Session Management Policy': 'ADMIN_GOV.DEFAULT_NAME.SESSION_MANAGEMENT',
   'Session Timeout': 'ADMIN_GOV.DEFAULT_NAME.SESSION_TIMEOUT',
   'Default Role Management Policy': 'ADMIN_GOV.DEFAULT_NAME.ROLE_MANAGEMENT',
-};
-
-/**
- * QA D4318 (r82): the descriptions the platform wrote with those policies and rules
- * (« Default access control rules for healthcare organizations ») are read the same way.
- */
-export const GOVERNANCE_DEFAULT_DESCRIPTIONS: Readonly<Record<string, string>> = {
+  // QA r82 (« English labels » seen again): the descriptions the platform wrote beside
+  // those names, and the rules of the rule-set templates (SecurityRuleGovernanceServiceImpl).
   'Default organization for hospitals without specific organization assignment':
-    'ADMIN_GOV.DEFAULT_DESCRIPTION.DEFAULT_ORG',
+    'ADMIN_GOV.DEFAULT_NAME.DESC_DEFAULT_ORG',
   'Default access control rules for healthcare organizations':
-    'ADMIN_GOV.DEFAULT_DESCRIPTION.ACCESS_CONTROL',
+    'ADMIN_GOV.DEFAULT_NAME.DESC_ACCESS_CONTROL',
   'Controls access to patient data based on role':
-    'ADMIN_GOV.DEFAULT_DESCRIPTION.PATIENT_DATA_ACCESS',
+    'ADMIN_GOV.DEFAULT_NAME.DESC_PATIENT_DATA_ACCESS',
   'Controls access to administrative endpoints':
-    'ADMIN_GOV.DEFAULT_DESCRIPTION.ADMIN_ENDPOINT_ACCESS',
-  'Default data protection and privacy rules': 'ADMIN_GOV.DEFAULT_DESCRIPTION.DATA_PROTECTION',
-  'Default audit logging requirements': 'ADMIN_GOV.DEFAULT_DESCRIPTION.AUDIT_LOGGING',
-  'Audit all sensitive medical operations': 'ADMIN_GOV.DEFAULT_DESCRIPTION.AUDIT_SENSITIVE',
-  'Default password strength requirements': 'ADMIN_GOV.DEFAULT_DESCRIPTION.PASSWORD_POLICY',
-  'Minimum password length requirement': 'ADMIN_GOV.DEFAULT_DESCRIPTION.PASSWORD_MIN_LENGTH',
-  'Default session management and timeout rules':
-    'ADMIN_GOV.DEFAULT_DESCRIPTION.SESSION_MANAGEMENT',
-  'Session timeout in minutes': 'ADMIN_GOV.DEFAULT_DESCRIPTION.SESSION_TIMEOUT',
-  'Default role assignment and management rules': 'ADMIN_GOV.DEFAULT_DESCRIPTION.ROLE_MANAGEMENT',
+    'ADMIN_GOV.DEFAULT_NAME.DESC_ADMIN_ENDPOINT_ACCESS',
+  'Default data protection and privacy rules': 'ADMIN_GOV.DEFAULT_NAME.DESC_DATA_PROTECTION',
+  'Default audit logging requirements': 'ADMIN_GOV.DEFAULT_NAME.DESC_AUDIT_LOGGING',
+  'Audit all sensitive medical operations': 'ADMIN_GOV.DEFAULT_NAME.DESC_AUDIT_SENSITIVE',
+  'Default password strength requirements': 'ADMIN_GOV.DEFAULT_NAME.DESC_PASSWORD_POLICY',
+  'Minimum password length requirement': 'ADMIN_GOV.DEFAULT_NAME.DESC_PASSWORD_MIN_LENGTH',
+  'Default session management and timeout rules': 'ADMIN_GOV.DEFAULT_NAME.DESC_SESSION_MANAGEMENT',
+  'Session timeout in minutes': 'ADMIN_GOV.DEFAULT_NAME.DESC_SESSION_TIMEOUT',
+  'Default role assignment and management rules': 'ADMIN_GOV.DEFAULT_NAME.DESC_ROLE_MANAGEMENT',
+  'Role segregation': 'ADMIN_GOV.DEFAULT_NAME.TPL_ROLE_SEGREGATION',
+  'Operational least privilege': 'ADMIN_GOV.DEFAULT_NAME.TPL_LEAST_PRIVILEGE',
+  'VPN enforced access': 'ADMIN_GOV.DEFAULT_NAME.TPL_VPN',
+  'Geo-fenced sessions': 'ADMIN_GOV.DEFAULT_NAME.TPL_GEOFENCE',
+  'Device patch compliance': 'ADMIN_GOV.DEFAULT_NAME.TPL_DEVICE_PATCH',
+  'Quarantine non-compliant': 'ADMIN_GOV.DEFAULT_NAME.TPL_QUARANTINE',
+  'Adaptive MFA': 'ADMIN_GOV.DEFAULT_NAME.TPL_ADAPTIVE_MFA',
+  'Credential rotation': 'ADMIN_GOV.DEFAULT_NAME.TPL_CREDENTIAL_ROTATION',
 };
 
-/**
- * QA D4318 (r82): the codes the platform gave those policies and rules. They are for the
- * system (« DEFAULT_ACCESS_CONTROL »); the screen names the policy in words instead.
- */
-export const GOVERNANCE_DEFAULT_CODES: ReadonlySet<string> = new Set([
-  'DEFAULT_ACCESS_CONTROL',
-  'DEFAULT_DATA_PROTECTION',
-  'DEFAULT_AUDIT_LOGGING',
-  'DEFAULT_PASSWORD_POLICY',
-  'DEFAULT_SESSION_MANAGEMENT',
-  'DEFAULT_ROLE_MANAGEMENT',
-  'PATIENT_DATA_ACCESS_RULE',
-  'ADMIN_ENDPOINT_ACCESS_RULE',
-  'AUDIT_SENSITIVE_OPERATIONS_RULE',
-  'PASSWORD_MIN_LENGTH_RULE',
-  'SESSION_TIMEOUT_RULE',
-]);
-
-/** True for a code the platform wrote, which the screen does not show. */
-export function isPlatformGovernanceCode(code: string | null | undefined): boolean {
-  return GOVERNANCE_DEFAULT_CODES.has((code ?? '').trim().toUpperCase());
+/** The translation key of a platform-written name, or null for a name a person typed. */
+export function governanceNameKey(name: string | null | undefined): string | null {
+  return GOVERNANCE_DEFAULT_NAMES[(name ?? '').trim()] ?? null;
 }
 
-/** The translation key of a platform-written name or description, or null for text a person typed. */
-export function governanceNameKey(name: string | null | undefined): string | null {
-  const text = (name ?? '').trim();
-  return GOVERNANCE_DEFAULT_NAMES[text] ?? GOVERNANCE_DEFAULT_DESCRIPTIONS[text] ?? null;
+/** Whether a person typed this name (shown as typed, with its code) or the platform wrote it. */
+export function isPlatformWritten(name: string | null | undefined): boolean {
+  return governanceNameKey(name) !== null;
 }
 
 /** `{{ policy.name | govName }}`. Impure, like the translate pipe: it follows a language switch. */
