@@ -1043,6 +1043,24 @@ public class PatientServiceImpl implements PatientService {
     @Transactional
     @PreAuthorize("hasAnyRole('RECEPTIONIST','HOSPITAL_ADMIN')")
     public PatientResponseDTO createPatientByStaff(PatientRequestDTO dto, Locale locale) {
+        // The clinical fields are written by a clinician only.
+        return createByStaff(dto, locale, false, writesClinicalFields());
+    }
+
+    /**
+     * QA D4806 (r82): the desk's registration of a person whose existing account holds staff roles at another
+     * hospital. Called by {@code ExistingAccountPatientRegistrationService} only, once the person was identified at
+     * the desk and read back the code sent to the account's phone (ExistingAccountLinkGuardTest).
+     */
+    @Override
+    @Transactional
+    @PreAuthorize("hasAnyRole('RECEPTIONIST','HOSPITAL_ADMIN')")
+    public PatientResponseDTO createPatientOnConfirmedStaffAccount(PatientRequestDTO dto, Locale locale) {
+        return createByStaff(dto, locale, true, writesClinicalFields());
+    }
+
+    private PatientResponseDTO createByStaff(PatientRequestDTO dto, Locale locale, boolean confirmedStaffAccount,
+                                             boolean clinicianWrites) {
         requirePossibleIdentity(dto, null);
         UUID hospitalId = dto.getHospitalId();
         if (hospitalId == null) {
@@ -1061,10 +1079,14 @@ public class PatientServiceImpl implements PatientService {
         // typed fields thrown away: QA D725), is a 409. A second hospital links
         // the existing record through POST /registrations. r81: the account holds a
         // role at this hospital (the registration gave it its PATIENT role here).
-        accountLinkGuard.requireLinkable(user, null, hospitalId);
+        if (confirmedStaffAccount) {
+            accountLinkGuard.requireLinkableExistingStaffAccount(user, hospitalId);
+        } else {
+            accountLinkGuard.requireLinkable(user, null, hospitalId);
+        }
         var duplicateDecision = duplicateReview.prepare(dto, hospitalId);
         Patient mapped = patientMapper.toPatient(dto, user);
-        if (!writesClinicalFields()) {
+        if (!clinicianWrites) {
             dropClinicalFields(mapped);
         }
         // The SMS challenge was normalised from the number as typed; compare

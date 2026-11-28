@@ -1,0 +1,564 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { HttpClient } from '@angular/common/http';
+import { FormsModule } from '@angular/forms';
+import { DatePipe } from '@angular/common';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+
+import { RoleContextService } from '../../core/role-context.service';
+import { ToastService } from '../../core/toast.service';
+import { actionRoles } from '../../core/action-permissions';
+import { refusalReason } from '../../shared/refusal-reason';
+import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
+
+export type GuardianRelationship = 'FATHER' | 'MOTHER' | 'LEGAL_GUARDIAN';
+export type IdentityDocumentType =
+  | 'NATIONAL_ID_CARD'
+  | 'PASSPORT'
+  | 'BIRTH_CERTIFICATE'
+  | 'FAMILY_BOOKLET'
+  | 'GUARDIANSHIP_ORDER'
+  | 'OTHER_OFFICIAL_DOCUMENT';
+export type GuardianRefusalReason =
+  | 'NO_DOCUMENT'
+  | 'DOCUMENT_DOES_NOT_MATCH'
+  | 'RELATIONSHIP_NOT_SHOWN'
+  | 'PATIENT_OBJECTS'
+  | 'OTHER';
+
+export const GUARDIAN_RELATIONSHIPS: readonly GuardianRelationship[] = [
+  'FATHER',
+  'MOTHER',
+  'LEGAL_GUARDIAN',
+];
+export const IDENTITY_DOCUMENT_TYPES: readonly IdentityDocumentType[] = [
+  'NATIONAL_ID_CARD',
+  'PASSPORT',
+  'BIRTH_CERTIFICATE',
+  'FAMILY_BOOKLET',
+  'GUARDIANSHIP_ORDER',
+  'OTHER_OFFICIAL_DOCUMENT',
+];
+export const GUARDIAN_REFUSAL_REASONS: readonly GuardianRefusalReason[] = [
+  'NO_DOCUMENT',
+  'DOCUMENT_DOES_NOT_MATCH',
+  'RELATIONSHIP_NOT_SHOWN',
+  'PATIENT_OBJECTS',
+  'OTHER',
+];
+
+/** One family-access grant as GET /patients/{id}/guardian-access returns it (no clinical content). */
+export interface GuardianGrant {
+  grantId: string;
+  holderName: string | null;
+  holderUsername: string | null;
+  relationship: string;
+  guardianRelationship: GuardianRelationship | null;
+  status: 'ACTIVE' | 'EXPIRED' | 'REVOKED';
+  verifiedParentOrGuardian: boolean;
+  verifiedAt: string | null;
+  grantedAtDesk: boolean;
+  documentType: IdentityDocumentType | null;
+  documentReferenceEnding: string | null;
+  grantedAt: string | null;
+}
+
+export interface GuardianAccessOverview {
+  patientId: string;
+  minor: boolean;
+  ageBand: 'UNDER_13' | 'AGE_13_14' | 'AGE_15_17' | 'ADULT';
+  sharingClosed: boolean;
+  grants: GuardianGrant[];
+}
+
+/**
+ * QA D4803 (r82): a minor's family access and sharing, managed at the desk, on the patient's « Gestion
+ * administrative » tab. A hospital admin or the receptionist checks the parent or the legal guardian in person, then
+ * gives access (the grant is a verified parent's or guardian's), records a refusal, withdraws an access or switches
+ * sharing back on with the parent present. Access management only: no clinical content is read or shown.
+ */
+@Component({
+  selector: 'app-guardian-access',
+  standalone: true,
+  imports: [FormsModule, TranslateModule, DatePipe, ServerTimePipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    @if (canManage && overview(); as o) {
+      @if (o.minor) {
+        <section
+          class="info-card guardian-access"
+          data-testid="guardian-access"
+          aria-labelledby="guardian-access-title"
+        >
+          <h3 id="guardian-access-title">
+            <span class="material-symbols-outlined" aria-hidden="true">family_restroom</span>
+            {{ 'GUARDIAN_ACCESS.TITLE' | translate }}
+          </h3>
+          <p class="hint">{{ 'GUARDIAN_ACCESS.INTRO' | translate }}</p>
+          <p class="hint" data-testid="guardian-band">
+            {{ 'GUARDIAN_ACCESS.BAND_' + o.ageBand | translate }}
+          </p>
+          <p class="hint">{{ 'GUARDIAN_ACCESS.RESTRICTED_NOTE' | translate }}</p>
+
+          <h4>{{ 'GUARDIAN_ACCESS.GRANTS_TITLE' | translate }}</h4>
+          @if (o.grants.length === 0) {
+            <p data-testid="guardian-no-grants">{{ 'GUARDIAN_ACCESS.NO_GRANTS' | translate }}</p>
+          } @else {
+            <ul class="grant-list">
+              @for (g of o.grants; track g.grantId) {
+                <li class="grant" [attr.data-testid]="'guardian-grant-' + g.grantId">
+                  <div class="grant-head">
+                    <strong>{{ g.holderName || g.holderUsername }}</strong>
+                    @if (g.holderUsername) {
+                      <span class="muted">({{ g.holderUsername }})</span>
+                    }
+                  </div>
+                  <div class="grant-meta">
+                    <span>{{ relationshipKey(g) | translate }}</span>
+                    @if (g.verifiedParentOrGuardian) {
+                      <span class="badge verified" data-testid="guardian-verified">{{
+                        'GUARDIAN_ACCESS.VERIFIED' | translate
+                      }}</span>
+                    } @else {
+                      <span class="badge">{{ 'GUARDIAN_ACCESS.NOT_VERIFIED' | translate }}</span>
+                    }
+                    @if (g.status === 'EXPIRED') {
+                      <span class="badge">{{ 'GUARDIAN_ACCESS.EXPIRED' | translate }}</span>
+                    }
+                    <span>{{
+                      (g.grantedAtDesk ? 'GUARDIAN_ACCESS.BY_DESK' : 'GUARDIAN_ACCESS.BY_PATIENT')
+                        | translate
+                    }}</span>
+                    @if (g.documentType) {
+                      <span
+                        >{{ 'GUARDIAN_ACCESS.DOC_' + g.documentType | translate }}
+                        @if (g.documentReferenceEnding) {
+                          {{ g.documentReferenceEnding }}
+                        }
+                      </span>
+                    }
+                    @if (g.grantedAt) {
+                      <time [attr.datetime]="g.grantedAt | serverTime">{{
+                        g.grantedAt | serverTime | date: 'mediumDate'
+                      }}</time>
+                    }
+                  </div>
+                  @if (revoking() === g.grantId) {
+                    <div class="revoke-form">
+                      <label>
+                        {{ 'GUARDIAN_ACCESS.REVOKE_REASON' | translate }} *
+                        <input
+                          type="text"
+                          maxlength="500"
+                          data-testid="guardian-revoke-reason"
+                          [ngModel]="revokeReason()"
+                          (ngModelChange)="revokeReason.set($event)"
+                        />
+                      </label>
+                      <div class="actions">
+                        <button type="button" class="btn-secondary" (click)="revoking.set(null)">
+                          {{ 'COMMON.CANCEL' | translate }}
+                        </button>
+                        <button
+                          type="button"
+                          class="btn-danger"
+                          data-testid="guardian-revoke-confirm"
+                          [disabled]="busy() || revokeReason().trim().length < 5"
+                          (click)="revoke(g.grantId)"
+                        >
+                          {{ 'GUARDIAN_ACCESS.REVOKE_CONFIRM' | translate }}
+                        </button>
+                      </div>
+                    </div>
+                  } @else {
+                    <button
+                      type="button"
+                      class="btn-secondary"
+                      [attr.data-testid]="'guardian-revoke-' + g.grantId"
+                      [disabled]="busy()"
+                      (click)="startRevoke(g.grantId)"
+                    >
+                      {{ 'GUARDIAN_ACCESS.REVOKE' | translate }}
+                    </button>
+                  }
+                </li>
+              }
+            </ul>
+          }
+
+          <h4>{{ 'GUARDIAN_ACCESS.CHECK_TITLE' | translate }}</h4>
+          <p class="hint">{{ 'GUARDIAN_ACCESS.CHECK_HELP' | translate }}</p>
+          <div class="form-grid">
+            <label>
+              {{ 'GUARDIAN_ACCESS.RELATIONSHIP' | translate }} *
+              <select
+                data-testid="guardian-relationship"
+                [ngModel]="relationship()"
+                (ngModelChange)="relationship.set($event)"
+              >
+                <option [ngValue]="null">{{ 'COMMON.SELECT' | translate }}</option>
+                @for (r of relationships; track r) {
+                  <option [ngValue]="r">{{ 'GUARDIAN_ACCESS.REL_' + r | translate }}</option>
+                }
+              </select>
+            </label>
+            <label>
+              {{ 'GUARDIAN_ACCESS.DOC_TYPE' | translate }} *
+              <select
+                data-testid="guardian-doc-type"
+                [ngModel]="documentType()"
+                (ngModelChange)="documentType.set($event)"
+              >
+                <option [ngValue]="null">{{ 'COMMON.SELECT' | translate }}</option>
+                @for (d of documentTypes; track d) {
+                  <option [ngValue]="d">{{ 'GUARDIAN_ACCESS.DOC_' + d | translate }}</option>
+                }
+              </select>
+            </label>
+            <label>
+              {{ 'GUARDIAN_ACCESS.DOC_REF' | translate }} *
+              <input
+                type="text"
+                maxlength="100"
+                autocomplete="off"
+                data-testid="guardian-doc-ref"
+                [ngModel]="documentReference()"
+                (ngModelChange)="documentReference.set($event)"
+              />
+            </label>
+          </div>
+          <label class="check">
+            <input
+              type="checkbox"
+              data-testid="guardian-in-person"
+              [ngModel]="inPersonChecked()"
+              (ngModelChange)="inPersonChecked.set($event)"
+            />
+            {{ 'GUARDIAN_ACCESS.IN_PERSON' | translate }}
+          </label>
+
+          <h4>{{ 'GUARDIAN_ACCESS.GRANT_TITLE' | translate }}</h4>
+          <label>
+            {{ 'GUARDIAN_ACCESS.HOLDER' | translate }} *
+            <input
+              type="text"
+              maxlength="255"
+              autocomplete="off"
+              data-testid="guardian-holder"
+              [ngModel]="holderIdentifier()"
+              (ngModelChange)="holderIdentifier.set($event)"
+            />
+          </label>
+          <div class="actions">
+            <button
+              type="button"
+              class="btn-primary"
+              data-testid="guardian-grant"
+              [disabled]="busy() || !checkComplete() || !holderIdentifier().trim()"
+              (click)="grant()"
+            >
+              {{ 'GUARDIAN_ACCESS.GRANT' | translate }}
+            </button>
+          </div>
+
+          <h4>{{ 'GUARDIAN_ACCESS.REFUSE_TITLE' | translate }}</h4>
+          <div class="form-grid">
+            <label>
+              {{ 'GUARDIAN_ACCESS.REFUSE_REASON' | translate }} *
+              <select
+                data-testid="guardian-refusal-reason"
+                [ngModel]="refusalReason()"
+                (ngModelChange)="refusalReason.set($event)"
+              >
+                <option [ngValue]="null">{{ 'COMMON.SELECT' | translate }}</option>
+                @for (r of refusalReasons; track r) {
+                  <option [ngValue]="r">{{ 'GUARDIAN_ACCESS.REASON_' + r | translate }}</option>
+                }
+              </select>
+            </label>
+          </div>
+          <div class="actions">
+            <button
+              type="button"
+              class="btn-secondary"
+              data-testid="guardian-refuse"
+              [disabled]="busy() || !relationship() || !refusalReason()"
+              (click)="refuse()"
+            >
+              {{ 'GUARDIAN_ACCESS.REFUSE' | translate }}
+            </button>
+          </div>
+
+          <h4>{{ 'GUARDIAN_ACCESS.SHARING_TITLE' | translate }}</h4>
+          @if (o.sharingClosed) {
+            <p data-testid="guardian-sharing-closed">
+              {{ 'GUARDIAN_ACCESS.SHARING_CLOSED' | translate }}
+            </p>
+            <div class="actions">
+              <button
+                type="button"
+                class="btn-primary"
+                data-testid="guardian-sharing-reopen"
+                [disabled]="busy() || !checkComplete()"
+                (click)="reopenSharing()"
+              >
+                {{ 'GUARDIAN_ACCESS.SHARING_REOPEN' | translate }}
+              </button>
+            </div>
+          } @else {
+            <p data-testid="guardian-sharing-open">
+              {{ 'GUARDIAN_ACCESS.SHARING_OPEN' | translate }}
+            </p>
+          }
+        </section>
+      }
+    } @else if (canManage && loadFailed()) {
+      <p class="error" role="alert">{{ 'GUARDIAN_ACCESS.LOAD_FAILED' | translate }}</p>
+    }
+  `,
+  styles: [
+    `
+      .guardian-access .hint {
+        font-size: 0.85rem;
+        color: var(--text-muted, #666);
+      }
+      .guardian-access h4 {
+        margin: 1rem 0 0.4rem;
+      }
+      .grant-list {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+      }
+      .grant {
+        border-bottom: 1px solid var(--border, #e5e7eb);
+        padding: 0.5rem 0;
+        overflow-wrap: anywhere;
+      }
+      .grant-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem 0.75rem;
+        font-size: 0.85rem;
+        margin: 0.25rem 0;
+      }
+      .badge {
+        border: 1px solid var(--border, #e5e7eb);
+        border-radius: 999px;
+        padding: 0 0.5rem;
+      }
+      .badge.verified {
+        border-color: var(--success, #2e7d32);
+        color: var(--success, #2e7d32);
+      }
+      .muted {
+        color: var(--text-muted, #666);
+      }
+      .form-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+        gap: 0.5rem 1rem;
+      }
+      .guardian-access label {
+        display: flex;
+        flex-direction: column;
+        gap: 0.2rem;
+        min-width: 0;
+      }
+      .guardian-access label.check {
+        flex-direction: row;
+        align-items: flex-start;
+        gap: 0.5rem;
+        margin-top: 0.5rem;
+      }
+      .guardian-access input[type='text'],
+      .guardian-access select {
+        max-width: 100%;
+      }
+      .guardian-access .actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 0.5rem;
+        margin-top: 0.5rem;
+      }
+      .error {
+        color: var(--danger, #c62828);
+      }
+    `,
+  ],
+})
+export class GuardianAccessComponent {
+  private readonly http = inject(HttpClient);
+  private readonly roleContext = inject(RoleContextService);
+  private readonly toast = inject(ToastService);
+  private readonly translate = inject(TranslateService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  /** The patient whose family access is managed (none: nothing is read). */
+  readonly patientId = input<string>('');
+
+  readonly relationships = GUARDIAN_RELATIONSHIPS;
+  readonly documentTypes = IDENTITY_DOCUMENT_TYPES;
+  readonly refusalReasons = GUARDIAN_REFUSAL_REASONS;
+  /** The roles GuardianAccessController admits (ActionPermissionsMirrorTest). */
+  readonly canManage = this.roleContext.hasAnyActiveRole(actionRoles('guardianAccessManage'));
+
+  private requestGeneration = 0;
+  readonly overview = signal<GuardianAccessOverview | null>(null);
+  readonly loadFailed = signal(false);
+  readonly busy = signal(false);
+
+  readonly relationship = signal<GuardianRelationship | null>(null);
+  readonly documentType = signal<IdentityDocumentType | null>(null);
+  readonly documentReference = signal('');
+  readonly inPersonChecked = signal(false);
+  readonly holderIdentifier = signal('');
+  readonly refusalReason = signal<GuardianRefusalReason | null>(null);
+  readonly revoking = signal<string | null>(null);
+  readonly revokeReason = signal('');
+
+  /** The in-person check is recorded: relationship, document and reference, and the attestation. */
+  readonly checkComplete = computed(
+    () =>
+      !!this.relationship() &&
+      !!this.documentType() &&
+      this.documentReference().trim().length >= 3 &&
+      this.inPersonChecked(),
+  );
+
+  constructor() {
+    effect(() => {
+      const id = this.patientId();
+      untracked(() => this.load(id));
+    });
+  }
+
+  private url(id: string, suffix = ''): string {
+    return `/patients/${encodeURIComponent(id)}/guardian-access${suffix}`;
+  }
+
+  private load(id: string): void {
+    const generation = ++this.requestGeneration;
+    this.overview.set(null);
+    this.loadFailed.set(false);
+    if (!this.canManage || !id) return;
+    this.http
+      .get<GuardianAccessOverview>(this.url(id))
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (o) => {
+          if (generation === this.requestGeneration) this.overview.set(o);
+        },
+        error: () => {
+          if (generation === this.requestGeneration) this.loadFailed.set(true);
+        },
+      });
+  }
+
+  relationshipKey(g: GuardianGrant): string {
+    return g.guardianRelationship
+      ? 'GUARDIAN_ACCESS.REL_' + g.guardianRelationship
+      : 'GUARDIAN_ACCESS.PROXY_' + g.relationship;
+  }
+
+  startRevoke(grantId: string): void {
+    this.revokeReason.set('');
+    this.revoking.set(grantId);
+  }
+
+  private checkBody() {
+    return {
+      relationship: this.relationship(),
+      documentType: this.documentType(),
+      documentReference: this.documentReference().trim(),
+      inPersonChecked: this.inPersonChecked(),
+    };
+  }
+
+  private resetCheck(): void {
+    this.relationship.set(null);
+    this.documentType.set(null);
+    this.documentReference.set('');
+    this.inPersonChecked.set(false);
+    this.holderIdentifier.set('');
+    this.refusalReason.set(null);
+  }
+
+  grant(): void {
+    if (this.busy() || !this.checkComplete() || !this.holderIdentifier().trim()) return;
+    this.write<GuardianAccessOverview>(
+      'grants',
+      { ...this.checkBody(), holderIdentifier: this.holderIdentifier().trim() },
+      'GUARDIAN_ACCESS.GRANTED_OK',
+    );
+  }
+
+  refuse(): void {
+    if (this.busy() || !this.relationship() || !this.refusalReason()) return;
+    this.write<null>(
+      'refusals',
+      { relationship: this.relationship(), reason: this.refusalReason() },
+      'GUARDIAN_ACCESS.REFUSED_OK',
+    );
+  }
+
+  revoke(grantId: string): void {
+    const reason = this.revokeReason().trim();
+    if (this.busy() || reason.length < 5) return;
+    this.write<GuardianAccessOverview>(
+      `grants/${encodeURIComponent(grantId)}/revoke`,
+      { reason },
+      'GUARDIAN_ACCESS.REVOKED_OK',
+    );
+  }
+
+  reopenSharing(): void {
+    if (this.busy() || !this.checkComplete()) return;
+    this.write<GuardianAccessOverview>(
+      'sharing/reopen',
+      this.checkBody(),
+      'GUARDIAN_ACCESS.SHARING_REOPENED_OK',
+    );
+  }
+
+  private write<T extends GuardianAccessOverview | null>(
+    path: string,
+    body: unknown,
+    successKey: string,
+  ): void {
+    const id = this.patientId();
+    const generation = this.requestGeneration;
+    this.busy.set(true);
+    this.http
+      .post<T>(this.url(id, '/' + path), body)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (result) => {
+          if (generation !== this.requestGeneration) return;
+          this.busy.set(false);
+          this.revoking.set(null);
+          this.resetCheck();
+          if (result) this.overview.set(result);
+          this.toast.success(this.translate.instant(successKey));
+        },
+        error: (err: unknown) => {
+          if (generation !== this.requestGeneration) return;
+          this.busy.set(false);
+          this.toast.error(
+            refusalReason(err) ?? this.translate.instant('GUARDIAN_ACCESS.ACTION_FAILED'),
+          );
+        },
+      });
+  }
+}

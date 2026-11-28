@@ -149,6 +149,89 @@ class PatientAccountLinkGuardTest {
             .hasMessage("userId:patient.account.staffAccount");
     }
 
+    @org.junit.jupiter.api.Nested
+    @DisplayName("D4806 (r82): a patient record on an existing staff account of another hospital")
+    class ExistingStaffAccount {
+
+        private final UUID here = UUID.randomUUID();
+        private final UUID elsewhere = UUID.randomUUID();
+
+        private com.example.hms.model.UserRoleHospitalAssignment at(UUID hospitalId, String roleCode) {
+            com.example.hms.model.UserRoleHospitalAssignment a = new com.example.hms.model.UserRoleHospitalAssignment();
+            com.example.hms.model.Hospital h = new com.example.hms.model.Hospital();
+            h.setId(hospitalId);
+            a.setHospital(h);
+            a.setRole(role(roleCode));
+            return a;
+        }
+
+        private void nurseElsewhere() {
+            when(assignmentRepository.existsByUserIdAndRole_CodeNot(user.getId(), "ROLE_PATIENT")).thenReturn(true);
+            when(assignmentRepository.findByUserId(user.getId()))
+                .thenReturn(java.util.List.of(at(elsewhere, "ROLE_NURSE")));
+        }
+
+        @Test
+        @DisplayName("a nurse of another hospital, no record yet, is linkable here")
+        void aNurseOfAnotherHospitalIsLinkable() {
+            nurseElsewhere();
+
+            assertThatCode(() -> guard.requireLinkableExistingStaffAccount(user, here)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("staff of this hospital (a role or a staff record here) are refused")
+        void staffHereAreRefused() {
+            nurseElsewhere();
+            when(assignmentRepository.findByUserId(user.getId()))
+                .thenReturn(java.util.List.of(at(elsewhere, "ROLE_NURSE"), at(here, "ROLE_RECEPTIONIST")));
+            assertThatThrownBy(() -> guard.requireLinkableExistingStaffAccount(user, here))
+                .isInstanceOf(ConflictException.class).hasMessage("identifier:linkedAccount.staffHere");
+
+            when(assignmentRepository.findByUserId(user.getId()))
+                .thenReturn(java.util.List.of(at(elsewhere, "ROLE_NURSE")));
+            com.example.hms.model.Staff staffHere = new com.example.hms.model.Staff();
+            com.example.hms.model.Hospital h = new com.example.hms.model.Hospital();
+            h.setId(here);
+            staffHere.setHospital(h);
+            when(staffRepository.findByUserId(user.getId())).thenReturn(java.util.List.of(staffHere));
+            assertThatThrownBy(() -> guard.requireLinkableExistingStaffAccount(user, here))
+                .isInstanceOf(ConflictException.class).hasMessage("identifier:linkedAccount.staffHere");
+        }
+
+        @Test
+        @DisplayName("a patient-only account is not this path's: it links its record through the registrations")
+        void aPatientAccountIsNotThisPaths() {
+            user.getUserRoles().add(link(role("ROLE_PATIENT")));
+
+            assertThatThrownBy(() -> guard.requireLinkableExistingStaffAccount(user, here))
+                .isInstanceOf(ConflictException.class).hasMessage("identifier:linkedAccount.notStaffAccount");
+        }
+
+        @Test
+        @DisplayName("a super-admin and an account already linked to a record are refused")
+        void superAdminAndLinkedAreRefused() {
+            user.getUserRoles().add(link(role("ROLE_SUPER_ADMIN")));
+            assertThatThrownBy(() -> guard.requireLinkableExistingStaffAccount(user, here))
+                .isInstanceOf(ConflictException.class).hasMessage("identifier:linkedAccount.notLinkable");
+
+            user.getUserRoles().clear();
+            nurseElsewhere();
+            when(patientRepository.existsByUserId(user.getId())).thenReturn(true);
+            assertThatThrownBy(() -> guard.requireLinkableExistingStaffAccount(user, here))
+                .isInstanceOf(ConflictException.class).hasMessage("identifier:linkedAccount.alreadyLinked");
+        }
+
+        @Test
+        @DisplayName("the general link rule is untouched: the same nurse is still refused by requireLinkable")
+        void theGeneralRuleStillRefusesStaff() {
+            nurseElsewhere();
+
+            assertThatThrownBy(() -> guard.requireLinkable(user, null))
+                .isInstanceOf(ConflictException.class).hasMessage("userId:patient.account.staffAccount");
+        }
+    }
+
     private static Role role(String code) {
         Role role = new Role();
         role.setId(UUID.randomUUID());

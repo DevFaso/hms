@@ -2,6 +2,8 @@ package com.example.hms.model;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
@@ -62,6 +64,22 @@ public class PatientRecordSharingOptOut extends BaseEntity {
 
     @Column(name = "revoked_by_user_id")
     private UUID revokedByUserId;
+
+    /**
+     * QA D4803 (r82, V484): a minor's sharing re-opened at the desk: the parent or guardian who was present
+     * (father, mother or legal guardian) and the document checked. NULL on any other revocation.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "reopened_guardian_relationship", length = 20)
+    private com.example.hms.enums.GuardianRelationship reopenedGuardianRelationship;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "reopened_guardian_document_type", length = 30)
+    private com.example.hms.enums.IdentityDocumentType reopenedGuardianDocumentType;
+
+    @jakarta.persistence.Convert(converter = com.example.hms.security.EncryptedStringConverter.class)
+    @Column(name = "reopened_guardian_document_reference", columnDefinition = "TEXT")
+    private String reopenedGuardianDocumentReference;
 
     public boolean isInForce() {
         return revokedAt == null;

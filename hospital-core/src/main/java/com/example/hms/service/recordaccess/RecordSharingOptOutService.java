@@ -21,4 +21,14 @@ public interface RecordSharingOptOutService {
 
     /** Stamps {@code revokedAt}; the row stays for the disclosure report. */
     RecordSharingOptOutDTO revoke(UUID patientId, UUID actorUserId, Locale locale);
+
+    /**
+     * QA D4803 (r82): {@link #revoke} for a minor at the desk, with a parent or the legal guardian present. The
+     * relationship and the document checked are stored on the row the re-opening ends, and audited (never the
+     * document reference). The caller has checked the patient's hospital and age.
+     */
+    RecordSharingOptOutDTO revokeWithGuardian(UUID patientId, UUID actorUserId,
+                                              com.example.hms.enums.GuardianRelationship relationship,
+                                              com.example.hms.enums.IdentityDocumentType documentType,
+                                              String documentReference, Locale locale);
 }

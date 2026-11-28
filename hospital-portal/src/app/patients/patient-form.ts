@@ -54,6 +54,7 @@ import { bornLabelKey, genderedKey } from '../shared/i18n/born-label';
 import { DashPipe } from '../shared/pipes/dash.pipe';
 import { NationalUniqueIdEditorComponent } from './national-unique-id-editor.component';
 import { NationalUniqueIdChange } from './national-unique-id';
+import { ExistingAccountLinkComponent } from './existing-account-link/existing-account-link.component';
 
 /**
  * QA D1118: the card names what the match is really on. A record found by the
@@ -91,6 +92,7 @@ export function matchBasisSuffix(matches: readonly Pick<RegistrationMatch, 'matc
   standalone: true,
   imports: [
     NationalUniqueIdEditorComponent,
+    ExistingAccountLinkComponent,
     DashPipe,
     PhoneFieldDirective,
     SubmitGuardDirective,
@@ -140,6 +142,9 @@ export class PatientFormComponent implements OnInit {
   nationalUniqueIdChange: NationalUniqueIdChange = {};
   nationalUniqueIdReady = true;
   private readonly iuEditor = viewChild(NationalUniqueIdEditorComponent);
+  /** QA D4806 (r82): the « link an existing account » step, when the desk switched it on. */
+  private readonly existingAccount = viewChild(ExistingAccountLinkComponent);
+  existingAccountMode = false;
   onNationalUniqueIdUpdated(change: NationalUniqueIdChange): void {
     this.nationalUniqueIdChange = change;
     delete this.serverFieldErrors['nationalUniqueId'];
@@ -652,6 +657,10 @@ export class PatientFormComponent implements OnInit {
       phoneVerificationId:
         this.phoneVerified && this.otpChallengeId ? this.otpChallengeId : undefined,
     };
+    if (this.existingAccountMode) {
+      this.registerOnExistingAccount(patient);
+      return;
+    }
     this.userService
       .adminRegister({
         username,
@@ -709,6 +718,34 @@ export class PatientFormComponent implements OnInit {
           }
         },
       });
+  }
+
+  /**
+   * QA D4806 (r82): the record is registered on the person's existing account (a staff member of another
+   * hospital), once the code was read back and the identity document checked; no new account is made.
+   */
+  private registerOnExistingAccount(patient: PatientCreateRequest): void {
+    const link = this.existingAccount()?.link();
+    if (!link) {
+      this.saving = false;
+      focusFirstInvalid(this.host.nativeElement, ['existingAccountIdentifier']);
+      this.toast.error(this.translate.instant('EXISTING_ACCOUNT.NOT_READY'));
+      return;
+    }
+    this.patientService.registerOnExistingAccount({ ...link, patient }).subscribe({
+      next: (created) => {
+        this.toast.success(this.translate.instant('EXISTING_ACCOUNT.REGISTERED'));
+        this.router.navigate(['/patients', created.id]);
+      },
+      error: (err) => {
+        this.serverFieldErrors = fieldErrorsOf(err);
+        this.toast.error(
+          labelledRefusalReason(err, this.translate, PATIENT_FORM_FIELD_LABELS) ??
+            this.translate.instant('PATIENTS.REGISTER_FAILED'),
+        );
+        this.saving = false;
+      },
+    });
   }
 
   private refreshMatchesNow(): void {

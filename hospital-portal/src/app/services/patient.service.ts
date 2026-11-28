@@ -696,6 +696,21 @@ export class PatientService {
     });
   }
 
+  /**
+   * QA D4806 (r82): register the patient on the person's existing account (a staff member of another
+   * hospital), after the code sent to that account's phone was read back and the identity document checked.
+   */
+  registerOnExistingAccount(body: {
+    identifier: string;
+    phoneVerificationId: string;
+    documentType: string;
+    documentReference: string;
+    identityConfirmed: boolean;
+    patient: PatientCreateRequest;
+  }): Observable<{ id: string }> {
+    return this.http.post<{ id: string }>('/patients/existing-account', body);
+  }
+
   confirmPhoneVerification(
     challengeId: string,
     code: string,

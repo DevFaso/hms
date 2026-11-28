@@ -300,6 +300,8 @@
     <!-- QA D2203: the patient's SMS / e-mail choices, seen and recorded by the desk. -->
     @if (activeTab() === 'administration') {
       <app-patient-channel-preferences [patientId]="p.id" />
+      <!-- QA D4803 (r82): a minor's family access and sharing, managed at the desk (no chart content). -->
+      <app-guardian-access [patientId]="p.id" />
     }
 
     @if (activeTab() === 'administration' && canManageRestriction()) {

@@ -181,6 +181,9 @@ class ReceptionistClinicalReadGuardTest {
     private static final Map<String, String> THE_DESK_WRITES_IT = Map.ofEntries(
         Map.entry("PatientRequestDTO#duplicateReviewReason", "administrative identity-review reason for KEEP_SEPARATE; audited in the registration transaction, never a clinical record or permission grant"),
         Map.entry("AppointmentRequestDTO#notes", "booking notes the desk writes"),
+        // QA D4803 (r82): access management at the desk, no clinical content.
+        Map.entry("GuardianAccessRevokeRequestDTO#reason", "why the desk withdraws a family access to a minor's record"),
+        Map.entry("GuardianAccessRefusalRequestDTO#reason", "a code: why the desk refused a parent's access request"),
         Map.entry("InvoiceRefundRequestDTO#reason", "why the copay till asks to hand money back: no clinical content"),
         Map.entry("InvoiceRefundReasonRequestDTO#reason", "why a refund is rejected or withdrawn: money"),
         Map.entry("AppointmentRequestDTO#reason", "the visit reason the desk books"),

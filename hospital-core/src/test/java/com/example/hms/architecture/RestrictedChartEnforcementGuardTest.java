@@ -173,6 +173,8 @@ class RestrictedChartEnforcementGuardTest {
         entry("BreakGlassController", RestrictedChartPolicy.Mode.NONE),
         entry("EligibilityController", RestrictedChartPolicy.Mode.NONE),
         entry("EmpiController", RestrictedChartPolicy.Mode.NONE),
+        // QA D4803 (r82): who holds access to a minor's record and the sharing state, no chart content.
+        entry("GuardianAccessController", RestrictedChartPolicy.Mode.NONE),
         entry("PatientChannelPreferenceController", RestrictedChartPolicy.Mode.NONE),
         entry("PatientConsentController", RestrictedChartPolicy.Mode.NONE),
         entry("PatientDisclosureController", RestrictedChartPolicy.Mode.NONE),

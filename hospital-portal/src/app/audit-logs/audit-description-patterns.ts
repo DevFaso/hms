@@ -2339,6 +2339,32 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Portal action refused by the minors' rights rule$/,
     params: [],
   },
+  // QA D4803 / D4806 (r82): a minor's family access and sharing at the desk; a record on an existing staff account.
+  {
+    key: 'AUDIT.DESC.GUARDIAN_ACCESS_GRANTED',
+    re: /^Family access to a minor's record given at the desk to a verified parent or guardian$/,
+    params: [],
+  },
+  {
+    key: 'AUDIT.DESC.GUARDIAN_ACCESS_REFUSED',
+    re: /^Family access to a minor's record refused at the desk after the in-person check$/,
+    params: [],
+  },
+  {
+    key: 'AUDIT.DESC.GUARDIAN_ACCESS_REVOKED',
+    re: /^Family access to a minor's record withdrawn at the desk$/,
+    params: [],
+  },
+  {
+    key: 'AUDIT.DESC.RECORD_SHARING_REOPENED_WITH_GUARDIAN',
+    re: /^Minor's cross-hospital record sharing re-opened at the desk with a parent or guardian$/,
+    params: [],
+  },
+  {
+    key: 'AUDIT.DESC.EXISTING_ACCOUNT_LINKED_TO_PATIENT',
+    re: /^Patient record registered on an existing staff account of another hospital$/,
+    params: [],
+  },
   // V382: the retention purge of the audit tables records itself (counts and cutoff in details).
   {
     key: 'AUDIT.DESC.AUDIT_RETENTION_PURGED',
