@@ -587,10 +587,16 @@ class EncounterServiceImplReadAccessControlTest {
 
             assertThatThrownBy(() -> service.getAfterVisitSummary(hereId))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Hospital context required");
+                .matches(e -> e.getMessage().contains("Hospital context required")
+                || e.getMessage().equals(com.example.hms.utility.MessageUtil.resolveOrRaw(
+                    com.example.hms.utility.RoleValidator.HOSPITAL_CONTEXT_REQUIRED)),
+                "the no-hospital refusal (QA D4159: a message key)");
             assertThatThrownBy(() -> service.getAfterVisitSummary(missing))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Hospital context required");
+                .matches(e -> e.getMessage().contains("Hospital context required")
+                || e.getMessage().equals(com.example.hms.utility.MessageUtil.resolveOrRaw(
+                    com.example.hms.utility.RoleValidator.HOSPITAL_CONTEXT_REQUIRED)),
+                "the no-hospital refusal (QA D4159: a message key)");
         }
 
         @Test
@@ -726,10 +732,16 @@ class EncounterServiceImplReadAccessControlTest {
             UUID elsewhereId = elsewhere.getId();
             assertThatThrownBy(() -> service.getAfterVisitSummary(elsewhereId))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Hospital context required");
+                .matches(e -> e.getMessage().contains("Hospital context required")
+                || e.getMessage().equals(com.example.hms.utility.MessageUtil.resolveOrRaw(
+                    com.example.hms.utility.RoleValidator.HOSPITAL_CONTEXT_REQUIRED)),
+                "the no-hospital refusal (QA D4159: a message key)");
             assertThatThrownBy(() -> service.getAfterVisitSummary(missing))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Hospital context required");
+                .matches(e -> e.getMessage().contains("Hospital context required")
+                || e.getMessage().equals(com.example.hms.utility.MessageUtil.resolveOrRaw(
+                    com.example.hms.utility.RoleValidator.HOSPITAL_CONTEXT_REQUIRED)),
+                "the no-hospital refusal (QA D4159: a message key)");
         }
 
         @Test
@@ -1018,10 +1030,16 @@ class EncounterServiceImplReadAccessControlTest {
 
             assertThatThrownBy(() -> service.getEncounterById(elsewhereId, locale))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Hospital context required");
+                .matches(e -> e.getMessage().contains("Hospital context required")
+                || e.getMessage().equals(com.example.hms.utility.MessageUtil.resolveOrRaw(
+                    com.example.hms.utility.RoleValidator.HOSPITAL_CONTEXT_REQUIRED)),
+                "the no-hospital refusal (QA D4159: a message key)");
             assertThatThrownBy(() -> service.getEncounterById(missing, locale))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Hospital context required");
+                .matches(e -> e.getMessage().contains("Hospital context required")
+                || e.getMessage().equals(com.example.hms.utility.MessageUtil.resolveOrRaw(
+                    com.example.hms.utility.RoleValidator.HOSPITAL_CONTEXT_REQUIRED)),
+                "the no-hospital refusal (QA D4159: a message key)");
         }
     }
 
@@ -1104,10 +1122,16 @@ class EncounterServiceImplReadAccessControlTest {
 
             assertThatThrownBy(() -> service.getEncounterNoteHistory(elsewhereId, locale))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Hospital context required");
+                .matches(e -> e.getMessage().contains("Hospital context required")
+                || e.getMessage().equals(com.example.hms.utility.MessageUtil.resolveOrRaw(
+                    com.example.hms.utility.RoleValidator.HOSPITAL_CONTEXT_REQUIRED)),
+                "the no-hospital refusal (QA D4159: a message key)");
             assertThatThrownBy(() -> service.getEncounterNoteHistory(missing, locale))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Hospital context required");
+                .matches(e -> e.getMessage().contains("Hospital context required")
+                || e.getMessage().equals(com.example.hms.utility.MessageUtil.resolveOrRaw(
+                    com.example.hms.utility.RoleValidator.HOSPITAL_CONTEXT_REQUIRED)),
+                "the no-hospital refusal (QA D4159: a message key)");
         }
 
         @Test
