@@ -383,6 +383,9 @@ class InsurerClaimsPostgresIT {
             .getPayerReceivedOn()).isEqualTo(LocalDate.now());
         assertThat(batches.get(draft.getId()).getPayerReference()).isEqualTo("REC-981");
         assertThat(submitted.getStatus()).isEqualTo("SUBMITTED");
+        // QA D4856 (r82): one invoice's acts are listed in the invoice's own order (posted 09:01, then 09:02).
+        assertThat(submitted.getLines()).filteredOn(line -> line.getInvoiceId().equals(sawadogo.invoice()))
+            .extracting(line -> line.getGrossAmount().intValue()).containsExactly(2000, 5000);
         assertThat(submitted.getNumber()).isEqualTo("BORD-" + LocalDate.now().getYear() + "-0001");
         assertThat(submitted.getGrossTotal()).isEqualByComparingTo("17000");
         assertThat(submitted.getPatientTotal()).isEqualByComparingTo("3400");

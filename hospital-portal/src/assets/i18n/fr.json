@@ -3135,6 +3135,9 @@
     "PAYMENT_DUPLICATE_CONFIRM": "Enregistrer un deuxième paiement identique ?",
     "UNPRICED_LINE_HINT": "Ligne sans prix de la grille : indiquez pourquoi vous la tarifez à la main.",
     "CASH_SESSION": {
+      "HISTORY_ROUND_NO_CASH_ONE": "Clôture {{round}} : écart total {{difference}} ; {{lines}} ligne avec écart",
+      "HISTORY_ROUND_ONE": "Clôture {{round}} : espèces attendues {{expected}}, comptées {{counted}}, écart {{difference}} ; {{lines}} ligne avec écart",
+      "LINES_WITH_DIFFERENCE_ONE": "{{count}} ligne avec écart",
       "TITLE": "Ma caisse du jour",
       "EMPTY": "Aucun encaissement ce jour-là : votre caisse s’ouvre au premier paiement que vous encaissez.",
       "TILLS": {
@@ -3147,7 +3150,7 @@
         "CLOSED": "Clôturée",
         "REVIEWED": "Vérifiée"
       },
-      "CASH_TO_COUNT": "Espèces à compter :",
+      "CASH_TO_COUNT": "Espèces à compter",
       "CLOSED_BY": "Caisse clôturée le {{ date }} par {{ name }}",
       "REOPENED_BY": "Rouverte le {{ date }} par {{ name }} — motif : {{ reason }}",
       "BY_METHOD": "Attendu, compté et écart par moyen de paiement",
@@ -3202,7 +3205,7 @@
       "EXPLANATION_VALUE": "Explication de l’écart : {{ text }}",
       "REVIEW_NOTE_VALUE": "Note de vérification : {{ text }}",
       "PHARMACY_LINK": "Clôture de caisse",
-      "LINES_WITH_DIFFERENCE": "{{count}} ligne(s) avec écart",
+      "LINES_WITH_DIFFERENCE": "{{count}} lignes avec écart",
       "REMOVED_LINES": "Lignes retirées des factures",
       "REMOVED_INVOICE": "Facture",
       "REMOVED_LINE": "Ligne retirée",
@@ -3210,8 +3213,8 @@
       "REMOVED_BY": "Retirée par",
       "CASH_DIFFERENCE_VALUE": "Écart espèces : {{ amount }}",
       "HISTORY_TITLE": "Clôtures précédentes (historique)",
-      "HISTORY_ROUND": "Clôture {{round}} : espèces attendues {{expected}}, comptées {{counted}}, écart {{difference}} ; {{lines}} ligne(s) avec écart",
-      "HISTORY_ROUND_NO_CASH": "Clôture {{round}} : écart total {{difference}} ; {{lines}} ligne(s) avec écart"
+      "HISTORY_ROUND": "Clôture {{round}} : espèces attendues {{expected}}, comptées {{counted}}, écart {{difference}} ; {{lines}} lignes avec écart",
+      "HISTORY_ROUND_NO_CASH": "Clôture {{round}} : écart total {{difference}} ; {{lines}} lignes avec écart"
     },
     "UNPRICED_LINES_REASON": "Motif des lignes à 0 F CFA",
     "UNPRICED_LINES_REASON_PLACEHOLDER": "Pourquoi ces lignes sont-elles émises gratuitement ?",
@@ -7803,7 +7806,7 @@
         "DRAFT": "Brouillon",
         "PAID": "Payée",
         "PARTIALLY_PAID": "Partiellement payée",
-        "SENT": "Envoyée",
+        "SENT": "Émise",
         "UNKNOWN": "Inconnu"
       },
       "ALLERGY_VERIFICATION_STATUS": {
@@ -8490,7 +8493,7 @@
       "INVOICE_ITEM_CATEGORY": {
         "SERVICE": "Prestation",
         "MEDICATION": "Médicament",
-        "LAB_TEST": "Analyse de laboratoire",
+        "LAB_TEST": "Laboratoire",
         "GENERAL": "Général"
       },
       "AUDIT_ENTITY_TYPE": {
@@ -8811,7 +8814,7 @@
         "OTHER": "Autre"
       },
       "PRICE_LIST_CATEGORY": {
-        "CONSULTATION": "Consultations",
+        "CONSULTATION": "Consultation",
         "LAB_TEST": "Laboratoire",
         "IMAGING": "Imagerie",
         "PROCEDURE": "Acte",
@@ -9515,6 +9518,8 @@
     "MFA_REMOVE_ASK": "Votre compte ne demandera plus de code à la connexion, sauf si votre rôle l’exige. Continuer ?"
   },
   "RECEPTION": {
+    "MORE_INVOICES_ONE": "+ {{count}} autre facture",
+    "MORE_INVOICES": "+ {{count}} autres factures",
     "BOOK_RECALL": "Prendre RDV",
     "CLEAR_PATIENT": "Retirer le patient",
     "CLEAR_PROVIDER": "Retirer le soignant",
@@ -9639,7 +9644,7 @@
     "MARK_ELIGIBILITY_VERIFIED": "Marquer l'éligibilité vérifiée",
     "MARK_VERIFIED": "Marquer comme vérifié",
     "MEDICATIONS": "Médicaments",
-    "METHOD": "Méthode",
+    "METHOD": "Mode de paiement",
     "MISSING_INSURANCE_LABEL": "Assurance manquante",
     "MRN": "N° dossier",
     "NORMAL": "Normal",
@@ -9720,7 +9725,7 @@
     "RECALL_TYPE_OTHER": "Autre",
     "RECALL_TYPE_PREVENTIVE": "Préventif",
     "RECALL_TYPE_RESULT_FOLLOW_UP": "Suivi de résultat",
-    "RECORD_PAYMENT": "Enregistrer le paiement",
+    "RECORD_PAYMENT": "Enregistrer un paiement",
     "REGISTER": "Enregistrer",
     "REGISTERING": "Enregistrement en cours...",
     "REGISTER_WALKIN": "Enregistrer un sans rendez-vous",
@@ -12444,6 +12449,8 @@
     "OPEN_PATIENT_RECORD": "Ouvrir le dossier"
   },
   "COVERAGE": {
+    "MAKE_GUARANTOR_PRIMARY": "Garant principal (celui que l’on contacte en premier)",
+    "GUARANTOR_PRIMARY": "Garant principal",
     "PROVIDER_DEFAULTS_TO_PAYER": "Par défaut, le code de l’organisme",
     "TAB": "Couverture",
     "TAB_TITLE": "Assurance et enregistrements hospitaliers",
@@ -12487,7 +12494,7 @@
     "GUARANTOR_RELATIONSHIP": "Lien",
     "GUARANTOR_CONTACT": "Contact",
     "GUARANTOR_PHONE": "Téléphone",
-    "GUARANTOR_EMAIL": "Courriel",
+    "GUARANTOR_EMAIL": "E-mail",
     "GUARANTOR_ADDRESS": "Adresse",
     "GUARANTOR_NOTES": "Notes",
     "GUARANTOR_NAME_REQUIRED": "Le nom complet du garant est requis.",
@@ -17317,6 +17324,7 @@
       "REVERSED": "Annulé"
     },
     "PAYMENTS": {
+      "PAYER_INACTIVE": "désactivé",
       "TITLE": "Règlements assureurs",
       "SUBTITLE": "Ce que chaque organisme a versé, avec sa date et sa référence, et les lignes de bordereau réglées. Jamais un mouvement de caisse.",
       "RECORD": "Enregistrer un règlement",
@@ -17374,6 +17382,7 @@
       "RECEIVED": "Reçu"
     },
     "WRITE_OFFS": {
+      "ACT": "Acte",
       "TITLE": "Passages en perte à approuver",
       "EMPTY": "Aucun passage en perte en attente.",
       "ASKED_BY": "Demandé par",
@@ -17428,22 +17437,23 @@
       "CLOSE_CONFIRM_MESSAGE": "Compté {{counted}} pour {{expected}} attendus (écart {{difference}}). Une fois clôturée, seul un responsable peut la rouvrir."
     },
     "SHARES": {
+      "TOTAL_ONE": "{{count}} part, {{amount}} au total",
       "TITLE": "Parts assureurs",
-      "SUBTITLE": "Ce que les organismes payeurs doivent sur les factures de l’établissement : réclamez-les, enregistrez leur paiement ou leur refus.",
+      "SUBTITLE": "Ce que les organismes payeurs doivent sur les factures de l’établissement, part par part. Réclamez-les dans « Bordereaux » et enregistrez leurs règlements dans « Règlements assureurs » ; une part refusée avant tout bordereau se refuse ici.",
       "REFRESH": "Actualiser",
       "VIEWS": "Parts à afficher",
       "VIEW_OPEN": "À réclamer ou réclamées",
       "VIEW_CLOSED": "Payées ou refusées",
       "LOAD_FAILED": "Impossible de charger les parts assureurs.",
       "EMPTY": "Aucune part assureur ici.",
-      "TOTAL": "{{count}} part(s), {{amount}} au total",
+      "TOTAL": "{{count}} parts, {{amount}} au total",
       "PLAN": "Formule",
       "INVOICE": "Facture",
       "AMOUNT": "Montant",
       "CLAIM": "Marquer réclamée",
       "PAID": "Marquer payée",
       "PAID_CONFIRM": "Marquer payée cette part de {{amount}} de {{payer}} ? Elle ne pourra plus être réclamée ni refusée.",
-      "REJECT": "Refusée par l’assureur",
+      "REJECT": "Refuser",
       "REASON": "Motif de l’assureur",
       "REASON_REQUIRED": "Saisissez le motif du refus de l’assureur.",
       "DECIDE_FAILED": "Impossible de mettre à jour la part.",

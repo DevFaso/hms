@@ -458,7 +458,7 @@ class InvoiceRefundServiceTest {
         "REJECTED, cancel, billing.refund.notCancellable",
         "PAID, approve, billing.refund.notRequested",
         "PAID, reject, billing.refund.notRequested",
-        "PAID, pay, billing.refund.notApproved",
+        "PAID, pay, billing.refund.alreadyPaid",
         "PAID, cancel, billing.refund.notCancellable",
         "CANCELLED, approve, billing.refund.notRequested",
         "CANCELLED, reject, billing.refund.notRequested",

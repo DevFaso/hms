@@ -70,8 +70,8 @@
                 }
               </td>
               <td>
-                {{ i.effectiveDate ? (i.effectiveDate | serverTime | date: 'shortDate') : '—' }} —
-                {{ i.expirationDate ? (i.expirationDate | serverTime | date: 'shortDate') : '…' }}
+                {{ i.effectiveDate ? (i.effectiveDate | serverTime | date: 'mediumDate') : '—' }} —
+                {{ i.expirationDate ? (i.expirationDate | serverTime | date: 'mediumDate') : '…' }}
               </td>
               <td>
                 @if (isExpired(i)) {
@@ -188,8 +188,11 @@
               <div>
                 <dt>{{ 'COVERAGE.VALIDITY' | translate }}</dt>
                 <dd>
-                  {{ o.effectiveDate ? (o.effectiveDate | serverTime | date: 'shortDate') : '—' }} —
-                  {{ o.expirationDate ? (o.expirationDate | serverTime | date: 'shortDate') : '…' }}
+                  {{ o.effectiveDate ? (o.effectiveDate | serverTime | date: 'mediumDate') : '—' }}
+                  —
+                  {{
+                    o.expirationDate ? (o.expirationDate | serverTime | date: 'mediumDate') : '…'
+                  }}
                 </dd>
               </div>
             </dl>
@@ -304,7 +307,9 @@
               <td>
                 {{ g.fullName }}
                 @if (g.primary) {
-                  <span class="flag-badge primary-badge">{{ 'COVERAGE.PRIMARY' | translate }}</span>
+                  <span class="flag-badge primary-badge">{{
+                    'COVERAGE.GUARANTOR_PRIMARY' | translate
+                  }}</span>
                 }
               </td>
               <td>{{ g.relationship || '—' }}</td>
@@ -327,7 +332,7 @@
                   @if (g.deactivationReason || g.deactivatedAt) {
                     <div class="muted" [attr.data-testid]="'guarantor-deactivation-' + g.id">
                       @if (g.deactivatedAt) {
-                        <span>{{ g.deactivatedAt | serverTime | date: 'short' }}</span>
+                        <span>{{ g.deactivatedAt | serverTime | dateTime }}</span>
                       }
                       @if (g.deactivationReason) {
                         <!-- QA D1288: the time and the reason are two spans; the whitespace
@@ -828,7 +833,7 @@
         <div class="checkbox-row">
           <label>
             <input type="checkbox" [(ngModel)]="guarantorForm.primary" />
-            {{ 'COVERAGE.MAKE_PRIMARY' | translate }}
+            {{ 'COVERAGE.MAKE_GUARANTOR_PRIMARY' | translate }}
           </label>
         </div>
         <div class="form-row">

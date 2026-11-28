@@ -3135,6 +3135,9 @@
     "PAYMENT_DUPLICATE_CONFIRM": "Record a second identical payment?",
     "UNPRICED_LINE_HINT": "Line with no price-list price: say why you price it by hand.",
     "CASH_SESSION": {
+      "HISTORY_ROUND_NO_CASH_ONE": "Close {{round}}: total difference {{difference}}; {{lines}} line with a difference",
+      "HISTORY_ROUND_ONE": "Close {{round}}: cash expected {{expected}}, counted {{counted}}, difference {{difference}}; {{lines}} line with a difference",
+      "LINES_WITH_DIFFERENCE_ONE": "{{count}} line with a difference",
       "TITLE": "My till today",
       "EMPTY": "No money taken on this day: your till opens with the first payment you take.",
       "TILLS": {
@@ -3147,7 +3150,7 @@
         "CLOSED": "Closed",
         "REVIEWED": "Reviewed"
       },
-      "CASH_TO_COUNT": "Cash to count:",
+      "CASH_TO_COUNT": "Cash to count",
       "CLOSED_BY": "Till closed on {{ date }} by {{ name }}",
       "REOPENED_BY": "Reopened on {{ date }} by {{ name }} — reason: {{ reason }}",
       "BY_METHOD": "Expected, counted and difference by payment method",
@@ -3202,7 +3205,7 @@
       "EXPLANATION_VALUE": "Explanation of the difference: {{ text }}",
       "REVIEW_NOTE_VALUE": "Review note: {{ text }}",
       "PHARMACY_LINK": "Till close",
-      "LINES_WITH_DIFFERENCE": "{{count}} line(s) with a difference",
+      "LINES_WITH_DIFFERENCE": "{{count}} lines with a difference",
       "REMOVED_LINES": "Lines removed from invoices",
       "REMOVED_INVOICE": "Invoice",
       "REMOVED_LINE": "Line removed",
@@ -3210,8 +3213,8 @@
       "REMOVED_BY": "Removed by",
       "CASH_DIFFERENCE_VALUE": "Cash difference: {{ amount }}",
       "HISTORY_TITLE": "Earlier closes (history)",
-      "HISTORY_ROUND": "Close {{round}}: cash expected {{expected}}, counted {{counted}}, difference {{difference}}; {{lines}} line(s) with a difference",
-      "HISTORY_ROUND_NO_CASH": "Close {{round}}: total difference {{difference}}; {{lines}} line(s) with a difference"
+      "HISTORY_ROUND": "Close {{round}}: cash expected {{expected}}, counted {{counted}}, difference {{difference}}; {{lines}} lines with a difference",
+      "HISTORY_ROUND_NO_CASH": "Close {{round}}: total difference {{difference}}; {{lines}} lines with a difference"
     },
     "UNPRICED_LINES_REASON": "Reason for the lines at 0 F CFA",
     "UNPRICED_LINES_REASON_PLACEHOLDER": "Why are these lines issued free of charge?",
@@ -7837,7 +7840,7 @@
         "DRAFT": "Draft",
         "PAID": "Paid",
         "PARTIALLY_PAID": "Partially Paid",
-        "SENT": "Sent",
+        "SENT": "Issued",
         "UNKNOWN": "Unknown"
       },
       "ALLERGY_VERIFICATION_STATUS": {
@@ -8524,7 +8527,7 @@
       "INVOICE_ITEM_CATEGORY": {
         "SERVICE": "Service",
         "MEDICATION": "Medication",
-        "LAB_TEST": "Lab test",
+        "LAB_TEST": "Laboratory",
         "GENERAL": "General"
       },
       "AUDIT_ENTITY_TYPE": {
@@ -9515,6 +9518,8 @@
     "MFA_REMOVE_ASK": "Your account will no longer ask for a code at sign-in, unless your role requires it. Continue?"
   },
   "RECEPTION": {
+    "MORE_INVOICES_ONE": "+ {{count}} more invoice",
+    "MORE_INVOICES": "+ {{count}} more invoices",
     "BOOK_RECALL": "Book",
     "CLEAR_PATIENT": "Clear the patient",
     "CLEAR_PROVIDER": "Clear the provider",
@@ -9639,7 +9644,7 @@
     "MARK_ELIGIBILITY_VERIFIED": "Mark Eligibility Verified",
     "MARK_VERIFIED": "Mark Verified",
     "MEDICATIONS": "Medications",
-    "METHOD": "Method",
+    "METHOD": "Payment method",
     "MISSING_INSURANCE_LABEL": "Missing Insurance",
     "MRN": "MRN",
     "NORMAL": "Normal",
@@ -9720,7 +9725,7 @@
     "RECALL_TYPE_OTHER": "Other",
     "RECALL_TYPE_PREVENTIVE": "Preventive",
     "RECALL_TYPE_RESULT_FOLLOW_UP": "Result follow-up",
-    "RECORD_PAYMENT": "Record Payment",
+    "RECORD_PAYMENT": "Record payment",
     "REGISTER": "Register",
     "REGISTERING": "Registering...",
     "REGISTER_WALKIN": "Register Walk-in",
@@ -12444,6 +12449,8 @@
     "OPEN_PATIENT_RECORD": "Open patient record"
   },
   "COVERAGE": {
+    "MAKE_GUARANTOR_PRIMARY": "Primary guarantor (the one contacted first)",
+    "GUARANTOR_PRIMARY": "Primary guarantor",
     "PROVIDER_DEFAULTS_TO_PAYER": "Defaults to the payer code",
     "TAB": "Coverage",
     "TAB_TITLE": "Insurance and hospital registrations",
@@ -17317,6 +17324,7 @@
       "REVERSED": "Reversed"
     },
     "PAYMENTS": {
+      "PAYER_INACTIVE": "deactivated",
       "TITLE": "Insurer payments",
       "SUBTITLE": "What each payer remitted, with its date and reference, and the claim lines it settles. Never a till movement.",
       "RECORD": "Record a payment",
@@ -17374,6 +17382,7 @@
       "RECEIVED": "Received"
     },
     "WRITE_OFFS": {
+      "ACT": "Act",
       "TITLE": "Write-offs awaiting approval",
       "EMPTY": "No write-off awaits approval.",
       "ASKED_BY": "Asked by",
@@ -17428,22 +17437,23 @@
       "CLOSE_CONFIRM_MESSAGE": "Counted {{counted}} for {{expected}} expected (difference {{difference}}). Once closed, only a manager can reopen it."
     },
     "SHARES": {
+      "TOTAL_ONE": "{{count}} share, {{amount}} in all",
       "TITLE": "Insurer shares",
-      "SUBTITLE": "What the payers owe on the hospital's invoices: claim them, record their payment or their refusal.",
+      "SUBTITLE": "What the payers owe on the hospital's invoices, share by share. Claim them on « Claim sheets » and record what the payers pay on « Insurer payments »; a share refused before any claim sheet is refused here.",
       "REFRESH": "Refresh",
       "VIEWS": "Shares to show",
       "VIEW_OPEN": "To claim or claimed",
       "VIEW_CLOSED": "Paid or refused",
       "LOAD_FAILED": "The insurer shares could not be loaded.",
       "EMPTY": "No insurer share here.",
-      "TOTAL": "{{count}} share(s), {{amount}} in all",
+      "TOTAL": "{{count}} shares, {{amount}} in all",
       "PLAN": "Plan",
       "INVOICE": "Invoice",
       "AMOUNT": "Amount",
       "CLAIM": "Mark claimed",
       "PAID": "Mark paid",
       "PAID_CONFIRM": "Mark this {{amount}} share of {{payer}} as paid? It can no longer be claimed or refused.",
-      "REJECT": "Refused by the payer",
+      "REJECT": "Refuse",
       "REASON": "Payer's reason",
       "REASON_REQUIRED": "Type the payer's reason for refusing.",
       "DECIDE_FAILED": "The share could not be updated.",

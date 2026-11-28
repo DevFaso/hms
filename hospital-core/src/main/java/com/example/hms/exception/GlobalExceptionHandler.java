@@ -879,12 +879,43 @@ public class GlobalExceptionHandler {
         return null;
     }
 
+    /**
+     * QA D4230 (r81): the path of a violation on a method's parameter without the method's own node
+     * ({@code listPayments.size} becomes {@code size}); null when the violation is on a bean.
+     */
+    static String parameterPath(jakarta.validation.Path propertyPath) {
+        StringBuilder out = new StringBuilder();
+        boolean onMethod = false;
+        for (jakarta.validation.Path.Node node : propertyPath) {
+            jakarta.validation.ElementKind kind = node.getKind();
+            if (kind == jakarta.validation.ElementKind.METHOD || kind == jakarta.validation.ElementKind.CONSTRUCTOR) {
+                onMethod = true;
+                continue;
+            }
+            if (node.getName() == null) {
+                continue;
+            }
+            if (!out.isEmpty()) {
+                out.append('.');
+            }
+            out.append(node.getName());
+            if (node.getIndex() != null) {
+                out.append('[').append(node.getIndex()).append(']');
+            }
+        }
+        return onMethod && !out.isEmpty() ? out.toString() : null;
+    }
+
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<Object> handleConstraintViolation(ConstraintViolationException ex, WebRequest request) {
         Map<String, String> violations = new LinkedHashMap<>();
         for (jakarta.validation.ConstraintViolation<?> v : ex.getConstraintViolations()) {
             // QA D1338 (round 29): keyed on the request's JSON name ("testName", not "name").
-            String path = RequestFieldPaths.toJson(v.getRootBeanClass(), v.getPropertyPath().toString());
+            // QA D4230 (r81): a request parameter is keyed on its own name ("size"), never on the Java method that
+            // declares it ("listPayments.size").
+            String parameter = parameterPath(v.getPropertyPath());
+            String path = parameter != null ? parameter
+                : RequestFieldPaths.toJson(v.getRootBeanClass(), v.getPropertyPath().toString());
             violations.putIfAbsent(path, constraintReason(v.getMessage(), v.getMessageTemplate(), path, v));
         }
         String reasons = joinReasons(violations.values().stream());

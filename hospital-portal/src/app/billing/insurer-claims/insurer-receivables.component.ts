@@ -25,6 +25,8 @@ import {
 import { CfaPipe } from '../../shared/pipes/cfa.pipe';
 import { formatCfa } from '../../shared/i18n/app-locale';
 import { DayMonthPipe } from '../../shared/pipes/day-month.pipe';
+import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { refusalReason } from '../../shared/refusal-reason';
 import { refuseFields } from '../../shared/forms/invalid-fields';
@@ -51,6 +53,8 @@ import { ClaimsNavComponent } from './claims-nav.component';
     DayMonthPipe,
     KeyLabelPipe,
     ClaimsNavComponent,
+    ServerTimePipe,
+    DateTimePipe,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './insurer-receivables.component.html',

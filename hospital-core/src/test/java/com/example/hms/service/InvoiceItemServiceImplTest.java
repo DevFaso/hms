@@ -321,6 +321,33 @@ class InvoiceItemServiceImplTest {
     }
 
     @Test
+    void anUnpricedLineGivenItsGridItemAtTheGridPriceIsATariffLineWithNoReason_D4857() {
+        var dressing = widal();
+        UUID priceId = UUID.randomUUID();
+        when(priceItems.findActiveByIdForCharge(dressing.getId(), HOSPITAL_ID)).thenReturn(Optional.of(dressing));
+        when(tariffs.resolveItem(HOSPITAL_ID, dressing.getId(), java.time.LocalDate.of(2026, 11, 25))).thenReturn(
+            Optional.of(new com.example.hms.service.billing.TariffResolver.Tariff(dressing.getId(), priceId,
+                dressing.getLabel(), new BigDecimal("3500"))));
+        InvoiceItem unpriced = InvoiceItem.builder().itemDescription("Acte à tarifer").quantity(1)
+            .unitPrice(BigDecimal.ZERO).totalPrice(BigDecimal.ZERO).itemCategory(ItemCategory.SERVICE).build();
+        unpriced.setId(UUID.randomUUID());
+        unpriced.setBillingInvoice(invoice);
+        when(itemRepository.findById(unpriced.getId())).thenReturn(Optional.of(unpriced));
+        InvoiceItemRequestDTO atGrid = typed(dressing.getId(), "3500");
+        atGrid.setItemDescription("Acte à tarifer");
+
+        service.updateInvoiceItem(unpriced.getId(), atGrid, Locale.FRENCH);
+
+        assertThat(unpriced.getPriceListItemId()).isEqualTo(dressing.getId());
+        assertThat(unpriced.getPriceListPriceId()).isEqualTo(priceId);
+        assertThat(unpriced.getPriceSource()).isEqualTo(com.example.hms.enums.InvoiceLinePriceSource.TARIFF);
+        assertThat(unpriced.getOverrideReason()).isNull();
+        assertThat(unpriced.getItemDescription()).isEqualTo("Sérodiagnostic de Widal");
+        assertThat(unpriced.getCoverageCategory()).isEqualTo(com.example.hms.enums.PriceListCategory.LAB_TEST);
+        assertThat(unpriced.getUnitPrice()).isEqualByComparingTo("3500");
+    }
+
+    @Test
     void aTypedLineWithAPickedActIsATariffLineOfThatAct_D3980() {
         var widal = widal();
         UUID priceId = UUID.randomUUID();

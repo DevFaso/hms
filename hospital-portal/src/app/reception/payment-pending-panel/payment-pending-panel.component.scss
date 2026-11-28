@@ -184,3 +184,14 @@
   display: inline-block;
   animation: spin 0.8s linear infinite;
 }
+
+/* QA D4236: the amount column. */
+.pay-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}

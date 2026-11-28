@@ -450,13 +450,13 @@
             <div class="detail-field">
               <span class="field-label">{{ 'BILLING.INVOICE_DATE' | translate }}</span><span
                 class="field-value"
-                >{{ inv.invoiceDate | serverTime | date: 'longDate' }}</span
+                >{{ inv.invoiceDate | serverTime | date: 'mediumDate' }}</span
               >
             </div>
             <div class="detail-field">
               <span class="field-label">{{ 'BILLING.DUE_DATE' | translate }}</span><span
                 class="field-value"
-                >{{ inv.dueDate | serverTime | date: 'longDate' }}</span
+                >{{ inv.dueDate | serverTime | date: 'mediumDate' }}</span
               >
             </div>
             <div class="detail-field">
@@ -510,7 +510,7 @@
                 {{ inv.cancelReason }}
                 @if (inv.cancelledAt) {
                   <span class="cell-secondary">
-                    · {{ inv.cancelledAt | serverTime | date: 'short' }}</span
+                    · {{ inv.cancelledAt | serverTime | dateTime }}</span
                   >
                 }
               </p>
@@ -679,6 +679,7 @@
                             [invoiceId]="inv.id"
                             [invoiceStatus]="inv.status"
                             [line]="it"
+                            [insurerExpects]="preAuthorisationExpected(inv, it)"
                             (saved)="preAuthorisationSaved(inv.id)"
                           />
                         </td>
@@ -979,7 +980,7 @@
                         [attr.data-testid]="'adjustment-reversed-' + a.id"
                       >
                         {{ 'BILLING.ADJUSTMENT_REVERSED_BADGE' | translate }}
-                        {{ a.reversedAt | serverTime | date: 'short' }}
+                        {{ a.reversedAt | serverTime | dateTime }}
                       </span>
                       @if (a.reversalReason) {
                         {{ ' '

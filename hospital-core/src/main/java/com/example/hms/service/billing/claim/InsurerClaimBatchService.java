@@ -108,6 +108,10 @@ public class InsurerClaimBatchService {
         if (body.getPeriodTo().isBefore(body.getPeriodFrom())) {
             throw new FieldBusinessException("periodTo", "billing.payerShare.periodReversed");
         }
+        // QA D4855 (r82): a period that has not started holds no care to claim.
+        if (body.getPeriodFrom().isAfter(access.today(actor.hospitalId()))) {
+            throw new FieldBusinessException("periodFrom", "billing.claim.periodNotStarted");
+        }
         if (body.getClientRequestId() != null) {
             InsurerClaimBatch replay = batchRepository
                 .findByHospitalIdAndClientRequestId(actor.hospitalId(), body.getClientRequestId()).orElse(null);
@@ -336,6 +340,10 @@ public class InsurerClaimBatchService {
         if (batch.getStatus() == InsurerClaimBatchStatus.DRAFT) {
             throw new ConflictException(MessageUtil.resolve("billing.claim.notSubmitted"));
         }
+        // QA D4853 (r82): cancelling twice says it is cancelled already, not that the payer answered.
+        if (batch.getStatus() == InsurerClaimBatchStatus.CANCELLED) {
+            throw new ConflictException(MessageUtil.resolve("billing.claim.alreadyCancelled"));
+        }
         List<InsurerClaimLine> lines = lineRepository.findByBatchIdAndHospitalId(batch.getId(), actor.hospitalId());
         Set<UUID> lineIds = lines.stream().map(InsurerClaimLine::getId).collect(Collectors.toSet());
         boolean answered = batch.getStatus() != InsurerClaimBatchStatus.SUBMITTED
@@ -453,9 +461,13 @@ public class InsurerClaimBatchService {
                 out.add(frozenLine(line, batch, byLine.getOrDefault(line.getId(), List.of())));
             }
         }
+        // QA D4856 (r82): one invoice's acts in the invoice's own order, as the invoice prints them.
+        Map<UUID, Integer> rank = reader.postingOrder(lines.stream().map(InsurerClaimLine::getInvoiceId)
+            .filter(Objects::nonNull).collect(Collectors.toSet()), hospitalId);
         out.sort(Comparator.comparing(InsurerClaimLineDTO::getPatientName,
                 Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
             .thenComparing(InsurerClaimLineDTO::getInvoiceNumber, Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(line -> rank.getOrDefault(line.getInvoiceItemId(), Integer.MAX_VALUE))
             .thenComparing(line -> String.valueOf(line.getId())));
         return out;
     }

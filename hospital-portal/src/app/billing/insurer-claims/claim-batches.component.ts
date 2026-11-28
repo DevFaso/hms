@@ -88,6 +88,8 @@ export class ClaimBatchesComponent {
   readonly page = signal(0);
   readonly totalPages = signal(0);
   readonly payers = signal<Payer[]>([]);
+  /** QA D4854 (r82): the payers a new bordereau may be built for (the filter keeps every payer). */
+  readonly activePayers = computed(() => this.payers().filter((payer) => payer.active !== false));
   readonly filterPayerId = signal('');
 
   /* The new draft. */
