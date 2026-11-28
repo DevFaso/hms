@@ -232,8 +232,32 @@ describe('PlanAssignmentsComponent (QA r65 D2766)', () => {
     expectFieldsMarked(fixture, { 'pa-seats': 'PLATFORM_SETUP.PLANS.SEATS_INVALID' });
     component.seatLimit.set(-1);
     component.assign();
+    // QA r82 D4706: zero seats is refused too.
+    component.seatLimit.set(0);
+    component.assign();
+    expectFieldsMarked(fixture, { 'pa-seats': 'PLATFORM_SETUP.PLANS.SEATS_INVALID' });
 
     expect(subscriptions.assignPlan).not.toHaveBeenCalled();
+    (fixture.nativeElement as HTMLElement).remove();
+  });
+
+  it('an organisation out of service, refused by the server, is marked on the organisation picked (QA r82 D4706)', () => {
+    const fixture = render();
+    document.body.appendChild(fixture.nativeElement);
+    const component = fixture.componentInstance;
+    component.selectOrganisation('o-1');
+    component.selectPlan('p-1');
+    fixture.detectChanges();
+    subscriptions.assignPlan.and.returnValue(
+      throwError(() =>
+        fieldErrorsResponse({ organizationId: "L'organisation OTD n'est pas en service." }),
+      ),
+    );
+
+    component.assign();
+    fixture.detectChanges();
+
+    expectFieldsMarked(fixture, { 'pa-org': "L'organisation OTD n'est pas en service." });
     (fixture.nativeElement as HTMLElement).remove();
   });
 

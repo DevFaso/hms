@@ -133,7 +133,8 @@ public final class ClinicalRuleRegistry {
         rule(ClinicalRuleSetKey.MATERNAL_EARLY_WARNING, DATE_2026_11_20,
             MEWS_RULES, "service.vitals.MaternalEarlyWarning", "service.vitals.News2Applicability"),
         // 2026-11-22 (QA D3304): a medium, high or red page is also an urgent alert to acknowledge.
-        rule(ClinicalRuleSetKey.MATERNAL_EWS_ESCALATION, DATE_2026_11_22,
+        // QA D4902 (r82, 2026-11-28.1): the page reads only the on-call shifts of a maternity or obstetric department.
+        rule(ClinicalRuleSetKey.MATERNAL_EWS_ESCALATION, "2026-11-28.1",
             MEWS_SERVICE, MEWS_RULES),
         rule(ClinicalRuleSetKey.CRADLE_SHOCK_INDEX, DATE_2026_11_20,
             MEWS_RULES),
@@ -188,8 +189,13 @@ public final class ClinicalRuleRegistry {
         // Scorecard K4 (V386): one ladder for every urgent clinical alert: cover, médecin-chef, incident, no cap.
         // QA D4103 (r81, 2026-11-27.1): an alert raised from a vital set closes on a later reading the raising rule
         // no longer judges urgent, as an adult's NEWS2 already did.
-        rule(ClinicalRuleSetKey.URGENT_ALERT_ESCALATION, "2026-11-27.1",
-            "service.escalation.UrgentEscalationSupport", "service.vitals.VitalSetAlertCurrency"),
+        // QA D4900, D4902 (r82, 2026-11-28.1): a worse reading reaches every holder of the open alert, which shows
+        // it; an on-call shift takes obstetric and newborn first notices only in a maternity or obstetric department
+        // (coordinator decision, provisional); a newborn assessment's finding closes on a later normal vital set of
+        // the baby (D4910).
+        rule(ClinicalRuleSetKey.URGENT_ALERT_ESCALATION, "2026-11-28.1",
+            "service.escalation.UrgentEscalationSupport", "service.vitals.VitalSetAlertCurrency",
+            "service.maternity.ObstetricDepartments"),
         // Go-live D2 (V385): a formulary entry or a dose limit takes effect when a second person approves it.
         rule(ClinicalRuleSetKey.CATALOGUE_CHANGE_APPROVAL, "2026-11-26.1",
             "service.formulary.MedicationCatalogApprovalPolicy"),

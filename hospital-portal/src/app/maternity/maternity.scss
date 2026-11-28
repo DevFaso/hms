@@ -586,6 +586,8 @@ td.actions-cell > .cell-box {
   padding: 26px;
   margin-bottom: 24px;
   > .material-symbols-outlined {
+    // QA D4112 (r82): the padding goes outside the 1em icon box, never into the glyph.
+    box-sizing: content-box;
     font-size: 32px;
     padding: 14px;
     background: #ffffff14;
@@ -713,6 +715,16 @@ details.care-maternity-guide > .material-symbols-outlined {
   gap: 2px;
   min-width: 0;
   flex: 1 1 220px;
+  overflow-wrap: anywhere;
+}
+/* QA D4908 (r82): the same mark on the list entry of a minor in labour. */
+.labor-ward-minor {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--warning-text, #b45309);
+  font-weight: 600;
+  font-size: 0.85rem;
   overflow-wrap: anywhere;
 }
 .labor-ward-failed {

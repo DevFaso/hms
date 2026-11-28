@@ -433,6 +433,10 @@
       </div>
       @if (referralMode() === 'patient') {
         <div class="mode-picker">
+          <!-- QA D4908 (r82): the search is named for a screen reader. -->
+          <label class="sr-only" for="referral-filter-patient">{{
+            'MATERNITY.PATIENT' | translate
+          }}</label>
           <app-patient-picker
             [showMrnHint]="true"
             [hospitalId]="hospitalId"

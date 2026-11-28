@@ -149,6 +149,8 @@ fieldset {
     margin: 0;
   }
   .guide-icon {
+    // QA D4112 (r82): the padding goes outside the 1em icon box, never into the glyph.
+    box-sizing: content-box;
     font-size: 30px;
     padding: 12px;
     background: #ffffff12;
@@ -201,6 +203,8 @@ fieldset {
     margin: 0;
   }
   > .material-symbols-outlined {
+    // QA D4112 (r82): the padding goes outside the 1em icon box, never into the glyph.
+    box-sizing: content-box;
     font-size: 34px;
     color: #087269;
     background: #eef7f5;

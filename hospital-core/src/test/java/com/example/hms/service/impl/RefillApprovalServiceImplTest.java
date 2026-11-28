@@ -246,8 +246,10 @@ class RefillApprovalServiceImplTest {
         when(staffRepository.findByUserId(userId)).thenReturn(List.of(someoneElse));
         when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(pendingRefill()));
 
+        // QA D4904 (r82): the second doctor reads who may decide, never a bare « Accès refusé ».
         assertThatThrownBy(() -> service.approve(auth, refillId, null))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class)
+                .hasMessage("patient.refill.decision.notOwnPrescription");
     }
 
     // ── QA D3301 (r70): the designated cover of a prescriber who is no longer active ─────────
@@ -910,7 +912,7 @@ class RefillApprovalServiceImplTest {
             RefillDecisionRequestDTO notes = RefillDecisionRequestDTO.builder().providerNotes("ok").build();
 
             assertThatThrownBy(() -> service.approve(auth, refillId, notes))
-                    .isInstanceOf(org.springframework.security.access.AccessDeniedException.class)
+                    .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class)
                     .hasMessage("patient.refill.decision.prescriberOnly");
             assertThatThrownBy(() -> service.pause(auth, refillId, notes))
                     .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);

@@ -216,6 +216,20 @@ public interface InBasketItemRepository extends JpaRepository<InBasketItem, UUID
         @Param("referenceType") String referenceType,
         @Param("recipientUserId") UUID recipientUserId);
 
+    /**
+     * QA D4900 (r82): the copies of an alert nobody has acknowledged yet, every recipient: the people who hold it,
+     * whom a worse reading must reach and whose copy must show it.
+     */
+    @Query("""
+        SELECT i FROM InBasketItem i
+        WHERE i.referenceId = :referenceId AND i.referenceType = :referenceType
+          AND i.status <> com.example.hms.enums.InBasketItemStatus.ACKNOWLEDGED
+        ORDER BY i.createdAt ASC
+        """)
+    List<InBasketItem> findOpenByReference(
+        @Param("referenceId") UUID referenceId,
+        @Param("referenceType") String referenceType);
+
     /** Check if a duplicate in-basket item already exists for a reference. */
     boolean existsByReferenceIdAndReferenceTypeAndRecipientUser_Id(
         UUID referenceId, String referenceType, UUID recipientUserId);

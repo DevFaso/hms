@@ -1,3 +1,4 @@
+import { PluralPipe } from '../shared/i18n/plural';
 import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
 import {
   Component,
@@ -67,6 +68,7 @@ import { RuleStatusComponent } from '../shared/rule-status/rule-status.component
     TranslateModule,
     EnumLabelPipe,
     PatientPickerComponent,
+    PluralPipe,
   ],
   templateUrl: './mortality.html',
   changeDetection: ChangeDetectionStrategy.Eager,

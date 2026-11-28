@@ -297,9 +297,9 @@ public class OrdonnancePdfService {
                 com.example.hms.service.emar.MedicationRoutes.label(rx.getRoute(), locale), 10f);
         pdf.field("   " + label(locale, "pdf.rxcopy.frequency"), rx.getFrequency(), 10f);
         if (com.example.hms.service.impl.PrnMinInterval.isAsNeeded(rx)) {
-            pdf.indentedParagraph(PharmacyPdfWriter.REGULAR, 10f, (rx.getPrnMinIntervalHours() != null
-                    ? label(locale, "pdf.rxcopy.asNeededInterval", rx.getPrnMinIntervalHours())
-                    : label(locale, "pdf.rxcopy.asNeeded")));
+            // QA D4109 (r81, r82): the as-needed line is a field of the medicine like the others, its label in bold
+            // and its value after it, never a loose sentence between them.
+            pdf.field("   " + label(locale, "pdf.rxcopy.asNeededLabel"), asNeededValue(rx, locale), 10f);
         }
         pdf.field("   " + label(locale, "pdf.rxcopy.duration"), rx.getDuration(), 10f);
         if (rx.getQuantity() != null) {
@@ -321,6 +321,13 @@ public class OrdonnancePdfService {
             pdf.paragraph(PharmacyPdfWriter.BOLD, 10f, "   " + allergyOverride);
         }
         pdf.space(6f);
+    }
+
+    /** The minimum interval of an as-needed medicine, or that none is written. */
+    static String asNeededValue(Prescription rx, Locale locale) {
+        return rx.getPrnMinIntervalHours() != null
+            ? label(locale, "pdf.rxcopy.asNeededMinInterval", rx.getPrnMinIntervalHours())
+            : label(locale, "pdf.rxcopy.asNeededNoInterval");
     }
 
     private static String label(Locale locale, String key, Object... args) {

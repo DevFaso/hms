@@ -484,6 +484,18 @@ final class ComputedKeys {
             new Open("an obstetric alert message key stored on the escalation row (labor/newborn/postpartum alert codes, registered)"));
         r.put("com/example/hms/service/maternity/ObstetricAlertEscalationWorker.java|row.getAlertMessageKey()",
             new Open("an obstetric alert message key stored on the escalation row (labor/newborn/postpartum alert codes, registered)"));
+        // QA D4900 (r82): the same stored key, now also rendered on the copies a worse reading updates and in the
+        // notice that tells their holders.
+        // QA D4106 (r82): a step's bell held for the sweep keeps the step's own literal key (COVER_STEP_KEY,
+        // LEAD_STEP_KEY, UNRESOLVED_KEY, DOCUMENTER_WAITING_KEY), every one in every language.
+        r.put("com/example/hms/service/maternity/ObstetricAlertEscalationWorker.java|bell.key()",
+            new Open("a step notice key held for the sweep: the worker's literal step keys (UrgentAlertNoticeWordingGuardTest)"));
+        r.put("com/example/hms/service/maternity/ObstetricAlertEscalationWorker.java|first.key()",
+            new Open("a step notice key held for the sweep: the worker's literal step keys (UrgentAlertNoticeWordingGuardTest)"));
+        r.put("com/example/hms/service/maternity/ObstetricAlertEscalationWorker.java|row.getAlertMessageKey() #2",
+            new Open("an obstetric alert message key stored on the escalation row (labor/newborn/postpartum alert codes, registered)"));
+        r.put("com/example/hms/service/maternity/ObstetricAlertEscalationWorker.java|row.getAlertMessageKey() #3",
+            new Open("an obstetric alert message key stored on the escalation row (labor/newborn/postpartum alert codes, registered)"));
         site(r, d, "com/example/hms/service/maternity/ObstetricAlertEscalationWorker.java|typePrefix(sourceType) + \"type.\" + alertType",
             "ObstetricAlertEscalationWorker.java|type.");
         // K4: the urgent alerts that are not obstetric: their type label, and the sentence of their type.

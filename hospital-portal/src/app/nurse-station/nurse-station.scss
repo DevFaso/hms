@@ -1497,6 +1497,8 @@ td.action-cell > .cell-box {
   padding: 22px;
 }
 .workspace-heading > .material-symbols-outlined {
+  // QA D4112 (r82): the padding goes outside the 1em icon box, never into the glyph.
+  box-sizing: content-box;
   padding: 10px;
   color: #08685b;
   background: #e7f4ef;

@@ -3136,6 +3136,24 @@ class LaborServiceImplTest {
         });
     }
 
+    /** QA D4908 (r82): the « Femmes en travail » entry of a 12-year-old carries the mark her card has. */
+    @Test
+    void activeEpisodesAtMarksAMinorForSafeguarding() {
+        episode.setId(episodeId);
+        episode.setAdmittedAt(java.time.LocalDateTime.now().minusHours(1));
+        when(episodeRepository.findByHospital_IdAndStatusOrderByAdmittedAtDesc(hospitalId, LaborStatus.ACTIVE))
+            .thenReturn(List.of(episode));
+        service.setMinorLabourSafeguarding(new com.example.hms.service.safeguarding.MinorLabourSafeguarding(
+            org.mockito.Mockito.mock(com.example.hms.service.safeguarding.SafeguardingReviewWorker.class)));
+
+        patient.setDateOfBirth(LocalDate.now().minusYears(12).minusMonths(3));
+        assertThat(service.getActiveEpisodesAt(hospitalId)).singleElement()
+            .satisfies(row -> assertThat(row.getMinorSafeguardingUnderYears()).isEqualTo(13));
+        patient.setDateOfBirth(LocalDate.now().minusYears(25));
+        assertThat(service.getActiveEpisodesAt(hospitalId)).singleElement()
+            .satisfies(row -> assertThat(row.getMinorSafeguardingUnderYears()).isNull());
+    }
+
     @Test
     void activeEpisodesAtNeedsAHospital() {
         assertThatThrownBy(() -> service.getActiveEpisodesAt(null))
