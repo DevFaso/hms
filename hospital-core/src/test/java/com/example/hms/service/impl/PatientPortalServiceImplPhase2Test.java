@@ -1001,6 +1001,30 @@ class PatientPortalServiceImplPhase2Test {
         }
 
         @Test
+        @DisplayName("Review of #1413: requestMedicationRefill — an order printed for the patient may be renewed")
+        void requestRefill_acceptsAnOrderPrintedForThePatient() {
+            stubPatientResolution();
+            UUID rxId = UUID.randomUUID();
+            Prescription prescription = buildPrescription(rxId, patient);
+            // Filled at an outside pharmacy: no fill row here, only the order's status says it left.
+            prescription.setStatus(PrescriptionStatus.PRINTED_FOR_PATIENT);
+            when(prescriptionRepository.findById(rxId)).thenReturn(Optional.of(prescription));
+            com.example.hms.repository.pharmacy.DispenseRepository fills =
+                    org.mockito.Mockito.mock(com.example.hms.repository.pharmacy.DispenseRepository.class);
+            service.setFirstFill(new com.example.hms.service.pharmacy.PrescriptionFirstFill(fills));
+            when(refillRequestRepository.save(any(RefillRequest.class))).thenAnswer(inv -> {
+                RefillRequest saved = inv.getArgument(0);
+                saved.setId(UUID.randomUUID());
+                saved.setCreatedAt(LocalDateTime.now());
+                saved.setUpdatedAt(LocalDateTime.now());
+                return saved;
+            });
+
+            MedicationRefillRequestDTO request = MedicationRefillRequestDTO.builder().prescriptionId(rxId).build();
+            assertThat(service.requestMedicationRefill(auth, request).getStatus()).isEqualTo("REQUESTED");
+        }
+
+        @Test
         @DisplayName("QA D719: requestMedicationRefill — refuses a completed controlled substance")
         void requestRefill_refusesControlledSubstance() {
             stubPatientResolution();

@@ -27,9 +27,14 @@ public class PrescriptionFirstFill {
     /** The fills that left the counter. */
     static final Set<DispenseStatus> HANDED_OVER = EnumSet.of(DispenseStatus.COMPLETED, DispenseStatus.PARTIAL);
 
-    /** The prescription statuses that say a fill already left (here, in part, or at a partner). */
+    /**
+     * The prescription statuses that say the order already left the pharmacy (filled here, in part, at a partner, or
+     * printed for the patient to fill at an outside pharmacy, which leaves no fill row here). The statuses the order
+     * review, the FHIR mapping and the MAR read as an order that left the pharmacy are all here.
+     */
     static final Set<PrescriptionStatus> FILLED_STATUSES = EnumSet.of(PrescriptionStatus.DISPENSED,
-            PrescriptionStatus.PARTIALLY_FILLED, PrescriptionStatus.PARTNER_DISPENSED);
+            PrescriptionStatus.PARTIALLY_FILLED, PrescriptionStatus.PARTNER_DISPENSED,
+            PrescriptionStatus.PRINTED_FOR_PATIENT);
 
     private final DispenseRepository dispenseRepository;
 
