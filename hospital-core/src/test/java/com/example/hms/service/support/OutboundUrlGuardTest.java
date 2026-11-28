@@ -39,6 +39,54 @@ class OutboundUrlGuardTest {
         assertThat(OutboundUrlGuard.isPublic(InetAddress.getByName(literal))).as(literal).isTrue();
     }
 
+    /** QA D4079: reserved and documentation address ranges are refused like private ones. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "192.0.2.10", "192.0.2.255", "198.51.100.7", "198.51.100.0", "203.0.113.9", "203.0.113.255",
+        "192.0.0.9", "198.18.0.5", "100.64.1.1", "240.1.2.3", "0.9.9.9",
+        "2001:db8::1", "2001:0db8:ffff::1", "::ffff:198.51.100.7", "64:ff9b::cb00:7109",
+        "2002:c000:020a::1"
+    })
+    void aReservedOrDocumentationAddressIsNotPublic(String literal) throws UnknownHostException {
+        assertThat(OutboundUrlGuard.isPublic(InetAddress.getByName(literal))).as(literal).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"192.0.3.1", "192.0.1.1", "198.51.101.1", "198.51.99.1", "203.0.112.1",
+        "203.0.114.1", "2001:db9::1", "2001:4860:4860::8888"})
+    void theNeighboursOfTheDocumentationRangesStayPublic(String literal) throws UnknownHostException {
+        assertThat(OutboundUrlGuard.isPublic(InetAddress.getByName(literal))).as(literal).isTrue();
+    }
+
+    @Test
+    void anIpv4MappedAddressKeptInIpv6FormIsCheckedAsItsIpv4Address() throws UnknownHostException {
+        byte[] mapped = new byte[16];
+        mapped[10] = (byte) 0xff;
+        mapped[11] = (byte) 0xff;
+        mapped[12] = (byte) 203;
+        mapped[13] = 0;
+        mapped[14] = 113;
+        mapped[15] = 9;
+        InetAddress inIpv6Form = java.net.Inet6Address.getByAddress(null, mapped, -1);
+        assertThat(OutboundUrlGuard.isPublic(inIpv6Form)).isFalse();
+        mapped[12] = 8;
+        mapped[13] = 8;
+        mapped[14] = 8;
+        mapped[15] = 8;
+        assertThat(OutboundUrlGuard.isPublic(java.net.Inet6Address.getByAddress(null, mapped, -1))).isTrue();
+    }
+
+    @Test
+    void theRegistrationCheckRefusesADocumentationLiteral() {
+        for (String url : new String[] {"https://198.51.100.7/r82", "https://203.0.113.9/r82",
+            "https://192.0.2.10/r82", "https://[2001:db8::1]/r82"}) {
+            assertThatThrownBy(() -> OutboundUrlGuard.requirePublicHttps(url, "url", "webhook.url"))
+                .as(url)
+                .isInstanceOf(FieldBusinessException.class)
+                .hasMessage("webhook.url.publicHostRequired");
+        }
+    }
+
     @Test
     void oneNonPublicAnswerAmongPublicOnesRefusesTheName() throws UnknownHostException {
         InetAddress[] answers = {InetAddress.getByName("8.8.8.8"), InetAddress.getByName("10.0.0.5")};

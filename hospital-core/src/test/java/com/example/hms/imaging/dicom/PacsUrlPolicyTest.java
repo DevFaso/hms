@@ -31,7 +31,14 @@ class PacsUrlPolicyTest {
         "https://0.0.0.0/dicom-web",
         "https://[::1]/dicom-web",
         "https://[fd00::1]/dicom-web",
-        "https://localhost/dicom-web"
+        "https://localhost/dicom-web",
+        "https://192.0.2.10/dicom-web",
+        "https://198.51.100.7/dicom-web",
+        "https://203.0.113.9/dicom-web",
+        "https://198.18.0.5/dicom-web",
+        "https://240.0.0.1/dicom-web",
+        "https://[2001:db8::1]/dicom-web",
+        "https://[::ffff:10.0.0.5]/dicom-web"
     })
     @DisplayName("an internal address is refused in production")
     void internalRefused(String url) {
