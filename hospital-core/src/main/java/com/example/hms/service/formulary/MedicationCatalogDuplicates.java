@@ -36,7 +36,8 @@ import org.springframework.stereotype.Component;
  * </ul>
  * A hospital's catalogue is its own entries and the platform's (the national list): both are compared. A platform
  * proposal is compared with the platform's entries only. A withdrawn entry is listed as such and never refuses:
- * putting it back is its own proposal.
+ * putting it back is its own proposal. A proposal refused in the last {@link #REFUSED_RECENTLY} is listed with its
+ * reason (QA r82 D5154) and never refuses either: the author may have answered the reason.
  */
 @Component
 @RequiredArgsConstructor
@@ -58,6 +59,12 @@ public class MedicationCatalogDuplicates {
     private final MedicationCatalogItemRepository catalogue;
     private final MedicationCatalogVersionRepository versions;
 
+    /**
+     * QA r82 D5154: how far back a refused proposal is still shown beside a new one. An exact copy of a proposal
+     * refused minutes earlier was accepted with no word of the refusal; the approver now reads it, and why.
+     */
+    static final java.time.Duration REFUSED_RECENTLY = java.time.Duration.ofDays(90);
+
     /** What a hospital's catalogue (or the platform's, {@code hospitalId} null) holds, read once for a request. */
     public Known knownAt(UUID hospitalId) {
         List<Entry> entries = new ArrayList<>();
@@ -67,21 +74,30 @@ public class MedicationCatalogDuplicates {
                 (String) row[3], (String) row[4], null, null, null, false, Boolean.TRUE.equals(row[5]), null, false,
                 null, null);
             entries.add(new Entry((UUID) row[0], null, identity, Keys.of(identity),
-                Boolean.TRUE.equals(row[5]) ? "IN_CATALOGUE" : "WITHDRAWN", row[6] == null));
+                Boolean.TRUE.equals(row[5]) ? "IN_CATALOGUE" : "WITHDRAWN", row[6] == null, null, null));
         }
         for (MedicationCatalogVersion waiting : versions.findInScope(hospitalId,
                 MedicationCatalogVersionStatus.PENDING_APPROVAL, MedicationCatalogVersionKind.FORMULARY,
                 Pageable.unpaged()).getContent()) {
             FormularySnapshot proposed = MedicationCatalogVersionService.readFormulary(waiting.getPayload());
             entries.add(new Entry(waiting.getCatalogItemId(), waiting.getId(), proposed, Keys.of(proposed), "PENDING",
-                hospitalId == null));
+                hospitalId == null, null, null));
+        }
+        // QA r82 D5154: a proposal refused recently is listed with its reason. It never refuses a new one.
+        java.time.LocalDateTime since = java.time.LocalDateTime.now(java.time.ZoneId.systemDefault())
+            .minus(REFUSED_RECENTLY);
+        for (MedicationCatalogVersion refused : versions.findDecidedInScopeSince(hospitalId,
+                MedicationCatalogVersionStatus.REJECTED, MedicationCatalogVersionKind.FORMULARY, since)) {
+            FormularySnapshot proposed = MedicationCatalogVersionService.readFormulary(refused.getPayload());
+            entries.add(new Entry(refused.getCatalogItemId(), refused.getId(), proposed, Keys.of(proposed), "REFUSED",
+                hospitalId == null, refused.getDecisionReason(), refused.getDecidedAt()));
         }
         return new Known(entries);
     }
 
     /** One entry, or one waiting proposal, with what it is compared by (worked out once, when it is read). */
     record Entry(UUID catalogItemId, UUID versionId, FormularySnapshot identity, Keys keys, String state,
-                 boolean platform) {
+                 boolean platform, String refusalReason, java.time.LocalDateTime refusedAt) {
     }
 
     /** What an entry is compared by: its name, its name without a strength at its end, its form, its strength. */
@@ -126,7 +142,9 @@ public class MedicationCatalogDuplicates {
                 return found;
             }
             for (Entry entry : entries) {
-                boolean self = (ownItemId != null && ownItemId.equals(entry.catalogItemId()))
+                // A refused proposal is a version of its own: one for an entry in the catalogue is not that entry.
+                boolean self = (ownItemId != null && ownItemId.equals(entry.catalogItemId())
+                        && !"REFUSED".equals(entry.state()))
                     || (ownVersionId != null && ownVersionId.equals(entry.versionId()));
                 if (self) {
                     continue;
@@ -134,7 +152,8 @@ public class MedicationCatalogDuplicates {
                 boolean exact = mine.exact(entry.keys());
                 if (exact || mine.similar(entry.keys())) {
                     found.add(new MedicationCatalogSimilarEntryDTO(entry.catalogItemId(), entry.versionId(),
-                        entry.identity().label(), entry.identity().form(), exact, entry.state(), entry.platform()));
+                        entry.identity().label(), entry.identity().form(), exact, entry.state(), entry.platform(),
+                        entry.refusalReason(), entry.refusedAt()));
                 }
             }
             found.sort(java.util.Comparator.comparing((MedicationCatalogSimilarEntryDTO e) -> !e.exact())

@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../core/toast.service';
+import { RoleContextService } from '../core/role-context.service';
 import {
   DoseLimitSnapshot,
   FormularySnapshot,
@@ -90,6 +91,39 @@ export class MedicationCatalogApprovalsComponent {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly confirm = inject(ConfirmService);
+  private readonly roleContext = inject(RoleContextService);
+
+  /**
+   * QA r82 D5151: the super-admin with no hospital picked reads the national list's queue, which
+   * a platform administrator decides; the intro says so instead of naming the hospital's approvers.
+   */
+  readonly platformQueue = computed(
+    () =>
+      this.roleContext.hasAnyActiveRoleExactly(['ROLE_SUPER_ADMIN']) &&
+      !this.roleContext.hasHospitalScope(),
+  );
+
+  /** A version of the national list (no hospital of its own). */
+  national(version: MedicationCatalogVersion): boolean {
+    return !version.hospitalId;
+  }
+
+  /** Why the caller cannot decide it: who does (QA r82 D5151, the national list's own sentence). */
+  roleNoteKey(version: MedicationCatalogVersion): string {
+    return this.national(version)
+      ? 'PHARMACY.CATALOG_APPROVAL.ROLE_NOTE.PLATFORM'
+      : `PHARMACY.CATALOG_APPROVAL.ROLE_NOTE.${version.kind}`;
+  }
+
+  /** The look-alikes that are entries or waiting proposals; the refused ones are listed apart. */
+  lookAlikes(version: MedicationCatalogVersion) {
+    return (version.similarEntries ?? []).filter((entry) => entry.state !== 'REFUSED');
+  }
+
+  /** QA r82 D5154: the proposals like this one refused recently, each with why. */
+  refusedLookAlikes(version: MedicationCatalogVersion) {
+    return (version.similarEntries ?? []).filter((entry) => entry.state === 'REFUSED');
+  }
 
   /** The entry whose history is shown; none for the hospital's queue. */
   readonly entry = input<MedicationCatalogItemResponse | null>(null);
@@ -249,7 +283,8 @@ export class MedicationCatalogApprovalsComponent {
    * that entry said again.
    */
   async approve(version: MedicationCatalogVersion): Promise<void> {
-    const similar = version.similarEntries ?? [];
+    // The confirmation names what is in the catalogue or waiting; a refused proposal is on the card.
+    const similar = this.lookAlikes(version);
     const sure = await this.confirm.ask({
       titleKey: 'PHARMACY.CATALOG_APPROVAL.APPROVE_CONFIRM_TITLE',
       messageKey:

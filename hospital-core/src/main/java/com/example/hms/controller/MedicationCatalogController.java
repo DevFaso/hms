@@ -4,7 +4,10 @@ import com.example.hms.security.audit.WriteAudited;
 import com.example.hms.controller.support.ControllerAuthUtils;
 import com.example.hms.exception.BusinessException;
 import com.example.hms.payload.dto.medication.MedicationCatalogItemRequestDTO;
+import com.example.hms.enums.MedicationCatalogScope;
 import com.example.hms.enums.MedicationCatalogVersionKind;
+import com.example.hms.exception.ClientSafeAccessDeniedException;
+import com.example.hms.utility.MessageUtil;
 import com.example.hms.enums.MedicationCatalogVersionStatus;
 import com.example.hms.payload.dto.medication.MedicationCatalogItemResponseDTO;
 import com.example.hms.payload.dto.medication.MedicationCatalogVersionDecisionDTO;
@@ -62,15 +65,26 @@ public class MedicationCatalogController {
     /**
      * Go-live D2 (V385): a new entry is proposed, not created: 202 with the version awaiting approval. It is in
      * the catalogue, and can be prescribed and dispensed, once a pharmacist other than its author approved it.
+     *
+     * <p>QA r82 D5150 / D5156: the author chooses where it belongs ({@code scope}). The hospital's own catalogue is
+     * the hospital administrator's and the super-admin's (P-02: a governance act). A proposal for the national list
+     * is also open to the hospital's pharmacist; a platform administrator other than its author decides it.
      */
     @PostMapping
-    // P-02: formulary additions are governance acts — restrict to admin roles only.
     @WriteAudited(skip = true, reason = VERSION_AUDITED)
-    @PreAuthorize("hasAnyAuthority('ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')")
-    @Operation(summary = "Propose a new medication for the catalog (awaits approval)")
+    @PreAuthorize("hasAnyAuthority('ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN','ROLE_PHARMACIST')")
+    @Operation(summary = "Propose a new medication for a hospital's catalogue or the national list (awaits approval)")
     public ResponseEntity<MedicationCatalogVersionResponseDTO> create(
             @org.springframework.validation.annotation.Validated({jakarta.validation.groups.Default.class,
-                com.example.hms.validation.OnCreate.class}) @RequestBody MedicationCatalogItemRequestDTO dto) {
+                com.example.hms.validation.OnCreate.class}) @RequestBody MedicationCatalogItemRequestDTO dto,
+            Authentication auth) {
+        if (dto.getScope() == MedicationCatalogScope.HOSPITAL
+                && !authUtils.hasAuthority(auth, "ROLE_HOSPITAL_ADMIN")
+                && !authUtils.hasAuthority(auth, "ROLE_SUPER_ADMIN")) {
+            // Names the role that adds to the hospital's own catalogue, and the path that is open to the caller.
+            throw new ClientSafeAccessDeniedException(
+                MessageUtil.resolveOrRaw("medication.catalog.scope.hospitalAdminOnly"));
+        }
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(catalogService.create(dto));
     }
 
@@ -97,11 +111,13 @@ public class MedicationCatalogController {
             @RequestParam(required = false) String form,
             @RequestParam(required = false) String strength,
             @RequestParam(required = false) String strengthUnit,
-            @RequestParam(required = false) UUID excludeId) {
+            @RequestParam(required = false) UUID excludeId,
+            // QA r82 D5150: NATIONAL compares a proposal for the national list with the national list.
+            @RequestParam(required = false) MedicationCatalogScope scope) {
         com.example.hms.model.medication.FormularySnapshot proposed =
             new com.example.hms.model.medication.FormularySnapshot(nameFr, null, null, null, form, strength,
                 strengthUnit, null, null, null, false, true, null, false, null, null);
-        return ResponseEntity.ok(versionService.similarEntries(proposed, excludeId));
+        return ResponseEntity.ok(versionService.similarEntries(proposed, excludeId, scope));
     }
 
     @GetMapping("/versions")
@@ -170,9 +186,12 @@ public class MedicationCatalogController {
             + "see every active catalog entry across tenants.")
     public ResponseEntity<Page<MedicationCatalogItemResponseDTO>> list(
             @RequestParam(required = false) UUID hospitalId,
+            // QA r82 D5152: NATIONAL lists the national list only, HOSPITAL the hospitals' own entries only.
+            @RequestParam(required = false) MedicationCatalogScope owner,
             Pageable pageable,
             Authentication auth) {
-        return ResponseEntity.ok(catalogService.listByHospital(resolveCatalogScope(auth, hospitalId), pageable));
+        return ResponseEntity.ok(catalogService.listByHospital(resolveCatalogScope(auth, hospitalId), owner,
+            pageable));
     }
 
     @GetMapping("/search")
@@ -182,13 +201,14 @@ public class MedicationCatalogController {
     public ResponseEntity<Page<MedicationCatalogItemResponseDTO>> search(
             @RequestParam(required = false) UUID hospitalId,
             @RequestParam String q,
+            @RequestParam(required = false) MedicationCatalogScope owner,
             Pageable pageable,
             Authentication auth) {
         // QA D922: the hospital is the caller's acting scope, as on list. The
         // portal never sent hospitalId, so every search answered 400 (the
         // catalogue page's search box and the prescribing form's picker), and
         // a caller-supplied id was searched whatever tenant it named.
-        return ResponseEntity.ok(catalogService.search(resolveCatalogScope(auth, hospitalId), q, pageable));
+        return ResponseEntity.ok(catalogService.search(resolveCatalogScope(auth, hospitalId), owner, q, pageable));
     }
 
     /**

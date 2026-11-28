@@ -4912,6 +4912,7 @@
     "STAFF_COUNT_OTHER": "{{count}} staff members"
   },
   "LAB_TEST_CONFIG": {
+    "PLATFORM_DEFINITION": "Shared by every hospital",
     "APPROVAL_NEXT_STEP": "Continue in the lab approval queue",
     "COMPONENT_RANGES": "{{components}} components · {{ranges}} ranges",
     "ACTIONS": "Actions",
@@ -11764,7 +11765,7 @@
     "CATALOG_APPROVAL": {
       "PANEL_TITLE": "Approval of the formulary and of the dose limits",
       "PENDING_COUNT": "{{count}} awaiting approval",
-      "INTRO": "A new medicine, a change to what is prescribed and dispensed (name, ATC code, form, strength, route, controlled drug) and any dose limit take effect only once approved by a person other than the one who proposed them: for the formulary, a pharmacist of the hospital, or its chief physician when the hospital has no active pharmacist; for the dose limits, a pharmacist or the chief physician. Until then, prescribing and dispensing use the version in force.",
+      "INTRO": "A new medicine, a change to what is prescribed and dispensed (name, ATC code, form, strength, route, controlled drug) and any dose limit take effect only once approved by a person other than the one who proposed them: for the formulary, a pharmacist of the hospital, or its chief physician when the hospital has no active pharmacist; for the dose limits, a pharmacist or the chief physician. Until then, prescribing and dispensing use the version in force. A proposal for the national list is approved or refused by a platform administrator.",
       "VIEW_PENDING": "Awaiting approval",
       "VIEW_HISTORY": "Version history",
       "EMPTY_PENDING": "No version is awaiting approval.",
@@ -11817,7 +11818,8 @@
       "OWN_PROPOSAL_NOTE": "You proposed this version: another person must approve it.",
       "ROLE_NOTE": {
         "FORMULARY": "Only a pharmacist of the hospital, other than the author, approves or refuses a formulary entry (the chief physician only when the hospital has no active pharmacist).",
-        "DOSE_LIMIT": "Only a pharmacist of the hospital or its chief physician, other than the author, approves or refuses dose limits."
+        "DOSE_LIMIT": "Only a pharmacist of the hospital or its chief physician, other than the author, approves or refuses dose limits.",
+        "PLATFORM": "Only a platform administrator other than the author approves or refuses a proposal for the national list."
       },
       "APPROVE": "Approve",
       "REFUSE": "Refuse",
@@ -11888,7 +11890,11 @@
       },
       "APPROVE_CONFIRM_TITLE": "Approve this version?",
       "APPROVE_CONFIRM_MESSAGE": "{{label}}: the version takes effect at once for prescribing and dispensing. An approved version cannot be undone; correcting it needs a new proposal.",
-      "APPROVE_CONFIRM_SIMILAR": "{{label}}: the version takes effect at once and cannot be undone. Note: the catalogue already holds {{similar}}. Check it is not the same medicine."
+      "APPROVE_CONFIRM_SIMILAR": "{{label}}: the version takes effect at once and cannot be undone. Note: the catalogue already holds {{similar}}. Check it is not the same medicine.",
+      "INTRO_PLATFORM": "The national list’s queue. A medicine proposed for the national list, by a hospital or by a platform administrator, takes effect only once a platform administrator other than the person who proposed it approves it. Each proposal names the hospital that asks for it. Until then, no hospital sees it in its catalogue.",
+      "CREATE_HINT_NATIONAL": "The medicine goes on the national list, for every hospital, once a platform administrator other than you approves it.",
+      "PROPOSED_TOAST_CREATE_NATIONAL": "Medicine proposed for the national list: awaiting a platform administrator’s approval",
+      "PROPOSED_FROM": "Proposed from"
     },
     "DOSING": {
       "ACTION": "Paediatric dose limits",
@@ -12004,7 +12010,8 @@
       "STATE": {
         "IN_CATALOGUE": "in the catalogue",
         "WITHDRAWN": "withdrawn from the catalogue",
-        "PENDING": "proposal awaiting approval"
+        "PENDING": "proposal awaiting approval",
+        "REFUSED": "refused proposal"
       },
       "PLATFORM": "national list",
       "EXACT": "identical",
@@ -12013,7 +12020,11 @@
       "SIMILAR_TOAST": "A medicine that looks like this one is already in the catalogue: check the list before sending.",
       "SEND_ANYWAY": "Send for approval anyway",
       "EXACT_IN_CATALOGUE": "This medicine is already in the catalogue: {{label}}.",
-      "EXACT_PENDING": "The same medicine is already proposed and awaiting approval: {{label}}."
+      "EXACT_PENDING": "The same medicine is already proposed and awaiting approval: {{label}}.",
+      "EXACT_HINT_PENDING": "Same name, same form and same strength as a proposal awaiting approval: this proposal would be refused. Wait for the decision on the pending proposal, or ask its author to withdraw it.",
+      "REFUSED_TITLE": "A similar proposal was refused recently:",
+      "REFUSED_REASON": "Refused on {{date}}: {{reason}}",
+      "REFUSED_TOAST": "A similar proposal was refused recently: read the reason before sending."
     },
     "CATALOG_WITHDRAW": {
       "ACTION": "Withdraw from the catalogue",
@@ -12021,6 +12032,28 @@
       "REASON": "Reason for the withdrawal",
       "CONFIRM": "Withdraw from the catalogue",
       "EXPLAIN": "It can no longer be prescribed or dispensed. The withdrawal takes effect at once; your name, the date and the reason are kept in the history of the entry. Putting it back will need an approval."
+    },
+    "CATALOG_SUBTITLE_GLOBAL": "The national list and each hospital’s catalogue: every row says which catalogue it belongs to",
+    "CATALOG_SCOPE": {
+      "LEGEND": "Add this medicine to",
+      "OPTION": {
+        "HOSPITAL": "This hospital only",
+        "NATIONAL": "The national list (proposal)"
+      },
+      "OPTION_HINT": {
+        "HOSPITAL": "The catalogue of the hospital you work at; approved by a pharmacist of the hospital other than you.",
+        "NATIONAL": "Shared by every hospital; approved or refused by a platform administrator other than you."
+      },
+      "HINT": "Choose where the medicine goes: nothing is chosen for you.",
+      "GLOBAL_VIEW_HINT": "You are in global view: only the national list is offered. To add it to a hospital’s catalogue, first pick that hospital in the hospital selector.",
+      "REQUIRED": "Choose where the medicine goes: this hospital only, or the national list.",
+      "CHOOSE_HINT": "First choose where the medicine goes: who approves it depends on it.",
+      "CURRENT": "Catalogue:",
+      "NATIONAL_BADGE": "National list",
+      "HOSPITAL_UNNAMED": "Hospital",
+      "FILTER_LABEL": "Catalogue",
+      "FILTER_ALL": "All catalogues",
+      "FILTER_ALL_HOSPITALS": "All hospitals (not the national list)"
     }
   },
   "LAB_QC": {

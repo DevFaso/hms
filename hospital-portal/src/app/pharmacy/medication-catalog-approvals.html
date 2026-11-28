@@ -1,6 +1,14 @@
 <section class="approvals" data-test="catalog-approvals">
   @if (!forOneEntry()) {
-    <p class="approvals-intro">{{ 'PHARMACY.CATALOG_APPROVAL.INTRO' | translate }}</p>
+    <!-- QA r82 D5151: the national list's queue names its own approver. -->
+    <p class="approvals-intro">
+      {{
+        (platformQueue()
+          ? 'PHARMACY.CATALOG_APPROVAL.INTRO_PLATFORM'
+          : 'PHARMACY.CATALOG_APPROVAL.INTRO'
+        ) | translate
+      }}
+    </p>
     <!-- QA D4188 (r81): the house tab bar; these were two unstyled native buttons touching each other. -->
     <div class="tab-bar">
       <button
@@ -52,6 +60,12 @@
             <div>
               <h3 class="version-title">{{ label(version.itemLabel) }}</h3>
               <p class="version-meta">
+                @if (national(version)) {
+                  <span class="chip chip-national" data-test="approval-national">{{
+                    'PHARMACY.CATALOG_SCOPE.NATIONAL_BADGE' | translate
+                  }}</span>
+                  {{ ' ' }}
+                }
                 <span class="chip">{{
                   version.kind | keyLabel: 'PHARMACY.CATALOG_APPROVAL.KIND.'
                 }}</span>
@@ -81,6 +95,18 @@
                 {{ version.proposedAt | serverTime | dateTime }}
               </dd>
             </div>
+            <!-- QA r82 D5156: the approver reads which hospital asks for a national entry. -->
+            @if (national(version) && version.proposedByHospitalId) {
+              <div>
+                <dt>{{ 'PHARMACY.CATALOG_APPROVAL.PROPOSED_FROM' | translate }}</dt>
+                <dd data-test="approval-proposed-from">
+                  {{
+                    version.proposedByHospitalName ||
+                      ('PHARMACY.CATALOG_SCOPE.HOSPITAL_UNNAMED' | translate)
+                  }}
+                </dd>
+              </div>
+            }
             <div>
               <dt>{{ 'PHARMACY.CATALOG_APPROVAL.REASON' | translate }}</dt>
               <dd class="version-reason">{{ version.changeReason }}</dd>
@@ -122,14 +148,14 @@
           }
 
           <!-- QA D4180 (r81): the approver sees the entry that is already there before approving its twin. -->
-          @if (version.similarEntries?.length) {
+          @if (lookAlikes(version).length) {
             <div class="similar-warning" role="note" data-test="approval-similar">
               <p>
                 <span class="material-symbols-outlined" aria-hidden="true">warning</span>
                 <strong>{{ 'PHARMACY.CATALOG_DUPLICATE.APPROVER_TITLE' | translate }}</strong>
               </p>
               <ul>
-                @for (entry of version.similarEntries; track $index) {
+                @for (entry of lookAlikes(version); track $index) {
                   <li>
                     {{ label(entry.label) }}
                     {{ ' '
@@ -152,6 +178,37 @@
                 }
               </ul>
               <p>{{ 'PHARMACY.CATALOG_DUPLICATE.APPROVER_HINT' | translate }}</p>
+            </div>
+          }
+          <!-- QA r82 D5154: the approver reads that the same medicine was refused recently, and why. -->
+          @if (refusedLookAlikes(version).length) {
+            <div class="similar-warning" role="note" data-test="approval-similar-refused">
+              <p>
+                <span class="material-symbols-outlined" aria-hidden="true">history</span>
+                <strong>{{ 'PHARMACY.CATALOG_DUPLICATE.REFUSED_TITLE' | translate }}</strong>
+              </p>
+              <ul>
+                @for (entry of refusedLookAlikes(version); track $index) {
+                  <li>
+                    {{ label(entry.label) }}
+                    @if (entry.exact) {
+                      {{ ' '
+                      }}<span class="chip chip-exact">{{
+                        'PHARMACY.CATALOG_DUPLICATE.EXACT' | translate
+                      }}</span>
+                    }
+                    <br />
+                    <span class="refusal-reason">{{
+                      'PHARMACY.CATALOG_DUPLICATE.REFUSED_REASON'
+                        | translate
+                          : {
+                              reason: entry.refusalReason || '—',
+                              date: (entry.refusedAt | serverTime | dateTime) || '—',
+                            }
+                    }}</span>
+                  </li>
+                }
+              </ul>
             </div>
           }
 
@@ -207,7 +264,7 @@
               </p>
             } @else if (!version.callerMayApprove) {
               <p class="version-note" data-test="approval-role-note">
-                {{ version.kind | keyLabel: 'PHARMACY.CATALOG_APPROVAL.ROLE_NOTE.' }}
+                {{ roleNoteKey(version) | translate }}
               </p>
             }
 

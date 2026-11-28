@@ -4912,6 +4912,7 @@
     "STAFF_COUNT_OTHER": "{{count}} miembros del personal"
   },
   "LAB_TEST_CONFIG": {
+    "PLATFORM_DEFINITION": "Común a todos los establecimientos",
     "APPROVAL_NEXT_STEP": "Continuar en la cola de aprobación del laboratorio",
     "COMPONENT_RANGES": "{{components}} componentes · {{ranges}} rangos",
     "ACTIONS": "Acciones",
@@ -11765,7 +11766,7 @@
     "CATALOG_APPROVAL": {
       "PANEL_TITLE": "Approval of the formulary and of the dose limits",
       "PENDING_COUNT": "{{count}} pendientes de aprobación",
-      "INTRO": "A new medicine, a change to what is prescribed and dispensed (name, ATC code, form, strength, route, controlled drug) and any dose limit take effect only once approved by a person other than the one who proposed them: for the formulary, a pharmacist of the hospital, or its chief physician when the hospital has no active pharmacist; for the dose limits, a pharmacist or the chief physician. Until then, prescribing and dispensing use the version in force.",
+      "INTRO": "A new medicine, a change to what is prescribed and dispensed (name, ATC code, form, strength, route, controlled drug) and any dose limit take effect only once approved by a person other than the one who proposed them: for the formulary, a pharmacist of the hospital, or its chief physician when the hospital has no active pharmacist; for the dose limits, a pharmacist or the chief physician. Until then, prescribing and dispensing use the version in force. Una propuesta para la lista nacional la aprueba o la rechaza un administrador de la plataforma.",
       "VIEW_PENDING": "Pendientes de aprobación",
       "VIEW_HISTORY": "Historial de versiones",
       "EMPTY_PENDING": "Ninguna versión pendiente de aprobación.",
@@ -11818,7 +11819,8 @@
       "OWN_PROPOSAL_NOTE": "Usted propuso esta versión: otra persona debe aprobarla.",
       "ROLE_NOTE": {
         "FORMULARY": "Only a pharmacist of the hospital, other than the author, approves or refuses a formulary entry (the chief physician only when the hospital has no active pharmacist).",
-        "DOSE_LIMIT": "Solo un farmacéutico del establecimiento o su médico jefe, distinto del autor, aprueba o rechaza los límites de dosis."
+        "DOSE_LIMIT": "Solo un farmacéutico del establecimiento o su médico jefe, distinto del autor, aprueba o rechaza los límites de dosis.",
+        "PLATFORM": "Solo un administrador de la plataforma, distinto del autor, aprueba o rechaza una propuesta para la lista nacional."
       },
       "APPROVE": "Aprobar",
       "REFUSE": "Rechazar",
@@ -11889,7 +11891,11 @@
       },
       "APPROVE_CONFIRM_TITLE": "Approve this version?",
       "APPROVE_CONFIRM_MESSAGE": "{{label}}: the version takes effect at once for prescribing and dispensing. An approved version cannot be undone; correcting it needs a new proposal.",
-      "APPROVE_CONFIRM_SIMILAR": "{{label}}: the version takes effect at once and cannot be undone. Note: the catalogue already holds {{similar}}. Check it is not the same medicine."
+      "APPROVE_CONFIRM_SIMILAR": "{{label}}: the version takes effect at once and cannot be undone. Note: the catalogue already holds {{similar}}. Check it is not the same medicine.",
+      "INTRO_PLATFORM": "Cola de la lista nacional. Un medicamento propuesto para la lista nacional, por un establecimiento o por un administrador de la plataforma, solo entra en vigor cuando lo aprueba un administrador de la plataforma distinto de quien lo propuso. Cada propuesta indica el establecimiento que la pide. Hasta entonces, ningún establecimiento la ve en su formulario.",
+      "CREATE_HINT_NATIONAL": "El medicamento se inscribirá en la lista nacional, para todos los establecimientos, cuando lo apruebe un administrador de la plataforma distinto de usted.",
+      "PROPOSED_TOAST_CREATE_NATIONAL": "Medicamento propuesto para la lista nacional: pendiente de la aprobación de un administrador de la plataforma",
+      "PROPOSED_FROM": "Propuesta desde"
     },
     "DOSING": {
       "ACTION": "Límites de dosis pediátricos",
@@ -12004,7 +12010,8 @@
       "STATE": {
         "IN_CATALOGUE": "in the catalogue",
         "WITHDRAWN": "withdrawn from the catalogue",
-        "PENDING": "proposal awaiting approval"
+        "PENDING": "proposal awaiting approval",
+        "REFUSED": "propuesta rechazada"
       },
       "PLATFORM": "national list",
       "EXACT": "identical",
@@ -12013,7 +12020,11 @@
       "SIMILAR_TOAST": "A medicine that looks like this one is already in the catalogue: check the list before sending.",
       "SEND_ANYWAY": "Send for approval anyway",
       "EXACT_IN_CATALOGUE": "This medicine is already in the catalogue: {{label}}.",
-      "EXACT_PENDING": "The same medicine is already proposed and awaiting approval: {{label}}."
+      "EXACT_PENDING": "The same medicine is already proposed and awaiting approval: {{label}}.",
+      "EXACT_HINT_PENDING": "Mismo nombre, misma forma y misma dosis que una propuesta pendiente: esta propuesta sería rechazada. Espere la decisión sobre la propuesta pendiente, o pida a su autor que la retire.",
+      "REFUSED_TITLE": "Una propuesta parecida fue rechazada recientemente:",
+      "REFUSED_REASON": "Rechazada el {{date}}: {{reason}}",
+      "REFUSED_TOAST": "Una propuesta parecida fue rechazada recientemente: lea el motivo antes de enviar."
     },
     "CATALOG_WITHDRAW": {
       "ACTION": "Withdraw from the catalogue",
@@ -12021,6 +12032,28 @@
       "REASON": "Reason for the withdrawal",
       "CONFIRM": "Withdraw from the catalogue",
       "EXPLAIN": "It can no longer be prescribed or dispensed. The withdrawal takes effect at once; your name, the date and the reason are kept in the history of the entry. Putting it back will need an approval."
+    },
+    "CATALOG_SUBTITLE_GLOBAL": "La lista nacional y el formulario de cada establecimiento: cada fila indica el formulario al que pertenece",
+    "CATALOG_SCOPE": {
+      "LEGEND": "Inscribir este medicamento",
+      "OPTION": {
+        "HOSPITAL": "Solo en este establecimiento",
+        "NATIONAL": "En la lista nacional (propuesta)"
+      },
+      "OPTION_HINT": {
+        "HOSPITAL": "En el formulario del establecimiento donde trabaja; lo aprueba un farmacéutico del establecimiento distinto de usted.",
+        "NATIONAL": "Compartido por todos los establecimientos; lo aprueba o rechaza un administrador de la plataforma distinto de usted."
+      },
+      "HINT": "Elija dónde se inscribe el medicamento: nada se elige por usted.",
+      "GLOBAL_VIEW_HINT": "Está en vista global: solo se ofrece la lista nacional. Para inscribirlo en el formulario de un establecimiento, elija antes ese establecimiento en el selector de establecimiento.",
+      "REQUIRED": "Elija dónde inscribir el medicamento: solo este establecimiento, o la lista nacional.",
+      "CHOOSE_HINT": "Elija primero dónde inscribir el medicamento: quién lo aprueba depende de ello.",
+      "CURRENT": "Formulario:",
+      "NATIONAL_BADGE": "Lista nacional",
+      "HOSPITAL_UNNAMED": "Establecimiento",
+      "FILTER_LABEL": "Formulario",
+      "FILTER_ALL": "Todos los formularios",
+      "FILTER_ALL_HOSPITALS": "Todos los establecimientos (sin la lista nacional)"
     }
   },
   "LAB_QC": {
