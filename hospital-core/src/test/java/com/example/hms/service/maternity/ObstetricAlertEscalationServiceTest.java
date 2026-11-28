@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -128,13 +129,13 @@ class ObstetricAlertEscalationServiceTest {
         UUID notDue = UUID.randomUUID();
         // An alert still owed its first notice is the sweep's a minute after it was filed.
         when(repository.findOpenIds(LocalDateTime.of(2026, 11, 26, 9, 59))).thenReturn(List.of(owed, broken, due, notDue));
-        when(worker.escalateOne(owed)).thenReturn(true);
-        when(worker.escalateOne(broken)).thenThrow(new IllegalStateException("not delivered"));
-        when(worker.escalateOne(due)).thenReturn(true);
-        when(worker.escalateOne(notDue)).thenReturn(false);
+        when(worker.escalateOne(eq(owed), any())).thenReturn(true);
+        when(worker.escalateOne(eq(broken), any())).thenThrow(new IllegalStateException("not delivered"));
+        when(worker.escalateOne(eq(due), any())).thenReturn(true);
+        when(worker.escalateOne(eq(notDue), any())).thenReturn(false);
 
         assertThat(service.escalateOverdue()).isEqualTo(2);
 
-        verify(worker).escalateOne(notDue);
+        verify(worker).escalateOne(eq(notDue), any());
     }
 }

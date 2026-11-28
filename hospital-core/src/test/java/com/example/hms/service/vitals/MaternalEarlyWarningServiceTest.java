@@ -92,6 +92,9 @@ class MaternalEarlyWarningServiceTest {
         member.setUser(user);
         OnCallSchedule shift = new OnCallSchedule();
         shift.setStaff(member);
+        com.example.hms.model.Department maternity = new com.example.hms.model.Department();
+        maternity.setName("Maternité");
+        shift.setDepartment(maternity);
         return shift;
     }
 
@@ -182,6 +185,22 @@ class MaternalEarlyWarningServiceTest {
     @DisplayName("nobody on the rota: every midwife and every doctor of the hospital is paged")
     void withNobodyOnCallTheWholeGradeIsPaged() {
         when(onCall.findByHospitalAndWindow(eq(HERE), any(), any())).thenReturn(List.of());
+        under(News2Applicability.Status.OBSTETRIC, null);
+        PatientVitalSign vital = set().heartRateBpm(125).build();
+
+        Set<String> reached = service.escalate(vital, service.assess(mother, HERE, vital), mother.getId(), HERE,
+            "sf.recorder", null, Set.of());
+
+        assertThat(reached).containsExactlyInAnyOrder("sf.recorder", "dr.attending", "sf.oncall", "sf.off",
+            "dr.oncall", "dr.off");
+    }
+
+    @Test
+    @DisplayName("QA D4902: an on-call shift of another department never takes the page from the maternity team")
+    void anOnCallShiftOfAnotherDepartmentIsNotTheMaternityRota() {
+        OnCallSchedule medicine = shift("dr.oncall");
+        medicine.getDepartment().setName("Médecine générale");
+        when(onCall.findByHospitalAndWindow(eq(HERE), any(), any())).thenReturn(List.of(medicine));
         under(News2Applicability.Status.OBSTETRIC, null);
         PatientVitalSign vital = set().heartRateBpm(125).build();
 
