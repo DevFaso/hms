@@ -112,6 +112,8 @@ class ReceptionistClinicalReadGuardTest {
         Map.entry("EncounterResponseDTO#appointmentReason", "the booked visit reason"),
         Map.entry("EncounterResponseDTO#appointmentNotes", "booking notes the desk writes"),
         Map.entry("RecallResponseDTO#reason", "the desk phones the patient about the recall"),
+        Map.entry("GuardianAccessWithdrawalDTO#revocationReason",
+            "QA D4803: why staff withdrew a minor's family access, as the desk itself typed it; no clinical content"),
         Map.entry("PatientDocumentResponseDTO#notes", "QA D1599: the patient's note on an upload, blanked by PatientDocumentServiceImpl for the desk"),
         Map.entry("RecallResponseDTO#notes", "the desk's own recall notes"),
         Map.entry("RecallResponseDTO#closeReason", "the desk closes recalls"),

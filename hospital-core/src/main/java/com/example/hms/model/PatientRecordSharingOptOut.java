@@ -81,6 +81,13 @@ public class PatientRecordSharingOptOut extends BaseEntity {
     @Column(name = "reopened_guardian_document_reference", columnDefinition = "TEXT")
     private String reopenedGuardianDocumentReference;
 
+    /**
+     * QA D4803 (r82, V484): a 15-17-year-old's sharing re-opened at the desk with the patient present and agreeing,
+     * recorded with the parent's or guardian's check. NULL on any other revocation, and under 15.
+     */
+    @Column(name = "reopened_minor_co_approved")
+    private Boolean reopenedMinorCoApproved;
+
     public boolean isInForce() {
         return revokedAt == null;
     }

@@ -10,6 +10,11 @@
 --   * granted_by_staff_user_id / granted_at_hospital_id: who gave it, and where;
 --   * revoked_by_user_id / revocation_reason: who withdrew it, and why (encrypted, staff's words).
 --
+-- One active grant per grantor and holder: a partial unique index, so two desks (or the desk and the portal)
+-- giving the same access at once leave one row. Created only when no grantor already holds two active grants
+-- for the same holder (every writer checks first, so none should); otherwise a NOTICE is logged and the index
+-- is left for an operator to add after the duplicates are resolved (the writers still check first).
+--
 -- Additive and idempotent. NULL on every existing row (a grant the patient gave themselves, or the
 -- mother's grant a recorded birth gives). No automated rollback (forward-only).
 
@@ -20,3 +25,20 @@ ALTER TABLE clinical.patient_proxies ADD COLUMN IF NOT EXISTS granted_by_staff_u
 ALTER TABLE clinical.patient_proxies ADD COLUMN IF NOT EXISTS granted_at_hospital_id uuid;
 ALTER TABLE clinical.patient_proxies ADD COLUMN IF NOT EXISTS revoked_by_user_id uuid;
 ALTER TABLE clinical.patient_proxies ADD COLUMN IF NOT EXISTS revocation_reason text;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM clinical.patient_proxies
+        WHERE status = 'ACTIVE'
+        GROUP BY grantor_patient_id, proxy_user_id
+        HAVING count(*) > 1
+    ) THEN
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_patient_proxies_one_active
+            ON clinical.patient_proxies (grantor_patient_id, proxy_user_id)
+            WHERE status = 'ACTIVE';
+    ELSE
+        RAISE NOTICE 'V483: duplicate active family-access grants exist; uq_patient_proxies_one_active not created';
+    END IF;
+END $$;

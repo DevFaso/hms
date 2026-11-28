@@ -75,7 +75,9 @@ class StoredReasonExposureGuardTest {
         Map.entry("PrescriptionRoutingDecision", List.of("RoutingDecisionResponseDTO")),
         Map.entry("PatientRecall", List.of("RecallResponseDTO")),
         Map.entry("PatientGuarantor", List.of("GuarantorResponseDTO")),
-        Map.entry("DigitalSignature", List.of("SignatureResponseDTO")));
+        Map.entry("DigitalSignature", List.of("SignatureResponseDTO")),
+        // QA D4803 (r82): a grant staff withdrew, read back on the desk's family-access card.
+        Map.entry("PatientProxy", List.of("GuardianAccessWithdrawalDTO")));
 
     /** Entity.field reaching no read model today. */
     static final Map<String, Allowance> ALLOWED = GuardAllowlist.allow(

@@ -4,6 +4,7 @@ import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.AuditStatus;
 import com.example.hms.enums.GuardianRelationship;
 import com.example.hms.enums.IdentityDocumentType;
+import com.example.hms.enums.PhoneOtpPurpose;
 import com.example.hms.enums.ProxyRelationship;
 import com.example.hms.enums.ProxyStatus;
 import com.example.hms.exception.BusinessException;
@@ -14,6 +15,7 @@ import com.example.hms.model.Hospital;
 import com.example.hms.model.Patient;
 import com.example.hms.model.PatientHospitalRegistration;
 import com.example.hms.model.PatientProxy;
+import com.example.hms.model.PatientRecordSharingOptOut;
 import com.example.hms.model.Role;
 import com.example.hms.model.User;
 import com.example.hms.model.UserRoleHospitalAssignment;
@@ -21,6 +23,10 @@ import com.example.hms.payload.dto.AuditEventRequestDTO;
 import com.example.hms.payload.dto.recordaccess.GuardianAccessGrantRequestDTO;
 import com.example.hms.payload.dto.recordaccess.GuardianAccessOverviewDTO;
 import com.example.hms.payload.dto.recordaccess.GuardianAccessRefusalRequestDTO;
+import com.example.hms.payload.dto.recordaccess.GuardianAccessRevokeRequestDTO;
+import com.example.hms.payload.dto.recordaccess.GuardianAccessWithdrawalDTO;
+import com.example.hms.payload.dto.recordaccess.GuardianHolderCodeRequestDTO;
+import com.example.hms.payload.dto.recordaccess.GuardianHolderCodeResponseDTO;
 import com.example.hms.payload.dto.recordaccess.GuardianSharingReopenRequestDTO;
 import com.example.hms.repository.HospitalRepository;
 import com.example.hms.repository.PatientHospitalRegistrationRepository;
@@ -31,6 +37,7 @@ import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
 import com.example.hms.security.context.HospitalContext;
 import com.example.hms.security.context.HospitalContextHolder;
 import com.example.hms.service.AuditEventLogService;
+import com.example.hms.service.PhoneVerificationService;
 import com.example.hms.service.support.AccountIdentifierLookup;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,10 +51,13 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.security.access.AccessDeniedException;
 
+import java.lang.reflect.RecordComponent;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -65,8 +75,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * QA D4803 (r82): the desk gives a parent or the legal guardian access to a minor's record after an in-person
- * check, records a refusal, withdraws an access and re-opens sharing with the parent present.
+ * QA D4803 (r82): the desk gives a parent or the legal guardian access to a minor's record once the parent's own
+ * account was proven by a code to its phone, records a refusal, withdraws an access and re-opens sharing with the
+ * parent present (and from 15 the patient agreeing). The desk never learns who holds an account.
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -74,6 +85,10 @@ import static org.mockito.Mockito.when;
 class GuardianAccessServiceTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 11, 28);
+    private static final String MOTHER_PHONE = "+22670112233";
+    private static final String NOT_ELIGIBLE = "guardianAccess.holderNotEligible";
+    private static final String CODE_NOT_CONFIRMED = "guardianAccess.codeNotConfirmed";
+    private static final String KEY = "messageKey";
 
     @Mock private PatientRepository patientRepository;
     @Mock private PatientHospitalRegistrationRepository registrationRepository;
@@ -82,6 +97,7 @@ class GuardianAccessServiceTest {
     @Mock private UserRoleHospitalAssignmentRepository assignmentRepository;
     @Mock private HospitalRepository hospitalRepository;
     @Mock private AccountIdentifierLookup accountLookup;
+    @Mock private PhoneVerificationService phoneVerificationService;
     @Mock private RecordSharingOptOutService optOutService;
     @Mock private AuditEventLogService auditEventLogService;
 
@@ -89,6 +105,7 @@ class GuardianAccessServiceTest {
 
     private final UUID hospitalId = UUID.randomUUID();
     private final UUID deskUserId = UUID.randomUUID();
+    private final UUID codeId = UUID.randomUUID();
     private Patient child;
     private User mother;
 
@@ -97,16 +114,17 @@ class GuardianAccessServiceTest {
         Clock clock = Clock.fixed(TODAY.atTime(10, 0).toInstant(ZoneOffset.UTC), ZoneOffset.UTC);
         MinorPortalRightsGuard rights = new MinorPortalRightsGuard(auditEventLogService, clock);
         service = new GuardianAccessService(patientRepository, registrationRepository, patientProxyRepository,
-            optOutRepository, assignmentRepository, hospitalRepository, accountLookup, optOutService, rights,
-            auditEventLogService, clock);
+            optOutRepository, assignmentRepository, hospitalRepository, accountLookup, phoneVerificationService,
+            optOutService, rights, auditEventLogService, clock);
         HospitalContextHolder.setContext(HospitalContext.builder().activeHospitalId(hospitalId).build());
 
         child = patient(9);
-        mother = patientAccount("awa.mere");
+        mother = adultPatientAccount("awa.mere", MOTHER_PHONE, "ROLE_PATIENT");
         when(patientRepository.findByIdUnscoped(child.getId())).thenReturn(Optional.of(child));
+        when(registrationRepository.existsByPatientIdAndHospitalId(child.getId(), hospitalId)).thenReturn(true);
         when(registrationRepository.findByPatientIdAndHospitalIdAndActiveTrue(child.getId(), hospitalId))
             .thenReturn(Optional.of(new PatientHospitalRegistration()));
-        when(accountLookup.find(eq("awa.mere"), anyString())).thenReturn(Optional.of(mother));
+        stubHolder("awa.mere", mother);
         when(patientProxyRepository.save(any(PatientProxy.class))).thenAnswer(inv -> {
             PatientProxy saved = inv.getArgument(0);
             if (saved.getId() == null) {
@@ -115,6 +133,12 @@ class GuardianAccessServiceTest {
             return saved;
         });
         when(hospitalRepository.findById(hospitalId)).thenReturn(Optional.of(new Hospital()));
+        // The code read back for this step, from this desk, to the mother's own phone.
+        when(phoneVerificationService.consumeBoundChallenge(codeId, MOTHER_PHONE, PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT,
+            deskUserId, hospitalId)).thenReturn(true);
+        when(phoneVerificationService.requestVerification(anyString(), any(), any(), any()))
+            .thenAnswer(inv -> new PhoneVerificationService.ChallengeView(codeId, "+•••••••••33",
+                LocalDateTime.of(2026, 11, 28, 10, 5), false));
     }
 
     @AfterEach
@@ -122,14 +146,19 @@ class GuardianAccessServiceTest {
         HospitalContextHolder.clear();
     }
 
+    // ── F1: the parent's own account is proven before the grant ─────────────
+
     @Test
-    @DisplayName("a parent checked in person gets a verified grant: relationship, document, who checked it")
+    @DisplayName("a parent checked in person who read back the code gets a verified grant")
     void theDeskGivesAVerifiedGrant() {
         ArgumentCaptor<PatientProxy> saved = ArgumentCaptor.forClass(PatientProxy.class);
 
         GuardianAccessOverviewDTO overview = service.grant(child.getId(), grantRequest(GuardianRelationship.MOTHER),
             deskUserId, false);
 
+        verify(phoneVerificationService).consumeBoundChallenge(codeId, MOTHER_PHONE,
+            PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT, deskUserId, hospitalId);
+        verify(patientRepository).lockByIdUnscoped(child.getId());
         verify(patientProxyRepository).save(saved.capture());
         PatientProxy grant = saved.getValue();
         assertThat(grant.getProxyUser()).isSameAs(mother);
@@ -152,7 +181,145 @@ class GuardianAccessServiceTest {
         AuditEventRequestDTO audit = auditOf(AuditEventType.GUARDIAN_ACCESS_GRANTED);
         assertThat(audit.getUserId()).isEqualTo(deskUserId);
         assertThat(audit.getHospitalId()).isEqualTo(hospitalId);
+        assertThat(((Map<?, ?>) audit.getDetails()).get("holderCodeConfirmed")).isEqualTo(true);
         assertThat(String.valueOf(audit.getDetails())).doesNotContain("AN-2017-0042");
+    }
+
+    @Test
+    @DisplayName("F1: no grant without the code read back from the account's own phone, for this step")
+    void aGrantWithoutTheConfirmedCodeIsRefused() {
+        UUID childId = child.getId();
+        GuardianAccessGrantRequestDTO otherCode = new GuardianAccessGrantRequestDTO("awa.mere",
+            GuardianRelationship.MOTHER, IdentityDocumentType.BIRTH_CERTIFICATE, "AN-2017-0042", true,
+            UUID.randomUUID());
+
+        assertThatThrownBy(() -> service.grant(childId, otherCode, deskUserId, false))
+            .isInstanceOf(FieldBusinessException.class)
+            .extracting(KEY).isEqualTo(CODE_NOT_CONFIRMED);
+        verify(patientProxyRepository, never()).save(any());
+
+        // The right code, read back at another desk, proves nothing for this one.
+        UUID otherDesk = UUID.randomUUID();
+        GuardianAccessGrantRequestDTO request = grantRequest(GuardianRelationship.MOTHER);
+        assertThatThrownBy(() -> service.grant(childId, request, otherDesk, false))
+            .isInstanceOf(FieldBusinessException.class)
+            .extracting(KEY).isEqualTo(CODE_NOT_CONFIRMED);
+        verify(patientProxyRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("F1/F2: the code goes to the account's own phone; the desk sees the masked number and the relationship")
+    void theCodeGoesToTheAccountsOwnPhone() {
+        GuardianHolderCodeResponseDTO sent = service.sendHolderCode(child.getId(),
+            new GuardianHolderCodeRequestDTO("awa.mere", GuardianRelationship.MOTHER), deskUserId, false);
+
+        verify(phoneVerificationService).requestVerification(MOTHER_PHONE, deskUserId, hospitalId,
+            PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT);
+        assertThat(sent.challengeId()).isEqualTo(codeId);
+        assertThat(sent.maskedPhone()).isEqualTo("+•••••••••33");
+        assertThat(sent.relationship()).isEqualTo(GuardianRelationship.MOTHER);
+        assertThat(String.valueOf(sent)).doesNotContain("awa.mere", "Awa", "Sawadogo", MOTHER_PHONE);
+        assertThat(componentNames(GuardianHolderCodeResponseDTO.class))
+            .noneMatch(name -> name.toLowerCase(Locale.ROOT).contains("name"));
+        verify(patientProxyRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("F1/F2: every account that cannot receive access is one answer, and no code is sent")
+    void everyIneligibleHolderIsOneAnswerAndNoSms() {
+        when(accountLookup.find(eq("nobody"), anyString())).thenReturn(Optional.empty());
+        stubHolder("nurse.only", adultPatientAccount("nurse.only", "+22670000001", "ROLE_NURSE"));
+        User teen = adultPatientAccount("grand.frere", "+22670000002", "ROLE_PATIENT");
+        when(patientRepository.existsByUserIdBornAfter(eq(teen.getId()), any())).thenReturn(true);
+        stubHolder("grand.frere", teen);
+        User noRecord = adultPatientAccount("sans.dossier", "+22670000003", "ROLE_PATIENT");
+        when(patientRepository.findIdsByUserId(noRecord.getId())).thenReturn(List.of());
+        stubHolder("sans.dossier", noRecord);
+        stubHolder("sans.tel", adultPatientAccount("sans.tel", null, "ROLE_PATIENT"));
+        User switchedOff = adultPatientAccount("ferme", "+22670000004", "ROLE_PATIENT");
+        switchedOff.setActive(false);
+        stubHolder("ferme", switchedOff);
+        User desk = adultPatientAccount("guichet", "+22670000005", "ROLE_PATIENT");
+        stubHolder("guichet", desk);
+        UUID childId = child.getId();
+
+        for (String identifier : List.of("nobody", "nurse.only", "grand.frere", "sans.dossier", "sans.tel", "ferme",
+                "guichet")) {
+            UUID actor = "guichet".equals(identifier) ? desk.getId() : deskUserId;
+            GuardianHolderCodeRequestDTO codeRequest = new GuardianHolderCodeRequestDTO(identifier,
+                GuardianRelationship.FATHER);
+            assertThatThrownBy(() -> service.sendHolderCode(childId, codeRequest, actor, false))
+                .as(identifier)
+                .isInstanceOfSatisfying(FieldBusinessException.class, ex -> {
+                    assertThat(ex.getMessageKey()).isEqualTo(NOT_ELIGIBLE);
+                    assertThat(ex.getField()).isEqualTo("holderIdentifier");
+                });
+            GuardianAccessGrantRequestDTO grantRequest = new GuardianAccessGrantRequestDTO(identifier,
+                GuardianRelationship.FATHER, IdentityDocumentType.NATIONAL_ID_CARD, "B1234567", true, codeId);
+            assertThatThrownBy(() -> service.grant(childId, grantRequest, actor, false))
+                .as(identifier)
+                .isInstanceOf(FieldBusinessException.class).extracting(KEY).isEqualTo(NOT_ELIGIBLE);
+        }
+        // The patient's own account is not a parent's, and answers the same.
+        child.setUser(mother);
+        GuardianHolderCodeRequestDTO own = new GuardianHolderCodeRequestDTO("awa.mere", GuardianRelationship.MOTHER);
+        assertThatThrownBy(() -> service.sendHolderCode(childId, own, deskUserId, false))
+            .isInstanceOf(FieldBusinessException.class).extracting(KEY).isEqualTo(NOT_ELIGIBLE);
+
+        verify(phoneVerificationService, never()).requestVerification(any(), any(), any(), any());
+        verify(phoneVerificationService, never()).consumeBoundChallenge(any(), any(), any(), any(), any());
+        verify(patientProxyRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("F1: a holder under 18 is refused, even with a code read back")
+    void aHolderUnder18IsRefused() {
+        when(patientRepository.existsByUserIdBornAfter(mother.getId(), TODAY.minusYears(18))).thenReturn(true);
+        UUID childId = child.getId();
+        GuardianAccessGrantRequestDTO request = grantRequest(GuardianRelationship.MOTHER);
+
+        assertThatThrownBy(() -> service.grant(childId, request, deskUserId, false))
+            .isInstanceOf(FieldBusinessException.class).extracting(KEY).isEqualTo(NOT_ELIGIBLE);
+        verify(patientProxyRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("F1: a phone no code can be sent to answers as any ineligible account")
+    void aPhoneThatCannotReceiveACodeIsOneAnswer() {
+        when(phoneVerificationService.requestVerification(anyString(), any(), any(), any()))
+            .thenThrow(new FieldBusinessException("phoneNumber", "phoneVerification.phone.countryNotSupported"));
+        UUID childId = child.getId();
+        GuardianHolderCodeRequestDTO request = new GuardianHolderCodeRequestDTO("awa.mere", GuardianRelationship.MOTHER);
+
+        assertThatThrownBy(() -> service.sendHolderCode(childId, request, deskUserId, false))
+            .isInstanceOf(FieldBusinessException.class).extracting(KEY).isEqualTo(NOT_ELIGIBLE);
+    }
+
+    @Test
+    @DisplayName("F1: a staff colleague who is also a parent receives access only through the same code")
+    void aColleagueWhoIsAParentGoesThroughTheCode() {
+        UUID colleagueCode = UUID.randomUUID();
+        User colleague = adultPatientAccount("ines.infirmiere", "+22670445566", "ROLE_PATIENT", "ROLE_NURSE");
+        stubHolder("ines.infirmiere", colleague);
+        UUID childId = child.getId();
+
+        service.sendHolderCode(childId, new GuardianHolderCodeRequestDTO("ines.infirmiere",
+            GuardianRelationship.MOTHER), deskUserId, false);
+        verify(phoneVerificationService).requestVerification("+22670445566", deskUserId, hospitalId,
+            PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT);
+
+        GuardianAccessGrantRequestDTO request = new GuardianAccessGrantRequestDTO("ines.infirmiere",
+            GuardianRelationship.MOTHER, IdentityDocumentType.NATIONAL_ID_CARD, "B7654321", true, colleagueCode);
+        assertThatThrownBy(() -> service.grant(childId, request, deskUserId, false))
+            .isInstanceOf(FieldBusinessException.class).extracting(KEY).isEqualTo(CODE_NOT_CONFIRMED);
+        verify(patientProxyRepository, never()).save(any());
+
+        when(phoneVerificationService.consumeBoundChallenge(colleagueCode, "+22670445566",
+            PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT, deskUserId, hospitalId)).thenReturn(true);
+        service.grant(childId, request, deskUserId, false);
+        ArgumentCaptor<PatientProxy> saved = ArgumentCaptor.forClass(PatientProxy.class);
+        verify(patientProxyRepository).save(saved.capture());
+        assertThat(saved.getValue().getProxyUser()).isSameAs(colleague);
     }
 
     @Test
@@ -169,23 +336,30 @@ class GuardianAccessServiceTest {
     @DisplayName("an adult's access is the adult's own: the desk path refuses an adult patient")
     void anAdultIsRefused() {
         child.setDateOfBirth(TODAY.minusYears(18));
+        UUID childId = child.getId();
+        GuardianAccessGrantRequestDTO request = grantRequest(GuardianRelationship.MOTHER);
+        GuardianHolderCodeRequestDTO codeRequest = new GuardianHolderCodeRequestDTO("awa.mere",
+            GuardianRelationship.MOTHER);
 
-        assertThatThrownBy(() -> service.grant(child.getId(), grantRequest(GuardianRelationship.MOTHER), deskUserId,
-            false))
-            .isInstanceOf(BusinessException.class).hasMessageContaining("guardianAccess.notMinor");
+        assertThatThrownBy(() -> service.grant(childId, request, deskUserId, false))
+            .isInstanceOf(BusinessException.class).extracting(KEY).isEqualTo("guardianAccess.notMinor");
+        assertThatThrownBy(() -> service.sendHolderCode(childId, codeRequest, deskUserId, false))
+            .isInstanceOf(BusinessException.class).extracting(KEY).isEqualTo("guardianAccess.notMinor");
         verify(patientProxyRepository, never()).save(any());
+        verify(phoneVerificationService, never()).requestVerification(any(), any(), any(), any());
     }
 
     @Test
     @DisplayName("a patient not registered at the acting hospital answers as an unknown one")
     void aPatientOfAnotherHospitalIsUnknown() {
-        when(registrationRepository.findByPatientIdAndHospitalIdAndActiveTrue(child.getId(), hospitalId))
-            .thenReturn(Optional.empty());
+        when(registrationRepository.existsByPatientIdAndHospitalId(child.getId(), hospitalId)).thenReturn(false);
         UUID childId = child.getId();
+        GuardianAccessGrantRequestDTO request = grantRequest(GuardianRelationship.MOTHER);
 
         assertThatThrownBy(() -> service.overview(childId)).isInstanceOf(ResourceNotFoundException.class);
-        assertThatThrownBy(() -> service.grant(childId, grantRequest(GuardianRelationship.MOTHER), deskUserId, false))
+        assertThatThrownBy(() -> service.grant(childId, request, deskUserId, false))
             .isInstanceOf(ResourceNotFoundException.class);
+        verify(patientRepository, never()).findByIdUnscoped(childId);
     }
 
     @Test
@@ -198,43 +372,19 @@ class GuardianAccessServiceTest {
     }
 
     @Test
-    @DisplayName("an identifier that names no usable patient-portal account is one answer on the holder field")
-    void anUnknownOrStaffOnlyHolderIsOneAnswer() {
-        when(accountLookup.find(eq("nobody"), anyString())).thenReturn(Optional.empty());
-        User staffOnly = account("nurse.only", "ROLE_NURSE");
-        when(accountLookup.find(eq("nurse.only"), anyString())).thenReturn(Optional.of(staffOnly));
-        UUID childId = child.getId();
-
-        for (String identifier : List.of("nobody", "nurse.only")) {
-            GuardianAccessGrantRequestDTO request = new GuardianAccessGrantRequestDTO(identifier,
-                GuardianRelationship.FATHER, IdentityDocumentType.NATIONAL_ID_CARD, "B1234567", true);
-            assertThatThrownBy(() -> service.grant(childId, request, deskUserId, false))
-                .isInstanceOf(FieldBusinessException.class)
-                .hasMessageContaining("guardianAccess.holderNotFound");
-        }
-    }
-
-    @Test
-    @DisplayName("nobody gives or verifies an access for themselves, and the patient's own account is not a parent")
-    void ownAndPatientAccountsAreRefused() {
-        UUID childId = child.getId();
-        assertThatThrownBy(() -> service.grant(childId, grantRequest(GuardianRelationship.MOTHER), mother.getId(),
-            false)).isInstanceOf(AccessDeniedException.class);
-
-        child.setUser(mother);
-        assertThatThrownBy(() -> service.grant(childId, grantRequest(GuardianRelationship.MOTHER), deskUserId, false))
-            .isInstanceOf(FieldBusinessException.class).hasMessageContaining("guardianAccess.holderIsPatient");
-    }
-
-    @Test
     @DisplayName("a restricted chart: the desk is refused, a hospital admin may give the access")
     void aRestrictedChartIsTheAdminsOnly() {
         child.setChartRestricted(true);
         UUID childId = child.getId();
+        GuardianHolderCodeRequestDTO codeRequest = new GuardianHolderCodeRequestDTO("awa.mere",
+            GuardianRelationship.MOTHER);
+        GuardianAccessGrantRequestDTO request = grantRequest(GuardianRelationship.MOTHER);
 
-        assertThatThrownBy(() -> service.grant(childId, grantRequest(GuardianRelationship.MOTHER), deskUserId, false))
+        assertThatThrownBy(() -> service.sendHolderCode(childId, codeRequest, deskUserId, false))
             .isInstanceOf(AccessDeniedException.class);
-        service.grant(childId, grantRequest(GuardianRelationship.MOTHER), deskUserId, true);
+        assertThatThrownBy(() -> service.grant(childId, request, deskUserId, false))
+            .isInstanceOf(AccessDeniedException.class);
+        service.grant(childId, request, deskUserId, true);
         verify(patientProxyRepository).save(any(PatientProxy.class));
     }
 
@@ -258,8 +408,13 @@ class GuardianAccessServiceTest {
             .get("verifiedExistingGrant")).isEqualTo(true);
 
         UUID childId = child.getId();
-        assertThatThrownBy(() -> service.grant(childId, grantRequest(GuardianRelationship.MOTHER), deskUserId, false))
-            .isInstanceOf(ConflictException.class).hasMessageContaining("guardianAccess.alreadyGranted");
+        GuardianAccessGrantRequestDTO request = grantRequest(GuardianRelationship.MOTHER);
+        GuardianHolderCodeRequestDTO codeRequest = new GuardianHolderCodeRequestDTO("awa.mere",
+            GuardianRelationship.MOTHER);
+        assertThatThrownBy(() -> service.grant(childId, request, deskUserId, false))
+            .isInstanceOf(ConflictException.class).hasMessage("holderIdentifier:guardianAccess.alreadyGranted");
+        assertThatThrownBy(() -> service.sendHolderCode(childId, codeRequest, deskUserId, false))
+            .isInstanceOf(ConflictException.class);
     }
 
     @Test
@@ -277,13 +432,10 @@ class GuardianAccessServiceTest {
     @Test
     @DisplayName("staff withdraw any access to the minor's record, a verified guardian's included, with a reason")
     void theDeskWithdrawsAnAccess() {
-        PatientProxy verified = PatientProxy.builder().grantorPatient(child).proxyUser(mother)
-            .relationship(ProxyRelationship.PARENT).status(ProxyStatus.ACTIVE).permissions("ALL")
-            .relationshipVerifiedAt(LocalDateTime.of(2026, 3, 1, 9, 0)).build();
-        verified.setId(UUID.randomUUID());
+        PatientProxy verified = verifiedGrant();
         when(patientProxyRepository.findById(verified.getId())).thenReturn(Optional.of(verified));
 
-        service.revoke(child.getId(), verified.getId(), "Décision du juge des enfants", deskUserId);
+        service.revoke(child.getId(), verified.getId(), "Décision du juge des enfants", deskUserId, false);
 
         assertThat(verified.getStatus()).isEqualTo(ProxyStatus.REVOKED);
         assertThat(verified.getRevokedByUserId()).isEqualTo(deskUserId);
@@ -294,8 +446,37 @@ class GuardianAccessServiceTest {
 
         UUID childId = child.getId();
         UUID grantId = verified.getId();
-        assertThatThrownBy(() -> service.revoke(childId, grantId, "encore une fois", deskUserId))
+        assertThatThrownBy(() -> service.revoke(childId, grantId, "encore une fois", deskUserId, false))
             .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    @DisplayName("a withdrawal states why: a blank or too short reason is refused on its field")
+    void aWithdrawalNeedsAReason() {
+        jakarta.validation.Validator validator = jakarta.validation.Validation.buildDefaultValidatorFactory()
+            .getValidator();
+        for (String reason : java.util.Arrays.asList(null, "", "   ", "abc")) {
+            assertThat(validator.validate(new GuardianAccessRevokeRequestDTO(reason)))
+                .as(String.valueOf(reason))
+                .anyMatch(v -> "reason".equals(v.getPropertyPath().toString()));
+        }
+        assertThat(validator.validate(new GuardianAccessRevokeRequestDTO("Décision du juge"))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a restricted chart: the desk does not withdraw an access on it, a hospital admin does")
+    void aRestrictedChartsAccessIsWithdrawnByTheAdmin() {
+        child.setChartRestricted(true);
+        PatientProxy verified = verifiedGrant();
+        when(patientProxyRepository.findById(verified.getId())).thenReturn(Optional.of(verified));
+        UUID childId = child.getId();
+        UUID grantId = verified.getId();
+
+        assertThatThrownBy(() -> service.revoke(childId, grantId, "Décision du juge", deskUserId, false))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThat(verified.getStatus()).isEqualTo(ProxyStatus.ACTIVE);
+        service.revoke(childId, grantId, "Décision du juge", deskUserId, true);
+        assertThat(verified.getStatus()).isEqualTo(ProxyStatus.REVOKED);
     }
 
     @Test
@@ -309,34 +490,102 @@ class GuardianAccessServiceTest {
         UUID childId = child.getId();
         UUID grantId = foreign.getId();
 
-        assertThatThrownBy(() -> service.revoke(childId, grantId, "pas le sien", deskUserId))
+        assertThatThrownBy(() -> service.revoke(childId, grantId, "pas le sien", deskUserId, false))
             .isInstanceOf(ResourceNotFoundException.class);
         assertThat(foreign.getStatus()).isEqualTo(ProxyStatus.ACTIVE);
     }
 
-    @Test
-    @DisplayName("a 16-year-old's sharing is re-opened with the parent present: relationship and document recorded")
-    void sharingIsReopenedWithTheParent() {
-        child.setDateOfBirth(TODAY.minusYears(16));
+    // ── F4: re-opening a minor's sharing ─────────────────────────────────────
 
-        service.reopenSharing(child.getId(), new GuardianSharingReopenRequestDTO(GuardianRelationship.FATHER,
-            IdentityDocumentType.NATIONAL_ID_CARD, " B1234567 ", true), deskUserId, Locale.FRENCH);
+    @Test
+    @DisplayName("F4: a 16-year-old's sharing is not re-opened by the parent alone; with the patient agreeing it is")
+    void aTeensSharingNeedsTheTeensAgreement() {
+        child.setDateOfBirth(TODAY.minusYears(16));
+        openOptOutRecordedBy(child.getId());
+        UUID childId = child.getId();
+        GuardianSharingReopenRequestDTO parentAlone = reopen(null);
+        GuardianSharingReopenRequestDTO teenSaysNo = reopen(false);
+
+        assertThatThrownBy(() -> service.reopenSharing(childId, parentAlone, deskUserId, false, Locale.FRENCH))
+            .isInstanceOfSatisfying(FieldBusinessException.class, ex -> {
+                assertThat(ex.getMessageKey()).isEqualTo("guardianAccess.minorCoApproval.required");
+                assertThat(ex.getField()).isEqualTo("minorCoApproved");
+            });
+        assertThatThrownBy(() -> service.reopenSharing(childId, teenSaysNo, deskUserId, false, Locale.FRENCH))
+            .isInstanceOf(FieldBusinessException.class);
+        verify(optOutService, never()).revokeWithGuardian(any(), any(), any(), any(), any(), any(), any());
+
+        service.reopenSharing(childId, reopen(true), deskUserId, false, Locale.FRENCH);
 
         verify(optOutService).revokeWithGuardian(child.getId(), deskUserId, GuardianRelationship.FATHER,
-            IdentityDocumentType.NATIONAL_ID_CARD, " B1234567 ", Locale.FRENCH);
+            IdentityDocumentType.NATIONAL_ID_CARD, " B1234567 ", Boolean.TRUE, Locale.FRENCH);
     }
 
     @Test
-    @DisplayName("the overview shows who holds access and how, the document only by its last characters")
-    void theOverviewShowsNoContent() {
-        PatientProxy verified = PatientProxy.builder().grantorPatient(child).proxyUser(mother)
-            .relationship(ProxyRelationship.PARENT).guardianRelationship(GuardianRelationship.MOTHER)
-            .status(ProxyStatus.ACTIVE).permissions("ALL").verificationDocumentType(IdentityDocumentType.PASSPORT)
-            .verificationDocumentReference("PA-998877").grantedByStaffUserId(deskUserId)
-            .relationshipVerifiedAt(LocalDateTime.of(2026, 3, 1, 9, 0)).build();
-        verified.setId(UUID.randomUUID());
+    @DisplayName("F4: under 15 the parent re-opens sharing alone; no agreement is recorded")
+    void underFifteenTheParentDecides() {
+        openOptOutRecordedBy(deskUserId);
+
+        service.reopenSharing(child.getId(), reopen(null), deskUserId, false, Locale.FRENCH);
+
+        verify(optOutService).revokeWithGuardian(child.getId(), deskUserId, GuardianRelationship.FATHER,
+            IdentityDocumentType.NATIONAL_ID_CARD, " B1234567 ", null, Locale.FRENCH);
+    }
+
+    @Test
+    @DisplayName("F4: an opt-out an administrator recorded is ended by an administrator only")
+    void anAdministratorsOptOutIsTheAdministrators() {
+        UUID adminId = UUID.randomUUID();
+        Role adminRole = new Role();
+        adminRole.setCode("ROLE_HOSPITAL_ADMIN");
+        UserRoleHospitalAssignment adminAssignment = new UserRoleHospitalAssignment();
+        adminAssignment.setRole(adminRole);
+        when(assignmentRepository.findByUserId(adminId)).thenReturn(List.of(adminAssignment));
+        openOptOutRecordedBy(adminId);
+        UUID childId = child.getId();
+        GuardianSharingReopenRequestDTO request = reopen(null);
+
+        assertThatThrownBy(() -> service.reopenSharing(childId, request, deskUserId, false, Locale.FRENCH))
+            .isInstanceOf(AccessDeniedException.class);
+        verify(optOutService, never()).revokeWithGuardian(any(), any(), any(), any(), any(), any(), any());
+
+        service.reopenSharing(childId, request, deskUserId, true, Locale.FRENCH);
+        verify(optOutService).revokeWithGuardian(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("F4: a restricted chart's sharing is re-opened by a hospital admin, not the desk")
+    void aRestrictedChartsSharingIsTheAdmins() {
+        child.setChartRestricted(true);
+        openOptOutRecordedBy(deskUserId);
+        UUID childId = child.getId();
+        GuardianSharingReopenRequestDTO request = reopen(null);
+
+        assertThatThrownBy(() -> service.reopenSharing(childId, request, deskUserId, false, Locale.FRENCH))
+            .isInstanceOf(AccessDeniedException.class);
+        verify(optOutService, never()).revokeWithGuardian(any(), any(), any(), any(), any(), any(), any());
+        service.reopenSharing(childId, request, deskUserId, true, Locale.FRENCH);
+        verify(optOutService).revokeWithGuardian(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    // ── F2: the overview identifies nobody ───────────────────────────────────
+
+    @Test
+    @DisplayName("F2: the overview shows a masked phone, never a name or username; withdrawals carry their reason")
+    void theOverviewIdentifiesNobody() {
+        PatientProxy verified = verifiedGrant();
+        verified.setVerificationDocumentType(IdentityDocumentType.PASSPORT);
+        verified.setVerificationDocumentReference("PA-998877");
+        verified.setGrantedByStaffUserId(deskUserId);
+        PatientProxy withdrawn = verifiedGrant();
+        withdrawn.setStatus(ProxyStatus.REVOKED);
+        withdrawn.setRevokedAt(LocalDateTime.of(2026, 11, 1, 9, 0));
+        withdrawn.setRevokedByUserId(deskUserId);
+        withdrawn.setRevocationReason("Décision du juge des enfants");
         when(patientProxyRepository.findByGrantorPatient_IdAndStatus(child.getId(), ProxyStatus.ACTIVE))
             .thenReturn(List.of(verified));
+        when(patientProxyRepository.findByGrantorPatient_IdAndStatus(child.getId(), ProxyStatus.REVOKED))
+            .thenReturn(List.of(withdrawn));
         when(optOutRepository.existsByPatient_IdAndRevokedAtIsNull(child.getId())).thenReturn(true);
 
         GuardianAccessOverviewDTO overview = service.overview(child.getId());
@@ -346,11 +595,42 @@ class GuardianAccessServiceTest {
         assertThat(grant.verifiedParentOrGuardian()).isTrue();
         assertThat(grant.grantedAtDesk()).isTrue();
         assertThat(grant.documentReferenceEnding()).isEqualTo("…8877");
-        assertThat(grant.holderUsername()).isEqualTo("awa.mere");
+        assertThat(grant.holderMaskedPhone()).isEqualTo("+226*****33");
+        assertThat(String.valueOf(overview)).doesNotContain("awa.mere", "Awa", "Sawadogo", MOTHER_PHONE);
+        assertThat(componentNames(GuardianAccessOverviewDTO.Grant.class))
+            .noneMatch(name -> name.toLowerCase(Locale.ROOT).contains("name"));
+        GuardianAccessWithdrawalDTO withdrawal = overview.withdrawals().get(0);
+        assertThat(withdrawal.getRevocationReason()).isEqualTo("Décision du juge des enfants");
+        assertThat(withdrawal.getHolderMaskedPhone()).isEqualTo("+226*****33");
         assertThat(GuardianAccessService.endingOf("abc")).isEqualTo("…");
     }
 
     /* --------------------------------------------------------------------- */
+
+    private PatientProxy verifiedGrant() {
+        PatientProxy verified = PatientProxy.builder().grantorPatient(child).proxyUser(mother)
+            .relationship(ProxyRelationship.PARENT).guardianRelationship(GuardianRelationship.MOTHER)
+            .status(ProxyStatus.ACTIVE).permissions("ALL")
+            .relationshipVerifiedAt(LocalDateTime.of(2026, 3, 1, 9, 0)).build();
+        verified.setId(UUID.randomUUID());
+        return verified;
+    }
+
+    private void openOptOutRecordedBy(UUID recordedBy) {
+        PatientRecordSharingOptOut row = PatientRecordSharingOptOut.builder().patient(child)
+            .optedOutAt(LocalDateTime.of(2026, 10, 1, 9, 0)).recordedByUserId(recordedBy).build();
+        when(optOutRepository.findFirstByPatient_IdAndRevokedAtIsNullOrderByOptedOutAtDesc(child.getId()))
+            .thenReturn(Optional.of(row));
+    }
+
+    private static GuardianSharingReopenRequestDTO reopen(Boolean minorCoApproved) {
+        return new GuardianSharingReopenRequestDTO(GuardianRelationship.FATHER, IdentityDocumentType.NATIONAL_ID_CARD,
+            " B1234567 ", true, minorCoApproved);
+    }
+
+    private static List<String> componentNames(Class<?> record) {
+        return Arrays.stream(record.getRecordComponents()).map(RecordComponent::getName).toList();
+    }
 
     private AuditEventRequestDTO auditOf(AuditEventType type) {
         ArgumentCaptor<AuditEventRequestDTO> events = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
@@ -359,9 +639,13 @@ class GuardianAccessServiceTest {
             .orElseThrow(() -> new AssertionError("no " + type + " audit row"));
     }
 
-    private static GuardianAccessGrantRequestDTO grantRequest(GuardianRelationship relationship) {
+    private GuardianAccessGrantRequestDTO grantRequest(GuardianRelationship relationship) {
         return new GuardianAccessGrantRequestDTO("awa.mere", relationship, IdentityDocumentType.BIRTH_CERTIFICATE,
-            " AN-2017-0042 ", true);
+            " AN-2017-0042 ", true, codeId);
+    }
+
+    private void stubHolder(String identifier, User account) {
+        when(accountLookup.find(eq(identifier), anyString())).thenReturn(Optional.of(account));
     }
 
     private static Patient patient(int age) {
@@ -371,23 +655,28 @@ class GuardianAccessServiceTest {
         return patient;
     }
 
-    private User patientAccount(String username) {
-        return account(username, "ROLE_PATIENT");
-    }
-
-    private User account(String username, String roleCode) {
+    /** An active account with the given roles, a phone, and an adult patient record. */
+    private User adultPatientAccount(String username, String phone, String... roleCodes) {
         User user = new User();
         user.setId(UUID.randomUUID());
         user.setUsername(username);
         user.setFirstName("Awa");
         user.setLastName("Sawadogo");
+        user.setPhoneNumber(phone);
         user.setActive(true);
-        Role role = new Role();
-        role.setCode(roleCode);
-        UserRoleHospitalAssignment assignment = new UserRoleHospitalAssignment();
-        assignment.setRole(role);
-        assignment.setActive(true);
-        when(assignmentRepository.findByUser(user)).thenReturn(Set.of(assignment));
+        List<UserRoleHospitalAssignment> assignments = new ArrayList<>();
+        for (String code : roleCodes) {
+            Role role = new Role();
+            role.setCode(code);
+            UserRoleHospitalAssignment assignment = new UserRoleHospitalAssignment();
+            assignment.setId(UUID.randomUUID());
+            assignment.setRole(role);
+            assignment.setActive(true);
+            assignments.add(assignment);
+        }
+        when(assignmentRepository.findByUser(user)).thenReturn(Set.copyOf(assignments));
+        when(patientRepository.findIdsByUserId(user.getId())).thenReturn(List.of(UUID.randomUUID()));
+        when(patientRepository.existsByUserIdBornAfter(eq(user.getId()), any())).thenReturn(false);
         return user;
     }
 }

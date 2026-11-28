@@ -17807,7 +17807,7 @@
     "INTRO": "Ce patient est mineur. Ici, l’accueil ou l’administration donne l’accès au dossier à un parent ou au tuteur légal après l’avoir vérifié en sa présence, retire un accès et réactive le partage entre établissements. Vous ne voyez pas le contenu du dossier.",
     "BAND_UNDER_13": "Moins de 13 ans : pas de compte personnel ; un parent ou le tuteur légal agit pour l’enfant.",
     "BAND_AGE_13_14": "13 ou 14 ans : compte en lecture seule ; un parent ou le tuteur légal agit à l’accueil.",
-    "BAND_AGE_15_17": "De 15 à 17 ans : le patient peut fermer seul le partage ; un parent ou le tuteur légal est nécessaire pour donner un accès ou rouvrir le partage.",
+    "BAND_AGE_15_17": "De 15 à 17 ans : le patient peut fermer seul le partage ; pour le rouvrir, le patient et un parent ou le tuteur légal sont présents et d’accord. Un parent ou le tuteur légal est nécessaire pour donner un accès.",
     "BAND_ADULT": "Majeur : le patient gère lui-même ses accès.",
     "RESTRICTED_NOTE": "Les catégories sensibles (VIH, santé sexuelle, santé mentale…) ne sont jamais montrées automatiquement à un parent. L’accès prend fin aux 18 ans du patient.",
     "LOAD_FAILED": "Les accès familiaux de ce patient n’ont pas pu être chargés.",
@@ -17862,7 +17862,17 @@
     "SHARING_CLOSED": "Le partage avec les autres établissements est fermé.",
     "SHARING_REOPEN": "Réactiver le partage (parent ou tuteur présent)",
     "SHARING_REOPENED_OK": "Partage réactivé.",
-    "ACTION_FAILED": "L’action n’a pas abouti. Réessayez."
+    "ACTION_FAILED": "L’action n’a pas abouti. Réessayez.",
+    "GRANT_HELP": "Un code est envoyé au téléphone du compte du portail patient du parent ou du tuteur, qui vous le lit. Vous ne voyez que le numéro masqué, jamais à qui appartient le compte.",
+    "SEND_CODE": "Envoyer le code",
+    "CODE_SENT": "Code envoyé au {{phone}}. Lien enregistré : {{relationship}}.",
+    "CODE": "Code lu par le parent ou le tuteur",
+    "CONFIRM_CODE": "Confirmer le code",
+    "CODE_CONFIRMED": "Code confirmé : vous pouvez donner l’accès.",
+    "CODE_WRONG": "Ce code n’est pas celui envoyé. Vérifiez-le avec le parent ou le tuteur, ou envoyez un nouveau code.",
+    "HOLDER_PHONE": "Téléphone du compte {{phone}}",
+    "MINOR_AGREES": "Le patient (15 à 17 ans) est présent et accepte la réouverture du partage.",
+    "WITHDRAWALS_TITLE": "Accès retirés"
   },
   "EXISTING_ACCOUNT": {
     "TOGGLE": "Cette personne a déjà un compte e-Keneya (personnel d’un autre établissement)",

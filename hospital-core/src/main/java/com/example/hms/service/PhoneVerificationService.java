@@ -1,5 +1,7 @@
 package com.example.hms.service;
 
+import com.example.hms.enums.PhoneOtpPurpose;
+
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -20,6 +22,13 @@ public interface PhoneVerificationService {
      */
     ChallengeView requestRegistrationVerification(String rawPhone, UUID requestedByUserId, UUID hospitalId);
 
+    /**
+     * QA D4803 / D4806 (r82): {@link #requestRegistrationVerification} for another purpose. The code proves only that
+     * purpose: {@link #consumeBoundChallenge} refuses it for any other.
+     */
+    ChallengeView requestVerification(String rawPhone, UUID requestedByUserId, UUID hospitalId,
+                                      PhoneOtpPurpose purpose);
+
     /** Verify the code the patient read back; marks the challenge verified. */
     ChallengeView confirmRegistrationVerification(UUID challengeId, String code, UUID requestedByUserId);
 
@@ -29,6 +38,17 @@ public interface PhoneVerificationService {
      * issued for {@code rawPhone}.
      */
     boolean consumeVerifiedChallenge(UUID challengeId, String rawPhone);
+
+    /**
+     * QA D4803 / D4806 (r82): single-use claim of a verified challenge for one step. True only when the challenge
+     * was sent for {@code purpose} to {@code rawPhone}, by {@code requestedByUserId} at {@code hospitalId}, was
+     * read back, was never claimed, and was sent at most {@link #BOUND_CHALLENGE_MAX_AGE_MINUTES} minutes ago.
+     */
+    boolean consumeBoundChallenge(UUID challengeId, String rawPhone, PhoneOtpPurpose purpose,
+                                  UUID requestedByUserId, UUID hospitalId);
+
+    /** How long a code sent for a bound step stays usable once sent (read back included). */
+    long BOUND_CHALLENGE_MAX_AGE_MINUTES = 10;
 
     record ChallengeView(UUID challengeId, String maskedPhone, LocalDateTime expiresAt, boolean verified) {}
 }

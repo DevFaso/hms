@@ -17807,7 +17807,7 @@
     "INTRO": "This patient is a minor. Here the reception desk or the administration gives a parent or the legal guardian access to the record after checking them in person, withdraws an access, and switches sharing between facilities back on. You do not see the record’s content.",
     "BAND_UNDER_13": "Under 13: no account of their own; a parent or the legal guardian acts for the child.",
     "BAND_AGE_13_14": "13 or 14: read-only account; a parent or the legal guardian acts at the reception desk.",
-    "BAND_AGE_15_17": "15 to 17: the patient may close sharing alone; a parent or the legal guardian is needed to give access or to open sharing again.",
+    "BAND_AGE_15_17": "From 15 to 17: the patient may close sharing alone; re-opening it needs the patient and a parent or the legal guardian, both present and agreeing. A parent or the legal guardian is needed to give an access.",
     "BAND_ADULT": "Adult: the patient manages their own access.",
     "RESTRICTED_NOTE": "Sensitive categories (HIV, sexual health, mental health…) are never shown to a parent automatically. The access ends on the patient’s 18th birthday.",
     "LOAD_FAILED": "The family access of this patient could not be loaded.",
@@ -17862,7 +17862,17 @@
     "SHARING_CLOSED": "Sharing with other facilities is closed.",
     "SHARING_REOPEN": "Switch sharing back on (parent or guardian present)",
     "SHARING_REOPENED_OK": "Sharing switched back on.",
-    "ACTION_FAILED": "The action did not go through. Try again."
+    "ACTION_FAILED": "The action did not go through. Try again.",
+    "GRANT_HELP": "A code is sent to the phone of the parent’s or guardian’s own patient-portal account and they read it back to you. You see only the masked number, never who holds the account.",
+    "SEND_CODE": "Send the code",
+    "CODE_SENT": "Code sent to {{phone}}. Relationship recorded: {{relationship}}.",
+    "CODE": "Code read by the parent or guardian",
+    "CONFIRM_CODE": "Confirm the code",
+    "CODE_CONFIRMED": "Code confirmed: you can give the access.",
+    "CODE_WRONG": "This is not the code that was sent. Check it with the parent or guardian, or send a new code.",
+    "HOLDER_PHONE": "Account phone {{phone}}",
+    "MINOR_AGREES": "The patient (15 to 17) is present and agrees to switch sharing back on.",
+    "WITHDRAWALS_TITLE": "Withdrawn accesses"
   },
   "EXISTING_ACCOUNT": {
     "TOGGLE": "This person already has an e-Keneya account (staff of another facility)",

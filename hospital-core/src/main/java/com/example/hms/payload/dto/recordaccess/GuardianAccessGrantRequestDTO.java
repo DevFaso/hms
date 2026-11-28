@@ -7,6 +7,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
+import java.util.UUID;
+
 /**
  * QA D4803 (r82): the desk gives a parent or the legal guardian access to a minor's record.
  *
@@ -15,6 +17,8 @@ import jakarta.validation.constraints.Size;
  * @param documentType     the document checked in person
  * @param documentReference its number or reference (no image)
  * @param inPersonChecked  staff attest they saw the person and the document
+ * @param phoneVerificationId the code sent to the account's own phone ({@code POST .../guardian-access/holder-code})
+ *                         and read back by the person ({@code POST /patients/phone-verification/confirm})
  */
 public record GuardianAccessGrantRequestDTO(
     @NotBlank(message = "{guardianAccess.holderIdentifier.required}")
@@ -23,6 +27,9 @@ public record GuardianAccessGrantRequestDTO(
     @NotNull(message = "{guardianAccess.documentType.required}") IdentityDocumentType documentType,
     @NotBlank(message = "{guardianAccess.documentReference.length}")
     @Size(min = 3, max = 100, message = "{guardianAccess.documentReference.length}") String documentReference,
-    @AssertTrue(message = "{guardianAccess.inPersonChecked.required}") boolean inPersonChecked
+    @com.example.hms.validation.ReportedOn("inPersonChecked")
+    @NotNull(message = "{guardianAccess.inPersonChecked.required}")
+    @AssertTrue(message = "{guardianAccess.inPersonChecked.required}") Boolean inPersonChecked,
+    @NotNull(message = "{guardianAccess.code.required}") UUID phoneVerificationId
 ) {
 }

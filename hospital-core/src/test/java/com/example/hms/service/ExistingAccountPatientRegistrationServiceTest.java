@@ -2,6 +2,7 @@ package com.example.hms.service;
 
 import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.IdentityDocumentType;
+import com.example.hms.enums.PhoneOtpPurpose;
 import com.example.hms.exception.ConflictException;
 import com.example.hms.exception.FieldBusinessException;
 import com.example.hms.model.Hospital;
@@ -33,10 +34,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-import org.springframework.security.access.AccessDeniedException;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -101,12 +102,18 @@ class ExistingAccountPatientRegistrationServiceTest {
         patientAssignment.setActive(false);
         UserRoleHospitalAssignmentResponseDTO created = new UserRoleHospitalAssignmentResponseDTO();
         created.setId(patientAssignment.getId());
-        when(assignmentService.assignRoleOnAccountCreation(any())).thenReturn(created);
-        when(assignmentRepository.findById(patientAssignment.getId())).thenReturn(Optional.of(patientAssignment));
-        when(phoneVerificationService.requestRegistrationVerification(nurse.getPhoneNumber(), deskUserId, hospitalA))
+        // The role is created, then read back by its owner, hospital and role.
+        when(assignmentService.assignRoleOnAccountCreation(any())).thenAnswer(inv -> {
+            when(assignmentRepository.findByUserIdAndHospitalIdAndRoleId(nurse.getId(), hospitalA, patientRole.getId()))
+                .thenReturn(Optional.of(patientAssignment));
+            return created;
+        });
+        when(phoneVerificationService.requestVerification(nurse.getPhoneNumber(), deskUserId, hospitalA,
+            PhoneOtpPurpose.EXISTING_ACCOUNT_LINK))
             .thenReturn(new PhoneVerificationService.ChallengeView(challengeId, "+226 ** ** 22 33",
                 LocalDateTime.now().plusMinutes(10), false));
-        when(phoneVerificationService.consumeVerifiedChallenge(challengeId, nurse.getPhoneNumber())).thenReturn(true);
+        when(phoneVerificationService.consumeBoundChallenge(challengeId, nurse.getPhoneNumber(),
+            PhoneOtpPurpose.EXISTING_ACCOUNT_LINK, deskUserId, hospitalA)).thenReturn(true);
         PatientResponseDTO response = new PatientResponseDTO();
         response.setId(UUID.randomUUID());
         when(patientService.createPatientOnConfirmedStaffAccount(any(), any())).thenReturn(response);
@@ -124,8 +131,9 @@ class ExistingAccountPatientRegistrationServiceTest {
 
         assertThat(sent.challengeId()).isEqualTo(challengeId);
         verify(accountLinkGuard).requireLinkableExistingStaffAccount(nurse, hospitalA);
-        verify(phoneVerificationService).requestRegistrationVerification(nurse.getPhoneNumber(), deskUserId,
-            hospitalA);
+        verify(phoneVerificationService).requestVerification(nurse.getPhoneNumber(), deskUserId, hospitalA,
+            PhoneOtpPurpose.EXISTING_ACCOUNT_LINK);
+        verify(phoneVerificationService, never()).requestRegistrationVerification(any(), any(), any());
     }
 
     @Test
@@ -133,6 +141,11 @@ class ExistingAccountPatientRegistrationServiceTest {
     void theRecordIsRegisteredOnTheAccount() {
         service.register(request(), deskUserId, Locale.FRENCH);
 
+        // F5: the code proves this step only: its purpose, this desk user, this hospital (and, in the
+        // verification service, a short age and one use).
+        verify(phoneVerificationService).consumeBoundChallenge(challengeId, nurse.getPhoneNumber(),
+            PhoneOtpPurpose.EXISTING_ACCOUNT_LINK, deskUserId, hospitalA);
+        verify(phoneVerificationService, never()).consumeVerifiedChallenge(any(), any());
         ArgumentCaptor<UserRoleHospitalAssignmentRequestDTO> role =
             ArgumentCaptor.forClass(UserRoleHospitalAssignmentRequestDTO.class);
         verify(assignmentService).assignRoleOnAccountCreation(role.capture());
@@ -156,13 +169,17 @@ class ExistingAccountPatientRegistrationServiceTest {
     }
 
     @Test
-    @DisplayName("a code not read back for this account's phone registers nothing")
+    @DisplayName("F5: a code not read back for this step (another purpose, desk or hospital) registers nothing")
     void withoutTheCodeNothingIsWritten() {
-        when(phoneVerificationService.consumeVerifiedChallenge(challengeId, nurse.getPhoneNumber())).thenReturn(false);
+        when(phoneVerificationService.consumeBoundChallenge(challengeId, nurse.getPhoneNumber(),
+            PhoneOtpPurpose.EXISTING_ACCOUNT_LINK, deskUserId, hospitalA)).thenReturn(false);
+        // A registration code for the same phone would have been accepted by the old, unbound claim.
+        when(phoneVerificationService.consumeVerifiedChallenge(challengeId, nurse.getPhoneNumber())).thenReturn(true);
         ExistingAccountPatientRequestDTO request = request();
 
         assertThatThrownBy(() -> service.register(request, deskUserId, Locale.FRENCH))
-            .isInstanceOf(FieldBusinessException.class).hasMessageContaining("linkedAccount.codeNotConfirmed");
+            .isInstanceOf(FieldBusinessException.class)
+            .extracting("messageKey").isEqualTo("linkedAccount.codeNotConfirmed");
         verify(assignmentService, never()).assignRoleOnAccountCreation(any());
         verify(patientService, never()).createPatientOnConfirmedStaffAccount(any(), any());
     }
@@ -170,35 +187,52 @@ class ExistingAccountPatientRegistrationServiceTest {
     @Test
     @DisplayName("the account-link rules are asked before any code is sent or anything written")
     void theLinkRulesComeFirst() {
-        doThrow(new ConflictException("identifier:linkedAccount.staffHere"))
+        doThrow(new ConflictException(PatientAccountLinkGuard.EXISTING_NOT_LINKABLE_KEY))
             .when(accountLinkGuard).requireLinkableExistingStaffAccount(nurse, hospitalA);
         ExistingAccountPatientRequestDTO request = request();
 
         assertThatThrownBy(() -> service.sendCode("awa.nurse", deskUserId)).isInstanceOf(ConflictException.class);
         assertThatThrownBy(() -> service.register(request, deskUserId, Locale.FRENCH))
             .isInstanceOf(ConflictException.class);
-        verify(phoneVerificationService, never()).requestRegistrationVerification(any(), any(), any());
-        verify(phoneVerificationService, never()).consumeVerifiedChallenge(any(), any());
+        verify(phoneVerificationService, never()).requestVerification(any(), any(), any(), any());
+        verify(phoneVerificationService, never()).consumeBoundChallenge(any(), any(), any(), any(), any());
     }
 
     @Test
-    @DisplayName("an unknown, switched-off or own account, or one with no phone, is refused")
-    void unusableAccountsAreRefused() {
+    @DisplayName("F3: every refusal is one answer, and no code is sent for any of them")
+    void everyRefusalIsOneAnswerAndNoSms() {
+        String notLinkable = PatientAccountLinkGuard.EXISTING_NOT_LINKABLE_KEY;
         when(accountLookup.find(eq("nobody"), anyString())).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service.sendCode("nobody", deskUserId))
-            .isInstanceOf(ConflictException.class).hasMessageContaining("linkedAccount.notLinkable");
+        User guardRefused = account("guard.refused", "+22670000001");
+        doThrow(new ConflictException(notLinkable))
+            .when(accountLinkGuard).requireLinkableExistingStaffAccount(guardRefused, hospitalA);
+        account("sans.tel", " ");
+        account("ferme", "+22670000002").setActive(false);
+        User desk = account("guichet", "+22670000003");
 
-        assertThatThrownBy(() -> service.sendCode("awa.nurse", nurse.getId()))
-            .isInstanceOf(AccessDeniedException.class);
+        for (String identifier : List.of("nobody", "guard.refused", "sans.tel", "ferme", "guichet")) {
+            UUID actor = "guichet".equals(identifier) ? desk.getId() : deskUserId;
+            assertThatThrownBy(() -> service.sendCode(identifier, actor))
+                .as(identifier).isInstanceOf(ConflictException.class).hasMessage(notLinkable);
+        }
+        verify(phoneVerificationService, never()).requestVerification(any(), any(), any(), any());
 
-        nurse.setPhoneNumber(" ");
-        assertThatThrownBy(() -> service.sendCode("awa.nurse", deskUserId))
-            .isInstanceOf(ConflictException.class).hasMessageContaining("linkedAccount.noPhone");
+        // A phone no code can be sent to (its shape, an untexted country) answers the same.
+        account("abroad", "+33612345678");
+        when(phoneVerificationService.requestVerification(eq("+33612345678"), any(), any(), any()))
+            .thenThrow(new FieldBusinessException("phoneNumber", "phoneVerification.phone.countryNotSupported"));
+        assertThatThrownBy(() -> service.sendCode("abroad", deskUserId))
+            .isInstanceOf(ConflictException.class).hasMessage(notLinkable);
+    }
 
-        nurse.setPhoneNumber("+22670112233");
-        nurse.setActive(false);
-        assertThatThrownBy(() -> service.sendCode("awa.nurse", deskUserId))
-            .isInstanceOf(ConflictException.class).hasMessageContaining("linkedAccount.notLinkable");
+    private User account(String username, String phone) {
+        User user = new User();
+        user.setId(UUID.randomUUID());
+        user.setUsername(username);
+        user.setPhoneNumber(phone);
+        user.setActive(true);
+        when(accountLookup.find(eq(username), anyString())).thenReturn(Optional.of(user));
+        return user;
     }
 
     @Test
@@ -206,7 +240,8 @@ class ExistingAccountPatientRegistrationServiceTest {
     void aGlobalViewIsRefused() {
         HospitalContextHolder.setContext(HospitalContext.builder().superAdmin(true).build());
 
-        assertThatThrownBy(() -> service.sendCode("awa.nurse", deskUserId)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.sendCode("awa.nurse", deskUserId))
+            .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
     }
 
     private ExistingAccountPatientRequestDTO request() {

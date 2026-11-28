@@ -1,6 +1,7 @@
 package com.example.hms.controller;
 
 import com.example.hms.BaseIT;
+import com.example.hms.enums.PhoneOtpPurpose;
 import com.example.hms.enums.EmploymentType;
 import com.example.hms.enums.JobTitle;
 import com.example.hms.enums.OrganizationType;
@@ -126,11 +127,15 @@ class StaffElsewherePatientHereIT extends BaseIT {
         patientA = savePatient("Mariam", "Elsewhere", hospitalA);
         patientB = savePatient("Bintou", "Elsewhere", hospitalB);
 
-        when(phoneVerificationService.requestRegistrationVerification(eq(nurseB.getPhoneNumber()), any(), any()))
+        when(phoneVerificationService.requestVerification(eq(nurseB.getPhoneNumber()), any(), any(),
+                eq(PhoneOtpPurpose.EXISTING_ACCOUNT_LINK)))
             .thenReturn(new PhoneVerificationService.ChallengeView(challengeId, "+226 ** ** 12 34",
                 LocalDateTime.now().plusMinutes(10), false));
-        when(phoneVerificationService.consumeVerifiedChallenge(eq(challengeId), anyString()))
-            .thenAnswer(call -> nurseB.getPhoneNumber().equals(call.getArgument(1)));
+        when(phoneVerificationService.consumeBoundChallenge(eq(challengeId), anyString(),
+                eq(PhoneOtpPurpose.EXISTING_ACCOUNT_LINK), any(), any()))
+            .thenAnswer(call -> nurseB.getPhoneNumber().equals(call.getArgument(1))
+                && receptionistA.getId().equals(call.getArgument(3))
+                && hospitalA.getId().equals(call.getArgument(4)));
     }
 
     @AfterEach
@@ -167,13 +172,15 @@ class StaffElsewherePatientHereIT extends BaseIT {
             && !ROLE_PATIENT.equals(a.getRole().getCode()));
         assertThat(roles).anyMatch(a -> a.getHospital().getId().equals(hospitalB.getId())
             && ROLE_NURSE.equals(a.getRole().getCode()));
-        verify(phoneVerificationService).consumeVerifiedChallenge(challengeId, nurseB.getPhoneNumber());
+        verify(phoneVerificationService).consumeBoundChallenge(challengeId, nurseB.getPhoneNumber(),
+            PhoneOtpPurpose.EXISTING_ACCOUNT_LINK, receptionistA.getId(), hospitalA.getId());
     }
 
     @Test
     @DisplayName("a code not read back for this account registers nothing")
     void withoutTheCodeNothingIsRegistered() throws Exception {
-        when(phoneVerificationService.consumeVerifiedChallenge(eq(challengeId), anyString())).thenReturn(false);
+        when(phoneVerificationService.consumeBoundChallenge(eq(challengeId), anyString(), any(), any(), any()))
+            .thenReturn(false);
 
         MvcResult refused = mockMvc.perform(post(API + "/patients/existing-account")
                 .contentType(MediaType.APPLICATION_JSON).content(registrationBody())

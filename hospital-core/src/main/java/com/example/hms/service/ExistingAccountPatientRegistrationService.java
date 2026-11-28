@@ -2,6 +2,7 @@ package com.example.hms.service;
 
 import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.AuditStatus;
+import com.example.hms.enums.PhoneOtpPurpose;
 import com.example.hms.exception.ConflictException;
 import com.example.hms.exception.FieldBusinessException;
 import com.example.hms.exception.ResourceNotFoundException;
@@ -35,6 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -52,15 +54,17 @@ import java.util.UUID;
  * this path. The separation #1387 and #1392 enforce then holds: at A the person acts only as a patient, at B only as
  * staff.
  *
- * <p>Every account that cannot be linked this way answers alike before any code is sent, so the step tells the
- * desk nothing more than the registration form's own refusals do.
+ * <p>Every account that cannot be linked this way (unknown, switched off, the desk's own, a patient-only account,
+ * staff here, a super-admin, already a patient record's login, no phone, a phone no code can be sent to) answers
+ * with the one {@link PatientAccountLinkGuard#EXISTING_NOT_LINKABLE_KEY} refusal, and no code is sent for it. The
+ * code is bound to this step: sent for {@link PhoneOtpPurpose#EXISTING_ACCOUNT_LINK} by this desk user at this
+ * hospital, usable once and only for {@link PhoneVerificationService#BOUND_CHALLENGE_MAX_AGE_MINUTES} minutes.
  */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class ExistingAccountPatientRegistrationService {
 
-    static final String FIELD_IDENTIFIER = "identifier";
     static final String FIELD_CODE = "phoneVerificationId";
     private static final String ROLE_PATIENT = "ROLE_PATIENT";
 
@@ -80,8 +84,14 @@ public class ExistingAccountPatientRegistrationService {
     public ExistingAccountChallengeResponseDTO sendCode(String identifier, UUID actorUserId) {
         UUID hospitalId = requireActingHospital();
         User account = requireLinkableAccount(identifier, hospitalId, actorUserId);
-        PhoneVerificationService.ChallengeView view = phoneVerificationService
-            .requestRegistrationVerification(account.getPhoneNumber(), actorUserId, hospitalId);
+        PhoneVerificationService.ChallengeView view;
+        try {
+            view = phoneVerificationService.requestVerification(account.getPhoneNumber(), actorUserId, hospitalId,
+                PhoneOtpPurpose.EXISTING_ACCOUNT_LINK);
+        } catch (FieldBusinessException unusablePhone) {
+            // The account's phone cannot receive a code (its shape, or a country not texted): answered as any other.
+            throw notLinkable();
+        }
         return new ExistingAccountChallengeResponseDTO(view.challengeId(), view.maskedPhone(), view.expiresAt());
     }
 
@@ -91,8 +101,8 @@ public class ExistingAccountPatientRegistrationService {
         UUID hospitalId = requireActingHospital();
         User account = requireLinkableAccount(request.getIdentifier(), hospitalId, actorUserId);
         // The code went to the account's own phone: reading it back shows the person holds the account.
-        if (!phoneVerificationService.consumeVerifiedChallenge(request.getPhoneVerificationId(),
-                account.getPhoneNumber())) {
+        if (!phoneVerificationService.consumeBoundChallenge(request.getPhoneVerificationId(),
+                account.getPhoneNumber(), PhoneOtpPurpose.EXISTING_ACCOUNT_LINK, actorUserId, hospitalId)) {
             throw new FieldBusinessException(FIELD_CODE, "linkedAccount.codeNotConfirmed");
         }
 
@@ -147,22 +157,22 @@ public class ExistingAccountPatientRegistrationService {
     }
 
     /**
-     * The account the desk names, if this path may link it: active, not the desk's own, a staff account of another
-     * hospital only, with no patient record yet and a phone to send the code to. An unknown, removed or switched-off
-     * account answers as one that cannot be linked.
+     * The account the desk names, if this path may link it: active, not the desk's own, with a phone to send the
+     * code to, and a staff account of another hospital only with no patient record yet. Every other answers with the
+     * one refusal.
      */
     private User requireLinkableAccount(String identifier, UUID hospitalId, UUID actorUserId) {
         User account = accountLookup.find(identifier, callingCodeOf(hospitalId))
             .filter(user -> user.isActive() && !user.isDeleted())
-            .orElseThrow(() -> new ConflictException(PatientAccountLinkGuard.EXISTING_NOT_LINKABLE_KEY));
-        if (account.getId().equals(actorUserId)) {
-            throw new AccessDeniedException(MessageUtil.resolveOrRaw("linkedAccount.ownAccount"));
-        }
+            .filter(user -> !user.getId().equals(actorUserId))
+            .filter(user -> user.getPhoneNumber() != null && !user.getPhoneNumber().isBlank())
+            .orElseThrow(ExistingAccountPatientRegistrationService::notLinkable);
         accountLinkGuard.requireLinkableExistingStaffAccount(account, hospitalId);
-        if (account.getPhoneNumber() == null || account.getPhoneNumber().isBlank()) {
-            throw new ConflictException(FIELD_IDENTIFIER + ":linkedAccount.noPhone");
-        }
         return account;
+    }
+
+    private static ConflictException notLinkable() {
+        return new ConflictException(PatientAccountLinkGuard.EXISTING_NOT_LINKABLE_KEY);
     }
 
     /**
@@ -171,23 +181,27 @@ public class ExistingAccountPatientRegistrationService {
      */
     private UUID givePatientRoleHere(User account, UUID hospitalId) {
         Role patientRole = roleRepository.findByCode(ROLE_PATIENT)
-            .orElseThrow(() -> new ResourceNotFoundException("role.notFound", ROLE_PATIENT));
-        UUID assignmentId = assignmentRepository
-            .findByUserIdAndHospitalIdAndRoleId(account.getId(), hospitalId, patientRole.getId())
-            .map(UserRoleHospitalAssignment::getId)
-            .orElseGet(() -> assignmentService.assignRoleOnAccountCreation(UserRoleHospitalAssignmentRequestDTO.builder()
+            .orElseThrow(() -> new ResourceNotFoundException("role.notFound"));
+        Optional<UserRoleHospitalAssignment> existing = assignmentRepository
+            .findByUserIdAndHospitalIdAndRoleId(account.getId(), hospitalId, patientRole.getId());
+        if (existing.isEmpty()) {
+            assignmentService.assignRoleOnAccountCreation(UserRoleHospitalAssignmentRequestDTO.builder()
                 .userId(account.getId())
                 .roleId(patientRole.getId())
                 .hospitalId(hospitalId)
                 .noInvitation(true)
-                .build()).getId());
-        UserRoleHospitalAssignment assignment = assignmentRepository.findById(assignmentId)
-            .orElseThrow(() -> new ResourceNotFoundException("assignment.notFound", assignmentId));
+                .build());
+        }
+        // Read back by its owner, its hospital and its role: the row is this account's PATIENT role here.
+        UserRoleHospitalAssignment assignment = existing
+            .or(() -> assignmentRepository.findByUserIdAndHospitalIdAndRoleId(account.getId(), hospitalId,
+                patientRole.getId()))
+            .orElseThrow(() -> new ResourceNotFoundException("assignment.notFound"));
         if (!Boolean.TRUE.equals(assignment.getActive())) {
             assignment.setActive(true);
             assignmentRepository.save(assignment);
         }
-        return assignmentId;
+        return assignment.getId();
     }
 
     private String callingCodeOf(UUID hospitalId) {

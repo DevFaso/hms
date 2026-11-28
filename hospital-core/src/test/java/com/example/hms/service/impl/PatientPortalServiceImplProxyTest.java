@@ -637,7 +637,9 @@ class PatientPortalServiceImplProxyTest {
             service.grantProxy(auth, fullAccess());
 
             assertThat(lapsed.getStatus()).isEqualTo(ProxyStatus.EXPIRED);
-            verify(patientProxyRepository, times(2)).save(any());
+            // The ended grant is flushed before the new one (V483's one-active-grant index), then the new one saved.
+            verify(patientProxyRepository).saveAndFlush(lapsed);
+            verify(patientProxyRepository, times(1)).save(any());
 
             // A live grant to the same person is still a duplicate.
             PatientProxy live = buildGrant("ALL", null);

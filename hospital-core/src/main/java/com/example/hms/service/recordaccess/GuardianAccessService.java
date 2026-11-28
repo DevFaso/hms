@@ -3,6 +3,7 @@ package com.example.hms.service.recordaccess;
 import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.AuditStatus;
 import com.example.hms.enums.GuardianRelationship;
+import com.example.hms.enums.PhoneOtpPurpose;
 import com.example.hms.enums.ProxyStatus;
 import com.example.hms.exception.BusinessException;
 import com.example.hms.exception.ConflictException;
@@ -11,11 +12,16 @@ import com.example.hms.exception.ResourceNotFoundException;
 import com.example.hms.model.Hospital;
 import com.example.hms.model.Patient;
 import com.example.hms.model.PatientProxy;
+import com.example.hms.model.PatientRecordSharingOptOut;
 import com.example.hms.model.User;
+import com.example.hms.model.UserRoleHospitalAssignment;
 import com.example.hms.payload.dto.AuditEventRequestDTO;
 import com.example.hms.payload.dto.recordaccess.GuardianAccessGrantRequestDTO;
 import com.example.hms.payload.dto.recordaccess.GuardianAccessOverviewDTO;
 import com.example.hms.payload.dto.recordaccess.GuardianAccessRefusalRequestDTO;
+import com.example.hms.payload.dto.recordaccess.GuardianAccessWithdrawalDTO;
+import com.example.hms.payload.dto.recordaccess.GuardianHolderCodeRequestDTO;
+import com.example.hms.payload.dto.recordaccess.GuardianHolderCodeResponseDTO;
 import com.example.hms.payload.dto.recordaccess.GuardianSharingReopenRequestDTO;
 import com.example.hms.repository.HospitalRepository;
 import com.example.hms.repository.PatientHospitalRegistrationRepository;
@@ -26,9 +32,11 @@ import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
 import com.example.hms.security.EffectiveRoles;
 import com.example.hms.security.tenant.TenantOwnership;
 import com.example.hms.service.AuditEventLogService;
+import com.example.hms.service.PhoneVerificationService;
 import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
 import com.example.hms.service.clinicalrules.ProvisionalRule;
 import com.example.hms.service.support.AccountIdentifierLookup;
+import com.example.hms.utility.ActivationDeliveryTracker;
 import com.example.hms.utility.MessageUtil;
 import com.example.hms.utility.PhoneNumbers;
 import com.example.hms.utility.TransactionCallbacks;
@@ -39,26 +47,37 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /**
- * QA D4803 (r82), PROVISIONAL rule {@link ClinicalRuleSetKey#MINOR_PORTAL_RIGHTS} (2026-11-28.1): the desk path the
+ * QA D4803 (r82), PROVISIONAL rule {@link ClinicalRuleSetKey#MINOR_PORTAL_RIGHTS} (2026-11-28.2): the desk path the
  * minors' refusal messages point to. A hospital admin or the desk (receptionist), at the hospital the minor is
  * registered at, after an in-person check:
  * <ul>
- *   <li>gives a parent or the legal guardian who holds a patient-portal account family access to the minor's
- *       record: the relationship (father, mother, legal guardian), the document checked (type and reference, no
- *       image) and who checked it are recorded, and the grant is a verified parent's or guardian's;</li>
+ *   <li>gives a parent or the legal guardian who holds an adult patient-portal account family access to the
+ *       minor's record: a code goes to that account's own phone ({@link #sendHolderCode}, the desk sees only the
+ *       masked number), the person reads it back, and only then is the grant written ({@link #grant}) with the
+ *       relationship (father, mother, legal guardian), the document checked (type and reference, no image) and who
+ *       checked it: the grant is a verified parent's or guardian's;</li>
  *   <li>records a refusal when the check fails (audited, nothing granted);</li>
  *   <li>withdraws a family access to the minor's record, with a reason;</li>
- *   <li>switches the minor's cross-hospital sharing back on with the parent or guardian present.</li>
+ *   <li>switches the minor's cross-hospital sharing back on with the parent or guardian present, and from 15 the
+ *       patient present and agreeing; an opt-out an administrator recorded is ended by an administrator only.</li>
  * </ul>
+ *
+ * <p>The desk cannot use this to identify people: an account that cannot receive access (unknown, switched off, no
+ * patient role, no phone, under 18 or of no known age, the patient's own, the desk user's own) answers with the one
+ * {@code guardianAccess.holderNotEligible} refusal and no code is sent; the holder of an access is shown by a masked
+ * phone, never a name or a username. A staff colleague who is also a parent receives access through the same code.
  *
  * <p>Access management only: nothing here reads or returns clinical content, so the desk (which reads no clinical
  * notes) can use it. What the parent then reads is decided by {@link ProxyRecordFilter} as for every family access:
@@ -75,10 +94,16 @@ public class GuardianAccessService {
     /** A desk grant opens what a patient's own « ALL » grant opens; restricted categories stay with the filter. */
     static final String DESK_GRANT_PERMISSIONS = "ALL";
     static final String ENTITY_PROXY = "PATIENT_PROXY";
+    static final String MSG_HOLDER_NOT_ELIGIBLE = "guardianAccess.holderNotEligible";
     private static final String MSG_PATIENT_NOT_FOUND = "patient.notFound";
     private static final String MSG_GRANT_NOT_FOUND = "proxyGrant.notFound";
-    private static final String MSG_HOLDER_NOT_FOUND = "guardianAccess.holderNotFound";
+    private static final String MSG_ALREADY_GRANTED = "guardianAccess.alreadyGranted";
     private static final String HOLDER_FIELD = "holderIdentifier";
+    private static final String CODE_FIELD = "phoneVerificationId";
+    private static final String CO_APPROVAL_FIELD = "minorCoApproved";
+    private static final String ROLE_PREFIX = "ROLE_";
+    /** The roles whose opt-out only an administrator ends (codes read with or without the ROLE_ prefix). */
+    private static final Set<String> ADMINISTRATOR_ROLES = Set.of("HOSPITAL_ADMIN", "SUPER_ADMIN");
     /** The characters of a document reference the overview shows. */
     private static final int REFERENCE_ENDING = 4;
 
@@ -89,6 +114,7 @@ public class GuardianAccessService {
     private final UserRoleHospitalAssignmentRepository assignmentRepository;
     private final HospitalRepository hospitalRepository;
     private final AccountIdentifierLookup accountLookup;
+    private final PhoneVerificationService phoneVerificationService;
     private final RecordSharingOptOutService optOutService;
     private final MinorPortalRightsGuard minorPortalRights;
     private final AuditEventLogService auditEventLogService;
@@ -98,11 +124,39 @@ public class GuardianAccessService {
     @Transactional(readOnly = true)
     public GuardianAccessOverviewDTO overview(UUID patientId) {
         UUID hospitalId = requireActingHospital();
-        return overviewOf(requirePatientHere(patientId, hospitalId));
+        return overviewOf(requirePatientInTenant(patientId, hospitalId));
     }
 
     /**
-     * Gives the parent or guardian named by {@code request.holderIdentifier()} access to the minor's record.
+     * Sends a code to the phone of the parent's or guardian's own account, before access is given. The desk sees the
+     * masked number and the relationship it recorded, never who holds the account.
+     *
+     * @param actorIsHospitalAdmin a hospital admin may act on a restricted chart; the desk may not
+     */
+    @Transactional
+    public GuardianHolderCodeResponseDTO sendHolderCode(UUID patientId, GuardianHolderCodeRequestDTO request,
+                                                        UUID actorUserId, boolean actorIsHospitalAdmin) {
+        UUID hospitalId = requireActingHospital();
+        Patient patient = requirePatientInTenant(patientId, hospitalId);
+        requireMinor(patient);
+        requireUnrestrictedOrAdmin(patient, actorIsHospitalAdmin);
+        User holder = requireEligibleHolder(request.holderIdentifier(), patient, hospitalId, actorUserId);
+        requireNoVerifiedGrant(patient, holder);
+        PhoneVerificationService.ChallengeView view;
+        try {
+            view = phoneVerificationService.requestVerification(holder.getPhoneNumber(), actorUserId, hospitalId,
+                PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT);
+        } catch (FieldBusinessException unusablePhone) {
+            // The account's phone cannot receive a code (its shape, or a country not texted): answered as any other.
+            throw holderNotEligible();
+        }
+        return new GuardianHolderCodeResponseDTO(view.challengeId(), view.maskedPhone(), request.relationship(),
+            view.expiresAt());
+    }
+
+    /**
+     * Gives the parent or guardian named by {@code request.holderIdentifier()} access to the minor's record, once the
+     * code {@link #sendHolderCode} sent to that account's phone was read back, for this step, from this desk.
      *
      * @param actorIsHospitalAdmin a hospital admin may act on a restricted chart; the desk may not
      */
@@ -110,18 +164,16 @@ public class GuardianAccessService {
     public GuardianAccessOverviewDTO grant(UUID patientId, GuardianAccessGrantRequestDTO request, UUID actorUserId,
                                            boolean actorIsHospitalAdmin) {
         UUID hospitalId = requireActingHospital();
-        Patient patient = requirePatientHere(patientId, hospitalId);
+        Patient patient = requirePatientInTenant(patientId, hospitalId);
         requireMinor(patient);
         requireUnrestrictedOrAdmin(patient, actorIsHospitalAdmin);
-        User holder = accountLookup.find(request.holderIdentifier(), callingCodeOf(hospitalId))
-            .filter(this::isPatientPortalAccount)
-            .orElseThrow(() -> new FieldBusinessException(HOLDER_FIELD, MSG_HOLDER_NOT_FOUND));
-        if (patient.getUser() != null && holder.getId().equals(patient.getUser().getId())) {
-            throw new FieldBusinessException(HOLDER_FIELD, "guardianAccess.holderIsPatient");
-        }
-        // As the clinician's release (#1242): nobody verifies their own relationship.
-        if (holder.getId().equals(actorUserId)) {
-            throw new AccessDeniedException(MessageUtil.resolveOrRaw("guardianAccess.ownGrant"));
+        User holder = requireEligibleHolder(request.holderIdentifier(), patient, hospitalId, actorUserId);
+        // One desk grant of this minor at a time: two desks giving the same access leave one row.
+        patientRepository.lockByIdUnscoped(patient.getId());
+        // The code went to the account's own phone: reading it back shows the person at the desk holds the account.
+        if (!phoneVerificationService.consumeBoundChallenge(request.phoneVerificationId(), holder.getPhoneNumber(),
+                PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT, actorUserId, hospitalId)) {
+            throw new FieldBusinessException(CODE_FIELD, "guardianAccess.codeNotConfirmed");
         }
 
         LocalDateTime now = LocalDateTime.now(clock);
@@ -132,11 +184,11 @@ public class GuardianAccessService {
         if (grant != null && isEnded(grant, now)) {
             // An ended grant opens nothing and does not block a new one (as on the portal).
             grant.setStatus(ProxyStatus.EXPIRED);
-            patientProxyRepository.save(grant);
+            patientProxyRepository.saveAndFlush(grant);
             grant = null;
         }
         if (grant != null && grant.isVerifiedParentOrGuardian()) {
-            throw new ConflictException(HOLDER_FIELD + ":guardianAccess.alreadyGranted");
+            throw new ConflictException(HOLDER_FIELD + ":" + MSG_ALREADY_GRANTED);
         }
         if (grant == null) {
             grant = PatientProxy.builder()
@@ -167,6 +219,7 @@ public class GuardianAccessService {
         details.put("documentType", request.documentType().name());
         details.put("ageBand", minorPortalRights.rightsOf(patient).band().name());
         details.put("verifiedExistingGrant", upgraded);
+        details.put("holderCodeConfirmed", true);
         auditAfterCommit(AuditEventType.GUARDIAN_ACCESS_GRANTED, saved.getId(), patient.getId(), hospitalId,
             actorUserId, "Family access to a minor's record given at the desk to a verified parent or guardian",
             details);
@@ -178,7 +231,7 @@ public class GuardianAccessService {
     @Transactional(readOnly = true)
     public void refuse(UUID patientId, GuardianAccessRefusalRequestDTO request, UUID actorUserId) {
         UUID hospitalId = requireActingHospital();
-        Patient patient = requirePatientHere(patientId, hospitalId);
+        Patient patient = requirePatientInTenant(patientId, hospitalId);
         requireMinor(patient);
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("guardianRelationship", request.relationship().name());
@@ -195,12 +248,18 @@ public class GuardianAccessService {
         }
     }
 
-    /** Withdraws a family access to the minor's record, with the reason staff give. */
+    /**
+     * Withdraws a family access to the minor's record, with the reason staff give.
+     *
+     * @param actorIsHospitalAdmin a hospital admin may act on a restricted chart; the desk may not
+     */
     @Transactional
-    public GuardianAccessOverviewDTO revoke(UUID patientId, UUID grantId, String reason, UUID actorUserId) {
+    public GuardianAccessOverviewDTO revoke(UUID patientId, UUID grantId, String reason, UUID actorUserId,
+                                            boolean actorIsHospitalAdmin) {
         UUID hospitalId = requireActingHospital();
-        Patient patient = requirePatientHere(patientId, hospitalId);
+        Patient patient = requirePatientInTenant(patientId, hospitalId);
         requireMinor(patient);
+        requireUnrestrictedOrAdmin(patient, actorIsHospitalAdmin);
         PatientProxy grant = patientProxyRepository.findById(grantId)
             .filter(found -> found.getGrantorPatient() != null && patientId.equals(found.getGrantorPatient().getId()))
             .orElseThrow(() -> new ResourceNotFoundException(MSG_GRANT_NOT_FOUND, grantId));
@@ -223,15 +282,32 @@ public class GuardianAccessService {
         return overviewOf(patient);
     }
 
-    /** Switches the minor's cross-hospital sharing back on, the parent or guardian present. */
+    /**
+     * Switches the minor's cross-hospital sharing back on, the parent or guardian present. From 15 the patient's own
+     * decision counts too: the patient is present and agrees ({@code minorCoApproved}), recorded with the parent's
+     * check. An opt-out an administrator recorded (a safeguarding decision) is ended by an administrator only.
+     *
+     * @param actorIsHospitalAdmin a hospital admin may act on a restricted chart and end an administrator's opt-out
+     */
     @Transactional
     public GuardianAccessOverviewDTO reopenSharing(UUID patientId, GuardianSharingReopenRequestDTO request,
-                                                   UUID actorUserId, Locale locale) {
+                                                   UUID actorUserId, boolean actorIsHospitalAdmin, Locale locale) {
         UUID hospitalId = requireActingHospital();
-        Patient patient = requirePatientHere(patientId, hospitalId);
+        Patient patient = requirePatientInTenant(patientId, hospitalId);
         requireMinor(patient);
+        requireUnrestrictedOrAdmin(patient, actorIsHospitalAdmin);
+        PatientRecordSharingOptOut open = optOutRepository
+            .findFirstByPatient_IdAndRevokedAtIsNullOrderByOptedOutAtDesc(patient.getId())
+            .orElse(null);
+        if (open != null && !actorIsHospitalAdmin && recordedByAdministrator(open.getRecordedByUserId())) {
+            throw new AccessDeniedException(MessageUtil.resolveOrRaw("guardianAccess.optOutByAdmin"));
+        }
+        boolean coApprovalNeeded = minorPortalRights.rightsOf(patient).band() == MinorPortalRights.Band.AGE_15_17;
+        if (coApprovalNeeded && !Boolean.TRUE.equals(request.minorCoApproved())) {
+            throw new FieldBusinessException(CO_APPROVAL_FIELD, "guardianAccess.minorCoApproval.required");
+        }
         optOutService.revokeWithGuardian(patient.getId(), actorUserId, request.relationship(), request.documentType(),
-            request.documentReference(), locale);
+            request.documentReference(), coApprovalNeeded ? Boolean.TRUE : null, locale);
         return overviewOf(patient);
     }
 
@@ -246,14 +322,17 @@ public class GuardianAccessService {
         return hospitalId;
     }
 
-    /** A patient registered (actively) at the acting hospital; any other answers as an unknown one. */
-    private Patient requirePatientHere(UUID patientId, UUID hospitalId) {
-        Patient patient = patientId == null ? null : patientRepository.findByIdUnscoped(patientId).orElse(null);
-        if (patient == null
+    /**
+     * A patient registered (actively) at the acting hospital; any other answers as an unknown one. The registration
+     * is checked before the patient is read.
+     */
+    private Patient requirePatientInTenant(UUID patientId, UUID hospitalId) {
+        if (patientId == null || !registrationRepository.existsByPatientIdAndHospitalId(patientId, hospitalId)
             || registrationRepository.findByPatientIdAndHospitalIdAndActiveTrue(patientId, hospitalId).isEmpty()) {
             throw new ResourceNotFoundException(MSG_PATIENT_NOT_FOUND, patientId);
         }
-        return patient;
+        return patientRepository.findByIdUnscoped(patientId)
+            .orElseThrow(() -> new ResourceNotFoundException(MSG_PATIENT_NOT_FOUND, patientId));
     }
 
     /** An adult gives and withdraws their own family access; this path is for a minor's. */
@@ -270,6 +349,26 @@ public class GuardianAccessService {
         }
     }
 
+    /**
+     * The account a minor's access may be given to, or the one refusal: an active patient-portal account with a phone
+     * the code can go to, held by an adult, and neither the minor's own account nor the desk user's.
+     */
+    private User requireEligibleHolder(String identifier, Patient patient, UUID hospitalId, UUID actorUserId) {
+        UUID minorAccountId = patient.getUser() == null ? null : patient.getUser().getId();
+        return accountLookup.find(identifier, callingCodeOf(hospitalId))
+            .filter(account -> !account.getId().equals(minorAccountId))
+            // As the clinician's release (#1242): nobody verifies their own relationship.
+            .filter(account -> !account.getId().equals(actorUserId))
+            .filter(account -> account.getPhoneNumber() != null && !account.getPhoneNumber().isBlank())
+            .filter(this::isPatientPortalAccount)
+            .filter(this::isHeldByAnAdult)
+            .orElseThrow(GuardianAccessService::holderNotEligible);
+    }
+
+    private static FieldBusinessException holderNotEligible() {
+        return new FieldBusinessException(HOLDER_FIELD, MSG_HOLDER_NOT_ELIGIBLE);
+    }
+
     /** Active, not removed, and holding the patient role: the account opens « Accès reçus ». */
     private boolean isPatientPortalAccount(User account) {
         if (!account.isActive() || account.isDeleted()) {
@@ -277,6 +376,44 @@ public class GuardianAccessService {
         }
         return EffectiveRoles.codes(account, assignmentRepository.findByUser(account))
             .contains(EffectiveRoles.ROLE_PATIENT);
+    }
+
+    /**
+     * The account holds a patient record and none of its records is under 18. The age comes from the record (a
+     * required birth date), so an account with no record, whose age nobody knows, is not taken for an adult's.
+     */
+    private boolean isHeldByAnAdult(User account) {
+        LocalDate eighteenYearsAgo = LocalDate.now(clock).minusYears(MinorPortalRights.AGE_OF_MAJORITY);
+        return !patientRepository.findIdsByUserId(account.getId()).isEmpty()
+            && !patientRepository.existsByUserIdBornAfter(account.getId(), eighteenYearsAgo);
+    }
+
+    /** A holder who already has a verified access to this record is not sent a code for a second one. */
+    private void requireNoVerifiedGrant(Patient patient, User holder) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        boolean verified = patientProxyRepository
+            .findByGrantorPatient_IdAndProxyUser_IdAndStatus(patient.getId(), holder.getId(), ProxyStatus.ACTIVE)
+            .filter(grant -> !isEnded(grant, now))
+            .filter(PatientProxy::isVerifiedParentOrGuardian)
+            .isPresent();
+        if (verified) {
+            throw new ConflictException(HOLDER_FIELD + ":" + MSG_ALREADY_GRANTED);
+        }
+    }
+
+    /** The user who recorded an opt-out holds a hospital-admin or super-admin role. */
+    private boolean recordedByAdministrator(UUID recordedByUserId) {
+        if (recordedByUserId == null) {
+            return false;
+        }
+        return assignmentRepository.findByUserId(recordedByUserId).stream()
+            .map(UserRoleHospitalAssignment::getRole)
+            .filter(Objects::nonNull)
+            .map(role -> role.getCode() != null ? role.getCode() : role.getName())
+            .filter(Objects::nonNull)
+            .map(code -> code.trim().toUpperCase(Locale.ROOT))
+            .map(code -> code.startsWith(ROLE_PREFIX) ? code.substring(ROLE_PREFIX.length()) : code)
+            .anyMatch(ADMINISTRATOR_ROLES::contains);
     }
 
     private boolean isEnded(PatientProxy grant, LocalDateTime now) {
@@ -299,20 +436,26 @@ public class GuardianAccessService {
             .sorted(Comparator.comparing(PatientProxy::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())))
             .map(grant -> toGrant(grant, now))
             .toList();
+        List<GuardianAccessWithdrawalDTO> withdrawals = patientProxyRepository
+            .findByGrantorPatient_IdAndStatus(patient.getId(), ProxyStatus.REVOKED).stream()
+            .filter(grant -> grant.getRevokedByUserId() != null && grant.getRevokedAt() != null)
+            .sorted(Comparator.comparing(PatientProxy::getRevokedAt).reversed())
+            .map(GuardianAccessService::toWithdrawal)
+            .toList();
         boolean sharingClosed = optOutRepository.existsByPatient_IdAndRevokedAtIsNull(patient.getId());
         return new GuardianAccessOverviewDTO(patient.getId(), band != MinorPortalRights.Band.ADULT, band.name(),
-            sharingClosed, grants);
+            sharingClosed, grants, withdrawals);
+    }
+
+    /** The holder of an access, as the desk sees it: a masked phone, never a name or a username. */
+    private static String maskedPhoneOf(User holder) {
+        return holder == null ? null : ActivationDeliveryTracker.maskPhone(holder.getPhoneNumber());
     }
 
     private GuardianAccessOverviewDTO.Grant toGrant(PatientProxy grant, LocalDateTime now) {
-        User holder = grant.getProxyUser();
-        String name = holder == null ? null
-            : ((holder.getFirstName() == null ? "" : holder.getFirstName()) + " "
-                + (holder.getLastName() == null ? "" : holder.getLastName())).trim();
         return new GuardianAccessOverviewDTO.Grant(
             grant.getId(),
-            name,
-            holder == null ? null : holder.getUsername(),
+            maskedPhoneOf(grant.getProxyUser()),
             grant.getRelationship(),
             grant.getGuardianRelationship(),
             isEnded(grant, now) ? ProxyStatus.EXPIRED : grant.getStatus(),
@@ -322,6 +465,11 @@ public class GuardianAccessService {
             grant.getVerificationDocumentType(),
             endingOf(grant.getVerificationDocumentReference()),
             grant.getCreatedAt());
+    }
+
+    private static GuardianAccessWithdrawalDTO toWithdrawal(PatientProxy grant) {
+        return new GuardianAccessWithdrawalDTO(grant.getId(), maskedPhoneOf(grant.getProxyUser()),
+            grant.getRelationship(), grant.getRevokedAt(), grant.getRevocationReason());
     }
 
     /** The last characters of a reference, so the desk can tell which document was seen without re-reading it. */

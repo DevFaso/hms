@@ -1482,6 +1482,10 @@ class RequiredRequestIdGuardTest {
         Map.entry("PatientRequestDTO#insurance",
             "insurance given at registration: its @NotNull patientId is the patient this request creates, so"
                 + " cascading would refuse every registration that carries one"),
+        Map.entry("ExistingAccountPatientRequestDTO#patient",
+            "QA D4806: the registration form on an existing account: its @NotNull userId is the account the server"
+                + " resolves from the code-confirmed identifier, so cascading would refuse every request; the service"
+                + " sets it and validates the patient with the validator before anything is written"),
         Map.entry("EncounterRequestDTO#note",
             "the note nested in an encounter: its @NotNull template is for the note endpoint; here a missing"
                 + " template defaults to SOAP (EncounterServiceImpl#applyTemplateSelection)"),

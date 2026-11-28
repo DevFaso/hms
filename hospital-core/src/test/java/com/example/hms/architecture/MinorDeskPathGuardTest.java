@@ -104,11 +104,12 @@ class MinorDeskPathGuardTest {
     }
 
     @Test
-    @DisplayName("the desk path exists: give, refuse, withdraw and re-open, each for the receptionist and the admin")
+    @DisplayName("the desk path exists: code, give, refuse, withdraw and re-open, each for the receptionist and the admin")
     void theDeskPathExists() {
         RequestMapping base = GuardianAccessController.class.getAnnotation(RequestMapping.class);
         assertThat(base.value()).containsExactly("/patients/{patientId}/guardian-access");
-        Map<String, String> needed = Map.of("/grants", "give access", "/refusals", "record a refusal",
+        Map<String, String> needed = Map.of("/holder-code", "send the code to the parent's account",
+            "/grants", "give access", "/refusals", "record a refusal",
             "/grants/{grantId}/revoke", "withdraw an access", "/sharing/reopen", "re-open sharing");
         List<String> missing = new ArrayList<>();
         for (Map.Entry<String, String> path : needed.entrySet()) {
@@ -139,10 +140,30 @@ class MinorDeskPathGuardTest {
                 "service/PatientServiceImpl.java");
         String service = Files.readString(MAIN.resolve("service/ExistingAccountPatientRegistrationService.java"),
             StandardCharsets.UTF_8);
-        int consumed = service.indexOf("phoneVerificationService.consumeVerifiedChallenge(");
+        int consumed = service.indexOf("phoneVerificationService.consumeBoundChallenge(");
         int created = service.indexOf("patientService.createPatientOnConfirmedStaffAccount(");
-        assertThat(consumed).as("the code is consumed").isPositive();
+        assertThat(consumed).as("the code bound to this step is consumed").isPositive();
         assertThat(created).as("...before the record is created on the account").isGreaterThan(consumed);
+        assertThat(service).as("QA D4806 review: the step never claims an unbound registration code")
+            .doesNotContain("consumeVerifiedChallenge(").contains("PhoneOtpPurpose.EXISTING_ACCOUNT_LINK");
+    }
+
+    @Test
+    @DisplayName("D4803 review: a desk grant is written only after the code to the holder's own phone is claimed")
+    void aDeskGrantNeedsTheHoldersCode() throws IOException {
+        String service = Files.readString(MAIN.resolve("service/recordaccess/GuardianAccessService.java"),
+            StandardCharsets.UTF_8);
+        int grant = service.indexOf("public GuardianAccessOverviewDTO grant(");
+        int body = service.indexOf("public void refuse(", grant);
+        String grantBody = service.substring(grant, body);
+        int consumed = grantBody.indexOf("phoneVerificationService.consumeBoundChallenge(");
+        int written = grantBody.indexOf("patientProxyRepository.save(grant)");
+        assertThat(consumed).as("the holder's code is claimed").isPositive();
+        assertThat(written).as("...before the grant is written").isGreaterThan(consumed);
+        assertThat(grantBody).contains("holder.getPhoneNumber()", "PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT",
+            "requireEligibleHolder(");
+        assertThat(service).as("the desk reads no holder's name or username")
+            .doesNotContain("getFirstName()", "getLastName()", "getUsername()");
     }
 
     private static boolean admitsTheDesk(Method handler) {

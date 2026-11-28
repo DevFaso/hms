@@ -1988,7 +1988,8 @@ public class PatientPortalServiceImpl implements PatientPortalService {
                 throw new com.example.hms.exception.FieldBusinessException("proxyUsername", "portal.proxy.duplicate");
             }
             existing.setStatus(ProxyStatus.EXPIRED);
-            patientProxyRepository.save(existing);
+            // Flushed now: V483's one-active-grant index sees it released before the new grant is inserted.
+            patientProxyRepository.saveAndFlush(existing);
         });
 
         // QA D1464: told "access granted" while the row was born EXPIRED and the grantee had nothing.

@@ -7,7 +7,11 @@ import { GuardianAccessComponent, GuardianAccessOverview } from './guardian-acce
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 
-/** QA D4803 (r82): the desk gives a parent access to a minor's record, withdraws it and re-opens sharing. */
+/**
+ * QA D4803 (r82): the desk gives a parent access to a minor's record once the parent read back the code sent to their
+ * own account's phone, withdraws it and re-opens sharing (from 15 with the patient agreeing). The desk sees a masked
+ * phone, never a name or a username.
+ */
 describe('GuardianAccessComponent', () => {
   let fixture: ComponentFixture<GuardianAccessComponent>;
   let http: HttpTestingController;
@@ -21,8 +25,7 @@ describe('GuardianAccessComponent', () => {
     grants: [
       {
         grantId: 'g-1',
-        holderName: 'Awa Sawadogo',
-        holderUsername: 'awa.mere',
+        holderMaskedPhone: '+226*****33',
         relationship: 'PARENT',
         guardianRelationship: 'MOTHER',
         status: 'ACTIVE',
@@ -32,6 +35,15 @@ describe('GuardianAccessComponent', () => {
         documentType: 'BIRTH_CERTIFICATE',
         documentReferenceEnding: '…0042',
         grantedAt: '2026-11-28T09:00:00',
+      },
+    ],
+    withdrawals: [
+      {
+        grantId: 'g-0',
+        holderMaskedPhone: '+226*****44',
+        relationship: 'PARENT',
+        revokedAt: '2026-11-01T09:00:00',
+        revocationReason: 'Décision du juge des enfants',
       },
     ],
     ...over,
@@ -59,10 +71,34 @@ describe('GuardianAccessComponent', () => {
 
   function fillCheck(): void {
     const c = fixture.componentInstance;
-    c.relationship.set('FATHER');
+    c.onRelationship('FATHER');
     c.documentType.set('NATIONAL_ID_CARD');
     c.documentReference.set(' B1234567 ');
     c.inPersonChecked.set(true);
+    fixture.detectChanges();
+  }
+
+  /** The code goes to the parent's own account, and the parent reads it back. */
+  function sendAndConfirmCode(): void {
+    fixture.componentInstance.onHolder('papa.issa');
+    fixture.detectChanges();
+    (el('guardian-send-code') as HTMLButtonElement).click();
+    const sent = http.expectOne('/patients/p-1/guardian-access/holder-code');
+    expect(sent.request.body).toEqual({ holderIdentifier: 'papa.issa', relationship: 'FATHER' });
+    sent.flush({
+      challengeId: 'ch-1',
+      maskedPhone: '+•••••••••33',
+      relationship: 'FATHER',
+      expiresAt: '2026-11-28T10:05:00',
+    });
+    fixture.detectChanges();
+    expect(el('guardian-code-sent')).not.toBeNull();
+    fixture.componentInstance.code.set('123456');
+    fixture.detectChanges();
+    (el('guardian-confirm-code') as HTMLButtonElement).click();
+    const confirm = http.expectOne('/patients/phone-verification/confirm');
+    expect(confirm.request.body).toEqual({ challengeId: 'ch-1', code: '123456' });
+    confirm.flush({ challengeId: 'ch-1', maskedPhone: '+•••••••••33', verified: true });
     fixture.detectChanges();
   }
 
@@ -83,24 +119,27 @@ describe('GuardianAccessComponent', () => {
     expect(el('guardian-access')).toBeNull();
   });
 
-  it('lists the grants with the verified mark and the closed sharing, no content', () => {
+  it('lists the grants by masked phone, with the verified mark, the withdrawals and the closed sharing', () => {
     setUp(true);
     http.expectOne('/patients/p-1/guardian-access').flush(overview());
     fixture.detectChanges();
-    expect(el('guardian-grant-g-1')?.textContent).toContain('Awa Sawadogo');
+    expect(el('guardian-grant-g-1')?.textContent).toContain('GUARDIAN_ACCESS.HOLDER_PHONE');
     expect(el('guardian-verified')).not.toBeNull();
+    expect(el('guardian-withdrawal-g-0')?.textContent).toContain('Décision du juge des enfants');
     expect(el('guardian-sharing-closed')).not.toBeNull();
     expect(el('guardian-band')?.textContent).toContain('GUARDIAN_ACCESS.BAND_AGE_15_17');
   });
 
-  it('gives access only once the in-person check is recorded, and sends it trimmed', () => {
+  it('gives access only once the check is recorded and the parent read back the code', () => {
     setUp(true);
     http.expectOne('/patients/p-1/guardian-access').flush(overview({ grants: [] }));
-    fixture.componentInstance.holderIdentifier.set('papa.issa');
-    fixture.detectChanges();
-    expect((el('guardian-grant') as HTMLButtonElement).disabled).toBeTrue();
-
     fillCheck();
+    expect((el('guardian-grant') as HTMLButtonElement).disabled)
+      .withContext('no code read back yet')
+      .toBeTrue();
+
+    sendAndConfirmCode();
+    expect(el('guardian-code-confirmed')).not.toBeNull();
     expect((el('guardian-grant') as HTMLButtonElement).disabled).toBeFalse();
     (el('guardian-grant') as HTMLButtonElement).click();
     const req = http.expectOne('/patients/p-1/guardian-access/grants');
@@ -111,10 +150,23 @@ describe('GuardianAccessComponent', () => {
       documentReference: 'B1234567',
       inPersonChecked: true,
       holderIdentifier: 'papa.issa',
+      phoneVerificationId: 'ch-1',
     });
     req.flush(overview());
     expect(toast.success).toHaveBeenCalled();
     expect(fixture.componentInstance.inPersonChecked()).toBeFalse();
+    expect(fixture.componentInstance.codeSent()).toBeNull();
+  });
+
+  it('a new holder or relationship needs a new code', () => {
+    setUp(true);
+    http.expectOne('/patients/p-1/guardian-access').flush(overview({ grants: [] }));
+    fillCheck();
+    sendAndConfirmCode();
+    fixture.componentInstance.onHolder('autre.compte');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.codeConfirmed()).toBeFalse();
+    expect((el('guardian-grant') as HTMLButtonElement).disabled).toBeTrue();
   });
 
   it('withdraws an access with a reason, and shows the server refusal otherwise', () => {
@@ -131,13 +183,19 @@ describe('GuardianAccessComponent', () => {
     expect(toast.error).toHaveBeenCalled();
   });
 
-  it('re-opens sharing with the parent present, and records a refusal', () => {
+  it('re-opens a 15-17-year-old’s sharing only with the patient agreeing, and records a refusal', () => {
     setUp(true);
     http.expectOne('/patients/p-1/guardian-access').flush(overview());
     fillCheck();
+    expect((el('guardian-sharing-reopen') as HTMLButtonElement).disabled)
+      .withContext('the parent alone')
+      .toBeTrue();
+    fixture.componentInstance.minorCoApproved.set(true);
+    fixture.detectChanges();
     (el('guardian-sharing-reopen') as HTMLButtonElement).click();
     const reopen = http.expectOne('/patients/p-1/guardian-access/sharing/reopen');
     expect(reopen.request.body.relationship).toBe('FATHER');
+    expect(reopen.request.body.minorCoApproved).toBeTrue();
     reopen.flush(overview({ sharingClosed: false }));
     fixture.detectChanges();
     expect(el('guardian-sharing-open')).not.toBeNull();
@@ -150,5 +208,16 @@ describe('GuardianAccessComponent', () => {
     expect(refusal.request.body).toEqual({ relationship: 'MOTHER', reason: 'NO_DOCUMENT' });
     refusal.flush(null, { status: 204, statusText: 'No Content' });
     expect(toast.success).toHaveBeenCalledTimes(2);
+  });
+
+  it('under 15 the parent re-opens sharing alone', () => {
+    setUp(true);
+    http.expectOne('/patients/p-1/guardian-access').flush(overview({ ageBand: 'UNDER_13' }));
+    fillCheck();
+    expect(el('guardian-minor-agrees')).toBeNull();
+    (el('guardian-sharing-reopen') as HTMLButtonElement).click();
+    const reopen = http.expectOne('/patients/p-1/guardian-access/sharing/reopen');
+    expect(reopen.request.body.minorCoApproved).toBeNull();
+    reopen.flush(overview({ ageBand: 'UNDER_13', sharingClosed: false }));
   });
 });

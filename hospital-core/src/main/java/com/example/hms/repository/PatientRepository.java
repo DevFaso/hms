@@ -261,6 +261,13 @@ public interface PatientRepository extends JpaRepository<Patient, UUID> {
     List<UUID> findIdsByUserId(@Param("userId") UUID userId);
 
     /**
+     * QA D4803 (r82): whether a patient row of this account was born after {@code bornAfter} (so is younger than the
+     * age that date marks). Ids and dates only: the guardian check never decrypts a name.
+     */
+    @Query("SELECT (COUNT(p) > 0) FROM Patient p WHERE p.user.id = :userId AND p.dateOfBirth > :bornAfter")
+    boolean existsByUserIdBornAfter(@Param("userId") UUID userId, @Param("bornAfter") java.time.LocalDate bornAfter);
+
+    /**
      * QA D819: is this account already the login of a patient record other
      * than {@code patientId}? Same shape as {@link #existsByUserId}.
      */

@@ -40,7 +40,8 @@ public class ExistingAccountPatientController {
 
     @Operation(summary = "Send a confirmation code to the phone of the existing account the person names",
         description = "Only an account that holds staff roles at another hospital, has no patient record and has a "
-            + "phone can be linked; any other answers alike. The number is shown masked.")
+            + "phone can be linked; every other answers with one refusal and no code is sent. The number is shown "
+            + "masked; the code serves this step only, from this desk, for a few minutes.")
     @WriteAudited(skip = true, reason = "the verification service audits the dispatch; nothing else is written")
     @PostMapping("/code")
     @PreAuthorize(DESK_ROLES)

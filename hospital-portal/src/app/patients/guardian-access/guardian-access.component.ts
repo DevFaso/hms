@@ -20,6 +20,7 @@ import { ToastService } from '../../core/toast.service';
 import { actionRoles } from '../../core/action-permissions';
 import { refusalReason } from '../../shared/refusal-reason';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
+import { PatientService } from '../../services/patient.service';
 
 export type GuardianRelationship = 'FATHER' | 'MOTHER' | 'LEGAL_GUARDIAN';
 export type IdentityDocumentType =
@@ -57,11 +58,13 @@ export const GUARDIAN_REFUSAL_REASONS: readonly GuardianRefusalReason[] = [
   'OTHER',
 ];
 
-/** One family-access grant as GET /patients/{id}/guardian-access returns it (no clinical content). */
+/**
+ * One family-access grant as GET /patients/{id}/guardian-access returns it: the holder only by a masked phone, never a
+ * name or a username, and no clinical content.
+ */
 export interface GuardianGrant {
   grantId: string;
-  holderName: string | null;
-  holderUsername: string | null;
+  holderMaskedPhone: string | null;
   relationship: string;
   guardianRelationship: GuardianRelationship | null;
   status: 'ACTIVE' | 'EXPIRED' | 'REVOKED';
@@ -73,19 +76,38 @@ export interface GuardianGrant {
   grantedAt: string | null;
 }
 
+/** A family access staff withdrew, with the reason given. */
+export interface GuardianWithdrawal {
+  grantId: string;
+  holderMaskedPhone: string | null;
+  relationship: string;
+  revokedAt: string | null;
+  revocationReason: string | null;
+}
+
 export interface GuardianAccessOverview {
   patientId: string;
   minor: boolean;
   ageBand: 'UNDER_13' | 'AGE_13_14' | 'AGE_15_17' | 'ADULT';
   sharingClosed: boolean;
   grants: GuardianGrant[];
+  withdrawals?: GuardianWithdrawal[];
+}
+
+/** What POST .../guardian-access/holder-code answers: the code went to the account's own phone. */
+interface HolderCodeSent {
+  challengeId: string;
+  maskedPhone: string | null;
+  relationship: GuardianRelationship;
+  expiresAt: string;
 }
 
 /**
  * QA D4803 (r82): a minor's family access and sharing, managed at the desk, on the patient's « Gestion
- * administrative » tab. A hospital admin or the receptionist checks the parent or the legal guardian in person, then
- * gives access (the grant is a verified parent's or guardian's), records a refusal, withdraws an access or switches
- * sharing back on with the parent present. Access management only: no clinical content is read or shown.
+ * administrative » tab. A hospital admin or the receptionist checks the parent or the legal guardian in person, sends a
+ * code to the phone of the parent's own account (the desk sees only the masked number), and gives access once the
+ * parent reads it back. It also records a refusal, withdraws an access or switches sharing back on with the parent
+ * present (from 15, with the patient agreeing). Access management only: no clinical content is read or shown.
  */
 @Component({
   selector: 'app-guardian-access',
@@ -118,10 +140,10 @@ export interface GuardianAccessOverview {
               @for (g of o.grants; track g.grantId) {
                 <li class="grant" [attr.data-testid]="'guardian-grant-' + g.grantId">
                   <div class="grant-head">
-                    <strong>{{ g.holderName || g.holderUsername }}</strong>
-                    @if (g.holderUsername) {
-                      <span class="muted">({{ g.holderUsername }})</span>
-                    }
+                    <strong>{{
+                      'GUARDIAN_ACCESS.HOLDER_PHONE'
+                        | translate: { phone: g.holderMaskedPhone || '—' }
+                    }}</strong>
                   </div>
                   <div class="grant-meta">
                     <span>{{ relationshipKey(g) | translate }}</span>
@@ -159,6 +181,7 @@ export interface GuardianAccessOverview {
                         {{ 'GUARDIAN_ACCESS.REVOKE_REASON' | translate }} *
                         <input
                           type="text"
+                          class="keneya-form-control"
                           maxlength="500"
                           data-testid="guardian-revoke-reason"
                           [ngModel]="revokeReason()"
@@ -196,15 +219,41 @@ export interface GuardianAccessOverview {
             </ul>
           }
 
+          @if (o.withdrawals?.length) {
+            <h4>{{ 'GUARDIAN_ACCESS.WITHDRAWALS_TITLE' | translate }}</h4>
+            <ul class="grant-list" data-testid="guardian-withdrawals">
+              @for (w of o.withdrawals; track w.grantId) {
+                <li class="grant" [attr.data-testid]="'guardian-withdrawal-' + w.grantId">
+                  <div class="grant-meta">
+                    <span>{{
+                      'GUARDIAN_ACCESS.HOLDER_PHONE'
+                        | translate: { phone: w.holderMaskedPhone || '—' }
+                    }}</span>
+                    <span>{{ 'GUARDIAN_ACCESS.PROXY_' + w.relationship | translate }}</span>
+                    @if (w.revokedAt) {
+                      <time [attr.datetime]="w.revokedAt | serverTime">{{
+                        w.revokedAt | serverTime | date: 'mediumDate'
+                      }}</time>
+                    }
+                  </div>
+                  @if (w.revocationReason) {
+                    <p class="reason">{{ w.revocationReason }}</p>
+                  }
+                </li>
+              }
+            </ul>
+          }
+
           <h4>{{ 'GUARDIAN_ACCESS.CHECK_TITLE' | translate }}</h4>
           <p class="hint">{{ 'GUARDIAN_ACCESS.CHECK_HELP' | translate }}</p>
           <div class="form-grid">
             <label>
               {{ 'GUARDIAN_ACCESS.RELATIONSHIP' | translate }} *
               <select
+                class="keneya-form-control"
                 data-testid="guardian-relationship"
                 [ngModel]="relationship()"
-                (ngModelChange)="relationship.set($event)"
+                (ngModelChange)="onRelationship($event)"
               >
                 <option [ngValue]="null">{{ 'COMMON.SELECT' | translate }}</option>
                 @for (r of relationships; track r) {
@@ -215,6 +264,7 @@ export interface GuardianAccessOverview {
             <label>
               {{ 'GUARDIAN_ACCESS.DOC_TYPE' | translate }} *
               <select
+                class="keneya-form-control"
                 data-testid="guardian-doc-type"
                 [ngModel]="documentType()"
                 (ngModelChange)="documentType.set($event)"
@@ -229,6 +279,7 @@ export interface GuardianAccessOverview {
               {{ 'GUARDIAN_ACCESS.DOC_REF' | translate }} *
               <input
                 type="text"
+                class="keneya-form-control"
                 maxlength="100"
                 autocomplete="off"
                 data-testid="guardian-doc-ref"
@@ -248,23 +299,78 @@ export interface GuardianAccessOverview {
           </label>
 
           <h4>{{ 'GUARDIAN_ACCESS.GRANT_TITLE' | translate }}</h4>
-          <label>
-            {{ 'GUARDIAN_ACCESS.HOLDER' | translate }} *
-            <input
-              type="text"
-              maxlength="255"
-              autocomplete="off"
-              data-testid="guardian-holder"
-              [ngModel]="holderIdentifier()"
-              (ngModelChange)="holderIdentifier.set($event)"
-            />
-          </label>
+          <p class="hint">{{ 'GUARDIAN_ACCESS.GRANT_HELP' | translate }}</p>
+          <div class="row">
+            <label>
+              {{ 'GUARDIAN_ACCESS.HOLDER' | translate }} *
+              <input
+                type="text"
+                class="keneya-form-control"
+                maxlength="255"
+                autocomplete="off"
+                data-testid="guardian-holder"
+                [ngModel]="holderIdentifier()"
+                (ngModelChange)="onHolder($event)"
+              />
+            </label>
+            <button
+              type="button"
+              class="btn-secondary"
+              data-testid="guardian-send-code"
+              [disabled]="busy() || !relationship() || !holderIdentifier().trim()"
+              (click)="sendHolderCode()"
+            >
+              {{ 'GUARDIAN_ACCESS.SEND_CODE' | translate }}
+            </button>
+          </div>
+          @if (codeSent(); as c) {
+            <p role="status" data-testid="guardian-code-sent">
+              {{
+                'GUARDIAN_ACCESS.CODE_SENT'
+                  | translate
+                    : {
+                        phone: c.maskedPhone || '—',
+                        relationship: 'GUARDIAN_ACCESS.REL_' + c.relationship | translate,
+                      }
+              }}
+            </p>
+            @if (!codeConfirmed()) {
+              <div class="row">
+                <label>
+                  {{ 'GUARDIAN_ACCESS.CODE' | translate }} *
+                  <input
+                    type="text"
+                    class="keneya-form-control"
+                    inputmode="numeric"
+                    maxlength="6"
+                    autocomplete="one-time-code"
+                    data-testid="guardian-code"
+                    [ngModel]="code()"
+                    (ngModelChange)="code.set($event)"
+                  />
+                </label>
+                <button
+                  type="button"
+                  class="btn-secondary"
+                  data-testid="guardian-confirm-code"
+                  [disabled]="busy() || code().trim().length < 4"
+                  (click)="confirmCode()"
+                >
+                  {{ 'GUARDIAN_ACCESS.CONFIRM_CODE' | translate }}
+                </button>
+              </div>
+            } @else {
+              <p role="status" data-testid="guardian-code-confirmed">
+                {{ 'GUARDIAN_ACCESS.CODE_CONFIRMED' | translate }}
+              </p>
+            }
+          }
           <div class="actions">
             <button
               type="button"
               class="btn-primary"
               data-testid="guardian-grant"
-              [disabled]="busy() || !checkComplete() || !holderIdentifier().trim()"
+              [disabled]="busy() || !checkComplete() || !codeConfirmed()"
               (click)="grant()"
             >
               {{ 'GUARDIAN_ACCESS.GRANT' | translate }}
@@ -276,6 +382,7 @@ export interface GuardianAccessOverview {
             <label>
               {{ 'GUARDIAN_ACCESS.REFUSE_REASON' | translate }} *
               <select
+                class="keneya-form-control"
                 data-testid="guardian-refusal-reason"
                 [ngModel]="refusalReason()"
                 (ngModelChange)="refusalReason.set($event)"
@@ -304,12 +411,25 @@ export interface GuardianAccessOverview {
             <p data-testid="guardian-sharing-closed">
               {{ 'GUARDIAN_ACCESS.SHARING_CLOSED' | translate }}
             </p>
+            @if (o.ageBand === 'AGE_15_17') {
+              <label class="check">
+                <input
+                  type="checkbox"
+                  data-testid="guardian-minor-agrees"
+                  [ngModel]="minorCoApproved()"
+                  (ngModelChange)="minorCoApproved.set($event)"
+                />
+                {{ 'GUARDIAN_ACCESS.MINOR_AGREES' | translate }}
+              </label>
+            }
             <div class="actions">
               <button
                 type="button"
                 class="btn-primary"
                 data-testid="guardian-sharing-reopen"
-                [disabled]="busy() || !checkComplete()"
+                [disabled]="
+                  busy() || !checkComplete() || (o.ageBand === 'AGE_15_17' && !minorCoApproved())
+                "
                 (click)="reopenSharing()"
               >
                 {{ 'GUARDIAN_ACCESS.SHARING_REOPEN' | translate }}
@@ -352,6 +472,10 @@ export interface GuardianAccessOverview {
         font-size: 0.85rem;
         margin: 0.25rem 0;
       }
+      .grant .reason {
+        margin: 0.25rem 0 0;
+        font-size: 0.85rem;
+      }
       .badge {
         border: 1px solid var(--border, #e5e7eb);
         border-radius: 999px;
@@ -361,13 +485,20 @@ export interface GuardianAccessOverview {
         border-color: var(--success, #2e7d32);
         color: var(--success, #2e7d32);
       }
-      .muted {
-        color: var(--text-muted, #666);
-      }
       .form-grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
         gap: 0.5rem 1rem;
+      }
+      .guardian-access .row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 0.5rem 1rem;
+        margin: 0.5rem 0;
+      }
+      .guardian-access .row label {
+        flex: 1 1 14rem;
       }
       .guardian-access label {
         display: flex;
@@ -381,8 +512,7 @@ export interface GuardianAccessOverview {
         gap: 0.5rem;
         margin-top: 0.5rem;
       }
-      .guardian-access input[type='text'],
-      .guardian-access select {
+      .guardian-access .keneya-form-control {
         max-width: 100%;
       }
       .guardian-access .actions {
@@ -400,6 +530,7 @@ export interface GuardianAccessOverview {
 })
 export class GuardianAccessComponent {
   private readonly http = inject(HttpClient);
+  private readonly patientService = inject(PatientService);
   private readonly roleContext = inject(RoleContextService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
@@ -424,6 +555,10 @@ export class GuardianAccessComponent {
   readonly documentReference = signal('');
   readonly inPersonChecked = signal(false);
   readonly holderIdentifier = signal('');
+  readonly codeSent = signal<HolderCodeSent | null>(null);
+  readonly code = signal('');
+  readonly codeConfirmed = signal(false);
+  readonly minorCoApproved = signal(false);
   readonly refusalReason = signal<GuardianRefusalReason | null>(null);
   readonly revoking = signal<string | null>(null);
   readonly revokeReason = signal('');
@@ -477,6 +612,23 @@ export class GuardianAccessComponent {
     this.revoking.set(grantId);
   }
 
+  /** A new holder or relationship needs a new code. */
+  onHolder(value: string): void {
+    this.holderIdentifier.set(value);
+    this.resetCode();
+  }
+
+  onRelationship(value: GuardianRelationship | null): void {
+    this.relationship.set(value);
+    this.resetCode();
+  }
+
+  private resetCode(): void {
+    this.codeSent.set(null);
+    this.codeConfirmed.set(false);
+    this.code.set('');
+  }
+
   private checkBody() {
     return {
       relationship: this.relationship(),
@@ -492,14 +644,77 @@ export class GuardianAccessComponent {
     this.documentReference.set('');
     this.inPersonChecked.set(false);
     this.holderIdentifier.set('');
+    this.minorCoApproved.set(false);
     this.refusalReason.set(null);
+    this.resetCode();
+  }
+
+  /** Sends a code to the phone of the parent's own account; the desk sees only the masked number. */
+  sendHolderCode(): void {
+    const holderIdentifier = this.holderIdentifier().trim();
+    const relationship = this.relationship();
+    if (this.busy() || !holderIdentifier || !relationship) return;
+    const generation = this.requestGeneration;
+    this.busy.set(true);
+    this.http
+      .post<HolderCodeSent>(this.url(this.patientId(), '/holder-code'), {
+        holderIdentifier,
+        relationship,
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (sent) => {
+          if (generation !== this.requestGeneration) return;
+          this.busy.set(false);
+          this.codeSent.set(sent);
+          this.codeConfirmed.set(false);
+          this.code.set('');
+        },
+        error: (err: unknown) => {
+          if (generation !== this.requestGeneration) return;
+          this.busy.set(false);
+          this.toast.error(
+            refusalReason(err) ?? this.translate.instant('GUARDIAN_ACCESS.ACTION_FAILED'),
+          );
+        },
+      });
+  }
+
+  /** The parent reads the code back. */
+  confirmCode(): void {
+    const sent = this.codeSent();
+    if (this.busy() || !sent) return;
+    this.busy.set(true);
+    this.patientService
+      .confirmPhoneVerification(sent.challengeId, this.code().trim())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (result) => {
+          this.busy.set(false);
+          this.codeConfirmed.set(!!result?.verified);
+          if (!result?.verified) {
+            this.toast.error(this.translate.instant('GUARDIAN_ACCESS.CODE_WRONG'));
+          }
+        },
+        error: (err: unknown) => {
+          this.busy.set(false);
+          this.toast.error(
+            refusalReason(err) ?? this.translate.instant('GUARDIAN_ACCESS.CODE_WRONG'),
+          );
+        },
+      });
   }
 
   grant(): void {
-    if (this.busy() || !this.checkComplete() || !this.holderIdentifier().trim()) return;
+    const sent = this.codeSent();
+    if (this.busy() || !this.checkComplete() || !sent || !this.codeConfirmed()) return;
     this.write<GuardianAccessOverview>(
       'grants',
-      { ...this.checkBody(), holderIdentifier: this.holderIdentifier().trim() },
+      {
+        ...this.checkBody(),
+        holderIdentifier: this.holderIdentifier().trim(),
+        phoneVerificationId: sent.challengeId,
+      },
       'GUARDIAN_ACCESS.GRANTED_OK',
     );
   }
@@ -524,10 +739,11 @@ export class GuardianAccessComponent {
   }
 
   reopenSharing(): void {
-    if (this.busy() || !this.checkComplete()) return;
+    const teen = this.overview()?.ageBand === 'AGE_15_17';
+    if (this.busy() || !this.checkComplete() || (teen && !this.minorCoApproved())) return;
     this.write<GuardianAccessOverview>(
       'sharing/reopen',
-      this.checkBody(),
+      { ...this.checkBody(), minorCoApproved: teen ? true : null },
       'GUARDIAN_ACCESS.SHARING_REOPENED_OK',
     );
   }

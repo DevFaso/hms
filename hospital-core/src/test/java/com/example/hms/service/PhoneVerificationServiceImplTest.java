@@ -405,6 +405,98 @@ class PhoneVerificationServiceImplTest {
         assertThat(c.isUsedForRegistration()).isFalse();
     }
 
+    /** A verified challenge sent {@code minutesAgo} for {@code purpose}, from this desk at this hospital. */
+    private PhoneOtpChallenge verifiedFor(PhoneOtpPurpose purpose, long minutesAgo) {
+        PhoneOtpChallenge c = challenge();
+        c.setPurpose(purpose);
+        c.setConsumed(true);
+        c.setVerified(true);
+        c.setCreatedAt(NOW.minusMinutes(minutesAgo));
+        org.mockito.Mockito.lenient().when(challengeRepository.findByIdAndRequestedByUserId(challengeId, staffUserId))
+            .thenReturn(Optional.of(c));
+        org.mockito.Mockito.lenient().when(challengeRepository.findById(challengeId)).thenReturn(Optional.of(c));
+        return c;
+    }
+
+    @Test
+    @DisplayName("F5: a bound code is claimed once, for its purpose, desk, hospital and phone, within 10 minutes")
+    void aBoundCodeProvesItsOwnStepOnce() {
+        verifiedFor(PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT, 3);
+        when(challengeRepository.claimUnused(challengeId)).thenReturn(1, 0);
+
+        assertThat(service.consumeBoundChallenge(challengeId, "+226 70 70 70 70",
+            PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT, staffUserId, hospitalId)).isTrue();
+        // Single use: the atomic claim answers 0 the second time.
+        assertThat(service.consumeBoundChallenge(challengeId, "+22670707070",
+            PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT, staffUserId, hospitalId)).isFalse();
+    }
+
+    @Test
+    @DisplayName("F5: a code for another step, desk, hospital or phone, or older than 10 minutes, proves nothing")
+    void aBoundCodeProvesNoOtherStep() {
+        PhoneOtpChallenge c = verifiedFor(PhoneOtpPurpose.EXISTING_ACCOUNT_LINK, 3);
+        when(challengeRepository.claimUnused(challengeId)).thenReturn(1);
+        String phone = "+22670707070";
+
+        assertThat(service.consumeBoundChallenge(challengeId, phone, PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT,
+            staffUserId, hospitalId)).as("another purpose").isFalse();
+        assertThat(service.consumeBoundChallenge(challengeId, phone, PhoneOtpPurpose.EXISTING_ACCOUNT_LINK,
+            UUID.randomUUID(), hospitalId)).as("another desk user").isFalse();
+        assertThat(service.consumeBoundChallenge(challengeId, phone, PhoneOtpPurpose.EXISTING_ACCOUNT_LINK,
+            staffUserId, UUID.randomUUID())).as("another hospital").isFalse();
+        assertThat(service.consumeBoundChallenge(challengeId, "+22670000000", PhoneOtpPurpose.EXISTING_ACCOUNT_LINK,
+            staffUserId, hospitalId)).as("another phone").isFalse();
+        c.setCreatedAt(NOW.minusMinutes(PhoneVerificationService.BOUND_CHALLENGE_MAX_AGE_MINUTES).minusSeconds(1));
+        assertThat(service.consumeBoundChallenge(challengeId, phone, PhoneOtpPurpose.EXISTING_ACCOUNT_LINK,
+            staffUserId, hospitalId)).as("older than the bound").isFalse();
+        c.setCreatedAt(NOW.minusMinutes(3));
+        c.setVerified(false);
+        assertThat(service.consumeBoundChallenge(challengeId, phone, PhoneOtpPurpose.EXISTING_ACCOUNT_LINK,
+            staffUserId, hospitalId)).as("never read back").isFalse();
+        verify(challengeRepository, never()).claimUnused(any());
+
+        c.setVerified(true);
+        assertThat(service.consumeBoundChallenge(challengeId, phone, PhoneOtpPurpose.EXISTING_ACCOUNT_LINK,
+            staffUserId, hospitalId)).as("this step, this desk, in time").isTrue();
+    }
+
+    @Test
+    @DisplayName("F5: a registration code never links an account, and a link or guardian code never registers")
+    void registrationAndBoundCodesDoNotCross() {
+        verifiedFor(PhoneOtpPurpose.REGISTRATION_PHONE_VERIFICATION, 3);
+        org.mockito.Mockito.lenient().when(challengeRepository.claimUnused(challengeId)).thenReturn(1);
+        assertThat(service.consumeBoundChallenge(challengeId, "+22670707070", PhoneOtpPurpose.EXISTING_ACCOUNT_LINK,
+            staffUserId, hospitalId)).isFalse();
+
+        for (PhoneOtpPurpose bound : List.of(PhoneOtpPurpose.EXISTING_ACCOUNT_LINK,
+                PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT)) {
+            PhoneOtpChallenge c = verifiedFor(bound, 3);
+            assertThat(service.consumeVerifiedChallenge(challengeId, "+22670707070")).as(bound.name()).isFalse();
+            assertThat(c.isUsedForRegistration()).isFalse();
+        }
+    }
+
+    @Test
+    @DisplayName("F5: a code is sent with its purpose, and the cooldown is the purpose's own")
+    void aCodeIsSentWithItsPurpose() {
+        allowRequest();
+        when(challengeRepository.save(any(PhoneOtpChallenge.class))).thenAnswer(inv -> {
+            PhoneOtpChallenge saved = inv.getArgument(0);
+            saved.setId(challengeId);
+            return saved;
+        });
+
+        service.requestVerification("+22670707070", staffUserId, hospitalId, PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT);
+
+        org.mockito.ArgumentCaptor<PhoneOtpChallenge> saved = org.mockito.ArgumentCaptor.forClass(PhoneOtpChallenge.class);
+        verify(challengeRepository).save(saved.capture());
+        assertThat(saved.getValue().getPurpose()).isEqualTo(PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT);
+        assertThat(saved.getValue().getRequestedByUserId()).isEqualTo(staffUserId);
+        assertThat(saved.getValue().getHospitalId()).isEqualTo(hospitalId);
+        verify(challengeRepository).findByPhoneNumberAndPurposeAndConsumedFalse("+22670707070",
+            PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT);
+    }
+
     @Test
     @DisplayName("the code is still valid at exactly expiresAt and expired one nanosecond later")
     void expiryBoundaryUsesInjectedClock() {

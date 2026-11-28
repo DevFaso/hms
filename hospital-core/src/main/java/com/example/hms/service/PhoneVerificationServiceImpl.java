@@ -91,6 +91,16 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
 
     @Override
     public ChallengeView requestRegistrationVerification(String rawPhone, UUID requestedByUserId, UUID hospitalId) {
+        return requestVerification(rawPhone, requestedByUserId, hospitalId,
+            PhoneOtpPurpose.REGISTRATION_PHONE_VERIFICATION);
+    }
+
+    @Override
+    public ChallengeView requestVerification(String rawPhone, UUID requestedByUserId, UUID hospitalId,
+                                             PhoneOtpPurpose purpose) {
+        if (purpose == null) {
+            throw new IllegalArgumentException("purpose");
+        }
         String phone = normalizePhone(rawPhone);
         if (!SmsCountryPolicy.allows(phone)) {
             // Every code is a paid SMS: only well-formed numbers in the countries we text.
@@ -104,7 +114,7 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
             throw new BusinessException("phoneVerification.limitReached");
         }
         List<PhoneOtpChallenge> active = challengeRepository
-            .findByPhoneNumberAndPurposeAndConsumedFalse(phone, PhoneOtpPurpose.REGISTRATION_PHONE_VERIFICATION);
+            .findByPhoneNumberAndPurposeAndConsumedFalse(phone, purpose);
         boolean withinCooldown = active.stream()
             .anyMatch(c -> c.getCreatedAt() != null
                 && c.getCreatedAt().isAfter(LocalDateTime.now(clock).minusSeconds(RESEND_COOLDOWN_SECONDS)));
@@ -133,7 +143,7 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
 
         PhoneOtpChallenge challenge = PhoneOtpChallenge.builder()
             .phoneNumber(phone)
-            .purpose(PhoneOtpPurpose.REGISTRATION_PHONE_VERIFICATION)
+            .purpose(purpose)
             .verificationKey(LOCAL_CODE_PREFIX + salt + ":" + hashCode(salt, code))
             .expiresAt(LocalDateTime.now(clock).plusSeconds(otpTtlSeconds))
             .consumed(false)
@@ -260,16 +270,41 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
         if (challengeId == null || rawPhone == null || rawPhone.isBlank()) {
             return false;
         }
+        // A code sent for another step (an existing account's link, a guardian's access) never registers a patient.
         return challengeRepository.findById(challengeId)
+            .filter(c -> c.getPurpose() == null || c.getPurpose() == PhoneOtpPurpose.REGISTRATION_PHONE_VERIFICATION)
             .filter(PhoneOtpChallenge::isVerified)
             .filter(c -> !c.isUsedForRegistration())
             .filter(c -> c.getPhoneNumber().equals(normalizePhone(rawPhone)))
-            .map(c -> {
-                c.setUsedForRegistration(true);
-                challengeRepository.save(c);
-                return true;
-            })
+            .map(this::claim)
             .orElse(false);
+    }
+
+    @Override
+    public boolean consumeBoundChallenge(UUID challengeId, String rawPhone, PhoneOtpPurpose purpose,
+                                         UUID requestedByUserId, UUID hospitalId) {
+        if (challengeId == null || rawPhone == null || rawPhone.isBlank() || purpose == null
+            || requestedByUserId == null || hospitalId == null) {
+            return false;
+        }
+        String phone = normalizePhone(rawPhone);
+        LocalDateTime oldest = LocalDateTime.now(clock).minusMinutes(BOUND_CHALLENGE_MAX_AGE_MINUTES);
+        return challengeRepository.findByIdAndRequestedByUserId(challengeId, requestedByUserId)
+            .filter(c -> c.getPurpose() == purpose)
+            .filter(c -> hospitalId.equals(c.getHospitalId()))
+            .filter(PhoneOtpChallenge::isVerified)
+            .filter(c -> !c.isUsedForRegistration())
+            .filter(c -> c.getCreatedAt() != null && !c.getCreatedAt().isBefore(oldest))
+            .filter(c -> phone.equals(c.getPhoneNumber()))
+            .map(c -> challengeRepository.claimUnused(c.getId()) == 1)
+            .orElse(false);
+    }
+
+    /** Marks a verified challenge used: it proves one step, once. */
+    private boolean claim(PhoneOtpChallenge challenge) {
+        challenge.setUsedForRegistration(true);
+        challengeRepository.save(challenge);
+        return true;
     }
 
     /**

@@ -67,6 +67,7 @@ interface CodeSent {
               {{ 'EXISTING_ACCOUNT.IDENTIFIER' | translate }} *
               <input
                 type="text"
+                class="keneya-form-control"
                 id="existingAccountIdentifier"
                 maxlength="255"
                 autocomplete="off"
@@ -95,6 +96,7 @@ interface CodeSent {
                   {{ 'EXISTING_ACCOUNT.CODE' | translate }} *
                   <input
                     type="text"
+                    class="keneya-form-control"
                     inputmode="numeric"
                     maxlength="6"
                     autocomplete="one-time-code"
@@ -123,6 +125,7 @@ interface CodeSent {
             <label>
               {{ 'GUARDIAN_ACCESS.DOC_TYPE' | translate }} *
               <select
+                class="keneya-form-control"
                 data-testid="existing-account-doc-type"
                 [ngModel]="documentType()"
                 (ngModelChange)="documentType.set($event)"
@@ -137,6 +140,7 @@ interface CodeSent {
               {{ 'GUARDIAN_ACCESS.DOC_REF' | translate }} *
               <input
                 type="text"
+                class="keneya-form-control"
                 maxlength="100"
                 autocomplete="off"
                 data-testid="existing-account-doc-ref"
@@ -189,8 +193,7 @@ interface CodeSent {
         align-items: flex-start;
         gap: 0.5rem;
       }
-      .existing-account input[type='text'],
-      .existing-account select {
+      .existing-account .keneya-form-control {
         max-width: 100%;
       }
     `,

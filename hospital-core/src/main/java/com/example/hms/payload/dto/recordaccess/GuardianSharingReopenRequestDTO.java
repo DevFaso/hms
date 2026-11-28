@@ -15,12 +15,17 @@ import jakarta.validation.constraints.Size;
  * @param documentType      the document checked in person
  * @param documentReference its number or reference (no image)
  * @param inPersonChecked   staff attest the parent or guardian was present and the document seen
+ * @param minorCoApproved   from 15, staff attest the patient is present and agrees (the parent alone does not
+ *                          re-open a 15-17-year-old's sharing); ignored under 15
  */
 public record GuardianSharingReopenRequestDTO(
     @NotNull(message = "{guardianAccess.relationship.required}") GuardianRelationship relationship,
     @NotNull(message = "{guardianAccess.documentType.required}") IdentityDocumentType documentType,
     @NotBlank(message = "{guardianAccess.documentReference.length}")
     @Size(min = 3, max = 100, message = "{guardianAccess.documentReference.length}") String documentReference,
-    @AssertTrue(message = "{guardianAccess.inPersonChecked.required}") boolean inPersonChecked
+    @com.example.hms.validation.ReportedOn("inPersonChecked")
+    @NotNull(message = "{guardianAccess.inPersonChecked.required}")
+    @AssertTrue(message = "{guardianAccess.inPersonChecked.required}") Boolean inPersonChecked,
+    Boolean minorCoApproved
 ) {
 }

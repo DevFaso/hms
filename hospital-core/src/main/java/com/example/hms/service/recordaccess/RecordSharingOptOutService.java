@@ -25,10 +25,11 @@ public interface RecordSharingOptOutService {
     /**
      * QA D4803 (r82): {@link #revoke} for a minor at the desk, with a parent or the legal guardian present. The
      * relationship and the document checked are stored on the row the re-opening ends, and audited (never the
-     * document reference). The caller has checked the patient's hospital and age.
+     * document reference), with {@code minorCoApproved} when a 15-17-year-old agreed in person. The caller has
+     * checked the patient's hospital and age, who recorded the opt-out, and the patient's agreement.
      */
     RecordSharingOptOutDTO revokeWithGuardian(UUID patientId, UUID actorUserId,
                                               com.example.hms.enums.GuardianRelationship relationship,
                                               com.example.hms.enums.IdentityDocumentType documentType,
-                                              String documentReference, Locale locale);
+                                              String documentReference, Boolean minorCoApproved, Locale locale);
 }

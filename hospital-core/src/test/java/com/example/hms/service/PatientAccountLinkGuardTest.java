@@ -165,6 +165,9 @@ class PatientAccountLinkGuardTest {
             return a;
         }
 
+        /** QA D4806 (r82) review: every refusal of this path is the one answer, whatever the account is. */
+        private static final String NOT_LINKABLE = PatientAccountLinkGuard.EXISTING_NOT_LINKABLE_KEY;
+
         private void nurseElsewhere() {
             when(assignmentRepository.existsByUserIdAndRole_CodeNot(user.getId(), "ROLE_PATIENT")).thenReturn(true);
             when(assignmentRepository.findByUserId(user.getId()))
@@ -186,7 +189,7 @@ class PatientAccountLinkGuardTest {
             when(assignmentRepository.findByUserId(user.getId()))
                 .thenReturn(java.util.List.of(at(elsewhere, "ROLE_NURSE"), at(here, "ROLE_RECEPTIONIST")));
             assertThatThrownBy(() -> guard.requireLinkableExistingStaffAccount(user, here))
-                .isInstanceOf(ConflictException.class).hasMessage("identifier:linkedAccount.staffHere");
+                .isInstanceOf(ConflictException.class).hasMessage(NOT_LINKABLE);
 
             when(assignmentRepository.findByUserId(user.getId()))
                 .thenReturn(java.util.List.of(at(elsewhere, "ROLE_NURSE")));
@@ -196,7 +199,7 @@ class PatientAccountLinkGuardTest {
             staffHere.setHospital(h);
             when(staffRepository.findByUserId(user.getId())).thenReturn(java.util.List.of(staffHere));
             assertThatThrownBy(() -> guard.requireLinkableExistingStaffAccount(user, here))
-                .isInstanceOf(ConflictException.class).hasMessage("identifier:linkedAccount.staffHere");
+                .isInstanceOf(ConflictException.class).hasMessage(NOT_LINKABLE);
         }
 
         @Test
@@ -205,7 +208,7 @@ class PatientAccountLinkGuardTest {
             user.getUserRoles().add(link(role("ROLE_PATIENT")));
 
             assertThatThrownBy(() -> guard.requireLinkableExistingStaffAccount(user, here))
-                .isInstanceOf(ConflictException.class).hasMessage("identifier:linkedAccount.notStaffAccount");
+                .isInstanceOf(ConflictException.class).hasMessage(NOT_LINKABLE);
         }
 
         @Test
@@ -213,13 +216,13 @@ class PatientAccountLinkGuardTest {
         void superAdminAndLinkedAreRefused() {
             user.getUserRoles().add(link(role("ROLE_SUPER_ADMIN")));
             assertThatThrownBy(() -> guard.requireLinkableExistingStaffAccount(user, here))
-                .isInstanceOf(ConflictException.class).hasMessage("identifier:linkedAccount.notLinkable");
+                .isInstanceOf(ConflictException.class).hasMessage(NOT_LINKABLE);
 
             user.getUserRoles().clear();
             nurseElsewhere();
             when(patientRepository.existsByUserId(user.getId())).thenReturn(true);
             assertThatThrownBy(() -> guard.requireLinkableExistingStaffAccount(user, here))
-                .isInstanceOf(ConflictException.class).hasMessage("identifier:linkedAccount.alreadyLinked");
+                .isInstanceOf(ConflictException.class).hasMessage(NOT_LINKABLE);
         }
 
         @Test

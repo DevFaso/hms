@@ -5,6 +5,8 @@ import com.example.hms.payload.dto.recordaccess.GuardianAccessGrantRequestDTO;
 import com.example.hms.payload.dto.recordaccess.GuardianAccessOverviewDTO;
 import com.example.hms.payload.dto.recordaccess.GuardianAccessRefusalRequestDTO;
 import com.example.hms.payload.dto.recordaccess.GuardianAccessRevokeRequestDTO;
+import com.example.hms.payload.dto.recordaccess.GuardianHolderCodeRequestDTO;
+import com.example.hms.payload.dto.recordaccess.GuardianHolderCodeResponseDTO;
 import com.example.hms.payload.dto.recordaccess.GuardianSharingReopenRequestDTO;
 import com.example.hms.security.audit.WriteAudited;
 import com.example.hms.security.chart.RestrictedChartPolicy;
@@ -27,10 +29,10 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.UUID;
 
 /**
- * QA D4803 (r82), rule MINOR_PORTAL_RIGHTS 2026-11-28.1 (GuardianAccessService): the desk path for a minor's family access and
+ * QA D4803 (r82), rule MINOR_PORTAL_RIGHTS 2026-11-28.2 (GuardianAccessService): the desk path for a minor's family access and
  * sharing, which the minors' refusal messages name. A hospital admin or the desk, at the hospital the minor is
- * registered at, after checking the parent or guardian in person: gives access, records a refusal, withdraws an
- * access, re-opens sharing. Access management only, no chart content: the desk reads no clinical notes.
+ * registered at, after checking the parent or guardian in person: sends a code to the parent's own account and gives
+ * access once it is read back, records a refusal, withdraws an access, re-opens sharing. Access management only, no chart content: the desk reads no clinical notes.
  *
  * <p>Every write is a POST, so no blanket {@code DELETE /patients/**} matcher narrows the desk out of a withdrawal.
  */
@@ -43,6 +45,7 @@ import java.util.UUID;
 public class GuardianAccessController {
 
     static final String DESK_ROLES = "hasAnyAuthority('ROLE_HOSPITAL_ADMIN','ROLE_RECEPTIONIST')";
+    private static final String HOSPITAL_ADMIN = "ROLE_HOSPITAL_ADMIN";
 
     private final GuardianAccessService guardianAccessService;
     private final ControllerAuthUtils authUtils;
@@ -56,10 +59,23 @@ public class GuardianAccessController {
         return ResponseEntity.ok(guardianAccessService.overview(patientId));
     }
 
+    @Operation(summary = "Send a code to the phone of the parent's or guardian's own account",
+        description = "Before access is given: the code goes to the account's own phone, shown masked with the "
+            + "relationship recorded. Every account that cannot receive access answers alike, and no code is sent.")
+    @WriteAudited(skip = true, reason = "the verification service audits the dispatch; nothing else is written")
+    @PostMapping("/holder-code")
+    @PreAuthorize(DESK_ROLES)
+    public ResponseEntity<GuardianHolderCodeResponseDTO> sendHolderCode(@PathVariable UUID patientId,
+                                                                        @Valid @RequestBody GuardianHolderCodeRequestDTO body,
+                                                                        Authentication auth) {
+        return ResponseEntity.ok(guardianAccessService.sendHolderCode(patientId, body,
+            authUtils.resolveUserId(auth).orElse(null), authUtils.hasAuthority(auth, HOSPITAL_ADMIN)));
+    }
+
     @Operation(summary = "Give a parent or the legal guardian access to a minor's record",
-        description = "After an in-person check: the relationship, the document checked and who checked it are "
-            + "recorded, and the grant is a verified parent's or guardian's. Restricted categories stay hidden from "
-            + "the parent; the access ends at 18.")
+        description = "After an in-person check and the code read back from the account's own phone: the "
+            + "relationship, the document checked and who checked it are recorded, and the grant is a verified "
+            + "parent's or guardian's. Restricted categories stay hidden from the parent; the access ends at 18.")
     @WriteAudited(skip = true, reason = "service emits GUARDIAN_ACCESS_GRANTED after commit, ids and codes only")
     @PostMapping("/grants")
     @PreAuthorize(DESK_ROLES)
@@ -67,7 +83,7 @@ public class GuardianAccessController {
                                                            @Valid @RequestBody GuardianAccessGrantRequestDTO body,
                                                            Authentication auth) {
         return ResponseEntity.ok(guardianAccessService.grant(patientId, body,
-            authUtils.resolveUserId(auth).orElse(null), authUtils.hasAuthority(auth, "ROLE_HOSPITAL_ADMIN")));
+            authUtils.resolveUserId(auth).orElse(null), authUtils.hasAuthority(auth, HOSPITAL_ADMIN)));
     }
 
     @Operation(summary = "Record a refused request for access to a minor's record",
@@ -93,11 +109,13 @@ public class GuardianAccessController {
                                                             @Valid @RequestBody GuardianAccessRevokeRequestDTO body,
                                                             Authentication auth) {
         return ResponseEntity.ok(guardianAccessService.revoke(patientId, grantId, body.reason(),
-            authUtils.resolveUserId(auth).orElse(null)));
+            authUtils.resolveUserId(auth).orElse(null), authUtils.hasAuthority(auth, HOSPITAL_ADMIN)));
     }
 
     @Operation(summary = "Switch a minor's cross-hospital sharing back on, a parent or guardian present",
-        description = "The relationship and the document checked are recorded on the opt-out the re-opening ends.")
+        description = "The relationship and the document checked are recorded on the opt-out the re-opening ends. "
+            + "From 15 the patient is present and agrees; an opt-out an administrator recorded is ended by an "
+            + "administrator only.")
     @WriteAudited(skip = true, reason = "the opt-out service emits CONSENT_UPDATE after commit")
     @PostMapping("/sharing/reopen")
     @PreAuthorize(DESK_ROLES)
@@ -105,6 +123,7 @@ public class GuardianAccessController {
                                                                    @Valid @RequestBody GuardianSharingReopenRequestDTO body,
                                                                    Authentication auth) {
         return ResponseEntity.ok(guardianAccessService.reopenSharing(patientId, body,
-            authUtils.resolveUserId(auth).orElse(null), LocaleContextHolder.getLocale()));
+            authUtils.resolveUserId(auth).orElse(null), authUtils.hasAuthority(auth, HOSPITAL_ADMIN),
+            LocaleContextHolder.getLocale()));
     }
 }

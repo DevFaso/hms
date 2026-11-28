@@ -40,10 +40,11 @@ public class PatientAccountLinkGuard {
 
     static final String STAFF_ACCOUNT_KEY = "userId:patient.account.staffAccount";
     static final String ALREADY_LINKED_KEY = "userId:patient.account.alreadyLinked";
+    /**
+     * QA D4806 (r82): the one answer of the existing-account step, whatever the reason an account cannot be linked,
+     * so the step never tells the desk what kind of account an identifier names.
+     */
     static final String EXISTING_NOT_LINKABLE_KEY = "identifier:linkedAccount.notLinkable";
-    static final String EXISTING_NOT_STAFF_KEY = "identifier:linkedAccount.notStaffAccount";
-    static final String EXISTING_STAFF_HERE_KEY = "identifier:linkedAccount.staffHere";
-    static final String EXISTING_ALREADY_LINKED_KEY = "identifier:linkedAccount.alreadyLinked";
     private static final String PATIENT = "PATIENT";
     private static final String ROLE_PATIENT = "ROLE_PATIENT";
     private static final String USER_NOT_FOUND_KEY = "user.notFound";
@@ -96,7 +97,7 @@ public class PatientAccountLinkGuard {
      * was identified in person and read back a code sent to that account's phone
      * ({@code ExistingAccountPatientRegistrationService}, the only caller). The account then holds a PATIENT role
      * here and its staff roles elsewhere: here it acts only as a patient, there only as staff (r81 #1392).
-     * Refused, as a 409 on {@code identifier}:
+     * Refused, as ONE 409 on {@code identifier} whatever the reason ({@link #EXISTING_NOT_LINKABLE_KEY}):
      * <ul>
      *   <li>an account that is not a staff account (a patient's own account links its record through
      *       {@code POST /registrations});</li>
@@ -111,7 +112,7 @@ public class PatientAccountLinkGuard {
             throw new ConflictException(EXISTING_NOT_LINKABLE_KEY);
         }
         if (!isStaffAccount(user)) {
-            throw new ConflictException(EXISTING_NOT_STAFF_KEY);
+            throw new ConflictException(EXISTING_NOT_LINKABLE_KEY);
         }
         UUID userId = user.getId();
         boolean staffHere = staffRepository.findByUserId(userId).stream()
@@ -120,7 +121,7 @@ public class PatientAccountLinkGuard {
                 .anyMatch(a -> a.getHospital() != null && hospitalId.equals(a.getHospital().getId())
                     && a.getRole() != null && !isPatientRole(a.getRole()));
         if (staffHere) {
-            throw new ConflictException(EXISTING_STAFF_HERE_KEY);
+            throw new ConflictException(EXISTING_NOT_LINKABLE_KEY);
         }
         boolean superAdmin = assignmentRepository.findByUserId(userId).stream()
                 .anyMatch(a -> a.getRole() != null && isSuperAdminRole(a.getRole()))
@@ -130,7 +131,7 @@ public class PatientAccountLinkGuard {
             throw new ConflictException(EXISTING_NOT_LINKABLE_KEY);
         }
         if (patientRepository.existsByUserId(userId)) {
-            throw new ConflictException(EXISTING_ALREADY_LINKED_KEY);
+            throw new ConflictException(EXISTING_NOT_LINKABLE_KEY);
         }
     }
 
