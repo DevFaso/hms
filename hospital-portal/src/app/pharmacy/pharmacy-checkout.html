@@ -156,9 +156,10 @@
           min="1"
           step="1"
           [(ngModel)]="amount"
-          [readonly]="hasCharge() || isTopUp()"
+          [readonly]="hasCharge()"
         />
-        <!-- QA D843: the server's price, as text as well as in the read-only box -->
+        <!-- QA D843: the server's price, as text as well as in the read-only box. Review of #1408: a top-up
+             always carries the fill's charge, so its amount is read-only too. -->
         @if (hasCharge()) {
           <p class="field-hint" data-testid="checkout-charge">{{ amount | cfa: 'XOF' }}</p>
         }
