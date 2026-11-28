@@ -215,11 +215,19 @@ class FillCoverShareTest {
     }
 
     @Test
-    @DisplayName("the insurer share is the larger of a live claim and the cover's share; zero with neither")
+    @DisplayName("the insurer share is the larger of a live claim and the claim rule's share (cover, else plan)")
     void theInsurerShare() {
-        planPaysThreeQuarters();
         when(deferrals.findByHospitalIdAndPrescriptionIdAndStatusInOrderByRequestedAtAsc(eq(hospitalId),
             eq(prescriptionId), any())).thenReturn(List.of());
+        assertThat(share.insurerShare(fill, hospitalId)).as("no plan, no cover, no claim").isEqualByComparingTo("0");
+
+        planPaysThreeQuarters();
+        // QA D4753 (r82): with a plan and no claim yet, the share is the plan's (it read 0, and the patient paid all).
+        assertThat(share.insurerShare(fill, hospitalId)).isEqualByComparingTo("1170");
+        assertThat(share.claimRuleShare(fill, hospitalId)).contains(new BigDecimal("1170.00"));
+        // A claim the insurer rejected, with none replacing it: the patient pays the whole charge.
+        when(claims.existsByDispenseIdAndClaimStatus(fill.getId(),
+            com.example.hms.enums.PharmacyClaimStatus.REJECTED)).thenReturn(true);
         assertThat(share.insurerShare(fill, hospitalId)).isEqualByComparingTo("0");
 
         when(claims.sumLiveForDispense(fill.getId())).thenReturn(new BigDecimal("1170"));

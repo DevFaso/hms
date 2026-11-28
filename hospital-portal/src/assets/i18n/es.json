@@ -17792,5 +17792,14 @@
     "UNIT_NOT_RECORDED_NOTE": "Unit not recorded: movements older than the recording of the unit. The quantities are as they were entered.",
     "PERIOD": "Period",
     "FILE_NAME": "stock-consumption"
+  },
+  "R82_PHARMACY": {
+    "HANDOVER": {
+      "SHARES": "Parte de la aseguradora: {{insurer}}. Parte del paciente: {{patient}} (pendiente de cobro: {{patientDue}}).",
+      "INSURER_TO_CLAIM": "La parte de la aseguradora aún no se ha reclamado: cree y envíe la solicitud de reembolso. El paciente solo paga su parte."
+    },
+    "CHECKOUT": {
+      "PATIENT_SHARE_OPTION": "parte del paciente {{patient}} (de {{charge}})"
+    }
   }
 }

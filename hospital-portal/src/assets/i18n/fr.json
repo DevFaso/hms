@@ -17792,5 +17792,14 @@
     "UNIT_NOT_RECORDED_NOTE": "Unité non enregistrée : mouvements antérieurs à l’enregistrement de l’unité. Les quantités sont telles qu’elles ont été saisies.",
     "PERIOD": "Période",
     "FILE_NAME": "consommation-stock"
+  },
+  "R82_PHARMACY": {
+    "HANDOVER": {
+      "SHARES": "Part de l’assureur : {{insurer}}. Part du patient : {{patient}} (reste à encaisser : {{patientDue}}).",
+      "INSURER_TO_CLAIM": "La part de l’assureur n’est pas encore réclamée : créez et envoyez la demande de remboursement. Le patient ne paie que sa part."
+    },
+    "CHECKOUT": {
+      "PATIENT_SHARE_OPTION": "part du patient {{patient}} (sur {{charge}})"
+    }
   }
 }

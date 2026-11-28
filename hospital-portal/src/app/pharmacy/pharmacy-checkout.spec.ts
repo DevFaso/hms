@@ -277,6 +277,42 @@ describe('PharmacyCheckoutComponent (QA D264)', () => {
     );
   });
 
+  it('QA D4753 (r82): an insured fill is listed and pre-filled with the patient share only', () => {
+    create(3600, false);
+    const fixture = TestBed.createComponent(PharmacyCheckoutComponent);
+    const view = fixture.componentInstance;
+    fixture.detectChanges();
+    view.dispenses.set([
+      {
+        id: 'd-ins',
+        medicationName: 'Métronidazole',
+        patientName: 'Adama Traoré',
+        quantityDispensed: 10,
+        chargeAmount: 300,
+        insurerShareAmount: 225,
+        patientShareAmount: 75,
+      },
+    ] as never);
+    fixture.detectChanges();
+    const option = (fixture.nativeElement as HTMLElement).querySelector(
+      '#dispenseId option[value="d-ins"]',
+    );
+    expect(option?.textContent).toContain('R82_PHARMACY.CHECKOUT.PATIENT_SHARE_OPTION');
+    svc.getDispense.and.returnValue(
+      of({
+        data: {
+          id: 'd-ins',
+          chargeAmount: 300,
+          insurerShareAmount: 225,
+          patientShareAmount: 75,
+          paid: false,
+        },
+      } as unknown as DispenseResult),
+    );
+    view.pickDispense('d-ins');
+    expect(view.amount).toBe(75);
+  });
+
   it('exposes the current lookup/payment step and hides steps on the receipt', () => {
     const c = create(2250);
     fixture.detectChanges();

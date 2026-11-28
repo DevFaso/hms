@@ -82,7 +82,17 @@
                 ({{ d.patientMrn }})
               }
               · {{ d.medicationName }} · {{ d.quantityDispensed | countUnit: d.unit }} ·
-              @if (d.chargeAmount !== null && d.chargeAmount !== undefined) {
+              @if (d.patientShareAmount !== null && d.patientShareAmount !== undefined) {
+                <!-- QA D4753 (r82): an insured fill lists what the patient pays, not the whole charge. -->
+                {{
+                  'R82_PHARMACY.CHECKOUT.PATIENT_SHARE_OPTION'
+                    | translate
+                      : {
+                          patient: (d.patientShareAmount | cfa: 'XOF'),
+                          charge: (d.chargeAmount | cfa: 'XOF'),
+                        }
+                }}
+              } @else if (d.chargeAmount !== null && d.chargeAmount !== undefined) {
                 {{ d.chargeAmount | cfa: 'XOF' }}
               } @else {
                 {{ 'R81_DISPENSING.CHECKOUT.NOT_PRICED' | translate }}

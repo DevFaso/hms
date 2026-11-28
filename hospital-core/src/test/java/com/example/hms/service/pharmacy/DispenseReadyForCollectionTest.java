@@ -882,6 +882,32 @@ class DispenseReadyForCollectionTest {
         }
 
         @Test
+        @DisplayName("QA D4753 (r82): an insured fill with no claim yet reads both shares; the patient owes only theirs")
+        void anInsuredFillReadsBothSharesBeforeAnyClaim() {
+            theSecondStoreHoldsTheSyrupWithNoPrice();
+            inventoryItem.setUnitPrice(new BigDecimal("900"));
+            Dispense d = preparedFill();
+            stubLocked(d);
+            when(roleValidator.getCurrentUserId()).thenReturn(userId);
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(paymentRepository.sumPostedForDispense(dispenseId)).thenReturn(BigDecimal.ZERO);
+            noClaimCovers();
+            FillCoverShare cover = mock(FillCoverShare.class);
+            when(cover.insurerShare(any(), eq(hospitalId))).thenReturn(new BigDecimal("6750"));
+            service.setFillCoverShare(cover);
+
+            // The hand-over still waits for the insurer's share to be claimed (or a cover): nothing is waived.
+            assertThatThrownBy(() -> service.handOver(dispenseId, null))
+                    .extracting("messageKey").isEqualTo("pharmacy.handOver.unpaid");
+            var status = service.getPaymentStatus(dispenseId);
+
+            assertThat(status.getInsurerShare()).isEqualByComparingTo("6750");
+            assertThat(status.getPatientShare()).isEqualByComparingTo("2250");
+            assertThat(status.getPatientDue()).isEqualByComparingTo("2250");
+            assertThat(status.getDue()).isEqualByComparingTo("9000");
+        }
+
+        @Test
         @DisplayName("an item the store documented as free is handed over with nothing to pay, and the status carries the reason")
         void aDocumentedFreeItemIsHandedOver() {
             inventoryItem.setUnitPrice(null);

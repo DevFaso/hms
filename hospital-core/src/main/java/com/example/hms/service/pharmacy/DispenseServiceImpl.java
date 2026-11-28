@@ -933,8 +933,17 @@ public class DispenseServiceImpl implements DispenseService {
         } else {
             status = "UNPAID";
         }
+        // QA D4753 (r82): the insurer's share by the claim's rule, read before any claim exists, and the patient's.
+        BigDecimal insurer = settlement.charge().signum() > 0 && fillCoverShare != null
+                ? java.util.Objects.requireNonNullElse(fillCoverShare.insurerShare(dispense, hospitalId),
+                        BigDecimal.ZERO)
+                : BigDecimal.ZERO;
+        BigDecimal patientShare = settlement.charge().subtract(insurer).max(BigDecimal.ZERO);
         return com.example.hms.payload.dto.pharmacy.DispensePaymentStatusDTO.builder()
                 .dispenseId(dispense.getId())
+                .insurerShare(insurer)
+                .patientShare(patientShare)
+                .patientDue(patientShare.subtract(settlement.paid()).max(BigDecimal.ZERO))
                 .quantity(dispense.getQuantityDispensed())
                 .unit(dispense.getUnit())
                 .charge(settlement.charge())
@@ -1898,18 +1907,28 @@ public class DispenseServiceImpl implements DispenseService {
         // QA D264: the checkout takes the amount from here, not from a typed figure.
         dto.setChargeAmount(DispenseCharge.of(dispense, inventoryItemRepository).orElse(null));
         // QA D3408 (r70): with an insurer share, the checkout takes the patient share, not the whole charge.
-        if (fillCoverShare != null && dto.getChargeAmount() != null && dispense.getPharmacy() != null
-                && dispense.getPharmacy().getHospital() != null) {
-            BigDecimal insurer = fillCoverShare.insurerShare(dispense, dispense.getPharmacy().getHospital().getId());
-            if (insurer.signum() > 0) {
-                dto.setInsurerShareAmount(insurer);
-                dto.setPatientShareAmount(dto.getChargeAmount().subtract(insurer).max(BigDecimal.ZERO));
-            }
-        }
+        withShares(dto, dispense);
         // QA D843: a paid fill was offered at the checkout with nothing saying so.
         dto.setPaid(paymentRepository.existsByDispense_IdAndStatus(
                 dispense.getId(), com.example.hms.enums.PharmacyPaymentStatus.POSTED));
         return dto;
+    }
+
+    /**
+     * QA D3408 / D4753 (r82): the insurer and patient shares of a priced fill ({@link FillCoverShare#insurerShare},
+     * the claim's rule), so the checkout's list, its amount and the hand-over show the patient's share before any
+     * claim exists. Nothing is set when the insurer pays nothing of it.
+     */
+    private void withShares(DispenseResponseDTO dto, Dispense dispense) {
+        if (fillCoverShare == null || dto.getChargeAmount() == null || dispense.getPharmacy() == null
+                || dispense.getPharmacy().getHospital() == null) {
+            return;
+        }
+        BigDecimal insurer = fillCoverShare.insurerShare(dispense, dispense.getPharmacy().getHospital().getId());
+        if (insurer != null && insurer.signum() > 0) {
+            dto.setInsurerShareAmount(insurer);
+            dto.setPatientShareAmount(dto.getChargeAmount().subtract(insurer).max(BigDecimal.ZERO));
+        }
     }
 
     @Override
@@ -2027,6 +2046,8 @@ public class DispenseServiceImpl implements DispenseService {
             // QA D4186 (r81): the checkout's picker shows what each fill still to pay costs.
             if (!paid.contains(d.getId()) && d.getStatus() != DispenseStatus.CANCELLED) {
                 dto.setChargeAmount(DispenseCharge.of(d, inventoryItemRepository).orElse(null));
+                // QA D4753 (r82): and the patient's share of it when a plan covers it.
+                withShares(dto, d);
             }
             return dto;
         });
