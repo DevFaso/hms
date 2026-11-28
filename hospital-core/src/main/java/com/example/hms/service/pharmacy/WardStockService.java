@@ -43,7 +43,7 @@ import java.util.UUID;
  * ({@link PharmacyType#HOSPITAL_DISPENSARY}) whose fulfilment mode is « Pharmacie d'hospitalisation »
  * ({@link PharmacyFulfillmentMode#INPATIENT_DISPENSARY}), set on the store by the administrator. A nurse of the
  * hospital reads its shelf and records what the ward takes off it: the units leave the shortest-dated usable lots
- * first (FEFO), each lot as a {@code DISPENSE} movement whose reason starts « Ward draw: », so the consumption report,
+ * first (FEFO), each lot as a {@code WARD_DRAW} movement whose reason starts « Ward draw: », so the consumption report,
  * the movement list and the counts see it as stock that left for care. A controlled medicine never leaves this way: it
  * is witnessed at the pharmacy. Everything is scoped to the nurse's active hospital; another hospital's store answers
  * as a missing one.
@@ -64,34 +64,37 @@ public class WardStockService {
     private final UserRepository userRepository;
     private final RoleValidator roleValidator;
     private final AuditEventLogService auditEventLogService;
+    /** QA D964: the lot taken is the shortest-dated usable one (the draw takes them in that order). */
+    private final FefoLotPolicy fefoLotPolicy;
 
     /** The ward stores of the nurse's hospital, by name. */
     @Transactional(readOnly = true)
-    public List<WardStockDTO.Store> stores() {
+    public List<WardStockDTO.WardStore> stores() {
         UUID hospitalId = requireNurseHospital();
         return pharmacyRepository.findByHospitalIdAndPharmacyTypeAndActiveTrue(hospitalId,
                         PharmacyType.HOSPITAL_DISPENSARY).stream()
+                .filter(PharmacyStores::isOwnStore)
                 .filter(WardStockService::isWardStore)
                 .sorted(Comparator.comparing(Pharmacy::getName, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
-                .map(store -> new WardStockDTO.Store(store.getId(), store.getName()))
+                .map(store -> new WardStockDTO.WardStore(store.getId(), store.getName()))
                 .toList();
     }
 
     /** The active medicines of one ward store, by name. */
     @Transactional(readOnly = true)
-    public List<WardStockDTO.Item> items(UUID storeId) {
+    public List<WardStockDTO.WardShelfItem> items(UUID storeId) {
         Pharmacy store = requireWardStore(storeId, requireNurseHospital());
         return inventoryItemRepository.findByPharmacyIdAndActiveTrue(store.getId(),
                         org.springframework.data.domain.Pageable.unpaged()).stream()
                 .map(WardStockService::toItem)
-                .sorted(Comparator.comparing(WardStockDTO.Item::medicationName,
+                .sorted(Comparator.comparing(WardStockDTO.WardShelfItem::medicationName,
                         Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
                 .toList();
     }
 
     /** Records what the ward takes off one of its store's medicines; the units leave FEFO. */
     @Transactional
-    public WardStockDTO.DrawResult draw(UUID storeId, WardStockDTO.DrawRequest request) {
+    public WardStockDTO.WardDrawResult draw(UUID storeId, WardStockDTO.WardDrawRequest request) {
         UUID hospitalId = requireNurseHospital();
         Pharmacy store = requireWardStore(storeId, hospitalId);
         InventoryItem item = inventoryItemRepository.findById(request.inventoryItemId())
@@ -108,7 +111,7 @@ public class WardStockService {
                 .orElseThrow(() -> new ResourceNotFoundException("user.current.notfound"));
         LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
 
-        List<WardStockDTO.DrawnLot> drawn = new ArrayList<>();
+        List<WardStockDTO.WardDrawnLot> drawn = new ArrayList<>();
         if (stockLotRepository.existsByInventoryItemId(item.getId())) {
             BigDecimal left = quantity;
             for (StockLot lot : stockLotRepository.findAvailableLotsByFEFO(item.getId())) {
@@ -116,11 +119,16 @@ public class WardStockService {
                     break;
                 }
                 BigDecimal take = left.min(lot.getRemainingQuantity());
-                if (take.signum() <= 0 || stockLotRepository.decrementRemaining(lot.getId(), take, now) == 0) {
+                if (take.signum() <= 0) {
+                    continue;
+                }
+                // The lots come shortest-dated first, so no reason is ever needed; the rule stays the one judge.
+                fefoLotPolicy.requireFefoOrReason(lot, null);
+                if (stockLotRepository.decrementRemaining(lot.getId(), take, now) == 0) {
                     continue;
                 }
                 record(item, lot, take, reason, nurse);
-                drawn.add(new WardStockDTO.DrawnLot(lot.getLotNumber(), lot.getExpiryDate(), take));
+                drawn.add(new WardStockDTO.WardDrawnLot(lot.getLotNumber(), lot.getExpiryDate(), take));
                 left = left.subtract(take);
             }
             if (left.signum() > 0) {
@@ -138,7 +146,7 @@ public class WardStockService {
         }
         InventoryItem after = inventoryItemRepository.findById(item.getId()).orElse(item);
         audit(item, quantity, reason, hospitalId);
-        return new WardStockDTO.DrawResult(item.getId(), StockProductLabel.nameOf(item), item.getUnit(), quantity,
+        return new WardStockDTO.WardDrawResult(item.getId(), StockProductLabel.nameOf(item), item.getUnit(), quantity,
                 after.getQuantityOnHand(), drawn);
     }
 
@@ -146,7 +154,7 @@ public class WardStockService {
         stockTransactionRepository.save(StockTransaction.builder()
                 .inventoryItem(item)
                 .stockLot(lot)
-                .transactionType(StockTransactionType.DISPENSE)
+                .transactionType(StockTransactionType.WARD_DRAW)
                 .quantity(quantity)
                 .reason(REASON_PREFIX + reason)
                 .performedByUser(nurse)
@@ -160,7 +168,7 @@ public class WardStockService {
                     .userId(roleValidator.getCurrentUserId())
                     .hospitalId(hospitalId)
                     .eventType(AuditEventType.STOCK_ADJUSTMENT)
-                    .eventDescription("DISPENSE: " + quantity + " units — Ward draw: " + reason)
+                    .eventDescription("WARD_DRAW: " + quantity + " units — Ward draw: " + reason)
                     .status(AuditStatus.SUCCESS)
                     .resourceId(item.getId().toString())
                     .entityType("STOCK_TRANSACTION")
@@ -184,7 +192,7 @@ public class WardStockService {
     private Pharmacy requireWardStore(UUID storeId, UUID hospitalId) {
         return pharmacyRepository.findByIdAndHospital_Id(storeId, hospitalId)
                 .filter(Pharmacy::isActive)
-                .filter(store -> store.getPharmacyType() == PharmacyType.HOSPITAL_DISPENSARY)
+                .filter(PharmacyStores::isOwnStore)
                 .filter(WardStockService::isWardStore)
                 .orElseThrow(() -> new ResourceNotFoundException(STORE_NOT_FOUND));
     }
@@ -193,8 +201,8 @@ public class WardStockService {
         return store.getFulfillmentMode() == PharmacyFulfillmentMode.INPATIENT_DISPENSARY;
     }
 
-    private static WardStockDTO.Item toItem(InventoryItem item) {
-        return new WardStockDTO.Item(item.getId(), StockProductLabel.nameOf(item),
+    private static WardStockDTO.WardShelfItem toItem(InventoryItem item) {
+        return new WardStockDTO.WardShelfItem(item.getId(), StockProductLabel.nameOf(item),
                 StockProductLabel.strengthOf(item.getMedicationCatalogItem()),
                 StockProductLabel.formOf(item.getMedicationCatalogItem()), item.getUnit(),
                 item.getQuantityOnHand() == null ? BigDecimal.ZERO : item.getQuantityOnHand(),

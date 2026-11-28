@@ -4,6 +4,11 @@ import { of, throwError } from 'rxjs';
 import { ToastService } from '../../core/toast.service';
 import { WardStockService } from '../../services/ward-stock.service';
 import { WardStockComponent } from './ward-stock';
+import {
+  expectEmptySubmitRefusal,
+  expectFieldsMarked,
+  fieldErrorsResponse,
+} from '../../testing/form-refusal-behaviour';
 
 /** QA D2681 (r65 to r82): the nurse reads the ward store and records what the ward takes off it. */
 describe('WardStockComponent (QA D2681)', () => {
@@ -64,19 +69,24 @@ describe('WardStockComponent (QA D2681)', () => {
     expect(api.items).not.toHaveBeenCalled();
   });
 
-  it('a draw needs whole units and a reason, then sends them and reloads the shelf', () => {
+  it('a draw pressed empty marks its fields and sends nothing; whole units only; then it is sent', () => {
     const fixture = render();
+    document.body.appendChild(fixture.nativeElement);
     const c = fixture.componentInstance;
     c.openDraw(c.items()[0]);
+    fixture.detectChanges();
+    expectEmptySubmitRefusal(fixture, {
+      button: '[data-testid="ward-draw-submit"]',
+      sent: api.draw,
+    });
+
+    const el = fixture.nativeElement as HTMLElement;
     c.drawQuantity = 1.5;
     c.drawReason = 'tour du matin';
     c.submitDraw();
     expect(api.draw).not.toHaveBeenCalled();
-    expect(c.drawError()).toBe('WARD_STOCK.QUANTITY_INVALID');
-    c.drawQuantity = 2;
-    c.drawReason = '  ';
-    c.submitDraw();
-    expect(c.drawError()).toBe('WARD_STOCK.REASON_REQUIRED');
+    expect(el.querySelector('#drawQuantity')?.getAttribute('aria-invalid')).toBe('true');
+    expect(el.querySelector('#drawReason')?.getAttribute('aria-invalid')).not.toBe('true');
 
     api.draw.and.returnValue(
       of({
@@ -88,6 +98,7 @@ describe('WardStockComponent (QA D2681)', () => {
         lots: [],
       }),
     );
+    c.drawQuantity = 2;
     c.drawReason = ' tour du matin, lit 4 ';
     c.submitDraw();
     expect(api.draw).toHaveBeenCalledWith('w-1', {
@@ -98,6 +109,24 @@ describe('WardStockComponent (QA D2681)', () => {
     expect(c.drawing()).toBeNull();
     expect(c.lastDraw()?.quantityOnHand).toBe(28);
     expect(api.items).toHaveBeenCalledTimes(2);
+    fixture.nativeElement.remove();
+  });
+
+  it('a field the server names is marked with its reason', () => {
+    const fixture = render();
+    document.body.appendChild(fixture.nativeElement);
+    const c = fixture.componentInstance;
+    c.openDraw(c.items()[0]);
+    fixture.detectChanges();
+    c.drawQuantity = 2;
+    c.drawReason = 'tour';
+    api.draw.and.returnValue(
+      throwError(() => fieldErrorsResponse({ reason: 'Le motif fait au plus 300 caractères.' })),
+    );
+    c.submitDraw();
+    fixture.detectChanges();
+    expectFieldsMarked(fixture, { drawReason: 'Le motif fait au plus 300 caractères.' });
+    fixture.nativeElement.remove();
   });
 
   it('shows the server refusal on the form', () => {

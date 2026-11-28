@@ -20,16 +20,16 @@ public final class WardStockDTO {
     }
 
     /** A ward store of the nurse's hospital. */
-    public record Store(UUID id, String name) {
+    public record WardStore(UUID id, String name) {
     }
 
     /** One medicine on the ward store's shelf. */
-    public record Item(UUID inventoryItemId, String medicationName, String strength, String form, String unit,
+    public record WardShelfItem(UUID inventoryItemId, String medicationName, String strength, String form, String unit,
                        BigDecimal quantityOnHand, boolean controlled) {
     }
 
     /** What the nurse takes off the ward store, and why (for the ward, a patient, a round). */
-    public record DrawRequest(
+    public record WardDrawRequest(
             @NotNull(message = "{wardStock.draw.itemRequired}") UUID inventoryItemId,
             @NotNull(message = "{wardStock.draw.quantityRequired}")
             @Positive(message = "{wardStock.draw.quantityRequired}")
@@ -39,11 +39,11 @@ public final class WardStockDTO {
     }
 
     /** One lot a draw took units from (shortest-dated first). */
-    public record DrawnLot(String lotNumber, java.time.LocalDate expiryDate, BigDecimal quantity) {
+    public record WardDrawnLot(String lotNumber, java.time.LocalDate expiryDate, BigDecimal quantity) {
     }
 
     /** The draw recorded: what was taken, from which lots, and what is left. */
-    public record DrawResult(UUID inventoryItemId, String medicationName, String unit, BigDecimal quantity,
-                             BigDecimal quantityOnHand, List<DrawnLot> lots) {
+    public record WardDrawResult(UUID inventoryItemId, String medicationName, String unit, BigDecimal quantity,
+                             BigDecimal quantityOnHand, List<WardDrawnLot> lots) {
     }
 }

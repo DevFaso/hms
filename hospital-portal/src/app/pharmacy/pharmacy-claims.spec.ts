@@ -171,6 +171,6 @@ describe('PharmacyClaimsComponent', () => {
     c.exportFhir();
     expect(pharmacy.exportClaimsFhir).not.toHaveBeenCalled();
     const toast = TestBed.inject(ToastService) as jasmine.SpyObj<ToastService>;
-    expect(toast.info).toHaveBeenCalledWith('R82_PHARMACY_LANE.CLAIMS.EXPORT_EMPTY');
+    expect(toast.info).toHaveBeenCalledWith('R82_PHARMACY_LANE.CLAIMS.EXPORT_UNAVAILABLE_EMPTY');
   });
 });

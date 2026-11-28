@@ -66,7 +66,15 @@ const RETURN_FILL_REF = /^(?:lot\s+)?(?:(\S+)\s+)?(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d
  * (would require new StockTransactionRequest fields + a Liquibase migration).
  */
 type TxType =
-  'RECEIPT' | 'DISPENSE' | 'ADJUSTMENT' | 'TRANSFER' | 'RETURN' | 'QUARANTINE' | 'DESTRUCTION';
+  | 'RECEIPT'
+  | 'DISPENSE'
+  | 'ADJUSTMENT'
+  | 'TRANSFER'
+  | 'RETURN'
+  | 'QUARANTINE'
+  | 'DESTRUCTION'
+  // QA D2681 (r82): a nurse's draw from a ward store.
+  | 'WARD_DRAW';
 
 const ADJUSTMENT_REASON_CODES = [
   'DAMAGE',
@@ -187,6 +195,7 @@ export class StockAdjustmentComponent implements OnInit {
     'RETURN',
     'QUARANTINE',
     'DESTRUCTION',
+    'WARD_DRAW',
   ];
   /**
    * D82: the types this form may record. A dispense leaves stock through the

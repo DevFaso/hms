@@ -22,5 +22,10 @@ public enum StockTransactionType {
      * QA D3415 (r70): quarantined units destroyed, witnessed for a controlled drug. Out of the quarantine; the
      * saleable stock does not move. Written only by the quarantine destruction.
      */
-    DESTRUCTION
+    DESTRUCTION,
+    /**
+     * QA D2681 (r82): units a nurse took off a ward store for the ward's care (the store's own consumption, no
+     * prescription fill). Written only by the ward draw, never through the manual movement form.
+     */
+    WARD_DRAW
 }

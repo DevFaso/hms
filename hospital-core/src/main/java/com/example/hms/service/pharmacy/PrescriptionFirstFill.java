@@ -1,6 +1,8 @@
 package com.example.hms.service.pharmacy;
 
 import com.example.hms.enums.DispenseStatus;
+import com.example.hms.enums.PrescriptionStatus;
+import com.example.hms.model.Prescription;
 import com.example.hms.repository.pharmacy.DispenseRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -15,7 +17,8 @@ import java.util.UUID;
 /**
  * QA D4198 (r81, r82): a renewal renews a fill. An order nobody has filled yet was renewable: the patient asked for a
  * renewal of a new, unfilled order (201 REQUESTED) and the prescriber was asked to answer it. A prescription has had
- * its first fill when one of its fills left the counter, whole or in part.
+ * its first fill when one of its fills left the counter, whole or in part, or when its status says it was filled
+ * (a partner pharmacy's fill leaves no fill row here).
  */
 @Component
 @RequiredArgsConstructor
@@ -24,21 +27,32 @@ public class PrescriptionFirstFill {
     /** The fills that left the counter. */
     static final Set<DispenseStatus> HANDED_OVER = EnumSet.of(DispenseStatus.COMPLETED, DispenseStatus.PARTIAL);
 
+    /** The prescription statuses that say a fill already left (here, in part, or at a partner). */
+    static final Set<PrescriptionStatus> FILLED_STATUSES = EnumSet.of(PrescriptionStatus.DISPENSED,
+            PrescriptionStatus.PARTIALLY_FILLED, PrescriptionStatus.PARTNER_DISPENSED);
+
     private final DispenseRepository dispenseRepository;
 
     /** Whether the prescription has been filled at least once. */
     @Transactional(readOnly = true)
-    public boolean filled(UUID prescriptionId) {
-        return prescriptionId != null
-                && dispenseRepository.existsByPrescription_IdAndStatusIn(prescriptionId, HANDED_OVER);
+    public boolean filled(Prescription prescription) {
+        if (prescription == null) {
+            return false;
+        }
+        return FILLED_STATUSES.contains(prescription.getStatus())
+                || dispenseRepository.existsByPrescription_IdAndStatusIn(prescription.getId(), HANDED_OVER);
     }
 
-    /** The prescriptions among {@code prescriptionIds} filled at least once, in one read. */
+    /** The prescriptions among {@code prescriptions} filled at least once, in one read. */
     @Transactional(readOnly = true)
-    public Set<UUID> filledAmong(Collection<UUID> prescriptionIds) {
-        if (prescriptionIds == null || prescriptionIds.isEmpty()) {
+    public Set<UUID> filledAmong(Collection<Prescription> prescriptions) {
+        if (prescriptions == null || prescriptions.isEmpty()) {
             return Set.of();
         }
-        return new HashSet<>(dispenseRepository.findPrescriptionIdsWithStatusIn(prescriptionIds, HANDED_OVER));
+        Set<UUID> filled = new HashSet<>(dispenseRepository.findPrescriptionIdsWithStatusIn(
+                prescriptions.stream().map(Prescription::getId).toList(), HANDED_OVER));
+        prescriptions.stream().filter(rx -> FILLED_STATUSES.contains(rx.getStatus()))
+                .forEach(rx -> filled.add(rx.getId()));
+        return filled;
     }
 }

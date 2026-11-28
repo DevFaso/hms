@@ -148,6 +148,9 @@ class RestrictedChartEnforcementGuardTest {
             "the product a stock movement moved (QA D4184): a catalogue name, about no patient"),
         entry("StockCountResponseDTO", "physical stock count for an inventory item, no patient"),
         entry("StockConsumptionLine", "aggregate pharmacy stock movements by item and unit, no patient"),
+        // QA D2681 (r82): the ward store's shelf and a draw from it: products, about no patient.
+        entry("WardShelfItem", "a ward store's shelf line (QA D2681): a product and its quantity, about no patient"),
+        entry("WardDrawResult", "a draw from a ward store (QA D2681): a product and its lots, about no patient"),
         // Answers to the caller's own clinical act, safety-critical at the point of care.
         entry("AllergyConflictDTO",
             "the allergy check on the order the caller is signing (a POST): prescribing safely needs it"),

@@ -48,7 +48,7 @@ public class PharmacyClaimExportService {
               .append(',').append(csvEscape(com.example.hms.mapper.pharmacy.PatientIdentityLine.mrnOf(c.getPatient(),
                       hospitalId)))
               .append(',').append(csvEscape(fill != null ? fill.getMedicationName() : null))
-              .append(',').append(csv(fillDay(fill)))
+              .append(',').append(csvEscape(fillDay(fill)))
               .append(',').append(csvEscape(c.getCoverageReference()))
               .append(',').append(csvEscape(c.getClaimStatus() != null
                       ? com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.status." + c.getClaimStatus().name())
@@ -78,13 +78,13 @@ public class PharmacyClaimExportService {
                 com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.claimId"));
     }
 
-    /** The day the fill was handed over, else the day it was recorded; empty when unknown. */
+    /** The day the fill was handed over, else the day it was recorded, the reader's way; empty when unknown. */
     private static String fillDay(com.example.hms.model.pharmacy.Dispense fill) {
         if (fill == null) {
             return "";
         }
         java.time.LocalDateTime at = fill.getDispensedAt() != null ? fill.getDispensedAt() : fill.getCreatedAt();
-        return at == null ? "" : at.toLocalDate().toString();
+        return at == null ? "" : com.example.hms.utility.DisplayDates.date(at.toLocalDate());
     }
 
     @Transactional(readOnly = true)

@@ -58,7 +58,7 @@ class WardStockServiceTest {
     private final UserRepository users = mock(UserRepository.class);
     private final RoleValidator roles = mock(RoleValidator.class);
     private final WardStockService service = new WardStockService(pharmacies, items, lots, movements, users, roles,
-            mock(AuditEventLogService.class));
+            mock(AuditEventLogService.class), mock(FefoLotPolicy.class));
 
     private final UUID hospitalId = UUID.randomUUID();
     private final UUID nurseId = UUID.randomUUID();
@@ -113,7 +113,7 @@ class WardStockServiceTest {
     @Test
     @DisplayName("a nurse lists the ward stores of her hospital (not the main pharmacy) and reads the shelf")
     void aNurseReadsTheWardStore() {
-        assertThat(service.stores()).extracting(WardStockDTO.Store::name)
+        assertThat(service.stores()).extracting(WardStockDTO.WardStore::name)
                 .containsExactly("Réserve du service de médecine");
         assertThat(service.items(ward.getId())).singleElement().satisfies(item -> {
             assertThat(item.medicationName()).contains("Zinc");
@@ -129,7 +129,7 @@ class WardStockServiceTest {
     void onlyANurseOfTheHospital() {
         when(roles.isNurse(nurseId, hospitalId)).thenReturn(false);
         assertThatThrownBy(service::stores).isInstanceOf(ClientSafeAccessDeniedException.class);
-        WardStockDTO.DrawRequest draw = new WardStockDTO.DrawRequest(zinc.getId(), BigDecimal.ONE, "tour du matin");
+        WardStockDTO.WardDrawRequest draw = new WardStockDTO.WardDrawRequest(zinc.getId(), BigDecimal.ONE, "tour du matin");
         assertThatThrownBy(() -> service.draw(ward.getId(), draw)).isInstanceOf(ClientSafeAccessDeniedException.class);
         verify(movements, never()).save(any());
     }
@@ -142,16 +142,16 @@ class WardStockServiceTest {
         when(lots.existsByInventoryItemId(zinc.getId())).thenReturn(true);
         when(lots.findAvailableLotsByFEFO(zinc.getId())).thenReturn(List.of(soon, later));
 
-        WardStockDTO.DrawResult result = service.draw(ward.getId(),
-                new WardStockDTO.DrawRequest(zinc.getId(), new BigDecimal("12"), " tour du matin, lit 4 "));
+        WardStockDTO.WardDrawResult result = service.draw(ward.getId(),
+                new WardStockDTO.WardDrawRequest(zinc.getId(), new BigDecimal("12"), " tour du matin, lit 4 "));
 
-        assertThat(result.lots()).extracting(WardStockDTO.DrawnLot::lotNumber).containsExactly("Z-SOON", "Z-LATER");
-        assertThat(result.lots()).extracting(WardStockDTO.DrawnLot::quantity)
+        assertThat(result.lots()).extracting(WardStockDTO.WardDrawnLot::lotNumber).containsExactly("Z-SOON", "Z-LATER");
+        assertThat(result.lots()).extracting(WardStockDTO.WardDrawnLot::quantity)
                 .usingElementComparator(BigDecimal::compareTo).containsExactly(BigDecimal.TEN, new BigDecimal("2"));
         ArgumentCaptor<StockTransaction> saved = ArgumentCaptor.forClass(StockTransaction.class);
         verify(movements, times(2)).save(saved.capture());
         assertThat(saved.getAllValues()).allSatisfy(tx -> {
-            assertThat(tx.getTransactionType()).isEqualTo(StockTransactionType.DISPENSE);
+            assertThat(tx.getTransactionType()).isEqualTo(StockTransactionType.WARD_DRAW);
             assertThat(tx.getReason()).isEqualTo("Ward draw: tour du matin, lit 4");
             assertThat(tx.getPerformedByUser().getId()).isEqualTo(nurseId);
         });
@@ -164,16 +164,16 @@ class WardStockServiceTest {
         when(lots.existsByInventoryItemId(zinc.getId())).thenReturn(true);
         when(lots.findAvailableLotsByFEFO(zinc.getId()))
                 .thenReturn(List.of(lot("Z-SOON", LocalDate.now().plusMonths(2), "5")));
-        WardStockDTO.DrawRequest tooMany = new WardStockDTO.DrawRequest(zinc.getId(), BigDecimal.TEN, "tour");
+        WardStockDTO.WardDrawRequest tooMany = new WardStockDTO.WardDrawRequest(zinc.getId(), BigDecimal.TEN, "tour");
         assertThatThrownBy(() -> service.draw(ward.getId(), tooMany))
                 .extracting("messageKey").isEqualTo("wardStock.draw.notEnough");
 
         zinc.getMedicationCatalogItem().setControlled(true);
-        WardStockDTO.DrawRequest controlled = new WardStockDTO.DrawRequest(zinc.getId(), BigDecimal.ONE, "tour");
+        WardStockDTO.WardDrawRequest controlled = new WardStockDTO.WardDrawRequest(zinc.getId(), BigDecimal.ONE, "tour");
         assertThatThrownBy(() -> service.draw(ward.getId(), controlled))
                 .extracting("messageKey").isEqualTo("wardStock.draw.controlled");
 
-        WardStockDTO.DrawRequest elsewhere = new WardStockDTO.DrawRequest(zinc.getId(), BigDecimal.ONE, "tour");
+        WardStockDTO.WardDrawRequest elsewhere = new WardStockDTO.WardDrawRequest(zinc.getId(), BigDecimal.ONE, "tour");
         assertThatThrownBy(() -> service.draw(mainPharmacy.getId(), elsewhere))
                 .isInstanceOf(ResourceNotFoundException.class);
     }

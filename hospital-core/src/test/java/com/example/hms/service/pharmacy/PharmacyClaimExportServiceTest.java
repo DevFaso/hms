@@ -135,7 +135,7 @@ class PharmacyClaimExportServiceTest {
 
         String row = csv.split("\n")[1];
         assertThat(row).startsWith("Adama Traoré,")
-                .contains(",Métronidazole 500 mg,2026-11-28,")
+                .contains(",Métronidazole 500 mg,\"Nov 28, 2026\",")
                 .contains(",Submitted,2500,XOF,")
                 .endsWith(claim.getId().toString())
                 .doesNotContain(hospitalId.toString());

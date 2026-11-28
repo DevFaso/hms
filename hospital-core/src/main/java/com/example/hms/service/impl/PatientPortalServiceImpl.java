@@ -1322,7 +1322,7 @@ public class PatientPortalServiceImpl implements PatientPortalService {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_PRESCRIPTION_ID, "patient.refill.notRefillable");
         }
         // QA D4198 (r82): a renewal renews a fill; an order with no fill yet is filled, not renewed.
-        if (firstFill != null && !firstFill.filled(prescription.getId())) {
+        if (firstFill != null && !firstFill.filled(prescription)) {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_PRESCRIPTION_ID, "patient.refill.notFilledYet");
         }
 

@@ -31,25 +31,25 @@ public class WardStockController {
     private final WardStockService wardStock;
 
     @GetMapping("/stores")
-    @PreAuthorize("hasRole('NURSE')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'NURSE')")
     @Operation(summary = "Ward stores of the nurse's hospital (QA D2681)")
-    public List<WardStockDTO.Store> stores() {
+    public List<WardStockDTO.WardStore> stores() {
         return wardStock.stores();
     }
 
     @GetMapping("/stores/{storeId}/items")
-    @PreAuthorize("hasRole('NURSE')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'NURSE')")
     @Operation(summary = "The medicines on a ward store's shelf (QA D2681)")
-    public List<WardStockDTO.Item> items(@PathVariable UUID storeId) {
+    public List<WardStockDTO.WardShelfItem> items(@PathVariable UUID storeId) {
         return wardStock.items(storeId);
     }
 
     @PostMapping("/stores/{storeId}/draws")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasRole('NURSE')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'NURSE')")
     @Operation(summary = "Record what the ward takes off its store, shortest-dated lots first (QA D2681)")
-    public WardStockDTO.DrawResult draw(@PathVariable UUID storeId,
-                                        @Valid @RequestBody WardStockDTO.DrawRequest request) {
+    public WardStockDTO.WardDrawResult draw(@PathVariable UUID storeId,
+                                        @Valid @RequestBody WardStockDTO.WardDrawRequest request) {
         return wardStock.draw(storeId, request);
     }
 }

@@ -1,7 +1,7 @@
 {
   "R82_PHARMACY_LANE": {
     "CLAIMS": {
-      "EXPORT_EMPTY": "Ninguna solicitud que exportar para este estado."
+      "EXPORT_UNAVAILABLE_EMPTY": "Ninguna solicitud que exportar para este estado."
     },
     "MEDICATIONS": {
       "NOT_FILLED_YET": "Aún no dispensada: la renovación se pide después de la primera dispensación."
@@ -8551,6 +8551,7 @@
         "RETURN": "Devolución",
         "SALE": "Counter sale",
         "QUARANTINE": "Cuarentena",
+        "WARD_DRAW": "Retirada de la unidad",
         "DESTRUCTION": "Destrucción"
       },
       "INVOICE_ITEM_CATEGORY": {

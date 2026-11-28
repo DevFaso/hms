@@ -172,7 +172,7 @@ export class PharmacyClaimsComponent implements OnInit {
    */
   exportStatuses(): PharmacyClaimStatus[] | null {
     if (this.filtered().length === 0) {
-      this.toast.info(this.translate.instant('R82_PHARMACY_LANE.CLAIMS.EXPORT_EMPTY'));
+      this.toast.info(this.translate.instant('R82_PHARMACY_LANE.CLAIMS.EXPORT_UNAVAILABLE_EMPTY'));
       return null;
     }
     const f = this.filter();

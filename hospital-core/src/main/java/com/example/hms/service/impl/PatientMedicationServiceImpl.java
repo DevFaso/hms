@@ -232,7 +232,7 @@ public class PatientMedicationServiceImpl implements PatientMedicationService {
         Map<UUID, com.example.hms.service.pharmacy.ReadyForCollectionLookup.Readiness> ready =
             readyForCollection.openPreparations(visible);
         java.util.Set<UUID> filled = firstFill == null ? null
-            : firstFill.filledAmong(visible.stream().map(Prescription::getId).toList());
+            : firstFill.filledAmong(visible);
 
         return visible.stream()
             .map(p -> withReadiness(toResponse(p, latestRefills.get(p.getId()), closedStays,

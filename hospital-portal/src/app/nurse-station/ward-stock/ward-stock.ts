@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   OnInit,
   computed,
   inject,
@@ -15,7 +16,8 @@ import {
   WardStockService,
   WardStore,
 } from '../../services/ward-stock.service';
-import { refusalReason } from '../../shared/refusal-reason';
+import { refusalReason, refusedFieldReasons } from '../../shared/refusal-reason';
+import { refuseFields } from '../../shared/forms/invalid-fields';
 import { CountUnitPipe } from '../../shared/pipes/count-unit.pipe';
 import { CatalogFormPipe } from '../../pharmacy/catalog-label';
 import { FormControlStyleDirective } from '../../shared/forms/form-control-style.directive';
@@ -51,6 +53,7 @@ export class WardStockComponent implements OnInit {
   private readonly api = inject(WardStockService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly stores = signal<WardStore[]>([]);
   readonly storesLoaded = signal(false);
@@ -133,24 +136,36 @@ export class WardStockComponent implements OnInit {
     this.drawError.set(null);
   }
 
-  /** Whole units above 0 and a reason, checked before anything is sent. */
-  private localProblem(): string | null {
+  /** The draw form's fields, by the request property a refusal names. */
+  private static readonly FIELD_IDS: Readonly<Record<string, string>> = {
+    quantity: 'drawQuantity',
+    reason: 'drawReason',
+    inventoryItemId: 'drawQuantity',
+  };
+  private static readonly ALL_FIELDS = ['drawQuantity', 'drawReason'];
+
+  /** Whole units above 0 and a reason, checked before anything is sent; each refused field is marked. */
+  private localRefusals(): { id: string; message: string }[] {
+    const out: { id: string; message: string }[] = [];
     const q = this.drawQuantity;
     if (q === null || q === undefined || !Number.isInteger(Number(q)) || Number(q) <= 0) {
-      return 'WARD_STOCK.QUANTITY_INVALID';
+      out.push({
+        id: 'drawQuantity',
+        message: this.translate.instant('WARD_STOCK.QUANTITY_INVALID'),
+      });
     }
-    if (!this.drawReason.trim()) return 'WARD_STOCK.REASON_REQUIRED';
-    return null;
+    if (!this.drawReason.trim()) {
+      out.push({ id: 'drawReason', message: this.translate.instant('WARD_STOCK.REASON_REQUIRED') });
+    }
+    return out;
   }
 
   submitDraw(): void {
     const item = this.drawing();
     if (!item || this.saving()) return;
-    const problem = this.localProblem();
-    if (problem) {
-      this.drawError.set(this.translate.instant(problem));
-      return;
-    }
+    const refused = this.localRefusals();
+    refuseFields(this.host.nativeElement, refused, WardStockComponent.ALL_FIELDS);
+    if (refused.length > 0) return;
     this.saving.set(true);
     this.drawError.set(null);
     this.api
@@ -169,6 +184,16 @@ export class WardStockComponent implements OnInit {
         },
         error: (err: unknown) => {
           this.saving.set(false);
+          // A refusal that names a field (« quantity », « reason ») marks it; any other is said on the form.
+          const fields = refusedFieldReasons(err, WardStockComponent.FIELD_IDS);
+          if (fields.length > 0) {
+            refuseFields(
+              this.host.nativeElement,
+              fields.map(([id, message]) => ({ id, message })),
+              WardStockComponent.ALL_FIELDS,
+            );
+            return;
+          }
           this.drawError.set(
             refusalReason(err) ?? this.translate.instant('WARD_STOCK.DRAW_FAILED'),
           );

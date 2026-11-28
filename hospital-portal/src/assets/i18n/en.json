@@ -1,7 +1,7 @@
 {
   "R82_PHARMACY_LANE": {
     "CLAIMS": {
-      "EXPORT_EMPTY": "No claim to export for this status."
+      "EXPORT_UNAVAILABLE_EMPTY": "No claim to export for this status."
     },
     "MEDICATIONS": {
       "NOT_FILLED_YET": "Not filled yet: a renewal is asked for after the first fill."
@@ -8551,6 +8551,7 @@
         "RETURN": "Return",
         "SALE": "Counter sale",
         "QUARANTINE": "Quarantine",
+        "WARD_DRAW": "Ward draw",
         "DESTRUCTION": "Destruction"
       },
       "INVOICE_ITEM_CATEGORY": {
