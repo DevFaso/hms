@@ -1,4 +1,35 @@
 {
+  "R82_PHARMACY_LANE": {
+    "CLAIMS": {
+      "EXPORT_EMPTY": "Ninguna solicitud que exportar para este estado."
+    },
+    "MEDICATIONS": {
+      "NOT_FILLED_YET": "Aún no dispensada: la renovación se pide después de la primera dispensación."
+    },
+    "LEDGER_REASON_WARD_DRAW": "Retirada del servicio: {{reason}}"
+  },
+  "WARD_STOCK": {
+    "TITLE": "Stock de servicio",
+    "SUBTITLE": "Los medicamentos de la reserva del servicio y lo que el equipo retira de ella. Las unidades salen de los lotes que caducan antes.",
+    "LOAD_FAILED": "No se pudo cargar el stock de servicio.",
+    "RETRY": "Reintentar",
+    "NO_STORE": "Este establecimiento no tiene stock de servicio. El administrador lo crea en el registro de farmacias, con el modo « Farmacia de hospitalización », y la farmacia le transfiere stock.",
+    "STORE": "Stock de servicio",
+    "STORE_ONE": "Stock de servicio: {{name}}",
+    "SEARCH": "Buscar un medicamento",
+    "EMPTY": "Ningún medicamento en este stock de servicio.",
+    "CONTROLLED": "Estupefaciente: pídalo a la farmacia",
+    "DRAW": "Retirar",
+    "QUANTITY": "Cantidad retirada",
+    "REASON": "Para qué",
+    "REASON_PLACEHOLDER": "Por ejemplo: ronda de la mañana, cama 4",
+    "DRAW_CONFIRM": "Registrar la retirada",
+    "QUANTITY_INVALID": "Indique la cantidad retirada: un número entero mayor que 0.",
+    "REASON_REQUIRED": "Indique para qué se retiran las unidades.",
+    "DRAW_FAILED": "No se pudo registrar la retirada.",
+    "DRAWN_TOAST": "Retirada registrada.",
+    "LAST_DRAW": "Retirado: {{quantity}} de {{medication}}. Queda: {{left}}."
+  },
   "CLINICAL_OVERRIDE": { "MIN_REASON_HINT": "Al menos 10 caracteres sin contar los espacios." },
   "API_TIMEOUT": {
     "TITLE": "El servidor tarda demasiado en responder",
@@ -5596,6 +5627,7 @@
     "REPORTS": "Informes programados",
     "MORBIDITY": "Vigilancia de enfermedades",
     "EMAR": "eMAR",
+    "WARD_STOCK": "Stock de servicio",
     "PHARMACY_CLAIMS": "Reclamaciones de farmacia",
     "PHARMACY_CHECKOUT": "Caja de farmacia",
     "MTM_REVIEW": "Revisión MTM",
@@ -11785,6 +11817,7 @@
       "STATUS": {
         "PENDING_APPROVAL": "Pendiente de aprobación",
         "APPROVED": "Aprobada, vigente",
+        "APPROVED_WITHDRAWN": "Validada, ya no vigente (retirada del formulario)",
         "REJECTED": "Rechazada",
         "SUPERSEDED": "Sustituida por una versión posterior",
         "WITHDRAWN": "Retirada por su autor",
@@ -15884,6 +15917,7 @@
     "LABEL": "Espacio de farmacia",
     "CLAIMS_SUBTITLE": "Seguir las solicitudes, decisiones y reembolsos.",
     "LOADED_CLAIMS": "solicitudes cargadas",
+    "LOADED_CLAIMS_ONE": "solicitud cargada",
     "CLAIMS_NONE_HINT": "Todavía no hay solicitudes. Actualice la lista para comprobar si hay nuevas solicitudes.",
     "CLAIMS_EMPTY_HINT": "No hay solicitudes para este filtro. Cambie el estado o actualice la lista.",
     "LOADED_MOVEMENTS": "movements shown",

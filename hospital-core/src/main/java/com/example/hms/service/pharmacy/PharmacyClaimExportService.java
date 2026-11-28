@@ -36,22 +36,55 @@ public class PharmacyClaimExportService {
     public byte[] exportCsv(List<PharmacyClaimStatus> statuses) {
         List<PharmacyClaim> claims = loadClaims(statuses);
         StringBuilder sb = new StringBuilder();
-        sb.append("id,dispense_id,patient_id,hospital_id,coverage_reference,")
-          .append("claim_status,amount,currency,submitted_at,notes\n");
+        // QA D4757 (r82): a statement the insurer can read: the headers in the reader's language, the patient by name
+        // and record number, the medicine and the day of the fill, the status in words. The claim id stays last, for
+        // reconciliation.
+        sb.append(String.join(",", headers().stream().map(PharmacyClaimExportService::csvEscape).toList()))
+          .append('\n');
         for (PharmacyClaim c : claims) {
-            sb.append(csv(c.getId()))
-              .append(',').append(csv(id(c.getDispense() != null ? c.getDispense().getId() : null)))
-              .append(',').append(csv(id(c.getPatient() != null ? c.getPatient().getId() : null)))
-              .append(',').append(csv(id(c.getHospital() != null ? c.getHospital().getId() : null)))
+            com.example.hms.model.pharmacy.Dispense fill = c.getDispense();
+            UUID hospitalId = c.getHospital() != null ? c.getHospital().getId() : null;
+            sb.append(csvEscape(c.getPatient() != null ? c.getPatient().getFullName() : null))
+              .append(',').append(csvEscape(com.example.hms.mapper.pharmacy.PatientIdentityLine.mrnOf(c.getPatient(),
+                      hospitalId)))
+              .append(',').append(csvEscape(fill != null ? fill.getMedicationName() : null))
+              .append(',').append(csv(fillDay(fill)))
               .append(',').append(csvEscape(c.getCoverageReference()))
-              .append(',').append(csv(c.getClaimStatus()))
+              .append(',').append(csvEscape(c.getClaimStatus() != null
+                      ? com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.status." + c.getClaimStatus().name())
+                      : null))
               .append(',').append(csv(c.getAmount()))
               .append(',').append(csv(c.getCurrency()))
               .append(',').append(csv(c.getSubmittedAt() != null ? c.getSubmittedAt().format(ISO) : ""))
               .append(',').append(csvEscape(c.getNotes()))
+              .append(',').append(csv(c.getId()))
               .append('\n');
         }
         return sb.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** QA D4757: the column headers of the claims CSV, in order, in the request's language. */
+    static List<String> headers() {
+        return List.of(com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.patient"),
+                com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.mrn"),
+                com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.medication"),
+                com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.fillDate"),
+                com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.coverageReference"),
+                com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.status"),
+                com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.amount"),
+                com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.currency"),
+                com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.submittedAt"),
+                com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.notes"),
+                com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.claimId"));
+    }
+
+    /** The day the fill was handed over, else the day it was recorded; empty when unknown. */
+    private static String fillDay(com.example.hms.model.pharmacy.Dispense fill) {
+        if (fill == null) {
+            return "";
+        }
+        java.time.LocalDateTime at = fill.getDispensedAt() != null ? fill.getDispensedAt() : fill.getCreatedAt();
+        return at == null ? "" : at.toLocalDate().toString();
     }
 
     @Transactional(readOnly = true)

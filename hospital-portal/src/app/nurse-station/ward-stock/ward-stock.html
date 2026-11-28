@@ -1,0 +1,158 @@
+<div class="page-container ward-stock">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">{{ 'WARD_STOCK.TITLE' | translate }}</h1>
+      <p class="page-subtitle">{{ 'WARD_STOCK.SUBTITLE' | translate }}</p>
+    </div>
+  </div>
+
+  @if (storesFailed()) {
+    <div class="ward-stock__error" role="alert">
+      <p>{{ 'WARD_STOCK.LOAD_FAILED' | translate }}</p>
+      <button type="button" class="btn-secondary" (click)="loadStores()">
+        {{ 'WARD_STOCK.RETRY' | translate }}
+      </button>
+    </div>
+  } @else if (storesLoaded() && stores().length === 0) {
+    <p class="muted" role="status" data-testid="ward-stock-no-store">
+      {{ 'WARD_STOCK.NO_STORE' | translate }}
+    </p>
+  } @else {
+    <div class="ward-stock__filters">
+      @if (stores().length > 1) {
+        <div class="ward-stock__field">
+          <label for="wardStore">{{ 'WARD_STOCK.STORE' | translate }}</label>
+          <select
+            appFormControl
+            id="wardStore"
+            [ngModel]="storeId()"
+            (ngModelChange)="pickStore($event)"
+          >
+            @for (s of stores(); track s.id) {
+              <option [value]="s.id">{{ s.name }}</option>
+            }
+          </select>
+        </div>
+      } @else if (stores().length === 1) {
+        <p class="ward-stock__store" data-testid="ward-stock-store">
+          {{ 'WARD_STOCK.STORE_ONE' | translate: { name: stores()[0].name } }}
+        </p>
+      }
+      <div class="ward-stock__field ward-stock__search">
+        <label for="wardSearch">{{ 'WARD_STOCK.SEARCH' | translate }}</label>
+        <input
+          appFormControl
+          id="wardSearch"
+          type="text"
+          maxlength="120"
+          autocomplete="off"
+          [ngModel]="search()"
+          (ngModelChange)="search.set($event)"
+        />
+      </div>
+    </div>
+
+    @if (lastDraw(); as d) {
+      <p class="ward-stock__done" role="status" data-testid="ward-stock-last-draw">
+        {{
+          'WARD_STOCK.LAST_DRAW'
+            | translate
+              : {
+                  quantity: (d.quantity | countUnit: d.unit),
+                  medication: d.medicationName,
+                  left: (d.quantityOnHand | countUnit: d.unit),
+                }
+        }}
+      </p>
+    }
+
+    @if (itemsLoading()) {
+      <p class="muted" role="status">{{ 'COMMON.LOADING' | translate }}</p>
+    } @else if (itemsFailed()) {
+      <p class="ward-stock__error" role="alert">{{ 'WARD_STOCK.LOAD_FAILED' | translate }}</p>
+    } @else if (shown().length === 0) {
+      <p class="muted" role="status" data-testid="ward-stock-empty">
+        {{ 'WARD_STOCK.EMPTY' | translate }}
+      </p>
+    } @else {
+      <ul class="ward-stock__list" data-testid="ward-stock-items">
+        @for (item of shown(); track item.inventoryItemId) {
+          <li class="ward-stock__row" [attr.data-testid]="'ward-item-' + item.inventoryItemId">
+            <div class="ward-stock__product">
+              <strong>{{ item.medicationName }}</strong>
+              @if (item.form) {
+                <span class="ward-stock__form">{{ item.form | catalogForm }}</span>
+              }
+            </div>
+            <div class="ward-stock__qty" [class.ward-stock__qty--out]="item.quantityOnHand <= 0">
+              {{ item.quantityOnHand | countUnit: item.unit }}
+            </div>
+            <div class="ward-stock__actions">
+              @if (item.controlled) {
+                <span class="ward-stock__note">{{ 'WARD_STOCK.CONTROLLED' | translate }}</span>
+              } @else if (item.quantityOnHand > 0) {
+                <button
+                  type="button"
+                  class="btn-secondary"
+                  [attr.data-testid]="'ward-draw-' + item.inventoryItemId"
+                  (click)="openDraw(item)"
+                >
+                  {{ 'WARD_STOCK.DRAW' | translate }}
+                </button>
+              }
+            </div>
+            @if (drawing()?.inventoryItemId === item.inventoryItemId) {
+              <form class="ward-stock__draw" (ngSubmit)="submitDraw()" data-testid="ward-draw-form">
+                <div class="ward-stock__field">
+                  <label for="drawQuantity">{{ 'WARD_STOCK.QUANTITY' | translate }} *</label>
+                  <input
+                    appFormControl
+                    id="drawQuantity"
+                    name="drawQuantity"
+                    type="number"
+                    min="1"
+                    step="1"
+                    required
+                    [(ngModel)]="drawQuantity"
+                  />
+                </div>
+                <div class="ward-stock__field ward-stock__reason">
+                  <label for="drawReason">{{ 'WARD_STOCK.REASON' | translate }} *</label>
+                  <input
+                    appFormControl
+                    id="drawReason"
+                    name="drawReason"
+                    type="text"
+                    maxlength="300"
+                    required
+                    [placeholder]="'WARD_STOCK.REASON_PLACEHOLDER' | translate"
+                    [(ngModel)]="drawReason"
+                  />
+                </div>
+                @if (drawError(); as error) {
+                  <p class="ward-stock__error" role="alert" data-testid="ward-draw-error">
+                    {{ error }}
+                  </p>
+                }
+                <div class="ward-stock__draw-actions">
+                  <button type="button" class="btn-secondary" (click)="closeDraw()">
+                    {{ 'COMMON.CANCEL' | translate }}
+                  </button>
+                  <button
+                    type="submit"
+                    class="btn-primary"
+                    [disabled]="saving()"
+                    appSubmitGuard
+                    submitGuardRequired
+                  >
+                    {{ 'WARD_STOCK.DRAW_CONFIRM' | translate }}
+                  </button>
+                </div>
+              </form>
+            }
+          </li>
+        }
+      </ul>
+    }
+  }
+</div>

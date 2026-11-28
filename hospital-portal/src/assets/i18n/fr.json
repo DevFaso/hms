@@ -1,4 +1,35 @@
 {
+  "R82_PHARMACY_LANE": {
+    "CLAIMS": {
+      "EXPORT_EMPTY": "Aucune demande à exporter pour ce statut."
+    },
+    "MEDICATIONS": {
+      "NOT_FILLED_YET": "Pas encore délivrée : le renouvellement se demande après la première délivrance."
+    },
+    "LEDGER_REASON_WARD_DRAW": "Prélèvement du service : {{reason}}"
+  },
+  "WARD_STOCK": {
+    "TITLE": "Stock de service",
+    "SUBTITLE": "Les médicaments de la réserve du service, et ce que l’équipe y prélève. Les unités sortent des lots qui périment le plus tôt.",
+    "LOAD_FAILED": "Le stock de service n’a pas pu être chargé.",
+    "RETRY": "Réessayer",
+    "NO_STORE": "Aucun stock de service dans cet établissement. L’administrateur en crée un dans le registre des pharmacies, avec le mode « Pharmacie d’hospitalisation », et la pharmacie y transfère le stock.",
+    "STORE": "Stock de service",
+    "STORE_ONE": "Stock de service : {{name}}",
+    "SEARCH": "Rechercher un médicament",
+    "EMPTY": "Aucun médicament dans ce stock de service.",
+    "CONTROLLED": "Stupéfiant : à demander à la pharmacie",
+    "DRAW": "Prélever",
+    "QUANTITY": "Quantité prélevée",
+    "REASON": "Pour quoi",
+    "REASON_PLACEHOLDER": "Par exemple : tour du matin, lit 4",
+    "DRAW_CONFIRM": "Enregistrer le prélèvement",
+    "QUANTITY_INVALID": "Indiquez la quantité prélevée : un nombre entier supérieur à 0.",
+    "REASON_REQUIRED": "Indiquez pour quoi les unités sont prélevées.",
+    "DRAW_FAILED": "Le prélèvement n’a pas pu être enregistré.",
+    "DRAWN_TOAST": "Prélèvement enregistré.",
+    "LAST_DRAW": "Prélevé : {{quantity}} de {{medication}}. Reste : {{left}}."
+  },
   "CLINICAL_OVERRIDE": { "MIN_REASON_HINT": "Au moins 10 caractères hors espaces." },
   "API_TIMEOUT": {
     "TITLE": "Le serveur met trop de temps à répondre",
@@ -5596,6 +5627,7 @@
     "REPORTS": "Rapports planifiés",
     "MORBIDITY": "Surveillance des maladies",
     "EMAR": "eMAR",
+    "WARD_STOCK": "Stock de service",
     "PHARMACY_CLAIMS": "Demandes de remboursement pharmacie",
     "PHARMACY_CHECKOUT": "Caisse pharmacie",
     "MTM_REVIEW": "Revue MTM",
@@ -11784,6 +11816,7 @@
       "STATUS": {
         "PENDING_APPROVAL": "En attente de validation",
         "APPROVED": "Validée, en vigueur",
+        "APPROVED_WITHDRAWN": "Validée, plus en vigueur (retirée du livret)",
         "REJECTED": "Refusée",
         "SUPERSEDED": "Remplacée par une version plus récente",
         "WITHDRAWN": "Retirée par son auteur",
@@ -15884,6 +15917,7 @@
     "LABEL": "Espace pharmacie",
     "CLAIMS_SUBTITLE": "Suivre les demandes, les décisions et les remboursements.",
     "LOADED_CLAIMS": "demandes chargées",
+    "LOADED_CLAIMS_ONE": "demande chargée",
     "CLAIMS_NONE_HINT": "Aucune demande pour le moment. Actualisez la liste pour vérifier les nouvelles demandes.",
     "CLAIMS_EMPTY_HINT": "Aucune demande pour ce filtre. Changez de statut ou actualisez la liste.",
     "LOADED_MOVEMENTS": "mouvements affichés",
@@ -15942,8 +15976,8 @@
     "DECISION_STOP": "arrêter",
     "PLAN": "Conduite à tenir",
     "RATIONALE": "Justification",
-    "VOIDED_BY": "Une revue antérieure du Dr {{name}} ({{at}} : {{decision}}) figure au dossier ; elle ne s’applique plus.",
-    "VOIDED_BY_UNKNOWN": "Une revue antérieure du prescripteur ({{at}} : {{decision}}) figure au dossier ; elle ne s’applique plus.",
+    "VOIDED_BY": "Une revue antérieure par le Dr {{name}} ({{at}} : {{decision}}) figure au dossier ; elle ne s’applique plus.",
+    "VOIDED_BY_UNKNOWN": "Une revue antérieure par le prescripteur ({{at}} : {{decision}}) figure au dossier ; elle ne s’applique plus.",
     "VOID_ALLERGY_CHANGED": "L’allergie du patient a été modifiée après cette revue : une nouvelle revue est nécessaire.",
     "VOID_ALLERGY_OR_ORDER_CHANGED": "Les allergies du patient ou la prescription (médicament, dose, voie ou fréquence) ont changé après cette revue : une nouvelle revue est nécessaire."
   },

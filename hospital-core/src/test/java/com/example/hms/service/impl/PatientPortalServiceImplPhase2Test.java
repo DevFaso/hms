@@ -971,6 +971,36 @@ class PatientPortalServiceImplPhase2Test {
         }
 
         @Test
+        @DisplayName("QA D4198 (r82): requestMedicationRefill — refuses an order that has not had its first fill")
+        void requestRefill_refusesAnOrderNotFilledYet() {
+            stubPatientResolution();
+            UUID rxId = UUID.randomUUID();
+            Prescription prescription = buildPrescription(rxId, patient);
+            when(prescriptionRepository.findById(rxId)).thenReturn(Optional.of(prescription));
+            com.example.hms.repository.pharmacy.DispenseRepository fills =
+                    org.mockito.Mockito.mock(com.example.hms.repository.pharmacy.DispenseRepository.class);
+            service.setFirstFill(new com.example.hms.service.pharmacy.PrescriptionFirstFill(fills));
+
+            MedicationRefillRequestDTO request = MedicationRefillRequestDTO.builder().prescriptionId(rxId).build();
+            assertThatThrownBy(() -> service.requestMedicationRefill(auth, request))
+                    .isInstanceOf(BusinessException.class)
+                    .matches(e -> "patient.refill.notFilledYet".equals(
+                            ((com.example.hms.exception.BusinessException) e).getMessageKey()));
+            verify(refillRequestRepository, never()).save(any(RefillRequest.class));
+
+            // Once a fill left the counter, the same order may be renewed.
+            when(fills.existsByPrescription_IdAndStatusIn(eq(rxId), any())).thenReturn(true);
+            when(refillRequestRepository.save(any(RefillRequest.class))).thenAnswer(inv -> {
+                RefillRequest saved = inv.getArgument(0);
+                saved.setId(UUID.randomUUID());
+                saved.setCreatedAt(LocalDateTime.now());
+                saved.setUpdatedAt(LocalDateTime.now());
+                return saved;
+            });
+            assertThat(service.requestMedicationRefill(auth, request).getStatus()).isEqualTo("REQUESTED");
+        }
+
+        @Test
         @DisplayName("QA D719: requestMedicationRefill — refuses a completed controlled substance")
         void requestRefill_refusesControlledSubstance() {
             stubPatientResolution();

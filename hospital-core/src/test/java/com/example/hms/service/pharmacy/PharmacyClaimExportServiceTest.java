@@ -30,6 +30,7 @@ import static org.mockito.Mockito.when;
  * T-52: export service tests — CSV formatting & minimal FHIR Claim bundle.
  */
 @ExtendWith(MockitoExtension.class)
+@ExtendWith(com.example.hms.i18n.EnglishMessageBundles.class)
 @DisplayName("PharmacyClaimExportService")
 class PharmacyClaimExportServiceTest {
 
@@ -47,8 +48,12 @@ class PharmacyClaimExportServiceTest {
         h.setId(hospitalId);
         Patient p = new Patient();
         p.setId(UUID.randomUUID());
+        p.setFirstName("Adama");
+        p.setLastName("Traoré");
         Dispense d = new Dispense();
         d.setId(UUID.randomUUID());
+        d.setMedicationName("Métronidazole 500 mg");
+        d.setDispensedAt(java.time.LocalDateTime.of(2026, 11, 28, 10, 0));
         claim = PharmacyClaim.builder()
                 .dispense(d)
                 .patient(p)
@@ -73,7 +78,7 @@ class PharmacyClaimExportServiceTest {
                 StandardCharsets.UTF_8);
 
         assertThat(csv)
-                .startsWith("id,dispense_id,patient_id,hospital_id,")
+                .startsWith("Patient,Record number,Medication,Fill date,")
                 .contains("2500,XOF")
                 // The note contains a comma so must be quoted.
                 .contains("\"Prescription #12, comma in text\"");
@@ -120,6 +125,24 @@ class PharmacyClaimExportServiceTest {
     }
 
     @Test
+    @DisplayName("QA D4757 (r82): the CSV names the patient, the medicine, the fill day and the status in words")
+    void d4757_theCsvIsAStatementAPersonCanRead() {
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(claimRepository.findByHospitalIdAndClaimStatusIn(hospitalId, List.of(PharmacyClaimStatus.SUBMITTED)))
+                .thenReturn(List.of(claim));
+
+        String csv = new String(service.exportCsv(List.of(PharmacyClaimStatus.SUBMITTED)), StandardCharsets.UTF_8);
+
+        String row = csv.split("\n")[1];
+        assertThat(row).startsWith("Adama Traoré,")
+                .contains(",Métronidazole 500 mg,2026-11-28,")
+                .contains(",Submitted,2500,XOF,")
+                .endsWith(claim.getId().toString())
+                .doesNotContain(hospitalId.toString());
+        assertThat(csv).doesNotContain("patient_id");
+    }
+
+    @Test
     @DisplayName("CSV export: emits header only when no claims are returned")
     void csvHeaderOnlyWhenEmpty() {
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
@@ -129,7 +152,7 @@ class PharmacyClaimExportServiceTest {
         String csv = new String(service.exportCsv(List.of(PharmacyClaimStatus.DRAFT)),
                 StandardCharsets.UTF_8);
 
-        assertThat(csv).startsWith("id,dispense_id,patient_id,hospital_id,");
+        assertThat(csv).startsWith("Patient,Record number,Medication,Fill date,");
         // Only the header row, nothing else.
         assertThat(csv.split("\n")).hasSize(1);
     }
