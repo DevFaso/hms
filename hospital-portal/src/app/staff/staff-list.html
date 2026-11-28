@@ -158,6 +158,7 @@
         <span class="filter-chip">
           {{ deptFilter }}
           <button
+            [title]="'COMMON.REMOVE_FILTER' | translate"
             [attr.aria-label]="'COMMON.REMOVE_FILTER' | translate"
             class="chip-remove"
             (click)="deptFilter = ''; applyFilter()"
@@ -171,6 +172,7 @@
         }}<span class="filter-chip">
           {{ employmentTypeFilter | enumLabel: 'employmentType' }}
           <button
+            [title]="'COMMON.REMOVE_FILTER' | translate"
             [attr.aria-label]="'COMMON.REMOVE_FILTER' | translate"
             class="chip-remove"
             (click)="employmentTypeFilter = ''; applyFilter()"
@@ -184,6 +186,7 @@
         }}<span class="filter-chip">
           {{ jobTitleFilter | enumLabel: 'jobTitle' }}
           <button
+            [title]="'COMMON.REMOVE_FILTER' | translate"
             [attr.aria-label]="'COMMON.REMOVE_FILTER' | translate"
             class="chip-remove"
             (click)="jobTitleFilter = ''; applyFilter()"
@@ -330,6 +333,7 @@
             }}
           </h2>
           <button
+            [title]="'COMMON.CLOSE' | translate"
             [attr.aria-label]="'COMMON.CLOSE' | translate"
             class="modal-close"
             (click)="closeModal()"
@@ -508,6 +512,7 @@
         <div class="modal-header">
           <h2 id="staff-list-dialog-2-title">{{ 'STAFF.DEACTIVATE_STAFF' | translate }}</h2>
           <button
+            [title]="'COMMON.CLOSE' | translate"
             [attr.aria-label]="'COMMON.CLOSE' | translate"
             class="modal-close"
             (click)="cancelDelete()"

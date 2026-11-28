@@ -27,8 +27,23 @@
         </button>
       </div>
       <p class="hint">{{ 'WEBHOOKS.KEYS_HINT' | translate }}</p>
+      @if (revokedKeyCount() > 0) {
+        <label class="revoked-toggle">
+          <input
+            type="checkbox"
+            data-testid="show-revoked-keys"
+            [checked]="showRevokedKeys()"
+            (change)="showRevokedKeys.set($any($event.target).checked)"
+          />
+          {{ 'WEBHOOKS.SHOW_REVOKED_KEYS' | plural: revokedKeyCount() }}
+        </label>
+      }
       @if (keys().length === 0) {
         <p class="hint">{{ 'WEBHOOKS.NO_KEYS' | translate }}</p>
+      } @else if (visibleKeys().length === 0) {
+        <p class="hint" data-testid="all-keys-revoked">
+          {{ 'WEBHOOKS.NO_ACTIVE_KEYS' | translate }}
+        </p>
       } @else {
         <div class="table-scroll">
           <table>
@@ -45,7 +60,7 @@
               </tr>
             </thead>
             <tbody>
-              @for (key of keys(); track key.id) {
+              @for (key of visibleKeys(); track key.id) {
                 <tr>
                   <td>{{ key.label }}</td>
                   <td class="mono">{{ key.keyPrefix }}…</td>
@@ -61,23 +76,25 @@
                     {{ key.lastUsedAt ? (key.lastUsedAt | serverTime | date: 'short') : '—' }}
                   </td>
                   <td class="actions-cell">
-                    @if (key.status === 'ACTIVE') {
-                      <button
-                        type="button"
-                        class="btn-link"
-                        (click)="openConfirm('rotate-key', key.id, key.label, $event)"
-                      >
-                        {{ 'WEBHOOKS.ROTATE' | translate }}
-                      </button>
-                      <button
-                        type="button"
-                        class="btn-link danger"
-                        data-testid="revoke-key"
-                        (click)="openConfirm('revoke-key', key.id, key.label, $event)"
-                      >
-                        {{ 'WEBHOOKS.REVOKE' | translate }}
-                      </button>
-                    }
+                    <div class="cell-box row-actions">
+                      @if (key.status === 'ACTIVE') {
+                        <button
+                          type="button"
+                          class="btn-link"
+                          (click)="openConfirm('rotate-key', key.id, key.label, $event)"
+                        >
+                          {{ 'WEBHOOKS.ROTATE' | translate }}
+                        </button>
+                        <button
+                          type="button"
+                          class="btn-link danger"
+                          data-testid="revoke-key"
+                          (click)="openConfirm('revoke-key', key.id, key.label, $event)"
+                        >
+                          {{ 'WEBHOOKS.REVOKE' | translate }}
+                        </button>
+                      }
+                    </div>
                   </td>
                 </tr>
               }
@@ -102,8 +119,23 @@
         </button>
       </div>
       <p class="hint">{{ 'WEBHOOKS.ENDPOINTS_HINT' | translate }}</p>
+      @if (revokedEndpointCount() > 0) {
+        <label class="revoked-toggle">
+          <input
+            type="checkbox"
+            data-testid="show-revoked-endpoints"
+            [checked]="showRevokedEndpoints()"
+            (change)="showRevokedEndpoints.set($any($event.target).checked)"
+          />
+          {{ 'WEBHOOKS.SHOW_REVOKED_ENDPOINTS' | plural: revokedEndpointCount() }}
+        </label>
+      }
       @if (endpoints().length === 0) {
         <p class="hint">{{ 'WEBHOOKS.NO_ENDPOINTS' | translate }}</p>
+      } @else if (visibleEndpoints().length === 0) {
+        <p class="hint" data-testid="all-endpoints-revoked">
+          {{ 'WEBHOOKS.NO_ACTIVE_ENDPOINTS' | translate }}
+        </p>
       } @else {
         <div class="table-scroll">
           <table>
@@ -118,7 +150,7 @@
               </tr>
             </thead>
             <tbody>
-              @for (ep of endpoints(); track ep.id) {
+              @for (ep of visibleEndpoints(); track ep.id) {
                 <tr>
                   <td class="url-cell">
                     <span class="mono">{{ ep.url }}</span>
@@ -141,56 +173,60 @@
                     </span>
                     @if (ep.status === 'DISABLED_FAILURES') {
                       <span class="hint">
-                        {{
-                          'WEBHOOKS.DISABLED_HINT' | translate: { count: ep.consecutiveFailures }
-                        }}
+                        {{ 'WEBHOOKS.DISABLED_HINT' | plural: ep.consecutiveFailures }}
                       </span>
                     }
                   </td>
                   <td class="actions-cell">
-                    @if (ep.status !== 'REVOKED') {
-                      @if (ep.status === 'ACTIVE') {
+                    <div class="cell-box row-actions">
+                      @if (ep.status !== 'REVOKED') {
+                        @if (ep.status === 'ACTIVE') {
+                          <button
+                            type="button"
+                            class="btn-link"
+                            data-testid="ping-btn"
+                            (click)="ping(ep)"
+                          >
+                            {{ 'WEBHOOKS.PING' | translate }}
+                          </button>
+                        }
+                        <button type="button" class="btn-link" (click)="togglePause(ep)">
+                          {{
+                            (ep.status === 'ACTIVE' ? 'WEBHOOKS.PAUSE' : 'WEBHOOKS.RESUME')
+                              | translate
+                          }}
+                        </button>
                         <button
                           type="button"
                           class="btn-link"
-                          data-testid="ping-btn"
-                          (click)="ping(ep)"
+                          (click)="openEndpointForm(ep, $event)"
                         >
-                          {{ 'WEBHOOKS.PING' | translate }}
+                          {{ 'COMMON.EDIT' | translate }}
+                        </button>
+                        <button
+                          type="button"
+                          class="btn-link"
+                          (click)="openConfirm('rotate-secret', ep.id, ep.url, $event)"
+                        >
+                          {{ 'WEBHOOKS.ROTATE_SECRET' | translate }}
+                        </button>
+                        <button
+                          type="button"
+                          class="btn-link danger"
+                          (click)="openConfirm('revoke-endpoint', ep.id, ep.url, $event)"
+                        >
+                          {{ 'WEBHOOKS.REVOKE' | translate }}
                         </button>
                       }
-                      <button type="button" class="btn-link" (click)="togglePause(ep)">
-                        {{
-                          (ep.status === 'ACTIVE' ? 'WEBHOOKS.PAUSE' : 'WEBHOOKS.RESUME')
-                            | translate
-                        }}
-                      </button>
-                      <button type="button" class="btn-link" (click)="openEndpointForm(ep, $event)">
-                        {{ 'COMMON.EDIT' | translate }}
-                      </button>
                       <button
                         type="button"
                         class="btn-link"
-                        (click)="openConfirm('rotate-secret', ep.id, ep.url, $event)"
+                        data-testid="deliveries-btn"
+                        (click)="toggleDeliveries(ep)"
                       >
-                        {{ 'WEBHOOKS.ROTATE_SECRET' | translate }}
+                        {{ 'WEBHOOKS.DELIVERIES' | translate }}
                       </button>
-                      <button
-                        type="button"
-                        class="btn-link danger"
-                        (click)="openConfirm('revoke-endpoint', ep.id, ep.url, $event)"
-                      >
-                        {{ 'WEBHOOKS.REVOKE' | translate }}
-                      </button>
-                    }
-                    <button
-                      type="button"
-                      class="btn-link"
-                      data-testid="deliveries-btn"
-                      (click)="toggleDeliveries(ep)"
-                    >
-                      {{ 'WEBHOOKS.DELIVERIES' | translate }}
-                    </button>
+                    </div>
                   </td>
                 </tr>
                 @if (deliveriesFor() === ep.id) {

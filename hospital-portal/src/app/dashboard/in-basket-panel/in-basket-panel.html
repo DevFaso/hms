@@ -6,7 +6,7 @@
       }
       @if (badgeCount() > 0) {
         <span class="unread-summary">
-          {{ 'inBasket.unread' | translate: { count: badgeCount() } }}
+          {{ 'inBasket.unread' | plural: badgeCount() }}
         </span>
       }
       @if (lastUpdated()) {

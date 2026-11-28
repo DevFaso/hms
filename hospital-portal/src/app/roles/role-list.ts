@@ -23,10 +23,11 @@ import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { refusalReason } from '../shared/refusal-reason';
+import { PluralPipe } from '../shared/i18n/plural';
 @Component({
   selector: 'app-role-list',
   standalone: true,
-  imports: [SubmitGuardDirective, FormsModule, TranslateModule, ModalDialogDirective],
+  imports: [PluralPipe, SubmitGuardDirective, FormsModule, TranslateModule, ModalDialogDirective],
   templateUrl: './role-list.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './role-list.scss',

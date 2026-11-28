@@ -38,8 +38,10 @@
             </span>
           </button>
           <div class="policy-title">
-            <span class="cell-main">{{ policy.name | govName }}</span>
-            <code>{{ policy.code }}</code>
+            <span class="cell-main" [title]="policy.code">{{ policy.name | govName }}</span>
+            @if (!isPlatformCode(policy.code)) {
+              <code>{{ policy.code }}</code>
+            }
             {{ ' '
             }}<span class="badge badge-info">{{
               'ADMIN_GOV.PT_' + policy.policyType | translate
@@ -90,7 +92,7 @@
           </div>
         </div>
         @if (policy.description) {
-          <p class="policy-desc">{{ policy.description }}</p>
+          <p class="policy-desc">{{ policy.description | govName }}</p>
         }
         @if (expanded().has(policy.id)) {
           @if (policy.rules.length === 0) {
@@ -112,10 +114,15 @@
                   @for (rule of policy.rules; track rule.id) {
                     <tr>
                       <td>
-                        <div class="cell-main">{{ rule.name | govName }}</div>
-                        <div class="cell-sub">
-                          <code>{{ rule.code }}</code>
-                        </div>
+                        <div class="cell-main" [title]="rule.code">{{ rule.name | govName }}</div>
+                        @if (rule.description) {
+                          <div class="cell-sub">{{ rule.description | govName }}</div>
+                        }
+                        @if (!isPlatformCode(rule.code)) {
+                          <div class="cell-sub">
+                            <code>{{ rule.code }}</code>
+                          </div>
+                        }
                       </td>
                       <td>{{ 'ADMIN_GOV.RT_' + rule.ruleType | translate }}</td>
                       <td class="rule-value">{{ rule.ruleValue || '—' }}</td>
