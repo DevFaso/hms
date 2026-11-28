@@ -66,6 +66,7 @@
               >{{ 'LAB_INVENTORY.QUANTITY' | translate }} *
               <!-- QA D4146: an item with lots counts its lots; the quantity is edited lot by lot. -->
               <input
+                appFormControl
                 type="number"
                 [(ngModel)]="form.quantity"
                 name="quantity"
@@ -118,11 +119,17 @@
                 <div class="lot-row" [attr.data-testid]="'inventory-lot-row-' + lot.id">
                   <label
                     >{{ 'LAB_INVENTORY.LOT_NUMBER' | translate }}
-                    <input type="text" [(ngModel)]="lot.lotNumber" [name]="'lotNumber-' + lot.id" />
+                    <input
+                      appFormControl
+                      type="text"
+                      [(ngModel)]="lot.lotNumber"
+                      [name]="'lotNumber-' + lot.id"
+                    />
                   </label>
                   <label
                     >{{ 'LAB_INVENTORY.EXPIRATION' | translate }}
                     <input
+                      appFormControl
                       type="date"
                       [(ngModel)]="lot.expirationDate"
                       [name]="'lotExpiry-' + lot.id"
@@ -131,6 +138,7 @@
                   <label
                     >{{ 'LAB_INVENTORY.QUANTITY' | translate }}
                     <input
+                      appFormControl
                       type="number"
                       min="0"
                       [(ngModel)]="lot.quantity"
@@ -160,15 +168,26 @@
               <div class="lot-row lot-new" data-testid="inventory-lot-new">
                 <label
                   >{{ 'LAB_INVENTORY.LOT_NUMBER' | translate }}
-                  <input type="text" [(ngModel)]="newLot.lotNumber" name="newLotNumber" />
+                  <input
+                    appFormControl
+                    type="text"
+                    [(ngModel)]="newLot.lotNumber"
+                    name="newLotNumber"
+                  />
                 </label>
                 <label
                   >{{ 'LAB_INVENTORY.EXPIRATION' | translate }}
-                  <input type="date" [(ngModel)]="newLot.expirationDate" name="newLotExpiry" />
+                  <input
+                    appFormControl
+                    type="date"
+                    [(ngModel)]="newLot.expirationDate"
+                    name="newLotExpiry"
+                  />
                 </label>
                 <label
                   >{{ 'LAB_INVENTORY.QUANTITY' | translate }}
                   <input
+                    appFormControl
                     type="number"
                     min="0"
                     [(ngModel)]="newLot.quantity"
