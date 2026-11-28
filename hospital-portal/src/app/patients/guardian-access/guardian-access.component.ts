@@ -330,7 +330,7 @@ interface HolderCodeSent {
                   | translate
                     : {
                         phone: c.maskedPhone || '—',
-                        relationship: 'GUARDIAN_ACCESS.REL_' + c.relationship | translate,
+                        relationship: codeSentRelationshipKey() | translate,
                       }
               }}
             </p>
@@ -558,6 +558,10 @@ export class GuardianAccessComponent {
   readonly codeSent = signal<HolderCodeSent | null>(null);
   readonly code = signal('');
   readonly codeConfirmed = signal(false);
+  /** The label key of the relationship the code step recorded. */
+  readonly codeSentRelationshipKey = computed(
+    () => 'GUARDIAN_ACCESS.REL_' + (this.codeSent()?.relationship ?? ''),
+  );
   readonly minorCoApproved = signal(false);
   readonly refusalReason = signal<GuardianRefusalReason | null>(null);
   readonly revoking = signal<string | null>(null);

@@ -176,6 +176,7 @@
     "src/app/patients/chart-review/chart-review.component.html::m.route",
     "src/app/patients/chart-review/chart-review.component.html::p.procedureCategory",
     "src/app/patients/coverage-tab/coverage-tab.component.html::c.revocationReason",
+    "src/app/patients/guardian-access/guardian-access.component.ts::w.revocationReason",
     "src/app/patients/coverage-tab/coverage-tab.component.html::g.deactivationReason",
     "src/app/patients/coverage-tab/coverage-tab.component.html::g.relationship",
     "src/app/patients/coverage-tab/coverage-tab.component.html::o.holderRelationship",
