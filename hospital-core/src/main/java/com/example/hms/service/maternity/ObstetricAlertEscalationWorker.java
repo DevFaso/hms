@@ -625,7 +625,8 @@ public class ObstetricAlertEscalationWorker {
             // The documenter learns it is still unanswered; she cannot answer it herself. One wording at every
             // step: she is told how long it has waited, never a reminder number the clinicians do not see.
             bell(bells, new StepBells.Bell(documenter, row.getPatientId(), true, DOCUMENTER_WAITING_KEY,
-                java.util.Arrays.asList(noticeArgs), noticeType(row.getSourceType(), true), row.getId(), minutes));
+                java.util.Arrays.asList(noticeArgs), noticeType(row.getSourceType(), true), row.getId(), minutes,
+                UrgentEscalationSupport.unresolved(step)));
         }
         Set<String> circle = stepCircle(row, step, documenter);
         Delivery delivery = deliver(row, new Notice(noticeKey, noticeArgs, message, minutes), patientName, circle,
@@ -1096,8 +1097,8 @@ public class ObstetricAlertEscalationWorker {
         Set<String> rangLower = new LinkedHashSet<>();
         alreadyRang.stream().filter(Objects::nonNull).forEach(u -> rangLower.add(u.toLowerCase(Locale.ROOT)));
         List<String> unrung = others.stream().filter(u -> !rangLower.contains(u.toLowerCase(Locale.ROOT))).toList();
-        int delivered = ring(unrung, notice, notificationType, row, bells);
-        int failed = notificationType == null ? 0 : unrung.size() - delivered;
+        int delivered = 0;
+        int failed = 0;
         List<String> lower = others.stream().map(u -> u.toLowerCase(Locale.ROOT)).toList();
         String text = message == null ? "" : message;
         String title = text.length() > TITLE_MAX ? text.substring(0, TITLE_MAX) : text;
@@ -1131,7 +1132,13 @@ public class ObstetricAlertEscalationWorker {
                 log.warn("In-basket item for obstetric alert {} not filed: {}", row.getId(), ex.getClass().getSimpleName());
             }
         }
-        return new Delivery(others.size(), delivered, failed);
+        // A bell held for the sweep is rung only after this step has committed, and may fail there. With no item
+        // filed it would be the step's only notice: it is rung now and counted, so a step that reached nobody is
+        // given back and taken again at the next sweep.
+        StepBells holdFor = delivered > 0 ? bells : null;
+        int rung = ring(unrung, notice, notificationType, row, holdFor);
+        return new Delivery(others.size(), delivered + rung,
+            failed + (notificationType == null || holdFor != null ? 0 : unrung.size() - rung));
     }
 
     /**
@@ -1160,7 +1167,7 @@ public class ObstetricAlertEscalationWorker {
         int rung = 0;
         for (String username : usernames) {
             if (bell(bells, new StepBells.Bell(username, row.getPatientId(), false, notice.key(),
-                    notice.args(), notificationType, row.getId(), notice.minutes()))) {
+                    notice.args(), notificationType, row.getId(), notice.minutes(), UNRESOLVED_KEY.equals(notice.key())))) {
                 rung++;
             }
         }
@@ -1187,7 +1194,7 @@ public class ObstetricAlertEscalationWorker {
 
         /** One bell of a step: who, for which patient, as a documenter or a holder, and the notice. */
         public record Bell(String username, UUID patientId, boolean documenter, String key, List<Object> args,
-                           String type, UUID escalationId, long minutes) {
+                           String type, UUID escalationId, long minutes, boolean unresolved) {
             public Bell {
                 args = args == null ? List.of() : java.util.Collections.unmodifiableList(new ArrayList<>(args));
             }
@@ -1221,6 +1228,12 @@ public class ObstetricAlertEscalationWorker {
     static final String GROUPED_STEP_KEY = "urgent.alert.step.grouped";
     /** The same for the clinician who documented them. */
     static final String GROUPED_DOCUMENTER_KEY = "urgent.alert.documenter.grouped";
+    /**
+     * The same two when at least one of the alerts has just reached « non résolue » (or a reminder after it): the
+     * grouped notice says so, as the single alert's own notice would.
+     */
+    static final String GROUPED_UNRESOLVED_KEY = "urgent.alert.step.grouped.unresolved";
+    static final String GROUPED_DOCUMENTER_UNRESOLVED_KEY = "urgent.alert.documenter.grouped.unresolved";
 
     /**
      * QA D4106: rings the bells a sweep held, one per reader and patient. Each bell is guarded: one reader's failure
@@ -1228,6 +1241,13 @@ public class ObstetricAlertEscalationWorker {
      *
      * @return the notices rung
      */
+    static String groupedKey(boolean documenter, boolean unresolved) {
+        if (documenter) {
+            return unresolved ? GROUPED_DOCUMENTER_UNRESOLVED_KEY : GROUPED_DOCUMENTER_KEY;
+        }
+        return unresolved ? GROUPED_UNRESOLVED_KEY : GROUPED_STEP_KEY;
+    }
+
     public int ringGrouped(StepBells bells) {
         if (bells == null) {
             return 0;
@@ -1242,7 +1262,7 @@ public class ObstetricAlertEscalationWorker {
             } else {
                 long oldest = group.stream().mapToLong(StepBells.Bell::minutes).max().orElse(0);
                 Object patientArg = first.args().size() > 1 ? first.args().get(1) : "";
-                sent = notifyQuietly(first.documenter() ? GROUPED_DOCUMENTER_KEY : GROUPED_STEP_KEY,
+                sent = notifyQuietly(groupedKey(first.documenter(), group.stream().anyMatch(StepBells.Bell::unresolved)),
                     new Object[]{group.size(), patientArg, oldest}, first.username(), first.type(),
                     first.escalationId());
             }
