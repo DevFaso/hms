@@ -52,11 +52,12 @@
 
 /* ── Filter tabs ── */
 
+/* QA D4163 (r82): the tabs wrap at every width; at 768 px the row scrolled sideways. */
 .filter-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
   padding: 8px 12px;
-  overflow-x: auto;
   border-bottom: 1px solid var(--border, #e5e7eb);
 }
 

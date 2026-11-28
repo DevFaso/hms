@@ -561,6 +561,11 @@
     "evidence": [".form-card input,\n.form-card select,\n.form-card textarea"],
     "control": "category"
   },
+  "src/app/lab/lab-inventory/lab-inventory.html::input::5235c69bb09069523249::0": {
+    "reason": "Existing module-specific control styling supplies padding via .form-card input,\n.form-card select,\n.form-card textarea. Preserve this established field layout rather than applying a second visual skin.",
+    "evidence": [".form-card input,\n.form-card select,\n.form-card textarea"],
+    "control": "quantity"
+  },
   "src/app/lab/lab-inventory/lab-inventory.html::input::1d3dbb757ce44b47fea3::0": {
     "reason": "Existing module-specific control styling supplies padding via .form-card input,\n.form-card select,\n.form-card textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".form-card input,\n.form-card select,\n.form-card textarea"],
