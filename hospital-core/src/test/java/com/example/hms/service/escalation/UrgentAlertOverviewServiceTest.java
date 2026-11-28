@@ -63,12 +63,19 @@ class UrgentAlertOverviewServiceTest {
     private final UrgentEscalationSupport ladder = mock(UrgentEscalationSupport.class);
     private final InBasketMapper mapper = mock(InBasketMapper.class);
     private final MessageSource messages = mock(MessageSource.class);
+    private final com.example.hms.repository.ImagingReportRepository imagingReports =
+        mock(com.example.hms.repository.ImagingReportRepository.class);
+    private final com.example.hms.repository.pro.ProResponseRepository proResponses =
+        mock(com.example.hms.repository.pro.ProResponseRepository.class);
+    private final com.example.hms.repository.LabResultRepository labResults =
+        mock(com.example.hms.repository.LabResultRepository.class);
     private UrgentAlertOverviewService service;
 
     @BeforeEach
     void setUp() {
         service = new UrgentAlertOverviewService(escalations, items, incidents, labIncidents, patients, users, ladder,
-            mapper, messages, Clock.fixed(Instant.parse("2026-11-27T07:00:00Z"), ZoneOffset.UTC));
+            mapper, messages, Clock.fixed(Instant.parse("2026-11-27T07:00:00Z"), ZoneOffset.UTC),
+            new UrgentIncidentOrigins(imagingReports, proResponses, labResults));
         User reader = User.builder().username("dr.chef").build();
         reader.setId(READER);
         when(users.findById(READER)).thenReturn(Optional.of(reader));
@@ -110,6 +117,22 @@ class UrgentAlertOverviewServiceTest {
         assertThat(mine.documentedWaiting()).isEqualTo(1);
         assertThat(mine.oldestRaisedAt()).isEqualTo(NOW.minusMinutes(61));
         assertThat(mine.items()).hasSize(1);
+    }
+
+    @Test
+    void theOldestWaitCountsFromTheAlertsFirstNoticeNotFromTheReadersCopy() {
+        // QA D4907 (r82): the médecin-chef's copy is filed at +32; the alert waits from its first notice.
+        ObstetricAlertEscalation alert = alert(HOSPITAL);
+        InBasketItem leadCopy = new InBasketItem();
+        leadCopy.setCreatedAt(NOW.minusMinutes(19));
+        leadCopy.setReferenceId(alert.getId());
+        when(items.findOpenUrgentAlertItems(READER, HOSPITAL, ObstetricAlertEscalationWorker.REFERENCE_TYPE))
+            .thenReturn(List.of(leadCopy));
+        when(escalations.findOpenDocumentedBy(HOSPITAL, READER)).thenReturn(List.of());
+        when(escalations.findAllById(anyIterable())).thenReturn(List.of(alert));
+        when(mapper.toDto(leadCopy)).thenReturn(InBasketItemDTO.builder().title("Alerte").build());
+
+        assertThat(service.mine(READER, HOSPITAL).oldestRaisedAt()).isEqualTo(NOW.minusMinutes(61));
     }
 
     @Test
@@ -191,5 +214,103 @@ class UrgentAlertOverviewServiceTest {
         assertThat(line.patientId()).isNull();
         assertThat(line.source()).isEqualTo(UrgentAlertIncident.SOURCE_URGENT_ALERT);
         assertThat(line.stepsTaken()).isNull();
+    }
+
+    private static com.example.hms.model.Hospital hospital(UUID id) {
+        com.example.hms.model.Hospital hospital = new com.example.hms.model.Hospital();
+        hospital.setId(id);
+        return hospital;
+    }
+
+    private static Patient patient(String name) {
+        Patient patient = mock(Patient.class);
+        when(patient.getId()).thenReturn(PATIENT);
+        when(patient.getFullName()).thenReturn(name);
+        return patient;
+    }
+
+    private UrgentAlertIncident imagingIncident(UUID hospitalOfReport) {
+        com.example.hms.model.ImagingOrder order = new com.example.hms.model.ImagingOrder();
+        order.setPatient(patient("Issa TestImagerie"));
+        com.example.hms.model.ImagingReport report = new com.example.hms.model.ImagingReport();
+        report.setId(UUID.randomUUID());
+        report.setImagingOrder(order);
+        report.setHospital(hospital(hospitalOfReport));
+        report.setCriticalNotifiedAt(NOW.minusMinutes(70));
+        report.setCriticalEscalationLevel((short) 4);
+        report.setCriticalEscalatedAt(NOW.minusMinutes(5));
+        when(imagingReports.findById(report.getId())).thenReturn(Optional.of(report));
+        UrgentAlertIncident incident = UrgentAlertIncident.builder()
+            .sourceType(UrgentAlertIncident.SOURCE_IMAGING_REPORT).sourceId(report.getId()).hospitalId(HOSPITAL)
+            .openedAt(NOW.minusMinutes(8)).minutesUnacknowledged(62).recipientsTold(3).build();
+        incident.setId(UUID.randomUUID());
+        when(incidents.findRegister(eq(HOSPITAL), any())).thenReturn(List.of(incident));
+        return incident;
+    }
+
+    @Test
+    void theMedicalLeadReadsTheCriticalImagingFindingsPatientAndSteps() {
+        // QA D4901 (r82): « Dossier 1 » and « étapes : non enregistrées » even for the médecin-chef.
+        imagingIncident(HOSPITAL);
+        when(ladder.medicalLead(HOSPITAL)).thenReturn(Set.of("dr.chef"));
+
+        UrgentAlertIncidentDTO line = service.incidents(READER, HOSPITAL, false, true).get(0);
+
+        assertThat(line.source()).isEqualTo(UrgentAlertIncident.SOURCE_IMAGING_REPORT);
+        assertThat(line.patientId()).isEqualTo(PATIENT);
+        assertThat(line.patientName()).isEqualTo("Issa TestImagerie");
+        assertThat(line.stepsTaken()).isEqualTo(4);
+        assertThat(line.raisedAt()).isEqualTo(NOW.minusMinutes(70));
+        assertThat(line.lastStepAt()).isEqualTo(NOW.minusMinutes(5));
+    }
+
+    @Test
+    void anAdministratorReadsTheImagingStepsButNeverThePatient() {
+        imagingIncident(HOSPITAL);
+
+        UrgentAlertIncidentDTO line = service.incidents(READER, HOSPITAL, true, false).get(0);
+
+        assertThat(line.patientId()).isNull();
+        assertThat(line.patientName()).isNull();
+        assertThat(line.stepsTaken()).isEqualTo(4);
+    }
+
+    @Test
+    void aReportOfAnotherHospitalIsNeverDescribed() {
+        imagingIncident(OTHER_HOSPITAL);
+        when(ladder.medicalLead(HOSPITAL)).thenReturn(Set.of("dr.chef"));
+
+        UrgentAlertIncidentDTO line = service.incidents(READER, HOSPITAL, false, true).get(0);
+
+        assertThat(line.patientId()).isNull();
+        assertThat(line.stepsTaken()).isNull();
+    }
+
+    @Test
+    void theMedicalLeadReadsTheCriticalLabResultsPatientAndSteps() {
+        com.example.hms.model.LabOrder order = new com.example.hms.model.LabOrder();
+        order.setPatient(patient("Awa TestLabo"));
+        order.setHospital(hospital(HOSPITAL));
+        com.example.hms.model.LabResult result = new com.example.hms.model.LabResult();
+        result.setId(UUID.randomUUID());
+        result.setLabOrder(order);
+        result.setCriticalNotifiedAt(NOW.minusMinutes(65));
+        result.setCriticalEscalationLevel((short) 3);
+        when(labResults.findById(result.getId())).thenReturn(Optional.of(result));
+        com.example.hms.model.CriticalResultIncident incident = new com.example.hms.model.CriticalResultIncident();
+        incident.setId(UUID.randomUUID());
+        incident.setLabResultId(result.getId());
+        incident.setHospitalId(HOSPITAL);
+        incident.setOpenedAt(NOW.minusMinutes(3));
+        when(incidents.findRegister(eq(HOSPITAL), any())).thenReturn(List.of());
+        when(labIncidents.findRegister(eq(HOSPITAL), any())).thenReturn(List.of(incident));
+        when(ladder.medicalLead(HOSPITAL)).thenReturn(Set.of("dr.chef"));
+
+        UrgentAlertIncidentDTO line = service.incidents(READER, HOSPITAL, false, true).get(0);
+
+        assertThat(line.source()).isEqualTo(UrgentAlertOverviewService.SOURCE_LAB_RESULT);
+        assertThat(line.patientName()).isEqualTo("Awa TestLabo");
+        assertThat(line.stepsTaken()).isEqualTo(3);
+        assertThat(line.raisedAt()).isEqualTo(NOW.minusMinutes(65));
     }
 }

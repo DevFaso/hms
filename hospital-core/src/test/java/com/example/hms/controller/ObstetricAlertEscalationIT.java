@@ -172,9 +172,10 @@ class ObstetricAlertEscalationIT extends BaseIT {
         backdate(rows);
         sweep();
         assertThat(escalationRepository.findAll()).allSatisfy(r -> assertThat(r.getEscalationLevel()).isEqualTo((short) 1));
+        // QA D4106 (r82): the alerts of one patient taking one step ring each reader once, not once per alert.
         assertThat(notificationsOf(nurse))
             .filteredOn(n -> ObstetricAlertEscalationWorker.ESCALATION_TYPE.equals(n.getType()))
-            .hasSize(rows.size())
+            .hasSize(1)
             .as("QA D659: the reminder names the patient, as the first notice does")
             .allSatisfy(n -> assertThat(n.getMessage()).contains("Awa Femme"));
         assertThat(notificationsOf(foreignDoctor)).isEmpty();

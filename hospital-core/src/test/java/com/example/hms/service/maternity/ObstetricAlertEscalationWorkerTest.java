@@ -95,7 +95,15 @@ class ObstetricAlertEscalationWorkerTest {
             .user(User.builder().username(username).isActive(userActive).build()).build();
         OnCallSchedule s = new OnCallSchedule();
         s.setStaff(staff);
+        s.setDepartment(department("Maternité", "MAT"));
         return s;
+    }
+
+    private static com.example.hms.model.Department department(String name, String code) {
+        com.example.hms.model.Department department = new com.example.hms.model.Department();
+        department.setName(name);
+        department.setCode(code);
+        return department;
     }
 
     /** The fixed clock's « now », as the worker reads it. */
@@ -126,6 +134,25 @@ class ObstetricAlertEscalationWorkerTest {
             shift("DRA", true, true), shift("documenter", true, true), shift("labTech", true, true),
             shift("mwB", false, true), shift("mwB", true, false), new OnCallSchedule()));
         assertThat(worker.firstNoticeRecipients(HOSPITAL, "documenter")).containsExactly("DRA");
+    }
+
+    @Test
+    void anOnCallShiftOfAnotherDepartmentNeverTakesTheObstetricFirstNotice() {
+        // QA D4902 (r82): a Médecine générale doctor on call took every obstetric first notice from the maternity team.
+        OnCallSchedule medicine = shift("DRA", true, true);
+        medicine.setDepartment(department("Médecine générale", "MG"));
+        OnCallSchedule noDepartment = shift("mwB", true, true);
+        noDepartment.setDepartment(null);
+        when(onCallScheduleRepository.findByHospitalAndWindow(eq(HOSPITAL), any(), any()))
+            .thenReturn(List.of(medicine, noDepartment));
+        assertThat(worker.firstNoticeRecipients(HOSPITAL, null)).containsExactly("drA", "documenter", "mwB");
+
+        // A shift in the maternity or the obstetric department takes it, whatever the department is called.
+        OnCallSchedule obstetrics = shift("DRA", true, true);
+        obstetrics.setDepartment(department("Gynécologie-obstétrique", "GO"));
+        when(onCallScheduleRepository.findByHospitalAndWindow(eq(HOSPITAL), any(), any()))
+            .thenReturn(List.of(medicine, obstetrics));
+        assertThat(worker.firstNoticeRecipients(HOSPITAL, null)).containsExactly("DRA");
     }
 
     @Test
@@ -778,5 +805,56 @@ class ObstetricAlertEscalationWorkerTest {
             ObstetricAlertEscalationService.SOURCE_NEWBORN, UUID.randomUUID(), "DANGER_SIGN", "Danger sign",
             "Convulsions", DOCUMENTER, "text"));
         verify(notificationService).createNotification(any(), any(), eq("drA"), any());
+    }
+
+    @Test
+    void d4106_theStepsOfOneSweepRingOneNoticePerReaderAndPatient() {
+        // QA D4106 (r81, r82): one mother and her baby sent seven notices each to four people at one step.
+        ladder(com.example.hms.service.lab.CriticalResultEscalationLadder.Step.COVER);
+        ObstetricAlertEscalation first = row((short) 0);
+        ObstetricAlertEscalation second = row((short) 0);
+        for (ObstetricAlertEscalation r : List.of(first, second)) {
+            when(escalationRepository.findById(r.getId())).thenReturn(Optional.of(r));
+            when(escalationRepository.claimRound(eq(r.getId()), eq((short) 0), eq((short) 1), any())).thenReturn(1);
+        }
+        ObstetricAlertEscalationWorker.StepBells bells = new ObstetricAlertEscalationWorker.StepBells();
+
+        assertThat(worker.escalateOne(first.getId(), bells)).isTrue();
+        assertThat(worker.escalateOne(second.getId(), bells)).isTrue();
+
+        // Nothing rung while the sweep takes the steps; each alert still files its own item to acknowledge.
+        verify(notificationService, never()).createNotification(any(), any(), any(), any());
+        verify(inBasketService, org.mockito.Mockito.times(2)).createItemInNewTransaction(any());
+
+        worker.ringGrouped(bells);
+
+        // One notice each, saying how many alerts wait for the patient and for how long the oldest has.
+        for (String reader : List.of("drA", "mwB", "nurseC")) {
+            verify(notificationService).createNotification(eq(ObstetricAlertEscalationWorker.GROUPED_STEP_KEY),
+                org.mockito.ArgumentMatchers.argThat(a -> a.length == 3 && Integer.valueOf(2).equals(a[0])
+                    && Long.valueOf(2880L).equals(a[2])),
+                eq(reader), eq(ObstetricAlertEscalationWorker.ESCALATION_TYPE));
+        }
+        verify(notificationService).createNotification(eq(ObstetricAlertEscalationWorker.GROUPED_DOCUMENTER_KEY),
+            any(), eq("documenter"), eq(ObstetricAlertEscalationWorker.ESCALATION_TYPE));
+        verify(notificationService, never()).createNotification(eq(ObstetricAlertEscalationWorker.COVER_STEP_KEY),
+            any(), any(), any());
+    }
+
+    @Test
+    void d4106_aSingleAlertKeepsItsOwnStepNotice() {
+        ladder(com.example.hms.service.lab.CriticalResultEscalationLadder.Step.COVER);
+        ObstetricAlertEscalation only = row((short) 0);
+        when(escalationRepository.findById(only.getId())).thenReturn(Optional.of(only));
+        when(escalationRepository.claimRound(eq(only.getId()), eq((short) 0), eq((short) 1), any())).thenReturn(1);
+        ObstetricAlertEscalationWorker.StepBells bells = new ObstetricAlertEscalationWorker.StepBells();
+
+        worker.escalateOne(only.getId(), bells);
+        worker.ringGrouped(bells);
+
+        verify(notificationService).createNotification(eq(ObstetricAlertEscalationWorker.COVER_STEP_KEY), any(),
+            eq("drA"), eq(ObstetricAlertEscalationWorker.ESCALATION_TYPE));
+        verify(notificationService).createNotification(eq(ObstetricAlertEscalationWorker.DOCUMENTER_WAITING_KEY),
+            any(), eq("documenter"), eq(ObstetricAlertEscalationWorker.ESCALATION_TYPE));
     }
 }
