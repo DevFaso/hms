@@ -876,10 +876,11 @@ public class LaborServiceImpl implements LaborService {
         return episodeRepository
             .findByHospital_IdAndStatusOrderByAdmittedAtDesc(hospitalId, LaborStatus.ACTIVE)
             .stream()
-            .map(episode -> laborMapper.toEpisodeResponse(
+            // QA D4908 (r82): the « Femmes en travail » entry of a minor carries her vigilance mark, as her card does.
+            .map(episode -> withSafeguardingMark(laborMapper.toEpisodeResponse(
                 episode,
                 entryRepository.countByEpisode_Id(episode.getId()),
-                deliveryRecordRepository.existsByEpisode_Id(episode.getId())))
+                deliveryRecordRepository.existsByEpisode_Id(episode.getId())), episode))
             .toList();
     }
 

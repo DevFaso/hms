@@ -101,6 +101,8 @@
     align-items: center;
     min-width: 0;
     > .material-symbols-outlined {
+      // QA D4112 (r82): the padding goes outside the 1em icon box, never into the glyph.
+      box-sizing: content-box;
       font-size: 23px;
       background: #e5f3ef;
       color: #087269;
@@ -295,6 +297,8 @@
       font-size: 13px;
     }
     .empty-icon {
+      // QA D4112 (r82): the padding goes outside the 1em icon box, never into the glyph.
+      box-sizing: content-box;
       background: #edf6f3;
       color: #087269;
       border-radius: 18px;
@@ -321,6 +325,8 @@
       padding: 16px;
       gap: 10px;
       > .material-symbols-outlined {
+        // QA D4112 (r82): the padding goes outside the 1em icon box, never into the glyph.
+        box-sizing: content-box;
         padding: 9px;
       }
     }

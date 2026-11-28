@@ -1215,6 +1215,11 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         if (trimmed.length() > 1000) {
             throw new com.example.hms.exception.FieldBusinessException("reason", "prescription.pediatricReview.reasonTooLong", 1000);
         }
+        // QA D4903 (r82, the D4108 class): the reviewer's reason for accepting a child's dose is a clinical
+        // justification, held to the 10-character minimum (provisional rule).
+        if (!com.example.hms.service.clinicalrules.ClinicalOverrideReason.isSufficient(trimmed)) {
+            throw new com.example.hms.exception.FieldBusinessException("reason", "clinical.override.reasonMin");
+        }
         UUID actingHospitalId = roleValidator.requireActiveHospitalId();
         Prescription prescription = lockForUpdateInActingHospital(id, actingHospitalId);
         UUID callerId = roleValidator.getCurrentUserId();

@@ -154,8 +154,8 @@ class MarScreenServerAgreementTest {
                 null);
         } catch (FieldBusinessException refused) {
             String kept = MarDoseInterval.requireIntervalOrReason(rx, MedicationAdministrationStatus.GIVEN, lastGiven,
-                now, WINDOW, "douleur");
-            return "douleur".equals(kept);
+                now, WINDOW, "douleur intense");
+            return "douleur intense".equals(kept);
         }
         return false;
     }
