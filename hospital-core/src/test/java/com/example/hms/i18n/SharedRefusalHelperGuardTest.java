@@ -58,7 +58,13 @@ class SharedRefusalHelperGuardTest {
         "MinorResultReleaseServiceImpl#refuseOwnGrant",
         "QA r82 D5153 made it client-safe: its two callers verify a family access and release a result, and"
             + " proxyRelease.ownGrant names both (« vérifier votre propre accès famille ni vous communiquer un"
-            + " résultat »)");
+            + " résultat »)",
+        "NursingNoteServiceImpl#ensureCanView",
+        "QA D5002 (r82): every caller reads nursing notes (the recent notes of a patient, one note); the message"
+            + " says « consult nursing notes in this hospital »",
+        "NursingNoteServiceImpl#ensureCanDocument",
+        "QA D5002 (r82): every caller writes a nursing note or its addendum; the message says « write nursing"
+            + " notes in this hospital »");
 
     @Test
     @DisplayName("QA D2101: a private refusal helper with a literal message serves one action")

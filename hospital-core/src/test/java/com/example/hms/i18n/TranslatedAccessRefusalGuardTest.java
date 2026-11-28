@@ -41,15 +41,14 @@ class TranslatedAccessRefusalGuardTest {
         "new\\s+(?:[\\w.]+\\.)?AccessDeniedException\\s*\\(([^;]*);", Pattern.DOTALL);
     private static final Pattern TRANSLATED = Pattern.compile(
         "MessageUtil\\s*\\.\\s*resolve|messageSource\\s*\\.\\s*getMessage\\s*\\(");
-    private static final Pattern LITERAL_KEY = Pattern.compile("^\\s*\"([a-z][A-Za-z0-9]*(?:\\.[A-Za-z0-9]+)+)\"");
+    private static final Pattern LITERAL_KEY = Pattern.compile("^\\s*+\"([a-z][A-Za-z0-9]*+(?:\\.[A-Za-z0-9]++)++)\"");
     private static final String GENERIC_KEY = "access.denied";
 
     /**
-     * Files still carrying one, with why: they only shrink. The renewal decisions are QA D4904, fixed in their own
-     * pull request of the r82 clinical lane; this guard keeps any new one out meanwhile.
+     * Files still carrying one, with why: they only shrink. Empty: the renewal decisions (QA D4904) were made
+     * client-safe by #1417.
      */
-    private static final Map<String, String> RECORDED = Map.of(
-        "RefillApprovalServiceImpl", "QA D4904 (renewal decisions): fixed by the r82 clinical lane's own pull request");
+    private static final Map<String, String> RECORDED = Map.of();
 
     @Test
     @DisplayName("QA r82 D5153: no plain AccessDeniedException carries a translated message or a message key")

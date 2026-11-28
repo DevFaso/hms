@@ -2610,7 +2610,7 @@ class PrescriptionServiceImplTest {
         // The lock is taken inside the acting hospital, so another hospital's row is simply not found.
         when(prescriptionRepository.findByIdAndHospitalIdForUpdate(id, hospitalId)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> prescriptionService.recordPediatricDoseReview(id, "reviewed", Locale.ENGLISH))
+        assertThatThrownBy(() -> prescriptionService.recordPediatricDoseReview(id, "Dose checked against the weight", Locale.ENGLISH))
             .isInstanceOf(ResourceNotFoundException.class);
         verify(prescriptionRepository, never()).save(any());
     }
@@ -6632,6 +6632,19 @@ class PrescriptionServiceImplTest {
         verify(prescriptionRepository, never()).findByIdAndHospitalIdForUpdate(any(), any());
     }
 
+    /** QA D4903 (r82): « ok » was accepted from the pharmacist; the reason holds at least 10 characters. */
+    @Test
+    void d4903_aShortPaediatricReviewReasonIsRefused() {
+        UUID rxId = UUID.randomUUID();
+        for (String tooShort : new String[]{"ok", "123456789", "a b c d e f g h i"}) {
+            assertThatThrownBy(() -> prescriptionService.recordPediatricDoseReview(rxId, tooShort, Locale.ENGLISH))
+                .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class,
+                    ex -> assertThat(ex.getField()).isEqualTo("reason"))
+                .extracting("messageKey").isEqualTo("clinical.override.reasonMin");
+        }
+        verify(prescriptionRepository, never()).findByIdAndHospitalIdForUpdate(any(), any());
+    }
+
     /** QA D1096: the prescriber does not review their own order. */
     @Test
     void d1096_thePrescriberCannotReviewTheirOwnOrder() {
@@ -6641,7 +6654,7 @@ class PrescriptionServiceImplTest {
         when(roleValidator.isSigningPhysician(prescriberUserId, rx.getHospital().getId())).thenReturn(true);
 
         UUID rxId = rx.getId();
-        assertThatThrownBy(() -> prescriptionService.recordPediatricDoseReview(rxId, "ok", Locale.ENGLISH))
+        assertThatThrownBy(() -> prescriptionService.recordPediatricDoseReview(rxId, "Dose checked against the weight", Locale.ENGLISH))
             .isInstanceOf(BusinessException.class)
             .extracting("messageKey").isEqualTo("prescription.pediatricReview.ownOrder");
     }
@@ -6654,7 +6667,7 @@ class PrescriptionServiceImplTest {
         when(roleValidator.getCurrentUserId()).thenReturn(nurse);
 
         UUID rxId = rx.getId();
-        assertThatThrownBy(() -> prescriptionService.recordPediatricDoseReview(rxId, "ok", Locale.ENGLISH))
+        assertThatThrownBy(() -> prescriptionService.recordPediatricDoseReview(rxId, "Dose checked against the weight", Locale.ENGLISH))
             .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
         assertThat(rx.getPediatricDoseReviewedAt()).isNull();
     }
@@ -6669,13 +6682,13 @@ class PrescriptionServiceImplTest {
         UUID rxId = rx.getId();
 
         rx.setStatus(com.example.hms.enums.PrescriptionStatus.CANCELLED);
-        assertThatThrownBy(() -> prescriptionService.recordPediatricDoseReview(rxId, "ok", Locale.ENGLISH))
+        assertThatThrownBy(() -> prescriptionService.recordPediatricDoseReview(rxId, "Dose checked against the weight", Locale.ENGLISH))
             .isInstanceOf(BusinessException.class)
             .extracting("messageKey").isEqualTo("prescription.pediatricReview.wrongStatus");
 
         rx.setStatus(com.example.hms.enums.PrescriptionStatus.DRAFT);
         rx.setPediatricDoseReviewRequired(false);
-        assertThatThrownBy(() -> prescriptionService.recordPediatricDoseReview(rxId, "ok", Locale.ENGLISH))
+        assertThatThrownBy(() -> prescriptionService.recordPediatricDoseReview(rxId, "Dose checked against the weight", Locale.ENGLISH))
             .isInstanceOf(BusinessException.class)
             .extracting("messageKey").isEqualTo("prescription.pediatricReview.notRequired");
     }
@@ -7248,7 +7261,7 @@ class PrescriptionServiceImplTest {
         when(roleValidator.hasAnyAuthority("PHARMACIST", "PHARMACY_VERIFIER", "SUPER_ADMIN")).thenReturn(true);
         when(prescriptionRepository.findByIdAndHospitalIdForUpdate(id, hospital)).thenReturn(Optional.of(rx));
 
-        assertThatThrownBy(() -> prescriptionService.recordPediatricDoseReview(id, "Reviewed", Locale.ENGLISH))
+        assertThatThrownBy(() -> prescriptionService.recordPediatricDoseReview(id, "Dose checked against the weight", Locale.ENGLISH))
             .isInstanceOf(BusinessException.class);
         assertThat(rx.getPediatricDoseReviewedAt()).isNull();
 
@@ -7677,7 +7690,7 @@ class PrescriptionServiceImplTest {
         when(roleValidator.isSigningPhysician(doctorUser.getId(), hospital)).thenReturn(true);
         when(prescriptionRepository.findByIdAndHospitalIdForUpdate(id, hospital)).thenReturn(Optional.of(rx));
 
-        assertThatThrownBy(() -> prescriptionService.recordPediatricDoseReview(id, "Checked", Locale.ENGLISH))
+        assertThatThrownBy(() -> prescriptionService.recordPediatricDoseReview(id, "Dose checked against the weight", Locale.ENGLISH))
             .isInstanceOf(BusinessException.class)
             .extracting("messageKey").isEqualTo("prescription.pediatricReview.ownUrgentException");
         assertThat(rx.getPediatricDoseReviewedAt()).isNull();
@@ -7811,7 +7824,7 @@ class PrescriptionServiceImplTest {
         when(prescriptionRepository.findByIdAndHospitalIdForUpdate(id, hospital)).thenReturn(Optional.of(rx));
         cr02_mapsTheSave();
 
-        prescriptionService.recordPediatricDoseReview(id, "Checked", Locale.ENGLISH);
+        prescriptionService.recordPediatricDoseReview(id, "Dose checked against the weight", Locale.ENGLISH);
 
         assertThat(rx.getPediatricDoseReviewedAt()).isNotNull();
         verify(basket).removeOpenItemsForReference(id, "PRESCRIPTION_URGENT_DOSE_EXCEPTION");

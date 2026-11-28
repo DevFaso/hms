@@ -430,6 +430,8 @@
   min-height: 42px;
 }
 .overview-icon {
+  // QA D4112 (r82): the padding goes outside the 1em icon box, never into the glyph.
+  box-sizing: content-box;
   color: #08685b;
   background: #e7f4ef;
   border-radius: 11px;

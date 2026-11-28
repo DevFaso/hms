@@ -2,7 +2,10 @@
   <div class="page-header">
     <div>
       <h1 class="page-title">{{ 'HOSPITALS.TITLE' | translate }}</h1>
-      <p class="page-subtitle">{{ 'HOSPITALS.SUBTITLE' | translate }}</p>
+      <!-- QA D5009 (r82): only the super-admin manages hospitals; everyone else reads the list. -->
+      <p class="page-subtitle">
+        {{ (isSuperAdmin() ? 'HOSPITALS.SUBTITLE' : 'HOSPITALS.SUBTITLE_READ') | translate }}
+      </p>
     </div>
     <!-- QA D36: creating, editing and deleting a hospital is the
          super-admin's only (POST/PUT/DELETE /hospitals), so the buttons
@@ -44,7 +47,9 @@
             <th>{{ 'PATIENTS.PHONE' | translate }}</th>
             <th>{{ 'HOSPITALS.ORGANIZATION' | translate }}</th>
             <th>{{ 'COMMON.STATUS' | translate }}</th>
-            <th class="col-actions">{{ 'COMMON.ACTIONS' | translate }}</th>
+            @if (isSuperAdmin()) {
+              <th class="col-actions">{{ 'COMMON.ACTIONS' | translate }}</th>
+            }
           </tr>
         </thead>
         <tbody>
@@ -94,12 +99,12 @@
                   </span>
                 }
               </td>
-              <td>
-                <div class="action-group">
-                  <!-- MVP-c2-frontend — Lifecycle detail is SUPER_ADMIN-only,
+              @if (isSuperAdmin()) {
+                <td>
+                  <div class="action-group">
+                    <!-- MVP-c2-frontend — Lifecycle detail is SUPER_ADMIN-only,
                        so the link is hidden for other roles to avoid a
                        click that would always 403. -->
-                  @if (isSuperAdmin()) {
                     <a
                       class="action-link"
                       [title]="'HOSPITAL_LIFECYCLE.OPEN_DETAIL' | translate"
@@ -127,9 +132,9 @@
                     >
                       <span class="material-symbols-outlined">delete</span>
                     </button>
-                  }
-                </div>
-              </td>
+                  </div>
+                </td>
+              }
             </tr>
           }
         </tbody>

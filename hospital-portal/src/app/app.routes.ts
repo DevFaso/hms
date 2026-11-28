@@ -600,6 +600,8 @@ export const routes: Routes = [
         path: 'billing/bordereaux',
         canActivate: [RoleGuard],
         data: {
+          // QA D5001 (r82): one hospital's page; a super-admin in global view picks one first.
+          requiresHospitalScope: true,
           roles: [
             'ROLE_SUPER_ADMIN',
             'ROLE_HOSPITAL_ADMIN',
@@ -617,6 +619,8 @@ export const routes: Routes = [
         path: 'billing/bordereaux/:id',
         canActivate: [RoleGuard],
         data: {
+          // QA D5001 (r82): one hospital's page; a super-admin in global view picks one first.
+          requiresHospitalScope: true,
           roles: [
             'ROLE_SUPER_ADMIN',
             'ROLE_HOSPITAL_ADMIN',
@@ -634,6 +638,8 @@ export const routes: Routes = [
         path: 'billing/reglements-assureurs',
         canActivate: [RoleGuard],
         data: {
+          // QA D5001 (r82): one hospital's page; a super-admin in global view picks one first.
+          requiresHospitalScope: true,
           roles: [
             'ROLE_SUPER_ADMIN',
             'ROLE_HOSPITAL_ADMIN',
@@ -651,6 +657,8 @@ export const routes: Routes = [
         path: 'billing/creances-assureurs',
         canActivate: [RoleGuard],
         data: {
+          // QA D5001 (r82): one hospital's page; a super-admin in global view picks one first.
+          requiresHospitalScope: true,
           roles: [
             'ROLE_SUPER_ADMIN',
             'ROLE_HOSPITAL_ADMIN',
@@ -671,6 +679,8 @@ export const routes: Routes = [
         path: 'billing/parts-assureurs',
         canActivate: [RoleGuard],
         data: {
+          // QA D5001 (r82): one hospital's page; a super-admin in global view picks one first.
+          requiresHospitalScope: true,
           roles: [
             'ROLE_SUPER_ADMIN',
             'ROLE_HOSPITAL_ADMIN',
@@ -691,6 +701,8 @@ export const routes: Routes = [
         path: 'billing/caisses',
         canActivate: [RoleGuard],
         data: {
+          // QA D5001 (r82): one hospital's page; a super-admin in global view picks one first.
+          requiresHospitalScope: true,
           roles: ['ROLE_SUPER_ADMIN', 'ROLE_HOSPITAL_ADMIN', 'ROLE_ACCOUNTANT'],
         },
         loadComponent: () =>
@@ -1673,6 +1685,8 @@ export const routes: Routes = [
         path: 'pharmacy/stock-count',
         canActivate: [RoleGuard],
         data: {
+          // QA D5001 (r82): one hospital's page; a super-admin in global view picks one first.
+          requiresHospitalScope: true,
           roles: [
             'ROLE_PHARMACIST',
             'ROLE_INVENTORY_CLERK',
@@ -1689,6 +1703,8 @@ export const routes: Routes = [
         path: 'pharmacy/consumption',
         canActivate: [RoleGuard],
         data: {
+          // QA D5001 (r82): one hospital's page; a super-admin in global view picks one first.
+          requiresHospitalScope: true,
           roles: [
             'ROLE_PHARMACIST',
             'ROLE_INVENTORY_CLERK',
@@ -1775,6 +1791,8 @@ export const routes: Routes = [
         path: 'pharmacy/checkout',
         canActivate: [RoleGuard],
         data: {
+          // QA D5001 (r82): one hospital's page; a super-admin in global view picks one first.
+          requiresHospitalScope: true,
           // ROLE_CASHIER was never seeded by any migration (E9 #68); the
           // caisse is BILLING_SPECIALIST / ACCOUNTANT work on this platform.
           roles: [

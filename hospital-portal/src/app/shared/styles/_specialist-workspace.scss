@@ -70,6 +70,8 @@
       color: #173348;
     }
     > .material-symbols-outlined {
+      // QA D4112 (r82): the padding goes outside the 1em icon box, never into the glyph.
+      box-sizing: content-box;
       padding: 9px;
       border-radius: 10px;
       background: #e9f6f2;
@@ -295,6 +297,8 @@
       line-height: 1.7;
     }
     .empty-icon {
+      // QA D4112 (r82): the padding goes outside the 1em icon box, never into the glyph.
+      box-sizing: content-box;
       background: #edf6f3;
       color: #087269;
       padding: 15px;
@@ -338,6 +342,8 @@
       padding: 16px;
       gap: 10px;
       .card-icon {
+        // QA D4112 (r82): the padding goes outside the 1em icon box, never into the glyph.
+        box-sizing: content-box;
         padding: 9px;
         font-size: 21px;
       }

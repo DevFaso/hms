@@ -281,6 +281,12 @@ public class ObstetricAlertCurrency {
         if ("APGAR".equals(row.getAlertType()) && stillbornNeonatalAlerts.confirmedStillborn(source.getPatient().getId())) {
             return true;
         }
+        // QA D4910 (r82): a later complete vital set of the baby, on its own chart, that the newborn rules no longer
+        // judge urgent for this type closes the assessment's alert, as it closes the same finding on a vital set.
+        if (vitalSets != null && vitalSets.newbornAssessmentFindingResolved(source.getPatient(), row.getHospitalId(),
+                source.getAssessmentTime(), row.getAlertType())) {
+            return true;
+        }
         // Review of D1424: on the mother's chart a later reading of twin B said twin A had
         // recovered, and A's reminders stopped. Twins cannot be told apart here, so only a
         // person closes such an alert; another delivery's baby is another baby.

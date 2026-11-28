@@ -268,6 +268,7 @@
     "src/app/super-admin/integration-messages/integration-messages.html::row.messageType",
     "src/app/super-admin/providers/provider-detail/provider-detail.html::p.decisionReason",
     "src/app/super-admin/providers/provider-detail/provider-detail.html::row.decisionReason",
+    "src/app/super-admin/data-residency/data-residency.html::change.reason",
     "src/app/transfusion/incompatible-releases/incompatible-releases.component.html::r.unitChoiceReason",
     "src/app/transfusion/incompatible-releases/incompatible-releases.component.html::r.unreachableReason",
     "src/app/transfusion/transfusion.html::<option>a",
@@ -308,6 +309,7 @@
     "src/app/billing/payer-shares/payer-shares-list.component.html::row.rejectionReason"
   ],
   "reasons": {
+    "src/app/super-admin/data-residency/data-residency.html::change.reason": "QA r82 D4709: OrganizationRegionChangeDTO.reason is the reason the super-admin typed in data-residency.html textarea#org-region-reason (OrganizationRegionUpdateRequestDTO.reason, 1000 characters), read back from the ORGANIZATION_REGION_UPDATED audit description by OrganizationRegionServiceImpl.getRegionHistory. Free text, not an enum token.",
     "src/app/lab/lab-results/lab-results.html::r.correctionReason": "LabResultRequestDTO.correctionReason is a size-bounded String (500 characters) typed in lab-results.html textarea#lr-correctionReason when a released result is corrected; LabResultServiceImpl.requireCorrectionReason trims and stores it on lab.lab_results.correction_reason (V467) and LabResultMapper returns it. It is the scientist's free text, not an enum token, and must remain as typed.",
     "src/app/pharmacy/dispensing.html::pay.freeOfChargeReason": "QA D4181: DispensePaymentStatusDTO.freeOfChargeReason is InventoryItem.freeOfChargeReason, the free text (max 500) the store manager or administrator typed in the inventory reason dialog (InventoryItemRequestDTO.freeOfChargeReason, InventoryServiceImpl.freeOfChargeChangeOf); not an enum.",
     "src/app/pharmacy/inventory-dashboard.html::item.freeOfChargeReason": "QA D4181: InventoryItemResponseDTO.freeOfChargeReason is the free text (max 500) typed in the inventory reason dialog and stored on InventoryItem.freeOfChargeReason by InventoryServiceImpl.applyFreeOfCharge; not an enum.",

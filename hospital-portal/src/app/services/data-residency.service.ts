@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 
 import {
   OrganizationRegion,
+  OrganizationRegionChange,
   OrganizationRegionRow,
   OrganizationRegionUpdate,
 } from './data-residency.model';
@@ -28,6 +29,11 @@ export class DataResidencyService {
 
   getRegion(organizationId: string): Observable<OrganizationRegionRow> {
     return this.http.get<OrganizationRegionRow>(`${BASE}/${organizationId}/region`);
+  }
+
+  /** QA r82 D4709: the organisation's region changes, newest first. */
+  getRegionHistory(organizationId: string): Observable<OrganizationRegionChange[]> {
+    return this.http.get<OrganizationRegionChange[]>(`${BASE}/${organizationId}/region/history`);
   }
 
   updateRegion(
