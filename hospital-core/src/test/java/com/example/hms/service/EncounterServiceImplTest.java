@@ -4091,11 +4091,51 @@ class EncounterServiceImplTest {
         theirs.setHospital(elsewhere);
         theirs.setUser(theirUser);
         when(staffRepository.findByUsernameOrLicenseOrRoleCode("dr.elsewhere")).thenReturn(java.util.Optional.of(theirs));
-        when(staffRepository.existsByIdAndHospital_IdAndActiveTrue(theirs.getId(), mine)).thenReturn(false);
 
         assertThat(service.getEncountersByDoctorIdentifier("nobody", java.util.Locale.FRENCH)).isEmpty();
         assertThat(service.getEncountersByDoctorIdentifier("dr.elsewhere", java.util.Locale.FRENCH)).isEmpty();
         assertThat(service.getEncountersByDoctorIdentifier("   ", java.util.Locale.FRENCH)).isEmpty();
         verify(encounterRepository, never()).findByStaff_Id(any());
+    }
+
+    @Test
+    void byDoctor_aSameHospitalNonProviderGetsTheSameEmptyList_andThePersonsRowHereIsTheOneSearched_D4282() {
+        UUID mine = UUID.randomUUID();
+        Hospital here = new Hospital();
+        here.setId(mine);
+        Hospital elsewhere = new Hospital();
+        elsewhere.setId(UUID.randomUUID());
+        when(roleValidator.requireActiveHospitalId()).thenReturn(mine);
+
+        // A receptionist of this hospital: named here, but no care provider.
+        User desk = new User();
+        desk.setId(UUID.randomUUID());
+        Staff deskRow = new Staff();
+        deskRow.setId(UUID.randomUUID());
+        deskRow.setHospital(here);
+        deskRow.setUser(desk);
+        when(staffRepository.findByUsernameOrLicenseOrRoleCode("desk.here")).thenReturn(java.util.Optional.of(deskRow));
+        when(roleValidator.isEncounterProvider(desk.getId(), mine)).thenReturn(false);
+        assertThat(service.getEncountersByDoctorIdentifier("desk.here", java.util.Locale.FRENCH)).isEmpty();
+
+        // A doctor with a row at each hospital, found first through the other one.
+        User doctor = new User();
+        doctor.setId(UUID.randomUUID());
+        Staff otherRow = new Staff();
+        otherRow.setId(UUID.randomUUID());
+        otherRow.setHospital(elsewhere);
+        otherRow.setUser(doctor);
+        Staff hereRow = new Staff();
+        hereRow.setId(UUID.randomUUID());
+        hereRow.setHospital(here);
+        hereRow.setUser(doctor);
+        when(staffRepository.findByUserEmail("dr@both.test")).thenReturn(List.of(otherRow, hereRow));
+        when(roleValidator.isEncounterProvider(doctor.getId(), mine)).thenReturn(true);
+        when(encounterRepository.findByStaff_Id(hereRow.getId())).thenReturn(List.of());
+
+        assertThat(service.getEncountersByDoctorIdentifier("dr@both.test", java.util.Locale.FRENCH)).isEmpty();
+        verify(encounterRepository).findByStaff_Id(hereRow.getId());
+        verify(encounterRepository, never()).findByStaff_Id(otherRow.getId());
+        verify(encounterRepository, never()).findByStaff_Id(deskRow.getId());
     }
 }

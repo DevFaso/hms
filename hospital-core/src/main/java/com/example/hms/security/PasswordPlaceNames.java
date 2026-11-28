@@ -20,24 +20,31 @@ import java.util.UUID;
 public class PasswordPlaceNames {
 
     private final UserRoleHospitalAssignmentRepository assignments;
+    private final com.example.hms.service.support.IsolatedReads isolatedReads;
 
-    public PasswordPlaceNames(UserRoleHospitalAssignmentRepository assignments) {
+    public PasswordPlaceNames(UserRoleHospitalAssignmentRepository assignments,
+                              com.example.hms.service.support.IsolatedReads isolatedReads) {
         this.assignments = assignments;
+        this.isolatedReads = isolatedReads;
         PasswordPolicy.readPlacesWith(this::of);
     }
 
-    /** The names and codes for {@code account}; empty when none is known. */
+    /**
+     * The names and codes for {@code account}; empty when none is known. The
+     * read runs in its own read-only transaction (IsolatedReads): a failure
+     * leaves the password change's own transaction untouched, and the rest of
+     * the rule still applies.
+     */
     List<String> of(User account) {
         List<Object[]> rows = new ArrayList<>();
         UUID accountId = account == null ? null : account.getId();
-        if (accountId != null) {
-            rows.addAll(assignments.findPlaceNamesOfUser(accountId));
-        } else {
-            UUID actingHospital = ActingScopeResolver.pinnedHospitalIdOrNull();
-            if (actingHospital != null) {
-                rows.addAll(assignments.findPlaceNamesOfHospital(actingHospital));
-            }
+        UUID actingHospital = accountId != null ? null : ActingScopeResolver.pinnedHospitalIdOrNull();
+        if (accountId == null && actingHospital == null) {
+            return List.of();
         }
+        isolatedReads.attempt("password place names", () -> rows.addAll(accountId != null
+            ? assignments.findPlaceNamesOfUser(accountId)
+            : assignments.findPlaceNamesOfHospital(actingHospital)));
         List<String> names = new ArrayList<>();
         for (Object[] row : rows) {
             for (Object value : row) {
