@@ -117,6 +117,7 @@
         class="edit-card"
         data-test="edit-card"
         appInlineSubForm
+        data-submit-scope
         #regionForm="inlineSubForm"
         (dismissed)="cancelEdit()"
       >
@@ -146,7 +147,7 @@
               rows="2"
               required
               maxlength="1000"
-              [id]="reasonFieldId"
+              id="org-region-reason"
               data-test="edit-reason"
               [attr.aria-invalid]="state.reasonError ? 'true' : null"
               [attr.aria-describedby]="state.reasonError ? reasonFieldId + '-error' : null"
@@ -174,7 +175,10 @@
             class="btn-primary"
             (click)="submitEdit()"
             [disabled]="state.busy"
+            appSubmitGuard
+            submitGuardRequired
             data-test="edit-submit"
+            data-testid="region-edit-submit"
           >
             {{ 'COMMON.SAVE' | translate }}
           </button>
@@ -239,7 +243,8 @@
                       }}
                     }
                   </strong>
-                  <span class="history-meta">
+                  {{ ' '
+                  }}<span class="history-meta">
                     {{ change.changedAt | serverTime | dateTime }}
                     @if (change.changedBy) {
                       · {{ 'ORG_REGION.HISTORY_BY' | translate: { user: change.changedBy } }}

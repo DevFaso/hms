@@ -96,16 +96,16 @@ public class OrganizationRegionServiceImpl implements OrganizationRegionService 
 
     /**
      * QA r82 D4709: an organization's region changes, newest first, from the
-     * audit rows {@link #updateOrganizationRegion} writes. Read-only; the 50
-     * most recent are enough for the console.
+     * audit rows {@link #updateOrganizationRegion} writes. Read-only; every row
+     * is answered (an organization's region changes a handful of times).
      */
     @Override
     @Transactional(readOnly = true)
     public List<OrganizationRegionChangeDTO> getRegionHistory(UUID organizationId) {
         Organization org = loadOrThrow(organizationId);
         return auditEventLogRepository
-            .findTop50ByEventTypeAndResourceIdOrderByEventTimestampDesc(
-                AuditEventType.ORGANIZATION_REGION_UPDATED, org.getId().toString())
+            .findByEntityTypeAndResourceIdAndEventTypeOrderByEventTimestampDesc(
+                ENTITY_TYPE_ORGANIZATION, org.getId().toString(), AuditEventType.ORGANIZATION_REGION_UPDATED)
             .stream()
             .map(OrganizationRegionServiceImpl::toChange)
             .filter(java.util.Objects::nonNull)

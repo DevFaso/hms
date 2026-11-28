@@ -22,6 +22,7 @@ import { ToastService } from '../../core/toast.service';
 import { refusalReason, refusedFieldReasons } from '../../shared/refusal-reason';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
+import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
 import { OrgTextPipe } from '../../shared/pipes/org-text.pipe';
 import { InlineSubFormDirective } from '../../shared/a11y/inline-sub-form.directive';
 import { InlineDiscardAskComponent } from '../../shared/a11y/inline-discard-ask.component';
@@ -69,6 +70,7 @@ function focusReason(): void {
     InlineDiscardAskComponent,
     DateTimePipe,
     ServerTimePipe,
+    SubmitGuardDirective,
   ],
   templateUrl: './data-residency.html',
   changeDetection: ChangeDetectionStrategy.Eager,

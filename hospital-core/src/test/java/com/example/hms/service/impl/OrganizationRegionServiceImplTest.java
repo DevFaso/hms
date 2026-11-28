@@ -175,8 +175,8 @@ class OrganizationRegionServiceImplTest {
         Organization existing = org("R82PLAT", "R82PLAT", OrganizationRegion.CI);
         when(organizationRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
         java.time.LocalDateTime now = java.time.LocalDateTime.of(2026, 11, 28, 10, 0);
-        when(auditEventLogRepository.findTop50ByEventTypeAndResourceIdOrderByEventTimestampDesc(
-                AuditEventType.ORGANIZATION_REGION_UPDATED, existing.getId().toString()))
+        when(auditEventLogRepository.findByEntityTypeAndResourceIdAndEventTypeOrderByEventTimestampDesc(
+                "ORGANIZATION", existing.getId().toString(), AuditEventType.ORGANIZATION_REGION_UPDATED))
             .thenReturn(List.of(
                 auditRow("Organization region changed from BF to CI: Siège transféré à Abidjan: bail signé", now, "superadmin"),
                 auditRow("Organization region reaffirmed at BF", now.minusDays(1), "qa.super"),
@@ -204,7 +204,8 @@ class OrganizationRegionServiceImplTest {
             .region(OrganizationRegion.CI).reason("  Relocalisation  ").build());
         ArgumentCaptor<AuditEventRequestDTO> audit = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
         verify(auditEventLogService).logEvent(audit.capture());
-        when(auditEventLogRepository.findTop50ByEventTypeAndResourceIdOrderByEventTimestampDesc(any(), any()))
+        when(auditEventLogRepository.findByEntityTypeAndResourceIdAndEventTypeOrderByEventTimestampDesc(
+                any(), any(), any()))
             .thenReturn(List.of(auditRow(audit.getValue().getEventDescription(), java.time.LocalDateTime.now(), "u")));
 
         var history = service.getRegionHistory(existing.getId());

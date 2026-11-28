@@ -14,6 +14,7 @@ import {
   OrganizationRegionRow,
 } from '../../services/data-residency.model';
 import { ToastService } from '../../core/toast.service';
+import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
 
 const REGIONS: OrganizationRegion[] = [
   'BF',
@@ -187,6 +188,24 @@ describe('DataResidencyComponent (MVP-9)', () => {
   });
 
   describe('QA r82 D4709: reason required, saved message, history', () => {
+    it('pressing « Enregistrer » with no reason marks the reason field and sends nothing', () => {
+      setup();
+      const fixture = TestBed.createComponent(DataResidencyComponent);
+      fixture.detectChanges();
+      document.body.appendChild(fixture.nativeElement);
+      fixture.componentInstance.startEdit(fixture.componentInstance.rows()[0]);
+      fixture.detectChanges();
+
+      const marked = expectEmptySubmitRefusal(fixture, {
+        button: '[data-testid="region-edit-submit"]',
+        alsoMarked: ['org-region-reason'],
+        sent: service.updateRegion,
+      });
+
+      expect(marked).toContain('org-region-reason');
+      (fixture.nativeElement as HTMLElement).remove();
+    });
+
     it('refuses a change without a reason on the reason field, and sends nothing', () => {
       const cmp = setup();
       cmp.startEdit(cmp.rows()[0]);
