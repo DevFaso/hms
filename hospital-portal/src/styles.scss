@@ -382,34 +382,62 @@ fieldset {
   min-width: 0;
 }
 
-/* 5. QA D5007 (r82): on a phone, neighbouring buttons never touch. A toolbar that
-   wraps stacked its buttons with no space between the lines (« Grille tarifaire »,
-   « Organismes payeurs », « Planification »), and a cell's buttons sat side by side
-   with no gap (« Administration des affectations », « Dispensation »). Each button
-   keeps a 2 px margin all round, so two neighbours are at least 4 px apart, whatever
-   gap the row sets. Zero specificity: a button a page spaces on purpose keeps it.
-   Guarded by e2e/layout-overflow.spec.ts (`buttons-touch`). */
+/* 5. QA D5007 (r82): neighbouring buttons never touch. A page toolbar with no gap
+   of its own (no flex, or flex without a gap) sat its buttons edge to edge at every
+   width (« Grille tarifaire », « Organismes payeurs », « Planification »,
+   « Notifications ») and stacked them with no space between the lines once it
+   wrapped on a phone. A toolbar is a wrapping flex row with a gap; the gap never
+   widens a full-width button the way a margin would. Zero specificity: a toolbar
+   that sets its own display or gap keeps it. */
+:where(
+  .page-actions,
+  .header-actions,
+  .page-header-actions,
+  .detail-header-actions,
+  .toolbar-actions,
+  .hero-actions
+) {
+  display: flex;
+  gap: 0.5rem;
+}
+/* On a phone, a row's or a cell's buttons sat side by side with no gap
+   (« Administration des affectations », « Dispensation », « Caisses du jour »): a
+   flex group gets a gap, and in a plain cell each button but the last keeps 4 px
+   after it and 2 px above and below. */
 @media (max-width: 640px) {
   :where(
-      .page-actions,
-      .header-actions,
-      .page-header-actions,
-      .detail-header-actions,
-      .toolbar-actions,
-      .hero-actions,
-      .action-group,
-      .row-actions,
-      .actions-cell,
-      .table-actions,
-      .detail-actions,
-      .card-actions,
-      .filter-switch,
-      .chip-row,
-      td
-    )
-    > :where(button, a[class*='btn'], [role='button'], .icon-btn) {
-    margin: 2px;
+    .action-group,
+    .row-actions,
+    .actions-cell,
+    .table-actions,
+    .detail-actions,
+    .card-actions,
+    .filter-switch,
+    .chip-row
+  ) {
+    gap: 0.5rem;
   }
+  :where(td) > :where(button, a[class*='btn'], [role='button'], .icon-btn, .action-link) {
+    margin-block: 2px;
+  }
+  :where(
+    td > :is(button, a[class*='btn'], [role='button'], .icon-btn, .action-link):not(:last-child)
+  ) {
+    margin-inline-end: 4px;
+  }
+}
+/* At every width, the buttons of a row's actions cell keep 4 px between them, side
+   by side or wrapped under each other (« Caisses du jour »: « Détail » and
+   « Rouvrir » touched on a tablet and a desktop too). */
+:where(.action-group, .row-actions, .actions-cell, .table-actions)
+  > :where(button, a[class*='btn'], [role='button'], .icon-btn, .action-link) {
+  margin-block: 2px;
+}
+:where(
+  :is(.action-group, .row-actions, .actions-cell, .table-actions)
+    > :is(button, a[class*='btn'], [role='button'], .icon-btn, .action-link):not(:last-child)
+) {
+  margin-inline-end: 4px;
 }
 
 /* 2. KPI / stat cards: a long amount (« 13 550 F CFA ») wraps inside its card

@@ -189,6 +189,21 @@ describe('global overflow class (D2230 / D2231)', () => {
     );
   });
 
+  it('keeps the buttons of a page toolbar apart at every width (QA D5007)', () => {
+    box.style.width = '600px';
+    box.innerHTML = `<div class="page-actions"><button>Retour</button><button>Exporter</button></div>`;
+    const [first, second] = Array.from(box.querySelectorAll('button'));
+    const gap = second.getBoundingClientRect().left - first.getBoundingClientRect().right;
+    expect(gap).toBeGreaterThanOrEqual(4);
+  });
+
+  it("keeps the buttons of a row's actions cell apart at every width (QA D5007)", () => {
+    box.innerHTML = `<table><tr><td class="row-actions"><button>Détail</button><button>Rouvrir</button></td></tr></table>`;
+    const [first, second] = Array.from(box.querySelectorAll('button'));
+    const gap = second.getBoundingClientRect().left - first.getBoundingClientRect().right;
+    expect(gap).toBeGreaterThanOrEqual(4);
+  });
+
   it('keeps neighbouring buttons apart on a phone (QA D5007)', () => {
     // The rule sits under a phone-width media query, which the test browser is not at;
     // it is read from the loaded global stylesheet instead.
@@ -208,12 +223,14 @@ describe('global overflow class (D2230 / D2231)', () => {
         }
       }
     }
-    const spacing = phoneRules.find(
-      (r) => r.selectorText.includes('.page-actions') && r.selectorText.includes('.actions-cell'),
+    const cellRule = phoneRules.find(
+      (r) => r.selectorText.startsWith(':where(td') && r.selectorText.includes(':not(:last-child)'),
     );
-    expect(spacing).withContext('the phone-width button spacing rule').toBeDefined();
-    expect(spacing!.selectorText).toContain('button');
-    expect(spacing!.style.marginTop).toBe('2px');
-    expect(spacing!.style.marginLeft).toBe('2px');
+    expect(cellRule).withContext('the phone-width spacing between cell buttons').toBeDefined();
+    expect(cellRule!.style.marginInlineEnd).toBe('4px');
+    const group = phoneRules.find(
+      (r) => r.selectorText.includes('.action-group') && !r.selectorText.includes('button'),
+    );
+    expect(group?.style.gap).toBe('0.5rem');
   });
 });

@@ -204,6 +204,22 @@
     h2 {
       font-size: 1.05rem;
     }
+
+    /* The list's time and patient: the time takes what it needs and the patient's
+       name wraps under it instead of being cut at the screen's edge. Selected by the
+       ARIA roles FullCalendar renders (its class names are hashed). */
+    [role='listitem'] [role='button'] > div > div {
+      min-width: 0;
+      overflow: visible;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    [role='listitem'] [role='button'] > div > div:first-child {
+      flex: 0 0 auto;
+      width: auto;
+      white-space: nowrap;
+    }
   }
 
   /* QA D4224 (round 81): what the event styles mean. The entries wrap, so
