@@ -259,6 +259,8 @@
   @if (activeTab() === 'progress' && canTrackProgress && hasScope()) {
     <div class="filter-bar">
       <div class="mode-picker">
+        <!-- QA D4908 (r82): the search is named for a screen reader. -->
+        <label class="sr-only" for="edu-patient">{{ 'PATIENTS.PATIENT' | translate }}</label>
         <app-patient-picker
           inputId="edu-patient"
           [hospitalId]="roleHospitalId()"

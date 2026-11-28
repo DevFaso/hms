@@ -41,6 +41,28 @@ export function reminders(stepsTaken: number | null): number {
   return Math.max(0, (stepsTaken ?? 0) - 3);
 }
 
+/**
+ * QA D4906 (r82): the steps and the reminders as one list, so the reminders follow a comma like every other step.
+ * The template wrote « incident ouvert , 6 rappels », the comma alone on its line.
+ */
+export function stepParts(
+  stepsTaken: number | null,
+): { key: string; params?: Record<string, number> }[] {
+  const parts: { key: string; params?: Record<string, number> }[] = stepKeys(stepsTaken).map(
+    (key) => ({
+      key,
+    }),
+  );
+  const count = reminders(stepsTaken);
+  if (count > 0) {
+    parts.push({
+      key: count > 1 ? 'URGENT_INCIDENTS.REMINDERS_MANY' : 'URGENT_INCIDENTS.REMINDERS_ONE',
+      params: { count },
+    });
+  }
+  return parts;
+}
+
 /** The register's lines as cases, an open case first, then the most recently opened. */
 export function groupCases(lines: UrgentAlertIncident[]): IncidentCase[] {
   const cases = new Map<string, IncidentCase>();
@@ -202,17 +224,8 @@ export function groupCases(lines: UrgentAlertIncident[]): IncidentCase[] {
                         @if (steps(line).length === 0) {
                           {{ 'URGENT_INCIDENTS.STEPS_UNKNOWN' | translate }}
                         }
-                        @for (step of steps(line); track step; let last = $last) {
-                          {{ step | translate }}{{ last ? '' : ', ' }}
-                        }
-                        @if (reminderCount(line) > 0) {
-                          ,
-                          {{
-                            (reminderCount(line) > 1
-                              ? 'URGENT_INCIDENTS.REMINDERS_MANY'
-                              : 'URGENT_INCIDENTS.REMINDERS_ONE'
-                            ) | translate: { count: reminderCount(line) }
-                          }}
+                        @for (part of stepParts(line); track part.key; let last = $last) {
+                          {{ part.key | translate: part.params }}{{ last ? '' : ', ' }}
                         }
                         @if (line.lastStepAt) {
                           ({{ line.lastStepAt | serverTime | date: 'shortTime' }})
@@ -428,7 +441,7 @@ export class UrgentIncidentRegisterComponent {
     return stepKeys(line.stepsTaken);
   }
 
-  reminderCount(line: UrgentAlertIncident): number {
-    return reminders(line.stepsTaken);
+  stepParts(line: UrgentAlertIncident): { key: string; params?: Record<string, number> }[] {
+    return stepParts(line.stepsTaken);
   }
 }

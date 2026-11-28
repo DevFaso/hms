@@ -2109,6 +2109,10 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         if (noReason) {
             throw new com.example.hms.exception.FieldBusinessException("givenBeforeHoldReason", "order.review.given.reasonRequired");
         }
+        // QA D4903 (r82, the D4108 class): charting a dose given before a review hold justifies it clinically.
+        if (!com.example.hms.service.clinicalrules.ClinicalOverrideReason.isSufficient(why)) {
+            throw new com.example.hms.exception.FieldBusinessException("givenBeforeHoldReason", "clinical.override.reasonMin");
+        }
         if (at == null || !at.isBefore(since) || at.isAfter(LocalDateTime.now())
                 || (rx.getCreatedAt() != null && at.isBefore(rx.getCreatedAt()))) {
             throw new com.example.hms.exception.FieldBusinessException(GIVEN_BEFORE_HOLD_FIELD, "order.review.given.notBeforeHold");

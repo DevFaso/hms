@@ -33,6 +33,8 @@
     </button>
   </div>
   <div class="mode-picker">
+    <!-- QA D4908 (r82): the search is named for a screen reader. -->
+    <label class="sr-only" for="bp-filter-patient">{{ 'MATERNITY.PATIENT' | translate }}</label>
     <app-patient-picker
       [showMrnHint]="true"
       [hospitalId]="hospitalId"
