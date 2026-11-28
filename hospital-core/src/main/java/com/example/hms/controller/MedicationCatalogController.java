@@ -6,8 +6,6 @@ import com.example.hms.exception.BusinessException;
 import com.example.hms.payload.dto.medication.MedicationCatalogItemRequestDTO;
 import com.example.hms.enums.MedicationCatalogScope;
 import com.example.hms.enums.MedicationCatalogVersionKind;
-import com.example.hms.exception.ClientSafeAccessDeniedException;
-import com.example.hms.utility.MessageUtil;
 import com.example.hms.enums.MedicationCatalogVersionStatus;
 import com.example.hms.payload.dto.medication.MedicationCatalogItemResponseDTO;
 import com.example.hms.payload.dto.medication.MedicationCatalogVersionDecisionDTO;
@@ -76,15 +74,8 @@ public class MedicationCatalogController {
     @Operation(summary = "Propose a new medication for a hospital's catalogue or the national list (awaits approval)")
     public ResponseEntity<MedicationCatalogVersionResponseDTO> create(
             @org.springframework.validation.annotation.Validated({jakarta.validation.groups.Default.class,
-                com.example.hms.validation.OnCreate.class}) @RequestBody MedicationCatalogItemRequestDTO dto,
-            Authentication auth) {
-        if (dto.getScope() == MedicationCatalogScope.HOSPITAL
-                && !authUtils.hasAuthority(auth, "ROLE_HOSPITAL_ADMIN")
-                && !authUtils.hasAuthority(auth, "ROLE_SUPER_ADMIN")) {
-            // Names the role that adds to the hospital's own catalogue, and the path that is open to the caller.
-            throw new ClientSafeAccessDeniedException(
-                MessageUtil.resolveOrRaw("medication.catalog.scope.hospitalAdminOnly"));
-        }
+                com.example.hms.validation.OnCreate.class}) @RequestBody MedicationCatalogItemRequestDTO dto) {
+        // Which scope the caller may choose (a pharmacist: the national list only) is the service's.
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(catalogService.create(dto));
     }
 

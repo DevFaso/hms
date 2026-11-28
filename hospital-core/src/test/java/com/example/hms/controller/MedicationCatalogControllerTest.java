@@ -82,7 +82,6 @@ class MedicationCatalogControllerTest {
                 // Required on a creation: every new entry proposes a version (R29: refused at the edge).
                 .changeReason("Référencé à la LNME")
                 .build();
-        when(authUtils.hasAuthority(any(), eq("ROLE_HOSPITAL_ADMIN"))).thenReturn(true);
 
         // Go-live D2 (V385): a new entry is proposed, not created: 202 and the version awaiting approval.
         when(catalogService.create(any())).thenReturn(
@@ -113,29 +112,6 @@ class MedicationCatalogControllerTest {
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors.scope").exists());
-        verify(catalogService, never()).create(any());
-    }
-
-    /**
-     * QA r82 D5156: a pharmacist proposes for the national list; the hospital's own catalogue stays the hospital
-     * administrator's, and the refusal says so.
-     */
-    @Test
-    void create_aPharmacistAddingToTheHospitalsOwnCatalogue_isToldWhoDoes() throws Exception {
-        MedicationCatalogItemRequestDTO request = MedicationCatalogItemRequestDTO.builder()
-                .nameFr("Paracétamol")
-                .genericName("Paracetamol")
-                .scope(com.example.hms.enums.MedicationCatalogScope.HOSPITAL)
-                .changeReason("Ajout")
-                .build();
-
-        mockMvc.perform(post("/medication-catalog")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.anyOf(
-                    org.hamcrest.Matchers.is("medication.catalog.scope.hospitalAdminOnly"),
-                    org.hamcrest.Matchers.startsWith("Only an administrator of this hospital"))));
         verify(catalogService, never()).create(any());
     }
 

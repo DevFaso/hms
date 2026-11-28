@@ -126,6 +126,7 @@ class MedicationCatalogItemServiceImplTest {
     void create_proposesAVersion_andWritesNothingToTheCatalogue() {
         // Go-live D2 (V385): a hospital admin's new entry is a proposal; the catalogue row is the approval's.
         when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(false);
+        when(roleValidator.hasAnyAuthority("ROLE_HOSPITAL_ADMIN")).thenReturn(true);
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         theVersionServiceAcceptsTheProposal();
@@ -193,6 +194,7 @@ class MedicationCatalogItemServiceImplTest {
                 .scope(MedicationCatalogScope.HOSPITAL)
                 .build();
         when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(false);
+        when(roleValidator.hasAnyAuthority("ROLE_HOSPITAL_ADMIN")).thenReturn(true);
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         theVersionServiceAcceptsTheProposal();
@@ -210,6 +212,7 @@ class MedicationCatalogItemServiceImplTest {
                 .scope(MedicationCatalogScope.HOSPITAL)
                 .build();
         when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(false);
+        when(roleValidator.hasAnyAuthority("ROLE_HOSPITAL_ADMIN")).thenReturn(true);
         when(roleValidator.requireActiveHospitalId()).thenReturn(null);
 
         assertThatThrownBy(() -> service.create(global))
@@ -240,6 +243,7 @@ class MedicationCatalogItemServiceImplTest {
                 .build();
 
         when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(false);
+        when(roleValidator.hasAnyAuthority("ROLE_HOSPITAL_ADMIN")).thenReturn(true);
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId); // NOT foreign
         when(hospitalRepository.findClinicalById(foreignHospitalId)).thenReturn(Optional.of(foreign));
 
@@ -333,6 +337,17 @@ class MedicationCatalogItemServiceImplTest {
 
         assertThat(proposedFor(null).nameFr()).isEqualTo("Amoxicilline");
         verify(hospitalRepository, never()).findClinicalById(any());
+    }
+
+    @Test
+    void create_aPharmacistAddingToTheHospitalsOwnCatalogue_isToldWhoDoes() {
+        // QA r82 D5156: the pharmacist proposes for the national list; the hospital's own catalogue is its admin's.
+        when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(false);
+        when(roleValidator.hasAnyAuthority("ROLE_HOSPITAL_ADMIN")).thenReturn(false);
+
+        assertThatThrownBy(() -> service.create(amoxicillin(MedicationCatalogScope.HOSPITAL)))
+                .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+        verify(versionService, never()).proposeNewEntry(any(), any(), any());
     }
 
     @Test

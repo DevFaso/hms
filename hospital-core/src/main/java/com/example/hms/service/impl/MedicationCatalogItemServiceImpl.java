@@ -62,6 +62,10 @@ public class MedicationCatalogItemServiceImpl implements MedicationCatalogItemSe
         //               hospital's pharmacist or administrator, proposes it; a platform administrator other than
         //               its author approves it. The hospital it is proposed from is kept on the version.
         // Which roles may choose which scope is the controller's (its authorities); this method places the entry.
+        if (dto.getScope() == null) {
+            // Refused at the edge too (bean validation); a caller of the service gets the same refusal.
+            throw new FieldBusinessException("scope", "medication.catalog.scope.required");
+        }
         Hospital hospital = resolveCreateHospital(dto.getScope(), dto.getHospitalId());
 
         dto.setAtcCode(TerminologyCodes.normalizeAndRequireValidAtc(dto.getAtcCode()));
@@ -86,9 +90,6 @@ public class MedicationCatalogItemServiceImpl implements MedicationCatalogItemSe
      * issuer when the user is a real super-admin.
      */
     private Hospital resolveCreateHospital(MedicationCatalogScope scope, UUID requestedHospitalId) {
-        if (scope == null) {
-            throw new FieldBusinessException("scope", "medication.catalog.scope.required");
-        }
         boolean superAdmin = roleValidator.isSuperAdminFromJwtClaim();
         if (scope == MedicationCatalogScope.NATIONAL) {
             if (requestedHospitalId != null) {
@@ -97,6 +98,12 @@ public class MedicationCatalogItemServiceImpl implements MedicationCatalogItemSe
             // A hospital proposes from the hospital it acts at (anyone but a super-admin acts at one), which the
             // version keeps for the approver.
             return null;
+        }
+        if (!superAdmin && !roleValidator.hasAnyAuthority("ROLE_HOSPITAL_ADMIN")) {
+            // QA r82 D5156: a pharmacist proposes for the national list; the hospital's own catalogue is its
+            // administrator's. The refusal names that role and the path open to the caller.
+            throw new com.example.hms.exception.ClientSafeAccessDeniedException(
+                com.example.hms.utility.MessageUtil.resolveOrRaw("medication.catalog.scope.hospitalAdminOnly"));
         }
         UUID targetHospitalId = requestedHospitalId;
         if (targetHospitalId == null) {
