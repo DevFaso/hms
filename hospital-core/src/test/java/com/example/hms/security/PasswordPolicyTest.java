@@ -64,8 +64,9 @@ class PasswordPolicyTest {
     @ParameterizedTest(name = "QA D4801: \"{0}\" is built on a name once its accents are dropped")
     @ValueSource(strings = {"Traore#9Kq", "xxTRAOREyy", "Reinit2026"})
     void aNameWithoutItsAccentsIsStillTheName(String password) {
-        Identity reinit = new Identity("r.reinit", "Awa", "Réinit", null, null);
-        Identity awa = AWA;
+        // Usernames and e-mails without the name, so only the accented name can refuse them.
+        Identity reinit = new Identity("agent.r81", "Awa", "Réinit", null, null);
+        Identity awa = new Identity("agent.a77", "Awa", "Traoré", null, null);
         assertThat(PasswordPolicy.problemKey(password, password.startsWith("Reinit") ? reinit : awa))
             .isEqualTo(PasswordPolicy.CONTAINS_IDENTITY_KEY);
     }
