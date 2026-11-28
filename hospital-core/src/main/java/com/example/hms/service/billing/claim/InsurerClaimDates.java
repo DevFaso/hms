@@ -2,11 +2,9 @@ package com.example.hms.service.billing.claim;
 
 import com.example.hms.exception.FieldBusinessException;
 import com.example.hms.model.InsurerClaimBatch;
-import org.springframework.context.i18n.LocaleContextHolder;
+import com.example.hms.utility.DisplayDates;
 
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.time.format.FormatStyle;
 
 /**
  * QA D4850, D4851 (r82): the one place every date typed on the claims path is checked against the care it covers.
@@ -38,10 +36,10 @@ final class InsurerClaimDates {
             throw new FieldBusinessException(field, IN_FUTURE);
         }
         if (periodTo != null && submittedOn.isBefore(periodTo)) {
-            throw new FieldBusinessException(field, "billing.claim.sentBeforePeriodEnd", day(periodTo));
+            throw new FieldBusinessException(field, "billing.claim.sentBeforePeriodEnd", DisplayDates.date(periodTo));
         }
         if (lastCare != null && submittedOn.isBefore(lastCare)) {
-            throw new FieldBusinessException(field, "billing.claim.sentBeforeCare", day(lastCare));
+            throw new FieldBusinessException(field, "billing.claim.sentBeforeCare", DisplayDates.date(lastCare));
         }
     }
 
@@ -56,7 +54,8 @@ final class InsurerClaimDates {
             throw new FieldBusinessException(field, IN_FUTURE);
         }
         if (batch.getSubmittedOn() != null && payerDay.isBefore(batch.getSubmittedOn())) {
-            throw new FieldBusinessException(field, beforeSentKey, batch.getNumber(), day(batch.getSubmittedOn()));
+            throw new FieldBusinessException(field, beforeSentKey, batch.getNumber(),
+                DisplayDates.date(batch.getSubmittedOn()));
         }
     }
 
@@ -74,11 +73,5 @@ final class InsurerClaimDates {
             return second;
         }
         return second == null || !second.isBefore(first) ? first : second;
-    }
-
-    /** A day in the reader's language, as the claims screens print it (« 28 nov. 2026 »). */
-    static String day(LocalDate value) {
-        return value.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-            .withLocale(LocaleContextHolder.getLocale()));
     }
 }

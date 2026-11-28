@@ -370,7 +370,7 @@ public class InsurerClaimBatchService {
         }
         if (firstAnswer != null && submittedOn.isAfter(firstAnswer)) {
             throw new FieldBusinessException(FIELD_SUBMITTED_ON, "billing.claim.sentAfterPayerAnswer",
-                InsurerClaimDates.day(firstAnswer));
+                com.example.hms.utility.DisplayDates.date(firstAnswer));
         }
         if (batch.getSubmittedOnFirst() == null) {
             batch.setSubmittedOnFirst(batch.getSubmittedOn());
