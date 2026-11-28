@@ -438,6 +438,24 @@ class LabInventoryServiceImplTest {
     }
 
     @Test
+    @DisplayName("QA D4146: a lot's quantity and expiry change and the item reads them back; a removed lot is gone")
+    void d4146_aLotIsChangedAndReadBack_andARemovedLotIsNotRemovedTwice() {
+        lotsInMemory();
+        service.addLot(ITEM_ID, lot("LOT-A", "2027-01-31", 4));
+        UUID id = lots.get(0).getId();
+
+        LabInventoryItemResponseDTO after = service.updateLot(ITEM_ID, id, lot("LOT-A", "2027-03-31", 9));
+
+        assertThat(after.getLots()).singleElement().satisfies(read -> {
+            assertThat(read.getQuantity()).isEqualTo(9);
+            assertThat(read.getExpirationDate()).isEqualTo(java.time.LocalDate.parse("2027-03-31"));
+        });
+        assertThat(item.getQuantity()).isEqualTo(9);
+        service.removeLot(ITEM_ID, id);
+        assertThatThrownBy(() -> service.removeLot(ITEM_ID, id)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
     @DisplayName("QA D4146: an empty first lot gives way to the next lot that has stock")
     void d4146_theItemShowsTheFirstLotThatStillHasStock() {
         LabInventoryItem it = new LabInventoryItem();

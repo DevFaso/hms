@@ -188,7 +188,12 @@ public class LabInventoryServiceImpl implements LabInventoryService {
     @Transactional
     public LabInventoryItemResponseDTO removeLot(UUID itemId, UUID lotId) {
         LabInventoryItem item = itemToWrite(itemId);
-        LabInventoryLot lot = activeLot(item, lotId);
+        LabInventoryLot lot = lotRepository.findByIdAndItem_Id(lotId, item.getId())
+            .orElseThrow(() -> new ResourceNotFoundException("inventory.lot.notFound"));
+        // A lot already removed is not removed again (QA D1242): it answers as an unknown lot.
+        if (!lot.isActive()) {
+            throw new ResourceNotFoundException("inventory.lot.notFound");
+        }
         lot.setActive(false);
         lotRepository.save(lot);
         return resummarised(item);

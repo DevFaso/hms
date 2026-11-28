@@ -596,6 +596,8 @@ class CancelVoidReasonGuardTest {
             "NOT A CLINICAL RECORD: lab equipment");
         DELETE_PROOFS.put("DELETE /lab/inventory/{id}",
             "NOT A CLINICAL RECORD: lab stock item");
+        DELETE_PROOFS.put("DELETE /lab/inventory/{id}/lots/{lotId}",
+            "NOT A CLINICAL RECORD: a used-up or withdrawn lot of a lab stock item (QA D4146)");
         DELETE_PROOFS.put("DELETE /maternal-history/{id}",
             "KNOWN GAP (D1241 class, standing debt): platform-operator delete (SUPER_ADMIN only)");
         DELETE_PROOFS.put("DELETE /me/patient/documents/{documentId}",
