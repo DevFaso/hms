@@ -1,10 +1,20 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import {
+  ComponentFixture,
+  TestBed,
+  discardPeriodicTasks,
+  fakeAsync,
+  tick,
+} from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
-import { PatientPortalActivationComponent } from './patient-portal-activation.component';
-import { PatientService } from '../../services/patient.service';
+import {
+  PatientPortalActivationComponent,
+  SMS_MAX_POLLS,
+  SMS_POLL_MS,
+} from './patient-portal-activation.component';
+import { PatientService, PortalActivationSmsStatus } from '../../services/patient.service';
 import { ToastService } from '../../core/toast.service';
 import { NotificationDeliveryStatus } from '../../shared/delivery-warnings';
 
@@ -18,7 +28,9 @@ describe('PatientPortalActivationComponent', () => {
     patients = jasmine.createSpyObj<PatientService>('PatientService', [
       'revealPortalActivationCode',
       'resendPortalActivation',
+      'getPortalActivationSmsStatus',
     ]);
+    patients.getPortalActivationSmsStatus.and.returnValue(of(null));
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'warning', 'error']);
     await TestBed.configureTestingModule({
       imports: [PatientPortalActivationComponent, TranslateModule.forRoot()],
@@ -74,5 +86,95 @@ describe('PatientPortalActivationComponent', () => {
     expect(el().querySelector('[data-testid="portal-activation-code"]')).toBeNull();
     expect(toast.success).toHaveBeenCalled();
     expect(toast.warning).toHaveBeenCalled();
+  });
+
+  // QA D4712: the operator accepting the SMS is not the phone receiving it.
+  const status = (over: Partial<PortalActivationSmsStatus>): PortalActivationSmsStatus => ({
+    state: 'ACCEPTED',
+    acceptedAt: '2026-11-28T10:00:00',
+    recipient: '+226*****56',
+    receiptsTracked: true,
+    unconfirmed: false,
+    awaiting: false,
+    ...over,
+  });
+  const reload = (s: PortalActivationSmsStatus | null) => {
+    patients.getPortalActivationSmsStatus.and.returnValue(of(s));
+    fixture = TestBed.createComponent(PatientPortalActivationComponent);
+    fixture.componentRef.setInput('patientId', 'p-2');
+    fixture.detectChanges();
+  };
+  const text = (id: string) =>
+    el().querySelector(`[data-testid="${id}"]`)?.textContent?.trim() ?? null;
+
+  it('QA D4712: shows nothing about the SMS when none was tracked', () => {
+    expect(patients.getPortalActivationSmsStatus).toHaveBeenCalledWith('p-1');
+    expect(el().querySelector('[data-testid="portal-activation-sms"]')).toBeNull();
+  });
+
+  it('QA D4712: says plainly when the phone has not confirmed, and points to the code', () => {
+    reload(status({ state: 'DELIVERED_TO_NETWORK', unconfirmed: true }));
+    expect(text('portal-activation-sms-advice')).toBe('PORTAL_ACTIVATION.SMS.UNCONFIRMED');
+    expect(el().querySelector('.portal-activation-sms-warn')).not.toBeNull();
+  });
+
+  it('QA D4712: a server without receipts says « non confirmé », not « sent »', () => {
+    reload(status({ state: 'NO_RECEIPT', receiptsTracked: false, unconfirmed: true }));
+    expect(text('portal-activation-sms-advice')).toBe('PORTAL_ACTIVATION.SMS.UNTRACKED');
+  });
+
+  it('QA D4712: delivered and failed say so', () => {
+    reload(status({ state: 'DELIVERED_TO_TERMINAL' }));
+    expect(text('portal-activation-sms-advice')).toBe('PORTAL_ACTIVATION.SMS.DELIVERED');
+    expect(el().querySelector('.portal-activation-sms-ok')).not.toBeNull();
+    reload(status({ state: 'DELIVERY_IMPOSSIBLE', unconfirmed: true }));
+    expect(text('portal-activation-sms-advice')).toBe('PORTAL_ACTIVATION.SMS.FAILED');
+  });
+
+  it('QA D4712: never shows a phone number in full', () => {
+    reload(status({ awaiting: true }));
+    expect(text('portal-activation-sms-advice')).toBe('PORTAL_ACTIVATION.SMS.AWAITING');
+    expect(el().textContent).not.toMatch(/\d{6,}/);
+  });
+
+  it('QA D4712: follows a tracked SMS until its receipt lands, then stops', fakeAsync(() => {
+    patients.getPortalActivationSmsStatus.and.returnValues(
+      of(status({ awaiting: true })),
+      of(status({ state: 'DELIVERED_TO_TERMINAL' })),
+    );
+    fixture = TestBed.createComponent(PatientPortalActivationComponent);
+    fixture.componentRef.setInput('patientId', 'p-3');
+    fixture.detectChanges();
+    expect(text('portal-activation-sms-advice')).toBe('PORTAL_ACTIVATION.SMS.AWAITING');
+
+    tick(SMS_POLL_MS);
+    fixture.detectChanges();
+    expect(text('portal-activation-sms-advice')).toBe('PORTAL_ACTIVATION.SMS.DELIVERED');
+    const calls = patients.getPortalActivationSmsStatus.calls.count();
+    tick(SMS_POLL_MS * 3);
+    expect(patients.getPortalActivationSmsStatus.calls.count()).toBe(calls);
+    discardPeriodicTasks();
+  }));
+
+  it('QA D4712: asks a bounded number of times when no receipt ever comes', fakeAsync(() => {
+    patients.getPortalActivationSmsStatus.and.returnValue(of(status({ awaiting: true })));
+    fixture = TestBed.createComponent(PatientPortalActivationComponent);
+    fixture.componentRef.setInput('patientId', 'p-4');
+    fixture.detectChanges();
+    const before = patients.getPortalActivationSmsStatus.calls.count();
+    tick(SMS_POLL_MS * (SMS_MAX_POLLS + 5));
+    expect(patients.getPortalActivationSmsStatus.calls.count() - before).toBe(SMS_MAX_POLLS);
+  }));
+
+  it('QA D4712: a re-send reads the new SMS state', () => {
+    patients.resendPortalActivation.and.returnValue(
+      of([
+        { channel: 'SMS', purpose: 'ACTIVATION', outcome: 'SENT' },
+      ] as NotificationDeliveryStatus[]),
+    );
+    patients.getPortalActivationSmsStatus.and.returnValue(of(status({ unconfirmed: true })));
+    click('portal-activation-resend');
+    expect(patients.getPortalActivationSmsStatus).toHaveBeenCalledTimes(2);
+    expect(text('portal-activation-sms-advice')).toBe('PORTAL_ACTIVATION.SMS.UNCONFIRMED');
   });
 });

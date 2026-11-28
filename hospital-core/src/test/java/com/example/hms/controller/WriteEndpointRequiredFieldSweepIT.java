@@ -187,6 +187,8 @@ class WriteEndpointRequiredFieldSweepIT extends BaseIT {
             "an HL7 v2 text body, not JSON (415 to a JSON body)"),
         Map.entry("POST /webhooks/partner-sms",
             "a partner webhook authenticated by its signature (401 unsigned)"),
+        Map.entry("POST /webhooks/orange-sms/delivery-receipts/{token}",
+            "Orange's delivery-receipt callback: a raw body read by hand, 404 without the token (QA D4712)"),
         Map.entry("PUT /provider/profile",
             "a raw JSON string body for the provider portal; no fields of its own"),
         Map.entry("POST /empi/candidates",

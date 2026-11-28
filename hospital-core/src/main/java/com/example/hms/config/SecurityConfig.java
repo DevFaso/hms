@@ -581,6 +581,9 @@ public class SecurityConfig {
                     PathPatternRequestMatcher.withDefaults().matcher("/appointments/**"),
                     // Partner pharmacy SMS webhook (T-55) — shared-secret header auth, no cookies
                     PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/webhooks/partner-sms"),
+                    // Orange SMS delivery receipts (QA D4712) — a token in the registered URL, no cookies
+                    PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST,
+                        "/webhooks/orange-sms/delivery-receipts/*"),
                     // FHIR R4 endpoints — server-to-server clients (OpenMRS/DHIS2/HIE)
                     // authenticate via Bearer JWT, not browser cookies.
                     PathPatternRequestMatcher.withDefaults().matcher("/fhir/**"),
@@ -663,6 +666,9 @@ public class SecurityConfig {
                 // Partner pharmacy SMS webhook — authenticated inside the controller
                 // via the X-HMS-Partner-Signature shared-secret header (T-55).
                 .requestMatchers(HttpMethod.POST, "/webhooks/partner-sms").permitAll()
+                // Orange SMS delivery receipts (QA D4712) — authenticated inside the
+                // controller by the token in the URL registered with Orange.
+                .requestMatchers(HttpMethod.POST, "/webhooks/orange-sms/delivery-receipts/*").permitAll()
 
                 // Third-party partner surface (Tier 2 item 45): authenticated by
                 // ApiKeyAuthenticationFilter from the X-API-Key header. The

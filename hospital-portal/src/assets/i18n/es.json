@@ -17148,9 +17148,26 @@
     "SHOW": "Mostrar el código de activación",
     "RESEND": "Volver a enviar la activación",
     "HOW_TO": "El paciente abre la página de inicio de sesión, elige « Tengo un código de activación » e introduce su número de teléfono y este código. La consulta del código queda registrada en la auditoría.",
-    "RESENT": "Activación enviada de nuevo.",
+    "RESENT": "Activación enviada de nuevo. Compruebe abajo si el SMS se recibió.",
     "RESENT_NOWHERE": "La activación no se pudo enviar: muestre el código y entréguelo en persona.",
-    "RESEND_FAILED": "No se pudo volver a enviar la activación."
+    "RESEND_FAILED": "No se pudo volver a enviar la activación.",
+    "SMS": {
+      "LAST": "Último SMS de activación ({{to}}): {{state}}",
+      "STATE": {
+        "ACCEPTED": "aceptado por el operador, recepción no confirmada",
+        "MESSAGE_WAITING": "en espera en el operador",
+        "DELIVERED_TO_NETWORK": "entregado a la red, recepción no confirmada",
+        "DELIVERY_UNCERTAIN": "entrega incierta",
+        "DELIVERED_TO_TERMINAL": "recibido en el teléfono",
+        "DELIVERY_IMPOSSIBLE": "no entregado",
+        "NO_RECEIPT": "no confirmado"
+      },
+      "AWAITING": "Esperando que el teléfono confirme la recepción (unos 2 minutos).",
+      "DELIVERED": "El teléfono del paciente recibió el SMS.",
+      "UNCONFIRMED": "El teléfono no ha confirmado la recepción del SMS. No cuente con él: pulse « Mostrar el código de activación » y entregue el código al paciente.",
+      "UNTRACKED": "Recepción no confirmada: este servidor no recibe los acuses de recibo del operador. Si el paciente no recibió el SMS, pulse « Mostrar el código de activación » y entréguele el código.",
+      "FAILED": "El SMS no se pudo entregar al teléfono. Pulse « Mostrar el código de activación » y entregue el código al paciente."
+    }
   },
   "INSURER_CLAIMS": {
     "SHARES": {
