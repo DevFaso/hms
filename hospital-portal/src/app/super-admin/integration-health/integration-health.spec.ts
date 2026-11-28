@@ -6,6 +6,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { IntegrationHealthComponent } from './integration-health';
+import { closeScreens, openScreen } from '../../testing/screen-frame';
 import { IntegrationHealthService } from '../../services/integration-health.service';
 import {
   IntegrationHealthSummary,
@@ -105,6 +106,36 @@ describe('IntegrationHealthComponent', () => {
       'resync',
       'getHistory',
     ]);
+  });
+
+  // QA D4084 (r82): the chevron of « Chaîne d'approvisionnement » was cut at the right edge at 390.
+  describe('card header at a phone width', () => {
+    afterEach(closeScreens);
+
+    it('keeps every status pill and chevron inside its card at 390 and 768', async () => {
+      const summary = fakeSummary();
+      summary.integrations[0].displayName = 'Chaîne d’approvisionnement et formulaire';
+      summary.integrations[1].displayName = 'Interopérabilité DPI (EHR Core)';
+      summary.integrations[1].rolledUpStatus = 'NO_HISTORY';
+      service.getInventory.and.returnValue(of(summary));
+      const fixture = setupFixture();
+      for (const width of [390, 768]) {
+        const doc = await openScreen(width);
+        doc.body.appendChild(fixture.nativeElement);
+        const cards = Array.from(doc.querySelectorAll<HTMLElement>('.integration-card'));
+        expect(cards.length).toBe(2);
+        for (const card of cards) {
+          const box = card.getBoundingClientRect();
+          for (const part of Array.from(
+            card.querySelectorAll<HTMLElement>('.integration-header .chevron, .status-pill'),
+          )) {
+            const rect = part.getBoundingClientRect();
+            expect(rect.right).toBeLessThanOrEqual(box.right + 0.5);
+            expect(rect.left).toBeGreaterThanOrEqual(box.left - 0.5);
+          }
+        }
+      }
+    });
   });
 
   it('renders the inventory grid when loading succeeds', () => {

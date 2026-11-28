@@ -23,6 +23,7 @@ import { actionRoles } from '../../core/action-permissions';
 import { AllergyReviewDialogComponent } from '../../shared/allergy-acknowledgement/allergy-review-dialog.component';
 import { refusalReason } from '../../shared/refusal-reason';
 import { ImagingPreAuthEntryComponent } from '../../billing/line-pre-authorisation/imaging-pre-auth-entry.component';
+import { PluralPipe } from '../../shared/i18n/plural';
 
 /** Policy 4: the notice of an allergy conflict awaiting the prescriber's review (its reference is the order). */
 export const ALLERGY_REVIEW_REFERENCE = 'PRESCRIPTION_ALLERGY_REVIEW';
@@ -48,6 +49,7 @@ const SERVER_TIME = new ServerTimePipe();
   selector: 'app-in-basket-panel',
   standalone: true,
   imports: [
+    PluralPipe,
     CommonModule,
     TranslateModule,
     RovingFocusDirective,

@@ -564,11 +564,23 @@ describe('D4021: reactivation links use the existing confirmation policy', () =>
       spyOn(component, 'load');
       component.ngOnInit();
       expect(service.getById).toHaveBeenCalledOnceWith(id);
-      expect(component.modal()).toBe(superAdmin ? 'edit' : 'detail');
+      // QA D4319 (r82): a super-administrator gets the reactivation question, not the edit form.
+      expect(component.modal()).toBe(superAdmin ? 'reactivate' : 'detail');
       expect(component.selected()?.id).toBe(id);
       expect(service.update).not.toHaveBeenCalled();
       expect(service.create).not.toHaveBeenCalled();
       expect(service.regenerateCode).not.toHaveBeenCalled();
+      if (superAdmin) {
+        const row = component.selected()!;
+        service.update.and.returnValue(of({ ...row, active: true }));
+        component.submitReactivate();
+        // The same assignment, same role and hospital, switched back on.
+        expect(service.update).toHaveBeenCalledOnceWith(
+          id,
+          jasmine.objectContaining({ roleId: 'nurse', hospitalId: 'hospital', active: true }),
+        );
+        expect(component.modal()).toBeNull();
+      }
       if (!superAdmin) {
         const row = component.selected()!;
         component.openRegen(row);

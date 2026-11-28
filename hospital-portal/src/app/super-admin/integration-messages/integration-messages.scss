@@ -149,12 +149,23 @@
     font-size: 0.8rem;
   }
 
+  /* QA D4304 (r82): a table cell ignores max-width, so a nowrap error used to
+     set the column to its full length and push the table past the page. The
+     text now wraps inside a bounded box and shows two lines at most (the full
+     message is in the drawer and the tooltip). */
   .cell-error {
-    max-width: 280px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    min-width: 10rem;
     color: #b91c1c;
+  }
+
+  .error-text {
+    display: -webkit-box;
+    max-width: 18rem;
+    overflow: hidden;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow-wrap: break-word;
   }
 
   .cell-actions {
@@ -276,11 +287,14 @@
   cursor: pointer;
 }
 
-.cell-actions {
+/* QA D4304 (r82): the cell stays a table cell (a flex <td> drops out of the
+   table's layout and its pin); the buttons are laid out by the box inside it. */
+.cell-actions .row-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
+  justify-content: flex-end;
 }
 
 .status-badge[data-resolved='true'] {

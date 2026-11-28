@@ -294,46 +294,48 @@
                   }
                 </td>
                 <td class="actions-cell">
-                  <button
-                    [attr.aria-label]="'COMMON.VIEW' | translate"
-                    class="btn-secondary btn-sm"
-                    [title]="'COMMON.VIEW' | translate"
-                    (click)="openHistoryDetail(h)"
-                  >
-                    <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
-                  </button>
-                  @if (canManageHistory) {
+                  <div class="cell-box row-actions">
                     <button
-                      [attr.aria-label]="'COMMON.EDIT' | translate"
+                      [attr.aria-label]="'COMMON.VIEW' | translate"
                       class="btn-secondary btn-sm"
-                      [title]="'COMMON.EDIT' | translate"
-                      (click)="openEditHistory(h)"
+                      [title]="'COMMON.VIEW' | translate"
+                      (click)="openHistoryDetail(h)"
                     >
-                      <span class="material-symbols-outlined" aria-hidden="true">edit</span>
+                      <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
                     </button>
-                  }
-                  @if (canReview) {
-                    <button
-                      [attr.aria-label]="'MATERNITY.CALCULATE_RISK' | translate"
-                      class="btn-secondary btn-sm"
-                      [title]="'MATERNITY.CALCULATE_RISK' | translate"
-                      [disabled]="reviewBusyId() === h.id"
-                      (click)="calculateRisk(h)"
-                    >
-                      <span class="material-symbols-outlined" aria-hidden="true">calculate</span>
-                    </button>
-                    @if (!h.reviewedByProvider) {
+                    @if (canManageHistory) {
                       <button
-                        [attr.aria-label]="'MATERNITY.MARK_REVIEWED' | translate"
+                        [attr.aria-label]="'COMMON.EDIT' | translate"
                         class="btn-secondary btn-sm"
-                        [title]="'MATERNITY.MARK_REVIEWED' | translate"
-                        [disabled]="reviewBusyId() === h.id"
-                        (click)="markReviewed(h)"
+                        [title]="'COMMON.EDIT' | translate"
+                        (click)="openEditHistory(h)"
                       >
-                        <span class="material-symbols-outlined" aria-hidden="true">task_alt</span>
+                        <span class="material-symbols-outlined" aria-hidden="true">edit</span>
                       </button>
                     }
-                  }
+                    @if (canReview) {
+                      <button
+                        [attr.aria-label]="'MATERNITY.CALCULATE_RISK' | translate"
+                        class="btn-secondary btn-sm"
+                        [title]="'MATERNITY.CALCULATE_RISK' | translate"
+                        [disabled]="reviewBusyId() === h.id"
+                        (click)="calculateRisk(h)"
+                      >
+                        <span class="material-symbols-outlined" aria-hidden="true">calculate</span>
+                      </button>
+                      @if (!h.reviewedByProvider) {
+                        <button
+                          [attr.aria-label]="'MATERNITY.MARK_REVIEWED' | translate"
+                          class="btn-secondary btn-sm"
+                          [title]="'MATERNITY.MARK_REVIEWED' | translate"
+                          [disabled]="reviewBusyId() === h.id"
+                          (click)="markReviewed(h)"
+                        >
+                          <span class="material-symbols-outlined" aria-hidden="true">task_alt</span>
+                        </button>
+                      }
+                    }
+                  </div>
                 </td>
               </tr>
             }
@@ -564,14 +566,16 @@
                   </span>
                 </td>
                 <td class="actions-cell">
-                  <button
-                    [attr.aria-label]="'COMMON.VIEW' | translate"
-                    class="btn-secondary btn-sm"
-                    [title]="'COMMON.VIEW' | translate"
-                    (click)="openReferral(r)"
-                  >
-                    <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
-                  </button>
+                  <div class="cell-box row-actions">
+                    <button
+                      [attr.aria-label]="'COMMON.VIEW' | translate"
+                      class="btn-secondary btn-sm"
+                      [title]="'COMMON.VIEW' | translate"
+                      (click)="openReferral(r)"
+                    >
+                      <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
+                    </button>
+                  </div>
                 </td>
               </tr>
             }

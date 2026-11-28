@@ -41,6 +41,7 @@ import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { refusalReason } from '../shared/refusal-reason';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { missingRequiredMessage } from '../shared/required-fields';
+import { PluralPipe } from '../shared/i18n/plural';
 
 /* ── View state types ── */
 
@@ -182,6 +183,7 @@ const RELEASE_FIELD_IDS = ['relName', 'relEnvironment', 'relStartsAt', 'relEndsA
   selector: 'app-platform',
   standalone: true,
   imports: [
+    PluralPipe,
     InlineDiscardAskComponent,
     InlineSubFormDirective,
     ServerTimePipe,
