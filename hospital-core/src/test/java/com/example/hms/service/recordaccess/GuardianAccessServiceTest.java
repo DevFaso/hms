@@ -591,13 +591,13 @@ class GuardianAccessServiceTest {
         GuardianAccessOverviewDTO overview = service.overview(child.getId());
 
         assertThat(overview.sharingClosed()).isTrue();
-        GuardianAccessOverviewDTO.Grant grant = overview.grants().get(0);
+        GuardianAccessOverviewDTO.GrantResponse grant = overview.grants().get(0);
         assertThat(grant.verifiedParentOrGuardian()).isTrue();
         assertThat(grant.grantedAtDesk()).isTrue();
         assertThat(grant.documentReferenceEnding()).isEqualTo("…8877");
         assertThat(grant.holderMaskedPhone()).isEqualTo("+226*****33");
         assertThat(String.valueOf(overview)).doesNotContain("awa.mere", "Awa", "Sawadogo", MOTHER_PHONE);
-        assertThat(componentNames(GuardianAccessOverviewDTO.Grant.class))
+        assertThat(componentNames(GuardianAccessOverviewDTO.GrantResponse.class))
             .noneMatch(name -> name.toLowerCase(Locale.ROOT).contains("name"));
         GuardianAccessWithdrawalDTO withdrawal = overview.withdrawals().get(0);
         assertThat(withdrawal.getRevocationReason()).isEqualTo("Décision du juge des enfants");

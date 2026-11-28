@@ -26,7 +26,7 @@ public record GuardianAccessOverviewDTO(
     boolean minor,
     String ageBand,
     boolean sharingClosed,
-    List<Grant> grants,
+    List<GrantResponse> grants,
     List<GuardianAccessWithdrawalDTO> withdrawals
 ) {
     /**
@@ -37,7 +37,7 @@ public record GuardianAccessOverviewDTO(
      * @param grantedAtDesk            given by staff at the desk (otherwise by the patient, or at a birth)
      * @param documentReferenceEnding  the last characters of the reference checked, or null
      */
-    public record Grant(
+    public record GrantResponse(
         UUID grantId,
         String holderMaskedPhone,
         ProxyRelationship relationship,

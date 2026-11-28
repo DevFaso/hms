@@ -728,7 +728,10 @@ export class PatientFormComponent implements OnInit {
     const link = this.existingAccount()?.link();
     if (!link) {
       this.saving = false;
-      focusFirstInvalid(this.host.nativeElement, ['existingAccountIdentifier']);
+      focusFirstInvalid(
+        this.host.nativeElement,
+        this.existingAccount()?.missingFieldIds() ?? ['existingAccountIdentifier'],
+      );
       this.toast.error(this.translate.instant('EXISTING_ACCOUNT.NOT_READY'));
       return;
     }

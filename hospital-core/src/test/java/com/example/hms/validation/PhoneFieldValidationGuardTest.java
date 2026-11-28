@@ -42,6 +42,8 @@ class PhoneFieldValidationGuardTest {
     /** Classes a name cannot place, each with why its phone field is not a write. */
     private static final Map<String, String> READ_ONLY = Map.ofEntries(
         Map.entry("PatientRecordDTO", "the chart record the server returns"),
+        // QA D4803 (r82): the desk's family-access card, returned only; the phone is masked by the server.
+        Map.entry("GuardianAccessWithdrawalDTO", "a withdrawn family access the server returns (masked phone)"),
         Map.entry("PatientProfileDTO",
             "the portal profile the server returns (writes go through PatientProfileUpdateDTO)"),
         Map.entry("ProviderProfileDTO",

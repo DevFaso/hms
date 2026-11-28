@@ -17872,7 +17872,12 @@
     "CODE_WRONG": "Este no es el código enviado. Compruébelo con el padre, la madre o el tutor, o envíe un código nuevo.",
     "HOLDER_PHONE": "Teléfono de la cuenta {{phone}}",
     "MINOR_AGREES": "El paciente (de 15 a 17 años) está presente y acepta que se vuelva a abrir el uso compartido.",
-    "WITHDRAWALS_TITLE": "Accesos retirados"
+    "WITHDRAWALS_TITLE": "Accesos retirados",
+    "RELATIONSHIP_FIRST": "Elija primero el vínculo comprobado.",
+    "IN_PERSON_FIRST": "Confirme que ha comprobado a la persona y el documento en su presencia.",
+    "CODE_FIRST": "Envíe el código a la cuenta del padre, la madre o el tutor y confirme el código que le lee.",
+    "CHECK_FIRST": "Complete la comprobación en persona de arriba: vínculo, documento y su referencia.",
+    "MINOR_AGREES_FIRST": "Confirme que el paciente está presente y de acuerdo."
   },
   "EXISTING_ACCOUNT": {
     "TOGGLE": "Esta persona ya tiene una cuenta e-Keneya (personal de otro establecimiento)",

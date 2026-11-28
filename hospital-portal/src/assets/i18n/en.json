@@ -17872,7 +17872,12 @@
     "CODE_WRONG": "This is not the code that was sent. Check it with the parent or guardian, or send a new code.",
     "HOLDER_PHONE": "Account phone {{phone}}",
     "MINOR_AGREES": "The patient (15 to 17) is present and agrees to switch sharing back on.",
-    "WITHDRAWALS_TITLE": "Withdrawn accesses"
+    "WITHDRAWALS_TITLE": "Withdrawn accesses",
+    "RELATIONSHIP_FIRST": "Choose the relationship checked first.",
+    "IN_PERSON_FIRST": "Confirm that you checked the person and the document in their presence.",
+    "CODE_FIRST": "Send the code to the parent’s or guardian’s account and confirm the code they read to you.",
+    "CHECK_FIRST": "Complete the in-person check above: relationship, document and its reference.",
+    "MINOR_AGREES_FIRST": "Confirm that the patient is present and agrees."
   },
   "EXISTING_ACCOUNT": {
     "TOGGLE": "This person already has an e-Keneya account (staff of another facility)",

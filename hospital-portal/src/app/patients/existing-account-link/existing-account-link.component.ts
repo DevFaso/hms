@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   computed,
   inject,
   output,
@@ -15,8 +16,10 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { actionRoles } from '../../core/action-permissions';
-import { refusalReason } from '../../shared/refusal-reason';
+import { refusalReason, refusedFieldReasons } from '../../shared/refusal-reason';
+import { refuseFields } from '../../shared/forms/invalid-fields';
 import { PatientService } from '../../services/patient.service';
+import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
 import {
   IDENTITY_DOCUMENT_TYPES,
   IdentityDocumentType,
@@ -46,7 +49,7 @@ interface CodeSent {
 @Component({
   selector: 'app-existing-account-link',
   standalone: true,
-  imports: [FormsModule, TranslateModule],
+  imports: [FormsModule, TranslateModule, SubmitGuardDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (canLink) {
@@ -62,13 +65,14 @@ interface CodeSent {
         </label>
         @if (enabled()) {
           <p class="hint">{{ 'EXISTING_ACCOUNT.HELP' | translate }}</p>
-          <div class="row">
+          <div class="row" data-submit-scope>
             <label>
               {{ 'EXISTING_ACCOUNT.IDENTIFIER' | translate }} *
               <input
                 type="text"
                 class="keneya-form-control"
                 id="existingAccountIdentifier"
+                required
                 maxlength="255"
                 autocomplete="off"
                 data-testid="existing-account-identifier"
@@ -80,7 +84,9 @@ interface CodeSent {
               type="button"
               class="btn-secondary"
               data-testid="existing-account-send"
-              [disabled]="busy() || !identifier().trim()"
+              [disabled]="busy()"
+              [appSubmitGuard]="!identifier().trim()"
+              [submitGuardFields]="['existingAccountIdentifier']"
               (click)="sendCode()"
             >
               {{ 'EXISTING_ACCOUNT.SEND_CODE' | translate }}
@@ -91,12 +97,14 @@ interface CodeSent {
               {{ 'EXISTING_ACCOUNT.CODE_SENT' | translate: { phone: s.maskedPhone || '—' } }}
             </p>
             @if (!confirmed()) {
-              <div class="row">
+              <div class="row" data-submit-scope>
                 <label>
                   {{ 'EXISTING_ACCOUNT.CODE' | translate }} *
                   <input
                     type="text"
                     class="keneya-form-control"
+                    id="existingAccountCode"
+                    required
                     inputmode="numeric"
                     maxlength="6"
                     autocomplete="one-time-code"
@@ -109,7 +117,9 @@ interface CodeSent {
                   type="button"
                   class="btn-secondary"
                   data-testid="existing-account-confirm"
-                  [disabled]="busy() || code().trim().length < 4"
+                  [disabled]="busy()"
+                  [appSubmitGuard]="code().trim().length < 4"
+                  [submitGuardFields]="['existingAccountCode']"
                   (click)="confirmCode()"
                 >
                   {{ 'EXISTING_ACCOUNT.CONFIRM_CODE' | translate }}
@@ -123,8 +133,9 @@ interface CodeSent {
           }
           <div class="row">
             <label>
-              {{ 'GUARDIAN_ACCESS.DOC_TYPE' | translate }} *
+              {{ 'GUARDIAN_ACCESS.DOC_TYPE' | translate }}
               <select
+                id="existingAccountDocType"
                 class="keneya-form-control"
                 data-testid="existing-account-doc-type"
                 [ngModel]="documentType()"
@@ -137,9 +148,10 @@ interface CodeSent {
               </select>
             </label>
             <label>
-              {{ 'GUARDIAN_ACCESS.DOC_REF' | translate }} *
+              {{ 'GUARDIAN_ACCESS.DOC_REF' | translate }}
               <input
                 type="text"
+                id="existingAccountDocRef"
                 class="keneya-form-control"
                 maxlength="100"
                 autocomplete="off"
@@ -152,6 +164,7 @@ interface CodeSent {
           <label class="check">
             <input
               type="checkbox"
+              id="existingAccountIdentity"
               data-testid="existing-account-identity"
               [ngModel]="identityConfirmed()"
               (ngModelChange)="identityConfirmed.set($event)"
@@ -206,6 +219,7 @@ export class ExistingAccountLinkComponent {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   /** The roles ExistingAccountPatientController admits (ActionPermissionsMirrorTest). */
   readonly canLink = this.roleContext.hasAnyActiveRole(
@@ -248,6 +262,20 @@ export class ExistingAccountLinkComponent {
     };
   });
 
+  /**
+   * The fields of the link still to complete, in reading order: the registration's submit marks and focuses the
+   * first (this card has no submit of its own for the document check).
+   */
+  missingFieldIds(): string[] {
+    const missing: string[] = [];
+    if (!this.identifier().trim() || !this.sent()) missing.push('existingAccountIdentifier');
+    else if (!this.confirmed()) missing.push('existingAccountCode');
+    if (!this.documentType()) missing.push('existingAccountDocType');
+    if (this.documentReference().trim().length < 3) missing.push('existingAccountDocRef');
+    if (!this.identityConfirmed()) missing.push('existingAccountIdentity');
+    return missing;
+  }
+
   setEnabled(on: boolean): void {
     this.enabled.set(on);
     this.enabledChange.emit(on);
@@ -277,11 +305,25 @@ export class ExistingAccountLinkComponent {
         },
         error: (err: unknown) => {
           this.busy.set(false);
+          this.markRefused(err);
           this.toast.error(
             refusalReason(err) ?? this.translate.instant('GUARDIAN_ACCESS.ACTION_FAILED'),
           );
         },
       });
+  }
+
+  /** Marks the identifier when the server names it under fieldErrors. */
+  private markRefused(err: unknown): void {
+    const idByField = { identifier: 'existingAccountIdentifier' };
+    const refused = refusedFieldReasons(err, idByField);
+    if (refused.length > 0) {
+      refuseFields(
+        this.host.nativeElement,
+        refused.map(([id, message]) => ({ id, message })),
+        Object.values(idByField),
+      );
+    }
   }
 
   confirmCode(): void {

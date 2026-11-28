@@ -431,7 +431,7 @@ public class GuardianAccessService {
     private GuardianAccessOverviewDTO overviewOf(Patient patient) {
         MinorPortalRights.Band band = minorPortalRights.rightsOf(patient).band();
         LocalDateTime now = LocalDateTime.now(clock);
-        List<GuardianAccessOverviewDTO.Grant> grants = patientProxyRepository
+        List<GuardianAccessOverviewDTO.GrantResponse> grants = patientProxyRepository
             .findByGrantorPatient_IdAndStatus(patient.getId(), ProxyStatus.ACTIVE).stream()
             .sorted(Comparator.comparing(PatientProxy::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())))
             .map(grant -> toGrant(grant, now))
@@ -452,8 +452,8 @@ public class GuardianAccessService {
         return holder == null ? null : ActivationDeliveryTracker.maskPhone(holder.getPhoneNumber());
     }
 
-    private GuardianAccessOverviewDTO.Grant toGrant(PatientProxy grant, LocalDateTime now) {
-        return new GuardianAccessOverviewDTO.Grant(
+    private GuardianAccessOverviewDTO.GrantResponse toGrant(PatientProxy grant, LocalDateTime now) {
+        return new GuardianAccessOverviewDTO.GrantResponse(
             grant.getId(),
             maskedPhoneOf(grant.getProxyUser()),
             grant.getRelationship(),
