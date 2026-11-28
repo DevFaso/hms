@@ -393,4 +393,44 @@ class ScheduledReportServiceTest {
 
         assertThat(service.sweep()).isEqualTo(1);
     }
+
+    /** A UTC server and a hospital at UTC+1 (no daylight saving), 23:45 UTC = 00:45 on the 29th there. */
+    private ReportRun utcPlusOneHospitalWithRunAt(LocalDateTime serverWallClock) {
+        service.setClock(java.time.Clock.fixed(java.time.Instant.parse("2026-11-28T23:45:00Z"), java.time.ZoneOffset.UTC));
+        definition.setPeriod(ReportPeriod.DAILY);
+        when(definitionRepository.findByActiveTrue()).thenReturn(List.of(definition));
+        lenient().when(definitionRepository.findHospitalTimeZoneById(definition.getId()))
+            .thenReturn(Optional.of("Africa/Lagos"));
+        ReportRun earlier = ReportRun.builder()
+            .definition(definition).periodToken("2026-11-28")
+            .status(ReportRunStatus.SUCCEEDED).rowCount(3)
+            .generatedAt(serverWallClock).build();
+        earlier.setId(UUID.randomUUID());
+        when(runRepository.findByDefinition_IdAndPeriodToken(definition.getId(), "2026-11-28"))
+            .thenReturn(Optional.of(earlier));
+        return earlier;
+    }
+
+    @Test
+    void reviewF2ARunMadeJustAfterTheHospitalsMidnightIsNotPrematureAndIsNotSentTwice() {
+        // 23:30 on the server (UTC) is 00:30 on the 29th at the hospital: the 28th had ended.
+        utcPlusOneHospitalWithRunAt(LocalDateTime.of(2026, 11, 28, 23, 30));
+
+        assertThat(service.sweep()).isZero();
+
+        verify(runRepository, never()).saveAndFlush(any(ReportRun.class));
+        verify(emailService, never()).sendWithAttachment(
+            any(), any(), any(), anyString(), anyString(), any(), anyString(), anyString());
+    }
+
+    @Test
+    void reviewF2ARunMadeBeforeTheHospitalsMidnightIsStillReplaced() {
+        // 22:30 on the server (UTC) is 23:30 on the 28th at the hospital: that day had not ended.
+        utcPlusOneHospitalWithRunAt(LocalDateTime.of(2026, 11, 28, 22, 30));
+        when(runRepository.saveAndFlush(any(ReportRun.class)))
+            .thenThrow(new DataIntegrityViolationException("uq_report_run_period"))
+            .thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(service.sweep()).isEqualTo(1);
+    }
 }

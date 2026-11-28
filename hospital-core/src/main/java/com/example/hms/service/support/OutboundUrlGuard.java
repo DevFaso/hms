@@ -134,9 +134,10 @@ public final class OutboundUrlGuard {
      * reserved 240.0.0.0/4, not the IETF protocol block 192.0.0.0/24 or the
      * documentation ranges 192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24 and
      * 2001:db8::/32 (QA D4079: reserved and documentation ranges are refused
-     * like private ones), and not an IPv6 address that only wraps one of
-     * those (IPv4-mapped ::ffff:0:0/96, IPv4-compatible, NAT64 64:ff9b::/96,
-     * 6to4 2002::/16).
+     * like private ones), not 192.88.99.0/24 or the IPv6 special-purpose blocks
+     * 2001::/32, 64:ff9b:1::/48 and 100::/64, and not an IPv6 address that only
+     * wraps one of those (IPv4-mapped ::ffff:0:0/96, IPv4-compatible, NAT64
+     * 64:ff9b::/96, 6to4 2002::/16).
      */
     public static boolean isPublic(InetAddress address) {
         if (address == null
@@ -165,9 +166,10 @@ public final class OutboundUrlGuard {
             && first < 224;                                 // multicast, reserved, broadcast
     }
 
-    /** 192.0.0.0/24, 192.0.2.0/24, 198.51.100.0/24 and 203.0.113.0/24 (QA D4079). */
+    /** 192.0.0.0/24, 192.0.2.0/24, 192.88.99.0/24, 198.51.100.0/24 and 203.0.113.0/24 (QA D4079). */
     private static boolean isReservedOrDocumentationIpv4(int first, int second, int third) {
         return (first == 192 && second == 0 && (third == 0 || third == 2))
+            || (first == 192 && second == 88 && third == 99)
             || (first == 198 && second == 51 && third == 100)
             || (first == 203 && second == 0 && third == 113);
     }
@@ -179,6 +181,11 @@ public final class OutboundUrlGuard {
         }
         // 2001:db8::/32 documentation range (QA D4079).
         if ((b[0] & 0xff) == 0x20 && (b[1] & 0xff) == 0x01 && (b[2] & 0xff) == 0x0d && (b[3] & 0xff) == 0xb8) {
+            return false;
+        }
+        // Special-purpose blocks that are not ordinary public destinations:
+        // 2001::/32 (Teredo), 64:ff9b:1::/48 (local-use translation) and 100::/64 (discard-only).
+        if (isSpecialPurposeIpv6(b)) {
             return false;
         }
         // 2002::/16 6to4: the IPv4 address sits in bytes 2-5.
@@ -196,6 +203,14 @@ public final class OutboundUrlGuard {
             return isPublicIpv4(new byte[] {b[12], b[13], b[14], b[15]});
         }
         return true;
+    }
+
+    private static boolean isSpecialPurposeIpv6(byte[] b) {
+        boolean teredo = (b[0] & 0xff) == 0x20 && (b[1] & 0xff) == 0x01 && b[2] == 0 && b[3] == 0;
+        boolean localTranslation = (b[0] & 0xff) == 0x00 && (b[1] & 0xff) == 0x64
+            && (b[2] & 0xff) == 0xff && (b[3] & 0xff) == 0x9b && b[4] == 0 && (b[5] & 0xff) == 0x01;
+        boolean discardOnly = (b[0] & 0xff) == 0x01 && b[1] == 0 && zero(b, 2, 8);
+        return teredo || localTranslation || discardOnly;
     }
 
     private static boolean zero(byte[] b, int from, int to) {

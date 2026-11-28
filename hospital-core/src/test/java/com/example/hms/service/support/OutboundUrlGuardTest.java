@@ -51,6 +51,22 @@ class OutboundUrlGuardTest {
         assertThat(OutboundUrlGuard.isPublic(InetAddress.getByName(literal))).as(literal).isFalse();
     }
 
+    /** Special-purpose blocks, and addresses that wrap an IPv4 target in them, are not public. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "192.88.99.1", "2001::1", "2001:0:4136:e378:8000:63bf:3fff:fdd2", "64:ff9b:1::a9fe:a9fe",
+        "64:ff9b:1:ffff::1", "100::1", "100::ffff:ffff:ffff:ffff"
+    })
+    void aSpecialPurposeAddressIsNotPublic(String literal) throws UnknownHostException {
+        assertThat(OutboundUrlGuard.isPublic(InetAddress.getByName(literal))).as(literal).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"192.88.98.1", "192.88.100.1", "2001:1::1", "64:ff9b:2::1", "100:0:0:1::1", "101::1"})
+    void theNeighboursOfTheSpecialPurposeBlocksStayPublic(String literal) throws UnknownHostException {
+        assertThat(OutboundUrlGuard.isPublic(InetAddress.getByName(literal))).as(literal).isTrue();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"192.0.3.1", "192.0.1.1", "198.51.101.1", "198.51.99.1", "203.0.112.1",
         "203.0.114.1", "2001:db9::1", "2001:4860:4860::8888"})

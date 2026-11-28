@@ -65,6 +65,17 @@ public class ScheduledReportService {
     private static final String PERIOD_FIELD = "periodToken";
 
     /**
+     * The server's clock. Run times are stored as its wall-clock time
+     * ({@code generatedAt}, {@code createdAt}), so they are read back in its zone.
+     */
+    private Clock clock = Clock.systemDefaultZone();
+
+    /** For tests: the clock "today" and the run times are read on. */
+    void setClock(Clock clock) {
+        this.clock = clock;
+    }
+
+    /**
      * QA D855: the recipients of a scheduled report, checked by the same rule
      * the mail service applies when it sends ({@link EmailAddresses#isDeliverable}),
      * and returned as the comma-separated list to store. The create endpoint
@@ -99,7 +110,7 @@ public class ScheduledReportService {
                 PeriodRange range = ReportGenerationService.parseToken(definition.getPeriod(), token);
                 Optional<ReportRun> existing = runRepository.findByDefinition_IdAndPeriodToken(
                     definition.getId(), token);
-                if (existing.isPresent() && !madeBeforeItsPeriodEnded(existing.get(), range)) {
+                if (existing.isPresent() && !madeBeforeItsPeriodEnded(definition, existing.get(), range)) {
                     continue; // this period already claimed — the normal steady state
                 }
                 ReportRun run = execute(definition, token, false);
@@ -153,7 +164,7 @@ public class ScheduledReportService {
                 report.content(), report.filename(), "text/csv");
             run.setStatus(ReportRunStatus.SUCCEEDED);
             run.setRowCount(report.rowCount());
-            run.setGeneratedAt(LocalDateTime.now());
+            run.setGeneratedAt(LocalDateTime.now(clock));
             return runRepository.save(run);
         } catch (RuntimeException ex) {
             run.setStatus(ReportRunStatus.FAILED);
@@ -193,22 +204,33 @@ public class ScheduledReportService {
 
     /** Today at the report's hospital (its zone, else its organisation's, else the server's). */
     private LocalDate hospitalToday(ReportDefinition definition) {
-        Clock clock = Clock.systemDefaultZone();
+        return LocalDate.now(clock.withZone(hospitalZone(definition)));
+    }
+
+    private ZoneId hospitalZone(ReportDefinition definition) {
         String zone = definition.getId() == null ? null
             : definitionRepository.findHospitalTimeZoneById(definition.getId()).orElse(null);
-        return LocalDate.now(clock.withZone(HospitalCalendar.zoneOf(zone, clock)));
+        return HospitalCalendar.zoneOf(zone, clock);
     }
 
     /**
      * A run made on or before the last day of its period (a period that had not
-     * ended): it holds the period's slot but is not the period's report.
+     * ended): it holds the period's slot but is not the period's report. The
+     * run's time is the server's wall clock; it is read as the hospital's day,
+     * the calendar the period is on, or a run made just after the hospital's
+     * midnight would look premature, be replaced and e-mailed a second time.
      */
-    private static boolean madeBeforeItsPeriodEnded(ReportRun run, PeriodRange range) {
+    private boolean madeBeforeItsPeriodEnded(ReportDefinition definition, ReportRun run, PeriodRange range) {
         if (run.getStatus() == ReportRunStatus.GENERATING) {
             return false; // in flight: not ours to replace
         }
         LocalDateTime madeAt = run.getGeneratedAt() != null ? run.getGeneratedAt() : run.getCreatedAt();
-        return madeAt != null && !madeAt.toLocalDate().isAfter(range.end());
+        if (madeAt == null) {
+            return false;
+        }
+        LocalDate madeOn = madeAt.atZone(clock.getZone())
+            .withZoneSameInstant(hospitalZone(definition)).toLocalDate();
+        return !madeOn.isAfter(range.end());
     }
 
     /** « 27 nov. 2026 », « semaine du 23 nov. 2026 », « novembre 2026 », in the reader's language. */
@@ -233,7 +255,7 @@ public class ScheduledReportService {
                 .findByDefinition_IdAndPeriodToken(definition.getId(), periodToken);
             boolean retryable = existing.isPresent()
                 && ((manual && existing.get().getStatus() == ReportRunStatus.FAILED)
-                    || madeBeforeItsPeriodEnded(existing.get(), range));
+                    || madeBeforeItsPeriodEnded(definition, existing.get(), range));
             if (retryable) {
                 ReportRun retry = existing.get();
                 retry.setStatus(ReportRunStatus.GENERATING);
