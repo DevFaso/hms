@@ -461,7 +461,8 @@ public class CashSessionService {
             .kind("COUNTER_SALE")
             .direction(IN)
             .at(s.getSaleDate() != null ? s.getSaleDate() : s.getCreatedAt())
-            .document(null)
+            // QA D4752 (r82): a counter sale has its receipt number since V421; the day report names it.
+            .document(s.getReceiptNumber())
             .patientName(s.getPatient() != null ? s.getPatient().getFullName() : null)
             .method(s.getPaymentMethod() != null ? s.getPaymentMethod().name() : null)
             .operator(s.getMobileMoneyOperator() != null ? s.getMobileMoneyOperator().name() : null)

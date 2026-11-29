@@ -69,7 +69,7 @@
               class="version-status"
               [attr.data-status]="version.status"
               data-test="approval-status"
-              >{{ version.status | keyLabel: 'PHARMACY.CATALOG_APPROVAL.STATUS.' }}</span
+              >{{ shownStatus(version) | keyLabel: 'PHARMACY.CATALOG_APPROVAL.STATUS.' }}</span
             >
           </header>
 

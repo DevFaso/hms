@@ -214,6 +214,29 @@ export class MedicationCatalogApprovalsComponent {
   }
 
   /** The entry a version is about, its dosage form in the reader's words (QA D4187). */
+  /**
+   * QA D4754 (r82): the status a version is read under in the history. An approved version of an entry
+   * that a later withdrawal took off the formulary (and no later approval put back) is no longer in
+   * force: it reads « Validée, plus en vigueur (retirée du livret) », not « Validée, en vigueur ».
+   */
+  shownStatus(version: MedicationCatalogVersion): string {
+    if (version.status !== 'APPROVED') return version.status;
+    const same = this.versions().filter(
+      (v) => v.catalogItemId === version.catalogItemId && v.kind === version.kind,
+    );
+    const withdrawal = same
+      .filter(
+        (v) =>
+          v.changeType === 'WITHDRAWAL' &&
+          v.status === 'RECORDED' &&
+          v.versionNumber > version.versionNumber,
+      )
+      .reduce<number | null>((max, v) => Math.max(max ?? 0, v.versionNumber), null);
+    if (withdrawal === null) return version.status;
+    const backInForce = same.some((v) => v.status === 'APPROVED' && v.versionNumber > withdrawal);
+    return backInForce ? version.status : 'APPROVED_WITHDRAWN';
+  }
+
   label(text: string | null | undefined): string {
     return catalogLabel(this.translate, text);
   }

@@ -1,4 +1,35 @@
 {
+  "R82_PHARMACY_LANE": {
+    "CLAIMS": {
+      "EXPORT_UNAVAILABLE_EMPTY": "No claim to export for this status."
+    },
+    "MEDICATIONS": {
+      "NOT_FILLED_YET": "Not filled yet: a renewal is asked for after the first fill."
+    },
+    "LEDGER_REASON_WARD_DRAW": "Ward draw: {{reason}}"
+  },
+  "WARD_STOCK": {
+    "TITLE": "Ward stock",
+    "SUBTITLE": "The medicines of the ward’s store, and what the team takes from it. Units leave the lots that expire first.",
+    "LOAD_FAILED": "The ward stock could not be loaded.",
+    "RETRY": "Try again",
+    "NO_STORE": "This hospital has no ward store. The administrator creates one in the pharmacy registry, with the « Inpatient pharmacy » mode, and the pharmacy transfers stock to it.",
+    "STORE": "Ward store",
+    "STORE_ONE": "Ward store: {{name}}",
+    "SEARCH": "Search a medicine",
+    "EMPTY": "No medicine in this ward store.",
+    "CONTROLLED": "Controlled: ask the pharmacy",
+    "DRAW": "Take",
+    "QUANTITY": "Quantity taken",
+    "REASON": "What for",
+    "REASON_PLACEHOLDER": "For example: morning round, bed 4",
+    "DRAW_CONFIRM": "Record what was taken",
+    "QUANTITY_INVALID": "Give the quantity taken: a whole number above 0.",
+    "REASON_REQUIRED": "Say what the units are taken for.",
+    "DRAW_FAILED": "What was taken could not be recorded.",
+    "DRAWN_TOAST": "Recorded.",
+    "LAST_DRAW": "Taken: {{quantity}} of {{medication}}. Left: {{left}}."
+  },
   "CLINICAL_OVERRIDE": { "MIN_REASON_HINT": "At least 10 non-whitespace characters." },
   "API_TIMEOUT": {
     "TITLE": "The server is taking too long to respond",
@@ -5610,6 +5641,7 @@
     "REPORTS": "Scheduled Reports",
     "MORBIDITY": "Disease Surveillance",
     "EMAR": "eMAR",
+    "WARD_STOCK": "Ward stock",
     "PHARMACY_CLAIMS": "Pharmacy Claims",
     "PHARMACY_CHECKOUT": "Pharmacy Checkout",
     "MTM_REVIEW": "MTM Review",
@@ -8536,6 +8568,7 @@
         "RETURN": "Return",
         "SALE": "Counter sale",
         "QUARANTINE": "Quarantine",
+        "WARD_DRAW": "Ward draw",
         "DESTRUCTION": "Destruction"
       },
       "INVOICE_ITEM_CATEGORY": {
@@ -11802,6 +11835,7 @@
       "STATUS": {
         "PENDING_APPROVAL": "Awaiting approval",
         "APPROVED": "Approved, in force",
+        "APPROVED_WITHDRAWN": "Approved, no longer in force (withdrawn from the formulary)",
         "REJECTED": "Refused",
         "SUPERSEDED": "Replaced by a later version",
         "WITHDRAWN": "Withdrawn by its author",
@@ -15929,6 +15963,7 @@
     "LABEL": "Pharmacy workspace",
     "CLAIMS_SUBTITLE": "Track claims, decisions and reimbursements.",
     "LOADED_CLAIMS": "claims loaded",
+    "LOADED_CLAIMS_ONE": "claim loaded",
     "CLAIMS_NONE_HINT": "No claims yet. Refresh the list to check for new claims.",
     "CLAIMS_EMPTY_HINT": "No claims for this filter. Change the status or refresh the list.",
     "LOADED_MOVEMENTS": "movements shown",

@@ -133,7 +133,10 @@
           <h4>{{ 'PHARMACY.ALLERGY_ALERTS_TITLE' | translate }}</h4>
           <app-cds-card-list [cards]="selectedPrescription!.allergyAlerts!" />
           <!-- QA D1584: reviewed or not, and the prescriber's plan to verify and dispense it under. -->
-          <app-allergy-review-state [review]="selectedPrescription!.allergyReview" />
+          <app-allergy-review-state
+            [review]="selectedPrescription!.allergyReview"
+            [explainedByCards]="true"
+          />
         </section>
       }
 
@@ -593,7 +596,10 @@
             data-testid="hand-over-allergy-alerts"
           >
             <app-cds-card-list [cards]="action.rx.allergyAlerts!" />
-            <app-allergy-review-state [review]="action.rx.allergyReview" />
+            <app-allergy-review-state
+              [review]="action.rx.allergyReview"
+              [explainedByCards]="true"
+            />
           </section>
         }
         <p>{{ 'PHARMACY.HAND_OVER_CONFIRM' | translate }}</p>
@@ -969,7 +975,7 @@
         role="region"
         aria-labelledby="dispensing-queue-title"
       >
-        <table class="data-table">
+        <table class="data-table queue-table">
           <thead>
             <tr>
               <th>{{ 'PHARMACY.PATIENT' | translate }}</th>
@@ -1135,7 +1141,8 @@
                   }
                 </td>
                 <td>{{ rx.staff?.user | personName }}</td>
-                <td>
+                <!-- QA D4199 (r82): the row's actions, one line each at a desktop width. -->
+                <td class="queue-actions">
                   @if (!canAct) {
                     <!-- QA D2120: a super-admin reads the queue and never acts on it. -->
                   } @else if (rx.readyForCollection) {

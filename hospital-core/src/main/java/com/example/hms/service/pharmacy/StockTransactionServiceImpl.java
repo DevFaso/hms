@@ -416,7 +416,8 @@ public class StockTransactionServiceImpl implements StockTransactionService {
                     MessageUtil.resolve("stockTransaction.quarantine.viaWorkflow"));
         }
         // QA D2670 (r65): a SALE leaves stock through the counter sale, which writes it with the sale's id.
-        if (type == StockTransactionType.DISPENSE || type == StockTransactionType.SALE) {
+        if (type == StockTransactionType.DISPENSE || type == StockTransactionType.SALE
+                || type == StockTransactionType.WARD_DRAW) {
             throw new com.example.hms.exception.FieldBusinessException("transactionType", MessageUtil.resolve("stockTransaction.dispense.viaWorkflow"));
         }
     }
@@ -784,7 +785,7 @@ public class StockTransactionServiceImpl implements StockTransactionService {
                                      StockTransactionType type, BigDecimal quantity) {
         LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
         switch (type) {
-            case DISPENSE, TRANSFER, SALE -> takeOff(item, lot, quantity, now);
+            case DISPENSE, TRANSFER, SALE, WARD_DRAW -> takeOff(item, lot, quantity, now);
             case RECEIPT, RETURN -> putOn(item, lot, quantity, now);
             // Never through this path (requireMovementIsAccountable refuses them).
             case QUARANTINE, DESTRUCTION -> throw new com.example.hms.exception.FieldBusinessException(
@@ -845,7 +846,7 @@ public class StockTransactionServiceImpl implements StockTransactionService {
             case ADJUSTMENT -> AuditEventType.STOCK_ADJUSTMENT;
             case TRANSFER -> AuditEventType.STOCK_TRANSFER;
             case RETURN -> AuditEventType.STOCK_RETURN;
-            case DISPENSE, SALE, QUARANTINE, DESTRUCTION -> AuditEventType.STOCK_ADJUSTMENT;
+            case DISPENSE, SALE, QUARANTINE, DESTRUCTION, WARD_DRAW -> AuditEventType.STOCK_ADJUSTMENT;
         };
     }
 

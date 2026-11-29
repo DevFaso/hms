@@ -396,14 +396,14 @@ class InventoryServiceImplTest {
             Page<InventoryItem> entityPage = new PageImpl<>(List.of(inventoryItem));
 
             stubHospitalScope();
-            when(inventoryItemRepository.findByPharmacyHospitalIdAndActiveTrue(hospitalId, pageable))
+            when(inventoryItemRepository.findByPharmacyHospitalIdAndPharmacyPharmacyTypeAndActiveTrue(hospitalId, com.example.hms.enums.PharmacyType.HOSPITAL_DISPENSARY, pageable))
                     .thenReturn(entityPage);
             when(inventoryItemMapper.toResponseDTO(inventoryItem)).thenReturn(responseDTO);
 
             Page<InventoryItemResponseDTO> result = service.listByHospital(pageable);
 
             assertThat(result.getContent()).hasSize(1);
-            verify(inventoryItemRepository).findByPharmacyHospitalIdAndActiveTrue(hospitalId, pageable);
+            verify(inventoryItemRepository).findByPharmacyHospitalIdAndPharmacyPharmacyTypeAndActiveTrue(hospitalId, com.example.hms.enums.PharmacyType.HOSPITAL_DISPENSARY, pageable);
             verify(inventoryItemRepository, never()).findAll(pageable);
         }
 
@@ -422,7 +422,7 @@ class InventoryServiceImplTest {
 
             assertThat(result.getContent()).hasSize(1);
             verify(inventoryItemRepository).findAll(pageable);
-            verify(inventoryItemRepository, never()).findByPharmacyHospitalIdAndActiveTrue(any(), any());
+            verify(inventoryItemRepository, never()).findByPharmacyHospitalIdAndPharmacyPharmacyTypeAndActiveTrue(any(), any(), any());
         }
     }
 

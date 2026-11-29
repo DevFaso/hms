@@ -1355,6 +1355,16 @@ export const routes: Routes = [
           import('./nurse-station/emar/emar.component').then((m) => m.EmarComponent),
       },
 
+      // QA D2681: the ward store, read and drawn from by the ward's nurses.
+      {
+        path: 'ward-stock',
+        canActivate: [RoleGuard],
+        // Nurse only (no super-admin global view): the nurse's active hospital is the store's.
+        data: { roles: ['ROLE_NURSE'] },
+        loadComponent: () =>
+          import('./nurse-station/ward-stock/ward-stock').then((m) => m.WardStockComponent),
+      },
+
       // Patient Tracker Board (MVP 5)
       {
         path: 'patient-tracker',

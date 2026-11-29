@@ -66,7 +66,15 @@ const RETURN_FILL_REF = /^(?:lot\s+)?(?:(\S+)\s+)?(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d
  * (would require new StockTransactionRequest fields + a Liquibase migration).
  */
 type TxType =
-  'RECEIPT' | 'DISPENSE' | 'ADJUSTMENT' | 'TRANSFER' | 'RETURN' | 'QUARANTINE' | 'DESTRUCTION';
+  | 'RECEIPT'
+  | 'DISPENSE'
+  | 'ADJUSTMENT'
+  | 'TRANSFER'
+  | 'RETURN'
+  | 'QUARANTINE'
+  | 'DESTRUCTION'
+  // QA D2681 (r82): a nurse's draw from a ward store.
+  | 'WARD_DRAW';
 
 const ADJUSTMENT_REASON_CODES = [
   'DAMAGE',
@@ -187,6 +195,7 @@ export class StockAdjustmentComponent implements OnInit {
     'RETURN',
     'QUARANTINE',
     'DESTRUCTION',
+    'WARD_DRAW',
   ];
   /**
    * D82: the types this form may record. A dispense leaves stock through the
@@ -956,6 +965,11 @@ export class StockAdjustmentComponent implements OnInit {
     if (m) return t('LEDGER_REASON_RECEIPT_LOT', { lot: m[1] });
     if (/^RECEIPT$/i.test(reason)) return t('LEDGER_REASON_RECEIPT');
     if (/^Dispense for prescription\b/i.test(reason)) return t('LEDGER_REASON_DISPENSE');
+    // QA D2681 (r82): a nurse's draw from a ward store (WardStockService.REASON_PREFIX).
+    m = /^Ward draw: (.*)$/s.exec(reason);
+    if (m) {
+      return this.translate.instant('R82_PHARMACY_LANE.LEDGER_REASON_WARD_DRAW', { reason: m[1] });
+    }
     // QA D1000: the two reversal shapes the server writes (DispenseServiceImpl,
     // PreparedFillVoider), pinned by PharmacyUserFacingTextGuardTest.
     if (/^Dispense cancelled\b/i.test(reason)) return t('LEDGER_REASON_DISPENSE_CANCELLED');
@@ -999,7 +1013,7 @@ export class StockAdjustmentComponent implements OnInit {
    * QA D1051: a return booked against a fill stores its lot and the minute
    * it was given as data ("LOT-A-01b 2026-10-28T23:58", older rows "lot
    * LOT-A-01b 2026-10-28 23:58"). The words and the date are the reader's:
-   * "Retour, réf. lot LOT-A-01b du 28/10/2026 23:58" - never a raw ISO
+   * "Retour, réf. lot LOT-A-01b du 28 oct. 2026, 23:58" - never a raw ISO
    * timestamp or the English word "lot" on a French or Spanish screen.
    * Anything else (a reference the pharmacist typed) is shown as typed.
    */
@@ -1009,10 +1023,9 @@ export class StockAdjustmentComponent implements OnInit {
     const [, lot, stamp] = fill;
     // The server's times are zone-less UTC wall times (QA D731): read as UTC
     // by serverInstant, shown in the reader's zone, as | serverTime does.
-    const date = new Intl.DateTimeFormat(currentLocale(), {
-      dateStyle: 'short',
-      timeStyle: 'short',
-    }).format(serverInstant(stamp.replace(' ', 'T')));
+    // QA D4195 (r82): the pharmacy screens' one format, "28 oct. 2026, 23:58" (the dateTime pipe's).
+    const at = serverInstant(stamp.replace(' ', 'T'));
+    const date = `${new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium' }).format(at)}, ${new Intl.DateTimeFormat(currentLocale(), { timeStyle: 'short' }).format(at)}`;
     return lot
       ? this.translate.instant('PHARMACY.LEDGER_REASON_RETURN_FILL', { lot, date })
       : this.translate.instant('PHARMACY.LEDGER_REASON_RETURN_FILL_DATE', { date });

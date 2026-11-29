@@ -135,8 +135,14 @@ export class RuleStatusComponent {
     this.rules.overviewSignal();
     return this.rules.statusAt(this.hospitalId(), this.ruleKey());
   });
-  protected readonly approver = computed(() => ruleText(this.status()?.approverRole));
-  protected readonly sourceText = computed(() => ruleText(this.status()?.source));
+  /**
+   * QA D4758 (r82): the label writes « source : {{source}}. » itself; a source that ends with its own
+   * full stop read « … ».. » on the dispense panel. The trailing stop is dropped here, once for every rule.
+   */
+  protected readonly approver = computed(() =>
+    withoutFinalStop(ruleText(this.status()?.approverRole)),
+  );
+  protected readonly sourceText = computed(() => withoutFinalStop(ruleText(this.status()?.source)));
 
   constructor() {
     effect(() => {
@@ -144,4 +150,9 @@ export class RuleStatusComponent {
       untracked(() => this.rules.ensureLoaded(hospitalId));
     });
   }
+}
+
+/** QA D4758: a text without its final full stop(s), for a label that writes its own. */
+export function withoutFinalStop(text: string): string {
+  return text.replace(/[\s.]+$/u, '');
 }
