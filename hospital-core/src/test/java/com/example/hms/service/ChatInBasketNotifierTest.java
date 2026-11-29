@@ -117,4 +117,15 @@ class ChatInBasketNotifierTest {
         assertThat(codes.getValue()).contains("ROLE_NURSE", "NURSE").doesNotContain("ROLE_HOSPITAL_ADMIN",
             "HOSPITAL_ADMIN", "ROLE_SUPER_ADMIN");
     }
+
+    @Test
+    @DisplayName("QA D4086: a surgeon or a physician reads the whole in-basket, so a chat to them is filed")
+    void surgeonsAndPhysiciansAreInBasketReaders() {
+        notifier.messageSent(sender, "Awa Ouedraogo", recipient);
+
+        ArgumentCaptor<java.util.Set<String>> codes = ArgumentCaptor.captor();
+        verify(assignments).findActiveHospitalsByUserAndAnyRoleCode(org.mockito.ArgumentMatchers.eq(recipient),
+            codes.capture());
+        assertThat(codes.getValue()).contains("ROLE_SURGEON", "SURGEON", "ROLE_PHYSICIAN", "PHYSICIAN");
+    }
 }

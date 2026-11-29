@@ -50,10 +50,12 @@ public class ChatInBasketNotifier {
     /**
      * The roles whose holders read the whole in-basket (QA D1461): an item filed for anybody else
      * would be stored and never seen. A hospital administrator with no other role reads only the
-     * death-dispute reviews, so a chat to them stays in the chat.
+     * death-dispute reviews, so a chat to them stays in the chat. Every other reader role of
+     * {@code InBasketController.READERS} is here ({@code InBasketRecipientGuardTest}).
      */
     static final Set<String> INBOX_READER_ROLE_CODES = Set.of(
-        SecurityConstants.ROLE_DOCTOR, SecurityConstants.ROLE_NURSE, SecurityConstants.ROLE_MIDWIFE,
+        SecurityConstants.ROLE_DOCTOR, "ROLE_PHYSICIAN", SecurityConstants.ROLE_SURGEON,
+        SecurityConstants.ROLE_NURSE, SecurityConstants.ROLE_MIDWIFE,
         SecurityConstants.ROLE_PHARMACIST, SecurityConstants.ROLE_PHARMACY_VERIFIER,
         SecurityConstants.ROLE_RECEPTIONIST, SecurityConstants.ROLE_LAB_TECHNICIAN,
         SecurityConstants.ROLE_LAB_MANAGER, SecurityConstants.ROLE_LAB_DIRECTOR,
