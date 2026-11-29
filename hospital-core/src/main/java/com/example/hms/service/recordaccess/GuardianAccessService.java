@@ -44,7 +44,7 @@ import com.example.hms.utility.PhoneNumbers;
 import com.example.hms.utility.TransactionCallbacks;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.security.access.AccessDeniedException;
+import com.example.hms.exception.ClientSafeAccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -336,7 +336,7 @@ public class GuardianAccessService {
             .findFirstByPatient_IdAndRevokedAtIsNullOrderByOptedOutAtDesc(patient.getId())
             .orElse(null);
         if (open != null && !actorIsHospitalAdmin && recordedByAdministrator(open.getRecordedByUserId())) {
-            throw new AccessDeniedException(MessageUtil.resolveOrRaw("guardianAccess.optOutByAdmin"));
+            throw new ClientSafeAccessDeniedException(MessageUtil.resolveOrRaw("guardianAccess.optOutByAdmin"));
         }
         boolean coApprovalNeeded = minorPortalRights.rightsOf(patient).band() == MinorPortalRights.Band.AGE_15_17;
         if (coApprovalNeeded && !Boolean.TRUE.equals(request.minorCoApproved())) {
@@ -353,7 +353,7 @@ public class GuardianAccessService {
     private static UUID requireActingHospital() {
         UUID hospitalId = TenantOwnership.actingHospitalIdOrNullForGlobal();
         if (hospitalId == null) {
-            throw new AccessDeniedException(MessageUtil.resolveOrRaw("guardianAccess.hospitalRequired"));
+            throw new ClientSafeAccessDeniedException(MessageUtil.resolveOrRaw("guardianAccess.hospitalRequired"));
         }
         return hospitalId;
     }
@@ -381,7 +381,7 @@ public class GuardianAccessService {
     /** A restricted chart is the hospital admin's: the desk does not open it to a parent. */
     private static void requireUnrestrictedOrAdmin(Patient patient, boolean actorIsHospitalAdmin) {
         if (patient.isChartRestricted() && !actorIsHospitalAdmin) {
-            throw new AccessDeniedException(MessageUtil.resolveOrRaw("guardianAccess.restrictedChart"));
+            throw new ClientSafeAccessDeniedException(MessageUtil.resolveOrRaw("guardianAccess.restrictedChart"));
         }
     }
 
