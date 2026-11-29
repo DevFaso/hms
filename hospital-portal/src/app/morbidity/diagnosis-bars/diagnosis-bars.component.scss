@@ -36,6 +36,20 @@
   white-space: nowrap;
 }
 
+// QA D4087: a disease reported immediately.
+.dx-bars__notifiable {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--danger-bg, #fef2f2);
+  border: 1px solid var(--danger-border, #fecaca);
+  color: var(--danger-text, #b91c1c);
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .dx-bars__track {
   height: 14px;
   border-radius: 7px;

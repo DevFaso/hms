@@ -220,28 +220,30 @@
                   </span>
                 </td>
                 <td class="actions-cell">
-                  @if (canManageResources && hasScope()) {
-                    <button
-                      type="button"
-                      class="btn-secondary btn-sm"
-                      [title]="'COMMON.EDIT' | translate"
-                      [attr.aria-label]="'COMMON.EDIT' | translate"
-                      (click)="openEditResource(r)"
-                    >
-                      <span class="material-symbols-outlined">edit</span>
-                    </button>
-                  }
-                  @if (canDeleteResource && hasScope()) {
-                    <button
-                      type="button"
-                      class="btn-secondary btn-sm danger"
-                      [title]="'COMMON.DELETE' | translate"
-                      [attr.aria-label]="'COMMON.DELETE' | translate"
-                      (click)="confirmDelete(r)"
-                    >
-                      <span class="material-symbols-outlined">delete</span>
-                    </button>
-                  }
+                  <div class="cell-box row-actions">
+                    @if (canManageResources && hasScope()) {
+                      <button
+                        type="button"
+                        class="btn-secondary btn-sm"
+                        [title]="'COMMON.EDIT' | translate"
+                        [attr.aria-label]="'COMMON.EDIT' | translate"
+                        (click)="openEditResource(r)"
+                      >
+                        <span class="material-symbols-outlined">edit</span>
+                      </button>
+                    }
+                    @if (canDeleteResource && hasScope()) {
+                      <button
+                        type="button"
+                        class="btn-secondary btn-sm danger"
+                        [title]="'COMMON.DELETE' | translate"
+                        [attr.aria-label]="'COMMON.DELETE' | translate"
+                        (click)="confirmDelete(r)"
+                      >
+                        <span class="material-symbols-outlined">delete</span>
+                      </button>
+                    }
+                  </div>
                 </td>
               </tr>
             }
@@ -339,15 +341,17 @@
                 </td>
                 <td>{{ p.rating ? '★ ' + p.rating : '—' }}</td>
                 <td class="actions-cell">
-                  <button
-                    type="button"
-                    class="btn-secondary btn-sm"
-                    [title]="'EDUCATION.UPDATE_PROGRESS' | translate"
-                    [attr.aria-label]="'EDUCATION.UPDATE_PROGRESS' | translate"
-                    (click)="openProgressUpdate(p)"
-                  >
-                    <span class="material-symbols-outlined">edit_note</span>
-                  </button>
+                  <div class="cell-box row-actions">
+                    <button
+                      type="button"
+                      class="btn-secondary btn-sm"
+                      [title]="'EDUCATION.UPDATE_PROGRESS' | translate"
+                      [attr.aria-label]="'EDUCATION.UPDATE_PROGRESS' | translate"
+                      (click)="openProgressUpdate(p)"
+                    >
+                      <span class="material-symbols-outlined">edit_note</span>
+                    </button>
+                  </div>
                 </td>
               </tr>
             }

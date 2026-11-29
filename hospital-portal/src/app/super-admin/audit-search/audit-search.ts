@@ -18,6 +18,9 @@ import { AuditTabsComponent } from '../audit-tabs.component';
 
 import { AuditSearchService } from '../../services/audit-search.service';
 import { HospitalDirectoryEntry, HospitalService } from '../../services/hospital.service';
+import { UserService, UserSummary } from '../../services/user.service';
+import { allRows } from '../../shared/all-pages';
+import { personName } from '../../shared/pipes/person-name.pipe';
 import {
   AggregatedAuditEvent,
   AggregatedAuditPage,
@@ -79,6 +82,12 @@ export class SuperAdminAuditSearchComponent implements OnInit {
   /** QA D3508: the hospital filter is a picker over the directory, never a UUID typed by hand. */
   readonly hospitals = signal<HospitalDirectoryEntry[]>([]);
   private readonly hospitalService = inject(HospitalService);
+  /**
+   * QA D4083 (r82): « Emprunteur » is chosen by name. Only a platform administrator can
+   * take another account's identity, so the list is the platform administrators.
+   */
+  private readonly userService = inject(UserService);
+  readonly impersonators = signal<UserSummary[]>([]);
   private readonly enumLabels = inject(EnumLabelService);
   /** QA D619: an audit entity token as its keyed label (core/enum-label.service). */
   /** QA r81: the audit writer's placeholder for a missing id is not an id (« Unknown Resource »). */
@@ -163,11 +172,27 @@ export class SuperAdminAuditSearchComponent implements OnInit {
     () => this.aggregatedPageNumber() < this.aggregatedTotalPages() - 1,
   );
 
+  /** A person's name as the impersonator picker shows it. */
+  impersonatorName(user: UserSummary): string {
+    const name = personName(user);
+    return name || user.email || user.username || user.id;
+  }
+
+  /** A saved search may name someone no longer listed; the picker keeps that choice visible. */
+  readonly impersonatorUnlisted = computed(() => {
+    const id = this.impersonatorUserId();
+    return !!id && !this.impersonators().some((u) => u.id === id);
+  });
+
   ngOnInit(): void {
     this.hospitalService
       .directory()
       .pipe(catchError(() => of([] as HospitalDirectoryEntry[])))
       .subscribe((list) => this.hospitals.set(list));
+
+    allRows((page, size) => this.userService.search(page, size, { role: 'ROLE_SUPER_ADMIN' }))
+      .pipe(catchError(() => of([] as UserSummary[])))
+      .subscribe((users) => this.impersonators.set(users));
 
     this.residencyService
       .listAvailableRegions()

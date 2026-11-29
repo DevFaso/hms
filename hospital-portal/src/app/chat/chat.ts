@@ -305,10 +305,17 @@ export class ChatComponent implements OnInit, OnDestroy {
    * instead of the bare list.
    */
   private openFromNotification(list: ChatConversation[]): void {
-    if (
-      this.route?.snapshot?.queryParamMap?.get('open') !== 'unread' ||
-      this.activeConversation()
-    ) {
+    if (this.activeConversation()) return;
+    // QA D4086: an inbox item opens the conversation with its sender.
+    const withUser = this.route?.snapshot?.queryParamMap?.get('with');
+    if (withUser) {
+      const conversation = list.find((c) => c.conversationUserId === withUser);
+      if (conversation) {
+        this.selectConversation(conversation);
+        return;
+      }
+    }
+    if (this.route?.snapshot?.queryParamMap?.get('open') !== 'unread') {
       return;
     }
     const unread = list.find((c) => (c.unreadCount ?? 0) > 0);

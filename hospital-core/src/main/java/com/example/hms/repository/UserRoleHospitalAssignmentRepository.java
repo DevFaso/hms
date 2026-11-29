@@ -185,6 +185,25 @@ public interface UserRoleHospitalAssignmentRepository extends JpaRepository<User
 
     boolean existsByUserIdAndHospitalIdAndRole_NameIgnoreCaseAndActiveTrue(UUID userId, UUID hospitalId, String roleName);
 
+    /** QA D4087: one hospital a user holds a role at, by id and name. */
+    interface HeldHospital {
+        UUID getHospitalId();
+
+        String getHospitalName();
+    }
+
+    /** QA D4087: the hospitals where the user holds an active assignment with one of these role codes. */
+    @Query("""
+        SELECT DISTINCT a.hospital.id AS hospitalId, a.hospital.name AS hospitalName
+        FROM UserRoleHospitalAssignment a
+        WHERE a.active = TRUE
+          AND a.user.id = :userId
+          AND a.hospital IS NOT NULL
+          AND UPPER(a.role.code) IN (:roleCodes)
+    """)
+    List<HeldHospital> findActiveHospitalsByUserAndAnyRoleCode(@Param("userId") UUID userId,
+                                                               @Param("roleCodes") Set<String> roleCodes);
+
     /* ------------ JPQL: any-of role codes ------------ */
     @Query("""
         SELECT (COUNT(a) > 0)
