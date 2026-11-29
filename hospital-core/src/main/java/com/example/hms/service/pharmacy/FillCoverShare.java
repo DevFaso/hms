@@ -3,6 +3,7 @@ package com.example.hms.service.pharmacy;
 import com.example.hms.enums.DispenseBillingDeferralKind;
 import com.example.hms.enums.DispenseBillingDeferralStatus;
 import com.example.hms.enums.DispenseStatus;
+import com.example.hms.enums.PharmacyClaimStatus;
 import com.example.hms.model.pharmacy.Dispense;
 import com.example.hms.model.pharmacy.DispenseBillingDeferral;
 import com.example.hms.repository.pharmacy.DispenseBillingDeferralRepository;
@@ -161,16 +162,43 @@ public class FillCoverShare {
     }
 
     /**
-     * What the insurer pays of this fill: the share a live claim asks for, else the share its third-party cover
-     * recorded; zero when neither. The patient owes the charge less this. Every read here runs in the caller's
-     * transaction (the counter's, the checkout's, the claim's, the card's).
+     * QA D4753 (r82): the insurer share of this fill by the rule a claim for it uses: the share its third-party cover
+     * recorded, else the plan share of the patient's coverage ({@link InvoiceCoverageService#quoteForPrescription},
+     * the invoice's rule) on the fill's service day; empty when no coverage with a plan applies. The claim takes this
+     * figure, and so does the checkout before any claim exists, so the patient's share does not depend on which of
+     * the two came first.
+     */
+    public Optional<BigDecimal> claimRuleShare(Dispense fill, UUID hospitalId) {
+        Optional<BigDecimal> cover = coverShare(fill, hospitalId);
+        if (cover.isPresent() || fill == null) {
+            return cover;
+        }
+        UUID patientId = fill.getPatient() != null ? fill.getPatient().getId() : null;
+        UUID prescriptionId = fill.getPrescription() != null ? fill.getPrescription().getId() : null;
+        return DispenseCharge.of(fill, inventoryItemRepository).flatMap(charge ->
+                planShareOn(patientId, hospitalId, charge, prescriptionId, serviceDay(fill)));
+    }
+
+    /**
+     * What the insurer pays of this fill: the share a live claim asks for, else the share the claim rule gives
+     * ({@link #claimRuleShare}: its third-party cover, else the patient's plan); zero when neither. The patient owes
+     * the charge less this. QA D4753 (r82): before, a fill with neither a claim nor a cover read zero here, so the
+     * checkout took the whole charge from an insured patient and the claim was then refused as already paid. A fill
+     * whose claim the insurer rejected (and none replaces) is the patient's to pay whole, unless a cover stands. Every
+     * read here runs in the caller's transaction (the counter's, the checkout's, the claim's, the card's).
      */
     public BigDecimal insurerShare(Dispense fill, UUID hospitalId) {
-        BigDecimal claimed = fill != null && fill.getId() != null
-                ? Objects.requireNonNullElse(claimRepository.sumLiveForDispense(fill.getId()), BigDecimal.ZERO)
-                : BigDecimal.ZERO;
-        BigDecimal cover = coverShare(fill, hospitalId).orElse(BigDecimal.ZERO);
-        return claimed.max(cover);
+        if (fill == null || fill.getId() == null) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal claimed = Objects.requireNonNullElse(claimRepository.sumLiveForDispense(fill.getId()),
+                BigDecimal.ZERO);
+        boolean refused = claimed.signum() <= 0
+                && claimRepository.existsByDispenseIdAndClaimStatus(fill.getId(), PharmacyClaimStatus.REJECTED);
+        BigDecimal byRule = (refused ? coverShare(fill, hospitalId) : claimRuleShare(fill, hospitalId))
+                .orElse(BigDecimal.ZERO);
+        BigDecimal share = claimed.max(byRule);
+        return DispenseCharge.of(fill, inventoryItemRepository).map(share::min).orElse(share);
     }
 
     private static boolean isCover(DispenseBillingDeferral deferral) {

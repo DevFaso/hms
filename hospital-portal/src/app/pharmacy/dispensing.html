@@ -629,6 +629,30 @@
                 <dd data-testid="hand-over-due">{{ pay.due | cfa: 'XOF' }}</dd>
               </div>
             </dl>
+            <!-- QA D4753 (r82): an insured fill shows both shares before any claim exists, and says
+                 the insurer's share is claimed, never taken from the patient. -->
+            @if ((pay.insurerShare ?? 0) > 0) {
+              <p class="handover-payment-status" data-testid="hand-over-shares">
+                {{
+                  'R82_PHARMACY.HANDOVER.SHARES'
+                    | translate
+                      : {
+                          insurer: (pay.insurerShare | cfa: 'XOF'),
+                          patient: (pay.patientShare | cfa: 'XOF'),
+                          patientDue: (pay.patientDue | cfa: 'XOF'),
+                        }
+                }}
+              </p>
+              @if ((pay.claimed ?? 0) < (pay.insurerShare ?? 0)) {
+                <p
+                  class="handover-payment-status handover-unpaid"
+                  role="status"
+                  data-testid="hand-over-insurer-to-claim"
+                >
+                  {{ 'R82_PHARMACY.HANDOVER.INSURER_TO_CLAIM' | translate }}
+                </p>
+              }
+            }
             <!-- QA D2931 (r66): a claim was sent for this fill but does not cover it for the reader:
                  the form says why, and what to do, before the server refuses. -->
             @if (pay.claimCoverGap) {

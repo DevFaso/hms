@@ -17840,5 +17840,17 @@
     "UNIT_NOT_RECORDED_NOTE": "Unit not recorded: movements older than the recording of the unit. The quantities are as they were entered.",
     "PERIOD": "Period",
     "FILE_NAME": "stock-consumption"
+  },
+  "R82_PHARMACY": {
+    "HANDOVER": {
+      "SHARES": "Insurer’s share: {{insurer}}. Patient’s share: {{patient}} (still to collect: {{patientDue}}).",
+      "INSURER_TO_CLAIM": "The insurer’s share is not claimed yet: create and send the claim. The patient pays only their share."
+    },
+    "CHECKOUT": {
+      "PATIENT_SHARE_OPTION": "patient’s share {{patient}} (of {{charge}})",
+      "TOP_UP_OPTION": "top-up due {{due}}",
+      "TOP_UP_TITLE": "Top-up due",
+      "TOP_UP_HINT": "the insurer’s share fell after the patient paid; this amount is still to collect."
+    }
   }
 }

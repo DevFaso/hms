@@ -648,6 +648,11 @@ export interface DispenseResponse {
    * absent elsewhere.
    */
   paid?: boolean | null;
+  /**
+   * Review of #1408: on a paid fill, what the patient still owes because the insurer's share fell after they
+   * paid (a rejected claim, a lapsed plan, a lower rate). The checkout takes exactly this as a top-up.
+   */
+  patientDueAmount?: number | null;
   unit?: string;
   substitution: boolean;
   substitutionReason?: string;
