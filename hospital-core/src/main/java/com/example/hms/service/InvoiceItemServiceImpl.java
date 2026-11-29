@@ -298,8 +298,20 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
         // Billing-money plan PR 3: the price first, so a refused override changes nothing on the line.
         PriceChange priceChange;
         if (linking) {
+            java.math.BigDecimal before = item.getUnitPrice();
             item.setUnitPrice(dto.getUnitPrice());
             priceChange = linkToPriceList(item, dto.getPriceListItemId(), dto.getOverrideReason(), invoice);
+            // Review of #1421 (F1): an item with no price on the invoice's day prices the line by hand, so the
+            // by-hand rule applies (QA D2703): priced from 0 F, or set to 0 F, it needs a reason, is audited and is
+            // listed on the day report.
+            boolean noGridPrice = item.getPriceSource() == InvoiceLinePriceSource.MANUAL
+                && item.getTariffUnitPrice() == null;
+            boolean changed = before == null || dto.getUnitPrice().compareTo(before) != 0;
+            boolean fromZero = before == null || before.signum() == 0;
+            if (noGridPrice && changed && (fromZero || dto.getUnitPrice().signum() == 0)) {
+                item.setOverrideReason(requireOverrideReason(dto.getOverrideReason()));
+                priceChange = PriceChange.PRICED_BY_HAND;
+            }
         } else {
             priceChange = applyPrice(item, dto.getUnitPrice(), dto.getOverrideReason(), invoice);
         }

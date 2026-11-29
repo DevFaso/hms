@@ -841,4 +841,19 @@ class InsurerClaimsPostgresIT {
         assertThat(total.received().subtract(total.unallocated())).as(at + ": received = allocated + to allocate")
             .isEqualByComparingTo(total.paid());
     }
+
+    @Test
+    @DisplayName("review of #1421 (F2): a deactivated payer takes a bordereau only for the shares it still owes")
+    void aDeactivatedPayerIsClaimedOnlyForWhatItStillOwes() {
+        Issued owed = issued("Desactive", planQ, NOVEMBER, "4000");
+        jdbc.update("UPDATE billing.payers SET active = false WHERE id = ?", payerQ);
+
+        InsurerClaimBatchDTO lastClaim = draft(payerQ);
+        assertThat(lastClaim.getLines()).extracting(InsurerClaimLineDTO::getShareId).containsOnly(owed.share());
+
+        // Nothing left to claim once that share is on a bordereau: no new bordereau for it.
+        assertThatThrownBy(() -> draft(payerQ))
+            .isInstanceOfSatisfying(FieldBusinessException.class,
+                refused -> assertThat(refused.getFieldErrors()).containsOnlyKeys("payerId"));
+    }
 }

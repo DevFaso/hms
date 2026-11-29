@@ -17,6 +17,7 @@ import { FormControlStyleDirective } from '../../shared/forms/form-control-style
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { Payer, PayerCatalogueService } from '../../services/payer-catalogue.service';
+import { BillingService } from '../../services/billing.service';
 import {
   ClaimBatch,
   ClaimBatchStatus,
@@ -72,6 +73,7 @@ export class ClaimBatchesComponent {
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly billing = inject(BillingService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly canBuild = this.roleContext.hasAnyActiveRole([
@@ -88,8 +90,15 @@ export class ClaimBatchesComponent {
   readonly page = signal(0);
   readonly totalPages = signal(0);
   readonly payers = signal<Payer[]>([]);
-  /** QA D4854 (r82): the payers a new bordereau may be built for (the filter keeps every payer). */
-  readonly activePayers = computed(() => this.payers().filter((payer) => payer.active !== false));
+  /** Review of #1421 (F2): the deactivated payers that still owe open shares (claimed one last time). */
+  readonly owingInactive = signal<ReadonlySet<string>>(new Set());
+  /**
+   * QA D4854 (r82): the payers a new bordereau may be built for: the active ones, and a deactivated one only while
+   * it still owes open shares (marked « désactivé »). The filter keeps every payer; the server checks again.
+   */
+  readonly activePayers = computed(() =>
+    this.payers().filter((payer) => payer.active !== false || this.owingInactive().has(payer.id)),
+  );
   readonly filterPayerId = signal('');
 
   /* The new draft. */
@@ -109,11 +118,31 @@ export class ClaimBatchesComponent {
       .list(true)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (payers) => this.payers.set(payers ?? []),
+        next: (payers) => {
+          this.payers.set(payers ?? []);
+          this.findOwingInactive(payers ?? []);
+        },
         error: () => this.payers.set([]),
       });
     this.load(0);
   }
+  /** Each deactivated payer is asked once whether it still has an open share. */
+  private findOwingInactive(payers: Payer[]): void {
+    for (const payer of payers.filter((p) => p.active === false)) {
+      this.billing
+        .searchHospitalPayerShares({ statuses: ['OPEN'], payerId: payer.id, page: 0, size: 1 })
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (page) => {
+            if ((page?.totalElements ?? 0) > 0) {
+              this.owingInactive.update((ids) => new Set([...ids, payer.id]));
+            }
+          },
+          error: () => undefined,
+        });
+    }
+  }
+
 
   setView(view: 'open' | 'closed'): void {
     if (this.view() === view) return;

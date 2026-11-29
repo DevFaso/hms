@@ -137,6 +137,10 @@ public class PatientGuarantorServiceImpl implements PatientGuarantorService {
         if (guarantor.isActive()) {
             throw new BusinessException("guarantor.alreadyActive");
         }
+        // Review of #1421 (F3): switched back on, it must not be the same person as a guarantor active meanwhile.
+        requireNotDuplicate(patientId, guarantor.getHospital() != null ? guarantor.getHospital().getId() : hospitalId,
+            guarantor.getId(), GuarantorRequestDTO.builder().fullName(guarantor.getFullName())
+                .phone(guarantor.getPhone()).email(guarantor.getEmail()).build());
         guarantor.setActive(true);
         guarantor.setDeactivationReason(null);
         guarantor.setDeactivatedAt(null);

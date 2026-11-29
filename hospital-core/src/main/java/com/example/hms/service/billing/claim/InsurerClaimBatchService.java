@@ -124,6 +124,11 @@ public class InsurerClaimBatchService {
         }
         Payer payer = payerRepository.findByIdAndHospitalId(body.getPayerId(), actor.hospitalId())
             .orElseThrow(() -> new FieldBusinessException("payerId", "billing.claim.payerNotFound"));
+        List<InvoicePayerShare> open = shareRepository.findClaimableOfPayer(payer.getId(), actor.hospitalId());
+        // Review of #1421 (F2): a deactivated payer takes a bordereau only to claim the shares it still owes.
+        if (!payer.isActive() && open.isEmpty()) {
+            throw new FieldBusinessException("payerId", "billing.claim.payerInactiveNothingOwed");
+        }
         InsurerClaimBatch batch;
         try {
             batch = batchRepository.saveAndFlush(InsurerClaimBatch.builder()
@@ -138,7 +143,6 @@ public class InsurerClaimBatchService {
         } catch (DataIntegrityViolationException ex) {
             throw new ConflictException(MessageUtil.resolve("billing.claim.clientRequestReused"));
         }
-        List<InvoicePayerShare> open = shareRepository.findClaimableOfPayer(payer.getId(), actor.hospitalId());
         Map<UUID, InsurerClaimLineReader.ShareFacts> facts = reader.read(open, actor.hospitalId(),
             LocaleContextHolder.getLocale());
         List<InsurerClaimLine> lines = new ArrayList<>();

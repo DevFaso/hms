@@ -26,7 +26,12 @@
             <option value="">{{ 'INSURER_CLAIMS.BATCHES.CHOOSE_PAYER' | translate }}</option>
             <!-- QA D4854 (r82): a deactivated payer takes no new bordereau. -->
             @for (payer of activePayers(); track payer.id) {
-              <option [value]="payer.id">{{ payer.name }}</option>
+              <option [value]="payer.id">
+                {{ payer.name }}
+                @if (payer.active === false) {
+                  ({{ 'INSURER_CLAIMS.PAYMENTS.PAYER_INACTIVE' | translate }})
+                }
+              </option>
             }
           </select>
         </div>

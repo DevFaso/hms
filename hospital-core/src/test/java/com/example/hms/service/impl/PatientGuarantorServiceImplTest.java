@@ -129,6 +129,23 @@ class PatientGuarantorServiceImplTest {
     }
 
     @Test
+    void d4227_aGuarantorSwitchedBackOnIsNotADuplicateOfAnActiveOne_review1421F3() {
+        PatientGuarantor inactive = stored(false, false);
+        inactive.setPhone("+22670000000");
+        PatientGuarantor active = stored(true, true);
+        active.setPhone("+226 70 00 00 00");
+        when(guarantorRepository.findById(inactive.getId())).thenReturn(Optional.of(inactive));
+        when(guarantorRepository.findByPatient_IdAndHospital_IdAndActiveTrue(patientId, hospitalId))
+            .thenReturn(List.of(active));
+        UUID id = inactive.getId();
+
+        assertThatThrownBy(() -> service.reactivate(patientId, id, hospitalId))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("messageKey").isEqualTo("guarantor.duplicate");
+        assertThat(inactive.isActive()).isFalse();
+    }
+
+    @Test
     void d4227_thePrimarySwitchedOffHandsOverToTheOldestActiveOne() {
         PatientGuarantor primary = stored(true, true);
         PatientGuarantor older = stored(false, true);
