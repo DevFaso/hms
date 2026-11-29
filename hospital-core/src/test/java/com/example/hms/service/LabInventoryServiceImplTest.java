@@ -528,6 +528,38 @@ class LabInventoryServiceImplTest {
     }
 
     @Test
+    @DisplayName("Review of #1416 (F1): every lot write and item edit locks the item row before reading it")
+    void d4146_everyLotWriteAndItemEditLocksTheItemFirst() {
+        lotsInMemory();
+        service.addLot(ITEM_ID, lot("LOT-A", "2027-01-31", 4));
+        UUID id = lots.get(0).getId();
+        service.updateLot(ITEM_ID, id, lot("LOT-A", "2027-01-31", 5));
+        service.removeLot(ITEM_ID, id);
+        service.update(ITEM_ID, requestDto, LOCALE);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(inventoryRepository);
+        for (int write = 0; write < 4; write++) {
+            order.verify(inventoryRepository).lockById(ITEM_ID);
+            order.verify(inventoryRepository).findByIdAndActiveTrue(ITEM_ID);
+        }
+    }
+
+    @Test
+    @DisplayName("Review of #1416 (F2): a removed lot's number typed again on the item form brings the lot back")
+    void d4146_aRemovedLotNumberTypedOnTheItemFormBringsTheLotBack() {
+        lotsInMemory();
+        service.addLot(ITEM_ID, lot("LOT-A", "2027-01-31", 4));
+        com.example.hms.model.LabInventoryLot removed = lots.get(0);
+        service.removeLot(ITEM_ID, removed.getId());
+        requestDto.setLotNumber("lot-a");
+
+        service.update(ITEM_ID, requestDto, LOCALE);
+
+        assertThat(lots).singleElement().isSameAs(removed);
+        assertThat(removed.isActive()).isTrue();
+    }
+
+    @Test
     @DisplayName("QA D4146: an empty first lot gives way to the next lot that has stock")
     void d4146_theItemShowsTheFirstLotThatStillHasStock() {
         LabInventoryItem it = new LabInventoryItem();

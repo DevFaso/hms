@@ -88,6 +88,7 @@ public class LabInventoryServiceImpl implements LabInventoryService {
     @Override
     @Transactional
     public LabInventoryItemResponseDTO update(UUID id, LabInventoryItemRequestDTO dto, Locale locale) {
+        inventoryRepository.lockById(id);
         LabInventoryItem item = inventoryRepository.findByIdAndActiveTrue(id)
             .orElseThrow(() -> new ResourceNotFoundException(INVENTORY_NOT_FOUND_KEY, id));
         requireOwnItem(item, id);
@@ -111,8 +112,16 @@ public class LabInventoryServiceImpl implements LabInventoryService {
             // QA D4146: an item with lots takes its quantity, lot and expiry from them; lots are edited one by one.
             summarise(item, lots);
         } else if (hasText(dto.getLotNumber())) {
-            lotRepository.save(LabInventoryLot.builder().item(item).lotNumber(dto.getLotNumber().trim())
-                .expirationDate(item.getExpirationDate()).quantity(item.getQuantity()).build());
+            // Review of #1416 (F2): a lot number removed earlier is brought back, as addLot does, rather than
+            // written twice against uq_lab_inventory_lot.
+            String number = dto.getLotNumber().trim();
+            LabInventoryItem owner = item;
+            LabInventoryLot lot = lotRepository.findByItem_IdAndLotNumberIgnoreCase(item.getId(), number)
+                .orElseGet(() -> LabInventoryLot.builder().item(owner).lotNumber(number).build());
+            lot.setActive(true);
+            lot.setExpirationDate(item.getExpirationDate());
+            lot.setQuantity(item.getQuantity());
+            lotRepository.save(lot);
         }
         item = inventoryRepository.save(item);
         return withLots(item);
@@ -202,6 +211,9 @@ public class LabInventoryServiceImpl implements LabInventoryService {
     // ── helpers ───────────────────────────────────────────────────
 
     private LabInventoryItem itemToWrite(UUID itemId) {
+        // Review of #1416 (F1): the item row is locked before it is read, so concurrent lot writes are serialised and
+        // the item's quantity is always the sum of its lots.
+        inventoryRepository.lockById(itemId);
         LabInventoryItem item = inventoryRepository.findByIdAndActiveTrue(itemId)
             .orElseThrow(() -> new ResourceNotFoundException(INVENTORY_NOT_FOUND_KEY, itemId));
         requireOwnItem(item, itemId);
