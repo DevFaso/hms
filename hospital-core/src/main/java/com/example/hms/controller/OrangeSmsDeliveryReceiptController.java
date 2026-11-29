@@ -43,7 +43,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @Slf4j
 @Hidden
 @RestController
-@RequestMapping(OrangeSmsDeliveryReceiptController.PATH)
+@RequestMapping("/webhooks/orange-sms/delivery-receipts")
 public class OrangeSmsDeliveryReceiptController {
 
     public static final String PATH = "/webhooks/orange-sms/delivery-receipts";

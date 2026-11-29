@@ -249,6 +249,8 @@ class DeceasedPatientCareGuardTest {
         // Policy 2026-11-20: releasing an existing result to a parent is a disclosure, not new care.
         Map.entry("MinorResultRelease", RECORDS), Map.entry("HospitalAdolescentConfidentialityAge", NOT_CARE),
         Map.entry("Hl7Inbound", INBOUND), Map.entry("InstrumentOutbox", INBOUND), Map.entry("PartnerSmsWebhook", INBOUND),
+        // QA D4712: Orange says whether an SMS reached a phone; no care is given.
+        Map.entry("OrangeSmsDeliveryReceipt", INBOUND),
         Map.entry("SuperAdminIntegrationMessage", INBOUND),
         Map.entry("AdtIntakeProviderConfig", NOT_CARE), Map.entry("Announcement", NOT_CARE), Map.entry("ApiKey", NOT_CARE),
         Map.entry("Auth", NOT_CARE), Map.entry("BedManagement", NOT_CARE), Map.entry("Chat", NOT_CARE),
