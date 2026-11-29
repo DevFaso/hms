@@ -718,9 +718,24 @@ public class InvoiceCoverageService {
         List<PatientInsurance> ordered = CoverageOrder.ordered(candidates, day).stream()
             .filter(insurance -> insurance.getPayerPlanId() != null)
             .toList();
+        List<com.example.hms.model.Payer> payers = null;
         for (PatientInsurance insurance : ordered) {
             Optional<Coverage> coverage = planOn(insurance, hospitalId, day);
-            if (coverage.isPresent()) {
+            if (coverage.isEmpty()) {
+                continue;
+            }
+            // QA D4228: a NEW share never goes to a plan of another payer than the insurer the coverage names; the
+            // desk links the right plan. A share already written (and its replacement after a credit note) keeps
+            // its own coverage and plan ({@link #sameCoverage}), so issued invoices are not touched.
+            if (payers == null) {
+                payers = payerRepository.findByHospitalIdOrderByCodeAsc(hospitalId);
+            }
+            UUID planPayerId = coverage.get().plan().getPayerId();
+            // Review of #1421 (F2): a deactivated payer takes no new share; what it already owes is still claimed.
+            boolean payerActive = planPayerId == null || payerRepository.findByIdAndHospitalId(planPayerId, hospitalId)
+                .map(com.example.hms.model.Payer::isActive).orElse(true);
+            if (payerActive && CoverageInsurer.conflictWith(payers, planPayerId, insurance.getPayerCode(),
+                    insurance.getProviderName()).isEmpty()) {
                 return coverage;
             }
         }

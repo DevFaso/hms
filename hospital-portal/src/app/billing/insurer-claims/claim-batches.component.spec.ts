@@ -111,7 +111,9 @@ describe('ClaimBatchesComponent (QA D3983)', () => {
       ),
     ).map((option) => option.textContent!.trim());
     expect(options.some((text) => text.startsWith('Mutuelle Test A'))).toBeTrue();
-    expect(options.some((text) => text.startsWith('Sonde R81') && text.includes('PAYER_INACTIVE'))).toBeTrue();
+    expect(
+      options.some((text) => text.startsWith('Sonde R81') && text.includes('PAYER_INACTIVE')),
+    ).toBeTrue();
     expect(options.some((text) => text.startsWith('Ancienne mutuelle'))).toBeFalse();
   });
 

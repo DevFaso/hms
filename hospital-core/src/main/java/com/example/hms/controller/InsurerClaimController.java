@@ -11,6 +11,7 @@ import com.example.hms.payload.dto.billing.InsurerClaimLineDTO;
 import com.example.hms.payload.dto.billing.InsurerClaimLineDocumentsRequestDTO;
 import com.example.hms.payload.dto.billing.InsurerClaimPagesDTO;
 import com.example.hms.payload.dto.billing.InsurerClaimReasonRequestDTO;
+import com.example.hms.payload.dto.billing.InsurerClaimSendDateRequestDTO;
 import com.example.hms.payload.dto.billing.InsurerClaimRefusalRequestDTO;
 import com.example.hms.payload.dto.billing.InsurerClaimWriteOffDTO;
 import com.example.hms.payload.dto.billing.InsurerClaimWriteOffRequestDTO;
@@ -138,6 +139,14 @@ public class InsurerClaimController {
     public ResponseEntity<InsurerClaimBatchDTO> recordPayerReceipt(
             @PathVariable UUID batchId, @Valid @RequestBody InsurerClaimBatchReceiptRequestDTO body) {
         return ResponseEntity.ok(batchService.recordPayerReceipt(batchId, body));
+    }
+
+    @PutMapping("/batches/{batchId}/send-date")
+    @PreAuthorize(FINANCE)
+    @Operation(summary = "Correct the day a sent bordereau was sent, with a reason; the amounts never change")
+    public ResponseEntity<InsurerClaimBatchDTO> correctSendDate(
+            @PathVariable UUID batchId, @Valid @RequestBody InsurerClaimSendDateRequestDTO body) {
+        return ResponseEntity.ok(batchService.correctSendDate(batchId, body));
     }
 
     @PostMapping("/batches/{batchId}/cancel")

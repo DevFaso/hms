@@ -116,6 +116,8 @@ export class InsurerPaymentsComponent {
   readonly payerId = signal('');
   readonly amount = signal('');
   readonly receivedDate = signal(localDateString());
+  /** QA D4850: a payment is never received in the future (the server also refuses one before the sending). */
+  readonly today = localDateString();
   readonly method = signal<InsurerPaymentMethod>('BANK_TRANSFER');
   readonly reference = signal('');
   readonly note = signal('');

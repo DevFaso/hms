@@ -2635,6 +2635,7 @@
       "CASH_SESSION_REVIEWED": "Till reviewed"
     },
     "INSURER_CLAIM_EVENT": {
+      "INSURER_CLAIM_SEND_DATE_CORRECTED": "Fecha de envío del bordereau corregida",
       "INSURER_CLAIM_DRAFT_CREATED": "Draft claim sheet created",
       "INSURER_CLAIM_DRAFT_CHANGED": "Draft claim sheet changed",
       "INSURER_CLAIM_DRAFT_DELETED": "Draft claim sheet deleted",
@@ -8126,6 +8127,7 @@
         "INSURER_CLAIM_BATCH_DRAFTED": "Draft claim sheet built or changed",
         "INSURER_CLAIM_BATCH_SUBMITTED": "Claim sheet sent to the payer",
         "INSURER_CLAIM_BATCH_CANCELLED": "Claim sheet cancelled",
+        "INSURER_CLAIM_BATCH_SEND_DATE_CORRECTED": "Fecha de envío del bordereau corregida",
         "INSURER_CLAIM_BATCH_EXPORTED": "Claim sheet exported",
         "INSURER_PAYMENT_RECORDED": "Insurer payment recorded or allocated",
         "INSURER_PAYMENT_REVERSED": "Insurer payment reversed",
@@ -17212,6 +17214,19 @@
       "OPEN": "Open"
     },
     "BATCH": {
+      "RECEIVED_BY_PAYER": "Recibido por el pagador el",
+      "RECEIVED_RECORDED": "Recibido por el pagador el {{date}}",
+      "CHANGE_RECEIPT": "Corregir la fecha de recepción",
+      "CORRECT_SEND_DATE": "Corregir la fecha de envío",
+      "SEND_DATE_NEW": "Fecha de envío correcta",
+      "SEND_DATE_REASON": "Motivo de la corrección",
+      "SEND_DATE_HELP": "Solo cambia la fecha: el número y los importes siguen siendo los enviados. La antigüedad de lo que debe el pagador se cuenta desde la nueva fecha, que no puede ser anterior al final del periodo ni a la atención, ni posterior a la primera respuesta del pagador.",
+      "SEND_DATE_CONFIRM": "¿Corregir la fecha de envío del bordereau {{number}} al {{date}}?",
+      "SEND_DATE_SAVED": "Fecha de envío corregida.",
+      "SEND_DATE_CORRECTED_LINE": "Fecha de envío corregida el {{at}} por {{by}} (fecha introducida al enviar: {{first}}). Motivo: {{reason}}",
+      "DECIDED_ON": "Fecha de la decisión del pagador",
+      "REFUSAL_META": "Decisión del pagador del {{decided}} · registrada por {{by}} el {{at}}",
+      "REFUSAL_META_NO_DECISION": "Fecha de decisión no introducida · registrada por {{by}} el {{at}}",
       "LOAD_FAILED": "This claim sheet could not be loaded.",
       "BACK": "Back to the claim sheets",
       "PERIOD_LINE": "Care from {{from}} to {{to}}",

@@ -30,6 +30,8 @@ import {
 import { CfaPipe } from '../../shared/pipes/cfa.pipe';
 import { formatCfa } from '../../shared/i18n/app-locale';
 import { DayMonthPipe } from '../../shared/pipes/day-month.pipe';
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
+import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { refusalReason, refusedFieldReasons } from '../../shared/refusal-reason';
 import { refuseFields } from '../../shared/forms/invalid-fields';
@@ -45,10 +47,11 @@ import { ClaimsNavComponent } from './claims-nav.component';
 /** A whole number of francs typed in a field, or null when it is not one. */
 /** The controls a server field names, by the field (QA D1341). */
 const FIELD_IDS: Readonly<Record<string, readonly string[]>> = {
-  submittedOn: ['claim-submitted-on'],
+  submittedOn: ['claim-submitted-on', 'claim-send-date-new'],
   payerReference: ['claim-payer-reference'],
   receivedOn: ['claim-received-on'],
-  reason: ['claim-cancel-reason', 'claim-action-reason'],
+  decidedOn: ['claim-action-decided-on'],
+  reason: ['claim-cancel-reason', 'claim-action-reason', 'claim-send-date-reason'],
   amount: ['claim-action-amount'],
   reasonClass: ['claim-action-class'],
   resolution: ['claim-action-resolution'],
@@ -83,6 +86,8 @@ export function wholeFrancs(raw: string | number | null | undefined): number | n
     FormControlStyleDirective,
     CfaPipe,
     DayMonthPipe,
+    DateTimePipe,
+    ServerTimePipe,
     KeyLabelPipe,
     ClaimsNavComponent,
     SubmitGuardDirective,
@@ -147,8 +152,16 @@ export class ClaimBatchDetailComponent {
   readonly submittedOn = signal(localDateString());
   readonly payerReference = signal('');
   readonly receivedOn = signal('');
+  /** QA D4852: a recorded receipt is shown; its form opens only to correct it. */
+  readonly editingReceipt = signal(false);
   readonly cancelling = signal(false);
   readonly cancelReason = signal('');
+  /** QA D4850: finance corrects a wrong send date, with a reason. */
+  readonly correctingSendDate = signal(false);
+  readonly sendDateNew = signal('');
+  readonly sendDateReason = signal('');
+  /** The latest day a date field takes: no date of a claim is in the future. */
+  readonly today = localDateString();
 
   /* The payer's answer on one line. */
   readonly acting = signal<{ lineId: string; mode: 'refuse' | 'writeOff' } | null>(null);
@@ -156,6 +169,8 @@ export class ClaimBatchDetailComponent {
   readonly reasonClass = signal<ClaimRefusalClass>('PATIENT_SIDE');
   readonly resolution = signal<ClaimRefusalResolution>('RESUBMIT');
   readonly reason = signal('');
+  /** QA D4851: the day of the payer's decision, as on its statement. */
+  readonly decidedOn = signal(localDateString());
   readonly writeOffReason = signal<ClaimWriteOffReason>('COMMERCIAL_WAIVER');
   readonly supportingDocument = signal('');
   private requestKey = newPaymentRequestKey();
@@ -198,6 +213,7 @@ export class ClaimBatchDetailComponent {
     for (const line of batch.lines ?? []) documents[line.id] = line.attachedDocuments ?? '';
     this.documents.set(documents);
     this.receivedOn.set(batch.payerReceivedOn ?? '');
+    this.editingReceipt.set(false);
     if (batch.status === 'DRAFT') this.loadAvailable(batch);
   }
 
@@ -378,6 +394,43 @@ export class ClaimBatchDetailComponent {
     );
   }
 
+  startSendDateCorrection(): void {
+    this.sendDateNew.set(this.batch()?.submittedOn ?? '');
+    this.sendDateReason.set('');
+    this.cancelling.set(false);
+    this.correctingSendDate.set(true);
+  }
+
+  async confirmSendDateCorrection(): Promise<void> {
+    const submittedOn = this.sendDateNew();
+    const reason = this.sendDateReason().trim();
+    const missing: string[] = [];
+    if (!submittedOn) missing.push('claim-send-date-new');
+    if (!reason) missing.push('claim-send-date-reason');
+    if (missing.length > 0) {
+      this.refuse(missing, 'INSURER_CLAIMS.BATCH.ACTION_REQUIRED');
+      return;
+    }
+    if (containsCardNumber(reason)) {
+      this.refuse(['claim-send-date-reason'], 'MOBILE_MONEY.CARD_NUMBER_REFUSED');
+      return;
+    }
+    const sure = await this.confirm.ask({
+      titleKey: 'INSURER_CLAIMS.BATCH.SEND_DATE_CONFIRM',
+      params: {
+        number: this.batch()?.number ?? '',
+        date: new DayMonthPipe().transform(submittedOn, undefined, true),
+      },
+      confirmKey: 'INSURER_CLAIMS.BATCH.CORRECT_SEND_DATE',
+    });
+    if (!sure) return;
+    this.run(
+      this.claims.correctSendDate(this.batchId, { submittedOn, reason }),
+      'INSURER_CLAIMS.BATCH.SEND_DATE_SAVED',
+      () => this.correctingSendDate.set(false),
+    );
+  }
+
   async confirmCancel(): Promise<void> {
     const reason = this.cancelReason().trim();
     if (!reason) {
@@ -443,6 +496,7 @@ export class ClaimBatchDetailComponent {
     this.reasonClass.set('PATIENT_SIDE');
     this.resolution.set('RESUBMIT');
     this.reason.set('');
+    this.decidedOn.set(localDateString());
     this.writeOffReason.set('COMMERCIAL_WAIVER');
     this.supportingDocument.set('');
     this.requestKey = newPaymentRequestKey();
@@ -474,6 +528,7 @@ export class ClaimBatchDetailComponent {
     // Every blank required field is named at once, not one press at a time.
     const missing: string[] = [];
     if (!reason) missing.push('claim-action-reason');
+    if (acting.mode === 'refuse' && !this.decidedOn()) missing.push('claim-action-decided-on');
     if (this.needsWriteOff() && !document) missing.push('claim-action-document');
     if (missing.length > 0) {
       this.refuse(missing, 'INSURER_CLAIMS.BATCH.ACTION_REQUIRED');
@@ -503,6 +558,7 @@ export class ClaimBatchDetailComponent {
         reasonClass: this.reasonClass(),
         reason,
         resolution: this.resolution(),
+        decidedOn: this.decidedOn(),
         writeOffReason: this.resolution() === 'WRITE_OFF_REQUEST' ? this.writeOffReason() : null,
         supportingDocument: this.resolution() === 'WRITE_OFF_REQUEST' ? document : null,
         clientRequestId: key,

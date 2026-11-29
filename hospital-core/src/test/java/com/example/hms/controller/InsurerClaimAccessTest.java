@@ -92,7 +92,7 @@ class InsurerClaimAccessTest {
         String payment = "{\"payerId\":\"" + ID + "\",\"amount\":9000,\"receivedDate\":\"2026-11-20\","
             + "\"method\":\"BANK_TRANSFER\",\"reference\":\"VIR-42\"," + KEY + "}";
         String refusal = "{\"amount\":2800,\"reasonClass\":\"PATIENT_SIDE\",\"reason\":\"Plafond atteint\","
-            + "\"resolution\":\"RESUBMIT\"," + KEY + "}";
+            + "\"resolution\":\"RESUBMIT\",\"decidedOn\":\"2026-11-21\"," + KEY + "}";
         String writeOff = "{\"amount\":2800,\"reasonCode\":\"COMMERCIAL_WAIVER\",\"reason\":\"Accord\","
             + "\"supportingDocument\":\"Lettre 14\"," + KEY + "}";
         String reason = "{\"reason\":\"Erreur de saisie\"}";
@@ -120,6 +120,8 @@ class InsurerClaimAccessTest {
             new Step("ask write-off", json(post(BASE + "/lines/" + ID + "/write-offs"), writeOff), BUILDERS),
             new Step("withdraw write-off", post(BASE + "/write-offs/" + ID + "/cancel"), BUILDERS),
             new Step("cancel batch", json(post(BASE + "/batches/" + ID + "/cancel"), reason), FINANCE),
+            new Step("correct send date", json(put(BASE + "/batches/" + ID + "/send-date"),
+                "{\"submittedOn\":\"2026-11-21\",\"reason\":\"Faute de frappe\"}"), FINANCE),
             new Step("record payment", json(post(BASE + "/payments"), payment), FINANCE),
             new Step("allocate", json(post(BASE + "/payments/" + ID + "/allocations"),
                 "{\"allocations\":[{\"claimLineId\":\"" + ID + "\",\"amount\":100}]}"), FINANCE),

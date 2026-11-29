@@ -1773,7 +1773,7 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
   {
     // Insurer claims PRs 2-4 (QA D3983): a bordereau, an insurer payment, a refusal or a write-off (ids only).
     key: 'AUDIT.DESC.INSURER_CLAIM_EVENT',
-    re: /^(Insurer claim draft created|Insurer claim draft changed|Insurer claim draft deleted|Insurer claim submitted|Insurer claim receipt by the payer recorded|Insurer claim cancelled|Insurer claim exported|Insurer payment recorded|Insurer payment allocated|Insurer payment reversed|Insurer claim line refused by the payer|Refused amount re-billed to the patient|Insurer claim write-off requested|Insurer claim write-off approved|Insurer claim write-off refused|Insurer claim write-off cancelled): (?:batch|payment|line|write-off) (\S+)$/,
+    re: /^(Insurer claim draft created|Insurer claim draft changed|Insurer claim draft deleted|Insurer claim submitted|Insurer claim receipt by the payer recorded|Insurer claim cancelled|Insurer claim send date corrected|Insurer claim exported|Insurer payment recorded|Insurer payment allocated|Insurer payment reversed|Insurer claim line refused by the payer|Refused amount re-billed to the patient|Insurer claim write-off requested|Insurer claim write-off approved|Insurer claim write-off refused|Insurer claim write-off cancelled): (?:batch|payment|line|write-off) (\S+)$/,
     params: ['what', 'id'],
     localise: { what: 'phrase:INSURER_CLAIM_EVENT' },
   },

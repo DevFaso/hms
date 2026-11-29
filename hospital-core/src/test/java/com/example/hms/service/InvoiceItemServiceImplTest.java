@@ -372,10 +372,12 @@ class InvoiceItemServiceImplTest {
         assertThatThrownBy(() -> service.updateInvoiceItem(unpricedId, noReason, Locale.FRENCH))
             .isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
 
-        // With the reason: priced by hand, the reason kept and the audit row written.
+        // With the reason (a fresh line: the refused call above rolls back in a real transaction): priced by hand,
+        // the reason kept and the audit row written.
+        unpriced = unpricedLine("0");
         InvoiceItemRequestDTO withReason = typed(dressing.getId(), "3500");
         withReason.setOverrideReason("Tarif convenu avec le patient");
-        service.updateInvoiceItem(unpricedId, withReason, Locale.FRENCH);
+        service.updateInvoiceItem(unpriced.getId(), withReason, Locale.FRENCH);
         assertThat(unpriced.getPriceSource()).isEqualTo(com.example.hms.enums.InvoiceLinePriceSource.MANUAL);
         assertThat(unpriced.getOverrideReason()).isEqualTo("Tarif convenu avec le patient");
         org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> row =

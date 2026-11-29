@@ -118,6 +118,48 @@ class PayerCatalogueGuardTest {
             .isLessThan(body.indexOf("insurance.setPayerPlanId("));
     }
 
+    /**
+     * QA D4228 (r81, r82): a coverage row's plan is a plan of the insurer the row names. The one link path checks it
+     * before the plan is set, and the one place billing reads a coverage's plan refuses a plan of another payer, so
+     * a share never goes to a payer the desk did not name.
+     */
+    @Test
+    void aCoveragePlanIsAlwaysOfTheInsurerTheRowNames() throws IOException {
+        String service = Files.readString(MAIN.resolve("service/PatientInsuranceServiceImpl.java"),
+            StandardCharsets.UTF_8).replace("\r\n", "\n");
+        int start = service.indexOf("private PlanLink applyPayerPlan(");
+        String body = service.substring(start, service.indexOf("\n    }\n", start));
+        assertThat(body.indexOf("payerCatalogueService.requirePlanOfRecordedInsurer(payerPlanId"))
+            .as("the link checks the plan's payer against the row's insurer before it sets the plan")
+            .isPositive()
+            .isLessThan(body.indexOf("insurance.setPayerPlanId("));
+
+        Pattern planRead = Pattern.compile("planRepository\\.findByIdAndHospitalId\\(\\w+\\.getPayerPlanId\\(\\)");
+        List<String> readers = new ArrayList<>();
+        try (Stream<Path> files = Files.walk(MAIN)) {
+            for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
+                if (planRead.matcher(Files.readString(file, StandardCharsets.UTF_8)).find()) {
+                    readers.add(MAIN.relativize(file).toString().replace('\\', '/'));
+                }
+            }
+        }
+        assertThat(readers).as("billing reads a coverage's plan in one place").containsOnly(
+            "service/billing/InvoiceCoverageService.java");
+        String billing = Files.readString(MAIN.resolve("service/billing/InvoiceCoverageService.java"),
+            StandardCharsets.UTF_8).replace("\r\n", "\n");
+        // Review of #1418 (F1): only a NEW share is checked; an existing share (credit notes) keeps its plan.
+        assertThat(body(billing, "Optional<Coverage> coverageOn(")).as("a new share never bills another payer")
+            .contains("CoverageInsurer.conflictWith(");
+        assertThat(body(billing, "private Optional<Coverage> planOn(")).doesNotContain("CoverageInsurer");
+        assertThat(body(billing, "private Coverage sameCoverage(")).doesNotContain("CoverageInsurer");
+    }
+
+    private static String body(String source, String header) {
+        int start = source.indexOf(header);
+        assertThat(start).as(header).isNotNegative();
+        return source.substring(start, source.indexOf("\n    }\n", start));
+    }
+
     @Test
     void aRuleIsWrittenOnceButItsEnd() throws NoSuchFieldException, IOException {
         for (String name : FROZEN_RULE_FIELDS) {

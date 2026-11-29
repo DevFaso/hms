@@ -2635,6 +2635,7 @@
       "CASH_SESSION_REVIEWED": "Till reviewed"
     },
     "INSURER_CLAIM_EVENT": {
+      "INSURER_CLAIM_SEND_DATE_CORRECTED": "Claim sheet send date corrected",
       "INSURER_CLAIM_DRAFT_CREATED": "Draft claim sheet created",
       "INSURER_CLAIM_DRAFT_CHANGED": "Draft claim sheet changed",
       "INSURER_CLAIM_DRAFT_DELETED": "Draft claim sheet deleted",
@@ -8126,6 +8127,7 @@
         "INSURER_CLAIM_BATCH_DRAFTED": "Draft claim sheet built or changed",
         "INSURER_CLAIM_BATCH_SUBMITTED": "Claim sheet sent to the payer",
         "INSURER_CLAIM_BATCH_CANCELLED": "Claim sheet cancelled",
+        "INSURER_CLAIM_BATCH_SEND_DATE_CORRECTED": "Claim sheet send date corrected",
         "INSURER_CLAIM_BATCH_EXPORTED": "Claim sheet exported",
         "INSURER_PAYMENT_RECORDED": "Insurer payment recorded or allocated",
         "INSURER_PAYMENT_REVERSED": "Insurer payment reversed",
@@ -17212,6 +17214,19 @@
       "OPEN": "Open"
     },
     "BATCH": {
+      "RECEIVED_BY_PAYER": "Received by the payer on",
+      "RECEIVED_RECORDED": "Received by the payer on {{date}}",
+      "CHANGE_RECEIPT": "Correct the receipt date",
+      "CORRECT_SEND_DATE": "Correct the send date",
+      "SEND_DATE_NEW": "Correct send date",
+      "SEND_DATE_REASON": "Reason for the correction",
+      "SEND_DATE_HELP": "Only the date changes: the number and the amounts stay as sent. The ageing of what the payer owes starts again from the new date, which cannot be before the end of the period or the care, nor after the payer's first answer.",
+      "SEND_DATE_CONFIRM": "Correct the send date of claim sheet {{number}} to {{date}}?",
+      "SEND_DATE_SAVED": "Send date corrected.",
+      "SEND_DATE_CORRECTED_LINE": "Send date corrected on {{at}} by {{by}} (date first entered: {{first}}). Reason: {{reason}}",
+      "DECIDED_ON": "Date of the payer's decision",
+      "REFUSAL_META": "Payer decision of {{decided}} · recorded by {{by}} on {{at}}",
+      "REFUSAL_META_NO_DECISION": "Decision date not entered · recorded by {{by}} on {{at}}",
       "LOAD_FAILED": "This claim sheet could not be loaded.",
       "BACK": "Back to the claim sheets",
       "PERIOD_LINE": "Care from {{from}} to {{to}}",

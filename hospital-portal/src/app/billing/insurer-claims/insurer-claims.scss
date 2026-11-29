@@ -220,6 +220,13 @@
   font-size: 0.85rem;
 }
 
+/* QA D4851: the decision date, the recorder and the time of a refusal, on their own line. */
+.claims-history-meta {
+  display: block;
+  color: var(--text-secondary, #667085);
+  font-size: 0.8rem;
+}
+
 .claims-pager {
   display: flex;
   flex-wrap: wrap;

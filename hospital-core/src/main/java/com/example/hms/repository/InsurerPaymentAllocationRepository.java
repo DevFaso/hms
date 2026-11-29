@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -41,6 +42,21 @@ public interface InsurerPaymentAllocationRepository extends JpaRepository<Insure
            """)
     List<Allocated> sumLiveOfPaymentsAtHospital(@Param("paymentIds") Collection<UUID> paymentIds,
                                                 @Param("hospitalId") UUID hospitalId);
+
+    /**
+     * QA D4850: the earliest day a payment still in force on these lines was received, at one hospital; null when
+     * none. A bordereau's send date is never corrected to after it.
+     */
+    @Query("""
+           SELECT MIN(p.receivedDate) FROM InsurerPaymentAllocation a, InsurerPayment p
+            WHERE p.id = a.paymentId
+              AND a.claimLineId IN :lineIds
+              AND a.hospitalId = :hospitalId AND p.hospitalId = :hospitalId
+              AND a.voidedAt IS NULL
+              AND p.status = com.example.hms.enums.InsurerPaymentStatus.RECORDED
+           """)
+    LocalDate firstLiveReceivedDateOfLines(@Param("lineIds") Collection<UUID> lineIds,
+                                           @Param("hospitalId") UUID hospitalId);
 
     /** Whether any allocation, voided or not, was ever made on these lines at one hospital. */
     boolean existsByClaimLineIdInAndHospitalId(Collection<UUID> claimLineIds, UUID hospitalId);

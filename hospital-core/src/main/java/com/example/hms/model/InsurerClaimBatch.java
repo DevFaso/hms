@@ -77,6 +77,22 @@ public class InsurerClaimBatch extends BaseEntity {
     @Column(name = "submitted_by")
     private UUID submittedBy;
 
+    /**
+     * QA D4850 (V485): the send date first typed, kept when finance corrects it; null while it was never corrected.
+     * {@link #submittedOn} always holds the date in force, which the ageing reads.
+     */
+    @Column(name = "submitted_on_first")
+    private LocalDate submittedOnFirst;
+
+    @Column(name = "send_date_corrected_at")
+    private LocalDateTime sendDateCorrectedAt;
+
+    @Column(name = "send_date_corrected_by")
+    private UUID sendDateCorrectedBy;
+
+    @Column(name = "send_date_correction_reason", length = 500)
+    private String sendDateCorrectionReason;
+
     /** The payer's own reference for the file, when it gave one. */
     @Column(name = "payer_reference", length = 120)
     private String payerReference;

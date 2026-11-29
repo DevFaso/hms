@@ -48,6 +48,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -93,6 +94,8 @@ public class InsurerClaimSettlementService {
     private static final String FIELD_AMOUNT = "amount";
     private static final String FIELD_ALLOCATIONS = "allocations";
     private static final String FIELD_REASON = "reason";
+    private static final String FIELD_RECEIVED_DATE = "receivedDate";
+    private static final String FIELD_DECIDED_ON = "decidedOn";
     private static final String REASON_REQUIRED = "billing.claim.reasonRequired";
     private static final int REFERENCE_MAX = 120;
     private static final int DOCUMENT_MAX = 200;
@@ -131,7 +134,7 @@ public class InsurerClaimSettlementService {
             .orElseThrow(() -> new FieldBusinessException("payerId", "billing.claim.payerNotFound"));
         BigDecimal amount = InsurerClaimAccess.requireWholePositive(body.getAmount(), FIELD_AMOUNT);
         if (body.getReceivedDate().isAfter(access.today(actor.hospitalId()))) {
-            throw new FieldBusinessException("receivedDate", "billing.claim.dateInFuture");
+            throw new FieldBusinessException(FIELD_RECEIVED_DATE, InsurerClaimDates.IN_FUTURE);
         }
         String reference = InsurerClaimAccess.requireText(body.getReference(), "reference", REFERENCE_MAX,
             "billing.insurerPayment.referenceRequired");
@@ -280,6 +283,9 @@ public class InsurerClaimSettlementService {
         BigDecimal amount = InsurerClaimAccess.requireWholePositive(body.getAmount(), FIELD_AMOUNT);
         String reason = InsurerClaimAccess.requireText(body.getReason(), FIELD_REASON, InsurerClaimAccess.TEXT_MAX,
             REASON_REQUIRED);
+        if (body.getDecidedOn() == null) {
+            throw new FieldBusinessException(FIELD_DECIDED_ON, "billing.claim.refusal.decidedOnRequired");
+        }
         InsurerClaimLineRepository.Ref ref = refOf(lineId, actor.hospitalId());
         InsurerClaimRefusal replay = refusalRepository
             .findByHospitalIdAndClientRequestId(actor.hospitalId(), body.getClientRequestId()).orElse(null);
@@ -305,6 +311,9 @@ public class InsurerClaimSettlementService {
             : null;
         InsurerClaimLedger.Locked locked = ledger.lock(List.of(lineId), actor.hospitalId());
         InsurerClaimLine line = locked.line(lineId);
+        // QA D4851: the payer decided on a day on or after it was sent the bordereau, and not in the future.
+        InsurerClaimDates.requirePayerDay(body.getDecidedOn(), access.today(actor.hospitalId()), locked.batchOf(line),
+            FIELD_DECIDED_ON, "billing.claim.refusal.decidedBeforeSent");
         if (!InsurerClaimLedger.fits(line, amount)) {
             throw new FieldBusinessException(FIELD_AMOUNT, "billing.claim.exceedsLine",
                 InsurerClaimAccess.francs(line.availableAmount().max(BigDecimal.ZERO)));
@@ -327,6 +336,7 @@ public class InsurerClaimSettlementService {
                 .reason(reason)
                 .resolution(resolution)
                 .writeOffId(writeOffId)
+                .decidedOn(body.getDecidedOn())
                 .recordedBy(actor.userId())
                 .recordedAt(at)
                 .clientRequestId(body.getClientRequestId())
@@ -580,6 +590,7 @@ public class InsurerClaimSettlementService {
             return;
         }
         InsurerClaimLedger.Locked locked = ledger.lock(wanted.keySet(), actor.hospitalId());
+        LocalDate today = access.today(actor.hospitalId());
         List<InsurerPaymentAllocation> rows = new ArrayList<>();
         for (Map.Entry<UUID, BigDecimal> entry : wanted.entrySet()) {
             InsurerClaimLine line = locked.line(entry.getKey());
@@ -587,6 +598,9 @@ public class InsurerClaimSettlementService {
             if (!batch.getPayerId().equals(payment.getPayerId())) {
                 throw new FieldBusinessException(FIELD_ALLOCATIONS, "billing.insurerPayment.otherPayer");
             }
+            // QA D4850: a payment pays only care it could have been sent for: received on or after the send day.
+            InsurerClaimDates.requirePayerDay(payment.getReceivedDate(), today, batch, FIELD_RECEIVED_DATE,
+                "billing.insurerPayment.receivedBeforeSent");
             if (!InsurerClaimLedger.fits(line, entry.getValue())) {
                 throw new FieldBusinessException(FIELD_ALLOCATIONS, "billing.insurerPayment.exceedsLine",
                     line.getInvoiceNumber(), InsurerClaimAccess.francs(line.availableAmount().max(BigDecimal.ZERO)));

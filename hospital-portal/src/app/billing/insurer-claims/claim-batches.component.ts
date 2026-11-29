@@ -143,7 +143,6 @@ export class ClaimBatchesComponent {
     }
   }
 
-
   setView(view: 'open' | 'closed'): void {
     if (this.view() === view) return;
     this.view.set(view);
