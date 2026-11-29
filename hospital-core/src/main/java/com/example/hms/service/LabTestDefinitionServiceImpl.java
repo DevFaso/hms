@@ -587,7 +587,7 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
         }
         if (hospitalId == null || !assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
                 user.getId(), hospitalId, Set.of(ROLE_LAB_DIRECTOR))) {
-            throw new AccessDeniedException(
+            throw new com.example.hms.exception.ClientSafeAccessDeniedException(
                 com.example.hms.utility.MessageUtil.resolveOrRaw("lab.definition.sensitivityDirectorOnly"));
         }
     }

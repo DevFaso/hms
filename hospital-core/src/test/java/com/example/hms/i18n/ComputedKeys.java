@@ -526,6 +526,9 @@ final class ComputedKeys {
             "PharmacyClaimServiceImpl.java|pharmacy.claim.status.");
         site(r, d, "com/example/hms/service/pharmacy/PharmacyClaimServiceImpl.java|\"pharmacy.claim.status.\" + claim.getClaimStatus().name()",
             "PharmacyClaimServiceImpl.java|pharmacy.claim.status.");
+        // QA D4757 (r82): the claims CSV writes each claim's status in words.
+        site(r, d, "com/example/hms/service/pharmacy/PharmacyClaimExportService.java|\"pharmacy.claim.status.\" + c.getClaimStatus().name()",
+            "PharmacyClaimServiceImpl.java|pharmacy.claim.status.");
         site(r, d, "com/example/hms/service/pharmacy/PrescriberPharmacyNotificationWriter.java|KEY_PREFIX + event.name()",
             "PrescriberPharmacyNotificationWriter.java|prescription.pharmacy.event.");
         r.put("com/example/hms/service/pharmacy/PrescriberPharmacyNotificationWriter.java|text.key()",

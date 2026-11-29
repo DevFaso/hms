@@ -2123,12 +2123,13 @@ public class LabResultServiceImpl implements LabResultService {
             throw new BusinessException("lab.result.signHospitalUnknown");
         }
 
-        boolean allowed = roleValidator.isDoctor(userId, hospitalId)
+        // QA D5002 (r82): a physician and a surgeon sign as a doctor does; a refusal is a 403.
+        boolean allowed = roleValidator.isSigningPhysician(userId, hospitalId)
             || roleValidator.isMidwife(userId, hospitalId)
             || roleValidator.isLabScientist(userId, hospitalId);
 
         if (!allowed) {
-            throw new BusinessException("lab.result.signRoleRequired");
+            throw new com.example.hms.exception.ClientSafeAccessDeniedException("lab.result.signRoleRequired");
         }
     }
 
@@ -2350,7 +2351,7 @@ public class LabResultServiceImpl implements LabResultService {
             return;
         }
         if (!holdsLabResultAuthorRole(userId, hospitalId)) {
-            throw new BusinessException("lab.result.noRoleHere");
+            throw new com.example.hms.exception.ClientSafeAccessDeniedException("lab.result.noRoleHere");
         }
     }
 
@@ -2358,7 +2359,7 @@ public class LabResultServiceImpl implements LabResultService {
     private boolean holdsLabResultAuthorRole(UUID userId, UUID hospitalId) {
         return roleValidator.hasRole(userId, hospitalId, "ROLE_LAB_SCIENTIST")
             || roleValidator.isMidwife(userId, hospitalId)
-            || roleValidator.isDoctor(userId, hospitalId)
+            || roleValidator.isSigningPhysician(userId, hospitalId)
             || roleValidator.isNurse(userId, hospitalId)
             || roleValidator.isLabTechnician(userId, hospitalId)
             || roleValidator.isLabManager(userId, hospitalId)

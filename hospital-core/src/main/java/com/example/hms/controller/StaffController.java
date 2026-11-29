@@ -37,15 +37,29 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class StaffController {
 
+    /** The roles that read the full staff rows (contact and licence included). */
+    static final String FULL_READERS = "'ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_RECEPTIONIST','ROLE_DOCTOR',"
+        + "'ROLE_NURSE','ROLE_MIDWIFE','ROLE_LAB_DIRECTOR','ROLE_LAB_MANAGER','ROLE_LAB_SCIENTIST','ROLE_LAB_TECHNICIAN',"
+        + "'ROLE_QUALITY_MANAGER'";
+    /**
+     * QA D5003/D5004 (r82): the booking desk (ROLE_STAFF) picks the clinician of an appointment and the
+     * physiotherapist is the author of his own treatment plan; both read the directory fields only.
+     */
+    static final String DIRECTORY_READERS = "hasAnyAuthority(" + FULL_READERS + ",'ROLE_STAFF','ROLE_PHYSIOTHERAPIST')";
+    private static final java.util.Set<String> FULL_READER_ROLES = java.util.Set.of(
+        FULL_READERS.replace("'", "").split(","));
+
     private final StaffService staffService;
 
     @Operation(summary = "List all staff")
     @GetMapping
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_RECEPTIONIST','ROLE_DOCTOR','ROLE_NURSE','ROLE_MIDWIFE','ROLE_LAB_DIRECTOR','ROLE_LAB_MANAGER','ROLE_LAB_SCIENTIST','ROLE_LAB_TECHNICIAN','ROLE_QUALITY_MANAGER')")
+    @PreAuthorize(DIRECTORY_READERS)
     public ResponseEntity<List<StaffResponseDTO>> getAllStaff(
-        @RequestHeader(name = "Accept-Language", required = false) String lang) {
+        @RequestHeader(name = "Accept-Language", required = false) String lang,
+        org.springframework.security.core.Authentication auth) {
         Locale locale = parseLocale(lang);
-        return ResponseEntity.ok(staffService.getAllStaff(locale));
+        List<StaffResponseDTO> rows = staffService.getAllStaff(locale);
+        return ResponseEntity.ok(readsFullRows(auth) ? rows : rows.stream().map(StaffController::directoryRow).toList());
     }
 
     @Operation(summary = "Create staff profile")
@@ -166,11 +180,42 @@ public class StaffController {
 
     @Operation(summary = "Paged staff by hospital (active only)")
     @GetMapping("/hospital/{hospitalId}/active")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_RECEPTIONIST','ROLE_DOCTOR','ROLE_NURSE','ROLE_MIDWIFE','ROLE_LAB_DIRECTOR','ROLE_LAB_MANAGER','ROLE_LAB_SCIENTIST','ROLE_LAB_TECHNICIAN','ROLE_QUALITY_MANAGER')")
+    @PreAuthorize(DIRECTORY_READERS)
     public ResponseEntity<Page<StaffResponseDTO>> pageByHospitalActive(
         @PathVariable UUID hospitalId,
-        @ParameterObject Pageable pageable) {
-        return ResponseEntity.ok(staffService.getStaffByHospitalIdAndActiveTrue(hospitalId, pageable));
+        @ParameterObject Pageable pageable,
+        org.springframework.security.core.Authentication auth) {
+        Page<StaffResponseDTO> rows = staffService.getStaffByHospitalIdAndActiveTrue(hospitalId, pageable);
+        return ResponseEntity.ok(readsFullRows(auth) ? rows : rows.map(StaffController::directoryRow));
+    }
+
+    /** Whether the caller holds a role that reads the full staff row (authorities as expanded at sign-in). */
+    static boolean readsFullRows(org.springframework.security.core.Authentication auth) {
+        return auth != null && auth.getAuthorities().stream()
+            .map(org.springframework.security.core.GrantedAuthority::getAuthority)
+            .anyMatch(FULL_READER_ROLES::contains);
+    }
+
+    /**
+     * The directory fields of a staff row: who, where and in which role, for a picker. No e-mail, phone,
+     * licence, employment or audit dates.
+     */
+    static StaffResponseDTO directoryRow(StaffResponseDTO row) {
+        return StaffResponseDTO.builder()
+            .id(row.getId())
+            .userId(row.getUserId())
+            .name(row.getName())
+            .hospitalId(row.getHospitalId())
+            .hospitalName(row.getHospitalName())
+            .departmentId(row.getDepartmentId())
+            .departmentName(row.getDepartmentName())
+            .assignmentId(row.getAssignmentId())
+            .roleCode(row.getRoleCode())
+            .roleName(row.getRoleName())
+            .jobTitle(row.getJobTitle())
+            .specialization(row.getSpecialization())
+            .active(row.isActive())
+            .build();
     }
 
     // 2.7 First staff record for user (oldest)

@@ -38,7 +38,8 @@ public class PharmacyRefundRequestDTO {
     @NoCardNumber
     private String reference;
 
-    @NotBlank
+    // QA D4196 (r82): the app's own words, not « motif : veuillez renseigner ce champ ».
+    @NotBlank(message = "{pharmacy.refund.reasonRequired}")
     @Size(max = 500)
     @NoCardNumber
     private String reason;

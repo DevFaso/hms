@@ -39,10 +39,11 @@ const hospital: HospitalResponse = {
 };
 
 describe('HospitalListComponent (QA D36)', () => {
+  let orgService: jasmine.SpyObj<OrganizationService>;
   function render(superAdmin: boolean): HTMLElement {
     const hospitalService = jasmine.createSpyObj<HospitalService>('HospitalService', ['list']);
     hospitalService.list.and.returnValue(of([hospital]));
-    const orgService = jasmine.createSpyObj<OrganizationService>('OrganizationService', ['list']);
+    orgService = jasmine.createSpyObj<OrganizationService>('OrganizationService', ['list']);
     orgService.list.and.returnValue(of({ content: [] } as unknown as OrganizationPage));
     TestBed.configureTestingModule({
       imports: [HospitalListComponent, TranslateModule.forRoot()],
@@ -64,6 +65,19 @@ describe('HospitalListComponent (QA D36)', () => {
     expect(el.querySelector('[data-test="hospital-edit-h-1"]')).toBeNull();
     expect(el.querySelector('[data-test="hospital-delete-h-1"]')).toBeNull();
     expect(el.textContent).toContain('Hôpital A');
+  });
+
+  it('QA D5009: a reader gets no Actions column, no "manage" subtitle and no organizations request', () => {
+    const el = render(false);
+    expect(el.querySelector('th.col-actions')).toBeNull();
+    expect(el.querySelector('.page-subtitle')?.textContent).toContain('HOSPITALS.SUBTITLE_READ');
+    expect(orgService.list).not.toHaveBeenCalled();
+  });
+
+  it('QA D5009: the super-admin keeps the Actions column and loads the organizations for the form', () => {
+    const el = render(true);
+    expect(el.querySelector('th.col-actions')).not.toBeNull();
+    expect(orgService.list).toHaveBeenCalled();
   });
 
   it('offers create, edit and delete to the super-admin', () => {

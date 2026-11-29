@@ -82,7 +82,20 @@
                 ({{ d.patientMrn }})
               }
               · {{ d.medicationName }} · {{ d.quantityDispensed | countUnit: d.unit }} ·
-              @if (d.chargeAmount !== null && d.chargeAmount !== undefined) {
+              @if (topUpDue(d); as due) {
+                <!-- Review of #1408: a paid fill whose patient owes more is a top-up of that amount. -->
+                {{ 'R82_PHARMACY.CHECKOUT.TOP_UP_OPTION' | translate: { due: (due | cfa: 'XOF') } }}
+              } @else if (d.patientShareAmount !== null && d.patientShareAmount !== undefined) {
+                <!-- QA D4753 (r82): an insured fill lists what the patient pays, not the whole charge. -->
+                {{
+                  'R82_PHARMACY.CHECKOUT.PATIENT_SHARE_OPTION'
+                    | translate
+                      : {
+                          patient: (d.patientShareAmount | cfa: 'XOF'),
+                          charge: (d.chargeAmount | cfa: 'XOF'),
+                        }
+                }}
+              } @else if (d.chargeAmount !== null && d.chargeAmount !== undefined) {
                 {{ d.chargeAmount | cfa: 'XOF' }}
               } @else {
                 {{ 'R81_DISPENSING.CHECKOUT.NOT_PRICED' | translate }}
@@ -128,6 +141,12 @@
   @if (dispense() && !isPaid() && !receipt()) {
     <section class="card no-print">
       <h3>{{ 'PHARMACY_CHECKOUT.STEP_PAYMENT' | translate }}</h3>
+      @if (isTopUp()) {
+        <p class="field-hint" role="status" data-testid="checkout-top-up">
+          <strong>{{ 'R82_PHARMACY.CHECKOUT.TOP_UP_TITLE' | translate }}</strong> —
+          {{ 'R82_PHARMACY.CHECKOUT.TOP_UP_HINT' | translate }}
+        </p>
+      }
       <div class="form-row">
         <label for="amount">{{ 'PHARMACY_CHECKOUT.AMOUNT_XOF' | translate }} *</label>
         <input
@@ -139,7 +158,8 @@
           [(ngModel)]="amount"
           [readonly]="hasCharge()"
         />
-        <!-- QA D843: the server's price, as text as well as in the read-only box -->
+        <!-- QA D843: the server's price, as text as well as in the read-only box. Review of #1408: a top-up
+             always carries the fill's charge, so its amount is read-only too. -->
         @if (hasCharge()) {
           <p class="field-hint" data-testid="checkout-charge">{{ amount | cfa: 'XOF' }}</p>
         }

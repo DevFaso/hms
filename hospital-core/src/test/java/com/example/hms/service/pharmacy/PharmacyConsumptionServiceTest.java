@@ -64,7 +64,8 @@ class PharmacyConsumptionServiceTest {
         assertThat(report.items().stream().filter(row -> "tablet".equals(row.unit())).findFirst().orElseThrow().issuedQuantity())
             .isEqualByComparingTo("20");
         verify(movements).consumptionByRecordedUnit(pharmacyId, LocalDateTime.of(2026, 11, 1, 0, 0),
-            LocalDateTime.of(2026, 11, 26, 0, 0), Set.of(StockTransactionType.DISPENSE, StockTransactionType.SALE),
+            LocalDateTime.of(2026, 11, 26, 0, 0), Set.of(StockTransactionType.DISPENSE, StockTransactionType.SALE,
+                StockTransactionType.WARD_DRAW),
             StockTransactionType.RETURN, StockTransactionType.TRANSFER);
         verify(catalogue, times(1)).findAllById(any());
     }

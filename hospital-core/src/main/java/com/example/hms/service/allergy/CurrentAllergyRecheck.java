@@ -756,7 +756,7 @@ public class CurrentAllergyRecheck {
         String who = review.getReviewedByName() != null
             ? MessageUtil.resolveOrRaw("allergy.recheck.reviewerName", review.getReviewedByName())
             : MessageUtil.resolveOrRaw("allergy.recheck.reviewerUnknown");
-        String when = DisplayDates.shortDateTime(review.getReviewedAt());
+        String when = DisplayDates.dateTime(review.getReviewedAt());
         String allergen = stop.allergen();
         String summary;
         if ("unverifiable".equals(stop.kind())) {
@@ -787,7 +787,7 @@ public class CurrentAllergyRecheck {
             ? MessageUtil.resolveOrRaw("allergy.recheck.reviewerName", review.getVoidedReviewedByName())
             : MessageUtil.resolveOrRaw("allergy.recheck.reviewerUnknown");
         String detail = MessageUtil.resolveOrRaw("allergy.recheck.detail.voided", who,
-            DisplayDates.shortDateTime(review.getVoidedReviewedAt()), review.getVoidedBecauseText());
+            DisplayDates.dateTime(review.getVoidedReviewedAt()), review.getVoidedBecauseText());
         CdsCard card = stop.card();
         return new CdsCard(card.summary(), detail + " " + card.detail(),
             card.indicator(), card.source(), card.links(), card.suggestions(), card.selectionBehavior(),

@@ -941,6 +941,15 @@ public class SecurityConfig {
                         ROLE_RECEPTIONIST, ROLE_STAFF, ROLE_PHARMACIST, ROLE_RADIOLOGIST,
                         ROLE_LAB_DIRECTOR, ROLE_LAB_MANAGER, ROLE_LAB_SCIENTIST, ROLE_LAB_TECHNICIAN, ROLE_QUALITY_MANAGER)
 
+                // QA D5003/D5004 (r82): the booking desk (ROLE_STAFF) chooses the clinician of an
+                // appointment and the physiotherapist is the author of his own treatment plan, so both
+                // list the hospital's staff. Narrow matcher FIRST; StaffController answers them with the
+                // directory fields only (no contact, no licence).
+                .requestMatchers(HttpMethod.GET, API_STAFF, API_STAFF + "/hospital/*/active")
+                .hasAnyAuthority(ROLE_SUPER_ADMIN, ROLE_HOSPITAL_ADMIN, ROLE_RECEPTIONIST, ROLE_DOCTOR, ROLE_NURSE, ROLE_MIDWIFE,
+                        ROLE_LAB_DIRECTOR, ROLE_LAB_MANAGER, ROLE_LAB_SCIENTIST, ROLE_LAB_TECHNICIAN, ROLE_QUALITY_MANAGER,
+                        ROLE_STAFF, ROLE_PHYSIOTHERAPIST)
+
                 .requestMatchers(HttpMethod.GET, API_STAFF, API_STAFF_PATTERN)
                 .hasAnyAuthority(ROLE_SUPER_ADMIN, ROLE_HOSPITAL_ADMIN, ROLE_RECEPTIONIST, ROLE_DOCTOR, ROLE_NURSE, ROLE_MIDWIFE,
                         ROLE_LAB_DIRECTOR, ROLE_LAB_MANAGER, ROLE_LAB_SCIENTIST, ROLE_LAB_TECHNICIAN, ROLE_QUALITY_MANAGER)
