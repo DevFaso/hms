@@ -7,7 +7,7 @@ import {
 } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TranslateModule } from '@ngx-translate/core';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 
 import {
   PatientPortalActivationComponent,
@@ -164,6 +164,65 @@ describe('PatientPortalActivationComponent', () => {
     const before = patients.getPortalActivationSmsStatus.calls.count();
     tick(SMS_POLL_MS * (SMS_MAX_POLLS + 5));
     expect(patients.getPortalActivationSmsStatus.calls.count() - before).toBe(SMS_MAX_POLLS);
+  }));
+
+  it('QA D4712: a read still in flight when the card closes schedules nothing', fakeAsync(() => {
+    const inFlight = new Subject<PortalActivationSmsStatus | null>();
+    patients.getPortalActivationSmsStatus.and.returnValue(inFlight);
+    fixture = TestBed.createComponent(PatientPortalActivationComponent);
+    fixture.componentRef.setInput('patientId', 'p-5');
+    fixture.detectChanges();
+    tick();
+    const before = patients.getPortalActivationSmsStatus.calls.count();
+    expect(patients.getPortalActivationSmsStatus).toHaveBeenCalledWith('p-5');
+
+    fixture.destroy();
+    inFlight.next(status({ awaiting: true }));
+    tick(SMS_POLL_MS * (SMS_MAX_POLLS + 1));
+
+    expect(patients.getPortalActivationSmsStatus.calls.count()).toBe(before);
+  }));
+
+  it('QA D4712: a newer read cancels the one in flight, so polls never double up', fakeAsync(() => {
+    const first = new Subject<PortalActivationSmsStatus | null>();
+    patients.getPortalActivationSmsStatus.and.returnValue(first);
+    fixture = TestBed.createComponent(PatientPortalActivationComponent);
+    fixture.componentRef.setInput('patientId', 'p-7');
+    fixture.detectChanges();
+    tick();
+    // The re-send starts a new read while the first is still in flight.
+    patients.resendPortalActivation.and.returnValue(
+      of([
+        { channel: 'SMS', purpose: 'ACTIVATION', outcome: 'SENT' },
+      ] as NotificationDeliveryStatus[]),
+    );
+    patients.getPortalActivationSmsStatus.and.returnValue(
+      of(status({ state: 'DELIVERED_TO_TERMINAL' })),
+    );
+    click('portal-activation-resend');
+    const afterResend = patients.getPortalActivationSmsStatus.calls.count();
+
+    // The stale first read lands late: it must not start a second polling chain.
+    first.next(status({ awaiting: true }));
+    tick(SMS_POLL_MS * (SMS_MAX_POLLS + 1));
+
+    expect(patients.getPortalActivationSmsStatus.calls.count()).toBe(afterResend);
+    discardPeriodicTasks();
+  }));
+
+  it('QA D4712: a poll timer pending when the card closes never fires', fakeAsync(() => {
+    patients.getPortalActivationSmsStatus.and.returnValue(of(status({ awaiting: true })));
+    fixture = TestBed.createComponent(PatientPortalActivationComponent);
+    fixture.componentRef.setInput('patientId', 'p-6');
+    fixture.detectChanges();
+    tick();
+    const before = patients.getPortalActivationSmsStatus.calls.count();
+    expect(patients.getPortalActivationSmsStatus).toHaveBeenCalledWith('p-6');
+
+    fixture.destroy();
+    tick(SMS_POLL_MS * (SMS_MAX_POLLS + 1));
+
+    expect(patients.getPortalActivationSmsStatus.calls.count()).toBe(before);
   }));
 
   it('QA D4712: a re-send reads the new SMS state', () => {

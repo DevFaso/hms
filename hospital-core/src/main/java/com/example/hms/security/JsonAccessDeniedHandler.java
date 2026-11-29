@@ -49,7 +49,7 @@ public final class JsonAccessDeniedHandler implements AccessDeniedHandler {
         response.getWriter().write("{\"timestamp\":\"" + Instant.now() + "\""
             + ",\"status\":403,\"error\":\"Forbidden\""
             + ",\"message\":\"" + jsonEscape(message) + "\""
-            + ",\"path\":\"" + jsonEscape(request.getRequestURI()) + "\""
+            + ",\"path\":\"" + jsonEscape(com.example.hms.security.SensitivePaths.redact(request.getRequestURI())) + "\""
             + ",\"code\":\"" + (csrf ? CODE_CSRF_TOKEN_INVALID : CODE_ACCESS_DENIED) + "\"}");
     }
 

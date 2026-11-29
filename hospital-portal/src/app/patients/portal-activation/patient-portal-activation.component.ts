@@ -10,7 +10,9 @@ import {
   untracked,
 } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { Subscription } from 'rxjs';
 
 import {
   PatientService,
@@ -192,7 +194,11 @@ export class PatientPortalActivationComponent {
   private readonly patients = inject(PatientService);
   private readonly translate = inject(TranslateService);
   private readonly toast = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The status read in flight, so a newer read or the card's end cancels it. */
+  private smsRead: Subscription | null = null;
+  private destroyed = false;
 
   constructor() {
     effect(() => {
@@ -202,7 +208,11 @@ export class PatientPortalActivationComponent {
         this.loadSms(id, SMS_MAX_POLLS);
       });
     });
-    inject(DestroyRef).onDestroy(() => this.stopPolling());
+    this.destroyRef.onDestroy(() => {
+      // A read still in flight must not schedule another once the card is gone.
+      this.destroyed = true;
+      this.stopPolling();
+    });
   }
 
   show(): void {
@@ -259,27 +269,34 @@ export class PatientPortalActivationComponent {
   /** Reads the SMS state; while a receipt may still come, asks again at most {@code polls} more times. */
   private loadSms(id: string, polls: number): void {
     this.stopPolling();
-    this.patients.getPortalActivationSmsStatus(id).subscribe({
-      next: (status) => {
-        // The page may have moved to another patient meanwhile.
-        if (this.patientId() !== id) return;
-        this.sms.set(status ?? null);
-        // A receipt can still come late (after the window): keep asking, a bounded number of times.
-        const mayChange =
-          !!status &&
-          (status.awaiting || (status.receiptsTracked && !FINAL_SMS_STATES.includes(status.state)));
-        if (mayChange && polls > 0) {
-          this.pollTimer = setTimeout(() => this.loadSms(id, polls - 1), SMS_POLL_MS);
-        }
-      },
-      // The card still works without it: HELP already says to show the code when the SMS did not arrive.
-      error: () => {
-        if (this.patientId() === id) this.sms.set(null);
-      },
-    });
+    if (this.destroyed) return;
+    this.smsRead = this.patients
+      .getPortalActivationSmsStatus(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (status) => {
+          // The card may be gone, or the page moved to another patient meanwhile.
+          if (this.destroyed || this.patientId() !== id) return;
+          this.sms.set(status ?? null);
+          // A receipt can still come late (after the window): keep asking, a bounded number of times.
+          const mayChange =
+            !!status &&
+            (status.awaiting ||
+              (status.receiptsTracked && !FINAL_SMS_STATES.includes(status.state)));
+          if (mayChange && polls > 0 && !this.destroyed) {
+            this.pollTimer = setTimeout(() => this.loadSms(id, polls - 1), SMS_POLL_MS);
+          }
+        },
+        // The card still works without it: HELP already says to show the code when the SMS did not arrive.
+        error: () => {
+          if (this.patientId() === id) this.sms.set(null);
+        },
+      });
   }
 
   private stopPolling(): void {
+    this.smsRead?.unsubscribe();
+    this.smsRead = null;
     if (this.pollTimer !== null) {
       clearTimeout(this.pollTimer);
       this.pollTimer = null;

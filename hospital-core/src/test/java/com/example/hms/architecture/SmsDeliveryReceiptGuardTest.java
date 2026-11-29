@@ -104,4 +104,59 @@ class SmsDeliveryReceiptGuardTest {
         }
         assertThat(offenders).isEmpty();
     }
+
+    /** A request's raw path, the only place the receipt token appears. */
+    private static final Pattern RAW_PATH = Pattern.compile("getRequestURI\\(\\)|getDescription\\(false\\)");
+    /** The statement logs it or writes it into a response body. */
+    private static final Pattern LOGS_OR_ECHOES = Pattern.compile(
+        "\\b(?:log|LOG|SEC_LOG)\\.(?:trace|debug|info|warn|error)\\(|\"path|FIELD_PATH");
+    private static final Pattern REDACTED = Pattern.compile("SensitivePaths\\.redact\\(");
+
+    /** Statements (split on ';') that log, echo or return a raw request path without masking it. */
+    static List<String> unmaskedPaths(String source) {
+        List<String> found = new java.util.ArrayList<>();
+        for (String statement : source.split(";")) {
+            if (RAW_PATH.matcher(statement).find() && LOGS_OR_ECHOES.matcher(statement).find()
+                && !REDACTED.matcher(statement).find()) {
+                found.add(statement.strip().replaceAll("\\s+", " "));
+            }
+        }
+        return found;
+    }
+
+    /** Raw paths read for routing decisions only, never logged or echoed (each one checked by hand). */
+    private static final java.util.Set<String> ROUTING_ONLY = java.util.Set.of(
+        "fhir/smart/SmartConfigurationInterceptor.java",
+        "security/provider/ProviderConfinementPolicy.java",
+        "security/tenant/ActingScopeResolver.java");
+
+    @Test
+    @DisplayName("the path scan catches an unmasked log line and accepts a masked one")
+    void pathScanCatchesTheShape() {
+        assertThat(unmaskedPaths("log.error(\"failed at {}\", request.getRequestURI());")).hasSize(1);
+        assertThat(unmaskedPaths("log.warn(\"at {}\", request.getDescription(false));")).hasSize(1);
+        assertThat(unmaskedPaths("body.put(FIELD_PATH, request.getDescription(false).replace(\"uri=\", \"\"));"))
+            .hasSize(1);
+        assertThat(unmaskedPaths("log.error(\"failed at {}\", SensitivePaths.redact(request.getRequestURI()));"))
+            .isEmpty();
+        assertThat(unmaskedPaths("if (path.startsWith(request.getRequestURI())) { x(); }")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("no request path is logged or echoed without its secret segment masked (QA D4712 review)")
+    void everyLoggedPathIsMasked() throws IOException {
+        TreeSet<String> offenders = new TreeSet<>();
+        try (Stream<Path> files = Files.walk(MAIN)) {
+            for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
+                String relative = MAIN.relativize(file).toString().replace('\\', '/');
+                if (ROUTING_ONLY.contains(relative)) {
+                    continue;
+                }
+                for (String statement : unmaskedPaths(Files.readString(file, StandardCharsets.UTF_8))) {
+                    offenders.add(relative + ": " + statement);
+                }
+            }
+        }
+        assertThat(offenders).as("pass the path through SensitivePaths.redact").isEmpty();
+    }
 }

@@ -1284,7 +1284,7 @@ public class SecurityConfig {
                         var principal = (auth != null ? auth.getName() : "anonymous");
                         var roles = (auth != null ? auth.getAuthorities() : List.of());
                         SEC_LOG.debug("[SEC API] {} {} -> status={} principal={} roles={}",
-                            req.getMethod(), req.getRequestURI(), status, principal, roles);
+                            req.getMethod(), com.example.hms.security.SensitivePaths.redact(req.getRequestURI()), status, principal, roles);
                     }
                 }
             }, UsernamePasswordAuthenticationFilter.class);
