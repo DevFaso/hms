@@ -390,7 +390,10 @@ class WriteEndpointRequiredFieldSweepIT extends BaseIT {
         // only when the chosen time is not a published free slot (QA D1429, round 34)
         Map.entry("POST /appointments", Set.of("overbookReason")),
         // Policy 4: the plan only for CONTINUE (the sample decision is the first constant)
-        Map.entry("POST /prescriptions/{id}/allergy-review", Set.of("plan"))
+        Map.entry("POST /prescriptions/{id}/allergy-review", Set.of("plan")),
+        // QA r82 D4706: not a missing field but the organisation's state (only one in service gets a plan);
+        // named once the body is complete, when the sweep's organisation is no longer in service
+        Map.entry("POST /super-admin/subscriptions/organizations/{organizationId}", Set.of("organizationId"))
     );
 
     private final AtomicInteger sequence = new AtomicInteger();

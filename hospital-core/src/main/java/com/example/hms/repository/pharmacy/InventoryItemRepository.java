@@ -68,7 +68,12 @@ public interface InventoryItemRepository extends JpaRepository<InventoryItem, UU
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"pharmacy", "pharmacy.hospital", "medicationCatalogItem"})
     List<InventoryItem> findBelowReorderThresholdByHospital(@Param("hospitalId") UUID hospitalId);
 
-    Page<InventoryItem> findByPharmacyHospitalIdAndActiveTrue(UUID hospitalId, Pageable pageable);
+    /**
+     * QA D4750 (r82): the hospital's inventory is its own stores' items: a partner pharmacy's item (left from before
+     * D4182) is not listed with them.
+     */
+    Page<InventoryItem> findByPharmacyHospitalIdAndPharmacyPharmacyTypeAndActiveTrue(UUID hospitalId,
+            com.example.hms.enums.PharmacyType pharmacyType, Pageable pageable);
 
     List<InventoryItem> findByPharmacyHospitalIdAndMedicationCatalogItemIdAndActiveTrue(UUID hospitalId, UUID medicationCatalogItemId);
 
@@ -119,8 +124,12 @@ public interface InventoryItemRepository extends JpaRepository<InventoryItem, UU
     @Query("UPDATE InventoryItem i SET i.quantityOnHand = i.quantityOnHand * :factor, i.updatedAt = :now "
          + "WHERE i.id = :id")
     int scaleOnHand(@Param("id") UUID id, @Param("factor") BigDecimal factor, @Param("now") LocalDateTime now);
-    /** Platform stock administration includes pharmacy providers as well as hospital stores. */
+    /**
+     * The scheduled low-stock sweep (D3950). QA D4750 (r82): the hospital's own stores only, as the manual and list
+     * paths (D4182): a partner pharmacy's item raised a daily alert to the hospital's pharmacist and store manager.
+     */
     @Query("SELECT i.id FROM InventoryItem i WHERE i.active = true AND i.pharmacy.active = true "
+        + "AND i.pharmacy.pharmacyType = com.example.hms.enums.PharmacyType.HOSPITAL_DISPENSARY "
         + "AND i.pharmacy.hospital.active = true "
         + "AND i.pharmacy.hospital.lifecycleState = com.example.hms.enums.HospitalLifecycleState.ACTIVE "
         + "AND i.quantityOnHand <= i.reorderThreshold")

@@ -4198,6 +4198,13 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V473 (QA r82 D4705): every organization's active flag follows its lifecycle state, as
+         reactivate()/deactivate() do; nothing is suspended. Range V473-V474 is the r82 platform-lows lane. -->
+    <changeSet id="V473-organization-active-flag-realigned" author="hms-team" runOnChange="false">
+        <sqlFile path="V473__organization_active_flag_realigned.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
     <!-- V417 (QA r81 D4082): a cancelled release window keeps its reason. -->
     <changeSet id="V417-release-window-cancel-reason" author="hms-team" runOnChange="false">
         <sqlFile path="V417__release_window_cancel_reason.sql" relativeToChangelogFile="true"
@@ -4315,6 +4322,12 @@
          clinical.patient_record_sharing_optouts. Additive. -->
     <changeSet id="V484-record-sharing-reopened-with-guardian" author="hms-team" runOnChange="false">
         <sqlFile path="V484__record_sharing_reopened_with_guardian.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V505 (QA r82 D5156): the hospital a catalogue version was proposed from (national proposals by a hospital). -->
+    <changeSet id="V505-medication-catalog-proposing-hospital" author="hms-team" runOnChange="false">
+        <sqlFile path="V505__medication_catalog_proposing_hospital.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 

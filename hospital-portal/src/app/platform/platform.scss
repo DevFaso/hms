@@ -35,6 +35,8 @@
 }
 
 .header-icon {
+  // QA D4112 (r82): the padding goes outside the 1em icon box, never into the glyph.
+  box-sizing: content-box;
   font-size: 32px;
   color: var(--primary);
   background: var(--primary-soft);

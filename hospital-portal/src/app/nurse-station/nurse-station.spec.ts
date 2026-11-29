@@ -1603,6 +1603,60 @@ describe('NurseStationComponent — two-tier polling', () => {
       expect(component.earlyDose()).toBeNull();
     });
 
+    it('r82 F2: a reason refused as too short keeps the early-dose and given-before dialogs open', () => {
+      const why = 'Dose trop rapprochée : prochaine au plus tôt à 13:00 (toutes les 4 h).';
+      const short = 'Indiquez un motif contenant au moins 10 caractères hors espaces.';
+      nurseServiceSpy.administerMedication.and.returnValues(
+        throwError(() => ({
+          status: 400,
+          error: { message: why, field: 'earlyDoseReason', fieldErrors: { earlyDoseReason: why } },
+        })),
+        throwError(() => ({
+          status: 400,
+          error: {
+            message: short,
+            field: 'earlyDoseReason',
+            fieldErrors: { earlyDoseReason: short },
+          },
+        })),
+      );
+      component.medications.set([
+        { id: 'rx-mor', medication: 'Morphine', controlledSubstance: true } as any,
+      ]);
+      component.administerMedication('rx-mor');
+      component.reasonText.set('Pas de scanner au chevet');
+      component.witnessUserId.set('u-witness');
+      component.confirmHoldRefuse();
+      expect(component.earlyDose()).not.toBeNull();
+      component.confirmEarlyDose('ok');
+
+      expect(component.earlyDose()).withContext('the dialog stays open').not.toBeNull();
+      expect(component.earlyDoseError()).toBe(short);
+      expect(toastSpy.error).not.toHaveBeenCalled();
+
+      // The same for the dose given before a review hold, refused on its own reason field.
+      component.earlyDose.set(null);
+      component.givenBeforeHold.set({
+        prompt: { taskId: 'rx-mor', action: 'GIVEN' },
+        payload: { status: 'GIVEN' },
+        why: 'En attente de revue.',
+      } as any);
+      nurseServiceSpy.administerMedication.and.returnValue(
+        throwError(() => ({
+          status: 400,
+          error: {
+            message: short,
+            field: 'givenBeforeHoldReason',
+            fieldErrors: { givenBeforeHoldReason: short },
+          },
+        })),
+      );
+      component.confirmGivenBeforeHold('ok');
+      expect(component.givenBeforeHold()).not.toBeNull();
+      expect(component.givenBeforeError()).toBe(short);
+      expect(toastSpy.error).not.toHaveBeenCalled();
+    });
+
     it('D1210: any other refusal of the dose keeps its toast, no early-dose dialog', () => {
       nurseServiceSpy.administerMedication.and.returnValue(
         throwError(() => ({ status: 400, error: { message: 'Témoin requis.' } })),

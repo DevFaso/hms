@@ -133,6 +133,12 @@
               </td>
               <td>
                 {{ def.testName }}
+                <!-- QA r82 D5152: in global view each definition names its hospital. -->
+                @let defHospital =
+                  def.hospitalId | hospitalOf: 'LAB_TEST_CONFIG.PLATFORM_DEFINITION';
+                @if (defHospital) {
+                  <span class="cell-secondary" data-testid="def-hospital">{{ defHospital }}</span>
+                }
                 @if (def.culture) {
                   <span class="cell-secondary" data-testid="def-culture">{{
                     'LAB_TEST_CONFIG.CULTURE' | translate

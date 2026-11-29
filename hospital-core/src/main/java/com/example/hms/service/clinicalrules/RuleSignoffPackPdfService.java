@@ -60,7 +60,7 @@ public class RuleSignoffPackPdfService {
             for (ClinicalRuleStatusDTO rule : overview.rules()) {
                 number++;
                 pdf.space(6f);
-                pdf.paragraph(PharmacyPdfWriter.BOLD, 11f, number + ". " + rule.title().fr()
+                pdf.paragraphKeptTogether(PharmacyPdfWriter.BOLD, 11f, number + ". " + rule.title().fr()
                     + "  (" + label("clinicalRules.pack.version", rule.version()) + ")");
                 pdf.field(label("clinicalRules.pack.description"), rule.description().fr(), 9f);
                 pdf.field(label("clinicalRules.pack.source"), rule.source().fr(), 9f);

@@ -1,4 +1,35 @@
 {
+  "R82_PHARMACY_LANE": {
+    "CLAIMS": {
+      "EXPORT_UNAVAILABLE_EMPTY": "Aucune demande à exporter pour ce statut."
+    },
+    "MEDICATIONS": {
+      "NOT_FILLED_YET": "Pas encore délivrée : le renouvellement se demande après la première délivrance."
+    },
+    "LEDGER_REASON_WARD_DRAW": "Prélèvement de l’unité : {{reason}}"
+  },
+  "WARD_STOCK": {
+    "TITLE": "Stock de l’unité",
+    "SUBTITLE": "Les médicaments de la réserve de l’unité, et ce que l’équipe y prélève. Les unités sortent des lots qui périment le plus tôt.",
+    "LOAD_FAILED": "Le stock de l’unité n’a pas pu être chargé.",
+    "RETRY": "Réessayer",
+    "NO_STORE": "Aucun stock d’unité dans cet établissement. L’administrateur en crée un dans le registre des pharmacies, avec le mode « Pharmacie d’hospitalisation », et la pharmacie y transfère le stock.",
+    "STORE": "Stock de l’unité",
+    "STORE_ONE": "Stock de l’unité : {{name}}",
+    "SEARCH": "Rechercher un médicament",
+    "EMPTY": "Aucun médicament dans ce stock d’unité.",
+    "CONTROLLED": "Stupéfiant : à demander à la pharmacie",
+    "DRAW": "Prélever",
+    "QUANTITY": "Quantité prélevée",
+    "REASON": "Pour quoi",
+    "REASON_PLACEHOLDER": "Par exemple : tour du matin, lit 4",
+    "DRAW_CONFIRM": "Enregistrer le prélèvement",
+    "QUANTITY_INVALID": "Indiquez la quantité prélevée : un nombre entier supérieur à 0.",
+    "REASON_REQUIRED": "Indiquez pour quoi les unités sont prélevées.",
+    "DRAW_FAILED": "Le prélèvement n’a pas pu être enregistré.",
+    "DRAWN_TOAST": "Prélèvement enregistré.",
+    "LAST_DRAW": "Prélevé : {{quantity}} de {{medication}}. Reste : {{left}}."
+  },
   "CLINICAL_OVERRIDE": { "MIN_REASON_HINT": "Au moins 10 caractères hors espaces." },
   "API_TIMEOUT": {
     "TITLE": "Le serveur met trop de temps à répondre",
@@ -222,6 +253,7 @@
     "INFANT_SEX": "Sexe",
     "LATENT_PHASE": "Phase de latence",
     "MINOR_SAFEGUARDING": "Patiente mineure (moins de {{years}} ans à l’admission) : situation de protection à revoir. Règle provisoire.",
+    "WARD_MINOR": "Patiente mineure (moins de {{years}} ans) : protection à revoir",
     "LATE_ENTRY": "Saisie tardive",
     "LIQUOR": "Liquide amniotique",
     "LIQUOR_ABSENT": "Absent",
@@ -784,9 +816,19 @@
     "DISTRIBUTION": "Répartition",
     "RETAG": "Réétiqueter",
     "EDIT_TITLE": "Modifier la région",
+    "HISTORY_NO_REASON": "Sans motif (enregistré avant que le motif soit obligatoire)",
+    "HISTORY_BY": "par {{user}}",
+    "HISTORY_REAFFIRMED": "{{to}} confirmée",
+    "HISTORY_CHANGE": "{{from}} → {{to}}",
+    "HISTORY_EMPTY": "Aucun changement de région enregistré pour cette organisation.",
+    "HISTORY_ERROR": "Impossible de charger l'historique des régions.",
+    "HISTORY_LOADING": "Chargement de l'historique…",
+    "HISTORY_TITLE": "Historique des régions",
+    "SHOW_HISTORY": "Historique",
+    "SAVED": "Région de {{org}} enregistrée : {{region}}.",
     "FIELD": {
       "REGION": "Région",
-      "REASON": "Motif (audité, optionnel)",
+      "REASON": "Motif (audité, obligatoire)",
       "REASON_PLACEHOLDER": "p. ex. Organisation transférée sous la juridiction sénégalaise"
     },
     "COL": {
@@ -795,7 +837,8 @@
       "REGION": "Région"
     },
     "ERROR": {
-      "UPDATE_FAILED": "La mise à jour de la région a échoué. Réessayez."
+      "UPDATE_FAILED": "La mise à jour de la région a échoué. Réessayez.",
+      "REASON_REQUIRED": "Indiquez le motif du changement de région."
     },
     "CODE": {
       "BF": "Burkina Faso (BF)",
@@ -1832,7 +1875,8 @@
     "LEGEND": "Légende",
     "LEGEND_ACTIVE": "Planifié ou en cours",
     "EVENT_TITLE_WITH_STATUS": "{{status}} — {{title}}",
-    "TIMED_SLOTS": "Créneaux horaires"
+    "TIMED_SLOTS": "Créneaux horaires",
+    "NO_APPOINTMENTS": "Aucun rendez-vous sur cette période."
   },
   "AUDIT": {
     "ALL_EVENT_TYPES": "Tous les types",
@@ -4433,6 +4477,7 @@
     "SECTOR_PLACEHOLDER": "ex. Secteur 30",
     "STATE": "État",
     "SUBTITLE": "Gérer les hôpitaux et les établissements de santé",
+    "SUBTITLE_READ": "Les hôpitaux et établissements de santé du réseau",
     "TITLE": "Hôpitaux",
     "UNASSIGNED": "Non assigné",
     "UPDATED": "Hôpital mis à jour",
@@ -4918,6 +4963,7 @@
     "STAFF_COUNT_OTHER": "{{count}} membres du personnel"
   },
   "LAB_TEST_CONFIG": {
+    "PLATFORM_DEFINITION": "Commune à tous les établissements",
     "APPROVAL_NEXT_STEP": "Continuer dans la file d’approbation labo",
     "COMPONENT_RANGES": "{{components}} composants · {{ranges}} plages",
     "ACTIONS": "Actions",
@@ -5602,6 +5648,7 @@
     "REPORTS": "Rapports planifiés",
     "MORBIDITY": "Surveillance des maladies",
     "EMAR": "eMAR",
+    "WARD_STOCK": "Stock de l’unité",
     "PHARMACY_CLAIMS": "Demandes de remboursement pharmacie",
     "PHARMACY_CHECKOUT": "Caisse pharmacie",
     "MTM_REVIEW": "Revue MTM",
@@ -6138,11 +6185,14 @@
     "CREATE": "Créer une organisation",
     "CREATED": "Organisation créée",
     "CREATE_FIRST": "Créez votre première organisation.",
-    "DELETE": "Supprimer l'organisation",
-    "DELETED": "Organisation supprimée",
-    "DELETE_CONFIRM": "Êtes-vous sûr de vouloir supprimer",
-    "DELETE_FAILED": "Échec de la suppression de l'organisation",
-    "DELETE_WARNING": "Cette action est irréversible. Toutes les données associées seront définitivement supprimées.",
+    "DELETE": "Désactiver l'organisation",
+    "DELETED": "Organisation désactivée",
+    "DELETE_CONFIRM": "Désactiver l'organisation",
+    "DELETE_FAILED": "Échec de la désactivation de l'organisation",
+    "DELETE_WARNING": "Rien n'est supprimé : l'organisation, ses établissements et leurs données sont conservés. Une organisation encore en service ne se désactive pas d'ici : suspendez-la ou archivez-la, avec un motif, depuis sa page de cycle de vie.",
+    "OPEN_LIFECYCLE": "Ouvrir la page de cycle de vie",
+    "DEACTIVATING": "Désactivation…",
+    "DEACTIVATE": "Désactiver",
     "EDIT": "Modifier l'organisation",
     "LOADING": "Chargement des organisations…",
     "LOAD_FAILED": "Échec du chargement des organisations",
@@ -8495,6 +8545,7 @@
         "RETURN": "Retour",
         "SALE": "Vente au comptoir",
         "QUARANTINE": "Quarantaine",
+        "WARD_DRAW": "Prélèvement de l’unité",
         "DESTRUCTION": "Destruction (quarantaine)"
       },
       "INVOICE_ITEM_CATEGORY": {
@@ -10516,6 +10567,7 @@
     "ACTIVE": "Actif",
     "AUTHOR": "Auteur",
     "AUTHOR_STAFF": "Auteur / Personnel",
+    "AUTHOR_SELF_MISSING": "Votre fiche de personnel dans cet hôpital est introuvable : le plan n’a pas encore d’auteur. Demandez à l’administrateur de l’hôpital de vérifier votre affectation ici.",
     "CANCELLED": "Annulé",
     "CHANGE_PATIENT": "Changer de patient",
     "CLOSE_DETAIL": "Fermer le détail",
@@ -11774,7 +11826,7 @@
     "CATALOG_APPROVAL": {
       "PANEL_TITLE": "Validation du livret thérapeutique et des limites de dose",
       "PENDING_COUNT": "{{count}} en attente de validation",
-      "INTRO": "Un nouveau médicament, une modification de ce qui est prescrit et délivré (nom, code ATC, forme, dosage, voie, stupéfiant) et toute limite de dose ne prennent effet qu’après validation par une autre personne que celle qui les a proposés : pour le livret thérapeutique, un pharmacien de l’établissement, ou son médecin-chef quand l’établissement n’a aucun pharmacien actif ; pour les limites de dose, un pharmacien ou le médecin-chef. D’ici là, la prescription et la délivrance utilisent la version en vigueur.",
+      "INTRO": "Un nouveau médicament, une modification de ce qui est prescrit et délivré (nom, code ATC, forme, dosage, voie, stupéfiant) et toute limite de dose ne prennent effet qu’après validation par une autre personne que celle qui les a proposés : pour le livret thérapeutique, un pharmacien de l’établissement, ou son médecin-chef quand l’établissement n’a aucun pharmacien actif ; pour les limites de dose, un pharmacien ou le médecin-chef. D’ici là, la prescription et la délivrance utilisent la version en vigueur. Une proposition pour la liste nationale est validée ou refusée par un administrateur de la plateforme.",
       "VIEW_PENDING": "En attente de validation",
       "VIEW_HISTORY": "Historique des versions",
       "EMPTY_PENDING": "Aucune version en attente de validation.",
@@ -11794,6 +11846,7 @@
       "STATUS": {
         "PENDING_APPROVAL": "En attente de validation",
         "APPROVED": "Validée, en vigueur",
+        "APPROVED_WITHDRAWN": "Validée, plus en vigueur (retirée du livret)",
         "REJECTED": "Refusée",
         "SUPERSEDED": "Remplacée par une version plus récente",
         "WITHDRAWN": "Retirée par son auteur",
@@ -11827,7 +11880,8 @@
       "OWN_PROPOSAL_NOTE": "Vous avez proposé cette version : une autre personne doit la valider.",
       "ROLE_NOTE": {
         "FORMULARY": "Seul un pharmacien de l’établissement, autre que l’auteur, valide ou refuse un article du livret thérapeutique (le médecin-chef seulement si l’établissement n’a aucun pharmacien actif).",
-        "DOSE_LIMIT": "Seul un pharmacien de l’établissement ou son médecin-chef, autre que l’auteur, valide ou refuse des limites de dose."
+        "DOSE_LIMIT": "Seul un pharmacien de l’établissement ou son médecin-chef, autre que l’auteur, valide ou refuse des limites de dose.",
+        "PLATFORM": "Seul un administrateur de la plateforme, autre que l’auteur, valide ou refuse une proposition pour la liste nationale."
       },
       "APPROVE": "Valider",
       "REFUSE": "Refuser",
@@ -11898,7 +11952,11 @@
       },
       "APPROVE_CONFIRM_TITLE": "Valider cette version ?",
       "APPROVE_CONFIRM_MESSAGE": "{{label}} : la version prend effet tout de suite pour la prescription et la délivrance. Une version validée ne peut pas être annulée ; la corriger demande une nouvelle proposition.",
-      "APPROVE_CONFIRM_SIMILAR": "{{label}} : la version prend effet tout de suite et ne peut pas être annulée. Attention, le livret contient déjà : {{similar}}. Vérifiez qu’il ne s’agit pas du même médicament."
+      "APPROVE_CONFIRM_SIMILAR": "{{label}} : la version prend effet tout de suite et ne peut pas être annulée. Attention, le livret contient déjà : {{similar}}. Vérifiez qu’il ne s’agit pas du même médicament.",
+      "INTRO_PLATFORM": "File de la liste nationale. Un médicament proposé pour la liste nationale, par un établissement ou par un administrateur de la plateforme, ne prend effet qu’après validation par un administrateur de la plateforme autre que la personne qui l’a proposé. Chaque proposition indique l’établissement qui la demande. D’ici là, aucun établissement ne la voit dans son livret.",
+      "CREATE_HINT_NATIONAL": "Le médicament sera inscrit sur la liste nationale, pour tous les établissements, après validation par un administrateur de la plateforme autre que vous.",
+      "PROPOSED_TOAST_CREATE_NATIONAL": "Médicament proposé pour la liste nationale : en attente de validation par un administrateur de la plateforme",
+      "PROPOSED_FROM": "Proposée depuis"
     },
     "DOSING": {
       "ACTION": "Limites de dose pédiatriques",
@@ -12014,7 +12072,8 @@
       "STATE": {
         "IN_CATALOGUE": "au livret",
         "WITHDRAWN": "retiré du livret",
-        "PENDING": "proposition en attente de validation"
+        "PENDING": "proposition en attente de validation",
+        "REFUSED": "proposition refusée"
       },
       "PLATFORM": "liste nationale",
       "EXACT": "identique",
@@ -12023,7 +12082,11 @@
       "SIMILAR_TOAST": "Un médicament ressemblant est déjà au livret : vérifiez la liste avant d’envoyer.",
       "SEND_ANYWAY": "Envoyer quand même en validation",
       "EXACT_IN_CATALOGUE": "Ce médicament est déjà au livret : {{label}}.",
-      "EXACT_PENDING": "Le même médicament est déjà proposé et en attente de validation : {{label}}."
+      "EXACT_PENDING": "Le même médicament est déjà proposé et en attente de validation : {{label}}.",
+      "EXACT_HINT_PENDING": "Même nom, même forme et même dosage qu’une proposition en attente : cette proposition serait refusée. Attendez la décision sur la proposition en attente, ou demandez à son auteur de la retirer.",
+      "REFUSED_TITLE": "Une proposition semblable a été refusée récemment :",
+      "REFUSED_REASON": "Refusée le {{date}} : {{reason}}",
+      "REFUSED_TOAST": "Une proposition semblable a été refusée récemment : lisez le motif avant d’envoyer."
     },
     "CATALOG_WITHDRAW": {
       "ACTION": "Retirer du livret",
@@ -12031,6 +12094,28 @@
       "REASON": "Motif du retrait",
       "CONFIRM": "Retirer du livret",
       "EXPLAIN": "Il ne pourra plus être prescrit ni délivré. Le retrait prend effet tout de suite ; votre nom, la date et le motif sont conservés dans l’historique de l’article. Le remettre au livret demandera une validation."
+    },
+    "CATALOG_SUBTITLE_GLOBAL": "Liste nationale et livrets de chaque établissement : chaque ligne indique le livret auquel elle appartient",
+    "CATALOG_SCOPE": {
+      "LEGEND": "Inscrire ce médicament",
+      "OPTION": {
+        "HOSPITAL": "Dans cet établissement seulement",
+        "NATIONAL": "Sur la liste nationale (proposition)"
+      },
+      "OPTION_HINT": {
+        "HOSPITAL": "Au livret de l’établissement où vous travaillez ; validé par un pharmacien de l’établissement autre que vous.",
+        "NATIONAL": "Partagé par tous les établissements ; validé ou refusé par un administrateur de la plateforme autre que vous."
+      },
+      "HINT": "Choisissez où le médicament sera inscrit : rien n’est choisi à votre place.",
+      "GLOBAL_VIEW_HINT": "Vous êtes en vue globale : seule la liste nationale est proposée. Pour l’inscrire au livret d’un établissement, choisissez d’abord cet établissement dans le sélecteur d’établissement.",
+      "REQUIRED": "Choisissez où inscrire le médicament : cet établissement seulement, ou la liste nationale.",
+      "CHOOSE_HINT": "Choisissez d’abord où inscrire le médicament : la personne qui le valide en dépend.",
+      "CURRENT": "Livret :",
+      "NATIONAL_BADGE": "Liste nationale",
+      "HOSPITAL_UNNAMED": "Établissement",
+      "FILTER_LABEL": "Livret",
+      "FILTER_ALL": "Tous les livrets",
+      "FILTER_ALL_HOSPITALS": "Tous les établissements (hors liste nationale)"
     }
   },
   "LAB_QC": {
@@ -13501,7 +13586,8 @@
     "ALL_STATUSES": "Tous les statuts",
     "ROT_HEALTHY": "Sain",
     "ROT_WARNING": "Avertissement",
-    "ROT_FORCE_REQUIRED": "Forçage requis",
+    "ROT_FORCE_REQUIRED": "Rotation échue",
+    "ROT_RESET_PENDING": "Réinitialisation en attente",
     "ROTATION_LOAD_ERROR": "Échec du chargement des données de rotation",
     "ROTATION_EMPTY": "Aucun utilisateur à afficher",
     "PASSWORD_AGE": "Âge du mot de passe",
@@ -13572,6 +13658,8 @@
     "NO_BASELINE_YET": "Aucun référentiel n'existe encore",
     "EXPORT_ERROR": "L'export a échoué",
     "TEMPLATE_IMPORTED": "{{count}} règles importées dans le jeu {{code}}",
+    "IMPORT_CONFIRM_TITLE": "Importer ce modèle ?",
+    "IMPORT_CONFIRM_MESSAGE": "Chaque import crée un nouveau jeu de règles, même si un jeu a déjà été créé à partir de ce modèle.",
     "SIMULATE_TITLE": "Simuler : {{title}}",
     "SCENARIO": "Scénario",
     "SCENARIO_HINT": "ex. Déployer la validation en deux étapes pour tous les cliniciens",
@@ -13597,7 +13685,27 @@
       "PASSWORD_MIN_LENGTH": "Longueur minimale du mot de passe",
       "SESSION_MANAGEMENT": "Politique de gestion des sessions par défaut",
       "SESSION_TIMEOUT": "Expiration de session",
-      "ROLE_MANAGEMENT": "Politique de gestion des rôles par défaut"
+      "ROLE_MANAGEMENT": "Politique de gestion des rôles par défaut",
+      "DESC_DEFAULT_ORG": "Organisation par défaut des hôpitaux qui n’ont pas d’organisation attribuée",
+      "DESC_ACCESS_CONTROL": "Règles de contrôle d’accès par défaut des organisations de santé",
+      "DESC_PATIENT_DATA_ACCESS": "Contrôle l’accès aux données des patients selon le rôle",
+      "DESC_ADMIN_ENDPOINT_ACCESS": "Contrôle l’accès aux fonctions d’administration",
+      "DESC_DATA_PROTECTION": "Règles par défaut de protection des données et de confidentialité",
+      "DESC_AUDIT_LOGGING": "Exigences par défaut de journalisation d’audit",
+      "DESC_AUDIT_SENSITIVE": "Auditer toutes les opérations médicales sensibles",
+      "DESC_PASSWORD_POLICY": "Exigences par défaut de robustesse des mots de passe",
+      "DESC_PASSWORD_MIN_LENGTH": "Longueur minimale exigée du mot de passe",
+      "DESC_SESSION_MANAGEMENT": "Règles par défaut de gestion et d’expiration des sessions",
+      "DESC_SESSION_TIMEOUT": "Expiration de session, en minutes",
+      "DESC_ROLE_MANAGEMENT": "Règles par défaut d’attribution et de gestion des rôles",
+      "TPL_ROLE_SEGREGATION": "Séparation des rôles",
+      "TPL_LEAST_PRIVILEGE": "Moindre privilège opérationnel",
+      "TPL_VPN": "Accès par VPN obligatoire",
+      "TPL_GEOFENCE": "Sessions limitées à une zone géographique",
+      "TPL_DEVICE_PATCH": "Mises à jour des appareils à jour",
+      "TPL_QUARANTINE": "Mise en quarantaine des appareils non conformes",
+      "TPL_ADAPTIVE_MFA": "Double authentification adaptative",
+      "TPL_CREDENTIAL_ROTATION": "Renouvellement des identifiants"
     }
   },
   "EDUCATION": {
@@ -14339,7 +14447,7 @@
       "FIELD_ENABLED": "Autoriser la libération sans médecin joignable",
       "EDIT_SETTING": "Modifier ce réglage",
       "SETTING_SAVED": "Réglage enregistré",
-      "PROVISIONAL_NOTE": "Règle provisoire (rapport de recherche du 2026-11-26), à valider par le médecin-chef et un biologiste du CNTS/CRTS avant utilisation auprès des patients.",
+      "PROVISIONAL_NOTE": "Règle provisoire (rapport de recherche du 26 novembre 2026), à valider par le médecin-chef et un biologiste du CNTS/CRTS avant utilisation auprès des patients.",
       "ROLE_ROLE_LAB_SCIENTIST": "Biologiste de laboratoire",
       "ROLE_ROLE_LAB_TECHNICIAN": "Technicien de laboratoire",
       "ROLE_ROLE_LAB_MANAGER": "Responsable du laboratoire",
@@ -14705,10 +14813,14 @@
     "RECORD_HINT": "L’enregistrement d’un décès marque le patient comme décédé, refuse tout nouveau soin et clôt ses hospitalisations et consultations ouvertes, ses rendez-vous à venir et ses rappels. Seul un administrateur de l’établissement peut corriger un décès saisi sur le mauvais patient, en le marquant comme saisi par erreur, et ce qu’il a clôturé reste clôturé.",
     "RECORD_CONFIRM": "L’enregistrement d’un décès clôture les hospitalisations et consultations ouvertes de ce patient, annule ses rendez-vous et rappels à venir et refuse tout nouveau soin. Seul un administrateur de l’établissement peut le corriger, et ce qu’il a clôturé reste clôturé. Continuer ?",
     "CLOSURE_TITLE": "Décès enregistré. Éléments clôturés :",
-    "CLOSURE_ADMISSIONS": "{{count}} hospitalisation(s) clôturée(s)",
-    "CLOSURE_ENCOUNTERS": "{{count}} consultation(s) clôturée(s)",
-    "CLOSURE_APPOINTMENTS": "{{count}} rendez-vous à venir annulé(s)",
-    "CLOSURE_RECALLS": "{{count}} rappel(s) annulé(s)",
+    "CLOSURE_ADMISSIONS_ONE": "{{count}} hospitalisation clôturée",
+    "CLOSURE_ADMISSIONS_OTHER": "{{count}} hospitalisations clôturées",
+    "CLOSURE_ENCOUNTERS_ONE": "{{count}} consultation clôturée",
+    "CLOSURE_ENCOUNTERS_OTHER": "{{count}} consultations clôturées",
+    "CLOSURE_APPOINTMENTS_ONE": "{{count}} rendez-vous à venir annulé",
+    "CLOSURE_APPOINTMENTS_OTHER": "{{count}} rendez-vous à venir annulés",
+    "CLOSURE_RECALLS_ONE": "{{count}} rappel annulé",
+    "CLOSURE_RECALLS_OTHER": "{{count}} rappels annulés",
     "CLOSURE_NOTHING": "Rien n'était ouvert pour ce patient.",
     "RECORDED": "Décès enregistré",
     "RECORD_ERROR": "Le décès n'a pas pu être enregistré",
@@ -15894,6 +16006,7 @@
     "LABEL": "Espace pharmacie",
     "CLAIMS_SUBTITLE": "Suivre les demandes, les décisions et les remboursements.",
     "LOADED_CLAIMS": "demandes chargées",
+    "LOADED_CLAIMS_ONE": "demande chargée",
     "CLAIMS_NONE_HINT": "Aucune demande pour le moment. Actualisez la liste pour vérifier les nouvelles demandes.",
     "CLAIMS_EMPTY_HINT": "Aucune demande pour ce filtre. Changez de statut ou actualisez la liste.",
     "LOADED_MOVEMENTS": "mouvements affichés",
@@ -15952,8 +16065,8 @@
     "DECISION_STOP": "arrêter",
     "PLAN": "Conduite à tenir",
     "RATIONALE": "Justification",
-    "VOIDED_BY": "Une revue antérieure du Dr {{name}} ({{at}} : {{decision}}) figure au dossier ; elle ne s’applique plus.",
-    "VOIDED_BY_UNKNOWN": "Une revue antérieure du prescripteur ({{at}} : {{decision}}) figure au dossier ; elle ne s’applique plus.",
+    "VOIDED_BY": "Une revue antérieure par le Dr {{name}} ({{at}} : {{decision}}) figure au dossier ; elle ne s’applique plus.",
+    "VOIDED_BY_UNKNOWN": "Une revue antérieure par le prescripteur ({{at}} : {{decision}}) figure au dossier ; elle ne s’applique plus.",
     "VOID_ALLERGY_CHANGED": "L’allergie du patient a été modifiée après cette revue : une nouvelle revue est nécessaire.",
     "VOID_ALLERGY_OR_ORDER_CHANGED": "Les allergies du patient ou la prescription (médicament, dose, voie ou fréquence) ont changé après cette revue : une nouvelle revue est nécessaire."
   },
@@ -16941,7 +17054,7 @@
       "PLAN": "Plan d’abonnement",
       "CHOOSE_PLAN": "Choisir un plan",
       "SEATS": "Licences utilisateurs",
-      "SEATS_INVALID": "Saisissez un nombre entier de licences, zéro ou plus.",
+      "SEATS_INVALID": "Saisissez un nombre entier de licences, au moins 1.",
       "BILLING_PERIOD": "Période de facturation",
       "PERIOD": {
         "MONTHLY": "mensuelle",
@@ -17617,7 +17730,10 @@
     "AGE_MINUTES": "{{minutes}} min",
     "AGE_HOURS": "{{hours}} h {{minutes}} min",
     "MARK_ONE": "{{count}} alerte urgente non acquittée, en attente depuis {{age}}",
-    "MARK_MANY": "{{count}} alertes urgentes non acquittées, la plus ancienne en attente depuis {{age}}"
+    "MARK_MANY": "{{count}} alertes urgentes non acquittées, la plus ancienne en attente depuis {{age}}",
+    "GROUP_ONE": "{{count}} alerte",
+    "GROUP_MANY": "{{count}} alertes",
+    "NO_PATIENT": "Patient non précisé"
   },
   "URGENT_INCIDENTS": {
     "TITLE": "Alertes urgentes non résolues",
@@ -17893,5 +18009,17 @@
     "IDENTITY_CONFIRMED": "J’ai vérifié la pièce d’identité de la personne en sa présence.",
     "NOT_READY": "Pour lier le compte existant : envoyez le code, confirmez-le, renseignez la pièce et cochez la vérification.",
     "REGISTERED": "Patient enregistré sur son compte existant."
+  },
+  "R82_PHARMACY": {
+    "HANDOVER": {
+      "SHARES": "Part de l’assureur : {{insurer}}. Part du patient : {{patient}} (reste à encaisser : {{patientDue}}).",
+      "INSURER_TO_CLAIM": "La part de l’assureur n’est pas encore réclamée : créez et envoyez la demande de remboursement. Le patient ne paie que sa part."
+    },
+    "CHECKOUT": {
+      "PATIENT_SHARE_OPTION": "part du patient {{patient}} (sur {{charge}})",
+      "TOP_UP_OPTION": "complément à payer {{due}}",
+      "TOP_UP_TITLE": "Complément à payer",
+      "TOP_UP_HINT": "la part de l’assureur a baissé après le paiement du patient ; il reste ce montant à encaisser."
+    }
   }
 }

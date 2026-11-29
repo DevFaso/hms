@@ -167,7 +167,7 @@ class PharmacyClaimServiceImplTest {
     void d3408_theClaimIsTheCoverInsurerShare() {
         FillCoverShare cover = mock(FillCoverShare.class);
         service.setFillCoverShare(cover);
-        when(cover.coverShare(dispense, hospitalId)).thenReturn(Optional.of(new BigDecimal("4500")));
+        when(cover.claimRuleShare(dispense, hospitalId)).thenReturn(Optional.of(new BigDecimal("4500")));
         claimable();
         PharmacyClaimRequestDTO untyped = request();
         untyped.setAmount(null);
@@ -184,9 +184,7 @@ class PharmacyClaimServiceImplTest {
     void d3408_aTypedAmountOtherThanThePlanShareIsRefused() {
         FillCoverShare cover = mock(FillCoverShare.class);
         service.setFillCoverShare(cover);
-        when(cover.coverShare(dispense, hospitalId)).thenReturn(Optional.empty());
-        when(cover.planShareOn(eq(patientId), eq(hospitalId), eq(new BigDecimal("6000")), any(), any()))
-                .thenReturn(Optional.of(new BigDecimal("4500")));
+        when(cover.claimRuleShare(dispense, hospitalId)).thenReturn(Optional.of(new BigDecimal("4500")));
         claimable();
         PharmacyClaimRequestDTO typed = request();
 
@@ -201,8 +199,7 @@ class PharmacyClaimServiceImplTest {
     void aPlanThatPaysNothingRefusesTheClaim() {
         FillCoverShare cover = mock(FillCoverShare.class);
         service.setFillCoverShare(cover);
-        when(cover.coverShare(any(), any())).thenReturn(Optional.empty());
-        when(cover.planShareOn(any(), any(), any(), any(), any())).thenReturn(Optional.of(BigDecimal.ZERO));
+        when(cover.claimRuleShare(any(), any())).thenReturn(Optional.of(BigDecimal.ZERO));
         claimable();
         PharmacyClaimRequestDTO typed = request();
 
@@ -216,8 +213,7 @@ class PharmacyClaimServiceImplTest {
     void d3408_aCoverageWithNoPlanKeepsTheTypedAmount() {
         FillCoverShare cover = mock(FillCoverShare.class);
         service.setFillCoverShare(cover);
-        when(cover.coverShare(any(), any())).thenReturn(Optional.empty());
-        when(cover.planShareOn(any(), any(), any(), any(), any())).thenReturn(Optional.empty());
+        when(cover.claimRuleShare(any(), any())).thenReturn(Optional.empty());
         claimable();
         PharmacyClaimRequestDTO untyped = request();
         untyped.setAmount(null);

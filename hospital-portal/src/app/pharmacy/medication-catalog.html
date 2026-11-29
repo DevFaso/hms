@@ -3,9 +3,9 @@
     <div>
       <p class="workspace-eyebrow">{{ 'PHARMACY_DASH.WORKSPACE' | translate }}</p>
       <h1 class="page-title">{{ 'PHARMACY.CATALOG_TITLE' | translate }}</h1>
-      <p class="page-subtitle">{{ 'PHARMACY.CATALOG_SUBTITLE' | translate }}</p>
+      <p class="page-subtitle">{{ subtitleKey() | translate }}</p>
     </div>
-    @if (canManage()) {
+    @if (canPropose()) {
       <button class="btn-primary" (click)="openCreate()">
         <span class="material-symbols-outlined">add</span>
         {{ 'PHARMACY.NEW_MEDICATION' | translate }}
@@ -135,16 +135,43 @@
       </button>
     </div>
   }
-  <div class="search-bar">
-    <span class="material-symbols-outlined search-icon">search</span>
-    <input
-      [attr.aria-label]="'PHARMACY.SEARCH_MEDICATIONS' | translate"
-      type="text"
-      [placeholder]="'PHARMACY.SEARCH_MEDICATIONS' | translate"
-      [(ngModel)]="searchTerm"
-      (keyup.enter)="onSearch()"
-      (ngModelChange)="onSearch()"
-    />
+  <div class="catalog-filters">
+    <div class="search-bar">
+      <span class="material-symbols-outlined search-icon">search</span>
+      <input
+        [attr.aria-label]="'PHARMACY.SEARCH_MEDICATIONS' | translate"
+        type="text"
+        [placeholder]="'PHARMACY.SEARCH_MEDICATIONS' | translate"
+        [(ngModel)]="searchTerm"
+        (keyup.enter)="onSearch()"
+        (ngModelChange)="onSearch()"
+      />
+    </div>
+    <!-- QA r82 D5152: the super-admin's global view, narrowed to one catalogue. -->
+    @if (inGlobalView()) {
+      <div class="field owner-filter">
+        <label for="catalog-owner-filter">{{
+          'PHARMACY.CATALOG_SCOPE.FILTER_LABEL' | translate
+        }}</label>
+        <select
+          id="catalog-owner-filter"
+          data-test="catalog-owner-filter"
+          [(ngModel)]="ownerFilter"
+          (ngModelChange)="onOwnerFilter()"
+        >
+          <option value="">{{ 'PHARMACY.CATALOG_SCOPE.FILTER_ALL' | translate }}</option>
+          <option value="NATIONAL">
+            {{ 'PHARMACY.CATALOG_SCOPE.NATIONAL_BADGE' | translate }}
+          </option>
+          <option value="HOSPITAL">
+            {{ 'PHARMACY.CATALOG_SCOPE.FILTER_ALL_HOSPITALS' | translate }}
+          </option>
+          @for (h of hospitals(); track h.id) {
+            <option [value]="h.id">{{ h.name }}</option>
+          }
+        </select>
+      </div>
+    }
   </div>
 
   @if (loading()) {
@@ -179,6 +206,17 @@
             <tr>
               <td>
                 <div class="med-name">{{ item.nameFr }}</div>
+                <!-- QA r82 D5152: whose catalogue the row is in, on every row. -->
+                @if (item.hospitalId) {
+                  <span class="badge badge-owner" data-test="catalog-owner">{{
+                    item.hospitalName || ('PHARMACY.CATALOG_SCOPE.HOSPITAL_UNNAMED' | translate)
+                  }}</span>
+                } @else {
+                  <span class="badge badge-national" data-test="catalog-owner">{{
+                    'PHARMACY.CATALOG_SCOPE.NATIONAL_BADGE' | translate
+                  }}</span>
+                }
+                {{ ' ' }}
                 @if (item.essentialList) {
                   <span class="badge badge-essential">{{
                     'PHARMACY.BADGE_ESSENTIAL' | translate
@@ -376,6 +414,65 @@
         </div>
         <form (ngSubmit)="submitForm()">
           <div class="modal-body">
+            <!-- QA r82 D5150: where the new medicine goes is an explicit, visible choice. -->
+            @if (!editing()) {
+              <div
+                class="scope-choice"
+                id="catalog-scope"
+                role="radiogroup"
+                tabindex="-1"
+                aria-labelledby="catalog-scope-legend"
+                [attr.aria-describedby]="
+                  inGlobalView() || scopeOptions().length > 1 ? 'catalog-scope-hint' : null
+                "
+                data-test="catalog-scope"
+              >
+                <p class="scope-legend" id="catalog-scope-legend">
+                  {{ 'PHARMACY.CATALOG_SCOPE.LEGEND' | translate }} *
+                </p>
+                @for (option of scopeOptions(); track option) {
+                  <label class="scope-option" [class.chosen]="chosenScope() === option">
+                    <input
+                      type="radio"
+                      name="catalogScope"
+                      [value]="option"
+                      [checked]="chosenScope() === option"
+                      [attr.data-test]="'catalog-scope-' + option"
+                      (change)="chooseScope(option)"
+                    />
+                    <span>
+                      <strong>{{ option | keyLabel: 'PHARMACY.CATALOG_SCOPE.OPTION.' }}</strong>
+                      <small>{{ option | keyLabel: 'PHARMACY.CATALOG_SCOPE.OPTION_HINT.' }}</small>
+                    </span>
+                  </label>
+                }
+                @if (inGlobalView()) {
+                  {{ ' '
+                  }}<small class="field-hint" id="catalog-scope-hint">{{
+                    'PHARMACY.CATALOG_SCOPE.GLOBAL_VIEW_HINT' | translate
+                  }}</small>
+                } @else if (scopeOptions().length > 1) {
+                  {{ ' '
+                  }}<small class="field-hint" id="catalog-scope-hint">{{
+                    'PHARMACY.CATALOG_SCOPE.HINT' | translate
+                  }}</small>
+                }
+              </div>
+            } @else {
+              <p class="scope-current" data-test="catalog-scope-current">
+                {{ 'PHARMACY.CATALOG_SCOPE.CURRENT' | translate }}
+                @if (editing()?.hospitalId) {
+                  <span class="badge badge-owner">{{
+                    editing()?.hospitalName ||
+                      ('PHARMACY.CATALOG_SCOPE.HOSPITAL_UNNAMED' | translate)
+                  }}</span>
+                } @else {
+                  <span class="badge badge-national">{{
+                    'PHARMACY.CATALOG_SCOPE.NATIONAL_BADGE' | translate
+                  }}</span>
+                }
+              </p>
+            }
             <div class="form-row">
               <div class="field">
                 <label for="nameFr">{{ 'PHARMACY.NAME_FR' | translate }} *</label>
@@ -574,41 +671,71 @@
             <!-- QA D4180 (r81): the entries that look like this one, before the proposal is sent. -->
             @if (similarEntries().length > 0) {
               <div class="similar-warning" role="alert" data-test="catalog-similar-warning">
-                <p>
-                  <span class="material-symbols-outlined" aria-hidden="true">warning</span>
-                  <strong>{{ 'PHARMACY.CATALOG_DUPLICATE.TITLE' | translate }}</strong>
-                </p>
-                <ul>
-                  @for (entry of similarEntries(); track $index) {
-                    <li>
-                      {{ catalogLabel(entry.label) }}
-                      {{ ' '
-                      }}<span class="chip">{{
-                        entry.state | keyLabel: 'PHARMACY.CATALOG_DUPLICATE.STATE.'
-                      }}</span>
-                      @if (entry.platform) {
+                @if (lookAlikes().length > 0) {
+                  <p>
+                    <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+                    <strong>{{ 'PHARMACY.CATALOG_DUPLICATE.TITLE' | translate }}</strong>
+                  </p>
+                  <ul>
+                    @for (entry of lookAlikes(); track $index) {
+                      <li>
+                        {{ catalogLabel(entry.label) }}
                         {{ ' '
                         }}<span class="chip">{{
-                          'PHARMACY.CATALOG_DUPLICATE.PLATFORM' | translate
+                          entry.state | keyLabel: 'PHARMACY.CATALOG_DUPLICATE.STATE.'
                         }}</span>
-                      }
-                      @if (entry.exact) {
-                        {{ ' '
-                        }}<span class="chip chip-exact">{{
-                          'PHARMACY.CATALOG_DUPLICATE.EXACT' | translate
+                        @if (entry.platform) {
+                          {{ ' '
+                          }}<span class="chip">{{
+                            'PHARMACY.CATALOG_DUPLICATE.PLATFORM' | translate
+                          }}</span>
+                        }
+                        @if (entry.exact) {
+                          {{ ' '
+                          }}<span class="chip chip-exact">{{
+                            'PHARMACY.CATALOG_DUPLICATE.EXACT' | translate
+                          }}</span>
+                        }
+                      </li>
+                    }
+                  </ul>
+                  <p>
+                    {{
+                      (hasExactDuplicate()
+                        ? exactHintKey()
+                        : 'PHARMACY.CATALOG_DUPLICATE.SIMILAR_HINT'
+                      ) | translate
+                    }}
+                  </p>
+                }
+                <!-- QA r82 D5154: the same medicine refused recently, and why. -->
+                @if (refusedLookAlikes().length > 0) {
+                  <p data-test="catalog-similar-refused">
+                    <strong>{{ 'PHARMACY.CATALOG_DUPLICATE.REFUSED_TITLE' | translate }}</strong>
+                  </p>
+                  <ul>
+                    @for (entry of refusedLookAlikes(); track $index) {
+                      <li>
+                        {{ catalogLabel(entry.label) }}
+                        @if (entry.exact) {
+                          {{ ' '
+                          }}<span class="chip chip-exact">{{
+                            'PHARMACY.CATALOG_DUPLICATE.EXACT' | translate
+                          }}</span>
+                        }
+                        <br />
+                        <span class="refusal-reason">{{
+                          'PHARMACY.CATALOG_DUPLICATE.REFUSED_REASON'
+                            | translate
+                              : {
+                                  reason: entry.refusalReason || '—',
+                                  date: (entry.refusedAt | serverTime | dateTime) || '—',
+                                }
                         }}</span>
-                      }
-                    </li>
-                  }
-                </ul>
-                <p>
-                  {{
-                    (hasExactDuplicate()
-                      ? 'PHARMACY.CATALOG_DUPLICATE.EXACT_HINT'
-                      : 'PHARMACY.CATALOG_DUPLICATE.SIMILAR_HINT'
-                    ) | translate
-                  }}
-                </p>
+                      </li>
+                    }
+                  </ul>
+                }
               </div>
             }
 
@@ -634,7 +761,7 @@
                   ? needsApproval()
                     ? 'PHARMACY.CATALOG_APPROVAL.EDIT_HINT_PROPOSES'
                     : 'PHARMACY.CATALOG_APPROVAL.EDIT_HINT_DIRECT'
-                  : 'PHARMACY.CATALOG_APPROVAL.CREATE_HINT'
+                  : createHintKey()
                 ) | translate
               }}</small>
             </div>

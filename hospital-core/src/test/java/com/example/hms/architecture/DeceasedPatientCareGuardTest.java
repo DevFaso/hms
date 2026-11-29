@@ -236,6 +236,8 @@ class DeceasedPatientCareGuardTest {
         Map.entry("DispenseBillingDeferral", BILLING), Map.entry("HospitalBillingPolicy", BILLING),
         Map.entry("CashSession", BILLING),
         Map.entry("StockCount", "physical pharmacy stock observations and reconciliations, no patient or care"),
+        // QA D2681 (r82): a nurse's draw from the ward store names no patient; it is the ward's stock.
+        Map.entry("WardStock", "a ward store's stock taken for the ward, names no patient"),
         Map.entry("DischargeApproval", "discharge and stay close-out"),
         Map.entry("DischargeSummary", "discharge and stay close-out"),
         Map.entry("Mortality", "the death record, and its dispute, which is what lifts the block"),

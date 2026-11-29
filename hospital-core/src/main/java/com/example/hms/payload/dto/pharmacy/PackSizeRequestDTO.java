@@ -28,7 +28,8 @@ public class PackSizeRequestDTO {
     private Integer unitsPerPack;
 
     /** The unit the stock is counted in from now on, the one prescriptions are written in ("comprimé"). */
-    @NotBlank
+    // QA D4196 (r82): the app's own words, not « unité : veuillez renseigner ce champ ».
+    @NotBlank(message = "{pharmacy.packSize.unitRequired}")
     @Size(max = 60)
     private String unit;
 
@@ -36,7 +37,7 @@ public class PackSizeRequestDTO {
     @Size(max = 60)
     private String packUnit;
 
-    @NotBlank
+    @NotBlank(message = "{pharmacy.packSize.reasonRequired}")
     @Size(max = 300)
     private String reason;
 

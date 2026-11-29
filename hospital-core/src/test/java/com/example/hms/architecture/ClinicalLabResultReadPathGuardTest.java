@@ -62,6 +62,8 @@ class ClinicalLabResultReadPathGuardTest {
         Map.entry("com/example/hms/fhir/write/ObservationFhirWriteService.java", "write path"),
         Map.entry("com/example/hms/service/CriticalValueNotificationService.java", "critical escalation of the row itself"),
         Map.entry("com/example/hms/service/DoctorWorklistServiceImpl.java", "a count, no values"),
+        Map.entry("com/example/hms/service/escalation/UrgentIncidentOrigins.java",
+            "QA D4901: the patient and ladder steps of a register line, no result values"),
         Map.entry("com/example/hms/service/InstrumentOutboxServiceImpl.java", "instrument transmit"),
         Map.entry("com/example/hms/service/LabOrderServiceImpl.java", "existence check for a performer change"),
         Map.entry("com/example/hms/service/transfusion/BloodGroupingOrderCompletion.java",

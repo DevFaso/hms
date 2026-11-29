@@ -1,5 +1,7 @@
 <div class="filter-bar">
   <div class="mode-picker">
+    <!-- QA D4908 (r82): the search is named for a screen reader. -->
+    <label class="sr-only" for="labor-patient">{{ 'MATERNITY.PATIENT' | translate }}</label>
     <app-patient-picker
       inputId="labor-patient"
       maternalOnly
@@ -44,7 +46,21 @@
               @for (row of ward(); track row.id) {
                 <li class="labor-ward-row" data-testid="labor-ward-row">
                   <div class="labor-ward-info">
-                    <strong>{{ row.patientName || ('COMMON.UNKNOWN' | translate) }}</strong>{{ ' '
+                    <strong>{{ row.patientName || ('COMMON.UNKNOWN' | translate) }}</strong>{{
+                      ' '
+                    }}
+                    @if (row.minorSafeguardingUnderYears) {
+                      <!-- QA D4908 (r82): the list entry of a minor in labour carries the mark her card has. -->
+                      <span class="labor-ward-minor" role="note" data-testid="labor-ward-minor">
+                        <span class="material-symbols-outlined" aria-hidden="true"
+                          >shield_person</span
+                        >
+                        {{
+                          'LABOR.WARD_MINOR' | translate: { years: row.minorSafeguardingUnderYears }
+                        }}
+                      </span>
+                    }
+                    {{ ' '
                     }}<span class="muted">
                       {{
                         'LABOR.WARD_ADMITTED'

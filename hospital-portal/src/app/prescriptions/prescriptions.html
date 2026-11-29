@@ -809,7 +809,7 @@
                       @for (d of dispenseHistory(); track d.id) {
                         <tr>
                           <td>
-                            {{ d.dispensedAt ? (d.dispensedAt | serverTime | date: 'short') : '—' }}
+                            {{ d.dispensedAt ? (d.dispensedAt | serverTime | dateTime) : '—' }}
                           </td>
                           <td>{{ d.medicationName || '—' }}</td>
                           <td>
@@ -849,7 +849,7 @@
                       @for (r of routingHistory(); track r.id) {
                         <tr>
                           <td>
-                            {{ r.decidedAt ? (r.decidedAt | serverTime | date: 'short') : '—' }}
+                            {{ r.decidedAt ? (r.decidedAt | serverTime | dateTime) : '—' }}
                           </td>
                           <td>{{ r.routingType | enumLabel: 'routingType' }}</td>
                           <td>{{ r.targetPharmacyName || '—' }}</td>
@@ -886,7 +886,9 @@
                                   | translate
                                     : {
                                         date:
-                                          (r.estimatedRestockDate | serverTime | date: 'shortDate'),
+                                          (r.estimatedRestockDate
+                                          | serverTime
+                                          | date: 'mediumDate'),
                                       }
                               }}</span>
                             }
