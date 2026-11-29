@@ -3,8 +3,9 @@ package com.example.hms.service;
 import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.AuditStatus;
 import com.example.hms.enums.PhoneOtpPurpose;
+import com.example.hms.exception.BusinessException;
 import com.example.hms.exception.ConflictException;
-import com.example.hms.exception.FieldBusinessException;
+import com.example.hms.exception.NotificationTransportUnavailableException;
 import com.example.hms.exception.ResourceNotFoundException;
 import com.example.hms.model.Hospital;
 import com.example.hms.model.Role;
@@ -21,6 +22,7 @@ import com.example.hms.repository.RoleRepository;
 import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
 import com.example.hms.security.tenant.TenantOwnership;
 import com.example.hms.service.support.AccountIdentifierLookup;
+import com.example.hms.service.support.DeskAccountLookupThrottle;
 import com.example.hms.utility.MessageUtil;
 import com.example.hms.utility.PhoneNumbers;
 import com.example.hms.utility.TransactionCallbacks;
@@ -66,11 +68,15 @@ import java.util.UUID;
 public class ExistingAccountPatientRegistrationService {
 
     static final String FIELD_CODE = "phoneVerificationId";
+    static final String MSG_LIMIT_REACHED = "phoneVerification.limitReached";
+    private static final String STEP_CODE = "EXISTING_ACCOUNT_CODE";
+    private static final String STEP_LINK = "EXISTING_ACCOUNT_LINK";
     private static final String ROLE_PATIENT = "ROLE_PATIENT";
 
     private final AccountIdentifierLookup accountLookup;
     private final PatientAccountLinkGuard accountLinkGuard;
     private final PhoneVerificationService phoneVerificationService;
+    private final DeskAccountLookupThrottle lookupThrottle;
     private final PatientService patientService;
     private final UserRoleHospitalAssignmentService assignmentService;
     private final UserRoleHospitalAssignmentRepository assignmentRepository;
@@ -83,13 +89,27 @@ public class ExistingAccountPatientRegistrationService {
     @Transactional
     public ExistingAccountChallengeResponseDTO sendCode(String identifier, UUID actorUserId) {
         UUID hospitalId = requireActingHospital();
-        User account = requireLinkableAccount(identifier, hospitalId, actorUserId);
+        // Before any account is looked up: a desk that used up its codes or its refusals gets one answer, whatever
+        // it names.
+        if (lookupThrottle.blocked(actorUserId) || phoneVerificationService.sendCapReached(actorUserId)) {
+            lookupThrottle.auditLimited(actorUserId, hospitalId, STEP_CODE);
+            throw new BusinessException(MSG_LIMIT_REACHED);
+        }
+        User account = findLinkableAccount(identifier, hospitalId, actorUserId).orElse(null);
+        if (account == null) {
+            lookupThrottle.recordRefusal(actorUserId, hospitalId, STEP_CODE,
+                DeskAccountLookupThrottle.REASON_NO_ELIGIBLE_ACCOUNT);
+            throw notLinkable();
+        }
         PhoneVerificationService.ChallengeView view;
         try {
             view = phoneVerificationService.requestVerification(account.getPhoneNumber(), actorUserId, hospitalId,
-                PhoneOtpPurpose.EXISTING_ACCOUNT_LINK);
-        } catch (FieldBusinessException unusablePhone) {
-            // The account's phone cannot receive a code (its shape, or a country not texted): answered as any other.
+                PhoneOtpPurpose.EXISTING_ACCOUNT_LINK, null);
+        } catch (BusinessException | NotificationTransportUnavailableException notSent) {
+            // No code could go out (the phone's shape or country, a code just sent to it, the gateway): answered as
+            // any other account.
+            lookupThrottle.recordRefusal(actorUserId, hospitalId, STEP_CODE,
+                DeskAccountLookupThrottle.REASON_CODE_NOT_SENT);
             throw notLinkable();
         }
         return new ExistingAccountChallengeResponseDTO(view.challengeId(), view.maskedPhone(), view.expiresAt());
@@ -99,11 +119,21 @@ public class ExistingAccountPatientRegistrationService {
     @Transactional
     public PatientResponseDTO register(ExistingAccountPatientRequestDTO request, UUID actorUserId, Locale locale) {
         UUID hospitalId = requireActingHospital();
-        User account = requireLinkableAccount(request.getIdentifier(), hospitalId, actorUserId);
-        // The code went to the account's own phone: reading it back shows the person holds the account.
-        if (!phoneVerificationService.consumeBoundChallenge(request.getPhoneVerificationId(),
-                account.getPhoneNumber(), PhoneOtpPurpose.EXISTING_ACCOUNT_LINK, actorUserId, hospitalId)) {
-            throw new FieldBusinessException(FIELD_CODE, "linkedAccount.codeNotConfirmed");
+        if (lookupThrottle.blocked(actorUserId)) {
+            lookupThrottle.auditLimited(actorUserId, hospitalId, STEP_LINK);
+            throw new BusinessException(MSG_LIMIT_REACHED);
+        }
+        // The code went to the account's own phone: reading it back shows the person holds the account. An account
+        // no code could be sent to answers as a code not read back.
+        User account = findLinkableAccount(request.getIdentifier(), hospitalId, actorUserId)
+            .filter(found -> phoneVerificationService.consumeBoundChallenge(request.getPhoneVerificationId(),
+                found.getPhoneNumber(), PhoneOtpPurpose.EXISTING_ACCOUNT_LINK, actorUserId, hospitalId, null))
+            .orElse(null);
+        if (account == null) {
+            lookupThrottle.recordRefusal(actorUserId, hospitalId, STEP_LINK,
+                DeskAccountLookupThrottle.REASON_CODE_NOT_CONFIRMED);
+            // A state of the step, not a value of the form: answered 409 on the code field.
+            throw new ConflictException(FIELD_CODE + ":linkedAccount.codeNotConfirmed");
         }
 
         PatientRequestDTO patient = request.getPatient();
@@ -161,14 +191,21 @@ public class ExistingAccountPatientRegistrationService {
      * code to, and a staff account of another hospital only with no patient record yet. Every other answers with the
      * one refusal.
      */
-    private User requireLinkableAccount(String identifier, UUID hospitalId, UUID actorUserId) {
-        User account = accountLookup.find(identifier, callingCodeOf(hospitalId))
+    private Optional<User> findLinkableAccount(String identifier, UUID hospitalId, UUID actorUserId) {
+        return accountLookup.find(identifier, callingCodeOf(hospitalId))
             .filter(user -> user.isActive() && !user.isDeleted())
             .filter(user -> !user.getId().equals(actorUserId))
             .filter(user -> user.getPhoneNumber() != null && !user.getPhoneNumber().isBlank())
-            .orElseThrow(ExistingAccountPatientRegistrationService::notLinkable);
-        accountLinkGuard.requireLinkableExistingStaffAccount(account, hospitalId);
-        return account;
+            .filter(user -> isLinkableHere(user, hospitalId));
+    }
+
+    private boolean isLinkableHere(User account, UUID hospitalId) {
+        try {
+            accountLinkGuard.requireLinkableExistingStaffAccount(account, hospitalId);
+            return true;
+        } catch (ConflictException notLinkable) {
+            return false;
+        }
     }
 
     private static ConflictException notLinkable() {

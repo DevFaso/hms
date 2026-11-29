@@ -128,11 +128,11 @@ class StaffElsewherePatientHereIT extends BaseIT {
         patientB = savePatient("Bintou", "Elsewhere", hospitalB);
 
         when(phoneVerificationService.requestVerification(eq(nurseB.getPhoneNumber()), any(), any(),
-                eq(PhoneOtpPurpose.EXISTING_ACCOUNT_LINK)))
+                eq(PhoneOtpPurpose.EXISTING_ACCOUNT_LINK), any()))
             .thenReturn(new PhoneVerificationService.ChallengeView(challengeId, "+226 ** ** 12 34",
                 LocalDateTime.now().plusMinutes(10), false));
         when(phoneVerificationService.consumeBoundChallenge(eq(challengeId), anyString(),
-                eq(PhoneOtpPurpose.EXISTING_ACCOUNT_LINK), any(), any()))
+                eq(PhoneOtpPurpose.EXISTING_ACCOUNT_LINK), any(), any(), any()))
             .thenAnswer(call -> nurseB.getPhoneNumber().equals(call.getArgument(1))
                 && receptionistA.getId().equals(call.getArgument(3))
                 && hospitalA.getId().equals(call.getArgument(4)));
@@ -173,13 +173,13 @@ class StaffElsewherePatientHereIT extends BaseIT {
         assertThat(roles).anyMatch(a -> a.getHospital().getId().equals(hospitalB.getId())
             && ROLE_NURSE.equals(a.getRole().getCode()));
         verify(phoneVerificationService).consumeBoundChallenge(challengeId, nurseB.getPhoneNumber(),
-            PhoneOtpPurpose.EXISTING_ACCOUNT_LINK, receptionistA.getId(), hospitalA.getId());
+            PhoneOtpPurpose.EXISTING_ACCOUNT_LINK, receptionistA.getId(), hospitalA.getId(), null);
     }
 
     @Test
     @DisplayName("a code not read back for this account registers nothing")
     void withoutTheCodeNothingIsRegistered() throws Exception {
-        when(phoneVerificationService.consumeBoundChallenge(eq(challengeId), anyString(), any(), any(), any()))
+        when(phoneVerificationService.consumeBoundChallenge(eq(challengeId), anyString(), any(), any(), any(), any()))
             .thenReturn(false);
 
         MvcResult refused = mockMvc.perform(post(API + "/patients/existing-account")
@@ -187,7 +187,7 @@ class StaffElsewherePatientHereIT extends BaseIT {
                 .with(as(receptionistA, List.of(ROLE_RECEPTIONIST), null)))
             .andReturn();
 
-        assertThat(refused.getResponse().getStatus()).as(refused.getResponse().getContentAsString()).isEqualTo(400);
+        assertThat(refused.getResponse().getStatus()).as(refused.getResponse().getContentAsString()).isEqualTo(409);
         assertThat(patientRepository.findByUserId(nurseB.getId())).isEmpty();
         assertThat(assignmentRepository.existsByUserIdAndHospitalIdAndActiveTrue(nurseB.getId(), hospitalA.getId()))
             .isFalse();

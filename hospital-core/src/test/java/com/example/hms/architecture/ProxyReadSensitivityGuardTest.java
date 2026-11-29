@@ -192,7 +192,7 @@ class ProxyReadSensitivityGuardTest {
             "the desk gives a verified parent's grant after the holder's code: writes a grant row, reads no record"),
         Map.entry("service/recordaccess/GuardianAccessService.java#revoke", "the desk withdraws a grant: writes a grant row"),
         Map.entry("service/recordaccess/GuardianAccessService.java#isEnded", "reads a grant's expiry and the 18 lapse"),
-        Map.entry("service/recordaccess/GuardianAccessService.java#requireNoVerifiedGrant",
+        Map.entry("service/recordaccess/GuardianAccessService.java#holdsVerifiedGrant",
             "reads whether the holder already holds a verified grant: a grant row, no record"),
         Map.entry("service/recordaccess/GuardianAccessService.java#overviewOf",
             "the desk's screen: the minor's grants (masked phone, relationship, verified), no record content"),

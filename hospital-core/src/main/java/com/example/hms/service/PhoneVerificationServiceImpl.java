@@ -92,12 +92,19 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
     @Override
     public ChallengeView requestRegistrationVerification(String rawPhone, UUID requestedByUserId, UUID hospitalId) {
         return requestVerification(rawPhone, requestedByUserId, hospitalId,
-            PhoneOtpPurpose.REGISTRATION_PHONE_VERIFICATION);
+            PhoneOtpPurpose.REGISTRATION_PHONE_VERIFICATION, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean sendCapReached(UUID requestedByUserId) {
+        return requestedByUserId != null && challengeRepository.countByRequestedByUserIdAndCreatedAtAfter(
+            requestedByUserId, LocalDateTime.now(clock).minusHours(1)) >= MAX_SENDS_PER_USER_PER_HOUR;
     }
 
     @Override
     public ChallengeView requestVerification(String rawPhone, UUID requestedByUserId, UUID hospitalId,
-                                             PhoneOtpPurpose purpose) {
+                                             PhoneOtpPurpose purpose, UUID subjectId) {
         if (purpose == null) {
             throw new IllegalArgumentException("purpose");
         }
@@ -109,8 +116,7 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
 
         // ── Send-abuse guards: SMS dispatches cost money and can harass a
         // victim's phone. Cooldown per number + hourly cap per staff account. ──
-        if (challengeRepository.countByRequestedByUserIdAndCreatedAtAfter(
-                requestedByUserId, LocalDateTime.now(clock).minusHours(1)) >= MAX_SENDS_PER_USER_PER_HOUR) {
+        if (sendCapReached(requestedByUserId)) {
             throw new BusinessException("phoneVerification.limitReached");
         }
         List<PhoneOtpChallenge> active = challengeRepository
@@ -152,6 +158,7 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
             .attempts(0)
             .requestedByUserId(requestedByUserId)
             .hospitalId(hospitalId)
+            .subjectId(subjectId)
             .build();
         PhoneOtpChallenge saved = challengeRepository.save(challenge);
         emitOtpAudit("OTP dispatched to " + maskPhone(phone), requestedByUserId, saved.getId());
@@ -282,7 +289,7 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
 
     @Override
     public boolean consumeBoundChallenge(UUID challengeId, String rawPhone, PhoneOtpPurpose purpose,
-                                         UUID requestedByUserId, UUID hospitalId) {
+                                         UUID requestedByUserId, UUID hospitalId, UUID subjectId) {
         if (challengeId == null || rawPhone == null || rawPhone.isBlank() || purpose == null
             || requestedByUserId == null || hospitalId == null) {
             return false;
@@ -292,6 +299,7 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
         return challengeRepository.findByIdAndRequestedByUserId(challengeId, requestedByUserId)
             .filter(c -> c.getPurpose() == purpose)
             .filter(c -> hospitalId.equals(c.getHospitalId()))
+            .filter(c -> java.util.Objects.equals(subjectId, c.getSubjectId()))
             .filter(PhoneOtpChallenge::isVerified)
             .filter(c -> !c.isUsedForRegistration())
             .filter(c -> c.getCreatedAt() != null && !c.getCreatedAt().isBefore(oldest))

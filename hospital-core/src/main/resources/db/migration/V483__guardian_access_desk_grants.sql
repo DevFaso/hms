@@ -25,6 +25,8 @@ ALTER TABLE clinical.patient_proxies ADD COLUMN IF NOT EXISTS granted_by_staff_u
 ALTER TABLE clinical.patient_proxies ADD COLUMN IF NOT EXISTS granted_at_hospital_id uuid;
 ALTER TABLE clinical.patient_proxies ADD COLUMN IF NOT EXISTS revoked_by_user_id uuid;
 ALTER TABLE clinical.patient_proxies ADD COLUMN IF NOT EXISTS revocation_reason text;
+-- The minor a guardian's verification code is sent about: the code gives access to that minor's record only.
+ALTER TABLE security.phone_otp_challenges ADD COLUMN IF NOT EXISTS subject_id uuid;
 
 DO $$
 BEGIN

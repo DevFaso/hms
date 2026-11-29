@@ -160,8 +160,8 @@ class MinorDeskPathGuardTest {
         int written = grantBody.indexOf("patientProxyRepository.save(grant)");
         assertThat(consumed).as("the holder's code is claimed").isPositive();
         assertThat(written).as("...before the grant is written").isGreaterThan(consumed);
-        assertThat(grantBody).contains("holder.getPhoneNumber()", "PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT",
-            "requireEligibleHolder(");
+        assertThat(grantBody).contains("found.getPhoneNumber()", "PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT",
+            "findEligibleHolder(", "patient.getId()))");
         assertThat(service).as("the desk reads no holder's name or username")
             .doesNotContain("getFirstName()", "getLastName()", "getUsername()");
     }

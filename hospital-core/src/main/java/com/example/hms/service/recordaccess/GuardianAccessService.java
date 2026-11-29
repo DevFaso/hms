@@ -35,7 +35,9 @@ import com.example.hms.service.AuditEventLogService;
 import com.example.hms.service.PhoneVerificationService;
 import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
 import com.example.hms.service.clinicalrules.ProvisionalRule;
+import com.example.hms.exception.NotificationTransportUnavailableException;
 import com.example.hms.service.support.AccountIdentifierLookup;
+import com.example.hms.service.support.DeskAccountLookupThrottle;
 import com.example.hms.utility.ActivationDeliveryTracker;
 import com.example.hms.utility.MessageUtil;
 import com.example.hms.utility.PhoneNumbers;
@@ -55,6 +57,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -102,6 +105,10 @@ public class GuardianAccessService {
     private static final String CODE_FIELD = "phoneVerificationId";
     private static final String CO_APPROVAL_FIELD = "minorCoApproved";
     private static final String ROLE_PREFIX = "ROLE_";
+    static final String MSG_LIMIT_REACHED = "phoneVerification.limitReached";
+    private static final String MSG_CODE_NOT_CONFIRMED = "guardianAccess.codeNotConfirmed";
+    private static final String STEP_CODE = "GUARDIAN_ACCESS_CODE";
+    private static final String STEP_GRANT = "GUARDIAN_ACCESS_GRANT";
     /** The roles whose opt-out only an administrator ends (codes read with or without the ROLE_ prefix). */
     private static final Set<String> ADMINISTRATOR_ROLES = Set.of("HOSPITAL_ADMIN", "SUPER_ADMIN");
     /** The characters of a document reference the overview shows. */
@@ -115,6 +122,7 @@ public class GuardianAccessService {
     private final HospitalRepository hospitalRepository;
     private final AccountIdentifierLookup accountLookup;
     private final PhoneVerificationService phoneVerificationService;
+    private final DeskAccountLookupThrottle lookupThrottle;
     private final RecordSharingOptOutService optOutService;
     private final MinorPortalRightsGuard minorPortalRights;
     private final AuditEventLogService auditEventLogService;
@@ -140,14 +148,32 @@ public class GuardianAccessService {
         Patient patient = requirePatientInTenant(patientId, hospitalId);
         requireMinor(patient);
         requireUnrestrictedOrAdmin(patient, actorIsHospitalAdmin);
-        User holder = requireEligibleHolder(request.holderIdentifier(), patient, hospitalId, actorUserId);
-        requireNoVerifiedGrant(patient, holder);
+        // Before any account is looked up: a desk that used up its codes or its refusals gets one answer, whatever
+        // it names.
+        if (lookupThrottle.blocked(actorUserId) || phoneVerificationService.sendCapReached(actorUserId)) {
+            lookupThrottle.auditLimited(actorUserId, hospitalId, STEP_CODE);
+            throw new BusinessException(MSG_LIMIT_REACHED);
+        }
+        User holder = findEligibleHolder(request.holderIdentifier(), patient, hospitalId, actorUserId)
+            .orElse(null);
+        if (holder == null) {
+            lookupThrottle.recordRefusal(actorUserId, hospitalId, STEP_CODE,
+                DeskAccountLookupThrottle.REASON_NO_ELIGIBLE_ACCOUNT);
+            throw holderNotEligible();
+        }
+        if (holdsVerifiedGrant(patient, holder)) {
+            // Answered as any account that cannot receive this access: the overview already lists the grant.
+            throw holderNotEligible();
+        }
         PhoneVerificationService.ChallengeView view;
         try {
             view = phoneVerificationService.requestVerification(holder.getPhoneNumber(), actorUserId, hospitalId,
-                PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT);
-        } catch (FieldBusinessException unusablePhone) {
-            // The account's phone cannot receive a code (its shape, or a country not texted): answered as any other.
+                PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT, patient.getId());
+        } catch (BusinessException | NotificationTransportUnavailableException notSent) {
+            // No code could go out (the phone's shape or country, a code just sent to it, the gateway): answered as
+            // any account that cannot receive this access.
+            lookupThrottle.recordRefusal(actorUserId, hospitalId, STEP_CODE,
+                DeskAccountLookupThrottle.REASON_CODE_NOT_SENT);
             throw holderNotEligible();
         }
         return new GuardianHolderCodeResponseDTO(view.challengeId(), view.maskedPhone(), request.relationship(),
@@ -167,13 +193,23 @@ public class GuardianAccessService {
         Patient patient = requirePatientInTenant(patientId, hospitalId);
         requireMinor(patient);
         requireUnrestrictedOrAdmin(patient, actorIsHospitalAdmin);
-        User holder = requireEligibleHolder(request.holderIdentifier(), patient, hospitalId, actorUserId);
+        if (lookupThrottle.blocked(actorUserId)) {
+            lookupThrottle.auditLimited(actorUserId, hospitalId, STEP_GRANT);
+            throw new BusinessException(MSG_LIMIT_REACHED);
+        }
         // One desk grant of this minor at a time: two desks giving the same access leave one row.
         patientRepository.lockByIdUnscoped(patient.getId());
-        // The code went to the account's own phone: reading it back shows the person at the desk holds the account.
-        if (!phoneVerificationService.consumeBoundChallenge(request.phoneVerificationId(), holder.getPhoneNumber(),
-                PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT, actorUserId, hospitalId)) {
-            throw new FieldBusinessException(CODE_FIELD, "guardianAccess.codeNotConfirmed");
+        // The code went to the account's own phone, about this minor: reading it back shows the person at the desk
+        // holds the account. An account no code could be sent to answers as a code not read back.
+        User holder = findEligibleHolder(request.holderIdentifier(), patient, hospitalId, actorUserId)
+            .filter(found -> phoneVerificationService.consumeBoundChallenge(request.phoneVerificationId(),
+                found.getPhoneNumber(), PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT, actorUserId, hospitalId,
+                patient.getId()))
+            .orElse(null);
+        if (holder == null) {
+            lookupThrottle.recordRefusal(actorUserId, hospitalId, STEP_GRANT,
+                DeskAccountLookupThrottle.REASON_CODE_NOT_CONFIRMED);
+            throw new FieldBusinessException(CODE_FIELD, MSG_CODE_NOT_CONFIRMED);
         }
 
         LocalDateTime now = LocalDateTime.now(clock);
@@ -353,7 +389,8 @@ public class GuardianAccessService {
      * The account a minor's access may be given to, or the one refusal: an active patient-portal account with a phone
      * the code can go to, held by an adult, and neither the minor's own account nor the desk user's.
      */
-    private User requireEligibleHolder(String identifier, Patient patient, UUID hospitalId, UUID actorUserId) {
+    private Optional<User> findEligibleHolder(String identifier, Patient patient, UUID hospitalId,
+                                              UUID actorUserId) {
         UUID minorAccountId = patient.getUser() == null ? null : patient.getUser().getId();
         return accountLookup.find(identifier, callingCodeOf(hospitalId))
             .filter(account -> !account.getId().equals(minorAccountId))
@@ -361,8 +398,7 @@ public class GuardianAccessService {
             .filter(account -> !account.getId().equals(actorUserId))
             .filter(account -> account.getPhoneNumber() != null && !account.getPhoneNumber().isBlank())
             .filter(this::isPatientPortalAccount)
-            .filter(this::isHeldByAnAdult)
-            .orElseThrow(GuardianAccessService::holderNotEligible);
+            .filter(this::isHeldByAnAdult);
     }
 
     private static FieldBusinessException holderNotEligible() {
@@ -389,16 +425,13 @@ public class GuardianAccessService {
     }
 
     /** A holder who already has a verified access to this record is not sent a code for a second one. */
-    private void requireNoVerifiedGrant(Patient patient, User holder) {
+    private boolean holdsVerifiedGrant(Patient patient, User holder) {
         LocalDateTime now = LocalDateTime.now(clock);
-        boolean verified = patientProxyRepository
+        return patientProxyRepository
             .findByGrantorPatient_IdAndProxyUser_IdAndStatus(patient.getId(), holder.getId(), ProxyStatus.ACTIVE)
             .filter(grant -> !isEnded(grant, now))
             .filter(PatientProxy::isVerifiedParentOrGuardian)
             .isPresent();
-        if (verified) {
-            throw new ConflictException(HOLDER_FIELD + ":" + MSG_ALREADY_GRANTED);
-        }
     }
 
     /** The user who recorded an opt-out holds a hospital-admin or super-admin role. */

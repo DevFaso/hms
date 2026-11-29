@@ -22,6 +22,7 @@ import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
 import com.example.hms.security.context.HospitalContext;
 import com.example.hms.security.context.HospitalContextHolder;
 import com.example.hms.service.support.AccountIdentifierLookup;
+import com.example.hms.service.support.DeskAccountLookupThrottle;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import org.junit.jupiter.api.AfterEach;
@@ -84,7 +85,8 @@ class ExistingAccountPatientRegistrationServiceTest {
     void setUp() {
         Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
         service = new ExistingAccountPatientRegistrationService(accountLookup, accountLinkGuard,
-            phoneVerificationService, patientService, assignmentService, assignmentRepository, roleRepository,
+            phoneVerificationService,
+            new DeskAccountLookupThrottle(java.time.Clock.systemDefaultZone(), auditEventLogService), patientService, assignmentService, assignmentRepository, roleRepository,
             hospitalRepository, auditEventLogService, validator);
         HospitalContextHolder.setContext(HospitalContext.builder().activeHospitalId(hospitalA).build());
 
@@ -109,11 +111,11 @@ class ExistingAccountPatientRegistrationServiceTest {
             return created;
         });
         when(phoneVerificationService.requestVerification(nurse.getPhoneNumber(), deskUserId, hospitalA,
-            PhoneOtpPurpose.EXISTING_ACCOUNT_LINK))
+            PhoneOtpPurpose.EXISTING_ACCOUNT_LINK, null))
             .thenReturn(new PhoneVerificationService.ChallengeView(challengeId, "+226 ** ** 22 33",
                 LocalDateTime.now().plusMinutes(10), false));
         when(phoneVerificationService.consumeBoundChallenge(challengeId, nurse.getPhoneNumber(),
-            PhoneOtpPurpose.EXISTING_ACCOUNT_LINK, deskUserId, hospitalA)).thenReturn(true);
+            PhoneOtpPurpose.EXISTING_ACCOUNT_LINK, deskUserId, hospitalA, null)).thenReturn(true);
         PatientResponseDTO response = new PatientResponseDTO();
         response.setId(UUID.randomUUID());
         when(patientService.createPatientOnConfirmedStaffAccount(any(), any())).thenReturn(response);
@@ -132,7 +134,7 @@ class ExistingAccountPatientRegistrationServiceTest {
         assertThat(sent.challengeId()).isEqualTo(challengeId);
         verify(accountLinkGuard).requireLinkableExistingStaffAccount(nurse, hospitalA);
         verify(phoneVerificationService).requestVerification(nurse.getPhoneNumber(), deskUserId, hospitalA,
-            PhoneOtpPurpose.EXISTING_ACCOUNT_LINK);
+            PhoneOtpPurpose.EXISTING_ACCOUNT_LINK, null);
         verify(phoneVerificationService, never()).requestRegistrationVerification(any(), any(), any());
     }
 
@@ -144,7 +146,7 @@ class ExistingAccountPatientRegistrationServiceTest {
         // F5: the code proves this step only: its purpose, this desk user, this hospital (and, in the
         // verification service, a short age and one use).
         verify(phoneVerificationService).consumeBoundChallenge(challengeId, nurse.getPhoneNumber(),
-            PhoneOtpPurpose.EXISTING_ACCOUNT_LINK, deskUserId, hospitalA);
+            PhoneOtpPurpose.EXISTING_ACCOUNT_LINK, deskUserId, hospitalA, null);
         verify(phoneVerificationService, never()).consumeVerifiedChallenge(any(), any());
         ArgumentCaptor<UserRoleHospitalAssignmentRequestDTO> role =
             ArgumentCaptor.forClass(UserRoleHospitalAssignmentRequestDTO.class);
@@ -172,14 +174,13 @@ class ExistingAccountPatientRegistrationServiceTest {
     @DisplayName("F5: a code not read back for this step (another purpose, desk or hospital) registers nothing")
     void withoutTheCodeNothingIsWritten() {
         when(phoneVerificationService.consumeBoundChallenge(challengeId, nurse.getPhoneNumber(),
-            PhoneOtpPurpose.EXISTING_ACCOUNT_LINK, deskUserId, hospitalA)).thenReturn(false);
+            PhoneOtpPurpose.EXISTING_ACCOUNT_LINK, deskUserId, hospitalA, null)).thenReturn(false);
         // A registration code for the same phone would have been accepted by the old, unbound claim.
         when(phoneVerificationService.consumeVerifiedChallenge(challengeId, nurse.getPhoneNumber())).thenReturn(true);
         ExistingAccountPatientRequestDTO request = request();
 
         assertThatThrownBy(() -> service.register(request, deskUserId, Locale.FRENCH))
-            .isInstanceOf(FieldBusinessException.class)
-            .extracting("messageKey").isEqualTo("linkedAccount.codeNotConfirmed");
+            .isInstanceOf(ConflictException.class).hasMessage("phoneVerificationId:linkedAccount.codeNotConfirmed");
         verify(assignmentService, never()).assignRoleOnAccountCreation(any());
         verify(patientService, never()).createPatientOnConfirmedStaffAccount(any(), any());
     }
@@ -192,10 +193,42 @@ class ExistingAccountPatientRegistrationServiceTest {
         ExistingAccountPatientRequestDTO request = request();
 
         assertThatThrownBy(() -> service.sendCode("awa.nurse", deskUserId)).isInstanceOf(ConflictException.class);
+        // At the register step an account no code could be sent to answers as a code not read back.
         assertThatThrownBy(() -> service.register(request, deskUserId, Locale.FRENCH))
-            .isInstanceOf(ConflictException.class);
-        verify(phoneVerificationService, never()).requestVerification(any(), any(), any(), any());
-        verify(phoneVerificationService, never()).consumeBoundChallenge(any(), any(), any(), any(), any());
+            .isInstanceOf(ConflictException.class).hasMessage("phoneVerificationId:linkedAccount.codeNotConfirmed");
+        verify(phoneVerificationService, never()).requestVerification(any(), any(), any(), any(), any());
+        verify(phoneVerificationService, never()).consumeBoundChallenge(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("F6: once the desk's codes are used up, a linkable and an unknown identifier get the same answer")
+    void aCappedDeskGetsOneAnswerWhateverItNames() {
+        when(accountLookup.find(eq("nobody"), anyString())).thenReturn(Optional.empty());
+        when(phoneVerificationService.sendCapReached(deskUserId)).thenReturn(true);
+
+        for (String identifier : List.of("awa.nurse", "nobody")) {
+            assertThatThrownBy(() -> service.sendCode(identifier, deskUserId))
+                .as(identifier).isInstanceOf(com.example.hms.exception.BusinessException.class)
+                .extracting("messageKey").isEqualTo("phoneVerification.limitReached");
+        }
+        verify(accountLookup, never()).find(any(), any());
+        verify(phoneVerificationService, never()).requestVerification(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("F6: refusals count: after the hour's allowance a linkable identifier answers as the capped desk")
+    void refusalsCountTowardsTheLimit() {
+        when(accountLookup.find(eq("nobody"), anyString())).thenReturn(Optional.empty());
+        for (int i = 0; i < DeskAccountLookupThrottle.MAX_REFUSALS; i++) {
+            assertThatThrownBy(() -> service.sendCode("nobody", deskUserId))
+                .isInstanceOf(ConflictException.class).hasMessage(PatientAccountLinkGuard.EXISTING_NOT_LINKABLE_KEY);
+        }
+        assertThatThrownBy(() -> service.sendCode("awa.nurse", deskUserId))
+            .isInstanceOf(com.example.hms.exception.BusinessException.class)
+            .extracting("messageKey").isEqualTo("phoneVerification.limitReached");
+        verify(phoneVerificationService, never()).requestVerification(any(), any(), any(), any(), any());
+        verify(auditEventLogService, org.mockito.Mockito.atLeast(DeskAccountLookupThrottle.MAX_REFUSALS + 1))
+            .logEvent(any());
     }
 
     @Test
@@ -215,11 +248,11 @@ class ExistingAccountPatientRegistrationServiceTest {
             assertThatThrownBy(() -> service.sendCode(identifier, actor))
                 .as(identifier).isInstanceOf(ConflictException.class).hasMessage(notLinkable);
         }
-        verify(phoneVerificationService, never()).requestVerification(any(), any(), any(), any());
+        verify(phoneVerificationService, never()).requestVerification(any(), any(), any(), any(), any());
 
         // A phone no code can be sent to (its shape, an untexted country) answers the same.
         account("abroad", "+33612345678");
-        when(phoneVerificationService.requestVerification(eq("+33612345678"), any(), any(), any()))
+        when(phoneVerificationService.requestVerification(eq("+33612345678"), any(), any(), any(), any()))
             .thenThrow(new FieldBusinessException("phoneNumber", "phoneVerification.phone.countryNotSupported"));
         assertThatThrownBy(() -> service.sendCode("abroad", deskUserId))
             .isInstanceOf(ConflictException.class).hasMessage(notLinkable);
