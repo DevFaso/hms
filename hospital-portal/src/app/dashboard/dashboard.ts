@@ -124,7 +124,7 @@ interface ScheduleSlot {
   isNow: boolean;
 }
 
-interface StatCard {
+export interface StatCard {
   key: string;
   label: string;
   value: number | string;
@@ -149,6 +149,28 @@ interface NavTile {
 // ────────────────────────────────────────────────────────────────────────────
 
 export { currentMedications };
+
+/**
+ * QA D4906 (r82): the « Alertes de sécurité » tile counts the critical laboratory results AND the urgent alerts of
+ * the escalation ladder that wait on the reader. It read 1 (and 0 for the médecin-chef) beside a banner of 17 (and 7)
+ * urgent alerts. It opens the in-basket, where both are acknowledged.
+ */
+export function safetyAlertsCard(
+  label: string,
+  criticalResults: number,
+  urgentAlerts: number,
+): StatCard {
+  const value = (criticalResults ?? 0) + (urgentAlerts ?? 0);
+  return {
+    key: 'safety_alerts',
+    label,
+    value,
+    icon: 'emergency',
+    color: value > 0 ? '#dc2626' : '#64748b',
+    bgColor: value > 0 ? '#fee2e2' : '#f1f5f9',
+    route: '/in-basket',
+  };
+}
 
 @Component({
   selector: 'app-dashboard',
@@ -800,14 +822,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
         bgColor: cs.pendingOrderReviewCount > 0 ? '#ccebe4' : '#f1f5f9',
         route: '/lab',
       },
-      {
-        key: 'safety_alerts',
-        label: this.t('DASHBOARD.SAFETY_ALERTS'),
-        value: cs.activeSafetyAlertsCount,
-        icon: 'emergency',
-        color: cs.activeSafetyAlertsCount > 0 ? '#dc2626' : '#64748b',
-        bgColor: cs.activeSafetyAlertsCount > 0 ? '#fee2e2' : '#f1f5f9',
-      },
+      safetyAlertsCard(
+        this.t('DASHBOARD.SAFETY_ALERTS'),
+        cs.activeSafetyAlertsCount,
+        this.urgentAlertsWaiting(),
+      ),
     ];
   });
 

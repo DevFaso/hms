@@ -89,6 +89,8 @@ public class UrgentAlertOverviewService {
     private final InBasketMapper inBasketMapper;
     private final MessageSource messageSource;
     private final Clock clock;
+    /** QA D4901: the records behind the lines whose alert is not on the escalation table. */
+    private final UrgentIncidentOrigins origins;
 
     /** The reader's urgent alerts at the hospital: those to acknowledge, and those she documented. */
     @Transactional(readOnly = true)
@@ -100,8 +102,19 @@ public class UrgentAlertOverviewService {
             ObstetricAlertEscalationWorker.REFERENCE_TYPE);
         List<ObstetricAlertEscalation> documented = escalations.findOpenDocumentedBy(hospitalId, userId);
         LocalDateTime oldest = null;
+        // QA D4907 (r82): an alert waits from its first notice, not from when the reader's own copy was filed (the
+        // médecin-chef's copy is half an hour younger than the alert): « la plus ancienne attend depuis 19 min »
+        // stood for an alert raised 37 minutes before.
+        Set<UUID> alertIds = new LinkedHashSet<>();
+        open.stream().map(InBasketItem::getReferenceId).filter(Objects::nonNull).forEach(alertIds::add);
+        Map<UUID, LocalDateTime> raisedAt = new HashMap<>();
+        for (ObstetricAlertEscalation row : escalations.findAllById(alertIds)) {
+            if (hospitalId.equals(row.getHospitalId()) && row.getFirstNoticeFiledAt() != null) {
+                raisedAt.put(row.getId(), row.getFirstNoticeFiledAt());
+            }
+        }
         for (InBasketItem item : open) {
-            oldest = earlier(oldest, item.getCreatedAt());
+            oldest = earlier(oldest, raisedAt.getOrDefault(item.getReferenceId(), item.getCreatedAt()));
         }
         for (ObstetricAlertEscalation row : documented) {
             oldest = earlier(oldest, row.getFirstNoticeFiledAt());
@@ -180,31 +193,61 @@ public class UrgentAlertOverviewService {
         for (UrgentAlertIncident incident : register) {
             ObstetricAlertEscalation row = rows.get(incident.getSourceId());
             String source = row != null ? row.getSourceType() : incident.getSourceType();
-            UUID patientId = lead && row != null ? row.getPatientId() : null;
-            // One case per patient and day, keyed by the id of the first incident of the case in this register:
-            // an administrator reads which lines belong together, never whose they are. Review of #1393 (F3): the
-            // key is never derived from the patient, so nothing outside the server can recompute it.
-            String caseKey = row == null || incident.getOpenedAt() == null ? incident.getId().toString()
-                : caseKeys.computeIfAbsent(row.getPatientId() + ":" + incident.getOpenedAt().toLocalDate(),
-                    group -> incident.getId().toString());
-            lines.add(new UrgentAlertIncidentDTO(incident.getId(), caseKey, source, sourceLabel(source, locale),
-                patientId, patientId == null ? null : patientNames.get(patientId),
-                row == null ? null : row.getFirstNoticeFiledAt(), incident.getOpenedAt(),
-                incident.getMinutesUnacknowledged(), incident.getRecipientsTold(),
-                row == null ? null : Integer.valueOf(row.getEscalationLevel()),
-                row == null ? null : row.getLastEscalationAt(),
-                incident.getResolvedByUserId() == null ? null : names.get(incident.getResolvedByUserId()),
-                incident.getResolvedAt(), incident.getResolution()));
+            // QA D4901 (r82): a line whose alert lives on its own record (a critical imaging finding, a critical
+            // questionnaire answer) reads its patient and its steps there, as the ladder's alerts do on their row.
+            UrgentIncidentOrigins.Origin origin = row != null ? originOf(row, patientNames)
+                : origins.of(incident.getSourceType(), incident.getSourceId(), hospitalId).orElse(null);
+            lines.add(line(incident.getId(), caseKey(caseKeys, incident.getId(), origin, incident.getOpenedAt()),
+                source, locale, lead, origin, new Outcome(incident.getOpenedAt(), incident.getMinutesUnacknowledged(),
+                    incident.getRecipientsTold(),
+                    incident.getResolvedByUserId() == null ? null : names.get(incident.getResolvedByUserId()),
+                    incident.getResolvedAt(), incident.getResolution())));
         }
         for (CriticalResultIncident incident : labIncidents.findRegister(hospitalId, since)) {
-            lines.add(new UrgentAlertIncidentDTO(incident.getId(), incident.getId().toString(), SOURCE_LAB_RESULT,
-                sourceLabel(SOURCE_LAB_RESULT, locale), null, null, null, incident.getOpenedAt(),
-                incident.getMinutesUnacknowledged(), incident.getRecipientsTold(), null, null,
-                incident.getResolvedByDisplay(), incident.getResolvedAt(), incident.getResolution()));
+            UrgentIncidentOrigins.Origin origin = origins.ofLabResult(incident.getLabResultId(), hospitalId).orElse(null);
+            lines.add(line(incident.getId(), caseKey(caseKeys, incident.getId(), origin, incident.getOpenedAt()),
+                SOURCE_LAB_RESULT, locale, lead, origin, new Outcome(incident.getOpenedAt(),
+                    incident.getMinutesUnacknowledged(), incident.getRecipientsTold(), incident.getResolvedByDisplay(),
+                    incident.getResolvedAt(), incident.getResolution())));
         }
         lines.sort(Comparator.comparing(UrgentAlertIncidentDTO::openedAt,
             Comparator.nullsLast(Comparator.reverseOrder())));
         return lines;
+    }
+
+    /** The row of a ladder alert as a register origin: its patient (named for the médecin-chef only) and steps. */
+    private static UrgentIncidentOrigins.Origin originOf(ObstetricAlertEscalation row, Map<UUID, String> patientNames) {
+        return new UrgentIncidentOrigins.Origin(row.getPatientId(), patientNames.get(row.getPatientId()),
+            row.getFirstNoticeFiledAt(), Integer.valueOf(row.getEscalationLevel()), row.getLastEscalationAt());
+    }
+
+    /**
+     * One case per patient and day, keyed by the id of the first incident of the case in this register: an
+     * administrator reads which lines belong together, never whose they are. Review of #1393 (F3): the key is never
+     * derived from the patient, so nothing outside the server can recompute it.
+     */
+    private static String caseKey(Map<String, String> caseKeys, UUID incidentId, UrgentIncidentOrigins.Origin origin,
+                                  LocalDateTime openedAt) {
+        if (origin == null || origin.patientId() == null || openedAt == null) {
+            return incidentId.toString();
+        }
+        return caseKeys.computeIfAbsent(origin.patientId() + ":" + openedAt.toLocalDate(), group -> incidentId.toString());
+    }
+
+    /** What the incident itself holds: when it opened, how long and to how many, and how it ended. */
+    private record Outcome(LocalDateTime openedAt, int minutes, int told, String acknowledgedBy,
+                           LocalDateTime closedAt, String resolution) {
+    }
+
+    /** A line of the register; the patient only for the médecin-chef, never for an administrator. */
+    private UrgentAlertIncidentDTO line(UUID id, String caseKey, String source, Locale locale, boolean lead,
+                                        UrgentIncidentOrigins.Origin origin, Outcome outcome) {
+        UUID patientId = lead && origin != null ? origin.patientId() : null;
+        return new UrgentAlertIncidentDTO(id, caseKey, source, sourceLabel(source, locale), patientId,
+            patientId == null ? null : origin.patientName(), origin == null ? null : origin.raisedAt(),
+            outcome.openedAt(), outcome.minutes(), outcome.told(), origin == null ? null : origin.stepsTaken(),
+            origin == null ? null : origin.lastStepAt(), outcome.acknowledgedBy(), outcome.closedAt(),
+            outcome.resolution());
     }
 
     private String sourceLabel(String source, Locale locale) {

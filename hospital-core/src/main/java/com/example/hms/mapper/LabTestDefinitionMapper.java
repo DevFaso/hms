@@ -53,6 +53,8 @@ public class LabTestDefinitionMapper {
         if (entity == null) return null;
         return LabTestDefinitionResponseDTO.builder()
                 .id(entity.getId())
+                // The proxy's id: naming the hospital reads no row (the portal resolves the name).
+                .hospitalId(entity.getHospital() != null ? entity.getHospital().getId() : null)
                 .testCode(entity.getTestCode())
                 .name(entity.getName())
                 .description(entity.getDescription())

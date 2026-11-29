@@ -1,4 +1,35 @@
 {
+  "R82_PHARMACY_LANE": {
+    "CLAIMS": {
+      "EXPORT_UNAVAILABLE_EMPTY": "No claim to export for this status."
+    },
+    "MEDICATIONS": {
+      "NOT_FILLED_YET": "Not filled yet: a renewal is asked for after the first fill."
+    },
+    "LEDGER_REASON_WARD_DRAW": "Ward draw: {{reason}}"
+  },
+  "WARD_STOCK": {
+    "TITLE": "Ward stock",
+    "SUBTITLE": "The medicines of the ward’s store, and what the team takes from it. Units leave the lots that expire first.",
+    "LOAD_FAILED": "The ward stock could not be loaded.",
+    "RETRY": "Try again",
+    "NO_STORE": "This hospital has no ward store. The administrator creates one in the pharmacy registry, with the « Inpatient pharmacy » mode, and the pharmacy transfers stock to it.",
+    "STORE": "Ward store",
+    "STORE_ONE": "Ward store: {{name}}",
+    "SEARCH": "Search a medicine",
+    "EMPTY": "No medicine in this ward store.",
+    "CONTROLLED": "Controlled: ask the pharmacy",
+    "DRAW": "Take",
+    "QUANTITY": "Quantity taken",
+    "REASON": "What for",
+    "REASON_PLACEHOLDER": "For example: morning round, bed 4",
+    "DRAW_CONFIRM": "Record what was taken",
+    "QUANTITY_INVALID": "Give the quantity taken: a whole number above 0.",
+    "REASON_REQUIRED": "Say what the units are taken for.",
+    "DRAW_FAILED": "What was taken could not be recorded.",
+    "DRAWN_TOAST": "Recorded.",
+    "LAST_DRAW": "Taken: {{quantity}} of {{medication}}. Left: {{left}}."
+  },
   "CLINICAL_OVERRIDE": { "MIN_REASON_HINT": "At least 10 non-whitespace characters." },
   "API_TIMEOUT": {
     "TITLE": "The server is taking too long to respond",
@@ -222,6 +253,7 @@
     "INFANT_SEX": "Sex",
     "LATENT_PHASE": "Latent phase",
     "MINOR_SAFEGUARDING": "Minor patient (under {{years}} at admission): safeguarding to be reviewed. Provisional rule.",
+    "WARD_MINOR": "Minor patient (under {{years}}): safeguarding to be reviewed",
     "LATE_ENTRY": "Late entry",
     "LIQUOR": "Liquor",
     "LIQUOR_ABSENT": "Absent",
@@ -784,9 +816,19 @@
     "DISTRIBUTION": "Distribution",
     "RETAG": "Retag",
     "EDIT_TITLE": "Update region",
+    "HISTORY_NO_REASON": "No reason (recorded before a reason was required)",
+    "HISTORY_BY": "by {{user}}",
+    "HISTORY_REAFFIRMED": "{{to}} confirmed",
+    "HISTORY_CHANGE": "{{from}} → {{to}}",
+    "HISTORY_EMPTY": "No region change recorded for this organization.",
+    "HISTORY_ERROR": "Could not load the region history.",
+    "HISTORY_LOADING": "Loading the history…",
+    "HISTORY_TITLE": "Region history",
+    "SHOW_HISTORY": "History",
+    "SAVED": "Region of {{org}} saved: {{region}}.",
     "FIELD": {
       "REGION": "Region",
-      "REASON": "Reason (audited, optional)",
+      "REASON": "Reason (audited, required)",
       "REASON_PLACEHOLDER": "e.g. Tenant relocated to Senegal jurisdiction"
     },
     "COL": {
@@ -795,7 +837,8 @@
       "REGION": "Region"
     },
     "ERROR": {
-      "UPDATE_FAILED": "Region update failed. Try again."
+      "UPDATE_FAILED": "Region update failed. Try again.",
+      "REASON_REQUIRED": "Give the reason for the region change."
     },
     "CODE": {
       "BF": "Burkina Faso (BF)",
@@ -1832,7 +1875,8 @@
     "LEGEND": "Legend",
     "LEGEND_ACTIVE": "Scheduled or in progress",
     "EVENT_TITLE_WITH_STATUS": "{{status}} — {{title}}",
-    "TIMED_SLOTS": "Time slots"
+    "TIMED_SLOTS": "Time slots",
+    "NO_APPOINTMENTS": "No appointment in this period."
   },
   "AUDIT": {
     "ALL_EVENT_TYPES": "All Event Types",
@@ -4428,6 +4472,7 @@
     "SECTOR_PLACEHOLDER": "e.g., Secteur 30",
     "STATE": "State",
     "SUBTITLE": "Manage hospitals and healthcare facilities",
+    "SUBTITLE_READ": "The hospitals and health facilities of the network",
     "TITLE": "Hospitals",
     "UNASSIGNED": "Unassigned",
     "UPDATED": "Hospital updated",
@@ -4913,6 +4958,7 @@
     "STAFF_COUNT_OTHER": "{{count}} staff members"
   },
   "LAB_TEST_CONFIG": {
+    "PLATFORM_DEFINITION": "Shared by every hospital",
     "APPROVAL_NEXT_STEP": "Continue in the lab approval queue",
     "COMPONENT_RANGES": "{{components}} components · {{ranges}} ranges",
     "ACTIONS": "Actions",
@@ -5597,6 +5643,7 @@
     "REPORTS": "Scheduled Reports",
     "MORBIDITY": "Disease Surveillance",
     "EMAR": "eMAR",
+    "WARD_STOCK": "Ward stock",
     "PHARMACY_CLAIMS": "Pharmacy Claims",
     "PHARMACY_CHECKOUT": "Pharmacy Checkout",
     "MTM_REVIEW": "MTM Review",
@@ -6133,11 +6180,14 @@
     "CREATE": "Create Organization",
     "CREATED": "Organization created",
     "CREATE_FIRST": "Create your first organization.",
-    "DELETE": "Delete Organization",
-    "DELETED": "Organization deleted",
-    "DELETE_CONFIRM": "Are you sure you want to delete",
-    "DELETE_FAILED": "Failed to delete organization",
-    "DELETE_WARNING": "This action cannot be undone. All associated data will be permanently removed.",
+    "DELETE": "Deactivate organization",
+    "DELETED": "Organization deactivated",
+    "DELETE_CONFIRM": "Deactivate the organization",
+    "DELETE_FAILED": "Failed to deactivate the organization",
+    "DELETE_WARNING": "Nothing is deleted: the organization, its facilities and their data are kept. An organization still in service is not deactivated from here: suspend or archive it, with a reason, from its lifecycle page.",
+    "OPEN_LIFECYCLE": "Open the lifecycle page",
+    "DEACTIVATING": "Deactivating…",
+    "DEACTIVATE": "Deactivate",
     "EDIT": "Edit Organization",
     "LOADING": "Loading organizations…",
     "LOAD_FAILED": "Failed to load organizations",
@@ -8521,6 +8571,7 @@
         "RETURN": "Return",
         "SALE": "Counter sale",
         "QUARANTINE": "Quarantine",
+        "WARD_DRAW": "Ward draw",
         "DESTRUCTION": "Destruction"
       },
       "INVOICE_ITEM_CATEGORY": {
@@ -10508,6 +10559,7 @@
     "ACTIVE": "Active",
     "AUTHOR": "Author",
     "AUTHOR_STAFF": "Author / Staff",
+    "AUTHOR_SELF_MISSING": "Your staff record at this hospital could not be found, so the plan has no author yet. Ask the hospital administrator to check your assignment here.",
     "CANCELLED": "Cancelled",
     "CHANGE_PATIENT": "Change Patient",
     "CLOSE_DETAIL": "Close detail",
@@ -11766,7 +11818,7 @@
     "CATALOG_APPROVAL": {
       "PANEL_TITLE": "Approval of the formulary and of the dose limits",
       "PENDING_COUNT": "{{count}} awaiting approval",
-      "INTRO": "A new medicine, a change to what is prescribed and dispensed (name, ATC code, form, strength, route, controlled drug) and any dose limit take effect only once approved by a person other than the one who proposed them: for the formulary, a pharmacist of the hospital, or its chief physician when the hospital has no active pharmacist; for the dose limits, a pharmacist or the chief physician. Until then, prescribing and dispensing use the version in force.",
+      "INTRO": "A new medicine, a change to what is prescribed and dispensed (name, ATC code, form, strength, route, controlled drug) and any dose limit take effect only once approved by a person other than the one who proposed them: for the formulary, a pharmacist of the hospital, or its chief physician when the hospital has no active pharmacist; for the dose limits, a pharmacist or the chief physician. Until then, prescribing and dispensing use the version in force. A proposal for the national list is approved or refused by a platform administrator.",
       "VIEW_PENDING": "Awaiting approval",
       "VIEW_HISTORY": "Version history",
       "EMPTY_PENDING": "No version is awaiting approval.",
@@ -11786,6 +11838,7 @@
       "STATUS": {
         "PENDING_APPROVAL": "Awaiting approval",
         "APPROVED": "Approved, in force",
+        "APPROVED_WITHDRAWN": "Approved, no longer in force (withdrawn from the formulary)",
         "REJECTED": "Refused",
         "SUPERSEDED": "Replaced by a later version",
         "WITHDRAWN": "Withdrawn by its author",
@@ -11819,7 +11872,8 @@
       "OWN_PROPOSAL_NOTE": "You proposed this version: another person must approve it.",
       "ROLE_NOTE": {
         "FORMULARY": "Only a pharmacist of the hospital, other than the author, approves or refuses a formulary entry (the chief physician only when the hospital has no active pharmacist).",
-        "DOSE_LIMIT": "Only a pharmacist of the hospital or its chief physician, other than the author, approves or refuses dose limits."
+        "DOSE_LIMIT": "Only a pharmacist of the hospital or its chief physician, other than the author, approves or refuses dose limits.",
+        "PLATFORM": "Only a platform administrator other than the author approves or refuses a proposal for the national list."
       },
       "APPROVE": "Approve",
       "REFUSE": "Refuse",
@@ -11890,7 +11944,11 @@
       },
       "APPROVE_CONFIRM_TITLE": "Approve this version?",
       "APPROVE_CONFIRM_MESSAGE": "{{label}}: the version takes effect at once for prescribing and dispensing. An approved version cannot be undone; correcting it needs a new proposal.",
-      "APPROVE_CONFIRM_SIMILAR": "{{label}}: the version takes effect at once and cannot be undone. Note: the catalogue already holds {{similar}}. Check it is not the same medicine."
+      "APPROVE_CONFIRM_SIMILAR": "{{label}}: the version takes effect at once and cannot be undone. Note: the catalogue already holds {{similar}}. Check it is not the same medicine.",
+      "INTRO_PLATFORM": "The national list’s queue. A medicine proposed for the national list, by a hospital or by a platform administrator, takes effect only once a platform administrator other than the person who proposed it approves it. Each proposal names the hospital that asks for it. Until then, no hospital sees it in its catalogue.",
+      "CREATE_HINT_NATIONAL": "The medicine goes on the national list, for every hospital, once a platform administrator other than you approves it.",
+      "PROPOSED_TOAST_CREATE_NATIONAL": "Medicine proposed for the national list: awaiting a platform administrator’s approval",
+      "PROPOSED_FROM": "Proposed from"
     },
     "DOSING": {
       "ACTION": "Paediatric dose limits",
@@ -12006,7 +12064,8 @@
       "STATE": {
         "IN_CATALOGUE": "in the catalogue",
         "WITHDRAWN": "withdrawn from the catalogue",
-        "PENDING": "proposal awaiting approval"
+        "PENDING": "proposal awaiting approval",
+        "REFUSED": "refused proposal"
       },
       "PLATFORM": "national list",
       "EXACT": "identical",
@@ -12015,7 +12074,11 @@
       "SIMILAR_TOAST": "A medicine that looks like this one is already in the catalogue: check the list before sending.",
       "SEND_ANYWAY": "Send for approval anyway",
       "EXACT_IN_CATALOGUE": "This medicine is already in the catalogue: {{label}}.",
-      "EXACT_PENDING": "The same medicine is already proposed and awaiting approval: {{label}}."
+      "EXACT_PENDING": "The same medicine is already proposed and awaiting approval: {{label}}.",
+      "EXACT_HINT_PENDING": "Same name, same form and same strength as a proposal awaiting approval: this proposal would be refused. Wait for the decision on the pending proposal, or ask its author to withdraw it.",
+      "REFUSED_TITLE": "A similar proposal was refused recently:",
+      "REFUSED_REASON": "Refused on {{date}}: {{reason}}",
+      "REFUSED_TOAST": "A similar proposal was refused recently: read the reason before sending."
     },
     "CATALOG_WITHDRAW": {
       "ACTION": "Withdraw from the catalogue",
@@ -12023,6 +12086,28 @@
       "REASON": "Reason for the withdrawal",
       "CONFIRM": "Withdraw from the catalogue",
       "EXPLAIN": "It can no longer be prescribed or dispensed. The withdrawal takes effect at once; your name, the date and the reason are kept in the history of the entry. Putting it back will need an approval."
+    },
+    "CATALOG_SUBTITLE_GLOBAL": "The national list and each hospital’s catalogue: every row says which catalogue it belongs to",
+    "CATALOG_SCOPE": {
+      "LEGEND": "Add this medicine to",
+      "OPTION": {
+        "HOSPITAL": "This hospital only",
+        "NATIONAL": "The national list (proposal)"
+      },
+      "OPTION_HINT": {
+        "HOSPITAL": "The catalogue of the hospital you work at; approved by a pharmacist of the hospital other than you.",
+        "NATIONAL": "Shared by every hospital; approved or refused by a platform administrator other than you."
+      },
+      "HINT": "Choose where the medicine goes: nothing is chosen for you.",
+      "GLOBAL_VIEW_HINT": "You are in global view: only the national list is offered. To add it to a hospital’s catalogue, first pick that hospital in the hospital selector.",
+      "REQUIRED": "Choose where the medicine goes: this hospital only, or the national list.",
+      "CHOOSE_HINT": "First choose where the medicine goes: who approves it depends on it.",
+      "CURRENT": "Catalogue:",
+      "NATIONAL_BADGE": "National list",
+      "HOSPITAL_UNNAMED": "Hospital",
+      "FILTER_LABEL": "Catalogue",
+      "FILTER_ALL": "All catalogues",
+      "FILTER_ALL_HOSPITALS": "All hospitals (not the national list)"
     }
   },
   "LAB_QC": {
@@ -12706,7 +12791,7 @@
       "VPO": "OPV (oral polio)",
       "HEPB0": "Hepatitis B (birth dose)"
     },
-    "VACCINE_CODE_HINT": "Filled from the PEV vaccine chosen (CDC CVX table, checked 2026-10-30), or from an earlier dose of the same vaccine in this chart. Optional and editable; MenAfriVac and the malaria vaccine have no CVX code.",
+    "VACCINE_CODE_HINT": "Filled from the PEV vaccine chosen (CDC CVX table, checked 30 October 2026), or from an earlier dose of the same vaccine in this chart. Optional and editable; MenAfriVac and the malaria vaccine have no CVX code.",
     "SOCIAL_EMPTY": "Record at least one item (habits, occupation, living situation or notes) before saving a new version."
   },
   "MATERNITY": {
@@ -13493,7 +13578,8 @@
     "ALL_STATUSES": "All statuses",
     "ROT_HEALTHY": "Healthy",
     "ROT_WARNING": "Warning",
-    "ROT_FORCE_REQUIRED": "Force required",
+    "ROT_FORCE_REQUIRED": "Rotation overdue",
+    "ROT_RESET_PENDING": "Password reset pending",
     "ROTATION_LOAD_ERROR": "Failed to load rotation data",
     "ROTATION_EMPTY": "No users to show",
     "PASSWORD_AGE": "Password age",
@@ -13564,6 +13650,8 @@
     "NO_BASELINE_YET": "No baseline exists yet",
     "EXPORT_ERROR": "The export failed",
     "TEMPLATE_IMPORTED": "{{count}} rules imported into rule set {{code}}",
+    "IMPORT_CONFIRM_TITLE": "Import this template?",
+    "IMPORT_CONFIRM_MESSAGE": "Each import creates a new rule set, even when one was already made from this template.",
     "SIMULATE_TITLE": "Simulate: {{title}}",
     "SCENARIO": "Scenario",
     "SCENARIO_HINT": "e.g. Roll out MFA to all clinicians",
@@ -13589,7 +13677,27 @@
       "PASSWORD_MIN_LENGTH": "Password Minimum Length",
       "SESSION_MANAGEMENT": "Default Session Management Policy",
       "SESSION_TIMEOUT": "Session Timeout",
-      "ROLE_MANAGEMENT": "Default Role Management Policy"
+      "ROLE_MANAGEMENT": "Default Role Management Policy",
+      "DESC_DEFAULT_ORG": "Default organization for hospitals without specific organization assignment",
+      "DESC_ACCESS_CONTROL": "Default access control rules for healthcare organizations",
+      "DESC_PATIENT_DATA_ACCESS": "Controls access to patient data based on role",
+      "DESC_ADMIN_ENDPOINT_ACCESS": "Controls access to administrative endpoints",
+      "DESC_DATA_PROTECTION": "Default data protection and privacy rules",
+      "DESC_AUDIT_LOGGING": "Default audit logging requirements",
+      "DESC_AUDIT_SENSITIVE": "Audit all sensitive medical operations",
+      "DESC_PASSWORD_POLICY": "Default password strength requirements",
+      "DESC_PASSWORD_MIN_LENGTH": "Minimum password length requirement",
+      "DESC_SESSION_MANAGEMENT": "Default session management and timeout rules",
+      "DESC_SESSION_TIMEOUT": "Session timeout in minutes",
+      "DESC_ROLE_MANAGEMENT": "Default role assignment and management rules",
+      "TPL_ROLE_SEGREGATION": "Role segregation",
+      "TPL_LEAST_PRIVILEGE": "Operational least privilege",
+      "TPL_VPN": "VPN enforced access",
+      "TPL_GEOFENCE": "Geo-fenced sessions",
+      "TPL_DEVICE_PATCH": "Device patch compliance",
+      "TPL_QUARANTINE": "Quarantine non-compliant",
+      "TPL_ADAPTIVE_MFA": "Adaptive MFA",
+      "TPL_CREDENTIAL_ROTATION": "Credential rotation"
     }
   },
   "EDUCATION": {
@@ -14331,7 +14439,7 @@
       "FIELD_ENABLED": "Allow the release with no physician reachable",
       "EDIT_SETTING": "Change this setting",
       "SETTING_SAVED": "Setting saved",
-      "PROVISIONAL_NOTE": "Provisional rule (research report of 2026-11-26), to be signed off by the médecin-chef and a CNTS/CRTS biologist before use with patients.",
+      "PROVISIONAL_NOTE": "Provisional rule (research report of 26 November 2026), to be signed off by the médecin-chef and a CNTS/CRTS biologist before use with patients.",
       "ROLE_ROLE_LAB_SCIENTIST": "Laboratory scientist",
       "ROLE_ROLE_LAB_TECHNICIAN": "Laboratory technician",
       "ROLE_ROLE_LAB_MANAGER": "Laboratory manager",
@@ -14697,10 +14805,14 @@
     "RECORD_HINT": "Recording a death marks the patient deceased, refuses new care and closes their open admissions, encounters, future appointments and recalls. Only a hospital administrator can correct a death recorded on the wrong patient, by marking it entered in error, and what it closed stays closed.",
     "RECORD_CONFIRM": "Recording a death closes this patient's open admissions and encounters, cancels their future appointments and recalls, and refuses new care. Only a hospital administrator can correct it, and what it closed stays closed. Continue?",
     "CLOSURE_TITLE": "Death recorded. The following were closed:",
-    "CLOSURE_ADMISSIONS": "{{count}} admission(s) closed",
-    "CLOSURE_ENCOUNTERS": "{{count}} encounter(s) closed",
-    "CLOSURE_APPOINTMENTS": "{{count}} future appointment(s) cancelled",
-    "CLOSURE_RECALLS": "{{count}} recall(s) cancelled",
+    "CLOSURE_ADMISSIONS_ONE": "{{count}} admission closed",
+    "CLOSURE_ADMISSIONS_OTHER": "{{count}} admissions closed",
+    "CLOSURE_ENCOUNTERS_ONE": "{{count}} encounter closed",
+    "CLOSURE_ENCOUNTERS_OTHER": "{{count}} encounters closed",
+    "CLOSURE_APPOINTMENTS_ONE": "{{count}} future appointment cancelled",
+    "CLOSURE_APPOINTMENTS_OTHER": "{{count}} future appointments cancelled",
+    "CLOSURE_RECALLS_ONE": "{{count}} recall cancelled",
+    "CLOSURE_RECALLS_OTHER": "{{count}} recalls cancelled",
     "CLOSURE_NOTHING": "Nothing was open for this patient.",
     "RECORDED": "Death recorded",
     "RECORD_ERROR": "The death could not be recorded",
@@ -15886,6 +15998,7 @@
     "LABEL": "Pharmacy workspace",
     "CLAIMS_SUBTITLE": "Track claims, decisions and reimbursements.",
     "LOADED_CLAIMS": "claims loaded",
+    "LOADED_CLAIMS_ONE": "claim loaded",
     "CLAIMS_NONE_HINT": "No claims yet. Refresh the list to check for new claims.",
     "CLAIMS_EMPTY_HINT": "No claims for this filter. Change the status or refresh the list.",
     "LOADED_MOVEMENTS": "movements shown",
@@ -16933,7 +17046,7 @@
       "PLAN": "Plan",
       "CHOOSE_PLAN": "Choose a plan",
       "SEATS": "User seats",
-      "SEATS_INVALID": "Enter a whole number of seats, zero or more.",
+      "SEATS_INVALID": "Enter a whole number of seats, at least 1.",
       "BILLING_PERIOD": "Billing period",
       "PERIOD": {
         "MONTHLY": "monthly",
@@ -17622,7 +17735,10 @@
     "AGE_MINUTES": "{{minutes}} min",
     "AGE_HOURS": "{{hours}} h {{minutes}} min",
     "MARK_ONE": "{{count}} urgent alert not acknowledged, waiting for {{age}}",
-    "MARK_MANY": "{{count}} urgent alerts not acknowledged, the oldest waiting for {{age}}"
+    "MARK_MANY": "{{count}} urgent alerts not acknowledged, the oldest waiting for {{age}}",
+    "GROUP_ONE": "{{count}} alert",
+    "GROUP_MANY": "{{count}} alerts",
+    "NO_PATIENT": "Patient not stated"
   },
   "URGENT_INCIDENTS": {
     "TITLE": "Unresolved urgent alerts",
@@ -17807,5 +17923,17 @@
     "UNIT_NOT_RECORDED_NOTE": "Unit not recorded: movements older than the recording of the unit. The quantities are as they were entered.",
     "PERIOD": "Period",
     "FILE_NAME": "stock-consumption"
+  },
+  "R82_PHARMACY": {
+    "HANDOVER": {
+      "SHARES": "Insurer’s share: {{insurer}}. Patient’s share: {{patient}} (still to collect: {{patientDue}}).",
+      "INSURER_TO_CLAIM": "The insurer’s share is not claimed yet: create and send the claim. The patient pays only their share."
+    },
+    "CHECKOUT": {
+      "PATIENT_SHARE_OPTION": "patient’s share {{patient}} (of {{charge}})",
+      "TOP_UP_OPTION": "top-up due {{due}}",
+      "TOP_UP_TITLE": "Top-up due",
+      "TOP_UP_HINT": "the insurer’s share fell after the patient paid; this amount is still to collect."
+    }
   }
 }

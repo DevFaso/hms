@@ -23,6 +23,30 @@ import { URGENT_ALERT_READER_ROLES, urgentAlertAge } from './urgent-alert-age';
 
 /** The alerts are read again this often while a screen stays open. */
 const REFRESH_MS = 60_000;
+/** Up to this many alerts, every group is shown open. */
+const OPEN_UP_TO = 3;
+
+/** The urgent alerts of one patient, in the banner. */
+export interface UrgentAlertGroup {
+  key: string;
+  patientName: string | null;
+  items: InBasketItem[];
+}
+
+/** QA D4907: the items grouped by patient, each group where its first item stands (the oldest waits first). */
+export function groupByPatient(items: readonly InBasketItem[]): UrgentAlertGroup[] {
+  const groups = new Map<string, UrgentAlertGroup>();
+  for (const item of items) {
+    const key = item.patientId || item.patientName || '';
+    let group = groups.get(key);
+    if (!group) {
+      group = { key, patientName: item.patientName || null, items: [] };
+      groups.set(key, group);
+    }
+    group.items.push(item);
+  }
+  return [...groups.values()];
+}
 
 /**
  * QA D4100, D4101 (r81): the urgent alerts waiting on the reader, where she looks first.
@@ -79,31 +103,45 @@ const REFRESH_MS = 60_000;
           }
         </header>
         @if (mode() === 'list' && mine().items.length > 0) {
-          <ul class="ua-list">
-            @for (item of mine().items; track item.id) {
-              <li class="ua-item">
-                <div class="ua-item-text">
-                  <span class="ua-item-title">{{ item.title }}</span>
-                  {{ ' '
-                  }}<span class="ua-item-meta">
-                    @if (item.patientName) {
-                      <span>{{ item.patientName }}</span>
-                    }
-                    <span>{{ formatDate(item.createdAt) }}</span>
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  class="ua-ack"
-                  [disabled]="acknowledging() === item.id"
-                  (click)="acknowledge(item)"
-                  data-testid="urgent-alert-acknowledge"
-                >
-                  {{ 'URGENT_ALERTS.ACKNOWLEDGE' | translate }}
-                </button>
-              </li>
+          <div class="ua-groups">
+            @for (group of groups(); track group.key) {
+              <details class="ua-group" [open]="openGroups()" data-testid="urgent-alerts-group">
+                <summary class="ua-group-head">
+                  <span class="ua-group-patient">{{
+                    group.patientName || ('URGENT_ALERTS.NO_PATIENT' | translate)
+                  }}</span>
+                  <span class="ua-group-count" data-testid="urgent-alerts-group-count">{{
+                    (group.items.length > 1
+                      ? 'URGENT_ALERTS.GROUP_MANY'
+                      : 'URGENT_ALERTS.GROUP_ONE'
+                    ) | translate: { count: group.items.length }
+                  }}</span>
+                </summary>
+                <ul class="ua-list">
+                  @for (item of group.items; track item.id) {
+                    <li class="ua-item">
+                      <div class="ua-item-text">
+                        <span class="ua-item-title">{{ item.title }}</span>
+                        {{ ' '
+                        }}<span class="ua-item-meta">
+                          <span>{{ formatDate(item.createdAt) }}</span>
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        class="ua-ack"
+                        [disabled]="acknowledging() === item.id"
+                        (click)="acknowledge(item)"
+                        data-testid="urgent-alert-acknowledge"
+                      >
+                        {{ 'URGENT_ALERTS.ACKNOWLEDGE' | translate }}
+                      </button>
+                    </li>
+                  }
+                </ul>
+              </details>
             }
-          </ul>
+          </div>
         }
       </section>
     }
@@ -161,6 +199,40 @@ const REFRESH_MS = 60_000;
     .ua-ack[disabled] {
       opacity: 0.6;
       cursor: default;
+    }
+    .ua-groups {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .ua-group {
+      border: 1px solid #fecaca;
+      border-radius: 6px;
+      background: #fff7f7;
+    }
+    .ua-group-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 12px;
+      min-height: 44px;
+      padding: 8px 12px;
+      cursor: pointer;
+      color: #7f1d1d;
+      font-weight: 600;
+    }
+    .ua-group-patient {
+      flex: 1 1 160px;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .ua-group-count {
+      font-size: 0.85rem;
+    }
+    .ua-group .ua-list {
+      margin: 0;
+      padding: 0 8px 8px;
     }
     .ua-list {
       list-style: none;
@@ -228,6 +300,14 @@ export class UrgentAlertsBannerComponent {
   readonly reads = computed(() => this.roleContext.hasAnyActiveRole(URGENT_ALERT_READER_ROLES));
 
   readonly age = computed(() => urgentAlertAge(this.mine().oldestRaisedAt, this.now()));
+
+  /**
+   * QA D4907 (r82): the alerts grouped by patient, in the order they wait. Seventeen alerts in full protocol text
+   * took about 7 000 px at 390 px before the in-basket began.
+   */
+  readonly groups = computed(() => groupByPatient(this.mine().items));
+  /** A few alerts are shown open; more are folded under their patient, each group opening on a tap. */
+  readonly openGroups = computed(() => this.mine().items.length <= OPEN_UP_TO);
 
   constructor() {
     // The read follows the hospital scope: what was read under the previous hospital is dropped first.

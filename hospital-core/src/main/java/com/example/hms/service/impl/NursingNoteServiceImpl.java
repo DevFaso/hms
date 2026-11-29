@@ -8,6 +8,7 @@ import com.example.hms.service.recordaccess.CrossHospitalReachRecorder;
 import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.AuditStatus;
 import com.example.hms.exception.BusinessException;
+import com.example.hms.exception.ClientSafeAccessDeniedException;
 import com.example.hms.exception.ResourceNotFoundException;
 import com.example.hms.mapper.NursingNoteMapper;
 import com.example.hms.model.Hospital;
@@ -307,21 +308,23 @@ public class NursingNoteServiceImpl implements NursingNoteService {
         boolean allowed = roleValidator.isNurse(userId, hospitalId)
             || roleValidator.isMidwife(userId, hospitalId)
             || roleValidator.isHospitalAdmin(userId, hospitalId)
-            || roleValidator.isDoctor(userId, hospitalId)
+            // QA D5002 (r82): a physician and a surgeon are doctors (RoleExpansion), as for prescriptions.
+            || roleValidator.isSigningPhysician(userId, hospitalId)
             || roleValidator.isSuperAdminFromAuth();
         if (!allowed) {
-            throw new BusinessException("nursing.note.permission.denied");
+            // An authorisation refusal is a 403, never a 400.
+            throw new ClientSafeAccessDeniedException("nursing.note.permission.denied");
         }
     }
 
     private void ensureCanView(UUID userId, UUID hospitalId) {
         boolean allowed = roleValidator.isNurse(userId, hospitalId)
             || roleValidator.isMidwife(userId, hospitalId)
-            || roleValidator.isDoctor(userId, hospitalId)
+            || roleValidator.isSigningPhysician(userId, hospitalId)
             || roleValidator.isHospitalAdmin(userId, hospitalId)
             || roleValidator.isSuperAdminFromAuth();
         if (!allowed) {
-            throw new BusinessException("nursing.note.view.denied");
+            throw new ClientSafeAccessDeniedException("nursing.note.view.denied");
         }
     }
 

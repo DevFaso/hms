@@ -24,23 +24,21 @@
           <ul class="closure-list">
             @if (c.admissionsClosed) {
               <li>
-                {{ 'MORTALITY.CLOSURE_ADMISSIONS' | translate: { count: c.admissionsClosed } }}
+                {{ 'MORTALITY.CLOSURE_ADMISSIONS' | plural: c.admissionsClosed }}
               </li>
             }
             @if (c.encountersClosed) {
               <li>
-                {{ 'MORTALITY.CLOSURE_ENCOUNTERS' | translate: { count: c.encountersClosed } }}
+                {{ 'MORTALITY.CLOSURE_ENCOUNTERS' | plural: c.encountersClosed }}
               </li>
             }
             @if (c.appointmentsCancelled) {
               <li>
-                {{
-                  'MORTALITY.CLOSURE_APPOINTMENTS' | translate: { count: c.appointmentsCancelled }
-                }}
+                {{ 'MORTALITY.CLOSURE_APPOINTMENTS' | plural: c.appointmentsCancelled }}
               </li>
             }
             @if (c.recallsClosed) {
-              <li>{{ 'MORTALITY.CLOSURE_RECALLS' | translate: { count: c.recallsClosed } }}</li>
+              <li>{{ 'MORTALITY.CLOSURE_RECALLS' | plural: c.recallsClosed }}</li>
             }
           </ul>
         } @else {
@@ -166,7 +164,7 @@
     <!-- QA D1714: the stillbirths, their own section, each figure naming its definition (provisional). -->
     <section class="stillbirth-section" data-testid="stillbirth-section">
       <h2 class="error-list-title">{{ 'MORTALITY.STILLBIRTH_SECTION' | translate }}</h2>
-      <p class="muted">{{ 'MORTALITY.STILLBIRTH_SECTION_HINT' | translate }}</p>
+      <p class="muted section-hint">{{ 'MORTALITY.STILLBIRTH_SECTION_HINT' | translate }}</p>
       <div class="summary-cards">
         <div class="summary-card" data-testid="stillbirths-recorded">
           <div class="card-info">

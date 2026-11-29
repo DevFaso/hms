@@ -11,9 +11,12 @@ import java.util.UUID;
  * @param label         name, strength and form, as the catalogue writes them
  * @param form          the dosage form's code, for the reader's label
  * @param exact         same name, same form and same strength: the server refuses the duplicate
- * @param state         IN_CATALOGUE, WITHDRAWN (no longer prescribed) or PENDING (a proposal awaiting a decision)
+ * @param state         IN_CATALOGUE, WITHDRAWN (no longer prescribed), PENDING (a proposal awaiting a decision) or
+ *                      REFUSED (a proposal refused recently: QA r82 D5154, shown, never a refusal by itself)
  * @param platform      an entry of the national list, shared by every hospital
+ * @param refusalReason for a REFUSED proposal, the reason it was refused; null otherwise
+ * @param refusedAt     for a REFUSED proposal, when it was refused; null otherwise
  */
 public record MedicationCatalogSimilarEntryDTO(UUID catalogItemId, UUID versionId, String label, String form,
-    boolean exact, String state, boolean platform) {
+    boolean exact, String state, boolean platform, String refusalReason, java.time.LocalDateTime refusedAt) {
 }

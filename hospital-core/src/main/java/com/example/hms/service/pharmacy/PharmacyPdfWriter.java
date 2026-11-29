@@ -84,6 +84,16 @@ public final class PharmacyPdfWriter implements AutoCloseable {
         }
     }
 
+    /**
+     * A paragraph whose lines are never split across two pages: a heading that wraps starts on the next page when
+     * the rest of this one cannot hold all of it (the page header would otherwise fall between its lines).
+     */
+    public void paragraphKeptTogether(PDFont font, float fontSize, String text) throws IOException {
+        int lines = wrap(font, fontSize, sanitize(font, text), contentWidth()).size();
+        ensureRoom(lines * fontSize * LEADING);
+        paragraph(font, fontSize, text);
+    }
+
     /** A paragraph aligned with the indented medicine fields, including wrapped lines. */
     public void indentedParagraph(PDFont font, float fontSize, String text) throws IOException {
         float indent = width(BOLD, fontSize, "   ");

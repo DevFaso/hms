@@ -1,3 +1,4 @@
+import { reasonFieldRefusal } from '../../shared/reason-dialog/reason-refusal';
 import { RoleContextService } from '../../core/role-context.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -35,8 +36,8 @@ import { WitnessPickerComponent } from '../witness-picker/witness-picker.compone
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
 import { ReasonDialogComponent } from '../../shared/reason-dialog/reason-dialog.component';
 import { MarDoseHistoryComponent } from '../mar-dose-history/mar-dose-history.component';
-import { earlyDoseDialogKeys, earlyDoseRefusal } from '../early-dose';
-import { givenBeforeHoldRefusal } from '../given-before-hold';
+import { EARLY_DOSE_FIELD, earlyDoseDialogKeys, earlyDoseRefusal } from '../early-dose';
+import { GIVEN_BEFORE_HOLD_REASON_FIELD, givenBeforeHoldRefusal } from '../given-before-hold';
 import {
   AllergyHold,
   allergyHoldRefusal,
@@ -474,6 +475,9 @@ export class EmarComponent implements OnInit, OnDestroy {
     why: string;
   } | null>(null);
   protected readonly givenBeforeAt = signal('');
+  /** Review of #1417 (r82 F2): the server refused the typed reason itself; shown in the dialog, which stays open. */
+  protected readonly earlyDoseError = signal<string | null>(null);
+  protected readonly givenBeforeError = signal<string | null>(null);
 
   protected confirmGivenBeforeHold(reason: string): void {
     const prior = this.givenBeforeHold();
@@ -500,6 +504,23 @@ export class EmarComponent implements OnInit, OnDestroy {
     this.sendAdministration(early.taskId, { ...early.payload, earlyDoseReason: reason });
   }
 
+  /** True when the server refused the reason a dialog sent: its dialog keeps open and shows why. */
+  private keepReasonDialogOn(err: unknown, payload: MedicationAdministrationRequest): boolean {
+    const early = payload.earlyDoseReason ? reasonFieldRefusal(err, EARLY_DOSE_FIELD) : null;
+    if (early && this.earlyDose()) {
+      this.earlyDoseError.set(early);
+      return true;
+    }
+    const given = payload.givenBeforeHoldReason
+      ? reasonFieldRefusal(err, GIVEN_BEFORE_HOLD_REASON_FIELD)
+      : null;
+    if (given && this.givenBeforeHold()) {
+      this.givenBeforeError.set(given);
+      return true;
+    }
+    return false;
+  }
+
   private sendAdministration(taskId: string, payload: MedicationAdministrationRequest): void {
     if (!this.canDocumentCare()) return;
     const status = payload.status;
@@ -513,6 +534,8 @@ export class EmarComponent implements OnInit, OnDestroy {
           this.earlyDose.set(null);
           this.givenBeforeHold.set(null);
           this.allergyHold.set(null);
+          this.earlyDoseError.set(null);
+          this.givenBeforeError.set(null);
           this.toast.success(
             this.translate.instant('EMAR.TOAST.RECORDED', {
               status: this.translate.instant(`EMAR.ADMIN_STATUS.${status}`),
@@ -534,8 +557,12 @@ export class EmarComponent implements OnInit, OnDestroy {
             return;
           }
           this.allergyHold.set(null);
+          // Review of #1417 (r82 F2): a reason refused as too short keeps its dialog open, with the typed reason,
+          // and the server's message under it.
+          if (this.keepReasonDialogOn(err, payload)) return;
           const held = givenBeforeHoldRefusal(err);
           if (held) {
+            this.givenBeforeError.set(null);
             this.givenBeforeHold.set({ taskId, payload, why: held });
             return;
           }
@@ -544,6 +571,7 @@ export class EmarComponent implements OnInit, OnDestroy {
           // reason to give it early, instead of a dead-end toast.
           const tooSoon = earlyDoseRefusal(err);
           if (tooSoon && !payload.earlyDoseReason) {
+            this.earlyDoseError.set(null);
             this.earlyDose.set({ taskId, payload, why: tooSoon });
             return;
           }

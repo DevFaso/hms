@@ -8,6 +8,7 @@ import {
   groupCases,
   reminders,
   stepKeys,
+  stepParts,
 } from './urgent-incident-register.component';
 import { UrgentAlertIncident, UrgentAlertsService } from '../services/urgent-alerts.service';
 import { RoleContextService } from '../core/role-context.service';
@@ -200,5 +201,22 @@ describe('the incident register helpers', () => {
     expect(cases.map((c) => c.key)).toEqual(['open', 'closed']);
     expect(cases[0].open).toBe(2);
     expect(cases[0].openedAt).toBe('2026-11-27T06:21:43');
+  });
+});
+
+describe('stepParts (QA D4906)', () => {
+  it('lists the reminders after the steps, as one comma-separated list', () => {
+    expect(stepParts(9)).toEqual([
+      { key: 'URGENT_INCIDENTS.STEP_COVER' },
+      { key: 'URGENT_INCIDENTS.STEP_LEAD' },
+      { key: 'URGENT_INCIDENTS.STEP_INCIDENT' },
+      { key: 'URGENT_INCIDENTS.REMINDERS_MANY', params: { count: 6 } },
+    ]);
+    expect(stepParts(4).at(-1)).toEqual({
+      key: 'URGENT_INCIDENTS.REMINDERS_ONE',
+      params: { count: 1 },
+    });
+    expect(stepParts(2).length).toBe(2);
+    expect(stepParts(null)).toEqual([]);
   });
 });

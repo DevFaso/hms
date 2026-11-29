@@ -2,12 +2,19 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
 import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { DataResidencyComponent } from './data-residency';
 import { DataResidencyService } from '../../services/data-residency.service';
-import { OrganizationRegion, OrganizationRegionRow } from '../../services/data-residency.model';
+import {
+  OrganizationRegion,
+  OrganizationRegionChange,
+  OrganizationRegionRow,
+} from '../../services/data-residency.model';
+import { ToastService } from '../../core/toast.service';
+import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
 
 const REGIONS: OrganizationRegion[] = [
   'BF',
@@ -38,6 +45,7 @@ const fakeRows = (): OrganizationRegionRow[] => [
 
 describe('DataResidencyComponent (MVP-9)', () => {
   let service: jasmine.SpyObj<DataResidencyService>;
+  let toast: jasmine.SpyObj<ToastService>;
 
   function setup(): DataResidencyComponent {
     TestBed.configureTestingModule({
@@ -47,6 +55,7 @@ describe('DataResidencyComponent (MVP-9)', () => {
         provideHttpClientTesting(),
         provideRouter([]),
         { provide: DataResidencyService, useValue: service },
+        { provide: ToastService, useValue: toast },
       ],
     });
     const fixture = TestBed.createComponent(DataResidencyComponent);
@@ -60,9 +69,12 @@ describe('DataResidencyComponent (MVP-9)', () => {
       'getRegionSnapshot',
       'getRegion',
       'updateRegion',
+      'getRegionHistory',
     ]);
     service.listAvailableRegions.and.returnValue(of(REGIONS));
     service.getRegionSnapshot.and.returnValue(of(fakeRows()));
+    service.getRegionHistory.and.returnValue(of([]));
+    toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
   });
 
   it('renders the snapshot rows when loading succeeds', () => {
@@ -166,12 +178,137 @@ describe('DataResidencyComponent (MVP-9)', () => {
     const cmp = setup();
     cmp.startEdit(cmp.rows()[0]);
     cmp.patchEdit('region', 'EU');
+    cmp.patchEdit('reason', 'GDPR migration');
     cmp.submitEdit();
 
     const state = cmp.editing();
     expect(state).not.toBeNull();
     expect(state!.busy).toBeFalse();
     expect(state!.error).toBe('ORG_REGION.ERROR.UPDATE_FAILED');
+  });
+
+  describe('QA r82 D4709: reason required, saved message, history', () => {
+    it('pressing « Enregistrer » with no reason marks the reason field and sends nothing', () => {
+      setup();
+      const fixture = TestBed.createComponent(DataResidencyComponent);
+      fixture.detectChanges();
+      document.body.appendChild(fixture.nativeElement);
+      fixture.componentInstance.startEdit(fixture.componentInstance.rows()[0]);
+      fixture.detectChanges();
+
+      const marked = expectEmptySubmitRefusal(fixture, {
+        button: '[data-testid="region-edit-submit"]',
+        alsoMarked: ['org-region-reason'],
+        sent: service.updateRegion,
+      });
+
+      expect(marked).toContain('org-region-reason');
+      (fixture.nativeElement as HTMLElement).remove();
+    });
+
+    it('refuses a change without a reason on the reason field, and sends nothing', () => {
+      const cmp = setup();
+      cmp.startEdit(cmp.rows()[0]);
+      cmp.patchEdit('region', 'CI');
+      cmp.patchEdit('reason', '   ');
+      cmp.submitEdit();
+
+      expect(service.updateRegion).not.toHaveBeenCalled();
+      expect(cmp.editing()!.reasonError).toBe('ORG_REGION.ERROR.REASON_REQUIRED');
+      expect(cmp.editing()!.busy).toBeFalse();
+    });
+
+    it('marks the reason field with the reason the server refused it for', () => {
+      service.updateRegion.and.returnValue(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 400,
+              error: {
+                error: 'Validation Failed',
+                message: 'Validation Failed',
+                fieldErrors: { reason: 'Le motif est obligatoire.' },
+              },
+            }),
+        ),
+      );
+      const cmp = setup();
+      cmp.startEdit(cmp.rows()[0]);
+      cmp.patchEdit('reason', 'x');
+      cmp.submitEdit();
+
+      expect(cmp.editing()!.reasonError).toBe('Le motif est obligatoire.');
+      expect(cmp.editing()!.error).toBeNull();
+    });
+
+    it('confirms the save with a message and shows the history again, with the new change', () => {
+      const updated: OrganizationRegionRow = {
+        organizationId: 'o1',
+        organizationName: 'Alpha Clinic',
+        organizationCode: 'ACL',
+        region: 'CI',
+      };
+      service.updateRegion.and.returnValue(of(updated));
+      const cmp = setup();
+      cmp.startEdit(cmp.rows()[0]);
+      cmp.patchEdit('region', 'CI');
+      cmp.patchEdit('reason', 'Siège transféré');
+      cmp.submitEdit();
+
+      expect(toast.success).toHaveBeenCalledTimes(1);
+      // once when the form opened, once after the save
+      expect(service.getRegionHistory).toHaveBeenCalledTimes(2);
+      expect(cmp.history()!.organizationId).toBe('o1');
+    });
+
+    it('lists who changed the region, when, from what to what and why', () => {
+      const changes: OrganizationRegionChange[] = [
+        {
+          changedAt: '2026-11-28T10:00:00',
+          changedBy: 'superadmin',
+          previousRegion: 'BF',
+          newRegion: 'CI',
+          reason: 'Siège transféré à Abidjan',
+        },
+        {
+          changedAt: '2026-11-01T10:00:00',
+          changedBy: null,
+          previousRegion: null,
+          newRegion: 'BF',
+          reason: null,
+        },
+      ];
+      service.getRegionHistory.and.returnValue(of(changes));
+      setup();
+      const fixture = TestBed.createComponent(DataResidencyComponent);
+      fixture.detectChanges();
+      fixture.componentInstance.openHistory(fixture.componentInstance.rows()[0]);
+      fixture.detectChanges();
+
+      const root = fixture.nativeElement as HTMLElement;
+      const items = root.querySelectorAll('[data-test="history-list"] li');
+      expect(items.length).toBe(2);
+      expect(items[0].textContent).toContain('ORG_REGION.HISTORY_CHANGE');
+      expect(items[0].textContent).toContain('Siège transféré à Abidjan');
+      expect(items[1].textContent).toContain('ORG_REGION.HISTORY_REAFFIRMED');
+      expect(items[1].textContent).toContain('ORG_REGION.HISTORY_NO_REASON');
+      expect(service.getRegionHistory).toHaveBeenCalledWith('o1');
+    });
+
+    it('says when an organisation has no recorded change, and when the history cannot load', () => {
+      setup();
+      const fixture = TestBed.createComponent(DataResidencyComponent);
+      fixture.detectChanges();
+      fixture.componentInstance.openHistory(fixture.componentInstance.rows()[0]);
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelector('[data-test="history-empty"]')).not.toBeNull();
+
+      service.getRegionHistory.and.returnValue(throwError(() => new Error('boom')));
+      fixture.componentInstance.openHistory(fixture.componentInstance.rows()[1]);
+      fixture.detectChanges();
+      expect(root.querySelector('[data-test="history-error"]')).not.toBeNull();
+    });
   });
 
   it('cancels the edit form and discards in-flight changes', () => {

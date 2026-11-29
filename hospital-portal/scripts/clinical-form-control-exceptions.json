@@ -1664,7 +1664,7 @@
     "evidence": [".expiry-controls select"],
     "control": "expiryDays"
   },
-  "src/app/pharmacy/medication-catalog.html::input::bfd83ed48b37cf41cfa7::0": {
+  "src/app/pharmacy/medication-catalog.html::input::543c9f8a01795c794a13::0": {
     "reason": "Existing module-specific control styling supplies padding via .search-bar input, .search-bar input, .pharmacy-workspace .workspace-search input,\n.pharmacy-workspace .search-bar input,\n.pharmacy-workspace .search-box input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [
       ".search-bar input",

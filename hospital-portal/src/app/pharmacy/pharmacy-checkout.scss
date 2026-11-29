@@ -158,6 +158,34 @@
 /* ─── Print rules (T-44) ─── */
 @include operations.workspace;
 
+// Review of #1408: at phone width the payment rows stack (label above field), so the top-up form fits at 390 px.
+@media (max-width: 600px) {
+  .pharmacy-checkout {
+    padding: 1rem;
+
+    .card {
+      padding: 1rem;
+    }
+
+    .form-row {
+      grid-template-columns: minmax(0, 1fr);
+
+      input,
+      textarea,
+      select,
+      button,
+      .radio-group {
+        grid-column: 1;
+        min-width: 0;
+      }
+    }
+
+    .radio-group {
+      flex-wrap: wrap;
+    }
+  }
+}
+
 @media print {
   .no-print {
     display: none !important;

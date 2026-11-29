@@ -229,6 +229,52 @@ class UserGovernanceServiceTest {
     }
 
     @Test
+    void aPendingResetWithItsRotationDateAheadReadsResetPendingNotForceRequired() {
+        // QA r82 D4710: « 3 jours · 23 févr. 2027 · 87 · Forçage requis ».
+        LocalDateTime now = LocalDateTime.now();
+
+        User pendingReset = new User();
+        pendingReset.setId(UUID.randomUUID());
+        pendingReset.setUsername("pending");
+        pendingReset.setPasswordChangedAt(now.minusDays(3));
+        pendingReset.setForcePasswordChange(true);
+
+        User enforcedNoPassword = new User();
+        enforcedNoPassword.setId(UUID.randomUUID());
+        enforcedNoPassword.setUsername("enforced");
+        enforcedNoPassword.setCreatedAt(now.minusDays(120));
+        enforcedNoPassword.setPasswordRotationForcedAt(now.minusDays(1));
+        enforcedNoPassword.setForcePasswordChange(true);
+
+        User overdueAndFlagged = new User();
+        overdueAndFlagged.setId(UUID.randomUUID());
+        overdueAndFlagged.setUsername("overdue");
+        overdueAndFlagged.setPasswordChangedAt(now.minusDays(100));
+        overdueAndFlagged.setForcePasswordChange(true);
+
+        User healthy = new User();
+        healthy.setId(UUID.randomUUID());
+        healthy.setUsername("healthy");
+        healthy.setPasswordChangedAt(now.minusDays(3));
+
+        when(userRepository.findByIsDeletedFalse())
+            .thenReturn(List.of(healthy, pendingReset, enforcedNoPassword, overdueAndFlagged));
+
+        List<SuperAdminUserPasswordRotationDTO> rotation = service.listPasswordRotationStatus();
+
+        assertThat(rotation).extracting(SuperAdminUserPasswordRotationDTO::getUsername,
+                SuperAdminUserPasswordRotationDTO::getStatus)
+            .containsExactly(
+                org.assertj.core.groups.Tuple.tuple("overdue", PasswordRotationStatus.FORCE_REQUIRED),
+                org.assertj.core.groups.Tuple.tuple("pending", PasswordRotationStatus.RESET_PENDING),
+                org.assertj.core.groups.Tuple.tuple("enforced", PasswordRotationStatus.RESET_PENDING),
+                org.assertj.core.groups.Tuple.tuple("healthy", PasswordRotationStatus.HEALTHY));
+        // The status never says "rotation required" while the date shown is still ahead.
+        assertThat(rotation).filteredOn(r -> r.getStatus() == PasswordRotationStatus.FORCE_REQUIRED)
+            .allSatisfy(r -> assertThat(r.getDaysUntilDue()).isLessThanOrEqualTo(0));
+    }
+
+    @Test
     void importUsersRejectsBlankCsv() {
         SuperAdminUserBulkImportRequestDTO request = SuperAdminUserBulkImportRequestDTO.builder()
             .csvContent("   ")
