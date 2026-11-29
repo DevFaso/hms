@@ -1644,8 +1644,9 @@
     [confirmKey]="earlyDoseKeys().confirm"
     dismissKey="COMMON.BACK"
     [busy]="!!actionInProgress()"
+    [error]="earlyDoseError()"
     (confirmed)="confirmEarlyDose($event)"
-    (cancelled)="earlyDose.set(null)"
+    (cancelled)="earlyDose.set(null); earlyDoseError.set(null)"
   >
     <p class="form-error" role="alert" data-testid="early-dose-why">{{ early.why }}</p>
   </app-reason-dialog>
@@ -1662,8 +1663,9 @@
     confirmKey="ORDER_REVIEW.GIVEN_BEFORE_CONFIRM"
     dismissKey="COMMON.BACK"
     [busy]="!!actionInProgress()"
+    [error]="givenBeforeError()"
     (confirmed)="confirmGivenBeforeHold($event)"
-    (cancelled)="givenBeforeHold.set(null)"
+    (cancelled)="givenBeforeHold.set(null); givenBeforeError.set(null)"
   >
     <p class="form-error" role="alert" data-testid="given-before-why">{{ prior.why }}</p>
     <div class="field">

@@ -858,4 +858,62 @@ class ObstetricAlertEscalationWorkerTest {
         verify(notificationService).createNotification(eq(ObstetricAlertEscalationWorker.DOCUMENTER_WAITING_KEY),
             any(), eq("documenter"), eq(ObstetricAlertEscalationWorker.ESCALATION_TYPE));
     }
+
+    @Test
+    void r82_aStepThatFiledNoItemRingsItsBellsNowAndCountsThem() {
+        // Review of #1414: with every in-basket write failing, the step's bells were held for the sweep and counted
+        // as delivered; if the grouped bell then failed too, the step was taken and nobody was told.
+        ladder(com.example.hms.service.lab.CriticalResultEscalationLadder.Step.COVER);
+        ObstetricAlertEscalation r = row((short) 0);
+        when(escalationRepository.findById(r.getId())).thenReturn(Optional.of(r));
+        when(escalationRepository.claimRound(eq(r.getId()), eq((short) 0), eq((short) 1), any())).thenReturn(1);
+        doThrow(new IllegalStateException("in-basket down")).when(inBasketService).createItemInNewTransaction(any());
+        ObstetricAlertEscalationWorker.StepBells bells = new ObstetricAlertEscalationWorker.StepBells();
+
+        assertThat(worker.escalateOne(r.getId(), bells)).isTrue();
+
+        // Rung now, not held: the step's notice is out before the step commits.
+        verify(notificationService).createNotification(eq(ObstetricAlertEscalationWorker.COVER_STEP_KEY), any(),
+            eq("drA"), eq(ObstetricAlertEscalationWorker.ESCALATION_TYPE));
+    }
+
+    @Test
+    void r82_aStepThatReachedNobodyIsGivenBackToTheNextSweep() {
+        ladder(com.example.hms.service.lab.CriticalResultEscalationLadder.Step.COVER);
+        ObstetricAlertEscalation r = row((short) 0);
+        when(escalationRepository.findById(r.getId())).thenReturn(Optional.of(r));
+        when(escalationRepository.claimRound(eq(r.getId()), eq((short) 0), eq((short) 1), any())).thenReturn(1);
+        doThrow(new IllegalStateException("in-basket down")).when(inBasketService).createItemInNewTransaction(any());
+        doThrow(new IllegalStateException("notices down")).when(notificationService)
+            .createNotification(any(), any(), any(), any());
+        ObstetricAlertEscalationWorker.StepBells bells = new ObstetricAlertEscalationWorker.StepBells();
+
+        // The exception rolls the claimed step back: the next sweep takes it again.
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> worker.escalateOne(r.getId(), bells))
+            .isInstanceOf(com.example.hms.service.escalation.UrgentAlertNotDeliveredException.class);
+    }
+
+    @Test
+    void r82_theGroupedNoticeSaysWhenAnAlertReachedUnresolved() {
+        ladder(com.example.hms.service.lab.CriticalResultEscalationLadder.Step.UNRESOLVED);
+        ObstetricAlertEscalation first = row((short) 2);
+        ObstetricAlertEscalation second = row((short) 2);
+        for (ObstetricAlertEscalation r : List.of(first, second)) {
+            when(escalationRepository.findById(r.getId())).thenReturn(Optional.of(r));
+            when(escalationRepository.claimRound(eq(r.getId()), eq((short) 2), eq((short) 3), any())).thenReturn(1);
+        }
+        ObstetricAlertEscalationWorker.StepBells bells = new ObstetricAlertEscalationWorker.StepBells();
+        worker.escalateOne(first.getId(), bells);
+        worker.escalateOne(second.getId(), bells);
+
+        worker.ringGrouped(bells);
+
+        verify(notificationService).createNotification(eq(ObstetricAlertEscalationWorker.GROUPED_UNRESOLVED_KEY),
+            any(), eq("drA"), eq(ObstetricAlertEscalationWorker.ESCALATION_TYPE));
+        verify(notificationService).createNotification(
+            eq(ObstetricAlertEscalationWorker.GROUPED_DOCUMENTER_UNRESOLVED_KEY), any(), eq("documenter"),
+            eq(ObstetricAlertEscalationWorker.ESCALATION_TYPE));
+        verify(notificationService, never()).createNotification(eq(ObstetricAlertEscalationWorker.GROUPED_STEP_KEY),
+            any(), any(), any());
+    }
 }

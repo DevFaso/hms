@@ -199,8 +199,7 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
         }
         UUID staffId = resolveStaffId(auth);
 
-        RefillRequest refill = refillRequestRepository.findById(refillId)
-                .orElseThrow(() -> new ResourceNotFoundException(MSG_NOT_FOUND, refillId));
+        RefillRequest refill = refillHere(refillId);
 
         Prescription prescription = refill.getPrescription();
         Staff prescriber = prescription != null ? prescription.getStaff() : null;
@@ -357,6 +356,22 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
     }
 
     private record PharmacyReview(RefillRequest refill, UUID userId) {
+    }
+
+    /**
+     * A request whose prescription belongs to the hospital the caller acts at. A request of another hospital, or a
+     * caller acting at none, answers exactly as an unknown id does, before anything else is read from it.
+     */
+    private RefillRequest refillHere(UUID refillId) {
+        UUID actingHospitalId = roleValidator.getCurrentHospitalId();
+        RefillRequest refill = refillRequestRepository.findById(refillId)
+                .orElseThrow(() -> new ResourceNotFoundException(MSG_NOT_FOUND, refillId));
+        Prescription prescription = refill.getPrescription();
+        if (actingHospitalId == null || prescription == null || prescription.getHospital() == null
+                || !actingHospitalId.equals(prescription.getHospital().getId())) {
+            throw new ResourceNotFoundException(MSG_NOT_FOUND, refillId);
+        }
+        return refill;
     }
 
     /**
