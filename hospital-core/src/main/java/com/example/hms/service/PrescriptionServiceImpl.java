@@ -65,6 +65,9 @@ public class PrescriptionServiceImpl implements PrescriptionService {
     // Sonar S1192 (Pattern 5 of docs/SonarQubeInstructions.md): the
     // i18n key for "prescription not found" appears 5x in this file.
     private static final String PRESCRIPTION_NOT_FOUND = "prescription.notfound";
+    /** The assignment codes a prescriber may hold (QA D5002: a physician and a surgeon are doctors). */
+    private static final List<String> PRESCRIBER_ASSIGNMENT_CODES =
+        List.of("DOCTOR", "ROLE_DOCTOR", "PHYSICIAN", "ROLE_PHYSICIAN", "SURGEON", "ROLE_SURGEON");
     /** QA D1432: the statuses in which medicine has left the counter under this order. */
     private static final java.util.Set<PrescriptionStatus> DISPENSED_FROM = java.util.EnumSet.of(
         PrescriptionStatus.DISPENSED, PrescriptionStatus.PARTNER_DISPENSED, PrescriptionStatus.PARTIALLY_FILLED);
@@ -1214,6 +1217,11 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         }
         if (trimmed.length() > 1000) {
             throw new com.example.hms.exception.FieldBusinessException("reason", "prescription.pediatricReview.reasonTooLong", 1000);
+        }
+        // QA D4903 (r82, the D4108 class): the reviewer's reason for accepting a child's dose is a clinical
+        // justification, held to the 10-character minimum (provisional rule).
+        if (!com.example.hms.service.clinicalrules.ClinicalOverrideReason.isSufficient(trimmed)) {
+            throw new com.example.hms.exception.FieldBusinessException("reason", "clinical.override.reasonMin");
         }
         UUID actingHospitalId = roleValidator.requireActiveHospitalId();
         Prescription prescription = lockForUpdateInActingHospital(id, actingHospitalId);
@@ -3233,13 +3241,15 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             throw new BusinessException("prescription.assignment.missing.staff.user");
         }
 
-        Optional<UserRoleHospitalAssignment> viaDoctor =
-            urhaRepository.findByUserIdAndHospitalIdAndRole_CodeIgnoreCaseAndActiveTrue(staffUserId, hospitalId, "DOCTOR");
-        if (viaDoctor.isEmpty()) {
-            viaDoctor = urhaRepository.findByUserIdAndHospitalIdAndRole_CodeIgnoreCaseAndActiveTrue(staffUserId, hospitalId, "ROLE_DOCTOR");
+        // QA D5002 (r82): a physician and a surgeon prescribe as a doctor does, so their assignment counts too.
+        for (String role : PRESCRIBER_ASSIGNMENT_CODES) {
+            Optional<UserRoleHospitalAssignment> viaDoctor =
+                urhaRepository.findByUserIdAndHospitalIdAndRole_CodeIgnoreCaseAndActiveTrue(staffUserId, hospitalId, role);
+            if (viaDoctor.isPresent()) {
+                return viaDoctor.get();
+            }
         }
-
-        return viaDoctor.orElseThrow(() -> new BusinessException("prescription.assignment.missing"));
+        throw new BusinessException("prescription.assignment.missing");
     }
 
     /**

@@ -254,3 +254,17 @@ output.loading-state {
   gap: 0.5rem;
   margin-top: 0.75rem;
 }
+
+/* QA r82 D5151: a version of the national list says so on its card. */
+.chip.chip-national {
+  background: #dbeafe;
+  color: #1e40af;
+  font-weight: 700;
+}
+
+/* QA r82 D5154: why the same medicine was refused recently. */
+.refusal-reason {
+  font-size: 0.8125rem;
+  color: #475569;
+  overflow-wrap: anywhere;
+}

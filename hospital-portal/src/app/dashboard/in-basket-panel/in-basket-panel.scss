@@ -361,6 +361,8 @@
   margin: 0;
   padding: 40px 24px;
   .empty-icon {
+    // QA D4112 (r82): the padding goes outside the 1em icon box, never into the glyph.
+    box-sizing: content-box;
     font-size: 36px;
     padding: 16px;
     border-radius: 50%;

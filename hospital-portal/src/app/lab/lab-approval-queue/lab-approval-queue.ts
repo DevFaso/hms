@@ -1,3 +1,4 @@
+import { HospitalOfPipe } from '../../shared/hospital-names/hospital-of.pipe';
 import { allRows } from '../../shared/all-pages';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import {
@@ -65,6 +66,7 @@ interface QcChartGroup {
   selector: 'app-lab-approval-queue',
   standalone: true,
   imports: [
+    HospitalOfPipe,
     SubmitGuardDirective,
     ModalDialogDirective,
     ServerTimePipe,

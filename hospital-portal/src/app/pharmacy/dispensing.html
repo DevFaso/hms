@@ -21,7 +21,11 @@
           (ngModelChange)="onPharmacyChange()"
         >
           @for (p of pharmacies(); track p.id) {
-            <option [value]="p.id">{{ p.name }}</option>
+            <!-- QA r82 D5152: in global view each store names its hospital. -->
+            @let storeHospital = p.hospitalId | hospitalOf;
+            <option [value]="p.id">
+              {{ p.name }}{{ storeHospital ? ' — ' + storeHospital : '' }}
+            </option>
           }
         </select>
       }
@@ -133,7 +137,10 @@
           <h4>{{ 'PHARMACY.ALLERGY_ALERTS_TITLE' | translate }}</h4>
           <app-cds-card-list [cards]="selectedPrescription!.allergyAlerts!" />
           <!-- QA D1584: reviewed or not, and the prescriber's plan to verify and dispense it under. -->
-          <app-allergy-review-state [review]="selectedPrescription!.allergyReview" />
+          <app-allergy-review-state
+            [review]="selectedPrescription!.allergyReview"
+            [explainedByCards]="true"
+          />
         </section>
       }
 
@@ -593,7 +600,10 @@
             data-testid="hand-over-allergy-alerts"
           >
             <app-cds-card-list [cards]="action.rx.allergyAlerts!" />
-            <app-allergy-review-state [review]="action.rx.allergyReview" />
+            <app-allergy-review-state
+              [review]="action.rx.allergyReview"
+              [explainedByCards]="true"
+            />
           </section>
         }
         <p>{{ 'PHARMACY.HAND_OVER_CONFIRM' | translate }}</p>
@@ -629,6 +639,30 @@
                 <dd data-testid="hand-over-due">{{ pay.due | cfa: 'XOF' }}</dd>
               </div>
             </dl>
+            <!-- QA D4753 (r82): an insured fill shows both shares before any claim exists, and says
+                 the insurer's share is claimed, never taken from the patient. -->
+            @if ((pay.insurerShare ?? 0) > 0) {
+              <p class="handover-payment-status" data-testid="hand-over-shares">
+                {{
+                  'R82_PHARMACY.HANDOVER.SHARES'
+                    | translate
+                      : {
+                          insurer: (pay.insurerShare | cfa: 'XOF'),
+                          patient: (pay.patientShare | cfa: 'XOF'),
+                          patientDue: (pay.patientDue | cfa: 'XOF'),
+                        }
+                }}
+              </p>
+              @if ((pay.claimed ?? 0) < (pay.insurerShare ?? 0)) {
+                <p
+                  class="handover-payment-status handover-unpaid"
+                  role="status"
+                  data-testid="hand-over-insurer-to-claim"
+                >
+                  {{ 'R82_PHARMACY.HANDOVER.INSURER_TO_CLAIM' | translate }}
+                </p>
+              }
+            }
             <!-- QA D2931 (r66): a claim was sent for this fill but does not cover it for the reader:
                  the form says why, and what to do, before the server refuses. -->
             @if (pay.claimCoverGap) {
@@ -945,7 +979,7 @@
         role="region"
         aria-labelledby="dispensing-queue-title"
       >
-        <table class="data-table">
+        <table class="data-table queue-table">
           <thead>
             <tr>
               <th>{{ 'PHARMACY.PATIENT' | translate }}</th>
@@ -1111,7 +1145,8 @@
                   }
                 </td>
                 <td>{{ rx.staff?.user | personName }}</td>
-                <td>
+                <!-- QA D4199 (r82): the row's actions, one line each at a desktop width. -->
+                <td class="queue-actions">
                   @if (!canAct) {
                     <!-- QA D2120: a super-admin reads the queue and never acts on it. -->
                   } @else if (rx.readyForCollection) {

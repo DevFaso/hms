@@ -70,7 +70,9 @@ class PharmacyUserFacingTextGuardTest {
             "Prepared fill cancelled, not for sale",
             "Quarantined: ",
             "Destroyed: ",
-            "Missing from a cancelled fill");
+            "Missing from a cancelled fill",
+            // QA D2681 (r82): a nurse's draw from a ward store (WardStockService.REASON_PREFIX).
+            "Ward draw: ");
 
     @Test
     void everyTextThePharmacyServicesSendToTheUiIsAKnownMessageKey() throws IOException {

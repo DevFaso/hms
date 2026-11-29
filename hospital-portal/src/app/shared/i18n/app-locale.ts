@@ -38,6 +38,16 @@ function readStored(): SupportedLang {
   }
 }
 
+/** The language the user picked in this browser, or null when none is stored (or storage throws). */
+export function explicitLangChoice(): SupportedLang | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return isSupportedLang(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The persisted choice, or the French default when none is stored or storage throws. */
 export function storedLang(): SupportedLang {
   cached ??= readStored();

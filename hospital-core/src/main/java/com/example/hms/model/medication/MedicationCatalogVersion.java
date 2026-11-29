@@ -96,6 +96,14 @@ public class MedicationCatalogVersion extends BaseEntity {
     @Column(name = "proposed_at", nullable = false)
     private LocalDateTime proposedAt;
 
+    /**
+     * QA r82 D5156 (V505): the hospital the author acted at when proposing; null from the platform's global view
+     * and on versions written before V505. For a national proposal made by a hospital it is the hospital the
+     * approver reads, and the one whose queue follows it.
+     */
+    @Column(name = "proposed_by_hospital_id")
+    private UUID proposedByHospitalId;
+
     /** Who approved, refused or withdrew it. */
     @Column(name = "decided_by")
     private UUID decidedBy;

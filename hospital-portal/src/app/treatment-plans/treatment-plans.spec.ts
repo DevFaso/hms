@@ -249,8 +249,18 @@ describe('TreatmentPlansComponent approval (QA D1127)', () => {
   it('never offers APPROVED to the author on a new or unapproved plan', () => {
     component.form = component.emptyForm();
     expect(component.treatmentPlanStatuses.map((s) => s.value)).not.toContain('APPROVED');
+    component.editing.set(true);
     component.form = { ...component.emptyForm(), status: 'APPROVED' };
     expect(component.treatmentPlanStatuses.map((s) => s.value)).toContain('APPROVED');
+  });
+
+  it('offers a new plan only the opening statuses: a draft or in review (QA D5004)', () => {
+    component.editing.set(false);
+    component.form = component.emptyForm();
+    expect(component.treatmentPlanStatuses.map((s) => s.value)).toEqual(['DRAFT', 'IN_REVIEW']);
+    component.editing.set(true);
+    expect(component.treatmentPlanStatuses.map((s) => s.value)).toContain('ARCHIVED');
+    expect(component.treatmentPlanStatuses.map((s) => s.value)).toContain('CANCELLED');
   });
 
   it("offers the approval to another clinician, never to the plan's author", () => {

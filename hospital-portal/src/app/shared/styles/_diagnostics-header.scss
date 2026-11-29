@@ -44,6 +44,8 @@
     text-transform: uppercase;
   }
   .diagnostics-eyebrow .material-symbols-outlined {
+    // QA D4112 (r82): the padding goes outside the 1em icon box, never into the glyph.
+    box-sizing: content-box;
     font-size: 18px;
     background: none;
     padding: 0;

@@ -4,6 +4,8 @@
  * refusal here and asks for the time it was given and why it is charted now.
  */
 export const GIVEN_BEFORE_HOLD_FIELD = 'givenBeforeHoldAt';
+/** The request field of the reason for a dose given before the hold. */
+export const GIVEN_BEFORE_HOLD_REASON_FIELD = 'givenBeforeHoldReason';
 
 /** The server's reason when `err` is this refusal, else `null`. */
 export function givenBeforeHoldRefusal(err: unknown): string | null {

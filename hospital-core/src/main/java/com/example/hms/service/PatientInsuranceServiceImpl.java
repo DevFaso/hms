@@ -26,7 +26,6 @@ import com.example.hms.payload.dto.OtherHospitalInsuranceDTO;
 import com.example.hms.utility.MessageUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.MessageSource;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -950,7 +949,7 @@ public class PatientInsuranceServiceImpl implements PatientInsuranceService {
         } else {
             final boolean hasScopedPermission = roleValidator.canLinkInsurance(actorUserId, hospitalId);
             if (!hasScopedPermission && !jwtGlobalOverride) {
-                throw new AccessDeniedException(
+                throw new ClientSafeAccessDeniedException(
                     messageSource.getMessage(INSURANCE_LINK_FORBIDDEN_KEY, null,
                         INSURANCE_LINK_FORBIDDEN_MSG, locale));
             }

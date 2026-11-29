@@ -126,9 +126,8 @@ test('D4186: the checkout and the counter sale reopen a receipt, mark the duplic
 });
 
 /** Pharmacy templates that still print `date: 'short'`, each with the defect that owns it. */
-const SHORT_DATE_PINS = {
-  'pharmacy/stock-adjustment.html': 'D4195 (stock lane)',
-};
+// QA D4195 (r82): the stock movement list now writes the house date-time too; no pin is left.
+const SHORT_DATE_PINS = {};
 
 test('D4195: a date-time on a pharmacy screen is never the numeric short format', () => {
   const offenders = walk(pharmacyDir, ['.html'])

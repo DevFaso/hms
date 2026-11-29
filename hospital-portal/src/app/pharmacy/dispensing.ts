@@ -1,3 +1,4 @@
+import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
 import { allRows } from '../shared/all-pages';
 import { refusalReason } from '../shared/refusal-reason';
 import { InlineSubFormDirective } from '../shared/a11y/inline-sub-form.directive';
@@ -181,6 +182,7 @@ import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.compo
   selector: 'app-dispensing',
   standalone: true,
   imports: [
+    HospitalOfPipe,
     WitnessConfirmComponent,
     CountUnitPipe,
     PatientSafetyHeaderComponent,

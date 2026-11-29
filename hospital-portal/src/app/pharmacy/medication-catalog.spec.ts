@@ -43,6 +43,7 @@ describe('MedicationCatalogComponent (QA D50)', () => {
           provide: RoleContextService,
           useValue: {
             hasAnyActiveRoleExactly: (wanted: string[]) => wanted.some((r) => roles.includes(r)),
+            hasHospitalScope: () => true,
             // The real doctor equivalence (ROLE_PHYSICIAN and ROLE_SURGEON are doctors).
             hasAnyActiveRole: (wanted: string[]) =>
               expandRoleEquivalents(roles).some((r) => wanted.includes(r)),
@@ -67,9 +68,9 @@ describe('MedicationCatalogComponent (QA D50)', () => {
     expect(el.querySelector('.approvals-panel')).toBeNull();
   });
 
-  it('shows the pharmacist the catalog read-only: no create, edit or delete', () => {
+  it('shows the pharmacist no edit or delete; QA r82 D5156: they may propose for the national list', () => {
     const el = render(['ROLE_PHARMACIST']);
-    expect(el.querySelector('.page-header .btn-primary')).toBeNull();
+    expect(el.querySelector('.page-header .btn-primary')).not.toBeNull();
     expect(el.querySelector('[data-test="catalog-edit"]')).toBeNull();
     expect(el.querySelector('[data-test="catalog-delete"]')).toBeNull();
   });
@@ -182,6 +183,7 @@ describe('MedicationCatalogComponent: save, tag and deactivate (r66 D2901)', () 
           provide: RoleContextService,
           useValue: {
             hasAnyActiveRoleExactly: (wanted: string[]) => wanted.some((r) => roles.includes(r)),
+            hasHospitalScope: () => true,
             hasAnyActiveRole: (wanted: string[]) =>
               expandRoleEquivalents(roles).some((r) => wanted.includes(r)),
           },
@@ -312,6 +314,7 @@ describe('MedicationCatalogComponent: save, tag and deactivate (r66 D2901)', () 
     render(['ROLE_HOSPITAL_ADMIN'], []);
     const component = fixture.componentInstance;
     component.openCreate();
+    component.chooseScope('HOSPITAL');
     component.form.nameFr = 'Amoxicilline 500 mg';
     component.form.genericName = 'amoxicilline';
 
@@ -445,6 +448,7 @@ describe('MedicationCatalogComponent: save, tag and deactivate (r66 D2901)', () 
     render(['ROLE_HOSPITAL_ADMIN'], []);
     const component = fixture.componentInstance;
     component.openCreate();
+    component.chooseScope('HOSPITAL');
     component.form.nameFr = 'Céfixime';
     component.form.genericName = 'cefixime';
     component.form.form = 'TABLET';
@@ -489,6 +493,7 @@ describe('MedicationCatalogComponent: save, tag and deactivate (r66 D2901)', () 
     render(['ROLE_HOSPITAL_ADMIN'], []);
     const component = fixture.componentInstance;
     component.openCreate();
+    component.chooseScope('HOSPITAL');
     component.form.nameFr = 'Céfixime';
     component.form.genericName = 'cefixime';
     component.form.changeReason = 'Ajout';
@@ -600,7 +605,11 @@ describe('MedicationCatalogComponent — the category column is labelled (QA D52
         { provide: PharmacyService, useValue: svc },
         {
           provide: RoleContextService,
-          useValue: { hasAnyActiveRoleExactly: () => true, hasAnyActiveRole: () => true },
+          useValue: {
+            hasAnyActiveRoleExactly: () => true,
+            hasAnyActiveRole: () => true,
+            hasHospitalScope: () => true,
+          },
         },
       ],
     });
@@ -643,7 +652,11 @@ describe('Medication catalogue search ordering', () => {
         { provide: ToastService, useValue: toast },
         {
           provide: RoleContextService,
-          useValue: { hasAnyActiveRoleExactly: () => false, hasAnyActiveRole: () => false },
+          useValue: {
+            hasAnyActiveRoleExactly: () => false,
+            hasAnyActiveRole: () => false,
+            hasHospitalScope: () => true,
+          },
         },
       ],
     });
@@ -678,7 +691,11 @@ describe('Medication catalogue search ordering', () => {
         { provide: PharmacyService, useValue: svc },
         {
           provide: RoleContextService,
-          useValue: { hasAnyActiveRoleExactly: () => true, hasAnyActiveRole: () => true },
+          useValue: {
+            hasAnyActiveRoleExactly: () => true,
+            hasAnyActiveRole: () => true,
+            hasHospitalScope: () => true,
+          },
         },
       ],
     });
@@ -696,5 +713,262 @@ describe('Medication catalogue search ordering', () => {
     expect(c.filtered()[0].id).toBe('latest');
     expect(c.totalElements).toBe(1);
     expect(c.pageCount('essentialList')).toBe(1);
+  });
+});
+
+/**
+ * QA r82 (national list): the scope of a new medicine is an explicit choice (D5150), a hospital's
+ * pharmacist proposes for the national list (D5156), the super-admin's global view names the
+ * catalogue of every row and filters by it (D5152), and the warnings fit what they warn of
+ * (D5154, D5155).
+ */
+describe('MedicationCatalogComponent: the national list (QA r82)', () => {
+  let http: HttpTestingController;
+  let toast: jasmine.SpyObj<ToastService>;
+  let fixture: ComponentFixture<MedicationCatalogComponent>;
+  let el: HTMLElement;
+
+  const page = (content: MedicationCatalogItemResponse[]) => ({
+    content,
+    totalElements: content.length,
+    totalPages: 1,
+    size: 20,
+    number: 0,
+  });
+  const versions = {
+    content: [],
+    totalElements: 0,
+    totalPages: 1,
+    size: 200,
+    number: 0,
+    last: true,
+  };
+  const local = {
+    id: 'm-a',
+    nameFr: 'Amoxicilline 500 mg',
+    genericName: 'amoxicilline',
+    active: true,
+    hospitalId: 'h-1',
+    hospitalName: 'Hôpital A (FICTIF)',
+  } as MedicationCatalogItemResponse;
+  const national = {
+    id: 'm-n',
+    nameFr: 'Paracétamol 500 mg',
+    genericName: 'paracetamol',
+    active: true,
+  } as MedicationCatalogItemResponse;
+
+  function render(
+    roles: string[],
+    hospitalScope: boolean,
+    rows: MedicationCatalogItemResponse[],
+  ): void {
+    toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
+    TestBed.configureTestingModule({
+      imports: [MedicationCatalogComponent, TranslateModule.forRoot()],
+      providers: [
+        provideHttpClient(withXhr()),
+        provideHttpClientTesting(),
+        { provide: ToastService, useValue: toast },
+        {
+          provide: RoleContextService,
+          useValue: {
+            hasAnyActiveRoleExactly: (wanted: string[]) => wanted.some((r) => roles.includes(r)),
+            hasAnyActiveRole: (wanted: string[]) =>
+              expandRoleEquivalents(roles).some((r) => wanted.includes(r)),
+            hasHospitalScope: () => hospitalScope,
+          },
+        },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(MedicationCatalogComponent);
+    fixture.detectChanges();
+    http.expectOne((r) => r.method === 'GET' && r.url === '/medication-catalog').flush(page(rows));
+    http.expectOne((r) => r.url === '/medication-catalog/versions').flush(versions);
+    if (roles.includes('ROLE_SUPER_ADMIN') && !hospitalScope) {
+      http
+        .expectOne((r) => r.url === '/hospitals')
+        .flush([
+          { id: 'h-1', name: 'Hôpital A (FICTIF)' },
+          { id: 'h-2', name: 'Hôpital B (FICTIF)' },
+        ]);
+    }
+    fixture.detectChanges();
+    el = fixture.nativeElement as HTMLElement;
+  }
+
+  afterEach(() => http.verify());
+
+  function fill(): void {
+    const component = fixture.componentInstance;
+    component.form.nameFr = 'Céfixime 200 mg';
+    component.form.genericName = 'cefixime';
+    component.form.changeReason = 'Absent du livret';
+  }
+
+  function flushReload(): void {
+    http.expectOne((r) => r.method === 'GET' && r.url === '/medication-catalog').flush(page([]));
+    http.expectOne((r) => r.url === '/medication-catalog/versions').flush(versions);
+  }
+
+  it('D5150: a super-admin at a hospital chooses the scope; nothing is sent until they do, then as chosen', () => {
+    render(['ROLE_SUPER_ADMIN'], true, []);
+    const component = fixture.componentInstance;
+    component.openCreate();
+    fixture.detectChanges();
+
+    // Both are offered and neither is chosen for them.
+    expect(el.querySelector('[data-test="catalog-scope-HOSPITAL"]')).not.toBeNull();
+    expect(el.querySelector('[data-test="catalog-scope-NATIONAL"]')).not.toBeNull();
+    expect(component.chosenScope()).toBeNull();
+    fill();
+    component.submitForm();
+    http.expectNone((r) => r.url === '/medication-catalog/similar' || r.method === 'POST');
+    expect(toast.error).toHaveBeenCalledWith('PHARMACY.CATALOG_SCOPE.REQUIRED');
+    expect(el.querySelector('#catalog-scope')!.getAttribute('aria-invalid')).toBe('true');
+
+    el.querySelector<HTMLInputElement>('[data-test="catalog-scope-HOSPITAL"]')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-test="catalog-approval-hint"]')!.textContent!.trim()).toBe(
+      'PHARMACY.CATALOG_APPROVAL.CREATE_HINT',
+    );
+    component.submitForm();
+    const similar = http.expectOne((r) => r.url === '/medication-catalog/similar');
+    expect(similar.request.params.get('scope')).toBe('HOSPITAL');
+    similar.flush([]);
+    const post = http.expectOne((r) => r.method === 'POST');
+    expect(post.request.body.scope).toBe('HOSPITAL');
+    post.flush({ id: 'v-1' }, { status: 202, statusText: 'Accepted' });
+    expect(toast.success).toHaveBeenCalledWith('PHARMACY.CATALOG_APPROVAL.PROPOSED_TOAST_CREATE');
+    flushReload();
+  });
+
+  it('D5156: a hospital pharmacist proposes for the national list, said so before and after', () => {
+    render(['ROLE_PHARMACIST'], true, []);
+    const component = fixture.componentInstance;
+    el.querySelector<HTMLButtonElement>('.page-header .btn-primary')!.click();
+    fixture.detectChanges();
+
+    // The national list is the one choice offered, shown and preselected; the hint names its approver.
+    expect(el.querySelector('[data-test="catalog-scope-HOSPITAL"]')).toBeNull();
+    expect(
+      el.querySelector<HTMLInputElement>('[data-test="catalog-scope-NATIONAL"]')!.checked,
+    ).toBeTrue();
+    expect(el.querySelector('[data-test="catalog-approval-hint"]')!.textContent!.trim()).toBe(
+      'PHARMACY.CATALOG_APPROVAL.CREATE_HINT_NATIONAL',
+    );
+    fill();
+    component.submitForm();
+    const similar = http.expectOne((r) => r.url === '/medication-catalog/similar');
+    expect(similar.request.params.get('scope')).toBe('NATIONAL');
+    similar.flush([]);
+    const post = http.expectOne((r) => r.method === 'POST');
+    expect(post.request.body.scope).toBe('NATIONAL');
+    post.flush({ id: 'v-1' }, { status: 202, statusText: 'Accepted' });
+    expect(toast.success).toHaveBeenCalledWith(
+      'PHARMACY.CATALOG_APPROVAL.PROPOSED_TOAST_CREATE_NATIONAL',
+    );
+    flushReload();
+  });
+
+  it('D5152/D5151: the global view names the catalogue of every row, says what it lists, and filters by it', () => {
+    render(['ROLE_SUPER_ADMIN'], false, [local, national]);
+
+    expect(el.querySelector('.page-subtitle')!.textContent!.trim()).toBe(
+      'PHARMACY.CATALOG_SUBTITLE_GLOBAL',
+    );
+    const owners = Array.from(el.querySelectorAll('[data-test="catalog-owner"]')).map((b) =>
+      b.textContent!.trim(),
+    );
+    expect(owners).toEqual(['Hôpital A (FICTIF)', 'PHARMACY.CATALOG_SCOPE.NATIONAL_BADGE']);
+
+    const filter = el.querySelector<HTMLSelectElement>('[data-test="catalog-owner-filter"]')!;
+    expect(Array.from(filter.options).map((o) => o.textContent!.trim())).toContain(
+      'Hôpital B (FICTIF)',
+    );
+    filter.value = 'NATIONAL';
+    filter.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const nationalOnly = http.expectOne((r) => r.url === '/medication-catalog');
+    expect(nationalOnly.request.params.get('owner')).toBe('NATIONAL');
+    expect(nationalOnly.request.params.has('hospitalId')).toBeFalse();
+    nationalOnly.flush(page([national]));
+
+    filter.value = 'h-2';
+    filter.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const oneHospital = http.expectOne((r) => r.url === '/medication-catalog');
+    expect(oneHospital.request.params.get('owner')).toBe('HOSPITAL');
+    expect(oneHospital.request.params.get('hospitalId')).toBe('h-2');
+    oneHospital.flush(page([]));
+  });
+
+  it('D5152: a hospital user reads the national badge too, and no filter', () => {
+    render(['ROLE_HOSPITAL_ADMIN'], true, [local, national]);
+    expect(el.querySelectorAll('[data-test="catalog-owner"]').length).toBe(2);
+    expect(el.querySelector('[data-test="catalog-owner-filter"]')).toBeNull();
+    expect(el.querySelector('.page-subtitle')!.textContent!.trim()).toBe(
+      'PHARMACY.CATALOG_SUBTITLE',
+    );
+  });
+
+  it('D5155: the exact twin of a waiting proposal asks to wait or have it withdrawn, not to edit an entry', () => {
+    render(['ROLE_PHARMACIST'], true, []);
+    const component = fixture.componentInstance;
+    component.openCreate();
+    fill();
+    component.submitForm();
+    http
+      .expectOne((r) => r.url === '/medication-catalog/similar')
+      .flush([
+        {
+          versionId: 'v-0',
+          label: 'Céfixime 200 mg',
+          exact: true,
+          state: 'PENDING',
+          platform: true,
+        },
+      ]);
+    fixture.detectChanges();
+    http.expectNone((r) => r.method === 'POST');
+    const warning = el.querySelector('[data-test="catalog-similar-warning"]')!.textContent!;
+    expect(warning).toContain('PHARMACY.CATALOG_DUPLICATE.EXACT_HINT_PENDING');
+    expect(toast.error).toHaveBeenCalledWith('PHARMACY.CATALOG_DUPLICATE.EXACT_PENDING');
+  });
+
+  it('D5154: a refused copy is shown with its reason, never refuses, and the proposer may still send', () => {
+    render(['ROLE_PHARMACIST'], true, []);
+    const component = fixture.componentInstance;
+    component.openCreate();
+    fill();
+    component.submitForm();
+    http
+      .expectOne((r) => r.url === '/medication-catalog/similar')
+      .flush([
+        {
+          versionId: 'v-old',
+          label: 'Céfixime 200 mg',
+          exact: true,
+          state: 'REFUSED',
+          platform: true,
+          refusalReason: 'Non référencé à la CAMEG',
+          refusedAt: '2026-11-28T10:00:00',
+        },
+      ]);
+    fixture.detectChanges();
+    http.expectNone((r) => r.method === 'POST');
+    expect(toast.error).toHaveBeenCalledWith('PHARMACY.CATALOG_DUPLICATE.REFUSED_TOAST');
+    expect(el.querySelector('[data-test="catalog-similar-refused"]')).not.toBeNull();
+    expect(component.hasExactDuplicate()).toBeFalse();
+    expect(el.querySelector('[data-test="catalog-submit"]')!.textContent).toContain(
+      'PHARMACY.CATALOG_DUPLICATE.SEND_ANYWAY',
+    );
+
+    component.submitForm();
+    http
+      .expectOne((r) => r.method === 'POST')
+      .flush({ id: 'v-2' }, { status: 202, statusText: 'Accepted' });
+    flushReload();
   });
 });

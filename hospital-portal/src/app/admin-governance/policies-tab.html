@@ -39,7 +39,11 @@
           </button>
           <div class="policy-title">
             <span class="cell-main">{{ policy.name | govName }}</span>
-            <code>{{ policy.code }}</code>
+            <!-- QA r82: the platform's own policies show their translated name only;
+                 a policy a person created keeps its code beside it. -->
+            @if (!platformWritten(policy.name)) {
+              <code>{{ policy.code }}</code>
+            }
             {{ ' '
             }}<span class="badge badge-info">{{
               'ADMIN_GOV.PT_' + policy.policyType | translate
@@ -90,7 +94,7 @@
           </div>
         </div>
         @if (policy.description) {
-          <p class="policy-desc">{{ policy.description }}</p>
+          <p class="policy-desc">{{ policy.description | govName }}</p>
         }
         @if (expanded().has(policy.id)) {
           @if (policy.rules.length === 0) {
@@ -113,9 +117,11 @@
                     <tr>
                       <td>
                         <div class="cell-main">{{ rule.name | govName }}</div>
-                        <div class="cell-sub">
-                          <code>{{ rule.code }}</code>
-                        </div>
+                        @if (!platformWritten(rule.name)) {
+                          <div class="cell-sub">
+                            <code>{{ rule.code }}</code>
+                          </div>
+                        }
                       </td>
                       <td>{{ 'ADMIN_GOV.RT_' + rule.ruleType | translate }}</td>
                       <td class="rule-value">{{ rule.ruleValue || '—' }}</td>

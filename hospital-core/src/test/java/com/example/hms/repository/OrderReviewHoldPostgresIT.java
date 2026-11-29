@@ -148,7 +148,6 @@ class OrderReviewHoldPostgresIT {
         when(chartAccess.require(patient, hospital)).thenReturn(chart);
         when(roles.requireActiveHospitalId()).thenReturn(hospital);
         when(roles.getCurrentUserId()).thenReturn(actor);
-        when(roles.isDoctor(actor, hospital)).thenReturn(true);
         when(roles.isSigningPhysician(actor, hospital)).thenReturn(true);
         when(roles.isHospitalAdmin(actor, hospital)).thenReturn(true);
         User admin = new User();
