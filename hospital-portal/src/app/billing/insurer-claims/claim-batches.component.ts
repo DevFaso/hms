@@ -130,7 +130,7 @@ export class ClaimBatchesComponent {
   private findOwingInactive(payers: Payer[]): void {
     for (const payer of payers.filter((p) => p.active === false)) {
       this.billing
-        .searchHospitalPayerShares({ statuses: ['OPEN'], payerId: payer.id, page: 0, size: 1 })
+        .searchHospitalPayerShares({ statuses: ['OPEN'], payerId: payer.id })
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe({
           next: (page) => {
