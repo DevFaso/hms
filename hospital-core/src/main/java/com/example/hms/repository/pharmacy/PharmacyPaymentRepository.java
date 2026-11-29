@@ -28,6 +28,13 @@ public interface PharmacyPaymentRepository extends JpaRepository<PharmacyPayment
     java.math.BigDecimal sumPostedForDispense(
             @org.springframework.data.repository.query.Param("dispenseId") UUID dispenseId);
 
+    /** Review of #1408: per dispense among these, what was paid at the checkout (POSTED payments): [id, sum]. */
+    @org.springframework.data.jpa.repository.Query("SELECT p.dispense.id, SUM(p.amount) FROM PharmacyPayment p "
+         + "WHERE p.dispense.id IN :dispenseIds AND p.status = com.example.hms.enums.PharmacyPaymentStatus.POSTED "
+         + "GROUP BY p.dispense.id")
+    java.util.List<Object[]> sumPostedByDispense(
+            @org.springframework.data.repository.query.Param("dispenseIds") java.util.Collection<UUID> dispenseIds);
+
     /** QA D843: which of these dispenses already carry a POSTED payment. */
     @org.springframework.data.jpa.repository.Query("SELECT DISTINCT p.dispense.id FROM PharmacyPayment p "
          + "WHERE p.dispense.id IN :dispenseIds AND p.status = com.example.hms.enums.PharmacyPaymentStatus.POSTED")

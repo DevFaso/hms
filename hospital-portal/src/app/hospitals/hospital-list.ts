@@ -174,6 +174,9 @@ export class HospitalListComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadHospitals();
+    // QA D5009 (r82): the organizations feed only the super-admin's create and edit form; a
+    // nurse, a midwife or a receptionist reading this list was refused them (403 in the console).
+    if (!this.isSuperAdmin()) return;
     // QA D1347: every active organization (all pages), not the first 100.
     allRows((page, size) => this.orgService.list(page, size, true)).subscribe({
       next: (list) => this.organizations.set(list),

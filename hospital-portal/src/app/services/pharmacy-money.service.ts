@@ -37,6 +37,15 @@ export interface DispensePaymentStatus {
   priceStanding?: 'PRICED' | 'FREE' | 'UNPRICED' | null;
   /** QA D4181: on a free fill, the reason the pharmacy recorded on its inventory item. */
   freeOfChargeReason?: string | null;
+  /**
+   * QA D4753 (r82): the insurer's share by the claim's rule (a live claim, a cover, or the patient's
+   * plan), known before any claim exists; 0 when no plan covers the fill.
+   */
+  insurerShare?: number | null;
+  /** QA D4753: what the patient pays of the charge. */
+  patientShare?: number | null;
+  /** QA D4753: the patient's share less what was paid. */
+  patientDue?: number | null;
 }
 
 /** QA D2674: set once, the stock is counted in `unit`, `unitsPerPack` to a pack. */

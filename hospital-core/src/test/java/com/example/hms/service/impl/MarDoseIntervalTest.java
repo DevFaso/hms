@@ -208,6 +208,14 @@ class MarDoseIntervalTest {
         assertThat(refusal.getArgs()[2]).isEqualTo("6");
         assertThat(MarDoseInterval.requireIntervalOrReason(paracetamol, MedicationAdministrationStatus.GIVEN,
             last, NOW, WINDOW, " douleur 8/10 ")).isEqualTo("douleur 8/10");
+        // QA D4903 (r82): « ok » was accepted for a second dose inside the interval; 10 characters are required.
+        for (String tooShort : new String[]{"ok", "a b c d e f g h i", "123456789"}) {
+            FieldBusinessException shortReason = org.junit.jupiter.api.Assertions.assertThrows(
+                FieldBusinessException.class, () -> MarDoseInterval.requireIntervalOrReason(paracetamol,
+                    MedicationAdministrationStatus.GIVEN, last, NOW, WINDOW, tooShort));
+            assertThat(shortReason.getMessageKey()).as(tooShort).isEqualTo("clinical.override.reasonMin");
+            assertThat(shortReason.getField()).isEqualTo(MarDoseInterval.REASON_FIELD);
+        }
         // Exactly at the interval: on time.
         assertThat(MarDoseInterval.requireIntervalOrReason(paracetamol, MedicationAdministrationStatus.GIVEN,
             Optional.of(NOW.minusHours(6)), NOW, WINDOW, null)).isNull();

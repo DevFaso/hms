@@ -359,7 +359,8 @@ public class ControlledDrugRegisterService {
         return switch (type) {
             case RECEIPT, RETURN, ADJUSTMENT -> q;
             // QA D3415 (r70): quarantined units leave the saleable stock; their destruction moves only the quarantine.
-            case DISPENSE, TRANSFER, SALE, QUARANTINE -> q.negate();
+            // QA D2681 (r82): a ward draw leaves the store too (never of a controlled drug, but the sign holds).
+            case DISPENSE, TRANSFER, SALE, QUARANTINE, WARD_DRAW -> q.negate();
             case DESTRUCTION -> BigDecimal.ZERO;
         };
     }

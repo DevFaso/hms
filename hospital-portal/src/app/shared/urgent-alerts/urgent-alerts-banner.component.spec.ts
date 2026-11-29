@@ -129,6 +129,36 @@ describe('UrgentAlertsBannerComponent (QA D4100, D4101)', () => {
     expect(toast.success).toHaveBeenCalled();
   });
 
+  it('groups the alerts by patient and folds them when there are many (QA D4907)', () => {
+    const baby = (id: string): InBasketItem => ({
+      ...item(id),
+      patientId: 'p-2',
+      patientName: 'Bébé TestTravail',
+    });
+    alerts = urgentAlertsStub({
+      mine: {
+        toAcknowledge: 5,
+        items: [item('a'), baby('b'), item('c'), baby('d'), item('e')],
+      },
+    });
+    setup(['ROLE_DOCTOR'], 'list');
+
+    const groups = fixture.nativeElement.querySelectorAll(
+      '[data-testid="urgent-alerts-group"]',
+    ) as NodeListOf<HTMLDetailsElement>;
+    expect(groups.length).toBe(2);
+    expect(groups[0].textContent).toContain('Rasmata TestTravail');
+    expect(groups[1].textContent).toContain('Bébé TestTravail');
+    expect(groups[0].querySelectorAll('[data-testid="urgent-alert-acknowledge"]').length).toBe(3);
+    // More than three alerts: each group is folded under its patient, one tap away.
+    expect(groups[0].open).toBeFalse();
+    expect(groups[1].open).toBeFalse();
+    const counts = fixture.nativeElement.querySelectorAll(
+      '[data-testid="urgent-alerts-group-count"]',
+    );
+    expect(counts[0].textContent).toContain('URGENT_ALERTS.GROUP_MANY');
+  });
+
   it('fits a 390 px screen: the text wraps and nothing scrolls sideways', () => {
     const long = {
       ...item('a'),

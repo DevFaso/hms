@@ -45,4 +45,13 @@ public class DispensePaymentStatusDTO {
     private String priceStanding;
     /** QA D4181: on a FREE fill, the reason the pharmacy recorded on its inventory item. */
     private String freeOfChargeReason;
+    /**
+     * QA D4753 (r82): the insurer's share of the charge by the claim's rule (a live claim, the cover the fill left on,
+     * or the patient's plan), known before any claim exists; zero when no plan covers the fill.
+     */
+    private BigDecimal insurerShare;
+    /** QA D4753: the charge less {@link #insurerShare}: what the patient pays at the checkout. */
+    private BigDecimal patientShare;
+    /** QA D4753: the patient's share less what was paid; {@link #due} also counts the insurer share not yet claimed. */
+    private BigDecimal patientDue;
 }

@@ -36,6 +36,9 @@ public interface PharmacyClaimRepository extends JpaRepository<PharmacyClaim, UU
      */
     boolean existsByDispenseIdAndClaimStatusNot(UUID dispenseId, PharmacyClaimStatus status);
 
+    /** QA D4753 (r82): whether the payer rejected a claim of this dispense (a fill the patient then pays whole). */
+    boolean existsByDispenseIdAndClaimStatus(UUID dispenseId, PharmacyClaimStatus status);
+
     /**
      * Review of #1284: what the live (non-REJECTED) pharmacy claims of a patient at a hospital asked of the payers
      * in [from, to), except those of one prescription (pass a random id to exclude none). They use the plan's

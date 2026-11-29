@@ -1931,6 +1931,17 @@ describe('ShellComponent — route-level hospital scope gate', () => {
         'bed-management',
         // QA r65 D2767: the break-glass register is one hospital's.
         'break-glass-review',
+        // QA D5001 (r82): the insurer claims, the day's tills and the pharmacy
+        // stock count, consumption and checkout read one pinned hospital.
+        'billing/bordereaux',
+        'billing/bordereaux/:id',
+        'billing/reglements-assureurs',
+        'billing/creances-assureurs',
+        'billing/parts-assureurs',
+        'billing/caisses',
+        'pharmacy/stock-count',
+        'pharmacy/consumption',
+        'pharmacy/checkout',
       ].sort(),
     );
   });

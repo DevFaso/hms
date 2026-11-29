@@ -713,6 +713,26 @@ class TreatmentPlanServiceImplTest {
             .isInstanceOf(com.example.hms.exception.BusinessException.class);
     }
 
+    /** QA D5004 (r82): a new plan opens as a draft or in review; nothing else is a status of a plan not yet written. */
+    @Test
+    void qaD5004_aNewPlanOpensAsADraftOrInReview() {
+        for (com.example.hms.enums.TreatmentPlanStatus status : com.example.hms.enums.TreatmentPlanStatus.values()) {
+            boolean opening = status == com.example.hms.enums.TreatmentPlanStatus.DRAFT
+                || status == com.example.hms.enums.TreatmentPlanStatus.IN_REVIEW;
+            if (opening) {
+                org.assertj.core.api.Assertions.assertThatCode(() -> TreatmentPlanServiceImpl.requireOpeningStatus(status))
+                    .doesNotThrowAnyException();
+            } else {
+                assertThatThrownBy(() -> TreatmentPlanServiceImpl.requireOpeningStatus(status))
+                    .as(status.name())
+                    .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                    .extracting("messageKey").isEqualTo("treatmentPlan.create.statusNotOpening");
+            }
+        }
+        org.assertj.core.api.Assertions.assertThatCode(() -> TreatmentPlanServiceImpl.requireOpeningStatus(null))
+            .doesNotThrowAnyException();
+    }
+
     /** QA D1127: the one road to APPROVED is another clinician's review, which now moves the status. */
     @Test
     void qaD1127_aColleaguesApprovalApprovesThePlan() {

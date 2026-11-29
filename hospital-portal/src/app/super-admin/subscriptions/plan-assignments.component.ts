@@ -29,6 +29,8 @@ type BillingPeriod = 'MONTHLY' | 'QUARTERLY' | 'ANNUAL';
 
 /** The request properties the server may refuse, and the control each one is chosen in. */
 const FIELD_BY_PROPERTY: Readonly<Record<string, string>> = {
+  // QA r82 D4706: an organisation out of service is refused on the organisation picked.
+  organizationId: 'pa-org',
   planId: 'pa-plan',
   seatLimit: 'pa-seats',
   billingPeriod: 'pa-period',
@@ -140,7 +142,7 @@ const FORM_FIELD_IDS: readonly string[] = Object.values(FIELD_BY_PROPERTY);
               id="pa-seats"
               name="seatLimit"
               type="number"
-              min="0"
+              min="1"
               step="1"
               required
               inputmode="numeric"
@@ -389,7 +391,8 @@ export class PlanAssignmentsComponent implements OnInit {
     const planId = this.planId();
     const seats = Number(this.seatLimit());
     if (!organisationId || !planId || this.saving()) return;
-    if (!Number.isInteger(seats) || seats < 0) {
+    // QA r82 D4706: at least one seat; the server refuses 0 or a missing count too.
+    if (!Number.isInteger(seats) || seats < 1) {
       // Marked under the field (and focused), never a toast alone.
       refuseFields(
         this.host.nativeElement,

@@ -360,21 +360,12 @@ public class PharmacyClaimServiceImpl implements PharmacyClaimService {
         return insurer.signum() > 0 ? insurer : typed;
     }
 
-    /** The insurer share by the cover the fill left on, else by the patient coverage; empty when neither. */
+    /**
+     * The insurer share by the cover the fill left on, else by the patient coverage; empty when neither. QA D4753
+     * (r82): the rule lives in {@link FillCoverShare#claimRuleShare}, which the checkout reads too.
+     */
     private java.util.Optional<BigDecimal> insurerShareOf(Dispense dispense, UUID hospitalId) {
-        if (fillCoverShare == null) {
-            return java.util.Optional.empty();
-        }
-        java.util.Optional<BigDecimal> cover = fillCoverShare.coverShare(dispense, hospitalId);
-        if (cover.isPresent()) {
-            return cover;
-        }
-        BigDecimal charge = DispenseCharge.of(dispense, inventoryItemRepository).orElse(null);
-        UUID patientId = dispense.getPatient() != null ? dispense.getPatient().getId() : null;
-        UUID prescriptionId = dispense.getPrescription() != null ? dispense.getPrescription().getId() : null;
-        return charge == null ? java.util.Optional.empty()
-                : fillCoverShare.planShareOn(patientId, hospitalId, charge, prescriptionId,
-                        fillCoverShare.serviceDay(dispense));
+        return fillCoverShare == null ? java.util.Optional.empty() : fillCoverShare.claimRuleShare(dispense, hospitalId);
     }
 
     /** QA D3408: the insurer share of a fill. A required setter; a unit test built by hand may omit it. */

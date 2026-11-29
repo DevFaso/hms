@@ -286,6 +286,16 @@ public class SuperAdminOrganizationController {
         return ResponseEntity.ok(regionService.getOrganizationRegion(organizationId));
     }
 
+    @GetMapping("/{organizationId}/region/history")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @Operation(summary = "An organization's data-residency region changes, newest first (QA r82 D4709)",
+        security = @SecurityRequirement(name = "bearerAuth"))
+    public ResponseEntity<java.util.List<com.example.hms.payload.dto.superadmin.OrganizationRegionChangeDTO>> getRegionHistory(
+        @PathVariable UUID organizationId
+    ) {
+        return ResponseEntity.ok(regionService.getRegionHistory(organizationId));
+    }
+
     @WriteAudited(skip = true, reason = "service emits TENANT_* / ORGANIZATION_REGION_UPDATED")
     @PostMapping("/{organizationId}/region")
     @PreAuthorize("hasRole('SUPER_ADMIN')")

@@ -579,7 +579,7 @@ public class OrderReviewHoldServiceImpl implements OrderReviewHoldService, org.s
      * a clinical role, so a pharmacist's review grants nothing. They need not be the original prescriber.
      */
     private void requirePrescriber(UUID actor, UUID hospital) {
-        if (actor == null || !roleValidator.isDoctor(actor, hospital)) {
+        if (actor == null || !roleValidator.isSigningPhysician(actor, hospital)) {
             throw new AccessDeniedException("Only a prescriber of this hospital can review this order.");
         }
     }

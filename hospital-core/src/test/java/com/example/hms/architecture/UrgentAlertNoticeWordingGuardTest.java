@@ -66,6 +66,13 @@ class UrgentAlertNoticeWordingGuardTest {
         expected.forEach((key, step) -> assertThat(french.getProperty(key)).as(key)
             .contains(step).doesNotContainIgnoringCase("rappel"));
         assertThat(french.getProperty("urgent.alert.documenter.waiting")).doesNotContainIgnoringCase("rappel");
+        // QA D4905 (r82): the step adds the senior to the alert's own circle, which keeps it: « aussi ».
+        for (String language : LANGUAGES) {
+            Properties texts = bundle("messages-clinical", language);
+            for (String key : List.of("urgent.alert.step.cover", "urgent.alert.step.lead")) {
+                assertThat(texts.getProperty(key)).as(key + language).containsAnyOf(" also ", " aussi ", " también ");
+            }
+        }
         String worker = Files.readString(Path.of(
             "src/main/java/com/example/hms/service/maternity/ObstetricAlertEscalationWorker.java"));
         int at = worker.indexOf("String noticeKey = ");

@@ -1,6 +1,7 @@
 package com.example.hms.service;
 
 import com.example.hms.enums.OrganizationRegion;
+import com.example.hms.payload.dto.superadmin.OrganizationRegionChangeDTO;
 import com.example.hms.payload.dto.superadmin.OrganizationRegionResponseDTO;
 import com.example.hms.payload.dto.superadmin.OrganizationRegionUpdateRequestDTO;
 
@@ -44,4 +45,11 @@ public interface OrganizationRegionService {
      */
     OrganizationRegionResponseDTO updateOrganizationRegion(UUID organizationId,
                                                            OrganizationRegionUpdateRequestDTO request);
+
+    /**
+     * QA r82 D4709: the organization's region changes, newest first, read
+     * from its audit trail. Throws {@code ResourceNotFoundException} if the
+     * org does not exist.
+     */
+    List<OrganizationRegionChangeDTO> getRegionHistory(UUID organizationId);
 }

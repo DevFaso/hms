@@ -217,7 +217,16 @@ public class ObstetricAlertEscalationService {
         // Not caught: the row joins the caller's transaction, and a failure to write it has already doomed that
         // transaction. A clinical write that is retried is recoverable; an urgent alert nobody is owed is not.
         UUID rowId = worker.file(alert, firstNoticeDelivered);
-        if (rowId == null || firstNoticeDelivered) {
+        if (rowId == null) {
+            // QA D4900 (r82): the reading repeats an alert still open. Worse than the one it rests on, the open alert
+            // takes its value now, with the record, and the people who hold it are told once the record commits.
+            List<UUID> worse = worker.worsened(alert);
+            if (!worse.isEmpty()) {
+                TransactionCallbacks.afterCommit(() -> tellWorse(worse, alert));
+            }
+            return;
+        }
+        if (firstNoticeDelivered) {
             return;
         }
         TransactionCallbacks.afterCommit(() -> {
@@ -231,6 +240,17 @@ public class ObstetricAlertEscalationService {
         });
     }
 
+    private void tellWorse(List<UUID> worse, UrgentAlert alert) {
+        for (UUID id : worse) {
+            try {
+                worker.tellWorse(id, alert);
+            } catch (RuntimeException ex) {
+                // The alert already shows the worse value and keeps escalating with it; loud all the same.
+                log.error("Worse reading of urgent alert {} not told: {}", id, ex.getClass().getSimpleName());
+            }
+        }
+    }
+
     /**
      * One pass over every alert nobody has acknowledged: an owed first notice is delivered, an acknowledgement is
      * recorded, and the step of the ladder that is due is taken. There is no cap on the steps. Per-alert failures
@@ -241,13 +261,25 @@ public class ObstetricAlertEscalationService {
     public Integer escalateOverdue() {
         List<UUID> ids = escalationRepository.findOpenIds(LocalDateTime.now(clock).minus(OWED_AFTER));
         int sent = 0;
+        // QA D4106: the steps' bells are rung once every alert has been taken, one per reader and patient.
+        ObstetricAlertEscalationWorker.StepBells bells = new ObstetricAlertEscalationWorker.StepBells();
         for (UUID id : ids) {
             try {
-                if (worker.escalateOne(id)) {
+                ObstetricAlertEscalationWorker.StepBells taken = new ObstetricAlertEscalationWorker.StepBells();
+                if (worker.escalateOne(id, taken)) {
                     sent++;
                 }
+                // Only a step that committed is rung.
+                bells.addAll(taken);
             } catch (RuntimeException ex) {
                 log.error("Urgent alert escalation failed for {}: {}", id, ex.getClass().getSimpleName());
+            }
+        }
+        if (!bells.isEmpty()) {
+            try {
+                worker.ringGrouped(bells);
+            } catch (RuntimeException ex) {
+                log.error("Urgent alert step notices not rung: {}", ex.getClass().getSimpleName());
             }
         }
         return sent;

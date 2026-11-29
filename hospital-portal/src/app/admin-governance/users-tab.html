@@ -24,6 +24,8 @@
       <option value="">{{ 'ADMIN_GOV.ALL_STATUSES' | translate }}</option>
       <option value="HEALTHY">{{ 'ADMIN_GOV.ROT_HEALTHY' | translate }}</option>
       <option value="WARNING">{{ 'ADMIN_GOV.ROT_WARNING' | translate }}</option>
+      <!-- QA r82 D4710: a pending reset is its own status, not "rotation required". -->
+      <option value="RESET_PENDING">{{ 'ADMIN_GOV.ROT_RESET_PENDING' | translate }}</option>
       <option value="FORCE_REQUIRED">{{ 'ADMIN_GOV.ROT_FORCE_REQUIRED' | translate }}</option>
     </select>
   </div>
@@ -73,8 +75,9 @@
                 <span
                   class="badge"
                   [class.badge-success]="row.status === 'HEALTHY'"
-                  [class.badge-warn]="row.status === 'WARNING'"
+                  [class.badge-warn]="row.status === 'WARNING' || row.status === 'RESET_PENDING'"
                   [class.badge-danger]="row.status === 'FORCE_REQUIRED'"
+                  [attr.data-status]="row.status"
                 >
                   {{ 'ADMIN_GOV.ROT_' + row.status | translate }}
                 </span>

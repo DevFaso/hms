@@ -21,7 +21,11 @@
           (ngModelChange)="onPharmacyChange()"
         >
           @for (p of pharmacies(); track p.id) {
-            <option [value]="p.id">{{ p.name }}</option>
+            <!-- QA r82 D5152: in global view each store names its hospital. -->
+            @let storeHospital = p.hospitalId | hospitalOf;
+            <option [value]="p.id">
+              {{ p.name }}{{ storeHospital ? ' — ' + storeHospital : '' }}
+            </option>
           }
         </select>
       }
@@ -347,7 +351,7 @@
                 <option value="">{{ 'PHARMACY.RETURN_NO_DISPENSE_OPTION' | translate }}</option>
                 @for (d of returnableDispenses(); track d.dispenseId) {
                   <option [value]="d.dispenseId">
-                    {{ d.dispensedAt | serverTime | date: 'short' }} · {{ d.patientName || '—' }} ·
+                    {{ d.dispensedAt | serverTime | dateTime }} · {{ d.patientName || '—' }} ·
                     {{
                       'PHARMACY.RETURNABLE_OF'
                         | translate: { left: d.returnableQuantity, given: d.quantityDispensed }
@@ -387,7 +391,7 @@
                 @for (transfer of returnableTransfers(); track transfer.transferId) {
                   <option [value]="transfer.transferId">
                     {{ transfer.destinationName }} ·
-                    {{ transfer.transferredAt | serverTime | date: 'short' }} ·
+                    {{ transfer.transferredAt | serverTime | dateTime }} ·
                     {{
                       'PHARMACY.RETURN_TRANSFER_AVAILABLE'
                         | translate: { quantity: (transfer.returnableQuantity | number: '1.0-4') }
