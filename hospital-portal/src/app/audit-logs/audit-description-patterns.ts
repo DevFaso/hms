@@ -2351,6 +2351,11 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     params: [],
   },
   {
+    key: 'AUDIT.DESC.DESK_CODE_REFUSED',
+    re: /^Verification code refused at the desk$/,
+    params: [],
+  },
+  {
     key: 'AUDIT.DESC.GUARDIAN_ACCESS_REVOKED',
     re: /^Family access to a minor's record withdrawn at the desk$/,
     params: [],

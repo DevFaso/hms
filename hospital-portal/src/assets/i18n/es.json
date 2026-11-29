@@ -2306,6 +2306,7 @@
       "CLINICAL_RULE_SIGNOFF_REVOKED": "Validación del conjunto de reglas clínicas {{rule}} revocada (versión {{version}})",
       "MINOR_PORTAL_ACTION_REFUSED": "Acción rechazada en la cuenta del portal de un menor (regla de los derechos de los menores según la edad)",
       "GUARDIAN_ACCESS_GRANTED": "Acceso familiar al expediente de un menor dado en la recepción a un padre o tutor verificado",
+      "DESK_CODE_REFUSED": "Código de verificación rechazado en la recepción",
       "GUARDIAN_ACCESS_REFUSED": "Acceso familiar al expediente de un menor rechazado en la recepción tras la comprobación en persona",
       "GUARDIAN_ACCESS_REVOKED": "Acceso familiar al expediente de un menor retirado en la recepción",
       "RECORD_SHARING_REOPENED_WITH_GUARDIAN": "Intercambio entre establecimientos de un menor reactivado en la recepción con un padre o tutor",
