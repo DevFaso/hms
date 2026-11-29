@@ -147,10 +147,17 @@ class PayerCatalogueGuardTest {
             "service/billing/InvoiceCoverageService.java");
         String billing = Files.readString(MAIN.resolve("service/billing/InvoiceCoverageService.java"),
             StandardCharsets.UTF_8).replace("\r\n", "\n");
-        int planOn = billing.indexOf("private Optional<Coverage> planOn(");
-        String planOnBody = billing.substring(planOn, billing.indexOf("\n    }\n", planOn));
-        assertThat(planOnBody).as("a coverage whose plan is of another payer bills no payer")
+        // Review of #1418 (F1): only a NEW share is checked; an existing share (credit notes) keeps its plan.
+        assertThat(body(billing, "Optional<Coverage> coverageOn(")).as("a new share never bills another payer")
             .contains("CoverageInsurer.conflictWith(");
+        assertThat(body(billing, "private Optional<Coverage> planOn(")).doesNotContain("CoverageInsurer");
+        assertThat(body(billing, "private Coverage sameCoverage(")).doesNotContain("CoverageInsurer");
+    }
+
+    private static String body(String source, String header) {
+        int start = source.indexOf(header);
+        assertThat(start).as(header).isNotNegative();
+        return source.substring(start, source.indexOf("\n    }\n", start));
     }
 
     @Test

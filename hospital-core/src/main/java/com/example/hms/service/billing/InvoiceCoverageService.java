@@ -718,9 +718,20 @@ public class InvoiceCoverageService {
         List<PatientInsurance> ordered = CoverageOrder.ordered(candidates, day).stream()
             .filter(insurance -> insurance.getPayerPlanId() != null)
             .toList();
+        List<com.example.hms.model.Payer> payers = null;
         for (PatientInsurance insurance : ordered) {
             Optional<Coverage> coverage = planOn(insurance, hospitalId, day);
-            if (coverage.isPresent()) {
+            if (coverage.isEmpty()) {
+                continue;
+            }
+            // QA D4228: a NEW share never goes to a plan of another payer than the insurer the coverage names; the
+            // desk links the right plan. A share already written (and its replacement after a credit note) keeps
+            // its own coverage and plan ({@link #sameCoverage}), so issued invoices are not touched.
+            if (payers == null) {
+                payers = payerRepository.findByHospitalIdOrderByCodeAsc(hospitalId);
+            }
+            if (CoverageInsurer.conflictWith(payers, coverage.get().plan().getPayerId(), insurance.getPayerCode(),
+                    insurance.getProviderName()).isEmpty()) {
                 return coverage;
             }
         }
@@ -819,12 +830,6 @@ public class InvoiceCoverageService {
         Optional<PayerPlan> plan = planRepository.findByIdAndHospitalId(insurance.getPayerPlanId(), hospitalId)
             .filter(found -> found.coversDay(day));
         if (plan.isEmpty()) {
-            return Optional.empty();
-        }
-        // QA D4228: a coverage whose plan is of another payer than the insurer it names bills no payer at all,
-        // never the plan's payer in the insurer's place; the desk links the right plan.
-        if (CoverageInsurer.conflictWith(payerRepository.findByHospitalIdOrderByCodeAsc(hospitalId),
-                plan.get().getPayerId(), insurance.getPayerCode(), insurance.getProviderName()).isPresent()) {
             return Optional.empty();
         }
         UUID planId = plan.get().getId();

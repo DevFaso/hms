@@ -470,6 +470,7 @@ class InvoiceCoverageServiceTest {
         other.setId(UUID.randomUUID());
         when(payers.findByHospitalIdOrderByCodeAsc(HOSPITAL_A)).thenReturn(List.of(other, ramu));
         coverage.setPayerCode("MUT-TEST-A");
+        coverage.setProviderName("Mutuelle Test A");
         UUID patientId = invoice.getPatient().getId();
         LocalDate day = LocalDate.of(2026, 11, 22);
 
@@ -479,6 +480,7 @@ class InvoiceCoverageServiceTest {
         assertThat(ledger).isEmpty();
 
         coverage.setPayerCode("RAMU");
+        coverage.setProviderName("RAMU");
         assertThat(service.billedCoverage(patientId, HOSPITAL_A, day)).contains(coverage);
     }
 
@@ -716,6 +718,35 @@ class InvoiceCoverageServiceTest {
         invoice.setTotalAmount(new BigDecimal("6500"));
         assertThatThrownBy(() -> service.recomputeAfterLineChange(invoice, BILLING_A))
             .isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    @DisplayName("review of #1418 (F1): a coverage linked to another payer's plan before D4228 keeps the share it "
+        + "already bills: a credit note recomputes it, open or claimed, and never cancels it for the mislink")
+    void aLegacyMislinkedCoverageKeepsItsShareThroughACreditNote() {
+        service.applyAtIssue(invoice, BILLING_A);
+        InvoicePayerShare first = onlyShare();
+        // The link is now one D4228 refuses: the coverage names Mutuelle Test A, its plan is RAMU's.
+        Payer ramu = payers.findByIdAndHospitalId(plan.getPayerId(), HOSPITAL_A).orElseThrow();
+        Payer other = Payer.builder().hospitalId(HOSPITAL_A).code("MUT-TEST-A").name("Mutuelle Test A").build();
+        other.setId(UUID.randomUUID());
+        when(payers.findByHospitalIdOrderByCodeAsc(HOSPITAL_A)).thenReturn(List.of(other, ramu));
+        coverage.setPayerCode("MUT-TEST-A");
+        coverage.setProviderName("Mutuelle Test A");
+        creditNotes.put(xray.getId(), new BigDecimal("1000"));
+        invoice.setTotalAmount(new BigDecimal("7500"));
+
+        assertThat(service.recomputeAfterLineChange(invoice, BILLING_A)).isEqualByComparingTo("4800");
+        assertThat(first.getStatus()).isEqualTo(PayerShareStatus.CANCELLED);
+        InvoicePayerShare second = onlyShare();
+        assertThat(second.getAmount()).isEqualByComparingTo("4800");
+
+        // Claimed, a credit note that leaves the insurer's split as it is still goes through.
+        sentOnABordereau(second);
+        creditNotes.put(tdr.getId(), new BigDecimal("500"));
+        invoice.setTotalAmount(new BigDecimal("7000"));
+        assertThat(service.recomputeAfterLineChange(invoice, BILLING_A)).isEqualByComparingTo("4800");
+        assertThat(second.getStatus()).isEqualTo(PayerShareStatus.CLAIMED);
     }
 
     @Test

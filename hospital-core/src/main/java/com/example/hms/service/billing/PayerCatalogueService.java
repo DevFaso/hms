@@ -619,6 +619,13 @@ public class PayerCatalogueService {
     @Transactional(readOnly = true)
     public void requirePlanOfRecordedInsurer(UUID planId, String recordedCode, String recordedName,
                                              UUID hospitalId) {
+        requirePlanOfRecordedInsurer(planId, recordedCode, recordedName, hospitalId, FIELD_PAYER_PLAN);
+    }
+
+    /** {@link #requirePlanOfRecordedInsurer} refused under {@code field}, the control the caller's form shows. */
+    @Transactional(readOnly = true)
+    public void requirePlanOfRecordedInsurer(UUID planId, String recordedCode, String recordedName,
+                                             UUID hospitalId, String field) {
         if (planId == null || hospitalId == null) {
             return;
         }
@@ -631,7 +638,7 @@ public class PayerCatalogueService {
         if (named.isPresent()) {
             String planPayer = payers.stream().filter(payer -> payer.getId().equals(plan.getPayerId()))
                 .map(Payer::getName).findFirst().orElse("");
-            throw new FieldBusinessException(FIELD_PAYER_PLAN, "billing.payerPlan.otherInsurer", plan.getName(),
+            throw new FieldBusinessException(field, "billing.payerPlan.otherInsurer", plan.getName(),
                 planPayer, named.get().getName());
         }
     }

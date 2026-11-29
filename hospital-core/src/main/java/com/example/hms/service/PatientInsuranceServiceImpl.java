@@ -156,13 +156,22 @@ public class PatientInsuranceServiceImpl implements PatientInsuranceService {
         // Billing-money plan PR 6: a plan named in the edit is linked by the same rule as the "Formule" picker.
         // Review of #1202: the edit never changes the row's hospital tag; a shared (untagged) row gets its own
         // copy only through the "Formule" picker.
-        PlanLink planLink = planForEdit(existing, dto.getPayerPlanId(), insuranceId);
+        // Review of #1418 (F3): the insurer as it was, so an edit that leaves it and the plan alone (a policy number
+        // corrected) is never refused for a link made before D4228, and a new insurer is checked with the new plan.
+        String codeBefore = existing.getPayerCode();
+        String nameBefore = existing.getProviderName();
 
-        // Apply changes (do not touch assignment here)
+        // Apply changes (do not touch assignment here); the insurer first, so a plan named in the same edit is
+        // checked against the insurer the row will name.
         patientInsuranceMapper.updateEntityFromDto(existing, dto, targetPatient);
+        PlanLink planLink = planForEdit(existing, dto.getPayerPlanId(), insuranceId);
         // QA D4228: an edit of the insurer keeps the plan only when it is still that insurer's plan.
-        payerCatalogueService.requirePlanOfRecordedInsurer(existing.getPayerPlanId(), existing.getPayerCode(),
-            existing.getProviderName(), hospitalOf(existing));
+        boolean insurerChanged = !Objects.equals(codeBefore, existing.getPayerCode())
+            || !Objects.equals(nameBefore, existing.getProviderName());
+        if (planLink == null && insurerChanged) {
+            payerCatalogueService.requirePlanOfRecordedInsurer(existing.getPayerPlanId(), existing.getPayerCode(),
+                existing.getProviderName(), hospitalOf(existing), "providerName");
+        }
 
         PatientInsurance saved = patientInsuranceRepository.save(existing);
         auditPlanLink(planLink, saved);
