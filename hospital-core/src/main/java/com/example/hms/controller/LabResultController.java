@@ -215,8 +215,8 @@ public class LabResultController {
             @PathVariable UUID id,
             @Valid @RequestBody CriticalValueReadBackRequestDTO request,
             @RequestHeader(name = "Accept-Language", required = false) Locale locale) {
-        return ResponseEntity.ok(auditLabResult(com.example.hms.enums.AuditEventType.LAB_RESULT_ACKNOWLEDGED,
-            labResultService.recordCriticalReadBack(id, request, locale)));
+        // The service describes the audit row (with whether the sender read back his own value, #1411 review).
+        return ResponseEntity.ok(labResultService.recordCriticalReadBack(id, request, locale));
     }
 
     @DeleteMapping("/{id}")

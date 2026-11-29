@@ -28,7 +28,7 @@ class LabResultAdministrativeViewTest {
         "performingHospitalId", "performingLabName", "orderedByName", "resultDate", "released", "releasedAt",
         "acknowledged", "acknowledgedAt", "acknowledgedBy", "criticalNotifiedAt", "criticalEscalatedAt",
         "criticalEscalationLevel", "criticalReadBackAt", "criticalReadBackBy", "criticalAckRole",
-        "criticalAckChannel", "createdAt", "updatedAt");
+        "criticalAckChannel", "createdAt", "updatedAt", "supersedesResultId");
 
     private static final Set<String> NEVER = Set.of(
         "resultValue", "resultUnit", "referenceRanges", "gradedReferenceRange", "severityFlag", "notes",
@@ -62,6 +62,8 @@ class LabResultAdministrativeViewTest {
         assertThat(ADMINISTRATOR_READS).doesNotContainAnyElementsOf(NEVER);
         assertThat(admin.getLabTestName()).isEqualTo(clinical.getLabTestName());
         assertThat(admin.getCriticalReadBackBy()).isEqualTo(clinical.getCriticalReadBackBy());
+        // Review of #1411 (F2): the correction badge needs the id of the replaced result.
+        assertThat(admin.getSupersedesResultId()).isEqualTo(clinical.getSupersedesResultId()).isNotNull();
     }
 
     private static List<Field> fields() {

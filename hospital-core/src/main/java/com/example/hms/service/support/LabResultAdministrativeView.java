@@ -41,6 +41,9 @@ public final class LabResultAdministrativeView {
             .performingLabName(clinical.getPerformingLabName())
             .orderedByName(clinical.getOrderedByName())
             .resultDate(clinical.getResultDate())
+            // Review of #1411 (F2): the id of the result a correction replaces carries no value; the page shows
+            // « correction » with it.
+            .supersedesResultId(clinical.getSupersedesResultId())
             .released(clinical.isReleased())
             .releasedAt(clinical.getReleasedAt())
             .acknowledged(clinical.isAcknowledged())

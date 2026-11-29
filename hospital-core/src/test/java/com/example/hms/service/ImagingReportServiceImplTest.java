@@ -672,6 +672,20 @@ class ImagingReportServiceImplTest {
         assertThat(report.getCriticalResultAcknowledgedAt()).isNull();
     }
 
+    /** Owner decision (review of #1411): in a one-doctor clinic the author who ordered the study acknowledges it. */
+    @Test
+    void d4951_theAuthorWhoOrderedTheStudyAcknowledgesIt_andItIsRecordedAsHisOwn() {
+        ImagingReport report = reportReadBy(callerUserId, callerUserId);
+        report.setCriticalResultFlaggedAt(LocalDateTime.now().minusMinutes(40));
+        imagingOrder.setOrderingProviderUserId(callerUserId);
+
+        imagingReportService.acknowledgeCriticalResult(reportId);
+
+        assertThat(report.getCriticalResultAcknowledgedBy()).isSameAs(caller);
+        assertThat(report.getStatusHistory()).last()
+            .satisfies(h -> assertThat(h.getNotes()).startsWith("SELF_ACKNOWLEDGED"));
+    }
+
     @Test
     void d4951_aClinicianWhoDidNotReadTheReportAcknowledgesIt() {
         ImagingReport report = reportReadBy(UUID.randomUUID(), UUID.randomUUID());
