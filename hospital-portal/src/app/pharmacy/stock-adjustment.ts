@@ -1,3 +1,4 @@
+import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
 import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
 import { CountUnitPipe, countUnit } from '../shared/pipes/count-unit.pipe';
 import { allRows } from '../shared/all-pages';
@@ -145,6 +146,7 @@ import { CatalogFormPipe } from './catalog-label';
   selector: 'app-stock-adjustment',
   standalone: true,
   imports: [
+    HospitalOfPipe,
     CatalogFormPipe,
     WitnessConfirmComponent,
     FormControlStyleDirective,

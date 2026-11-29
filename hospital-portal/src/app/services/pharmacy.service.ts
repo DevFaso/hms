@@ -31,6 +31,23 @@ export interface MedicationCatalogItemRequest {
    * Required whenever the request proposes a version awaiting approval.
    */
   changeReason?: string;
+  /**
+   * QA r82 D5150: where a NEW entry belongs, chosen by its author and honoured as sent: the
+   * hospital's own catalogue, or a proposal for the national list. Required on creation.
+   */
+  scope?: MedicationCatalogScope;
+}
+
+/** QA r82 D5150: the catalogue a new entry is proposed for. */
+export type MedicationCatalogScope = 'HOSPITAL' | 'NATIONAL';
+
+/**
+ * QA r82 D5152: what the catalogue list is narrowed to. NATIONAL: the national list only;
+ * HOSPITAL: the hospitals' own entries (one hospital's with `hospitalId`).
+ */
+export interface MedicationCatalogOwnerFilter {
+  owner?: MedicationCatalogScope | null;
+  hospitalId?: string | null;
 }
 
 /** Round 18 (QA D935): one weight band; min inclusive, max exclusive (null: no upper bound). */
@@ -120,8 +137,11 @@ export interface MedicationCatalogSimilarEntry {
   label: string;
   form?: string | null;
   exact: boolean;
-  state: 'IN_CATALOGUE' | 'WITHDRAWN' | 'PENDING';
+  /** REFUSED (QA r82 D5154): a proposal refused recently, shown with its reason; never refuses. */
+  state: 'IN_CATALOGUE' | 'WITHDRAWN' | 'PENDING' | 'REFUSED';
   platform: boolean;
+  refusalReason?: string | null;
+  refusedAt?: string | null;
 }
 /** RECORDED (QA D4190): an act that took effect when it was recorded (a withdrawal from the catalogue). */
 export type MedicationCatalogVersionStatus =
@@ -179,6 +199,9 @@ export interface MedicationCatalogVersion {
   proposedById?: string;
   proposedByName?: string | null;
   proposedAt: string;
+  /** QA r82 D5156: the hospital it was proposed from (none from the platform's global view). */
+  proposedByHospitalId?: string | null;
+  proposedByHospitalName?: string | null;
   decidedById?: string | null;
   decidedByName?: string | null;
   decidedAt?: string | null;
@@ -1074,8 +1097,15 @@ export class PharmacyService {
 
   // ── Medication Catalog ──
 
-  listMedications(page = 0, size = 20): Observable<Page<MedicationCatalogItemResponse>> {
-    const params = new HttpParams().set('page', page).set('size', size);
+  listMedications(
+    page = 0,
+    size = 20,
+    filter?: MedicationCatalogOwnerFilter,
+  ): Observable<Page<MedicationCatalogItemResponse>> {
+    const params = PharmacyService.ownerParams(
+      new HttpParams().set('page', page).set('size', size),
+      filter,
+    );
     return this.http.get<Page<MedicationCatalogItemResponse>>('/medication-catalog', { params });
   }
 
@@ -1083,11 +1113,26 @@ export class PharmacyService {
     query: string,
     page = 0,
     size = 20,
+    filter?: MedicationCatalogOwnerFilter,
   ): Observable<Page<MedicationCatalogItemResponse>> {
-    const params = new HttpParams().set('q', query).set('page', page).set('size', size);
+    const params = PharmacyService.ownerParams(
+      new HttpParams().set('q', query).set('page', page).set('size', size),
+      filter,
+    );
     return this.http.get<Page<MedicationCatalogItemResponse>>('/medication-catalog/search', {
       params,
     });
+  }
+
+  /** QA r82 D5152: the owner filter of the super-admin's catalogue, as query parameters. */
+  private static ownerParams(
+    params: HttpParams,
+    filter?: MedicationCatalogOwnerFilter,
+  ): HttpParams {
+    let out = params;
+    if (filter?.owner) out = out.set('owner', filter.owner);
+    if (filter?.hospitalId) out = out.set('hospitalId', filter.hospitalId);
+    return out;
   }
 
   getMedication(id: string): Observable<MedicationCatalogItemResponse> {
@@ -1169,8 +1214,11 @@ export class PharmacyService {
   similarMedications(
     entry: { nameFr: string; form?: string; strength?: string; strengthUnit?: string },
     excludeId?: string | null,
+    scope?: MedicationCatalogScope | null,
   ): Observable<MedicationCatalogSimilarEntry[]> {
     let params = new HttpParams().set('nameFr', entry.nameFr);
+    // QA r82 D5150: a national proposal is compared with the national list.
+    if (scope) params = params.set('scope', scope);
     if (entry.form) params = params.set('form', entry.form);
     if (entry.strength) params = params.set('strength', entry.strength);
     if (entry.strengthUnit) params = params.set('strengthUnit', entry.strengthUnit);

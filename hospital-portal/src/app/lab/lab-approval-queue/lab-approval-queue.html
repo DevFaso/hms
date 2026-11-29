@@ -123,6 +123,14 @@
               </td>
               <td>
                 <div class="cell-primary">{{ def.testName }}</div>
+                <!-- QA r82 D5152: in global view each definition names its hospital. -->
+                @let defHospital =
+                  def.hospitalId | hospitalOf: 'LAB_TEST_CONFIG.PLATFORM_DEFINITION';
+                @if (defHospital) {
+                  <div class="cell-secondary" data-testid="approval-def-hospital">
+                    {{ defHospital }}
+                  </div>
+                }
                 @if (def.description) {
                   <div class="cell-secondary">{{ def.description }}</div>
                 }

@@ -4957,6 +4957,7 @@
     "STAFF_COUNT_OTHER": "{{count}} membres du personnel"
   },
   "LAB_TEST_CONFIG": {
+    "PLATFORM_DEFINITION": "Commune à tous les établissements",
     "APPROVAL_NEXT_STEP": "Continuer dans la file d’approbation labo",
     "COMPONENT_RANGES": "{{components}} composants · {{ranges}} plages",
     "ACTIONS": "Actions",
@@ -11815,7 +11816,7 @@
     "CATALOG_APPROVAL": {
       "PANEL_TITLE": "Validation du livret thérapeutique et des limites de dose",
       "PENDING_COUNT": "{{count}} en attente de validation",
-      "INTRO": "Un nouveau médicament, une modification de ce qui est prescrit et délivré (nom, code ATC, forme, dosage, voie, stupéfiant) et toute limite de dose ne prennent effet qu’après validation par une autre personne que celle qui les a proposés : pour le livret thérapeutique, un pharmacien de l’établissement, ou son médecin-chef quand l’établissement n’a aucun pharmacien actif ; pour les limites de dose, un pharmacien ou le médecin-chef. D’ici là, la prescription et la délivrance utilisent la version en vigueur.",
+      "INTRO": "Un nouveau médicament, une modification de ce qui est prescrit et délivré (nom, code ATC, forme, dosage, voie, stupéfiant) et toute limite de dose ne prennent effet qu’après validation par une autre personne que celle qui les a proposés : pour le livret thérapeutique, un pharmacien de l’établissement, ou son médecin-chef quand l’établissement n’a aucun pharmacien actif ; pour les limites de dose, un pharmacien ou le médecin-chef. D’ici là, la prescription et la délivrance utilisent la version en vigueur. Une proposition pour la liste nationale est validée ou refusée par un administrateur de la plateforme.",
       "VIEW_PENDING": "En attente de validation",
       "VIEW_HISTORY": "Historique des versions",
       "EMPTY_PENDING": "Aucune version en attente de validation.",
@@ -11869,7 +11870,8 @@
       "OWN_PROPOSAL_NOTE": "Vous avez proposé cette version : une autre personne doit la valider.",
       "ROLE_NOTE": {
         "FORMULARY": "Seul un pharmacien de l’établissement, autre que l’auteur, valide ou refuse un article du livret thérapeutique (le médecin-chef seulement si l’établissement n’a aucun pharmacien actif).",
-        "DOSE_LIMIT": "Seul un pharmacien de l’établissement ou son médecin-chef, autre que l’auteur, valide ou refuse des limites de dose."
+        "DOSE_LIMIT": "Seul un pharmacien de l’établissement ou son médecin-chef, autre que l’auteur, valide ou refuse des limites de dose.",
+        "PLATFORM": "Seul un administrateur de la plateforme, autre que l’auteur, valide ou refuse une proposition pour la liste nationale."
       },
       "APPROVE": "Valider",
       "REFUSE": "Refuser",
@@ -11940,7 +11942,11 @@
       },
       "APPROVE_CONFIRM_TITLE": "Valider cette version ?",
       "APPROVE_CONFIRM_MESSAGE": "{{label}} : la version prend effet tout de suite pour la prescription et la délivrance. Une version validée ne peut pas être annulée ; la corriger demande une nouvelle proposition.",
-      "APPROVE_CONFIRM_SIMILAR": "{{label}} : la version prend effet tout de suite et ne peut pas être annulée. Attention, le livret contient déjà : {{similar}}. Vérifiez qu’il ne s’agit pas du même médicament."
+      "APPROVE_CONFIRM_SIMILAR": "{{label}} : la version prend effet tout de suite et ne peut pas être annulée. Attention, le livret contient déjà : {{similar}}. Vérifiez qu’il ne s’agit pas du même médicament.",
+      "INTRO_PLATFORM": "File de la liste nationale. Un médicament proposé pour la liste nationale, par un établissement ou par un administrateur de la plateforme, ne prend effet qu’après validation par un administrateur de la plateforme autre que la personne qui l’a proposé. Chaque proposition indique l’établissement qui la demande. D’ici là, aucun établissement ne la voit dans son livret.",
+      "CREATE_HINT_NATIONAL": "Le médicament sera inscrit sur la liste nationale, pour tous les établissements, après validation par un administrateur de la plateforme autre que vous.",
+      "PROPOSED_TOAST_CREATE_NATIONAL": "Médicament proposé pour la liste nationale : en attente de validation par un administrateur de la plateforme",
+      "PROPOSED_FROM": "Proposée depuis"
     },
     "DOSING": {
       "ACTION": "Limites de dose pédiatriques",
@@ -12056,7 +12062,8 @@
       "STATE": {
         "IN_CATALOGUE": "au livret",
         "WITHDRAWN": "retiré du livret",
-        "PENDING": "proposition en attente de validation"
+        "PENDING": "proposition en attente de validation",
+        "REFUSED": "proposition refusée"
       },
       "PLATFORM": "liste nationale",
       "EXACT": "identique",
@@ -12065,7 +12072,11 @@
       "SIMILAR_TOAST": "Un médicament ressemblant est déjà au livret : vérifiez la liste avant d’envoyer.",
       "SEND_ANYWAY": "Envoyer quand même en validation",
       "EXACT_IN_CATALOGUE": "Ce médicament est déjà au livret : {{label}}.",
-      "EXACT_PENDING": "Le même médicament est déjà proposé et en attente de validation : {{label}}."
+      "EXACT_PENDING": "Le même médicament est déjà proposé et en attente de validation : {{label}}.",
+      "EXACT_HINT_PENDING": "Même nom, même forme et même dosage qu’une proposition en attente : cette proposition serait refusée. Attendez la décision sur la proposition en attente, ou demandez à son auteur de la retirer.",
+      "REFUSED_TITLE": "Une proposition semblable a été refusée récemment :",
+      "REFUSED_REASON": "Refusée le {{date}} : {{reason}}",
+      "REFUSED_TOAST": "Une proposition semblable a été refusée récemment : lisez le motif avant d’envoyer."
     },
     "CATALOG_WITHDRAW": {
       "ACTION": "Retirer du livret",
@@ -12073,6 +12084,28 @@
       "REASON": "Motif du retrait",
       "CONFIRM": "Retirer du livret",
       "EXPLAIN": "Il ne pourra plus être prescrit ni délivré. Le retrait prend effet tout de suite ; votre nom, la date et le motif sont conservés dans l’historique de l’article. Le remettre au livret demandera une validation."
+    },
+    "CATALOG_SUBTITLE_GLOBAL": "Liste nationale et livrets de chaque établissement : chaque ligne indique le livret auquel elle appartient",
+    "CATALOG_SCOPE": {
+      "LEGEND": "Inscrire ce médicament",
+      "OPTION": {
+        "HOSPITAL": "Dans cet établissement seulement",
+        "NATIONAL": "Sur la liste nationale (proposition)"
+      },
+      "OPTION_HINT": {
+        "HOSPITAL": "Au livret de l’établissement où vous travaillez ; validé par un pharmacien de l’établissement autre que vous.",
+        "NATIONAL": "Partagé par tous les établissements ; validé ou refusé par un administrateur de la plateforme autre que vous."
+      },
+      "HINT": "Choisissez où le médicament sera inscrit : rien n’est choisi à votre place.",
+      "GLOBAL_VIEW_HINT": "Vous êtes en vue globale : seule la liste nationale est proposée. Pour l’inscrire au livret d’un établissement, choisissez d’abord cet établissement dans le sélecteur d’établissement.",
+      "REQUIRED": "Choisissez où inscrire le médicament : cet établissement seulement, ou la liste nationale.",
+      "CHOOSE_HINT": "Choisissez d’abord où inscrire le médicament : la personne qui le valide en dépend.",
+      "CURRENT": "Livret :",
+      "NATIONAL_BADGE": "Liste nationale",
+      "HOSPITAL_UNNAMED": "Établissement",
+      "FILTER_LABEL": "Livret",
+      "FILTER_ALL": "Tous les livrets",
+      "FILTER_ALL_HOSPITALS": "Tous les établissements (hors liste nationale)"
     }
   },
   "LAB_QC": {

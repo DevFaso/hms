@@ -4308,4 +4308,10 @@
                  splitStatements="true" stripComments="false"/>
     </changeSet>
 
+    <!-- V505 (QA r82 D5156): the hospital a catalogue version was proposed from (national proposals by a hospital). -->
+    <changeSet id="V505-medication-catalog-proposing-hospital" author="hms-team" runOnChange="false">
+        <sqlFile path="V505__medication_catalog_proposing_hospital.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
 </databaseChangeLog>
