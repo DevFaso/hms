@@ -72,6 +72,43 @@ public interface MedicationCatalogItemRepository extends JpaRepository<Medicatio
         """)
     Page<MedicationCatalogItem> findActivePage(@Param("hospitalId") UUID hospitalId, Pageable pageable);
 
+    /**
+     * QA r82 D5152: the active catalogue as {@link #findActivePage} reads it, narrowed to one owner: {@code NATIONAL}
+     * the national list only, {@code HOSPITAL} the hospitals' own entries only (one hospital's when
+     * {@code hospitalId} is set, every hospital's in global view). The super-admin's global view filters by it.
+     */
+    @Query(value = """
+        SELECT m FROM MedicationCatalogItem m
+        WHERE m.active = true
+          AND (:hospitalId IS NULL
+               OR m.hospital IS NULL
+               OR m.hospital.id = :hospitalId)
+          AND ((:owner = 'NATIONAL' AND m.hospital IS NULL) OR (:owner = 'HOSPITAL' AND m.hospital IS NOT NULL))
+        ORDER BY LOWER(m.nameFr)
+        """, countQuery = """
+        SELECT COUNT(m) FROM MedicationCatalogItem m
+        WHERE m.active = true
+          AND (:hospitalId IS NULL
+               OR m.hospital IS NULL
+               OR m.hospital.id = :hospitalId)
+          AND ((:owner = 'NATIONAL' AND m.hospital IS NULL) OR (:owner = 'HOSPITAL' AND m.hospital IS NOT NULL))
+        """)
+    Page<MedicationCatalogItem> findActivePageByOwner(@Param("hospitalId") UUID hospitalId,
+                                                      @Param("owner") String owner, Pageable pageable);
+
+    /** QA r82 D5152: the catalogue search, narrowed to one owner as {@link #findActivePageByOwner}. */
+    @Query("SELECT m FROM MedicationCatalogItem m WHERE m.active = true "
+         + "AND (:hospitalId IS NULL OR m.hospital IS NULL OR m.hospital.id = :hospitalId) "
+         + "AND ((:owner = 'NATIONAL' AND m.hospital IS NULL) OR (:owner = 'HOSPITAL' AND m.hospital IS NOT NULL)) "
+         + "AND (LOWER(m.nameFr) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) "
+         + "OR LOWER(m.genericName) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) "
+         + "OR LOWER(m.brandName) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) "
+         + "OR LOWER(m.atcCode) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))) ORDER BY LOWER(m.nameFr)")
+    Page<MedicationCatalogItem> searchActiveByOwner(@Param("hospitalId") UUID hospitalId,
+                                                    @Param("owner") String owner,
+                                                    @Param("search") String search,
+                                                    Pageable pageable);
+
     @Query("SELECT m FROM MedicationCatalogItem m WHERE m.hospital.id = :hospitalId AND m.active = true " +
            "AND (LOWER(m.nameFr) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) " +
            "OR LOWER(m.genericName) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) " +

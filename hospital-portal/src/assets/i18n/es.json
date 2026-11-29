@@ -1,4 +1,35 @@
 {
+  "R82_PHARMACY_LANE": {
+    "CLAIMS": {
+      "EXPORT_UNAVAILABLE_EMPTY": "Ninguna solicitud que exportar para este estado."
+    },
+    "MEDICATIONS": {
+      "NOT_FILLED_YET": "Aún no dispensada: la renovación se pide después de la primera dispensación."
+    },
+    "LEDGER_REASON_WARD_DRAW": "Retirada del servicio: {{reason}}"
+  },
+  "WARD_STOCK": {
+    "TITLE": "Stock de servicio",
+    "SUBTITLE": "Los medicamentos de la reserva del servicio y lo que el equipo retira de ella. Las unidades salen de los lotes que caducan antes.",
+    "LOAD_FAILED": "No se pudo cargar el stock de servicio.",
+    "RETRY": "Reintentar",
+    "NO_STORE": "Este establecimiento no tiene stock de servicio. El administrador lo crea en el registro de farmacias, con el modo « Farmacia de hospitalización », y la farmacia le transfiere stock.",
+    "STORE": "Stock de servicio",
+    "STORE_ONE": "Stock de servicio: {{name}}",
+    "SEARCH": "Buscar un medicamento",
+    "EMPTY": "Ningún medicamento en este stock de servicio.",
+    "CONTROLLED": "Estupefaciente: pídalo a la farmacia",
+    "DRAW": "Retirar",
+    "QUANTITY": "Cantidad retirada",
+    "REASON": "Para qué",
+    "REASON_PLACEHOLDER": "Por ejemplo: ronda de la mañana, cama 4",
+    "DRAW_CONFIRM": "Registrar la retirada",
+    "QUANTITY_INVALID": "Indique la cantidad retirada: un número entero mayor que 0.",
+    "REASON_REQUIRED": "Indique para qué se retiran las unidades.",
+    "DRAW_FAILED": "No se pudo registrar la retirada.",
+    "DRAWN_TOAST": "Retirada registrada.",
+    "LAST_DRAW": "Retirado: {{quantity}} de {{medication}}. Queda: {{left}}."
+  },
   "CLINICAL_OVERRIDE": { "MIN_REASON_HINT": "Al menos 10 caracteres sin contar los espacios." },
   "API_TIMEOUT": {
     "TITLE": "El servidor tarda demasiado en responder",
@@ -4959,6 +4990,7 @@
     "STAFF_COUNT_OTHER": "{{count}} miembros del personal"
   },
   "LAB_TEST_CONFIG": {
+    "PLATFORM_DEFINITION": "Común a todos los establecimientos",
     "APPROVAL_NEXT_STEP": "Continuar en la cola de aprobación del laboratorio",
     "COMPONENT_RANGES": "{{components}} componentes · {{ranges}} rangos",
     "ACTIONS": "Acciones",
@@ -5643,6 +5675,7 @@
     "REPORTS": "Informes programados",
     "MORBIDITY": "Vigilancia de enfermedades",
     "EMAR": "eMAR",
+    "WARD_STOCK": "Stock de servicio",
     "PHARMACY_CLAIMS": "Reclamaciones de farmacia",
     "PHARMACY_CHECKOUT": "Caja de farmacia",
     "MTM_REVIEW": "Revisión MTM",
@@ -8585,6 +8618,7 @@
         "RETURN": "Devolución",
         "SALE": "Counter sale",
         "QUARANTINE": "Cuarentena",
+        "WARD_DRAW": "Retirada de la unidad",
         "DESTRUCTION": "Destrucción"
       },
       "INVOICE_ITEM_CATEGORY": {
@@ -11856,7 +11890,7 @@
     "CATALOG_APPROVAL": {
       "PANEL_TITLE": "Approval of the formulary and of the dose limits",
       "PENDING_COUNT": "{{count}} pendientes de aprobación",
-      "INTRO": "A new medicine, a change to what is prescribed and dispensed (name, ATC code, form, strength, route, controlled drug) and any dose limit take effect only once approved by a person other than the one who proposed them: for the formulary, a pharmacist of the hospital, or its chief physician when the hospital has no active pharmacist; for the dose limits, a pharmacist or the chief physician. Until then, prescribing and dispensing use the version in force.",
+      "INTRO": "A new medicine, a change to what is prescribed and dispensed (name, ATC code, form, strength, route, controlled drug) and any dose limit take effect only once approved by a person other than the one who proposed them: for the formulary, a pharmacist of the hospital, or its chief physician when the hospital has no active pharmacist; for the dose limits, a pharmacist or the chief physician. Until then, prescribing and dispensing use the version in force. Una propuesta para la lista nacional la aprueba o la rechaza un administrador de la plataforma.",
       "VIEW_PENDING": "Pendientes de aprobación",
       "VIEW_HISTORY": "Historial de versiones",
       "EMPTY_PENDING": "Ninguna versión pendiente de aprobación.",
@@ -11876,6 +11910,7 @@
       "STATUS": {
         "PENDING_APPROVAL": "Pendiente de aprobación",
         "APPROVED": "Aprobada, vigente",
+        "APPROVED_WITHDRAWN": "Validada, ya no vigente (retirada del formulario)",
         "REJECTED": "Rechazada",
         "SUPERSEDED": "Sustituida por una versión posterior",
         "WITHDRAWN": "Retirada por su autor",
@@ -11909,7 +11944,8 @@
       "OWN_PROPOSAL_NOTE": "Usted propuso esta versión: otra persona debe aprobarla.",
       "ROLE_NOTE": {
         "FORMULARY": "Only a pharmacist of the hospital, other than the author, approves or refuses a formulary entry (the chief physician only when the hospital has no active pharmacist).",
-        "DOSE_LIMIT": "Solo un farmacéutico del establecimiento o su médico jefe, distinto del autor, aprueba o rechaza los límites de dosis."
+        "DOSE_LIMIT": "Solo un farmacéutico del establecimiento o su médico jefe, distinto del autor, aprueba o rechaza los límites de dosis.",
+        "PLATFORM": "Solo un administrador de la plataforma, distinto del autor, aprueba o rechaza una propuesta para la lista nacional."
       },
       "APPROVE": "Aprobar",
       "REFUSE": "Rechazar",
@@ -11980,7 +12016,11 @@
       },
       "APPROVE_CONFIRM_TITLE": "Approve this version?",
       "APPROVE_CONFIRM_MESSAGE": "{{label}}: the version takes effect at once for prescribing and dispensing. An approved version cannot be undone; correcting it needs a new proposal.",
-      "APPROVE_CONFIRM_SIMILAR": "{{label}}: the version takes effect at once and cannot be undone. Note: the catalogue already holds {{similar}}. Check it is not the same medicine."
+      "APPROVE_CONFIRM_SIMILAR": "{{label}}: the version takes effect at once and cannot be undone. Note: the catalogue already holds {{similar}}. Check it is not the same medicine.",
+      "INTRO_PLATFORM": "Cola de la lista nacional. Un medicamento propuesto para la lista nacional, por un establecimiento o por un administrador de la plataforma, solo entra en vigor cuando lo aprueba un administrador de la plataforma distinto de quien lo propuso. Cada propuesta indica el establecimiento que la pide. Hasta entonces, ningún establecimiento la ve en su formulario.",
+      "CREATE_HINT_NATIONAL": "El medicamento se inscribirá en la lista nacional, para todos los establecimientos, cuando lo apruebe un administrador de la plataforma distinto de usted.",
+      "PROPOSED_TOAST_CREATE_NATIONAL": "Medicamento propuesto para la lista nacional: pendiente de la aprobación de un administrador de la plataforma",
+      "PROPOSED_FROM": "Propuesta desde"
     },
     "DOSING": {
       "ACTION": "Límites de dosis pediátricos",
@@ -12095,7 +12135,8 @@
       "STATE": {
         "IN_CATALOGUE": "in the catalogue",
         "WITHDRAWN": "withdrawn from the catalogue",
-        "PENDING": "proposal awaiting approval"
+        "PENDING": "proposal awaiting approval",
+        "REFUSED": "propuesta rechazada"
       },
       "PLATFORM": "national list",
       "EXACT": "identical",
@@ -12104,7 +12145,11 @@
       "SIMILAR_TOAST": "A medicine that looks like this one is already in the catalogue: check the list before sending.",
       "SEND_ANYWAY": "Send for approval anyway",
       "EXACT_IN_CATALOGUE": "This medicine is already in the catalogue: {{label}}.",
-      "EXACT_PENDING": "The same medicine is already proposed and awaiting approval: {{label}}."
+      "EXACT_PENDING": "The same medicine is already proposed and awaiting approval: {{label}}.",
+      "EXACT_HINT_PENDING": "Mismo nombre, misma forma y misma dosis que una propuesta pendiente: esta propuesta sería rechazada. Espere la decisión sobre la propuesta pendiente, o pida a su autor que la retire.",
+      "REFUSED_TITLE": "Una propuesta parecida fue rechazada recientemente:",
+      "REFUSED_REASON": "Rechazada el {{date}}: {{reason}}",
+      "REFUSED_TOAST": "Una propuesta parecida fue rechazada recientemente: lea el motivo antes de enviar."
     },
     "CATALOG_WITHDRAW": {
       "ACTION": "Withdraw from the catalogue",
@@ -12112,6 +12157,28 @@
       "REASON": "Reason for the withdrawal",
       "CONFIRM": "Withdraw from the catalogue",
       "EXPLAIN": "It can no longer be prescribed or dispensed. The withdrawal takes effect at once; your name, the date and the reason are kept in the history of the entry. Putting it back will need an approval."
+    },
+    "CATALOG_SUBTITLE_GLOBAL": "La lista nacional y el formulario de cada establecimiento: cada fila indica el formulario al que pertenece",
+    "CATALOG_SCOPE": {
+      "LEGEND": "Inscribir este medicamento",
+      "OPTION": {
+        "HOSPITAL": "Solo en este establecimiento",
+        "NATIONAL": "En la lista nacional (propuesta)"
+      },
+      "OPTION_HINT": {
+        "HOSPITAL": "En el formulario del establecimiento donde trabaja; lo aprueba un farmacéutico del establecimiento distinto de usted.",
+        "NATIONAL": "Compartido por todos los establecimientos; lo aprueba o rechaza un administrador de la plataforma distinto de usted."
+      },
+      "HINT": "Elija dónde se inscribe el medicamento: nada se elige por usted.",
+      "GLOBAL_VIEW_HINT": "Está en vista global: solo se ofrece la lista nacional. Para inscribirlo en el formulario de un establecimiento, elija antes ese establecimiento en el selector de establecimiento.",
+      "REQUIRED": "Elija dónde inscribir el medicamento: solo este establecimiento, o la lista nacional.",
+      "CHOOSE_HINT": "Elija primero dónde inscribir el medicamento: quién lo aprueba depende de ello.",
+      "CURRENT": "Formulario:",
+      "NATIONAL_BADGE": "Lista nacional",
+      "HOSPITAL_UNNAMED": "Establecimiento",
+      "FILTER_LABEL": "Formulario",
+      "FILTER_ALL": "Todos los formularios",
+      "FILTER_ALL_HOSPITALS": "Todos los establecimientos (sin la lista nacional)"
     }
   },
   "LAB_QC": {
@@ -16047,6 +16114,7 @@
     "LABEL": "Espacio de farmacia",
     "CLAIMS_SUBTITLE": "Seguir las solicitudes, decisiones y reembolsos.",
     "LOADED_CLAIMS": "solicitudes cargadas",
+    "LOADED_CLAIMS_ONE": "solicitud cargada",
     "CLAIMS_NONE_HINT": "Todavía no hay solicitudes. Actualice la lista para comprobar si hay nuevas solicitudes.",
     "CLAIMS_EMPTY_HINT": "No hay solicitudes para este filtro. Cambie el estado o actualice la lista.",
     "LOADED_MOVEMENTS": "movements shown",
@@ -17961,5 +18029,17 @@
     "UNIT_NOT_RECORDED_NOTE": "Unit not recorded: movements older than the recording of the unit. The quantities are as they were entered.",
     "PERIOD": "Period",
     "FILE_NAME": "stock-consumption"
+  },
+  "R82_PHARMACY": {
+    "HANDOVER": {
+      "SHARES": "Parte de la aseguradora: {{insurer}}. Parte del paciente: {{patient}} (pendiente de cobro: {{patientDue}}).",
+      "INSURER_TO_CLAIM": "La parte de la aseguradora aún no se ha reclamado: cree y envíe la solicitud de reembolso. El paciente solo paga su parte."
+    },
+    "CHECKOUT": {
+      "PATIENT_SHARE_OPTION": "parte del paciente {{patient}} (de {{charge}})",
+      "TOP_UP_OPTION": "complemento a pagar {{due}}",
+      "TOP_UP_TITLE": "Complemento a pagar",
+      "TOP_UP_HINT": "la parte de la aseguradora bajó después del pago del paciente; queda este importe por cobrar."
+    }
   }
 }

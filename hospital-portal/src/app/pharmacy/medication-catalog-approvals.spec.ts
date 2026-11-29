@@ -149,7 +149,76 @@ describe('MedicationCatalogApprovalsComponent (go-live D2)', () => {
     expect(el.querySelector('[data-test="approval-approve"]')).toBeNull();
     expect(el.querySelector('[data-test="approval-refuse"]')).toBeNull();
     expect(el.querySelector('[data-test="approval-withdraw"]')).toBeNull();
-    expect(text('[data-test="approval-role-note"]')).toBe('FORMULARY');
+    expect(text('[data-test="approval-role-note"]')).toBe(
+      'PHARMACY.CATALOG_APPROVAL.ROLE_NOTE.FORMULARY',
+    );
+  });
+
+  // ── QA r82: the national list ──
+
+  const nationalProposal: MedicationCatalogVersion = {
+    ...strengthChange,
+    id: 'v-nat',
+    hospitalId: null,
+    catalogItemId: null,
+    changeType: 'CREATE',
+    versionNumber: 1,
+    previousFormulary: null,
+    changedFields: [],
+    proposedByHospitalId: 'h-1',
+    proposedByHospitalName: 'Hôpital A (FICTIF)',
+  };
+
+  it('QA r82 D5151/D5156: a national proposal says so, names the hospital that asks, and who decides', () => {
+    render([{ ...nationalProposal, callerMayApprove: false, callerMayReject: false }]);
+
+    expect(text('[data-test="approval-national"]')).toBe('PHARMACY.CATALOG_SCOPE.NATIONAL_BADGE');
+    expect(text('[data-test="approval-proposed-from"]')).toBe('Hôpital A (FICTIF)');
+    expect(text('[data-test="approval-role-note"]')).toBe(
+      'PHARMACY.CATALOG_APPROVAL.ROLE_NOTE.PLATFORM',
+    );
+  });
+
+  it('QA r82 D5156: a hospital version names no proposing hospital and carries no national chip', () => {
+    render([
+      { ...strengthChange, proposedByHospitalId: 'h-1', proposedByHospitalName: 'Hôpital A' },
+    ]);
+
+    expect(el.querySelector('[data-test="approval-national"]')).toBeNull();
+    expect(el.querySelector('[data-test="approval-proposed-from"]')).toBeNull();
+  });
+
+  it('QA r82 D5154: the approver reads that the same medicine was refused recently, and why', async () => {
+    render([
+      {
+        ...nationalProposal,
+        similarEntries: [
+          {
+            versionId: 'v-old',
+            label: 'Paracétamol 1000 mg (TABLET)',
+            exact: true,
+            state: 'REFUSED',
+            platform: true,
+            refusalReason: 'Non référencé à la CAMEG',
+            refusedAt: '2026-11-28T10:00:00',
+          },
+        ],
+      },
+    ]);
+
+    const refused = el.querySelector('[data-test="approval-similar-refused"]')!;
+    expect(refused.textContent).toContain('PHARMACY.CATALOG_DUPLICATE.REFUSED_TITLE');
+    expect(refused.textContent).toContain('PHARMACY.CATALOG_DUPLICATE.REFUSED_REASON');
+    // It is not presented as an entry already in the catalogue.
+    expect(el.querySelector('[data-test="approval-similar"]')).toBeNull();
+
+    // The approval's confirmation names no catalogue twin for it.
+    confirm.ask.and.resolveTo(false);
+    el.querySelector<HTMLButtonElement>('[data-test="approval-approve"]')!.click();
+    await fixture.whenStable();
+    expect(confirm.ask.calls.mostRecent().args[0].messageKey).toBe(
+      'PHARMACY.CATALOG_APPROVAL.APPROVE_CONFIRM_MESSAGE',
+    );
   });
 
   it('refuses a version only with a reason, asked by the shared dialog', () => {

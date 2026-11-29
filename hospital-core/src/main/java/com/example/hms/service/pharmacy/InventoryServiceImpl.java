@@ -340,7 +340,8 @@ public class InventoryServiceImpl implements InventoryService {
             return inventoryItemRepository.findAll(pageable)
                     .map(inventoryItemMapper::toResponseDTO);
         }
-        return inventoryItemRepository.findByPharmacyHospitalIdAndActiveTrue(hospitalId, pageable)
+        return inventoryItemRepository.findByPharmacyHospitalIdAndPharmacyPharmacyTypeAndActiveTrue(hospitalId,
+                        com.example.hms.enums.PharmacyType.HOSPITAL_DISPENSARY, pageable)
                 .map(inventoryItemMapper::toResponseDTO);
     }
 
@@ -378,7 +379,8 @@ public class InventoryServiceImpl implements InventoryService {
         BigDecimal onHand = item.getQuantityOnHand() == null ? BigDecimal.ZERO : item.getQuantityOnHand();
         if (onHand.signum() > 0 && why.isEmpty()) {
             throw new com.example.hms.exception.FieldBusinessException("reason", "inventoryItem.deactivate.reasonRequired",
-                com.example.hms.utility.DisplayNumbers.quantity(onHand));
+                com.example.hms.utility.DisplayNumbers.countedUnit(onHand, item.getUnit(),
+                    com.example.hms.utility.DisplayNumbers.requestLocale()));
         }
         if (why.length() > 300) {
             throw new com.example.hms.exception.FieldBusinessException("reason", "inventoryItem.deactivate.reasonTooLong");

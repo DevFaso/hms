@@ -8,6 +8,7 @@
     "human typed, or that its domain is not yet traced — not a way to make the",
     "build green.",
     "Nursing workboard department/clinician options are Department.name and Staff.fullName free text, traced through NurseTaskServiceImpl.toWorkboardCard; neither is an enum.",
+    "QA r82 D5154: entry.refusalReason is MedicationCatalogVersion.decisionReason of a refused proposal, free text the refusing approver typed (as version.decisionReason); not an enum.",
     "Tracker department options are Department.name free text, traced through PatientTrackerMapper.departmentName; not an enum.",
     "Result evolution unit options are LabResult.resultUnit / LabResultTrendPointDTO.resultUnit: free-text measurement-unit String fields, not enum codes. Preserve the exact recorded unit for series separation.",
     "Visit summary sections (2026-11-12): allergy reaction, prescription frequency and the family-history relationship are free text a clinician typed, as on the chart pages pinned above."
@@ -92,6 +93,8 @@
     "src/app/lab/lab-approval-queue/lab-approval-queue.html::def.rejectionReason",
     "src/app/pharmacy/medication-catalog-approvals.html::version.changeReason",
     "src/app/pharmacy/medication-catalog-approvals.html::version.decisionReason",
+    "src/app/pharmacy/medication-catalog-approvals.html::entry.refusalReason",
+    "src/app/pharmacy/medication-catalog.html::entry.refusalReason",
     "src/app/lab/lab-inventory/lab-inventory.html::item.category",
     "src/app/lab/lab-outbox/lab-outbox.html::d.message.messageType",
     "src/app/lab/lab-outbox/lab-outbox.html::row.messageType",

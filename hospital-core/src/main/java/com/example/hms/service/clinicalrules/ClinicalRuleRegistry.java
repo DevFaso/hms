@@ -197,7 +197,9 @@ public final class ClinicalRuleRegistry {
             "service.escalation.UrgentEscalationSupport", "service.vitals.VitalSetAlertCurrency",
             "service.maternity.ObstetricDepartments"),
         // Go-live D2 (V385): a formulary entry or a dose limit takes effect when a second person approves it.
-        rule(ClinicalRuleSetKey.CATALOGUE_CHANGE_APPROVAL, "2026-11-26.1",
+        // 2026-11-28.1 (QA r82 D5156, coordinator decision, provisional): a hospital's pharmacist or administrator
+        // may propose an entry for the national list; a platform administrator other than its author decides it.
+        rule(ClinicalRuleSetKey.CATALOGUE_CHANGE_APPROVAL, "2026-11-28.1",
             "service.formulary.MedicationCatalogApprovalPolicy"),
         // QA D4269 (r81), owner decision 2026-11-27, research report « Minors and the patient portal in Burkina
         // Faso »: no own account under 13, read-only at 13-14, narrowing only at 15-17; a jurist is to confirm.

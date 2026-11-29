@@ -93,6 +93,7 @@ export const NAV_GROUP_BY_ROUTE: Readonly<Record<string, NavGroupId>> = {
   '/maternity': 'CARE',
   '/nurse-station': 'CARE',
   '/emar': 'CARE',
+  '/ward-stock': 'CARE',
   '/patient-education': 'CARE',
   '/registries': 'CARE',
   '/panels': 'CARE',

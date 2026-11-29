@@ -1,9 +1,20 @@
 package com.example.hms.service.integration;
 
 import com.example.hms.model.integration.Dhis2AuthMode;
+import com.example.hms.service.support.PublicAddressDnsResolver;
+import jakarta.annotation.PreDestroy;
+import org.apache.hc.client5.http.DnsResolver;
+import org.apache.hc.client5.http.SystemDefaultDnsResolver;
+import org.apache.hc.client5.http.config.ConnectionConfig;
+import org.apache.hc.client5.http.config.RequestConfig;
+import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
+import org.apache.hc.client5.http.impl.classic.HttpClients;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
+import org.apache.hc.core5.util.Timeout;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.core.JacksonException;
+import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -16,7 +27,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.ResourceAccessException;
@@ -35,6 +46,12 @@ import org.springframework.web.client.RestClient;
  *       that won't fix themselves.</li>
  *   <li>Timeouts: {@link #CONNECT_TIMEOUT_SECONDS}s connect /
  *       {@link #READ_TIMEOUT_SECONDS}s read.</li>
+ *   <li>The base URL is checked when it is saved and again before each push,
+ *       but a name can answer differently between that check and the
+ *       connection. The client therefore resolves through
+ *       {@link PublicAddressDnsResolver}: it connects only to an address that
+ *       passed the outbound rule in the same lookup. No redirects (a 30x could
+ *       point elsewhere) and no proxy from the system properties.</li>
  * </ul>
  *
  * <p>The bean is on by default but can be turned off
@@ -57,28 +74,60 @@ public class DhisHttpClient {
     private static final String ADX_CONTENT_TYPE = "application/adx+xml";
 
     private final RestClient restClient;
+    /** The pooled client behind the default {@link #restClient}; null when a test supplies its own. */
+    private final CloseableHttpClient httpClient;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final EnvVarResolver envVarResolver;
 
     @Autowired
     public DhisHttpClient(@Value("${dhis2.export.client.connect-timeout-seconds:" + CONNECT_TIMEOUT_SECONDS + "}") int connectTimeoutSeconds,
                           @Value("${dhis2.export.client.read-timeout-seconds:" + READ_TIMEOUT_SECONDS + "}") int readTimeoutSeconds) {
-        this(buildDefaultClient(connectTimeoutSeconds, readTimeoutSeconds), System::getenv);
+        this(buildHttpClient(connectTimeoutSeconds, readTimeoutSeconds, SystemDefaultDnsResolver.INSTANCE),
+            System::getenv);
+    }
+
+    /** Package-private for tests: a client built by {@link #buildHttpClient} (a test's own lookups). */
+    DhisHttpClient(CloseableHttpClient httpClient, EnvVarResolver envVarResolver) {
+        this.httpClient = httpClient;
+        this.restClient = RestClient.builder()
+            .requestFactory(new HttpComponentsClientHttpRequestFactory(httpClient))
+            .build();
+        this.envVarResolver = envVarResolver;
     }
 
     /** Test-only constructor: injects a custom RestClient + env-var resolver. */
     DhisHttpClient(RestClient restClient, EnvVarResolver envVarResolver) {
+        this.httpClient = null;
         this.restClient = restClient;
         this.envVarResolver = envVarResolver;
     }
 
-    private static RestClient buildDefaultClient(int connectTimeoutSeconds, int readTimeoutSeconds) {
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout((int) Duration.ofSeconds(connectTimeoutSeconds).toMillis());
-        factory.setReadTimeout((int) Duration.ofSeconds(readTimeoutSeconds).toMillis());
-        return RestClient.builder()
-            .requestFactory(factory)
+    static CloseableHttpClient buildHttpClient(int connectTimeoutSeconds, int readTimeoutSeconds, DnsResolver dns) {
+        Timeout connect = Timeout.ofMilliseconds(Duration.ofSeconds(connectTimeoutSeconds).toMillis());
+        Timeout read = Timeout.ofMilliseconds(Duration.ofSeconds(readTimeoutSeconds).toMillis());
+        return HttpClients.custom()
+            .setConnectionManager(PoolingHttpClientConnectionManagerBuilder.create()
+                .setDnsResolver(new PublicAddressDnsResolver(dns))
+                .setDefaultConnectionConfig(ConnectionConfig.custom()
+                    .setConnectTimeout(connect)
+                    .setSocketTimeout(read)
+                    .build())
+                .build())
+            .setDefaultRequestConfig(RequestConfig.custom()
+                .setResponseTimeout(read)
+                .setRedirectsEnabled(false)
+                .build())
+            .disableRedirectHandling()
+            .disableAutomaticRetries()
+            .disableCookieManagement()
             .build();
+    }
+
+    @PreDestroy
+    void close() throws IOException {
+        if (httpClient != null) {
+            httpClient.close();
+        }
     }
 
     /**

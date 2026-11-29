@@ -794,6 +794,14 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
         roles: ['ROLE_NURSE', 'ROLE_MIDWIFE', 'ROLE_DOCTOR', 'ROLE_SUPER_ADMIN'],
       },
       {
+        icon: 'inventory_2',
+        label: 'Ward stock',
+        translationKey: 'NAV.WARD_STOCK',
+        route: '/ward-stock',
+        // QA D2681: mirrors the /ward-stock RoleGuard and the server's nurse-only rule.
+        roles: ['ROLE_NURSE'],
+      },
+      {
         icon: 'view_kanban',
         label: 'Patient Tracker',
         translationKey: 'NAV.PATIENT_TRACKER',

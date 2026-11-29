@@ -494,3 +494,27 @@ td.refill-cell > .cell-box {
     display: none;
   }
 }
+
+/* QA D4199 (r82): at 1440 the queue's patient cell ran to six lines (name, record number and date of
+   birth squeezed into a narrow column) and each action button to two. From a desktop width the patient
+   cell keeps room for the name and its identity line, and an action never breaks inside its label;
+   below it, the r64 rules above (D2462) keep the table inside its scroll region. */
+@media (min-width: 1280px) {
+  table.data-table.queue-table th,
+  table.data-table.queue-table td {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  .patient-cell {
+    min-width: 11.5rem;
+  }
+
+  .queue-actions .btn-action {
+    white-space: nowrap;
+  }
+
+  .refill-cell {
+    min-width: 9rem;
+  }
+}

@@ -44,6 +44,16 @@ public class PatientMedicationServiceImpl implements PatientMedicationService {
     private static final String MSG_PATIENT_NOT_FOUND = "patient.notFound";
     static final String REFILL_BLOCKED_CONTROLLED = "CONTROLLED";
     static final String REFILL_BLOCKED_NOT_REFILLABLE = "NOT_REFILLABLE";
+    /** QA D4198 (r82): the order has not had its first fill yet: there is nothing to renew. */
+    static final String REFILL_BLOCKED_NOT_FILLED_YET = "NOT_FILLED_YET";
+
+    /** QA D4198: which orders had their first fill. Setter-injected; null in hand-built unit tests (not checked). */
+    private com.example.hms.service.pharmacy.PrescriptionFirstFill firstFill;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setFirstFill(com.example.hms.service.pharmacy.PrescriptionFirstFill firstFill) {
+        this.firstFill = firstFill;
+    }
 
     private final PrescriptionRepository prescriptionRepository;
     /** QA D719 re-test: the catalog decides "controlled" too, not the tick alone. */
@@ -221,9 +231,12 @@ public class PatientMedicationServiceImpl implements PatientMedicationService {
         Map<UUID, RefillRequest> latestRefills = latestRefillsFor(visible);
         Map<UUID, com.example.hms.service.pharmacy.ReadyForCollectionLookup.Readiness> ready =
             readyForCollection.openPreparations(visible);
+        java.util.Set<UUID> filled = firstFill == null ? null
+            : firstFill.filledAmong(visible);
 
         return visible.stream()
-            .map(p -> withReadiness(toResponse(p, latestRefills.get(p.getId()), closedStays), ready.get(p.getId())))
+            .map(p -> withReadiness(toResponse(p, latestRefills.get(p.getId()), closedStays,
+                filled == null || filled.contains(p.getId())), ready.get(p.getId())))
             .toList();
     }
 
@@ -270,13 +283,14 @@ public class PatientMedicationServiceImpl implements PatientMedicationService {
     }
 
     private PatientMedicationResponseDTO toResponse(Prescription prescription, RefillRequest latestRefill,
-                                                    List<com.example.hms.model.Admission> closedStays) {
+                                                    List<com.example.hms.model.Admission> closedStays,
+                                                    boolean filledOnce) {
         LocalDate startDate = com.example.hms.service.MedicationCourseStatus.startDate(prescription);
         LocalDate endDate = com.example.hms.service.MedicationCourseStatus.endDate(prescription);
         String status = com.example.hms.service.MedicationCourseStatus.of(prescription, closedStays);
         // QA D813: the same gate the portal's refill request applies, in the same order, so the
         // row and the server's refusal name the same reason.
-        String refillBlockedReason = refillBlockedReason(prescription);
+        String refillBlockedReason = refillBlockedReason(prescription, filledOnce);
 
         return PatientMedicationResponseDTO.builder()
             .id(prescription.getId())
@@ -307,13 +321,19 @@ public class PatientMedicationServiceImpl implements PatientMedicationService {
             .build();
     }
 
-    /** CONTROLLED wins over NOT_REFILLABLE: a controlled medicine is refused even with renewals left. */
-    private String refillBlockedReason(Prescription prescription) {
+    /**
+     * CONTROLLED wins over NOT_REFILLABLE: a controlled medicine is refused even with renewals left. QA D4198 (r82):
+     * then NOT_FILLED_YET, an order with no fill yet (the portal's request refuses it in the same order).
+     */
+    private String refillBlockedReason(Prescription prescription, boolean filledOnce) {
         boolean allowsRefill = prescription.allowsRefill();
         if (controlledResolver.isControlled(prescription)) {
             return REFILL_BLOCKED_CONTROLLED;
         }
-        return allowsRefill ? null : REFILL_BLOCKED_NOT_REFILLABLE;
+        if (!allowsRefill) {
+            return REFILL_BLOCKED_NOT_REFILLABLE;
+        }
+        return filledOnce ? null : REFILL_BLOCKED_NOT_FILLED_YET;
     }
 
     private static PatientMedicationResponseDTO withReadiness(
