@@ -1865,7 +1865,11 @@
     "WRITE_PATCH": "Modification : {{entity}}",
     "WRITE_DELETE": "Suppression : {{entity}}",
     "WRITE_ENTITY_UNKNOWN": "enregistrement",
-    "WRITE_ROUTE": { "INVOICE_EMAILED": "Envoi de la facture par e-mail", "IMAGING_CRITICAL_ACKNOWLEDGED": "Résultat d'imagerie critique pris en compte", "LAB_CRITICAL_READ_BACK": "Valeur critique de laboratoire relue" },
+    "WRITE_ROUTE": {
+      "INVOICE_EMAILED": "Envoi de la facture par e-mail",
+      "IMAGING_CRITICAL_ACKNOWLEDGED": "Résultat d'imagerie critique pris en compte",
+      "LAB_CRITICAL_READ_BACK": "Valeur critique de laboratoire relue"
+    },
     "DETAIL_ACKNOWLEDGED_BY": "Pris en compte par",
     "ACKNOWLEDGED_BY_AUTHOR": "son auteur, qui l’a aussi prescrit",
     "ACKNOWLEDGED_BY_RECIPIENT": "un clinicien qui l’a reçu",

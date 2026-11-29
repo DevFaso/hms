@@ -1865,7 +1865,11 @@
     "WRITE_PATCH": "Modificación: {{entity}}",
     "WRITE_DELETE": "Eliminación: {{entity}}",
     "WRITE_ENTITY_UNKNOWN": "registro",
-    "WRITE_ROUTE": { "INVOICE_EMAILED": "Envío de la factura por correo", "IMAGING_CRITICAL_ACKNOWLEDGED": "Hallazgo crítico de imagen confirmado", "LAB_CRITICAL_READ_BACK": "Valor crítico de laboratorio repetido" },
+    "WRITE_ROUTE": {
+      "INVOICE_EMAILED": "Envío de la factura por correo",
+      "IMAGING_CRITICAL_ACKNOWLEDGED": "Hallazgo crítico de imagen confirmado",
+      "LAB_CRITICAL_READ_BACK": "Valor crítico de laboratorio repetido"
+    },
     "DETAIL_ACKNOWLEDGED_BY": "Confirmado por",
     "ACKNOWLEDGED_BY_AUTHOR": "su autor, que también lo prescribió",
     "ACKNOWLEDGED_BY_RECIPIENT": "un clínico que lo recibió",
