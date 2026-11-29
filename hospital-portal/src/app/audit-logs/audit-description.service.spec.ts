@@ -574,7 +574,18 @@ describe('AuditDescriptionService: routes that name their own action (QA D4226, 
       ],
       reason: 'Employeur du patient',
       attachment: true,
+      selfAcknowledged: null,
     });
+  });
+
+  // Review of #1411: an acknowledgement given by the author who also ordered the study says so in the journal.
+  it('reads whether a critical result was acknowledged by its sender, who also ordered it', () => {
+    expect(
+      auditRowDetail(JSON.stringify({ criticalAcknowledgement: true, selfAcknowledged: true })),
+    ).toEqual({ recipients: [], reason: null, attachment: null, selfAcknowledged: true });
+    expect(auditRowDetail(JSON.stringify({ criticalReadBack: true, selfAcknowledged: false })))
+      .withContext('a receiving clinician')
+      .toEqual({ recipients: [], reason: null, attachment: null, selfAcknowledged: false });
   });
 
   it('a row with no details, broken details or nothing to show has no detail', () => {

@@ -175,6 +175,17 @@
                       <dt>{{ 'AUDIT.DETAIL_REASON' | translate }}</dt>
                       <dd class="audit-detail__reason">{{ detail.reason }}</dd>
                     }
+                    @if (detail.selfAcknowledged !== null) {
+                      <dt>{{ 'AUDIT.DETAIL_ACKNOWLEDGED_BY' | translate }}</dt>
+                      <dd data-testid="audit-detail-self-ack">
+                        {{
+                          (detail.selfAcknowledged
+                            ? 'AUDIT.ACKNOWLEDGED_BY_AUTHOR'
+                            : 'AUDIT.ACKNOWLEDGED_BY_RECIPIENT'
+                          ) | translate
+                        }}
+                      </dd>
+                    }
                     @if (detail.attachment !== null) {
                       <dt>{{ 'AUDIT.DETAIL_ATTACHMENT' | translate }}</dt>
                       <dd>{{ (detail.attachment ? 'COMMON.YES' : 'COMMON.NO') | translate }}</dd>

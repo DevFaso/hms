@@ -26,6 +26,10 @@ const WRITE_ACTION_KEYS: Readonly<Record<string, string>> = {
  */
 export const WRITE_ROUTE_KEYS: Readonly<Record<string, string>> = {
   'POST /billing-invoices/{id}/email': 'AUDIT.WRITE_ROUTE.INVOICE_EMAILED',
+  // Review of #1411: the acknowledgement of a critical result says whether its sender, who also ordered it, gave it.
+  'PUT /imaging/results/{reportId}/acknowledge-critical':
+    'AUDIT.WRITE_ROUTE.IMAGING_CRITICAL_ACKNOWLEDGED',
+  'POST /lab-results/{id}/critical-read-back': 'AUDIT.WRITE_ROUTE.LAB_CRITICAL_READ_BACK',
 };
 
 /** A write description without the API prefix some rows carry: « POST /api/x » reads as « POST /x ». */
@@ -49,6 +53,11 @@ export interface AuditRowDetail {
   reason: string | null;
   /** Whether the invoice PDF was attached; null when the row does not say. */
   attachment: boolean | null;
+  /**
+   * Review of #1411: a critical result acknowledged (or read back) by the person who sent it, allowed because he
+   * also ordered it; null when the row does not say.
+   */
+  selfAcknowledged: boolean | null;
 }
 
 /**
@@ -81,8 +90,10 @@ export function auditRowDetail(details: string | null | undefined): AuditRowDeta
   const reason =
     typeof data['reason'] === 'string' && data['reason'].trim() ? data['reason'].trim() : null;
   const attachment = typeof data['attachment'] === 'boolean' ? data['attachment'] : null;
-  if (recipients.length === 0 && !reason) return null;
-  return { recipients, reason, attachment };
+  const selfAcknowledged =
+    typeof data['selfAcknowledged'] === 'boolean' ? data['selfAcknowledged'] : null;
+  if (recipients.length === 0 && !reason && selfAcknowledged === null) return null;
+  return { recipients, reason, attachment, selfAcknowledged };
 }
 
 /** A raw enum token in free text: ROLE_PATIENT, SUBMIT_FOR_QA, PENDING_QA_REVIEW. */
