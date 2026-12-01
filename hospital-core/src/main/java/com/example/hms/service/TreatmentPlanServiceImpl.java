@@ -63,6 +63,9 @@ public class TreatmentPlanServiceImpl implements TreatmentPlanService {
     }
 
     private static final String AUTHOR_LABEL = "Author";
+    /** The statuses a new plan may be written with. */
+    static final java.util.Set<com.example.hms.enums.TreatmentPlanStatus> OPENING_STATUSES = java.util.EnumSet.of(
+        com.example.hms.enums.TreatmentPlanStatus.DRAFT, com.example.hms.enums.TreatmentPlanStatus.IN_REVIEW);
 
     private final TreatmentPlanRepository treatmentPlanRepository;
     private final TreatmentPlanFollowUpRepository treatmentPlanFollowUpRepository;
@@ -91,6 +94,7 @@ public class TreatmentPlanServiceImpl implements TreatmentPlanService {
         com.example.hms.security.CallerIdentity.requireCallerUnlessSuperAdmin(author);
         // QA D1127: a plan is not written straight as APPROVED; another clinician approves it.
         requireNotApprovedByWrite(null, requestDTO.getStatus());
+        requireOpeningStatus(requestDTO.getStatus());
         validateEncounterContext(encounter, hospital, patient);
         // QA D401: the patient must be registered at the hospital the row is written in.
         patientRegistrationGuard.requireRegisteredAt(patient.getId(), hospital.getId());
@@ -340,6 +344,16 @@ public class TreatmentPlanServiceImpl implements TreatmentPlanService {
         if (requested == com.example.hms.enums.TreatmentPlanStatus.APPROVED
                 && current != com.example.hms.enums.TreatmentPlanStatus.APPROVED) {
             throw new com.example.hms.exception.FieldBusinessException("status", "treatmentPlan.approve.byReviewOnly");
+        }
+    }
+
+    /**
+     * QA D5004 (r82): a plan that does not exist yet cannot be archived, cancelled or sent back for
+     * revisions; it opens as a draft or in review (no status = a draft).
+     */
+    static void requireOpeningStatus(com.example.hms.enums.TreatmentPlanStatus requested) {
+        if (requested != null && !OPENING_STATUSES.contains(requested)) {
+            throw new com.example.hms.exception.FieldBusinessException("status", "treatmentPlan.create.statusNotOpening");
         }
     }
 

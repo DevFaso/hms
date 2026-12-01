@@ -373,4 +373,64 @@ describe('InBasketPanelComponent', () => {
     (buttons[0] as HTMLButtonElement).click();
     expect(router.navigate).toHaveBeenCalledWith(['/encounters', 'enc-42']);
   });
+
+  it('D4086: a chat item opens the conversation with its sender, and only that item', () => {
+    inBasketSpy.getItems.and.returnValue(
+      of(
+        mockPage([
+          mockItem({
+            id: 'chat-1',
+            itemType: 'MESSAGE',
+            referenceType: 'CHAT_CONVERSATION',
+            referenceId: 'user-7',
+          }),
+          mockItem({ id: 'lab-1' }),
+        ]),
+      ),
+    );
+    const router = TestBed.inject(Router);
+    spyOn(router, 'navigate').and.resolveTo(true);
+    fixture.detectChanges();
+
+    const buttons = fixture.nativeElement.querySelectorAll('[data-testid="in-basket-open-chat"]');
+    expect(buttons.length).toBe(1);
+    (buttons[0] as HTMLButtonElement).click();
+    expect(router.navigate).toHaveBeenCalledWith(['/chat'], { queryParams: { with: 'user-7' } });
+  });
+
+  it('D3866 (r77/r81): every action of an item is a house button, never a bare browser one', () => {
+    inBasketSpy.getItems.and.returnValue(
+      of(
+        mockPage([
+          mockItem({
+            id: 'note',
+            itemType: 'TASK',
+            priority: 'NORMAL',
+            title: 'Note à signer : Salimata B77',
+            referenceType: 'ENCOUNTER_NOTE_SIGNATURE',
+            encounterId: 'enc-1',
+          }),
+          mockItem({
+            id: 'platform',
+            itemType: 'TASK',
+            priority: 'NORMAL',
+            referenceType: 'INTEGRATION_FAILING',
+          }),
+        ]),
+      ),
+    );
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const actions = Array.from(host.querySelectorAll<HTMLButtonElement>('.item-actions button'));
+    // The note's « open the visit », the platform link and both acknowledge buttons.
+    expect(actions.length).toBe(4);
+    for (const button of actions) {
+      const house = ['btn-primary', 'btn-secondary', 'btn-danger', 'btn-acknowledge'].some((c) =>
+        button.classList.contains(c),
+      );
+      expect(house)
+        .withContext(button.textContent?.trim() ?? '')
+        .toBeTrue();
+    }
+  });
 });

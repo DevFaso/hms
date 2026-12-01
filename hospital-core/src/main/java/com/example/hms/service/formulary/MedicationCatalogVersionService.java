@@ -75,11 +75,14 @@ public class MedicationCatalogVersionService {
     private final RoleValidator roleValidator;
     private final MedicationCatalogApprovalPolicy policy;
     private final AuditEventLogService auditEventLogService;
+    /** QA D4180: the same medicine is not entered twice. */
+    private final MedicationCatalogDuplicates duplicates;
 
     /* ───────────────────────────── proposing ───────────────────────────── */
 
     /** A new entry: it is in the catalogue only once approved. {@code hospital} null is a platform entry. */
     public MedicationCatalogVersion proposeNewEntry(Hospital hospital, FormularySnapshot proposed, String reason) {
+        duplicates.requireNewAtProposal(hospital == null ? null : hospital.getId(), proposed, null);
         MedicationCatalogVersion version = MedicationCatalogVersion.builder()
             .hospitalId(hospital == null ? null : hospital.getId())
             .kind(MedicationCatalogVersionKind.FORMULARY)
@@ -100,6 +103,11 @@ public class MedicationCatalogVersionService {
         FormularySnapshot live = FormularySnapshot.of(item);
         boolean unchanged = proposed.clinicalDifferences(live).isEmpty();
         requireSomethingToApprove(unchanged, item.getFormularyApprovedVersion());
+        if (changesIdentity(proposed, live)) {
+            // QA D4180: renaming an entry (or changing its form or strength) into one that is already there.
+            duplicates.requireNewAtProposal(item.getHospital() == null ? null : item.getHospital().getId(),
+                proposed, item.getId());
+        }
         MedicationCatalogVersion version = versionOf(item, MedicationCatalogVersionKind.FORMULARY, unchanged);
         version.setItemLabel(proposed.label());
         version.setPayload(write(proposed));
@@ -122,6 +130,55 @@ public class MedicationCatalogVersionService {
         version.setPayload(write(proposed));
         version.setPreviousPayload(write(live));
         return savePending(version, reason);
+    }
+
+    /**
+     * Whether a version is compared with the catalogue: it changes what an entry is compared by (its name, its
+     * form, its strength), or it puts a withdrawn entry back, whose twin may have been entered meanwhile.
+     */
+    private static boolean changesIdentity(FormularySnapshot proposed, FormularySnapshot before) {
+        return before == null || (proposed.active() && !before.active())
+            || !MedicationCatalogDuplicates.exact(proposed, before);
+    }
+
+    /**
+     * QA D4190 (V426): the entry is taken out of the catalogue, now, and its history says so: who, when, why. The
+     * caller deactivates the row; this writes the line. A reason is required, as for any change to what is
+     * prescribed and dispensed.
+     */
+    public MedicationCatalogVersion recordWithdrawal(MedicationCatalogItem item, String reason, String reasonField) {
+        String why = FormularySnapshot.text(reason);
+        if (why == null) {
+            throw new FieldBusinessException(reasonField, "medication.catalog.withdrawal.reasonRequired");
+        }
+        if (why.length() > 1000) {
+            throw new FieldBusinessException(reasonField, "medication.catalog.withdrawal.reasonTooLong");
+        }
+        UUID author = roleValidator.getCurrentUserId();
+        if (author == null) {
+            throw new BusinessException("medication.catalog.version.authorUnknown");
+        }
+        FormularySnapshot live = FormularySnapshot.of(item);
+        LocalDateTime at = now();
+        MedicationCatalogVersion line = MedicationCatalogVersion.builder()
+            .hospitalId(item.getHospital() == null ? null : item.getHospital().getId())
+            .catalogItemId(item.getId())
+            .kind(MedicationCatalogVersionKind.FORMULARY)
+            .changeType(MedicationCatalogChangeType.WITHDRAWAL)
+            .versionNumber(versionRepository.highestVersionNumber(item.getId(), MedicationCatalogVersionKind.FORMULARY) + 1)
+            .status(MedicationCatalogVersionStatus.RECORDED)
+            .itemLabel(live.label())
+            .payload(write(live.withActive(false)))
+            .previousPayload(write(live))
+            .changeReason(why)
+            .proposedBy(author)
+            .proposedAt(at)
+            .decidedBy(author)
+            .decidedAt(at)
+            .build();
+        MedicationCatalogVersion saved = versionRepository.save(line);
+        audit(saved, "WITHDRAWN_FROM_CATALOGUE", author);
+        return saved;
     }
 
     /** Values already in force AND already approved: there is nothing for a second person to decide. */
@@ -160,6 +217,8 @@ public class MedicationCatalogVersionService {
         version.setChangeReason(why);
         version.setProposedBy(author);
         version.setProposedAt(now());
+        // QA r82 D5156: the hospital the author acts at. For a national proposal it is the one the approver reads.
+        version.setProposedByHospitalId(roleValidator.requireActiveHospitalId());
         MedicationCatalogVersion saved = versionRepository.save(version);
         audit(saved, "PROPOSED", author);
         return saved;
@@ -172,6 +231,16 @@ public class MedicationCatalogVersionService {
         MedicationCatalogVersion version = pendingInScope(versionId);
         UUID approver = roleValidator.getCurrentUserId();
         MedicationCatalogDecisionBasis basis = policy.requireMayApprove(version, approver);
+
+        if (version.getKind() == MedicationCatalogVersionKind.FORMULARY) {
+            // QA D4180: its twin may have been approved while this one waited.
+            FormularySnapshot proposed = readFormulary(version.getPayload());
+            FormularySnapshot before = version.getPreviousPayload() == null ? null
+                : readFormulary(version.getPreviousPayload());
+            if (changesIdentity(proposed, before)) {
+                duplicates.requireNewAtApproval(version, proposed);
+            }
+        }
 
         LocalDateTime at = now();
         MedicationCatalogItem item = version.getChangeType() == MedicationCatalogChangeType.CREATE
@@ -230,7 +299,13 @@ public class MedicationCatalogVersionService {
 
     /** The author takes a waiting version back. Nothing changes in the catalogue. */
     public MedicationCatalogVersionResponseDTO withdraw(UUID versionId) {
-        MedicationCatalogVersion version = pendingInScope(versionId);
+        // QA r82 D5156: a national proposal a hospital made is taken back from that hospital, by its author.
+        MedicationCatalogVersion version = versionRepository.findForWithdrawal(versionId,
+                roleValidator.requireActiveHospitalId())
+            .orElseThrow(() -> new ResourceNotFoundException(VERSION_NOT_FOUND));
+        if (version.getStatus() != MedicationCatalogVersionStatus.PENDING_APPROVAL) {
+            throw new BusinessException("medication.catalog.version.alreadyDecided");
+        }
         UUID caller = roleValidator.getCurrentUserId();
         if (caller == null || !caller.equals(version.getProposedBy())) {
             throw new BusinessException("medication.catalog.version.withdrawOwnOnly");
@@ -295,15 +370,16 @@ public class MedicationCatalogVersionService {
 
     /* ───────────────────────────── reading ───────────────────────────── */
 
-    /** The queue (or the decided versions) of the caller's hospital; the platform's own in global view. */
+    /**
+     * The queue (or the decided versions) of the caller's hospital, with the national proposals it made (QA r82
+     * D5156); the platform's own in global view.
+     */
     @Transactional(readOnly = true)
     public Page<MedicationCatalogVersionResponseDTO> list(MedicationCatalogVersionStatus status,
                                                           MedicationCatalogVersionKind kind, Pageable pageable) {
         UUID scope = roleValidator.requireActiveHospitalId();
-        Page<MedicationCatalogVersion> page = versionRepository.findInScope(scope, status, kind, pageable);
-        Map<UUID, String> names = namesOf(page.getContent());
-        UUID caller = roleValidator.getCurrentUserId();
-        return page.map(version -> toDto(version, names, caller));
+        Page<MedicationCatalogVersion> page = versionRepository.findQueueAt(scope, status, kind, pageable);
+        return page.map(dtos(page.getContent(), scope)::apply);
     }
 
     /** Every version of one entry, the latest first: who proposed what, when, why, and what became of it. */
@@ -318,9 +394,7 @@ public class MedicationCatalogVersionService {
             throw new ResourceNotFoundException(CATALOG_NOT_FOUND);
         }
         List<MedicationCatalogVersion> versions = versionRepository.findHistoryInScope(catalogItemId, owner);
-        Map<UUID, String> names = namesOf(versions);
-        UUID caller = roleValidator.getCurrentUserId();
-        return versions.stream().map(version -> toDto(version, names, caller)).toList();
+        return versions.stream().map(dtos(versions, scope)).toList();
     }
 
     /** The versions waiting on these entries, by entry then kind: one statement for a page of the catalogue. */
@@ -339,12 +413,41 @@ public class MedicationCatalogVersionService {
     }
 
     public MedicationCatalogVersionResponseDTO toDto(MedicationCatalogVersion version) {
-        return toDto(version, namesOf(List.of(version)), roleValidator.getCurrentUserId());
+        return dtos(List.of(version), roleValidator.requireActiveHospitalId()).apply(version);
+    }
+
+    /** The key of the national list among the catalogues compared with (a map takes no null key). */
+    private static final UUID PLATFORM_KEY = new UUID(0L, 0L);
+
+    /**
+     * The DTOs of versions shown together, at the caller's acting scope: the names and the hospitals read once, and
+     * each waiting formulary version compared with the catalogue it would join (a national proposal shown in its
+     * hospital's queue is compared with the national list, not with that hospital's).
+     */
+    private java.util.function.Function<MedicationCatalogVersion, MedicationCatalogVersionResponseDTO> dtos(
+            List<MedicationCatalogVersion> shown, UUID scope) {
+        Map<UUID, String> names = namesOf(shown);
+        Map<UUID, String> hospitals = hospitalNamesOf(shown);
+        UUID caller = roleValidator.getCurrentUserId();
+        Map<UUID, MedicationCatalogDuplicates.Known> known = new HashMap<>();
+        return version -> {
+            boolean waitingFormulary = version.getKind() == MedicationCatalogVersionKind.FORMULARY
+                && version.getStatus() == MedicationCatalogVersionStatus.PENDING_APPROVAL;
+            // QA D4180: the catalogue to compare with, read only for a version still waiting, once per catalogue.
+            MedicationCatalogDuplicates.Known catalogue = !waitingFormulary ? null
+                : known.computeIfAbsent(version.getHospitalId() == null ? PLATFORM_KEY : version.getHospitalId(),
+                    key -> duplicates.knownAt(version.getHospitalId()));
+            return toDto(version, names, hospitals, caller, catalogue, scope);
+        };
     }
 
     private MedicationCatalogVersionResponseDTO toDto(MedicationCatalogVersion version, Map<UUID, String> names,
-                                                      UUID caller) {
+                                                      Map<UUID, String> hospitals, UUID caller,
+                                                      MedicationCatalogDuplicates.Known known, UUID scope) {
         boolean pending = version.getStatus() == MedicationCatalogVersionStatus.PENDING_APPROVAL;
+        // A version is decided where it belongs: a hospital's at that hospital, the national list's in global view.
+        // A national proposal shown in its hospital's queue offers no decision there (QA r82 D5156).
+        boolean decidableHere = java.util.Objects.equals(version.getHospitalId(), scope);
         MedicationCatalogVersionResponseDTO dto = MedicationCatalogVersionResponseDTO.builder()
             .id(version.getId())
             .hospitalId(version.getHospitalId())
@@ -353,19 +456,25 @@ public class MedicationCatalogVersionService {
             .changeType(version.getChangeType())
             .versionNumber(version.getVersionNumber())
             .status(version.getStatus())
-            .itemLabel(version.getItemLabel())
+            // A formulary version is named from what it carries (QA D4189: a label stored with its strength
+            // twice is read right); dose limits keep the name they were proposed under.
+            .itemLabel(version.getKind() == MedicationCatalogVersionKind.FORMULARY
+                ? readFormulary(version.getPayload()).label() : version.getItemLabel())
             .changeReason(version.getChangeReason())
             .proposedById(version.getProposedBy())
             .proposedByName(names.get(version.getProposedBy()))
             .proposedAt(version.getProposedAt())
+            .proposedByHospitalId(version.getProposedByHospitalId())
+            .proposedByHospitalName(version.getProposedByHospitalId() == null ? null
+                : hospitals.get(version.getProposedByHospitalId()))
             .decidedById(version.getDecidedBy())
             .decidedByName(version.getDecidedBy() == null ? null : names.get(version.getDecidedBy()))
             .decidedAt(version.getDecidedAt())
             .decisionReason(version.getDecisionReason())
             .decisionBasis(version.getDecisionBasis())
             // The hint the queue offers its buttons on: the server refuses the same way (QA D722's lesson).
-            .callerMayApprove(pending && policy.mayApprove(version, caller))
-            .callerMayReject(pending && policy.holdsDecidingRole(version, caller))
+            .callerMayApprove(pending && decidableHere && policy.mayApprove(version, caller))
+            .callerMayReject(pending && decidableHere && policy.holdsDecidingRole(version, caller))
             .ownProposal(caller != null && caller.equals(version.getProposedBy()))
             .build();
         if (version.getKind() == MedicationCatalogVersionKind.FORMULARY) {
@@ -375,6 +484,9 @@ public class MedicationCatalogVersionService {
             dto.setFormulary(proposed);
             dto.setPreviousFormulary(previous);
             dto.setChangedFields(previous == null ? List.of() : proposed.clinicalDifferences(previous));
+            if (pending && known != null) {
+                dto.setSimilarEntries(known.similarTo(proposed, version.getCatalogItemId(), version.getId()));
+            }
         } else {
             DoseLimitSnapshot proposed = readDoseLimits(version.getPayload());
             DoseLimitSnapshot previous = version.getPreviousPayload() == null ? null
@@ -384,6 +496,18 @@ public class MedicationCatalogVersionService {
             dto.setChangedFields(previous == null ? List.of() : proposed.differences(previous));
         }
         return dto;
+    }
+
+    /** QA r82 D5156: the names of the hospitals these versions were proposed from. */
+    private Map<UUID, String> hospitalNamesOf(List<MedicationCatalogVersion> versions) {
+        Map<UUID, String> names = new HashMap<>();
+        for (MedicationCatalogVersion version : versions) {
+            UUID id = version.getProposedByHospitalId();
+            if (id != null && !names.containsKey(id)) {
+                names.put(id, hospitalRepository.findClinicalById(id).map(Hospital::getName).orElse(null));
+            }
+        }
+        return names;
     }
 
     private Map<UUID, String> namesOf(List<MedicationCatalogVersion> versions) {
@@ -408,6 +532,34 @@ public class MedicationCatalogVersionService {
         return names;
     }
 
+    /**
+     * QA D4180: what already looks like the entry someone is about to propose, at the caller's hospital. The form
+     * asks before it sends, so the proposer sees the entry that is there instead of creating its twin.
+     */
+    @Transactional(readOnly = true)
+    public List<com.example.hms.payload.dto.medication.MedicationCatalogSimilarEntryDTO> similarEntries(
+            FormularySnapshot proposed, UUID ownItemId, com.example.hms.enums.MedicationCatalogScope target) {
+        // The bounds of the catalogue columns: this read takes its values from the query string.
+        requireWithin("nameFr", proposed.nameFr());
+        requireWithin("form", proposed.form());
+        requireWithin("strength", proposed.strength());
+        requireWithin("strengthUnit", proposed.strengthUnit());
+        UUID scope = roleValidator.requireActiveHospitalId();
+        // QA r82 D5150: a proposal for the national list is compared with the national list, wherever it is made.
+        UUID catalogue = target == com.example.hms.enums.MedicationCatalogScope.NATIONAL ? null : scope;
+        return duplicates.knownAt(catalogue).similarTo(proposed, ownItemId, null);
+    }
+
+    /** No catalogue column holds more than this; a longer value is refused on its field. */
+    static final int MAX_IDENTITY_LENGTH = 255;
+
+    private static void requireWithin(String field, String value) {
+        if (value != null && value.length() > MAX_IDENTITY_LENGTH) {
+            throw new FieldBusinessException(field, "medication.catalog.similar.tooLong",
+                String.valueOf(MAX_IDENTITY_LENGTH));
+        }
+    }
+
     /* ───────────────────────────── plumbing ───────────────────────────── */
 
     private static LocalDateTime now() {
@@ -422,7 +574,7 @@ public class MedicationCatalogVersionService {
         }
     }
 
-    private static FormularySnapshot readFormulary(String json) {
+    static FormularySnapshot readFormulary(String json) {
         try {
             return JSON.readValue(json, FormularySnapshot.class);
         } catch (JacksonException e) {

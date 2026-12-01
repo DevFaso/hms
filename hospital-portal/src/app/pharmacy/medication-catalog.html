@@ -3,9 +3,9 @@
     <div>
       <p class="workspace-eyebrow">{{ 'PHARMACY_DASH.WORKSPACE' | translate }}</p>
       <h1 class="page-title">{{ 'PHARMACY.CATALOG_TITLE' | translate }}</h1>
-      <p class="page-subtitle">{{ 'PHARMACY.CATALOG_SUBTITLE' | translate }}</p>
+      <p class="page-subtitle">{{ subtitleKey() | translate }}</p>
     </div>
-    @if (canManage()) {
+    @if (canPropose()) {
       <button class="btn-primary" (click)="openCreate()">
         <span class="material-symbols-outlined">add</span>
         {{ 'PHARMACY.NEW_MEDICATION' | translate }}
@@ -135,16 +135,43 @@
       </button>
     </div>
   }
-  <div class="search-bar">
-    <span class="material-symbols-outlined search-icon">search</span>
-    <input
-      [attr.aria-label]="'PHARMACY.SEARCH_MEDICATIONS' | translate"
-      type="text"
-      [placeholder]="'PHARMACY.SEARCH_MEDICATIONS' | translate"
-      [(ngModel)]="searchTerm"
-      (keyup.enter)="onSearch()"
-      (ngModelChange)="onSearch()"
-    />
+  <div class="catalog-filters">
+    <div class="search-bar">
+      <span class="material-symbols-outlined search-icon">search</span>
+      <input
+        [attr.aria-label]="'PHARMACY.SEARCH_MEDICATIONS' | translate"
+        type="text"
+        [placeholder]="'PHARMACY.SEARCH_MEDICATIONS' | translate"
+        [(ngModel)]="searchTerm"
+        (keyup.enter)="onSearch()"
+        (ngModelChange)="onSearch()"
+      />
+    </div>
+    <!-- QA r82 D5152: the super-admin's global view, narrowed to one catalogue. -->
+    @if (inGlobalView()) {
+      <div class="field owner-filter">
+        <label for="catalog-owner-filter">{{
+          'PHARMACY.CATALOG_SCOPE.FILTER_LABEL' | translate
+        }}</label>
+        <select
+          id="catalog-owner-filter"
+          data-test="catalog-owner-filter"
+          [(ngModel)]="ownerFilter"
+          (ngModelChange)="onOwnerFilter()"
+        >
+          <option value="">{{ 'PHARMACY.CATALOG_SCOPE.FILTER_ALL' | translate }}</option>
+          <option value="NATIONAL">
+            {{ 'PHARMACY.CATALOG_SCOPE.NATIONAL_BADGE' | translate }}
+          </option>
+          <option value="HOSPITAL">
+            {{ 'PHARMACY.CATALOG_SCOPE.FILTER_ALL_HOSPITALS' | translate }}
+          </option>
+          @for (h of hospitals(); track h.id) {
+            <option [value]="h.id">{{ h.name }}</option>
+          }
+        </select>
+      </div>
+    }
   </div>
 
   @if (loading()) {
@@ -179,6 +206,17 @@
             <tr>
               <td>
                 <div class="med-name">{{ item.nameFr }}</div>
+                <!-- QA r82 D5152: whose catalogue the row is in, on every row. -->
+                @if (item.hospitalId) {
+                  <span class="badge badge-owner" data-test="catalog-owner">{{
+                    item.hospitalName || ('PHARMACY.CATALOG_SCOPE.HOSPITAL_UNNAMED' | translate)
+                  }}</span>
+                } @else {
+                  <span class="badge badge-national" data-test="catalog-owner">{{
+                    'PHARMACY.CATALOG_SCOPE.NATIONAL_BADGE' | translate
+                  }}</span>
+                }
+                {{ ' ' }}
                 @if (item.essentialList) {
                   <span class="badge badge-essential">{{
                     'PHARMACY.BADGE_ESSENTIAL' | translate
@@ -286,12 +324,12 @@
                     </button>
                     <button
                       class="action-link danger"
-                      [title]="'COMMON.DELETE' | translate"
-                      [attr.aria-label]="'COMMON.DELETE' | translate"
+                      [title]="'PHARMACY.CATALOG_WITHDRAW.ACTION' | translate"
+                      [attr.aria-label]="'PHARMACY.CATALOG_WITHDRAW.ACTION' | translate"
                       data-test="catalog-delete"
                       (click)="confirmDelete(item)"
                     >
-                      <span class="material-symbols-outlined">delete</span>
+                      <span class="material-symbols-outlined">playlist_remove</span>
                     </button>
                   }
                 </div>
@@ -376,6 +414,65 @@
         </div>
         <form (ngSubmit)="submitForm()">
           <div class="modal-body">
+            <!-- QA r82 D5150: where the new medicine goes is an explicit, visible choice. -->
+            @if (!editing()) {
+              <div
+                class="scope-choice"
+                id="catalog-scope"
+                role="radiogroup"
+                tabindex="-1"
+                aria-labelledby="catalog-scope-legend"
+                [attr.aria-describedby]="
+                  inGlobalView() || scopeOptions().length > 1 ? 'catalog-scope-hint' : null
+                "
+                data-test="catalog-scope"
+              >
+                <p class="scope-legend" id="catalog-scope-legend">
+                  {{ 'PHARMACY.CATALOG_SCOPE.LEGEND' | translate }} *
+                </p>
+                @for (option of scopeOptions(); track option) {
+                  <label class="scope-option" [class.chosen]="chosenScope() === option">
+                    <input
+                      type="radio"
+                      name="catalogScope"
+                      [value]="option"
+                      [checked]="chosenScope() === option"
+                      [attr.data-test]="'catalog-scope-' + option"
+                      (change)="chooseScope(option)"
+                    />
+                    <span>
+                      <strong>{{ option | keyLabel: 'PHARMACY.CATALOG_SCOPE.OPTION.' }}</strong>
+                      <small>{{ option | keyLabel: 'PHARMACY.CATALOG_SCOPE.OPTION_HINT.' }}</small>
+                    </span>
+                  </label>
+                }
+                @if (inGlobalView()) {
+                  {{ ' '
+                  }}<small class="field-hint" id="catalog-scope-hint">{{
+                    'PHARMACY.CATALOG_SCOPE.GLOBAL_VIEW_HINT' | translate
+                  }}</small>
+                } @else if (scopeOptions().length > 1) {
+                  {{ ' '
+                  }}<small class="field-hint" id="catalog-scope-hint">{{
+                    'PHARMACY.CATALOG_SCOPE.HINT' | translate
+                  }}</small>
+                }
+              </div>
+            } @else {
+              <p class="scope-current" data-test="catalog-scope-current">
+                {{ 'PHARMACY.CATALOG_SCOPE.CURRENT' | translate }}
+                @if (editing()?.hospitalId) {
+                  <span class="badge badge-owner">{{
+                    editing()?.hospitalName ||
+                      ('PHARMACY.CATALOG_SCOPE.HOSPITAL_UNNAMED' | translate)
+                  }}</span>
+                } @else {
+                  <span class="badge badge-national">{{
+                    'PHARMACY.CATALOG_SCOPE.NATIONAL_BADGE' | translate
+                  }}</span>
+                }
+              </p>
+            }
             <div class="form-row">
               <div class="field">
                 <label for="nameFr">{{ 'PHARMACY.NAME_FR' | translate }} *</label>
@@ -571,6 +668,77 @@
               ></textarea>
             </div>
 
+            <!-- QA D4180 (r81): the entries that look like this one, before the proposal is sent. -->
+            @if (similarEntries().length > 0) {
+              <div class="similar-warning" role="alert" data-test="catalog-similar-warning">
+                @if (lookAlikes().length > 0) {
+                  <p>
+                    <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+                    <strong>{{ 'PHARMACY.CATALOG_DUPLICATE.TITLE' | translate }}</strong>
+                  </p>
+                  <ul>
+                    @for (entry of lookAlikes(); track $index) {
+                      <li>
+                        {{ catalogLabel(entry.label) }}
+                        {{ ' '
+                        }}<span class="chip">{{
+                          entry.state | keyLabel: 'PHARMACY.CATALOG_DUPLICATE.STATE.'
+                        }}</span>
+                        @if (entry.platform) {
+                          {{ ' '
+                          }}<span class="chip">{{
+                            'PHARMACY.CATALOG_DUPLICATE.PLATFORM' | translate
+                          }}</span>
+                        }
+                        @if (entry.exact) {
+                          {{ ' '
+                          }}<span class="chip chip-exact">{{
+                            'PHARMACY.CATALOG_DUPLICATE.EXACT' | translate
+                          }}</span>
+                        }
+                      </li>
+                    }
+                  </ul>
+                  <p>
+                    {{
+                      (hasExactDuplicate()
+                        ? exactHintKey()
+                        : 'PHARMACY.CATALOG_DUPLICATE.SIMILAR_HINT'
+                      ) | translate
+                    }}
+                  </p>
+                }
+                <!-- QA r82 D5154: the same medicine refused recently, and why. -->
+                @if (refusedLookAlikes().length > 0) {
+                  <p data-test="catalog-similar-refused">
+                    <strong>{{ 'PHARMACY.CATALOG_DUPLICATE.REFUSED_TITLE' | translate }}</strong>
+                  </p>
+                  <ul>
+                    @for (entry of refusedLookAlikes(); track $index) {
+                      <li>
+                        {{ catalogLabel(entry.label) }}
+                        @if (entry.exact) {
+                          {{ ' '
+                          }}<span class="chip chip-exact">{{
+                            'PHARMACY.CATALOG_DUPLICATE.EXACT' | translate
+                          }}</span>
+                        }
+                        <br />
+                        <span class="refusal-reason">{{
+                          'PHARMACY.CATALOG_DUPLICATE.REFUSED_REASON'
+                            | translate
+                              : {
+                                  reason: entry.refusalReason || '—',
+                                  date: (entry.refusedAt | serverTime | dateTime) || '—',
+                                }
+                        }}</span>
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
+            }
+
             <!-- Go-live D2 (V385): what is prescribed and dispensed changes through an approval. -->
             <div class="field">
               <label for="changeReason"
@@ -593,7 +761,7 @@
                   ? needsApproval()
                     ? 'PHARMACY.CATALOG_APPROVAL.EDIT_HINT_PROPOSES'
                     : 'PHARMACY.CATALOG_APPROVAL.EDIT_HINT_DIRECT'
-                  : 'PHARMACY.CATALOG_APPROVAL.CREATE_HINT'
+                  : createHintKey()
                 ) | translate
               }}</small>
             </div>
@@ -607,17 +775,20 @@
               submitGuardRequired
               type="submit"
               class="btn-primary"
-              [disabled]="saving()"
+              data-test="catalog-submit"
+              [disabled]="saving() || checkingSimilar()"
             >
-              {{
-                saving()
-                  ? editing()
-                    ? ('COMMON.SAVING' | translate)
-                    : ('COMMON.CREATING' | translate)
-                  : editing()
-                    ? ('COMMON.SAVE_CHANGES' | translate)
-                    : ('COMMON.CREATE' | translate)
-              }}
+              <!-- QA D4189 (r81): the button says what it does. A proposal is sent for approval («
+                   Créer » created nothing); with look-alikes shown, sending again is said to be so. -->
+              @if (saving() || checkingSimilar()) {
+                {{ 'COMMON.SAVING' | translate }}
+              } @else if (!needsApproval()) {
+                {{ 'COMMON.SAVE_CHANGES' | translate }}
+              } @else if (similarEntries().length > 0 && !hasExactDuplicate()) {
+                {{ 'PHARMACY.CATALOG_DUPLICATE.SEND_ANYWAY' | translate }}
+              } @else {
+                {{ 'PHARMACY.CATALOG_APPROVAL.SUBMIT_FOR_APPROVAL' | translate }}
+              }
             </button>
           </div>
         </form>
@@ -890,55 +1061,24 @@
     </app-reason-dialog>
   }
 
-  <!-- Delete Confirmation -->
-  @if (showDeleteConfirm()) {
-    <div
-      class="modal-backdrop"
-      (click)="cancelDelete()"
-      (keydown.escape)="cancelDelete()"
-      role="presentation"
-      tabindex="-1"
+  <!-- QA D4190 (r81): a withdrawal from the catalogue says why (the shared reason dialog: required, focus
+       in and back); who, when and why are then a line of the entry's history. It asked nothing and said
+       « Supprimer ce médicament du catalogue ? ». -->
+  @if (showDeleteConfirm() && deletingItem(); as withdrawn) {
+    <app-reason-dialog
+      data-test="catalog-withdraw-dialog"
+      titleKey="PHARMACY.CATALOG_WITHDRAW.TITLE"
+      labelKey="PHARMACY.CATALOG_WITHDRAW.REASON"
+      confirmKey="PHARMACY.CATALOG_WITHDRAW.CONFIRM"
+      dismissKey="COMMON.BACK"
+      [busy]="deleting()"
+      (confirmed)="executeDelete($event)"
+      (cancelled)="cancelDelete()"
     >
-      <dialog
-        class="modal"
-        [open]="showDeleteConfirm()"
-        (click)="$event.stopPropagation()"
-        (keydown)="$event.stopPropagation()"
-        tabindex="-1"
-        appModalDialog
-        aria-labelledby="medication-catalog-dialog-title-2"
-        (escaped)="cancelDelete()"
-      >
-        <div class="modal-header">
-          <h2 id="medication-catalog-dialog-title-2">{{ 'COMMON.DELETE' | translate }}</h2>
-          <button
-            [attr.aria-label]="'COMMON.CLOSE' | translate"
-            class="modal-close"
-            (click)="cancelDelete()"
-          >
-            <span class="material-symbols-outlined">close</span>
-          </button>
-        </div>
-        <div class="modal-body">
-          <p class="delete-warning">
-            {{ 'PHARMACY.DELETE_MED_CONFIRM' | translate }}
-            <strong>{{ deletingItem()?.nameFr }}</strong>
-          </p>
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn-secondary" (click)="cancelDelete()">
-            {{ 'COMMON.CANCEL' | translate }}
-          </button>
-          <button
-            type="button"
-            class="btn-danger"
-            [disabled]="deleting()"
-            (click)="executeDelete()"
-          >
-            {{ deleting() ? ('COMMON.DELETING' | translate) : ('COMMON.DELETE' | translate) }}
-          </button>
-        </div>
-      </dialog>
-    </div>
+      <p>
+        <strong>{{ withdrawn.nameFr }}</strong>
+      </p>
+      <p>{{ 'PHARMACY.CATALOG_WITHDRAW.EXPLAIN' | translate }}</p>
+    </app-reason-dialog>
   }
 </div>

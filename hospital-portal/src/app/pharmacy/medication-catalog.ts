@@ -3,6 +3,7 @@ import {
   Component,
   computed,
   ElementRef,
+  Injector,
   inject,
   OnInit,
   signal,
@@ -20,6 +21,9 @@ import {
   PharmacyService,
   MedicationCatalogItemRequest,
   MedicationCatalogItemResponse,
+  MedicationCatalogOwnerFilter,
+  MedicationCatalogScope,
+  MedicationCatalogSimilarEntry,
   PediatricDosingRequest,
   PediatricWeightBand,
 } from '../services/pharmacy.service';
@@ -30,7 +34,12 @@ import { missingRequiredMessage } from '../shared/required-fields';
 import { SensitivitySelectComponent } from '../shared/sensitivity/sensitivity-select';
 import { allRows } from '../shared/all-pages';
 import { MedicationCatalogApprovalsComponent } from './medication-catalog-approvals';
+import { catalogLabel } from './catalog-label';
+import { KeyLabelPipe } from '../shared/pipes/key-label.pipe';
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
+import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.component';
+import { HospitalResponse, HospitalService } from '../services/hospital.service';
 import {
   SensitivityCategory,
   sensitivityLabelKey,
@@ -68,6 +77,9 @@ const APPROVED_FIELDS = [
     TranslateModule,
     EnumLabelPipe,
     ModalDialogDirective,
+    KeyLabelPipe,
+    DateTimePipe,
+    ServerTimePipe,
   ],
   templateUrl: './medication-catalog.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -79,6 +91,8 @@ export class MedicationCatalogComponent implements OnInit {
   private readonly translate = inject(TranslateService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly roleContext = inject(RoleContextService);
+  /** Read only in the super-admin's global view (the owner filter's hospitals). */
+  private readonly injector = inject(Injector);
 
   /**
    * QA D50: creating, editing and deleting a catalog entry is the hospital
@@ -103,6 +117,92 @@ export class MedicationCatalogComponent implements OnInit {
 
   canManageItem(item: MedicationCatalogItemResponse): boolean {
     return this.canManage() && (!!item.hospitalId || this.isPlatformAdmin());
+  }
+
+  /**
+   * QA r82 D5156: who may propose a new medicine. The hospital admin and the super-admin, as
+   * before, and the hospital's pharmacist, who proposes for the national list (a platform
+   * administrator decides it).
+   */
+  readonly canPropose = computed(
+    () => this.canManage() || this.roleContext.hasAnyActiveRoleExactly(['ROLE_PHARMACIST']),
+  );
+
+  /** The super-admin with no hospital picked: every hospital's catalogue and the national list. */
+  readonly inGlobalView = computed(
+    () => this.isPlatformAdmin() && !this.roleContext.hasHospitalScope(),
+  );
+
+  /**
+   * QA r82 D5150: where a new medicine may be proposed, as the server allows it. The hospital's own
+   * catalogue: its administrator, or a super-admin who picked that hospital (in global view there is
+   * no hospital to add to). The national list: every proposer; it is always a proposal.
+   */
+  readonly scopeOptions = computed<MedicationCatalogScope[]>(() => {
+    const options: MedicationCatalogScope[] = [];
+    const hospitalAdmin = this.roleContext.hasAnyActiveRoleExactly(['ROLE_HOSPITAL_ADMIN']);
+    if (hospitalAdmin || (this.isPlatformAdmin() && this.roleContext.hasHospitalScope())) {
+      options.push('HOSPITAL');
+    }
+    if (this.canPropose()) options.push('NATIONAL');
+    return options;
+  });
+
+  /** The scope picked in the form; none until the author chooses (one option is preselected). */
+  readonly chosenScope = signal<MedicationCatalogScope | null>(null);
+
+  chooseScope(scope: MedicationCatalogScope): void {
+    this.chosenScope.set(scope);
+    this.form.scope = scope;
+    refuseFields(this.host.nativeElement, [], ['catalog-scope'], '');
+  }
+
+  /** What the reason field's hint says of who validates the new medicine (QA r82 D5151). */
+  createHintKey(): string {
+    switch (this.chosenScope()) {
+      case 'NATIONAL':
+        return 'PHARMACY.CATALOG_APPROVAL.CREATE_HINT_NATIONAL';
+      case 'HOSPITAL':
+        return 'PHARMACY.CATALOG_APPROVAL.CREATE_HINT';
+      default:
+        return 'PHARMACY.CATALOG_SCOPE.CHOOSE_HINT';
+    }
+  }
+
+  /** The page's subtitle: the super-admin in global view reads every catalogue (QA r82 D5151). */
+  subtitleKey(): string {
+    return this.inGlobalView() ? 'PHARMACY.CATALOG_SUBTITLE_GLOBAL' : 'PHARMACY.CATALOG_SUBTITLE';
+  }
+
+  /**
+   * QA r82 D5152: the super-admin's global view narrowed to the national list, every hospital's own
+   * entries, or one hospital's. '' lists them all.
+   */
+  ownerFilter = '';
+  readonly hospitals = signal<HospitalResponse[]>([]);
+
+  private ownerFilterParams(): MedicationCatalogOwnerFilter | undefined {
+    if (!this.inGlobalView() || !this.ownerFilter) return undefined;
+    if (this.ownerFilter === 'NATIONAL' || this.ownerFilter === 'HOSPITAL') {
+      return { owner: this.ownerFilter };
+    }
+    return { owner: 'HOSPITAL', hospitalId: this.ownerFilter };
+  }
+
+  onOwnerFilter(): void {
+    this.currentPage = 0;
+    this.loadItems();
+  }
+
+  private loadHospitals(): void {
+    if (!this.inGlobalView()) return;
+    this.injector
+      .get(HospitalService)
+      .list()
+      .subscribe({
+        next: (list) => this.hospitals.set(list ?? []),
+        error: () => this.hospitals.set([]),
+      });
   }
 
   /**
@@ -268,18 +368,31 @@ export class MedicationCatalogComponent implements OnInit {
   deletingItem = signal<MedicationCatalogItemResponse | null>(null);
   deleting = signal(false);
 
+  /**
+   * QA D4180 (r81): what the catalogue already holds that looks like the entry in the editor, asked
+   * before a proposal is sent. The same medicine was proposed and approved twice with no word to
+   * anyone. An exact one is refused (by the server too); a similar one is shown once, and the
+   * proposer sends again knowingly.
+   */
+  readonly similar = signal<MedicationCatalogSimilarEntry[]>([]);
+  /** The name, form and strength `similar` was read for; any change of them asks again. */
+  private similarFor = '';
+  readonly checkingSimilar = signal(false);
+
   ngOnInit(): void {
     this.loadItems();
     this.refreshPendingApprovals();
+    this.loadHospitals();
   }
 
   loadItems(): void {
     const version = ++this.readVersion;
     this.loadFailed.set(false);
     this.loading.set(true);
+    const filter = this.ownerFilterParams();
     const obs = this.searchTerm.trim()
-      ? this.svc.searchMedications(this.searchTerm.trim(), this.currentPage, this.pageSize)
-      : this.svc.listMedications(this.currentPage, this.pageSize);
+      ? this.svc.searchMedications(this.searchTerm.trim(), this.currentPage, this.pageSize, filter)
+      : this.svc.listMedications(this.currentPage, this.pageSize, filter);
 
     obs.subscribe({
       next: (page) => {
@@ -338,6 +451,11 @@ export class MedicationCatalogComponent implements OnInit {
 
   openCreate(): void {
     this.form = this.emptyForm();
+    // QA r82 D5150: the scope is chosen, never assumed; a single option is shown and preselected.
+    const options = this.scopeOptions();
+    const only = options.length === 1 ? options[0] : null;
+    this.chosenScope.set(only);
+    if (only) this.form.scope = only;
     this.medSensitivityBefore = null;
     this.medSensitivity.set(null);
     this.editing.set(null);
@@ -385,6 +503,78 @@ export class MedicationCatalogComponent implements OnInit {
   closeModal(): void {
     this.showModal.set(false);
     this.editing.set(null);
+    this.similar.set([]);
+    this.similarFor = '';
+  }
+
+  /** What the editor's entry is compared by: its name, its form, its strength. */
+  private identityKey(): string {
+    const text = (value: unknown) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
+    // The catalogue it is compared with is part of it: a national proposal is compared with the
+    // national list (QA r82 D5150).
+    return [
+      this.form.nameFr,
+      this.form.form,
+      this.form.strength,
+      this.form.strengthUnit,
+      this.editing() ? '' : (this.chosenScope() ?? ''),
+    ]
+      .map(text)
+      .join('|');
+  }
+
+  /** The look-alikes of the entry as it is typed now; none once the name, form or strength changed. */
+  similarEntries(): MedicationCatalogSimilarEntry[] {
+    return this.similarFor === this.identityKey() ? this.similar() : [];
+  }
+
+  /** An exact one, in the catalogue or waiting: the proposal would be refused. */
+  hasExactDuplicate(): boolean {
+    return this.similarEntries().some((entry) => MedicationCatalogComponent.refuses(entry));
+  }
+
+  /**
+   * Whether a look-alike refuses the proposal: an exact twin in the catalogue or waiting. A withdrawn
+   * entry and a proposal refused recently (QA r82 D5154) are shown, never refusing.
+   */
+  static refuses(entry: MedicationCatalogSimilarEntry): boolean {
+    return entry.exact && (entry.state === 'IN_CATALOGUE' || entry.state === 'PENDING');
+  }
+
+  /** The look-alikes that are entries or waiting proposals (the refused ones are listed apart). */
+  lookAlikes(): MedicationCatalogSimilarEntry[] {
+    return this.similarEntries().filter((entry) => entry.state !== 'REFUSED');
+  }
+
+  /** QA r82 D5154: the proposals like this one refused recently, each with why. */
+  refusedLookAlikes(): MedicationCatalogSimilarEntry[] {
+    return this.similarEntries().filter((entry) => entry.state === 'REFUSED');
+  }
+
+  /**
+   * QA r82 D5155: what the warning asks of the author. An exact twin still waiting is not an entry
+   * one can edit: the author waits for its decision, or asks its author to take it back.
+   */
+  exactHintKey(): string {
+    const twin = this.similarEntries().find((entry) => MedicationCatalogComponent.refuses(entry));
+    return twin?.state === 'PENDING'
+      ? 'PHARMACY.CATALOG_DUPLICATE.EXACT_HINT_PENDING'
+      : 'PHARMACY.CATALOG_DUPLICATE.EXACT_HINT';
+  }
+
+  /** A catalogue label with its dosage form in the reader's words (QA D4187). */
+  catalogLabel(label: string): string {
+    return catalogLabel(this.translate, label);
+  }
+
+  /** Whether the entry in the editor is new, or renames an entry (its name, form or strength). */
+  private changesIdentity(): boolean {
+    const existing = this.editing();
+    if (!existing) return true;
+    const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+    return (['nameFr', 'form', 'strength', 'strengthUnit'] as const).some(
+      (field) => text(this.form[field]) !== text(existing[field]),
+    );
   }
 
   /**
@@ -439,10 +629,26 @@ export class MedicationCatalogComponent implements OnInit {
       this.toast.error(this.translate.instant('PHARMACY.RXNORM_FORMAT_HINT'));
       return;
     }
+    if (!this.editing() && !this.chosenScope()) {
+      // QA r82 D5150: where the medicine goes is the author's explicit choice.
+      const message = this.translate.instant('PHARMACY.CATALOG_SCOPE.REQUIRED');
+      refuseFields(root, ['catalog-scope'], ['catalog-scope'], message);
+      this.toast.error(message);
+      return;
+    }
     const proposes = this.needsApproval();
     if (proposes && !(this.form.changeReason ?? '').trim()) {
       focusFirstInvalid(root, ['changeReason']);
       this.toast.error(this.translate.instant('PHARMACY.CATALOG_APPROVAL.CHANGE_REASON_REQUIRED'));
+      return;
+    }
+    // QA D4180: a proposal that names a new medicine is compared with the catalogue first.
+    if (proposes && this.changesIdentity() && this.similarFor !== this.identityKey()) {
+      this.checkSimilarThenSubmit();
+      return;
+    }
+    if (this.hasExactDuplicate()) {
+      this.refuseDuplicate();
       return;
     }
     this.saving.set(true);
@@ -457,10 +663,13 @@ export class MedicationCatalogComponent implements OnInit {
       next: () => {
         // Go-live D2 (V385): what was proposed is not in force yet, and the toast says so.
         let saved = 'PHARMACY.MED_UPDATED';
-        if (proposes) {
-          saved = existing
-            ? 'PHARMACY.CATALOG_APPROVAL.PROPOSED_TOAST_UPDATE'
-            : 'PHARMACY.CATALOG_APPROVAL.PROPOSED_TOAST_CREATE';
+        if (proposes && existing) {
+          saved = 'PHARMACY.CATALOG_APPROVAL.PROPOSED_TOAST_UPDATE';
+        } else if (proposes) {
+          saved =
+            body.scope === 'NATIONAL'
+              ? 'PHARMACY.CATALOG_APPROVAL.PROPOSED_TOAST_CREATE_NATIONAL'
+              : 'PHARMACY.CATALOG_APPROVAL.PROPOSED_TOAST_CREATE';
         }
         this.toast.success(this.translate.instant(saved));
         this.closeModal();
@@ -480,6 +689,67 @@ export class MedicationCatalogComponent implements OnInit {
     });
   }
 
+  /**
+   * Asks the server what looks like the entry. Nothing found: the proposal goes. Something found: it is
+   * shown above the reason and the proposer decides (an exact one cannot be sent). The check failing
+   * does not hold a proposal back: the server refuses an exact duplicate whatever this page knows.
+   */
+  private checkSimilarThenSubmit(): void {
+    const key = this.identityKey();
+    this.checkingSimilar.set(true);
+    this.svc
+      .similarMedications(
+        {
+          nameFr: this.form.nameFr.trim(),
+          form: this.form.form,
+          strength: this.form.strength,
+          strengthUnit: this.form.strengthUnit,
+        },
+        this.editing()?.id,
+        this.editing() ? null : this.chosenScope(),
+      )
+      .subscribe({
+        next: (found) => {
+          this.checkingSimilar.set(false);
+          this.similar.set(found ?? []);
+          this.similarFor = key;
+          if (this.similarEntries().length === 0) {
+            this.submitForm();
+          } else if (this.hasExactDuplicate()) {
+            this.refuseDuplicate();
+          } else {
+            // QA r82 D5154: only a refused proposal looks like it: the toast says that, not « au livret ».
+            this.toast.error(
+              this.translate.instant(
+                this.lookAlikes().length > 0
+                  ? 'PHARMACY.CATALOG_DUPLICATE.SIMILAR_TOAST'
+                  : 'PHARMACY.CATALOG_DUPLICATE.REFUSED_TOAST',
+              ),
+            );
+          }
+        },
+        error: () => {
+          this.checkingSimilar.set(false);
+          this.similar.set([]);
+          this.similarFor = key;
+          this.submitForm();
+        },
+      });
+  }
+
+  /** The name is marked, with the entry that is already there. */
+  private refuseDuplicate(): void {
+    const twin = this.similarEntries().find((entry) => MedicationCatalogComponent.refuses(entry));
+    const message = this.translate.instant(
+      twin?.state === 'PENDING'
+        ? 'PHARMACY.CATALOG_DUPLICATE.EXACT_PENDING'
+        : 'PHARMACY.CATALOG_DUPLICATE.EXACT_IN_CATALOGUE',
+      { label: this.catalogLabel(twin?.label ?? '') },
+    );
+    refuseFields(this.host.nativeElement, ['nameFr'], MED_REQUIRED_IDS, message);
+    this.toast.error(message);
+  }
+
   confirmDelete(item: MedicationCatalogItemResponse): void {
     this.deletingItem.set(item);
     this.showDeleteConfirm.set(true);
@@ -490,11 +760,12 @@ export class MedicationCatalogComponent implements OnInit {
     this.deletingItem.set(null);
   }
 
-  executeDelete(): void {
+  /** QA D4190 (r81): a withdrawal says why; who, when and why are then on the entry's history. */
+  executeDelete(reason: string): void {
     const item = this.deletingItem();
     if (!item) return;
     this.deleting.set(true);
-    this.svc.deleteMedication(item.id).subscribe({
+    this.svc.deleteMedication(item.id, reason).subscribe({
       next: () => {
         this.toast.success(this.translate.instant('PHARMACY.MED_DELETED'));
         this.cancelDelete();

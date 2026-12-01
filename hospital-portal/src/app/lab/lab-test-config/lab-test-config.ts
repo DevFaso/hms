@@ -1,3 +1,4 @@
+import { HospitalOfPipe } from '../../shared/hospital-names/hospital-of.pipe';
 import { EnumLabelService } from '../../core/enum-label.service';
 import { currentLocale } from '../../shared/i18n/app-locale';
 import {
@@ -68,6 +69,7 @@ const DEF_CONTROL_IDS = [...new Set(Object.values(DEF_FIELD_IDS))];
   selector: 'app-lab-test-config',
   standalone: true,
   imports: [
+    HospitalOfPipe,
     LabSensitivityRecommendationsComponent,
     SensitivitySelectComponent,
     SubmitGuardDirective,
@@ -188,6 +190,7 @@ export class LabTestConfigComponent implements OnInit {
       testName: '',
       category: '',
       culture: false,
+      bloodGrouping: false,
       description: '',
       unit: '',
       loincCode: '',
@@ -413,6 +416,7 @@ export class LabTestConfigComponent implements OnInit {
       testName: def.testName,
       category: def.category ?? '',
       culture: def.culture ?? false,
+      bloodGrouping: def.bloodGrouping ?? false,
       description: def.description ?? '',
       unit: def.unit ?? '',
       loincCode: def.loincCode ?? '',

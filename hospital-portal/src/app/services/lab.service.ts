@@ -238,7 +238,11 @@ export interface LabResultTrendPoint {
 }
 
 export interface LabTestDefinition {
+  /** QA r82 D5152: the owning hospital (none for a definition shared by the platform). */
+  hospitalId?: string | null;
   culture?: boolean;
+  /** QA D3905: a blood-group test, whose order the blood-bank grouping closes. */
+  bloodGrouping?: boolean;
   id: string;
   testCode: string;
   testName: string;
@@ -503,6 +507,7 @@ export interface LabResultRequest {
 
 export interface LabTestDefinitionRequest {
   culture?: boolean;
+  bloodGrouping?: boolean;
   testCode: string;
   testName: string;
   category?: string;

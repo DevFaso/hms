@@ -174,11 +174,17 @@ public class UserGovernanceService {
         long daysUntilDue = ChronoUnit.DAYS.between(today, rotationDueOn);
 
         boolean dueReached = !rotationDueOn.isAfter(today);
-        boolean forcedFlag = user.isForcePasswordChange() || user.getPasswordRotationForcedAt() != null || dueReached;
+        // QA r82 D4710: "rotation required" only when the rotation date shown
+        // on the row has come. A change still pending for another reason (a
+        // reset an administrator forced, a temporary password, a rotation the
+        // scheduler enforced) says so instead of contradicting the date.
+        boolean changePending = user.isForcePasswordChange() || user.getPasswordRotationForcedAt() != null;
 
         PasswordRotationStatus status;
-        if (forcedFlag) {
+        if (dueReached) {
             status = PasswordRotationStatus.FORCE_REQUIRED;
+        } else if (changePending) {
+            status = PasswordRotationStatus.RESET_PENDING;
         } else if (!warningStartsOn.isAfter(today)) {
             status = PasswordRotationStatus.WARNING;
         } else {
@@ -206,8 +212,9 @@ public class UserGovernanceService {
     private int statusPriority(PasswordRotationStatus status) {
         return switch (status) {
             case FORCE_REQUIRED -> 0;
-            case WARNING -> 1;
-            default -> 2;
+            case RESET_PENDING -> 1;
+            case WARNING -> 2;
+            default -> 3;
         };
     }
 

@@ -78,6 +78,8 @@ import java.util.UUID;
 @Tag(name = "Patient Management", description = "CRUD operations for patients (staff only)")
 public class PatientController {
 
+    /** QA D5002 (r82): the assignment codes a doctor-only read accepts (RoleExpansion's doctor equivalence). */
+    private static final List<String> DOCTOR_EQUIVALENT_ROLES = List.of("ROLE_DOCTOR", "ROLE_PHYSICIAN", "ROLE_SURGEON");
     /** How many matches the ?search= form of GET /patients returns: a typeahead, not a list. */
     private static final int LIST_SEARCH_LIMIT = 20;
     /** QA D504 — tells the chart that a sharing opt-out narrowed the list. */
@@ -968,10 +970,19 @@ public class PatientController {
         }
     }
 
+    /**
+     * QA D5002 (r82): the endpoints admit ROLE_DOCTOR, which a physician and a surgeon hold by
+     * RoleExpansion, so their own assignment is looked up too. A caller with none is refused (403).
+     */
     private UserRoleHospitalAssignment resolveDoctorAssignment(UUID userId, UUID hospitalId) {
-        return assignmentRepository
-            .findByUserIdAndHospitalIdAndRole_CodeIgnoreCaseAndActiveTrue(userId, hospitalId, "ROLE_DOCTOR")
-            .orElseThrow(() -> new BusinessException("request.clinicianAssignment.unavailable"));
+        for (String role : DOCTOR_EQUIVALENT_ROLES) {
+            Optional<UserRoleHospitalAssignment> assignment = assignmentRepository
+                .findByUserIdAndHospitalIdAndRole_CodeIgnoreCaseAndActiveTrue(userId, hospitalId, role);
+            if (assignment.isPresent()) {
+                return assignment.get();
+            }
+        }
+        throw new com.example.hms.exception.ClientSafeAccessDeniedException("request.clinicianAssignment.unavailable");
     }
 
     private UserRoleHospitalAssignment resolveClinicalAssignment(UUID userId, UUID hospitalId) {

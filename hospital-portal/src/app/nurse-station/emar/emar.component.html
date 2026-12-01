@@ -470,6 +470,7 @@
                     @if (needsOverride()) {
                       <label class="emar__override">
                         <span>{{ 'EMAR.OVERRIDE_REASON_LABEL' | translate }}</span>
+                        <small>{{ 'CLINICAL_OVERRIDE.MIN_REASON_HINT' | translate }}</small>
                         <textarea
                           data-testid="emar-override-reason"
                           class="emar__input emar__input--multiline"
@@ -567,8 +568,9 @@
                 [confirmKey]="earlyDoseKeys().confirm"
                 dismissKey="COMMON.BACK"
                 [busy]="administerInFlight()"
+                [error]="earlyDoseError()"
                 (confirmed)="confirmEarlyDose($event)"
-                (cancelled)="earlyDose.set(null)"
+                (cancelled)="earlyDose.set(null); earlyDoseError.set(null)"
               >
                 <p class="form-error" role="alert" data-testid="early-dose-why">{{ early.why }}</p>
               </app-reason-dialog>
@@ -585,8 +587,9 @@
                 confirmKey="ORDER_REVIEW.GIVEN_BEFORE_CONFIRM"
                 dismissKey="COMMON.BACK"
                 [busy]="administerInFlight()"
+                [error]="givenBeforeError()"
                 (confirmed)="confirmGivenBeforeHold($event)"
-                (cancelled)="givenBeforeHold.set(null)"
+                (cancelled)="givenBeforeHold.set(null); givenBeforeError.set(null)"
               >
                 <p class="form-error" role="alert" data-testid="given-before-why">
                   {{ prior.why }}

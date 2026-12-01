@@ -188,7 +188,7 @@ public class IkoddiGatewayImpl implements IkoddiGateway {
         boolean allSent = refused == 0;
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("sentTo", recipients);
-        body.put("message", message);
+        body.put("message", smsSafe(message));
         body.put("from", smsSender);
         if (StringUtils.hasText(campaignName)) {
             body.put("smsBroadCast", campaignName);
@@ -319,4 +319,14 @@ public class IkoddiGatewayImpl implements IkoddiGateway {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record IkoddiOtpVerifyResponse(int status, String message) {}
+
+    /**
+     * Operator-safe text. « à » is the last slot (0x7F) of the GSM-7 alphabet,
+     * which some operators' SMS centres treat as DEL and drop: a test text
+     * through Ikoddi arrived as « Patient(e)  Centre Médical » (2026-12-01).
+     * Texts write it « a »; every other accent arrives intact.
+     */
+    static String smsSafe(String message) {
+        return message == null ? null : message.replace('à', 'a').replace('À', 'A');
+    }
 }

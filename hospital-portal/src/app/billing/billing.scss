@@ -739,6 +739,16 @@
   gap: 0.25rem;
   flex-wrap: wrap;
 }
+/* QA D4304 (r82): a cell stays a table cell (a flex or grid <td> drops out
+   of its row and its pin); the box inside it lays out what it holds. */
+td.line-actions {
+  display: table-cell;
+}
+td.line-actions > .cell-box {
+  display: flex;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+}
 .amount.unpriced {
   color: #b45309;
   font-weight: 600;

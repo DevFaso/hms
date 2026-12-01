@@ -6,7 +6,7 @@
       }
       @if (badgeCount() > 0) {
         <span class="unread-summary">
-          {{ 'inBasket.unread' | translate: { count: badgeCount() } }}
+          {{ 'inBasket.unread' | plural: badgeCount() }}
         </span>
       }
       @if (lastUpdated()) {
@@ -193,7 +193,7 @@
             @if (isAllergyReview(item)) {
               <button
                 type="button"
-                class="btn-review"
+                class="btn-secondary btn-sm btn-review"
                 data-testid="in-basket-allergy-review"
                 (click)="allergyReviewFor.set(item.referenceId)"
               >
@@ -209,17 +209,27 @@
             @if (platformLink(item)) {
               <button
                 type="button"
-                class="btn-review"
+                class="btn-secondary btn-sm btn-review"
                 data-testid="in-basket-open-platform-item"
                 (click)="openPlatformItem(item)"
               >
                 {{ 'inBasket.openPlatformItem' | translate }}
               </button>
             }
+            @if (isChatConversation(item)) {
+              <button
+                type="button"
+                class="btn-secondary btn-sm btn-review"
+                data-testid="in-basket-open-chat"
+                (click)="openChat(item)"
+              >
+                {{ 'inBasket.openChat' | translate }}
+              </button>
+            }
             @if (isNoteToSign(item)) {
               <button
                 type="button"
-                class="btn-review"
+                class="btn-secondary btn-sm btn-review"
                 data-testid="in-basket-open-visit"
                 (click)="openVisit(item)"
               >

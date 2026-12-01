@@ -68,26 +68,28 @@
               </td>
               <td>{{ d.physicianName || '—' }}</td>
               <td class="actions-cell">
-                @if (d.status !== 'REVOKED') {
-                  <button
-                    class="btn-icon"
-                    (click)="openEdit(d)"
-                    [attr.data-testid]="'directive-edit-' + d.id"
-                    [attr.aria-label]="'COMMON.EDIT' | translate"
-                    [title]="'COMMON.EDIT' | translate"
-                  >
-                    <span class="material-symbols-outlined">edit</span>
-                  </button>
-                  <button
-                    class="btn-icon danger"
-                    (click)="confirmRevoke(d)"
-                    [attr.data-testid]="'directive-revoke-' + d.id"
-                    [attr.aria-label]="'DIRECTIVES.REVOKE' | translate"
-                    [title]="'DIRECTIVES.REVOKE' | translate"
-                  >
-                    <span class="material-symbols-outlined">block</span>
-                  </button>
-                }
+                <div class="cell-box row-actions">
+                  @if (d.status !== 'REVOKED') {
+                    <button
+                      class="btn-icon"
+                      (click)="openEdit(d)"
+                      [attr.data-testid]="'directive-edit-' + d.id"
+                      [attr.aria-label]="'COMMON.EDIT' | translate"
+                      [title]="'COMMON.EDIT' | translate"
+                    >
+                      <span class="material-symbols-outlined">edit</span>
+                    </button>
+                    <button
+                      class="btn-icon danger"
+                      (click)="confirmRevoke(d)"
+                      [attr.data-testid]="'directive-revoke-' + d.id"
+                      [attr.aria-label]="'DIRECTIVES.REVOKE' | translate"
+                      [title]="'DIRECTIVES.REVOKE' | translate"
+                    >
+                      <span class="material-symbols-outlined">block</span>
+                    </button>
+                  }
+                </div>
               </td>
             </tr>
             @if (d.description) {

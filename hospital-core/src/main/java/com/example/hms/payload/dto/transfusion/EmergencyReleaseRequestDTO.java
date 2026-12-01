@@ -24,7 +24,7 @@ public class EmergencyReleaseRequestDTO {
     private EmergencyReleaseType releaseType;
 
     /** Required, named at once with the other fields; the service also bounds its length. */
-    @jakarta.validation.constraints.NotBlank
+    @jakarta.validation.constraints.NotBlank(message = "{transfusion.emergency.reasonRequired}")
     private String reason;
 
     /**
@@ -71,6 +71,12 @@ public class EmergencyReleaseRequestDTO {
      * obtained in time. Required then, on its field; ignored otherwise.
      */
     private Boolean negativeUnobtainable;
+
+    /**
+     * QA D3906: the deliberate « ajouter une unité » step, for a bag beyond the units the request asked for.
+     * Without it such a bag is refused on this field; a bag within the request never needs it.
+     */
+    private Boolean additionalUnit;
 
     /**
      * A serologically incompatible release names who authorises it, or states that no physician can be reached

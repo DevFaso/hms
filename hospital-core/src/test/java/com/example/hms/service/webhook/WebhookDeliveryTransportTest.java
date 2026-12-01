@@ -116,9 +116,10 @@ class WebhookDeliveryTransportTest {
 
     @Test
     void aPublicAnswerIsConnectedToNotRefused() {
-        // 192.0.2.0/24 is public by these rules and routes nowhere: the
-        // attempt fails on the connect, which proves it was let through.
-        FakeDns dns = new FakeDns(Map.of("hooks.example.test", "192.0.2.10"));
+        // 192.0.3.10 is public by these rules (QA D4079 refuses the documentation
+        // range next to it) and nothing answers it for this host name: the attempt
+        // fails on the connect or the certificate, which proves it was let through.
+        FakeDns dns = new FakeDns(Map.of("hooks.example.test", "192.0.3.10"));
 
         WebhookDeliveryTransport.Result result = post(transport(dns), "https://hooks.example.test/hook");
 

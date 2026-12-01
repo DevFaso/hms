@@ -54,6 +54,12 @@ public class MedicationCatalogVersionResponseDTO {
     private UUID proposedById;
     private String proposedByName;
     private LocalDateTime proposedAt;
+    /**
+     * QA r82 D5156: the hospital the author proposed it from (null from the platform's global view). For a national
+     * proposal, the approver reads which hospital asks for it.
+     */
+    private UUID proposedByHospitalId;
+    private String proposedByHospitalName;
     private UUID decidedById;
     private String decidedByName;
     private LocalDateTime decidedAt;
@@ -67,4 +73,10 @@ public class MedicationCatalogVersionResponseDTO {
     private boolean callerMayReject;
     /** Whether the caller proposed it (and may take it back while it waits). */
     private boolean ownProposal;
+
+    /**
+     * QA D4180 (r81): for a formulary version still waiting, the entries of the catalogue (and the other waiting
+     * proposals) that look like it, so that the approver sees a duplicate before approving it.
+     */
+    private List<MedicationCatalogSimilarEntryDTO> similarEntries;
 }

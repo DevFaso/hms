@@ -73,7 +73,8 @@ public abstract class StubPartnerConnector implements IntegrationConnectivityPro
     public void resync(UUID organizationId) {
         log.info("[PARTNER-STUB] Re-sync invoked for {} org={} (stub: recording success after no-op)",
             integrationId(), organizationId);
-        recorder.recordSuccess(integrationId(), organizationId, null);
+        // QA D4702 (r82): nothing is connected, so nothing succeeded either; the
+        // re-sync is traced in the message log only, never as a health reading.
         recordStubMessage(organizationId, IntegrationMessageDirection.OUTBOUND,
             "RESYNC", IntegrationMessageStatus.SENT, null);
     }

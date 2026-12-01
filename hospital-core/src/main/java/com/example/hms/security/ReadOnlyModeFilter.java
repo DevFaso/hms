@@ -133,7 +133,7 @@ public class ReadOnlyModeFilter extends OncePerRequestFilter {
             filterChain.doFilter(request, response);
             return;
         }
-        log.debug("[DOWNTIME] 503 for {} {}", request.getMethod(), request.getRequestURI());
+        log.debug("[DOWNTIME] 503 for {} {}", request.getMethod(), SensitivePaths.redact(request.getRequestURI()));
         response.setStatus(HttpStatus.SERVICE_UNAVAILABLE.value());
         response.setHeader("X-Readonly-Mode", "true");
         response.setHeader("Retry-After", "300");
@@ -198,7 +198,8 @@ public class ReadOnlyModeFilter extends OncePerRequestFilter {
                 && handler.hasMethodAnnotation(ReadsOnly.class);
         } catch (Exception ex) {
             // No handler for it, a verb or media type it does not take: not a declared read.
-            log.debug("[DOWNTIME] no read handler for {}: {}", request.getRequestURI(), ex.getMessage());
+            log.debug("[DOWNTIME] no read handler for {}: {}", SensitivePaths.redact(request.getRequestURI()),
+                ex.getMessage());
             return false;
         }
     }

@@ -156,7 +156,7 @@ public class PatientAccessAuditInterceptor implements HandlerInterceptor {
             // The response has already been written. An audit problem must not
             // become the caller's problem, and it must not be silent either.
             log.warn("[PATIENT-ACCESS] Failed to record access for {} {}: {}",
-                request.getMethod(), request.getRequestURI(), failure.getMessage(), failure);
+                request.getMethod(), com.example.hms.security.SensitivePaths.redact(request.getRequestURI()), failure.getMessage(), failure);
         }
     }
 

@@ -1,4 +1,36 @@
 {
+  "R82_PHARMACY_LANE": {
+    "CLAIMS": {
+      "EXPORT_UNAVAILABLE_EMPTY": "Ninguna solicitud que exportar para este estado."
+    },
+    "MEDICATIONS": {
+      "NOT_FILLED_YET": "Aún no dispensada: la renovación se pide después de la primera dispensación."
+    },
+    "LEDGER_REASON_WARD_DRAW": "Retirada del servicio: {{reason}}"
+  },
+  "WARD_STOCK": {
+    "TITLE": "Stock de servicio",
+    "SUBTITLE": "Los medicamentos de la reserva del servicio y lo que el equipo retira de ella. Las unidades salen de los lotes que caducan antes.",
+    "LOAD_FAILED": "No se pudo cargar el stock de servicio.",
+    "RETRY": "Reintentar",
+    "NO_STORE": "Este establecimiento no tiene stock de servicio. El administrador lo crea en el registro de farmacias, con el modo « Farmacia de hospitalización », y la farmacia le transfiere stock.",
+    "STORE": "Stock de servicio",
+    "STORE_ONE": "Stock de servicio: {{name}}",
+    "SEARCH": "Buscar un medicamento",
+    "EMPTY": "Ningún medicamento en este stock de servicio.",
+    "CONTROLLED": "Estupefaciente: pídalo a la farmacia",
+    "DRAW": "Retirar",
+    "QUANTITY": "Cantidad retirada",
+    "REASON": "Para qué",
+    "REASON_PLACEHOLDER": "Por ejemplo: ronda de la mañana, cama 4",
+    "DRAW_CONFIRM": "Registrar la retirada",
+    "QUANTITY_INVALID": "Indique la cantidad retirada: un número entero mayor que 0.",
+    "REASON_REQUIRED": "Indique para qué se retiran las unidades.",
+    "DRAW_FAILED": "No se pudo registrar la retirada.",
+    "DRAWN_TOAST": "Retirada registrada.",
+    "LAST_DRAW": "Retirado: {{quantity}} de {{medication}}. Queda: {{left}}."
+  },
+  "CLINICAL_OVERRIDE": { "MIN_REASON_HINT": "Al menos 10 caracteres sin contar los espacios." },
   "API_TIMEOUT": {
     "TITLE": "El servidor tarda demasiado en responder",
     "MESSAGE": "Se agotó el tiempo de espera. Vuelva a intentar la acción cuando haya conexión, o recargue la página para cargar sus datos.",
@@ -220,6 +252,8 @@
     "FHR": "FCF (lpm)",
     "INFANT_SEX": "Sexo",
     "LATENT_PHASE": "Fase latente",
+    "MINOR_SAFEGUARDING": "Paciente menor (menos de {{years}} años al ingreso): situación de protección por revisar. Regla provisional.",
+    "WARD_MINOR": "Paciente menor (menos de {{years}} años): protección por revisar",
     "LATE_ENTRY": "Registro tardío",
     "LIQUOR": "Líquido amniótico",
     "LIQUOR_ABSENT": "Ausente",
@@ -345,7 +379,17 @@
     "BABY_OUTCOME_STILLBORN": "Mortinato (sin signos de vida)",
     "BABY_OUTCOME_UNKNOWN": "No registrado",
     "BABY_OUTCOMES": "Resultado de cada bebé",
-    "FETAL_DEATH_EVENT_RECORDED": "Mortinato registrado como evento de muerte fetal (sin historia clínica): se cuenta en el registro de mortalidad."
+    "FETAL_DEATH_EVENT_RECORDED": "Mortinato registrado como evento de muerte fetal (sin historia clínica): se cuenta en el registro de mortalidad.",
+    "WARD_TITLE": "Mujeres en trabajo de parto en este hospital",
+    "WARD_EMPTY": "Ninguna mujer está en trabajo de parto en este hospital en este momento.",
+    "WARD_FAILED": "No se pudo cargar la lista de mujeres en trabajo de parto.",
+    "WARD_ADMITTED": "Ingresada el {{time}}",
+    "WARD_WEEKS": "{{weeks}} semanas",
+    "WARD_ENTRIES_ONE": "{{count}} observación en el partograma",
+    "WARD_ENTRIES": "{{count}} observaciones en el partograma",
+    "WARD_OPEN": "Abrir el registro del parto",
+    "WARD_OPEN_FAILED": "No se pudo abrir el expediente de esta paciente.",
+    "WARD_RECORD_HEADING": "Registro del parto de {{name}}"
   },
   "MOBILE_MONEY": {
     "OPERATOR_LABEL": "Operador",
@@ -379,7 +423,7 @@
     },
     "ACTION": {
       "SUSPEND": "Suspender",
-      "RESTORE": "Restaurar",
+      "RESTORE": "Restablecer",
       "ARCHIVE": "Archivar",
       "SCHEDULE_PURGE": "Programar purga",
       "CANCEL_PURGE": "Cancelar purga"
@@ -403,7 +447,7 @@
     "MODAL": {
       "SUSPEND_TITLE": "Suspender esta organización",
       "SUSPEND_DESC": "Todos los usuarios de esta organización serán bloqueados hasta la restauración. Los super admins conservan acceso. La acción queda auditada permanentemente.",
-      "RESTORE_TITLE": "Restaurar esta organización",
+      "RESTORE_TITLE": "Restablecer esta organización",
       "RESTORE_DESC": "Devuelve la organización a ACTIVO. Los usuarios podrán volver a iniciar sesión en su próximo intento.",
       "ARCHIVE_TITLE": "Archivar esta organización",
       "ARCHIVE_DESC": "La organización queda oculta por defecto pero los datos se conservan. Se puede restaurar más tarde o programar una purga.",
@@ -473,13 +517,17 @@
       "LAB_RESULTS": "Resultados de laboratorio",
       "LAB_TEST_DEFINITIONS": "Catálogo de pruebas",
       "TREATMENT_PLANS": "Planes de tratamiento",
-      "REFERRALS": "Derivaciones"
+      "REFERRALS": "Derivaciones",
+      "ACTIVE_M_ONE": "activo",
+      "ACTIVE_M_OTHER": "activos",
+      "ACTIVE_F_ONE": "activa",
+      "ACTIVE_F_OTHER": "activas"
     },
     "PLATFORM": {
       "INTEGRATIONS": "Total integraciones",
       "PENDING": "Integraciones pendientes",
       "DISABLED": "Enlaces deshabilitados",
-      "RELEASES": "Ventanas de despliegue activas"
+      "RELEASES": "Ventanas de despliegue en curso"
     },
     "LINK": {
       "ORGANIZATIONS_TITLE": "Organizaciones",
@@ -573,7 +621,8 @@
     "FILTER": {
       "USER_NAME": "Nombre de usuario",
       "USER_NAME_PLACEHOLDER": "coincidencia parcial sobre el actor",
-      "IMPERSONATOR_USER_ID": "ID del suplantador",
+      "IMPERSONATOR_USER_ID": "Administrador que asumió la identidad",
+      "IMPERSONATOR_UNLISTED": "Persona elegida por una búsqueda guardada",
       "ENTITY_TYPE": "Tipo de entidad objetivo",
       "ENTITY_TYPE_PLACEHOLDER": "PATIENT / USUARIO / …",
       "RESOURCE_ID": "ID del recurso objetivo",
@@ -703,7 +752,7 @@
     "DISMISS": "Descartar difusión"
   },
   "SUBSCRIPTIONS": {
-    "DEACTIVATE_CONFIRM_BODY": "Ya no se podrá asignar a una organización.",
+    "DEACTIVATE_CONFIRM_BODY": "Ya no podrá asignarse a una organización. Podrá reactivarlo.",
     "DEACTIVATE_CONFIRM": "¿Desactivar el plan {{name}}?",
     "DEACTIVATED": "Plan {{name}} desactivado.",
     "UPDATED": "Plan {{name}} guardado.",
@@ -720,7 +769,7 @@
     "PER_MONTH": "/ mes",
     "SEATS": "licencias de usuario incluidas",
     "NO_FEATURES": "Sin claves de funcionalidad",
-    "NO_PLANS": "Aún no hay planes — cree el primero.",
+    "NO_PLANS": "Ningún plan para este filtro.",
     "LOAD_ERROR": "No se pudieron cargar los planes. Inténtelo de nuevo.",
     "FORM": {
       "NAME": "Nombre",
@@ -729,15 +778,56 @@
       "PRICE_CENTS": "Precio mensual (centavos)",
       "CURRENCY": "Moneda",
       "INCLUDED_SEATS": "Licencias de usuario incluidas",
-      "FEATURE_KEYS": "Claves de funcionalidad",
+      "FEATURE_KEYS": "Funcionalidades incluidas",
       "FEATURE_KEYS_PLACEHOLDER": "claves separadas por comas",
-      "PRICE": "Precio mensual ({{currency}})"
+      "PRICE": "Precio mensual ({{currency}})",
+      "FEATURE_KEYS_HINT": "Una organización suscrita solo accede a las funcionalidades marcadas. Sin ninguna marcada, el plan no restringe nada.",
+      "FEATURE_KEYS_NONE": "La plataforma no declara ninguna funcionalidad por ahora.",
+      "FEATURE_KEY_UNKNOWN": "clave desconocida para la plataforma: desmárquela para guardar"
     },
     "ERROR": {
       "REQUIRED_FIELDS": "El nombre y el código de nivel son obligatorios.",
       "SAVE_FAILED": "Error al guardar.",
       "DEACTIVATE_FAILED": "Error al desactivar.",
-      "WHOLE_UNITS": "Esta moneda no tiene céntimos: introduzca un importe entero."
+      "WHOLE_UNITS": "Esta moneda no tiene céntimos: introduzca un importe entero.",
+      "REACTIVATE_FAILED": "La reactivación falló."
+    },
+    "REACTIVATE": "Reactivar",
+    "REACTIVATE_CONFIRM": "¿Reactivar el plan {{name}}?",
+    "REACTIVATE_CONFIRM_BODY": "Podrá asignarse de nuevo a una organización.",
+    "REACTIVATED": "Plan {{name}} reactivado.",
+    "STATUS_FILTER": "Estado",
+    "FILTER_ACTIVE": "Planes activos",
+    "FILTER_INACTIVE": "Planes inactivos",
+    "FILTER_ALL": "Todos los planes",
+    "STATUS_ACTIVE": "Activo",
+    "STATUS_INACTIVE": "Inactivo",
+    "TIER_CODE_LABEL": "Código de nivel:",
+    "SEATS_COUNT_ONE": "{{count}} licencia de usuario incluida",
+    "SEATS_COUNT_OTHER": "{{count}} licencias de usuario incluidas",
+    "USED_BY_ONE": "Usado por {{count}} organización",
+    "USED_BY_OTHER": "Usado por {{count}} organizaciones",
+    "MODULE": {
+      "ADMISSIONS_TITLE": "Hospitalizaciones",
+      "ADMISSIONS_DESCRIPTION": "Ingresos, camas y altas",
+      "BILLING_TITLE": "Facturación",
+      "BILLING_DESCRIPTION": "Facturas, caja y aseguradoras",
+      "BLOOD_BANK_TITLE": "Banco de sangre",
+      "BLOOD_BANK_DESCRIPTION": "Reservas de sangre y transfusiones",
+      "EMERGENCY_TITLE": "Urgencias",
+      "EMERGENCY_DESCRIPTION": "Triaje y atención de urgencias",
+      "IMAGING_TITLE": "Imagenología",
+      "IMAGING_DESCRIPTION": "Solicitudes e informes de imagen",
+      "LAB_TITLE": "Laboratorio",
+      "LAB_DESCRIPTION": "Análisis y resultados",
+      "MATERNITY_TITLE": "Maternidad",
+      "MATERNITY_DESCRIPTION": "Embarazo, trabajo de parto y parto",
+      "MICROBIOLOGY_TITLE": "Microbiología",
+      "MICROBIOLOGY_DESCRIPTION": "Cultivos y antibiogramas",
+      "PATIENT_PORTAL_TITLE": "Portal del paciente",
+      "PATIENT_PORTAL_DESCRIPTION": "Acceso de los pacientes a su historia",
+      "PHARMACY_TITLE": "Farmacia",
+      "PHARMACY_DESCRIPTION": "Dispensación y existencias de medicamentos"
     }
   },
   "ORG_REGION": {
@@ -749,9 +839,19 @@
     "DISTRIBUTION": "Distribución",
     "RETAG": "Reetiquetar",
     "EDIT_TITLE": "Actualizar región",
+    "HISTORY_NO_REASON": "Sin motivo (registrado antes de que el motivo fuera obligatorio)",
+    "HISTORY_BY": "por {{user}}",
+    "HISTORY_REAFFIRMED": "{{to}} confirmada",
+    "HISTORY_CHANGE": "{{from}} → {{to}}",
+    "HISTORY_EMPTY": "No hay cambios de región registrados para esta organización.",
+    "HISTORY_ERROR": "No se pudo cargar el historial de regiones.",
+    "HISTORY_LOADING": "Cargando el historial…",
+    "HISTORY_TITLE": "Historial de regiones",
+    "SHOW_HISTORY": "Historial",
+    "SAVED": "Región de {{org}} guardada: {{region}}.",
     "FIELD": {
       "REGION": "Región",
-      "REASON": "Motivo (auditado, opcional)",
+      "REASON": "Motivo (auditado, obligatorio)",
       "REASON_PLACEHOLDER": "p. ej. Inquilino reubicado a la jurisdicción senegalesa"
     },
     "COL": {
@@ -760,7 +860,8 @@
       "REGION": "Región"
     },
     "ERROR": {
-      "UPDATE_FAILED": "La actualización de la región falló. Inténtelo de nuevo."
+      "UPDATE_FAILED": "La actualización de la región falló. Inténtelo de nuevo.",
+      "REASON_REQUIRED": "Indique el motivo del cambio de región."
     },
     "CODE": {
       "BF": "Burkina Faso (BF)",
@@ -802,14 +903,14 @@
     },
     "ACTION": {
       "SUSPEND": "Suspender",
-      "RESTORE": "Restaurar",
+      "RESTORE": "Restablecer",
       "ARCHIVE": "Archivar",
       "SCHEDULE_PURGE": "Programar purga",
       "CANCEL_PURGE": "Cancelar purga"
     },
     "DIALOG": {
       "SUSPEND": "Suspender hospital",
-      "RESTORE": "Restaurar hospital",
+      "RESTORE": "Restablecer el establecimiento",
       "ARCHIVE": "Archivar hospital",
       "SCHEDULE-PURGE": "Programar purga",
       "CANCEL-PURGE": "Cancelar purga programada",
@@ -891,8 +992,9 @@
     "RETENTION_OFF": "La retención del contenido de los mensajes está DESACTIVADA: el contenido se conserva hasta que se active.",
     "FILTER": {
       "INTEGRATION_ID": "Integración",
-      "INTEGRATION_ID_PLACEHOLDER": "ej. partner.nhis",
-      "ORG_ID": "Identificador de organización",
+      "INTEGRATION_ANY": "Todas las integraciones",
+      "ORG_ID": "Organización",
+      "ORG_ANY": "Todas las organizaciones",
       "STATUS": "Estado",
       "STATUS_ANY": "Cualquiera",
       "FROM": "Desde",
@@ -1797,7 +1899,8 @@
     "LEGEND": "Leyenda",
     "LEGEND_ACTIVE": "Programada o en curso",
     "EVENT_TITLE_WITH_STATUS": "{{status}} — {{title}}",
-    "TIMED_SLOTS": "Franjas horarias"
+    "TIMED_SLOTS": "Franjas horarias",
+    "NO_APPOINTMENTS": "Ninguna cita en este período."
   },
   "AUDIT": {
     "ALL_EVENT_TYPES": "Todos los tipos de evento",
@@ -1830,9 +1933,15 @@
     "WRITE_PATCH": "Modificación: {{entity}}",
     "WRITE_DELETE": "Eliminación: {{entity}}",
     "WRITE_ENTITY_UNKNOWN": "registro",
-    "WRITE_ROUTE": { "INVOICE_EMAILED": "Envío de la factura por correo" },
+    "WRITE_ROUTE": {
+      "INVOICE_EMAILED": "Envío de la factura por correo",
+      "FAMILY_ACCESS_GRANTED": "Acceso familiar concedido",
+      "FAMILY_ACCESS_REVOKED": "Acceso familiar retirado"
+    },
     "DETAIL_OPEN": "Mostrar el detalle",
     "DETAIL_RECIPIENTS": "Destinatarios",
+    "DETAIL_BENEFICIARY": "Concedido a",
+    "DETAIL_SECTIONS": "Secciones compartidas",
     "DETAIL_REASON": "Motivo",
     "DETAIL_ATTACHMENT": "PDF de la factura adjunto",
     "RECIPIENT_KIND": {
@@ -1960,8 +2069,8 @@
       "READ_ONLY_ON": "Modo de solo lectura de la plataforma activado",
       "READ_ONLY_OFF_REASON": "Modo de solo lectura de la plataforma desactivado: {{reason}}",
       "READ_ONLY_OFF": "Modo de solo lectura de la plataforma desactivado",
-      "FLAG_OVERRIDE_DELETED": "Ajuste de función eliminado: {{key}}{{scope}} (activado antes: {{previous}})",
-      "FLAG_OVERRIDE": "Ajuste de función {{verb}}: {{key}} activado={{enabled}}{{scope}} (antes {{previous}})",
+      "FLAG_OVERRIDE_DELETED": "Ajuste de función eliminado: {{key}}{{scope}} (antes: {{previous}})",
+      "FLAG_OVERRIDE": "Ajuste de función {{verb}}: {{key}} {{enabled}}{{scope}} (antes: {{previous}})",
       "PLAN_TIER_BLOCKED": "Función «{{flag}}» bloqueada por el plan de la organización {{org}}",
       "API_KEY_EVENT": "Clave de API {{verb}} ({{prefix}})",
       "RELEASE_WINDOW": "Ventana de despliegue programada: {{details}}",
@@ -2001,6 +2110,7 @@
       "INCOMPATIBLE_COUNTERSIGN_OVERDUE": "Refrendo de una entrega incompatible con retraso, comunicado al director del laboratorio (decisión {{decision}})",
       "INCOMPATIBLE_PROTOCOL_CHANGED": "Ajuste « entrega incompatible sin médico localizable » modificado",
       "EMERGENCY_BLOOD_RELEASED": "Entrega de urgencia sin prueba cruzada de la unidad {{unit}} para la solicitud {{request}}",
+      "BLOOD_UNIT_ADDED_BEYOND_REQUEST": "Unidad {{unit}} añadida por encima de las unidades pedidas en la solicitud {{request}}: unidad n.º {{number}}, cantidad pedida {{requested}}",
       "EMERGENCY_BLOOD_RELEASED_O_POSITIVE": "Entrega de urgencia con decisión documentada O positivo de la unidad {{unit}} para la solicitud {{request}}",
       "EMERGENCY_BLOOD_RELEASED_INCOMPATIBLE": "Entrega de urgencia — serológicamente incompatible, de la unidad {{unit}} para la solicitud {{request}}",
       "EMERGENCY_BLOOD_RELEASED_O_POSITIVE_STATED": "Entrega de urgencia con decisión documentada O positivo de la unidad {{unit}} para la solicitud {{request}}, O negativo declarado imposible de obtener a tiempo, existencias indicadas {{shown}}",
@@ -2077,8 +2187,8 @@
       "PRO_RESPONSE": "Respuestas al cuestionario del paciente registradas ({{instrument}}, {{source}})",
       "PRO_ALERT_ACK": "Alerta de seguridad del cuestionario reconocida",
       "LAB_CORRECTION": "Corrección: el resultado {{correction}} sustituye al resultado publicado {{original}}",
-      "LAB_DUPLICATE_ACKNOWLEDGED": "Alerta de duplicado aceptada («Ordenar de todos modos»): orden {{order}} realizada mientras la orden {{earlier}} de la misma prueba está activa",
-      "LAB_DUPLICATE_UNACKNOWLEDGED": "Alerta de duplicado no aceptada: orden {{order}} realizada mientras la orden {{earlier}} de la misma prueba está activa",
+      "LAB_DUPLICATE_ACKNOWLEDGED": "Alerta de duplicado aceptada («Ordenar de todos modos»): orden {{order}} realizada mientras existe la orden reciente {{earlier}} de la misma prueba",
+      "LAB_DUPLICATE_UNACKNOWLEDGED": "Alerta de duplicado no aceptada: orden {{order}} realizada mientras existe la orden reciente {{earlier}} de la misma prueba",
       "LAB_AUTOVERIFICATION": "Validación automática (indicador N del analizador) vía {{source}}",
       "HL7_ORU_INGESTED": "Mensaje de resultado (ORU^R01) recibido vía {{source}}",
       "HL7_ADT": "Mensaje de admisión (ADT^{{type}}): {{what}} — {{details}}",
@@ -2268,6 +2378,7 @@
       "ORDONNANCE_PRINTED": "Receta impresa por su prescriptor (recetas {{ids}})",
       "CLINICAL_RULE_SIGNED_OFF": "Conjunto de reglas clínicas {{rule}} validado (versión {{version}})",
       "CLINICAL_RULE_SIGNOFF_REVOKED": "Validación del conjunto de reglas clínicas {{rule}} revocada (versión {{version}})",
+      "MINOR_PORTAL_ACTION_REFUSED": "Acción rechazada en la cuenta del portal de un menor (regla de los derechos de los menores según la edad)",
       "AUDIT_RETENTION_PURGED": "Registros de auditoría que superan el plazo de conservación eliminados",
       "SUPPORT_SESSION_RULE_SIGNOFF_REFUSED": "Sesión de soporte rechazada: {{what}} (validación de una regla clínica)",
       "PATIENT_ACTIVATION_CODE_SHOWN": "Código de activación del portal del paciente mostrado en recepción",
@@ -2276,7 +2387,13 @@
       "CROSS_HOSPITAL_INSURANCE_READ": "Seguro de otro hospital consultado en admisión para verificarlo (solo identidad)",
       "CROSS_HOSPITAL_INSURANCE_REUSED": "Seguro de otro hospital retomado como cobertura propia de este hospital (solo identidad)",
       "ROI_PDF_DOWNLOADED": "PDF de la historia descargado para el paciente {{patient}} en el hospital {{hospital}} ({{entries}} entradas) bajo la solicitud {{request}}",
-      "DUPLICATE_KEPT_SEPARATE": "Posible duplicado conservado como paciente distinto"
+      "DUPLICATE_KEPT_SEPARATE": "Posible duplicado conservado como paciente distinto",
+      "RELEASE_WINDOW_UPDATED": "Ventana de despliegue modificada ({{details}})",
+      "RELEASE_WINDOW_CANCELLED": "Ventana de despliegue cancelada ({{details}})",
+      "CATALOG_ENTRY_WITHDRAWN": "Medicine withdrawn from the catalogue ({{kind}}, version {{n}}): {{item}}",
+      "INVENTORY_ITEM_DEACTIVATED_REASON": "Stock item deactivated with {{quantity}} on hand. Reason: {{reason}}",
+      "INVENTORY_ITEM_DEACTIVATED": "Stock item deactivated with {{quantity}} on hand",
+      "INSURER_CLAIM_EVENT": "{{what}}: {{id}}"
     },
     "SCOPE_REFUSAL": {
       "NOT_PERMITTED": "ningún rol activo en este hospital",
@@ -2499,6 +2616,11 @@
       "CREATED": "creado",
       "UPDATED": "modificado"
     },
+    "FLAG_STATE": {
+      "TRUE": "activado",
+      "FALSE": "desactivado",
+      "NULL": "sin ajuste"
+    },
     "CODE": {
       "HIV": "VIH",
       "TB": "tuberculosis",
@@ -2590,6 +2712,24 @@
       "CASH_SESSION_CLOSED": "Till closed",
       "CASH_SESSION_REOPENED": "Till reopened",
       "CASH_SESSION_REVIEWED": "Till reviewed"
+    },
+    "INSURER_CLAIM_EVENT": {
+      "INSURER_CLAIM_DRAFT_CREATED": "Draft claim sheet created",
+      "INSURER_CLAIM_DRAFT_CHANGED": "Draft claim sheet changed",
+      "INSURER_CLAIM_DRAFT_DELETED": "Draft claim sheet deleted",
+      "INSURER_CLAIM_SUBMITTED": "Claim sheet sent to the payer",
+      "INSURER_CLAIM_RECEIPT_BY_THE_PAYER_RECORDED": "Receipt of the claim sheet by the payer recorded",
+      "INSURER_CLAIM_CANCELLED": "Claim sheet cancelled",
+      "INSURER_CLAIM_EXPORTED": "Claim sheet exported",
+      "INSURER_PAYMENT_RECORDED": "Insurer payment recorded",
+      "INSURER_PAYMENT_ALLOCATED": "Insurer payment allocated",
+      "INSURER_PAYMENT_REVERSED": "Insurer payment reversed",
+      "INSURER_CLAIM_LINE_REFUSED_BY_THE_PAYER": "Claim line refused by the payer",
+      "REFUSED_AMOUNT_RE_BILLED_TO_THE_PATIENT": "Refused amount billed to the patient",
+      "INSURER_CLAIM_WRITE_OFF_REQUESTED": "Write-off requested",
+      "INSURER_CLAIM_WRITE_OFF_APPROVED": "Write-off approved",
+      "INSURER_CLAIM_WRITE_OFF_REFUSED": "Write-off refused",
+      "INSURER_CLAIM_WRITE_OFF_CANCELLED": "Write-off request withdrawn"
     }
   },
   "BILLING": {
@@ -3048,7 +3188,9 @@
         "CLAIMED": "Claimed",
         "PAID": "Paid by the insurer",
         "REJECTED": "Rejected by the insurer",
-        "CANCELLED": "Cancelled"
+        "CANCELLED": "Cancelled",
+        "PARTIALLY_PAID": "Partly paid",
+        "WRITTEN_OFF": "Written off"
       },
       "REJECTED_LINE": "Rejected by the insurer: {{reason}}",
       "CLAIM": "Mark claimed",
@@ -3700,7 +3842,9 @@
       "CLAIMS_REVIEWER": "Revisor de reclamaciones",
       "ANESTHESIOLOGIST": "Anestesiólogo",
       "PHYSIOTHERAPIST": "Fisioterapeuta",
-      "IMAGING_TECHNICIAN": "Técnico de imagen médica"
+      "IMAGING_TECHNICIAN": "Técnico de imagen médica",
+      "STORE_MANAGER": "Store manager",
+      "INVENTORY_CLERK": "Inventory clerk"
     },
     "ROLES": "Roles",
     "ROOMED": "En consultorio",
@@ -3829,7 +3973,17 @@
     "AGING_90_PLUS": "Más de 90 días",
     "CRITICAL_ALERTS_ONE": "{{count}} alerta crítica",
     "CRITICAL_ALERTS_MANY": "{{count}} alertas críticas",
-    "DAYS_LEFT_SHORT": "{{days}} d"
+    "DAYS_LEFT_SHORT": "{{days}} d",
+    "STOCK": {
+      "TITLE": "Stock to watch",
+      "LOW": "items at or under their reorder threshold",
+      "LOW_ONE": "item at or under its reorder threshold",
+      "OUT": "items out of stock",
+      "OUT_ONE": "item out of stock",
+      "ITEM": "In stock: {{held}} · threshold: {{threshold}}",
+      "NONE": "No item is under its threshold.",
+      "PAGES": "Stock pages"
+    }
   },
   "DELIVERY": {
     "ACTIVATION_EMAIL_QUEUED": "El correo de activación (con el código de cada rol) está en cola de envío.",
@@ -4249,9 +4403,13 @@
     "DESCRIPTION_LABEL": "Descripción",
     "DESCRIPTION_PLACEHOLDER": "Describa la función...",
     "DISABLED": "Desactivado",
+    "ENABLED_COUNT_ONE": "{{count}} activado",
+    "ENABLED_COUNT_OTHER": "{{count}} activados",
+    "DISABLED_COUNT_ONE": "{{count}} desactivado",
+    "DISABLED_COUNT_OTHER": "{{count}} desactivados",
     "ENABLED": "Activado",
-    "FLAG_DISABLED": "Indicador {{key}} desactivado",
-    "FLAG_ENABLED": "Indicador {{key}} activado",
+    "FLAG_DISABLED": "«{{key}}» desactivado",
+    "FLAG_ENABLED": "«{{key}}» activado",
     "FLAG_KEY": "Clave del indicador",
     "INITIAL_STATE": "Estado inicial",
     "KEY_LABEL": "Clave",
@@ -4264,15 +4422,15 @@
     "NO_FLAGS_MATCHING": "Ningún indicador coincide con «{{query}}»",
     "OFF": "NO",
     "ON": "SÍ",
-    "OVERRIDE_REMOVED": "Anulación eliminada para {{key}}",
-    "OVERRIDE_REMOVE_FAILED": "Error al eliminar la anulación de {{key}}",
+    "OVERRIDE_REMOVED": "Ajuste de «{{key}}» eliminado: se aplica el valor predeterminado",
+    "OVERRIDE_REMOVE_FAILED": "No se pudo eliminar el ajuste de «{{key}}»",
     "REMOVE_OVERRIDE_CONFIRM": "¿Quitar la anulación de «{{key}}»? El indicador vuelve a su valor predeterminado.",
     "REMOVE_OVERRIDE": "Quitar anulación",
     "SEARCH_PLACEHOLDER": "Buscar indicadores de funciones...",
     "SUBTITLE": "Gestionar los interruptores de funciones",
     "TITLE": "Indicadores de funciones",
     "TOGGLE": "Alternar",
-    "TOGGLE_FAILED": "Error al cambiar {{key}}",
+    "TOGGLE_FAILED": "No se pudo activar o desactivar «{{key}}»",
     "DISABLE_FLAG": "Desactivar {{key}}",
     "ENABLE_FLAG": "Activar {{key}}"
   },
@@ -4352,6 +4510,7 @@
     "SECTOR_PLACEHOLDER": "ej. Secteur 30",
     "STATE": "Estado",
     "SUBTITLE": "Gestionar hospitales e instalaciones de salud",
+    "SUBTITLE_READ": "Los hospitales y centros de salud de la red",
     "TITLE": "Hospitales",
     "UNASSIGNED": "No asignado",
     "UPDATED": "Hospital actualizado",
@@ -4620,10 +4779,10 @@
     "EXISTING_SPECIMENS": "Esta solicitud ya tiene {{count}} muestra(s). Compruebe la lista antes de recoger otra.",
     "DUPLICATE": {
       "TITLE": "Posible orden duplicada",
-      "BODY": "Este paciente ya tiene una orden activa de la misma prueba aquí, realizada en las últimas 24 horas. Compruebe que una nueva orden sea realmente necesaria.",
+      "BODY": "Este paciente ya tiene aquí una orden de la misma prueba realizada en las últimas 24 horas, activa o ya con resultado. Compruebe que una nueva orden sea realmente necesaria.",
       "BACK": "Volver a la orden",
       "ORDER_ANYWAY": "Ordenar de todos modos",
-      "PLACED_ANYWAY": "La orden se realizó, pero este paciente ya tenía una orden activa de la misma prueba aquí: {{codes}}. Compruebe que todas sean necesarias."
+      "PLACED_ANYWAY": "La orden se realizó, pero este paciente ya tenía aquí una orden reciente de la misma prueba: {{codes}}. Compruebe que todas sean necesarias."
     },
     "ABNORMAL": "Anormal",
     "ACCESSION": "N.º de registro",
@@ -4832,9 +4991,12 @@
     "LAB_SCIENTIST": "Científico de laboratorio",
     "LAB_MANAGER": "Gerente de laboratorio",
     "LAB_DIRECTOR": "Director de laboratorio",
-    "STAFF_COUNT": "{{count}} miembros del personal"
+    "STAFF_COUNT": "{{count}} miembros del personal",
+    "STAFF_COUNT_ONE": "{{count}} miembro del personal",
+    "STAFF_COUNT_OTHER": "{{count}} miembros del personal"
   },
   "LAB_TEST_CONFIG": {
+    "PLATFORM_DEFINITION": "Común a todos los establecimientos",
     "APPROVAL_NEXT_STEP": "Continuar en la cola de aprobación del laboratorio",
     "COMPONENT_RANGES": "{{components}} componentes · {{ranges}} rangos",
     "ACTIONS": "Acciones",
@@ -4970,7 +5132,9 @@
       "ADD": "Add a component"
     },
     "CULTURE": "Cultivo (informe de cultivo y antibiograma)",
-    "CULTURE_HINT": "Los cambios siguen el proceso de aprobación del catálogo. Para una definición activa, cree una nueva versión."
+    "CULTURE_HINT": "Los cambios siguen el proceso de aprobación del catálogo. Para una definición activa, cree una nueva versión.",
+    "BLOOD_GROUPING": "Grupo sanguíneo (ABO y Rh)",
+    "BLOOD_GROUPING_HINT": "La solicitud se cierra con el agrupamiento registrado en el banco de sangre, donde el grupo se registra una sola vez. Los cambios siguen el circuito de aprobación del catálogo."
   },
   "LAB_RESULTS": {
     "SAVE_CORRECTION": "Guardar corrección",
@@ -5206,7 +5370,17 @@
     "SAVE_ERROR": "Error al guardar instrumento. Inténtelo de nuevo.",
     "DEACTIVATED": "Instrumento desactivado.",
     "DEACTIVATE_ERROR": "Error al desactivar instrumento.",
-    "CONFIRM_DEACTIVATE": "¿Está seguro de que desea desactivar este instrumento?"
+    "CONFIRM_DEACTIVATE": "¿Está seguro de que desea desactivar este instrumento?",
+    "DATES": "Calibración y mantenimiento",
+    "LAST_CALIBRATION": "Última calibración",
+    "NEXT_CALIBRATION": "Próxima calibración",
+    "LAST_MAINTENANCE": "Último mantenimiento",
+    "NEXT_MAINTENANCE": "Próximo mantenimiento",
+    "INACTIVE": "Desactivado",
+    "SHOW_INACTIVE": "Mostrar los instrumentos desactivados",
+    "REACTIVATE": "Reactivar",
+    "REACTIVATED": "Instrumento reactivado.",
+    "REACTIVATE_ERROR": "La reactivación falló."
   },
   "LAB_OUTBOX": {
     "ORDERING_HOSPITAL": "Hospital solicitante",
@@ -5225,6 +5399,7 @@
     "STATUS_ACK": "Confirmado",
     "STATUS_SENT": "Enviado",
     "COL_TYPE": "Mensaje",
+    "COL_ORDER": "Solicitud",
     "COL_STATUS": "Estado",
     "COL_ATTEMPTS": "Intentos",
     "COL_LAST_ATTEMPT": "Último intento",
@@ -5297,12 +5472,26 @@
     "IN_STOCK": "En stock",
     "LOW_STOCK": "Stock bajo",
     "EXPIRED": "Vencido",
+    "EXPIRING_SOON": "Caduca pronto",
+    "EXPIRING_SOON_HINT": "Caduca en menos de {{days}} días",
     "CREATED": "Artículo de inventario creado exitosamente.",
     "UPDATED": "Artículo de inventario actualizado exitosamente.",
     "SAVE_ERROR": "Error al guardar artículo. Inténtelo de nuevo.",
     "DEACTIVATED": "Artículo de inventario desactivado.",
     "DEACTIVATE_ERROR": "Error al desactivar artículo.",
-    "CONFIRM_DEACTIVATE": "¿Está seguro de que desea desactivar este artículo?"
+    "CONFIRM_DEACTIVATE": "¿Está seguro de que desea desactivar este artículo?",
+    "LOT": "Lote",
+    "STATE_OUT": "Agotado",
+    "STATE_LOW": "Stock bajo",
+    "STATE_EXPIRED": "Caducado",
+    "STATE_EXPIRING": "Caduca pronto",
+    "FILTER": "Mostrar",
+    "FILTER_ALL": "Todos los artículos",
+    "SEARCH": "Buscar",
+    "SEARCH_PLACEHOLDER": "Nombre, código o lote",
+    "NO_MATCH": "Ningún artículo corresponde a este filtro.",
+    "SHOWN_ONE": "{{count}} artículo mostrado",
+    "SHOWN_OTHER": "{{count}} artículos mostrados"
   },
   "LANG": {
     "EN": "English",
@@ -5492,6 +5681,7 @@
     "REPORTS": "Informes programados",
     "MORBIDITY": "Vigilancia de enfermedades",
     "EMAR": "eMAR",
+    "WARD_STOCK": "Stock de servicio",
     "PHARMACY_CLAIMS": "Reclamaciones de farmacia",
     "PHARMACY_CHECKOUT": "Caja de farmacia",
     "MTM_REVIEW": "Revisión MTM",
@@ -5544,7 +5734,14 @@
     "PHARMACY_BILLING_DEFERRALS": "Deferred billing (pharmacy)",
     "CLINICAL_RULES": "Reglas clínicas",
     "PAYER_SHARES": "Partes de aseguradoras",
-    "URGENT_INCIDENTS": "Alertas urgentes no resueltas"
+    "URGENT_INCIDENTS": "Alertas urgentes no resueltas",
+    "MESSAGES_ARIA_ONE": "Mensajes ({{count}} sin leer)",
+    "MESSAGES_ARIA_OTHER": "Mensajes ({{count}} sin leer)",
+    "NOTIFICATIONS_ARIA_ONE": "Notificaciones ({{count}} sin leer)",
+    "NOTIFICATIONS_ARIA_OTHER": "Notificaciones ({{count}} sin leer)",
+    "STOCK_COUNT": "Stock count",
+    "STOCK_CONSUMPTION": "Consumption report",
+    "CLAIM_BATCHES": "Claim sheets"
   },
   "NOTIFICATIONS": {
     "CRITICAL_ALERT": "Alerta crítica",
@@ -5583,6 +5780,8 @@
     "TYPE_SYSTEM": "Sistema",
     "UNREAD": "No leído",
     "UNREAD_COUNT": "{{count}} notificaciones no leídas",
+    "UNREAD_COUNT_ONE": "{{count}} notificación no leída",
+    "UNREAD_COUNT_OTHER": "{{count}} notificaciones no leídas",
     "VIEW_ALL": "Ver todo",
     "SETTINGS_SECURITY_NOTE": "Los mensajes de seguridad de su cuenta (restablecimiento de contraseña, códigos de verificación) se envían siempre, sea cual sea su elección.",
     "PREFERENCES_LOAD_FAILED": "No se pudieron cargar las preferencias de contacto. Reintente antes de modificarlas."
@@ -6021,11 +6220,14 @@
     "CREATE": "Crear organización",
     "CREATED": "Organización creada",
     "CREATE_FIRST": "Cree su primera organización.",
-    "DELETE": "Eliminar organización",
-    "DELETED": "Organización eliminada",
-    "DELETE_CONFIRM": "¿Está seguro de que desea eliminar",
-    "DELETE_FAILED": "Error al eliminar la organización",
-    "DELETE_WARNING": "Esta acción no se puede deshacer. Todos los datos asociados serán eliminados permanentemente.",
+    "DELETE": "Desactivar organización",
+    "DELETED": "Organización desactivada",
+    "DELETE_CONFIRM": "¿Desactivar la organización",
+    "DELETE_FAILED": "Error al desactivar la organización",
+    "DELETE_WARNING": "No se elimina nada: la organización, sus establecimientos y sus datos se conservan. Una organización todavía en servicio no se desactiva desde aquí: suspéndala o archívela, con un motivo, desde su página de ciclo de vida.",
+    "OPEN_LIFECYCLE": "Abrir la página de ciclo de vida",
+    "DEACTIVATING": "Desactivando…",
+    "DEACTIVATE": "Desactivar",
     "EDIT": "Editar organización",
     "LOADING": "Cargando organizaciones…",
     "LOAD_FAILED": "Error al cargar las organizaciones",
@@ -6118,6 +6320,12 @@
     "ENDPOINTS_TITLE": "Puntos de conexión webhook",
     "ENDPOINTS_HINT": "URLs HTTPS que notificamos cuando ocurren los eventos suscritos. El contenido lleva solo identificadores - nunca datos del paciente - y cada envío va firmado (HMAC).",
     "NO_ENDPOINTS": "No hay puntos de conexión registrados.",
+    "SHOW_REVOKED_KEYS_ONE": "Mostrar la clave revocada ({{count}})",
+    "SHOW_REVOKED_KEYS_OTHER": "Mostrar las claves revocadas ({{count}})",
+    "SHOW_REVOKED_ENDPOINTS_ONE": "Mostrar el punto de conexión revocado ({{count}})",
+    "SHOW_REVOKED_ENDPOINTS_OTHER": "Mostrar los puntos de conexión revocados ({{count}})",
+    "NO_ACTIVE_KEYS": "Ninguna clave API activa. Las claves revocadas están ocultas.",
+    "NO_ACTIVE_ENDPOINTS": "Ningún punto de conexión activo. Los puntos de conexión revocados están ocultos.",
     "REGISTER_ENDPOINT": "Registrar un punto de conexión",
     "EDIT_ENDPOINT": "Editar punto de conexión",
     "ENDPOINT_HINT": "Solo hosts públicos HTTPS. El secreto de firma se genera en el servidor y se muestra una sola vez.",
@@ -6132,6 +6340,8 @@
     "STATUS_DISABLED": "Desactivado automáticamente",
     "STATUS_REVOKED": "Revocado",
     "DISABLED_HINT": "{{count}} fallos consecutivos - repare el receptor y luego pulse «Reanudar».",
+    "DISABLED_HINT_ONE": "{{count}} fallo consecutivo - repare el receptor y luego pulse «Reanudar».",
+    "DISABLED_HINT_OTHER": "{{count}} fallos consecutivos - repare el receptor y luego pulse «Reanudar».",
     "PING": "Ping",
     "PING_QUEUED": "Envío de prueba en cola - saldrá en el próximo barrido.",
     "PAUSE": "Pausar",
@@ -6448,6 +6658,10 @@
     "ZIP_CODE": "Código postal",
     "AGE_YEARS": "{{count}} años",
     "AGE_YEAR": "{{count}} año",
+    "AGE_DAY": "{{count}} día",
+    "AGE_DAYS": "{{count}} días",
+    "AGE_MONTH": "{{count}} mes",
+    "AGE_MONTHS": "{{count}} meses",
     "CHART_UNAVAILABLE_TITLE": "Este expediente no se puede abrir aquí",
     "PHONE_GUARDIAN_HINT": "Para un niño, puede dejarlo vacío e indicar el teléfono del padre, la madre o el tutor en «Contacto de emergencia».",
     "PHONE_FROM_GUARDIAN": "Vacío: el teléfono del padre, la madre o el tutor («Contacto de emergencia») se registrará como contacto de este paciente.",
@@ -6528,8 +6742,8 @@
     "ACCESS_LOGS": "Registros de acceso",
     "ACTIVATE": "Activar",
     "ACTIVE_CONNECTIONS": "Conexiones activas",
-    "ACTIVE_RELEASES": "Versiones activas",
-    "ACTIVE_WINDOWS": "Ventanas activas",
+    "ACTIVE_RELEASES": "Despliegues en curso",
+    "ACTIVE_WINDOWS": "Ventanas en curso",
     "API_KEYS": "Claves de API",
     "API_KEY_KEEP": "Dejar en blanco para conservar el valor actual",
     "API_KEY_REF": "Referencia de clave API",
@@ -6591,7 +6805,7 @@
     "FEATURE_FLAG": "Indicador de función",
     "FEATURE_TOGGLES": "Interruptores de funciones",
     "FREE": "Libre",
-    "FREEZE_CHANGES_DURING": "Congelar cambios durante",
+    "FREEZE_CHANGES_DURING": "Congelar los cambios durante la ventana",
     "GB": "GB",
     "HEALTHY": "Correcto",
     "HOSPITALS": "Hospitales",
@@ -6622,6 +6836,12 @@
     "MAINTENANCE_MESSAGE": "Mensaje de mantenimiento",
     "MAINTENANCE_MODE": "Modo de mantenimiento",
     "MANAGED": "Administrado",
+    "MODULE_ACTIVE_ONE": "{{count}} activo",
+    "MODULE_ACTIVE_OTHER": "{{count}} activos",
+    "MODULE_PENDING_ONE": "{{count}} pendiente",
+    "MODULE_PENDING_OTHER": "{{count}} pendientes",
+    "MODULE_MANAGED_ONE": "{{count}} administrado",
+    "MODULE_MANAGED_OTHER": "{{count}} administrados",
     "MANAGED_BY_PLATFORM": "Administrado por la plataforma",
     "MAX_ATTEMPTS": "Máximo de intentos de inicio de sesión",
     "MAX_HOSPITALS": "Máximo de hospitales",
@@ -6760,7 +6980,10 @@
       "STATUS_CHANGED": "Estado del servicio cambiado a {{status}}",
       "STATUS_CHANGE_FAILED": "Error al cambiar el estado",
       "TASK_DETAILS": "{{title}}: {{nextAction}} | {{metricLabel}}: {{metricValue}}",
-      "VALIDATION_FAILED": "Corrija estos campos: {{errors}}"
+      "VALIDATION_FAILED": "Corrija estos campos: {{errors}}",
+      "RELEASE_UPDATED": "Ventana de despliegue «{{name}}» modificada",
+      "RELEASE_CANCELLED": "Ventana de despliegue «{{name}}» cancelada",
+      "RELEASE_CANCEL_FAILED": "No se pudo cancelar la ventana."
     },
     "TOTAL_INTEGRATIONS": "Total de integraciones",
     "UAT": "UAT",
@@ -6773,7 +6996,18 @@
     "VERSION": "Versión",
     "VIEW_DETAILS": "Ver detalles",
     "VIEW_DOCS": "Ver documentación",
-    "WEBHOOKS": "Webhooks"
+    "WEBHOOKS": "Webhooks",
+    "PLANNED_WINDOWS_LABEL": "Ventanas planificadas",
+    "EDIT_RELEASE_WINDOW": "Modificar la ventana de despliegue",
+    "CANCEL_RELEASE": "Cancelar la ventana",
+    "CANCEL_RELEASE_CONFIRM_BODY": "Permanecerá en la lista como cancelada y su congelación de cambios no se aplicará.",
+    "RELEASE_SHOW_DETAIL": "Detalle",
+    "RELEASE_HIDE_DETAIL": "Ocultar el detalle",
+    "RELEASE_CREATED_AT": "Creada el",
+    "RELEASE_UPDATED_AT": "Modificada el",
+    "CANCEL_RELEASE_REASON": "Motivo de la cancelación",
+    "CANCEL_RELEASE_KEEP": "Conservar la ventana",
+    "CANCEL_RELEASE_TITLE": "¿Cancelar esta ventana de despliegue?"
   },
   "PORTAL": {
     "VITALS": {
@@ -7809,7 +8043,7 @@
         "MEDICATION_DEACTIVATED": "Medicamento desactivado",
         "MFA_BACKUP_USED": "Código de respaldo MFA usado",
         "MFA_CHALLENGE": "Desafío MFA",
-        "MFA_ENROLLED": "MFA registrada",
+        "MFA_ENROLLED": "Configuración de la verificación en dos pasos iniciada",
         "MFA_FAILURE": "Fallo de MFA",
         "MFA_VERIFIED": "MFA verificado",
         "MTM_INTERVENTION_RECORDED": "Intervención farmacéutica registrada",
@@ -7855,6 +8089,7 @@
         "PROVIDER_VERIFICATION_REVOKED": "Verificación del proveedor revocada",
         "PROVIDER_VERIFIED": "Proveedor verificado",
         "EMERGENCY_BLOOD_RELEASED": "Sangre entregada de urgencia sin prueba cruzada",
+        "BLOOD_UNIT_ADDED_BEYOND_REQUEST": "Unidad de sangre añadida por encima de la solicitud",
         "O_POSITIVE_RELEASE_DECIDED": "Entrega de urgencia de O positivo decidida",
         "O_POSITIVE_RELEASE_COUNTERSIGNED": "Entrega de urgencia de O positivo contrafirmada",
         "O_POSITIVE_RELEASE_REVIEWED": "Entrega de urgencia de O positivo revisada",
@@ -7988,7 +8223,20 @@
         "DISPENSE_POSTED_TO_ADMISSION_ACCOUNT": "Fill charged to the account of the hospital stay",
         "CLINICAL_RULE_SIGNED_OFF": "Conjunto de reglas clínicas validado",
         "CLINICAL_RULE_SIGNOFF_REVOKED": "Validación de regla clínica revocada",
-        "AUDIT_RETENTION_PURGED": "Registros de auditoría eliminados tras el plazo de conservación"
+        "MINOR_PORTAL_ACTION_REFUSED": "Acción del portal rechazada a un menor",
+        "AUDIT_RETENTION_PURGED": "Registros de auditoría eliminados tras el plazo de conservación",
+        "INSURER_CLAIM_BATCH_DRAFTED": "Draft claim sheet built or changed",
+        "INSURER_CLAIM_BATCH_SUBMITTED": "Claim sheet sent to the payer",
+        "INSURER_CLAIM_BATCH_CANCELLED": "Claim sheet cancelled",
+        "INSURER_CLAIM_BATCH_EXPORTED": "Claim sheet exported",
+        "INSURER_PAYMENT_RECORDED": "Insurer payment recorded or allocated",
+        "INSURER_PAYMENT_REVERSED": "Insurer payment reversed",
+        "INSURER_CLAIM_LINE_REFUSED": "Claim line refused by the payer",
+        "INSURER_CLAIM_LINE_REBILLED": "Refused amount billed to the patient",
+        "INSURER_CLAIM_WRITE_OFF_REQUESTED": "Write-off requested",
+        "INSURER_CLAIM_WRITE_OFF_APPROVED": "Write-off approved",
+        "INSURER_CLAIM_WRITE_OFF_REFUSED": "Write-off refused",
+        "INSURER_CLAIM_WRITE_OFF_CANCELLED": "Write-off request withdrawn"
       },
       "TREATMENT_PLAN_TASK_STATUS": {
         "CANCELLED": "Cancelada",
@@ -8376,6 +8624,7 @@
         "RETURN": "Devolución",
         "SALE": "Counter sale",
         "QUARANTINE": "Cuarentena",
+        "WARD_DRAW": "Retirada de la unidad",
         "DESTRUCTION": "Destrucción"
       },
       "INVOICE_ITEM_CATEGORY": {
@@ -8544,6 +8793,7 @@
         "PATIENT_NOTIFICATION_DELIVERY": "Patient notification send",
         "PAYER": "Payer",
         "PAYER_PLAN": "Payer plan",
+        "INSURER_CLAIM_BATCH": "Insurer claim bordereau",
         "HOSPITAL_PACS_SETTINGS": "Conexión PACS",
         "LAB_QC_TARGET": "Objetivo de CC del laboratorio",
         "INSTRUMENT_OUTBOX_MESSAGE": "Mensaje de la bandeja de salida de instrumentos",
@@ -9882,6 +10132,8 @@
     "NO_ROLES": "No se encontraron roles",
     "NO_ROLES_FOUND": "No se encontraron roles",
     "PERMISSIONS": "Permisos",
+    "PERMISSIONS_COUNT_ONE": "{{count}} permiso",
+    "PERMISSIONS_COUNT_OTHER": "{{count}} permisos",
     "ROLE_NAME": "Nombre del rol",
     "SAVE_PERMISSIONS": "Guardar permisos",
     "SEARCH": "Buscar roles...",
@@ -9892,6 +10144,7 @@
     "TITLE": "Roles y permisos",
     "USERS_COUNT": "Usuarios",
     "CODE_PLACEHOLDER_EXAMPLE": "p. ej., ROLE_PHARMACIST",
+    "NAME_PLACEHOLDER_EXAMPLE": "p. ej., Farmacéutico(a) jefe",
     "TOAST": {
       "LOAD_FAILED": "Error al cargar los roles",
       "NAME_REQUIRED": "El nombre del rol es obligatorio",
@@ -10348,12 +10601,21 @@
     "NO_DEPARTMENT_OPTION": "— Ningún departamento —",
     "DEPARTMENTS_LOAD_FAILED": "No se pudieron cargar los departamentos.",
     "REACTIVATE": "Reactivar",
-    "REQUIRES_ASSIGNMENT": "Gestionar las asignaciones para restablecer el acceso del personal"
+    "REQUIRES_ASSIGNMENT": "Gestionar las asignaciones para restablecer el acceso del personal",
+    "MEMBERS_COUNT_ONE": "{{count}} miembro del personal",
+    "MEMBERS_COUNT_OTHER": "{{count}} miembros del personal",
+    "FILTER_HOSPITAL": "Hospital",
+    "ALL_HOSPITALS": "Todos los hospitales",
+    "FILTER_STATUS": "Estado",
+    "ALL_STATUSES": "Activos y desactivados",
+    "STATUS_ACTIVE": "Activos",
+    "STATUS_INACTIVE": "Desactivados"
   },
   "TREATMENT": {
     "ACTIVE": "Activo",
     "AUTHOR": "Autor",
     "AUTHOR_STAFF": "Autor / Personal",
+    "AUTHOR_SELF_MISSING": "No se encontró su ficha de personal en este hospital: el plan aún no tiene autor. Pida al administrador del hospital que verifique su asignación aquí.",
     "CANCELLED": "Cancelado",
     "CHANGE_PATIENT": "Cambiar paciente",
     "CLOSE_DETAIL": "Cerrar detalle",
@@ -10793,6 +11055,8 @@
     "title": "Bandeja de entrada",
     "unreadCount": "Número de elementos no leídos",
     "unread": "{{count}} sin leer",
+    "unread_ONE": "{{count}} sin leer",
+    "unread_OTHER": "{{count}} sin leer",
     "urgent": "Urgente",
     "openVisitToSign": "Abrir la visita para firmar",
     "lastUpdated": "Última actualización: {{time}}",
@@ -10835,8 +11099,27 @@
       "sending": "Sending…",
       "sent": "Request sent to the platform administrators.",
       "failed": "The request could not be sent. Try again.",
-      "required": "This field is required."
-    }
+      "required": "This field is required.",
+      "sentTitle": "Solicitudes enviadas",
+      "sentEmpty": "Su hospital aún no ha enviado ninguna solicitud a la plataforma.",
+      "sentLoadFailed": "No se pudieron cargar las solicitudes enviadas.",
+      "reference": "N.º de ref. {{reference}}",
+      "sentByMe": "enviada por usted",
+      "sentBy": "enviada por {{name}}",
+      "readOn": "leída el {{date}}",
+      "handledOn": "atendida el {{date}}",
+      "showMessage": "Ver el mensaje",
+      "hideMessage": "Ocultar el mensaje",
+      "followUp": "Reiterar",
+      "followUpSubject": "Seguimiento ref. {{reference}}: {{subject}}",
+      "more": "Ver más",
+      "status": {
+        "SENT": "Enviada",
+        "READ": "Leída",
+        "HANDLED": "Atendida"
+      }
+    },
+    "openChat": "Abrir la conversación"
   },
   "common": {
     "loading": "Cargando…"
@@ -11233,7 +11516,7 @@
     "FORMULARY": "Formulario farmacéutico",
     "FULFILLMENT_MODE": "Modo de dispensación",
     "GENERIC_NAME": "Nombre genérico",
-    "GENERIC_NAME_PLACEHOLDER": "p. ej., Amoxicillin",
+    "GENERIC_NAME_PLACEHOLDER": "p. ej. amoxicilina (DCI)",
     "GOODS_RECEIPT_SUBTITLE": "Recibir y registrar las entregas de existencias",
     "GOODS_RECEIPT_TITLE": "Recepción de mercancías",
     "INSUFFICIENT_STOCK": "Existencias insuficientes",
@@ -11255,8 +11538,8 @@
     "MEDICATION": "Medicamento",
     "MED_CREATED": "Medicamento creado",
     "MED_CREATE_FAILED": "Error al crear el medicamento",
-    "MED_DELETED": "Medicamento eliminado",
-    "MED_DELETE_FAILED": "Error al eliminar el medicamento",
+    "MED_DELETED": "Medicine withdrawn from the catalogue",
+    "MED_DELETE_FAILED": "The medicine could not be withdrawn from the catalogue",
     "MED_REQUIRED_FIELDS": "El nombre (FR) y el nombre genérico son obligatorios",
     "MED_UPDATED": "Medicamento actualizado",
     "MED_UPDATE_FAILED": "Error al actualizar el medicamento",
@@ -11546,7 +11829,7 @@
     "CANCEL_READY_SUCCESS": "Preparación cancelada.",
     "CANCEL_READY_FAILED": "No se pudo cancelar la preparación.",
     "PREPARED_BY": "Preparada por {{name}}",
-    "STOCK_REMAINING": "Quedan {{qty}} (umbral: {{threshold}})",
+    "STOCK_REMAINING": "In stock: {{qty}} (threshold: {{threshold}})",
     "UNITS": "unidades",
     "BADGE_ESSENTIAL": "Esencial",
     "BADGE_CONTROLLED": "Controlado",
@@ -11611,9 +11894,9 @@
     "REGISTER_RETURN_FILL": "Devolución, ref. lote {{lot}} dispensado el {{date}}",
     "REGISTER_RETURN_FILL_DATE": "Devolución de la dispensación del {{date}}",
     "CATALOG_APPROVAL": {
-      "PANEL_TITLE": "Aprobación del formulario y de los límites de dosis",
+      "PANEL_TITLE": "Approval of the formulary and of the dose limits",
       "PENDING_COUNT": "{{count}} pendientes de aprobación",
-      "INTRO": "Un medicamento nuevo, un cambio en lo que se prescribe y dispensa (nombre, código ATC, forma, dosis, vía, controlado) y todo límite de dosis solo entran en vigor tras la aprobación de una persona distinta de la que los propuso: un farmacéutico del establecimiento para el formulario; un farmacéutico o el médico jefe para los límites de dosis. Hasta entonces, la prescripción y la dispensación usan la versión vigente.",
+      "INTRO": "A new medicine, a change to what is prescribed and dispensed (name, ATC code, form, strength, route, controlled drug) and any dose limit take effect only once approved by a person other than the one who proposed them: for the formulary, a pharmacist of the hospital, or its chief physician when the hospital has no active pharmacist; for the dose limits, a pharmacist or the chief physician. Until then, prescribing and dispensing use the version in force. Una propuesta para la lista nacional la aprueba o la rechaza un administrador de la plataforma.",
       "VIEW_PENDING": "Pendientes de aprobación",
       "VIEW_HISTORY": "Historial de versiones",
       "EMPTY_PENDING": "Ninguna versión pendiente de aprobación.",
@@ -11621,20 +11904,23 @@
       "EMPTY_ENTRY": "Ninguna versión registrada para este artículo: es anterior al circuito de aprobación.",
       "LOAD_FAILED": "No se pudieron cargar las versiones.",
       "KIND": {
-        "FORMULARY": "Formulario",
+        "FORMULARY": "Formulary",
         "DOSE_LIMIT": "Límites de dosis"
       },
       "CHANGE": {
         "CREATE": "Medicamento nuevo",
         "UPDATE": "Modificación",
-        "RATIFY": "Valores vigentes enviados tal cual"
+        "RATIFY": "Valores vigentes enviados tal cual",
+        "WITHDRAWAL": "Withdrawal from the catalogue"
       },
       "STATUS": {
         "PENDING_APPROVAL": "Pendiente de aprobación",
         "APPROVED": "Aprobada, vigente",
+        "APPROVED_WITHDRAWN": "Validada, ya no vigente (retirada del formulario)",
         "REJECTED": "Rechazada",
         "SUPERSEDED": "Sustituida por una versión posterior",
-        "WITHDRAWN": "Retirada por su autor"
+        "WITHDRAWN": "Retirada por su autor",
+        "RECORDED": "Withdrawn from the catalogue"
       },
       "VERSION": "Versión {{n}}",
       "PROPOSED_BY": "Propuesta por",
@@ -11644,7 +11930,8 @@
         "SUPERSEDED": "Aprobada por",
         "REJECTED": "Rechazada por",
         "WITHDRAWN": "Retirada por",
-        "PENDING_APPROVAL": "Decisión"
+        "PENDING_APPROVAL": "Decisión",
+        "RECORDED": "Withdrawn by"
       },
       "DECISION_REASON": "Motivo de la decisión",
       "DECISION_BASIS_LABEL": "En calidad de",
@@ -11662,8 +11949,9 @@
       "BAND": "{{min}} a {{max}} kg: {{dose}}, {{perDay}} tomas/día",
       "OWN_PROPOSAL_NOTE": "Usted propuso esta versión: otra persona debe aprobarla.",
       "ROLE_NOTE": {
-        "FORMULARY": "Solo un farmacéutico del establecimiento, distinto del autor, aprueba o rechaza un artículo del formulario (el médico jefe solo si el establecimiento no tiene ningún farmacéutico activo).",
-        "DOSE_LIMIT": "Solo un farmacéutico del establecimiento o su médico jefe, distinto del autor, aprueba o rechaza los límites de dosis."
+        "FORMULARY": "Only a pharmacist of the hospital, other than the author, approves or refuses a formulary entry (the chief physician only when the hospital has no active pharmacist).",
+        "DOSE_LIMIT": "Solo un farmacéutico del establecimiento o su médico jefe, distinto del autor, aprueba o rechaza los límites de dosis.",
+        "PLATFORM": "Solo un administrador de la plataforma, distinto del autor, aprueba o rechaza una propuesta para la lista nacional."
       },
       "APPROVE": "Aprobar",
       "REFUSE": "Rechazar",
@@ -11690,12 +11978,12 @@
       "SUBMIT_FOR_APPROVAL": "Enviar a aprobación",
       "CHANGE_REASON": "Motivo (lo lee la persona que aprueba)",
       "CHANGE_REASON_REQUIRED": "Indique el motivo: lo lee la persona que aprueba y se conserva en el historial.",
-      "CREATE_HINT": "El medicamento podrá prescribirse y dispensarse cuando lo apruebe un farmacéutico del establecimiento, distinto de usted.",
+      "CREATE_HINT": "The medicine can be prescribed and dispensed once approved by a pharmacist of the hospital other than you (its chief physician when the hospital has no active pharmacist).",
       "EDIT_HINT_PROPOSES": "Está cambiando lo que se prescribe y dispensa: el cambio se envía a aprobación y el artículo conserva sus valores actuales hasta entonces. La categoría, la lista esencial, la descripción y la categoría sensible se guardan de inmediato.",
       "EDIT_HINT_DIRECT": "Nada de lo que se prescribe o dispensa cambia: se guarda de inmediato, sin aprobación.",
       "DOSING_HINT": "Los límites se envían a aprobación: otro farmacéutico o el médico jefe los aprueba. Hasta entonces, el control de dosis usa los límites vigentes.",
       "DOSING_PENDING_NOTE": "Ya hay límites pendientes de aprobación para este artículo: deben aprobarse, rechazarse o retirarse antes de proponer otros.",
-      "PROPOSED_TOAST_CREATE": "Medicamento propuesto: pendiente de aprobación por un farmacéutico",
+      "PROPOSED_TOAST_CREATE": "Medicine proposed: awaiting approval",
       "PROPOSED_TOAST_UPDATE": "Cambio enviado a aprobación: el artículo conserva sus valores actuales hasta entonces",
       "PROPOSED_TOAST_DOSING": "Límites de dosis enviados a aprobación",
       "FIELD": {
@@ -11721,7 +12009,24 @@
         "manualReviewUnderMonths": "Revisión manual antes de (meses)",
         "weightBands": "Bandas de peso",
         "source": "Fuente de los valores"
-      }
+      },
+      "WITHDRAWAL_NOTE": "The medicine was withdrawn from the catalogue: it can no longer be prescribed or dispensed. The withdrawal took effect at once, with no approval.",
+      "COL_BEFORE_DECIDED": "Before this version",
+      "COL_AFTER": {
+        "PENDING_APPROVAL": "Proposed",
+        "APPROVED": "Approved, in force",
+        "SUPERSEDED": "Approved, replaced since",
+        "REJECTED": "Proposed, refused",
+        "WITHDRAWN": "Proposed, taken back",
+        "RECORDED": "After the withdrawal"
+      },
+      "APPROVE_CONFIRM_TITLE": "Approve this version?",
+      "APPROVE_CONFIRM_MESSAGE": "{{label}}: the version takes effect at once for prescribing and dispensing. An approved version cannot be undone; correcting it needs a new proposal.",
+      "APPROVE_CONFIRM_SIMILAR": "{{label}}: the version takes effect at once and cannot be undone. Note: the catalogue already holds {{similar}}. Check it is not the same medicine.",
+      "INTRO_PLATFORM": "Cola de la lista nacional. Un medicamento propuesto para la lista nacional, por un establecimiento o por un administrador de la plataforma, solo entra en vigor cuando lo aprueba un administrador de la plataforma distinto de quien lo propuso. Cada propuesta indica el establecimiento que la pide. Hasta entonces, ningún establecimiento la ve en su formulario.",
+      "CREATE_HINT_NATIONAL": "El medicamento se inscribirá en la lista nacional, para todos los establecimientos, cuando lo apruebe un administrador de la plataforma distinto de usted.",
+      "PROPOSED_TOAST_CREATE_NATIONAL": "Medicamento propuesto para la lista nacional: pendiente de la aprobación de un administrador de la plataforma",
+      "PROPOSED_FROM": "Propuesta desde"
     },
     "DOSING": {
       "ACTION": "Límites de dosis pediátricos",
@@ -11758,7 +12063,7 @@
       "HINT": "Una interacción grave detiene esta dispensación: indique el motivo para dispensar de todos modos. Se registra con la dispensación."
     },
     "ALERT_OVERRIDDEN": "Alerta anulada por el prescriptor: vea el motivo en la receta",
-    "LOTS_OTHER_FORM": "{{count}} lote(s) de este medicamento en otra forma no se ofrecen: la orden está escrita en «{{unit}}».",
+    "LOTS_OTHER_FORM": "{{count}} lots of this drug in another form are not offered: the order is written in \"{{unit}}\".",
     "SAVE_PRICE": "Guardar el precio",
     "WRITE_OFF_REMOVES_ONLY": "El deterioro y la caducidad solo retiran existencias: introduzca una cantidad negativa.",
     "WRITE_OFF_SIGN_HINT": "Este motivo retira existencias: introduzca una cantidad negativa (por ejemplo −2).",
@@ -11811,7 +12116,76 @@
     "STOCK_CONDITION_MISSING_LOSS": "Nada vuelve al stock: las unidades se registran como pérdida.",
     "CANCEL_READY_NOT_INTACT": "« Stock faltante o dañado » no puede volver a la venta como intacto: elija dañado, caducado, contaminado o faltante.",
     "LEDGER_REASON_MISSING": "Faltante en una preparación anulada (pérdida)",
-    "TRANSFER_NO_DESTINATIONS": "No hay otro almacén activo configurado en este hospital. Añada un almacén de destino en el registro de farmacias antes del traslado."
+    "TRANSFER_NO_DESTINATIONS": "No hay otro almacén activo configurado en este hospital. Añada un almacén de destino en el registro de farmacias antes del traslado.",
+    "LEDGER": {
+      "FILTER_MEDICINE": "Medicine or lot",
+      "FILTER_MEDICINE_PLACEHOLDER": "Medicine name or lot number",
+      "FILTER_FROM": "From",
+      "FILTER_TO": "To",
+      "CLEAR_FILTERS": "Clear the filters",
+      "TRANSFER_TO": "to {{store}}",
+      "TRANSFER_FROM": "from {{store}}",
+      "NO_MATCH": "No movement matches these filters.",
+      "NO_MATCH_HINT": "Widen the period or clear the filters."
+    },
+    "TRIGGER_ALERTS_HINT": "Sends an alert now to the pharmacists and the store manager for each item under its threshold that was not reported yet.",
+    "STOCK_PER_STORE_HINT": "The total adds up the hospital’s stores; a fill is taken from one store.",
+    "LOTS_OTHER_FORM_ONE": "{{count}} lot of this drug in another form is not offered: the order is written in \"{{unit}}\".",
+    "OFFLINE_SYNCED_ONE": "{{count}} dispense synced",
+    "OFFLINE_SYNCED_WITH_PENDING_ONE": "{{count}} dispense synced — still queued: {{failed}}",
+    "OFFLINE_SYNC_FAILED_ONE": "Sync failed — {{count}} dispense still queued",
+    "CATALOG_DUPLICATE": {
+      "TITLE": "The catalogue already holds a medicine that looks like this one:",
+      "APPROVER_TITLE": "The catalogue already holds a medicine that looks like this proposal:",
+      "APPROVER_HINT": "Check it is not the same medicine before approving. An exact duplicate is refused.",
+      "STATE": {
+        "IN_CATALOGUE": "in the catalogue",
+        "WITHDRAWN": "withdrawn from the catalogue",
+        "PENDING": "proposal awaiting approval",
+        "REFUSED": "propuesta rechazada"
+      },
+      "PLATFORM": "national list",
+      "EXACT": "identical",
+      "EXACT_HINT": "Same name, same form and same strength: this proposal would be refused. Edit the entry that is there.",
+      "SIMILAR_HINT": "If it is the same medicine, edit the entry that is there. If it is another strength or another form, you may send the proposal.",
+      "SIMILAR_TOAST": "A medicine that looks like this one is already in the catalogue: check the list before sending.",
+      "SEND_ANYWAY": "Send for approval anyway",
+      "EXACT_IN_CATALOGUE": "This medicine is already in the catalogue: {{label}}.",
+      "EXACT_PENDING": "The same medicine is already proposed and awaiting approval: {{label}}.",
+      "EXACT_HINT_PENDING": "Mismo nombre, misma forma y misma dosis que una propuesta pendiente: esta propuesta sería rechazada. Espere la decisión sobre la propuesta pendiente, o pida a su autor que la retire.",
+      "REFUSED_TITLE": "Una propuesta parecida fue rechazada recientemente:",
+      "REFUSED_REASON": "Rechazada el {{date}}: {{reason}}",
+      "REFUSED_TOAST": "Una propuesta parecida fue rechazada recientemente: lea el motivo antes de enviar."
+    },
+    "CATALOG_WITHDRAW": {
+      "ACTION": "Withdraw from the catalogue",
+      "TITLE": "Withdraw this medicine from the catalogue?",
+      "REASON": "Reason for the withdrawal",
+      "CONFIRM": "Withdraw from the catalogue",
+      "EXPLAIN": "It can no longer be prescribed or dispensed. The withdrawal takes effect at once; your name, the date and the reason are kept in the history of the entry. Putting it back will need an approval."
+    },
+    "CATALOG_SUBTITLE_GLOBAL": "La lista nacional y el formulario de cada establecimiento: cada fila indica el formulario al que pertenece",
+    "CATALOG_SCOPE": {
+      "LEGEND": "Inscribir este medicamento",
+      "OPTION": {
+        "HOSPITAL": "Solo en este establecimiento",
+        "NATIONAL": "En la lista nacional (propuesta)"
+      },
+      "OPTION_HINT": {
+        "HOSPITAL": "En el formulario del establecimiento donde trabaja; lo aprueba un farmacéutico del establecimiento distinto de usted.",
+        "NATIONAL": "Compartido por todos los establecimientos; lo aprueba o rechaza un administrador de la plataforma distinto de usted."
+      },
+      "HINT": "Elija dónde se inscribe el medicamento: nada se elige por usted.",
+      "GLOBAL_VIEW_HINT": "Está en vista global: solo se ofrece la lista nacional. Para inscribirlo en el formulario de un establecimiento, elija antes ese establecimiento en el selector de establecimiento.",
+      "REQUIRED": "Elija dónde inscribir el medicamento: solo este establecimiento, o la lista nacional.",
+      "CHOOSE_HINT": "Elija primero dónde inscribir el medicamento: quién lo aprueba depende de ello.",
+      "CURRENT": "Formulario:",
+      "NATIONAL_BADGE": "Lista nacional",
+      "HOSPITAL_UNNAMED": "Establecimiento",
+      "FILTER_LABEL": "Formulario",
+      "FILTER_ALL": "Todos los formularios",
+      "FILTER_ALL_HOSPITALS": "Todos los establecimientos (sin la lista nacional)"
+    }
   },
   "LAB_QC": {
     "TITLE": "Panel de control de calidad",
@@ -12518,9 +12892,13 @@
     "WORKLIST_SPECIALIST_REFERRAL": "Derivación a especialista",
     "WORKLIST_PSYCHOSOCIAL": "Psicosocial",
     "WORKLIST_ALL": "Todos",
+    "RECORD_ONE": "expediente",
     "RECORDS": "registros",
-    "NO_HISTORIES": "Sin antecedentes maternos",
+    "NO_HISTORIES": "Ningún expediente en esta lista",
     "NO_HISTORIES_HINT": "Los registros de esta lista aparecerán aquí.",
+    "NO_HISTORIES_IN": "Ningún expediente en la lista «{{list}}»",
+    "NO_HISTORIES_OTHER_ONE": "{{count}} expediente en «{{list}}»: elija otra lista arriba.",
+    "NO_HISTORIES_OTHER_MANY": "{{count}} expedientes en «{{list}}»: elija otra lista arriba.",
     "PATIENT": "Paciente",
     "RECORDED": "Registrado",
     "VERSION": "Versión",
@@ -12632,6 +13010,7 @@
     "STATUS_CANCELLED": "Cancelada",
     "REFERRALS_LOAD_ERROR": "Error al cargar las derivaciones",
     "GESTATIONAL_AGE": "Edad gestacional (semanas)",
+    "GESTATIONAL_AGE_SHORT": "Edad gestacional",
     "REFERRAL_REASON": "Motivo de la derivación",
     "CLINICAL_INDICATION": "Indicación clínica",
     "HISTORY_SUMMARY": "Resumen de antecedentes",
@@ -13136,6 +13515,10 @@
     "CHECKLIST": "Lista de verificación del perfil",
     "REGENERATE": "Regenerar código",
     "REGENERATE_TITLE": "Regenerar código de asignación",
+    "REACTIVATE": "Reactivar",
+    "REACTIVATE_CONFIRM": "¿Reactivar a {{name}} en {{hospital}} con el rol {{role}}?",
+    "REACTIVATE_BODY": "La asignación existente se reactiva tal como estaba: mismo hospital, mismo rol. Para cambiar el rol o el hospital, use «Editar».",
+    "REACTIVATED": "Asignación reactivada",
     "REGENERATE_WARNING": "Esto rota los códigos de asignación y confirmación y RESTABLECE cualquier verificación existente: la persona deberá verificar de nuevo.",
     "RESEND_ON_REGEN": "Reenviar la notificación con el nuevo código",
     "RESEND": "Reenviar notificación",
@@ -13276,7 +13659,8 @@
     "ALL_STATUSES": "Todos los estados",
     "ROT_HEALTHY": "Saludable",
     "ROT_WARNING": "Advertencia",
-    "ROT_FORCE_REQUIRED": "Forzado requerido",
+    "ROT_FORCE_REQUIRED": "Rotación vencida",
+    "ROT_RESET_PENDING": "Restablecimiento pendiente",
     "ROTATION_LOAD_ERROR": "Error al cargar los datos de rotación",
     "ROTATION_EMPTY": "Sin usuarios para mostrar",
     "PASSWORD_AGE": "Edad de la contraseña",
@@ -13347,6 +13731,8 @@
     "NO_BASELINE_YET": "Aún no existe una línea base",
     "EXPORT_ERROR": "La exportación falló",
     "TEMPLATE_IMPORTED": "{{count}} reglas importadas al conjunto {{code}}",
+    "IMPORT_CONFIRM_TITLE": "¿Importar esta plantilla?",
+    "IMPORT_CONFIRM_MESSAGE": "Cada importación crea un nuevo conjunto de reglas, aunque ya se haya creado uno a partir de esta plantilla.",
     "SIMULATE_TITLE": "Simular: {{title}}",
     "SCENARIO": "Escenario",
     "SCENARIO_HINT": "p. ej. Implementar MFA para todos los clínicos",
@@ -13357,7 +13743,43 @@
     "IMPACTED_CONTROLLERS": "Controladores impactados",
     "RECOMMENDED_ACTIONS": "Acciones recomendadas",
     "SCENARIO_REQUIRED": "Se requiere un escenario",
-    "SIM_RULES_REQUIRED": "La plantilla no tiene reglas para simular"
+    "SIM_RULES_REQUIRED": "La plantilla no tiene reglas para simular",
+    "AGE_DAYS_ONE": "{{count}} día",
+    "AGE_DAYS_OTHER": "{{count}} días",
+    "DEFAULT_NAME": {
+      "DEFAULT_ORG": "Organización sanitaria predeterminada",
+      "ACCESS_CONTROL": "Política de control de acceso predeterminada",
+      "PATIENT_DATA_ACCESS": "Regla de acceso a los datos de pacientes",
+      "ADMIN_ENDPOINT_ACCESS": "Regla de acceso a las funciones de administración",
+      "DATA_PROTECTION": "Política de protección de datos predeterminada",
+      "AUDIT_LOGGING": "Política de registro de auditoría predeterminada",
+      "AUDIT_SENSITIVE": "Auditoría de operaciones sensibles",
+      "PASSWORD_POLICY": "Política de contraseñas predeterminada",
+      "PASSWORD_MIN_LENGTH": "Longitud mínima de la contraseña",
+      "SESSION_MANAGEMENT": "Política de gestión de sesiones predeterminada",
+      "SESSION_TIMEOUT": "Expiración de sesión",
+      "ROLE_MANAGEMENT": "Política de gestión de roles predeterminada",
+      "DESC_DEFAULT_ORG": "Organización por defecto de los hospitales sin organización asignada",
+      "DESC_ACCESS_CONTROL": "Reglas de control de acceso por defecto de las organizaciones de salud",
+      "DESC_PATIENT_DATA_ACCESS": "Controla el acceso a los datos de los pacientes según el rol",
+      "DESC_ADMIN_ENDPOINT_ACCESS": "Controla el acceso a las funciones de administración",
+      "DESC_DATA_PROTECTION": "Reglas por defecto de protección de datos y privacidad",
+      "DESC_AUDIT_LOGGING": "Requisitos por defecto de registro de auditoría",
+      "DESC_AUDIT_SENSITIVE": "Auditar todas las operaciones médicas sensibles",
+      "DESC_PASSWORD_POLICY": "Requisitos por defecto de robustez de las contraseñas",
+      "DESC_PASSWORD_MIN_LENGTH": "Longitud mínima exigida de la contraseña",
+      "DESC_SESSION_MANAGEMENT": "Reglas por defecto de gestión y expiración de sesiones",
+      "DESC_SESSION_TIMEOUT": "Expiración de sesión, en minutos",
+      "DESC_ROLE_MANAGEMENT": "Reglas por defecto de asignación y gestión de roles",
+      "TPL_ROLE_SEGREGATION": "Separación de roles",
+      "TPL_LEAST_PRIVILEGE": "Mínimo privilegio operativo",
+      "TPL_VPN": "Acceso obligatorio por VPN",
+      "TPL_GEOFENCE": "Sesiones limitadas a una zona geográfica",
+      "TPL_DEVICE_PATCH": "Actualizaciones de los dispositivos al día",
+      "TPL_QUARANTINE": "Cuarentena de los dispositivos no conformes",
+      "TPL_ADAPTIVE_MFA": "Doble autenticación adaptativa",
+      "TPL_CREDENTIAL_ROTATION": "Renovación de las credenciales"
+    }
   },
   "EDUCATION": {
     "TITLE": "Educación del paciente",
@@ -13602,6 +14024,9 @@
     "LATE_ENTRY": "registro tardío"
   },
   "MICRO": {
+    "OTHER_REPORTS_EARLIER_MANY": "Esta solicitud también tiene informes anteriores:",
+    "OTHER_REPORTS_EARLIER": "Esta solicitud también tiene un informe anterior:",
+    "OTHER_REPORTS_LATER": "Existe un informe más reciente para esta solicitud: léalo antes de fiarse de este.",
     "SUSCEPTIBILITY_REMOVE_CONFIRM": "¿Retirar este resultado de antibiograma?",
     "ISOLATE_REMOVE_CONFIRM": "¿Retirar este aislado y sus antibiogramas?",
     "CORRECTION_HISTORY": "Historial de correcciones",
@@ -13791,14 +14216,55 @@
     "AGGREGATE_ONLY_NOTE": "Solo recuentos: esta página nunca muestra historiales de pacientes.",
     "TOP_DIAGNOSES": "Diagnósticos principales",
     "BY_HOSPITAL": "Por hospital",
-    "BY_HOSPITAL_HINT": "Los diagnósticos principales de cada hospital para el mes.",
+    "BY_HOSPITAL_HINT": "Los principales diagnósticos de cada hospital en el período.",
     "TOTAL_SHOWN": "{{count}} registrados entre los diagnósticos mostrados",
     "RECORDED_TOTAL": "{{count}} registrados",
     "LEADING": "Principal: {{diagnosis}}",
     "NO_DATA": "No se registraron diagnósticos en este período.",
     "LOAD_FAILED": "Error al cargar los datos de diagnóstico",
     "PREVIOUS_MONTH": "Mes anterior",
-    "NEXT_MONTH": "Mes siguiente"
+    "NEXT_MONTH": "Mes siguiente",
+    "PERIOD_TYPE": "Período",
+    "PERIOD_MONTH": "Mes",
+    "PERIOD_WEEK": "Semana",
+    "PREVIOUS_WEEK": "Semana anterior",
+    "NEXT_WEEK": "Semana siguiente",
+    "WEEK_LABEL": "Semana {{week}} ({{from}} – {{to}})",
+    "HOSPITAL_FILTER": "Establecimiento",
+    "HOSPITAL_FILTER_DEFAULT": "Ámbito actual",
+    "EXPORT": "Exportar (CSV)",
+    "IMMEDIATE": "Notificación inmediata",
+    "NOTIFIABLE_TITLE": "Enfermedades de notificación inmediata",
+    "NOTIFIABLE_CASES_ONE": "{{disease}}: {{count}} caso registrado",
+    "NOTIFIABLE_CASES_OTHER": "{{disease}}: {{count}} casos registrados",
+    "NOTIFIABLE_HINT": "Lista provisional (guía IDSR de la OMS y RSI 2005), a confirmar por su aprobador. No se notifica nada automáticamente.",
+    "CSV": {
+      "PERIOD": "Período",
+      "HOSPITAL": "Establecimiento",
+      "DIAGNOSIS": "Diagnóstico",
+      "CODES": "Códigos CIE-10",
+      "IMMEDIATE": "Notificación inmediata",
+      "COUNT": "Recuento",
+      "YES": "Sí",
+      "ALL_HOSPITALS": "Todos los establecimientos",
+      "FILE_NAME": "vigilancia"
+    },
+    "DISEASE": {
+      "MALARIA": "Paludismo",
+      "CHOLERA": "Cólera",
+      "MENINGOCOCCAL_MENINGITIS": "Meningitis meningocócica",
+      "MEASLES": "Sarampión",
+      "YELLOW_FEVER": "Fiebre amarilla",
+      "VIRAL_HAEMORRHAGIC_FEVER": "Fiebre hemorrágica viral",
+      "DENGUE": "Fiebre del dengue",
+      "PLAGUE": "Peste",
+      "POLIOMYELITIS": "Poliomielitis",
+      "ANTHRAX": "Carbunco",
+      "RABIES": "Rabia",
+      "SMALLPOX": "Viruela",
+      "SARS": "SRAS",
+      "NOVEL_INFLUENZA": "Gripe (nuevo subtipo)"
+    }
   },
   "REPORTS": {
     "DEACTIVATE_CONFIRM": "¿Desactivar el informe {{name}}? Sus ejecuciones programadas se detienen.",
@@ -13831,7 +14297,7 @@
     "NO_RUNS": "Sin ejecuciones para este informe",
     "WEEK_LABEL": "Semana {{week}}, {{year}}",
     "PERIOD_TOKEN": "Período",
-    "ROWS": "Filas",
+    "ROWS": "Filas de datos",
     "GENERATED_AT": "Generado",
     "ERROR": "Error",
     "TYPE_ENCOUNTER_ACTIVITY": "Actividad de consultas",
@@ -13843,7 +14309,15 @@
     "RUN_GENERATING": "Generando",
     "RUN_SUCCEEDED": "Enviado",
     "RUN_FAILED": "Fallido",
-    "RECIPIENT_INVALID": "«{{address}}» no es una dirección de correo electrónico válida."
+    "RECIPIENT_INVALID": "«{{address}}» no es una dirección de correo electrónico válida.",
+    "RUN_TITLE": "Ejecutar « {{name}} »",
+    "RUN_PERIOD": "Periodo a enviar",
+    "RUN_PERIOD_HINT": "Solo se ofrecen los periodos cerrados. Un periodo ya enviado no se puede volver a enviar.",
+    "RUN_ALREADY_SENT": "ya enviado",
+    "RUN_CONFIRM": "Generar y enviar",
+    "RUN_NOTICE_ONE": "Informe « {{name}} » generado y enviado para el periodo {{period}}: {{rows}} fila de datos.",
+    "RUN_NOTICE": "Informe « {{name}} » generado y enviado para el periodo {{period}}: {{rows}} filas de datos.",
+    "RUN_ALREADY_SENT_REFUSAL": "El informe de este periodo ya se envió: elija otro periodo."
   },
   "SLOT_ADMIN": {
     "TPL_RETIRE_CONFIRM": "¿Retirar esta plantilla de sesión?",
@@ -14087,7 +14561,7 @@
       "FIELD_ENABLED": "Permitir la entrega sin médico localizable",
       "EDIT_SETTING": "Cambiar este ajuste",
       "SETTING_SAVED": "Ajuste guardado",
-      "PROVISIONAL_NOTE": "Regla provisional (informe de investigación del 2026-11-26), que deben validar el médico jefe y un biólogo del CNTS/CRTS antes de usarla con pacientes.",
+      "PROVISIONAL_NOTE": "Regla provisional (informe de investigación del 26 de noviembre de 2026), que deben validar el médico jefe y un biólogo del CNTS/CRTS antes de usarla con pacientes.",
       "ROLE_ROLE_LAB_SCIENTIST": "Científico de laboratorio",
       "ROLE_ROLE_LAB_TECHNICIAN": "Técnico de laboratorio",
       "ROLE_ROLE_LAB_MANAGER": "Responsable del laboratorio",
@@ -14104,10 +14578,12 @@
       "GROUPS": "Paciente / unidad",
       "GROUP_UNKNOWN": "no tipado",
       "UNIT_CHOSEN": "Unidad elegida",
-      "CHOSEN_LEAST": "La mejor emparejada de {{count}} considerada(s)",
+      "CHOSEN_LEAST": "La mejor emparejada de las {{count}} bolsas consideradas",
+      "CHOSEN_LEAST_ONE": "La mejor emparejada de la única bolsa considerada",
+      "TAB": "Liberaciones incompatibles",
       "CHOSEN_NOT_LEAST": "No es la mejor emparejada de las {{count}} consideradas: elección del médico",
       "AUTHORITY": "Autoridad",
-      "DECLARED_BY": "declarado por {{name}} ({{role}})",
+      "DECLARED_BY": "entrega declarada por {{name}} ({{role}})",
       "COUNTERSIGN": "Refrendo",
       "COUNTERSIGN_ACTION": "Asumo esta decisión: refrendar",
       "DONE_BY": "{{name}}, {{at}}",
@@ -14280,6 +14756,7 @@
     "VERIFIER": "Segundo verificador",
     "VERIFIER_HINT": "Un enfermero, una matrona o un médico del establecimiento, junto a la cama con usted. No puede ser usted.",
     "VERIFICATION_METHOD": "Método de verificación",
+    "VERIFICATION_METHOD_DEFAULT": "Lectura de la pulsera",
     "REPORT_REACTION": "Notificar reacción",
     "REACTION_HINT": "Notificar una reacción detiene la transfusión y pone la unidad en cuarentena.",
     "REACTION_TYPE": "Reacción",
@@ -14331,6 +14808,9 @@
     "CROSSMATCH_ERROR": "La prueba fue rechazada. Compruebe los grupos ABO y Rh y el escrutinio de anticuerpos.",
     "UNIT_ISSUED": "Unidad entregada",
     "ISSUE_ERROR": "No se pudo entregar la unidad",
+    "ADD_UNIT_TITLE": "¿Añadir una unidad?",
+    "ADD_UNIT_MESSAGE": "Esta solicitud ya tiene todas las unidades pedidas. Añadir una más queda registrado a su nombre en el registro de auditoría.",
+    "ADD_UNIT_CONFIRM": "Añadir una unidad",
     "HUNG": "Transfusión iniciada",
     "HANG_ERROR": "No se pudo iniciar la transfusión",
     "REACTION_RECORDED": "Reacción registrada y transfusión detenida",
@@ -14447,10 +14927,14 @@
     "RECORD_HINT": "Registrar un fallecimiento marca al paciente como fallecido, rechaza la atención nueva y cierra sus hospitalizaciones y consultas abiertas, sus citas futuras y sus recordatorios. Solo un administrador del hospital puede corregir un fallecimiento registrado en el paciente equivocado, marcándolo como introducido por error, y lo que cerró sigue cerrado.",
     "RECORD_CONFIRM": "Registrar un fallecimiento cierra las hospitalizaciones y consultas abiertas de este paciente, cancela sus citas y recordatorios futuros y rechaza la atención nueva. Solo un administrador del hospital puede corregirlo, y lo que cerró sigue cerrado. ¿Continuar?",
     "CLOSURE_TITLE": "Defunción registrada. Se cerró lo siguiente:",
-    "CLOSURE_ADMISSIONS": "{{count}} ingreso(s) cerrado(s)",
-    "CLOSURE_ENCOUNTERS": "{{count}} consulta(s) cerrada(s)",
-    "CLOSURE_APPOINTMENTS": "{{count}} cita(s) futura(s) cancelada(s)",
-    "CLOSURE_RECALLS": "{{count}} recordatorio(s) cancelado(s)",
+    "CLOSURE_ADMISSIONS_ONE": "{{count}} ingreso cerrado",
+    "CLOSURE_ADMISSIONS_OTHER": "{{count}} ingresos cerrados",
+    "CLOSURE_ENCOUNTERS_ONE": "{{count}} consulta cerrada",
+    "CLOSURE_ENCOUNTERS_OTHER": "{{count}} consultas cerradas",
+    "CLOSURE_APPOINTMENTS_ONE": "{{count}} cita futura cancelada",
+    "CLOSURE_APPOINTMENTS_OTHER": "{{count}} citas futuras canceladas",
+    "CLOSURE_RECALLS_ONE": "{{count}} recordatorio cancelado",
+    "CLOSURE_RECALLS_OTHER": "{{count}} recordatorios cancelados",
     "CLOSURE_NOTHING": "No había nada abierto para este paciente.",
     "RECORDED": "Defunción registrada",
     "RECORD_ERROR": "No se pudo registrar la defunción",
@@ -14800,7 +15284,7 @@
   "MFA": {
     "CHALLENGE_CODE_HINT": "Introduzca el código de 6 dígitos de su aplicación de autenticación o un código de respaldo de 8 caracteres.",
     "CHALLENGE_NOT_ENROLLED": "Su cuenta requiere autenticación multifactor, pero aún no la ha configurado. Actívela ahora.",
-    "CHALLENGE_SIGNED_IN_AS": "Sesión iniciada como {{username}}",
+    "CHALLENGE_ACCOUNT": "Cuenta: {{username}}",
     "CHALLENGE_TITLE": "Verifique su identidad",
     "CHALLENGE_VERIFY": "Verificar",
     "CHALLENGE_VERIFYING": "Verificando…",
@@ -14828,7 +15312,7 @@
     "BACK_TO_SIGN_IN": "Volver al inicio de sesión"
   },
   "LAB_OPS": {
-    "AGING": "Antigüedad (>24h)",
+    "AGING": "Solicitudes abiertas más de 24 h",
     "AVG_TAT_TODAY": "Tiempo medio (hoy)",
     "AVG_TAT_WEEK": "Tiempo medio (semana)",
     "CANCELLED_TODAY": "Canceladas hoy",
@@ -14866,7 +15350,8 @@
       "NOT_FOUND_TITLE": "Establecimiento proveedor no encontrado",
       "NOT_FOUND_TEXT": "Puede que se haya eliminado o que el enlace sea incorrecto.",
       "NOT_AVAILABLE_TITLE": "No disponible",
-      "NOT_AVAILABLE_TEXT": "Esta página no está disponible para su cuenta en este establecimiento. Si cree que debería estarlo, contacte con el administrador de su establecimiento."
+      "NOT_AVAILABLE_TEXT": "Esta página no está disponible para su cuenta en este establecimiento. Si cree que debería estarlo, contacte con el administrador de su establecimiento.",
+      "NOT_CHECKED": "No verificado"
     },
     "LIST": {
       "TITLE": "Establecimientos proveedores",
@@ -14883,7 +15368,9 @@
       "COL_LIFECYCLE": "Ciclo de vida",
       "COL_SUBMITTED": "Presentado el",
       "EMPTY_TITLE": "Ningún establecimiento proveedor",
-      "EMPTY_TEXT": "Ninguna farmacia ni laboratorio coincide con estos filtros."
+      "EMPTY_TEXT": "Ninguna farmacia ni laboratorio coincide con estos filtros.",
+      "SEARCH": "Buscar",
+      "SEARCH_PLACEHOLDER": "Nombre, código o ciudad"
     },
     "FORM": {
       "CREATE_TITLE": "Nuevo establecimiento proveedor",
@@ -14966,7 +15453,10 @@
       "REVOKED": "Verificación revocada; el establecimiento queda suspendido.",
       "SUSPENDED": "Establecimiento suspendido.",
       "RESTORED": "Establecimiento restablecido.",
-      "ARCHIVED": "Establecimiento archivado."
+      "ARCHIVED": "Establecimiento archivado.",
+      "DECIDED_BY": "Decidido por",
+      "EVENTS_TITLE": "Registro del establecimiento",
+      "EVENTS_EMPTY": "Ningún evento registrado."
     },
     "VERIFY": {
       "TITLE": "Verificar el establecimiento",
@@ -15076,6 +15566,20 @@
       "RECORD_OTHER": "Otro",
       "BY_SUPPORT": "En su nombre: soporte de la plataforma ({{name}})",
       "RECORD_ROLE_ASSIGNED": "Rol asignado: {{role}}"
+    },
+    "LIFECYCLE_STATE": {
+      "PENDING_VERIFICATION": "Pendiente de verificación",
+      "REJECTED_NOT_ACTIVATED": "No activado (solicitud rechazada)",
+      "VERIFICATION_REVOKED": "Suspendido (verificación revocada)"
+    },
+    "EVENT": {
+      "PROVIDER_CREATED": "Establecimiento registrado, expediente enviado",
+      "PROVIDER_VERIFIED": "Expediente verificado",
+      "PROVIDER_REJECTED": "Expediente rechazado",
+      "PROVIDER_EVIDENCE_RESUBMITTED": "Nuevo expediente enviado",
+      "PROVIDER_VERIFICATION_REVOKED": "Verificación revocada",
+      "HOSPITAL_SUSPENDED": "Establecimiento suspendido",
+      "HOSPITAL_RESTORED": "Establecimiento restablecido"
     }
   },
   "PHARMACY_CLAIMS": {
@@ -15616,15 +16120,17 @@
     "LABEL": "Espacio de farmacia",
     "CLAIMS_SUBTITLE": "Seguir las solicitudes, decisiones y reembolsos.",
     "LOADED_CLAIMS": "solicitudes cargadas",
+    "LOADED_CLAIMS_ONE": "solicitud cargada",
     "CLAIMS_NONE_HINT": "Todavía no hay solicitudes. Actualice la lista para comprobar si hay nuevas solicitudes.",
     "CLAIMS_EMPTY_HINT": "No hay solicitudes para este filtro. Cambie el estado o actualice la lista.",
-    "LOADED_MOVEMENTS": "movimientos cargados para este filtro",
-    "STOCK_HINT": "Revise el lote, el motivo y el autor de cada movimiento.",
+    "LOADED_MOVEMENTS": "movements shown",
+    "STOCK_HINT": "Each movement names its medicine, lot, reason and author.",
     "LOADED_QUEUE": "recetas en esta página de la cola",
     "LOADED_QUEUE_ONE": "receta en esta página de la cola",
     "DISPENSE_HINT": "Verifique el paciente, el medicamento y la cantidad antes de la entrega.",
     "ROUTING_DECISION": "Elegir una derivación",
-    "VISIBLE_INTERACTIONS": "interacciones que coinciden con los filtros"
+    "VISIBLE_INTERACTIONS": "interacciones que coinciden con los filtros",
+    "LOADED_MOVEMENTS_ONE": "movement shown"
   },
   "LAB_EVOLUTION": {
     "TITLE": "Evolución del resultado",
@@ -15736,7 +16242,8 @@
     "CONFIRM_DUPLICATE": "Este identificador ya está en uso. Marque « Guardar de todos modos » e indique un motivo, o corrija el identificador.",
     "REASON_REQUIRED": "Indique el motivo para guardar un identificador duplicado.",
     "WAIT_CHECK": "El identificador aún se está verificando. Inténtelo de nuevo en un momento.",
-    "EXISTS_HERE_NUMBERED": "Registro existente {{index}} de {{count}} con este identificador: abrirlo."
+    "EXISTS_HERE_NUMBERED": "Registro existente {{index}} de {{count}} con este identificador: abrirlo.",
+    "SEARCH_EXACT_TOGGLE": "Buscar solo por identificador nacional único (UI)"
   },
   "PATIENT_NOTIFICATIONS": {
     "TITLE": "Notificaciones a pacientes",
@@ -16149,10 +16656,10 @@
       "DATE": "Day",
       "LOAD_FAILED": "The reconciliation could not be loaded.",
       "RECONCILED": "Day reconciled: no difference.",
-      "DIFFERENCES": "{{count}} difference(s) to review.",
+      "DIFFERENCES": "{{count}} differences to review.",
       "MONEY": "Money of the day",
       "SALES": "Counter sales",
-      "COUNT": "{{count}} operation(s)",
+      "COUNT": "{{count}} operations",
       "DISPENSE_PAYMENTS": "Fill payments",
       "REFUNDS": "Refunds handed over",
       "NET": "Net collected",
@@ -16190,7 +16697,9 @@
       "DEFERRED_STAY": "of which hospital stays: {{amount}}",
       "HANDED_OVER_BY": "handed over by {{name}}",
       "OVERRIDE_REVIEWED": "Reviewed by accounting",
-      "OVERRIDE_TO_REVIEW": "To be reviewed by accounting"
+      "OVERRIDE_TO_REVIEW": "To be reviewed by accounting",
+      "DIFFERENCES_ONE": "{{count}} difference to review.",
+      "COUNT_ONE": "{{count}} operation"
     },
     "ONESTEP": {
       "DEFER_LABEL": "Hand over « to be billed »: reason",
@@ -16659,7 +17168,7 @@
       "PLAN": "Plan",
       "CHOOSE_PLAN": "Elegir un plan",
       "SEATS": "Licencias de usuario",
-      "SEATS_INVALID": "Introduzca un número entero de licencias, cero o más.",
+      "SEATS_INVALID": "Introduzca un número entero de licencias, al menos 1.",
       "BILLING_PERIOD": "Periodo de facturación",
       "PERIOD": {
         "MONTHLY": "mensual",
@@ -16677,7 +17186,10 @@
       "NO_ACTIVE_PLAN": "Ningún plan activo que asignar: cree uno más arriba.",
       "HISTORY": "Planes anteriores",
       "HISTORY_LINE": "del {{from}} al {{to}}",
-      "LOAD_FAILED": "No se pudieron cargar las asignaciones. Inténtelo de nuevo."
+      "LOAD_FAILED": "No se pudieron cargar las asignaciones. Inténtelo de nuevo.",
+      "SAME_PLAN_HINT": "Este ya es el plan de esta organización: cambie las licencias o la periodicidad para modificar la suscripción.",
+      "SAME_PLAN_REFUSAL": "No cambia nada: mismo plan, mismas licencias y misma periodicidad.",
+      "SEATS_ABOVE_PLAN": "Más licencias de las que incluye el plan ({{included}}): verifique el precio acordado."
     },
     "AUDIT_TABS": {
       "LABEL": "Pantallas de auditoría",
@@ -16856,9 +17368,26 @@
     "SHOW": "Mostrar el código de activación",
     "RESEND": "Volver a enviar la activación",
     "HOW_TO": "El paciente abre la página de inicio de sesión, elige « Tengo un código de activación » e introduce su número de teléfono y este código. La consulta del código queda registrada en la auditoría.",
-    "RESENT": "Activación enviada de nuevo.",
+    "RESENT": "Activación enviada de nuevo. Compruebe abajo si el SMS se recibió.",
     "RESENT_NOWHERE": "La activación no se pudo enviar: muestre el código y entréguelo en persona.",
-    "RESEND_FAILED": "No se pudo volver a enviar la activación."
+    "RESEND_FAILED": "No se pudo volver a enviar la activación.",
+    "SMS": {
+      "LAST": "Último SMS de activación ({{to}}): {{state}}",
+      "STATE": {
+        "ACCEPTED": "aceptado por el operador, recepción no confirmada",
+        "MESSAGE_WAITING": "en espera en el operador",
+        "DELIVERED_TO_NETWORK": "entregado a la red, recepción no confirmada",
+        "DELIVERY_UNCERTAIN": "entrega incierta",
+        "DELIVERED_TO_TERMINAL": "recibido en el teléfono",
+        "DELIVERY_IMPOSSIBLE": "no entregado",
+        "NO_RECEIPT": "no confirmado"
+      },
+      "AWAITING": "Esperando que el teléfono confirme la recepción (unos 2 minutos).",
+      "DELIVERED": "El teléfono del paciente recibió el SMS.",
+      "UNCONFIRMED": "El teléfono no ha confirmado la recepción del SMS. No cuente con él: pulse « Mostrar el código de activación » y entregue el código al paciente.",
+      "UNTRACKED": "Recepción no confirmada: este servidor no recibe los acuses de recibo del operador. Si el paciente no recibió el SMS, pulse « Mostrar el código de activación » y entréguele el código.",
+      "FAILED": "El SMS no se pudo entregar al teléfono. Pulse « Mostrar el código de activación » y entregue el código al paciente."
+    }
   },
   "INSURER_CLAIMS": {
     "SHARES": {
@@ -16884,7 +17413,13 @@
       "PAGES": "Páginas de las partes del asegurador",
       "PAGE": "Página {{page}} de {{pages}}",
       "PREVIOUS": "Anterior",
-      "NEXT": "Siguiente"
+      "NEXT": "Siguiente",
+      "BATCH": "Claim sheet",
+      "NO_BATCH": "On no claim sheet yet",
+      "DECIDED_ON": "Last change",
+      "REFUSAL_REASON": "Refused by the payer: {{reason}}",
+      "PAID_SO_FAR": "Paid by the payer so far: {{amount}}",
+      "PARTLY_REJECTED": "Refused by the payer ({{amount}}): {{reason}}"
     },
     "LINE": {
       "VALUE": "N.º de autorización previa {{number}}",
@@ -16896,6 +17431,219 @@
       "SAVED": "Número de autorización previa registrado.",
       "SAVED_WITH_ORDER": "Número de autorización previa registrado en el acto y en su solicitud de imagen.",
       "FAILED": "No se pudo registrar el número de autorización previa."
+    },
+    "NAV": {
+      "LABEL": "Insurer claims screens",
+      "SHARES": "Insurer shares",
+      "BATCHES": "Claim sheets",
+      "PAYMENTS": "Insurer payments",
+      "RECEIVABLES": "Receivables"
+    },
+    "BATCHES": {
+      "TITLE": "Claim sheets",
+      "SUBTITLE": "The claim sheets sent to each payer, by period, and how far each is settled.",
+      "NEW_TITLE": "New claim sheet",
+      "NEW_HINT": "The draft takes every insurer share of this payer still to claim whose care date is in the period (the discharge date for a hospital stay). You can add or remove shares before sending.",
+      "NEW_REQUIRED": "Choose the payer and enter the period.",
+      "CHOOSE_PAYER": "Choose a payer",
+      "CREATE": "Build the draft",
+      "CREATED": "Draft claim sheet created.",
+      "CREATE_FAILED": "The claim sheet could not be created.",
+      "VIEW_OPEN": "In progress",
+      "VIEW_CLOSED": "Settled or cancelled",
+      "LOAD_FAILED": "The claim sheets could not be loaded.",
+      "EMPTY": "No claim sheet here.",
+      "DRAFT_NAME": "Draft",
+      "PERIOD": "Period",
+      "SUBMITTED_ON": "Sent on",
+      "CLAIMED": "Claimed",
+      "PAID": "Paid by the payer",
+      "OUTSTANDING": "Outstanding",
+      "OPEN": "Open"
+    },
+    "BATCH": {
+      "LOAD_FAILED": "This claim sheet could not be loaded.",
+      "BACK": "Back to the claim sheets",
+      "PERIOD_LINE": "Care from {{from}} to {{to}}",
+      "SUMMARY": "Summary",
+      "LINES": "Lines",
+      "GROSS": "Billed",
+      "PATIENT_SHARE": "Patient share",
+      "REBILLED": "Billed back to the patient",
+      "WRITTEN_OFF": "Written off",
+      "WRITE_OFF_PENDING": "Write-off requested",
+      "PAYER_REFERENCE": "Payer’s reference",
+      "CANCELLED_LINE": "Cancelled: {{reason}}",
+      "EXPORT_PDF": "Download the PDF",
+      "EXPORT_CSV": "Download the CSV",
+      "EXPORT_FAILED": "The file could not be downloaded.",
+      "SEND_TITLE": "Send to the payer",
+      "WARNINGS": "Points to check before sending: {{count}}. They do not prevent sending.",
+      "SUBMIT": "Mark as sent",
+      "SUBMIT_CONFIRM": "Send this claim sheet of {{amount}} to {{payer}}?",
+      "SUBMIT_WARNINGS": "Points still to check: {{count}}. Once sent, the lines can no longer be changed.",
+      "SUBMITTED": "Claim sheet sent and numbered.",
+      "DELETE": "Delete the draft",
+      "DELETE_CONFIRM": "Delete this draft claim sheet?",
+      "DELETED": "Draft deleted.",
+      "RECEIPT_TITLE": "Receipt by the payer",
+      "RECEIVED_ON": "Received by the payer on",
+      "RECEIPT_SAVED": "Receipt date saved.",
+      "CANCEL": "Cancel the claim sheet",
+      "CANCEL_REASON": "Reason for the cancellation",
+      "CANCELLED": "Claim sheet cancelled: its shares can be claimed again.",
+      "LINES_TITLE": "Claimed acts",
+      "NO_LINES": "No act on this claim sheet.",
+      "DISCHARGED": "Discharged on",
+      "DOCUMENTS": "Documents attached (prescription, report, authorisation letter…)",
+      "DOCUMENTS_LINE": "Documents attached: {{list}}",
+      "DOCUMENTS_SAVED": "Documents saved.",
+      "REMOVE_SHARE": "Remove this invoice",
+      "SHARE_REMOVED": "Invoice removed from the claim sheet.",
+      "ADD_SHARE": "Add",
+      "SHARE_ADDED": "Invoice added to the claim sheet.",
+      "REFUSAL_LINE": "Refused by the payer ({{amount}}): {{reason}}",
+      "REFUSE": "Record a refusal",
+      "ASK_WRITE_OFF": "Ask for a write-off",
+      "REFUSAL_CLASS": "Kind of reason",
+      "RESOLUTION": "What follows",
+      "WRITE_OFF_CODE": "Write-off reason code",
+      "SUPPORTING_DOCUMENT": "Supporting document (reference)",
+      "PAYER_REASON": "Reason given by the payer",
+      "WRITE_OFF_REASON_TEXT": "Reason for the write-off",
+      "REBILL_FINANCE_ONLY": "Only the hospital admin or the accountant can bill a refused amount to the patient.",
+      "REBILL_CONFIRM": "Bill {{amount}} to {{patient}}? The patient will owe this amount.",
+      "REFUSAL_SAVED": "Refusal recorded.",
+      "WRITE_OFF_ASKED": "Write-off requested: another person must approve it.",
+      "AVAILABLE_TITLE": "Other shares of this payer still to claim",
+      "NO_AVAILABLE": "No other share to claim for this payer.",
+      "FAILED": "The change could not be saved.",
+      "DATE_REQUIRED": "Enter the date.",
+      "REASON_REQUIRED": "Enter the reason.",
+      "AMOUNT_INVALID": "Enter a whole amount, at most what the line still expects.",
+      "DOCUMENT_REQUIRED": "Enter the reference of the supporting document.",
+      "REMOVE_CONFIRM": "Remove invoice {{invoice}} from this claim sheet?",
+      "CANCEL_CONFIRM": "Cancel claim sheet {{number}}? Its shares will have to be claimed again.",
+      "ACTION_REQUIRED": "Fill in the fields marked."
+    },
+    "BATCH_STATUS": {
+      "DRAFT": "Draft",
+      "SUBMITTED": "Sent",
+      "PARTIALLY_SETTLED": "Partly settled",
+      "SETTLED": "Settled",
+      "CANCELLED": "Cancelled"
+    },
+    "WARNING": {
+      "MISSING_POLICY_NUMBER": "No policy number on the coverage.",
+      "COVERAGE_NOT_VERIFIED": "Coverage never verified at the desk.",
+      "COVERAGE_EXPIRED": "The coverage had expired on the day of care.",
+      "MISSING_PRE_AUTHORISATION": "No pre-authorisation number for this act.",
+      "OUT_OF_PERIOD": "The care date is outside the period of the claim sheet."
+    },
+    "REFUSAL_CLASS": {
+      "PATIENT_SIDE": "Patient side (not covered, ceiling reached, rights not valid)",
+      "PROVIDER_FAULT": "Our file (missing authorisation or document, coding, late filing)",
+      "TARIFF_REDUCTION": "Tariff reduction (billed above the agreed tariff)",
+      "DISPUTED": "Disputed by the hospital"
+    },
+    "RESOLUTION": {
+      "REBILL_PATIENT": "Bill the patient",
+      "WRITE_OFF_REQUEST": "Ask for a write-off",
+      "RESUBMIT": "Send again to the payer",
+      "CONTEST": "Contest the refusal"
+    },
+    "WRITE_OFF_REASON": {
+      "IRRECOVERABLE_AFTER_RECOVERY": "Irrecoverable after recovery proceedings",
+      "COMMERCIAL_WAIVER": "Commercial waiver or amicable settlement",
+      "CONTRACTUAL_ADJUSTMENT": "Contractual adjustment (tariff)"
+    },
+    "WRITE_OFF_STATUS": {
+      "REQUESTED": "Awaiting approval",
+      "APPROVED": "Approved",
+      "REFUSED": "Refused",
+      "CANCELLED": "Withdrawn"
+    },
+    "PAYMENT_METHOD": {
+      "BANK_TRANSFER": "Transferencia bancaria",
+      "CHEQUE": "Cheque",
+      "MOBILE_MONEY": "Dinero móvil",
+      "CASH": "Efectivo"
+    },
+    "PAYMENT_STATUS": {
+      "RECORDED": "Recorded",
+      "REVERSED": "Reversed"
+    },
+    "PAYMENTS": {
+      "TITLE": "Insurer payments",
+      "SUBTITLE": "What each payer remitted, with its date and reference, and the claim lines it settles. Never a till movement.",
+      "RECORD": "Record a payment",
+      "FINANCE_ONLY": "Only the hospital admin or the accountant records, allocates or reverses an insurer payment.",
+      "ALLOCATE_TITLE": "Allocate the payment",
+      "AMOUNT": "Amount received (F CFA)",
+      "RECEIVED_ON": "Received on",
+      "METHOD": "Method",
+      "REFERENCE": "Reference (transfer, cheque or receipt no.)",
+      "NOTE": "Note",
+      "ALLOCATE_LINE": "{{payer}}, reference {{reference}}: {{amount}} still to allocate.",
+      "CHOOSE_PAYER_FIRST": "Choose the payer to see its claim lines.",
+      "NO_OPEN_LINES": "This payer has no claim line awaiting payment. The amount will stay to allocate.",
+      "PROPOSE": "Propose (oldest first)",
+      "GRID": "Allocation of the payment to claim lines",
+      "EXPECTED": "Still expected",
+      "ALLOCATED": "Allocated",
+      "ALLOCATED_FOR": "Amount allocated to invoice {{invoice}}",
+      "UNALLOCATED_LINE": "Allocated: {{allocated}} · To allocate: {{left}}",
+      "LOAD_FAILED": "The insurer payments could not be loaded.",
+      "EMPTY": "No insurer payment recorded.",
+      "TO_ALLOCATE": "To allocate",
+      "RECORDED_BY": "Recorded by",
+      "REVERSED_LINE": "Reversed: {{reason}}",
+      "ALLOCATE": "Allocate",
+      "REVERSE": "Reverse this payment",
+      "REVERSE_BY_OTHER": "You recorded this payment: another hospital admin or accountant can reverse it.",
+      "REVERSE_REASON": "Reason for the reversal",
+      "ALLOCATION_INVALID": "Enter a whole amount, at most what the line still expects.",
+      "OVER_ALLOCATED": "The allocations are more than the amount of the payment.",
+      "NOTHING_ALLOCATED": "Enter at least one allocation.",
+      "ALLOCATED_TOAST": "Payment allocated.",
+      "REQUIRED": "Enter the payer, a whole amount, the date and the reference.",
+      "RECORDED_TOAST": "Insurer payment recorded.",
+      "FAILED": "The payment could not be saved.",
+      "REVERSED_TOAST": "Insurer payment reversed."
+    },
+    "RECEIVABLES": {
+      "TITLE": "Insurer receivables",
+      "SUBTITLE": "What each payer owes, how old it is, and the write-offs awaiting a second person.",
+      "LOAD_FAILED": "This report could not be loaded.",
+      "AGEING_TITLE": "Ageing of the receivables",
+      "AGEING_NOTE": "Balances on {{date}}, by days since each claim sheet was sent. A chasing tool: age alone never justifies a provision.",
+      "NOTHING_OWED": "No payer owes anything.",
+      "NOT_CLAIMED": "Not yet claimed",
+      "D0_30": "0–30 days",
+      "D31_60": "31–60 days",
+      "D61_90": "61–90 days",
+      "D90": "Over 90 days",
+      "TOTAL": "All payers",
+      "RECONCILIATION_TITLE": "Reconciliation of the claim sheets sent",
+      "SENT_FROM": "Sent from",
+      "SENT_TO": "Sent to",
+      "NO_BATCH": "No claim sheet sent and no payment received in this period.",
+      "RECEIVED": "Received"
+    },
+    "WRITE_OFFS": {
+      "TITLE": "Write-offs awaiting approval",
+      "EMPTY": "No write-off awaits approval.",
+      "ASKED_BY": "Asked by",
+      "APPROVE": "Approve",
+      "APPROVE_CONFIRM": "Write off {{amount}} owed by {{payer}}? The patient will not owe it.",
+      "APPROVED": "Write-off approved.",
+      "REFUSE": "Refuse",
+      "REFUSED": "Write-off refused: the amount is owed again.",
+      "REFUSE_REASON": "Reason for the refusal",
+      "OWN_REQUEST": "You asked for it: another person must decide.",
+      "WITHDRAW": "Withdraw",
+      "WITHDRAW_CONFIRM": "Withdraw this write-off request?",
+      "WITHDRAWN": "Write-off request withdrawn."
     }
   },
   "R70_MONEY": {
@@ -16966,7 +17714,9 @@
         "CLAIMED": "Claimed",
         "PAID": "Paid",
         "REJECTED": "Refused",
-        "CANCELLED": "Cancelled"
+        "CANCELLED": "Cancelled",
+        "PARTIALLY_PAID": "Partly paid",
+        "WRITTEN_OFF": "Written off"
       }
     },
     "PRICE_LIST": {
@@ -17070,6 +17820,12 @@
     "CODE_SENT_GENERIC": "Se envió un código.",
     "EXPIRES": "Válido hasta las {{time}}."
   },
+  "MINOR_RIGHTS": {
+    "UNDER_13": "Esta cuenta es de un niño menor de 13 años: es de solo lectura. Uno de los padres o el tutor legal realiza este trámite en la recepción del establecimiento.",
+    "AGE_13_14": "A los 13 y 14 años su cuenta es de solo lectura. Para este trámite, acuda a la recepción del establecimiento con uno de los padres o su tutor legal.",
+    "FAMILY_15_17": "Antes de los 18 años, dar a otro adulto acceso a su expediente se hace ante la administración del establecimiento, con uno de los padres o su tutor legal. Puede retirar usted mismo un acceso ya dado, salvo el de un padre o tutor verificado.",
+    "SHARING_15_17": "Antes de los 18 años, puede cerrar usted mismo el intercambio con otros hospitales. Para abrirlo de nuevo, acuda a la administración del establecimiento con uno de los padres o su tutor legal."
+  },
   "RECORD_RIGHTS": {
     "TITLE": "Acceder a mi expediente o corregirlo",
     "INTRO": "Solicite una copia o una corrección a su hospital. El personal revisa las solicitudes; este formulario nunca modifica el expediente clínico. Las fechas de respuesta son objetivos internos, no plazos legales.",
@@ -17089,6 +17845,11 @@
     "FAILED": "No se pudo completar esta acción. Inténtelo de nuevo.",
     "COMPLETE_CORRECTION": "Completar revisión de la corrección",
     "CORRECTION_HINT": "Revise la corrección en el proceso autorizado del expediente y explique el resultado. Esta decisión no sustituye datos clínicos.",
+    "DOWNLOAD": "Descargar mi copia (PDF)",
+    "DOWNLOAD_UNTIL": "Copia disponible hasta el",
+    "COPY_EXPIRED": "El plazo para descargar esta copia ha terminado. Haga una nueva solicitud.",
+    "DOWNLOAD_FAILED": "No se pudo descargar la copia. Inténtelo de nuevo.",
+    "DESK_COPY_EXPIRED": "Plazo de retirada de la copia terminado",
     "EXPORT": "Descargar copia aprobada (PDF)"
   },
   "URGENT_ALERTS": {
@@ -17103,7 +17864,10 @@
     "AGE_MINUTES": "{{minutes}} min",
     "AGE_HOURS": "{{hours}} h {{minutes}} min",
     "MARK_ONE": "{{count}} alerta urgente sin confirmar, en espera desde hace {{age}}",
-    "MARK_MANY": "{{count}} alertas urgentes sin confirmar, la más antigua en espera desde hace {{age}}"
+    "MARK_MANY": "{{count}} alertas urgentes sin confirmar, la más antigua en espera desde hace {{age}}",
+    "GROUP_ONE": "{{count}} alerta",
+    "GROUP_MANY": "{{count}} alertas",
+    "NO_PATIENT": "Paciente no indicado"
   },
   "URGENT_INCIDENTS": {
     "TITLE": "Alertas urgentes no resueltas",
@@ -17140,5 +17904,165 @@
     "RESOLVED_BY_RECORD": "una lectura posterior ya no justifica la alerta",
     "ACKNOWLEDGED_BY": "confirmada por {{name}}",
     "ACKNOWLEDGED": "confirmada"
+  },
+  "STOCK_COUNT": {
+    "TITLE": "Physical stock count",
+    "SUBTITLE": "Count the stock of a store, have a second person confirm each variance, and reconcile the balances.",
+    "STORE": "Store",
+    "TAB": {
+      "COUNTS": "Recorded counts",
+      "SHEET": "Count the stock",
+      "BALANCE": "Balance reconciliation"
+    },
+    "SEARCH": "Search a medicine or a lot",
+    "FILTER": "Show",
+    "FILTERS": {
+      "OPEN": "To deal with",
+      "PENDING": "Awaiting confirmation",
+      "OUTDATED": "To count again",
+      "APPLIED": "Applied to the stock",
+      "CLOSED": "Closed without adjustment",
+      "ALL": "Every count"
+    },
+    "STATUS": {
+      "PENDING": "Awaiting confirmation",
+      "OUTDATED": "To count again: the stock moved",
+      "APPLIED": "Applied to the stock",
+      "CLOSED": "Closed without adjustment"
+    },
+    "NEW": "New count",
+    "NO_LOT": "No lot",
+    "NO_VARIANCE": "No variance",
+    "COL": {
+      "MEDICINE": "Medicine",
+      "BOOK": "Book quantity",
+      "COUNTED": "Counted quantity",
+      "VARIANCE": "Variance"
+    },
+    "EMPTY": "No count recorded for this store.",
+    "EMPTY_FILTER": "No count matches this filter.",
+    "EMPTY_HINT": "Start a count to enter the counted quantities lot by lot.",
+    "RECORDED_BY": "Counted by {{name}}, {{date}}",
+    "BY_ON": "{{name}}, {{date}}",
+    "APPLIED": "Adjustment confirmed by",
+    "CLOSED": "Closed by",
+    "SAME_PERSON": "Confirmed by the person who counted: no other authorised colleague at this hospital.",
+    "OUTDATED_NOTE": "The stock of this lot moved after this count: it can no longer be applied. Count it again, or close this count.",
+    "RECOUNT": "Count again",
+    "SHEET": {
+      "START_TITLE": "Start a count",
+      "START_EXPLAIN": "A count records what you see on the shelf. Nothing changes in the stock until a second person confirms the adjustment.",
+      "REASON": "Purpose of the count",
+      "REASON_PLACEHOLDER": "p. ej. Inventario mensual de noviembre",
+      "REASON_REQUIRED": "Say what this count is for (up to 300 characters).",
+      "START": "Load the lots to count",
+      "EXPLAIN": "Enter the counted quantity of the lots you counted; a line left empty is not recorded.",
+      "SHOW_EMPTY": "Also show the lots at zero ({{count}})",
+      "REFRESH": "Reload the book quantities",
+      "EMPTY": "This store has no active item.",
+      "EMPTY_HINT": "Add an item to the inventory or receive a lot.",
+      "COUNTED_FOR": "Counted quantity, {{medicine}} {{lot}}",
+      "LINE_SAVED": "Recorded",
+      "LINE_FAILED": "This count could not be recorded.",
+      "NOTHING_TYPED": "Enter at least one counted quantity.",
+      "INVALID_QUANTITY": "Enter a counted quantity of zero or more, with at most two decimals.",
+      "PROGRESS": "To record: {{count}} · Already recorded: {{saved}}",
+      "SAVE": "Record the count",
+      "FINISH": "Finish",
+      "SAVED": "{{count}} counts recorded. A second person confirms the variances under \"Recorded counts\".",
+      "SAVED_ONE": "{{count}} count recorded. A second person confirms the variance under \"Recorded counts\".",
+      "REFUSED": "{{count}} lines refused: each line says why.",
+      "REFUSED_ONE": "{{count}} line refused: the line says why.",
+      "DISCARD_TITLE": "Leave this count?",
+      "DISCARD_MESSAGE": "{{count}} quantities you entered are not recorded and will be lost.",
+      "DISCARD_MESSAGE_ONE": "{{count}} quantity you entered is not recorded and will be lost.",
+      "DISCARD_CONFIRM": "Leave without recording"
+    },
+    "CONFIRM": {
+      "TITLE": "Confirm the stock adjustment",
+      "OWN_NOTE": "You recorded this count: an authorised colleague confirms it. You can confirm it yourself only if the hospital has nobody else.",
+      "CHECK": "I confirm the adjustment of {{variance}}: the stock of this lot becomes {{quantity}}.",
+      "CHECK_NO_VARIANCE": "I confirm this count: no variance, the stock stays at {{quantity}}.",
+      "CHECK_REQUIRED": "Tick the confirmation of the adjustment.",
+      "SUBMIT": "Confirm",
+      "ACTION": "Confirm the adjustment",
+      "ACTION_NO_VARIANCE": "Confirm (no variance)",
+      "DONE": "Adjustment recorded: the stock is up to date.",
+      "DONE_NO_VARIANCE": "Count confirmed: no variance, no movement.",
+      "FAILED": "The confirmation could not be recorded."
+    },
+    "CLOSE": {
+      "ACTION": "Close",
+      "TITLE": "Close this count?",
+      "REASON": "Reason for closing",
+      "CONFIRM": "Close the count",
+      "EXPLAIN": "The count will not be applied: nothing changes in the stock. It stays in the history with your name and the reason.",
+      "DONE": "Count closed.",
+      "FAILED": "The count could not be closed."
+    },
+    "BALANCE": {
+      "EXPLAIN": "An item is listed here when its total stock no longer equals the sum of its lots. The reconciliation brings the total to the sum of the lots, once each lot is checked.",
+      "EMPTY": "The total stock and the lots agree for every item.",
+      "EMPTY_HINT": "Nothing to reconcile in this store.",
+      "ON_HAND": "Total stock",
+      "LOT_TOTAL": "Sum of the lots",
+      "OPEN": "Reconcile",
+      "READ_ONLY": "Read only",
+      "FORM_TITLE": "Reconcile the stock of {{name}}",
+      "FORM_EXPLAIN": "Count each lot and enter its quantity. Each quantity must be the balance of its lot: if a lot differs, count it first under \"Count the stock\".",
+      "LOTS": "Lots of the item",
+      "LOT_BALANCE": "Lot balance",
+      "RESULT": "Total stock {{onHand}}, sum of the lots {{lots}}: adjustment of {{difference}}.",
+      "REASON": "Reason for the reconciliation",
+      "CHECK": "I confirm I counted each lot: the total stock becomes {{total}}.",
+      "SUBMIT": "Reconcile the stock",
+      "INCOMPLETE": "Enter the quantity of each lot, the reason and the confirmation.",
+      "LOT_DIFFERS": "A quantity you entered differs from the balance of its lot. Count that lot first under \"Count the stock\", then come back.",
+      "DONE": "Stock reconciled: the total equals the lots.",
+      "FAILED": "The reconciliation could not be recorded."
+    }
+  },
+  "STOCK_CONSUMPTION": {
+    "TITLE": "Consumption report",
+    "SUBTITLE": "What a store issued (fills and sales) and took back (returns) over a period, per medicine.",
+    "STORE": "Store",
+    "FROM": "From",
+    "TO": "To",
+    "MEDICINE": "Medicine",
+    "MEDICINE_PLACEHOLDER": "Filter by name",
+    "EXPLAIN": "One year at most. Transfers between stores are not counted: they are not consumption.",
+    "EXPORT": "Export (CSV)",
+    "NOTHING_TO_EXPORT": "Nothing to export for this period.",
+    "LOAD_FAILED": "The report could not be loaded.",
+    "EMPTY": "Nothing was issued over this period.",
+    "EMPTY_SEARCH": "No medicine matches this filter.",
+    "EMPTY_HINT": "Change the period, the store or the filter.",
+    "COUNT": "{{count}} lines, from {{from}} to {{to}}",
+    "COUNT_ONE": "{{count}} line, from {{from}} to {{to}}",
+    "COL": {
+      "MEDICINE": "Medicine",
+      "FORM": "Form",
+      "UNIT": "Unit",
+      "ISSUED": "Issued",
+      "RETURNED": "Returned",
+      "NET": "Net consumption",
+      "MOVEMENTS": "Movements"
+    },
+    "UNIT_NOT_RECORDED": "unit not recorded",
+    "UNIT_NOT_RECORDED_NOTE": "Unit not recorded: movements older than the recording of the unit. The quantities are as they were entered.",
+    "PERIOD": "Period",
+    "FILE_NAME": "stock-consumption"
+  },
+  "R82_PHARMACY": {
+    "HANDOVER": {
+      "SHARES": "Parte de la aseguradora: {{insurer}}. Parte del paciente: {{patient}} (pendiente de cobro: {{patientDue}}).",
+      "INSURER_TO_CLAIM": "La parte de la aseguradora aún no se ha reclamado: cree y envíe la solicitud de reembolso. El paciente solo paga su parte."
+    },
+    "CHECKOUT": {
+      "PATIENT_SHARE_OPTION": "parte del paciente {{patient}} (de {{charge}})",
+      "TOP_UP_OPTION": "complemento a pagar {{due}}",
+      "TOP_UP_TITLE": "Complemento a pagar",
+      "TOP_UP_HINT": "la parte de la aseguradora bajó después del pago del paciente; queda este importe por cobrar."
+    }
   }
 }

@@ -22,7 +22,9 @@ import java.util.Set;
  * not one of the most used passwords (the bundled list, also when a few
  * digits or signs are put around the word), not made of two or three repeated
  * characters, and not built on the account's own username, name, e-mail
- * address or phone number.
+ * address or phone number, or on the name or code of the establishments and
+ * organisations the account works in (QA D4801). Names are compared without
+ * their accents: « Réinit » also refuses "Reinit2026".
  *
  * <p>A refusal is a {@link FieldBusinessException} on the password field, so
  * a form marks the field and shows the reason. A password the server
@@ -46,19 +48,56 @@ public final class PasswordPolicy {
     private PasswordPolicy() {
     }
 
-    /** What is known of the account the password is for. Any part may be {@code null}. */
-    public record Identity(String username, String firstName, String lastName, String email, String phoneNumber) {
+    /**
+     * The names and codes of the establishments and organisations an account
+     * belongs to (or, for an account not saved yet, the establishment it is
+     * being created in). Set once by {@link PasswordPlaceNames}; none until then.
+     */
+    private static final java.util.concurrent.atomic.AtomicReference<java.util.function.Function<User, List<String>>>
+        PLACES = new java.util.concurrent.atomic.AtomicReference<>(account -> List.of());
+
+    /** Sets where {@link Identity#of(User)} finds the account's establishments. */
+    public static void readPlacesWith(java.util.function.Function<User, List<String>> places) {
+        PLACES.set(places == null ? account -> List.of() : places);
+    }
+
+    /**
+     * What is known of the account the password is for. Any part may be
+     * {@code null}; {@code places} are the names and codes of its
+     * establishments and organisations.
+     */
+    public record Identity(String username, String firstName, String lastName, String email, String phoneNumber,
+                           List<String> places) {
+
+        public Identity {
+            places = places == null ? List.of() : List.copyOf(places.stream().filter(java.util.Objects::nonNull).toList());
+        }
+
+        public Identity(String username, String firstName, String lastName, String email, String phoneNumber) {
+            this(username, firstName, lastName, email, phoneNumber, List.of());
+        }
 
         public static Identity of(User account) {
             return account == null
                 ? new Identity(null, null, null, null, null)
                 : new Identity(account.getUsername(), account.getFirstName(), account.getLastName(),
-                    account.getEmail(), account.getPhoneNumber());
+                    account.getEmail(), account.getPhoneNumber(), placesOf(account));
+        }
+
+        private static List<String> placesOf(User account) {
+            try {
+                List<String> places = PLACES.get().apply(account);
+                return places == null ? List.of() : places;
+            } catch (RuntimeException unavailable) {
+                // The rest of the rule still applies; the place names are a refinement.
+                return List.of();
+            }
         }
 
         /** The same person under the username they are about to take. */
         public Identity withUsername(String newUsername) {
-            return newUsername == null ? this : new Identity(newUsername, firstName, lastName, email, phoneNumber);
+            return newUsername == null ? this
+                : new Identity(newUsername, firstName, lastName, email, phoneNumber, places);
         }
     }
 
@@ -114,8 +153,13 @@ public final class PasswordPolicy {
             int at = email.indexOf('@');
             addParts(parts, at > 0 ? email.substring(0, at) : email);
         }
+        for (String place : identity.places()) {
+            addPlaceParts(parts, place);
+        }
+        // QA D4801: "Reinit2026" is built on « Réinit » as much as "Réinit2026" is.
+        String folded = withoutAccents(lower);
         for (String part : parts) {
-            if (lower.contains(part)) {
+            if (lower.contains(part) || folded.contains(withoutAccents(part))) {
                 return true;
             }
         }
@@ -141,6 +185,35 @@ public final class PasswordPolicy {
                 parts.add(word);
             }
         }
+    }
+
+    /**
+     * Words of an establishment's name that name no establishment in
+     * particular ("Centre de santé", "Clinique", "Hôpital régional"): a
+     * password is not refused for them alone.
+     */
+    private static final Set<String> GENERIC_PLACE_WORDS = Set.of(
+        "centre", "center", "hopital", "hospital", "clinique", "clinic", "polyclinique", "medical", "medicale",
+        "medico", "sante", "health", "cabinet", "maternite", "dispensaire", "district", "regional", "regionale",
+        "national", "nationale", "universitaire", "university", "communautaire", "urbain", "rural", "groupe",
+        "reseau", "network", "association", "fondation", "saint", "sainte", "notre", "dame");
+
+    /** An establishment's or organisation's name or code: the whole of it, and each word naming it. */
+    private static void addPlaceParts(List<String> parts, String place) {
+        String lower = place.trim().toLowerCase(Locale.ROOT);
+        if (lower.length() >= MIN_IDENTITY_PART && !GENERIC_PLACE_WORDS.contains(withoutAccents(lower))) {
+            parts.add(lower);
+        }
+        for (String word : lower.split("[\\s._\\-+'’()/,]+")) {
+            if (word.length() >= MIN_IDENTITY_PART && !GENERIC_PLACE_WORDS.contains(withoutAccents(word))) {
+                parts.add(word);
+            }
+        }
+    }
+
+    /** The text with its accents and other combining marks removed ("réinit" → "reinit"). */
+    static String withoutAccents(String value) {
+        return java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
     }
 
     private static String digits(String value) {

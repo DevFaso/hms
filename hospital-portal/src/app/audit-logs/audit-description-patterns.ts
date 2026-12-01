@@ -23,6 +23,10 @@ export type AuditParamDomain =
   | 'labApprovalStatus'
   | 'scopeRefusal'
   | 'enum'
+  // QA D4318 (r82): a feature key read by its name (« Module de facturation »), and a
+  // switch's state read as « activé » / « désactivé », not `ff.platform.billing enabled=true`.
+  | 'featureKey'
+  | 'flagState'
   | `phrase:${string}`;
 
 export interface AuditDescriptionPattern {
@@ -441,7 +445,7 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     key: 'AUDIT.DESC.EMERGENCY_FLAG_KILLED',
     re: /^(EMERGENCY_[A-Z_]+) — Killed feature flag '([^']*)': (.*)$/,
     params: ['action', 'flag', 'reason'],
-    localise: { action: 'enum' },
+    localise: { action: 'enum', flag: 'featureKey' },
   },
   {
     key: 'AUDIT.DESC.EMERGENCY_ACTION',
@@ -471,17 +475,24 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     key: 'AUDIT.DESC.FLAG_OVERRIDE_DELETED',
     re: /^Feature flag override deleted key=(\S*)(.*) previousEnabled=(\S*)$/,
     params: ['key', 'scope', 'previous'],
+    localise: { key: 'featureKey', previous: 'flagState' },
   },
   {
     key: 'AUDIT.DESC.FLAG_OVERRIDE',
     re: /^Feature flag override (\S+) key=(\S*) enabled=(\S*)(.*) previousEnabled=(\S*)$/,
     params: ['verb', 'key', 'enabled', 'scope', 'previous'],
-    localise: { verb: 'phrase:FLAG_VERB' },
+    localise: {
+      verb: 'phrase:FLAG_VERB',
+      key: 'featureKey',
+      enabled: 'flagState',
+      previous: 'flagState',
+    },
   },
   {
     key: 'AUDIT.DESC.PLAN_TIER_BLOCKED',
     re: /^Plan-tier gate blocked flag '([^']*)' for organization (\S+)$/,
     params: ['flag', 'org'],
+    localise: { flag: 'featureKey' },
   },
   {
     key: 'AUDIT.DESC.API_KEY_EVENT',
@@ -492,6 +503,16 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
   {
     key: 'AUDIT.DESC.RELEASE_WINDOW',
     re: /^Release window scheduled (.*)$/,
+    params: ['details'],
+  },
+  {
+    key: 'AUDIT.DESC.RELEASE_WINDOW_UPDATED',
+    re: /^Release window updated (.*)$/,
+    params: ['details'],
+  },
+  {
+    key: 'AUDIT.DESC.RELEASE_WINDOW_CANCELLED',
+    re: /^Release window cancelled (.*)$/,
     params: ['details'],
   },
   {
@@ -1100,6 +1121,17 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     params: ['order', 'earlier'],
   },
   {
+    // QA r81 D4165: the earlier order may be active or already resulted.
+    key: 'AUDIT.DESC.LAB_DUPLICATE_ACKNOWLEDGED',
+    re: /^Duplicate warning acknowledged \(order anyway\): lab order (\S+) placed while recent order (\S+) of the same test exists$/,
+    params: ['order', 'earlier'],
+  },
+  {
+    key: 'AUDIT.DESC.LAB_DUPLICATE_UNACKNOWLEDGED',
+    re: /^Duplicate warning not acknowledged: lab order (\S+) placed while recent order (\S+) of the same test exists$/,
+    params: ['order', 'earlier'],
+  },
+  {
     key: 'AUDIT.DESC.IMAGING_DUPLICATE_OVERRIDDEN',
     re: /^Duplicate warning overridden \((\S+)\): imaging order (\S+) placed while recent order (\S+) of the same study exists$/,
     params: ['reason', 'order', 'earlier'],
@@ -1285,6 +1317,24 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Medication catalogue (\S+) version (\S+) WITHDRAWN \(\S+\) for '(.*)'$/,
     params: ['kind', 'n', 'item'],
     localise: { kind: 'phrase:CATALOG_VERSION_KIND' },
+  },
+  // QA D4190 (r81): an entry taken out of the catalogue, a line of its history.
+  {
+    key: 'AUDIT.DESC.CATALOG_ENTRY_WITHDRAWN',
+    re: /^Medication catalogue (\S+) version (\S+) WITHDRAWN_FROM_CATALOGUE \(\S+\) for '(.*)'$/,
+    params: ['kind', 'n', 'item'],
+    localise: { kind: 'phrase:CATALOG_VERSION_KIND' },
+  },
+  // QA D4197 (r81): a stock item deactivated, with what it still held and the reason given.
+  {
+    key: 'AUDIT.DESC.INVENTORY_ITEM_DEACTIVATED_REASON',
+    re: /^Inventory item deactivated with (\S+) on hand; reason: ([\s\S]*)$/,
+    params: ['quantity', 'reason'],
+  },
+  {
+    key: 'AUDIT.DESC.INVENTORY_ITEM_DEACTIVATED',
+    re: /^Inventory item deactivated with (\S+) on hand$/,
+    params: ['quantity'],
   },
   {
     key: 'AUDIT.DESC.RX_SIGN_REAUTH_VERIFIED',
@@ -1732,6 +1782,13 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     localise: { what: 'phrase:PAYER_SHARE_EVENT' },
   },
   {
+    // Insurer claims PRs 2-4 (QA D3983): a bordereau, an insurer payment, a refusal or a write-off (ids only).
+    key: 'AUDIT.DESC.INSURER_CLAIM_EVENT',
+    re: /^(Insurer claim draft created|Insurer claim draft changed|Insurer claim draft deleted|Insurer claim submitted|Insurer claim receipt by the payer recorded|Insurer claim cancelled|Insurer claim exported|Insurer payment recorded|Insurer payment allocated|Insurer payment reversed|Insurer claim line refused by the payer|Refused amount re-billed to the patient|Insurer claim write-off requested|Insurer claim write-off approved|Insurer claim write-off refused|Insurer claim write-off cancelled): (?:batch|payment|line|write-off) (\S+)$/,
+    params: ['what', 'id'],
+    localise: { what: 'phrase:INSURER_CLAIM_EVENT' },
+  },
+  {
     // Insurer claims PR 1 (QA D3984): a pre-authorisation number recorded on a line, or copied from its order.
     key: 'AUDIT.DESC.PRE_AUTHORISATION_ON_LINE',
     re: /^Pre-authorisation recorded on line (\S+) of invoice (\S+)$/,
@@ -1870,6 +1927,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     key: 'AUDIT.DESC.EMERGENCY_BLOOD_RELEASED',
     re: /^Emergency uncrossmatched release of blood unit (\S+) against transfusion request (\S+)$/,
     params: ['unit', 'request'],
+  },
+  {
+    // QA D3906: the « ajouter une unité » step; ids and counts only.
+    key: 'AUDIT.DESC.BLOOD_UNIT_ADDED_BEYOND_REQUEST',
+    re: /^Blood unit (\S+) added beyond the units requested on transfusion request (\S+): unit (\d+) of (\d+) requested$/,
+    params: ['unit', 'request', 'number', 'requested'],
   },
   {
     key: 'AUDIT.DESC.EMERGENCY_BLOOD_RELEASED_O_POSITIVE_STATED',
@@ -2280,6 +2343,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     key: 'AUDIT.DESC.CLINICAL_RULE_SIGNOFF_REVOKED',
     re: /^Clinical rule set (\S+) sign-off revoked \(version (\S+)\)$/,
     params: ['rule', 'version'],
+  },
+  // QA D4269: an action on a minor's own portal account refused by the age rule (action and band in details).
+  {
+    key: 'AUDIT.DESC.MINOR_PORTAL_ACTION_REFUSED',
+    re: /^Portal action refused by the minors' rights rule$/,
+    params: [],
   },
   // V382: the retention purge of the audit tables records itself (counts and cutoff in details).
   {

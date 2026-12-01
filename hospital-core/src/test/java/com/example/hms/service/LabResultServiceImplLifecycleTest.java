@@ -1187,7 +1187,7 @@ class LabResultServiceImplLifecycleTest {
         assertThat(order.getStatus()).isEqualTo(LabOrderStatus.RESULTED);
         verify(labResultRepository).save(any(LabResult.class));
         // the per-hospital role checks are never consulted for a super-admin
-        verify(roleValidator, never()).isDoctor(any(), any());
+        verify(roleValidator, never()).isSigningPhysician(any(), any());
     }
 
     @Test
@@ -1263,7 +1263,7 @@ class LabResultServiceImplLifecycleTest {
         when(roleValidator.isLabManager(actorId, hospitalId)).thenReturn(false);
         when(roleValidator.hasRole(actorId, hospitalId, "ROLE_LAB_DIRECTOR")).thenReturn(false);
         // The old gate consulted these; they must no longer be enough.
-        org.mockito.Mockito.lenient().when(roleValidator.isDoctor(actorId, hospitalId)).thenReturn(true);
+        org.mockito.Mockito.lenient().when(roleValidator.isSigningPhysician(actorId, hospitalId)).thenReturn(true);
         org.mockito.Mockito.lenient().when(roleValidator.isNurse(actorId, hospitalId)).thenReturn(true);
         org.mockito.Mockito.lenient().when(roleValidator.isHospitalAdmin(actorId, hospitalId)).thenReturn(true);
 

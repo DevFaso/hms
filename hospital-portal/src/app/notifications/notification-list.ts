@@ -9,11 +9,12 @@ import { Notification, NotificationService } from '../services/notification.serv
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { refusalReason } from '../shared/refusal-reason';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
+import { PluralPipe } from '../shared/i18n/plural';
 
 @Component({
   selector: 'app-notification-list',
   standalone: true,
-  imports: [DateTimePipe, ServerTimePipe, CommonModule, RouterLink, TranslateModule],
+  imports: [PluralPipe, DateTimePipe, ServerTimePipe, CommonModule, RouterLink, TranslateModule],
   templateUrl: './notification-list.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './notification-list.scss',

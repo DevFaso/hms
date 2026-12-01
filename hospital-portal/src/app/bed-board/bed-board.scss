@@ -609,6 +609,8 @@
     color: #52667b;
   }
   .material-symbols-outlined {
+    // QA D4112 (r82): the padding goes outside the 1em icon box, never into the glyph.
+    box-sizing: content-box;
     grid-row: span 2;
     color: #08685b;
     background: #def3ec;
@@ -653,6 +655,8 @@
     font-size: 0.75rem;
   }
   .hospital-icon {
+    // QA D4112 (r82): the padding goes outside the 1em icon box, never into the glyph.
+    box-sizing: content-box;
     color: #08685b;
     background: #e5f5ee;
     padding: 10px;

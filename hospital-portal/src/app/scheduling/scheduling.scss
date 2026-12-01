@@ -46,6 +46,8 @@
   border-radius: 12px;
 
   > .material-symbols-outlined {
+    // QA D4112 (r82): the padding goes outside the 1em icon box, never into the glyph.
+    box-sizing: content-box;
     font-size: 28px;
     padding: 10px;
     border-radius: 10px;
@@ -1099,9 +1101,8 @@ dialog.modal-panel {
       font-size: 0.8125rem;
       font-weight: 600;
       color: var(--primary-deep);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
 
     .chip-sub {

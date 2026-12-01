@@ -44,6 +44,10 @@ public interface AuditEventLogRepository
 
     Page<AuditEventLog> findByEventType(AuditEventType eventType, Pageable pageable);
 
+    /** QA r82 D4709: one record's rows of one event type, newest first, every row (an organization's region history: a handful per organization). */
+    List<AuditEventLog> findByEntityTypeAndResourceIdAndEventTypeOrderByEventTimestampDesc(
+        String entityType, String resourceId, AuditEventType eventType);
+
     Page<AuditEventLog> findByEntityTypeIgnoreCaseAndResourceId(
         String entityType, String resourceId, Pageable pageable);
 

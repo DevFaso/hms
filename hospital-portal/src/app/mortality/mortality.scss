@@ -102,6 +102,14 @@
   color: #5a6672;
 }
 
+/* QA D4112 (r81, r82): the stillbirth section's explanation reads like the other cards' help, not in a larger font. */
+.section-hint {
+  margin: 0 0 12px;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--text-secondary, #52667b);
+}
+
 .error-list-title {
   margin: 22px 0 8px;
   font-size: 1rem;

@@ -93,6 +93,7 @@ export const NAV_GROUP_BY_ROUTE: Readonly<Record<string, NavGroupId>> = {
   '/maternity': 'CARE',
   '/nurse-station': 'CARE',
   '/emar': 'CARE',
+  '/ward-stock': 'CARE',
   '/patient-education': 'CARE',
   '/registries': 'CARE',
   '/panels': 'CARE',
@@ -108,6 +109,8 @@ export const NAV_GROUP_BY_ROUTE: Readonly<Record<string, NavGroupId>> = {
   '/pharmacy/inventory': 'PHARMACY',
   '/pharmacy/goods-receipt': 'PHARMACY',
   '/pharmacy/stock-adjustment': 'PHARMACY',
+  '/pharmacy/stock-count': 'PHARMACY',
+  '/pharmacy/consumption': 'PHARMACY',
   '/pharmacy/controlled-register': 'PHARMACY',
   '/pharmacy/dispensing': 'PHARMACY',
   '/pharmacy/stock-routing': 'PHARMACY',
@@ -141,6 +144,9 @@ export const NAV_GROUP_BY_ROUTE: Readonly<Record<string, NavGroupId>> = {
   '/billing/tarifs': 'BILLING',
   '/billing/organismes': 'BILLING',
   '/billing/parts-assureurs': 'BILLING',
+  '/billing/bordereaux': 'BILLING',
+  '/billing/reglements-assureurs': 'BILLING',
+  '/billing/creances-assureurs': 'BILLING',
 
   // ── INSIGHTS ─────────────────────────────────────────────────────────
   '/analytics': 'INSIGHTS',

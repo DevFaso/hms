@@ -81,6 +81,14 @@ export interface RefreshedTokens {
   refreshToken: string;
   /** The session's screen is locked on the server: the lock screen is shown. */
   sessionLocked?: boolean;
+  /** The server's clock when it answered (epoch ms). */
+  issuedAt?: number;
+  /**
+   * QA D4805: on an unlocked session, when its lock was last lifted (server
+   * clock, epoch ms). A tab remembering a lock from before then was unlocked
+   * by another tab.
+   */
+  sessionUnlockedAt?: number | null;
 }
 
 export interface JwtPayload {
@@ -488,10 +496,21 @@ export class AuthService {
   }
 
   resolveLandingPath(): string {
-    if (this.roleContext.activeRole === 'ROLE_SUPER_ADMIN') {
+    if (this.isActiveSuperAdmin()) {
       return '/super-admin';
     }
     return '/dashboard';
+  }
+
+  /**
+   * Whether this session acts as super-admin: the role selected at login when
+   * there is one, otherwise the token's roles. Shared by the landing path and
+   * both super-admin guards, so a session with no selected role (several roles,
+   * none picked yet) lands where the guards would send it.
+   */
+  isActiveSuperAdmin(): boolean {
+    const selected = this.roleContext.activeRole;
+    return selected ? selected === 'ROLE_SUPER_ADMIN' : this.hasAnyRole(['ROLE_SUPER_ADMIN']);
   }
 
   /**

@@ -32,6 +32,67 @@ class ClientAddressTest {
     @org.junit.jupiter.api.AfterEach
     void noExtraHops() {
         ClientAddress.trustAlso(List.of());
+        ClientAddress.readPlatformHeader(null);
+    }
+
+    @Test
+    @DisplayName("QA D4800: an edge configured as a CIDR block is skipped, so the client it forwarded is the answer")
+    void aConfiguredEdgeBlock() {
+        // Our hop appended the edge's address after the client's: the edge's is the right-most public entry.
+        MockHttpServletRequest request = from("fd12:a9af::1", "203.0.113.7, 41.203.10.7, 198.51.101.65");
+        assertThat(ClientAddress.of(request)).isEqualTo("198.51.101.65");
+
+        ClientAddress.trustAlso(List.of("198.51.100.0/23"));
+        assertThat(ClientAddress.of(request)).isEqualTo("41.203.10.7");
+        assertThat(ClientAddress.isOurOwn("198.51.100.1")).isTrue();
+        assertThat(ClientAddress.isOurOwn("198.51.102.1")).isFalse();
+        assertThat(ClientAddress.isConfigured()).isTrue();
+    }
+
+    @Test
+    @DisplayName("CIDR blocks: IPv4 and IPv6, any prefix length; a malformed block trusts nothing and looks up no name")
+    void cidrBlocks() {
+        ClientAddress.trustAlso(List.of("2001:db8:ab00::/40", "203.0.113.128/25", "dead/8", "10.0.0.0/33",
+            "not-an-address/8", "198.51.100.7/32"));
+        assertThat(ClientAddress.isOurOwn("2001:db8:abff::1")).isTrue();
+        assertThat(ClientAddress.isOurOwn("2001:db8:ac00::1")).isFalse();
+        assertThat(ClientAddress.isOurOwn("203.0.113.200")).isTrue();
+        assertThat(ClientAddress.isOurOwn("203.0.113.127")).isFalse();
+        assertThat(ClientAddress.isOurOwn("198.51.100.7")).isTrue();
+        assertThat(ClientAddress.isOurOwn("198.51.100.8")).isFalse();
+        assertThat(ClientAddress.literalBytes("dead")).isNull();
+    }
+
+    @Test
+    @DisplayName("QA D4800: the edge's own client header is read only behind our hops, and only for an address not ours")
+    void thePlatformHeader() {
+        MockHttpServletRequest behindEdge = from("fd12:a9af::1", "198.51.101.65");
+        behindEdge.addHeader("X-Real-IP", "41.203.10.7");
+        // Not configured: the header is not read.
+        assertThat(ClientAddress.of(behindEdge)).isEqualTo("198.51.101.65");
+        assertThat(ClientAddress.isConfigured()).isFalse();
+
+        ClientAddress.readPlatformHeader(" X-Real-IP ");
+        assertThat(ClientAddress.of(behindEdge)).isEqualTo("41.203.10.7");
+
+        // A direct connection: its own address, whatever the header says.
+        MockHttpServletRequest direct = from("41.203.10.9", null);
+        direct.addHeader("X-Real-IP", "203.0.113.7");
+        assertThat(ClientAddress.of(direct)).isEqualTo("41.203.10.9");
+
+        // Our own address, or not an address, in the header: the forwarded rule decides.
+        MockHttpServletRequest ownInHeader = from("10.0.0.5", "41.203.10.8, 10.0.0.3");
+        ownInHeader.addHeader("X-Real-IP", "10.0.0.3");
+        assertThat(ClientAddress.of(ownInHeader)).isEqualTo("41.203.10.8");
+        MockHttpServletRequest junk = from("10.0.0.5", "41.203.10.8");
+        junk.addHeader("X-Real-IP", "<b>");
+        assertThat(ClientAddress.of(junk)).isEqualTo("41.203.10.8");
+
+        // A header holding a configured edge is not the client either.
+        ClientAddress.trustAlso(List.of("198.51.100.0/23"));
+        MockHttpServletRequest edgeInHeader = from("fd12:a9af::1", "41.203.10.7, 198.51.101.65");
+        edgeInHeader.addHeader("X-Real-IP", "198.51.101.65");
+        assertThat(ClientAddress.of(edgeInHeader)).isEqualTo("41.203.10.7");
     }
 
     @Test

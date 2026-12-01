@@ -781,6 +781,15 @@ class ReceptionServiceImplTest {
     class GetPatientSnapshot {
 
         @Test
+        @DisplayName("QA D4284: in global view (no hospital) the snapshot is refused with « select a hospital », not a 500")
+        void globalViewIsRefusedNotA500() {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.getPatientSnapshot(patientId, null))
+                .isInstanceOf(com.example.hms.exception.HospitalScopeRefusedException.class)
+                .extracting("reason").isEqualTo(com.example.hms.exception.HospitalScopeRefusedException.GLOBAL_VIEW);
+            org.mockito.Mockito.verifyNoInteractions(patientRepo, insuranceRepo, invoiceRepo);
+        }
+
+        @Test
         @DisplayName("returns snapshot with billing and insurance info")
         void returnsSnapshot() {
             patient.setHospitalRegistrations(Collections.emptySet());

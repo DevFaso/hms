@@ -1,0 +1,135 @@
+@use '../../shared/styles/page-common';
+
+// QA D2681: the ward store. One row per medicine; the draw form opens under its row. No column
+// layout that can push the page sideways at 390 px.
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.ward-stock__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.ward-stock__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 0.875rem;
+
+  input,
+  select {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+.ward-stock__search {
+  flex: 1 1 14rem;
+}
+
+.ward-stock__store {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ward-stock__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.ward-stock__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 8px;
+  background: var(--surface, #fff);
+}
+
+.ward-stock__product {
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  strong {
+    display: block;
+  }
+}
+
+.ward-stock__form,
+.ward-stock__note {
+  font-size: 0.8125rem;
+  color: var(--text-secondary, #475569);
+}
+
+.ward-stock__qty {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ward-stock__qty--out {
+  color: var(--danger, #b91c1c);
+}
+
+.ward-stock__draw {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+  padding-top: 0.5rem;
+  border-top: 1px dashed var(--border, #e2e8f0);
+}
+
+.ward-stock__reason {
+  flex: 1 1 16rem;
+}
+
+.ward-stock__draw-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.ward-stock__error {
+  color: var(--danger, #b91c1c);
+  margin: 0;
+  flex-basis: 100%;
+}
+
+.ward-stock__done {
+  margin: 0 0 1rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  background: var(--primary-soft, #ecfdf5);
+}
+
+@media (max-width: 560px) {
+  .ward-stock__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .ward-stock__actions {
+    grid-column: 1 / -1;
+  }
+
+  .ward-stock__draw-actions {
+    margin-left: 0;
+    width: 100%;
+
+    button {
+      flex: 1 1 0;
+    }
+  }
+}

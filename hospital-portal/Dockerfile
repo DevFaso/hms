@@ -45,10 +45,14 @@ COPY nginx.conf /etc/nginx/nginx.conf.template
 # Security headers shared by every nginx location (CSP hashes filled in above)
 COPY --from=build /app/security-headers.conf /etc/nginx/security-headers.conf
 
+# QA D4800: the edge's client address, opt-in (PORTAL_TRUST_EDGE_REAL_IP=true at start).
+RUN mkdir -p /etc/nginx/edge-real-ip.d
+COPY nginx/edge-real-ip.conf /etc/nginx/edge-real-ip.conf.optin
+
 # Copy built Angular app
 COPY --from=build /app/dist/hospital-portal/browser /usr/share/nginx/html
 
 EXPOSE 80
 
 # At runtime, substitute placeholders in nginx config, then start nginx
-CMD ["sh", "-c", "export PORT=${PORT:-80} && export API_BASE_URL=${API_BASE_URL:-http://localhost:8081} && RAW_RESOLVER=$(grep -m1 '^nameserver' /etc/resolv.conf | awk '{print $2}' || echo '8.8.8.8') && if echo \"$RAW_RESOLVER\" | grep -q ':'; then RAW_RESOLVER=\"[$RAW_RESOLVER]\"; fi && export NGINX_RESOLVER=${NGINX_RESOLVER:-$RAW_RESOLVER} && sed -e \"s|__PORT__|$PORT|g\" -e \"s|__API_BASE_URL__|$API_BASE_URL|g\" -e \"s|__NGINX_RESOLVER__|$NGINX_RESOLVER|g\" /etc/nginx/nginx.conf.template > /etc/nginx/nginx.conf && echo \"Starting nginx on port $PORT → API=$API_BASE_URL → resolver=$NGINX_RESOLVER\" && nginx -g 'daemon off;'"]
+CMD ["sh", "-c", "export PORT=${PORT:-80} && export API_BASE_URL=${API_BASE_URL:-http://localhost:8081} && RAW_RESOLVER=$(grep -m1 '^nameserver' /etc/resolv.conf | awk '{print $2}' || echo '8.8.8.8') && if echo \"$RAW_RESOLVER\" | grep -q ':'; then RAW_RESOLVER=\"[$RAW_RESOLVER]\"; fi && export NGINX_RESOLVER=${NGINX_RESOLVER:-$RAW_RESOLVER} && rm -f /etc/nginx/edge-real-ip.d/*.conf && if [ \"${PORTAL_TRUST_EDGE_REAL_IP:-false}\" = true ]; then cp /etc/nginx/edge-real-ip.conf.optin /etc/nginx/edge-real-ip.d/edge-real-ip.conf; fi && sed -e \"s|__PORT__|$PORT|g\" -e \"s|__API_BASE_URL__|$API_BASE_URL|g\" -e \"s|__NGINX_RESOLVER__|$NGINX_RESOLVER|g\" /etc/nginx/nginx.conf.template > /etc/nginx/nginx.conf && echo \"Starting nginx on port $PORT → API=$API_BASE_URL → resolver=$NGINX_RESOLVER → edge real IP=${PORTAL_TRUST_EDGE_REAL_IP:-false}\" && nginx -g 'daemon off;'"]

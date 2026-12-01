@@ -45,6 +45,15 @@ public class PatientConsentServiceImpl implements PatientConsentService {
             : consentRepository.findVisibleInHospital(scope, patientId, pageable), scope);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Page<PatientConsentResponseDTO> getOwnConsents(UUID patientId, Pageable pageable) {
+        if (patientId == null) {
+            return Page.empty(pageable);
+        }
+        return mapPage(consentRepository.findAllByPatientId(patientId, pageable), null);
+    }
+
     private Page<PatientConsentResponseDTO> mapPage(Page<PatientConsent> page, UUID scope) {
         java.util.Map<UUID, java.util.List<PatientConsent>> byHospital = page.getContent().stream()
             .collect(java.util.stream.Collectors.groupingBy(consent -> scope != null ? scope : consent.getFromHospital().getId()));

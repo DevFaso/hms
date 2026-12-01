@@ -26,7 +26,11 @@
           [disabled]="saving() || !!unsettledRequest()"
         >
           @for (p of pharmacies(); track p.id) {
-            <option [value]="p.id">{{ p.name }}</option>
+            <!-- QA r82 D5152: in global view each store names its hospital. -->
+            @let storeHospital = p.hospitalId | hospitalOf;
+            <option [value]="p.id">
+              {{ p.name }}{{ storeHospital ? ' — ' + storeHospital : '' }}
+            </option>
           }
         </select>
       }

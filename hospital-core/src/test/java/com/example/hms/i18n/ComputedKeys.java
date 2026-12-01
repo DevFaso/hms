@@ -332,6 +332,12 @@ final class ComputedKeys {
             "LaborServiceImpl.java|labor.alert.msg.");
         site(r, d, "com/example/hms/service/impl/LaborServiceImpl.java|\"labor.alert.type.\" + alert.getType().name()",
             "LaborServiceImpl.java|labor.alert.type.");
+        // QA D4269: the refusal of a minor's own portal action; the key is one of the literals of
+        // MinorPortalRights.refusalKey, and MinorPortalRightsTest resolves each in every bundle.
+        r.put("com/example/hms/service/recordaccess/MinorPortalRightsGuard.java|key",
+            new Open("one of the portal.minor.* literals returned by MinorPortalRights.refusalKey (messages-patient)"));
+        r.put("com/example/hms/service/recordaccess/MinorPortalRightsGuard.java|key #2",
+            new Open("portal.minor.noAccountUnder13, the one refusal of MinorPortalRights for ACTIVATE_ACCOUNT"));
         r.put("com/example/hms/security/context/ImpersonationLimits.java|refusalKey",
             new Open("one of the two constants ACCOUNT_CHANGE_REFUSED (messages-auth) and MONEY_WRITE_REFUSED"
                 + " (messages-billing), chosen by the constructor; ImpersonationLimitsTest resolves both"));
@@ -470,11 +476,25 @@ final class ComputedKeys {
             new Open("a stored in-basket title/body key; written by the order-review and transfusion writers with literal keys"));
         site(r, d, "com/example/hms/service/impl/TransfusionServiceImpl.java|\"transfusion.productType.\" + type.name()",
             "TransfusionServiceImpl.java|transfusion.productType.");
+        site(r, d, "com/example/hms/service/impl/TransfusionServiceImpl.java|\"transfusion.reactionType.\" + type.name()",
+            "TransfusionServiceImpl.java|transfusion.reactionType.");
         site(r, d, "com/example/hms/service/maternity/LaborAlertArgs.java|\"labor.liquor.\" + entry.getLiquorColour().name()",
             "LaborAlertArgs.java|labor.liquor.");
         r.put("com/example/hms/service/maternity/ObstetricAlertEscalationWorker.java|alert.alertMessageKey()",
             new Open("an obstetric alert message key stored on the escalation row (labor/newborn/postpartum alert codes, registered)"));
         r.put("com/example/hms/service/maternity/ObstetricAlertEscalationWorker.java|row.getAlertMessageKey()",
+            new Open("an obstetric alert message key stored on the escalation row (labor/newborn/postpartum alert codes, registered)"));
+        // QA D4900 (r82): the same stored key, now also rendered on the copies a worse reading updates and in the
+        // notice that tells their holders.
+        // QA D4106 (r82): a step's bell held for the sweep keeps the step's own literal key (COVER_STEP_KEY,
+        // LEAD_STEP_KEY, UNRESOLVED_KEY, DOCUMENTER_WAITING_KEY), every one in every language.
+        r.put("com/example/hms/service/maternity/ObstetricAlertEscalationWorker.java|bell.key()",
+            new Open("a step notice key held for the sweep: the worker's literal step keys (UrgentAlertNoticeWordingGuardTest)"));
+        r.put("com/example/hms/service/maternity/ObstetricAlertEscalationWorker.java|first.key()",
+            new Open("a step notice key held for the sweep: the worker's literal step keys (UrgentAlertNoticeWordingGuardTest)"));
+        r.put("com/example/hms/service/maternity/ObstetricAlertEscalationWorker.java|row.getAlertMessageKey() #2",
+            new Open("an obstetric alert message key stored on the escalation row (labor/newborn/postpartum alert codes, registered)"));
+        r.put("com/example/hms/service/maternity/ObstetricAlertEscalationWorker.java|row.getAlertMessageKey() #3",
             new Open("an obstetric alert message key stored on the escalation row (labor/newborn/postpartum alert codes, registered)"));
         site(r, d, "com/example/hms/service/maternity/ObstetricAlertEscalationWorker.java|typePrefix(sourceType) + \"type.\" + alertType",
             "ObstetricAlertEscalationWorker.java|type.");
@@ -505,6 +525,9 @@ final class ComputedKeys {
         site(r, d, "com/example/hms/service/pharmacy/PharmacyClaimServiceImpl.java|\"pharmacy.claim.status.\" + target.name()",
             "PharmacyClaimServiceImpl.java|pharmacy.claim.status.");
         site(r, d, "com/example/hms/service/pharmacy/PharmacyClaimServiceImpl.java|\"pharmacy.claim.status.\" + claim.getClaimStatus().name()",
+            "PharmacyClaimServiceImpl.java|pharmacy.claim.status.");
+        // QA D4757 (r82): the claims CSV writes each claim's status in words.
+        site(r, d, "com/example/hms/service/pharmacy/PharmacyClaimExportService.java|\"pharmacy.claim.status.\" + c.getClaimStatus().name()",
             "PharmacyClaimServiceImpl.java|pharmacy.claim.status.");
         site(r, d, "com/example/hms/service/pharmacy/PrescriberPharmacyNotificationWriter.java|KEY_PREFIX + event.name()",
             "PrescriberPharmacyNotificationWriter.java|prescription.pharmacy.event.");
@@ -662,6 +685,8 @@ final class ComputedKeys {
             enumValues("transfusion.productType.", BloodProductType.class));
         r.put("TransfusionServiceImpl.java|transfusion.productType.",
             enumValues("transfusion.productType.", BloodProductType.class));
+        r.put("TransfusionServiceImpl.java|transfusion.reactionType.",
+            enumValues("transfusion.reactionType.", com.example.hms.enums.TransfusionReactionType.class));
         r.put("ControlledDrugRegisterService.java|pharmacy.register.movement.",
             enumValues("pharmacy.register.movement.", StockTransactionType.class));
         r.put("ControlledDrugRegisterService.java|pharmacy.stockCondition.",

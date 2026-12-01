@@ -676,6 +676,14 @@ public class PatientPortalController {
     public ResponseEntity<ApiResponseWrapper<ProxyResponseDTO>> grantProxy(
             Authentication auth, @Valid @RequestBody ProxyGrantRequestDTO dto) {
         ProxyResponseDTO result = portalService.grantProxy(auth, dto);
+        // QA D4283: the row says who received the access and to what, not only the route.
+        java.util.Map<String, Object> grant = new java.util.LinkedHashMap<>();
+        grant.put("beneficiary", result.getProxyUsername());
+        grant.put("relationship", result.getRelationship() == null ? null : result.getRelationship().name());
+        grant.put("sections", result.getPermissions());
+        grant.put("expiresAt", result.getExpiresAt() == null ? null : result.getExpiresAt().toString());
+        com.example.hms.security.audit.WriteAuditDetail.describe(
+            com.example.hms.enums.AuditEventType.CONSENT_GRANTED, result.getId(), result.getGrantorPatientId(), grant);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponseWrapper.success(result));
     }
 
@@ -686,6 +694,9 @@ public class PatientPortalController {
     public ResponseEntity<ApiResponseWrapper<Void>> revokeProxy(
             Authentication auth, @PathVariable UUID proxyId) {
         portalService.revokeProxy(auth, proxyId);
+        // QA D4283: the revoked grant (its row names the beneficiary and the sections).
+        com.example.hms.security.audit.WriteAuditDetail.describe(
+            com.example.hms.enums.AuditEventType.CONSENT_REVOKED, proxyId, null);
         return ResponseEntity.ok(ApiResponseWrapper.success(null));
     }
 

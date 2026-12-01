@@ -112,6 +112,11 @@ public class ObstetricAlertEscalationWorker {
     static final String COVER_STEP_KEY = "urgent.alert.step.cover";
     static final String LEAD_STEP_KEY = "urgent.alert.step.lead";
     static final String DOCUMENTER_WAITING_KEY = "urgent.alert.documenter.waiting";
+    /**
+     * QA D4900 (r82): the notice of a worse reading of an alert still open, to everybody who holds it: {0} the alert
+     * type, {1} the patient, {2} the alert sentence with the latest value.
+     */
+    static final String WORSE_READING_KEY = "urgent.alert.worse";
     /** Every notice key of a step, in every language ({@code UrgentAlertStepWordingGuardTest}). */
     static final List<String> STEP_NOTICE_KEYS = List.of(COVER_STEP_KEY, LEAD_STEP_KEY, UNRESOLVED_KEY,
         DOCUMENTER_WAITING_KEY);
@@ -181,6 +186,14 @@ public class ObstetricAlertEscalationWorker {
         this.clinicalRecipients = clinicalRecipients;
     }
 
+    /** QA D4900: whether a later vital set is worse than an open alert's (setter-injected; absent, never). */
+    private com.example.hms.service.vitals.VitalSetAlertCurrency vitalSets;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setVitalSets(com.example.hms.service.vitals.VitalSetAlertCurrency vitalSets) {
+        this.vitalSets = vitalSets;
+    }
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setCareTeam(com.example.hms.service.vitals.News2CareTeam careTeam) {
         this.careTeam = careTeam;
@@ -201,6 +214,117 @@ public class ObstetricAlertEscalationWorker {
         }
         LocalDateTime now = LocalDateTime.now(clock);
         return escalationRepository.save(rowOf(alert, now, firstNoticeDelivered ? now : null)).getId();
+    }
+
+    /**
+     * QA D4900 (r82): a reading of a vital set's early warning that is worse than the one an open alert rests on
+     * (NEWS2 16 then 19, a baby's SpO2 88 % then 76 %). It files no second alert (one per patient and type while it
+     * is open, QA D3862), so the open alert takes it: from now on its every notice, its register line and every
+     * copy still to acknowledge show the latest value, and the alert closes only on a normal reading after it.
+     * Runs in the caller's transaction: the alert shows the new value once the vital set is on record. The people
+     * who hold the alert are told after the commit ({@link #tellWorse(UUID, ObstetricAlertEscalationService.UrgentAlert)}).
+     *
+     * @return the open alerts this reading made worse
+     */
+    public List<UUID> worsened(ObstetricAlertEscalationService.UrgentAlert alert) {
+        if (vitalSets == null || alert == null
+                || !among(ObstetricAlertEscalationService.VITAL_SET_EARLY_WARNING_SOURCES, alert.sourceType())) {
+            return List.of();
+        }
+        List<UUID> worse = new ArrayList<>();
+        for (ObstetricAlertEscalation open : escalationRepository.findOpenForPatient(alert.hospitalId(),
+                alert.patientId(), alert.sourceType(), alert.alertType() == null ? "" : alert.alertType())) {
+            if (open.getAcknowledgedAt() != null
+                    || !vitalSets.worse(open.getSourceType(), open.getAlertType(), open.getSourceId(), alert.sourceId())) {
+                continue;
+            }
+            String before = open.getAlertMessage();
+            open.setSourceId(alert.sourceId());
+            open.setAlertMessage(alert.alertMessage());
+            open.setAlertMessageKey(alert.alertMessageKey());
+            open.setAlertMessageArgs(alert.alertMessageArgs() == null ? null : new ArrayList<>(alert.alertMessageArgs()));
+            escalationRepository.save(open);
+            for (InBasketItem copy : inBasketItemRepository.findOpenByReference(open.getId(), REFERENCE_TYPE)) {
+                showLatest(copy, open, before);
+            }
+            worse.add(open.getId());
+        }
+        return worse;
+    }
+
+    /** A copy still to acknowledge, now with the alert's latest value, back to unread. */
+    private void showLatest(InBasketItem copy, ObstetricAlertEscalation row, String before) {
+        Object messageArg = alertMessageArg(row.getAlertMessageKey(), row.getAlertMessageArgs(), row.getAlertMessage());
+        List<Object> titleArgs = copy.getTitleArgs() == null ? null : new ArrayList<>(copy.getTitleArgs());
+        if (titleArgs != null && titleArgs.size() > 2) {
+            // {2} is the alert sentence in every notice of the ladder (the first notice and the steps).
+            titleArgs.set(2, NotificationLocalizer.storable(new Object[]{messageArg}).get(0));
+            copy.setTitleArgs(titleArgs);
+        }
+        String latest = row.getAlertMessage() == null ? "" : row.getAlertMessage();
+        if (copy.getTitle() != null && before != null && !before.isBlank() && copy.getTitle().contains(before)) {
+            String title = copy.getTitle().replace(before, latest);
+            copy.setTitle(title.length() > TITLE_MAX ? title.substring(0, TITLE_MAX) : title);
+        }
+        boolean keyed = row.getAlertMessageKey() != null && !row.getAlertMessageKey().isBlank();
+        copy.setBody(row.getAlertMessage());
+        copy.setBodyKey(keyed ? row.getAlertMessageKey() : null);
+        copy.setBodyArgs(keyed && row.getAlertMessageArgs() != null
+            ? NotificationLocalizer.storable(row.getAlertMessageArgs().toArray()) : null);
+        copy.setStatus(com.example.hms.enums.InBasketItemStatus.UNREAD);
+        copy.setReadAt(null);
+        inBasketItemRepository.save(copy);
+    }
+
+    /**
+     * QA D4900 (r82): tells every current holder of an open alert that a worse reading is on record: each recipient
+     * of a copy still to acknowledge, and the clinician who documented the alert. The person who recorded the worse
+     * reading, and the people the vital set's own page rang for it, are not rung twice. Its own transaction, after
+     * the vital set has committed: a failed notice never undoes the reading.
+     *
+     * @return the notices sent
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public int tellWorse(UUID escalationId, ObstetricAlertEscalationService.UrgentAlert alert) {
+        return escalationRepository.findById(escalationId)
+            .filter(row -> row.getAcknowledgedAt() == null)
+            .map(row -> tellWorse(row, alert))
+            .orElse(0);
+    }
+
+    private int tellWorse(ObstetricAlertEscalation row, ObstetricAlertEscalationService.UrgentAlert alert) {
+        Set<String> holders = new LinkedHashSet<>();
+        for (InBasketItem copy : inBasketItemRepository.findOpenByReference(row.getId(), REFERENCE_TYPE)) {
+            if (copy.getRecipientUser() != null && copy.getRecipientUser().getUsername() != null) {
+                holders.add(copy.getRecipientUser().getUsername());
+            }
+        }
+        String documenter = usernameOf(row.getDocumentedByUserId());
+        if (documenter != null) {
+            holders.add(documenter);
+        }
+        Set<String> skip = new LinkedHashSet<>();
+        String recorder = usernameOf(alert == null ? null : alert.documentedByUserId());
+        if (recorder != null) {
+            skip.add(recorder.toLowerCase(Locale.ROOT));
+        }
+        if (alert != null) {
+            alert.alreadyNotified().stream().filter(Objects::nonNull)
+                .forEach(u -> skip.add(u.toLowerCase(Locale.ROOT)));
+        }
+        Optional<String> knownName = patientRepository.findByIdUnscoped(row.getPatientId())
+            .map(Patient::getFullName).filter(n -> !n.isBlank());
+        Object[] args = {typeLabelArg(row.getSourceType(), row.getAlertType(), row.getTypeLabel()),
+            knownName.<Object>map(n -> n).orElseGet(() -> NotificationLocalizer.key(PATIENT_FALLBACK)),
+            alertMessageArg(row.getAlertMessageKey(), row.getAlertMessageArgs(), row.getAlertMessage())};
+        int told = 0;
+        for (String holder : holders) {
+            if (!skip.contains(holder.toLowerCase(Locale.ROOT))
+                    && notifyQuietly(WORSE_READING_KEY, args, holder, noticeType(row.getSourceType(), true), row.getId())) {
+                told++;
+            }
+        }
+        return told;
     }
 
     private static ObstetricAlertEscalation rowOf(ObstetricAlertEscalationService.UrgentAlert alert, LocalDateTime now,
@@ -231,6 +355,9 @@ public class ObstetricAlertEscalationWorker {
     public UUID raise(ObstetricAlertEscalationService.UrgentAlert alert) {
         LocalDateTime now = LocalDateTime.now(clock);
         if (stillEscalating(alert)) {
+            for (UUID worse : worsened(alert)) {
+                escalationRepository.findById(worse).ifPresent(open -> tellWorse(open, alert));
+            }
             return null;
         }
         ObstetricAlertEscalation row = escalationRepository.save(rowOf(alert, now, now));
@@ -261,7 +388,10 @@ public class ObstetricAlertEscalationWorker {
             closeNoLongerUrgent(row, now);
             return false;
         }
-        sendFirstNotice(row, alert != null ? alert : alertOf(row), now);
+        // QA D4900: a worse reading since the alert was raised now stands on the row; the row is read back then,
+        // never the first reading's alert.
+        boolean asRaised = alert != null && Objects.equals(alert.sourceId(), row.getSourceId());
+        sendFirstNotice(row, asRaised ? alert : alertOf(row), now);
         return true;
     }
 
@@ -407,6 +537,22 @@ public class ObstetricAlertEscalationWorker {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean escalateOne(UUID escalationId) {
+        return pass(escalationId, null);
+    }
+
+    /**
+     * The same pass, its bell notices of a step held in {@code bells} instead of rung now (QA D4106): the sweep
+     * rings them once every alert has been taken, one notice per reader and patient
+     * ({@link #ringGrouped(StepBells)}). The in-basket items, one per alert, are filed here as always. With no
+     * {@code bells}, the notices are rung now.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean escalateOne(UUID escalationId, StepBells bells) {
+        return pass(escalationId, bells);
+    }
+
+    /** The pass of {@link #escalateOne(UUID, StepBells)}, in the caller's (the public entry's) transaction. */
+    private boolean pass(UUID escalationId, StepBells bells) {
         Optional<ObstetricAlertEscalation> found = escalationRepository.findById(escalationId);
         if (found.isEmpty()) {
             return false;
@@ -466,7 +612,6 @@ public class ObstetricAlertEscalationWorker {
         Object messageArg = alertMessageArg(row.getAlertMessageKey(), row.getAlertMessageArgs(), row.getAlertMessage());
         String storedType = row.getTypeLabel() == null ? "" : row.getTypeLabel();
         String storedMessage = row.getAlertMessage() == null ? "" : row.getAlertMessage();
-        boolean unresolved = UrgentEscalationSupport.unresolved(step);
         long minutes = UrgentEscalationSupport.minutesSince(row.getFirstNoticeFiledAt(), now);
         // QA D4106 (r81): each step says what it did (passed to the covering clinician, to the médecin-chef), and
         // the last step and every reminder after it say « non résolue »; all say for how long. Staff-locale text
@@ -479,36 +624,47 @@ public class ObstetricAlertEscalationWorker {
         if (documenter != null) {
             // The documenter learns it is still unanswered; she cannot answer it herself. One wording at every
             // step: she is told how long it has waited, never a reminder number the clinicians do not see.
-            notifyQuietly(DOCUMENTER_WAITING_KEY, noticeArgs, documenter, noticeType(row.getSourceType(), true),
-                row.getId());
+            bell(bells, new StepBells.Bell(documenter, row.getPatientId(), true, DOCUMENTER_WAITING_KEY,
+                java.util.Arrays.asList(noticeArgs), noticeType(row.getSourceType(), true), row.getId(), minutes,
+                UrgentEscalationSupport.unresolved(step)));
         }
         Set<String> circle = stepCircle(row, step, documenter);
-        Delivery delivery = deliver(row, noticeKey, noticeArgs, message, patientName, circle,
-            noticeType(row.getSourceType(), true), Set.of());
+        Delivery delivery = deliver(row, new Notice(noticeKey, noticeArgs, message, minutes), patientName, circle,
+            noticeType(row.getSourceType(), true), bells);
         if (delivery.nothingDelivered()) {
             // The exception gives the step back: the next sweep takes it again.
             throw new UrgentAlertNotDeliveredException();
         }
         if (ladder != null) {
-            // The clinicians this step adds get the staff SMS (the patient's initials, nothing clinical).
-            Set<String> added = new LinkedHashSet<>(ladder.addedAt(row.getHospitalId(), step, documenter));
-            added.removeIf(u -> documenter != null && u.equalsIgnoreCase(documenter));
-            ladder.smsAfterCommit(added, com.example.hms.utility.SmsPatientLabel.initials(patient.orElse(null)),
-                row.getId());
-            // From the last step on the alert is on the register of incidents; the administrators are flagged
-            // once, when it opens, with no clinical text.
-            if (unresolved) {
-                // QA D4102: one flag to the administrators per patient with unanswered alerts, not one per alert.
-                boolean firstOfPatient = !ladder.incidentOpenForPatient(row.getHospitalId(), row.getPatientId());
-                ladder.openIncident(UrgentAlertIncident.SOURCE_URGENT_ALERT, row.getId(), row.getHospitalId(), now,
-                    minutes, delivery.reached(), firstOfPatient);
-            }
+            afterStep(row, step, documenter, patient.orElse(null), new StepOutcome(now, minutes, delivery.reached()));
         }
         if (delivery.reached() == 0) {
             log.error("Urgent alert {} at hospital {} reached the step {} with no clinician to tell",
                 row.getId(), row.getHospitalId(), step);
         }
         return true;
+    }
+
+    /** When a step was taken, how long the alert had waited, and how many clinicians it reached. */
+    private record StepOutcome(LocalDateTime at, long minutes, int reached) {
+    }
+
+    /**
+     * The clinicians a step adds get the staff SMS (the patient's initials, nothing clinical). From the last step on
+     * the alert is on the register of incidents; the administrators are flagged once, when it opens, with no
+     * clinical text.
+     */
+    private void afterStep(ObstetricAlertEscalation row, CriticalResultEscalationLadder.Step step, String documenter,
+                           Patient patient, StepOutcome outcome) {
+        Set<String> added = new LinkedHashSet<>(ladder.addedAt(row.getHospitalId(), step, documenter));
+        added.removeIf(u -> documenter != null && u.equalsIgnoreCase(documenter));
+        ladder.smsAfterCommit(added, com.example.hms.utility.SmsPatientLabel.initials(patient), row.getId());
+        if (UrgentEscalationSupport.unresolved(step)) {
+            // QA D4102: one flag to the administrators per patient with unanswered alerts, not one per alert.
+            boolean firstOfPatient = !ladder.incidentOpenForPatient(row.getHospitalId(), row.getPatientId());
+            ladder.openIncident(UrgentAlertIncident.SOURCE_URGENT_ALERT, row.getId(), row.getHospitalId(),
+                outcome.at(), outcome.minutes(), outcome.reached(), firstOfPatient);
+        }
     }
 
     /** The step of the ladder due now; without the ladder (a unit test of the circles), the default minutes. */
@@ -817,11 +973,14 @@ public class ObstetricAlertEscalationWorker {
     }
 
     /**
-     * The doctors and midwives on call at the hospital now; all its doctors and
-     * midwives when none of them is. An on-call lab technician or pharmacist
-     * never takes the first notice alone. The documenter is left out before
-     * that fallback: when she holds the only on-call shift, the notice goes
-     * to the rest of the team instead of to nobody.
+     * The doctors and midwives on call at the hospital now in a maternity or obstetric department; all its doctors
+     * and midwives (the maternity team) when none of them is. An on-call lab technician or pharmacist never takes
+     * the first notice alone. The documenter is left out before that fallback: when she holds the only on-call
+     * shift, the notice goes to the rest of the team instead of to nobody.
+     *
+     * <p>QA D4902 (r82), coordinator decision 2026-11-28 (provisional, {@link ObstetricDepartments}): a shift takes
+     * over first notices for its own department only. A Médecine générale doctor on call took every obstetric and
+     * newborn first notice away from the midwives and the obstetric doctor.
      */
     Set<String> firstNoticeRecipients(UUID hospitalId, String documenter) {
         Set<String> obstetricTeam = new LinkedHashSet<>();
@@ -831,7 +990,7 @@ public class ObstetricAlertEscalationWorker {
         Set<String> teamLower = new LinkedHashSet<>();
         obstetricTeam.forEach(u -> teamLower.add(u.toLowerCase(Locale.ROOT)));
         Set<String> recipients = new LinkedHashSet<>();
-        for (String username : onCallUsernames(hospitalId)) {
+        for (String username : onCallUsernames(hospitalId, true)) {
             if (teamLower.contains(username.toLowerCase(Locale.ROOT))
                     && (documenter == null || !username.equalsIgnoreCase(documenter))) {
                 recipients.add(username);
@@ -867,10 +1026,14 @@ public class ObstetricAlertEscalationWorker {
         return recipients;
     }
 
-    private List<String> onCallUsernames(UUID hospitalId) {
+    /** The usernames on call now; {@code obstetricOnly}, in a maternity or obstetric department only. */
+    private List<String> onCallUsernames(UUID hospitalId, boolean obstetricOnly) {
         OffsetDateTime now = OffsetDateTime.now(clock);
         List<String> usernames = new ArrayList<>();
         for (OnCallSchedule shift : onCallScheduleRepository.findByHospitalAndWindow(hospitalId, now, now)) {
+            if (obstetricOnly && !ObstetricDepartments.isObstetric(shift.getDepartment())) {
+                continue;
+            }
             Staff staff = shift.getStaff();
             User user = staff == null ? null : staff.getUser();
             if (staff != null && staff.isActive() && user != null && user.getUsername() != null
@@ -893,6 +1056,36 @@ public class ObstetricAlertEscalationWorker {
      */
     private Delivery deliver(ObstetricAlertEscalation row, String messageKey, Object[] args, String message,
                         String patientName, Set<String> usernames, String notificationType, Set<String> alreadyRang) {
+        return deliver(row, new Notice(messageKey, args, message, 0), patientName, usernames, notificationType,
+            alreadyRang, null);
+    }
+
+    /** A step's delivery: nobody was rung for it before, and its bells go to the sweep's {@code bells}. */
+    private Delivery deliver(ObstetricAlertEscalation row, Notice notice, String patientName, Set<String> usernames,
+                             String notificationType, StepBells bells) {
+        return deliver(row, notice, patientName, usernames, notificationType, Set.of(), bells);
+    }
+
+    /** A notice of the ladder: its key and arguments, its staff-locale text, the minutes it has waited. */
+    private record Notice(String key, List<Object> args, String message, long minutes) {
+        Notice {
+            args = args == null ? List.of() : java.util.Collections.unmodifiableList(new ArrayList<>(args));
+        }
+
+        Notice(String key, Object[] args, String message, long minutes) {
+            this(key, args == null ? null : java.util.Arrays.asList(args), message, minutes);
+        }
+
+        Object[] argsArray() {
+            return args.toArray();
+        }
+    }
+
+    private Delivery deliver(ObstetricAlertEscalation row, Notice notice, String patientName, Set<String> usernames,
+                             String notificationType, Set<String> alreadyRang, StepBells bells) {
+        String messageKey = notice.key();
+        Object[] args = notice.argsArray();
+        String message = notice.message();
         String documenter = usernameOf(row.getDocumentedByUserId());
         List<String> others = usernames.stream()
             .filter(Objects::nonNull)
@@ -904,8 +1097,8 @@ public class ObstetricAlertEscalationWorker {
         Set<String> rangLower = new LinkedHashSet<>();
         alreadyRang.stream().filter(Objects::nonNull).forEach(u -> rangLower.add(u.toLowerCase(Locale.ROOT)));
         List<String> unrung = others.stream().filter(u -> !rangLower.contains(u.toLowerCase(Locale.ROOT))).toList();
-        int delivered = ring(unrung, messageKey, args, notificationType, row.getId());
-        int failed = notificationType == null ? 0 : unrung.size() - delivered;
+        int delivered = 0;
+        int failed = 0;
         List<String> lower = others.stream().map(u -> u.toLowerCase(Locale.ROOT)).toList();
         String text = message == null ? "" : message;
         String title = text.length() > TITLE_MAX ? text.substring(0, TITLE_MAX) : text;
@@ -939,7 +1132,13 @@ public class ObstetricAlertEscalationWorker {
                 log.warn("In-basket item for obstetric alert {} not filed: {}", row.getId(), ex.getClass().getSimpleName());
             }
         }
-        return new Delivery(others.size(), delivered, failed);
+        // A bell held for the sweep is rung only after this step has committed, and may fail there. With no item
+        // filed it would be the step's only notice: it is rung now and counted, so a step that reached nobody is
+        // given back and taken again at the next sweep.
+        StepBells holdFor = delivered > 0 ? bells : null;
+        int rung = ring(unrung, notice, notificationType, row, holdFor);
+        return new Delivery(others.size(), delivered + rung,
+            failed + (notificationType == null || holdFor != null ? 0 : unrung.size() - rung));
     }
 
     /**
@@ -956,14 +1155,118 @@ public class ObstetricAlertEscalationWorker {
         return reminder ? ESCALATION_TYPE : NOTIFICATION_TYPE;
     }
 
-    /** The bell notice of each recipient; none when {@code notificationType} is null (QA D3304). */
-    private int ring(List<String> usernames, String messageKey, Object[] args, String notificationType, UUID escalationId) {
+    /**
+     * The bell notice of each recipient; none when {@code notificationType} is null (QA D3304). With {@code bells},
+     * held for the sweep to ring per reader and patient (QA D4106).
+     */
+    private int ring(List<String> usernames, Notice notice, String notificationType, ObstetricAlertEscalation row,
+                     StepBells bells) {
         if (notificationType == null) {
             return 0;
         }
         int rung = 0;
         for (String username : usernames) {
-            if (notifyQuietly(messageKey, args, username, notificationType, escalationId)) {
+            if (bell(bells, new StepBells.Bell(username, row.getPatientId(), false, notice.key(),
+                    notice.args(), notificationType, row.getId(), notice.minutes(), UNRESOLVED_KEY.equals(notice.key())))) {
+                rung++;
+            }
+        }
+        return rung;
+    }
+
+    /** Rings one bell now, or holds it for the sweep. */
+    private boolean bell(StepBells bells, StepBells.Bell bell) {
+        if (bells == null) {
+            return notifyQuietly(bell.key(), bell.args().toArray(), bell.username(), bell.type(), bell.escalationId());
+        }
+        bells.add(bell);
+        return true;
+    }
+
+    /**
+     * QA D4106 (r81, r82): the bell notices of the steps one sweep took. One mother and her baby, with seven alerts
+     * taking the same step, sent seven notices to each of four people. Held here, they are rung once the sweep has
+     * taken every step: one notice per reader and patient. A single alert keeps its own step notice; several say how
+     * many alerts wait for that patient and how long the oldest has. The in-basket keeps one item per alert, each to
+     * acknowledge.
+     */
+    public static final class StepBells {
+
+        /** One bell of a step: who, for which patient, as a documenter or a holder, and the notice. */
+        public record Bell(String username, UUID patientId, boolean documenter, String key, List<Object> args,
+                           String type, UUID escalationId, long minutes, boolean unresolved) {
+            public Bell {
+                args = args == null ? List.of() : java.util.Collections.unmodifiableList(new ArrayList<>(args));
+            }
+        }
+
+        private final java.util.Map<String, List<Bell>> byReaderAndPatient = new java.util.LinkedHashMap<>();
+
+        void add(Bell bell) {
+            String group = bell.username().toLowerCase(Locale.ROOT) + "|" + bell.patientId() + "|" + bell.documenter();
+            byReaderAndPatient.computeIfAbsent(group, g -> new ArrayList<>()).add(bell);
+        }
+
+        /** Takes the bells of one alert's step once that step has committed. */
+        public void addAll(StepBells others) {
+            if (others != null) {
+                others.byReaderAndPatient.values().forEach(list -> list.forEach(this::add));
+            }
+        }
+
+        public boolean isEmpty() {
+            return byReaderAndPatient.isEmpty();
+        }
+
+        java.util.Collection<List<Bell>> groups() {
+            return byReaderAndPatient.values();
+        }
+    }
+
+    /** QA D4106: several alerts of one patient at one step, for a clinician who holds them: {0} how many, {1} the
+     * patient, {2} the minutes the oldest has waited. */
+    static final String GROUPED_STEP_KEY = "urgent.alert.step.grouped";
+    /** The same for the clinician who documented them. */
+    static final String GROUPED_DOCUMENTER_KEY = "urgent.alert.documenter.grouped";
+    /**
+     * The same two when at least one of the alerts has just reached « non résolue » (or a reminder after it): the
+     * grouped notice says so, as the single alert's own notice would.
+     */
+    static final String GROUPED_UNRESOLVED_KEY = "urgent.alert.step.grouped.unresolved";
+    static final String GROUPED_DOCUMENTER_UNRESOLVED_KEY = "urgent.alert.documenter.grouped.unresolved";
+
+    /**
+     * QA D4106: rings the bells a sweep held, one per reader and patient. Each bell is guarded: one reader's failure
+     * never stops the others.
+     *
+     * @return the notices rung
+     */
+    static String groupedKey(boolean documenter, boolean unresolved) {
+        if (documenter) {
+            return unresolved ? GROUPED_DOCUMENTER_UNRESOLVED_KEY : GROUPED_DOCUMENTER_KEY;
+        }
+        return unresolved ? GROUPED_UNRESOLVED_KEY : GROUPED_STEP_KEY;
+    }
+
+    public int ringGrouped(StepBells bells) {
+        if (bells == null) {
+            return 0;
+        }
+        int rung = 0;
+        for (List<StepBells.Bell> group : bells.groups()) {
+            StepBells.Bell first = group.get(0);
+            boolean sent;
+            if (group.size() == 1) {
+                sent = notifyQuietly(first.key(), first.args().toArray(), first.username(), first.type(),
+                    first.escalationId());
+            } else {
+                long oldest = group.stream().mapToLong(StepBells.Bell::minutes).max().orElse(0);
+                Object patientArg = first.args().size() > 1 ? first.args().get(1) : "";
+                sent = notifyQuietly(groupedKey(first.documenter(), group.stream().anyMatch(StepBells.Bell::unresolved)),
+                    new Object[]{group.size(), patientArg, oldest}, first.username(), first.type(),
+                    first.escalationId());
+            }
+            if (sent) {
                 rung++;
             }
         }
