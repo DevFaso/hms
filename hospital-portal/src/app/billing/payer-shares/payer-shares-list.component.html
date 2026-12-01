@@ -137,8 +137,8 @@
   } @else {
     <p class="share-total" data-testid="payer-shares-total">
       {{
-        count()
-          | pluralKey: 'R70_MONEY.SHARES.TOTAL'
+        'R70_MONEY.SHARES.TOTAL'
+          | pluralKey: count()
           | translate: { count: count(), amount: (total() | cfa: 'XOF') }
       }}
     </p>
