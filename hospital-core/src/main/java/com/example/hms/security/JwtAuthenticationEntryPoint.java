@@ -17,7 +17,7 @@ public class JwtAuthenticationEntryPoint implements AuthenticationEntryPoint {
     @Override
     public void commence(HttpServletRequest request, HttpServletResponse response,
                          AuthenticationException authException) throws IOException, ServletException {
-        String path = request.getRequestURI();
+        String path = SensitivePaths.redact(request.getRequestURI());
         String authz = request.getHeader("Authorization");
         log.debug("[ENTRYPOINT] 401 for path={} authHeaderPresent={} authHeaderPrefixValid={}", path,
             authz != null,

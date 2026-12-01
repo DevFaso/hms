@@ -17362,9 +17362,26 @@
     "SHOW": "Show the activation code",
     "RESEND": "Send the activation again",
     "HOW_TO": "The patient opens the sign-in page, chooses « I have an activation code », then enters their phone number and this code. Showing the code is recorded in the audit log.",
-    "RESENT": "Activation sent again.",
+    "RESENT": "Activation sent again. Check below whether the SMS was received.",
     "RESENT_NOWHERE": "The activation was not delivered: show the code and give it in person.",
-    "RESEND_FAILED": "The activation could not be sent again."
+    "RESEND_FAILED": "The activation could not be sent again.",
+    "SMS": {
+      "LAST": "Last activation SMS ({{to}}): {{state}}",
+      "STATE": {
+        "ACCEPTED": "accepted by the operator, receipt not confirmed",
+        "MESSAGE_WAITING": "waiting at the operator",
+        "DELIVERED_TO_NETWORK": "handed to the network, receipt not confirmed",
+        "DELIVERY_UNCERTAIN": "delivery uncertain",
+        "DELIVERED_TO_TERMINAL": "received on the phone",
+        "DELIVERY_IMPOSSIBLE": "not delivered",
+        "NO_RECEIPT": "not confirmed"
+      },
+      "AWAITING": "Waiting for the phone to confirm receipt (about 2 minutes).",
+      "DELIVERED": "The patient’s phone received the SMS.",
+      "UNCONFIRMED": "The phone has not confirmed receiving the SMS. Do not rely on it: select « Show the activation code » and give the code to the patient.",
+      "UNTRACKED": "Receipt not confirmed: this server does not receive the operator’s delivery receipts. If the patient did not get the SMS, select « Show the activation code » and give them the code.",
+      "FAILED": "The SMS could not be delivered to the phone. Select « Show the activation code » and give the code to the patient."
+    }
   },
   "INSURER_CLAIMS": {
     "SHARES": {

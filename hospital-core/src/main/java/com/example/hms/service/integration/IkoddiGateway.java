@@ -63,6 +63,24 @@ public interface IkoddiGateway {
         }
     }
 
-    /** Outcome of a transactional SMS send. */
-    record SmsDispatch(boolean delivered, String rawResponse) {}
+    /** Which provider this is ({@code orange}, {@code ikoddi}), for the delivery-receipt rows (V474). */
+    default String providerName() {
+        return "ikoddi";
+    }
+
+    /**
+     * Outcome of a transactional SMS send. {@code messageIds} are the
+     * provider's ids for the accepted messages, in recipient order, when it
+     * returns any (Orange: the resource id a delivery receipt echoes); empty
+     * otherwise.
+     */
+    record SmsDispatch(boolean delivered, String rawResponse, List<String> messageIds) {
+        public SmsDispatch {
+            messageIds = messageIds == null ? List.of() : List.copyOf(messageIds);
+        }
+
+        public SmsDispatch(boolean delivered, String rawResponse) {
+            this(delivered, rawResponse, List.of());
+        }
+    }
 }

@@ -17362,9 +17362,26 @@
     "SHOW": "Afficher le code d’activation",
     "RESEND": "Renvoyer l’activation",
     "HOW_TO": "Le patient ouvre la page de connexion, choisit « J’ai un code d’activation », puis saisit son numéro de téléphone et ce code. L’affichage du code est inscrit au journal d’audit.",
-    "RESENT": "Activation renvoyée.",
+    "RESENT": "Activation renvoyée. Vérifiez ci-dessous si le SMS a bien été reçu.",
     "RESENT_NOWHERE": "L’activation n’a pas pu être envoyée : affichez le code et remettez-le en main propre.",
-    "RESEND_FAILED": "L’activation n’a pas pu être renvoyée."
+    "RESEND_FAILED": "L’activation n’a pas pu être renvoyée.",
+    "SMS": {
+      "LAST": "Dernier SMS d’activation ({{to}}) : {{state}}",
+      "STATE": {
+        "ACCEPTED": "accepté par l’opérateur, réception non confirmée",
+        "MESSAGE_WAITING": "en attente chez l’opérateur",
+        "DELIVERED_TO_NETWORK": "transmis au réseau, réception non confirmée",
+        "DELIVERY_UNCERTAIN": "remise incertaine",
+        "DELIVERED_TO_TERMINAL": "reçu sur le téléphone",
+        "DELIVERY_IMPOSSIBLE": "non remis",
+        "NO_RECEIPT": "non confirmé"
+      },
+      "AWAITING": "En attente de la confirmation de réception du téléphone (environ 2 minutes).",
+      "DELIVERED": "Le téléphone du patient a reçu le SMS.",
+      "UNCONFIRMED": "Le téléphone n’a pas confirmé la réception du SMS. Ne comptez pas dessus : cliquez sur « Afficher le code d’activation » et remettez le code au patient.",
+      "UNTRACKED": "Réception non confirmée : ce serveur ne reçoit pas les accusés de réception de l’opérateur. Si le patient n’a pas reçu le SMS, cliquez sur « Afficher le code d’activation » et remettez-lui le code.",
+      "FAILED": "Le SMS n’a pas pu être remis au téléphone. Cliquez sur « Afficher le code d’activation » et remettez le code au patient."
+    }
   },
   "INSURER_CLAIMS": {
     "SHARES": {
