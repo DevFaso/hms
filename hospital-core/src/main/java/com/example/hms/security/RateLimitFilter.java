@@ -164,7 +164,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static void refuse(HttpServletRequest request, HttpServletResponse response, String key)
             throws IOException {
         // The key kind only: a "user:" key would put the username in the log.
-        log.warn("[RATE-LIMIT] 429 for {} key path={}", key.startsWith("user:") ? "user" : key, request.getRequestURI());
+        log.warn("[RATE-LIMIT] 429 for {} key path={}", key.startsWith("user:") ? "user" : key,
+            SensitivePaths.redact(request.getRequestURI()));
         response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
         response.setHeader("Retry-After", "60");
         response.setContentType("application/json");

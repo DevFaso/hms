@@ -294,6 +294,7 @@
     @if (totalPages() > 1) {
       <div class="pagination">
         <button
+          [title]="'COMMON.PREVIOUS' | translate"
           [attr.aria-label]="'COMMON.PREVIOUS' | translate"
           class="page-btn"
           [disabled]="currentPage() === 0"
@@ -308,6 +309,7 @@
           {{ totalPages() }}</span
         >
         <button
+          [title]="'COMMON.NEXT' | translate"
           [attr.aria-label]="'COMMON.NEXT' | translate"
           class="page-btn"
           [disabled]="currentPage() >= totalPages() - 1"
@@ -367,6 +369,7 @@
             type="button"
             class="modal-close"
             (click)="closeCreate()"
+            [title]="'COMMON.CLOSE' | translate"
             [attr.aria-label]="'COMMON.CLOSE' | translate"
           >
             <span class="material-symbols-outlined">close</span>
@@ -790,6 +793,7 @@
             type="button"
             class="modal-close"
             (click)="cancelDelete()"
+            [title]="'COMMON.CLOSE' | translate"
             [attr.aria-label]="'COMMON.CLOSE' | translate"
           >
             <span class="material-symbols-outlined">close</span>
@@ -855,6 +859,7 @@
             type="button"
             class="modal-close"
             (click)="closeMfaReset()"
+            [title]="'COMMON.CLOSE' | translate"
             [attr.aria-label]="'COMMON.CLOSE' | translate"
           >
             <span class="material-symbols-outlined">close</span>
@@ -937,6 +942,7 @@
             type="button"
             class="modal-close"
             (click)="closeImpersonate()"
+            [title]="'COMMON.CLOSE' | translate"
             [attr.aria-label]="'COMMON.CLOSE' | translate"
           >
             <span class="material-symbols-outlined">close</span>

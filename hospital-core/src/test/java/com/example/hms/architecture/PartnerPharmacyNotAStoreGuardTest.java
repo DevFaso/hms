@@ -41,6 +41,8 @@ class PartnerPharmacyNotAStoreGuardTest {
         Map.entry("StockTransferBooking.java", "PharmacyStores.requireOwnStore(locked, \"referenceId\")"),
         Map.entry("PharmacySaleServiceImpl.java", "PharmacyStores.requireOwnStore(pharmacy, \"pharmacyId\")"),
         Map.entry("PharmacyReconciliationService.java", ".filter(PharmacyStores::isOwnStore)"),
+        // QA D2681 (r82): a ward store is one of the hospital's own stores.
+        Map.entry("WardStockService.java", ".filter(PharmacyStores::isOwnStore)"),
         // The fill has had its own dispensary check since G12.
         Map.entry("DispenseServiceImpl.java", "requireDispensary(pharmacy)"),
         // The partner hand-off itself: it must reach partners, and counts own stock by type.

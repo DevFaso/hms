@@ -31,6 +31,8 @@ describe('PharmacyClaimsComponent', () => {
       'listClaimsByHospital',
       'rejectClaim',
       'acceptClaim',
+      'exportClaimsCsv',
+      'exportClaimsFhir',
     ]);
     pharmacy.listClaimsByHospital.and.returnValue(of({ data: { content: rows } }) as never);
     await TestBed.configureTestingModule({
@@ -39,7 +41,7 @@ describe('PharmacyClaimsComponent', () => {
         { provide: PharmacyService, useValue: pharmacy },
         {
           provide: ToastService,
-          useValue: jasmine.createSpyObj('ToastService', ['success', 'error']),
+          useValue: jasmine.createSpyObj('ToastService', ['success', 'error', 'info']),
         },
       ],
     }).compileComponents();
@@ -148,5 +150,27 @@ describe('PharmacyClaimsComponent', () => {
     expect(el.querySelector('.claims-empty')?.textContent).toContain(
       'PHARMACY_WORKSPACE.CLAIMS_EMPTY_HINT',
     );
+  });
+
+  it('QA D4757 (r82): the export follows the status shown, and an empty selection says so', async () => {
+    await render([claim({ claimStatus: 'PAID' })]);
+    pharmacy.exportClaimsCsv.and.returnValue(of(new Blob(['x'])) as never);
+    pharmacy.exportClaimsFhir.and.returnValue(of(new Blob(['x'])) as never);
+    spyOn(URL, 'createObjectURL').and.returnValue('blob:x');
+    spyOn(HTMLAnchorElement.prototype, 'click');
+    const c = fixture.componentInstance;
+    c.exportCsv();
+    expect(pharmacy.exportClaimsCsv).toHaveBeenCalledWith([
+      'DRAFT',
+      'SUBMITTED',
+      'ACCEPTED',
+      'REJECTED',
+      'PAID',
+    ]);
+    c.filter.set('SUBMITTED');
+    c.exportFhir();
+    expect(pharmacy.exportClaimsFhir).not.toHaveBeenCalled();
+    const toast = TestBed.inject(ToastService) as jasmine.SpyObj<ToastService>;
+    expect(toast.info).toHaveBeenCalledWith('R82_PHARMACY_LANE.CLAIMS.EXPORT_UNAVAILABLE_EMPTY');
   });
 });

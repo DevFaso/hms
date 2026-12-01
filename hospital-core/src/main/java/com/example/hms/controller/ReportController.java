@@ -33,7 +33,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -110,8 +109,7 @@ public class ReportController {
         ReportDefinition definition = loadScoped(id);
         String token = periodToken != null && !periodToken.isBlank()
                 ? periodToken.trim()
-                : com.example.hms.service.reporting.ReportGenerationService
-                    .priorPeriodToken(definition.getPeriod(), LocalDate.now());
+                : scheduledReportService.lastEndedPeriodToken(definition);
         ReportRun run = scheduledReportService.execute(definition, token, true);
         return ResponseEntity.ok(toDto(run));
     }

@@ -7,6 +7,7 @@ import {
   AuditDescriptionPattern,
   AuditParamDomain,
 } from './audit-description-patterns';
+import { featureKeyTitleKey } from '../shared/feature-key-labels';
 
 /** QA D330: the write audit's "METHOD /route" description, read as an action. */
 const WRITE_DESCRIPTION = /^(POST|PUT|PATCH|DELETE)\s+\/\S*$/;
@@ -214,6 +215,11 @@ export class AuditDescriptionService {
       return label === value ? this.lookup(value, 'AUDIT.CODE', true) : label;
     }
     if (domain.startsWith('phrase:')) return this.phrase(value, domain.slice('phrase:'.length));
+    if (domain === 'featureKey') {
+      const titleKey = featureKeyTitleKey(value);
+      return titleKey ? this.translate.instant(titleKey) : value;
+    }
+    if (domain === 'flagState') return this.lookup(value.toUpperCase(), 'AUDIT.FLAG_STATE', false);
     return this.label(value, domain);
   }
 

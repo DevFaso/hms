@@ -197,7 +197,7 @@ export interface MedicationSummary {
    * portal) or NOT_REFILLABLE. The refill request is refused for the same
    * reason, in the same words.
    */
-  refillBlockedReason?: 'CONTROLLED' | 'NOT_REFILLABLE' | null;
+  refillBlockedReason?: 'CONTROLLED' | 'NOT_REFILLABLE' | 'NOT_FILLED_YET' | null;
   /** Where the patient's most recent request stands; absent if they never asked. */
   refillRequestStatus?: RefillRequestStatus;
   refillRequestUpdatedAt?: string;

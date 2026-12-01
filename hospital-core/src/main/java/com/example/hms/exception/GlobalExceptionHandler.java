@@ -146,7 +146,7 @@ public class GlobalExceptionHandler {
             // is taken") is marked on its field, in the shape every form reads.
             body.put(FIELD_ERRORS, Map.of(field, passThrough(message)));
         }
-        body.put(FIELD_PATH, request.getDescription(false).replace("uri=", ""));
+        body.put(FIELD_PATH, com.example.hms.security.SensitivePaths.redact(request.getDescription(false).replace("uri=", "")));
         return new ResponseEntity<>(body, HttpStatus.CONFLICT);
     }
 
@@ -191,7 +191,7 @@ public class GlobalExceptionHandler {
         if (ex.getReviewState() != null) {
             body.put("reviewState", ex.getReviewState());
         }
-        body.put(FIELD_PATH, request.getDescription(false).replace("uri=", ""));
+        body.put(FIELD_PATH, com.example.hms.security.SensitivePaths.redact(request.getDescription(false).replace("uri=", "")));
         return new ResponseEntity<>(body, HttpStatus.BAD_REQUEST);
     }
 
@@ -621,7 +621,7 @@ public class GlobalExceptionHandler {
                 ? localized("error.validation.request", "Validation errors in request")
                 : reasons);
         body.put(FIELD_ERRORS, fieldErrors);
-        body.put(FIELD_PATH, request.getDescription(false).replace("uri=", ""));
+        body.put(FIELD_PATH, com.example.hms.security.SensitivePaths.redact(request.getDescription(false).replace("uri=", "")));
 
         return new ResponseEntity<>(body, HttpStatus.BAD_REQUEST);
     }
@@ -897,7 +897,7 @@ public class GlobalExceptionHandler {
                 ? localized("error.validation.parameters", "Constraint violation in request parameters")
                 : reasons);
         body.put(FIELD_ERRORS, violations);
-        body.put(FIELD_PATH, request.getDescription(false).replace("uri=", ""));
+        body.put(FIELD_PATH, com.example.hms.security.SensitivePaths.redact(request.getDescription(false).replace("uri=", "")));
         return new ResponseEntity<>(body, HttpStatus.BAD_REQUEST);
     }
 
@@ -1112,7 +1112,7 @@ public class GlobalExceptionHandler {
         body.put(FIELD_STATUS, status.value());
         body.put(FIELD_ERROR, status.getReasonPhrase());
         body.put(FIELD_MESSAGE, message);
-        body.put(FIELD_PATH, request.getDescription(false).replace("uri=", ""));
+        body.put(FIELD_PATH, com.example.hms.security.SensitivePaths.redact(request.getDescription(false).replace("uri=", "")));
         return body;
     }
 
@@ -1235,7 +1235,7 @@ public class GlobalExceptionHandler {
 
     /** The request path for a log line, with line breaks removed so a crafted URI cannot forge a log entry. */
     private static String logPath(WebRequest request) {
-        return String.valueOf(request.getDescription(false)).replaceAll("[\r\n\t]", "_");
+        return String.valueOf(com.example.hms.security.SensitivePaths.redact(request.getDescription(false))).replaceAll("[\r\n\t]", "_");
     }
 
     /**

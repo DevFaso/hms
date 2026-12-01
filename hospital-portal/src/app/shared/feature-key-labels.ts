@@ -17,6 +17,47 @@ export const FEATURE_KEY_CATALOG: Readonly<Record<string, { title: string; descr
       title: 'FLAGS.CATALOG.INVENTORY_TITLE',
       description: 'FLAGS.CATALOG.INVENTORY_DESCRIPTION',
     },
+    // QA D4700 (r82): the modules a plan sells (PlanModuleCatalogue on the server). Not feature flags.
+    admissions: {
+      title: 'SUBSCRIPTIONS.MODULE.ADMISSIONS_TITLE',
+      description: 'SUBSCRIPTIONS.MODULE.ADMISSIONS_DESCRIPTION',
+    },
+    billing: {
+      title: 'SUBSCRIPTIONS.MODULE.BILLING_TITLE',
+      description: 'SUBSCRIPTIONS.MODULE.BILLING_DESCRIPTION',
+    },
+    'blood-bank': {
+      title: 'SUBSCRIPTIONS.MODULE.BLOOD_BANK_TITLE',
+      description: 'SUBSCRIPTIONS.MODULE.BLOOD_BANK_DESCRIPTION',
+    },
+    emergency: {
+      title: 'SUBSCRIPTIONS.MODULE.EMERGENCY_TITLE',
+      description: 'SUBSCRIPTIONS.MODULE.EMERGENCY_DESCRIPTION',
+    },
+    imaging: {
+      title: 'SUBSCRIPTIONS.MODULE.IMAGING_TITLE',
+      description: 'SUBSCRIPTIONS.MODULE.IMAGING_DESCRIPTION',
+    },
+    lab: {
+      title: 'SUBSCRIPTIONS.MODULE.LAB_TITLE',
+      description: 'SUBSCRIPTIONS.MODULE.LAB_DESCRIPTION',
+    },
+    maternity: {
+      title: 'SUBSCRIPTIONS.MODULE.MATERNITY_TITLE',
+      description: 'SUBSCRIPTIONS.MODULE.MATERNITY_DESCRIPTION',
+    },
+    microbiology: {
+      title: 'SUBSCRIPTIONS.MODULE.MICROBIOLOGY_TITLE',
+      description: 'SUBSCRIPTIONS.MODULE.MICROBIOLOGY_DESCRIPTION',
+    },
+    'patient-portal': {
+      title: 'SUBSCRIPTIONS.MODULE.PATIENT_PORTAL_TITLE',
+      description: 'SUBSCRIPTIONS.MODULE.PATIENT_PORTAL_DESCRIPTION',
+    },
+    pharmacy: {
+      title: 'SUBSCRIPTIONS.MODULE.PHARMACY_TITLE',
+      description: 'SUBSCRIPTIONS.MODULE.PHARMACY_DESCRIPTION',
+    },
   };
 
 /** The translation key of a feature key's name, or null when the key has none. */

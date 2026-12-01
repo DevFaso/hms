@@ -216,4 +216,39 @@ class SubscriptionFeatureGateServiceImplTest {
                 "billing.advanced", "reports.export")
         );
     }
+
+    private UUID orgOnPlan(String featureKeys, String featureKeysJson) {
+        UUID orgId = UUID.randomUUID();
+        OrganizationSubscription sub = subscriptionWithPlan(featureKeys);
+        sub.getPlan().setFeatureKeysJson(featureKeysJson);
+        when(subscriptionRepository.findByOrganizationIdAndStatus(
+            orgId, OrganizationSubscription.Status.ACTIVE))
+            .thenReturn(Optional.of(sub));
+        return orgId;
+    }
+
+    @Test
+    @DisplayName("D4700: a plan naming only modules gates no feature flag (text and jsonb columns)")
+    void aModulesOnlyPlanLeavesEveryFlagOn() {
+        for (UUID orgId : new UUID[] {
+            orgOnPlan("lab,pharmacy,Imaging", "[]"),
+            orgOnPlan("lab,pharmacy", "[\"lab\",\"pharmacy\"]")}) {
+            assertThat(gate.isFeatureAllowedForOrg(orgId, "ff.platform.billing")).isTrue();
+            assertThat(gate.isFeatureAllowedForOrg(orgId, "ff.platform.ehr")).isTrue();
+            assertThat(gate.filterAllowedKeys(orgId, Set.of("ff.platform.billing", "ff.platform.inventory")))
+                .containsExactlyInAnyOrder("ff.platform.billing", "ff.platform.inventory");
+        }
+    }
+
+    @Test
+    @DisplayName("D4700: a plan naming modules and flags gates only by its flags")
+    void aMixedPlanGatesOnlyItsFlagKeys() {
+        for (UUID orgId : new UUID[] {
+            orgOnPlan("lab,ff.platform.billing", "[]"),
+            orgOnPlan("lab,ff.platform.billing", "[\"lab\",\"ff.platform.billing\"]")}) {
+            assertThat(gate.isFeatureAllowedForOrg(orgId, "ff.platform.billing")).isTrue();
+            assertThat(gate.isFeatureAllowedForOrg(orgId, "ff.platform.ehr")).isFalse();
+            assertThat(gate.isFeatureAllowedForOrg(orgId, "lab")).isFalse();
+        }
+    }
 }

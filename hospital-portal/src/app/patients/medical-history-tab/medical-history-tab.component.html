@@ -337,31 +337,33 @@
                   }
                 </td>
                 <td class="actions-cell">
-                  @if (canEditImmunizations()) {
-                    <button
-                      [attr.aria-label]="'COMMON.EDIT' | translate"
-                      type="button"
-                      class="btn-secondary btn-sm"
-                      [title]="'COMMON.EDIT' | translate"
-                      (click)="openEditImmunization(im)"
-                    >
-                      <span class="material-symbols-outlined" aria-hidden="true">edit</span>
-                    </button>
-                  }
-                  @if (canMarkReminder() && im.nextDoseDueDate && !im.reminderSent) {
-                    <button
-                      [attr.aria-label]="'MED_HISTORY.MARK_REMINDER' | translate"
-                      type="button"
-                      class="btn-secondary btn-sm"
-                      [disabled]="reminderBusyId() === im.id"
-                      [title]="'MED_HISTORY.MARK_REMINDER' | translate"
-                      (click)="markReminderSent(im)"
-                    >
-                      <span class="material-symbols-outlined" aria-hidden="true"
-                        >notifications</span
+                  <div class="cell-box row-actions">
+                    @if (canEditImmunizations()) {
+                      <button
+                        [attr.aria-label]="'COMMON.EDIT' | translate"
+                        type="button"
+                        class="btn-secondary btn-sm"
+                        [title]="'COMMON.EDIT' | translate"
+                        (click)="openEditImmunization(im)"
                       >
-                    </button>
-                  }
+                        <span class="material-symbols-outlined" aria-hidden="true">edit</span>
+                      </button>
+                    }
+                    @if (canMarkReminder() && im.nextDoseDueDate && !im.reminderSent) {
+                      <button
+                        [attr.aria-label]="'MED_HISTORY.MARK_REMINDER' | translate"
+                        type="button"
+                        class="btn-secondary btn-sm"
+                        [disabled]="reminderBusyId() === im.id"
+                        [title]="'MED_HISTORY.MARK_REMINDER' | translate"
+                        (click)="markReminderSent(im)"
+                      >
+                        <span class="material-symbols-outlined" aria-hidden="true"
+                          >notifications</span
+                        >
+                      </button>
+                    }
+                  </div>
                 </td>
               </tr>
             }

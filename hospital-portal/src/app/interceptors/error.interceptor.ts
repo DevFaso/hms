@@ -71,6 +71,12 @@ const SILENT_403_PATTERNS = [
   // Rule-status labels keep their explicit provisional fallback when a role
   // cannot read the hospital's overview. Writes/sign-offs remain page refusals.
   /\/hospitals\/[^/?]+\/clinical-rules(\?|$)/,
+  // QA D5006 (r82): the register of unresolved urgent alerts is the administrator's and
+  // the médecin-chef's; any other doctor reads the server's reason on the page itself.
+  /\/urgent-alerts\/incidents(\?|$)/,
+  // Review of #1415 (F1): a refused nursing-notes read (403 since D5002) is reported in the
+  // chart's own panel (« n'ont pas pu être chargées ») — the page stays.
+  /\/nurse\/notes(\?|$|\/)/,
 ];
 
 /**

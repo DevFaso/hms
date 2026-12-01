@@ -183,6 +183,16 @@
   font-weight: 500;
   color: #1e293b;
 }
+/* QA D4304 (r82): a cell stays a table cell (a flex or grid <td> drops out
+   of its row and its pin); the box inside it lays out what it holds. */
+td.name-cell {
+  display: table-cell;
+}
+td.name-cell > .cell-box {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
 
 .avatar-icon {
   font-size: 1.25rem;

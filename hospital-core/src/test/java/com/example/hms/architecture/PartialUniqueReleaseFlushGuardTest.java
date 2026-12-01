@@ -107,6 +107,8 @@ class PartialUniqueReleaseFlushGuardTest {
         Map.entry("payment_transactions", "PaymentTransaction"),
         Map.entry("pharmacy_payments", "PharmacyPayment"),
         Map.entry("pharmacy_sales", "PharmacySale"),
+        // QA D4712 (V474): one row per provider message id; the id is set once, at insert, and never moves.
+        Map.entry("sms_delivery_receipts", "SmsDeliveryReceipt"),
         // QA D2676 (V311): one live refund per return movement; a refund is never replaced, a new one is asked.
         Map.entry("pharmacy_refunds", "PharmacyRefund"),
         // V356: one live sign-off per hospital, rule set and version; a revocation releases it, and a new

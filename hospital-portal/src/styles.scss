@@ -382,6 +382,64 @@ fieldset {
   min-width: 0;
 }
 
+/* 5. QA D5007 (r82): neighbouring buttons never touch. A page toolbar with no gap
+   of its own (no flex, or flex without a gap) sat its buttons edge to edge at every
+   width (« Grille tarifaire », « Organismes payeurs », « Planification »,
+   « Notifications ») and stacked them with no space between the lines once it
+   wrapped on a phone. A toolbar is a wrapping flex row with a gap; the gap never
+   widens a full-width button the way a margin would. Zero specificity: a toolbar
+   that sets its own display or gap keeps it. */
+:where(
+  .page-actions,
+  .header-actions,
+  .page-header-actions,
+  .detail-header-actions,
+  .toolbar-actions,
+  .hero-actions
+) {
+  display: flex;
+  gap: 0.5rem;
+}
+/* On a phone, a row's or a cell's buttons sat side by side with no gap
+   (« Administration des affectations », « Dispensation », « Caisses du jour »): a
+   flex group gets a gap, and in a plain cell each button but the last keeps 4 px
+   after it and 2 px above and below. */
+@media (max-width: 640px) {
+  :where(
+    .action-group,
+    .row-actions,
+    .actions-cell,
+    .table-actions,
+    .detail-actions,
+    .card-actions,
+    .filter-switch,
+    .chip-row
+  ) {
+    gap: 0.5rem;
+  }
+  :where(td) > :where(button, a[class*='btn'], [role='button'], .icon-btn, .action-link) {
+    margin-block: 2px;
+  }
+  :where(
+    td > :is(button, a[class*='btn'], [role='button'], .icon-btn, .action-link):not(:last-child)
+  ) {
+    margin-inline-end: 4px;
+  }
+}
+/* At every width, the buttons of a row's actions cell keep 4 px between them, side
+   by side or wrapped under each other (« Caisses du jour »: « Détail » and
+   « Rouvrir » touched on a tablet and a desktop too). */
+:where(.action-group, .row-actions, .actions-cell, .table-actions)
+  > :where(button, a[class*='btn'], [role='button'], .icon-btn, .action-link) {
+  margin-block: 2px;
+}
+:where(
+  :is(.action-group, .row-actions, .actions-cell, .table-actions)
+    > :is(button, a[class*='btn'], [role='button'], .icon-btn, .action-link):not(:last-child)
+) {
+  margin-inline-end: 4px;
+}
+
 /* 2. KPI / stat cards: a long amount (« 13 550 F CFA ») wraps inside its card
    rather than spilling past the edge. Flex and grid children default to
    min-width: auto (their content's width), which is what pushed it out. */
@@ -995,6 +1053,74 @@ textarea {
   ) {
     z-index: 2;
     background-clip: padding-box;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   QA D4304 (r82): below the desktop width a table SCROLLS under its pinned
+   column; it is not squeezed to fit. At 768 px the audit log broke its IP
+   addresses (« 152.233 / .47.67 »), user names and roles over three lines,
+   the integration messages header read « Ten-ta-tives », and a tinted row
+   showed its text through the pinned « Actions » cell.
+   - A header wraps at its spaces only (no hyphenation: that is a desktop-fit
+     aid, r64, for 1024–1279 px where the table must not scroll).
+   - A data column keeps a readable minimum width, so the table grows wider
+     than its box and scrolls in place (D2798) instead of breaking words.
+   - An address, an e-mail or a contact line (and a cell's secondary line)
+     never breaks mid-word here: the column takes its width and scrolls.
+   - The pinned cell is opaque even when its row is tinted with a see-through
+     colour: an opaque white layer multiplied with the inherited tint gives
+     the tint as seen over white, so the cell reads like the rest of the row
+     and nothing that scrolls under it shows through.
+   Card mode (data-cards under 600 px, data-cards-tablet up to 1023 px) keeps
+   its own rules: its !important declarations win over these.
+   Guarded by shared/styles/design-layer.spec.ts.
+   ───────────────────────────────────────────────────────────────────────── */
+@media screen and (max-width: 1023px) {
+  table:not(.fc table, .fc, .mat-calendar table, [data-no-sticky], [data-no-sticky] table)
+    > thead
+    > tr
+    > th {
+    hyphens: manual;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+  :where(
+    table:not(.fc table, .fc, .mat-calendar table, [data-no-sticky], [data-no-sticky] table)
+      > tbody
+      > tr
+      > td:not(:last-child, [colspan], :has(> input[type='checkbox'], > input[type='radio']))
+  ) {
+    min-width: 6rem;
+  }
+  :where(
+      table:not(.fc table, .fc, .mat-calendar table, [data-no-sticky], [data-no-sticky] table)
+        > tbody
+        > tr
+        > td
+    )
+    :where(.cell-secondary, .cell-sub) {
+    overflow-wrap: break-word;
+  }
+  :where(
+    table:not(.fc table, .fc, .mat-calendar table, [data-no-sticky], [data-no-sticky] table)
+      > tbody
+      > tr
+      > td:is(.ip-cell, .contact-cell, .email-cell, .cell-email, .cell-ip)
+  ) {
+    overflow-wrap: normal !important;
+    word-break: normal !important;
+    white-space: nowrap;
+  }
+  :where(
+    table:not(.fc table, .fc, .mat-calendar table, [data-no-sticky], [data-no-sticky] table)
+      > :is(tbody, tfoot)
+      > tr
+      > :is(td, th):last-child:not([colspan], :first-child)
+  ) {
+    /* White, so an opaque row colour is unchanged (white × colour = colour). */
+    background-image: linear-gradient(#fff, #fff);
+    background-blend-mode: multiply;
   }
 }
 

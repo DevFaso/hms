@@ -3,6 +3,7 @@ package com.example.hms.service.formulary;
 import com.example.hms.enums.MedicationCatalogDecisionBasis;
 import com.example.hms.enums.MedicationCatalogVersionKind;
 import com.example.hms.exception.BusinessException;
+import com.example.hms.exception.ClientSafeAccessDeniedException;
 import com.example.hms.model.Hospital;
 import com.example.hms.model.medication.MedicationCatalogVersion;
 import com.example.hms.repository.HospitalRepository;
@@ -14,7 +15,6 @@ import com.example.hms.service.lab.CriticalResultRecipients;
 import com.example.hms.utility.MessageUtil;
 import com.example.hms.utility.RoleValidator;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
 import java.util.Optional;
@@ -33,7 +33,9 @@ import java.util.UUID;
  *       pharmacist, its médecin-chef decides it instead, and the version says it was that fallback.</li>
  *   <li><b>Dose limits</b>: a pharmacist of the hospital, or the doctor the hospital names médecin-chef.</li>
  *   <li><b>A platform entry</b> (the national list, no hospital): a platform administrator, as for a platform
- *       laboratory definition.</li>
+ *       laboratory definition. QA r82 D5156 (rule set version 2026-11-28.1): a hospital's pharmacist or
+ *       administrator may PROPOSE one, so the proposer and the approver are two different people by construction;
+ *       a platform administrator's own proposal still needs a different platform administrator.</li>
  * </ul>
  *
  * <p>The role is held AT the version's hospital: a pharmacist of hospital B approves nothing of hospital A, and a
@@ -107,7 +109,9 @@ public class MedicationCatalogApprovalPolicy {
     /** Refuses a refusal by the wrong role. A refusal puts nothing in force, so the author's own is allowed. */
     public MedicationCatalogDecisionBasis requireDecidingRole(MedicationCatalogVersion version, UUID userId) {
         return decisionBasis(version, userId)
-            .orElseThrow(() -> new AccessDeniedException(MessageUtil.resolveOrRaw(refusalKey(version))));
+            // QA r82 D5153: the refusal says who decides this version. The version was found in the caller's own
+            // scope first (another hospital's answers 404), and the sentence names a role, never a fact about it.
+            .orElseThrow(() -> new ClientSafeAccessDeniedException(MessageUtil.resolveOrRaw(refusalKey(version))));
     }
 
     /** No active user holds the pharmacist role at this hospital. */

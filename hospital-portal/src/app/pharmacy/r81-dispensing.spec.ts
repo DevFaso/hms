@@ -201,6 +201,29 @@ describe('r81 dispensing lane', () => {
       ).toContain('modifiée après cette revue');
     });
 
+    it('QA D4755 (r82): says it once, in one paragraph, and not again under cards that say it', () => {
+      const review = {
+        state: 'AWAITING_REVIEW',
+        voidedDecision: 'CONTINUE',
+        voidedReviewedByName: 'Aminata Ouedraogo',
+        voidedReviewedAt: '2026-11-10T09:30:00',
+        voidedBecause: 'ALLERGY_CHANGED',
+      };
+      const el = render(review);
+      expect(
+        el.querySelector(
+          '[data-testid=allergy-review-state-voided] [data-testid=allergy-review-state-void-reason]',
+        ),
+      ).not.toBeNull();
+      const fixture = TestBed.createComponent(AllergyReviewStateComponent);
+      fixture.componentRef.setInput('review', review);
+      fixture.componentRef.setInput('explainedByCards', true);
+      fixture.detectChanges();
+      const under = fixture.nativeElement as HTMLElement;
+      expect(under.querySelector('[data-testid=allergy-review-state-voided]')).toBeNull();
+      expect(under.querySelector('[data-testid=allergy-review-state-title]')).not.toBeNull();
+    });
+
     it('shows nothing more when no review was ever recorded', () => {
       const el = render({ state: 'AWAITING_REVIEW' });
       expect(el.querySelector('[data-testid=allergy-review-state-voided]')).toBeNull();

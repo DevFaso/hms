@@ -1,3 +1,4 @@
+import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
 import { map } from 'rxjs';
 import {
   ChangeDetectionStrategy,
@@ -109,6 +110,7 @@ type LotsState = 'loading' | 'failed' | 'ready';
   selector: 'app-counter-sale',
   standalone: true,
   imports: [
+    HospitalOfPipe,
     CommonModule,
     FormsModule,
     TranslateModule,

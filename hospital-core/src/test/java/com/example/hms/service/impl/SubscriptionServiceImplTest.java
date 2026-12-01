@@ -541,9 +541,44 @@ class SubscriptionServiceImplTest {
     }
 
     @Test
-    @DisplayName("QA D4070: the plan picker lists the platform's catalogue")
+    @DisplayName("QA D4070 / D4700: the plan picker lists the modules a plan sells, then the platform's flags")
     void featureKeyCatalogueIsThePlatforms() {
-        assertThat(service.listFeatureKeyCatalogue()).isEqualTo(featureFlagService.catalogueKeys());
+        assertThat(service.listFeatureKeyCatalogue())
+            .startsWith(com.example.hms.service.subscription.PlanModuleCatalogue.KEYS.toArray(String[]::new))
+            .containsAll(featureFlagService.catalogueKeys())
+            .contains("lab", "billing", "pharmacy", "imaging", "maternity")
+            .doesNotHaveDuplicates();
+    }
+
+    @Test
+    @DisplayName("QA D4700 (r82): a plan naming the modules it sells is saved as read (was 400 'unknown')")
+    void aPlanNamingModulesIsSaved() {
+        SubscriptionPlan stored = plan("R80", true);
+        stored.setFeatureKeys("lab,billing,pharmacy,imaging,maternity");
+        when(planRepository.findByIdForUpdate(stored.getId())).thenReturn(Optional.of(stored));
+        SubscriptionPlanRequestDTO request = SubscriptionPlanRequestDTO.builder()
+            .name(stored.getName()).tierCode(stored.getTierCode()).description("desc")
+            .monthlyPriceCents(1000L).currency("USD").includedSeats(5)
+            .featureKeys("lab,billing,pharmacy,imaging,maternity,ff.platform.billing").build();
+
+        service.updatePlan(stored.getId(), request);
+
+        assertThat(stored.getFeatureKeys()).isEqualTo("lab,billing,pharmacy,imaging,maternity,ff.platform.billing");
+    }
+
+    @Test
+    @DisplayName("QA D4700 (r82): reactivating a plan with a key the catalogue lacks is refused, as an edit is")
+    void reactivatingAPlanWithAnUnknownKeyIsRefused() {
+        SubscriptionPlan stored = plan("R81_BAD", false);
+        stored.setFeatureKeys("lab,zzz-inexistant");
+        when(planRepository.findByIdForUpdate(stored.getId())).thenReturn(Optional.of(stored));
+        UUID id = stored.getId();
+
+        assertThatThrownBy(() -> service.reactivatePlan(id))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("field").isEqualTo("featureKeys");
+        assertThat(stored.isActive()).isFalse();
+        verify(planRepository, never()).save(any(SubscriptionPlan.class));
     }
 
     @Test

@@ -623,6 +623,56 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
     }
   });
 
+  it('r82 F2: a reason refused as too short keeps the dialog open, with the typed reason and the error under it', () => {
+    const short = 'Indiquez un motif contenant au moins 10 caractères hors espaces.';
+    const tooShort = throwError(
+      () =>
+        new HttpErrorResponse({
+          status: 400,
+          error: {
+            message: short,
+            field: 'earlyDoseReason',
+            fieldErrors: { earlyDoseReason: short },
+          },
+        }),
+    ) as Observable<NurseMedicationTask>;
+    const morphine: NurseMedicationTask = { ...sampleTask, id: 'task-mor' };
+    nurseSpy.getMedicationMAR.and.returnValue(of([morphine]));
+    nurseSpy.administerMedication.and.returnValues(tooSoon(), tooShort);
+    fixture.detectChanges();
+    component['selectTask'](morphine);
+    component['verification'].set({
+      marId: morphine.id,
+      outcomes: { PATIENT: true, DRUG: true, DOSE: true, ROUTE: true, TIME: true },
+      failedChecks: [],
+      failureReasons: {},
+      allPassed: true,
+      verifiedAt: '2026-04-30T08:01:00',
+    });
+    fixture.detectChanges();
+    root().querySelector<HTMLButtonElement>('[data-testid="emar-administer-given"]')!.click();
+    fixture.detectChanges();
+    const dialog = reasonDialog(fixture)!;
+    const field = dialog.querySelector<HTMLTextAreaElement>(
+      '[data-testid="reason-dialog-reason"]',
+    )!;
+    field.value = 'ok';
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    mouseClick(dialog.querySelector<HTMLElement>('[data-testid="reason-dialog-confirm"]')!);
+    fixture.detectChanges();
+
+    const still = reasonDialog(fixture);
+    expect(still).withContext('the dialog stays open').toBe(dialog);
+    expect(
+      still!.querySelector<HTMLTextAreaElement>('[data-testid="reason-dialog-reason"]')!.value,
+    ).toBe('ok');
+    expect(still!.querySelector('[data-testid="reason-dialog-error"]')?.textContent).toContain(
+      short,
+    );
+    expect(toastSpy.error).not.toHaveBeenCalled();
+  });
+
   it('QA D1210: a dose refused as too soon shows why and is given early with the reason (witness kept)', () => {
     const morphine: NurseMedicationTask = {
       ...sampleTask,

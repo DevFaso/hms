@@ -75,43 +75,45 @@
               }
             </td>
             <td class="actions-cell">
-              @if (isOpen(recall)) {
-                <!-- QA D985: book the visit the recall asks for; the booking schedules the recall. -->
-                <a
-                  class="btn-sm btn-primary"
-                  data-testid="book-recall"
-                  routerLink="/appointments/new"
-                  [queryParams]="{
-                    patientId: recall.patientId,
-                    reason: recall.reason,
-                    recallId: recall.id,
-                  }"
-                >
-                  {{ 'RECEPTION.BOOK_RECALL' | translate }}
-                </a>
-                <button
-                  class="btn-sm btn-primary"
-                  [disabled]="actingOnId() === recall.id"
-                  (click)="closeRecall(recall)"
-                >
-                  {{ 'COMMON.CLOSE' | translate }}
-                </button>
-                <button
-                  class="btn-sm btn-ghost"
-                  [disabled]="actingOnId() === recall.id"
-                  (click)="askCancelRecall(recall)"
-                >
-                  {{ 'COMMON.CANCEL' | translate }}
-                </button>
-              } @else if (recall.status === 'SCHEDULED') {
-                <button
-                  class="btn-sm btn-primary"
-                  [disabled]="actingOnId() === recall.id"
-                  (click)="closeRecall(recall)"
-                >
-                  {{ 'COMMON.CLOSE' | translate }}
-                </button>
-              }
+              <div class="cell-box row-actions">
+                @if (isOpen(recall)) {
+                  <!-- QA D985: book the visit the recall asks for; the booking schedules the recall. -->
+                  <a
+                    class="btn-sm btn-primary"
+                    data-testid="book-recall"
+                    routerLink="/appointments/new"
+                    [queryParams]="{
+                      patientId: recall.patientId,
+                      reason: recall.reason,
+                      recallId: recall.id,
+                    }"
+                  >
+                    {{ 'RECEPTION.BOOK_RECALL' | translate }}
+                  </a>
+                  <button
+                    class="btn-sm btn-primary"
+                    [disabled]="actingOnId() === recall.id"
+                    (click)="closeRecall(recall)"
+                  >
+                    {{ 'COMMON.CLOSE' | translate }}
+                  </button>
+                  <button
+                    class="btn-sm btn-ghost"
+                    [disabled]="actingOnId() === recall.id"
+                    (click)="askCancelRecall(recall)"
+                  >
+                    {{ 'COMMON.CANCEL' | translate }}
+                  </button>
+                } @else if (recall.status === 'SCHEDULED') {
+                  <button
+                    class="btn-sm btn-primary"
+                    [disabled]="actingOnId() === recall.id"
+                    (click)="closeRecall(recall)"
+                  >
+                    {{ 'COMMON.CLOSE' | translate }}
+                  </button>
+                }
+              </div>
             </td>
           </tr>
         }

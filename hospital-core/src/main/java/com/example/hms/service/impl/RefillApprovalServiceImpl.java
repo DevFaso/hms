@@ -25,7 +25,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -196,12 +195,11 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
         // Policy rule 1 (QA D2308): a renewal is a prescriber's decision. Whoever comes here only as a pharmacist
         // is refused before any lookup, so an unknown id answers them as a known one does.
         if (isDispensingRole()) {
-            throw new AccessDeniedException(MSG_PRESCRIBER_ONLY);
+            throw new com.example.hms.exception.ClientSafeAccessDeniedException(MSG_PRESCRIBER_ONLY);
         }
         UUID staffId = resolveStaffId(auth);
 
-        RefillRequest refill = refillRequestRepository.findById(refillId)
-                .orElseThrow(() -> new ResourceNotFoundException(MSG_NOT_FOUND, refillId));
+        RefillRequest refill = refillHere(refillId);
 
         Prescription prescription = refill.getPrescription();
         Staff prescriber = prescription != null ? prescription.getStaff() : null;
@@ -210,7 +208,8 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
         boolean answers = prescriber != null && (staffId.equals(prescriber.getId())
             || coverRecordHere(auth).map(cover -> routing().isCoverOf(cover.getId(), prescription)).orElse(false));
         if (!answers) {
-            throw new AccessDeniedException("patient.refill.decision.notOwnPrescription");
+            // QA D4904 (r82): the reason is shown (who may decide), never a bare « Accès refusé ».
+            throw new com.example.hms.exception.ClientSafeAccessDeniedException("patient.refill.decision.notOwnPrescription");
         }
         UUID deciderId = requireAuthorisedPrescriber(auth, prescription, newStatus);
 
@@ -254,7 +253,7 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
         UUID hospitalId = prescription.getHospital() != null ? prescription.getHospital().getId() : null;
         boolean controlled = decision == RefillStatus.APPROVED && controlledResolver.isControlled(prescription);
         if (!roleValidator.canApproveRenewal(userId, hospitalId, controlled)) {
-            throw new AccessDeniedException(MSG_PRESCRIBER_ONLY);
+            throw new com.example.hms.exception.ClientSafeAccessDeniedException(MSG_PRESCRIBER_ONLY);
         }
         return userId;
     }
@@ -360,6 +359,22 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
     }
 
     /**
+     * A request whose prescription belongs to the hospital the caller acts at. A request of another hospital, or a
+     * caller acting at none, answers exactly as an unknown id does, before anything else is read from it.
+     */
+    private RefillRequest refillHere(UUID refillId) {
+        UUID actingHospitalId = roleValidator.getCurrentHospitalId();
+        RefillRequest refill = refillRequestRepository.findById(refillId)
+                .orElseThrow(() -> new ResourceNotFoundException(MSG_NOT_FOUND, refillId));
+        Prescription prescription = refill.getPrescription();
+        if (actingHospitalId == null || prescription == null || prescription.getHospital() == null
+                || !actingHospitalId.equals(prescription.getHospital().getId())) {
+            throw new ResourceNotFoundException(MSG_NOT_FOUND, refillId);
+        }
+        return refill;
+    }
+
+    /**
      * The request, for a pharmacist of its prescription's own hospital, acting there. A request of another hospital
      * answers as a missing one.
      */
@@ -368,7 +383,7 @@ public class RefillApprovalServiceImpl implements RefillApprovalService {
                 .orElseThrow(() -> new BusinessException(MSG_USER_UNRESOLVED));
         UUID hospitalId = roleValidator.requireActiveHospitalId();
         if (!roleValidator.canReviewRenewalAtPharmacy(userId, hospitalId)) {
-            throw new AccessDeniedException("patient.refill.pharmacist.only");
+            throw new com.example.hms.exception.ClientSafeAccessDeniedException("patient.refill.pharmacist.only");
         }
         RefillRequest refill = refillRequestRepository.findById(refillId)
                 .orElseThrow(() -> new ResourceNotFoundException(MSG_NOT_FOUND, refillId));

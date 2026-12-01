@@ -37,8 +37,9 @@
               <span class="material-symbols-outlined">shield</span>
             </div>
             <div>
-              <h4>{{ roleTitle(role) }}</h4>
-              <span class="role-authority">{{ role.authority }}</span>
+              <!-- QA D4318 (r82): the card names the role in words; its code (ROLE_…) is
+                   for the system and stays in the tooltip and the edit form. -->
+              <h4 [title]="role.authority">{{ roleTitle(role) }}</h4>
             </div>
           </div>
           @if (role.description) {
@@ -56,7 +57,7 @@
               <!-- QA D868: no permission rows is not "0 permissions": the access
                    of a role with none is the platform's built-in access for it. -->
               @if (role.permissions.length > 0) {
-                {{ role.permissions.length }} {{ 'ROLES.PERMISSIONS' | translate }}
+                {{ 'ROLES.PERMISSIONS_COUNT' | plural: role.permissions.length }}
               } @else {
                 {{ 'ROLES.BUILT_IN_ACCESS' | translate }}
               }
@@ -143,7 +144,7 @@
                 type="text"
                 [(ngModel)]="createForm.name"
                 name="name"
-                [placeholder]="'ROLES.CODE_PLACEHOLDER_EXAMPLE' | translate"
+                [placeholder]="'ROLES.NAME_PLACEHOLDER_EXAMPLE' | translate"
                 required
               />
             </div>
@@ -168,7 +169,7 @@
                 name="code"
                 [readonly]="codeLocked()"
                 [attr.aria-describedby]="codeLocked() ? 'roleCodeHint' : null"
-                [placeholder]="'ROLES.CODE_PLACEHOLDER' | translate"
+                [placeholder]="'ROLES.CODE_PLACEHOLDER_EXAMPLE' | translate"
               />
               @if (codeLocked()) {
                 <small id="roleCodeHint" class="field-hint">{{

@@ -6,6 +6,25 @@ import { TranslateModule } from '@ngx-translate/core';
 import { PlatformRequestComponent } from './platform-request.component';
 import { ToastService } from '../../core/toast.service';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
+import { SentPlatformRequest } from './sent-platform-requests.component';
+
+const EMPTY_PAGE = { items: [], total: 0, page: 0, size: 10 };
+
+function sentRequest(over: Partial<SentPlatformRequest> = {}): SentPlatformRequest {
+  return {
+    id: '0a1b2c3d-0000-0000-0000-000000000001',
+    reference: '0A1B2C3D',
+    subject: 'Plan',
+    message: 'Dix comptes de plus.',
+    requesterName: 'Fatou Sawadogo',
+    sentByMe: true,
+    sentAt: '2026-11-28T08:00:00',
+    status: 'SENT',
+    readAt: null,
+    handledAt: null,
+    ...over,
+  };
+}
 
 describe('PlatformRequestComponent (D4308)', () => {
   let fixture: ComponentFixture<PlatformRequestComponent>;
@@ -29,7 +48,17 @@ describe('PlatformRequestComponent (D4308)', () => {
     fixture.detectChanges();
   });
 
-  afterEach(() => http.verify());
+  /** QA D4704: the sent list reads GET /platform-requests?page=…; answer every read still open. */
+  function answerSentList(body: object = EMPTY_PAGE): void {
+    http
+      .match((r) => r.method === 'GET' && r.url === '/platform-requests')
+      .forEach((r) => r.flush(body));
+  }
+
+  afterEach(() => {
+    answerSentList();
+    http.verify();
+  });
 
   it('sends the subject and the message once, then confirms and closes', () => {
     component.open.set(true);
@@ -78,6 +107,73 @@ describe('PlatformRequestComponent (D4308)', () => {
     expectEmptySubmitRefusal(fixture, { button: '[data-testid="platform-request-send"]' });
     http.expectNone('/platform-requests');
     (fixture.nativeElement as HTMLElement).remove();
+  });
+
+  it('D4704: lists the hospital’s sent requests with their status and reference', () => {
+    answerSentList({
+      items: [
+        sentRequest(),
+        sentRequest({
+          id: 'r-2',
+          reference: 'R2',
+          subject: 'Facturation',
+          status: 'HANDLED',
+          sentByMe: false,
+          requesterName: 'Awa Traoré',
+          handledAt: '2026-11-28T10:00:00',
+        }),
+      ],
+      total: 2,
+      page: 0,
+      size: 10,
+    });
+    fixture.detectChanges();
+
+    const items = fixture.nativeElement.querySelectorAll('[data-testid="sent-platform-request"]');
+    expect(items.length).toBe(2);
+    const statuses = Array.from(
+      fixture.nativeElement.querySelectorAll('[data-testid="sent-platform-request-status"]'),
+    ).map((e) => (e as HTMLElement).textContent?.trim());
+    expect(statuses).toEqual([
+      'inBasket.platformRequest.status.SENT',
+      'inBasket.platformRequest.status.HANDLED',
+    ]);
+    expect(items[0].textContent).toContain('inBasket.platformRequest.reference');
+  });
+
+  it('D4704: an empty list says so', () => {
+    answerSentList();
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="sent-platform-requests-empty"]'),
+    ).not.toBeNull();
+  });
+
+  it('D4704: a request sent is listed at once (the list is read again)', () => {
+    answerSentList();
+    component.open.set(true);
+    component.subject = 'Plan';
+    component.message = 'Texte';
+    component.send();
+    http.expectOne((r) => r.method === 'POST').flush({ id: 'r-1' });
+
+    const reread = http.match((r) => r.method === 'GET' && r.url === '/platform-requests');
+    expect(reread.length).toBe(1);
+    reread[0].flush({ items: [sentRequest()], total: 1, page: 0, size: 10 });
+  });
+
+  it('D4704: « Relancer » opens the form with a subject quoting the reference', () => {
+    answerSentList({ items: [sentRequest()], total: 1, page: 0, size: 10 });
+    fixture.detectChanges();
+
+    (
+      fixture.nativeElement.querySelector(
+        '[data-testid="sent-platform-request-follow-up"]',
+      ) as HTMLButtonElement
+    ).click();
+
+    expect(component.open()).toBeTrue();
+    expect(component.subject).toBe('inBasket.platformRequest.followUpSubject');
   });
 
   it('sends nothing while a field is empty', () => {

@@ -214,6 +214,11 @@ public final class MarDoseInterval {
         if (why.length() > REASON_MAX) {
             throw new FieldBusinessException(REASON_FIELD, "nurse.mar.earlyDoseReasonTooLong", String.valueOf(REASON_MAX));
         }
+        // QA D4903 (r82, the D4108 class): a dose given inside the prescriber's interval is a clinical override,
+        // held to the 10-character minimum of ClinicalOverrideReason.
+        if (!com.example.hms.service.clinicalrules.ClinicalOverrideReason.isSufficient(why)) {
+            throw new FieldBusinessException(REASON_FIELD, "clinical.override.reasonMin");
+        }
         return why;
     }
 }
