@@ -9,7 +9,7 @@ import java.util.Map;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.springframework.boot.SpringApplication;
-import org.springframework.boot.env.EnvironmentPostProcessor;
+import org.springframework.boot.EnvironmentPostProcessor;
 import org.springframework.core.Ordered;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MapPropertySource;
@@ -20,7 +20,6 @@ import org.springframework.core.env.MapPropertySource;
  * JDBC URL is omitted in the service configuration but Render still exposes a consolidated
  * connection string.
  */
-@SuppressWarnings("removal")
 public class RenderDatabaseEnvironmentPostProcessor implements EnvironmentPostProcessor, Ordered {
 
     private static final Log log = LogFactory.getLog(RenderDatabaseEnvironmentPostProcessor.class);
