@@ -59,6 +59,11 @@ const QUOTE = '[\'"\x60]';
 const PLURAL_PIPE = new RegExp(QUOTE + KEY + QUOTE + String.raw`\s*\|\s*plural(?!Key)\b`, 'g');
 const PLURAL_KEY_PIPE = new RegExp(QUOTE + KEY + QUOTE + String.raw`\s*\|\s*pluralKey\b`, 'g');
 const PLURAL_KEY_CALL = new RegExp(String.raw`pluralKey\(\s*` + QUOTE + KEY + QUOTE, 'g');
+// shared/pipes/plural-key.pipe.ts takes the count first: `n | pluralKey: 'KEY'`.
+const PLURAL_KEY_PIPE_COUNT_FIRST = new RegExp(
+  String.raw`\|\s*pluralKey\s*:\s*` + QUOTE + KEY + QUOTE,
+  'g',
+);
 const IMPORTS_PLURAL_KEY_MODULE = /from\s+['"][^'"]*\/plural-key(?:\.pipe)?['"]/;
 const ONE_OTHER = ['_ONE', '_OTHER'];
 const KEY_AND_ONE = ['_ONE', ''];
@@ -72,6 +77,7 @@ for (const file of walk(join(root, 'src', 'app'))) {
   const checks = [
     [PLURAL_PIPE, ONE_OTHER],
     [PLURAL_KEY_PIPE, KEY_AND_ONE],
+    [PLURAL_KEY_PIPE_COUNT_FIRST, KEY_AND_ONE],
     [PLURAL_KEY_CALL, callForms],
   ];
   for (const [pattern, suffixes] of checks) {
@@ -123,6 +129,8 @@ for (const file of walk(join(root, 'src', 'app'))) {
     .split(/[\\/]/)
     .join('/');
   for (const match of text.matchAll(COUNT_PARAM)) {
+    // `n | pluralKey: 'KEY' | translate: { count: n }` already picks KEY_ONE or KEY (rule 1).
+    if (/pluralKey\s*:\s*$/.test(text.slice(Math.max(0, match.index - 40), match.index))) continue;
     const fr = locales.fr[match[1]];
     if (fr !== undefined && PLURAL_AFTER_COUNT.test(fr)) counted.add(`${rel} ${match[1]}`);
   }

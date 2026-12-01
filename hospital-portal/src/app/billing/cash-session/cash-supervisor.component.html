@@ -94,8 +94,8 @@
                 @if ((s.differenceLines ?? 0) > 0) {
                   <span class="gap-flag gap" [attr.data-testid]="'cash-difference-flag-' + s.id">
                     {{
-                      'BILLING.CASH_SESSION.LINES_WITH_DIFFERENCE'
-                        | pluralKey: s.differenceLines
+                      s.differenceLines
+                        | pluralKey: 'BILLING.CASH_SESSION.LINES_WITH_DIFFERENCE'
                         | translate: { count: s.differenceLines }
                     }}
                   </span>
