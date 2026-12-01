@@ -246,4 +246,12 @@ class IkoddiGatewayImplTest {
         assertThat(dispatch.delivered()).isFalse();
         one.verify();
     }
+
+    @org.junit.jupiter.api.Test
+    void textsWriteTheGraveAOperatorsDrop() {
+        org.assertj.core.api.Assertions.assertThat(
+                IkoddiGatewayImpl.smsSafe("inscrit(e) comme Patient(e) à Centre. À bientôt, envoyé à : +226"))
+            .isEqualTo("inscrit(e) comme Patient(e) a Centre. A bientôt, envoyé a : +226");
+        org.assertj.core.api.Assertions.assertThat(IkoddiGatewayImpl.smsSafe(null)).isNull();
+    }
 }
