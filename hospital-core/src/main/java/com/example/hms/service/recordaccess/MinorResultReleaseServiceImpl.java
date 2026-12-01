@@ -8,6 +8,7 @@ import com.example.hms.enums.ProxyRelationship;
 import com.example.hms.enums.ProxyStatus;
 import com.example.hms.enums.SensitivityCategory;
 import com.example.hms.exception.BusinessException;
+import com.example.hms.exception.ClientSafeAccessDeniedException;
 import com.example.hms.exception.ResourceNotFoundException;
 import com.example.hms.model.Hospital;
 import com.example.hms.model.LabOrder;
@@ -34,7 +35,6 @@ import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Pageable;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -182,7 +182,7 @@ public class MinorResultReleaseServiceImpl implements MinorResultReleaseService 
     private static UUID requireActingHospital() {
         UUID hospitalId = TenantOwnership.actingHospitalIdOrNullForGlobal();
         if (hospitalId == null) {
-            throw new AccessDeniedException(MessageUtil.resolveOrRaw("proxyRelease.hospitalRequired"));
+            throw new ClientSafeAccessDeniedException(MessageUtil.resolveOrRaw("proxyRelease.hospitalRequired"));
         }
         return hospitalId;
     }
@@ -197,7 +197,7 @@ public class MinorResultReleaseServiceImpl implements MinorResultReleaseService 
         // A release is signed: with no clinician to name, there is none.
         if (actorUserId == null
                 || treatmentRelationshipResolver.resolve(patientId, hospitalId, actorUserId).isEmpty()) {
-            throw new AccessDeniedException(MessageUtil.resolveOrRaw("proxyRelease.noCareRelationship"));
+            throw new ClientSafeAccessDeniedException(MessageUtil.resolveOrRaw("proxyRelease.noCareRelationship"));
         }
         return patient;
     }
@@ -233,7 +233,7 @@ public class MinorResultReleaseServiceImpl implements MinorResultReleaseService 
     private static void refuseOwnGrant(PatientProxy grant, UUID actorUserId) {
         User holder = grant.getProxyUser();
         if (holder != null && holder.getId() != null && holder.getId().equals(actorUserId)) {
-            throw new AccessDeniedException(MessageUtil.resolveOrRaw("proxyRelease.ownGrant"));
+            throw new ClientSafeAccessDeniedException(MessageUtil.resolveOrRaw("proxyRelease.ownGrant"));
         }
     }
 

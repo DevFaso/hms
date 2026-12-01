@@ -22,6 +22,12 @@ public class LabTestDefinitionResponseDTO {
 
     private UUID id;
 
+    /**
+     * QA r82 D5152: the hospital the definition belongs to (null for one shared by the platform), so that a
+     * super-admin's global view names the hospital of every row.
+     */
+    private UUID hospitalId;
+
     private String testCode;
 
     @JsonProperty("testName")
@@ -31,6 +37,7 @@ public class LabTestDefinitionResponseDTO {
     private String category;
 
     private boolean culture;
+    private boolean bloodGrouping;
     private String unit;
     private String loincCode;
     private String loincDisplay;

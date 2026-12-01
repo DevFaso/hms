@@ -66,6 +66,8 @@ class StoredAlertReaderLanguageGuardTest {
         Map.entry("service/escalation/UrgentAlerts.java", NOTICE),
         // QA D4308: a platform inbox item's stored fallback; InBasketMapper renders the reader's from its key.
         Map.entry("service/platform/PlatformInbox.java", NOTICE),
+        // QA D4086 (r82): a chat inbox item's stored fallback; InBasketMapper renders the reader's from its key.
+        Map.entry("service/ChatInBasketNotifier.java", NOTICE),
         Map.entry("service/escalation/UrgentEscalationSupport.java", "an SMS: the recipient's phone has no session"),
         // QA D3862: the stored copy of a HIGH NEWS2 or an URGENT newborn vital-set alert; the reader's is keyed.
         Map.entry("service/vitals/News2EscalationService.java", ALERT),

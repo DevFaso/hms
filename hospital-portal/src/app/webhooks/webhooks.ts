@@ -2,6 +2,7 @@ import { allRows } from '../shared/all-pages';
 import {
   Component,
   ElementRef,
+  computed,
   OnDestroy,
   OnInit,
   inject,
@@ -31,6 +32,7 @@ import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
+import { PluralPipe } from '../shared/i18n/plural';
 type ConfirmKind = 'rotate-key' | 'revoke-key' | 'revoke-endpoint' | 'rotate-secret';
 
 interface RevealedSecret {
@@ -53,6 +55,7 @@ interface RevealedSecret {
   selector: 'app-webhooks',
   standalone: true,
   imports: [
+    PluralPipe,
     SubmitGuardDirective,
     ServerTimePipe,
     CommonModule,
@@ -79,6 +82,27 @@ export class WebhooksComponent implements OnInit, OnDestroy {
 
   keys = signal<ApiKey[]>([]);
   endpoints = signal<WebhookEndpoint[]>([]);
+
+  /*
+   * QA D4316 (r82): revoked keys and endpoints are history, not work. Nine
+   * revoked rows buried the live ones; they are hidden until asked for.
+   */
+  showRevokedKeys = signal(false);
+  showRevokedEndpoints = signal(false);
+  readonly revokedKeyCount = computed(
+    () => this.keys().filter((k) => k.status === 'REVOKED').length,
+  );
+  readonly revokedEndpointCount = computed(
+    () => this.endpoints().filter((e) => e.status === 'REVOKED').length,
+  );
+  readonly visibleKeys = computed(() =>
+    this.showRevokedKeys() ? this.keys() : this.keys().filter((k) => k.status !== 'REVOKED'),
+  );
+  readonly visibleEndpoints = computed(() =>
+    this.showRevokedEndpoints()
+      ? this.endpoints()
+      : this.endpoints().filter((e) => e.status !== 'REVOKED'),
+  );
   loading = signal(false);
   loadFailed = signal(false);
   saving = signal(false);

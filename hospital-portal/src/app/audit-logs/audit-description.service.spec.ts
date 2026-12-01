@@ -41,6 +41,35 @@ describe('AuditDescriptionService (QA D894)', () => {
     fr: ['ajouté', 'modifié', 'effacé', 'affiché en entier'],
     es: ['añadido', 'modificado', 'borrado', 'mostrado completo'],
   };
+  it('reads the lab duplicate audit in its old and its new wording (r81 D4165)', () => {
+    const recent =
+      'Duplicate warning not acknowledged: lab order o2 placed while recent order o1 of the same test exists';
+    const active =
+      'Duplicate warning not acknowledged: lab order o2 placed while active order o1 of the same test is open';
+    for (const text of [recent, active]) {
+      expect(describeIn('fr', text)).toContain('demande récente o1');
+    }
+  });
+
+  // QA D4318 (r82): a feature-flag change reads with the flag's name and its state in words.
+  it('reads a feature-flag change by the flag name, never the raw key or enabled=true', () => {
+    const text = describeIn(
+      'fr',
+      'Feature flag override updated key=ff.platform.billing enabled=true previousEnabled=false',
+    );
+    expect(text).toContain('Module de facturation');
+    expect(text).toContain('activé');
+    expect(text).not.toContain('ff.platform.billing');
+    expect(text).not.toContain('enabled=');
+    expect(text).not.toContain('true');
+    const removed = describeIn(
+      'fr',
+      'Feature flag override deleted key=ff.platform.ehr previousEnabled=true',
+    );
+    expect(removed).not.toContain('ff.platform.ehr');
+    expect(removed).toContain('activé');
+  });
+
   it('reads the duplicate decision audit in all three reader languages', () => {
     const expected = {
       en: 'Possible duplicate kept as a separate patient',
@@ -439,6 +468,11 @@ describe('AUDIT_DESCRIPTION_PATTERNS: emergency blood release', () => {
         'AUDIT.DESC.EMERGENCY_BLOOD_RELEASED',
       ],
       [
+        // QA D3906: the « ajouter une unité » step.
+        'Blood unit u added beyond the units requested on transfusion request r: unit 2 of 1 requested',
+        'AUDIT.DESC.BLOOD_UNIT_ADDED_BEYOND_REQUEST',
+      ],
+      [
         'Emergency O positive release decision recorded for blood unit u against transfusion request r',
         'AUDIT.DESC.O_POSITIVE_RELEASE_DECIDED',
       ],
@@ -560,6 +594,31 @@ describe('AuditDescriptionService: routes that name their own action (QA D4226, 
       reason: 'Employeur du patient',
       attachment: true,
     });
+  });
+
+  it('QA D4283: a family-access grant shows who received it and the sections shared', () => {
+    const detail = auditRowDetail(
+      JSON.stringify({
+        beneficiary: 'moussa.aidant',
+        relationship: 'PARENT',
+        sections: 'MEDICATIONS,LAB_RESULTS',
+        expiresAt: null,
+      }),
+    );
+    expect(detail).toEqual({
+      recipients: [],
+      reason: null,
+      attachment: null,
+      beneficiary: 'moussa.aidant',
+      relationship: 'PARENT',
+      sections: 'MEDICATIONS,LAB_RESULTS',
+    });
+    expect(WRITE_ROUTE_KEYS['POST /me/patient/proxies']).toBe(
+      'AUDIT.WRITE_ROUTE.FAMILY_ACCESS_GRANTED',
+    );
+    expect(WRITE_ROUTE_KEYS['DELETE /me/patient/proxies/{proxyId}']).toBe(
+      'AUDIT.WRITE_ROUTE.FAMILY_ACCESS_REVOKED',
+    );
   });
 
   it('a row with no details, broken details or nothing to show has no detail', () => {

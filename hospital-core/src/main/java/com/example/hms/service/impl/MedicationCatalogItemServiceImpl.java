@@ -2,7 +2,9 @@ package com.example.hms.service.impl;
 
 import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.AuditStatus;
+import com.example.hms.enums.MedicationCatalogScope;
 import com.example.hms.exception.BusinessException;
+import com.example.hms.exception.FieldBusinessException;
 import com.example.hms.exception.ResourceNotFoundException;
 import com.example.hms.mapper.MedicationCatalogItemMapper;
 import com.example.hms.model.Hospital;
@@ -53,15 +55,18 @@ public class MedicationCatalogItemServiceImpl implements MedicationCatalogItemSe
     @Override
     public com.example.hms.payload.dto.medication.MedicationCatalogVersionResponseDTO create(
             MedicationCatalogItemRequestDTO dto) {
-        // V95 platform-catalog semantics:
-        //   - super-admin: hospitalId optional. null  → global / LNME entry visible
-        //                  to every tenant. non-null → tenant-specific entry attached
-        //                  to that hospital (e.g. an SKU only one site stocks).
-        //   - hospital admin: hospitalId defaults to the acting hospital and, when sent, must equal it.
-        //                  An admin from Hospital A cannot insert a medication into
-        //                  Hospital B's catalog, and cannot mint global entries —
-        //                  global creation is a platform governance act.
-        Hospital hospital = resolveCreateHospital(dto.getHospitalId());
+        // QA r82 D5150: where the entry belongs is the author's explicit choice (dto.scope), honoured as sent:
+        //   - HOSPITAL: the acting hospital's own catalogue; a super-admin may name another hospital, and in
+        //               global view must name one. A hospital admin cannot write into another hospital's catalogue.
+        //   - NATIONAL: a proposal for the national list (no hospital). A super-admin, or (QA r82 D5156) a
+        //               hospital's pharmacist or administrator, proposes it; a platform administrator other than
+        //               its author approves it. The hospital it is proposed from is kept on the version.
+        // Which roles may choose which scope is the controller's (its authorities); this method places the entry.
+        if (dto.getScope() == null) {
+            // Refused at the edge too (bean validation); a caller of the service gets the same refusal.
+            throw new FieldBusinessException("scope", "medication.catalog.scope.required");
+        }
+        Hospital hospital = resolveCreateHospital(dto.getScope(), dto.getHospitalId());
 
         dto.setAtcCode(TerminologyCodes.normalizeAndRequireValidAtc(dto.getAtcCode()));
         dto.setRxnormCode(TerminologyCodes.normalizeAndRequireValidRxNorm(dto.getRxnormCode()));
@@ -76,35 +81,39 @@ public class MedicationCatalogItemServiceImpl implements MedicationCatalogItemSe
     }
 
     /**
-     * Resolve the {@link Hospital} association for a create request,
-     * applying the platform-catalog authorization matrix described on
-     * {@link #create(MedicationCatalogItemRequestDTO)}. Returns {@code null}
-     * for a platform / global entry (super-admin only).
+     * The {@link Hospital} a new entry belongs to, from the scope its author chose; {@code null} for the national
+     * list. Nothing is inferred: a request with no scope is refused on that field (QA r82 D5150: a super-admin pinned
+     * to a hospital who added a medicine silently made a national entry).
      *
-     * <p>Uses {@link RoleValidator#isSuperAdminFromJwtClaim()} rather than
-     * the authority-based check because minting a global catalog row is a
-     * cross-tenant governance act: the JWT-claim signal is set only by the
-     * token issuer when the user is a real super-admin and is not
-     * influenced by per-request authority inflation (e.g. a token whose
-     * roles claim was forged before signature verification would carry the
-     * authority but lack the {@code isSuperAdmin} claim). Same reasoning
-     * applies to the cross-tenant write guard in the second branch.
+     * <p>Uses {@link RoleValidator#isSuperAdminFromJwtClaim()} rather than the authority-based check because
+     * writing into another hospital's catalogue is a cross-tenant act: the JWT-claim signal is set only by the token
+     * issuer when the user is a real super-admin.
      */
-    private Hospital resolveCreateHospital(UUID requestedHospitalId) {
+    private Hospital resolveCreateHospital(MedicationCatalogScope scope, UUID requestedHospitalId) {
         boolean superAdmin = roleValidator.isSuperAdminFromJwtClaim();
+        if (scope == MedicationCatalogScope.NATIONAL) {
+            if (requestedHospitalId != null) {
+                throw new FieldBusinessException("hospitalId", "medication.catalog.scope.nationalHasNoHospital");
+            }
+            // A hospital proposes from the hospital it acts at (anyone but a super-admin acts at one), which the
+            // version keeps for the approver.
+            return null;
+        }
+        if (!superAdmin && !roleValidator.hasAnyAuthority("ROLE_HOSPITAL_ADMIN")) {
+            // QA r82 D5156: a pharmacist proposes for the national list; the hospital's own catalogue is its
+            // administrator's. The refusal names that role and the path open to the caller.
+            throw new com.example.hms.exception.ClientSafeAccessDeniedException(
+                com.example.hms.utility.MessageUtil.resolveOrRaw("medication.catalog.scope.hospitalAdminOnly"));
+        }
         UUID targetHospitalId = requestedHospitalId;
         if (targetHospitalId == null) {
-            if (superAdmin) {
-                return null;
+            // D34: the entry belongs to the hospital the caller acts at; the form need not repeat it. The scope
+            // comes from the resolved acting scope, never from the request. A super-admin in global view acts at
+            // none, and names the hospital.
+            targetHospitalId = roleValidator.requireActiveHospitalId();
+            if (targetHospitalId == null) {
+                throw new FieldBusinessException("hospitalId", "catalog.hospital.required");
             }
-            // D34: a hospital admin's entry belongs to the hospital they act for;
-            // the form need not repeat it. The scope comes from the resolved
-            // acting scope, never from the request.
-            UUID activeScope = roleValidator.requireActiveHospitalId();
-            if (activeScope == null) {
-                throw new BusinessException("catalog.hospital.required");
-            }
-            targetHospitalId = activeScope;
         }
         final UUID lookupId = targetHospitalId;
         Hospital hospital = hospitalRepository.findClinicalById(lookupId)
@@ -147,6 +156,26 @@ public class MedicationCatalogItemServiceImpl implements MedicationCatalogItemSe
 
     @Override
     @Transactional(readOnly = true)
+    public Page<MedicationCatalogItemResponseDTO> listByHospital(UUID hospitalId, MedicationCatalogScope owner,
+                                                                 Pageable pageable) {
+        if (owner == null) {
+            return listByHospital(hospitalId, pageable);
+        }
+        return withPending(catalogRepository.findActivePageByOwner(hospitalId, owner.name(), pageable));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<MedicationCatalogItemResponseDTO> search(UUID hospitalId, MedicationCatalogScope owner, String query,
+                                                         Pageable pageable) {
+        if (owner == null) {
+            return search(hospitalId, query, pageable);
+        }
+        return withPending(catalogRepository.searchActiveByOwner(hospitalId, owner.name(), query, pageable));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Page<MedicationCatalogItemResponseDTO> listByCategory(UUID hospitalId, String category, Pageable pageable) {
         // A null scope is the verified super-admin's global view, as on list and search.
         Page<MedicationCatalogItem> page = hospitalId == null
@@ -167,6 +196,8 @@ public class MedicationCatalogItemServiceImpl implements MedicationCatalogItemSe
         // awaiting approval and the row keeps the values in force. The rest is edited directly, at once.
         boolean withdrawn = existing.isActive() && !dto.isActive();
         if (withdrawn) {
+            // QA D4190: a withdrawal says why, and is a line of the entry's history.
+            versionService.recordWithdrawal(existing, dto.getChangeReason(), "changeReason");
             existing.deactivate();
         }
         FormularySnapshot live = FormularySnapshot.of(existing);
@@ -294,8 +325,13 @@ public class MedicationCatalogItemServiceImpl implements MedicationCatalogItemSe
     }
 
     @Override
-    public void deactivate(UUID id, UUID hospitalId) {
+    public void deactivate(UUID id, UUID hospitalId, String reason) {
         MedicationCatalogItem item = requireWritable(id, hospitalId);
+        if (item.isActive()) {
+            // QA D4190 (r81): who withdrew it, when and why, on the entry's own history. It asked no reason and
+            // left no line. An entry already withdrawn is not withdrawn a second time.
+            versionService.recordWithdrawal(item, reason, "reason");
+        }
         item.deactivate();
         catalogRepository.save(item);
         log.info("Deactivated medication catalog item '{}'", item.getNameFr());

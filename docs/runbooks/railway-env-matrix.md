@@ -144,6 +144,9 @@ app.auth.oidc.required=${OIDC_REQUIRED:false}
 | `ORANGE_SMS_SENDER_ADDRESS` | public | unset (`tel:+2260000`) | unset (`tel:+2260000`) | **MAY.** The country's generic sender address (Burkina Faso: `tel:+2260000`). An invalid value disables Orange SMS and logs an error at startup. |
 | `ORANGE_SMS_SENDER_NAME` | public | approved name, or unset | approved name | **SHOULD** in prod: some countries no longer accept the generated default name. It must be approved and whitelisted by Orange first; at most 11 letters, digits or spaces, else Orange SMS is disabled at startup. |
 | `ORANGE_SMS_ON_NET` | public | unset (`false`) | unset (`false`) | **MAY.** `true` only with an Orange-only (`SMS_OCB2`) contract and bundle. |
+| `ORANGE_SMS_DLR_TOKEN` | secret | unset (no public callback) | **a random value of at least 32 characters** (`openssl rand -hex 32`) | **SHOULD** in prod (QA D4712). Turns on Orange's delivery receipts at `POST /api/webhooks/orange-sms/delivery-receipts/<token>`. Orange sends no credential of its own, so the token in that URL is what authenticates a receipt: register the full https URL (port 443, a CA-signed certificate) with Orange through the SMS API support form, and treat the URL as the secret. Unset or shorter than 32 characters = the endpoint answers 404 to everything; messages stay `ACCEPTED` until marked `NO_RECEIPT`, and the desk's « Accès au portail patient » card says the SMS is not confirmed. To rotate: set the new value, register the new URL with Orange, then drop the old one. Never paste it in a ticket or a PR. |
+| `SMS_DLR_CONFIRM_WITHIN_SECONDS` | public | unset (`120`) | unset (`120`) | **MAY.** How long the desk waits for "received on the phone" before it is told plainly to show the code. |
+| `SMS_DLR_NO_RECEIPT_AFTER_MINUTES` | public | unset (`30`) | unset (`30`) | **MAY.** A message with no receipt at all after this long is stored as `NO_RECEIPT`. A later receipt still replaces it. |
 | `IKODDI_ENABLED` (+ `IKODDI_API_KEY` / `_ORGANIZATION_ID` / `_OTP_APP_ID`) | secret | keep for the migration window | keep for the migration window | Legacy provider. With `SMS_PROVIDER=orange` these only verify codes IKODDI issued before the switch (they expire after `IKODDI_OTP_TTL_SECONDS`, 5 min); remove them once that window has passed. Required again only for `SMS_PROVIDER=ikoddi`. `IKODDI_COUNTRY_NUMBER_CODE` and `IKODDI_OTP_TTL_SECONDS` keep their names and also apply to Orange and the local codes. |
 
 **Orange SMS pacing is per process, not per account.** Each backend
@@ -153,6 +156,10 @@ exceed it; scale out only with a shared limiter. A send that times out
 or answers 5xx is not retried, since Orange may already have accepted
 (and charged) it; "accepted" means Orange answered 201, not that the
 handset received the message.
+Since QA D4712 the activation SMS is tracked per message
+(`platform.sms_delivery_receipts`, V474) and Orange's delivery receipts
+update it once `ORANGE_SMS_DLR_TOKEN` is set and the callback URL is
+registered with Orange.
 
 > **Observability (Grafana Cloud).** These were absent from this matrix and unset on
 > both backends until 2026-11-01, so the entire pipeline — agent, dashboards, alert

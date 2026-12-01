@@ -99,6 +99,15 @@ describe('RoleListComponent (QA D868)', () => {
     ).toBe('Chef Garde');
   });
 
+  // QA D4318 (r82): a role card names the role in words; ROLE_… codes stay off the card.
+  it('shows no ROLE_ code on a role card', () => {
+    const cards = (fixture.nativeElement as HTMLElement).querySelectorAll('.role-card');
+    expect(cards.length).toBeGreaterThan(0);
+    for (const card of Array.from(cards)) {
+      expect(card.textContent).not.toContain('ROLE_');
+    }
+  });
+
   it('says built-in access, not 0 permissions, for a role with no permission rows', () => {
     const counts = Array.from(
       (fixture.nativeElement as HTMLElement).querySelectorAll('.perm-count'),

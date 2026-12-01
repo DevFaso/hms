@@ -142,15 +142,17 @@
                 </span>
               </td>
               <td class="actions-cell">
-                <button
-                  type="button"
-                  class="btn-secondary btn-sm"
-                  [title]="'COMMON.VIEW' | translate"
-                  [attr.aria-label]="'COMMON.VIEW' | translate"
-                  (click)="openOrder(o)"
-                >
-                  <span class="material-symbols-outlined">visibility</span>
-                </button>
+                <div class="cell-box row-actions">
+                  <button
+                    type="button"
+                    class="btn-secondary btn-sm"
+                    [title]="'COMMON.VIEW' | translate"
+                    [attr.aria-label]="'COMMON.VIEW' | translate"
+                    (click)="openOrder(o)"
+                  >
+                    <span class="material-symbols-outlined">visibility</span>
+                  </button>
+                </div>
               </td>
             </tr>
           }

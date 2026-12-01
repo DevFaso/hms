@@ -1,4 +1,5 @@
 import { WritableSignal, signal } from '@angular/core';
+import { AuthService } from '../auth/auth.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
@@ -50,10 +51,13 @@ describe('RoiComponent', () => {
   // the mid-flight unpin test needs that invalidation to actually happen.
   let scopedHospitalId: WritableSignal<string | null>;
   let decisionRoles: boolean;
+  /** QA D4270: when set, the roles this user holds (the mock then answers per role list). */
+  let heldRoles: string[] | null;
 
   beforeEach(async () => {
     scopedHospitalId = signal<string | null>('h1');
     decisionRoles = true;
+    heldRoles = null;
     roiService = jasmine.createSpyObj<RoiService>('RoiService', [
       'worklist',
       'create',
@@ -100,15 +104,74 @@ describe('RoiComponent', () => {
             globalView: () => scopedHospitalId() === null,
             selectedHospitalId: () => scopedHospitalId(),
             permittedHospitalIds: ['h1'],
-            hasAnyActiveRole: () => decisionRoles,
+            hasAnyActiveRole: (roles: readonly string[]) =>
+              heldRoles ? roles.some((role) => heldRoles?.includes(role)) : decisionRoles,
           },
         },
+        { provide: AuthService, useValue: { getUserId: () => 'u-admin' } },
         { provide: ToastService, useValue: toast },
       ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(RoiComponent);
     component = fixture.componentInstance;
+  });
+
+  it('QA D4270: the clinicians produce any approved copy of the hospital; reception does not', () => {
+    const approved = request({ status: 'FULFILLED', scopeDescription: 'FULL_RECORD' });
+    for (const role of ['ROLE_DOCTOR', 'ROLE_NURSE', 'ROLE_MIDWIFE']) {
+      heldRoles = [role];
+      expect(component.canExportRow(approved)).withContext(role).toBeTrue();
+    }
+    // The copy is the whole chart: the desk reads no clinical content (owner rule 2026-11-06).
+    for (const role of ['ROLE_ACCOUNTANT', 'ROLE_RECEPTIONIST']) {
+      heldRoles = [role];
+      expect(component.canExportRow(approved)).withContext(role).toBeFalse();
+    }
+    heldRoles = ['ROLE_DOCTOR'];
+    expect(
+      component.canExportRow(request({ status: 'DENIED', scopeDescription: 'FULL_RECORD' })),
+    ).toBeFalse();
+    expect(
+      component.canExportRow(request({ status: 'PENDING', scopeDescription: 'FULL_RECORD' })),
+    ).toBeFalse();
+    expect(
+      component.canExportRow(request({ status: 'FULFILLED', scopeDescription: 'Labs only' })),
+    ).toBeFalse();
+  });
+
+  it('QA D4270: a hospital administrator produces only the copies they approved', () => {
+    heldRoles = ['ROLE_HOSPITAL_ADMIN'];
+    const mine = request({
+      status: 'FULFILLED',
+      scopeDescription: 'FULL_RECORD',
+      decisionActorUserId: 'u-admin',
+    });
+    const anothers = { ...mine, decisionActorUserId: 'u-other' };
+    expect(component.canExportRow(mine)).toBeTrue();
+    expect(component.canExportRow(anothers)).toBeFalse();
+    component.exportCopy(anothers);
+    expect(roiService.downloadCopy).not.toHaveBeenCalled();
+    roiService.downloadCopy.and.returnValue(of(new Blob(['%PDF'])));
+    spyOn(URL, 'createObjectURL').and.returnValue('blob:copy');
+    component.exportCopy(mine);
+    expect(roiService.downloadCopy).toHaveBeenCalledOnceWith(mine.id);
+  });
+
+  it('QA D4270: a copy whose collection period is over is said expired and not offered', () => {
+    heldRoles = ['ROLE_DOCTOR'];
+    const expired = request({
+      status: 'FULFILLED',
+      scopeDescription: 'FULL_RECORD',
+      copyDownloadable: false,
+    });
+    roiService.worklist.and.returnValue(of(page([expired])));
+    fixture.detectChanges();
+    expect(component.canExportRow(expired)).toBeFalse();
+    expect(component.copyExpired(expired)).toBeTrue();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="roi-copy-expired"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="roi-export-copy"]')).toBeNull();
   });
 
   it('does not offer or send a PDF export after the hospital scope is removed', () => {
@@ -345,5 +408,39 @@ describe('RoiComponent', () => {
         scopeDescription: 'Full record',
       }),
     );
+  });
+
+  it('D4024: in a 700 px column the table scrolls in its box; nothing is squeezed or cut', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    host.style.display = 'block';
+    host.style.width = '700px';
+    document.body.appendChild(host);
+    roiService.worklist.and.returnValue(
+      of(page([request({ purpose: 'Demande de l’assurance pour un remboursement de soins' })])),
+    );
+    fixture.detectChanges();
+
+    const scroll = host.querySelector('.table-scroll') as HTMLElement;
+    const table = scroll.querySelector('table') as HTMLElement;
+    // The table keeps its width and scrolls, instead of shrinking to the card.
+    expect(table.getBoundingClientRect().width).toBeGreaterThanOrEqual(780);
+    expect(scroll.scrollWidth).toBeGreaterThan(scroll.clientWidth);
+    // The actions cell is a table cell (a flex td broke the row), its buttons in a wrapping group.
+    const cell = table.querySelector('td.actions-cell') as HTMLElement;
+    expect(getComputedStyle(cell).display).toBe('table-cell');
+    const group = cell.querySelector('.row-actions') as HTMLElement;
+    expect(getComputedStyle(group).flexWrap).toBe('wrap');
+    for (const button of Array.from(group.querySelectorAll('button'))) {
+      expect(button.getBoundingClientRect().right)
+        .withContext(button.textContent?.trim() ?? '')
+        .toBeLessThanOrEqual(cell.getBoundingClientRect().right + 1);
+    }
+    // Headers keep whole words (no « De-mand-le »).
+    for (const th of Array.from(table.querySelectorAll('th'))) {
+      expect(getComputedStyle(th).whiteSpace).toBe('nowrap');
+    }
+    // The purpose wraps in its column.
+    expect(getComputedStyle(table.querySelector('td.scope-cell')!).whiteSpace).not.toBe('nowrap');
+    host.remove();
   });
 });

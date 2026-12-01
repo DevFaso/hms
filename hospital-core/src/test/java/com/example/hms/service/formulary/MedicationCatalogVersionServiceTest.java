@@ -68,7 +68,8 @@ class MedicationCatalogVersionServiceTest {
     private final MedicationCatalogApprovalPolicy policy =
         new MedicationCatalogApprovalPolicy(assignments, hospitals, roleValidator);
     private final MedicationCatalogVersionService service = new MedicationCatalogVersionService(
-        versions, catalogue, hospitals, users, roleValidator, policy, audit);
+        versions, catalogue, hospitals, users, roleValidator, policy, audit,
+        new MedicationCatalogDuplicates(catalogue, versions));
 
     private final UUID hospitalId = UUID.randomUUID();
     private final UUID itemId = UUID.randomUUID();
@@ -119,6 +120,37 @@ class MedicationCatalogVersionServiceTest {
             .filter(v -> v.getKind() == call.getArgument(1))
             .mapToInt(MedicationCatalogVersion::getVersionNumber).max().orElse(0));
 
+        // QA D4180: the waiting proposals a new one is compared with, from the same in-memory table.
+        when(versions.findInScope(any(), any(), any(), any())).thenAnswer(call -> new org.springframework.data.domain.PageImpl<>(
+            stored.stream()
+                .filter(v -> java.util.Objects.equals(v.getHospitalId(), call.getArgument(0)))
+                .filter(v -> call.getArgument(1) == null || v.getStatus() == call.getArgument(1))
+                .filter(v -> call.getArgument(2) == null || v.getKind() == call.getArgument(2))
+                .toList()));
+
+        // QA r82 D5156: the hospital's queue also reads the national proposals it made, and their authors take them
+        // back from there.
+        when(versions.findQueueAt(any(), any(), any(), any())).thenAnswer(call -> new org.springframework.data.domain.PageImpl<>(
+            stored.stream()
+                .filter(v -> java.util.Objects.equals(v.getHospitalId(), call.getArgument(0))
+                    || (v.getHospitalId() == null && call.getArgument(0) != null
+                        && call.getArgument(0).equals(v.getProposedByHospitalId())))
+                .filter(v -> call.getArgument(1) == null || v.getStatus() == call.getArgument(1))
+                .filter(v -> call.getArgument(2) == null || v.getKind() == call.getArgument(2))
+                .toList()));
+        when(versions.findForWithdrawal(any(), any())).thenAnswer(call -> stored.stream()
+            .filter(v -> v.getId().equals(call.getArgument(0)))
+            .filter(v -> java.util.Objects.equals(v.getHospitalId(), call.getArgument(1))
+                || (v.getHospitalId() == null && call.getArgument(1) != null
+                    && call.getArgument(1).equals(v.getProposedByHospitalId())))
+            .findFirst());
+        // QA r82 D5154: the proposals refused recently, from the same table.
+        when(versions.findDecidedInScopeSince(any(), any(), any(), any())).thenAnswer(call -> stored.stream()
+            .filter(v -> java.util.Objects.equals(v.getHospitalId(), call.getArgument(0)))
+            .filter(v -> v.getStatus() == call.getArgument(1) && v.getKind() == call.getArgument(2))
+            .filter(v -> !v.getDecidedAt().isBefore(call.getArgument(3)))
+            .toList());
+
         when(assignments.countActiveUsersWithRoleCodeAtHospital(hospitalId, "ROLE_PHARMACIST")).thenReturn(2L);
         holdsAt(pharmacist, "ROLE_PHARMACIST");
         holdsAt(otherPharmacist, "ROLE_PHARMACIST");
@@ -146,6 +178,28 @@ class MedicationCatalogVersionServiceTest {
                 Set<String> wanted = call.getArgument(2);
                 return wanted.contains(role);
             });
+    }
+
+    /** Review of #1383: a withdrawn entry put back is compared, as its twin may have entered meanwhile. */
+    @Test
+    void puttingBackAWithdrawnEntryWhoseTwinIsInTheCatalogue_isRefusedOnItsName() {
+        actingAs(admin);
+        item.setActive(false);
+        theCatalogueHolds(
+            new Object[] {itemId, "Paracétamol", "TABLET", "500", "mg", false, hospitalId},
+            new Object[] {UUID.randomUUID(), "Paracétamol", "TABLET", "500", "mg", true, hospitalId});
+        FormularySnapshot back = FormularySnapshot.of(item).withActive(true);
+
+        assertThatThrownBy(() -> service.proposeFormulary(item, back, "Remise au livret"))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .hasFieldOrPropertyWithValue("field", "nameFr")
+            .hasFieldOrPropertyWithValue("messageKey", "medication.catalog.duplicate");
+        assertThat(stored).isEmpty();
+
+        // Without a twin, it is put back as before.
+        theCatalogueHolds(new Object[] {itemId, "Paracétamol", "TABLET", "500", "mg", false, hospitalId});
+        assertThat(service.proposeFormulary(item, back, "Remise au livret").getStatus())
+            .isEqualTo(MedicationCatalogVersionStatus.PENDING_APPROVAL);
     }
 
     private void actingAs(UUID user) {
@@ -301,6 +355,149 @@ class MedicationCatalogVersionServiceTest {
         assertThat(entry.getFormularyApprovedVersion()).isEqualTo(1);
         assertThat(approved.getCatalogItemId()).isEqualTo(entry.getId());
         assertThat(approved.getDecisionReason()).isEqualTo("Conforme à la LNME");
+    }
+
+    // ── QA D4180 (r81): the same medicine is not entered twice ──
+
+    private static FormularySnapshot cefixime(String name, String strength, String unit) {
+        return new FormularySnapshot(name, "Cefixime", null, null, "TABLET", strength, unit, null, null, "ORAL",
+            false, true, null, false, null, null);
+    }
+
+    /** The catalogue the hospital sees: {@code [id, nameFr, form, strength, strengthUnit, active, hospitalId]}. */
+    private void theCatalogueHolds(Object[]... rows) {
+        when(catalogue.identityOfEntriesVisibleAt(hospitalId)).thenReturn(List.of(rows));
+    }
+
+    @Test
+    void aSecondProposalOfTheSameMedicine_isRefusedOnItsName_whileTheFirstWaits() {
+        actingAs(admin);
+        service.proposeNewEntry(hospital, cefixime("Céfixime", "200", "mg"), "Ajout");
+
+        // Same name, form and strength, written another way: still the same medicine.
+        assertThatThrownBy(() -> service.proposeNewEntry(hospital, cefixime("  cefixime ", "200 MG", null), "Ajout"))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .hasFieldOrPropertyWithValue("field", "nameFr")
+            .hasFieldOrPropertyWithValue("messageKey", "medication.catalog.duplicatePending");
+        assertThat(stored).hasSize(1);
+    }
+
+    @Test
+    void aProposalOfAMedicineAlreadyInTheCatalogue_isRefusedOnItsName_namingTheEntry() {
+        actingAs(admin);
+        theCatalogueHolds(new Object[] {UUID.randomUUID(), "Céfixime", "TABLET", "200", "mg", true, hospitalId});
+
+        assertThatThrownBy(() -> service.proposeNewEntry(hospital, cefixime("Céfixime", "200", "mg"), "Ajout"))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .hasFieldOrPropertyWithValue("field", "nameFr")
+            .hasFieldOrPropertyWithValue("messageKey", "medication.catalog.duplicate");
+        assertThat(stored).isEmpty();
+    }
+
+    @Test
+    void anEntryOfThePlatformsList_alsoRefusesItsTwinAtAHospital() {
+        actingAs(admin);
+        theCatalogueHolds(new Object[] {UUID.randomUUID(), "Céfixime", "TABLET", "200", "mg", true, null});
+
+        assertThatThrownBy(() -> service.proposeNewEntry(hospital, cefixime("Céfixime", "200", "mg"), "Ajout"))
+            .hasFieldOrPropertyWithValue("messageKey", "medication.catalog.duplicate");
+    }
+
+    @Test
+    void anotherStrengthOfTheSameMedicine_isAccepted_andTheApproverIsShownTheEntryThatLooksLikeIt() {
+        actingAs(admin);
+        UUID existing = UUID.randomUUID();
+        theCatalogueHolds(new Object[] {existing, "Céfixime", "TABLET", "200", "mg", true, hospitalId});
+
+        MedicationCatalogVersion version = service.proposeNewEntry(hospital, cefixime("Céfixime", "400", "mg"), "Ajout");
+
+        actingAs(pharmacist);
+        MedicationCatalogVersionResponseDTO shown = service.toDto(version);
+        assertThat(shown.getSimilarEntries()).singleElement().satisfies(similar -> {
+            assertThat(similar.catalogItemId()).isEqualTo(existing);
+            assertThat(similar.exact()).isFalse();
+            assertThat(similar.state()).isEqualTo("IN_CATALOGUE");
+            assertThat(similar.label()).isEqualTo("Céfixime 200 mg (TABLET)");
+        });
+    }
+
+    @Test
+    void aProposalWhoseTwinWasApprovedWhileItWaited_isRefusedAtApproval() {
+        actingAs(admin);
+        MedicationCatalogVersion version = service.proposeNewEntry(hospital, cefixime("Céfixime", "200", "mg"), "Ajout");
+        // Its twin entered the catalogue meanwhile (a proposal made before the check existed, or another path).
+        theCatalogueHolds(new Object[] {UUID.randomUUID(), "Céfixime", "TABLET", "200", "mg", true, hospitalId});
+
+        actingAs(pharmacist);
+        assertThatThrownBy(() -> service.approve(version.getId(), null))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .hasFieldOrPropertyWithValue("field", "nameFr")
+            .hasFieldOrPropertyWithValue("messageKey", "medication.catalog.duplicateAtApproval");
+        verify(catalogue, never()).save(any());
+        assertThat(version.getStatus()).isEqualTo(MedicationCatalogVersionStatus.PENDING_APPROVAL);
+    }
+
+    @Test
+    void aWithdrawnEntry_neverRefusesANewOne_butIsShownAsWithdrawn() {
+        actingAs(admin);
+        theCatalogueHolds(new Object[] {UUID.randomUUID(), "Céfixime", "TABLET", "200", "mg", false, hospitalId});
+
+        MedicationCatalogVersion version = service.proposeNewEntry(hospital, cefixime("Céfixime", "200", "mg"), "Ajout");
+
+        assertThat(service.toDto(version).getSimilarEntries()).singleElement()
+            .satisfies(similar -> assertThat(similar.state()).isEqualTo("WITHDRAWN"));
+    }
+
+    @Test
+    void renamingAnEntryIntoOneThatIsAlreadyThere_isRefused_anUnrelatedChangeIsNot() {
+        actingAs(admin);
+        theCatalogueHolds(
+            new Object[] {itemId, "Paracétamol", "TABLET", "500", "mg", true, hospitalId},
+            new Object[] {UUID.randomUUID(), "Paracétamol", "TABLET", "1000", "mg", true, hospitalId});
+
+        // 500 mg → 1000 mg would make it the twin of the other entry.
+        assertThatThrownBy(() -> service.proposeFormulary(item, liveWith("1000", false), "Nouveau dosage"))
+            .hasFieldOrPropertyWithValue("messageKey", "medication.catalog.duplicate");
+        // A change that leaves name, form and strength alone is never compared (an old twin does not block it).
+        assertThat(service.proposeFormulary(item, liveWith("500", true), "Classement").getStatus())
+            .isEqualTo(MedicationCatalogVersionStatus.PENDING_APPROVAL);
+    }
+
+    @Test
+    void theLookAlikeReadRefusesAValueLongerThanAnyCatalogueColumn_onItsField() {
+        actingAs(admin);
+        assertThatThrownBy(() -> service.similarEntries(cefixime("x".repeat(256), "200", "mg"), null, null))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .hasFieldOrPropertyWithValue("field", "nameFr")
+            .hasFieldOrPropertyWithValue("messageKey", "medication.catalog.similar.tooLong");
+        assertThat(service.similarEntries(cefixime("x".repeat(255), "200", "mg"), null, null)).isEmpty();
+    }
+
+    // ── QA D4190 (r81): a withdrawal is a line of the entry's history ──
+
+    @Test
+    void aWithdrawalIsRecordedOnTheHistory_withWhoWhenAndWhy_andNeedsItsReason() {
+        actingAs(admin);
+        assertThatThrownBy(() -> service.recordWithdrawal(item, "  ", "reason"))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .hasFieldOrPropertyWithValue("field", "reason")
+            .hasFieldOrPropertyWithValue("messageKey", "medication.catalog.withdrawal.reasonRequired");
+        assertThat(stored).isEmpty();
+
+        MedicationCatalogVersion line = service.recordWithdrawal(item, "Rappel de lot", "reason");
+
+        assertThat(line.getChangeType()).isEqualTo(MedicationCatalogChangeType.WITHDRAWAL);
+        assertThat(line.getStatus()).isEqualTo(MedicationCatalogVersionStatus.RECORDED);
+        assertThat(line.getChangeReason()).isEqualTo("Rappel de lot");
+        assertThat(line.getProposedBy()).isEqualTo(admin);
+        assertThat(line.getDecidedBy()).isEqualTo(admin);
+        assertThat(line.getDecidedAt()).isNotNull();
+        assertThat(line.getVersionNumber()).isEqualTo(1);
+        MedicationCatalogVersionResponseDTO shown = service.toDto(line);
+        assertThat(shown.getChangedFields()).containsExactly("active");
+        assertThat(shown.getFormulary().active()).isFalse();
+        assertThat(shown.getPreviousFormulary().active()).isTrue();
+        assertThat(shown.isCallerMayApprove()).isFalse();
     }
 
     @Test
@@ -599,6 +796,149 @@ class MedicationCatalogVersionServiceTest {
         ArgumentCaptor<MedicationCatalogItem> created = ArgumentCaptor.forClass(MedicationCatalogItem.class);
         verify(catalogue).save(created.capture());
         assertThat(created.getValue().getHospital()).isNull();
+    }
+
+    // ── QA r82 D5156: a hospital proposes for the national list, a platform administrator decides ──
+
+    private FormularySnapshot artesunate() {
+        return new FormularySnapshot("Artésunate", "Artesunate", null, "P01BE03", "INJECTION",
+            "60", "mg", null, null, "IV", false, true, null, true, null, null);
+    }
+
+    @Test
+    void aHospitalPharmacistsNationalProposal_isDecidedByAPlatformAdministrator_whoReadsTheHospital() {
+        hospital.setName("Hôpital A (FICTIF)");
+        actingAs(pharmacist);
+        MedicationCatalogVersion version = service.proposeNewEntry(null, artesunate(), "Absent de la liste nationale");
+        assertThat(version.getHospitalId()).isNull();
+        assertThat(version.getProposedByHospitalId()).isEqualTo(hospitalId);
+
+        // The proposing hospital follows it in its own queue, and decides nothing of it there.
+        MedicationCatalogVersionResponseDTO atTheHospital = service.list(null, null,
+            org.springframework.data.domain.Pageable.unpaged()).getContent().get(0);
+        assertThat(atTheHospital.isOwnProposal()).isTrue();
+        assertThat(atTheHospital.isCallerMayApprove()).isFalse();
+        actingAs(otherPharmacist);
+        assertThat(service.list(null, null, org.springframework.data.domain.Pageable.unpaged()).getContent().get(0)
+            .isCallerMayApprove()).isFalse();
+        assertThatThrownBy(() -> service.approve(version.getId(), null))
+            .isInstanceOf(ResourceNotFoundException.class);
+
+        // A platform administrator in global view reads which hospital asks, and decides.
+        UUID superAdmin = UUID.randomUUID();
+        actingAs(superAdmin);
+        when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(true);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(null);
+        MedicationCatalogVersionResponseDTO forTheApprover = service.list(null, null,
+            org.springframework.data.domain.Pageable.unpaged()).getContent().get(0);
+        assertThat(forTheApprover.getProposedByHospitalId()).isEqualTo(hospitalId);
+        assertThat(forTheApprover.getProposedByHospitalName()).isEqualTo("Hôpital A (FICTIF)");
+        assertThat(forTheApprover.isCallerMayApprove()).isTrue();
+
+        MedicationCatalogVersionResponseDTO approved = service.approve(version.getId(), null);
+        assertThat(approved.getStatus()).isEqualTo(MedicationCatalogVersionStatus.APPROVED);
+        assertThat(approved.getDecisionBasis()).isEqualTo(MedicationCatalogDecisionBasis.PLATFORM_ADMIN);
+        ArgumentCaptor<MedicationCatalogItem> created = ArgumentCaptor.forClass(MedicationCatalogItem.class);
+        verify(catalogue).save(created.capture());
+        assertThat(created.getValue().getHospital()).isNull();
+    }
+
+    @Test
+    void aSuperAdminsOwnNationalProposal_stillNeedsAnotherSuperAdmin() {
+        UUID superAdmin = UUID.randomUUID();
+        actingAs(superAdmin);
+        when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(true);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(null);
+        MedicationCatalogVersion version = service.proposeNewEntry(null, artesunate(), "LNME");
+
+        assertThat(service.toDto(version).isCallerMayApprove()).isFalse();
+        assertThatThrownBy(() -> service.approve(version.getId(), null))
+            .isInstanceOf(BusinessException.class)
+            .extracting("messageKey").isEqualTo("medication.catalog.version.fourEyes");
+    }
+
+    @Test
+    void aSuperAdminPinnedToTheProposingHospital_isOfferedNoDecisionThere() {
+        actingAs(pharmacist);
+        service.proposeNewEntry(null, artesunate(), "Absent de la liste nationale");
+
+        actingAs(UUID.randomUUID());
+        when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(true);
+        MedicationCatalogVersionResponseDTO pinned = service.list(null, null,
+            org.springframework.data.domain.Pageable.unpaged()).getContent().get(0);
+        assertThat(pinned.isCallerMayApprove()).isFalse();
+        assertThat(pinned.isCallerMayReject()).isFalse();
+    }
+
+    @Test
+    void aHospitalsNationalProposal_isTakenBackByItsAuthor_fromTheHospital_andByNobodyElse() {
+        actingAs(pharmacist);
+        MedicationCatalogVersion version = service.proposeNewEntry(null, artesunate(), "Absent de la liste nationale");
+
+        actingAs(otherPharmacist);
+        assertThatThrownBy(() -> service.withdraw(version.getId()))
+            .isInstanceOf(BusinessException.class)
+            .extracting("messageKey").isEqualTo("medication.catalog.version.withdrawOwnOnly");
+        // Another hospital does not find it.
+        when(roleValidator.requireActiveHospitalId()).thenReturn(UUID.randomUUID());
+        actingAs(pharmacist);
+        assertThatThrownBy(() -> service.withdraw(version.getId())).isInstanceOf(ResourceNotFoundException.class);
+
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        assertThat(service.withdraw(version.getId()).getStatus()).isEqualTo(MedicationCatalogVersionStatus.WITHDRAWN);
+    }
+
+    // ── QA r82 D5153: a refusal says who decides ──
+
+    @Test
+    void aRefusalByTheWrongRole_isClientSafe_andNamesWhoDecides() {
+        MedicationCatalogVersion version = proposedStrengthChange();
+        actingAs(doctor);
+
+        assertThatThrownBy(() -> service.approve(version.getId(), null))
+            .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class)
+            .hasMessageNotContaining("Access denied");
+        assertThatThrownBy(() -> service.reject(version.getId(), "Non"))
+            .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+    }
+
+    // ── QA r82 D5154: an exact copy of a proposal refused recently ──
+
+    @Test
+    void anExactCopyOfAProposalRefusedRecently_isAccepted_butShownWithTheRefusalAndItsReason() {
+        actingAs(admin);
+        MedicationCatalogVersion first = service.proposeNewEntry(hospital, cefixime("Céfixime", "200", "mg"), "Ajout");
+        actingAs(pharmacist);
+        service.reject(first.getId(), "Non référencé à la CAMEG");
+
+        actingAs(admin);
+        MedicationCatalogVersion again = service.proposeNewEntry(hospital, cefixime("Céfixime", "200", "mg"), "Ajout");
+
+        actingAs(pharmacist);
+        List<com.example.hms.payload.dto.medication.MedicationCatalogSimilarEntryDTO> shown =
+            service.toDto(again).getSimilarEntries();
+        assertThat(shown).singleElement().satisfies(entry -> {
+            assertThat(entry.versionId()).isEqualTo(first.getId());
+            assertThat(entry.state()).isEqualTo("REFUSED");
+            assertThat(entry.exact()).isTrue();
+            assertThat(entry.refusalReason()).isEqualTo("Non référencé à la CAMEG");
+            assertThat(entry.refusedAt()).isNotNull();
+        });
+        // And the form shows it before the proposal is sent.
+        assertThat(service.similarEntries(cefixime("Céfixime", "200", "mg"), null, null))
+            .extracting(com.example.hms.payload.dto.medication.MedicationCatalogSimilarEntryDTO::state)
+            .contains("REFUSED");
+    }
+
+    @Test
+    void aRefusalOlderThanTheWindow_isNoLongerShown() {
+        actingAs(admin);
+        MedicationCatalogVersion first = service.proposeNewEntry(hospital, cefixime("Céfixime", "200", "mg"), "Ajout");
+        actingAs(pharmacist);
+        service.reject(first.getId(), "Non référencé");
+        first.setDecidedAt(first.getDecidedAt().minus(MedicationCatalogDuplicates.REFUSED_RECENTLY).minusDays(1));
+
+        assertThat(service.similarEntries(cefixime("Céfixime", "200", "mg"), null, null)).isEmpty();
     }
 
     // ── the trail ──

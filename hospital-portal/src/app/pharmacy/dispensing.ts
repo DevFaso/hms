@@ -1,3 +1,4 @@
+import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
 import { allRows } from '../shared/all-pages';
 import { refusalReason } from '../shared/refusal-reason';
 import { InlineSubFormDirective } from '../shared/a11y/inline-sub-form.directive';
@@ -60,11 +61,11 @@ import { AllergyHoldDialogComponent } from '../shared/allergy-acknowledgement/al
 import { AllergyReviewStateComponent } from '../shared/allergy-acknowledgement/allergy-review-state.component';
 import { PatientIdLineComponent } from '../shared/patient-id-line/patient-id-line.component';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
-import { PluralKeyPipe } from '../shared/pipes/plural-key.pipe';
 import { CdsCardListComponent } from '../shared/cds-card/cds-card.component';
 import { RoleContextService } from '../core/role-context.service';
 import { CfaPipe } from '../shared/pipes/cfa.pipe';
 import { KeyLabelPipe } from '../shared/pipes/key-label.pipe';
+import { PluralKeyPipe, pluralKey } from '../shared/i18n/plural-key';
 import { BillingDeferralChoiceComponent } from './billing-deferral-choice';
 import { BillingDeferralChoice } from '../services/billing-deferral.service';
 import { DispensePaymentStatus, PharmacyMoneyService } from '../services/pharmacy-money.service';
@@ -164,29 +165,16 @@ export const UNRECOGNISED_ATTENTION = {
   labelKey: 'PHARMACY.ATTENTION.UNRECOGNISED',
 };
 
-/** A unit read for comparison: case, accents and a plural "s" do not matter. */
-function unitKey(unit: string | null | undefined): string {
-  return (unit ?? '')
-    .normalize('NFD')
-    .replaceAll(/[\u0300-\u036f]/g, '')
-    .trim()
-    .toLowerCase()
-    .replace(/s$/, '');
-}
-
 /**
- * QA D1163: whether a lot can fill an order written in `orderUnit`. An infant
- * "1 flacon" order was filled from a tablet lot. Either side unknown (an old
- * order, a server that does not send the lot's unit) leaves the lot offered:
- * the server's check is the control.
+ * QA D1163: whether a lot can fill the open order (an infant "1 flacon" order
+ * was filled from a tablet lot). QA D3949 (r77): the panel compared the units
+ * itself and refused « plaquette » against « plaquette de 10 comprimés », a lot
+ * the server accepts. The server now decides each lot of the dispensable-lots
+ * read by the fill's own rule (`unitFits`); the panel compares no unit. A lot
+ * the server sends no answer for stays offered: the fill's check is the control.
  */
-export function sameDispenseUnit(
-  lotUnit: string | null | undefined,
-  orderUnit: string | null | undefined,
-): boolean {
-  const lot = unitKey(lotUnit);
-  const order = unitKey(orderUnit);
-  return lot === '' || order === '' || lot === order;
+export function lotFitsOrderUnit(lot: Pick<StockLotResponse, 'unitFits'>): boolean {
+  return lot.unitFits !== false;
 }
 
 import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.component';
@@ -194,6 +182,7 @@ import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.compo
   selector: 'app-dispensing',
   standalone: true,
   imports: [
+    HospitalOfPipe,
     WitnessConfirmComponent,
     CountUnitPipe,
     PatientSafetyHeaderComponent,
@@ -202,7 +191,6 @@ import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.compo
     PersonNamePipe,
     PatientIdLineComponent,
     DateTimePipe,
-    PluralKeyPipe,
     CommonModule,
     FormsModule,
     TranslateModule,
@@ -217,6 +205,7 @@ import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.compo
     CfaPipe,
     KeyLabelPipe,
     BillingDeferralChoiceComponent,
+    PluralKeyPipe,
   ],
   templateUrl: './dispensing.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -454,18 +443,22 @@ export class DispensingComponent implements OnInit, OnDestroy {
         // language.
         this.toast.success(
           result.failed > 0
-            ? this.translate.instant('PHARMACY.OFFLINE_SYNCED_WITH_PENDING', {
+            ? this.translate.instant(
+                pluralKey('PHARMACY.OFFLINE_SYNCED_WITH_PENDING', result.succeeded),
+                { count: result.succeeded, failed: result.failed },
+              )
+            : this.translate.instant(pluralKey('PHARMACY.OFFLINE_SYNCED', result.succeeded), {
                 count: result.succeeded,
-                failed: result.failed,
-              })
-            : this.translate.instant('PHARMACY.OFFLINE_SYNCED', { count: result.succeeded }),
+              }),
         );
         // Refresh the on-screen queue so the just-synced rows appear.
         this.loadRecentDispenses();
         this.loadWorkQueue();
       } else if (result.failed > 0) {
         this.toast.error(
-          this.translate.instant('PHARMACY.OFFLINE_SYNC_FAILED', { count: result.failed }),
+          this.translate.instant(pluralKey('PHARMACY.OFFLINE_SYNC_FAILED', result.failed), {
+            count: result.failed,
+          }),
         );
       }
     } finally {
@@ -757,7 +750,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
   readonly dispensableLots = computed(() =>
     this.stockLots()
       .filter((lot) => lot.remainingQuantity > 0 && !this.isExpired(lot))
-      .filter((lot) => sameDispenseUnit(lot.unit, this.orderUnit()))
+      .filter((lot) => lotFitsOrderUnit(lot))
       .sort((a, b) => a.expiryDate.localeCompare(b.expiryDate)),
   );
 
@@ -787,9 +780,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
   /** QA D1163: lots of the drug in another form than the order, kept off the list. */
   readonly otherFormLots = computed(
     () =>
-      this.stockLots().filter(
-        (lot) => lot.remainingQuantity > 0 && !sameDispenseUnit(lot.unit, this.orderUnit()),
-      ).length,
+      this.stockLots().filter((lot) => lot.remainingQuantity > 0 && !lotFitsOrderUnit(lot)).length,
   );
 
   /**

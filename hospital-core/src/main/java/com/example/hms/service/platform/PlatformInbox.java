@@ -13,8 +13,11 @@ import com.example.hms.utility.MessageUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
@@ -42,6 +45,13 @@ import java.util.UUID;
  * fail because the inbox could not be written. A hospital administrator's
  * request is the exception: it exists only as these items, so it is filed at
  * once and the sender is told when nobody received it.
+ *
+ * <p>QA D4701 (r82): after a commit the finished transaction's resources are
+ * still bound to the thread, so a write that merely joins "the current
+ * transaction" runs outside any transaction and fails. Each after-commit step
+ * therefore runs in a transaction of its own, and a removal commits before the
+ * item that replaces it is filed (filing skips a reference a recipient already
+ * holds, so it must not see the removed row).
  */
 @Service
 @RequiredArgsConstructor
@@ -55,21 +65,23 @@ public class PlatformInbox {
 
     private final InBasketService inBasketService;
     private final UserRepository userRepository;
+    private final PlatformTransactionManager transactionManager;
 
     /** A provider facility's evidence was submitted (or submitted again) and awaits a decision. */
     public void providerAwaitingVerification(UUID facilityId, String facilityName, String facilityCode) {
         afterCommit(() -> {
-            // A second submission replaces the item of the first, read or not.
-            inBasketService.removeAllItemsForReference(facilityId, PROVIDER_VERIFICATION);
-            file(null, InBasketItemType.TASK, InBasketPriority.NORMAL, facilityId, PROVIDER_VERIFICATION,
+            // A second submission replaces the item of the first, read or not. The removal commits first.
+            inNewTransaction(() -> inBasketService.removeAllItemsForReference(facilityId, PROVIDER_VERIFICATION));
+            inNewTransaction(() -> file(null, InBasketItemType.TASK, InBasketPriority.NORMAL, facilityId, PROVIDER_VERIFICATION,
                 "inbox.platform.provider.title", new Object[] {text(facilityName)},
-                "inbox.platform.provider.body", new Object[] {text(facilityName), text(facilityCode)}, null, null);
+                "inbox.platform.provider.body", new Object[] {text(facilityName), text(facilityCode)}, null, null));
         });
     }
 
     /** The evidence was verified or refused: nobody still has to decide. */
     public void providerDecided(UUID facilityId) {
-        afterCommit(() -> inBasketService.removeOpenItemsForReference(facilityId, PROVIDER_VERIFICATION));
+        afterCommit(() -> inNewTransaction(
+            () -> inBasketService.removeOpenItemsForReference(facilityId, PROVIDER_VERIFICATION)));
     }
 
     /**
@@ -83,17 +95,18 @@ public class PlatformInbox {
         String nameKey = "integration.connector." + integrationId + ".displayName";
         Object name = MessageUtil.resolveOrNull(NotificationLocales.STAFF, nameKey) != null
             ? NotificationLocalizer.key(nameKey) : integrationId;
-        afterCommit(() -> file(null, InBasketItemType.MESSAGE, InBasketPriority.URGENT, reference, INTEGRATION_FAILING,
+        afterCommit(() -> inNewTransaction(() -> file(null, InBasketItemType.MESSAGE, InBasketPriority.URGENT,
+            reference, INTEGRATION_FAILING,
             "inbox.platform.integration.title", new Object[] {name},
-            "inbox.platform.integration.body", new Object[] {name, failures}, null, null));
+            "inbox.platform.integration.body", new Object[] {name, failures}, null, null)));
     }
 
     /** A hospital's webhook endpoint was switched off after repeated delivery failures. */
     public void webhookEndpointDisabled(UUID endpointId, UUID hospitalId, String hospitalName, int failures) {
-        afterCommit(() -> file(hospitalId, InBasketItemType.MESSAGE, InBasketPriority.URGENT, endpointId,
-            WEBHOOK_ENDPOINT_DISABLED,
+        afterCommit(() -> inNewTransaction(() -> file(hospitalId, InBasketItemType.MESSAGE, InBasketPriority.URGENT,
+            endpointId, WEBHOOK_ENDPOINT_DISABLED,
             "inbox.platform.webhook.title", new Object[] {text(hospitalName)},
-            "inbox.platform.webhook.body", new Object[] {text(hospitalName), failures}, null, null));
+            "inbox.platform.webhook.body", new Object[] {text(hospitalName), failures}, null, null)));
     }
 
     /**
@@ -187,6 +200,13 @@ public class PlatformInbox {
 
     private static String text(String value) {
         return value == null ? "" : value;
+    }
+
+    /** One after-commit step, in a transaction of its own that commits before the next step runs. */
+    private void inNewTransaction(Runnable step) {
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        tx.executeWithoutResult(status -> step.run());
     }
 
     private void afterCommit(Runnable work) {

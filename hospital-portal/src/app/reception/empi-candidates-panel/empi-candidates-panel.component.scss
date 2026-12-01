@@ -149,6 +149,8 @@ fieldset {
     margin: 0;
   }
   .guide-icon {
+    // QA D4112 (r82): the padding goes outside the 1em icon box, never into the glyph.
+    box-sizing: content-box;
     font-size: 30px;
     padding: 12px;
     background: #ffffff12;
@@ -201,6 +203,8 @@ fieldset {
     margin: 0;
   }
   > .material-symbols-outlined {
+    // QA D4112 (r82): the padding goes outside the 1em icon box, never into the glyph.
+    box-sizing: content-box;
     font-size: 34px;
     color: #087269;
     background: #eef7f5;
@@ -309,6 +313,16 @@ fieldset {
   gap: 8px;
   flex-wrap: wrap;
   min-width: 180px;
+}
+/* QA D4304 (r82): a cell stays a table cell (a flex or grid <td> drops out
+   of its row and its pin); the box inside it lays out what it holds. */
+td.actions {
+  display: table-cell;
+}
+td.actions > .cell-box {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 .empi-panel__merge-bar {
   margin: 24px;

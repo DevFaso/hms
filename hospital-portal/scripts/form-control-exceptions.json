@@ -273,10 +273,10 @@
     "evidence": [".filter-card .filter-field input,\n.filter-card .filter-field select"],
     "control": "input"
   },
-  "src/app/super-admin/audit-search/audit-search.html::input::7c5cc6fd7fd677d74796::0": {
+  "src/app/super-admin/audit-search/audit-search.html::select::f000a602bd7bc583e7ed::0": {
     "reason": "Existing module-specific control styling sets padding via .filter-card .filter-field input,\n.filter-card .filter-field select. Preserve that styled layout instead of adding a second form-control skin.",
     "evidence": [".filter-card .filter-field input,\n.filter-card .filter-field select"],
-    "control": "input"
+    "control": "select"
   },
   "src/app/super-admin/audit-search/audit-search.html::input::7cec243564f7f6e0a549::0": {
     "reason": "Existing module-specific control styling sets padding via .filter-card .filter-field input,\n.filter-card .filter-field select. Preserve that styled layout instead of adding a second form-control skin.",
@@ -323,7 +323,7 @@
     "evidence": [".grid label input,\n.grid label select,\n.grid label textarea"],
     "control": "select"
   },
-  "src/app/super-admin/data-residency/data-residency.html::textarea::a2220404256f57a42df7::0": {
+  "src/app/super-admin/data-residency/data-residency.html::textarea::46653596fd88a4d0b7f4::0": {
     "reason": "Existing module-specific control styling sets padding via .grid label input,\n.grid label select,\n.grid label textarea. Preserve that styled layout instead of adding a second form-control skin.",
     "evidence": [".grid label input,\n.grid label select,\n.grid label textarea"],
     "control": "textarea"
@@ -463,11 +463,6 @@
     "evidence": [".edit-card .grid label input,\n.edit-card .grid label textarea"],
     "control": "plan-seats"
   },
-  "src/app/super-admin/subscriptions/subscriptions.html::input::7e273a3353048b6f13c6::0": {
-    "reason": "Existing module-specific control styling sets padding via .edit-card .grid label input,\n.edit-card .grid label textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [".edit-card .grid label input,\n.edit-card .grid label textarea"],
-    "control": "plan-feature-keys"
-  },
   "src/app/super-admin/super-admin.html::select::3744893ba30ea4347d3d::0": {
     "reason": "Existing module-specific control styling sets padding via .audit-period select. Preserve that styled layout instead of adding a second form-control skin.",
     "evidence": [".audit-period select"],
@@ -488,7 +483,7 @@
     "evidence": [".pa-field select,\n.pa-field input"],
     "control": "pa-plan"
   },
-  "src/app/super-admin/subscriptions/plan-assignments.component.ts::PlanAssignmentsComponent::input::bf345cfff619a5b6f857::0": {
+  "src/app/super-admin/subscriptions/plan-assignments.component.ts::PlanAssignmentsComponent::input::b355c87f12911c667b77::0": {
     "reason": "Existing module-specific control styling sets padding via .pa-field select,\n.pa-field input. Preserve that styled layout instead of adding a second form-control skin.",
     "evidence": [".pa-field select,\n.pa-field input"],
     "control": "pa-seats"

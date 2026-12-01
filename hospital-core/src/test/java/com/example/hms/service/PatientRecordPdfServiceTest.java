@@ -225,6 +225,30 @@ class PatientRecordPdfServiceTest {
     }
 
     @Test
+    void thePatientsOwnApprovedCopyIsRenderedAtTheApprovingHospitalWithNoPinnedScope_D4270() throws Exception {
+        HospitalContextHolder.clear();
+        stubCommonPath();
+        when(storyboardService.getHospitalReleaseStoryboard(patientId, hospitalId)).thenReturn(storyboard());
+        // QA D4270 review: the patient's own copy reads the patient release view, never the staff release view.
+        when(chartReviewService.getPatientReleaseChart(patientId, hospitalId)).thenReturn(chart());
+        UUID requestId = UUID.randomUUID();
+        when(auditEventLogService.logEvent(any())).thenReturn(
+            com.example.hms.payload.dto.AuditEventLogResponseDTO.builder().id(UUID.randomUUID()).build());
+        // A staff copy with no pinned scope stays refused: only the resolved own copy carries its hospital.
+        assertThatThrownBy(() -> service.renderForRoi(new com.example.hms.service.roi.RoiRequestService.ApprovedCopy(patientId, requestId, hospitalId)))
+            .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        assertThat(textOf(service.renderForRoi(new com.example.hms.service.roi.RoiRequestService.ApprovedCopy(patientId, requestId, hospitalId, true)))).contains("Karim Porgo");
+        ArgumentCaptor<AuditEventRequestDTO> audit = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+        verify(auditEventLogService).logEvent(audit.capture());
+        assertThat(audit.getValue().getEventType()).isEqualTo(AuditEventType.DATA_ACCESS);
+        assertThat(audit.getValue().getResourceId()).isEqualTo(requestId.toString());
+        assertThat(audit.getValue().getHospitalId()).isEqualTo(hospitalId);
+        verify(storyboardService, never()).getStoryboard(any(), any());
+        verify(chartReviewService, never()).getHospitalReleaseChart(any(), any());
+        verify(chartReviewService, never()).getCompleteChartReview(any(), any());
+    }
+
+    @Test
     void roiDownloadEmitsExactlyOneRequestLinkedEventAndReturnsARealPdf() throws Exception {
         stubCommonPath();
         when(storyboardService.getHospitalReleaseStoryboard(patientId, hospitalId)).thenReturn(storyboard());
@@ -254,6 +278,32 @@ class PatientRecordPdfServiceTest {
         when(auditEventLogService.logEvent(any())).thenThrow(new IllegalStateException("cdx-audit-down"));
         assertThatThrownBy(() -> service.renderForRoi(new com.example.hms.service.roi.RoiRequestService.ApprovedCopy(patientId, requestId, hospitalId)))
             .isInstanceOf(com.example.hms.exception.RoiAuditUnavailableException.class);
+    }
+
+    @Test
+    void theCopyNamesWhoPrintedIt_neverTheirSignInName_D4807() throws Exception {
+        stubHappyPath();
+        com.example.hms.model.User printer = new com.example.hms.model.User();
+        printer.setUsername("r81s.printer.r81");
+        printer.setFirstName("Awa");
+        printer.setLastName("Sawadogo");
+        org.mockito.Mockito.lenient().when(userRepository.findByUsername("r81s.printer.r81"))
+            .thenReturn(Optional.of(printer));
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+            new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                "r81s.printer.r81", null, List.of()));
+        try {
+            String text = textOf(service.render(patientId));
+            assertThat(text).contains("pdf.record.printedBy Awa Sawadogo").doesNotContain("r81s.printer.r81");
+
+            // No name on record: no line at all, rather than the sign-in name.
+            printer.setFirstName(" ");
+            printer.setLastName(null);
+            String nameless = textOf(service.render(patientId));
+            assertThat(nameless).doesNotContain("pdf.record.printedBy").doesNotContain("r81s.printer.r81");
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
     }
 
     @Test

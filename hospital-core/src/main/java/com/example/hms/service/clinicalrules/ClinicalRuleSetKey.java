@@ -18,6 +18,7 @@ public enum ClinicalRuleSetKey {
     ORDER_REVIEW_HOLD(ClinicalRuleArea.PRESCRIBING),
     MIDWIFE_LABOUR_ADMISSION(ClinicalRuleArea.MATERNITY),
     ALLERGY_OVERRIDE_REASON(ClinicalRuleArea.PRESCRIBING),
+    CLINICAL_OVERRIDE_REASON_MINIMUM(ClinicalRuleArea.PRESCRIBING),
     ALLERGY_CONFLICT_REVIEW(ClinicalRuleArea.PRESCRIBING),
     LABOUR_TRANSFER(ClinicalRuleArea.MATERNITY),
     UNSIGNED_NOTE_WORKFLOW(ClinicalRuleArea.RECORDS),
@@ -65,6 +66,10 @@ public enum ClinicalRuleSetKey {
     CATALOGUE_CHANGE_APPROVAL(ClinicalRuleArea.PRESCRIBING),
     /** Scorecard K4 (V386): the one escalation ladder of every urgent clinical alert that is not a laboratory value. */
     URGENT_ALERT_ESCALATION(ClinicalRuleArea.VITALS),
+    /** QA D4269 (r81), owner decision 2026-11-27: what a minor may do alone on their own portal account, by age. */
+    MINOR_PORTAL_RIGHTS(ClinicalRuleArea.RECORDS),
+    /** QA D4087 (r82): which diagnoses the surveillance page counts as one disease, and which are reported at once. */
+    SURVEILLANCE_DISEASES(ClinicalRuleArea.RECORDS),
     /** QA D4140 (r81, V465): an imaging request placed by a nurse or a midwife waits for a physician's authorisation. */
     IMAGING_ORDER_PHYSICIAN_AUTHORISATION(ClinicalRuleArea.IMAGING),
     /** Review of #1380 (QA r81 D4181): an unpriced fill leaves only on an urgency override or an open stay. */

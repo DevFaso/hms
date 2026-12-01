@@ -142,7 +142,15 @@
           </button>
         }
       </div>
-      <span class="muted">{{ boardTotal() }} {{ 'MATERNITY.RECORDS' | translate }}</span>
+      <span class="muted" data-testid="board-record-count"
+        >{{ boardTotal() }}
+        {{
+          (boardTotal() === 1 || (boardTotal() === 0 && isFrench())
+            ? 'MATERNITY.RECORD_ONE'
+            : 'MATERNITY.RECORDS'
+          ) | translate
+        }}</span
+      >
     </div>
 
     <div class="workspace-tools">
@@ -168,14 +176,31 @@
     @if (!historiesLoading() && visibleHistories().length === 0) {
       <div class="empty-state">
         <span class="material-symbols-outlined empty-icon">pregnant_woman</span>
-        <h3>
-          {{ (histories().length ? 'CARE_DASH.NO_MATCHES' : 'MATERNITY.NO_HISTORIES') | translate }}
+        <h3 data-testid="board-empty-title">
+          @if (histories().length) {
+            {{ 'CARE_DASH.NO_MATCHES' | translate }}
+          } @else {
+            {{
+              'MATERNITY.NO_HISTORIES_IN'
+                | translate: { list: (worklistLabelKey(worklist()) | translate) }
+            }}
+          }
         </h3>
-        <p>
-          {{
-            (histories().length ? 'CARE_DASH.PAGE_FILTERS' : 'MATERNITY.NO_HISTORIES_HINT')
-              | translate
-          }}
+        <p data-testid="board-empty-hint">
+          @if (histories().length) {
+            {{ 'CARE_DASH.PAGE_FILTERS' | translate }}
+          } @else if (recordsInOtherLists() > 0) {
+            {{
+              (recordsInOtherLists() === 1
+                ? 'MATERNITY.NO_HISTORIES_OTHER_ONE'
+                : 'MATERNITY.NO_HISTORIES_OTHER_MANY'
+              )
+                | translate
+                  : { count: recordsInOtherLists(), list: ('MATERNITY.WORKLIST_ALL' | translate) }
+            }}
+          } @else {
+            {{ 'MATERNITY.NO_HISTORIES_HINT' | translate }}
+          }
         </p>
       </div>
     }
@@ -269,46 +294,48 @@
                   }
                 </td>
                 <td class="actions-cell">
-                  <button
-                    [attr.aria-label]="'COMMON.VIEW' | translate"
-                    class="btn-secondary btn-sm"
-                    [title]="'COMMON.VIEW' | translate"
-                    (click)="openHistoryDetail(h)"
-                  >
-                    <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
-                  </button>
-                  @if (canManageHistory) {
+                  <div class="cell-box row-actions">
                     <button
-                      [attr.aria-label]="'COMMON.EDIT' | translate"
+                      [attr.aria-label]="'COMMON.VIEW' | translate"
                       class="btn-secondary btn-sm"
-                      [title]="'COMMON.EDIT' | translate"
-                      (click)="openEditHistory(h)"
+                      [title]="'COMMON.VIEW' | translate"
+                      (click)="openHistoryDetail(h)"
                     >
-                      <span class="material-symbols-outlined" aria-hidden="true">edit</span>
+                      <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
                     </button>
-                  }
-                  @if (canReview) {
-                    <button
-                      [attr.aria-label]="'MATERNITY.CALCULATE_RISK' | translate"
-                      class="btn-secondary btn-sm"
-                      [title]="'MATERNITY.CALCULATE_RISK' | translate"
-                      [disabled]="reviewBusyId() === h.id"
-                      (click)="calculateRisk(h)"
-                    >
-                      <span class="material-symbols-outlined" aria-hidden="true">calculate</span>
-                    </button>
-                    @if (!h.reviewedByProvider) {
+                    @if (canManageHistory) {
                       <button
-                        [attr.aria-label]="'MATERNITY.MARK_REVIEWED' | translate"
+                        [attr.aria-label]="'COMMON.EDIT' | translate"
                         class="btn-secondary btn-sm"
-                        [title]="'MATERNITY.MARK_REVIEWED' | translate"
-                        [disabled]="reviewBusyId() === h.id"
-                        (click)="markReviewed(h)"
+                        [title]="'COMMON.EDIT' | translate"
+                        (click)="openEditHistory(h)"
                       >
-                        <span class="material-symbols-outlined" aria-hidden="true">task_alt</span>
+                        <span class="material-symbols-outlined" aria-hidden="true">edit</span>
                       </button>
                     }
-                  }
+                    @if (canReview) {
+                      <button
+                        [attr.aria-label]="'MATERNITY.CALCULATE_RISK' | translate"
+                        class="btn-secondary btn-sm"
+                        [title]="'MATERNITY.CALCULATE_RISK' | translate"
+                        [disabled]="reviewBusyId() === h.id"
+                        (click)="calculateRisk(h)"
+                      >
+                        <span class="material-symbols-outlined" aria-hidden="true">calculate</span>
+                      </button>
+                      @if (!h.reviewedByProvider) {
+                        <button
+                          [attr.aria-label]="'MATERNITY.MARK_REVIEWED' | translate"
+                          class="btn-secondary btn-sm"
+                          [title]="'MATERNITY.MARK_REVIEWED' | translate"
+                          [disabled]="reviewBusyId() === h.id"
+                          (click)="markReviewed(h)"
+                        >
+                          <span class="material-symbols-outlined" aria-hidden="true">task_alt</span>
+                        </button>
+                      }
+                    }
+                  </div>
                 </td>
               </tr>
             }
@@ -406,6 +433,10 @@
       </div>
       @if (referralMode() === 'patient') {
         <div class="mode-picker">
+          <!-- QA D4908 (r82): the search is named for a screen reader. -->
+          <label class="sr-only" for="referral-filter-patient">{{
+            'MATERNITY.PATIENT' | translate
+          }}</label>
           <app-patient-picker
             [showMrnHint]="true"
             [hospitalId]="hospitalId"
@@ -539,14 +570,16 @@
                   </span>
                 </td>
                 <td class="actions-cell">
-                  <button
-                    [attr.aria-label]="'COMMON.VIEW' | translate"
-                    class="btn-secondary btn-sm"
-                    [title]="'COMMON.VIEW' | translate"
-                    (click)="openReferral(r)"
-                  >
-                    <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
-                  </button>
+                  <div class="cell-box row-actions">
+                    <button
+                      [attr.aria-label]="'COMMON.VIEW' | translate"
+                      class="btn-secondary btn-sm"
+                      [title]="'COMMON.VIEW' | translate"
+                      (click)="openReferral(r)"
+                    >
+                      <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
+                    </button>
+                  </div>
                 </td>
               </tr>
             }
@@ -769,6 +802,7 @@
               [hospitalId]="hospitalId"
               required
               inputId="history-patient"
+              maternalOnly
               [selected]="selectedPatient()"
               (selectedChange)="onHistoryPatientPicked($event)"
             />

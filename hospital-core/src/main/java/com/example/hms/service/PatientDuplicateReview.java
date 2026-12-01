@@ -36,7 +36,9 @@ public class PatientDuplicateReview {
             throw new FieldBusinessException("duplicateReviewReason", "patient.duplicateReview.reasonRequired");
         }
         UUID actor = roles.getCurrentUserId();
-        if (actor == null) throw new org.springframework.security.access.AccessDeniedException("patient.identity.reviewActorRequired");
+        // QA r82 D5153: the refusal names what the caller lacks (a signed-in staff member), so it reaches them.
+        if (actor == null) throw new com.example.hms.exception.ClientSafeAccessDeniedException(
+            com.example.hms.utility.MessageUtil.resolveOrRaw("patient.identity.reviewActorRequired"));
         return new Decision(hospitalId, actor, candidates.stream().map(c -> c.getPatientId()).distinct().sorted().toList(), reason.strip());
     }
 

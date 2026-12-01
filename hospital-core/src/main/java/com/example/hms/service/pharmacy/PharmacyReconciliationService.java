@@ -429,6 +429,8 @@ public class PharmacyReconciliationService {
             case TRANSFER -> b.transferred = b.transferred.add(q);
             // QA D3415 (r70): set aside off the saleable stock (counted as an adjustment out), then destroyed.
             case QUARANTINE -> b.adjusted = b.adjusted.subtract(q);
+            // QA D2681 (r82): a nurse's draw from a ward store leaves the store's stock (an adjustment out here).
+            case WARD_DRAW -> b.adjusted = b.adjusted.subtract(q);
             case DESTRUCTION -> {
                 // Out of the quarantine only: the saleable stock already lost these units.
             }

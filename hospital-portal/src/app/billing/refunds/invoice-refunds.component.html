@@ -121,58 +121,60 @@
               }
             </td>
             <td class="refund-actions">
-              @if (canDecide(r)) {
-                <button
-                  type="button"
-                  class="btn-secondary btn-sm"
-                  data-testid="refund-approve"
-                  [disabled]="busy()"
-                  (click)="approve(r)"
-                >
-                  {{ 'BILLING.REFUNDS.APPROVE' | translate }}
-                </button>
-                <button
-                  type="button"
-                  class="btn-secondary btn-sm"
-                  data-testid="refund-reject"
-                  [disabled]="busy()"
-                  (click)="openDecision(r, 'reject')"
-                >
-                  {{ 'BILLING.REFUNDS.REJECT' | translate }}
-                </button>
-              }
-              @if (canHandOver(r)) {
-                <button
-                  type="button"
-                  class="btn-primary btn-sm"
-                  data-testid="refund-pay"
-                  [disabled]="busy()"
-                  (click)="handOver(r)"
-                >
-                  {{ 'BILLING.REFUNDS.HAND_OVER' | translate }}
-                </button>
-              }
-              @if (canCancel(r)) {
-                <button
-                  type="button"
-                  class="btn-secondary btn-sm"
-                  data-testid="refund-cancel"
-                  [disabled]="busy()"
-                  (click)="openDecision(r, 'cancel')"
-                >
-                  {{ 'BILLING.REFUNDS.CANCEL' | translate }}
-                </button>
-              }
-              @if (r.status === 'PAID') {
-                <button
-                  type="button"
-                  class="btn-secondary btn-sm"
-                  data-testid="refund-receipt"
-                  (click)="downloadReceipt(r)"
-                >
-                  {{ 'BILLING.REFUNDS.RECEIPT' | translate }}
-                </button>
-              }
+              <div class="cell-box row-actions">
+                @if (canDecide(r)) {
+                  <button
+                    type="button"
+                    class="btn-secondary btn-sm"
+                    data-testid="refund-approve"
+                    [disabled]="busy()"
+                    (click)="approve(r)"
+                  >
+                    {{ 'BILLING.REFUNDS.APPROVE' | translate }}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn-secondary btn-sm"
+                    data-testid="refund-reject"
+                    [disabled]="busy()"
+                    (click)="openDecision(r, 'reject')"
+                  >
+                    {{ 'BILLING.REFUNDS.REJECT' | translate }}
+                  </button>
+                }
+                @if (canHandOver(r)) {
+                  <button
+                    type="button"
+                    class="btn-primary btn-sm"
+                    data-testid="refund-pay"
+                    [disabled]="busy()"
+                    (click)="handOver(r)"
+                  >
+                    {{ 'BILLING.REFUNDS.HAND_OVER' | translate }}
+                  </button>
+                }
+                @if (canCancel(r)) {
+                  <button
+                    type="button"
+                    class="btn-secondary btn-sm"
+                    data-testid="refund-cancel"
+                    [disabled]="busy()"
+                    (click)="openDecision(r, 'cancel')"
+                  >
+                    {{ 'BILLING.REFUNDS.CANCEL' | translate }}
+                  </button>
+                }
+                @if (r.status === 'PAID') {
+                  <button
+                    type="button"
+                    class="btn-secondary btn-sm"
+                    data-testid="refund-receipt"
+                    (click)="downloadReceipt(r)"
+                  >
+                    {{ 'BILLING.REFUNDS.RECEIPT' | translate }}
+                  </button>
+                }
+              </div>
             </td>
           </tr>
         }

@@ -150,3 +150,105 @@
   font-size: 0.82rem;
   color: var(--text-secondary);
 }
+
+// QA D4087: period type, hospital filter and export sit together and wrap on a phone.
+.period-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.period-type {
+  display: inline-flex;
+  border: 1px solid var(--border-color, #e2e8f0);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.period-type__btn {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  background: var(--surface, #fff);
+  color: var(--text-primary, #0f172a);
+  cursor: pointer;
+
+  & + & {
+    border-left: 1px solid var(--border-color, #e2e8f0);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+  }
+}
+
+.period-type__btn--active {
+  background: var(--primary, #0e7c6b);
+  color: #fff;
+  font-weight: 600;
+}
+
+.hospital-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+
+  select {
+    min-height: 34px;
+    max-width: 14rem;
+    border: 1px solid var(--border-color, #e2e8f0);
+    border-radius: 8px;
+    padding: 0 8px;
+    background: var(--surface, #fff);
+    color: var(--text-primary, #0f172a);
+  }
+}
+
+.export-btn {
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color, #e2e8f0);
+  background: var(--surface, #fff);
+  color: var(--text-primary, #0f172a);
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.notifiable-alert {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--danger-border, #fecaca);
+  background: var(--danger-bg, #fef2f2);
+  color: var(--danger-text, #b91c1c);
+  font-size: 0.9rem;
+
+  ul {
+    margin: 6px 0;
+    padding-left: 1.2rem;
+  }
+}
+
+.notifiable-alert__hint {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+@media (max-width: 480px) {
+  .hospital-filter {
+    width: 100%;
+
+    select {
+      flex: 1;
+      max-width: none;
+    }
+  }
+}

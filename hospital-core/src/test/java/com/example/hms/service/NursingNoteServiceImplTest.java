@@ -444,6 +444,7 @@ class NursingNoteServiceImplTest {
         NursingNoteCreateRequestDTO request = NursingNoteCreateRequestDTO.builder()
             .patientId(patientId)
             .hospitalId(hospitalId)
+            .narrative("Patient resting comfortably.")
             .build();
 
         when(roleValidator.getCurrentUserId()).thenReturn(actorUserId);
@@ -463,6 +464,7 @@ class NursingNoteServiceImplTest {
         NursingNoteCreateRequestDTO request = NursingNoteCreateRequestDTO.builder()
             .patientId(patientId)
             .hospitalId(hospitalId)
+            .narrative("Patient resting comfortably.")
             .build();
 
         User author = new User();
@@ -491,6 +493,7 @@ class NursingNoteServiceImplTest {
         NursingNoteCreateRequestDTO request = NursingNoteCreateRequestDTO.builder()
             .patientId(patientId)
             .hospitalId(hospitalId)
+            .narrative("Patient resting comfortably.")
             .build();
 
         User author = new User();
@@ -599,7 +602,8 @@ class NursingNoteServiceImplTest {
 
         when(roleValidator.getCurrentUserId()).thenReturn(actorUserId);
 
-        assertThrows(BusinessException.class,
+        // QA D5002 (r82): an authorisation refusal is a 403 (ClientSafeAccessDeniedException), not a 400.
+        assertThrows(com.example.hms.exception.ClientSafeAccessDeniedException.class,
             () -> nursingNoteService.getRecentNotes(patientId, hospitalId, 5, Locale.US));
 
         verifyNoInteractions(nursingNoteRepository);
@@ -713,7 +717,7 @@ class NursingNoteServiceImplTest {
 
         when(roleValidator.getCurrentUserId()).thenReturn(actorUserId);
         when(roleValidator.isNurse(actorUserId, hospitalId)).thenReturn(false);
-        when(roleValidator.isDoctor(actorUserId, hospitalId)).thenReturn(true);
+        when(roleValidator.isSigningPhysician(actorUserId, hospitalId)).thenReturn(true);
         when(roleValidator.getCurrentAssignmentForHospital()).thenReturn(assignment);
 
         when(userRepository.findById(actorUserId)).thenReturn(Optional.of(author));
@@ -821,7 +825,7 @@ class NursingNoteServiceImplTest {
 
         when(roleValidator.getCurrentUserId()).thenReturn(actorUserId);
         when(roleValidator.isNurse(actorUserId, hospitalId)).thenReturn(false);
-        when(roleValidator.isDoctor(actorUserId, hospitalId)).thenReturn(true);
+        when(roleValidator.isSigningPhysician(actorUserId, hospitalId)).thenReturn(true);
 
         when(recordAccessPolicy.readableHospitalIds(actorUserId, patientId, hospitalId)).thenReturn(Set.of(hospitalId));
         when(nursingNoteRepository.findTop50ByPatient_IdAndHospital_IdInOrderByCreatedAtDesc(patientId, Set.of(hospitalId)))

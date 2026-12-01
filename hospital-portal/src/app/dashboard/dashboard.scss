@@ -2061,6 +2061,19 @@ $shadow-md:
   .stat-strip {
     grid-template-columns: 1fr 1fr;
   }
+  // QA D4112 (r81, r82): at 390 px the label beside the icon had about 85 px and broke inside a word
+  // (« CONSULTA-TIONS EN ATTENTE »). The icon goes above the value, so the label has the card's width.
+  .stat-card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 12px 14px;
+  }
+  .stat-label {
+    hyphens: manual;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
   .hero-name {
     font-size: 20px;
   }

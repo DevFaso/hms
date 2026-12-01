@@ -6,7 +6,12 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import type { CalendarApi, FullCalendarComponent } from '@fullcalendar/angular';
 
-import { AppointmentCalendarComponent } from './appointment-calendar.component';
+import {
+  AppointmentCalendarComponent,
+  NARROW_CALENDAR_QUERY,
+  NARROW_VIEW,
+  WIDE_VIEW,
+} from './appointment-calendar.component';
 import {
   AppointmentCalendarEvent,
   AppointmentCalendarService,
@@ -326,6 +331,41 @@ describe('AppointmentCalendarComponent', () => {
       // FullCalendar's own default is the English word "Timed".
       expect(host.textContent).toContain('Time slots');
       expect(host.textContent).not.toContain('Timed');
+    });
+  });
+
+  describe('on a phone (QA D5005)', () => {
+    function stubWidth(narrow: boolean): void {
+      spyOn(window, 'matchMedia').and.callFake(
+        (query: string) =>
+          ({
+            matches: narrow && query === NARROW_CALENDAR_QUERY,
+            media: query,
+            addEventListener: () => undefined,
+            removeEventListener: () => undefined,
+          }) as unknown as MediaQueryList,
+      );
+    }
+
+    it('opens on the list of the week and offers the list and the day, never the 7-column week', async () => {
+      stubWidth(true);
+      await render();
+      const opts = options() as unknown as {
+        initialView: string;
+        footerToolbar: { center: string };
+        headerToolbar: { right: string };
+      };
+      expect(opts.initialView).toBe(NARROW_VIEW);
+      expect(opts.footerToolbar.center).toBe('listWeek,timeGridDay');
+      expect(opts.headerToolbar.right).not.toContain('timeGridWeek');
+      expect(api().view.type).toBe('listWeek');
+    });
+
+    it('keeps the week grid on a wide screen', async () => {
+      stubWidth(false);
+      await render();
+      expect((options() as unknown as { initialView: string }).initialView).toBe(WIDE_VIEW);
+      expect(api().view.type).toBe('timeGridWeek');
     });
   });
 

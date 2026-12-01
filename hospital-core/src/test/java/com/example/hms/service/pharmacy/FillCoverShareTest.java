@@ -215,11 +215,19 @@ class FillCoverShareTest {
     }
 
     @Test
-    @DisplayName("the insurer share is the larger of a live claim and the cover's share; zero with neither")
+    @DisplayName("the insurer share is the larger of a live claim and the claim rule's share (cover, else plan)")
     void theInsurerShare() {
-        planPaysThreeQuarters();
         when(deferrals.findByHospitalIdAndPrescriptionIdAndStatusInOrderByRequestedAtAsc(eq(hospitalId),
             eq(prescriptionId), any())).thenReturn(List.of());
+        assertThat(share.insurerShare(fill, hospitalId)).as("no plan, no cover, no claim").isEqualByComparingTo("0");
+
+        planPaysThreeQuarters();
+        // QA D4753 (r82): with a plan and no claim yet, the share is the plan's (it read 0, and the patient paid all).
+        assertThat(share.insurerShare(fill, hospitalId)).isEqualByComparingTo("1170");
+        assertThat(share.claimRuleShare(fill, hospitalId)).contains(new BigDecimal("1170.00"));
+        // A claim the insurer rejected, with none replacing it: the patient pays the whole charge.
+        when(claims.existsByDispenseIdAndClaimStatus(fill.getId(),
+            com.example.hms.enums.PharmacyClaimStatus.REJECTED)).thenReturn(true);
         assertThat(share.insurerShare(fill, hospitalId)).isEqualByComparingTo("0");
 
         when(claims.sumLiveForDispense(fill.getId())).thenReturn(new BigDecimal("1170"));
@@ -229,5 +237,25 @@ class FillCoverShareTest {
             eq(prescriptionId), any())).thenReturn(List.of(cover(DispenseBillingDeferralStatus.APPROVED, "1200")));
         // The cover recorded 1 200, but the plan pays 1 170 of this fill: the larger share standing is the claim's.
         assertThat(share.insurerShare(fill, hospitalId)).isEqualByComparingTo("1170");
+    }
+
+    @Test
+    @DisplayName("QA D4753 (r82): no fill, an unsaved fill or an unpriced one has no insurer share; the share never exceeds the charge")
+    void theInsurerShareEdges() {
+        planPaysThreeQuarters();
+        assertThat(share.insurerShare(null, hospitalId)).isEqualByComparingTo("0");
+        assertThat(share.claimRuleShare(null, hospitalId)).isEmpty();
+        Dispense unsaved = new Dispense();
+        assertThat(share.insurerShare(unsaved, hospitalId)).isEqualByComparingTo("0");
+
+        // A claim above the charge (an old one) is capped at the charge.
+        when(claims.sumLiveForDispense(fill.getId())).thenReturn(new BigDecimal("9999"));
+        assertThat(share.insurerShare(fill, hospitalId)).isEqualByComparingTo("1560");
+
+        // Unpriced: the plan has nothing to share.
+        when(claims.sumLiveForDispense(fill.getId())).thenReturn(BigDecimal.ZERO);
+        when(inventory.findByPharmacyIdAndMedicationCatalogItemId(any(), any())).thenReturn(Optional.empty());
+        assertThat(share.claimRuleShare(fill, hospitalId)).isEmpty();
+        assertThat(share.insurerShare(fill, hospitalId)).isEqualByComparingTo("0");
     }
 }

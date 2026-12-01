@@ -1,8 +1,9 @@
 <main class="rp-page">
   <div class="rp-container">
     <div class="rp-brand">
-      <span class="material-symbols-outlined rp-logo-icon">local_hospital</span>
-      <span class="rp-logo-text">e-Keneya</span>
+      <!-- QA D4277: the brand mark of the sign-in page, not a generic hospital icon. -->
+      <app-brand-mark [size]="40" tone="onDark" />
+      <span class="rp-logo-text">e-<span class="rp-logo-accent">Keneya</span></span>
     </div>
 
     <div class="rp-card" data-testid="verify-card">

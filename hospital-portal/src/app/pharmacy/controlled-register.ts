@@ -1,3 +1,4 @@
+import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
 import { map } from 'rxjs';
 import { allRows } from '../shared/all-pages';
 import { refusalReason } from '../shared/refusal-reason';
@@ -50,6 +51,7 @@ function localIsoDate(d: Date): string {
   selector: 'app-controlled-register',
   standalone: true,
   imports: [
+    HospitalOfPipe,
     DashPipe,
     SubmitGuardDirective,
     CommonModule,

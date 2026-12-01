@@ -1,3 +1,4 @@
+@use '../../shared/styles/diagnostics-header' as lane-header;
 .lab-outbox-container {
   padding: 1.5rem;
   max-width: 1200px;
@@ -102,6 +103,12 @@
   border-radius: 8px;
 }
 
+.outbox-table .date-cell,
+.outbox-table td:first-child,
+.outbox-table .order-cell {
+  white-space: normal;
+}
+
 .outbox-table {
   width: 100%;
   border-collapse: collapse;
@@ -151,6 +158,15 @@
   }
 
   .actions-cell {
+    display: flex;
+    gap: 0.25rem;
+  }
+  /* QA D4304 (r82): a cell stays a table cell (a flex or grid <td> drops out
+     of its row and its pin); the box inside it lays out what it holds. */
+  td.actions-cell {
+    display: table-cell;
+  }
+  td.actions-cell > .cell-box {
     display: flex;
     gap: 0.25rem;
   }
@@ -392,3 +408,4 @@
     animation: none;
   }
 }
+@include lane-header.header;

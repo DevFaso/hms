@@ -78,6 +78,7 @@ class MedicationCatalogControllerTest {
                 .nameFr("Paracétamol")
                 .genericName("Paracetamol")
                 .hospitalId(hospitalId)
+                .scope(com.example.hms.enums.MedicationCatalogScope.HOSPITAL)
                 // Required on a creation: every new entry proposes a version (R29: refused at the edge).
                 .changeReason("Référencé à la LNME")
                 .build();
@@ -97,6 +98,56 @@ class MedicationCatalogControllerTest {
                 .andExpect(jsonPath("$.itemLabel").value("Paracétamol"));
     }
 
+    /** QA r82 D5150: where a new entry belongs is chosen explicitly; a creation without it is refused at the edge. */
+    @Test
+    void create_withoutAScope_isRefusedOnTheScopeField() throws Exception {
+        MedicationCatalogItemRequestDTO request = MedicationCatalogItemRequestDTO.builder()
+                .nameFr("Paracétamol")
+                .genericName("Paracetamol")
+                .changeReason("Référencé à la LNME")
+                .build();
+
+        mockMvc.perform(post("/medication-catalog")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.scope").exists());
+        verify(catalogService, never()).create(any());
+    }
+
+    @Test
+    void create_aPharmacistsNationalProposal_isAccepted() throws Exception {
+        MedicationCatalogItemRequestDTO request = MedicationCatalogItemRequestDTO.builder()
+                .nameFr("Paracétamol")
+                .genericName("Paracetamol")
+                .scope(com.example.hms.enums.MedicationCatalogScope.NATIONAL)
+                .changeReason("Ajout")
+                .build();
+        when(catalogService.create(any())).thenReturn(
+            com.example.hms.payload.dto.medication.MedicationCatalogVersionResponseDTO.builder()
+                .status(com.example.hms.enums.MedicationCatalogVersionStatus.PENDING_APPROVAL)
+                .build());
+
+        mockMvc.perform(post("/medication-catalog")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isAccepted());
+    }
+
+    /** QA r82 D5152: the super-admin's global view lists one owner at a time when asked. */
+    @Test
+    void list_byOwner_passesTheFilterToTheService() throws Exception {
+        when(authUtils.hasAuthority(any(), eq("ROLE_SUPER_ADMIN"))).thenReturn(true);
+        when(catalogService.listByHospital(isNull(), eq(com.example.hms.enums.MedicationCatalogScope.NATIONAL),
+                any(Pageable.class))).thenReturn(new PageImpl<>(List.of(sampleResponse())));
+
+        mockMvc.perform(get("/medication-catalog").param("owner", "NATIONAL"))
+                .andExpect(status().isOk());
+
+        verify(catalogService).listByHospital(isNull(), eq(com.example.hms.enums.MedicationCatalogScope.NATIONAL),
+            any(Pageable.class));
+    }
+
     @Test
     void getById_returnsOk() throws Exception {
         when(authUtils.resolveHospitalScope(any(), eq(hospitalId), eq(false))).thenReturn(hospitalId);
@@ -114,7 +165,7 @@ class MedicationCatalogControllerTest {
         // (added so super-admins in global view can list across tenants).
         when(authUtils.resolveHospitalScope(any(), eq(hospitalId), eq(false)))
                 .thenReturn(hospitalId);
-        when(catalogService.listByHospital(eq(hospitalId), any(Pageable.class)))
+        when(catalogService.listByHospital(eq(hospitalId), isNull(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(sampleResponse())));
 
         mockMvc.perform(get("/medication-catalog")
@@ -135,13 +186,13 @@ class MedicationCatalogControllerTest {
         when(authUtils.resolveHospitalScope(any(), isNull(), eq(false)))
                 .thenReturn(null);
         when(authUtils.hasAuthority(any(), eq("ROLE_SUPER_ADMIN"))).thenReturn(true);
-        when(catalogService.listByHospital(isNull(), any(Pageable.class)))
+        when(catalogService.listByHospital(isNull(), isNull(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(sampleResponse())));
 
         mockMvc.perform(get("/medication-catalog"))
                 .andExpect(status().isOk());
 
-        verify(catalogService).listByHospital(isNull(), any(Pageable.class));
+        verify(catalogService).listByHospital(isNull(), isNull(), any(Pageable.class));
     }
 
     /** Guard: clinician without scope still 400s on the GET path. */
@@ -162,7 +213,7 @@ class MedicationCatalogControllerTest {
     void search_returnResults() throws Exception {
         // QA D922: the requested hospital goes through the caller's acting scope.
         when(authUtils.resolveHospitalScope(any(), eq(hospitalId), eq(false))).thenReturn(hospitalId);
-        when(catalogService.search(eq(hospitalId), eq("para"), any(Pageable.class)))
+        when(catalogService.search(eq(hospitalId), isNull(), eq("para"), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(sampleResponse())));
 
         mockMvc.perform(get("/medication-catalog/search")
@@ -177,7 +228,7 @@ class MedicationCatalogControllerTest {
         // QA D922: the portal never sends hospitalId; every search answered 400.
         when(authUtils.resolveHospitalScope(any(), isNull(), eq(false)))
                 .thenReturn(hospitalId);
-        when(catalogService.search(eq(hospitalId), eq("morph"), any(Pageable.class)))
+        when(catalogService.search(eq(hospitalId), isNull(), eq("morph"), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(sampleResponse())));
 
         mockMvc.perform(get("/medication-catalog/search").param("q", "morph"))
@@ -195,7 +246,7 @@ class MedicationCatalogControllerTest {
     void search_superAdminInGlobalView_searchesTheWholeCatalogue() throws Exception {
         // Review of #975: the list served the super-admin's global view; the search refused it.
         when(authUtils.hasAuthority(any(), eq("ROLE_SUPER_ADMIN"))).thenReturn(true);
-        when(catalogService.search(isNull(), eq("morph"), any(Pageable.class)))
+        when(catalogService.search(isNull(), isNull(), eq("morph"), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(sampleResponse())));
 
         mockMvc.perform(get("/medication-catalog/search").param("q", "morph"))
@@ -226,10 +277,12 @@ class MedicationCatalogControllerTest {
     @Test
     void deactivate_returnsNoContent() throws Exception {
         mockMvc.perform(delete("/medication-catalog/{id}", itemId)
-                        .param("hospitalId", hospitalId.toString()))
+                        .param("hospitalId", hospitalId.toString())
+                        .param("reason", "Rappel de lot"))
                 .andExpect(status().isNoContent());
 
-        verify(catalogService).deactivate(itemId, hospitalId);
+        // QA D4190: the reason reaches the service, which requires it and keeps it on the entry's history.
+        verify(catalogService).deactivate(itemId, hospitalId, "Rappel de lot");
     }
 
     // r66 D2901: what the portal sends. Neither call names a hospital; both answered 4xx.
@@ -239,7 +292,7 @@ class MedicationCatalogControllerTest {
         mockMvc.perform(delete("/medication-catalog/{id}", itemId))
                 .andExpect(status().isNoContent());
 
-        verify(catalogService).deactivate(itemId, null);
+        verify(catalogService).deactivate(itemId, null, null);
     }
 
     @Test

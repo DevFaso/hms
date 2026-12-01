@@ -4,6 +4,7 @@ import com.example.hms.security.audit.WriteAudited;
 import com.example.hms.controller.support.ControllerAuthUtils;
 import com.example.hms.exception.BusinessException;
 import com.example.hms.payload.dto.medication.MedicationCatalogItemRequestDTO;
+import com.example.hms.enums.MedicationCatalogScope;
 import com.example.hms.enums.MedicationCatalogVersionKind;
 import com.example.hms.enums.MedicationCatalogVersionStatus;
 import com.example.hms.payload.dto.medication.MedicationCatalogItemResponseDTO;
@@ -62,15 +63,19 @@ public class MedicationCatalogController {
     /**
      * Go-live D2 (V385): a new entry is proposed, not created: 202 with the version awaiting approval. It is in
      * the catalogue, and can be prescribed and dispensed, once a pharmacist other than its author approved it.
+     *
+     * <p>QA r82 D5150 / D5156: the author chooses where it belongs ({@code scope}). The hospital's own catalogue is
+     * the hospital administrator's and the super-admin's (P-02: a governance act). A proposal for the national list
+     * is also open to the hospital's pharmacist; a platform administrator other than its author decides it.
      */
     @PostMapping
-    // P-02: formulary additions are governance acts — restrict to admin roles only.
     @WriteAudited(skip = true, reason = VERSION_AUDITED)
-    @PreAuthorize("hasAnyAuthority('ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')")
-    @Operation(summary = "Propose a new medication for the catalog (awaits approval)")
+    @PreAuthorize("hasAnyAuthority('ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN','ROLE_PHARMACIST')")
+    @Operation(summary = "Propose a new medication for a hospital's catalogue or the national list (awaits approval)")
     public ResponseEntity<MedicationCatalogVersionResponseDTO> create(
             @org.springframework.validation.annotation.Validated({jakarta.validation.groups.Default.class,
                 com.example.hms.validation.OnCreate.class}) @RequestBody MedicationCatalogItemRequestDTO dto) {
+        // Which scope the caller may choose (a pharmacist: the national list only) is the service's.
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(catalogService.create(dto));
     }
 
@@ -83,6 +88,27 @@ public class MedicationCatalogController {
             @org.springframework.validation.annotation.Validated({jakarta.validation.groups.Default.class,
                 com.example.hms.validation.OnCreate.class}) @RequestBody MedicationCatalogVersionDecisionDTO dto) {
         return ResponseEntity.ok(catalogService.requestFormularyApproval(id, dto.getReason()));
+    }
+
+    /**
+     * QA D4180 (r81): the entries of the catalogue, and the proposals still waiting, that look like the one the
+     * caller is about to propose. The form asks before sending; an exact one is refused by the proposal itself.
+     */
+    @GetMapping("/similar")
+    @PreAuthorize("hasAnyAuthority('ROLE_PHARMACIST','ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')")
+    @Operation(summary = "Entries that look like a proposed one (same name, form or strength)")
+    public ResponseEntity<List<com.example.hms.payload.dto.medication.MedicationCatalogSimilarEntryDTO>> similar(
+            @RequestParam String nameFr,
+            @RequestParam(required = false) String form,
+            @RequestParam(required = false) String strength,
+            @RequestParam(required = false) String strengthUnit,
+            @RequestParam(required = false) UUID excludeId,
+            // QA r82 D5150: NATIONAL compares a proposal for the national list with the national list.
+            @RequestParam(required = false) MedicationCatalogScope scope) {
+        com.example.hms.model.medication.FormularySnapshot proposed =
+            new com.example.hms.model.medication.FormularySnapshot(nameFr, null, null, null, form, strength,
+                strengthUnit, null, null, null, false, true, null, false, null, null);
+        return ResponseEntity.ok(versionService.similarEntries(proposed, excludeId, scope));
     }
 
     @GetMapping("/versions")
@@ -151,9 +177,12 @@ public class MedicationCatalogController {
             + "see every active catalog entry across tenants.")
     public ResponseEntity<Page<MedicationCatalogItemResponseDTO>> list(
             @RequestParam(required = false) UUID hospitalId,
+            // QA r82 D5152: NATIONAL lists the national list only, HOSPITAL the hospitals' own entries only.
+            @RequestParam(required = false) MedicationCatalogScope owner,
             Pageable pageable,
             Authentication auth) {
-        return ResponseEntity.ok(catalogService.listByHospital(resolveCatalogScope(auth, hospitalId), pageable));
+        return ResponseEntity.ok(catalogService.listByHospital(resolveCatalogScope(auth, hospitalId), owner,
+            pageable));
     }
 
     @GetMapping("/search")
@@ -163,13 +192,14 @@ public class MedicationCatalogController {
     public ResponseEntity<Page<MedicationCatalogItemResponseDTO>> search(
             @RequestParam(required = false) UUID hospitalId,
             @RequestParam String q,
+            @RequestParam(required = false) MedicationCatalogScope owner,
             Pageable pageable,
             Authentication auth) {
         // QA D922: the hospital is the caller's acting scope, as on list. The
         // portal never sent hospitalId, so every search answered 400 (the
         // catalogue page's search box and the prescribing form's picker), and
         // a caller-supplied id was searched whatever tenant it named.
-        return ResponseEntity.ok(catalogService.search(resolveCatalogScope(auth, hospitalId), q, pageable));
+        return ResponseEntity.ok(catalogService.search(resolveCatalogScope(auth, hospitalId), owner, q, pageable));
     }
 
     /**
@@ -242,10 +272,12 @@ public class MedicationCatalogController {
     @Operation(summary = "Deactivate a medication catalog item")
     public ResponseEntity<Void> deactivate(
             @PathVariable UUID id,
-            @RequestParam(required = false) UUID hospitalId) {
+            @RequestParam(required = false) UUID hospitalId,
+            @RequestParam(required = false) String reason) {
         // r66 D2901: the portal sends no hospitalId (every deactivation answered 400); the service acts at
         // the caller's hospital. One that is sent is narrowed by HospitalIdNarrowingInterceptor first.
-        catalogService.deactivate(id, hospitalId);
+        // QA D4190 (r81): the reason is required by the service (field « reason ») and kept on the entry's history.
+        catalogService.deactivate(id, hospitalId, reason);
         return ResponseEntity.noContent().build();
     }
 }

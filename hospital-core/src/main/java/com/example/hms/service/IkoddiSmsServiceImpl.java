@@ -35,6 +35,14 @@ public class IkoddiSmsServiceImpl implements SmsService {
     }
 
     @Override
+    public SmsSendReceipt sendTracked(String phoneNumber, String message) {
+        IkoddiGateway.SmsDispatch dispatch = ikoddiGateway.sendSms(List.of(phoneNumber), message, null);
+        log.info("📲 SMS accepted by the provider for {} (accepted={})", maskPhone(phoneNumber), dispatch.delivered());
+        List<String> ids = dispatch.messageIds();
+        return new SmsSendReceipt(ikoddiGateway.providerName(), ids.isEmpty() ? null : ids.get(0));
+    }
+
+    @Override
     public boolean deliversRealSms() {
         return ikoddiGateway.isConfigured();
     }

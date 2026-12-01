@@ -53,6 +53,8 @@
   border: 1px solid #d8e5eb;
   border-radius: 14px;
   > .material-symbols-outlined {
+    // QA D4112 (r82): the padding goes outside the 1em icon box, never into the glyph.
+    box-sizing: content-box;
     grid-row: span 2;
     color: #087364;
     background: #e8f5f0;

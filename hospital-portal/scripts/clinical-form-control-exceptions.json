@@ -1664,7 +1664,7 @@
     "evidence": [".expiry-controls select"],
     "control": "expiryDays"
   },
-  "src/app/pharmacy/medication-catalog.html::input::bfd83ed48b37cf41cfa7::0": {
+  "src/app/pharmacy/medication-catalog.html::input::543c9f8a01795c794a13::0": {
     "reason": "Existing module-specific control styling supplies padding via .search-bar input, .search-bar input, .pharmacy-workspace .workspace-search input,\n.pharmacy-workspace .search-bar input,\n.pharmacy-workspace .search-box input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [
       ".search-bar input",
@@ -1729,14 +1729,6 @@
       "input:not([type=checkbox]):not([type=radio]),\nselect,\ntextarea"
     ],
     "control": "select"
-  },
-  "src/app/pharmacy/stock-adjustment.html::select::1baa8a24b96b1d462987::0": {
-    "reason": "Existing module-specific control styling supplies padding via .filter-bar select, input:not([type=checkbox]):not([type=radio]),\nselect,\ntextarea. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [
-      ".filter-bar select",
-      "input:not([type=checkbox]):not([type=radio]),\nselect,\ntextarea"
-    ],
-    "control": "txFilterType"
   },
   "src/app/pharmacy/stock-routing.html::input::1140ec869c6564d7487d::0": {
     "reason": "Existing module-specific control styling supplies padding via .form-control, input:not([type=checkbox]):not([type=radio]),\nselect,\ntextarea. Preserve this established field layout rather than applying a second visual skin.",
@@ -2077,26 +2069,6 @@
     "reason": "Existing module-specific control styling supplies padding via .escalation-settings__grid input,\n.escalation-settings__grid select. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".escalation-settings__grid input,\n.escalation-settings__grid select"],
     "control": "esc-chief"
-  },
-  "src/app/patient-portal/my-records/record-rights.component.ts::RecordRightsComponent::select::29816b6013c5ed48f56b::0": {
-    "reason": "Existing module-specific control styling supplies padding via select,\ntextarea,\nbutton. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": ["select,\ntextarea,\nbutton"],
-    "control": "rights-hospital"
-  },
-  "src/app/patient-portal/my-records/record-rights.component.ts::RecordRightsComponent::select::e145a1470f2768c55b79::0": {
-    "reason": "Existing module-specific control styling supplies padding via select,\ntextarea,\nbutton. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": ["select,\ntextarea,\nbutton"],
-    "control": "rights-kind"
-  },
-  "src/app/patient-portal/my-records/record-rights.component.ts::RecordRightsComponent::textarea::382c557c417e667b8e97::0": {
-    "reason": "Existing module-specific control styling supplies padding via select,\ntextarea,\nbutton. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": ["select,\ntextarea,\nbutton"],
-    "control": "rights-purpose"
-  },
-  "src/app/patient-portal/my-records/record-rights.component.ts::RecordRightsComponent::textarea::e4acd886fe5302f807c0::0": {
-    "reason": "Existing module-specific control styling supplies padding via select,\ntextarea,\nbutton. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": ["select,\ntextarea,\nbutton"],
-    "control": "rights-description"
   },
   "src/app/shared/card-sort/card-sort.component.ts::CardSortComponent::select::71676353002235a642b9::0": {
     "reason": "Existing module-specific control styling supplies padding via .card-sort__select. Preserve this established field layout rather than applying a second visual skin.",

@@ -113,6 +113,8 @@ class ServiceWriteTenantLoadCoverageTest {
         // V312: the patient notification ledger and its sweep run with no request tenant (after commit, or a
         // scheduler thread). The ids come from the action that queued the row, which was tenant-checked
         // itself; the sweep only decides whether to send and never returns the rows to a caller.
+        entry("ScheduledReportService.hospitalZone#findHospitalTimeZoneById", "QA D4703 (r82): the time zone of the"
+            + " report definition's own hospital, by the id of a definition already held (scoped load or the sweep)"),
         entry("PatientNotificationDispatchService.recordOutcome#findById", "V312 sweep: the ledger row it claimed"),
         entry("FiveRightsVerificationService.catalogItemOf#findById", "QA D3302: the id is the order's own"
             + " medicationCatalogItemId, never a request value; the MAR row was tenant-checked by its caller, and the"
@@ -166,14 +168,24 @@ class ServiceWriteTenantLoadCoverageTest {
         entry("ObstetricAlertCurrency.newbornResolved#findById", SYSTEM + " (re-reads the clinical record that raised the escalation row, by the id the row stored; read-only, inside the sweep)"),
         entry("ObstetricAlertCurrency.partographResolved#findById", SYSTEM + " (re-reads the clinical record that raised the escalation row, by the id the row stored; read-only, inside the sweep)"),
         entry("ObstetricAlertCurrency.postpartumResolved#findById", SYSTEM + " (re-reads the clinical record that raised the escalation row, by the id the row stored; read-only, inside the sweep)"),
-        entry("ObstetricAlertEscalationWorker.escalateOne#findByIdUnscoped", SYSTEM + " (QA D659: the patient the escalation row was raised for, to name her in the reminder; the reminder goes only to that row's hospital staff)"),
+        entry("ObstetricAlertEscalationWorker.pass#findByIdUnscoped", SYSTEM + " (QA D659: the patient the escalation row was raised for, to name her in the reminder; the reminder goes only to that row's hospital staff)"),
         entry("ObstetricAlertEscalationWorker.itemAcknowledged#findById", "QA D4104: the escalation row an in-basket item of the caller refers to, loaded after InBasketServiceImpl checked that the item is the caller's own; the row is closed only on an acknowledgement recorded on one of its own items"),
         entry("VitalSetAlertCurrency.source#findById", SYSTEM + " (QA D4103: re-reads the vital set that raised the escalation row, by the id the row stored; read-only, and the later sets are read by the row's own patient and hospital)"),
-        entry("ObstetricAlertEscalationWorker.escalateOne#findById", SYSTEM + " (the escalation row carries its own hospital; no user scope exists in a sweep)"),
+        entry("ObstetricAlertEscalationWorker.pass#findById", SYSTEM + " (the escalation row carries its own hospital; no user scope exists in a sweep)"),
         entry("ObstetricAlertEscalationWorker.deliverFirstNotice#findById", SYSTEM + " (V386: the escalation row whose first notice is owed, by the id its own filing returned; it carries its own hospital)"),
+        entry("ObstetricAlertEscalationWorker.raise#findById", SYSTEM + " (QA D4900: the open escalation row a worse reading of the same patient at the same hospital updated, by the id worsened() returned; it carries its own hospital)"),
+        entry("ObstetricAlertEscalationWorker.tellWorse#findById", SYSTEM + " (QA D4900: the open escalation row a worse reading updated, by the id worsened() returned after the vital set committed; its notice goes only to that row's own holders)"),
+        entry("ObstetricAlertEscalationWorker.tellWorse#findByIdUnscoped", SYSTEM + " (QA D4900: the patient the escalation row was raised for, to name her in the worse-reading notice; it goes only to that row's own holders at its hospital)"),
+        entry("UrgentIncidentOrigins.of#findById", "QA D4901: a read, not a write: the report or response behind a register line of the caller's hospital, kept only when its own hospital is that hospital; the patient is shown to the médecin-chef only"),
         entry("ObstetricAlertEscalationWorker.alertOf#findByIdUnscoped", SYSTEM + " (V386: the patient the escalation row was raised for, to name her in a first notice the sweep delivers; it goes only to that row's hospital staff)"),
         entry("ProScreeningEscalationService.closeAnsweredIncidents#findById", SYSTEM + " (V386: the response an open incident names, re-read in the sweep to see whether it was acknowledged; nothing of it is returned)"),
         entry("PatientChartAccess.requireOwnRecord#findByIdUnscoped", OWN_ROW + " (the patient's own chart)"),
+        entry("UserServiceImpl.requireOwnAccountAge#findByIdUnscoped", "QA D4269: the patient rows linked to "
+            + "the account being switched on, by its own user id; read for the date of birth only, nothing returned"),
+        entry("UserServiceImpl.mayHaveOwnAccount#findByIdUnscoped", "QA D4269: the patient rows linked to the "
+            + "account a restore puts back, by its own user id; read for the date of birth only, nothing returned"),
+        entry("UserRoleHospitalAssignmentServiceImpl.requireOwnAccountAge#findByIdUnscoped", "QA D4269: the patient "
+            + "rows linked to the invitation's holder, by its user id; read for the date of birth only, nothing returned"),
         entry("PatientPortalServiceImpl.verifyProxyAccess#findByIdUnscoped", "QA D1212 (round 23): the grantor's"
             + " record, read only after the caller's active, unexpired, in-scope proxy grant FROM that grantor is verified;"
             + " the grant is patient-owned, not a hospital's, so the proxy's tenancy is not the bound"),

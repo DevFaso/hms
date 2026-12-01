@@ -382,6 +382,64 @@ fieldset {
   min-width: 0;
 }
 
+/* 5. QA D5007 (r82): neighbouring buttons never touch. A page toolbar with no gap
+   of its own (no flex, or flex without a gap) sat its buttons edge to edge at every
+   width (« Grille tarifaire », « Organismes payeurs », « Planification »,
+   « Notifications ») and stacked them with no space between the lines once it
+   wrapped on a phone. A toolbar is a wrapping flex row with a gap; the gap never
+   widens a full-width button the way a margin would. Zero specificity: a toolbar
+   that sets its own display or gap keeps it. */
+:where(
+  .page-actions,
+  .header-actions,
+  .page-header-actions,
+  .detail-header-actions,
+  .toolbar-actions,
+  .hero-actions
+) {
+  display: flex;
+  gap: 0.5rem;
+}
+/* On a phone, a row's or a cell's buttons sat side by side with no gap
+   (« Administration des affectations », « Dispensation », « Caisses du jour »): a
+   flex group gets a gap, and in a plain cell each button but the last keeps 4 px
+   after it and 2 px above and below. */
+@media (max-width: 640px) {
+  :where(
+    .action-group,
+    .row-actions,
+    .actions-cell,
+    .table-actions,
+    .detail-actions,
+    .card-actions,
+    .filter-switch,
+    .chip-row
+  ) {
+    gap: 0.5rem;
+  }
+  :where(td) > :where(button, a[class*='btn'], [role='button'], .icon-btn, .action-link) {
+    margin-block: 2px;
+  }
+  :where(
+    td > :is(button, a[class*='btn'], [role='button'], .icon-btn, .action-link):not(:last-child)
+  ) {
+    margin-inline-end: 4px;
+  }
+}
+/* At every width, the buttons of a row's actions cell keep 4 px between them, side
+   by side or wrapped under each other (« Caisses du jour »: « Détail » and
+   « Rouvrir » touched on a tablet and a desktop too). */
+:where(.action-group, .row-actions, .actions-cell, .table-actions)
+  > :where(button, a[class*='btn'], [role='button'], .icon-btn, .action-link) {
+  margin-block: 2px;
+}
+:where(
+  :is(.action-group, .row-actions, .actions-cell, .table-actions)
+    > :is(button, a[class*='btn'], [role='button'], .icon-btn, .action-link):not(:last-child)
+) {
+  margin-inline-end: 4px;
+}
+
 /* 2. KPI / stat cards: a long amount (« 13 550 F CFA ») wraps inside its card
    rather than spilling past the edge. Flex and grid children default to
    min-width: auto (their content's width), which is what pushed it out. */
@@ -692,7 +750,7 @@ textarea {
   border: none;
   border-radius: 8px;
   background: #f1f5f9;
-  color: #475569;
+  color: var(--text-secondary);
   cursor: pointer;
 }
 :where(.btn-close):hover {
@@ -956,6 +1014,175 @@ textarea {
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
+   QA D4304 (r81): a pinned column sits ABOVE the cells it is pinned over. The
+   pinned cells are the two above: a row's actions cell at any width (r63), and
+   the last column of any table below the desktop width (r65). A role chip or
+   a badge with its own stacking (position, z-index, transform) was drawn
+   across the pinned « Actions » column; the pin now wins, and its background
+   stops at its own padding box so nothing shows through at a row's edge.
+   Nothing here changes a column's width: every table still fits its box at a
+   desktop width (r64) and keeps its last column on screen below it (r65).
+   Guarded by shared/styles/design-layer.spec.ts.
+   ───────────────────────────────────────────────────────────────────────── */
+:where(
+  td:has(> :where(.action-group, .row-actions, .table-actions)),
+  td:last-child:has(> :where(button, a, .btn-sm))
+) {
+  z-index: 2;
+  background-clip: padding-box;
+}
+:where(
+  table:has(
+      > tbody
+        > tr
+        > td:last-child
+        > :where(.action-group, .row-actions, .table-actions, button, a, .btn-sm)
+    )
+    > thead
+    > tr
+    > th:last-child
+) {
+  z-index: 2;
+}
+@media screen and (max-width: 1023px) {
+  :where(
+    table:not(.fc table, .fc, .mat-calendar table, [data-no-sticky], [data-no-sticky] table)
+      > :is(thead, tbody, tfoot)
+      > tr
+      > :is(td, th):last-child:not([colspan], :first-child)
+  ) {
+    z-index: 2;
+    background-clip: padding-box;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   QA D4304 (r82): below the desktop width a table SCROLLS under its pinned
+   column; it is not squeezed to fit. At 768 px the audit log broke its IP
+   addresses (« 152.233 / .47.67 »), user names and roles over three lines,
+   the integration messages header read « Ten-ta-tives », and a tinted row
+   showed its text through the pinned « Actions » cell.
+   - A header wraps at its spaces only (no hyphenation: that is a desktop-fit
+     aid, r64, for 1024–1279 px where the table must not scroll).
+   - A data column keeps a readable minimum width, so the table grows wider
+     than its box and scrolls in place (D2798) instead of breaking words.
+   - An address, an e-mail or a contact line (and a cell's secondary line)
+     never breaks mid-word here: the column takes its width and scrolls.
+   - The pinned cell is opaque even when its row is tinted with a see-through
+     colour: an opaque white layer multiplied with the inherited tint gives
+     the tint as seen over white, so the cell reads like the rest of the row
+     and nothing that scrolls under it shows through.
+   Card mode (data-cards under 600 px, data-cards-tablet up to 1023 px) keeps
+   its own rules: its !important declarations win over these.
+   Guarded by shared/styles/design-layer.spec.ts.
+   ───────────────────────────────────────────────────────────────────────── */
+@media screen and (max-width: 1023px) {
+  table:not(.fc table, .fc, .mat-calendar table, [data-no-sticky], [data-no-sticky] table)
+    > thead
+    > tr
+    > th {
+    hyphens: manual;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+  :where(
+    table:not(.fc table, .fc, .mat-calendar table, [data-no-sticky], [data-no-sticky] table)
+      > tbody
+      > tr
+      > td:not(:last-child, [colspan], :has(> input[type='checkbox'], > input[type='radio']))
+  ) {
+    min-width: 6rem;
+  }
+  :where(
+      table:not(.fc table, .fc, .mat-calendar table, [data-no-sticky], [data-no-sticky] table)
+        > tbody
+        > tr
+        > td
+    )
+    :where(.cell-secondary, .cell-sub) {
+    overflow-wrap: break-word;
+  }
+  :where(
+    table:not(.fc table, .fc, .mat-calendar table, [data-no-sticky], [data-no-sticky] table)
+      > tbody
+      > tr
+      > td:is(.ip-cell, .contact-cell, .email-cell, .cell-email, .cell-ip)
+  ) {
+    overflow-wrap: normal !important;
+    word-break: normal !important;
+    white-space: nowrap;
+  }
+  :where(
+    table:not(.fc table, .fc, .mat-calendar table, [data-no-sticky], [data-no-sticky] table)
+      > :is(tbody, tfoot)
+      > tr
+      > :is(td, th):last-child:not([colspan], :first-child)
+  ) {
+    /* White, so an opaque row colour is unchanged (white × colour = colour). */
+    background-image: linear-gradient(#fff, #fff);
+    background-blend-mode: multiply;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   QA D4085 (r81): a tab bar that does not fit shows there is more. « Versions »
+   on /platform and « Messages », « Tâches » in the inbox ended past the right
+   edge of a phone with nothing to say so. Every tab bar (a tablist, or a box
+   of tab buttons) scrolls sideways in place, keeps each tab whole, shows a
+   thin scrollbar, and fades its right edge while tabs remain past it (the
+   table scroll cue: no fade on a bar that fits or is scrolled to its end).
+   A bar that wraps its tabs onto a second line has nothing to scroll and is
+   left as it is. Guarded by shared/styles/design-layer.spec.ts.
+   ───────────────────────────────────────────────────────────────────────── */
+:where(
+  [role='tablist'],
+  .tabs,
+  .tab-bar,
+  .tab-nav,
+  .tab-strip,
+  .section-tabs,
+  .rec-tabs,
+  :has(> .tab-btn),
+  :has(> [role='tab'])
+) {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+}
+:where(
+    [role='tablist'],
+    .tabs,
+    .tab-bar,
+    .tab-nav,
+    .tab-strip,
+    .section-tabs,
+    .rec-tabs,
+    :has(> .tab-btn),
+    :has(> [role='tab'])
+  )
+  > :where(.tab-btn, .tab, [role='tab'], .rec-tab, .filter-tab, .chart-tab) {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+@supports (animation-timeline: scroll()) {
+  :where(
+    [role='tablist'],
+    .tabs,
+    .tab-bar,
+    .tab-nav,
+    .tab-strip,
+    .section-tabs,
+    .rec-tabs,
+    :has(> .tab-btn),
+    :has(> [role='tab'])
+  ) {
+    animation: table-scroll-cue-edge linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
    QA D2798 / E1 (r65): card mode. Under 600 px a list table is a list of
    cards: one card per row, one line per cell, « Label   value ». On /billing
    the invoice number broke over four lines and Total / Solde needed a sideways
@@ -972,8 +1199,8 @@ textarea {
    every page styles its own cells. Opt out with `data-no-cards`.
    Guarded by shared/styles/design-layer.spec.ts and e2e/layout-overflow.spec.ts.
    ───────────────────────────────────────────────────────────────────────── */
-@media screen and (max-width: 599px) {
-  table[data-cards]:not(.fc table, .fc) {
+@mixin card-mode($sel) {
+  #{$sel} {
     display: block !important;
     width: 100% !important;
     min-width: 0 !important;
@@ -984,13 +1211,13 @@ textarea {
   /* The header row is gone, not clipped: a clipped header keeps its sort
      buttons in the Tab order, invisible. Each cell carries its header as its
      label, which a screen reader reads with the value. */
-  table[data-cards]:not(.fc table, .fc) > thead {
+  #{$sel} > thead {
     display: none !important;
   }
-  table[data-cards]:not(.fc table, .fc) > :is(tbody, tfoot) {
+  #{$sel} > :is(tbody, tfoot) {
     display: block !important;
   }
-  table[data-cards]:not(.fc table, .fc) > :is(tbody, tfoot) > tr {
+  #{$sel} > :is(tbody, tfoot) > tr {
     display: table !important;
     table-layout: fixed;
     border-collapse: separate;
@@ -1005,10 +1232,10 @@ textarea {
   /* The card is white unless the page tints the row (an abnormal result, an
      overdue line, a lot about to expire): zero specificity, so a page's
      `tr.flagged { background }` still shows on a phone. */
-  :where(table[data-cards]:not(.fc table, .fc) > :is(tbody, tfoot) > tr) {
+  :where(#{$sel} > :is(tbody, tfoot) > tr) {
     background-color: var(--surface);
   }
-  table[data-cards]:not(.fc table, .fc) > :is(tbody, tfoot) > tr > :is(td, th):not([hidden]) {
+  #{$sel} > :is(tbody, tfoot) > tr > :is(td, th):not([hidden]) {
     display: table-row !important;
     position: static !important;
     width: auto !important;
@@ -1028,13 +1255,10 @@ textarea {
     overflow-wrap: anywhere;
     vertical-align: baseline;
   }
-  table[data-cards]:not(.fc table, .fc)
-    > :is(tbody, tfoot)
-    > tr
-    > :is(td, th):first-child:not([hidden]) {
+  #{$sel} > :is(tbody, tfoot) > tr > :is(td, th):first-child:not([hidden]) {
     background-image: none !important;
   }
-  table[data-cards]:not(.fc table, .fc) > :is(tbody, tfoot) > tr > :is(td, th)[data-label]::before {
+  #{$sel} > :is(tbody, tfoot) > tr > :is(td, th)[data-label]::before {
     content: attr(data-label);
     display: table-cell;
     width: 38%;
@@ -1055,24 +1279,16 @@ textarea {
      `white-space: nowrap` on a name, a description or a badge (sized for a
      wide table column) is not inherited from the cell's `normal`, and kept
      the organisation's name and description past the card's edge. */
-  table[data-cards]:not(.fc table, .fc)
-    > :is(tbody, tfoot)
-    > tr
-    > :is(td, th)
-    :not(.material-symbols-outlined, .material-icons) {
+  #{$sel} > :is(tbody, tfoot) > tr > :is(td, th) :not(.material-symbols-outlined, .material-icons) {
     white-space: normal !important;
     overflow-wrap: anywhere;
   }
-  table[data-cards]:not(.fc table, .fc)
-    > :is(tbody, tfoot)
-    > tr
-    > :is(td, th)
-    :is(div, span, a, p) {
+  #{$sel} > :is(tbody, tfoot) > tr > :is(td, th) :is(div, span, a, p) {
     max-width: 100% !important;
   }
   /* A cell with no header to answer to (an empty-state row, an expanded
      detail, a spanning group title) is a plain full-width block. */
-  table[data-cards]:not(.fc table, .fc)
+  #{$sel}
     > :is(tbody, tfoot)
     > tr
     > :is(td, th):is(:not([data-label]), [data-label='']):not([hidden]) {
@@ -1080,24 +1296,30 @@ textarea {
     padding: 0.45rem 0 !important;
     text-align: left !important;
   }
-  table[data-cards]:not(.fc table, .fc)
-    > :is(tbody, tfoot)
-    > tr
-    > :is(td, th)[data-label='']::before {
+  #{$sel} > :is(tbody, tfoot) > tr > :is(td, th)[data-label='']::before {
     content: none;
   }
   /* A cell with nothing in it adds no empty line to the card. */
-  table[data-cards]:not(.fc table, .fc) > :is(tbody, tfoot) > tr > :is(td, th):empty {
+  #{$sel} > :is(tbody, tfoot) > tr > :is(td, th):empty {
     display: none !important;
   }
   /* What a page hides with the `hidden` attribute stays hidden: a collapsed
      detail row, a table kept for later. (A page that hides rows or cells by a
      class of its own on a phone marks its table `data-no-cards`.) */
-  table[data-cards]:not(.fc table, .fc)[hidden],
-  table[data-cards]:not(.fc table, .fc) > :is(tbody, tfoot)[hidden],
-  table[data-cards]:not(.fc table, .fc) > :is(tbody, tfoot) > tr[hidden] {
+  #{$sel}[hidden],
+  #{$sel} > :is(tbody, tfoot)[hidden],
+  #{$sel} > :is(tbody, tfoot) > tr[hidden] {
     display: none !important;
   }
+}
+
+@media screen and (max-width: 599px) {
+  @include card-mode('table[data-cards]:not(.fc table, .fc)');
+}
+
+/* D4163: a wide list that opts in with data-cards-tablet reads as cards up to 1023 px too, instead of scrolling sideways inside its box. */
+@media screen and (min-width: 600px) and (max-width: 1023px) {
+  @include card-mode('table[data-cards][data-cards-tablet]:not(.fc table, .fc)');
 }
 
 /* ─────────────────────────────────────────────────────────────────────────

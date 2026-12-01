@@ -48,8 +48,10 @@ import { AllergyReviewState } from './allergy-acknowledgement';
             }}
           </p>
         }
-        @if (r.state === 'AWAITING_REVIEW' && r.voidedDecision) {
-          <!-- QA D3945: a review is on record; it no longer answers the conflict, and this says why. -->
+        @if (r.state === 'AWAITING_REVIEW' && r.voidedDecision && !explainedByCards()) {
+          <!-- QA D3945: a review is on record; it no longer answers the conflict, and this says why.
+               QA D4755 (r82): in one paragraph, and not at all when the allergy cards above already
+               say it (the dispense panel), so the panel explains it once. -->
           <p class="allergy-review-state__voided" data-testid="allergy-review-state-voided">
             {{
               (r.voidedReviewedByName
@@ -63,9 +65,9 @@ import { AllergyReviewState } from './allergy-acknowledgement';
                       decision: voidedDecisionKey() | translate,
                     }
             }}
-          </p>
-          <p data-testid="allergy-review-state-void-reason">
-            {{ r.voidedBecauseText || (voidedBecauseKey() | translate) }}
+            <span data-testid="allergy-review-state-void-reason">{{
+              r.voidedBecauseText || (voidedBecauseKey() | translate)
+            }}</span>
           </p>
         }
         @if (r.state === 'CONTINUE' && r.plan) {
@@ -107,6 +109,11 @@ import { AllergyReviewState } from './allergy-acknowledgement';
 })
 export class AllergyReviewStateComponent {
   readonly review = input<AllergyReviewState | null | undefined>(null);
+  /**
+   * QA D4755 (r82): the allergy cards shown with this block already carry the voided review's
+   * explanation (who, when, why): the block then shows only its state.
+   */
+  readonly explainedByCards = input(false);
 
   /** The decision word of the "reviewed by" line. */
   protected readonly decisionKey = computed(() =>

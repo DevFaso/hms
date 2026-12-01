@@ -60,6 +60,13 @@ public class DispenseResponseDTO {
      * the reads that do not compute it.
      */
     private Boolean paid;
+    /**
+     * Review of #1408: on a fill already paid once, what the patient still owes because the insurer's share fell
+     * after they paid (the claim was rejected, the plan lapsed or its rate dropped, a ceiling was used up): the
+     * patient's share now less what was paid. The checkout takes exactly this as a top-up. Null when nothing more
+     * is owed, and on the reads that do not compute it.
+     */
+    private BigDecimal patientDueAmount;
     private String unit;
     private boolean substitution;
     private String substitutionReason;

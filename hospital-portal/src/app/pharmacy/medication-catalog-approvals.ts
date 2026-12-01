@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../core/toast.service';
+import { RoleContextService } from '../core/role-context.service';
 import {
   DoseLimitSnapshot,
   FormularySnapshot,
@@ -24,6 +25,7 @@ import { allRows } from '../shared/all-pages';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.component';
 import { refusalReason } from '../shared/refusal-reason';
+import { catalogFormLabel, catalogLabel, catalogRouteLabel } from './catalog-label';
 
 /** One line of a version: a field, what was in force and what is proposed. */
 export interface VersionLine {
@@ -89,6 +91,39 @@ export class MedicationCatalogApprovalsComponent {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly confirm = inject(ConfirmService);
+  private readonly roleContext = inject(RoleContextService);
+
+  /**
+   * QA r82 D5151: the super-admin with no hospital picked reads the national list's queue, which
+   * a platform administrator decides; the intro says so instead of naming the hospital's approvers.
+   */
+  readonly platformQueue = computed(
+    () =>
+      this.roleContext.hasAnyActiveRoleExactly(['ROLE_SUPER_ADMIN']) &&
+      !this.roleContext.hasHospitalScope(),
+  );
+
+  /** A version of the national list (no hospital of its own). */
+  national(version: MedicationCatalogVersion): boolean {
+    return !version.hospitalId;
+  }
+
+  /** Why the caller cannot decide it: who does (QA r82 D5151, the national list's own sentence). */
+  roleNoteKey(version: MedicationCatalogVersion): string {
+    return this.national(version)
+      ? 'PHARMACY.CATALOG_APPROVAL.ROLE_NOTE.PLATFORM'
+      : `PHARMACY.CATALOG_APPROVAL.ROLE_NOTE.${version.kind}`;
+  }
+
+  /** The look-alikes that are entries or waiting proposals; the refused ones are listed apart. */
+  lookAlikes(version: MedicationCatalogVersion) {
+    return (version.similarEntries ?? []).filter((entry) => entry.state !== 'REFUSED');
+  }
+
+  /** QA r82 D5154: the proposals like this one refused recently, each with why. */
+  refusedLookAlikes(version: MedicationCatalogVersion) {
+    return (version.similarEntries ?? []).filter((entry) => entry.state === 'REFUSED');
+  }
 
   /** The entry whose history is shown; none for the hospital's queue. */
   readonly entry = input<MedicationCatalogItemResponse | null>(null);
@@ -206,7 +241,43 @@ export class MedicationCatalogApprovalsComponent {
     if (typeof value === 'boolean') {
       return this.translate.instant(value ? 'COMMON.YES' : 'COMMON.NO');
     }
+    // QA D4187 (r81): the form and the route in the reader's words, as the catalogue table writes them.
+    if (field === 'form') return catalogFormLabel(this.translate, value as string | null);
+    if (field === 'route') return catalogRouteLabel(this.translate, value as string | null);
     return value == null || value === '' ? '—' : String(value);
+  }
+
+  /** The entry a version is about, its dosage form in the reader's words (QA D4187). */
+  /**
+   * QA D4754 (r82): the status a version is read under in the history. An approved version of an entry
+   * that a later withdrawal took off the formulary (and no later approval put back) is no longer in
+   * force: it reads « Validée, plus en vigueur (retirée du livret) », not « Validée, en vigueur ».
+   */
+  shownStatus(version: MedicationCatalogVersion): string {
+    if (version.status !== 'APPROVED') return version.status;
+    const same = this.versions().filter(
+      (v) => v.catalogItemId === version.catalogItemId && v.kind === version.kind,
+    );
+    const withdrawal = same
+      .filter(
+        (v) =>
+          v.changeType === 'WITHDRAWAL' &&
+          v.status === 'RECORDED' &&
+          v.versionNumber > version.versionNumber,
+      )
+      .reduce<number | null>((max, v) => Math.max(max ?? 0, v.versionNumber), null);
+    if (withdrawal === null) return version.status;
+    const backInForce = same.some((v) => v.status === 'APPROVED' && v.versionNumber > withdrawal);
+    return backInForce ? version.status : 'APPROVED_WITHDRAWN';
+  }
+
+  label(text: string | null | undefined): string {
+    return catalogLabel(this.translate, text);
+  }
+
+  /** A version still waiting; a decided one shows what it replaced, not what is in force now (QA D4189). */
+  waiting(version: MedicationCatalogVersion): boolean {
+    return version.status === 'PENDING_APPROVAL';
   }
 
   private doseValue(snapshot: DoseLimitSnapshot, field: keyof DoseLimitSnapshot): string {
@@ -229,7 +300,28 @@ export class MedicationCatalogApprovalsComponent {
     return value == null || value === '' ? '—' : String(value);
   }
 
-  approve(version: MedicationCatalogVersion): void {
+  /**
+   * QA D4189 (r81): « Valider » acted on one click, and a decided version cannot be undone. The approver is
+   * asked once, with the entry named and, when the catalogue already holds one that looks like it (QA D4180),
+   * that entry said again.
+   */
+  async approve(version: MedicationCatalogVersion): Promise<void> {
+    // The confirmation names what is in the catalogue or waiting; a refused proposal is on the card.
+    const similar = this.lookAlikes(version);
+    const sure = await this.confirm.ask({
+      titleKey: 'PHARMACY.CATALOG_APPROVAL.APPROVE_CONFIRM_TITLE',
+      messageKey:
+        similar.length > 0
+          ? 'PHARMACY.CATALOG_APPROVAL.APPROVE_CONFIRM_SIMILAR'
+          : 'PHARMACY.CATALOG_APPROVAL.APPROVE_CONFIRM_MESSAGE',
+      params: {
+        label: this.label(version.itemLabel),
+        similar: similar.map((entry) => this.label(entry.label)).join(' ; '),
+      },
+      confirmKey: 'PHARMACY.CATALOG_APPROVAL.APPROVE',
+      dismissKey: 'COMMON.BACK',
+    });
+    if (!sure) return;
     this.act(version, this.svc.approveCatalogVersion(version.id), 'APPROVED_TOAST');
   }
 

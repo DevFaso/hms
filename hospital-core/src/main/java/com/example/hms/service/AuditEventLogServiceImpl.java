@@ -237,6 +237,15 @@ public class AuditEventLogServiceImpl implements AuditEventLogService, RequiredA
     }
 
     private AuditEventLogResponseDTO doLogEvent(AuditEventRequestDTO requestDTO, User user) {
+        // QA D4808: a sign-in, sign-out, refusal or lockout is about the account.
+        // A writer that named no entity left the row reading "Unknown Resource".
+        if ((requestDTO.getEntityType() == null || requestDTO.getEntityType().isBlank())
+                && SIGN_IN_EVENTS.contains(requestDTO.getEventType()) && user != null && user.getId() != null) {
+            requestDTO.setEntityType("USER");
+            if (requestDTO.getResourceId() == null || requestDTO.getResourceId().isBlank()) {
+                requestDTO.setResourceId(user.getId().toString());
+            }
+        }
         UserRoleHospitalAssignment assignment = resolveAssignment(requestDTO, user);
         ActorContext actor = resolveActorContext(requestDTO, user);
         String hospitalName = resolveHospitalName(requestDTO, assignment);

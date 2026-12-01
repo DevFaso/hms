@@ -164,7 +164,9 @@
                       {{
                         (med.refillBlockedReason === 'CONTROLLED'
                           ? 'PORTAL.MEDICATIONS.NOT_REFILLABLE_CONTROLLED'
-                          : 'PORTAL.MEDICATIONS.NOT_REFILLABLE'
+                          : med.refillBlockedReason === 'NOT_FILLED_YET'
+                            ? 'R82_PHARMACY_LANE.MEDICATIONS.NOT_FILLED_YET'
+                            : 'PORTAL.MEDICATIONS.NOT_REFILLABLE'
                         ) | translate
                       }}
                     </span>

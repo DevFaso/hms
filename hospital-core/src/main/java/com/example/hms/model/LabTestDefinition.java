@@ -77,6 +77,14 @@ public class LabTestDefinition extends BaseEntity {
     @Builder.Default
     private boolean culture = false;
 
+    /**
+     * QA D3905: a blood-group (ABO/Rh) test. Its order is closed by the grouping the blood bank records for the
+     * patient, the one place a group is entered; changed through catalogue approval.
+     */
+    @Column(name = "blood_grouping", nullable = false)
+    @Builder.Default
+    private boolean bloodGrouping = false;
+
     @Size(max = 2048)
     @Column(name = "description", length = 2048)
     private String description;
@@ -231,6 +239,15 @@ public class LabTestDefinition extends BaseEntity {
     @Column(name = "version_number", nullable = false)
     @Builder.Default
     private Integer versionNumber = 1;
+
+    /**
+     * QA r81 D4173: whether a quality-control run (a measured value against a numeric target) applies to
+     * this test. A culture or a qualitative test (one that states an expected answer) takes none: the QC
+     * form refuses a run on it and the release gate ignores old runs on it.
+     */
+    public boolean takesNumericQc() {
+        return !culture && !hasExpectedResult();
+    }
 
     /**
      * QA D834: a qualitative test states the answer it expects instead of a numeric range.

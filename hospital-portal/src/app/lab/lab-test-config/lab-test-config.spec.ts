@@ -34,6 +34,23 @@ function mockDefinition(overrides: Record<string, unknown> = {}): Record<string,
 }
 
 describe('LabTestConfigComponent', () => {
+  it('marks culture definitions in the catalogue without marking other tests', () => {
+    fixture.detectChanges();
+    flushInit(
+      [
+        mockDefinition({ id: 'culture', culture: true }),
+        mockDefinition({ id: 'numeric', culture: false }),
+      ],
+      2,
+    );
+    fixture.detectChanges();
+    const rows = (fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr');
+    expect(rows[0].querySelector('[data-testid="def-culture"]')?.textContent).toContain(
+      'LAB_TEST_CONFIG.CULTURE',
+    );
+    expect(rows[1].querySelector('[data-testid="def-culture"]')).toBeNull();
+  });
+
   it('keeps approval-link navigation aligned with the actual destination route', () => {
     const find = (items: Route[]): Route | undefined => {
       for (const route of items) {
@@ -436,6 +453,29 @@ describe('LabTestConfigComponent', () => {
     ).toBeFalse();
     component.openCreateDef();
     expect(component.defForm.culture).toBeFalse();
+  });
+
+  it('D3905: the blood-group setting follows the catalogue approval lock and survives editing', async () => {
+    fixture.detectChanges();
+    flushInit();
+    const base = component.definitions()[0];
+    component.openEditDef({ ...base, bloodGrouping: true, approvalStatus: 'ACTIVE' } as never);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(component.defForm.bloodGrouping).toBeTrue();
+    const grouping = fixture.nativeElement.querySelector('#defBloodGrouping') as HTMLInputElement;
+    expect(grouping.checked).toBeTrue();
+    expect(grouping.disabled).toBeTrue();
+    component.openEditDef({ ...base, bloodGrouping: true, approvalStatus: 'DRAFT' } as never);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(
+      (fixture.nativeElement.querySelector('#defBloodGrouping') as HTMLInputElement).disabled,
+    ).toBeFalse();
+    component.openCreateDef();
+    expect(component.defForm.bloodGrouping).toBeFalse();
   });
 
   it('should close definition modal', () => {
