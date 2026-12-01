@@ -93,6 +93,20 @@ public class FillCoverShare {
                 .map(InvoiceCoverageService.CoverageQuote::payerShare);
     }
 
+    /**
+     * Review of #1418 (F4): {@link #planShareOn} for a share ALREADY recorded (a cover approved, a fill handed over):
+     * measured on the patient's coverage without the checks that choose a new share (a plan of another payer, a
+     * payer deactivated since), so what the insurer already owes is never taken back from it.
+     */
+    public Optional<BigDecimal> recordedPlanShareOn(UUID patientId, UUID hospitalId, BigDecimal charge,
+                                                    UUID prescriptionId, LocalDate day) {
+        if (patientId == null || hospitalId == null || charge == null || day == null) {
+            return Optional.empty();
+        }
+        return invoiceCoverage.quoteForRecordedPrescription(patientId, hospitalId, day, charge, prescriptionId)
+                .map(InvoiceCoverageService.CoverageQuote::payerShare);
+    }
+
     /** The day a fill's insurer share is read on: its hand-over day once it left, else today. */
     public LocalDate serviceDay(Dispense fill) {
         boolean handedOver = fill != null && (fill.getStatus() == DispenseStatus.COMPLETED
@@ -120,7 +134,8 @@ public class FillCoverShare {
         if (charge == null) {
             return recorded;
         }
-        return recorded.min(planShareOn(patientId, hospitalId, charge, prescriptionId, day).orElse(BigDecimal.ZERO));
+        return recorded.min(recordedPlanShareOn(patientId, hospitalId, charge, prescriptionId, day)
+                .orElse(BigDecimal.ZERO));
     }
 
     /**
@@ -175,8 +190,12 @@ public class FillCoverShare {
         }
         UUID patientId = fill.getPatient() != null ? fill.getPatient().getId() : null;
         UUID prescriptionId = fill.getPrescription() != null ? fill.getPrescription().getId() : null;
-        return DispenseCharge.of(fill, inventoryItemRepository).flatMap(charge ->
-                planShareOn(patientId, hospitalId, charge, prescriptionId, serviceDay(fill)));
+        // Review of #1418 (F4): a fill handed over already owes its insurer share; only a fill still at the counter is
+        // chosen as a new share.
+        boolean handedOver = fill.getStatus() == DispenseStatus.COMPLETED || fill.getStatus() == DispenseStatus.PARTIAL;
+        return DispenseCharge.of(fill, inventoryItemRepository).flatMap(charge -> handedOver
+                ? recordedPlanShareOn(patientId, hospitalId, charge, prescriptionId, serviceDay(fill))
+                : planShareOn(patientId, hospitalId, charge, prescriptionId, serviceDay(fill)));
     }
 
     /**
