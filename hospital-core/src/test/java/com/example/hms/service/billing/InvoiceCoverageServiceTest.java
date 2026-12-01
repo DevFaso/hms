@@ -726,6 +726,25 @@ class InvoiceCoverageServiceTest {
     }
 
     @Test
+    @DisplayName("review of #1421 (F2): a deactivated payer takes no new share, and a share it already holds is "
+        + "still recomputed by a credit note")
+    void aDeactivatedPayerTakesNoNewShare() {
+        service.applyAtIssue(invoice, BILLING_A);
+        InvoicePayerShare first = onlyShare();
+        Payer ramu = payers.findByIdAndHospitalId(plan.getPayerId(), HOSPITAL_A).orElseThrow();
+        ramu.setActive(false);
+        UUID patientId = invoice.getPatient().getId();
+        LocalDate day = LocalDate.of(2026, 11, 22);
+
+        assertThat(service.billedCoverage(patientId, HOSPITAL_A, day)).isEmpty();
+        assertThat(service.quote(patientId, HOSPITAL_A, day, new BigDecimal("2000"), null, null)).isEmpty();
+        creditNotes.put(xray.getId(), new BigDecimal("1000"));
+        invoice.setTotalAmount(new BigDecimal("7500"));
+        assertThat(service.recomputeAfterLineChange(invoice, BILLING_A)).isEqualByComparingTo("4800");
+        assertThat(first.getStatus()).isEqualTo(PayerShareStatus.CANCELLED);
+    }
+
+    @Test
     @DisplayName("review of #1418 (F1): a coverage linked to another payer's plan before D4228 keeps the share it "
         + "already bills: a credit note recomputes it, open or claimed, and never cancels it for the mislink")
     void aLegacyMislinkedCoverageKeepsItsShareThroughACreditNote() {

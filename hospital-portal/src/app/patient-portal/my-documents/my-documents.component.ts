@@ -16,7 +16,7 @@ import {
   PatientDocumentType,
 } from '../../services/patient-portal.service';
 import { ToastService } from '../../core/toast.service';
-import { currentLocale } from '../../shared/i18n/app-locale';
+import { formatFileSize } from '../../shared/i18n/app-locale';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
@@ -254,11 +254,9 @@ export class MyDocumentsComponent implements OnInit {
     });
   }
 
-  fileSizeKb(bytes: number): string {
-    return new Intl.NumberFormat(currentLocale(), {
-      minimumFractionDigits: 1,
-      maximumFractionDigits: 1,
-    }).format(bytes / 1024);
+  /** QA D4237 (r81): the size with its unit in the reader's language (« 0,3 Ko », never « 0,3 KB »). */
+  fileSize(bytes: number): string {
+    return formatFileSize(bytes);
   }
 
   private resetForm(): void {

@@ -526,7 +526,7 @@ class PdfInvoiceServiceTest {
         String desk = textOf(real.generateInvoicePdf(invoice, lines, List.of(), List.of(), Locale.FRENCH));
 
         assertThat(mailed).doesNotContain("VIH", "Ténofovir", "obstétricale", "sage-femme")
-            .contains("Analyse labo", "Médicament", "Pansement simple");
+            .contains("Laboratoire", "Médicament", "Pansement simple");
         assertThat(desk).contains("Sérologie VIH", "Ténofovir 300 mg", "Échographie obstétricale",
             "Consultation sage-femme");
     }
@@ -576,7 +576,7 @@ class PdfInvoiceServiceTest {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {
         "fr|Prise en charge : RAMU, Formule Base|N° de police : BC2-001|Assuré principal : Awa O.|Imagerie|N° de préautorisation : BON-117",
-        "en|Covered by: RAMU, Formule Base|Policy no.: BC2-001|Main insured: Awa O.|Imaging|Pre-authorisation no. BON-117",
+        "en|Covered by: RAMU, Formule Base|Policy no.: BC2-001|Main insured: Awa O.|Imaging|Pre-authorisation number: BON-117",
         "es|Cobertura: RAMU, Formule Base|N.º de póliza: BC2-001|Asegurado principal: Awa O.|Imagen|N.º de autorización previa: BON-117"})
     void theInvoiceNamesTheCoverageAndTheActs_claimsPr1(String lang, String coverage, String policy,
                                                         String subscriber, String imaging, String preAuth)
@@ -669,6 +669,8 @@ class PdfInvoiceServiceTest {
 
         assertThat(receipt).contains("Prise en charge : RAMU, Formule Base", "N° de police : BC2-001");
         assertThat(today).doesNotContain("Prise en charge");
+        // QA D4232 (r81): the whole refusal names the insurer that refused.
+        assertThat(today).contains("Refusé par RAMU (", ") : Hors délai").doesNotContain("l’assureur");
     }
 
     private static List<String> amounts(java.util.regex.Pattern money, String text) {

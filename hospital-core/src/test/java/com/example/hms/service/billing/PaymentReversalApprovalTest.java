@@ -410,13 +410,13 @@ class PaymentReversalApprovalTest {
         when(invoices.findById(invoiceId)).thenReturn(Optional.of(invoice));
         when(roles.requireActiveHospitalId()).thenReturn(HOSPITAL_A);
         when(roles.canRequestRefund(BILLING_A, HOSPITAL_A)).thenReturn(true);
-        when(pdf.generateRefundReceiptPdf(any(), any(), any(), any(), any(), any())).thenReturn(new byte[] {1});
+        when(pdf.generateRefundReceiptPdf(any(), any(), any(), any(), any(), any(), any())).thenReturn(new byte[] {1});
 
         withPdf.receipt(invoiceId, reversal.getId(), Locale.FRENCH);
 
         ArgumentCaptor<PdfInvoiceService.ReversalDetails> details =
             ArgumentCaptor.forClass(PdfInvoiceService.ReversalDetails.class);
-        verify(pdf).generateRefundReceiptPdf(any(), any(), any(), any(), details.capture(), any());
+        verify(pdf).generateRefundReceiptPdf(any(), any(), any(), any(), details.capture(), any(), any());
         assertThat(details.getValue().reversedReceiptNumber()).isEqualTo("TWP-2026-000026-R2");
         assertThat(details.getValue().reason()).isNotBlank();
         assertThat(details.getValue().approvedByName()).isEqualTo("Awa Comptable");

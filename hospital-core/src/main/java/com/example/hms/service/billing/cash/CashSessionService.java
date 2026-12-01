@@ -331,6 +331,10 @@ public class CashSessionService {
         CashSession session = sessionRepository.findLockedByIdAndHospitalId(id, actor.hospitalId())
             .orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND));
         requireNotOwn(session, actor);
+        // QA D4230 (r81): a till reviewed already says so, not « seule une caisse clôturée… ».
+        if (session.getStatus() == CashSessionStatus.REVIEWED) {
+            throw new ConflictException(MessageUtil.resolve("billing.cashSession.alreadyReviewed"));
+        }
         if (session.getStatus() != CashSessionStatus.CLOSED) {
             throw new ConflictException(MessageUtil.resolve("billing.cashSession.notClosed"));
         }

@@ -1,4 +1,4 @@
-import { formatCfa, formatDecimal } from './app-locale';
+import { formatCfa, formatDecimal, formatFileSize } from './app-locale';
 
 /** QA D434: the QC chart labels used toFixed and printed "1.235" in French. */
 describe('formatDecimal (QA D434)', () => {
@@ -33,6 +33,15 @@ describe('formatCfa (QA D621)', () => {
   it('treats a missing currency as francs CFA and a missing amount as zero', () => {
     expect(plain(formatCfa(null, null, 'en-US'))).toBe('0 F CFA');
     expect(plain(formatCfa(1500, undefined, 'en-US'))).toBe('1,500 F CFA');
+  });
+
+  it('QA D4231 (r81): a negative amount takes the minus sign, never a hyphen, in every language', () => {
+    for (const locale of ['fr-FR', 'en-US', 'es-ES']) {
+      const text = formatCfa(-200, 'XOF', locale);
+      expect(text.startsWith('−')).withContext(locale).toBeTrue();
+      expect(text).not.toContain('-');
+    }
+    expect(plain(formatCfa(-3300, 'XOF', 'fr-FR'))).toBe('−3 300 F CFA');
   });
 
   it('leaves another currency to Intl', () => {
@@ -80,5 +89,23 @@ describe('formatCfa — the thousands separator (QA D2734)', () => {
       }
     }
     expect(formatCfa(17500, 'XOF', 'fr-FR')).toBe('17\u00a0500\u00a0F\u00a0CFA');
+  });
+});
+
+/** QA D4237 (r81): « 0,3 KB » was English inside the French screen. */
+describe('formatFileSize (QA D4237)', () => {
+  const plain = (s: string) => s.replace(/[\u00a0\u202f]/g, ' ');
+
+  it('writes the units of the reader language', () => {
+    expect(plain(formatFileSize(307, 'fr-FR'))).toBe('307 o');
+    expect(plain(formatFileSize((300 * 1024) / 1000, 'fr-FR'))).toBe('307 o');
+    expect(plain(formatFileSize(1536, 'fr-FR'))).toBe('1,5 Ko');
+    expect(plain(formatFileSize(48_211, 'fr-FR'))).toBe('47 Ko');
+    expect(plain(formatFileSize(3_600_000, 'fr-FR'))).toBe('3,4 Mo');
+    expect(plain(formatFileSize(1536, 'en-US'))).toBe('1.5 KB');
+    expect(plain(formatFileSize(3_600_000, 'es-ES'))).toBe('3,4 MB');
+    for (const locale of ['fr-FR', 'fr']) {
+      expect(formatFileSize(51_200, locale)).not.toContain('KB');
+    }
   });
 });

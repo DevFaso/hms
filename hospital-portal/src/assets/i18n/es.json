@@ -3215,6 +3215,9 @@
     "PAYMENT_DUPLICATE_CONFIRM": "Record a second identical payment?",
     "UNPRICED_LINE_HINT": "Line with no price-list price: say why you price it by hand.",
     "CASH_SESSION": {
+      "HISTORY_ROUND_NO_CASH_ONE": "Cierre {{round}}: diferencia total {{difference}}; {{lines}} línea con diferencia",
+      "HISTORY_ROUND_ONE": "Cierre {{round}}: efectivo esperado {{expected}}, contado {{counted}}, diferencia {{difference}}; {{lines}} línea con diferencia",
+      "LINES_WITH_DIFFERENCE_ONE": "{{count}} línea con diferencia",
       "TITLE": "My till today",
       "EMPTY": "No money taken on this day: your till opens with the first payment you take.",
       "TILLS": {
@@ -3227,7 +3230,7 @@
         "CLOSED": "Closed",
         "REVIEWED": "Reviewed"
       },
-      "CASH_TO_COUNT": "Cash to count:",
+      "CASH_TO_COUNT": "Efectivo por contar",
       "CLOSED_BY": "Till closed on {{ date }} by {{ name }}",
       "REOPENED_BY": "Reopened on {{ date }} by {{ name }} — reason: {{ reason }}",
       "BY_METHOD": "Expected, counted and difference by payment method",
@@ -3282,7 +3285,7 @@
       "EXPLANATION_VALUE": "Explanation of the difference: {{ text }}",
       "REVIEW_NOTE_VALUE": "Review note: {{ text }}",
       "PHARMACY_LINK": "Till close",
-      "LINES_WITH_DIFFERENCE": "{{count}} línea(s) con diferencia",
+      "LINES_WITH_DIFFERENCE": "{{count}} líneas con diferencia",
       "REMOVED_LINES": "Líneas retiradas de las facturas",
       "REMOVED_INVOICE": "Factura",
       "REMOVED_LINE": "Línea retirada",
@@ -3290,8 +3293,8 @@
       "REMOVED_BY": "Retirada por",
       "CASH_DIFFERENCE_VALUE": "Diferencia en efectivo: {{ amount }}",
       "HISTORY_TITLE": "Earlier closes (history)",
-      "HISTORY_ROUND": "Close {{round}}: cash expected {{expected}}, counted {{counted}}, difference {{difference}}; {{lines}} line(s) with a difference",
-      "HISTORY_ROUND_NO_CASH": "Close {{round}}: total difference {{difference}}; {{lines}} line(s) with a difference"
+      "HISTORY_ROUND": "Cierre {{round}}: efectivo esperado {{expected}}, contado {{counted}}, diferencia {{difference}}; {{lines}} líneas con diferencia",
+      "HISTORY_ROUND_NO_CASH": "Cierre {{round}}: diferencia total {{difference}}; {{lines}} líneas con diferencia"
     },
     "UNPRICED_LINES_REASON": "Motivo de las líneas a 0 F CFA",
     "UNPRICED_LINES_REASON_PLACEHOLDER": "¿Por qué se emiten estas líneas sin coste?",
@@ -7943,7 +7946,7 @@
         "DRAFT": "Borrador",
         "PAID": "Pagada",
         "PARTIALLY_PAID": "Parcialmente pagada",
-        "SENT": "Enviada",
+        "SENT": "Emitida",
         "UNKNOWN": "Desconocido"
       },
       "ALLERGY_VERIFICATION_STATUS": {
@@ -8632,7 +8635,7 @@
       "INVOICE_ITEM_CATEGORY": {
         "SERVICE": "Servicio",
         "MEDICATION": "Medicamento",
-        "LAB_TEST": "Análisis de laboratorio",
+        "LAB_TEST": "Laboratorio",
         "GENERAL": "General"
       },
       "AUDIT_ENTITY_TYPE": {
@@ -9623,6 +9626,8 @@
     "MFA_REMOVE_ASK": "Su cuenta ya no pedirá un código al iniciar sesión, salvo que su rol lo exija. ¿Continuar?"
   },
   "RECEPTION": {
+    "MORE_INVOICES_ONE": "+ {{count}} factura más",
+    "MORE_INVOICES": "+ {{count}} facturas más",
     "BOOK_RECALL": "Reservar cita",
     "CLEAR_PATIENT": "Quitar el paciente",
     "CLEAR_PROVIDER": "Quitar el profesional",
@@ -9747,7 +9752,7 @@
     "MARK_ELIGIBILITY_VERIFIED": "Marcar elegibilidad verificada",
     "MARK_VERIFIED": "Marcar como verificado",
     "MEDICATIONS": "Medicamentos",
-    "METHOD": "Método",
+    "METHOD": "Método de pago",
     "MISSING_INSURANCE_LABEL": "Seguro faltante",
     "MRN": "N° expediente",
     "NORMAL": "Normal",
@@ -12610,6 +12615,8 @@
     "OPEN_PATIENT_RECORD": "Abrir expediente"
   },
   "COVERAGE": {
+    "MAKE_GUARANTOR_PRIMARY": "Garante principal (el que se contacta primero)",
+    "GUARANTOR_PRIMARY": "Garante principal",
     "PROVIDER_DEFAULTS_TO_PAYER": "Por defecto, el código de la aseguradora",
     "TAB": "Cobertura",
     "TAB_TITLE": "Seguro y registros hospitalarios",
@@ -17589,6 +17596,7 @@
       "REVERSED": "Reversed"
     },
     "PAYMENTS": {
+      "PAYER_INACTIVE": "desactivado",
       "TITLE": "Insurer payments",
       "SUBTITLE": "What each payer remitted, with its date and reference, and the claim lines it settles. Never a till movement.",
       "RECORD": "Record a payment",
@@ -17646,6 +17654,7 @@
       "RECEIVED": "Received"
     },
     "WRITE_OFFS": {
+      "ACT": "Acto",
       "TITLE": "Write-offs awaiting approval",
       "EMPTY": "No write-off awaits approval.",
       "ASKED_BY": "Asked by",
@@ -17700,22 +17709,23 @@
       "CLOSE_CONFIRM_MESSAGE": "Counted {{counted}} for {{expected}} expected (difference {{difference}}). Once closed, only a manager can reopen it."
     },
     "SHARES": {
+      "TOTAL_ONE": "{{count}} parte, {{amount}} en total",
       "TITLE": "Insurer shares",
-      "SUBTITLE": "What the payers owe on the hospital's invoices: claim them, record their payment or their refusal.",
+      "SUBTITLE": "Lo que los pagadores deben en las facturas del establecimiento, parte por parte. Reclámelas en « Bordereaux » y registre sus pagos en « Pagos de aseguradoras »; una parte rechazada antes de cualquier bordereau se rechaza aquí.",
       "REFRESH": "Refresh",
       "VIEWS": "Shares to show",
       "VIEW_OPEN": "To claim or claimed",
       "VIEW_CLOSED": "Paid or refused",
       "LOAD_FAILED": "The insurer shares could not be loaded.",
       "EMPTY": "No insurer share here.",
-      "TOTAL": "{{count}} share(s), {{amount}} in all",
+      "TOTAL": "{{count}} partes, {{amount}} en total",
       "PLAN": "Plan",
       "INVOICE": "Invoice",
       "AMOUNT": "Amount",
       "CLAIM": "Mark claimed",
       "PAID": "Mark paid",
       "PAID_CONFIRM": "Mark this {{amount}} share of {{payer}} as paid? It can no longer be claimed or refused.",
-      "REJECT": "Refused by the payer",
+      "REJECT": "Rechazar",
       "REASON": "Payer's reason",
       "REASON_REQUIRED": "Type the payer's reason for refusing.",
       "DECIDE_FAILED": "The share could not be updated.",

@@ -56,6 +56,10 @@ class InvoiceLinePreAuthorisationServiceTest {
     private final RoleValidator roles = mock(RoleValidator.class);
     private final ActingScopeResolver scope = mock(ActingScopeResolver.class);
     private final AuditEventLogService audit = mock(AuditEventLogService.class);
+    private final com.example.hms.repository.InvoicePayerShareRepository shares =
+        mock(com.example.hms.repository.InvoicePayerShareRepository.class);
+    private final InvoiceCoverageService coverage = mock(InvoiceCoverageService.class);
+    private com.example.hms.model.InvoicePayerShare share;
     private InvoiceLinePreAuthorisationService service;
     private BillingInvoice invoice;
     private InvoiceItem line;
@@ -64,7 +68,8 @@ class InvoiceLinePreAuthorisationServiceTest {
     void setUp() {
         MessageUtil.setMessageSource(TestMessageSources.bundles());
         service = new InvoiceLinePreAuthorisationService(invoices, items,
-            new InvoiceLinePreAuthorisations(items, audit, CLOCK), imaging, roles, scope, audit, CLOCK);
+            new InvoiceLinePreAuthorisations(items, audit, CLOCK), imaging, roles, scope, audit, CLOCK, shares,
+            coverage);
         when(scope.requirePinned()).thenReturn(HOSPITAL);
         when(roles.getCurrentUserId()).thenReturn(DESK);
         when(roles.canRecordPreAuthorisation(DESK, HOSPITAL)).thenReturn(true);
@@ -72,8 +77,14 @@ class InvoiceLinePreAuthorisationServiceTest {
         hospital.setId(HOSPITAL);
         invoice = BillingInvoice.builder().hospital(hospital).status(InvoiceStatus.SENT).build();
         invoice.setId(UUID.randomUUID());
-        line = InvoiceItem.builder().itemDescription("Radio thorax").build();
+        line = InvoiceItem.builder().itemDescription("Radio thorax")
+            .payerShareAmount(new java.math.BigDecimal("8000")).build();
         line.setId(UUID.randomUUID());
+        // QA D4233: an insured invoice whose insurer share is still open.
+        share = com.example.hms.model.InvoicePayerShare.builder()
+            .status(com.example.hms.enums.PayerShareStatus.OPEN).build();
+        when(shares.findByInvoiceIdAndHospitalIdAndStatusIn(eq(invoice.getId()), eq(HOSPITAL), any()))
+            .thenReturn(List.of(share));
         when(invoices.findLockedById(invoice.getId())).thenReturn(Optional.of(invoice));
         when(items.findByIdAndBillingInvoice_IdAndBillingInvoice_Hospital_Id(line.getId(), invoice.getId(), HOSPITAL))
             .thenReturn(Optional.of(line));
@@ -125,6 +136,44 @@ class InvoiceLinePreAuthorisationServiceTest {
         assertThatThrownBy(() -> service.recordOnLine(invoiceId, lineId, "BON-1"))
             .isInstanceOf(ConflictException.class);
         verify(items, never()).recordPreAuthorisation(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("QA D4233: no number where no insurer is asked to pay, nor once the insurer has been claimed")
+    void onlyWhereAnInsurerExpectsIt() {
+        UUID invoiceId = invoice.getId();
+        UUID lineId = line.getId();
+        // An issued invoice with no insurer share at all.
+        when(shares.findByInvoiceIdAndHospitalIdAndStatusIn(eq(invoiceId), eq(HOSPITAL), any()))
+            .thenReturn(List.of());
+        assertThatThrownBy(() -> service.recordOnLine(invoiceId, lineId, "BON-1"))
+            .isInstanceOf(FieldBusinessException.class)
+            .extracting("messageKey").isEqualTo("billing.preAuthorisation.noInsurerShare");
+        // A line the plan excludes (no insurer part) on an insured invoice.
+        when(shares.findByInvoiceIdAndHospitalIdAndStatusIn(eq(invoiceId), eq(HOSPITAL), any()))
+            .thenReturn(List.of(share));
+        line.setPayerShareAmount(java.math.BigDecimal.ZERO);
+        assertThatThrownBy(() -> service.recordOnLine(invoiceId, lineId, "BON-1"))
+            .isInstanceOf(FieldBusinessException.class);
+        // The insurer was claimed (sent on a bordereau) or paid: the bordereau keeps its number.
+        line.setPayerShareAmount(new java.math.BigDecimal("8000"));
+        share.setStatus(com.example.hms.enums.PayerShareStatus.PAID);
+        assertThatThrownBy(() -> service.recordOnLine(invoiceId, lineId, "BON-1"))
+            .isInstanceOf(ConflictException.class);
+        // A draft of a patient with no coverage billed here.
+        share.setStatus(com.example.hms.enums.PayerShareStatus.OPEN);
+        when(shares.findByInvoiceIdAndHospitalIdAndStatusIn(eq(invoiceId), eq(HOSPITAL), any()))
+            .thenReturn(List.of());
+        invoice.setStatus(InvoiceStatus.DRAFT);
+        when(coverage.billedCoverage(any(), eq(HOSPITAL), any())).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.recordOnLine(invoiceId, lineId, "BON-1"))
+            .isInstanceOf(FieldBusinessException.class)
+            .extracting("messageKey").isEqualTo("billing.preAuthorisation.noInsurer");
+        verify(items, never()).recordPreAuthorisation(any(), any(), any(), any(), any());
+        // The same draft once the patient's coverage applies: recorded.
+        when(coverage.billedCoverage(any(), eq(HOSPITAL), any()))
+            .thenReturn(Optional.of(new com.example.hms.model.PatientInsurance()));
+        assertThat(service.recordOnLine(invoiceId, lineId, "BON-1").getPreAuthorisationNumber()).isEqualTo("BON-1");
     }
 
     @Test

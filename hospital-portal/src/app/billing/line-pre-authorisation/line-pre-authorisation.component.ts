@@ -98,6 +98,12 @@ export function preAuthFieldId(line: { id: string }): string {
       display: block;
       min-width: 0;
     }
+    /* QA D4235 (r81): the number is a secondary line under the act, as on the invoice page (styles do not cross
+       into this component, so it printed as large as the act). */
+    .cell-secondary {
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+    }
     .link-button {
       padding: 0;
       border: 0;
@@ -136,6 +142,11 @@ export class LinePreAuthorisationComponent {
   readonly invoiceId = input.required<string>();
   readonly invoiceStatus = input<InvoiceStatus | null | undefined>(null);
   readonly line = input.required<InvoiceItemResponse>();
+  /**
+   * QA D4233 (r81): whether an insurer is asked to pay this line and has not been claimed yet. A number is
+   * recorded or corrected only then; the server checks it again.
+   */
+  readonly insurerExpects = input(true);
   /** The number as recorded, so the page reloads its lines. */
   readonly saved = output<string>();
 
@@ -152,7 +163,9 @@ export class LinePreAuthorisationComponent {
     'ROLE_CLAIMS_REVIEWER',
     'ROLE_RECEPTIONIST',
   ]);
-  readonly canEdit = computed(() => this.recorder && this.invoiceStatus() !== 'CANCELLED');
+  readonly canEdit = computed(
+    () => this.recorder && this.invoiceStatus() !== 'CANCELLED' && this.insurerExpects(),
+  );
   readonly fieldId = computed(() => preAuthFieldId(this.line()));
 
   start(): void {

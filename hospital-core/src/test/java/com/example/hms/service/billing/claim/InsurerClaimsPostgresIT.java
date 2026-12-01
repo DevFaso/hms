@@ -387,6 +387,9 @@ class InsurerClaimsPostgresIT {
             .getPayerReceivedOn()).isEqualTo(TODAY);
         assertThat(batches.get(draft.getId()).getPayerReference()).isEqualTo("REC-981");
         assertThat(submitted.getStatus()).isEqualTo("SUBMITTED");
+        // QA D4856 (r82): one invoice's acts are listed in the invoice's own order (posted 09:01, then 09:02).
+        assertThat(submitted.getLines()).filteredOn(line -> line.getInvoiceId().equals(sawadogo.invoice()))
+            .extracting(line -> line.getGrossAmount().intValue()).containsExactly(2000, 5000);
         assertThat(submitted.getNumber()).isEqualTo("BORD-" + TODAY.getYear() + "-0001");
         assertThat(submitted.getGrossTotal()).isEqualByComparingTo("17000");
         assertThat(submitted.getPatientTotal()).isEqualByComparingTo("3400");
@@ -841,6 +844,22 @@ class InsurerClaimsPostgresIT {
             total.paid().add(total.rebilled()).add(total.writtenOff()).add(total.outstanding()));
         assertThat(total.received().subtract(total.unallocated())).as(at + ": received = allocated + to allocate")
             .isEqualByComparingTo(total.paid());
+    }
+
+    @Test
+    @DisplayName("review of #1421 (F2): a deactivated payer takes a bordereau only for the shares it still owes")
+    void aDeactivatedPayerIsClaimedOnlyForWhatItStillOwes() {
+        Issued owed = issued("Desactive", planQ, NOVEMBER, "4000");
+        jdbc.update("UPDATE billing.payers SET active = false, deactivated_at = now(),"
+            + " deactivation_reason = 'Fin de convention' WHERE id = ?", payerQ);
+
+        InsurerClaimBatchDTO lastClaim = draft(payerQ);
+        assertThat(lastClaim.getLines()).extracting(InsurerClaimLineDTO::getShareId).containsOnly(owed.share());
+
+        // Nothing left to claim once that share is on a bordereau: no new bordereau for it.
+        assertThatThrownBy(() -> draft(payerQ))
+            .isInstanceOfSatisfying(FieldBusinessException.class,
+                refused -> assertThat(refused.getFieldErrors()).containsOnlyKeys("payerId"));
     }
 
     private static void refusedOn(org.assertj.core.api.ThrowableAssert.ThrowingCallable call, String field,

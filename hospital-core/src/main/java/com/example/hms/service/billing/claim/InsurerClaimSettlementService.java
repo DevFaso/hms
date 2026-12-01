@@ -419,6 +419,13 @@ public class InsurerClaimSettlementService {
         InsurerClaimLedger.Locked locked = ledger.lock(List.of(lineId), actor.hospitalId());
         InsurerClaimLine line = locked.line(lineId);
         if (!InsurerClaimLedger.fits(line, amount)) {
+            // QA D4853 (r82): when what is left is held by a request waiting for a decision, say so.
+            BigDecimal held = line.getWriteOffPendingAmount() != null ? line.getWriteOffPendingAmount()
+                : BigDecimal.ZERO;
+            if (held.signum() > 0 && line.availableAmount().signum() <= 0) {
+                throw new ConflictException(MessageUtil.resolve("billing.claim.writeOff.alreadyWaiting",
+                    InsurerClaimAccess.francs(held)));
+            }
             throw new FieldBusinessException(FIELD_AMOUNT, "billing.claim.exceedsLine",
                 InsurerClaimAccess.francs(line.availableAmount().max(BigDecimal.ZERO)));
         }

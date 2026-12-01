@@ -730,7 +730,11 @@ public class InvoiceCoverageService {
             if (payers == null) {
                 payers = payerRepository.findByHospitalIdOrderByCodeAsc(hospitalId);
             }
-            if (CoverageInsurer.conflictWith(payers, coverage.get().plan().getPayerId(), insurance.getPayerCode(),
+            UUID planPayerId = coverage.get().plan().getPayerId();
+            // Review of #1421 (F2): a deactivated payer takes no new share; what it already owes is still claimed.
+            boolean payerActive = planPayerId == null || payerRepository.findByIdAndHospitalId(planPayerId, hospitalId)
+                .map(com.example.hms.model.Payer::isActive).orElse(true);
+            if (payerActive && CoverageInsurer.conflictWith(payers, planPayerId, insurance.getPayerCode(),
                     insurance.getProviderName()).isEmpty()) {
                 return coverage;
             }
