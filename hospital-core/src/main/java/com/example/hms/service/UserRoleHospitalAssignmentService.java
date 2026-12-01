@@ -193,6 +193,14 @@ public interface UserRoleHospitalAssignmentService {
     void resendPatientActivation(UUID patientId, UUID hospitalId);
 
     /**
+     * QA D4712: the delivery state of the latest activation SMS of that patient's pending invitation at
+     * {@code hospitalId}, or empty when none was tracked. Same scope and refusals as
+     * {@link #revealPatientActivationCode}.
+     */
+    java.util.Optional<com.example.hms.payload.dto.PortalActivationSmsStatusDTO> patientActivationSmsStatus(
+        UUID patientId, UUID hospitalId);
+
+    /**
      * Fetch a public view of an assignment by its human-facing assignment code.
      */
     UserRoleAssignmentPublicViewDTO getAssignmentPublicView(String assignmentCode);

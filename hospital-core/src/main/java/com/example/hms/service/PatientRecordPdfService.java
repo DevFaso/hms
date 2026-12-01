@@ -110,7 +110,8 @@ public class PatientRecordPdfService {
             : selfService ? chartReviewService.getPatientReleaseChart(patientId, hospitalId)
             : chartReviewService.getHospitalReleaseChart(patientId, hospitalId);
 
-        byte[] pdf = write(storyboard, chart, requestId == null ? patient.getAllergies() : null, labels, requestId != null);
+        byte[] pdf = write(storyboard, chart, requestId == null ? patient.getAllergies() : null, labels, requestId != null,
+            printedByName());
         emitAudit(patient, hospitalId, chart, requestId);
         return pdf;
     }
@@ -123,8 +124,33 @@ public class PatientRecordPdfService {
 
     static byte[] write(PatientStoryboardDTO storyboard, ChartReviewDTO chart, String allergySummary,
                         PdfLabels t, boolean release) {
+        return write(storyboard, chart, allergySummary, t, release, null);
+    }
+
+    /**
+     * QA D4807: the person who printed the copy, by name; never the sign-in
+     * name, which a copy handed to a patient must not carry. {@code null} (no
+     * line) when the account has no name on record.
+     */
+    private String printedByName() {
+        String username = SecurityUtils.getCurrentUsername();
+        if (username == null || username.isBlank()) {
+            return null;
+        }
+        return userRepository.findByUsername(username)
+            .map(user -> {
+                String first = user.getFirstName() == null ? "" : user.getFirstName().strip();
+                String last = user.getLastName() == null ? "" : user.getLastName().strip();
+                String name = (first + " " + last).strip();
+                return name.isEmpty() ? null : name;
+            })
+            .orElse(null);
+    }
+
+    static byte[] write(PatientStoryboardDTO storyboard, ChartReviewDTO chart, String allergySummary,
+                        PdfLabels t, boolean release, String printedBy) {
         try (Pages pages = new Pages(t, release)) {
-            writeIdentity(pages, storyboard, t);
+            writeIdentity(pages, storyboard, t, printedBy);
             if (release) pages.wrapped(t.get("pdf.record.releaseScope"));
             writeStoryboard(pages, storyboard, allergySummary, t);
             writeChart(pages, chart, t);
@@ -139,8 +165,8 @@ public class PatientRecordPdfService {
         }
     }
 
-    private static void writeIdentity(Pages pages, PatientStoryboardDTO storyboard, PdfLabels t) throws IOException {
-        String printedBy = SecurityUtils.getCurrentUsername();
+    private static void writeIdentity(Pages pages, PatientStoryboardDTO storyboard, PdfLabels t, String printedBy)
+            throws IOException {
         pages.title(t.get("pdf.record.title"));
         pages.text(join("   -   ", safe(storyboard.getHospitalName()),
             t.get("pdf.record.generatedAt", t.fmt(LocalDateTime.now(ZoneOffset.UTC))),

@@ -75,7 +75,7 @@ describe('MfaChallengeComponent', () => {
     translate.setTranslation('fr', {
       MFA: {
         CHALLENGE_TITLE: 'Vérification en deux étapes',
-        CHALLENGE_SIGNED_IN_AS: 'Connecté en tant que {{username}}',
+        CHALLENGE_ACCOUNT: 'Compte : {{username}}',
         CHALLENGE_NOT_ENROLLED: 'La double authentification n’est pas configurée.',
         CHALLENGE_INVALID_CODE: 'Saisissez un code à 6 chiffres.',
         CHALLENGE_WRONG_CODE: 'Code incorrect.',
@@ -92,7 +92,10 @@ describe('MfaChallengeComponent', () => {
     create({ mfaToken: 'mfa-1', mfaEnrolled: true, username: 'awa' });
     expect(router.navigateByUrl).not.toHaveBeenCalled();
     expect(text('h1')).toBe('Vérification en deux étapes');
-    expect(text('.subtitle')).toBe('Connecté en tant que awa');
+    // QA D4277: not signed in yet, so not « Connecté en tant que »; the sign-in page's brand.
+    expect(text('.subtitle')).toBe('Compte : awa');
+    expect(host().querySelector('.brand-logo app-brand-mark')).not.toBeNull();
+    expect(host().querySelector('.mfa-back-link')?.getAttribute('type')).toBe('button');
     expect(host().querySelector('input[name="mfaCode"]')).not.toBeNull();
   });
 

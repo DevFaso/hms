@@ -152,29 +152,31 @@
               </td>
               <td class="date-cell">{{ row.createdAt | serverTime | dateTime }}</td>
               <td class="actions-cell">
-                <button
-                  class="btn-icon"
-                  (click)="openDetail(row)"
-                  [attr.data-testid]="'outbox-view-' + row.id"
-                  [attr.aria-label]="'LAB_OUTBOX.VIEW' | translate"
-                  [title]="'LAB_OUTBOX.VIEW' | translate"
-                >
-                  <span class="material-symbols-outlined">visibility</span>
-                </button>
-                @if (row.status === 'ERROR' && canRetry()) {
+                <div class="cell-box row-actions">
                   <button
-                    class="btn-icon btn-retry"
-                    (click)="retry(row)"
-                    [disabled]="retryingId() !== null"
-                    [attr.data-testid]="'outbox-retry-' + row.id"
-                    [attr.aria-label]="'LAB_OUTBOX.RETRY' | translate"
-                    [title]="'LAB_OUTBOX.RETRY' | translate"
+                    class="btn-icon"
+                    (click)="openDetail(row)"
+                    [attr.data-testid]="'outbox-view-' + row.id"
+                    [attr.aria-label]="'LAB_OUTBOX.VIEW' | translate"
+                    [title]="'LAB_OUTBOX.VIEW' | translate"
                   >
-                    <span class="material-symbols-outlined" [class.spin]="retryingId() === row.id"
-                      >replay</span
-                    >
+                    <span class="material-symbols-outlined">visibility</span>
                   </button>
-                }
+                  @if (row.status === 'ERROR' && canRetry()) {
+                    <button
+                      class="btn-icon btn-retry"
+                      (click)="retry(row)"
+                      [disabled]="retryingId() !== null"
+                      [attr.data-testid]="'outbox-retry-' + row.id"
+                      [attr.aria-label]="'LAB_OUTBOX.RETRY' | translate"
+                      [title]="'LAB_OUTBOX.RETRY' | translate"
+                    >
+                      <span class="material-symbols-outlined" [class.spin]="retryingId() === row.id"
+                        >replay</span
+                      >
+                    </button>
+                  }
+                </div>
               </td>
             </tr>
           }

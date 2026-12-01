@@ -127,12 +127,21 @@
         </label>
         <label class="filter-field">
           <span>{{ 'AUDIT_SEARCH.FILTER.IMPERSONATOR_USER_ID' | translate }}</span>
-          <input
-            type="text"
+          <select
+            data-test="impersonator-filter"
             [ngModel]="impersonatorUserId()"
             (ngModelChange)="impersonatorUserId.set($event)"
-            placeholder="{{ 'AUDIT_SEARCH.FILTER.RESOURCE_ID_PLACEHOLDER' | translate }}"
-          />
+          >
+            <option value="">{{ 'AUDIT_SEARCH.FILTER.ANY' | translate }}</option>
+            @if (impersonatorUnlisted()) {
+              <option [value]="impersonatorUserId()">
+                {{ 'AUDIT_SEARCH.FILTER.IMPERSONATOR_UNLISTED' | translate }}
+              </option>
+            }
+            @for (u of impersonators(); track u.id) {
+              <option [value]="u.id">{{ impersonatorName(u) }}</option>
+            }
+          </select>
         </label>
         <label class="filter-field">
           <span>{{ 'AUDIT_SEARCH.FILTER.ENTITY_TYPE' | translate }}</span>
@@ -282,12 +291,14 @@
                     </span>
                   </td>
                   <td class="cell-impersonator">
-                    @if (row.impersonatorUsername) {
-                      <span class="material-symbols-outlined">supervisor_account</span>
-                      {{ row.impersonatorUsername }}
-                    } @else {
-                      —
-                    }
+                    <div class="cell-box">
+                      @if (row.impersonatorUsername) {
+                        <span class="material-symbols-outlined">supervisor_account</span>
+                        {{ row.impersonatorUsername }}
+                      } @else {
+                        —
+                      }
+                    </div>
                   </td>
                 </tr>
               }

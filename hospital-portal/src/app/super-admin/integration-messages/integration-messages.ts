@@ -14,6 +14,10 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { catchError, of } from 'rxjs';
 
 import { IntegrationMessagesService } from '../../services/integration-messages.service';
+import { IntegrationHealthService } from '../../services/integration-health.service';
+import { IntegrationHealthSummary } from '../../services/integration-health.model';
+import { OrganizationResponse, OrganizationService } from '../../services/organization.service';
+import { allRows } from '../../shared/all-pages';
 import {
   IntegrationMessageEvent,
   IntegrationMessagePage,
@@ -70,8 +74,27 @@ export class IntegrationMessagesComponent implements OnInit {
   private readonly confirm = inject(ConfirmService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly healthService = inject(IntegrationHealthService);
+  private readonly organizationService = inject(OrganizationService);
 
   readonly statusOptions = STATUS_OPTIONS;
+
+  /**
+   * QA D4083 / D4707 (r82): the filters are chosen by name - the organisations by
+   * their name, the integrations by the name « Santé des intégrations » gives them -
+   * and the list and the drawer name the integration the same way. An id the
+   * inventory does not know (a retired connector) is shown as stored.
+   */
+  readonly integrationOptions = signal<{ id: string; name: string }[]>([]);
+  readonly organizationOptions = signal<OrganizationResponse[]>([]);
+  private readonly integrationNames = computed(
+    () => new Map(this.integrationOptions().map((option) => [option.id, option.name])),
+  );
+
+  integrationName(integrationId: string | null | undefined): string {
+    if (!integrationId) return '—';
+    return this.integrationNames().get(integrationId) ?? integrationId;
+  }
 
   // ── search filters ─────────────────────────────────────────────────
   readonly integrationId = signal('');
@@ -104,6 +127,23 @@ export class IntegrationMessagesComponent implements OnInit {
 
   ngOnInit(): void {
     this.search();
+    this.healthService
+      .getInventory()
+      .pipe(catchError(() => of(null as IntegrationHealthSummary | null)))
+      .subscribe((summary) =>
+        this.integrationOptions.set(
+          (summary?.integrations ?? [])
+            .map((row) => ({ id: row.integrationId, name: row.displayName || row.integrationId }))
+            .sort((a, b) => a.name.localeCompare(b.name)),
+        ),
+      );
+    allRows((page, size) => this.organizationService.list(page, size))
+      .pipe(catchError(() => of([] as OrganizationResponse[])))
+      .subscribe((organizations) =>
+        this.organizationOptions.set(
+          [...organizations].sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '')),
+        ),
+      );
   }
 
   search(): void {

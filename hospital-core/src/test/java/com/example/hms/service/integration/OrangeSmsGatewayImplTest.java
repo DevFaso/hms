@@ -608,4 +608,46 @@ class OrangeSmsGatewayImplTest {
             return now;
         }
     }
+
+    @Test
+    @DisplayName("QA D4712: each accepted message carries Orange's resource id, the one a delivery receipt echoes")
+    void messageIdsFollowTheResourceUrl() {
+        tokenAnswers.add(Answer.of(200, token(TOKEN_1, "3600")));
+        sendAnswers.add(accepted("7f0d2c1e-1a2b-4c3d-9e8f-0a1b2c3d4e5f"));
+        sendAnswers.add(new Answer(201, "", Map.of("Location",
+            "https://api.orange.com/smsmessaging/v1/outbound/tel%3A%2B2260000/requests/loc-9"), 0));
+        OrangeSmsGatewayImpl gateway = gateway("", false);
+
+        IkoddiGateway.SmsDispatch dispatch = gateway.sendSms(List.of("+22670707070", "+22670707071"), "a", null);
+
+        assertThat(gateway.providerName()).isEqualTo("orange");
+        assertThat(dispatch.messageIds()).containsExactly("7f0d2c1e-1a2b-4c3d-9e8f-0a1b2c3d4e5f", "loc-9");
+        assertThat(dispatch.rawResponse()).contains("\"messageId\":\"loc-9\"");
+    }
+
+    @Test
+    @DisplayName("QA D4712: an acceptance without a usable resource URL tracks no id")
+    void noResourceUrlNoMessageId() {
+        tokenAnswers.add(Answer.of(200, token(TOKEN_1, "3600")));
+        sendAnswers.add(Answer.of(201, "{\"outboundSMSMessageRequest\":{}}"));
+
+        IkoddiGateway.SmsDispatch dispatch = gateway("", false).sendSms(List.of("+22670707070"), "a", null);
+
+        assertThat(dispatch.delivered()).isTrue();
+        assertThat(dispatch.messageIds()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("QA D4712: the resource id is the URL's last segment, and only an id-shaped one")
+    void resourceIdParsing() {
+        assertThat(OrangeSmsGatewayImpl.resourceId(
+            "https://api.orange.com/smsmessaging/v1/outbound/tel%3A%2B2260000/requests/abc-123")).isEqualTo("abc-123");
+        assertThat(OrangeSmsGatewayImpl.resourceId("https://h/requests/abc-123/?x=1")).isEqualTo("abc-123");
+        assertThat(OrangeSmsGatewayImpl.resourceId("https://h/requests/a%20b")).isNull();
+        assertThat(OrangeSmsGatewayImpl.resourceId("https://h/requests/")).isNull();
+        assertThat(OrangeSmsGatewayImpl.resourceId("https://h/requests/a/b")).isNull();
+        assertThat(OrangeSmsGatewayImpl.resourceId("https://h/other/abc")).isNull();
+        assertThat(OrangeSmsGatewayImpl.resourceId(null)).isNull();
+        assertThat(OrangeSmsGatewayImpl.resourceId("  ")).isNull();
+    }
 }

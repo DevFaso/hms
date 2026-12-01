@@ -84,11 +84,12 @@ class StubPartnerConnectorTest {
     }
 
     @Test
-    void resyncRecordsSyntheticSuccessAgainstTheRecorder() {
+    void resyncRecordsNoHealthReadingAgainstTheRecorder() {
         UUID orgId = UUID.randomUUID();
         new CnamgsConnector(recorder, messageRecorder).resync(orgId);
 
-        verify(recorder).recordSuccess("partner.cnamgs", orgId, null);
+        // QA D4702 (r82): a stub re-sync succeeded at nothing; it used to read « SAIN ».
+        verifyNoInteractions(recorder);
         // MVP-c3 — re-sync also writes an OUTBOUND/SENT row to the
         // message log so the operator can confirm a re-sync happened.
         verify(messageRecorder).recordMessage(
@@ -107,6 +108,6 @@ class StubPartnerConnectorTest {
         // specific tenant.
         new MutuelleConnector(recorder, messageRecorder).resync(null);
 
-        verify(recorder).recordSuccess("partner.mutuelle", null, null);
+        verifyNoInteractions(recorder);
     }
 }

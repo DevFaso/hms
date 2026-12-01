@@ -11,10 +11,11 @@ import lombok.Setter;
 @AllArgsConstructor
 @NoArgsConstructor
 public class LoginRequest {
-    @NotBlank
+    /** QA D4274: an empty sign-in names what to type, not the validator's field list. */
+    @NotBlank(message = "{auth.login.usernameRequired}")
     private String username;
 
-    @NotBlank
+    @NotBlank(message = "{auth.login.passwordRequired}")
     private String password;
 
     /**

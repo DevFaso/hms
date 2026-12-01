@@ -644,23 +644,25 @@
                           }}
                         </td>
                         <td class="line-actions">
-                          <button
-                            type="button"
-                            class="btn-primary btn-sm"
-                            [disabled]="itemSaving()"
-                            [attr.data-testid]="'line-save-' + it.id"
-                            (click)="saveLine(it)"
-                          >
-                            {{ 'COMMON.SAVE' | translate }}
-                          </button>
-                          <button
-                            type="button"
-                            class="btn-secondary btn-sm"
-                            (click)="cancelEditLine()"
-                          >
-                            {{ 'COMMON.CANCEL' | translate }}
-                          </button>
-                          <app-inline-discard-ask [form]="lineForm" />
+                          <div class="cell-box row-actions">
+                            <button
+                              type="button"
+                              class="btn-primary btn-sm"
+                              [disabled]="itemSaving()"
+                              [attr.data-testid]="'line-save-' + it.id"
+                              (click)="saveLine(it)"
+                            >
+                              {{ 'COMMON.SAVE' | translate }}
+                            </button>
+                            <button
+                              type="button"
+                              class="btn-secondary btn-sm"
+                              (click)="cancelEditLine()"
+                            >
+                              {{ 'COMMON.CANCEL' | translate }}
+                            </button>
+                            <app-inline-discard-ask [form]="lineForm" />
+                          </div>
                         </td>
                       </tr>
                     } @else {
@@ -742,32 +744,34 @@
                         </td>
                         @if (canDelete || canEditLines(inv)) {
                           <td class="line-actions">
-                            @if (canEditLines(inv)) {
-                              <button
-                                type="button"
-                                class="btn-secondary btn-sm"
-                                [disabled]="itemSaving()"
-                                [title]="'BILLING.EDIT_LINE' | translate"
-                                [attr.aria-label]="'BILLING.EDIT_LINE' | translate"
-                                [attr.data-testid]="'line-edit-' + it.id"
-                                (click)="startEditLine(it)"
-                              >
-                                <span class="material-symbols-outlined" aria-hidden="true"
-                                  >edit</span
+                            <div class="cell-box row-actions">
+                              @if (canEditLines(inv)) {
+                                <button
+                                  type="button"
+                                  class="btn-secondary btn-sm"
+                                  [disabled]="itemSaving()"
+                                  [title]="'BILLING.EDIT_LINE' | translate"
+                                  [attr.aria-label]="'BILLING.EDIT_LINE' | translate"
+                                  [attr.data-testid]="'line-edit-' + it.id"
+                                  (click)="startEditLine(it)"
                                 >
-                              </button>
-                              <button
-                                type="button"
-                                class="btn-secondary btn-sm"
-                                [disabled]="itemSaving()"
-                                [title]="'BILLING.REMOVE_LINE' | translate"
-                                [attr.aria-label]="'BILLING.REMOVE_LINE' | translate"
-                                [attr.data-testid]="'line-delete-' + it.id"
-                                (click)="removeItem(it)"
-                              >
-                                <span class="material-symbols-outlined">delete</span>
-                              </button>
-                            }
+                                  <span class="material-symbols-outlined" aria-hidden="true"
+                                    >edit</span
+                                  >
+                                </button>
+                                <button
+                                  type="button"
+                                  class="btn-secondary btn-sm"
+                                  [disabled]="itemSaving()"
+                                  [title]="'BILLING.REMOVE_LINE' | translate"
+                                  [attr.aria-label]="'BILLING.REMOVE_LINE' | translate"
+                                  [attr.data-testid]="'line-delete-' + it.id"
+                                  (click)="removeItem(it)"
+                                >
+                                  <span class="material-symbols-outlined">delete</span>
+                                </button>
+                              }
+                            </div>
                           </td>
                         }
                       </tr>

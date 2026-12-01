@@ -101,6 +101,15 @@ class IntegrationHealthRecorderTest {
     }
 
     @Test
+    @DisplayName("QA D4702 (r82): an answer that only says nothing is connected or switched on records nothing")
+    void aConfigurationStateIsNotRecordedAsAFailure() {
+        recorder.recordFailure(INTEGRATION, orgId, IntegrationDiagnosticText.NOT_CONNECTED, 0L);
+        recorder.recordFailure(INTEGRATION, orgId, IntegrationDiagnosticText.DISABLED, 0L);
+
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).save(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
     @DisplayName("recordSuccess on a fresh snapshot upserts as HEALTHY with success_count=1")
     void freshSuccessCreatesHealthy() {
         when(repository.findOneFor(INTEGRATION, orgId)).thenReturn(Optional.empty());

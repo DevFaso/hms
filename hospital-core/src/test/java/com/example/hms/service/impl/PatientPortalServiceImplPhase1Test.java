@@ -780,12 +780,14 @@ class PatientPortalServiceImplPhase1Test {
             stubPatientResolution();
             Pageable pageable = PageRequest.of(0, 5);
             Page<PatientConsentResponseDTO> expected = new PageImpl<>(List.of(new PatientConsentResponseDTO()));
-            when(consentService.getConsentsByPatient(patientId, pageable)).thenReturn(expected);
+            when(consentService.getOwnConsents(patientId, pageable)).thenReturn(expected);
 
             Page<PatientConsentResponseDTO> result = service.getMyConsents(auth, pageable);
 
             assertThat(result).isEqualTo(expected);
-            verify(consentService).getConsentsByPatient(patientId, pageable);
+            // QA D4281: not the hospital-scoped read, which refuses a patient.
+            verify(consentService).getOwnConsents(patientId, pageable);
+            verify(consentService, org.mockito.Mockito.never()).getConsentsByPatient(any(), any());
         }
     }
 

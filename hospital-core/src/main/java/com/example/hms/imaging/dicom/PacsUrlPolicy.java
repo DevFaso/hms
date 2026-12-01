@@ -1,8 +1,8 @@
 package com.example.hms.imaging.dicom;
 
+import com.example.hms.service.support.OutboundUrlGuard;
+
 import java.net.IDN;
-import java.net.Inet4Address;
-import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -18,8 +18,9 @@ import java.util.Locale;
  * <ul>
  *   <li>{@code https} only, or {@code http} when private hosts are allowed (local dev);</li>
  *   <li>no user-info, query or fragment;</li>
- *   <li>the host must not resolve to a loopback, link-local, site-local,
- *       carrier-grade NAT, unique-local, multicast or wildcard address,
+ *   <li>the host must not resolve to an address {@link OutboundUrlGuard#isPublic} refuses
+ *       (loopback, private, link-local, carrier-grade NAT, unique-local, multicast,
+ *       wildcard, reserved or documentation ranges),
  *       unless {@code app.imaging.dicom-proxy.allow-private-hosts=true}.</li>
  * </ul>
  * Checked when the URL is saved and again before every call, since DNS can
@@ -122,22 +123,12 @@ public final class PacsUrlPolicy {
         }
     }
 
+    /**
+     * The same address rule as the webhook and DHIS2 URLs ({@link OutboundUrlGuard#isPublic}):
+     * loopback, private, link-local, carrier-grade NAT, unique-local, multicast, wildcard,
+     * reserved, benchmarking and documentation ranges, and IPv6 forms that wrap them (QA D4079).
+     */
     static boolean isInternal(InetAddress address) {
-        if (address.isLoopbackAddress() || address.isAnyLocalAddress() || address.isLinkLocalAddress()
-            || address.isSiteLocalAddress() || address.isMulticastAddress()) {
-            return true;
-        }
-        byte[] b = address.getAddress();
-        if (address instanceof Inet4Address) {
-            int first = b[0] & 0xff;
-            int second = b[1] & 0xff;
-            // 0.0.0.0/8, and 100.64.0.0/10 carrier-grade NAT (also private-network overlays)
-            return first == 0 || (first == 100 && second >= 64 && second <= 127);
-        }
-        if (address instanceof Inet6Address) {
-            // fc00::/7 unique-local
-            return (b[0] & 0xfe) == 0xfc;
-        }
-        return false;
+        return !OutboundUrlGuard.isPublic(address);
     }
 }

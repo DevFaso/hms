@@ -2,6 +2,7 @@ package com.example.hms.controller;
 
 import com.example.hms.payload.dto.analytics.MorbidityDashboardDTO;
 import com.example.hms.service.analytics.MorbidityAnalyticsService;
+import com.example.hms.service.analytics.SurveillancePeriod;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -14,8 +15,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
+import java.util.UUID;
 
 /**
  * Morbidity surveillance — which diagnoses were recorded most in a month.
@@ -24,10 +27,12 @@ import java.time.format.DateTimeParseException;
  * needs no {@code PATIENT_ACCESS} audit emission (the same reasoning as
  * {@link KpiDashboardController}).
  *
- * <p>Scope is decided by the SERVICE from the caller's own authorities —
- * there is no {@code hospitalId} parameter to tamper with. A SUPER_ADMIN
- * sees every hospital and the per-hospital split; a hospital admin sees
- * only their own active hospital.
+ * <p>Scope is decided by the SERVICE from the caller's own authorities. A
+ * SUPER_ADMIN sees every hospital and the per-hospital split; a hospital
+ * admin sees their own active hospital. QA D4087: the optional
+ * {@code hospitalId} only narrows to a hospital the caller administers (or,
+ * for a super-admin in global view, any hospital); the service refuses any
+ * other as unknown, so it cannot widen the scope.
  */
 @RestController
 @RequestMapping(value = "/morbidity", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -51,17 +56,32 @@ public class MorbidityDashboardController {
 
     @GetMapping("/top-diagnoses")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'HOSPITAL_ADMIN')")
-    @Operation(summary = "Top diagnoses recorded in one month",
+    @Operation(summary = "Top diagnoses recorded in one month or ISO week",
         description = "Ranked counts for the caller's own hospital, or network-wide with a "
-            + "per-hospital breakdown for SUPER_ADMIN. Defaults to the current month.")
+            + "per-hospital breakdown for SUPER_ADMIN. Defaults to the current month. QA D4087: "
+            + "`week` (yyyy-Www) instead of `month`; `hospitalId` narrows to one of the caller's own "
+            + "hospitals (any other answers 404). Listed diseases are grouped and flagged.")
     public ResponseEntity<MorbidityDashboardDTO> topDiagnoses(
         @RequestParam(value = "month", required = false) String month,
+        @RequestParam(value = "week", required = false) String week,
+        @RequestParam(value = "hospitalId", required = false) UUID hospitalId,
         @RequestParam(value = "limit", required = false, defaultValue = "" + DEFAULT_LIMIT)
         int limit
     ) {
+        boolean hasMonth = month != null && !month.isBlank();
+        boolean hasWeek = week != null && !week.isBlank();
+        if (hasMonth && hasWeek) {
+            throw new com.example.hms.exception.FieldBusinessException("week", "query.period.oneOnly");
+        }
+        SurveillancePeriod period = hasWeek ? weekPeriod(week) : SurveillancePeriod.ofMonth(monthOf(month));
+        int capped = Math.clamp(limit, 1, MAX_LIMIT);
+        return ResponseEntity.ok(morbidityAnalyticsService.topDiagnoses(period, capped, hospitalId));
+    }
+
+    private static YearMonth monthOf(String month) {
         YearMonth target;
         try {
-            target = month == null || month.isBlank() ? YearMonth.now() : YearMonth.parse(month);
+            target = month == null || month.isBlank() ? YearMonth.now() : YearMonth.parse(month.strip());
         } catch (DateTimeParseException ex) {
             // A malformed month is a refusal, not a silent fallback to "now" —
             // a chart quietly showing a different period than the one asked
@@ -72,7 +92,22 @@ public class MorbidityDashboardController {
             || target.isBefore(YearMonth.now().minusMonths(MAX_MONTHS_BACK))) {
             throw new com.example.hms.exception.FieldBusinessException("month", "query.month.invalid", MAX_MONTHS_BACK);
         }
-        int capped = Math.clamp(limit, 1, MAX_LIMIT);
-        return ResponseEntity.ok(morbidityAnalyticsService.topDiagnoses(target, capped));
+        return target;
+    }
+
+    /** QA D4087: an ISO week, no later than the current one and within the same reach as a month. */
+    private static SurveillancePeriod weekPeriod(String week) {
+        SurveillancePeriod period;
+        try {
+            period = SurveillancePeriod.parseWeek(week);
+        } catch (DateTimeParseException ex) {
+            throw new com.example.hms.exception.FieldBusinessException("week", "query.week.invalid", MAX_MONTHS_BACK);
+        }
+        LocalDate today = LocalDate.now();
+        if (period.from().toLocalDate().isAfter(today)
+            || period.to().toLocalDate().isBefore(today.minusMonths(MAX_MONTHS_BACK))) {
+            throw new com.example.hms.exception.FieldBusinessException("week", "query.week.invalid", MAX_MONTHS_BACK);
+        }
+        return period;
     }
 }

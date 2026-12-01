@@ -4,6 +4,7 @@ import com.example.hms.model.platform.OrganizationSubscription;
 import com.example.hms.model.platform.SubscriptionPlan;
 import com.example.hms.repository.OrganizationSubscriptionRepository;
 import com.example.hms.service.SubscriptionFeatureGateService;
+import com.example.hms.service.subscription.PlanModuleCatalogue;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +28,9 @@ public class SubscriptionFeatureGateServiceImpl implements SubscriptionFeatureGa
 
     private static final ObjectMapper FEATURE_KEYS_MAPPER = new ObjectMapper();
     private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {};
+    private static final Set<String> MODULE_KEYS = PlanModuleCatalogue.KEYS.stream()
+        .map(key -> key.toLowerCase(java.util.Locale.ROOT))
+        .collect(Collectors.toUnmodifiableSet());
 
     private final OrganizationSubscriptionRepository subscriptionRepository;
 
@@ -98,16 +102,29 @@ public class SubscriptionFeatureGateServiceImpl implements SubscriptionFeatureGa
         // the prior schema) keep working.
         Set<String> fromJsonb = parseJsonbKeys(plan.getFeatureKeysJson());
         if (!fromJsonb.isEmpty()) {
-            return Optional.of(fromJsonb);
+            return flagKeysOnly(fromJsonb);
         }
         String featureKeys = plan.getFeatureKeys();
         if (featureKeys == null || featureKeys.isBlank()) {
             return Optional.empty();
         }
-        return Optional.of(Arrays.stream(featureKeys.split(","))
+        return flagKeysOnly(Arrays.stream(featureKeys.split(","))
             .map(this::normalize)
             .filter(s -> !s.isEmpty())
             .collect(Collectors.toUnmodifiableSet()));
+    }
+
+    /**
+     * QA D4700 (r82): a plan may also name the modules it sells
+     * ({@link PlanModuleCatalogue}). Those are not flags, so they never enter the
+     * allow-list: a plan that names only modules gates no flag at all, and a
+     * mixed plan gates only by the flags it names.
+     */
+    private static Optional<Set<String>> flagKeysOnly(Set<String> planKeys) {
+        Set<String> flags = planKeys.stream()
+            .filter(key -> !MODULE_KEYS.contains(key))
+            .collect(Collectors.toUnmodifiableSet());
+        return flags.isEmpty() ? Optional.empty() : Optional.of(flags);
     }
 
     private Set<String> parseJsonbKeys(String json) {

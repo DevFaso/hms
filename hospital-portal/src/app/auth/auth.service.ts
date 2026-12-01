@@ -81,6 +81,14 @@ export interface RefreshedTokens {
   refreshToken: string;
   /** The session's screen is locked on the server: the lock screen is shown. */
   sessionLocked?: boolean;
+  /** The server's clock when it answered (epoch ms). */
+  issuedAt?: number;
+  /**
+   * QA D4805: on an unlocked session, when its lock was last lifted (server
+   * clock, epoch ms). A tab remembering a lock from before then was unlocked
+   * by another tab.
+   */
+  sessionUnlockedAt?: number | null;
 }
 
 export interface JwtPayload {
