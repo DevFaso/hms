@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { HttpErrorResponse } from '@angular/common/http';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import fr from '../../assets/i18n/fr.json';
 import { of, Subject, throwError } from 'rxjs';
@@ -489,6 +490,38 @@ describe('ReportsComponent', () => {
         expect(button.classList.contains('btn-ghost')).toBeFalse();
       }
       expect(getComputedStyle(cell.querySelector('.row-actions')!).flexWrap).toBe('wrap');
+    });
+
+    it('a stopped report offers no « Exécuter » (D4703)', () => {
+      mockService.list.and.returnValue(of([definition({ active: false })]));
+      component.load();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('[data-testid="report-run"]')).toBeNull();
+    });
+
+    it('a refusal of the server is said on the period field, and the dialog stays open (D4703)', () => {
+      document.body.appendChild(fixture.nativeElement);
+      mockService.runs.and.returnValue(of([]));
+      mockService.runNow.and.returnValue(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 400,
+              error: { message: 'La période novembre 2026 n’est pas terminée.' },
+            }),
+        ),
+      );
+      component.openRun(definition());
+      fixture.detectChanges();
+      component.confirmRun();
+      fixture.detectChanges();
+
+      expect(component.runFor()).not.toBeNull();
+      const select = fixture.nativeElement.querySelector('#rep-run-period') as HTMLElement;
+      expect(select.getAttribute('aria-invalid')).toBe('true');
+      expect(fixture.nativeElement.textContent).toContain('n’est pas terminée');
+      expect(mockToast.error).not.toHaveBeenCalled();
+      fixture.nativeElement.remove();
     });
 
     it('the history column says what the count is', () => {

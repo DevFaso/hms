@@ -734,7 +734,8 @@ public class PatientPortalServiceImpl implements PatientPortalService {
     public Page<PatientConsentResponseDTO> getMyConsents(Authentication auth, Pageable pageable) {
         UUID patientId = resolvePatientId(auth);
         // QA D1960: the embedded chart without the care team's notes or why it is restricted.
-        return consentService.getConsentsByPatient(patientId, pageable)
+        // QA D4281: the patient's own consents, at no hospital (a patient has no hospital scope).
+        return consentService.getOwnConsents(patientId, pageable)
                 .map(com.example.hms.service.support.PatientSafeView::consent);
     }
 

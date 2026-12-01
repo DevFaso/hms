@@ -370,6 +370,16 @@
   gap: 0.35rem;
   align-items: center;
 }
+/* QA D4304 (r82): a cell stays a table cell (a flex or grid <td> drops out
+   of its row and its pin); the box inside it lays out what it holds. */
+td.action-cell {
+  display: table-cell;
+}
+td.action-cell > .cell-box {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+}
 
 .action-btn {
   display: inline-flex;

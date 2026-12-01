@@ -55,6 +55,6 @@ public class GlobalViewAuditInterceptor implements HandlerInterceptor {
         }
         Object pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
         audit.recordGlobalViewRequest(context.getPrincipalUserId(), context.getPrincipalUsername(),
-            request.getMethod(), pattern != null ? pattern.toString() : request.getRequestURI());
+            request.getMethod(), pattern != null ? pattern.toString() : com.example.hms.security.SensitivePaths.redact(request.getRequestURI()));
     }
 }

@@ -83,8 +83,18 @@ public class IntegrationHealthRecorder {
         }
     }
 
+    /**
+     * QA D4702 (r82): a diagnostic that only says nothing is connected or switched
+     * on ({@link IntegrationDiagnosticText#isConfigurationState}) is not a failure
+     * and is not recorded: each test of an unconfigured connector used to count
+     * one, and the console read « EN ÉCHEC » for a connector nobody had set up.
+     */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void recordFailure(String integrationId, UUID organizationId, String errorMessage, Long latencyMs) {
+        if (IntegrationDiagnosticText.isConfigurationState(errorMessage)) {
+            log.debug("Integration {} answered a configuration state; nothing recorded", integrationId);
+            return;
+        }
         try {
             IntegrationHealthSnapshot snapshot = upsert(integrationId, organizationId);
             LocalDateTime now = LocalDateTime.now(clock);

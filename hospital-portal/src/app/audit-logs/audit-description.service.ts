@@ -7,6 +7,7 @@ import {
   AuditDescriptionPattern,
   AuditParamDomain,
 } from './audit-description-patterns';
+import { featureKeyTitleKey } from '../shared/feature-key-labels';
 
 /** QA D330: the write audit's "METHOD /route" description, read as an action. */
 const WRITE_DESCRIPTION = /^(POST|PUT|PATCH|DELETE)\s+\/\S*$/;
@@ -26,6 +27,9 @@ const WRITE_ACTION_KEYS: Readonly<Record<string, string>> = {
  */
 export const WRITE_ROUTE_KEYS: Readonly<Record<string, string>> = {
   'POST /billing-invoices/{id}/email': 'AUDIT.WRITE_ROUTE.INVOICE_EMAILED',
+  // QA D4283: a patient giving or taking back family access to their record.
+  'POST /me/patient/proxies': 'AUDIT.WRITE_ROUTE.FAMILY_ACCESS_GRANTED',
+  'DELETE /me/patient/proxies/{proxyId}': 'AUDIT.WRITE_ROUTE.FAMILY_ACCESS_REVOKED',
 };
 
 /** A write description without the API prefix some rows carry: « POST /api/x » reads as « POST /x ». */
@@ -49,6 +53,12 @@ export interface AuditRowDetail {
   reason: string | null;
   /** Whether the invoice PDF was attached; null when the row does not say. */
   attachment: boolean | null;
+  /** QA D4283: who received family access (the identifier the patient typed). */
+  beneficiary?: string | null;
+  /** QA D4283: their relationship to the patient, a code. */
+  relationship?: string | null;
+  /** QA D4283: the sections of the record they may read, codes. */
+  sections?: string | null;
 }
 
 /**
@@ -81,8 +91,17 @@ export function auditRowDetail(details: string | null | undefined): AuditRowDeta
   const reason =
     typeof data['reason'] === 'string' && data['reason'].trim() ? data['reason'].trim() : null;
   const attachment = typeof data['attachment'] === 'boolean' ? data['attachment'] : null;
-  if (recipients.length === 0 && !reason) return null;
-  return { recipients, reason, attachment };
+  const text = (key: string): string | null =>
+    typeof data[key] === 'string' && (data[key] as string).trim()
+      ? (data[key] as string).trim()
+      : null;
+  const beneficiary = text('beneficiary');
+  const relationship = text('relationship');
+  const sections = text('sections');
+  if (recipients.length === 0 && !reason && !beneficiary) return null;
+  return beneficiary
+    ? { recipients, reason, attachment, beneficiary, relationship, sections }
+    : { recipients, reason, attachment };
 }
 
 /** A raw enum token in free text: ROLE_PATIENT, SUBMIT_FOR_QA, PENDING_QA_REVIEW. */
@@ -196,6 +215,11 @@ export class AuditDescriptionService {
       return label === value ? this.lookup(value, 'AUDIT.CODE', true) : label;
     }
     if (domain.startsWith('phrase:')) return this.phrase(value, domain.slice('phrase:'.length));
+    if (domain === 'featureKey') {
+      const titleKey = featureKeyTitleKey(value);
+      return titleKey ? this.translate.instant(titleKey) : value;
+    }
+    if (domain === 'flagState') return this.lookup(value.toUpperCase(), 'AUDIT.FLAG_STATE', false);
     return this.label(value, domain);
   }
 

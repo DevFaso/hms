@@ -23,6 +23,10 @@ export type AuditParamDomain =
   | 'labApprovalStatus'
   | 'scopeRefusal'
   | 'enum'
+  // QA D4318 (r82): a feature key read by its name (« Module de facturation »), and a
+  // switch's state read as « activé » / « désactivé », not `ff.platform.billing enabled=true`.
+  | 'featureKey'
+  | 'flagState'
   | `phrase:${string}`;
 
 export interface AuditDescriptionPattern {
@@ -441,7 +445,7 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     key: 'AUDIT.DESC.EMERGENCY_FLAG_KILLED',
     re: /^(EMERGENCY_[A-Z_]+) — Killed feature flag '([^']*)': (.*)$/,
     params: ['action', 'flag', 'reason'],
-    localise: { action: 'enum' },
+    localise: { action: 'enum', flag: 'featureKey' },
   },
   {
     key: 'AUDIT.DESC.EMERGENCY_ACTION',
@@ -471,17 +475,24 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     key: 'AUDIT.DESC.FLAG_OVERRIDE_DELETED',
     re: /^Feature flag override deleted key=(\S*)(.*) previousEnabled=(\S*)$/,
     params: ['key', 'scope', 'previous'],
+    localise: { key: 'featureKey', previous: 'flagState' },
   },
   {
     key: 'AUDIT.DESC.FLAG_OVERRIDE',
     re: /^Feature flag override (\S+) key=(\S*) enabled=(\S*)(.*) previousEnabled=(\S*)$/,
     params: ['verb', 'key', 'enabled', 'scope', 'previous'],
-    localise: { verb: 'phrase:FLAG_VERB' },
+    localise: {
+      verb: 'phrase:FLAG_VERB',
+      key: 'featureKey',
+      enabled: 'flagState',
+      previous: 'flagState',
+    },
   },
   {
     key: 'AUDIT.DESC.PLAN_TIER_BLOCKED',
     re: /^Plan-tier gate blocked flag '([^']*)' for organization (\S+)$/,
     params: ['flag', 'org'],
+    localise: { flag: 'featureKey' },
   },
   {
     key: 'AUDIT.DESC.API_KEY_EVENT',

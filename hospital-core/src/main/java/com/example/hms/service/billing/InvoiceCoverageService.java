@@ -743,6 +743,30 @@ public class InvoiceCoverageService {
     }
 
     /**
+     * Review of #1418 (F4): the coverage a share ALREADY recorded is measured against (a pharmacy cover approved, a
+     * fill handed over): the patient's coverage on {@code day} by the desk's order, with none of the checks that
+     * choose a NEW share ({@link #coverageOn}), so a link made before D4228, or a payer deactivated since, never
+     * takes back what the insurer already owes.
+     */
+    Optional<Coverage> recordedCoverageOn(UUID patientId, UUID hospitalId, LocalDate day) {
+        List<PatientInsurance> candidates = insuranceRepository.findByPatient_IdAndAssignment_Hospital_Id(patientId,
+            hospitalId);
+        if (candidates == null) {
+            return Optional.empty();
+        }
+        for (PatientInsurance insurance : CoverageOrder.ordered(candidates, day)) {
+            if (insurance.getPayerPlanId() == null) {
+                continue;
+            }
+            Optional<Coverage> coverage = planOn(insurance, hospitalId, day);
+            if (coverage.isPresent()) {
+                return coverage;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
      * QA D3250 (r70): the coverage an invoice issued on {@code day} would bill, by the same rule as
      * {@link #applyAtIssue}: what the desk attests at check-in and shows in its snapshot. Empty when none applies.
      */
@@ -763,7 +787,7 @@ public class InvoiceCoverageService {
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Optional<CoverageQuote> quote(UUID patientId, UUID hospitalId, LocalDate day, BigDecimal amount,
                                          PriceListCategory category, UUID priceListItemId) {
-        return quoteExcluding(patientId, hospitalId, day, amount, category, priceListItemId, null);
+        return quoteExcluding(patientId, hospitalId, day, amount, category, priceListItemId, null, true);
     }
 
     /**
@@ -773,17 +797,28 @@ public class InvoiceCoverageService {
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Optional<CoverageQuote> quoteForPrescription(UUID patientId, UUID hospitalId, LocalDate day,
                                                         BigDecimal amount, UUID excludedPrescriptionId) {
-        return quoteExcluding(patientId, hospitalId, day, amount, null, null, excludedPrescriptionId);
+        return quoteExcluding(patientId, hospitalId, day, amount, null, null, excludedPrescriptionId, true);
+    }
+
+    /**
+     * Review of #1418 (F4): {@link #quoteForPrescription} for a share already recorded (a cover approved, a fill handed
+     * over): measured on the patient's coverage without the checks that choose a new share.
+     */
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public Optional<CoverageQuote> quoteForRecordedPrescription(UUID patientId, UUID hospitalId, LocalDate day,
+                                                                BigDecimal amount, UUID excludedPrescriptionId) {
+        return quoteExcluding(patientId, hospitalId, day, amount, null, null, excludedPrescriptionId, false);
     }
 
     @SuppressWarnings("java:S107") // the quote's own inputs; a parameter object would only rename them
     private Optional<CoverageQuote> quoteExcluding(UUID patientId, UUID hospitalId, LocalDate day, BigDecimal amount,
                                                    PriceListCategory category, UUID priceListItemId,
-                                                   UUID excludedPrescriptionId) {
+                                                   UUID excludedPrescriptionId, boolean newShare) {
         if (patientId == null || hospitalId == null || day == null) {
             return Optional.empty();
         }
-        Optional<Coverage> found = coverageOn(patientId, hospitalId, day);
+        Optional<Coverage> found = newShare ? coverageOn(patientId, hospitalId, day)
+            : recordedCoverageOn(patientId, hospitalId, day);
         if (found.isEmpty()) {
             return Optional.empty();
         }

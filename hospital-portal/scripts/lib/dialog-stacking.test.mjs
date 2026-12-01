@@ -145,6 +145,11 @@ const NESTED_DIALOGS = new Map([
     'src/app/admin-assignments/admin-assignments.html::div.modal[admin-assignments-dialog-3-title] => div.modal[admin-assignments-dialog-1-title]',
     'src/app/admin-assignments/admin-assignments.spec.ts',
   ],
+  // QA D4319 (r82): the reactivation question is another mode of the same modal signal.
+  [
+    'src/app/admin-assignments/admin-assignments.html::div.modal[admin-assignments-dialog-3-title] => div.modal[admin-assignments-reactivate-title]',
+    'src/app/admin-assignments/admin-assignments.spec.ts',
+  ],
   [
     "src/app/bed-board/bed-board.html::div.modal['BED_BOARD.PRECAUTIONS' | translate] => app-reason-dialog[BED_BOARD.DISCONTINUE_PROMPT]",
     SPEC_BED_BOARD,

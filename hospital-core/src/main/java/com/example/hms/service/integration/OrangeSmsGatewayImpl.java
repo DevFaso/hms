@@ -101,6 +101,9 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
 
     private static final Pattern SENDER_ADDRESS = Pattern.compile("tel:\\+[1-9]\\d{1,14}");
     private static final Pattern SENDER_NAME = Pattern.compile("[A-Za-z0-9 ]{1,11}");
+    /** Orange documents its resource ids as xxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx; any id-safe token is accepted. */
+    private static final Pattern RESOURCE_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9-]{0,63}");
+    private static final String REQUESTS_SEGMENT = "/requests/";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     /** Sleeps for a number of nanoseconds; swapped in tests so pacing needs no wall clock. */
@@ -214,6 +217,11 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
     }
 
     @Override
+    public String providerName() {
+        return "orange";
+    }
+
+    @Override
     public boolean isConfigured() {
         return senderValid && StringUtils.hasText(clientId) && StringUtils.hasText(clientSecret);
     }
@@ -278,13 +286,15 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
                         + "Do not resend the whole batch: the accepted messages were charged.",
                     i, allowed.size(), mask(target), ex.getMessage(), notAttempted);
                 return new SmsDispatch(false,
-                    summary(accepted, notAllowlisted, mask(target), ex.getMessage(), notAttempted));
+                    summary(accepted, notAllowlisted, mask(target), ex.getMessage(), notAttempted),
+                    messageIds(accepted));
             }
         }
-        return new SmsDispatch(notAllowlisted.isEmpty(), summary(accepted, notAllowlisted, null, null, 0));
+        return new SmsDispatch(notAllowlisted.isEmpty(), summary(accepted, notAllowlisted, null, null, 0),
+            messageIds(accepted));
     }
 
-    /** One paid request. Returns Orange's acceptance record (masked recipient, resource URL). */
+    /** One paid request. Returns Orange's acceptance record (masked recipient, resource URL, message id). */
     private ObjectNode sendOne(String e164, String message) {
         Map<String, Object> request = new LinkedHashMap<>();
         request.put("address", "tel:" + e164);
@@ -353,7 +363,46 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
         ObjectNode node = JsonNodeFactory.instance.objectNode();
         node.put("recipient", mask(e164));
         node.put("resourceURL", resourceUrl);
+        node.put("messageId", resourceId(resourceUrl));
         return node;
+    }
+
+    /**
+     * The resource id at the end of Orange's resource URL
+     * ({@code .../outbound/tel%3A%2B2260000/requests/<id>}): what a delivery
+     * receipt echoes in {@code callbackData}. Null when the URL has no
+     * id-shaped segment right after {@code /requests/}.
+     */
+    static String resourceId(String resourceUrl) {
+        if (!StringUtils.hasText(resourceUrl)) {
+            return null;
+        }
+        String url = resourceUrl.trim();
+        int query = url.indexOf('?');
+        if (query >= 0) {
+            url = url.substring(0, query);
+        }
+        while (url.endsWith("/")) {
+            url = url.substring(0, url.length() - 1);
+        }
+        int at = url.lastIndexOf(REQUESTS_SEGMENT);
+        if (at < 0) {
+            return null;
+        }
+        String last = url.substring(at + REQUESTS_SEGMENT.length());
+        return RESOURCE_ID.matcher(last).matches() ? last : null;
+    }
+
+    /** The accepted messages' ids, in order; a message without one is left out. */
+    private static List<String> messageIds(ArrayNode accepted) {
+        List<String> ids = new ArrayList<>(accepted.size());
+        for (JsonNode node : accepted) {
+            String id = text(node, "messageId");
+            if (id != null) {
+                ids.add(id);
+            }
+        }
+        return ids;
     }
 
     private static String summary(ArrayNode accepted, ArrayNode notAllowlisted, String failedRecipient,

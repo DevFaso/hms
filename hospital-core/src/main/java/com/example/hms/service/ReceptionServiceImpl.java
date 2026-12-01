@@ -231,6 +231,13 @@ public class ReceptionServiceImpl implements ReceptionService {
 
     @Override
     public FrontDeskPatientSnapshotDTO getPatientSnapshot(UUID patientId, UUID hospitalId, UUID appointmentId) {
+        // QA D4284: the desk snapshot is one hospital's (its record number,
+        // insurance, balance). In global view there is none: the same « select
+        // a hospital » refusal as every other one-hospital action, not a 500.
+        if (hospitalId == null) {
+            throw new com.example.hms.exception.HospitalScopeRefusedException(
+                "Select a hospital: this action needs one hospital and the request is in global view.");
+        }
         // Unscoped lookup plus an explicit registration check — the pattern
         // PatientRepository.findByIdUnscoped's javadoc prescribes.
         //
@@ -1610,7 +1617,8 @@ public class ReceptionServiceImpl implements ReceptionService {
 
     private WaitlistEntryResponseDTO toWaitlistResponse(AppointmentWaitlist e, UUID hospitalId) {
         Patient p = e.getPatient();
-        String mrn = p.getHospitalRegistrations().stream()
+        // QA D4284 class: no hospital, no record number (never a NullPointerException).
+        String mrn = hospitalId == null ? null : p.getHospitalRegistrations().stream()
                 .filter(r -> r.getHospital() != null && hospitalId.equals(r.getHospital().getId()))
                 .map(PatientHospitalRegistration::getMrn)
                 .findFirst().orElse(null);

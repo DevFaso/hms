@@ -479,6 +479,11 @@ class InvoiceCoverageServiceTest {
         assertThat(service.applyAtIssue(invoice, BILLING_A)).isEqualByComparingTo("0");
         assertThat(ledger).isEmpty();
 
+        // Review of #1418 (F4): a share already recorded (a pharmacy cover, a fill handed over) is still priced.
+        assertThat(service.quoteForPrescription(patientId, HOSPITAL_A, day, new BigDecimal("2000"), null)).isEmpty();
+        assertThat(service.quoteForRecordedPrescription(patientId, HOSPITAL_A, day, new BigDecimal("2000"), null))
+            .hasValueSatisfying(quote -> assertThat(quote.payerShare()).isEqualByComparingTo("1600"));
+
         coverage.setPayerCode("RAMU");
         coverage.setProviderName("RAMU");
         assertThat(service.billedCoverage(patientId, HOSPITAL_A, day)).contains(coverage);

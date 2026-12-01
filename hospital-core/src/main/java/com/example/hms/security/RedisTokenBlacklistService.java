@@ -142,5 +142,25 @@ public class RedisTokenBlacklistService implements TokenBlacklistService {
             return;
         }
         redisTemplate.delete(LOCK_PREFIX + sessionId);
+        redisTemplate.opsForValue().set(UNLOCK_PREFIX + sessionId, Long.toString(System.currentTimeMillis()),
+            Duration.ofMillis(UNLOCK_REMEMBERED_MS));
+    }
+
+    private static final String UNLOCK_PREFIX = "hms:session-unlock:";
+
+    @Override
+    public Long sessionUnlockedAt(String sessionId) {
+        if (sessionId == null || sessionId.isBlank()) {
+            return null;
+        }
+        String value = redisTemplate.opsForValue().get(UNLOCK_PREFIX + sessionId);
+        if (value == null) {
+            return null;
+        }
+        try {
+            return Long.valueOf(value);
+        } catch (NumberFormatException unreadable) {
+            return null; // an unlock at an unknown time proves nothing
+        }
     }
 }

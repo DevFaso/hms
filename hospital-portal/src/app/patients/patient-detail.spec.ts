@@ -58,7 +58,10 @@ describe('PatientDetailComponent', () => {
       'getById',
       'addressHistory',
       'downloadRecordPdf',
+      // QA D4712: the portal-activation card reads its SMS state when it renders.
+      'getPortalActivationSmsStatus',
     ]);
+    patientServiceSpy.getPortalActivationSmsStatus.and.returnValue(of(null));
     vitalServiceSpy = jasmine.createSpyObj('VitalSignService', ['getRecent', 'getGrowthChart']);
     encounterServiceSpy = jasmine.createSpyObj('EncounterService', ['list', 'listForPatient']);
     appointmentServiceSpy = jasmine.createSpyObj('AppointmentService', ['list']);

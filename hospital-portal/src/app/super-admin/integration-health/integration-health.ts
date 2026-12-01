@@ -138,6 +138,15 @@ export class IntegrationHealthComponent implements OnInit {
     }
   }
 
+  /**
+   * QA D4702 (r82): a connector with nothing connected behind it has no health to show: never a red
+   * « EN ÉCHEC » (nor a green « SAIN ») next to « Non configurée ». The server rolls such a row up the
+   * same way; this keeps the card right whatever it stored.
+   */
+  pillStatus(row: IntegrationHealthRow): IntegrationHealthStatus {
+    return row.stub ? 'NO_HISTORY' : row.rolledUpStatus;
+  }
+
   statusColor(status: IntegrationHealthStatus): string {
     switch (status) {
       case 'HEALTHY':

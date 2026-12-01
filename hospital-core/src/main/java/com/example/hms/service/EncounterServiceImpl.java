@@ -167,6 +167,26 @@ public class EncounterServiceImpl implements EncounterService {
     @Override
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public List<EncounterResponseDTO> getEncountersByDoctorIdentifier(String identifier, Locale locale) {
+        // SECURITY: Determine caller's active hospital once to avoid repeated lookups
+        UUID activeHospitalId = roleValidator.requireActiveHospitalId();
+        if (activeHospitalId != null) {
+            // QA D4282: for a hospital's clinician, an identifier that names nobody,
+            // somebody at another hospital, somebody no longer active here or no
+            // care provider here all get the same empty list: the search tells
+            // nothing about other hospitals' staff. The row searched is the
+            // person's row at this hospital, never the first one found.
+            Staff here = staffAtHospital(identifier, activeHospitalId);
+            if (here == null || here.getUser() == null
+                    || !roleValidator.isEncounterProvider(here.getUser().getId(), activeHospitalId)) {
+                return List.of();
+            }
+            UUID hereId = here.getId();
+            return encounterRepository.findByStaff_Id(hereId).stream()
+                .filter(e -> e.getHospital() != null && activeHospitalId.equals(e.getHospital().getId()))
+                .filter(e -> !e.isPrescriptionAnchor())
+                .map(encounterMapper::toEncounterResponseDTO)
+                .toList();
+        }
         UUID staffId = resolveStaffIdByIdentifier(identifier);
         Staff staff = staffRepository.findById(staffId)
             .orElseThrow(() -> new ResourceNotFoundException(MSG_STAFF_NOT_FOUND, staffId));
@@ -177,8 +197,6 @@ public class EncounterServiceImpl implements EncounterService {
             throw new BusinessException(MSG_ENCOUNTER_STAFF_INVALID);
         }
 
-        // SECURITY: Determine caller's active hospital once to avoid repeated lookups
-        UUID activeHospitalId = roleValidator.requireActiveHospitalId();
         return encounterRepository.findByStaff_Id(staffId).stream()
             .filter(e ->
                 activeHospitalId == null // super-admin
@@ -187,6 +205,49 @@ public class EncounterServiceImpl implements EncounterService {
             .filter(e -> !e.isPrescriptionAnchor())
             .map(encounterMapper::toEncounterResponseDTO)
             .toList();
+    }
+
+    /**
+     * The active staff row at {@code hospitalId} that an identifier (UUID | email
+     * | username | license/roleCode) names, or null; never throws. A person with
+     * rows at several hospitals is searched through their row at this one.
+     */
+    private Staff staffAtHospital(String identifier, UUID hospitalId) {
+        if (identifier == null || identifier.isBlank()) {
+            return null;
+        }
+        String typed = identifier.trim();
+        if (typed.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")) {
+            return staffRepository.findByIdAndHospital_IdAndActiveTrue(UUID.fromString(typed), hospitalId).orElse(null);
+        }
+        Staff named = null;
+        if (typed.contains("@")) {
+            java.util.List<Staff> matches = staffRepository.findByUserEmail(typed);
+            for (Staff match : matches) {
+                if (isActiveAt(match, hospitalId)) {
+                    return match;
+                }
+            }
+            named = matches.isEmpty() ? null : matches.get(0);
+        }
+        if (named == null) {
+            named = staffRepository.findByUsernameOrLicenseOrRoleCode(typed).orElse(null);
+        }
+        if (named == null) {
+            return null;
+        }
+        if (isActiveAt(named, hospitalId)) {
+            return named;
+        }
+        // The same person's row here, when the one found is another hospital's.
+        return named.getUser() == null || named.getUser().getId() == null ? null
+            : staffRepository.findByUserIdAndHospitalId(named.getUser().getId(), hospitalId)
+                .filter(row -> isActiveAt(row, hospitalId))
+                .orElse(null);
+    }
+
+    private static boolean isActiveAt(Staff staff, UUID hospitalId) {
+        return staff.isActive() && staff.getHospital() != null && hospitalId.equals(staff.getHospital().getId());
     }
 
     /** Accepts UUID | email | username | license/roleCode and returns Staff ID. */

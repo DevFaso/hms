@@ -273,10 +273,10 @@
     "evidence": [".filter-card .filter-field input,\n.filter-card .filter-field select"],
     "control": "input"
   },
-  "src/app/super-admin/audit-search/audit-search.html::input::7c5cc6fd7fd677d74796::0": {
+  "src/app/super-admin/audit-search/audit-search.html::select::f000a602bd7bc583e7ed::0": {
     "reason": "Existing module-specific control styling sets padding via .filter-card .filter-field input,\n.filter-card .filter-field select. Preserve that styled layout instead of adding a second form-control skin.",
     "evidence": [".filter-card .filter-field input,\n.filter-card .filter-field select"],
-    "control": "input"
+    "control": "select"
   },
   "src/app/super-admin/audit-search/audit-search.html::input::7cec243564f7f6e0a549::0": {
     "reason": "Existing module-specific control styling sets padding via .filter-card .filter-field input,\n.filter-card .filter-field select. Preserve that styled layout instead of adding a second form-control skin.",

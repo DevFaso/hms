@@ -52,12 +52,14 @@
           @for (row of rows(); track row.region) {
             <tr>
               <td class="region-cell">
-                <span class="region-badge" [class]="'region-badge--' + row.region.toLowerCase()">
-                  {{ row.region }}
-                </span>
-                <span class="region-label">
-                  {{ row.region | keyLabel: 'ORG_REGION.CODE.' }}
-                </span>
+                <div class="cell-box">
+                  <span class="region-badge" [class]="'region-badge--' + row.region.toLowerCase()">
+                    {{ row.region }}
+                  </span>
+                  <span class="region-label">
+                    {{ row.region | keyLabel: 'ORG_REGION.CODE.' }}
+                  </span>
+                </div>
               </td>
               <td>
                 {{

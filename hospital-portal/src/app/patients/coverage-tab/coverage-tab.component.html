@@ -99,28 +99,30 @@
                 }
               </td>
               <td class="actions-cell">
-                @if (canEdit) {
-                  <button
-                    type="button"
-                    class="btn-secondary btn-sm"
-                    [title]="'COMMON.EDIT' | translate"
-                    [attr.aria-label]="'COMMON.EDIT' | translate"
-                    (click)="openEdit(i)"
-                    [attr.aria-label]="'COMMON.EDIT' | translate"
-                  >
-                    <span class="material-symbols-outlined" aria-hidden="true">edit</span>
-                  </button>
-                  <button
-                    type="button"
-                    class="btn-secondary btn-sm danger"
-                    [title]="'COMMON.DELETE' | translate"
-                    [attr.aria-label]="'COMMON.DELETE' | translate"
-                    (click)="confirmDelete(i)"
-                    [attr.aria-label]="'COMMON.DELETE' | translate"
-                  >
-                    <span class="material-symbols-outlined" aria-hidden="true">delete</span>
-                  </button>
-                }
+                <div class="cell-box row-actions">
+                  @if (canEdit) {
+                    <button
+                      type="button"
+                      class="btn-secondary btn-sm"
+                      [title]="'COMMON.EDIT' | translate"
+                      [attr.aria-label]="'COMMON.EDIT' | translate"
+                      (click)="openEdit(i)"
+                      [attr.aria-label]="'COMMON.EDIT' | translate"
+                    >
+                      <span class="material-symbols-outlined" aria-hidden="true">edit</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-secondary btn-sm danger"
+                      [title]="'COMMON.DELETE' | translate"
+                      [attr.aria-label]="'COMMON.DELETE' | translate"
+                      (click)="confirmDelete(i)"
+                      [attr.aria-label]="'COMMON.DELETE' | translate"
+                    >
+                      <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+                    </button>
+                  }
+                </div>
               </td>
             </tr>
           }
