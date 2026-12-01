@@ -1134,6 +1134,8 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     private UserRoleHospitalAssignment reissueCode(UserRoleHospitalAssignment assignment, boolean resendNotifications) {
         // QA D789: no fresh invitation into an archived hospital.
         FacilityAssignmentGuard.requireOpenForAssignment(assignment.getHospital());
+        // QA D4804: no fresh code, sent or not, for a child under 13.
+        requireOwnAccountAge(assignment);
         assignment.setAssignmentCode(generateAssignCode(assignment.getUser(), assignment.getHospital()));
         assignment.setConfirmationCode(generateConfirmationCode());
         assignment.setConfirmationSentAt(LocalDateTime.now());
@@ -1258,6 +1260,8 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         if (assignment.getConfirmationVerifiedAt() != null) {
             throw new BusinessException(MSG_ASSIGNMENT_ALREADY_CONFIRMED);
         }
+        // QA D4804: the generic path shows no code for a child under 13 either.
+        requireOwnAccountAge(assignment);
         User registrar = assignment.getRegisteredBy();
         User actor = requireCallerAccount();
         if (registrar == null || registrar.getId() == null || !registrar.getId().equals(actor.getId())) {
@@ -3549,6 +3553,8 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         if (assignment.getConfirmationVerifiedAt() != null) {
             throw new com.example.hms.exception.ConflictException("assignment.resend.alreadyVerified");
         }
+        // QA D4804: and no code re-sent for a child under 13.
+        requireOwnAccountAge(assignment);
         notifyAssignee(assignment);
     }
 

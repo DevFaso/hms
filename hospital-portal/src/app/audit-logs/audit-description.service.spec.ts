@@ -596,6 +596,31 @@ describe('AuditDescriptionService: routes that name their own action (QA D4226, 
     });
   });
 
+  it('QA D4283: a family-access grant shows who received it and the sections shared', () => {
+    const detail = auditRowDetail(
+      JSON.stringify({
+        beneficiary: 'moussa.aidant',
+        relationship: 'PARENT',
+        sections: 'MEDICATIONS,LAB_RESULTS',
+        expiresAt: null,
+      }),
+    );
+    expect(detail).toEqual({
+      recipients: [],
+      reason: null,
+      attachment: null,
+      beneficiary: 'moussa.aidant',
+      relationship: 'PARENT',
+      sections: 'MEDICATIONS,LAB_RESULTS',
+    });
+    expect(WRITE_ROUTE_KEYS['POST /me/patient/proxies']).toBe(
+      'AUDIT.WRITE_ROUTE.FAMILY_ACCESS_GRANTED',
+    );
+    expect(WRITE_ROUTE_KEYS['DELETE /me/patient/proxies/{proxyId}']).toBe(
+      'AUDIT.WRITE_ROUTE.FAMILY_ACCESS_REVOKED',
+    );
+  });
+
   it('a row with no details, broken details or nothing to show has no detail', () => {
     expect(auditRowDetail(null)).toBeNull();
     expect(auditRowDetail('')).toBeNull();

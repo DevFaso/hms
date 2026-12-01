@@ -1933,9 +1933,15 @@
     "WRITE_PATCH": "Updated: {{entity}}",
     "WRITE_DELETE": "Deleted: {{entity}}",
     "WRITE_ENTITY_UNKNOWN": "record",
-    "WRITE_ROUTE": { "INVOICE_EMAILED": "Invoice sent by e-mail" },
+    "WRITE_ROUTE": {
+      "INVOICE_EMAILED": "Invoice sent by e-mail",
+      "FAMILY_ACCESS_GRANTED": "Family access granted",
+      "FAMILY_ACCESS_REVOKED": "Family access withdrawn"
+    },
     "DETAIL_OPEN": "Show the detail",
     "DETAIL_RECIPIENTS": "Recipients",
+    "DETAIL_BENEFICIARY": "Given to",
+    "DETAIL_SECTIONS": "Sections shared",
     "DETAIL_REASON": "Reason",
     "DETAIL_ATTACHMENT": "Invoice PDF attached",
     "RECIPIENT_KIND": {
@@ -15278,7 +15284,7 @@
   "MFA": {
     "CHALLENGE_CODE_HINT": "Enter the 6-digit code from your authenticator app, or an 8-character backup code.",
     "CHALLENGE_NOT_ENROLLED": "Your account requires multi-factor authentication, but you haven't set it up yet. Please enroll now.",
-    "CHALLENGE_SIGNED_IN_AS": "Signed in as {{username}}",
+    "CHALLENGE_ACCOUNT": "Account: {{username}}",
     "CHALLENGE_TITLE": "Verify Your Identity",
     "CHALLENGE_VERIFY": "Verify",
     "CHALLENGE_VERIFYING": "Verifying…",

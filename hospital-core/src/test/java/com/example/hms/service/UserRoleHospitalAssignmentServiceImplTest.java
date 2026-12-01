@@ -2493,4 +2493,34 @@ class UserRoleHospitalAssignmentServiceImplTest {
             org.springframework.security.core.context.SecurityContextHolder.clearContext();
         }
     }
+
+    @Test
+    void theGenericAssignmentPathsShowRegenerateAndResendNoCodeForAChildUnder13_D4804() {
+        patientInvitationBorn(java.time.LocalDate.now().minusYears(8));
+        actAsRegistrar(true);
+        UUID id = assignment.getId();
+
+        assertThatThrownBy(() -> service.revealActivationCode(id))
+            .isInstanceOf(com.example.hms.exception.BusinessException.class)
+            .hasMessageNotContaining(VALID_PIN)
+            .extracting("messageKey").isEqualTo("portal.minor.noAccountUnder13");
+        assertThatThrownBy(() -> service.regenerateAssignmentCode(id, true))
+            .isInstanceOf(com.example.hms.exception.BusinessException.class)
+            .extracting("messageKey").isEqualTo("portal.minor.noAccountUnder13");
+        assertThatThrownBy(() -> service.resendNotifications(id))
+            .isInstanceOf(com.example.hms.exception.BusinessException.class)
+            .extracting("messageKey").isEqualTo("portal.minor.noAccountUnder13");
+
+        assertThat(assignment.getConfirmationCode()).isEqualTo(VALID_PIN);
+        verify(assignmentRepository, never()).save(any());
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
+    void theGenericRevealStillShowsTheRegistrarACodeFrom13_D4804() {
+        patientInvitationBorn(java.time.LocalDate.now().minusYears(13));
+        actAsRegistrar(true);
+
+        assertThat(service.revealActivationCode(assignment.getId()).confirmationCode()).isEqualTo(VALID_PIN);
+    }
 }

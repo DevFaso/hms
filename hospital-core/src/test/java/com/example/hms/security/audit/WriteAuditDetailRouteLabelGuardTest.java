@@ -31,7 +31,8 @@ class WriteAuditDetailRouteLabelGuardTest {
 
     /** The classes that state details on their audit row, and the write route each serves. */
     private static final Map<String, String> ROUTE_OF = Map.of(
-        "InvoiceEmailService.java", "POST /billing-invoices/{id}/email");
+        "InvoiceEmailService.java", "POST /billing-invoices/{id}/email",
+        "PatientPortalController.java", "POST /me/patient/proxies");
 
     @Test
     void everyHandlerThatKeepsDetailsIsListedWithItsRoute() throws IOException {

@@ -37,6 +37,8 @@ public class InMemoryTokenBlacklistService implements TokenBlacklistService {
 
     /** session id → { locked at, lock expires at }, epoch-millis */
     private final Map<String, long[]> lockedSessions = new ConcurrentHashMap<>();
+    /** session id → { unlocked at, remembered until }, epoch-millis */
+    private final Map<String, long[]> unlockedSessions = new ConcurrentHashMap<>();
 
     @Override
     public void lockSession(String sessionId, long lockedAtMs, long expirationMs) {
@@ -64,7 +66,18 @@ public class InMemoryTokenBlacklistService implements TokenBlacklistService {
     public void unlockSession(String sessionId) {
         if (sessionId != null) {
             lockedSessions.remove(sessionId);
+            long now = System.currentTimeMillis();
+            unlockedSessions.put(sessionId, new long[] {now, now + UNLOCK_REMEMBERED_MS});
         }
+    }
+
+    @Override
+    public Long sessionUnlockedAt(String sessionId) {
+        if (sessionId == null || sessionId.isBlank()) {
+            return null;
+        }
+        long[] unlock = unlockedSessions.get(sessionId);
+        return unlock == null || unlock[1] <= System.currentTimeMillis() ? null : Long.valueOf(unlock[0]);
     }
 
     @Override
@@ -137,6 +150,7 @@ public class InMemoryTokenBlacklistService implements TokenBlacklistService {
         blacklistedTokens.entrySet().removeIf(e -> e.getValue() <= now);
         recentlyRotated.entrySet().removeIf(e -> e.getValue() <= now);
         lockedSessions.entrySet().removeIf(e -> e.getValue()[1] <= now);
+        unlockedSessions.entrySet().removeIf(e -> e.getValue()[1] <= now);
         claimedOnly.removeIf(jti -> !blacklistedTokens.containsKey(jti));
         int evicted = before - blacklistedTokens.size();
         if (evicted > 0) {
