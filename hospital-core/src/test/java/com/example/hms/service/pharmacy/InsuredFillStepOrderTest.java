@@ -117,6 +117,9 @@ class InsuredFillStepOrderTest {
                 .thenReturn(Optional.of(stocked));
 
         // The patient's plan pays 75 % of the fill, by the invoice's coverage quote.
+        lenient().when(coverage.quoteForRecordedPrescription(eq(patientId), eq(hospitalId), any(), any(), any()))
+            .thenAnswer(call -> coverage.quoteForPrescription(call.getArgument(0), call.getArgument(1),
+                call.getArgument(2), call.getArgument(3), call.getArgument(4)));
         lenient().when(coverage.quoteForPrescription(eq(patientId), eq(hospitalId), any(), any(), any()))
                 .thenAnswer(call -> {
                     BigDecimal charge = call.getArgument(3);

@@ -600,6 +600,66 @@ class PayerCatalogueServiceTest {
             .isInstanceOf(FieldBusinessException.class);
     }
 
+    @Test
+    @DisplayName("QA D4228: a coverage of one payer is never linked to a plan of another payer of the hospital; a "
+        + "coverage naming no payer of the hospital takes any of its plans")
+    void aPlanIsLinkedOnlyToItsOwnInsurersCoverage() {
+        Payer testA = payer(true);
+        Payer r82 = withId(Payer.builder().hospitalId(HOSPITAL).code("R82B-MUT").name("Mutuelle R82-BILLING")
+            .payerType(PayerType.MUTUELLE).active(true).build());
+        when(payers.findByHospitalIdOrderByCodeAsc(HOSPITAL)).thenReturn(List.of(testA, r82));
+        PayerPlan essentielle = plan(testA, TODAY.minusDays(30), null);
+        when(plans.findByIdAndHospitalId(essentielle.getId(), HOSPITAL)).thenReturn(Optional.of(essentielle));
+        UUID planId = essentielle.getId();
+
+        // By the code (case and spaces ignored), then by the insurer name when the code names no payer.
+        assertThatThrownBy(() -> service.requirePlanOfRecordedInsurer(planId, " r82b-mut ", null, HOSPITAL))
+            .isInstanceOfSatisfying(FieldBusinessException.class, refused -> {
+                assertThat(refused.getField()).isEqualTo("payerPlanId");
+                assertThat(refused.getMessage()).isEqualTo("La formule Formule Test Essentielle est de Mutuelle "
+                    + "Test A (FICTIVE), mais cette couverture est chez Mutuelle R82-BILLING. Choisissez une formule "
+                    + "de Mutuelle R82-BILLING.");
+            });
+        assertThatThrownBy(() -> service.requirePlanOfRecordedInsurer(planId, "AUTRE", "mutuelle  r82-billing",
+            HOSPITAL)).isInstanceOf(FieldBusinessException.class);
+
+        // Review of #1418 (F2): the name decides before the code (Agreement.matchRank): a row coded MUT-TEST-A but
+        // named Mutuelle R82-BILLING is R82's, and the edit is refused under the field the caller names.
+        assertThatThrownBy(() -> service.requirePlanOfRecordedInsurer(planId, "MUT-TEST-A", "Mutuelle R82-BILLING",
+            HOSPITAL, "providerName"))
+            .isInstanceOfSatisfying(FieldBusinessException.class,
+                refused -> assertThat(refused.getField()).isEqualTo("providerName"));
+
+        // Its own payer, a code or name of no payer here, or no plan: let through.
+        service.requirePlanOfRecordedInsurer(planId, "MUT-TEST-A", "Mutuelle Test A (FICTIVE)", HOSPITAL);
+        service.requirePlanOfRecordedInsurer(planId, "CNSS-X", "Caisse inconnue", HOSPITAL);
+        service.requirePlanOfRecordedInsurer(planId, null, null, HOSPITAL);
+        service.requirePlanOfRecordedInsurer(null, "R82B-MUT", null, HOSPITAL);
+    }
+
+    @Test
+    @DisplayName("review of #1418 (F2): a code another insurer also uses never decides alone, and two payers of the "
+        + "same name are both the insurer")
+    void theInsurerIsMatchedAsAnAgreementIs() {
+        Payer testA = payer(true);
+        // Another hospital's « R82B-MUT » was typed on a row of « Assurance Kadi »: the code is not that payer's.
+        Payer r82 = withId(Payer.builder().hospitalId(HOSPITAL).code("R82B-MUT").name("Mutuelle R82-BILLING")
+            .payerType(PayerType.MUTUELLE).active(true).build());
+        Payer twin = withId(Payer.builder().hospitalId(HOSPITAL).code("MTA-2").name("Mutuelle Test A (FICTIVE)")
+            .payerType(PayerType.MUTUELLE).active(true).build());
+        when(payers.findByHospitalIdOrderByCodeAsc(HOSPITAL)).thenReturn(List.of(testA, r82, twin));
+        PayerPlan essentielle = plan(testA, TODAY.minusDays(30), null);
+        when(plans.findByIdAndHospitalId(essentielle.getId(), HOSPITAL)).thenReturn(Optional.of(essentielle));
+        UUID planId = essentielle.getId();
+
+        service.requirePlanOfRecordedInsurer(planId, "R82B-MUT", "Assurance Kadi", HOSPITAL);
+        // Two payers named alike: the plan of either is the insurer's.
+        service.requirePlanOfRecordedInsurer(planId, null, "Mutuelle Test A (FICTIVE)", HOSPITAL);
+        PayerPlan twinPlan = plan(twin, TODAY.minusDays(30), null);
+        when(plans.findByIdAndHospitalId(twinPlan.getId(), HOSPITAL)).thenReturn(Optional.of(twinPlan));
+        service.requirePlanOfRecordedInsurer(twinPlan.getId(), null, "Mutuelle Test A (FICTIVE)", HOSPITAL);
+    }
+
     /**
      * QA D3601 (r72): another hospital's plan is read at that hospital (the row's own), never through the acting
      * scope; a plan of any other hospital than the one named for it is dropped, and a payer of another hospital is

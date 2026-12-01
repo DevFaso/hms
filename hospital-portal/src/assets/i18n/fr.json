@@ -2714,6 +2714,7 @@
       "CASH_SESSION_REVIEWED": "Caisse vérifiée"
     },
     "INSURER_CLAIM_EVENT": {
+      "INSURER_CLAIM_SEND_DATE_CORRECTED": "Date d’envoi du bordereau corrigée",
       "INSURER_CLAIM_DRAFT_CREATED": "Brouillon de bordereau créé",
       "INSURER_CLAIM_DRAFT_CHANGED": "Brouillon de bordereau modifié",
       "INSURER_CLAIM_DRAFT_DELETED": "Brouillon de bordereau supprimé",
@@ -8194,6 +8195,7 @@
         "INSURER_CLAIM_BATCH_DRAFTED": "Brouillon de bordereau préparé ou modifié",
         "INSURER_CLAIM_BATCH_SUBMITTED": "Bordereau envoyé à l’organisme",
         "INSURER_CLAIM_BATCH_CANCELLED": "Bordereau annulé",
+        "INSURER_CLAIM_BATCH_SEND_DATE_CORRECTED": "Date d’envoi du bordereau corrigée",
         "INSURER_CLAIM_BATCH_EXPORTED": "Bordereau exporté",
         "INSURER_PAYMENT_RECORDED": "Règlement assureur enregistré ou affecté",
         "INSURER_PAYMENT_REVERSED": "Règlement assureur annulé",
@@ -17462,6 +17464,19 @@
       "OPEN": "Ouvrir"
     },
     "BATCH": {
+      "RECEIVED_BY_PAYER": "Reçu par l’organisme le",
+      "RECEIVED_RECORDED": "Reçu par l’organisme le {{date}}",
+      "CHANGE_RECEIPT": "Corriger la date de réception",
+      "CORRECT_SEND_DATE": "Corriger la date d’envoi",
+      "SEND_DATE_NEW": "Date d’envoi exacte",
+      "SEND_DATE_REASON": "Motif de la correction",
+      "SEND_DATE_HELP": "Seule la date change : le numéro et les montants restent ceux envoyés. L’ancienneté des créances repart de la nouvelle date, qui ne peut être ni avant la fin de la période ou les soins, ni après la première réponse de l’organisme.",
+      "SEND_DATE_CONFIRM": "Corriger la date d’envoi du bordereau {{number}} au {{date}} ?",
+      "SEND_DATE_SAVED": "Date d’envoi corrigée.",
+      "SEND_DATE_CORRECTED_LINE": "Date d’envoi corrigée le {{at}} par {{by}} (date saisie à l’envoi : {{first}}). Motif : {{reason}}",
+      "DECIDED_ON": "Date de la décision de l’organisme",
+      "REFUSAL_META": "Décision de l’organisme du {{decided}} · saisie par {{by}} le {{at}}",
+      "REFUSAL_META_NO_DECISION": "Date de décision non saisie · saisie par {{by}} le {{at}}",
       "LOAD_FAILED": "Ce bordereau n’a pas pu être chargé.",
       "BACK": "Retour aux bordereaux",
       "PERIOD_LINE": "Soins du {{from}} au {{to}}",
