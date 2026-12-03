@@ -329,6 +329,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
         // Only a holder of a live link learns the policy; their link stays unspent.
         User user = resetToken.getUser();
         com.example.hms.security.PasswordPolicy.require("newPassword", newPassword, user);
+        userRepository.purgeMobileDevices(user.getId());
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         user.setForcePasswordChange(false);
         com.example.hms.utility.TemporaryPasswords.retire(user);

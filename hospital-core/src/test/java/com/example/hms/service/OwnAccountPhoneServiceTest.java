@@ -29,6 +29,12 @@ class OwnAccountPhoneServiceTest {
     private final Authentication auth = mock(Authentication.class);
     private final PatientPortalService records = mock(PatientPortalService.class);
     private final User account = User.builder().isActive(true).build();
+    private final PhoneVerificationService verification = mock(PhoneVerificationService.class);
+    private final com.example.hms.repository.UserRepository users = mock(com.example.hms.repository.UserRepository.class);
+    private final com.example.hms.repository.PatientRepository patients = mock(com.example.hms.repository.PatientRepository.class);
+    private final com.example.hms.service.integration.IkoddiGateway gateway = mock(com.example.hms.service.integration.IkoddiGateway.class);
+    private final UUID ownId = UUID.randomUUID();
+    private final UUID challenge = UUID.randomUUID();
     private JdbcTemplate db;
     private OwnAccountPhoneService service;
 
@@ -37,7 +43,9 @@ class OwnAccountPhoneServiceTest {
         db = new JdbcTemplate(source);
         db.execute("create table phones (kind varchar(10) primary key, phone varchar(30))");
         db.update("insert into phones values ('account', ?), ('record', ?)", BEFORE, BEFORE);
-        UUID ownId = UUID.randomUUID();
+        account.setPhoneNumber(BEFORE);
+        when(verification.requestAccountPhone(eq(AFTER), eq(ownId), anyBoolean())).thenReturn(
+                new PhoneVerificationService.ChallengeView(challenge, "??02", null, false));
         var resolver = mock(ControllerAuthUtils.class);
         when(resolver.resolveUserId(auth)).thenReturn(Optional.of(ownId));
         var entities = mock(EntityManager.class);
@@ -48,7 +56,7 @@ class OwnAccountPhoneServiceTest {
             db.update("update phones set phone=? where kind='account'", dto.getPhoneNumber());
             return UserResponseDTO.builder().phoneNumber(dto.getPhoneNumber()).build();
         });
-        var proxy = new ProxyFactory(new OwnAccountPhoneService(resolver, accounts, records, entities));
+        var proxy = new ProxyFactory(new OwnAccountPhoneService(resolver, accounts, records, entities, verification, users, patients, gateway));
         var advice = new TransactionInterceptor();
         advice.setTransactionManager(new DataSourceTransactionManager(source));
         advice.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
@@ -56,10 +64,18 @@ class OwnAccountPhoneServiceTest {
         service = (OwnAccountPhoneService) proxy.getProxy();
     }
 
+    @Test void requestingANewNumberLeavesBothNumbersUnchanged() {
+        assertEquals(new OwnAccountPhoneService.PhoneState(BEFORE, challenge), service.update(auth, AFTER));
+        verify(verification).requestAccountPhone(AFTER, ownId, true);
+        assertEquals(2, countPhones(BEFORE));
+        verifyNoInteractions(records);
+    }
+
     @Test void deniedRecordChangeRollsBackAccountChange() {
         when(records.updateMyProfile(eq(auth), any())).thenThrow(new IllegalArgumentException("refused"));
-        assertThrows(IllegalArgumentException.class, () -> service.update(auth, AFTER));
+        assertThrows(IllegalArgumentException.class, () -> service.confirm(auth, AFTER, challenge, "012345"));
         assertEquals(2, countPhones(BEFORE));
+        verifyNoInteractions(gateway);
     }
 
     @Test void acceptedChangeCommitsBothPhones() {
@@ -68,8 +84,29 @@ class OwnAccountPhoneServiceTest {
             db.update("update phones set phone=? where kind='record'", dto.getPhoneNumberPrimary());
             return null;
         });
-        assertEquals(AFTER, service.update(auth, AFTER));
+        assertEquals(AFTER, service.confirm(auth, AFTER, challenge, "012345").phoneNumber());
+        verify(verification).confirmAccountPhone(challenge, "012345", ownId, AFTER);
+        verify(gateway).sendSms(eq(java.util.List.of(BEFORE)), anyString(), eq("account-phone-change"));
         assertEquals(2, countPhones(AFTER));
+    }
+
+    @Test void incorrectCodeLeavesBothNumbersAlone() {
+        doThrow(new com.example.hms.exception.BusinessException("phoneVerification.code.invalid"))
+                .when(verification).confirmAccountPhone(challenge, "999999", ownId, AFTER);
+        assertThrows(com.example.hms.exception.BusinessException.class,
+                () -> service.confirm(auth, AFTER, challenge, "999999"));
+        assertEquals(2, countPhones(BEFORE));
+        verifyNoInteractions(gateway, records);
+    }
+
+    @Test void numberClaimedByAnotherAccountGetsNeutralChallengeAndCannotBeSaved() {
+        when(users.existsByPhoneNumberInAndIdNot(anyCollection(), eq(ownId))).thenReturn(true);
+        assertEquals(new OwnAccountPhoneService.PhoneState(BEFORE, challenge), service.update(auth, AFTER));
+        verify(verification).requestAccountPhone(AFTER, ownId, false);
+        assertThrows(com.example.hms.exception.FieldBusinessException.class,
+                () -> service.confirm(auth, AFTER, challenge, "012345"));
+        assertEquals(2, countPhones(BEFORE));
+        verifyNoInteractions(gateway, records);
     }
 
     @Test void disabledAccountCannotChangeEitherPhone() {

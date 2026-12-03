@@ -1555,6 +1555,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     private String issueFirstPasswordAtActivation(User holder) {
         String password = com.example.hms.utility.TemporaryPasswords.generate();
         LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
+        userRepository.purgeMobileDevices(holder.getId());
         com.example.hms.utility.TemporaryPasswords.assign(
             holder, passwordEncoderProvider.getObject().encode(password), now);
         userRepository.save(holder);

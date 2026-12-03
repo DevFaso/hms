@@ -41,12 +41,21 @@ public class ApnsChatTransport implements MobilePushTransport {
     private String bearer;
     private Instant refreshAt = Instant.EPOCH;
 
+    enum Environment {
+        PRODUCTION("https://api.push.apple.com/3/device/"),
+        SANDBOX("https://api.sandbox.push.apple.com/3/device/");
+
+        private final URI endpoint;
+        Environment(String address) { this.endpoint = URI.create(address); }
+    }
+
     @Autowired
     public ApnsChatTransport(ObjectMapper json, @Value("${app.push.apns.key-id}") String keyId,
                              @Value("${app.push.apns.team-id}") String team,
-                             @Value("${app.push.apns.signing-key-file}") Path keyFile)
+                             @Value("${app.push.apns.signing-key-file}") Path keyFile,
+                             @Value("${app.push.apns.environment:PRODUCTION}") Environment environment)
             throws IOException, GeneralSecurityException, JOSEException {
-        this(json, keyId, team, readKey(keyFile), URI.create("https://api.sandbox.push.apple.com/3/device/"));
+        this(json, keyId, team, readKey(keyFile), environment.endpoint);
     }
 
     ApnsChatTransport(ObjectMapper json, String keyId, String team, ECPrivateKey key, URI endpoint) throws JOSEException {
@@ -98,6 +107,7 @@ public class ApnsChatTransport implements MobilePushTransport {
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload(senderId)))).build();
         int status = http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+        if (status == 410) throw new UnregisteredDeviceException();
         if (status != 200) throw new IOException("APNs response " + status);
     }
 }

@@ -131,6 +131,29 @@ class PhoneVerificationServiceImplTest {
     }
 
     @Test
+    void phoneChangeCodeIsBoundToPurposeAndTarget() {
+        var challenge = localChallenge("012345");
+        when(challengeRepository.findByIdAndRequestedByUserId(challengeId, staffUserId))
+                .thenReturn(java.util.Optional.of(challenge));
+        assertThatThrownBy(() -> service.confirmAccountPhone(challengeId, "012345", staffUserId, challenge.getPhoneNumber()))
+                .isInstanceOf(com.example.hms.exception.BusinessException.class);
+        challenge.setPurpose(PhoneOtpPurpose.ACCOUNT_PHONE_CHANGE);
+        assertThatThrownBy(() -> service.confirmAccountPhone(challengeId, "012345", staffUserId, "+22600000002"))
+                .isInstanceOf(com.example.hms.exception.BusinessException.class);
+        service.confirmAccountPhone(challengeId, "012345", staffUserId, challenge.getPhoneNumber());
+        assertThatThrownBy(() -> service.confirmAccountPhone(challengeId, "012345", staffUserId, challenge.getPhoneNumber()))
+                .isInstanceOf(com.example.hms.exception.BusinessException.class);
+    }
+
+    @Test
+    void hourlyLimitAlsoAppliesToPhoneChanges() {
+        when(challengeRepository.countByRequestedByUserIdAndCreatedAtAfter(eq(staffUserId), any())).thenReturn(100L);
+        assertThatThrownBy(() -> service.requestAccountPhone("+22600000002", staffUserId, true))
+                .isInstanceOf(com.example.hms.exception.BusinessException.class);
+        verify(ikoddiGateway, never()).sendSms(any(), any(), any());
+    }
+
+    @Test
     @DisplayName("request invalidates active challenges, sends a locally generated code as plain SMS, stores only its hash")
     void requestDispatchesAndPersists() {
         PhoneOtpChallenge stale = challenge();

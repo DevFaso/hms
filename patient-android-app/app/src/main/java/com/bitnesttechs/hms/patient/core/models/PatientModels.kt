@@ -291,4 +291,6 @@ data class RecoveryContactInput(val contactType: String, val contactValue: Strin
     val primaryContact: Boolean, val notes: String? = null)
 
 @JsonClass(generateAdapter = true)
-data class AccountPhone(val phoneNumber: String?)
+data class AccountPhone(val phoneNumber: String?, val challengeId: String? = null, val code: String? = null) {
+    override fun toString(): String = "AccountPhone"
+}

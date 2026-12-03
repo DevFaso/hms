@@ -22,7 +22,10 @@ public class OwnAccountPhoneController {
     private final OwnAccountPhoneService service;
 
     public record Phone(String phoneNumber) {}
-    public record Update(@NotBlank @Size(max = 100) String phoneNumber) {}
+    public record Update(@NotBlank @Size(max = 100) String phoneNumber, java.util.UUID challengeId,
+                         @jakarta.validation.constraints.Pattern(regexp = "[0-9]{6}") String code) {
+        @Override public String toString() { return "AccountPhoneUpdate"; }
+    }
 
     @GetMapping
     public Phone read(Authentication auth) {
@@ -31,7 +34,11 @@ public class OwnAccountPhoneController {
 
     @WriteAudited(skip = true, reason = "UserService.updateUser audits the account change")
     @PutMapping
-    public Phone update(Authentication auth, @Valid @RequestBody Update request) {
-        return new Phone(service.update(auth, request.phoneNumber()));
+    public OwnAccountPhoneService.PhoneState update(Authentication auth, @Valid @RequestBody Update request) {
+        if (request.challengeId() == null && request.code() == null) return service.update(auth, request.phoneNumber());
+        if (request.challengeId() == null || request.code() == null) {
+            throw new com.example.hms.exception.FieldBusinessException("code", "phoneVerification.code.invalid");
+        }
+        return service.confirm(auth, request.phoneNumber(), request.challengeId(), request.code());
     }
 }

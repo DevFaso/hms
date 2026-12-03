@@ -346,7 +346,11 @@ public class FileUploadService {
      */
     private String storeUpload(String subdirectory, String filename, MultipartFile file, VettedUpload vetted,
                                UploadKind kind, UUID uploaderId) throws IOException {
-        String contentType = vetted.mediaType();
+        return storeUpload(subdirectory, filename, file, file.getSize(), vetted.mediaType(), kind, uploaderId);
+    }
+
+    private String storeUpload(String subdirectory, String filename, org.springframework.core.io.InputStreamSource source,
+                               long size, String contentType, UploadKind kind, UUID uploaderId) throws IOException {
         String key;
         try {
             key = storageKey(subdirectory, filename);
@@ -354,14 +358,14 @@ public class FileUploadService {
             throw new IllegalArgumentException(com.example.hms.utility.MessageUtil.resolveOrRaw(MSG_FILE_PATH_INVALID));
         }
         MessageDigest digest = createSha256Digest();
-        try (InputStream in = file.getInputStream();
+        try (InputStream in = source.getInputStream();
              DigestInputStream digestStream = new DigestInputStream(in, digest)) {
-            storage.put(key, digestStream, file.getSize(), contentType);
+            storage.put(key, digestStream, size, contentType);
         }
         String sha256 = HexFormat.of().formatHex(digest.digest());
         if (ledger != null) {
             UploadScanStatus status = ledger.record(new UploadLedger.StoredUpload(
-                key, kind, contentType, file.getSize(), sha256, uploaderId, null));
+                key, kind, contentType, size, sha256, uploaderId, null));
             if (status == UploadScanStatus.INFECTED) {
                 throw new IllegalArgumentException(
                     com.example.hms.utility.MessageUtil.resolveOrRaw(MSG_UPLOAD_BLOCKED));
@@ -560,6 +564,9 @@ public class FileUploadService {
         }
         UploadKind uploadKind = kind == ChatAttachmentKind.AUDIO ? UploadKind.CHAT_AUDIO : UploadKind.CHAT_PHOTO;
         VettedUpload vetted = vet(file, uploadKind);
+        if (kind == ChatAttachmentKind.PHOTO) return storeChatPhoto(file, vetted, uploaderId);
+
+
 
         String sanitizedBaseName = sanitizeBaseFilename(file.getOriginalFilename());
         String filename = buildAttachmentFilename(sanitizedBaseName, vetted.extension(), uploaderId,
@@ -578,6 +585,23 @@ public class FileUploadService {
             sizeBytes,
             checksum
         );
+    }
+
+    private StoredFileDescriptor storeChatPhoto(MultipartFile file, VettedUpload vetted, UUID uploaderId) throws IOException {
+        boolean jpeg = vetted.mediaType().equals(MIME_JPEG);
+        String extension = jpeg ? ".jpg" : ".png";
+        String mediaType = jpeg ? MIME_JPEG : MIME_PNG;
+        byte[] pixels = ChatPhotoEncoder.encode(file, jpeg ? "JPEG" : "PNG");
+        if (pixels.length > MAX_CHAT_PHOTO_SIZE) {
+            throw new IllegalArgumentException(com.example.hms.utility.MessageUtil.resolveOrRaw("file.photo.tooLarge"));
+        }
+        String basename = sanitizeBaseFilename(file.getOriginalFilename());
+        String filename = buildAttachmentFilename(basename, extension, uploaderId, "photo");
+        String checksum = storeUpload(CHAT_ATTACHMENTS_PATH, filename, () -> new java.io.ByteArrayInputStream(pixels),
+                pixels.length, mediaType, UploadKind.CHAT_PHOTO, uploaderId);
+        String relativePath = relativeUploadPath(CHAT_ATTACHMENTS_PATH, filename);
+        return new StoredFileDescriptor(relativePath, buildPublicUrl(relativePath), basename + extension,
+                mediaType, pixels.length, checksum);
     }
 
     /** The stored key of a patient document: {@code <prefix>/patient-documents/<filename>}. */

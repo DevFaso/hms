@@ -49,6 +49,16 @@ public class FcmChatTransport implements MobilePushTransport {
                 "data", Map.of("type", "CHAT_MESSAGE", "senderId", senderId.toString())));
     }
 
+    private boolean isUnregistered(String body) {
+        var error = json.readTree(body);
+        if (error == null) return false;
+        for (var detail : error.path("error").path("details")) {
+            if ("type.googleapis.com/google.firebase.fcm.v1.FcmError".equals(detail.path("@type").asString())
+                    && "UNREGISTERED".equals(detail.path("errorCode").asString())) return true;
+        }
+        return false;
+    }
+
     @Override
     public void send(String deviceToken, UUID senderId) throws IOException, InterruptedException {
         credentials.refreshIfExpired();
@@ -57,7 +67,9 @@ public class FcmChatTransport implements MobilePushTransport {
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload(deviceToken, senderId))))
                 .build();
-        int status = http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+        var response = http.send(request, HttpResponse.BodyHandlers.ofString());
+        int status = response.statusCode();
+        if (status == 404 && isUnregistered(response.body())) throw new UnregisteredDeviceException();
         if (status != 200) throw new IOException("FCM response " + status);
     }
 }

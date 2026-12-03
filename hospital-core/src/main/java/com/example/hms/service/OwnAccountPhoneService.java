@@ -22,20 +22,64 @@ public class OwnAccountPhoneService {
     private final PatientPortalService records;
     private final EntityManager entities;
 
+    private final PhoneVerificationService verification;
+    private final com.example.hms.repository.UserRepository users;
+    private final com.example.hms.repository.PatientRepository patients;
+    private final com.example.hms.service.integration.IkoddiGateway gateway;
+
+    public record PhoneState(String phoneNumber, UUID challengeId) {}
+
     @Transactional(readOnly = true)
     public String read(Authentication auth) {
         return accounts.getUserById(ownId(auth)).getPhoneNumber();
     }
 
     @Transactional
-    public String update(Authentication auth, String requestedPhone) {
+    public PhoneState update(Authentication auth, String requestedPhone) {
         UUID id = ownId(auth);
-        // Serialize mobile changes for this account before touching either record.
-        requireOpen(entities.find(User.class, id, LockModeType.PESSIMISTIC_WRITE));
-        String phone = accounts.updateUser(id, UpdateUserRequestDTO.builder()
-                .phoneNumber(requestedPhone).build()).getPhoneNumber();
-        records.updateMyProfile(auth, PatientProfileUpdateDTO.builder().phoneNumberPrimary(phone).build());
+        User account = entities.find(User.class, id, LockModeType.PESSIMISTIC_WRITE);
+        requireOpen(account);
+        String target = normalize(requestedPhone);
+        var challenge = verification.requestAccountPhone(target, id, !taken(target, id));
+        return new PhoneState(account.getPhoneNumber(), challenge.challengeId());
+    }
+
+    @Transactional
+    public PhoneState confirm(Authentication auth, String requestedPhone, UUID challenge, String code) {
+        UUID id = ownId(auth);
+        String target = normalize(requestedPhone);
+        verification.confirmAccountPhone(challenge, code, id, target);
+        User account = entities.find(User.class, id, LockModeType.PESSIMISTIC_WRITE);
+        requireOpen(account);
+        if (taken(target, id)) throw unavailable();
+        String previous = account.getPhoneNumber();
+        try {
+            accounts.updateUser(id, UpdateUserRequestDTO.builder().phoneNumber(target).build());
+            users.flush();
+        } catch (org.springframework.dao.DataIntegrityViolationException conflict) {
+            throw unavailable();
+        }
+        records.updateMyProfile(auth, PatientProfileUpdateDTO.builder().phoneNumberPrimary(target).build());
+        entities.flush();
+        if (previous != null && !previous.isBlank() && !previous.equals(target)) {
+            gateway.sendSms(java.util.List.of(previous), MessageUtil.resolveOrRaw("patient.account.phone.changed"), "account-phone-change");
+        }
+        return new PhoneState(target, null);
+    }
+
+    private boolean taken(String phone, UUID owner) {
+        var forms = com.example.hms.utility.PhoneNumbers.accountLookupForms(phone);
+        return users.existsByPhoneNumberInAndIdNot(forms, owner) || patients.phoneOnOtherRecord(forms, owner);
+    }
+
+    private static String normalize(String raw) {
+        String phone = com.example.hms.utility.PhoneNumbers.toE164(raw, com.example.hms.utility.PhoneNumbers.DEFAULT_CALLING_CODE);
+        if (phone == null) throw unavailable();
         return phone;
+    }
+
+    private static com.example.hms.exception.FieldBusinessException unavailable() {
+        return new com.example.hms.exception.FieldBusinessException("phoneNumber", "patient.profile.phone.taken");
     }
 
     private static void requireOpen(User account) {

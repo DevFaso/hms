@@ -95,6 +95,9 @@ public class PatientChatPushDelivery {
         if (transport == null) return;
         try {
             transport.send(encryption.convertToEntityAttribute(registration.ciphertext()), event.senderId());
+        } catch (MobilePushTransport.UnregisteredDeviceException expired) {
+            jdbc.update("DELETE FROM security.mobile_push_devices WHERE installation_id = ? AND user_id = ?",
+                    installation, event.recipientId());
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         } catch (IOException | RuntimeException unavailable) {

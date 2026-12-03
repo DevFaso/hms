@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Size;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -37,6 +38,7 @@ public class MobilePushDeviceController {
         }
     }
 
+    @PreAuthorize("hasAuthority('ROLE_PATIENT')")
     @PutMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void register(@PathVariable UUID installationId, @RequestBody @Valid Registration registration,

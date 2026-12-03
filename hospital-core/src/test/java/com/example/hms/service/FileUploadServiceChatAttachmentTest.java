@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -34,8 +35,25 @@ class FileUploadServiceChatAttachmentTest {
     }
 
     @Test
+    void storedPhotoContainsPixelsWithoutSourceMetadata() throws IOException {
+        byte[] image = com.example.hms.testsupport.UploadSamples.decodableJpeg();
+        var tagged = new java.io.ByteArrayOutputStream();
+        tagged.write(image, 0, 2);
+        byte[] marker = "Exif\0\0synthetic GPS marker".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        tagged.write(new byte[]{(byte) 0xff, (byte) 0xe1, 0, (byte) (marker.length + 2)});
+        tagged.write(marker);
+        tagged.write(image, 2, image.length - 2);
+        var file = new MockMultipartFile("file", "photo.jpg", "image/jpeg", tagged.toByteArray());
+        var descriptor = service.uploadChatAttachment(file, ChatAttachmentKind.PHOTO, UPLOADER);
+        byte[] stored = Files.readAllBytes(tempDir.resolve(descriptor.storageKey().substring("/uploads/".length())));
+        assertFalse(new String(stored, java.nio.charset.StandardCharsets.ISO_8859_1).contains("synthetic GPS marker"));
+        assertEquals(2, javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(stored)).getWidth());
+        assertEquals(stored.length, descriptor.sizeBytes());
+    }
+
+    @Test
     void uploadChatAttachment_storesPhotoAndReturnsDescriptor() throws IOException {
-        byte[] payload = com.example.hms.testsupport.UploadSamples.jpeg();
+        byte[] payload = com.example.hms.testsupport.UploadSamples.decodableJpeg();
         MockMultipartFile file = new MockMultipartFile(
             "file", "patient-rash.jpg", "image/jpeg", payload);
 
@@ -48,7 +66,7 @@ class FileUploadServiceChatAttachmentTest {
         service.requireOwnChatUpload(storageKey, UPLOADER);
         assertThrows(IllegalArgumentException.class, () -> service.requireOwnChatUpload(storageKey, otherUploader));
         assertTrue(descriptor.storageKey().startsWith("/uploads/chat-attachments/"));
-        assertEquals(payload.length, descriptor.sizeBytes());
+        assertTrue(descriptor.sizeBytes() > 0);
         assertEquals("image/jpeg", descriptor.contentType());
         assertNotNull(descriptor.sha256());
         assertEquals(64, descriptor.sha256().length());
@@ -113,17 +131,17 @@ class FileUploadServiceChatAttachmentTest {
 
     @Test
     void uploadChatAttachment_storesTheTypeOfTheContentWhateverTheClientDeclared() throws IOException {
-        MockMultipartFile file = new MockMultipartFile("file", "x.jpg", "application/pdf", com.example.hms.testsupport.UploadSamples.jpeg());
+        MockMultipartFile file = new MockMultipartFile("file", "x.jpg", "application/pdf", com.example.hms.testsupport.UploadSamples.decodableJpeg());
         assertEquals("image/jpeg",
             service.uploadChatAttachment(file, ChatAttachmentKind.PHOTO, UPLOADER).contentType());
     }
 
     @Test
-    void uploadChatAttachment_rejectsContentThatIsNotWhatTheNameSays() {
+    void uploadChatAttachment_rejectsContentThatIsNotWhatTheNameSays() throws IOException {
         MockMultipartFile html = new MockMultipartFile("file", "x.jpg", "image/jpeg", com.example.hms.testsupport.UploadSamples.html());
         assertThrows(IllegalArgumentException.class,
             () -> service.uploadChatAttachment(html, ChatAttachmentKind.PHOTO, UPLOADER));
-        MockMultipartFile photoAsVoice = new MockMultipartFile("file", "x.ogg", "audio/ogg", com.example.hms.testsupport.UploadSamples.jpeg());
+        MockMultipartFile photoAsVoice = new MockMultipartFile("file", "x.ogg", "audio/ogg", com.example.hms.testsupport.UploadSamples.decodableJpeg());
         assertThrows(IllegalArgumentException.class,
             () -> service.uploadChatAttachment(photoAsVoice, ChatAttachmentKind.AUDIO, UPLOADER));
     }
@@ -139,7 +157,7 @@ class FileUploadServiceChatAttachmentTest {
 
     @Test
     void resolveChatAttachment_rebuildsDescriptorFromDiskForPhoto() throws IOException {
-        byte[] payload = com.example.hms.testsupport.UploadSamples.jpeg();
+        byte[] payload = com.example.hms.testsupport.UploadSamples.decodableJpeg();
         MockMultipartFile file = new MockMultipartFile(
             "file", "rash.jpg", "image/jpeg", payload);
         FileUploadService.StoredFileDescriptor uploaded =
@@ -150,7 +168,7 @@ class FileUploadServiceChatAttachmentTest {
 
         assertEquals(uploaded.storageKey(), resolved.storageKey());
         assertEquals("image/jpeg", resolved.contentType());
-        assertEquals(payload.length, resolved.sizeBytes());
+        assertEquals(uploaded.sizeBytes(), resolved.sizeBytes());
         // SHA-256 must match — proves it's recomputed from disk, not echoed from caller.
         assertEquals(uploaded.sha256(), resolved.sha256());
     }

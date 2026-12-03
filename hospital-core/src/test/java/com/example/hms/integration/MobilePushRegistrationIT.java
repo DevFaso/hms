@@ -67,6 +67,7 @@ class MobilePushRegistrationIT extends BaseIT {
     }
 
     @Test
+    @org.springframework.security.test.context.support.WithMockUser(roles = "PATIENT")
     void registrationTracksTheCurrentAccountAndLatestDeviceToken() throws Exception {
         MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
         UUID installation = UUID.randomUUID();
@@ -105,6 +106,6 @@ class MobilePushRegistrationIT extends BaseIT {
             """, id, id.toString(), id + "@example.test", phone);
         HospitalUserDetails details = mock(HospitalUserDetails.class);
         when(details.getUserId()).thenReturn(id);
-        return new UsernamePasswordAuthenticationToken(details, null, List.of());
+        return new UsernamePasswordAuthenticationToken(details, null, List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_PATIENT")));
     }
 }
