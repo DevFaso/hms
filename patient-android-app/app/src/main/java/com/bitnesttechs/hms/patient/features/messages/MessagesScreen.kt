@@ -42,8 +42,10 @@ fun MessagesScreen(
     onThreadClick: (String) -> Unit,
     viewModel: MessagesViewModel = hiltViewModel()
 ) {
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val conversations by viewModel.conversations.collectAsState()
     val careTeamMembers by viewModel.careTeamMembers.collectAsState()
+    val loadFailed by viewModel.loadFailed.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val isLoadingCareTeam by viewModel.isLoadingCareTeam.collectAsState()
     var showProviderPicker by remember { mutableStateOf(false) }
@@ -72,6 +74,11 @@ fun MessagesScreen(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.messages)) },
+                actions = {
+                    IconButton(onClick = viewModel::load, enabled = !isLoading) {
+                        Icon(Icons.Default.Refresh, stringResource(R.string.refresh), tint = Color.White)
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = BrandPrimary,
                     titleContentColor = Color.White)
             )
@@ -88,6 +95,13 @@ fun MessagesScreen(
             }
         }
     ) { padding ->
+        if (loadFailed) {
+            Column(Modifier.padding(padding).padding(16.dp)) {
+                Text(stringResource(R.string.error_generic))
+                TextButton(onClick = viewModel::load) { Text(stringResource(R.string.retry)) }
+            }
+            return@Scaffold
+        }
         if (isLoading) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = BrandPrimary)
@@ -114,7 +128,14 @@ fun MessagesScreen(
             }
         } else {
             LazyColumn(Modifier.fillMaxSize().padding(padding)) {
-                items(conversations) { convo ->
+                item {
+                    OutlinedTextField(
+                        value = query, onValueChange = { query = it }, singleLine = true,
+                        label = { Text(stringResource(R.string.search_conversations)) },
+                        modifier = Modifier.fillMaxWidth().padding(12.dp)
+                    )
+                }
+                items(conversations.filter { it.matchesQuery(query) }) { convo ->
                     ListItem(
                         headlineContent = {
                             Text(convo.conversationUserName, fontWeight = FontWeight.Medium)
@@ -206,6 +227,7 @@ fun MessageThreadScreen(
     viewModel: MessageThreadViewModel = hiltViewModel()
 ) {
     val messages by viewModel.messages.collectAsState()
+    val loadFailed by viewModel.loadFailed.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val isSending by viewModel.isSending.collectAsState()
     var inputText by remember { mutableStateOf("") }
@@ -230,6 +252,11 @@ fun MessageThreadScreen(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.messages)) },
+                actions = {
+                    IconButton(onClick = { viewModel.loadThread(threadId) }, enabled = !isLoading) {
+                        Icon(Icons.Default.Refresh, stringResource(R.string.refresh), tint = Color.White)
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, stringResource(R.string.back), tint = Color.White)
@@ -273,6 +300,13 @@ fun MessageThreadScreen(
             }
         }
     ) { padding ->
+        if (loadFailed) {
+            Column(Modifier.padding(padding).padding(16.dp)) {
+                Text(stringResource(R.string.error_generic))
+                TextButton(onClick = { viewModel.loadThread(threadId) }) { Text(stringResource(R.string.retry)) }
+            }
+            return@Scaffold
+        }
         if (isLoading) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = BrandPrimary)
@@ -342,3 +376,12 @@ fun MessageThreadScreen(
 @Composable
 private fun currentLocale(): Locale =
     ConfigurationCompat.getLocales(LocalConfiguration.current)[0] ?: Locale.getDefault()
+
+private fun com.bitnesttechs.hms.patient.core.models.ChatConversationDto.matchesQuery(query: String): Boolean {
+    val term = query.trim()
+    val normalizedName = java.text.Normalizer.normalize(conversationUserName, java.text.Normalizer.Form.NFD)
+    val normalizedTerm = java.text.Normalizer.normalize(term, java.text.Normalizer.Form.NFD)
+    val marks = Regex("\\p{M}+")
+    return normalizedName.replace(marks, "").contains(normalizedTerm.replace(marks, ""), ignoreCase = true) ||
+        lastMessageContent.orEmpty().contains(term, ignoreCase = true)
+}

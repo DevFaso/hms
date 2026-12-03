@@ -2,12 +2,33 @@ import SwiftUI
 
 extension APIClient {
     func chatRows<Row: Decodable & Identifiable>(_ path: String) async throws -> [Row] {
-        try await get(path)
+        let size = 50
+        var page = 0
+        var rows: [Row] = []
+        var seen = Set<Row.ID>()
+        while true {
+            try Task.checkCancellation()
+            let batch: [Row] = try await get(path, queryItems: [
+                URLQueryItem(name: "page", value: String(page)),
+                URLQueryItem(name: "size", value: String(size))
+            ])
+            rows.append(contentsOf: batch.filter { seen.insert($0.id).inserted })
+            if batch.count < size { return rows }
+            page += 1
+        }
     }
 }
 
 struct MessagesView: View {
     @StateObject private var vm = MessagesViewModel()
+    @State private var search = ""
+    private var matchingConversations: [ChatConversationDTO] {
+        let term = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return vm.conversations.filter { conversation in
+            term.isEmpty || conversation.conversationUserName?.localizedStandardContains(term) == true ||
+                conversation.lastMessageContent?.localizedCaseInsensitiveContains(term) == true
+        }
+    }
     /// A tapped chat notification names the thread to open.
     @ObservedObject private var push = PushManager.shared
     /// Programmatic so a notification tap can open a thread, and so coming
@@ -28,7 +49,7 @@ struct MessagesView: View {
                                            systemImage: "message",
                                            description: Text("no_messages_desc".localized))
                 } else {
-                    List(vm.conversations) { conversation in
+                    List(matchingConversations) { conversation in
                         NavigationLink(value: conversation) {
                             ThreadRowView(conversation: conversation)
                         }
@@ -39,6 +60,7 @@ struct MessagesView: View {
             .navigationDestination(for: ChatConversationDTO.self) { conversation in
                 MessageThreadView(conversation: conversation)
             }
+            .searchable(text: $search, prompt: Text("search_conversations".localized))
             .navigationTitle("tab_messages".localized)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -135,26 +157,36 @@ final class MessagesViewModel: ObservableObject {
     @Published var isLoading = false
     @Published var errorMessage: String?
 
+    private var latestLoad = UUID()
+
     func load() async {
+        let request = UUID()
+        latestLoad = request
         isLoading = true
         errorMessage = nil
-        defer { isLoading = false }
+        defer { if request == latestLoad { isLoading = false } }
 
         // Resolved from /auth/session/bootstrap when the session has no id
         // yet — an SSO session restored from an older build.
         guard let userId = await AuthManager.shared.ensureUserId() else {
+            guard request == latestLoad else { return }
+            conversations = []
             errorMessage = "error_not_signed_in".localized
             return
         }
         do {
-            conversations = try await APIClient.shared.chatRows(
+            let result: [ChatConversationDTO] = try await APIClient.shared.chatRows(
                 APIEndpoints.chatConversations(userId: userId)
             )
+            guard request == latestLoad else { return }
+            conversations = result
         } catch {
             // Surfaced rather than swallowed: the previous `try?` turned a
             // 404 into an empty inbox, which is how the broken endpoint went
             // unnoticed. Leaving the screen mid-load is not a failure.
             guard !Self.isCancellation(error) else { return }
+            guard request == latestLoad else { return }
+            conversations = []
             errorMessage = error.localizedDescription
         }
     }
@@ -191,6 +223,7 @@ struct MessageThreadView: View {
                     }
                     .padding()
                 }
+                .refreshable { await vm.load() }
                 .onChange(of: vm.messages.count) { _, _ in
                     if let last = vm.messages.last { proxy.scrollTo(last.id, anchor: .bottom) }
                 }
@@ -276,12 +309,18 @@ final class MessageThreadViewModel: ObservableObject {
         self.otherUserId = otherUserId
     }
 
+    private var latestLoad = UUID()
+
     func load() async {
+        let request = UUID()
+        latestLoad = request
         isLoading = true
         errorMessage = nil
-        defer { isLoading = false }
+        defer { if request == latestLoad { isLoading = false } }
 
         guard let userId = await AuthManager.shared.ensureUserId() else {
+            guard request == latestLoad else { return }
+            messages = []
             errorMessage = "error_not_signed_in".localized
             return
         }
@@ -291,10 +330,13 @@ final class MessageThreadViewModel: ObservableObject {
             )
             // The endpoint returns newest first; the transcript reads oldest
             // first and scrolls to the bottom.
+            guard request == latestLoad else { return }
             messages = Array(page.reversed())
             await markRead(userId: userId)
         } catch {
             guard !MessagesViewModel.isCancellation(error) else { return }
+            guard request == latestLoad else { return }
+            messages = []
             errorMessage = error.localizedDescription
         }
     }

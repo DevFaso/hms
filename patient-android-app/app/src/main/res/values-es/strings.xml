@@ -1018,4 +1018,5 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Lista para recoger en %1$s</string>
     <string name="medication_ready_since">Desde el %1$s</string>
+    <string name="search_conversations">Buscar conversaciones</string>
 </resources>
