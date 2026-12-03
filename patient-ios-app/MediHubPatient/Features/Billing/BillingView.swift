@@ -36,9 +36,9 @@ struct BillingView: View {
                     }
 
                     if vm.invoices.isEmpty {
-                        ContentUnavailableView("No Invoices",
+                        ContentUnavailableView("no_invoices".localized,
                                                systemImage: "creditcard",
-                                               description: Text("No billing records found."))
+                                               description: Text("no_invoices_desc".localized))
                     } else {
                         List(vm.invoices) { invoice in
                             InvoiceRowView(invoice: invoice)
@@ -74,7 +74,7 @@ struct InvoiceRowView: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
-                Text(invoice.invoiceNumber ?? "Invoice").font(.headline)
+                Text(invoice.invoiceNumber ?? "document_type_invoice".localized).font(.headline)
                 if let desc = invoice.description {
                     Text(desc).font(.caption).foregroundColor(.secondary)
                 }

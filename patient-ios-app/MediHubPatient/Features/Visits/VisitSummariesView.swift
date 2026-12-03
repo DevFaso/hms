@@ -76,12 +76,12 @@ struct VisitSummaryCard: View {
 
                 // Diagnosis
                 if let diag = summary.dischargeDiagnosis, !diag.isEmpty {
-                    iconSection(icon: "stethoscope", iconColor: .red, title: "Diagnosis", body: diag)
+                    iconSection(icon: "stethoscope", iconColor: .red, title: "diagnosis".localized, body: diag)
                 }
 
                 // Treatment Summary / Hospital Course
                 if let course = summary.hospitalCourse, !course.isEmpty {
-                    iconSection(icon: "heart.text.clipboard", iconColor: .purple, title: "Treatment Summary", body: course)
+                    iconSection(icon: "heart.text.clipboard", iconColor: .purple, title: "screen_treatment_summary".localized, body: course)
                 }
 
                 // Disposition + Condition row
@@ -91,7 +91,7 @@ struct VisitSummaryCard: View {
                             infoPill(
                                 icon: "arrow.right.circle.fill",
                                 color: .indigo,
-                                label: "Disposition",
+                                label: "screen_disposition".localized,
                                 value: EnumLabel.text(.dischargeDisposition, disposition)
                             )
                         }
@@ -99,7 +99,7 @@ struct VisitSummaryCard: View {
                             infoPill(
                                 icon: "waveform.path.ecg",
                                 color: .teal,
-                                label: "Condition",
+                                label: "screen_condition".localized,
                                 value: condition.capitalized
                             )
                         }
@@ -113,22 +113,22 @@ struct VisitSummaryCard: View {
 
                 // Follow-up instructions
                 if let instructions = summary.followUpInstructions, !instructions.isEmpty {
-                    iconSection(icon: "calendar.badge.clock", iconColor: .orange, title: "Follow-up Instructions", body: instructions)
+                    iconSection(icon: "calendar.badge.clock", iconColor: .orange, title: "screen_follow_up_instructions".localized, body: instructions)
                 }
 
                 // Activity restrictions
                 if let restrictions = summary.activityRestrictions, !restrictions.isEmpty {
-                    iconSection(icon: "figure.walk", iconColor: .cyan, title: "Activity Restrictions", body: restrictions)
+                    iconSection(icon: "figure.walk", iconColor: .cyan, title: "screen_activity_restrictions".localized, body: restrictions)
                 }
 
                 // Diet instructions
                 if let diet = summary.dietInstructions, !diet.isEmpty {
-                    iconSection(icon: "fork.knife", iconColor: .green, title: "Diet Instructions", body: diet)
+                    iconSection(icon: "fork.knife", iconColor: .green, title: "screen_diet_instructions".localized, body: diet)
                 }
 
                 // Wound care
                 if let wound = summary.woundCareInstructions, !wound.isEmpty {
-                    iconSection(icon: "bandage.fill", iconColor: .pink, title: "Wound Care", body: wound)
+                    iconSection(icon: "bandage.fill", iconColor: .pink, title: "screen_wound_care".localized, body: wound)
                 }
 
                 // Warning signs
@@ -138,12 +138,12 @@ struct VisitSummaryCard: View {
 
                 // Patient education
                 if let education = summary.patientEducationProvided, !education.isEmpty {
-                    iconSection(icon: "book.fill", iconColor: Color("BrandPrimary"), title: "Patient Education", body: education)
+                    iconSection(icon: "book.fill", iconColor: Color("BrandPrimary"), title: "screen_patient_education".localized, body: education)
                 }
 
                 // Additional notes
                 if let notes = summary.additionalNotes, !notes.isEmpty {
-                    iconSection(icon: "note.text", iconColor: .secondary, title: "Additional Notes", body: notes)
+                    iconSection(icon: "note.text", iconColor: .secondary, title: "additional_notes".localized, body: notes)
                 }
 
                 // Follow-up appointments
@@ -175,7 +175,7 @@ struct VisitSummaryCard: View {
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(summary.dischargingProviderName ?? "Provider")
+                Text(summary.dischargingProviderName ?? "provider".localized)
                     .font(.headline)
                 if let hospital = summary.hospitalName {
                     Text(hospital)
@@ -204,7 +204,7 @@ struct VisitSummaryCard: View {
 
     private var statusBadge: some View {
         let isFinalized = summary.isFinalized == true
-        return Text(isFinalized ? "Finalized" : "Draft")
+        return Text(isFinalized ? "screen_finalized".localized : "rx_status_draft".localized)
             .font(.system(size: 10, weight: .bold))
             .textCase(.uppercase)
             .tracking(0.3)
@@ -270,7 +270,7 @@ struct VisitSummaryCard: View {
                 Image(systemName: "pill.fill")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(Color("BrandPrimaryText"))
-                Text("Medications")
+                Text("medications".localized)
                     .font(.caption.weight(.semibold))
                     .foregroundColor(.secondary)
                     .textCase(.uppercase)
@@ -298,7 +298,7 @@ struct VisitSummaryCard: View {
                             )
 
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(med.medicationName ?? "Unknown")
+                            Text(med.medicationName ?? "enum_unknown".localized)
                                 .font(.subheadline.weight(.medium))
                             HStack(spacing: 6) {
                                 if let dosage = med.dosage {
@@ -343,7 +343,7 @@ struct VisitSummaryCard: View {
                 .clipShape(Circle())
 
             VStack(alignment: .leading, spacing: 3) {
-                Text("Warning Signs")
+                Text("edu_cat_warning_signs".localized)
                     .font(.caption.weight(.bold))
                     .foregroundColor(.orange)
                     .textCase(.uppercase)
@@ -373,7 +373,7 @@ struct VisitSummaryCard: View {
                 Image(systemName: "calendar.badge.clock")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(.orange)
-                Text("Follow-up Appointments")
+                Text("screen_follow_up_appointments".localized)
                     .font(.caption.weight(.semibold))
                     .foregroundColor(.secondary)
                     .textCase(.uppercase)

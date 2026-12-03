@@ -20,52 +20,52 @@ struct AppointmentDetailView: View {
                 preCheckInCard
 
                 // ── Doctor & Hospital ──
-                detailCard(title: "Provider", icon: "stethoscope") {
-                    detailRow(label: "Doctor", value: appointment.staffName)
-                    detailRow(label: "Email", value: appointment.staffEmail)
-                    detailRow(label: "Hospital", value: appointment.hospitalName)
-                    detailRow(label: "Address", value: appointment.hospitalAddress)
+                detailCard(title: "provider".localized, icon: "stethoscope") {
+                    detailRow(label: "doctor".localized, value: appointment.staffName)
+                    detailRow(label: "email".localized, value: appointment.staffEmail)
+                    detailRow(label: "hospital".localized, value: appointment.hospitalName)
+                    detailRow(label: "address".localized, value: appointment.hospitalAddress)
                 }
 
                 // ── Schedule ──
-                detailCard(title: "Schedule", icon: "calendar") {
-                    detailRow(label: "Date", value: formatDate(appointment.appointmentDate))
-                    detailRow(label: "Time", value: appointment.timeRange)
+                detailCard(title: "schedule".localized, icon: "calendar") {
+                    detailRow(label: "date".localized, value: formatDate(appointment.appointmentDate))
+                    detailRow(label: "time".localized, value: appointment.timeRange)
                 }
 
                 // ── Visit Details ──
                 if appointment.reason != nil || appointment.notes != nil || appointment.treatmentName != nil {
-                    detailCard(title: "Visit Details", icon: "doc.text") {
+                    detailCard(title: "visit_details".localized, icon: "doc.text") {
                         if let reason = appointment.reason, !reason.isEmpty {
-                            detailRow(label: "Reason", value: reason)
+                            detailRow(label: "reason".localized, value: reason)
                         }
                         if let notes = appointment.notes, !notes.isEmpty {
-                            detailRow(label: "Notes", value: notes)
+                            detailRow(label: "notes".localized, value: notes)
                         }
                         if let treatment = appointment.treatmentName, !treatment.isEmpty {
-                            detailRow(label: "Treatment", value: treatment)
+                            detailRow(label: "screen_treatment".localized, value: treatment)
                             if let desc = appointment.treatmentDescription, !desc.isEmpty {
-                                detailRow(label: "Description", value: desc)
+                                detailRow(label: "screen_description".localized, value: desc)
                             }
                         }
                     }
                 }
 
                 // ── Patient Info ──
-                detailCard(title: "Patient", icon: "person.fill") {
-                    detailRow(label: "Name", value: appointment.patientName)
-                    detailRow(label: "Email", value: appointment.patientEmail)
-                    detailRow(label: "Phone", value: appointment.patientPhone)
+                detailCard(title: "patient".localized, icon: "person.fill") {
+                    detailRow(label: "name_label".localized, value: appointment.patientName)
+                    detailRow(label: "email".localized, value: appointment.patientEmail)
+                    detailRow(label: "phone".localized, value: appointment.patientPhone)
                 }
 
                 // ── Record Info ──
-                detailCard(title: "Record", icon: "info.circle") {
+                detailCard(title: "screen_record".localized, icon: "info.circle") {
                     if let createdBy = appointment.createdByName, !createdBy.isEmpty {
-                        detailRow(label: "Created By", value: createdBy)
+                        detailRow(label: "screen_created_by".localized, value: createdBy)
                     }
-                    detailRow(label: "Created", value: formatDateTime(appointment.createdAt))
+                    detailRow(label: "screen_created".localized, value: formatDateTime(appointment.createdAt))
                     if appointment.updatedAt != appointment.createdAt {
-                        detailRow(label: "Updated", value: formatDateTime(appointment.updatedAt))
+                        detailRow(label: "screen_updated".localized, value: formatDateTime(appointment.updatedAt))
                     }
                 }
             }
@@ -80,7 +80,7 @@ struct AppointmentDetailView: View {
                 onPreCheckedIn?()
             }
         }
-        .navigationTitle("Appointment Details")
+        .navigationTitle("appointment_details".localized)
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -154,7 +154,7 @@ struct AppointmentDetailView: View {
                 .foregroundColor(statusSwiftColor)
 
             if let doctor = appointment.staffName {
-                Text("with \(doctor)")
+                Text(String(format: "screen_with".localized, doctor))
                     .font(.subheadline)
                     .foregroundColor(.secondary)
             }
@@ -249,6 +249,7 @@ struct AppointmentDetailView: View {
         inFmt.dateFormat = "yyyy-MM-dd"
         guard let date = inFmt.date(from: iso) else { return iso }
         let outFmt = DateFormatter()
+        outFmt.locale = Locale(identifier: LocalizationManager.shared.currentLanguage)
         outFmt.dateStyle = .medium
         return outFmt.string(from: date)
     }
@@ -259,6 +260,7 @@ struct AppointmentDetailView: View {
         inFmt.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSSSS"
         if let date = inFmt.date(from: iso) {
             let outFmt = DateFormatter()
+            outFmt.locale = Locale(identifier: LocalizationManager.shared.currentLanguage)
             outFmt.dateStyle = .medium
             outFmt.timeStyle = .short
             return outFmt.string(from: date)
@@ -267,6 +269,7 @@ struct AppointmentDetailView: View {
         inFmt.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
         if let date = inFmt.date(from: String(iso.prefix(19))) {
             let outFmt = DateFormatter()
+            outFmt.locale = Locale(identifier: LocalizationManager.shared.currentLanguage)
             outFmt.dateStyle = .medium
             outFmt.timeStyle = .short
             return outFmt.string(from: date)

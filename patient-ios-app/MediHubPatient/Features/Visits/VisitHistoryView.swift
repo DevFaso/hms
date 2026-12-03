@@ -41,8 +41,8 @@ struct VisitHistoryView: View {
     private var visitsList: some View {
         Group {
             if vm.encounters.isEmpty {
-                ContentUnavailableView("No Visits", systemImage: "building.2.fill",
-                                       description: Text("No visit history found."))
+                ContentUnavailableView("screen_no_visits".localized, systemImage: "building.2.fill",
+                                       description: Text("screen_no_visit_history_found".localized))
             } else {
                 List(vm.encounters) { encounter in
                     EncounterRowView(encounter: encounter)
@@ -57,8 +57,8 @@ struct VisitHistoryView: View {
     private var summariesList: some View {
         Group {
             if vm.summaries.isEmpty {
-                ContentUnavailableView("No Summaries", systemImage: "doc.text",
-                                       description: Text("No after-visit summaries available."))
+                ContentUnavailableView("screen_no_summaries".localized, systemImage: "doc.text",
+                                       description: Text("screen_no_after_visit_summaries_available".localized))
             } else {
                 List(vm.summaries) { summary in
                     AfterVisitSummaryCard(summary: summary)
@@ -98,7 +98,7 @@ struct EncounterRowView: View {
                 Spacer()
                 StatusBadge(text: statusText, color: statusColor)
             }
-            Text(encounter.providerName ?? "Provider").font(.headline)
+            Text(encounter.providerName ?? "provider".localized).font(.headline)
             if let dept = encounter.department {
                 Text(dept).font(.subheadline).foregroundColor(.secondary)
             }
@@ -147,7 +147,7 @@ struct AfterVisitSummaryCard: View {
             Button(action: { withAnimation { isExpanded.toggle() } }) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(summary.dischargingProviderName ?? "Provider").font(.headline)
+                        Text(summary.dischargingProviderName ?? "provider".localized).font(.headline)
                         if let hospital = summary.hospitalName {
                             Text(hospital).font(.caption).foregroundColor(.secondary)
                         }
@@ -166,36 +166,36 @@ struct AfterVisitSummaryCard: View {
                 Divider()
 
                 if let diag = summary.dischargeDiagnosis, !diag.isEmpty {
-                    DetailRow(label: "Diagnosis", value: diag)
+                    DetailRow(label: "diagnosis".localized, value: diag)
                 }
 
                 if let condition = summary.dischargeCondition {
-                    DetailRow(label: "Condition at Discharge", value: condition)
+                    DetailRow(label: "screen_condition_at_discharge".localized, value: condition)
                 }
 
                 if let course = summary.hospitalCourse {
-                    DetailRow(label: "Hospital Course", value: course)
+                    DetailRow(label: "screen_hospital_course".localized, value: course)
                 }
 
                 if let instructions = summary.followUpInstructions {
-                    DetailRow(label: "Follow-up Instructions", value: instructions)
+                    DetailRow(label: "screen_follow_up_instructions".localized, value: instructions)
                 }
 
                 if let activity = summary.activityRestrictions {
-                    DetailRow(label: "Activity Restrictions", value: activity)
+                    DetailRow(label: "screen_activity_restrictions".localized, value: activity)
                 }
 
                 if let diet = summary.dietInstructions {
-                    DetailRow(label: "Diet Instructions", value: diet)
+                    DetailRow(label: "screen_diet_instructions".localized, value: diet)
                 }
 
                 if let warnings = summary.warningSigns {
-                    DetailRow(label: "Warning Signs", value: warnings)
+                    DetailRow(label: "edu_cat_warning_signs".localized, value: warnings)
                 }
 
                 if let meds = summary.medicationReconciliation, !meds.isEmpty {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Medications").font(.caption).bold().foregroundColor(.secondary)
+                        Text("medications".localized).font(.caption).bold().foregroundColor(.secondary)
                         ForEach(meds.indices, id: \.self) { i in
                             let med = meds[i]
                             Text("• \([med.medicationName, med.dosage, med.frequency, med.action].compactMap { $0 }.joined(separator: " — "))")
@@ -206,7 +206,7 @@ struct AfterVisitSummaryCard: View {
 
                 if let appts = summary.followUpAppointments, !appts.isEmpty {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Follow-up Appointments").font(.caption).bold().foregroundColor(.secondary)
+                        Text("screen_follow_up_appointments".localized).font(.caption).bold().foregroundColor(.secondary)
                         ForEach(appts.indices, id: \.self) { i in
                             let appt = appts[i]
                             Text("• \([appt.providerName, appt.specialty, appt.appointmentDate].compactMap { $0 }.joined(separator: " — "))")
@@ -216,7 +216,7 @@ struct AfterVisitSummaryCard: View {
                 }
 
                 if let notes = summary.additionalNotes, !notes.isEmpty {
-                    DetailRow(label: "Additional Notes", value: notes)
+                    DetailRow(label: "additional_notes".localized, value: notes)
                 }
             }
         }

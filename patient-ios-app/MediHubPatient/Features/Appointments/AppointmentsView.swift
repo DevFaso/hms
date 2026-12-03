@@ -45,14 +45,14 @@ struct AppointmentsView: View {
                                         cancelTarget = appt
                                         showCancelAlert = true
                                     } label: {
-                                        Label("Cancel", systemImage: "xmark.circle")
+                                        Label("cancel".localized, systemImage: "xmark.circle")
                                     }
                                 }
                                 .swipeActions(edge: .leading) {
                                     Button {
                                         rescheduleTarget = appt
                                     } label: {
-                                        Label("Reschedule", systemImage: "calendar.badge.clock")
+                                        Label("reschedule".localized, systemImage: "calendar.badge.clock")
                                     }
                                     .tint(.orange)
                                 }
@@ -91,14 +91,14 @@ struct AppointmentsView: View {
         }
         .refreshable { await vm.load() }
         .onChange(of: vm.errorMessage) { _, newVal in showError = (newVal != nil) }
-        .alert("Error", isPresented: $showError) {
-            Button("OK") { vm.errorMessage = nil }
+        .alert("error".localized, isPresented: $showError) {
+            Button("ok".localized) { vm.errorMessage = nil }
         } message: {
             Text(vm.errorMessage ?? "")
         }
-        .alert("Cancel Appointment", isPresented: $showCancelAlert) {
-            TextField("Reason (optional)", text: $cancelReason)
-            Button("Cancel Appointment", role: .destructive) {
+        .alert("cancel_appointment".localized, isPresented: $showCancelAlert) {
+            TextField("sharing_optout_reason_label".localized, text: $cancelReason)
+            Button("cancel_appointment".localized, role: .destructive) {
                 if let appt = cancelTarget {
                     Task {
                         await vm.cancel(appointmentId: appt.id ?? "", reason: cancelReason)
@@ -107,12 +107,12 @@ struct AppointmentsView: View {
                     }
                 }
             }
-            Button("Keep", role: .cancel) { cancelTarget = nil; cancelReason = "" }
+            Button("screen_keep".localized, role: .cancel) { cancelTarget = nil; cancelReason = "" }
         } message: {
             if let appt = cancelTarget {
-                Text("Cancel appointment with \(appt.staffName ?? "provider") on \(appt.appointmentDate ?? "")?")
+                Text(String(format: "screen_cancel_the_appointment_with_on".localized, appt.staffName ?? "provider".localized, appt.appointmentDate ?? ""))
             } else {
-                Text("Are you sure you want to cancel this appointment?")
+                Text("screen_are_you_sure_you_want_to_cancel_this_appointment".localized)
             }
         }
         .sheet(item: $rescheduleTarget) { appt in
@@ -141,20 +141,20 @@ struct RescheduleSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Current Appointment") {
-                    HStack { Text("Provider").foregroundColor(.secondary); Spacer(); Text(appointment.staffName ?? "—") }
-                    HStack { Text("Date").foregroundColor(.secondary); Spacer(); Text(appointment.appointmentDate ?? "—") }
-                    HStack { Text("Time").foregroundColor(.secondary); Spacer(); Text(appointment.timeRange ?? "—") }
+                Section("screen_current_appointment".localized) {
+                    HStack { Text("provider".localized).foregroundColor(.secondary); Spacer(); Text(appointment.staffName ?? "—") }
+                    HStack { Text("date".localized).foregroundColor(.secondary); Spacer(); Text(appointment.appointmentDate ?? "—") }
+                    HStack { Text("time".localized).foregroundColor(.secondary); Spacer(); Text(appointment.timeRange ?? "—") }
                 }
 
-                Section("New Date & Time") {
-                    DatePicker("Date", selection: $newDate, in: Date()..., displayedComponents: .date)
-                    DatePicker("Start Time", selection: $newStartTime, displayedComponents: .hourAndMinute)
-                    DatePicker("End Time", selection: $newEndTime, displayedComponents: .hourAndMinute)
+                Section("screen_new_date_time".localized) {
+                    DatePicker("date".localized, selection: $newDate, in: Date()..., displayedComponents: .date)
+                    DatePicker("start_time".localized, selection: $newStartTime, displayedComponents: .hourAndMinute)
+                    DatePicker("screen_end_time".localized, selection: $newEndTime, displayedComponents: .hourAndMinute)
                 }
 
-                Section("Reason") {
-                    TextField("Why are you rescheduling?", text: $reason, axis: .vertical)
+                Section("reason".localized) {
+                    TextField("screen_why_are_you_rescheduling".localized, text: $reason, axis: .vertical)
                         .lineLimit(3)
                 }
 
@@ -162,14 +162,14 @@ struct RescheduleSheet: View {
                     Section { Text(err).foregroundColor(.red).font(.caption) }
                 }
             }
-            .navigationTitle("Reschedule")
+            .navigationTitle("reschedule".localized)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { isPresented = nil }
+                    Button("cancel".localized) { isPresented = nil }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Reschedule") { Task { await submit() } }
+                    Button("reschedule".localized) { Task { await submit() } }
                         .disabled(isSubmitting)
                         .bold()
                 }

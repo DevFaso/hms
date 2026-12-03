@@ -54,8 +54,8 @@ struct FamilyAccessView: View {
     private var grantedByMeTab: some View {
         Group {
             if vm.grantedByMe.isEmpty {
-                ContentUnavailableView("No Proxies Granted", systemImage: "person.2.slash",
-                                       description: Text("You haven't granted access to anyone. Tap + to add."))
+                ContentUnavailableView("screen_no_proxies_granted".localized, systemImage: "person.2.slash",
+                                       description: Text("screen_you_haven_t_granted_access_to_anyone_tap_to_add".localized))
             } else {
                 List {
                     ForEach(vm.grantedByMe) { proxy in
@@ -80,8 +80,8 @@ struct FamilyAccessView: View {
     private var accessIHaveTab: some View {
         Group {
             if vm.accessIHave.isEmpty {
-                ContentUnavailableView("No Access Granted to You", systemImage: "person.crop.circle.badge.xmark",
-                                       description: Text("No one has granted you proxy access."))
+                ContentUnavailableView("screen_no_access_granted_to_you".localized, systemImage: "person.crop.circle.badge.xmark",
+                                       description: Text("screen_no_one_has_granted_you_proxy_access".localized))
             } else {
                 List(vm.accessIHave) { proxy in
                     NavigationLink(destination: ProxyDetailView(
@@ -108,7 +108,7 @@ struct ProxyCard: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(proxy.proxyDisplayName ?? proxy.proxyUsername ?? proxy.grantorName ?? "User")
+                    Text(proxy.proxyDisplayName ?? proxy.proxyUsername ?? proxy.grantorName ?? "disclosures_role_user".localized)
                         .font(.headline)
                     if let relationship = proxy.relationship {
                         Text(EnumLabel.text(.relationship, relationship, rawFallback: true))
@@ -140,11 +140,11 @@ struct ProxyCard: View {
 
             HStack {
                 if let created = proxy.createdAt {
-                    Text("Since \(ProxyCard.formatDate(created))").font(.caption2).foregroundColor(.secondary)
+                    Text(String(format: "since_with_value".localized, ProxyCard.formatDate(created))).font(.caption2).foregroundColor(.secondary)
                 }
                 Spacer()
                 if let expires = proxy.expiresAt {
-                    Text("Expires \(ProxyCard.formatDate(expires))").font(.caption2).foregroundColor(.orange)
+                    Text(String(format: "screen_expires_date".localized, ProxyCard.formatDate(expires))).font(.caption2).foregroundColor(.orange)
                 }
             }
         }
@@ -152,7 +152,7 @@ struct ProxyCard: View {
         .swipeActions(edge: .trailing) {
             if showRevoke {
                 Button(role: .destructive, action: revokeAction) {
-                    Label("Revoke", systemImage: "xmark.circle")
+                    Label("revoke".localized, systemImage: "xmark.circle")
                 }
             }
         }
@@ -164,6 +164,7 @@ struct ProxyCard: View {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
         if let date = formatter.date(from: prefix) {
+            formatter.locale = Locale(identifier: LocalizationManager.shared.currentLanguage)
             formatter.dateStyle = .medium
             formatter.timeStyle = .none
             return formatter.string(from: date)
@@ -199,33 +200,33 @@ struct GrantProxySheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Proxy User") {
-                    TextField("Username", text: $username)
+                Section("screen_proxy_user".localized) {
+                    TextField("username_label".localized, text: $username)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    Picker("Relationship", selection: $relationship) {
-                        Text("Select…").tag("")
-                        ForEach(relationships, id: \.self) { Text($0).tag($0) }
+                    Picker("relationship".localized, selection: $relationship) {
+                        Text("screen_select".localized).tag("")
+                        ForEach(relationships, id: \.self) { Text(EnumLabel.text(.relationship, $0, rawFallback: true)).tag($0) }
                     }
                 }
 
-                Section("Permissions") {
-                    Toggle("View Records", isOn: $viewRecords)
-                    Toggle("View Appointments", isOn: $viewAppointments)
-                    Toggle("View Medications", isOn: $viewMedications)
-                    Toggle("View Lab Results", isOn: $viewLabResults)
-                    Toggle("View Billing", isOn: $viewBilling)
+                Section("permissions".localized) {
+                    Toggle("screen_view_records".localized, isOn: $viewRecords)
+                    Toggle("screen_view_appointments".localized, isOn: $viewAppointments)
+                    Toggle("screen_view_medications".localized, isOn: $viewMedications)
+                    Toggle("screen_view_lab_results".localized, isOn: $viewLabResults)
+                    Toggle("screen_view_billing".localized, isOn: $viewBilling)
                 }
 
-                Section("Expiry") {
-                    Toggle("Set Expiry Date", isOn: $hasExpiry)
+                Section("screen_expiry".localized) {
+                    Toggle("screen_set_expiry_date".localized, isOn: $hasExpiry)
                     if hasExpiry {
-                        DatePicker("Expires On", selection: $expiresAt, displayedComponents: .date)
+                        DatePicker("screen_expires_on".localized, selection: $expiresAt, displayedComponents: .date)
                     }
                 }
 
-                Section("Notes") {
-                    TextField("Optional notes…", text: $notes, axis: .vertical)
+                Section("notes".localized) {
+                    TextField("screen_optional_notes".localized, text: $notes, axis: .vertical)
                         .lineLimit(3)
                 }
 
@@ -235,14 +236,14 @@ struct GrantProxySheet: View {
                     }
                 }
             }
-            .navigationTitle("Grant Access")
+            .navigationTitle("grant_access".localized)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { isPresented = false }
+                    Button("cancel".localized) { isPresented = false }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Grant") {
+                    Button("screen_grant".localized) {
                         Task { await grant() }
                     }
                     .disabled(username.isEmpty || relationship.isEmpty || isSubmitting)
@@ -281,17 +282,17 @@ struct GrantProxySheet: View {
             switch apiError {
             case let .httpError(code, msg):
                 if code == 404 {
-                    errorMsg = "User '\(username)' not found. Please check the username and try again."
+                    errorMsg = String(format: "screen_user_not_found_please_check_the_username_and_try_again".localized, username)
                 } else if code == 400 {
-                    errorMsg = msg ?? "Invalid request. Please check the form."
+                    errorMsg = msg ?? "screen_invalid_request_please_check_the_form".localized
                 } else {
-                    errorMsg = msg ?? "Server error (\(code)). Please try again."
+                    errorMsg = msg ?? String(format: "screen_server_error_d_please_try_again".localized, code)
                 }
             default:
-                errorMsg = "Failed to grant access: \(apiError.localizedDescription)"
+                errorMsg = String(format: "screen_failed_to_grant_access".localized, apiError.localizedDescription)
             }
         } catch {
-            errorMsg = "Failed to grant access: \(error.localizedDescription)"
+            errorMsg = String(format: "screen_failed_to_grant_access".localized, error.localizedDescription)
         }
         isSubmitting = false
     }
