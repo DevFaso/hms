@@ -21,6 +21,7 @@ struct UserDTO: Codable, Identifiable {
 
 struct PatientProfileDTO: Codable, Identifiable {
     // API returns "id" directly — also accept "patientId" for compat
+    let hospitalRecords: [RecordHospital]?
     let rawId: String?
     let patientId: String?
     var id: String? {
@@ -74,6 +75,7 @@ struct PatientProfileDTO: Codable, Identifiable {
     let allergies: FlexibleAllergies
 
     enum CodingKeys: String, CodingKey {
+        case hospitalRecords
         case rawId = "id"
         case patientId, firstName, lastName, middleName, dateOfBirth, gender
         case email, phone, address

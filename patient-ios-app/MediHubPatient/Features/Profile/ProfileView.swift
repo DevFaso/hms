@@ -113,6 +113,9 @@ struct ProfileView: View {
 
                         // Actions
                         Section {
+                            NavigationLink { RecordRightsView() } label: {
+                                Label("rr_title".localized, systemImage: "doc.text")
+                            }
                             NavigationLink { HealthRecordsView() } label: {
                                 Label("health_records".localized, systemImage: "heart.text.square")
                             }

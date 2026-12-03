@@ -916,3 +916,25 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Prête à retirer à %@";
 "medication_ready_since" = "Depuis le %@";
+
+"rr_title" = "Accéder à mon dossier ou le rectifier";
+"rr_intro" = "Demandez une copie ou une rectification à votre hôpital. Le personnel examine les demandes ; ce formulaire ne modifie jamais votre dossier clinique. Les dates de réponse sont des objectifs internes, sans valeur de délai légal.";
+"rr_hospital" = "Hôpital";
+"rr_kind" = "Type de demande";
+"rr_copy" = "Copie du dossier";
+"rr_correction" = "Rectification du dossier";
+"rr_purpose" = "Motif de la demande";
+"rr_description" = "Document, date et rectification demandée";
+"rr_submit" = "Envoyer la demande";
+"rr_sent" = "Votre demande a été enregistrée.";
+"rr_history" = "Mes demandes";
+"rr_empty" = "Aucune demande pour le moment.";
+"rr_target" = "Réponse visée";
+"rr_decision" = "Décision et motif :";
+"rr_failed" = "Impossible de terminer cette action. Réessayez.";
+"rr_download_until" = "Copie disponible jusqu’au";
+"rr_copy_expired" = "Le délai pour télécharger cette copie est dépassé. Faites une nouvelle demande.";
+"rr_pending" = "En attente";
+"rr_fulfilled" = "Satisfaite";
+"rr_denied" = "Refusée";
+"rr_cancelled" = "Annulée";

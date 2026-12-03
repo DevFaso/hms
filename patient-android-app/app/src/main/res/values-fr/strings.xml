@@ -1018,4 +1018,25 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Prête à retirer à %1$s</string>
     <string name="medication_ready_since">Depuis le %1$s</string>
+    <string name="rr_title">Accéder à mon dossier ou le rectifier</string>
+    <string name="rr_intro">Demandez une copie ou une rectification à votre hôpital. Le personnel examine les demandes ; ce formulaire ne modifie jamais votre dossier clinique. Les dates de réponse sont des objectifs internes, sans valeur de délai légal.</string>
+    <string name="rr_hospital">Hôpital</string>
+    <string name="rr_kind">Type de demande</string>
+    <string name="rr_copy">Copie du dossier</string>
+    <string name="rr_correction">Rectification du dossier</string>
+    <string name="rr_purpose">Motif de la demande</string>
+    <string name="rr_description">Document, date et rectification demandée</string>
+    <string name="rr_submit">Envoyer la demande</string>
+    <string name="rr_sent">Votre demande a été enregistrée.</string>
+    <string name="rr_history">Mes demandes</string>
+    <string name="rr_empty">Aucune demande pour le moment.</string>
+    <string name="rr_target">Réponse visée</string>
+    <string name="rr_decision">Décision et motif :</string>
+    <string name="rr_failed">Impossible de terminer cette action. Réessayez.</string>
+    <string name="rr_download_until">Copie disponible jusqu’au</string>
+    <string name="rr_copy_expired">Le délai pour télécharger cette copie est dépassé. Faites une nouvelle demande.</string>
+    <string name="rr_pending">En attente</string>
+    <string name="rr_fulfilled">Satisfaite</string>
+    <string name="rr_denied">Refusée</string>
+    <string name="rr_cancelled">Annulée</string>
 </resources>

@@ -78,6 +78,7 @@ val drawerItems = listOf(
     DrawerItem(R.string.documents, Icons.Default.Description, "documents"),
     DrawerItem(R.string.screenings, Icons.Default.Psychology, "screenings"),
     DrawerItem(R.string.education, Icons.Default.MenuBook, "education"),
+    DrawerItem(R.string.rr_title, Icons.Default.FolderShared, "record_rights"),
     DrawerItem(R.string.health_records, Icons.Default.FolderShared, "health_records"),
     DrawerItem(R.string.medical_history_title, Icons.Default.MedicalInformation, "medical_history"),
     DrawerItem(R.string.notifications, Icons.Default.Notifications, "notifications"),
@@ -168,7 +169,7 @@ fun MainScreen(onLogout: () -> Unit) {
                         // Map sub-screens to their parent tab
                         val dashboardSubRoutes = setOf(
                             "lab_results", "medications", "billing", "vitals",
-                            "pharmacy_invoices", "care_team", "visits", "visit_summaries", "documents", "health_records", "medical_history", "screenings", "education",
+                            "pharmacy_invoices", "care_team", "visits", "visit_summaries", "documents", "record_rights", "health_records", "medical_history", "screenings", "education",
                             "notifications", "sharing_privacy", "family_access"
                         )
                         val activeTab = when (currentRoute) {
@@ -249,6 +250,7 @@ fun MainScreen(onLogout: () -> Unit) {
                 composable("documents") { DocumentsScreen(onBack = { navController.popBackStack() }) }
                 composable("screenings") { ScreeningsScreen(onBack = { navController.popBackStack() }) }
                 composable("education") { EducationScreen(onBack = { navController.popBackStack() }) }
+                composable("record_rights") { com.bitnesttechs.hms.patient.features.healthrecords.RecordRightsScreen { navController.popBackStack() } }
                 composable("health_records") { HealthRecordsScreen(onBack = { navController.popBackStack() }) }
                 composable("medical_history") { MedicalHistoryScreen(onBack = { navController.popBackStack() }) }
                 composable("sharing_privacy") {
