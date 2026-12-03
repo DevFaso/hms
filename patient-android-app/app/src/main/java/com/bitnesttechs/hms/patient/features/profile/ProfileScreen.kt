@@ -265,19 +265,6 @@ fun ProfileScreen(
                 }
             }
 
-            // Insurance
-            profile?.insuranceProvider?.let { insurer ->
-                item { ProfileSection(stringResource(R.string.insurance)) }
-                item {
-                    ProfileCard {
-                        ProfileRow(Icons.Default.Shield, stringResource(R.string.provider), insurer)
-                        profile?.insurancePolicyNumber?.let {
-                            ProfileRow(Icons.Default.Badge, stringResource(R.string.policy_number), it)
-                        }
-                    }
-                }
-            }
-
             // Emergency contact
             item { ProfileSection(stringResource(R.string.emergency_contact)) }
             item {

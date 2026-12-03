@@ -234,19 +234,6 @@ struct ProfileView: View {
             }
         }
 
-        Section("insurance".localized) {
-            ProfileRow(label: "provider".localized, value: profile.insuranceProvider)
-            ProfileRow(label: "policy_number".localized, value: profile.insurancePolicyNumber)
-            ProfileRow(label: "group_number".localized, value: profile.insuranceGroupNumber)
-            ProfileRow(label: "plan_type".localized, value: profile.insurancePlanType)
-            if let memberId = profile.insuranceMemberId {
-                ProfileRow(label: "member_id".localized, value: memberId)
-            }
-            if let plan = profile.insurancePlan {
-                ProfileRow(label: "plan".localized, value: plan)
-            }
-        }
-
         Section("allergies".localized) {
             if profile.allergiesList.isEmpty {
                 Text("no_allergies".localized).foregroundStyle(.secondary)

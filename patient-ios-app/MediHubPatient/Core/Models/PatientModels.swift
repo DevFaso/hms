@@ -38,9 +38,6 @@ struct PatientProfileDTO: Codable, Identifiable {
     let emergencyContactName: String?
     let emergencyContactPhone: String?
     let emergencyContactRelationship: String?
-    let insuranceProvider: String?
-    let insuranceMemberId: String?
-    let insurancePlan: String?
     let bloodType: String?
     let preferredLanguage: String?
     let primaryCareProvider: String?
@@ -66,9 +63,6 @@ struct PatientProfileDTO: Codable, Identifiable {
     let city: String?
     let state: String?
     let zipCode: String?
-    let insurancePolicyNumber: String?
-    let insuranceGroupNumber: String?
-    let insurancePlanType: String?
 
     /// allergies comes as String from /profile, [String] from /health-summary
     let allergies: FlexibleAllergies
@@ -78,13 +72,11 @@ struct PatientProfileDTO: Codable, Identifiable {
         case patientId, firstName, lastName, middleName, dateOfBirth, gender
         case email, phone, address
         case emergencyContactName, emergencyContactPhone, emergencyContactRelationship
-        case insuranceProvider, insuranceMemberId, insurancePlan
         case bloodType, preferredLanguage, primaryCareProvider
         case facility, memberSince, profileImageUrl, username
         case country, chronicConditions, preferredPharmacy, mrn, hospitalId, hospitalName, primaryHospitalId, primaryHospitalName
         case phoneNumberPrimary, phoneNumberSecondary, lastVisit
         case addressLine1, addressLine2, city, state, zipCode
-        case insurancePolicyNumber, insuranceGroupNumber, insurancePlanType
         case allergies
     }
 
