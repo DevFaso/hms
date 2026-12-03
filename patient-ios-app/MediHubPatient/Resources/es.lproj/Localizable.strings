@@ -917,3 +917,7 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Lista para recoger en %@";
 "medication_ready_since" = "Desde el %@";
+
+"lab_history_total" = "Resultados: %ld";
+"lab_history_previous" = "Anteriores";
+"lab_history_next" = "Siguientes";

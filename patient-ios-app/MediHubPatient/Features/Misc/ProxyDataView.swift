@@ -66,7 +66,9 @@ struct ProxyDataView: View {
             // Spinner and error only when there is nothing on screen yet: a
             // pull-to-refresh keeps the list, and a failed refresh keeps the
             // data rather than swapping it for an error page.
-            if vm.isLoading, !vm.hasData(for: kind) {
+            if kind == .labResults {
+                LabResultsView(embeddedInNav: false, grantor: patientId).id(patientId)
+            } else if vm.isLoading, !vm.hasData(for: kind) {
                 ProgressView("loading".localized)
             } else if let error = vm.errorMessage, !vm.hasData(for: kind) {
                 // A 403 (permission withdrawn since the list loaded) or an
@@ -92,8 +94,8 @@ struct ProxyDataView: View {
                 .padding(.vertical, 6)
                 .background(.thinMaterial)
         }
-        .task { await vm.load(patientId: patientId, kind: kind) }
-        .refreshable { await vm.load(patientId: patientId, kind: kind) }
+        .task(id: patientId) { if kind != .labResults { await vm.load(patientId: patientId, kind: kind) } }
+        .refreshable { if kind != .labResults { await vm.load(patientId: patientId, kind: kind) } }
     }
 
     @ViewBuilder
@@ -136,15 +138,7 @@ struct ProxyDataView: View {
                 }
                 .listStyle(.insetGrouped)
             }
-        case .labResults:
-            if vm.labResults.isEmpty {
-                ContentUnavailableView("proxy_data_none".localized, systemImage: kind.icon)
-            } else {
-                List(vm.labResults) { result in
-                    LabResultSummaryRow(result: result)
-                }
-                .listStyle(.insetGrouped)
-            }
+        case .labResults: EmptyView()
         case .billing:
             if vm.invoices.isEmpty {
                 ContentUnavailableView("proxy_data_none".localized, systemImage: kind.icon)
@@ -212,7 +206,6 @@ struct ProxyDataView: View {
 final class ProxyDataViewModel: ObservableObject {
     @Published var appointments: [AppointmentDTO] = []
     @Published var medications: [MedicationDTO] = []
-    @Published var labResults: [LabResultDTO] = []
     @Published var invoices: [InvoiceDTO] = []
     @Published var records: HealthSummaryDTO?
     @Published var isLoading = false
@@ -222,7 +215,7 @@ final class ProxyDataViewModel: ObservableObject {
         switch kind {
         case .appointments: !appointments.isEmpty
         case .medications: !medications.isEmpty
-        case .labResults: !labResults.isEmpty
+        case .labResults: false
         case .billing: !invoices.isEmpty
         case .records: records != nil
         }
@@ -240,11 +233,7 @@ final class ProxyDataViewModel: ObservableObject {
                     kind.path(patientId: patientId),
                     queryItems: [URLQueryItem(name: "limit", value: "50")]
                 )
-            case .labResults:
-                labResults = try await APIClient.shared.get(
-                    kind.path(patientId: patientId),
-                    queryItems: [URLQueryItem(name: "limit", value: "50")]
-                )
+            case .labResults: break
             case .billing:
                 let page: PageDTO<InvoiceDTO> = try await APIClient.shared.get(
                     kind.path(patientId: patientId),
