@@ -70,7 +70,7 @@ fun FamilyAccessScreen(
             )
         },
         floatingActionButton = {
-            if (selectedTab == 0) {
+            if (selectedTab == 0 && uiState.rights?.grantFamilyAccess == true) {
                 FloatingActionButton(
                     onClick = { showGrantSheet = true },
                     containerColor = BrandPrimary
@@ -81,6 +81,16 @@ fun FamilyAccessScreen(
         }
     ) { padding ->
         Column(Modifier.padding(padding)) {
+            if (!uiState.isLoading) {
+                val notice = when (uiState.rights?.band) {
+                    "ADULT" -> null
+                    "UNDER_13" -> R.string.family_under_13
+                    "AGE_13_14" -> R.string.family_13_14
+                    "AGE_15_17" -> R.string.family_15_17
+                    else -> R.string.family_rights_unknown
+                }
+                notice?.let { Text(stringResource(it), modifier = Modifier.padding(12.dp)) }
+            }
             // Tab row
             TabRow(selectedTabIndex = selectedTab) {
                 Tab(
@@ -131,7 +141,7 @@ fun FamilyAccessScreen(
                         proxy = proxy,
                         isGrantor = selectedTab == 0,
                         onClick = { showDetailProxy = proxy },
-                        onRevoke = if (selectedTab == 0) {
+                        onRevoke = if (selectedTab == 0 && uiState.rights?.mayRevoke(proxy.verifiedParentOrGuardian) == true) {
                             { revokeDialogProxy = proxy }
                         } else null
                     )
@@ -141,7 +151,7 @@ fun FamilyAccessScreen(
     }
 
     // Grant bottom sheet
-    if (showGrantSheet) {
+    if (showGrantSheet && uiState.rights?.grantFamilyAccess == true) {
         GrantProxyBottomSheet(
             onDismiss = { showGrantSheet = false },
             onGrant = { request ->
@@ -157,7 +167,7 @@ fun FamilyAccessScreen(
             proxy = proxy,
             isGrantor = selectedTab == 0,
             onDismiss = { showDetailProxy = null },
-            onRevoke = if (selectedTab == 0) {
+            onRevoke = if (selectedTab == 0 && uiState.rights?.mayRevoke(proxy.verifiedParentOrGuardian) == true) {
                 { revokeDialogProxy = proxy; showDetailProxy = null }
             } else null,
             onPermissionClick = if (selectedTab == 1 && navController != null && proxy.grantorPatientId != null) {

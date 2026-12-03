@@ -1018,4 +1018,8 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Ready for collection at %1$s</string>
     <string name="medication_ready_since">Since %1$s</string>
+    <string name="family_under_13">Family access is managed by a verified parent or guardian.</string>
+    <string name="family_13_14">You can view family access. Changes require a parent or guardian.</string>
+    <string name="family_15_17">New access requires a parent or guardian. You can revoke access except that of a verified parent or guardian.</string>
+    <string name="family_rights_unknown">Family access permissions are unavailable. Refresh to try again.</string>
 </resources>

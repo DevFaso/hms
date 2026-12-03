@@ -917,3 +917,10 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Ready for collection at %@";
 "medication_ready_since" = "Since %@";
+
+"family_under_13" = "Family access is managed by a verified parent or guardian.";
+"family_13_14" = "You can view family access. Changes require a parent or guardian.";
+"family_15_17" = "New access requires a parent or guardian. You can revoke access except that of a verified parent or guardian.";
+"family_rights_unknown" = "Family access permissions are unavailable. Refresh to try again.";
+"family_no_grants" = "You have not granted anyone access.";
+"family_revoke_failed" = "Could not revoke this access. Refresh and try again.";

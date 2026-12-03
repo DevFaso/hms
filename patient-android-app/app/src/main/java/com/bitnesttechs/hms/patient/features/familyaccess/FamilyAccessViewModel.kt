@@ -18,6 +18,7 @@ import javax.inject.Inject
 data class FamilyAccessUiState(
     val isLoading: Boolean = true,
     val error: String? = null,
+    val rights: com.bitnesttechs.hms.patient.core.models.FamilyAccessRights? = null,
     val grantedByMe: List<ProxyResponse> = emptyList(),
     val accessIHave: List<ProxyResponse> = emptyList(),
     val actionResult: String? = null
@@ -35,12 +36,13 @@ class FamilyAccessViewModel @Inject constructor(
 
     fun load() {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null, rights = null)
             try {
+                val rights = runCatching { api.getProfile().body()?.data?.portalRights }.getOrNull()
                 val grantedResp = api.getProxiesGrantedByMe()
                 val accessResp = api.getProxyAccessIHave()
                 _uiState.value = FamilyAccessUiState(
-                    isLoading = false,
+                    isLoading = false, rights = rights,
                     grantedByMe = grantedResp.body()?.data ?: emptyList(),
                     accessIHave = accessResp.body()?.data ?: emptyList()
                 )
@@ -51,6 +53,7 @@ class FamilyAccessViewModel @Inject constructor(
     }
 
     fun grantProxy(request: GrantProxyRequest) {
+        if (_uiState.value.rights?.grantFamilyAccess != true) return
         viewModelScope.launch {
             try {
                 val resp = api.grantProxy(request)
@@ -67,6 +70,9 @@ class FamilyAccessViewModel @Inject constructor(
     }
 
     fun revokeProxy(proxyId: String) {
+        val state = _uiState.value
+        val row = state.grantedByMe.firstOrNull { it.id == proxyId } ?: return
+        if (state.rights?.mayRevoke(row.verifiedParentOrGuardian) != true) return
         viewModelScope.launch {
             try {
                 val resp = api.revokeProxy(proxyId)
