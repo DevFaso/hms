@@ -7,6 +7,16 @@ import XCTest
 /// id that is stable per install and not tied to a user.
 final class PushRegistrationTests: XCTestCase {
 
+    func testOnlyGenericLocalizedChatAlertIsPresented() {
+        let content = UNMutableNotificationContent()
+        var alert = ["title-loc-key": "push_new_message_title", "loc-key": "push_new_message_body"]
+        content.userInfo = ["type": "CHAT_MESSAGE", "aps": ["alert": alert]]
+        XCTAssertTrue(PushNotificationDelegate.presentationOptions(for: content).contains(.banner))
+        alert["subtitle"] = "Synthetic result"
+        content.userInfo = ["type": "CHAT_MESSAGE", "aps": ["alert": alert]]
+        XCTAssertTrue(PushNotificationDelegate.presentationOptions(for: content).isEmpty)
+    }
+
     func testUntrustedPreviewTextCannotAppearInForeground() {
         let content = UNMutableNotificationContent()
         content.userInfo = ["type": "CHAT_MESSAGE"]

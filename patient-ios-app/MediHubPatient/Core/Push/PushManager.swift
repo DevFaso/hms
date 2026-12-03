@@ -166,7 +166,12 @@ struct PushDeviceRegistration: Encodable, Equatable {
 /// makes off the main actor, only pass plain strings across.
 final class PushNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     static func presentationOptions(for content: UNNotificationContent) -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+        guard content.userInfo["type"] as? String == "CHAT_MESSAGE",
+              let aps = content.userInfo["aps"] as? [String: Any],
+              let alert = aps["alert"] as? [String: String],
+              alert == ["title-loc-key": "push_new_message_title", "loc-key": "push_new_message_body"],
+              content.subtitle.isEmpty, content.attachments.isEmpty else { return [] }
+        return [.banner, .list, .sound]
     }
 
     func userNotificationCenter(

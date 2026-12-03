@@ -917,3 +917,6 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Lista para recoger en %@";
 "medication_ready_since" = "Desde el %@";
+
+"push_new_message_title" = "Nuevo mensaje";
+"push_new_message_body" = "Tienes un nuevo mensaje de tu equipo de atención.";
