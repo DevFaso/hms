@@ -24,7 +24,7 @@ final class LocalizationManager: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let saved = defaults.string(forKey: "app_language") ?? "en"
+        let saved = defaults.string(forKey: "app_language") ?? "fr"
         // A saved code this build no longer ships falls back to English
         // rather than to a bundle that does not exist.
         let language = Self.supportedLanguages.contains { $0.code == saved } ? saved : "en"
