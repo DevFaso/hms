@@ -25,7 +25,7 @@ struct VisitHistoryView: View {
             .padding()
 
             if vm.isLoading {
-                ProgressView("Loading…")
+                ProgressView("loading".localized)
             } else if selectedTab == 0 {
                 visitsList
             } else {

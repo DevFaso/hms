@@ -996,3 +996,4 @@
 "screen_view_invoices_and_payment_history" = "Ver las facturas y el historial de pagos";
 "screen_general_access_permission" = "Permiso de acceso general";
 "screen_finalized" = "Finalizado";
+"billing_loading_invoices" = "Cargando facturas…";

@@ -28,7 +28,7 @@ struct FamilyAccessView: View {
             .padding()
 
             if vm.isLoading {
-                ProgressView("Loading…").padding()
+                ProgressView("loading".localized).padding()
             } else if selectedTab == 0 {
                 grantedByMeTab
             } else {

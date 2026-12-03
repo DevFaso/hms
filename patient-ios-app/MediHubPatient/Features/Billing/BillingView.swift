@@ -18,7 +18,7 @@ struct BillingView: View {
     private var content: some View {
         Group {
             if vm.isLoading, vm.invoices.isEmpty {
-                ProgressView("Loading invoices…")
+                ProgressView("billing_loading_invoices".localized)
             } else {
                 VStack(spacing: 0) {
                     // Balance due banner

@@ -159,7 +159,7 @@ final class LocalizedKeyResolutionTests: XCTestCase {
         ]
         let files = try swiftSources().filter { screens.contains($0.lastPathComponent) }
         XCTAssertEqual(files.count, screens.count)
-        let literal = #"(?:\b(?:Label|Button|Text|Section|TextField|DatePicker|Picker|navigationTitle|alert|accessibilityLabel|ContentUnavailableView)\(\s*|\b(?:title|label):\s*)"([^"\\\n]*[A-Za-z][^"\\\n]*)"(?!\.localized)"#
+        let literal = #"(?:\b(?:Label|Button|Text|Section|TextField|DatePicker|Picker|ProgressView|Toggle|LabeledContent|DisclosureGroup|SecureField|Menu|Link|GroupBox|Stepper|navigationTitle|alert|accessibilityLabel|ContentUnavailableView)\(\s*|\b(?:title|label):\s*)"([^"\\\n]*[A-Za-z][^"\\\n]*)"(?!\.localized)"#
         for file in files {
             let source = stripComments(try String(contentsOf: file, encoding: .utf8))
             XCTAssertEqual(matches(literal, in: source), [], file.lastPathComponent)

@@ -996,3 +996,4 @@
 "screen_view_invoices_and_payment_history" = "View invoices and payment history";
 "screen_general_access_permission" = "General access permission";
 "screen_finalized" = "Finalized";
+"billing_loading_invoices" = "Loading invoices…";
