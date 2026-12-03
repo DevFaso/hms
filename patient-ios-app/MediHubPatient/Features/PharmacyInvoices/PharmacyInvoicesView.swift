@@ -171,15 +171,18 @@ final class PharmacyInvoicesViewModel: ObservableObject {
     var totalPaid: Double { payments.paidTotal }
     var totalClaimed: Double { claims.reduce(0) { $0 + ($1.amount ?? 0) } }
 
+    private let client: APIClient
+    init(client: APIClient = .shared) { self.client = client }
+
     func load() async {
         isLoading = true
         errorMessage = nil
 
-        async let paymentsRequest: PageDTO<PharmacyPaymentDTO> = APIClient.shared.get(
+        async let paymentsRequest: PageDTO<PharmacyPaymentDTO> = client.get(
             APIEndpoints.pharmacyPayments,
             queryItems: [URLQueryItem(name: "page", value: "0"), URLQueryItem(name: "size", value: "50")]
         )
-        async let claimsRequest: PageDTO<PharmacyClaimDTO> = APIClient.shared.get(
+        async let claimsRequest: PageDTO<PharmacyClaimDTO> = client.get(
             APIEndpoints.pharmacyClaims,
             queryItems: [URLQueryItem(name: "page", value: "0"), URLQueryItem(name: "size", value: "50")]
         )
