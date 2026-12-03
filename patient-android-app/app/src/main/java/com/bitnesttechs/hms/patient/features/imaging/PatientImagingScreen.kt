@@ -30,12 +30,12 @@ import kotlinx.coroutines.withContext
 
 @HiltViewModel
 class PatientImagingViewModel @Inject constructor(private val api: ApiService) : ViewModel() {
-    suspend fun load(): List<PatientImagingStudy> {
+    suspend fun load(proxyPatientId: String? = null): List<PatientImagingStudy> {
         val response = api.imagingStudies()
         return response.body()?.data?.takeIf { response.isSuccessful } ?: throw IOException()
     }
 
-    suspend fun content(imageId: String): Pair<String, ByteArray> = withContext(Dispatchers.IO) {
+    suspend fun content(imageId: String, proxyPatientId: String? = null): Pair<String, ByteArray> = withContext(Dispatchers.IO) {
         val response = api.imagingContent(imageId)
         response.body()?.use { body ->
             val type = body.contentType()?.let { it.type + "/" + it.subtype }

@@ -46,6 +46,7 @@ struct ReleasedImagingImage: Decodable, Identifiable {
 
 struct PatientImagingService {
     var client: APIClient = .shared
+    var proxyPatientId: UUID? = nil
     func studies() async throws -> [PatientImagingStudy] {
         try await client.get("/me/patient/imaging")
     }
