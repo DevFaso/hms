@@ -21,7 +21,7 @@ internal suspend fun readRecordCopy(api: ApiService, id: String): ByteArray = wi
     if (!response.isSuccessful) throw HttpException(response)
     response.body()?.use { body ->
         if (body.contentType()?.let { it.type == "application" && it.subtype == "pdf" } != true) throw IOException()
-        body.bytes().takeIf { it.take(5).toByteArray().decodeToString() == "%PDF-" } ?: throw IOException()
+        body.bytes().takeIf { it.isNotEmpty() } ?: throw IOException()
     } ?: throw IOException()
 }
 

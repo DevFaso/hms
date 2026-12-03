@@ -17,7 +17,7 @@ struct ApprovedRecordCopy: FileDocument {
     static func download(id: String, client: APIClient = .shared) async throws -> ApprovedRecordCopy {
         guard let requestId = UUID(uuidString: id) else { throw URLError(.badURL) }
         let (bytes, type) = try await client.downloadFile("/me/patient/roi-requests/\(requestId.uuidString.lowercased())/record.pdf")
-        guard type == "application/pdf", bytes.starts(with: Data("%PDF-".utf8)) else { throw CocoaError(.fileReadCorruptFile) }
+        guard type == "application/pdf", !bytes.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
         return ApprovedRecordCopy(bytes: bytes)
     }
 }
