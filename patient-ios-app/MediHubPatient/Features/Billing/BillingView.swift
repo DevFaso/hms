@@ -57,7 +57,7 @@ struct BillingView: View {
         .navigationTitle("billing_title".localized)
         .refreshable { await vm.load() }
         .alert("declaration_success".localized, isPresented: $vm.declarationSent) {
-            Button("OK") {}
+            Button("ok".localized) {}
         }
         .sheet(item: $payTarget) { invoice in
             PaymentSheet(invoice: invoice, vm: vm)
