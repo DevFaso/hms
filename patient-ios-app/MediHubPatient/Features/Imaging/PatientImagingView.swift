@@ -47,21 +47,31 @@ struct ReleasedImagingImage: Decodable, Identifiable {
 struct PatientImagingService {
     var client: APIClient = .shared
     var proxyPatientId: UUID? = nil
+    private var base: String {
+        guard let proxyPatientId else { return "/me/patient/imaging" }
+        return "/me/patient/proxy-access/" + proxyPatientId.uuidString.lowercased() + "/imaging"
+    }
     func studies() async throws -> [PatientImagingStudy] {
-        try await client.get("/me/patient/imaging")
+        try await client.get(base)
     }
     func image(id: String) async throws -> (Data, String) {
-        let (data, mime) = try await client.downloadFile("/me/patient/imaging/images/\(id)/content")
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-"))
+        guard !id.isEmpty, id.unicodeScalars.allSatisfy(allowed.contains) else { throw APIError.unknown }
+        let (data, mime) = try await client.downloadFile(base + "/images/\(id)/content")
         guard let mime, ["image/png", "image/webp", "image/jpeg", "application/pdf"].contains(mime) else { throw APIError.unknown }
         return (data, mime)
     }
 }
 
 struct PatientImagingView: View {
-    private let service = PatientImagingService()
+    private let service: PatientImagingService
+    init(proxyPatientId: UUID? = nil) {
+        service = PatientImagingService(proxyPatientId: proxyPatientId)
+    }
     @State private var studies: [PatientImagingStudy]?
     @State private var failed = false
     @State private var attempt = 0
+    @State private var loadID = UUID()
     @State private var selected: ReleasedImagingImage?
 
     var body: some View {
@@ -98,7 +108,14 @@ struct PatientImagingView: View {
         .navigationTitle("imaging_title".localized)
         .refreshable { await load() }
         .task(id: attempt) { await load() }
-        .sheet(item: $selected) { image in ImagingViewer(image: image, service: service) }
+        .sheet(item: $selected) { image in ImagingViewer(image: image, service: service) {
+            if service.proxyPatientId != nil {
+                loadID = UUID()
+                selected = nil
+                studies = nil
+                failed = true
+            }
+        } }
     }
 
     @ViewBuilder private func field(_ key: String, _ text: String?) -> some View {
@@ -106,16 +123,22 @@ struct PatientImagingView: View {
     }
 
     private func load() async {
+        let id = UUID()
+        loadID = id
         selected = nil
         studies = nil
         failed = false
-        do { studies = try await service.studies() } catch { if !Task.isCancelled { failed = true } }
+        do {
+            let fresh = try await service.studies()
+            if loadID == id && !Task.isCancelled { studies = fresh }
+        } catch { if loadID == id && !Task.isCancelled { failed = true } }
     }
 }
 
 private struct ImagingViewer: View {
     let image: ReleasedImagingImage
     let service: PatientImagingService
+    let onFailure: () -> Void
     @Environment(\.dismiss) var dismiss
     @State private var pdf: PDFDocument?
     @State private var raster: UIImage?
@@ -140,7 +163,7 @@ private struct ImagingViewer: View {
                 try Task.checkCancellation()
                 if type == "application/pdf" { pdf = PDFDocument(data: data) } else { raster = UIImage(data: data) }
                 failed = pdf == nil && raster == nil
-            } catch { if !Task.isCancelled { failed = true } }
+            } catch { if !Task.isCancelled { failed = true; onFailure() } }
         }
     }
 }

@@ -8,6 +8,13 @@ import retrofit2.Response
 import retrofit2.http.*
 
 interface ApiService {
+    @GET("me/patient/proxy-access/{patientId}/imaging")
+    suspend fun proxyImagingStudies(@Path("patientId") patientId: String): Response<ApiResponse<List<PatientImagingStudy>>>
+
+    @Streaming
+    @GET("me/patient/proxy-access/{patientId}/imaging/images/{id}/content")
+    suspend fun proxyImagingContent(@Path("patientId") patientId: String, @Path("id") id: String): Response<ResponseBody>
+
     @GET("me/patient/imaging")
     suspend fun imagingStudies(): Response<ApiResponse<List<PatientImagingStudy>>>
 

@@ -82,6 +82,13 @@ struct ProxyDataView: View {
                 content
             }
         }
+        .toolbar {
+            if kind == .records, let grantor = UUID(uuidString: patientId) {
+                NavigationLink {
+                    PatientImagingView(proxyPatientId: grantor).id(grantor)
+                } label: { Text("imaging_title".localized) }
+            }
+        }
         .navigationTitle(kind.titleKey.localized)
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top) {

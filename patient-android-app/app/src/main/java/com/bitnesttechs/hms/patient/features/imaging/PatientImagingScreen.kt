@@ -31,12 +31,12 @@ import kotlinx.coroutines.withContext
 @HiltViewModel
 class PatientImagingViewModel @Inject constructor(private val api: ApiService) : ViewModel() {
     suspend fun load(proxyPatientId: String? = null): List<PatientImagingStudy> {
-        val response = api.imagingStudies()
+        val response = if (proxyPatientId == null) api.imagingStudies() else api.proxyImagingStudies(proxyPatientId)
         return response.body()?.data?.takeIf { response.isSuccessful } ?: throw IOException()
     }
 
     suspend fun content(imageId: String, proxyPatientId: String? = null): Pair<String, ByteArray> = withContext(Dispatchers.IO) {
-        val response = api.imagingContent(imageId)
+        val response = if (proxyPatientId == null) api.imagingContent(imageId) else api.proxyImagingContent(proxyPatientId, imageId)
         response.body()?.use { body ->
             val type = body.contentType()?.let { it.type + "/" + it.subtype }
             if (!response.isSuccessful || type !in setOf("application/pdf", "image/png", "image/jpeg", "image/webp")) throw IOException()
@@ -78,7 +78,7 @@ private fun renderPage(fileCache: File, type: String, bytes: ByteArray, index: I
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PatientImagingScreen(vm: PatientImagingViewModel = hiltViewModel(), onBack: () -> Unit) {
+fun PatientImagingScreen(vm: PatientImagingViewModel = hiltViewModel(), proxyPatientId: String? = null, onBack: () -> Unit) {
     var studies by remember { mutableStateOf<List<PatientImagingStudy>?>(null) }
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -87,7 +87,7 @@ fun PatientImagingScreen(vm: PatientImagingViewModel = hiltViewModel(), onBack: 
         failed = false
         studies = null
         selected = null
-        try { studies = vm.load() } catch (e: IOException) { failed = true }
+        try { studies = vm.load(proxyPatientId) } catch (e: IOException) { failed = true }
     }
     Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.imaging_title)) },
         navigationIcon = { TextButton(onClick = onBack) { Text(stringResource(R.string.back)) } }) }) { padding ->
@@ -119,7 +119,13 @@ fun PatientImagingScreen(vm: PatientImagingViewModel = hiltViewModel(), onBack: 
             }
         }
     }
-    selected?.let { image -> ImagingViewer(image, vm, onClose = { selected = null }) }
+    selected?.let { image -> ImagingViewer(image, vm, proxyPatientId, onClose = { selected = null }, onFailure = {
+        if (proxyPatientId != null) {
+            selected = null
+            studies = null
+            failed = true
+        }
+    }) }
 }
 
 @Composable
@@ -133,7 +139,7 @@ private fun imagingStatus(status: String) = when (status) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ImagingViewer(image: ReleasedImagingImage, vm: PatientImagingViewModel, onClose: () -> Unit) {
+private fun ImagingViewer(image: ReleasedImagingImage, vm: PatientImagingViewModel, proxyPatientId: String?, onClose: () -> Unit, onFailure: () -> Unit) {
     val cache = LocalContext.current.cacheDir
     var attempt by remember(image.id) { mutableIntStateOf(0) }
     var index by remember(image.id) { mutableIntStateOf(0) }
@@ -142,7 +148,7 @@ private fun ImagingViewer(image: ReleasedImagingImage, vm: PatientImagingViewMod
     var error by remember(image.id) { mutableStateOf(false) }
     LaunchedEffect(image.id, attempt) {
         page = null; payload = null; error = false; index = 0
-        try { payload = vm.content(image.id) } catch (e: IOException) { error = true }
+        try { payload = vm.content(image.id, proxyPatientId) } catch (e: IOException) { error = true; onFailure() }
     }
     LaunchedEffect(payload, index) {
         page = null
