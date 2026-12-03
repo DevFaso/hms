@@ -66,14 +66,18 @@ public class PatientChatPushDelivery {
                     UUID.class, event.recipientId());
             for (UUID installation : ids) {
                 if (Thread.currentThread().isInterrupted()) return;
-                try {
-                    transaction.executeWithoutResult(status -> deliverToCurrentOwner(event, installation));
-                } catch (RuntimeException unavailable) {
-                    log.warn("Patient push installation lookup unavailable");
-                }
+                deliverToInstallation(event, installation);
             }
         } catch (RuntimeException unavailable) {
             log.warn("Patient push registration lookup unavailable");
+        }
+    }
+
+    private void deliverToInstallation(PatientChatPush event, UUID installation) {
+        try {
+            transaction.executeWithoutResult(status -> deliverToCurrentOwner(event, installation));
+        } catch (RuntimeException unavailable) {
+            log.warn("Patient push installation lookup unavailable");
         }
     }
 

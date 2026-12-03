@@ -42,9 +42,11 @@ class FileUploadServiceChatAttachmentTest {
         FileUploadService.StoredFileDescriptor descriptor =
             service.uploadChatAttachment(file, ChatAttachmentKind.PHOTO, UPLOADER);
 
-        assertNotNull(descriptor.storageKey());
-        service.requireOwnChatUpload(descriptor.storageKey(), UPLOADER);
-        assertThrows(IllegalArgumentException.class, () -> service.requireOwnChatUpload(descriptor.storageKey(), UUID.randomUUID()));
+        String storageKey = descriptor.storageKey();
+        UUID otherUploader = UUID.randomUUID();
+        assertNotNull(storageKey);
+        service.requireOwnChatUpload(storageKey, UPLOADER);
+        assertThrows(IllegalArgumentException.class, () -> service.requireOwnChatUpload(storageKey, otherUploader));
         assertTrue(descriptor.storageKey().startsWith("/uploads/chat-attachments/"));
         assertEquals(payload.length, descriptor.sizeBytes());
         assertEquals("image/jpeg", descriptor.contentType());

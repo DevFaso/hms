@@ -20,7 +20,6 @@ import java.security.spec.PKCS8EncodedKeySpec;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.Date;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -78,7 +77,7 @@ public class ApnsChatTransport implements MobilePushTransport {
         Instant now = Instant.now();
         if (now.isBefore(refreshAt)) return bearer;
         var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.ES256).keyID(keyId).build(),
-                new JWTClaimsSet.Builder().issuer(team).issueTime(Date.from(now)).build());
+                new JWTClaimsSet.Builder().issuer(team).claim("iat", now.getEpochSecond()).build());
         try {
             jwt.sign(signer);
         } catch (JOSEException failure) {

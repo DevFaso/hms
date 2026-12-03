@@ -45,9 +45,11 @@ class MobilePushTransportTest {
         var body = new AtomicReference<String>();
         var path = new AtomicReference<String>();
         var topic = new AtomicReference<String>();
+        var authorization = new AtomicReference<String>();
         server.createContext("/", exchange -> {
             try {
                 path.set(exchange.getRequestURI().getPath());
+                authorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
                 topic.set(exchange.getRequestHeaders().getFirst("apns-topic"));
                 body.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
                 exchange.sendResponseHeaders(path.get().endsWith("/dead") ? 410 : 200, -1);
@@ -73,7 +75,11 @@ class MobilePushTransportTest {
             var apns = new ApnsChatTransport(json, "fixture", "fixture",
                     (ECPrivateKey) generator.generateKeyPair().getPrivate(), base.resolve("/3/device/"));
             assertThrows(IOException.class, () -> apns.send("invalid-device", sender));
+            long beforeSend = Instant.now().getEpochSecond();
             apns.send("abcd", sender);
+            var jwt = com.nimbusds.jwt.SignedJWT.parse(authorization.get().substring("bearer ".length()));
+            long issuedAt = jwt.getJWTClaimsSet().getIssueTime().toInstant().getEpochSecond();
+            assertTrue(issuedAt >= beforeSend && issuedAt <= Instant.now().getEpochSecond());
             assertEquals("/3/device/abcd", path.get());
             assertEquals("com.bitnesttechs.hms.patient.native", topic.get());
             assertEquals(json.valueToTree(ApnsChatTransport.payload(sender)), json.readTree(body.get()));
