@@ -917,3 +917,33 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Ready for collection at %@";
 "medication_ready_since" = "Since %@";
+
+"declaration_title" = "Declare a payment already made";
+
+"declaration_submit" = "Declare payment";
+
+"declaration_success" = "Declaration received. The hospital cashier still needs to confirm the payment.";
+
+"declaration_amount" = "Enter whole CFA francs up to the amount still available to declare.";
+
+"declaration_reference" = "Transaction reference";
+
+"declaration_length" = "Use up to 120 characters for the reference and 1,000 for notes.";
+
+"declaration_confirmed" = "Confirmed by the cashier";
+
+"declaration_orange_money" = "Orange Money";
+
+"declaration_moov_money" = "Moov Money";
+
+"declaration_autre" = "Other operator";
+
+"declaration_operator" = "Operator";
+
+"declaration_operator_required" = "Choose the operator of the mobile-money payment (Orange Money, Moov Money or another operator).";
+
+"declaration_reference_required" = "Enter the payment reference for a card, transfer or mobile money payment.";
+
+"declaration_pending" = "Already declared, awaiting confirmation";
+
+"declaration_card" = "This field looks like it holds a card number. e-Keneya never stores card numbers: enter only the transaction reference.";

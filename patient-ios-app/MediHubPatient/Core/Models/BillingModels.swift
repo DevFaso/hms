@@ -8,7 +8,10 @@ struct InvoiceDTO: Codable, Identifiable {
     let date: String?
     let dueDate: String?
     let amount: Double?
+    let balanceDue: Double?
     let balance: Double?
+    let pendingDeclaredAmount: Double?
+    let amountPaid: Double?
     let status: String?
     let facility: String?
     let description: String?
@@ -26,8 +29,10 @@ struct InvoiceDTO: Codable, Identifiable {
         status?.uppercased() == "CANCELLED"
     }
 
+    var declarable: Double { max(0, displayBalance - max(0, pendingDeclaredAmount ?? 0)) }
+
     var displayBalance: Double {
-        balance ?? amount ?? 0
+        balanceDue ?? balance ?? amount ?? 0
     }
 
     var displayDate: String? {

@@ -50,7 +50,7 @@ class BillingViewModel @Inject constructor(private val api: ApiService) : ViewMo
             try {
                 val resp = api.getInvoices(size = 50)
                 if (resp.isSuccessful) {
-                    invoices.value = resp.body()?.data ?: emptyList()
+                    invoices.value = resp.body()?.data?.content.orEmpty()
                 } else {
                     loadError.value = FailureText.http(resp.code())
                 }
@@ -68,20 +68,24 @@ class BillingViewModel @Inject constructor(private val api: ApiService) : ViewMo
      * SENT or PARTIALLY_PAID invoices only and rejects anything above the
      * balance, so its message is surfaced rather than replaced.
      */
-    fun pay(invoiceId: String, amount: Double, method: String, reference: String?, notes: String?) {
+    fun pay(invoiceId: String, amount: Double, method: String, reference: String?, notes: String?, operator: String? = null) {
+        if (!isPaying.compareAndSet(false, true)) return
         viewModelScope.launch {
-            isPaying.value = true
             try {
                 val resp = api.payInvoice(
                     invoiceId,
                     PatientPaymentRequest(
                         amount = amount,
                         paymentMethod = method,
-                        transactionReference = reference?.ifBlank { null },
+                        mobileMoneyOperator = operator.takeIf { method == "MOBILE_MONEY" },
+                        transactionReference = reference?.trim()?.ifBlank { null },
                         notes = notes?.ifBlank { null }
                     )
                 )
                 if (resp.isSuccessful) {
+                    resp.body()?.data?.takeIf { it.id == invoiceId }?.let { updated ->
+                        invoices.update { rows -> rows.map { if (it.id == invoiceId) updated else it } }
+                    }
                     _events.tryEmit(BillingEvent.PaymentRecorded)
                     load()
                 } else {

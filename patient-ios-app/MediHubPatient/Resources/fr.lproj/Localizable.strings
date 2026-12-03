@@ -916,3 +916,33 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Prête à retirer à %@";
 "medication_ready_since" = "Depuis le %@";
+
+"declaration_title" = "Déclarer un paiement déjà effectué";
+
+"declaration_submit" = "Déclarer le paiement";
+
+"declaration_success" = "Déclaration reçue. Le paiement reste en attente de confirmation par la caisse.";
+
+"declaration_amount" = "Saisissez un montant en francs CFA entiers dans la limite du solde encore déclarable.";
+
+"declaration_reference" = "Référence de la transaction";
+
+"declaration_length" = "La référence est limitée à 120 caractères et la note à 1 000.";
+
+"declaration_confirmed" = "Confirmé par la caisse";
+
+"declaration_orange_money" = "Orange Money";
+
+"declaration_moov_money" = "Moov Money";
+
+"declaration_autre" = "Autre opérateur";
+
+"declaration_operator" = "Opérateur";
+
+"declaration_operator_required" = "Choisissez l’opérateur du paiement mobile money (Orange Money, Moov Money ou autre opérateur).";
+
+"declaration_reference_required" = "Indiquez la référence du paiement par carte, virement ou mobile money.";
+
+"declaration_pending" = "Déjà déclaré, en attente de confirmation";
+
+"declaration_card" = "Ce champ semble contenir un numéro de carte bancaire. e-Keneya n’enregistre jamais de numéro de carte : saisissez seulement la référence de la transaction.";

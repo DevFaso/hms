@@ -1,6 +1,8 @@
 package com.bitnesttechs.hms.patient.features.billing
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,10 +38,6 @@ private fun methodLabel(method: String): String = when (method) {
     else -> method
 }
 
-/** PatientPaymentRequestDTO: @Size(max = 500) reference, @Size(max = 1000) notes. */
-private const val REFERENCE_MAX = 500
-private const val NOTES_MAX = 1000
-
 private fun money(amount: Double): String = String.format(Locale.getDefault(), "%,.0f FCFA", amount)
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -49,10 +47,11 @@ fun BillingScreen(onBack: () -> Unit = {}, viewModel: BillingViewModel = hiltVie
     val isLoading by viewModel.isLoading.collectAsState()
     val loadError by viewModel.loadError.collectAsState()
     val isPaying by viewModel.isPaying.collectAsState()
+    var paymentError by remember { mutableStateOf<String?>(null) }
     var payTarget by remember { mutableStateOf<InvoiceDto?>(null) }
 
     val snackbarHostState = remember { SnackbarHostState() }
-    val recorded = stringResource(R.string.payment_recorded)
+    val recorded = stringResource(R.string.declaration_success)
     val failed = stringResource(R.string.payment_failed)
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
@@ -67,8 +66,7 @@ fun BillingScreen(onBack: () -> Unit = {}, viewModel: BillingViewModel = hiltVie
                     payTarget = null
                     scope.launch { snackbarHostState.showSnackbar(recorded) }
                 }
-                is BillingEvent.PaymentFailed ->
-                    scope.launch { snackbarHostState.showSnackbar(event.detail?.let { "$failed ($it)" } ?: failed) }
+                is BillingEvent.PaymentFailed -> paymentError = event.detail?.let { "$failed ($it)" } ?: failed
             }
         }
     }
@@ -139,7 +137,7 @@ fun BillingScreen(onBack: () -> Unit = {}, viewModel: BillingViewModel = hiltVie
             }
 
             items(invoices) { invoice ->
-                InvoiceCard(invoice = invoice, payEnabled = !isPaying, onPay = { payTarget = invoice })
+                InvoiceCard(invoice = invoice, payEnabled = !isPaying, onPay = { paymentError = null; payTarget = invoice })
             }
             item { Spacer(Modifier.height(16.dp)) }
         }
@@ -149,9 +147,11 @@ fun BillingScreen(onBack: () -> Unit = {}, viewModel: BillingViewModel = hiltVie
         PaymentSheet(
             invoice = invoice,
             isPaying = isPaying,
+            paymentError = paymentError,
             onDismiss = { payTarget = null },
-            onPay = { amount, method, reference, notes ->
-                viewModel.pay(invoice.id, amount, method, reference, notes)
+            onPay = { amount, method, reference, notes, operator ->
+                paymentError = null
+                viewModel.pay(invoice.id, amount, method, reference, notes, operator)
             }
         )
     }
@@ -187,6 +187,9 @@ private fun InvoiceCard(invoice: InvoiceDto, payEnabled: Boolean, onPay: () -> U
             HorizontalDivider()
             Spacer(Modifier.height(8.dp))
             AmountRow(stringResource(R.string.invoice_total), money(invoice.totalAmount))
+            if (invoice.pendingDeclaredAmount > 0) {
+                AmountRow(stringResource(R.string.declaration_pending), money(invoice.pendingDeclaredAmount))
+            }
             if (invoice.paidAmount > 0) {
                 AmountRow(stringResource(R.string.invoice_paid), money(invoice.paidAmount), SuccessGreen)
             }
@@ -198,13 +201,13 @@ private fun InvoiceCard(invoice: InvoiceDto, payEnabled: Boolean, onPay: () -> U
                 Spacer(Modifier.height(12.dp))
                 Button(
                     onClick = onPay,
-                    enabled = payEnabled,
+                    enabled = payEnabled && invoice.declarable > 0,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary)
                 ) {
                     Icon(Icons.Default.Payments, null)
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.pay_invoice))
+                    Text(stringResource(R.string.declaration_title))
                 }
             }
         }
@@ -233,10 +236,11 @@ private fun AmountRow(label: String, value: String, color: Color = Color.Unspeci
 private fun PaymentSheet(
     invoice: InvoiceDto,
     isPaying: Boolean,
+    paymentError: String?,
     onDismiss: () -> Unit,
-    onPay: (amount: Double, method: String, reference: String?, notes: String?) -> Unit
+    onPay: (amount: Double, method: String, reference: String?, notes: String?, operator: String?) -> Unit
 ) {
-    var amountText by remember { mutableStateOf(String.format(Locale.US, "%.2f", invoice.balanceDue)) }
+    var amountText by remember { mutableStateOf(invoice.declarable.toLong().toString()) }
     var method by remember { mutableStateOf(PAYMENT_METHODS.first()) }
     var reference by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
@@ -244,26 +248,24 @@ private fun PaymentSheet(
 
     val normalised = amountText.replace(',', '.')
     val amount = normalised.toDoubleOrNull()
-    // The backend validates @Digits(integer = 10, fraction = 2); reject a third
-    // decimal here rather than round-trip for a 400.
-    val twoDecimals = normalised.substringAfter('.', "").length <= 2
-    val amountValid = amount != null && amount > 0 && amount <= invoice.balanceDue + 0.005 && twoDecimals
+    var operator by remember { mutableStateOf<String?>(null) }
+    var choosingOperator by remember { mutableStateOf(false) }
+    val error = declarationError(amount, invoice.declarable, method, operator, reference, notes)
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = { if (!isPaying) onDismiss() }) {
         Column(
-            Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text(stringResource(R.string.pay_invoice), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.payment_sheet_hint, invoice.invoiceNumber, money(invoice.balanceDue)),
+            Text(stringResource(R.string.declaration_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.declaration_limit, invoice.invoiceNumber, money(invoice.declarable)),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             OutlinedTextField(
                 value = amountText,
                 onValueChange = { amountText = it },
                 label = { Text(stringResource(R.string.payment_amount)) },
-                isError = !amountValid,
-                supportingText = if (!amountValid) ({ Text(stringResource(R.string.payment_amount_invalid)) }) else null,
+                isError = error == R.string.declaration_amount,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
@@ -285,30 +287,44 @@ private fun PaymentSheet(
                 }
             }
 
+            if (method == "MOBILE_MONEY") {
+                Box {
+                    OutlinedButton(onClick = { choosingOperator = true }) {
+                        Text(stringResource(moneyOperators[operator] ?: R.string.declaration_operator))
+                    }
+                    DropdownMenu(expanded = choosingOperator, onDismissRequest = { choosingOperator = false }) {
+                        moneyOperators.forEach { (code, label) ->
+                            DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = { operator = code; choosingOperator = false })
+                        }
+                    }
+                }
+            }
             OutlinedTextField(
                 value = reference,
-                onValueChange = { reference = it.take(REFERENCE_MAX) },
-                label = { Text(stringResource(R.string.payment_reference)) },
+                onValueChange = { reference = it },
+                label = { Text(stringResource(if (method == "CASH") R.string.payment_reference else R.string.declaration_reference)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
                 value = notes,
-                onValueChange = { notes = it.take(NOTES_MAX) },
+                onValueChange = { notes = it },
                 label = { Text(stringResource(R.string.payment_notes)) },
                 modifier = Modifier.fillMaxWidth()
             )
 
+            paymentError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             Button(
-                onClick = { onPay(amount ?: 0.0, method, reference, notes) },
-                enabled = amountValid && !isPaying,
+                onClick = { onPay(amount ?: 0.0, method, reference, notes, operator) },
+                enabled = error == null && !isPaying,
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary)
             ) {
                 if (isPaying) {
                     CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
                 } else {
-                    Text(stringResource(R.string.record_payment), fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.declaration_submit), fontWeight = FontWeight.SemiBold)
                 }
             }
             Spacer(Modifier.height(32.dp))

@@ -406,6 +406,7 @@ struct ProxyGrantRequest: Encodable {
 // MARK: - Patient Payment
 
 struct PatientPaymentRequest: Encodable {
+    var mobileMoneyOperator: String? = nil
     let amount: Double
     let paymentMethod: String
     let transactionReference: String?

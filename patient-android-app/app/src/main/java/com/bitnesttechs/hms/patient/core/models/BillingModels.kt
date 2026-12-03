@@ -10,12 +10,14 @@ data class InvoiceDto(
     @Json(name = "invoiceDate") val invoiceDate: String? = null,
     @Json(name = "dueDate") val dueDate: String? = null,
     @Json(name = "totalAmount") val totalAmount: Double = 0.0,
-    @Json(name = "paidAmount") val paidAmount: Double = 0.0,
+    @Json(name = "amountPaid") val paidAmount: Double = 0.0,
+    @Json(name = "pendingDeclaredAmount") val pendingDeclaredAmount: Double = 0.0,
     @Json(name = "balanceDue") val balanceDue: Double = 0.0,
     @Json(name = "status") val status: String = "",
     @Json(name = "description") val description: String? = null,
     @Json(name = "items") val items: List<InvoiceItemDto>? = null
 ) {
+    val declarable: Double get() = (balanceDue - pendingDeclaredAmount.coerceAtLeast(0.0)).coerceAtLeast(0.0)
     val isPaid: Boolean get() = status.uppercase() == "PAID"
     val isCancelled: Boolean get() = status.uppercase() == "CANCELLED"
     val statusEnum: InvoiceStatus get() = InvoiceStatus.fromWire(status)
@@ -26,6 +28,7 @@ data class InvoiceDto(
 data class PatientPaymentRequest(
     @Json(name = "amount") val amount: Double,
     @Json(name = "paymentMethod") val paymentMethod: String,
+    @Json(name = "mobileMoneyOperator") val mobileMoneyOperator: String? = null,
     @Json(name = "transactionReference") val transactionReference: String? = null,
     @Json(name = "notes") val notes: String? = null
 )
