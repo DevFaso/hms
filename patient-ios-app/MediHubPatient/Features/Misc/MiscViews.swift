@@ -40,6 +40,12 @@ struct NotificationsView: View {
                 .listStyle(.insetGrouped)
             }
         }
+        .safeAreaInset(edge: .top) {
+            Toggle("notifications_unread_only".localized, isOn: $vm.unreadOnly)
+                .padding(.horizontal)
+                .background(.background)
+        }
+        .onChange(of: vm.unreadOnly) { _, _ in Task { await vm.load() } }
         .navigationTitle("notifications".localized)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -96,17 +102,35 @@ final class NotificationsViewModel: ObservableObject {
 
     var unreadCount: Int { notifications.filter { !$0.isRead }.count }
 
+    @Published var unreadOnly = false
+    private var latestLoad = UUID()
+
     func load() async {
+        let request = UUID()
+        latestLoad = request
         isLoading = true
         errorMessage = nil
+        let filter = unreadOnly
         do {
-            let page: PageDTO<NotificationDTO> = try await client.get(
-                APIEndpoints.notifications,
-                queryItems: [URLQueryItem(name: "page", value: "0"), URLQueryItem(name: "size", value: "50")]
-            )
-            notifications = page.content
+            var rows: [NotificationDTO] = []
+            var index = 0
+            while true {
+                var query = [URLQueryItem(name: "page", value: String(index)),
+                             URLQueryItem(name: "size", value: "50")]
+                if filter { query.append(URLQueryItem(name: "read", value: "false")) }
+                let page: PageDTO<NotificationDTO> = try await client.get(
+                    APIEndpoints.notifications, queryItems: query
+                )
+                guard request == latestLoad else { return }
+                rows.append(contentsOf: page.content)
+                index += 1
+                let hasMore = page.totalPages.map { index < $0 } ?? (page.last == false)
+                if !hasMore { break }
+            }
+            notifications = rows
         } catch {
-            // A failed load is an error, not an inbox with nothing in it.
+            guard request == latestLoad else { return }
+            notifications = []
             errorMessage = error.localizedDescription
         }
         isLoading = false

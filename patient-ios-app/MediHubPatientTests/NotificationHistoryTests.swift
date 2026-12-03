@@ -1,4 +1,4 @@
-﻿import XCTest
+import XCTest
 @testable import MediHubPatient
 
 @MainActor
@@ -23,6 +23,19 @@ final class NotificationHistoryTests: XCTestCase {
         let vm = NotificationsViewModel(client: StubURLProtocol.client())
         await vm.load()
         XCTAssertEqual(vm.notifications.compactMap(\.id), ["n0", "n1"])
+    }
+
+    func testUnreadFilterIsSentOnEveryPage() async {
+        stubHistory(refuseOlderPage: false)
+        defer { StubURLProtocol.reset() }
+        let vm = NotificationsViewModel(client: StubURLProtocol.client())
+        vm.unreadOnly = true
+        await vm.load()
+        let filters = StubURLProtocol.sent.map { request in
+            URLComponents(url: request.url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first { $0.name == "read" }?.value
+        }
+        XCTAssertEqual(filters, ["false", "false"])
     }
 
     func testSecondPageRefusalClearsPreviouslyLoadedHistory() async {
