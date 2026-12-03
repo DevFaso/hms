@@ -917,3 +917,14 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Lista para recoger en %@";
 "medication_ready_since" = "Desde el %@";
+
+"billing_invoice_pdf" = "Guardar factura PDF";
+
+"billing_receipts" = "Recibos de pago";
+
+"billing_receipt_row" = "Recibo · %1$@ · %2$@";
+
+"billing_no_receipts" = "No hay pagos confirmados";
+
+"billing_file_error" = "No se pudo cargar o guardar el documento. Vuelva a intentarlo.";
+"billing_invoice_documents" = "Factura y recibos";

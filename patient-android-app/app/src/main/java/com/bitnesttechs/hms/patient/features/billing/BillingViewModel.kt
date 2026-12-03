@@ -41,6 +41,21 @@ class BillingViewModel @Inject constructor(private val api: ApiService) : ViewMo
         .filter { !it.isPaid && !it.isCancelled }
         .sumOf { it.balanceDue }
 
+    suspend fun receipts(invoiceId: String): List<com.bitnesttechs.hms.patient.core.models.InvoiceReceiptRow> {
+        val response = api.invoiceDocuments(invoiceId)
+        if (!response.isSuccessful) throw retrofit2.HttpException(response)
+        return requireNotNull(response.body()?.data).receipts
+    }
+
+    suspend fun downloadPdf(invoiceId: String, paymentId: String?): ByteArray {
+        val response = if (paymentId == null) api.invoicePdf(invoiceId) else api.receiptPdf(invoiceId, paymentId)
+        if (!response.isSuccessful) throw retrofit2.HttpException(response)
+        return requireNotNull(response.body()).use {
+            require(it.contentType()?.subtype == "pdf")
+            it.bytes().also { bytes -> require(bytes.take(5).toByteArray().decodeToString() == "%PDF-") }
+        }
+    }
+
     init { load() }
 
     fun load() {

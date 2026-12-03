@@ -231,6 +231,15 @@ interface ApiService {
     suspend fun cancelRefill(@Path("refillId") refillId: String): Response<ApiResponse<RefillDto>>
 
     // ── Billing ───────────────────────────────────────────────────────────────
+    @GET("me/patient/billing/invoices/{invoiceId}")
+    suspend fun invoiceDocuments(@Path("invoiceId") invoiceId: String): Response<ApiResponse<InvoiceDocumentDetail>>
+
+    @GET("me/patient/billing/invoices/{invoiceId}/pdf")
+    suspend fun invoicePdf(@Path("invoiceId") invoiceId: String): Response<ResponseBody>
+
+    @GET("me/patient/billing/invoices/{invoiceId}/payments/{paymentId}/receipt")
+    suspend fun receiptPdf(@Path("invoiceId") invoiceId: String, @Path("paymentId") paymentId: String): Response<ResponseBody>
+
     @GET("me/patient/billing/invoices")
     suspend fun getInvoices(
         @Query("page") page: Int = 0,

@@ -1018,4 +1018,10 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Lista para recoger en %1$s</string>
     <string name="medication_ready_since">Desde el %1$s</string>
+    <string name="billing_invoice_pdf">Guardar factura PDF</string>
+    <string name="billing_receipts">Recibos de pago</string>
+    <string name="billing_receipt_row">Recibo · %1$s · %2$s</string>
+    <string name="billing_no_receipts">No hay pagos confirmados</string>
+    <string name="billing_file_error">No se pudo cargar o guardar el documento. Vuelva a intentarlo.</string>
+    <string name="billing_invoice_documents">Factura y recibos</string>
 </resources>
