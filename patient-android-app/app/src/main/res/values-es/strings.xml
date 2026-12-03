@@ -1032,6 +1032,7 @@
     <string name="imaging_corrected">Corregido</string>
     <string name="imaging_amended">Modificado</string>
     <string name="imaging_preliminary">Preliminar</string>
+    <string name="imaging_page_number">Página %1$d de %2$d</string>
     <string name="imaging_previous">Página anterior</string>
     <string name="imaging_next">Página siguiente</string>
 </resources>

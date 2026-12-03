@@ -167,7 +167,7 @@ private fun ImagingViewer(image: ReleasedImagingImage, vm: PatientImagingViewMod
                 Image(frame.bitmap.asImageBitmap(), image.caption, Modifier.fillMaxWidth().heightIn(max = 480.dp))
                 if (frame.count > 1) Row {
                     TextButton(onClick = { index-- }, enabled = index > 0) { Text(stringResource(R.string.imaging_previous)) }
-                    Text("${index + 1} / ${frame.count}")
+                    Text(stringResource(R.string.imaging_page_number, index + 1, frame.count))
                     TextButton(onClick = { index++ }, enabled = index + 1 < frame.count) { Text(stringResource(R.string.imaging_next)) }
                 }
             }
