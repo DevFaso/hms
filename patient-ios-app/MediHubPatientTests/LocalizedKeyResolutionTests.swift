@@ -118,6 +118,17 @@ final class LocalizedKeyResolutionTests: XCTestCase {
         }
     }
 
+    func testPaymentConfirmationUsesTheSelectedLanguage() throws {
+        let file = Self.appSourceDirectory.appendingPathComponent("Features/Billing/BillingView.swift")
+        let screen = stripComments(try String(contentsOf: file, encoding: .utf8))
+        let pattern = #"\.alert\(\s*"declaration_success"\.localized,[^}]*?Button\(\s*"([^"]+)"\.localized\)"#
+        let actions = matches(pattern, in: screen)
+        XCTAssertEqual(actions.count, 1)
+        for language in Self.languages {
+            XCTAssertTrue(unresolved(Set(actions), in: try bundle(language)).isEmpty)
+        }
+    }
+
     // MARK: - 2. Every key-shaped literal in a feature resolves
 
     /// The `.localized` scan alone would have missed most of what shipped
