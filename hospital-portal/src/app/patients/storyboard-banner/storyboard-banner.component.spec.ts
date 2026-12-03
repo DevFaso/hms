@@ -167,6 +167,34 @@ describe('StoryboardBannerComponent', () => {
     expect(fixture.nativeElement.querySelector('[data-testid="storyboard-empty"]')).not.toBeNull();
   });
 
+  // QA D4950 (r82): at hospital B the patient had no group, no allergy and no visit, and the banner said « nothing
+  // on record » for a patient with a severe haemolytic reaction recorded at hospital A.
+  for (const [flag, testid] of [
+    ['severeTransfusionReaction', 'blood-group-severe-reaction'],
+    ['alloImmunised', 'blood-group-antibody'],
+    ['rhdPositiveExposed', 'blood-group-rhd-exposed'],
+  ] as const) {
+    it(`QA D4950 — a ${flag} flag from another hospital is shown, never the empty state`, () => {
+      const summary = emptySummary();
+      summary.patient = {
+        ...summary.patient!,
+        bloodGroup: {
+          declared: null,
+          confirmed: null,
+          [flag]: true,
+          severeTransfusionReactionType: 'ACUTE_HEMOLYTIC',
+          severeTransfusionReactionAt: '2026-11-28T10:00:00',
+          severeTransfusionReactionHospitalName: 'Hôpital A',
+        },
+      };
+      storyboardSpy.getStoryboard.and.returnValue(of(summary));
+      setPatient('p-flag', 'h-b');
+      expect(bannerEl()?.dataset['state']).toBe('ready');
+      expect(fixture.nativeElement.querySelector('[data-testid="storyboard-empty"]')).toBeNull();
+      expect(fixture.nativeElement.querySelector(`[data-testid="${testid}"]`)).not.toBeNull();
+    });
+  }
+
   it('shows the error state without throwing when the service fails', () => {
     storyboardSpy.getStoryboard.and.returnValue(
       throwError(() => new Error('network')) as Observable<PatientStoryboard>,

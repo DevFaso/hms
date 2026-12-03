@@ -84,3 +84,24 @@ test('the forms label the typed group as declared', () => {
     assert.match(read(path), /'BLOOD_GROUP\.DECLARED_FIELD' \| translate/, path);
   }
 });
+
+// QA D4950 (r82): at hospital B a patient with no group there and a severe reaction recorded at A had no blood line
+// in the header (it showed only for a typed or confirmed group, or an antibody) and a banner that said « nothing on
+// record ». A flag that follows the patient is content wherever the screen decides to show or hide the line.
+test('the header, the safety strip and the banner show a flag from another hospital with no group here', () => {
+  const detail = read('../src/app/patients/patient-detail.html');
+  const header = detail.slice(0, detail.indexOf('data-testid="header-blood-type"'));
+  const guard = header.slice(header.lastIndexOf('@if ('));
+  assert.match(guard, /^@if \(hasBloodGroupContent\(p\.bloodGroup, p\.bloodType\)\)/);
+  const strip = read(
+    '../src/app/shared/patient-safety-header/patient-safety-header.component.html',
+  );
+  assert.match(strip, /psh-fact-missing\]="!hasBloodGroupContent\(/);
+  const banner = read('../src/app/patients/storyboard-banner/storyboard-banner.component.ts');
+  const empty = banner.slice(banner.indexOf('const empty ='));
+  assert.match(empty.slice(0, 200), /hasBloodSafetyFlag\(s\.patient\?\.bloodGroup\)/);
+  const helper = read('../src/app/shared/blood-group-status/blood-group-status.ts');
+  for (const flag of ['alloImmunised', 'severeTransfusionReaction', 'rhdPositiveExposed']) {
+    assert.ok(helper.includes(`status?.${flag} === true`), flag);
+  }
+});

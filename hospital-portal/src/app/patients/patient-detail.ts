@@ -77,6 +77,7 @@ import { NationalUniqueIdViewComponent } from './national-unique-id-view.compone
 import { RuleStatusComponent } from '../shared/rule-status/rule-status.component';
 import { PatientPortalActivationComponent } from './portal-activation/patient-portal-activation.component';
 import { BloodGroupStatusComponent } from '../shared/blood-group-status/blood-group-status.component';
+import { hasBloodGroupContent } from '../shared/blood-group-status/blood-group-status';
 
 /** The chart-restriction reason box: the server names it `reason` in a 400. */
 const RESTRICTION_REASON_FIELD = 'restriction-reason';
@@ -159,6 +160,8 @@ export class PatientDetailComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   protected readonly permissions = inject(PermissionService);
+  /** QA D4950: the header's blood line shows for a group or for a flag from another hospital. */
+  protected readonly hasBloodGroupContent = hasBloodGroupContent;
   private readonly roleContext = inject(RoleContextService);
   private readonly printService = inject(PrintLabelService);
   // Optional: a few specs build the component outside a view (no ElementRef there).

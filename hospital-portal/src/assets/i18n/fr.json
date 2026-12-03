@@ -1935,9 +1935,14 @@
     "WRITE_ENTITY_UNKNOWN": "enregistrement",
     "WRITE_ROUTE": {
       "INVOICE_EMAILED": "Envoi de la facture par e-mail",
+      "IMAGING_CRITICAL_ACKNOWLEDGED": "Résultat d'imagerie critique pris en compte",
+      "LAB_CRITICAL_READ_BACK": "Valeur critique de laboratoire relue",
       "FAMILY_ACCESS_GRANTED": "Accès famille accordé",
       "FAMILY_ACCESS_REVOKED": "Accès famille retiré"
     },
+    "DETAIL_ACKNOWLEDGED_BY": "Pris en compte par",
+    "ACKNOWLEDGED_BY_AUTHOR": "son auteur, qui l’a aussi prescrit",
+    "ACKNOWLEDGED_BY_RECIPIENT": "un clinicien qui l’a reçu",
     "DETAIL_OPEN": "Afficher le détail",
     "DETAIL_RECIPIENTS": "Destinataires",
     "DETAIL_BENEFICIARY": "Accordé à",
@@ -16561,6 +16566,10 @@
     "NOT_ATTESTED": "Non attesté"
   },
   "LAB_CRITICAL_PENDING": {
+    "ACK_STATUS": "Relecture",
+    "ACK_PENDING": "En attente de la relecture d’un clinicien",
+    "ACK_DONE": "Relu par {{name}}, {{date}}",
+    "VALUE_CLINICAL": "La valeur n’est montrée qu’aux cliniciens.",
     "TITLE": "Résultats critiques à relire",
     "SUBTITLE": "Résultats de laboratoire critiques de cet hôpital qu’aucun clinicien n’a encore relus",
     "WHAT_TO_DO": "Chaque résultat ci-dessous continue d’alerter. Appelez le prescripteur, ou le clinicien de garde, et assurez-vous qu’un médecin, un infirmier ou une sage-femme relise la valeur dans e-Keneya : c’est ce qui arrête les alertes.",

@@ -1341,10 +1341,38 @@ public class LabResultServiceImpl implements LabResultService {
         requireReleasedForClinician(labResult);
 
         UUID actorId = authService.getCurrentUserId();
+        boolean selfAcknowledged = requireNotResultSender(labResult, actorId);
         LabResult updated = criticalValueNotificationService.recordReadBack(
             labResult, request.getRepeatedValue(), actorId, resolveActorDisplay(actorId),
             acknowledgingRole(), request.getChannel());
+        // The audit row names the result and its patient, and says when the sender read back his own value.
+        com.example.hms.security.audit.WriteAuditDetail.describe(AuditEventType.LAB_RESULT_ACKNOWLEDGED, labResult.getId(),
+            labResult.getLabOrder() != null && labResult.getLabOrder().getPatient() != null
+                ? labResult.getLabOrder().getPatient().getId() : null,
+            java.util.Map.of("criticalReadBack", true, "selfAcknowledged", selfAcknowledged));
         return labResultMapper.toResponseDTO(updated);
+    }
+
+    /**
+     * QA D4951 (r82) class: a critical value is read back by the clinician who receives it, never by whoever sent
+     * it — the person who released the result or phoned it through. The roles of the endpoint already keep the
+     * laboratory out; this also covers a clinician who entered and released a result himself.
+     */
+    private static boolean requireNotResultSender(LabResult labResult, UUID actorId) {
+        if (actorId == null) {
+            return false;
+        }
+        if (!actorId.equals(labResult.getReleasedByUserId()) && !actorId.equals(labResult.getCriticalCommunicatedByUserId())) {
+            return false;
+        }
+        // Owner decision 2026-11-28 (review of #1411): the sender who also ordered the test treats the patient (a
+        // clinic with one doctor); his read-back stands, and its audit row says it was his own.
+        LabOrder order = labResult.getLabOrder();
+        com.example.hms.model.Staff ordering = order == null ? null : order.getOrderingStaff();
+        if (ordering != null && ordering.getUser() != null && actorId.equals(ordering.getUser().getId())) {
+            return true;
+        }
+        throw new BusinessException("lab.criticalReadBack.bySender");
     }
 
     /** The clinical role the caller acts under (the endpoint admits only these), for the acknowledgement record. */
