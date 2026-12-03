@@ -23,6 +23,22 @@ class DocumentHistoryTest {
     @Before fun setup() = Dispatchers.setMain(UnconfinedTestDispatcher())
     @After fun tearDown() = Dispatchers.resetMain()
 
+    @Test fun filterRequestsIssuedCertificatesAcrossPages() = runTest {
+        val api = mockk<ApiService>()
+        fun page(id: String, n: Int) = Response.success(ApiResponse(success = true, data = PageDto(
+            content = listOf(DocumentDto(id = id)), number = n, totalPages = 2, last = n == 1)))
+        coEvery { api.getDocuments(page = 0) } returns Response.success(ApiResponse(success = true, data = PageDto()))
+        coEvery { api.getDocuments(page = 0, documentType = "MEDICAL_CERTIFICATE") } returns page("first", 0)
+        coEvery { api.getDocuments(page = 1, documentType = "MEDICAL_CERTIFICATE") } returns page("older", 1)
+        val vm = DocumentsViewModel(api, mockk(), this, DocumentRequestTracker())
+        vm.selectFilter("MEDICAL_CERTIFICATE")
+        assertEquals(listOf("first", "older"), vm.documents.value.map { it.id })
+        assertFalse("MEDICAL_CERTIFICATE" in DocumentsViewModel.DOCUMENT_TYPES)
+        vm.selectFilter(null)
+        assertTrue(vm.documents.value.isEmpty())
+        assertNull(vm.loadError.value)
+    }
+
     @Test fun olderDocumentIsAccessibleAndFailedSecondPageIsRetryable() = runTest {
         val api = mockk<ApiService>()
         val first = (0 until 50).map { DocumentDto(id = "fixture-$it") }

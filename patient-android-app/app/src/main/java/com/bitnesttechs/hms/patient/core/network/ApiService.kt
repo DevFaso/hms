@@ -288,7 +288,8 @@ interface ApiService {
     suspend fun getDocuments(
         @Query("page") page: Int = 0,
         @Query("size") size: Int = 50,
-        @Query("sort") sort: String = "createdAt,desc"
+        @Query("sort") sort: String = "createdAt,desc",
+        @Query("documentType") documentType: String? = null
     ): Response<ApiResponse<PageDto<DocumentDto>>>
 
     /**

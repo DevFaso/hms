@@ -124,10 +124,10 @@ struct DocumentsView: View {
     var body: some View {
         if embeddedInNav {
             NavigationStack { content }
-                .task { await vm.load() }
+                .task(id: vm.filterType) { await vm.load() }
         } else {
             content
-                .task { await vm.load() }
+                .task(id: vm.filterType) { await vm.load() }
         }
     }
 
@@ -168,6 +168,14 @@ struct DocumentsView: View {
         }
         .navigationTitle("documents".localized)
         .toolbar {
+            ToolbarItem(placement: .secondaryAction) {
+                Picker("document_filter_type".localized, selection: $vm.filterType) {
+                    Text("document_filter_all".localized).tag("")
+                    ForEach(PatientDocumentType.allCases) { type in Text(type.label).tag(type.rawValue) }
+                    Text("document_type_medical_certificate".localized).tag(PatientDocumentType.medicalCertificate)
+                }
+                .pickerStyle(.menu)
+            }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button {
@@ -396,6 +404,17 @@ final class DocumentsViewModel: ObservableObject {
     private let client: APIClient
     init(client: APIClient = .shared) { self.client = client }
 
+    @Published var filterType = "" {
+        didSet {
+            if filterType != oldValue {
+                listRequest = UUID()
+                documents = []
+                errorMessage = nil
+                isLoading = true
+            }
+        }
+    }
+    private var listRequest = UUID()
     @Published var documents: [DocumentDTO] = []
     @Published var isLoading = false
     @Published var errorMessage: String?
@@ -446,18 +465,30 @@ final class DocumentsViewModel: ObservableObject {
         // Anything left from an earlier preview (a crash, a kill mid-preview)
         // is PHI in tmp; sweep it before showing the list.
         try? FileManager.default.removeItem(at: Self.previewDirectory)
+        let request = UUID()
+        listRequest = request
+        let type = filterType
         isLoading = true
         errorMessage = nil
         do {
-            let page: PageDTO<DocumentDTO> = try await client.get(
-                APIEndpoints.documents,
-                queryItems: [URLQueryItem(name: "page", value: "0"),
-                             URLQueryItem(name: "size", value: "50")]
-            )
-            documents = page.content
+            var rows = [DocumentDTO]()
+            var seen = Set<String>()
+            var index = 0
+            while true {
+                var query = [URLQueryItem(name: "page", value: String(index)),
+                             URLQueryItem(name: "size", value: "50"),
+                             URLQueryItem(name: "sort", value: "createdAt,desc")]
+                if !type.isEmpty { query.append(URLQueryItem(name: "documentType", value: type)) }
+                let page: PageDTO<DocumentDTO> = try await client.get(APIEndpoints.documents, queryItems: query)
+                guard request == listRequest, !Task.isCancelled else { return }
+                rows += page.content.filter { doc in doc.id.map { seen.insert($0).inserted } ?? true }
+                index += 1
+                if page.content.isEmpty || (index >= (page.totalPages ?? 0) && page.last != false) { break }
+            }
+            documents = rows
         } catch {
-            // The list endpoint pages; a bare array is not a shape it returns.
-            // Any failure is shown as one, not as "no documents".
+            guard request == listRequest, !Task.isCancelled else { return }
+            documents = []
             errorMessage = error.localizedDescription
         }
         isLoading = false

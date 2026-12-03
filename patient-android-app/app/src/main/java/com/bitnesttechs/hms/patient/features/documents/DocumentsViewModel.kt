@@ -88,6 +88,17 @@ class DocumentsViewModel @Inject constructor(
     private val _events = MutableSharedFlow<DocumentEvent>(extraBufferCapacity = 1)
     val events: SharedFlow<DocumentEvent> = _events
 
+    private var listJob: Job? = null
+    private val _filter = MutableStateFlow<String?>(null)
+    val filter: StateFlow<String?> = _filter
+
+    fun selectFilter(type: String?) {
+        if (_filter.value == type) return
+        _filter.value = type
+        _documents.value = emptyList()
+        load()
+    }
+
     init { load() }
 
     /**
@@ -100,27 +111,35 @@ class DocumentsViewModel @Inject constructor(
      * reads is the server's state after that request, not before it.
      */
     fun load(quiet: Boolean = false) {
-        viewModelScope.launch {
-            if (!quiet) {
-                _isLoading.value = true
-                _loadError.value = null
-            }
+        listJob?.cancel()
+        val type = _filter.value
+        listJob = viewModelScope.launch {
+            _isLoading.value = !quiet
+            _loadError.value = null
             requestTracker.inFlight.value?.join()
             try {
-                val resp = api.getDocuments()
-                if (resp.isSuccessful) {
-                    _documents.value = resp.body()?.data?.content ?: emptyList()
-                } else if (quiet) {
-                    _outcome.value = Outcome(R.string.documents_refresh_failed, FailureText.http(resp.code()))
-                } else {
-                    _loadError.value = FailureText.http(resp.code())
-                }
+                val rows = mutableListOf<DocumentDto>()
+                var index = 0
+                do {
+                    val response = api.getDocuments(page = index, documentType = type)
+                    if (!response.isSuccessful) throw retrofit2.HttpException(response)
+                    val page = requireNotNull(response.body()?.data)
+                    rows.addAll(page.content)
+                    index++
+                } while (page.content.isNotEmpty() && (index < page.totalPages || !page.last))
+                _documents.value = rows.distinctBy { it.id }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 val detail = FailureText.of(e)
-                if (quiet) _outcome.value = Outcome(R.string.documents_refresh_failed, detail)
-                else _loadError.value = detail
+                val denied = e is retrofit2.HttpException && e.code() in listOf(401, 403)
+                if (quiet && !denied) _outcome.value = Outcome(R.string.documents_refresh_failed, detail)
+                else {
+                    _documents.value = emptyList()
+                    _loadError.value = detail
+                }
             } finally {
-                if (!quiet) _isLoading.value = false
+                if (kotlinx.coroutines.currentCoroutineContext()[Job]?.isActive == true) _isLoading.value = false
             }
         }
     }
@@ -208,7 +227,9 @@ class DocumentsViewModel @Inject constructor(
                 )
                 when {
                     resp.isSuccessful -> {
-                        resp.body()?.data?.let { saved -> _documents.value = listOf(saved) + _documents.value }
+                        resp.body()?.data?.takeIf { _filter.value == null || it.documentType == _filter.value }?.let { saved ->
+                            _documents.value = listOf(saved) + _documents.value.filterNot { it.id == saved.id }
+                        }
                         _picked.value = null
                         _outcome.value = Outcome(R.string.document_uploaded)
                         load(quiet = true)

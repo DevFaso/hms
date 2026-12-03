@@ -43,6 +43,8 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DocumentsScreen(onBack: () -> Unit = {}, viewModel: DocumentsViewModel = hiltViewModel()) {
+    val filter by viewModel.filter.collectAsState()
+    var choosingType by remember { mutableStateOf(false) }
     val documents by viewModel.documents.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val loadError by viewModel.loadError.collectAsState()
@@ -115,6 +117,19 @@ fun DocumentsScreen(onBack: () -> Unit = {}, viewModel: DocumentsViewModel = hil
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.back), tint = Color.White)
+                    }
+                },
+                actions = {
+                    Box {
+                        TextButton(onClick = { choosingType = true }) {
+                            Text(stringResource(filter?.let(::documentTypeLabel) ?: R.string.document_filter_all), color = Color.White)
+                        }
+                        DropdownMenu(expanded = choosingType, onDismissRequest = { choosingType = false }) {
+                            for (type in listOf(null) + DocumentsViewModel.DOCUMENT_TYPES + MEDICAL_CERTIFICATE) {
+                                DropdownMenuItem(text = { Text(stringResource(type?.let(::documentTypeLabel) ?: R.string.document_filter_all)) },
+                                    onClick = { choosingType = false; viewModel.selectFilter(type) })
+                            }
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(

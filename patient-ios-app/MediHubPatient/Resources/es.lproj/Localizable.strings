@@ -917,3 +917,7 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Lista para recoger en %@";
 "medication_ready_since" = "Desde el %@";
+
+"document_filter_all" = "Todos los tipos";
+
+"document_filter_type" = "Filtrar por tipo";
