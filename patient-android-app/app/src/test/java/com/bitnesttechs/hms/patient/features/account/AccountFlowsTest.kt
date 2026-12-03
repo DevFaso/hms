@@ -169,6 +169,28 @@ class AccountFlowsTest {
     }
 
     @Test
+    fun resendingByPhoneSendsOnlyTheTrimmedNumberAndClearsOnChannelSwitch() = runTest {
+        coEvery { api.resendVerification(any()) } returns Response.success(Unit)
+        val vm = ActivationViewModel(accounts)
+        vm.submitPhone(" +22600001234 ", null)
+        coVerify(exactly = 1) { api.resendVerification(mapOf("phone" to "+22600001234")) }
+        assertTrue(vm.state.value.linkSent)
+        vm.clearDeliveryNotice()
+        assertFalse(vm.state.value.linkSent)
+    }
+
+    @Test
+    fun changingTheActivationAddressClearsThePreviousDeliveryNotice() = runTest {
+        coEvery { api.resendVerification(any()) } returns Response.success(Unit)
+        val vm = ActivationViewModel(accounts)
+        vm.onEmail("first@example.test")
+        vm.resend()
+        assertTrue(vm.state.value.linkSent)
+        vm.onEmail("second@example.test")
+        assertFalse(vm.state.value.linkSent)
+    }
+
+    @Test
     fun `resending activation is neutral`() = runTest {
         coEvery { api.resendVerification(any()) } returns Response.success(Unit)
         val vm = ActivationViewModel(accounts)

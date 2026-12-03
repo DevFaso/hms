@@ -118,7 +118,8 @@ class ActivationViewModel @Inject constructor(
     private val _state = MutableStateFlow(ActivationState())
     val state: StateFlow<ActivationState> = _state.asStateFlow()
 
-    fun onEmail(value: String) = _state.update { it.copy(email = value, error = null) }
+    fun clearDeliveryNotice() = _state.update { it.copy(linkSent = false, error = null) }
+    fun onEmail(value: String) = _state.update { it.copy(email = value, error = null, linkSent = false) }
     fun submitPhone(phone: String, code: String?) {
         if (_state.value.activating || _state.value.sending || phone.isBlank()) return
         if (code != null && !code.matches(Regex("[0-9]{6}"))) return
@@ -138,7 +139,7 @@ class ActivationViewModel @Inject constructor(
 
     fun resend() {
         val s = _state.value
-        if (s.sending) return
+        if (s.activating || s.sending) return
         if (s.email.isBlank()) {
             _state.update { it.copy(error = FormError(R.string.enter_email)) }
             return
@@ -161,7 +162,7 @@ class ActivationViewModel @Inject constructor(
      */
     fun activate() {
         val s = _state.value
-        if (s.activating) return
+        if (s.activating || s.sending) return
         val token = AccountRepository.fromLink(s.link, "token")
         if (token == null) {
             _state.update { it.copy(error = FormError(R.string.activation_link_missing)) }

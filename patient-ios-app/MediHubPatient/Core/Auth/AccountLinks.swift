@@ -72,6 +72,11 @@ enum AccountService {
             body: ["token": AccountLinkParser.token(from: link)], auth: .none)
     }
 
+    static func resendPhoneCode(phone: String, client: APIClient = .shared) async throws {
+        try await client.sendNoContent(.POST, path: APIEndpoints.resendVerification,
+            body: ["phone": phone.trimmingCharacters(in: .whitespacesAndNewlines)], auth: .none)
+    }
+
     static func activateByPhone(phone: String, code: String, client: APIClient = .shared) async throws {
         try await client.sendNoContent(.POST, path: "/assignments/public/activate-by-phone",
             body: ["phone": phone, "confirmationCode": code], auth: .none)

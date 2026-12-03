@@ -22,6 +22,15 @@ final class AccountServiceTests: XCTestCase {
         super.tearDown()
     }
 
+    func testResendingAnActivationCodeUsesOnlyTheTrimmedPhoneNumber() async throws {
+        try await AccountService.resendPhoneCode(phone: " +22600001234 ", client: StubURLProtocol.client())
+        let request = try XCTUnwrap(StubURLProtocol.sent.first)
+        XCTAssertTrue(request.path.hasSuffix("/auth/resend-verification"))
+        XCTAssertEqual(request.method, "POST")
+        XCTAssertEqual(request.bodyJSON as? [String: String], ["phone": "+22600001234"])
+        XCTAssertNil(request.url.query)
+    }
+
     func testPhoneActivationSubmitsCodeAsText() async throws {
         try await AccountService.activateByPhone(phone: "+22600001234", code: "012345", client: StubURLProtocol.client())
         let request = try XCTUnwrap(StubURLProtocol.sent.first)
