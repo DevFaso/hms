@@ -103,6 +103,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     private final FileUploadService fileUploadService;
     private final com.example.hms.repository.PatientHospitalRegistrationRepository patientHospitalRegistrationRepository;
     private final ChatInBasketNotifier chatInBasketNotifier;
+    private final org.springframework.context.ApplicationEventPublisher events;
 
     @Override
     @Transactional
@@ -212,6 +213,8 @@ public class ChatMessageServiceImpl implements ChatMessageService {
                 ((sender.getFirstName() == null ? "" : sender.getFirstName()) + " "
                     + (sender.getLastName() == null ? "" : sender.getLastName())).trim(),
                 recipient.getId());
+        } else {
+            events.publishEvent(new PatientChatPush(recipient.getId(), sender.getId()));
         }
 
         return chatMessageMapper.toChatMessageResponseDTO(saved, persistedAttachments);
