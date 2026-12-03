@@ -8,14 +8,26 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.event.TransactionalEventListenerFactory;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
 
 class PatientChatPushDeliveryTest {
+    @Test void deliveryStartsWithoutAnApplicationTaskExecutor() {
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.registerBean(JdbcTemplate.class, () -> mock(JdbcTemplate.class));
+            context.registerBean(PlatformTransactionManager.class, () -> mock(PlatformTransactionManager.class));
+            context.register(PatientChatPushDelivery.class);
+            context.refresh();
+            assertNotNull(context.getBean(PatientChatPushDelivery.class));
+        }
+    }
+
     @Test void recipientDevicesAreResolvedAfterCommitUsingCurrentOwnershipAndTokens() {
         var source = new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
         var jdbc = new JdbcTemplate(source);

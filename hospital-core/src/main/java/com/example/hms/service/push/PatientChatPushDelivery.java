@@ -11,7 +11,9 @@ import java.util.UUID;
 import java.util.concurrent.Executor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -28,13 +30,24 @@ public class PatientChatPushDelivery {
     private final EncryptedStringConverter encryption = new EncryptedStringConverter();
 
     public PatientChatPushDelivery(JdbcTemplate jdbc, PlatformTransactionManager manager,
-                                   @Qualifier("applicationTaskExecutor") Executor executor,
+                                   @Qualifier("patientChatPushExecutor") Executor executor,
                                    List<MobilePushTransport> transports) {
         this.jdbc = jdbc;
         this.executor = executor;
         this.transports = transports.stream().collect(Collectors.toUnmodifiableMap(MobilePushTransport::platform, Function.identity()));
         transaction = new TransactionTemplate(manager);
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    // Keep provider I/O bounded and separate from Spring's default application executor.
+    @Bean(defaultCandidate = false)
+    static ThreadPoolTaskExecutor patientChatPushExecutor() {
+        var pool = new ThreadPoolTaskExecutor();
+        pool.setCorePoolSize(2);
+        pool.setMaxPoolSize(2);
+        pool.setQueueCapacity(128);
+        pool.setThreadNamePrefix("patient-chat-push-");
+        return pool;
     }
 
     @TransactionalEventListener
