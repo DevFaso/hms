@@ -9,6 +9,13 @@ import org.junit.Test
 class VisitSignatureWireTest {
     private val document = Moshi.Builder().build().adapter(com.bitnesttechs.hms.patient.core.models.VisitDocumentDto::class.java)
 
+    @Test fun groupedPrescriptionsKeepIndividualDosesAndUnkeyedLines() {
+        val visit = requireNotNull(document.fromJson("""{"encounterId":"a","currentMedications":[{"name":"A","drugKey":"key","dosage":"5 mg"},{"name":"A"},{"name":"B","drugKey":"key","dosage":"10 mg"},{"name":"A"}]}"""))
+        val groups = visit.medicationGroups()
+        assertEquals(listOf(2, 1, 1), groups.map { it.size })
+        assertEquals(listOf("5 mg", "10 mg"), groups.first().map { it.dosage })
+    }
+
     @Test fun legacyBloodGroupIsOnlyDeclared() {
         val visit = requireNotNull(document.fromJson("""{"encounterId":"a","patientBloodType":"A+"}"""))
         assertNull(visit.confirmedGroup)

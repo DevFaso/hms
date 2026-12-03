@@ -555,7 +555,25 @@ private fun VisitDocumentSheet(id: String, vm: VisitSummariesViewModel, dismiss:
                     }
                 }
                 section(R.string.visit_document_date, doc.visitDate)
+                doc.socialHistory?.let { social ->
+                    if (social.tobaccoUse != null || social.alcoholUse != null || !social.occupation.isNullOrBlank()) item {
+                        Column {
+                            Text(stringResource(R.string.visit_document_social_history), style = MaterialTheme.typography.titleMedium)
+                            social.tobaccoUse?.let { Text(stringResource(R.string.visit_document_tobacco) + " · " +
+                                stringResource(if (it) R.string.visit_document_yes else R.string.visit_document_no)) }
+                            social.alcoholUse?.let { Text(stringResource(R.string.visit_document_alcohol) + " · " +
+                                stringResource(if (it) R.string.visit_document_yes else R.string.visit_document_no)) }
+                            social.occupation?.let { Text(stringResource(R.string.visit_document_occupation) + " · " + it) }
+                        }
+                    }
+                }
                 doc.vitalSigns?.let { vitals -> item { VisitVitalSigns(vitals) } }
+                val orders = doc.orderedTests.orEmpty().filter { it.kind == "LAB" || it.kind == "IMAGING" }
+                if (orders.isNotEmpty()) {
+                    item { Text(stringResource(R.string.visit_document_tests), style = MaterialTheme.typography.titleMedium) }
+                    items(orders) { VisitOrderRow(it) }
+                    item { Text(stringResource(R.string.visit_document_tests_release_note)) }
+                }
                 section(R.string.visit_document_hospital, doc.hospitalName)
                 section(R.string.visit_document_department, doc.departmentName)
                 section(R.string.visit_document_provider, doc.providerName)
@@ -582,6 +600,21 @@ private fun VisitDocumentSheet(id: String, vm: VisitSummariesViewModel, dismiss:
                 section(R.string.visit_document_clinical_assessment, doc.clinicalAssessment)
                 section(R.string.visit_document_clinical_plan, doc.clinicalPlan)
                 section(R.string.visit_document_prescription_summary, doc.prescriptionSummary)
+                val groups = doc.medicationGroups()
+                if (groups.isNotEmpty()) {
+                    item { Text(stringResource(R.string.visit_document_current_medications), style = MaterialTheme.typography.titleMedium) }
+                    items(groups) { lines ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            for (line in lines) {
+                                Text(listOfNotNull(line.name, line.dosage, line.frequency).joinToString(" · "))
+                                line.startDate?.let { Text(stringResource(R.string.visit_document_since, it)) }
+                                line.prescriberName?.let { Text(stringResource(R.string.visit_document_prescribed_by, it)) }
+                            }
+                            if (lines.size > 1) Text(stringResource(R.string.visit_document_duplicate_medicine_patient),
+                                color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
                 section(R.string.visit_document_referral_summary, doc.referralSummary)
                 section(R.string.visit_document_follow_up_instructions, doc.followUpInstructions)
                 section(R.string.visit_document_patient_education_materials, doc.patientEducationMaterials)
@@ -623,4 +656,51 @@ private fun VisitMeasurement(label: Int, value: String, flag: String?) {
         else -> null
     }
     Text(listOfNotNull(stringResource(label), value, verdict).joinToString(" · "))
+}
+
+private val visitOrderStatuses = mapOf(
+    "IMAGING/CANCELLED" to R.string.visit_document_imaging_cancelled,
+    "IMAGING/COMPLETED" to R.string.visit_document_imaging_completed,
+    "IMAGING/DRAFT" to R.string.visit_document_imaging_draft,
+    "IMAGING/IN_PROGRESS" to R.string.visit_document_imaging_in_progress,
+    "IMAGING/ORDERED" to R.string.visit_document_imaging_ordered,
+    "IMAGING/PENDING_AUTHORIZATION" to R.string.visit_document_imaging_pending_authorization,
+    "IMAGING/RESULTS_AVAILABLE" to R.string.visit_document_imaging_results_available,
+    "IMAGING/SCHEDULED" to R.string.visit_document_imaging_scheduled,
+    "LAB/AWAITING_RELEASE" to R.string.visit_document_lab_awaiting_release,
+    "LAB/CANCELLED" to R.string.visit_document_lab_cancelled,
+    "LAB/COLLECTED" to R.string.visit_document_lab_collected,
+    "LAB/COMPLETED" to R.string.visit_document_lab_completed,
+    "LAB/ENTERED_IN_ERROR" to R.string.visit_document_lab_entered_in_error,
+    "LAB/IN_PROGRESS" to R.string.visit_document_lab_in_progress,
+    "LAB/ORDERED" to R.string.visit_document_lab_ordered,
+    "LAB/PENDING" to R.string.visit_document_lab_pending,
+    "LAB/RECEIVED" to R.string.visit_document_lab_received,
+    "LAB/RESULTED" to R.string.visit_document_lab_resulted,
+    "LAB/VERIFIED" to R.string.visit_document_lab_verified,
+)
+
+@Composable
+private fun VisitOrderRow(order: com.bitnesttechs.hms.patient.core.models.VisitOrder) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(order.name ?: stringResource(R.string.visit_document_not_provided), fontWeight = FontWeight.Bold)
+        visitOrderStatuses["${order.kind}/${order.status}"]?.let { Text(stringResource(it)) }
+        if (order.kind == "IMAGING") {
+            order.impression?.let { Text(it) }
+        } else {
+            for (result in order.results.orEmpty()) {
+                Text(listOfNotNull(result.value, result.unit).joinToString(" "))
+                result.referenceRange?.let { Text(stringResource(R.string.visit_document_reference) + " " + it) }
+                val flag = when (result.abnormalFlag) {
+                    "ABNORMAL_LOW" -> R.string.visit_document_flag_low
+                    "ABNORMAL_HIGH" -> R.string.visit_document_flag_high
+                    "ABNORMAL" -> R.string.visit_document_flag_abnormal
+                    "CRITICAL" -> R.string.visit_document_flag_critical
+                    else -> null
+                }
+                flag?.let { Text(stringResource(it)) }
+                if (result.corrected == true) Text(stringResource(R.string.visit_document_corrected))
+            }
+        }
+    }
 }

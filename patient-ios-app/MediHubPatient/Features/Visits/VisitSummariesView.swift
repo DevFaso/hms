@@ -457,6 +457,25 @@ struct VisitBloodGroup: Decodable {
 }
 
 struct PatientVisitDocument: Decodable {
+    let socialHistory: VisitSocialHistory?
+    let orderedTests: [VisitOrder]?
+    let currentMedications: [VisitMedication]?
+
+    var medicationGroups: [[VisitMedication]] {
+        var groups = [[VisitMedication]]()
+        var indexByDrug = [String: Int]()
+        for line in currentMedications ?? [] {
+            if let key = nonblank(line.drugKey) {
+                if let index = indexByDrug[key] {
+                    groups[index].append(line)
+                    continue
+                }
+                indexByDrug[key] = groups.count
+            }
+            groups.append([line])
+        }
+        return groups
+    }
     let vitalSigns: VisitVitals?
     let patientBloodType: String?
     let patientBloodGroup: VisitBloodGroup?
@@ -539,7 +558,13 @@ private struct VisitDocumentView: View {
                             section("visit_document_blood", [declared, "visit_document_declared".localized].joined(separator: " · "))
                         }
                         section("visit_document_date", doc.visitDate)
+                        if let social = doc.socialHistory {
+                            section("visit_document_tobacco", social.tobaccoUse.map { ($0 ? "visit_document_yes" : "visit_document_no").localized })
+                            section("visit_document_alcohol", social.alcoholUse.map { ($0 ? "visit_document_yes" : "visit_document_no").localized })
+                            section("visit_document_occupation", social.occupation)
+                        }
                         if let vitals = doc.vitalSigns { VisitVitalSigns(vitals: vitals) }
+                        VisitOrders(orders: (doc.orderedTests ?? []).filter { $0.kind == "LAB" || $0.kind == "IMAGING" })
                         section("visit_document_hospital", doc.hospitalName)
                         section("visit_document_department", doc.departmentName)
                         section("visit_document_provider", doc.providerName)
@@ -566,6 +591,7 @@ private struct VisitDocumentView: View {
                         section("visit_document_clinical_assessment", doc.clinicalAssessment)
                         section("visit_document_clinical_plan", doc.clinicalPlan)
                         section("visit_document_prescription_summary", doc.prescriptionSummary)
+                        if !doc.medicationGroups.isEmpty { VisitMedicationGroups(groups: doc.medicationGroups) }
                         section("visit_document_referral_summary", doc.referralSummary)
                         section("visit_document_follow_up_instructions", doc.followUpInstructions)
                         section("visit_document_patient_education_materials", doc.patientEducationMaterials)
@@ -677,4 +703,109 @@ private struct VisitVitalSigns: View {
         let flags = ["LOW": "visit_document_flag_low", "HIGH": "visit_document_flag_high", "ABNORMAL": "visit_document_flag_abnormal"]
         return Text([label.localized, value, flag.flatMap { flags[$0]?.localized }].compactMap { $0 }.joined(separator: " · "))
     }
+}
+
+struct VisitMedication: Decodable {
+    let name: String?
+    let dosage: String?
+    let frequency: String?
+    let startDate: String?
+    let prescriberName: String?
+    let drugKey: String?
+}
+
+private struct VisitMedicationGroups: View {
+    let groups: [[VisitMedication]]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("visit_document_current_medications".localized).font(.headline)
+            ForEach(groups.indices, id: \.self) { index in
+                let lines = groups[index]
+                ForEach(lines.indices, id: \.self) { lineIndex in
+                    let line = lines[lineIndex]
+                    Text([line.name, line.dosage, line.frequency].compactMap { $0 }.joined(separator: " · "))
+                    if let date = line.startDate { Text(String(format: "visit_document_since".localized, date)) }
+                    if let name = line.prescriberName { Text(String(format: "visit_document_prescribed_by".localized, name)) }
+                }
+                if lines.count > 1 { Text("visit_document_duplicate_medicine_patient".localized).foregroundStyle(.red) }
+            }
+        }
+    }
+}
+
+struct VisitOrder: Decodable {
+    let kind: String?
+    let name: String?
+    let status: String?
+    let impression: String?
+    let results: [VisitLabValue]?
+}
+
+struct VisitLabValue: Decodable {
+    let value: String?
+    let unit: String?
+    let referenceRange: String?
+    let abnormalFlag: String?
+    let corrected: Bool?
+}
+
+private struct VisitOrders: View {
+    let orders: [VisitOrder]
+    private static let statuses = [
+        "IMAGING/CANCELLED": "visit_document_imaging_cancelled",
+        "IMAGING/COMPLETED": "visit_document_imaging_completed",
+        "IMAGING/DRAFT": "visit_document_imaging_draft",
+        "IMAGING/IN_PROGRESS": "visit_document_imaging_in_progress",
+        "IMAGING/ORDERED": "visit_document_imaging_ordered",
+        "IMAGING/PENDING_AUTHORIZATION": "visit_document_imaging_pending_authorization",
+        "IMAGING/RESULTS_AVAILABLE": "visit_document_imaging_results_available",
+        "IMAGING/SCHEDULED": "visit_document_imaging_scheduled",
+        "LAB/AWAITING_RELEASE": "visit_document_lab_awaiting_release",
+        "LAB/CANCELLED": "visit_document_lab_cancelled",
+        "LAB/COLLECTED": "visit_document_lab_collected",
+        "LAB/COMPLETED": "visit_document_lab_completed",
+        "LAB/ENTERED_IN_ERROR": "visit_document_lab_entered_in_error",
+        "LAB/IN_PROGRESS": "visit_document_lab_in_progress",
+        "LAB/ORDERED": "visit_document_lab_ordered",
+        "LAB/PENDING": "visit_document_lab_pending",
+        "LAB/RECEIVED": "visit_document_lab_received",
+        "LAB/RESULTED": "visit_document_lab_resulted",
+        "LAB/VERIFIED": "visit_document_lab_verified",
+    ]
+    private static let flags = ["ABNORMAL_LOW": "visit_document_flag_low", "ABNORMAL_HIGH": "visit_document_flag_high",
+                                "ABNORMAL": "visit_document_flag_abnormal", "CRITICAL": "visit_document_flag_critical"]
+
+    var body: some View {
+        if !orders.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("visit_document_tests".localized).font(.headline)
+                ForEach(orders.indices, id: \.self) { index in
+                    let order = orders[index]
+                    Text(order.name ?? "visit_document_not_provided".localized).bold()
+                    if let kind = order.kind, let status = order.status, let key = Self.statuses[kind + "/" + status] {
+                        Text(key.localized)
+                    }
+                    if order.kind == "IMAGING" {
+                        if let impression = order.impression { Text(impression) }
+                    } else if let results = order.results {
+                        ForEach(results.indices, id: \.self) { index in
+                            let result = results[index]
+                            Text([result.value, result.unit].compactMap { $0 }.joined(separator: " "))
+                            if let range = result.referenceRange { Text("visit_document_reference".localized + " " + range) }
+                            if let code = result.abnormalFlag, let key = Self.flags[code] { Text(key.localized) }
+                            if result.corrected == true { Text("visit_document_corrected".localized) }
+                        }
+                    }
+                }
+                Text("visit_document_tests_release_note".localized)
+            }
+        }
+    }
+}
+
+struct VisitSocialHistory: Decodable {
+    let tobaccoUse: Bool?
+    let alcoholUse: Bool?
+    let occupation: String?
 }

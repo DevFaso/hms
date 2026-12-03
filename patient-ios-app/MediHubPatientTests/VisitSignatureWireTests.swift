@@ -13,6 +13,13 @@ final class VisitSignatureWireTests: XCTestCase {
 }
 
 final class PatientVisitDocumentTests: XCTestCase {
+    func testGroupedPrescriptionsKeepIndividualDosesAndUnkeyedLines() throws {
+        let fixture = #"{"encounterId":"a","currentMedications":[{"name":"A","drugKey":"key","dosage":"5 mg"},{"name":"A"},{"name":"B","drugKey":"key","dosage":"10 mg"},{"name":"A"}]}"#
+        let doc = try JSONDecoder().decode(PatientVisitDocument.self, from: Data(fixture.utf8))
+        XCTAssertEqual(doc.medicationGroups.map { $0.count }, [2, 1, 1])
+        XCTAssertEqual(doc.medicationGroups.first?.compactMap { $0.dosage }, ["5 mg", "10 mg"])
+    }
+
     func testLegacyBloodGroupIsOnlyDeclared() throws {
         let fixture = #"{"encounterId":"a","patientBloodType":"A+"}"#
         let doc = try JSONDecoder().decode(PatientVisitDocument.self, from: Data(fixture.utf8))
