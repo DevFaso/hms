@@ -210,6 +210,9 @@ struct ProxyDataView: View {
 
 @MainActor
 final class ProxyDataViewModel: ObservableObject {
+    private let client: APIClient
+    init(client: APIClient = .shared) { self.client = client }
+
     @Published var appointments: [AppointmentDTO] = []
     @Published var medications: [MedicationDTO] = []
     @Published var labResults: [LabResultDTO] = []
@@ -234,25 +237,25 @@ final class ProxyDataViewModel: ObservableObject {
         do {
             switch kind {
             case .appointments:
-                appointments = try await APIClient.shared.get(kind.path(patientId: patientId))
+                appointments = try await client.get(kind.path(patientId: patientId))
             case .medications:
-                medications = try await APIClient.shared.get(
+                medications = try await client.get(
                     kind.path(patientId: patientId),
                     queryItems: [URLQueryItem(name: "limit", value: "50")]
                 )
             case .labResults:
-                labResults = try await APIClient.shared.get(
+                labResults = try await client.get(
                     kind.path(patientId: patientId),
                     queryItems: [URLQueryItem(name: "limit", value: "50")]
                 )
             case .billing:
-                let page: PageDTO<InvoiceDTO> = try await APIClient.shared.get(
+                let page: PageDTO<InvoiceDTO> = try await client.get(
                     kind.path(patientId: patientId),
                     queryItems: [URLQueryItem(name: "page", value: "0"), URLQueryItem(name: "size", value: "50")]
                 )
                 invoices = page.content
             case .records:
-                records = try await APIClient.shared.get(kind.path(patientId: patientId))
+                records = try await client.get(kind.path(patientId: patientId))
             }
         } catch {
             errorMessage = error.localizedDescription
