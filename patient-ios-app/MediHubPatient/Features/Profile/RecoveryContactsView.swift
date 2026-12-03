@@ -39,7 +39,7 @@ struct RecoveryContactsService {
     }
     func send(to contact: PatientRecoveryContact) async throws {
         try await client.sendNoContent(.POST, path: "/auth/credentials/recovery/\(contact.id)/send-code",
-            body: ["confirmedContactValue": contact.contactValue])
+            body: nil)
     }
     func verify(_ contact: PatientRecoveryContact, code: String) async throws -> PatientRecoveryContact {
         try await client.request(.POST, path: "/auth/credentials/recovery/\(contact.id)/verify",

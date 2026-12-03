@@ -55,7 +55,7 @@ class RecoveryContactsViewModel @Inject constructor(private val api: ApiService)
         health = snapshot
         require(snapshot.recoveryContacts.any { it == contact } && !contact.verified)
         require(contact.contactType != "PHONE" || snapshot.phoneRecoveryAvailable)
-        api.sendRecoveryCode(contact.id, mapOf("confirmedContactValue" to contact.contactValue))
+        api.sendRecoveryCode(contact.id, emptyMap())
         verification = contact
     }
 
