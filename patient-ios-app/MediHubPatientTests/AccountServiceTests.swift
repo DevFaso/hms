@@ -32,6 +32,18 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertEqual(request.bodyJSON?["phone"] as? String, "+22600001234")
     }
 
+    func testEmailActivationExchangesOnlyTheFragmentToken() async throws {
+        StubURLProtocol.responder = { _ in (200, Data()) }
+        try await AccountService.verifyEmail(link: "https://example.test/verify#token=fixture",
+                                              client: StubURLProtocol.client())
+        let request = try XCTUnwrap(StubURLProtocol.sent.first)
+        XCTAssertTrue(request.path.hasSuffix("/auth/verify-email"))
+        XCTAssertEqual(request.method, "POST")
+        XCTAssertNil(request.url.query)
+        XCTAssertEqual(request.bodyJSON?["token"] as? String, "fixture")
+        XCTAssertNil(request.bodyJSON?["email"])
+    }
+
     // MARK: - Face ID credentials
 
     func testChangePasswordUpdatesTheFaceIdPassword() async throws {

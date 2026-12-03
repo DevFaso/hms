@@ -67,6 +67,11 @@ enum PasswordRules {
 /// The account calls whose side effects on this device matter: what happens
 /// to the password Face ID signs in with.
 enum AccountService {
+    static func verifyEmail(link: String, client: APIClient = .shared) async throws {
+        try await client.sendNoContent(.POST, path: APIEndpoints.verifyEmail,
+            body: ["token": AccountLinkParser.token(from: link)], auth: .none)
+    }
+
     static func activateByPhone(phone: String, code: String, client: APIClient = .shared) async throws {
         try await client.sendNoContent(.POST, path: "/assignments/public/activate-by-phone",
             body: ["phone": phone, "confirmationCode": code], auth: .none)

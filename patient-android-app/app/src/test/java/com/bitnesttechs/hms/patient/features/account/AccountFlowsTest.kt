@@ -148,23 +148,22 @@ class AccountFlowsTest {
     // ── Activation ─────────────────────────────────────────────────────────
 
     @Test
-    fun `the activation link carries both the address and the token`() = runTest {
-        coEvery { api.verifyEmail(any(), any()) } returns Response.success(Unit)
+    fun `a fragment-only activation link works without typing an address`() = runTest {
+        coEvery { api.verifyEmail(any()) } returns Response.success(Unit)
         val vm = ActivationViewModel(accounts)
-        vm.onLink("https://e-keneya.com/verify?email=awa@x.bf&token=act-1")
+        vm.onLink("https://example.test/verify#token=act-1")
         vm.activate()
-        coVerify { api.verifyEmail("awa@x.bf", "act-1") }
+        coVerify { api.verifyEmail(mapOf("token" to "act-1")) }
         assertTrue(vm.state.value.activated)
     }
 
     @Test
-    fun `a bare token uses the typed address, and a refused link says so`() = runTest {
-        coEvery { api.verifyEmail(any(), any()) } returns json(400)
+    fun `a bare token is sufficient and a refused link says so`() = runTest {
+        coEvery { api.verifyEmail(any()) } returns json(400)
         val vm = ActivationViewModel(accounts)
-        vm.onEmail("awa@x.bf")
         vm.onLink("act-1")
         vm.activate()
-        coVerify { api.verifyEmail("awa@x.bf", "act-1") }
+        coVerify { api.verifyEmail(mapOf("token" to "act-1")) }
         assertFalse(vm.state.value.activated)
         assertEquals(R.string.activation_failed, vm.state.value.error?.messageRes)
     }
@@ -175,7 +174,7 @@ class AccountFlowsTest {
         val vm = ActivationViewModel(accounts)
         vm.onEmail("awa@x.bf")
         vm.resend()
-        coVerify { api.resendVerification("awa@x.bf") }
+        coVerify { api.resendVerification(mapOf("email" to "awa@x.bf")) }
         assertTrue(vm.state.value.linkSent)
     }
 

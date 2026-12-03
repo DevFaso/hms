@@ -53,7 +53,7 @@ class AccountRepository @Inject constructor(
 
     /** POST /auth/resend-verification: the same neutral answer whatever the address. */
     suspend fun resendActivation(email: String): AccountResult = call {
-        api.resendVerification(email.trim())
+        api.resendVerification(mapOf("email" to email.trim()))
         AccountResult.Done
     }
 
@@ -64,14 +64,14 @@ class AccountRepository @Inject constructor(
     }
 
     suspend fun resendPhoneCode(phone: String): AccountResult = call {
-        val response = api.resendPhoneCode(mapOf("phone" to phone.trim()))
+        val response = api.resendVerification(mapOf("phone" to phone.trim()))
         if (response.isSuccessful) AccountResult.Done else AccountResult.Failed(
             R.string.activation_failed, ServerMessage.parse(response.errorBody()?.string()))
     }
 
-    /** GET /auth/verify-email: 200 activates the account, 400 is an invalid or expired link. */
-    suspend fun verifyEmail(email: String, token: String): AccountResult = call {
-        val response = api.verifyEmail(email.trim(), token.trim())
+    /** POST /auth/verify-email: 200 activates the account, 400 is an invalid or expired link. */
+    suspend fun verifyEmail(token: String): AccountResult = call {
+        val response = api.verifyEmail(mapOf("token" to token.trim()))
         if (response.isSuccessful) AccountResult.Done else AccountResult.Failed(R.string.activation_failed)
     }
 

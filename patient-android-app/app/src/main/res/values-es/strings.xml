@@ -838,7 +838,7 @@
     <string name="activation_have_link_title">¿Ya tiene el correo de activación?</string>
     <string name="activation_link_instruction">Pegue aquí el enlace de activación del correo. Un código solo también funciona con su dirección de correo de arriba.</string>
     <string name="activation_link_label">Enlace o código de activación</string>
-    <string name="activation_link_missing">Pegue el enlace de activación, o el código con su dirección de correo.</string>
+    <string name="activation_link_missing">Pegue el enlace de activación o su código.</string>
     <string name="activation_submit">Activar mi cuenta</string>
     <string name="activation_done_title">Su cuenta está activa</string>
     <string name="activation_done_message">Su dirección de correo está confirmada. Ya puede iniciar sesión.</string>

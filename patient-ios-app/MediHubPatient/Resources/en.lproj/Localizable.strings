@@ -743,7 +743,7 @@
 "send_activation_link" = "Send activation link";
 "activation_link_sent" = "If this address belongs to an account that is not yet active, a new activation link is on its way. It is valid for 24 hours.";
 "activation_have_link_title" = "Already have the link?";
-"activation_have_link_desc" = "Paste the activation link from the e-mail. If you paste only its code, enter your e-mail address above too.";
+"activation_have_link_desc" = "Paste the activation link or its code.";
 "activation_link_placeholder" = "Activation link or code";
 "activate_account" = "Activate my account";
 "activation_success" = "Your e-mail address is confirmed. You can sign in now.";

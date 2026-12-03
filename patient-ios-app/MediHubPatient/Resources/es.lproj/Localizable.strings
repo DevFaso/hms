@@ -743,7 +743,7 @@
 "send_activation_link" = "Enviar el enlace de activación";
 "activation_link_sent" = "Si esta dirección pertenece a una cuenta aún no activa, un nuevo enlace de activación está en camino. Es válido durante 24 horas.";
 "activation_have_link_title" = "¿Ya tiene el enlace?";
-"activation_have_link_desc" = "Pegue el enlace de activación del correo. Si pega solo su código, introduzca también su dirección de correo arriba.";
+"activation_have_link_desc" = "Pegue el enlace de activación o su código.";
 "activation_link_placeholder" = "Enlace o código de activación";
 "activate_account" = "Activar mi cuenta";
 "activation_success" = "Su dirección de correo está confirmada. Ya puede iniciar sesión.";

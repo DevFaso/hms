@@ -279,7 +279,7 @@ struct AccountActivationView: View {
             try await APIClient.shared.sendNoContent(
                 .POST,
                 path: APIEndpoints.resendVerification,
-                queryItems: [URLQueryItem(name: "email", value: email.trimmingCharacters(in: .whitespacesAndNewlines))],
+                body: ["email": email.trimmingCharacters(in: .whitespacesAndNewlines)],
                 auth: .none
             )
             linkSent = true
@@ -291,22 +291,10 @@ struct AccountActivationView: View {
     private func activate() async {
         errorText = nil
         activated = nil
-        // The link carries both; a bare code needs the address typed above.
-        let address = AccountLinkParser.email(from: link) ?? email.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard AccountLinkParser.looksLikeEmail(address) else {
-            errorText = "activation_email_needed".localized
-            return
-        }
         isActivating = true
         defer { isActivating = false }
         do {
-            try await APIClient.shared.sendNoContent(
-                .GET,
-                path: APIEndpoints.verifyEmail,
-                queryItems: [URLQueryItem(name: "email", value: address),
-                             URLQueryItem(name: "token", value: AccountLinkParser.token(from: link))],
-                auth: .none
-            )
+            try await AccountService.verifyEmail(link: link)
             activated = true
         } catch APIError.httpError(let status, _) where (400 ..< 500).contains(status) {
             activated = false

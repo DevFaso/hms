@@ -157,20 +157,19 @@ class ActivationViewModel @Inject constructor(
 
     /**
      * The pasted activation link carries both the address and the token
-     * (`/verify?email=…&token=…`); a bare token needs the address typed above.
+     * (`/verify?email=…&token=…`); only the token is exchanged.
      */
     fun activate() {
         val s = _state.value
         if (s.activating) return
         val token = AccountRepository.fromLink(s.link, "token")
-        val email = AccountRepository.fromLink(s.link, "email") ?: s.email.trim().takeIf { it.isNotEmpty() }
-        if (token == null || email == null) {
+        if (token == null) {
             _state.update { it.copy(error = FormError(R.string.activation_link_missing)) }
             return
         }
         _state.update { it.copy(activating = true, error = null) }
         viewModelScope.launch {
-            val result = accounts.verifyEmail(email, token)
+            val result = accounts.verifyEmail(token)
             _state.update {
                 when (result) {
                     AccountResult.Done -> it.copy(activating = false, activated = true)

@@ -838,7 +838,7 @@
     <string name="activation_have_link_title">Already have the activation e-mail?</string>
     <string name="activation_link_instruction">Paste the activation link from the e-mail here. A code alone also works with your e-mail address above.</string>
     <string name="activation_link_label">Activation link or code</string>
-    <string name="activation_link_missing">Paste the activation link, or the code with your e-mail address.</string>
+    <string name="activation_link_missing">Paste the activation link or its code.</string>
     <string name="activation_submit">Activate my account</string>
     <string name="activation_done_title">Your account is active</string>
     <string name="activation_done_message">Your e-mail address is confirmed. You can sign in now.</string>
