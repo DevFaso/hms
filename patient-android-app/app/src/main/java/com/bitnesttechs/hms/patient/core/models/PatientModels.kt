@@ -289,3 +289,6 @@ data class RecoveryContact(val id: String, val contactValue: String, val contact
 @JsonClass(generateAdapter = true)
 data class RecoveryContactInput(val contactType: String, val contactValue: String,
     val primaryContact: Boolean, val notes: String? = null)
+
+@JsonClass(generateAdapter = true)
+data class AccountPhone(val phoneNumber: String?)

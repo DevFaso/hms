@@ -1048,4 +1048,6 @@
     <string name="recovery_add">Añadir contacto</string>
     <string name="recovery_failed">No se pudo completar la solicitud. Revise el contacto o el código y vuelva a intentarlo.</string>
     <string name="recovery_cancel">Cancelar</string>
+
+    <string name="account_phone_title">Teléfono de la cuenta y del expediente</string>
 </resources>

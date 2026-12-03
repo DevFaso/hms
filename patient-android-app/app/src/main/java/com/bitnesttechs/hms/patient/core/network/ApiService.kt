@@ -20,6 +20,12 @@ interface ApiService {
     @POST("auth/credentials/recovery/{id}/verify")
     suspend fun verifyRecoveryCode(@Path("id") id: String, @Body code: Map<String, String>): RecoveryContact
 
+    @GET("me/patient/account-phone")
+    suspend fun getOwnAccountPhone(): Response<AccountPhone>
+
+    @PUT("me/patient/account-phone")
+    suspend fun updateOwnAccountPhone(@Body phone: AccountPhone): Response<AccountPhone>
+
 
     // ── Auth ──────────────────────────────────────────────────────────────────
     /** Login returns flat LoginResponse — NOT wrapped in ApiResponse. */

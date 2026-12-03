@@ -375,6 +375,15 @@ fun ProfileScreen(
                     Text(stringResource(R.string.recovery_contacts_title))
                 }
             }
+
+            item {
+                ProfileCard {
+                    TextButton(onClick = { navController?.navigate("account_phone") }) {
+                        Text(stringResource(R.string.account_phone_title))
+                    }
+                }
+            }
+
             // Password (an SSO account's password lives in Keycloak, not here)
             if (viewModel.canChangePassword) {
                 item { ProfileSection(stringResource(R.string.password_label)) }

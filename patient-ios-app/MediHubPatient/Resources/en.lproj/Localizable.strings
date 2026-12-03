@@ -953,3 +953,5 @@
 "recovery_add" = "Add contact";
 "recovery_failed" = "The request failed. Check the contact or code and try again.";
 "recovery_cancel" = "Cancel";
+
+"account_phone_title" = "Account and patient record phone";

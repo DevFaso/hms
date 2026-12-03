@@ -1048,4 +1048,6 @@
     <string name="recovery_add">Add contact</string>
     <string name="recovery_failed">The request failed. Check the contact or code and try again.</string>
     <string name="recovery_cancel">Cancel</string>
+
+    <string name="account_phone_title">Account and patient record phone</string>
 </resources>

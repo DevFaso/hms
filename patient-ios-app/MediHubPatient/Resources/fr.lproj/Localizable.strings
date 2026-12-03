@@ -952,3 +952,5 @@
 "recovery_add" = "Ajouter le contact";
 "recovery_failed" = "Impossible de terminer la demande. Vérifiez les coordonnées ou le code et réessayez.";
 "recovery_cancel" = "Annuler";
+
+"account_phone_title" = "Téléphone du compte et du dossier";

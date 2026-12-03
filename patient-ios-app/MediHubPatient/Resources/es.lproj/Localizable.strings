@@ -953,3 +953,5 @@
 "recovery_add" = "Añadir contacto";
 "recovery_failed" = "No se pudo completar la solicitud. Revise el contacto o el código y vuelva a intentarlo.";
 "recovery_cancel" = "Cancelar";
+
+"account_phone_title" = "Teléfono de la cuenta y del expediente";
