@@ -202,7 +202,7 @@ final class AuthManager: ObservableObject {
         let plan = SessionRevocationPlan.capture()
 
         pendingCredentials = nil
-        PushManager.shared.sessionDidEnd()
+        PushManager.shared.sessionDidEnd(revoking: plan)
         // clearSession(), not clearAll(): the user id must not outlive
         // sign-out (a stale id would resolve to the PREVIOUS patient and load
         // their conversations), but the saved username must survive or Face ID
@@ -216,12 +216,7 @@ final class AuthManager: ObservableObject {
         currentUser = nil
         isAuthenticated = false
 
-        // Local sign-out is complete whatever happens next. The revocation is
-        // one request each, with the captured token and no refresh path, so
-        // a 401 on the way out cannot loop back here.
-        Task {
-            await SessionRevoker.revoke(plan)
-        }
+
     }
 
     // MARK: - SSO (KC-3)

@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import OSLog
 import UIKit
 import UserNotifications
 
@@ -26,6 +27,11 @@ final class PushManager: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
 
     private init() {
+        NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
+            .sink { [weak self] _ in
+                Task { @MainActor in await self?.uploadRegistration(locale: nil) }
+            }
+            .store(in: &cancellables)
         // The server composes the notification text in the registered locale,
         // so a language change re-registers. `@Published` emits BEFORE the
         // value changes, hence the value is passed along rather than re-read.
@@ -80,8 +86,8 @@ final class PushManager: ObservableObject {
     }
 
     /// Sign-out: the next session registers afresh.
-    func sessionDidEnd() {
-        registrations.reset()
+    func sessionDidEnd(revoking plan: SessionRevocationPlan) {
+        registrations.reset { await SessionRevoker.revoke(plan) }
     }
 
     private func uploadRegistration(locale: String?) async {
@@ -89,9 +95,12 @@ final class PushManager: ObservableObject {
         let body = PushRegistration.body(token: token,
                                          locale: locale ?? LocalizationManager.shared.currentLanguage,
                                          appVersion: PushRegistration.appVersion)
+        let keychain = KeychainHelper.shared
+        guard let bearer = keychain.oidcAccessToken ?? keychain.accessToken else { return }
         await registrations.submit(body) {
             try await APIClient.shared.sendNoContent(
-                .PUT, path: APIEndpoints.pushDevice(installationId: PushRegistration.installationId()), body: body
+                .PUT, path: APIEndpoints.pushDevice(installationId: PushRegistration.installationId()),
+                body: body, auth: .bearer(bearer)
             )
         }
     }
@@ -107,16 +116,45 @@ final class PushManager: ObservableObject {
 
 @MainActor
 final class PushRegistrationQueue {
-    private var lastAttempt: PushDeviceRegistration?
+    private var accepted: PushDeviceRegistration?
+    private var tail: Task<Void, Never>?
+    private var session = UUID()
+    private var lastOperation = UUID()
 
     func submit(_ body: PushDeviceRegistration, send: @escaping @MainActor () async throws -> Void) async {
-        guard lastAttempt != body else { return }
-        lastAttempt = body
-        try? await send()
+        let currentSession = session
+        let operation = enqueue {
+            guard self.session == currentSession, self.accepted != body else { return }
+            self.accepted = nil
+            do {
+                try await send()
+                if self.session == currentSession { self.accepted = body }
+            } catch {
+                Logger(subsystem: "com.bitnesttechs.hms.patient.native", category: "push")
+                    .notice("Push registration was not confirmed. A later lifecycle event can retry.")
+            }
+        }
+        await operation.value
     }
 
-    func reset() {
-        lastAttempt = nil
+    func reset(revoke: (@MainActor () async -> Void)? = nil) {
+        session = UUID()
+        accepted = nil
+        if let revoke { _ = enqueue(revoke) }
+    }
+
+    // Finish any previous PUT before unbinding, and unbind before registering a new session.
+    private func enqueue(_ action: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let previous = tail
+        let id = UUID()
+        lastOperation = id
+        let task = Task { @MainActor in
+            await previous?.value
+            await action()
+            if self.lastOperation == id { self.tail = nil }
+        }
+        tail = task
+        return task
     }
 }
 
