@@ -9,6 +9,12 @@ import org.junit.Test
 class PatientProfileFieldsTest {
     private val moshi = Moshi.Builder().build()
 
+    @Test fun clearingOneOptionalFieldLeavesOtherFieldsOutOfTheRequest() {
+        val adapter = moshi.adapter(PatientProfileUpdateDto::class.java)
+        val request = PatientProfileUpdateDto(ethnicity = "", addressLine2 = "Etage 2")
+        assertEquals(mapOf("ethnicity" to "", "addressLine2" to "Etage 2"), adapter.toJsonValue(request))
+    }
+
     @Test fun optionalEthnicitySurvivesReadingAndEditing() {
         val fixture = """{"ethnicity":"Exemple"}"""
         fun <T> verify(type: Class<T>) {

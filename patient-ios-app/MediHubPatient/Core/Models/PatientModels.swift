@@ -50,6 +50,7 @@ struct PatientProfileDTO: Codable, Identifiable {
     let username: String?
     let country: String?
     let chronicConditions: String?
+    let ethnicity: String?
     let preferredPharmacy: String?
     let mrn: String?
     let hospitalId: String?
@@ -81,7 +82,7 @@ struct PatientProfileDTO: Codable, Identifiable {
         case insuranceProvider, insuranceMemberId, insurancePlan
         case bloodType, preferredLanguage, primaryCareProvider
         case facility, memberSince, profileImageUrl, username
-        case country, chronicConditions, preferredPharmacy, mrn, hospitalId, hospitalName, primaryHospitalId, primaryHospitalName
+        case ethnicity, country, chronicConditions, preferredPharmacy, mrn, hospitalId, hospitalName, primaryHospitalId, primaryHospitalName
         case phoneNumberPrimary, phoneNumberSecondary, lastVisit
         case addressLine1, addressLine2, city, state, zipCode
         case insurancePolicyNumber, insuranceGroupNumber, insurancePlanType
@@ -174,6 +175,7 @@ struct PatientProfileUpdateDTO: Encodable {
     var emergencyContactName: String?
     var emergencyContactPhone: String?
     var emergencyContactRelationship: String?
+    var ethnicity: String?
     var preferredPharmacy: String?
 }
 

@@ -1018,4 +1018,8 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Lista para recoger en %1$s</string>
     <string name="medication_ready_since">Desde el %1$s</string>
+    <string name="patient_ethnicity">Origen étnico (opcional)</string>
+    <string name="secondary_phone">Teléfono secundario</string>
+    <string name="address_line_2">Segunda línea de dirección</string>
+    <string name="country">País</string>
 </resources>

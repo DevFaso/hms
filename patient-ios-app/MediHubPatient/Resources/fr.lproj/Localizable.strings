@@ -916,3 +916,5 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Prête à retirer à %@";
 "medication_ready_since" = "Depuis le %@";
+
+"patient_ethnicity" = "Origine ethnique (facultatif)";
