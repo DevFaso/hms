@@ -393,6 +393,9 @@ struct DocumentPreview: UIViewControllerRepresentable {
 
 @MainActor
 final class DocumentsViewModel: ObservableObject {
+    private let client: APIClient
+    init(client: APIClient = .shared) { self.client = client }
+
     @Published var documents: [DocumentDTO] = []
     @Published var isLoading = false
     @Published var errorMessage: String?
@@ -446,7 +449,7 @@ final class DocumentsViewModel: ObservableObject {
         isLoading = true
         errorMessage = nil
         do {
-            let page: PageDTO<DocumentDTO> = try await APIClient.shared.get(
+            let page: PageDTO<DocumentDTO> = try await client.get(
                 APIEndpoints.documents,
                 queryItems: [URLQueryItem(name: "page", value: "0"),
                              URLQueryItem(name: "size", value: "50")]
