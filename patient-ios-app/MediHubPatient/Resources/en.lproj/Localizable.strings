@@ -917,3 +917,6 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Ready for collection at %@";
 "medication_ready_since" = "Since %@";
+
+"sharing_rights_unknown" = "Sharing permissions are unavailable. Refresh to try again.";
+"sharing_requires_guardian" = "This change requires a parent or guardian.";

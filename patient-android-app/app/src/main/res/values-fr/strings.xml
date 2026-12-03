@@ -1018,4 +1018,6 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Prête à retirer à %1$s</string>
     <string name="medication_ready_since">Depuis le %1$s</string>
+    <string name="sharing_rights_unknown">Les droits de partage sont indisponibles. Actualisez pour réessayer.</string>
+    <string name="sharing_requires_guardian">Ce changement nécessite un parent ou un tuteur.</string>
 </resources>

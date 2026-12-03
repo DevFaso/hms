@@ -176,6 +176,8 @@ private fun OptOutCard(state: SharingPrivacyViewModel.UiState, viewModel: Sharin
                     TextButton(onClick = { viewModel.loadOptOut() }) { Text(stringResource(R.string.retry)) }
                 }
                 else -> {
+                    val mayChange = state.rights?.canChange(optedOut) == true
+                    if (!mayChange) Text(stringResource(if (state.rights == null) R.string.sharing_rights_unknown else R.string.sharing_requires_guardian))
                     val optedOutAt = state.optOut?.optedOutAt
                     Text(
                         if (optedOut) stringResource(R.string.sharing_opt_out_status_on, formatDate(optedOutAt))
@@ -183,7 +185,7 @@ private fun OptOutCard(state: SharingPrivacyViewModel.UiState, viewModel: Sharin
                         style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium
                     )
                     if (optedOut) {
-                        OutlinedButton(onClick = { viewModel.revokeOptOut() }, enabled = !state.optOutSaving) {
+                        OutlinedButton(onClick = { viewModel.revokeOptOut() }, enabled = mayChange && !state.optOutSaving) {
                             if (state.optOutSaving) {
                                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                                 Spacer(Modifier.width(8.dp))
@@ -192,7 +194,7 @@ private fun OptOutCard(state: SharingPrivacyViewModel.UiState, viewModel: Sharin
                         }
                     } else {
                         Button(
-                            onClick = { viewModel.openOptOutForm() }, enabled = !state.optOutSaving,
+                            onClick = { viewModel.openOptOutForm() }, enabled = mayChange && !state.optOutSaving,
                             colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary)
                         ) { Text(stringResource(R.string.sharing_opt_out_enable)) }
                     }
