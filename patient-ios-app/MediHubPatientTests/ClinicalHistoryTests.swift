@@ -5,8 +5,10 @@ import XCTest
 final class ClinicalHistoryTests: XCTestCase {
     func testReadsOlderPlansAndProjectedReferralFields() async {
         defer { StubURLProtocol.reset() }
+        var refusedPath = ""
         StubURLProtocol.responder = { request in
             let url = request.url!
+            if !refusedPath.isEmpty && url.path.hasSuffix(refusedPath) { return (403, Data()) }
             let data: Any
             if url.path.hasSuffix("/treatment-plans") {
                 let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
@@ -29,5 +31,17 @@ final class ClinicalHistoryTests: XCTestCase {
         XCTAssertEqual(model.treatmentPlans.last?.title, "Fixture plan")
         XCTAssertEqual(model.referrals.first?.reason, "Fixture reason")
         XCTAssertEqual(model.referrals.first?.toHospitalName, "Fixture site")
+        refusedPath = "/treatment-plans"
+        await model.loadAll()
+        XCTAssertTrue(model.plansFailed)
+        XCTAssertTrue(model.treatmentPlans.isEmpty)
+        XCTAssertFalse(model.referralsFailed)
+        XCTAssertEqual(model.referrals.count, 1)
+        refusedPath = "/referrals"
+        await model.loadAll()
+        XCTAssertFalse(model.plansFailed)
+        XCTAssertEqual(model.treatmentPlans.count, 51)
+        XCTAssertTrue(model.referralsFailed)
+        XCTAssertTrue(model.referrals.isEmpty)
     }
 }

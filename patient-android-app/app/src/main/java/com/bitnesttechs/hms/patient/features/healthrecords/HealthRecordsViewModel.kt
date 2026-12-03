@@ -8,7 +8,8 @@ import com.bitnesttechs.hms.patient.core.models.ReferralDto
 import com.bitnesttechs.hms.patient.core.models.TreatmentPlanDto
 import com.bitnesttechs.hms.patient.core.network.ApiService
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.async
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -34,27 +35,79 @@ class HealthRecordsViewModel @Inject constructor(
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading
 
+    val plansFailed = MutableStateFlow(false)
+    val referralsFailed = MutableStateFlow(false)
+
     init { load() }
 
     fun load() {
+        if (_isLoading.value) return
+        _isLoading.value = true
         viewModelScope.launch {
-            _isLoading.value = true
             try {
-                val summaryDef = async { api.getHealthSummary() }
-                val immDef = async { api.getImmunizations() }
-                val tpDef = async { api.getTreatmentPlans() }
-                val refDef = async { api.getReferrals() }
-                summaryDef.await().body()?.data?.let { summary ->
-                    _summary.value = summary
-                    _immunizations.value = summary.immunizations ?: emptyList()
+                coroutineScope {
+                    launch { loadOverview() }
+                    launch { loadPlans() }
+                    launch { loadReferrals() }
                 }
-                immDef.await().body()?.data?.let { _immunizations.value = it }
-                tpDef.await().body()?.data?.content?.let { _treatmentPlans.value = it }
-                refDef.await().body()?.data?.let { _referrals.value = it }
-            } catch (_: Exception) {
             } finally {
                 _isLoading.value = false
             }
+        }
+    }
+
+    private suspend fun loadOverview() {
+        try {
+            api.getHealthSummary().body()?.data?.let {
+                _summary.value = it
+                _immunizations.value = it.immunizations.orEmpty()
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            _summary.value = null
+        }
+        try {
+            api.getImmunizations().body()?.data?.let { _immunizations.value = it }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            _immunizations.value = _summary.value?.immunizations.orEmpty()
+        }
+    }
+
+    private suspend fun loadPlans() {
+        plansFailed.value = false
+        try {
+            val rows = mutableListOf<TreatmentPlanDto>()
+            var index = 0
+            do {
+                val response = api.getTreatmentPlans(page = index)
+                if (!response.isSuccessful) throw retrofit2.HttpException(response)
+                val page = requireNotNull(response.body()?.data)
+                rows.addAll(page.content)
+                index++
+            } while (page.content.isNotEmpty() && (index < page.totalPages || !page.last))
+            _treatmentPlans.value = rows.distinctBy { it.id }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            _treatmentPlans.value = emptyList()
+            plansFailed.value = true
+        }
+    }
+
+    private suspend fun loadReferrals() {
+        referralsFailed.value = false
+        try {
+            val response = api.getReferrals()
+            if (!response.isSuccessful) throw retrofit2.HttpException(response)
+            _referrals.value = requireNotNull(response.body()?.data)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            _referrals.value = emptyList()
+            referralsFailed.value = true
         }
     }
 }

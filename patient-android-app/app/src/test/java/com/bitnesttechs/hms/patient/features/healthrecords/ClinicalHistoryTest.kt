@@ -38,5 +38,18 @@ class ClinicalHistoryTest {
         assertEquals(21, model.treatmentPlans.value.size)
         assertEquals("older", model.treatmentPlans.value.last().id)
         assertEquals(51, model.referrals.value.size)
+        coEvery { api.getTreatmentPlans(page = 1) } throws java.io.IOException("fixture")
+        model.load()
+        assertTrue(model.plansFailed.value)
+        assertTrue(model.treatmentPlans.value.isEmpty())
+        assertFalse(model.referralsFailed.value)
+        assertEquals(51, model.referrals.value.size)
+        coEvery { api.getTreatmentPlans(page = 1) } returns page(1, listOf(TreatmentPlanDto(id = "older")))
+        coEvery { api.getReferrals() } throws java.io.IOException("fixture")
+        model.load()
+        assertFalse(model.plansFailed.value)
+        assertEquals(21, model.treatmentPlans.value.size)
+        assertTrue(model.referralsFailed.value)
+        assertTrue(model.referrals.value.isEmpty())
     }
 }
