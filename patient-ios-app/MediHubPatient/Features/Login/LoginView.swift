@@ -278,7 +278,7 @@ struct LoginView: View {
 
 struct PrivacyPolicyLink: View {
     static var destination: URL? {
-        URL(string: AppEnvironment.portalOrigin)?.appendingPathComponent("privacy-policy")
+        URL(string: AppEnvironment.portalOrigin)
     }
 
     var body: some View {

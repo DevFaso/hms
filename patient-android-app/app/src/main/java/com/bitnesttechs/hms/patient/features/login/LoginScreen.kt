@@ -306,7 +306,7 @@ fun LoginScreen(
                 }
             }
 
-            PrivacyPolicyLink()
+
             Spacer(Modifier.height(24.dp))
             Text(
                 stringResource(R.string.copyright),
