@@ -18,6 +18,18 @@ struct AccountActivityRow: Codable, Identifiable {
     var visibleAddress: String? {
         guard let address = ipAddress?.trimmingCharacters(in: .whitespacesAndNewlines),
               !address.isEmpty else { return nil }
+        let host = address.lowercased()
+        if host == "::1" || host.hasPrefix("fc") || host.hasPrefix("fd") || host.hasPrefix("fe80:") {
+            return nil
+        }
+        let v4 = host.hasPrefix("::ffff:") ? String(host.dropFirst(7)) : host
+        let parts = v4.split(separator: ".").compactMap { Int($0) }
+        if parts.count == 4 {
+            switch (parts[0], parts[1]) {
+            case (10, _), (127, _), (172, 16...31), (192, 168), (169, 254): return nil
+            default: break
+            }
+        }
         return address
     }
 }

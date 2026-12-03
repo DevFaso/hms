@@ -8,6 +8,13 @@ import retrofit2.Response
 import retrofit2.http.*
 
 interface ApiService {
+    @GET("audit-logs/user/{userId}")
+    suspend fun ownActivity(
+        @Path("userId") userId: String,
+        @Query("page") page: Int = 0,
+        @Query("size") size: Int = 20
+    ): Response<PageDto<AccountActivityDto>>
+
 
     // ── Auth ──────────────────────────────────────────────────────────────────
     /** Login returns flat LoginResponse — NOT wrapped in ApiResponse. */
