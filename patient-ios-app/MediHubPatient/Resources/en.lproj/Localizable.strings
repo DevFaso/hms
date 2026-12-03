@@ -920,3 +920,11 @@
 
 "push_new_message_title" = "New message";
 "push_new_message_body" = "You have a new message from your care team.";
+"chat_attach_photo" = "Attach a photo";
+
+"chat_remove_attachment" = "Remove attachment %d";
+
+"chat_attachment_failed" = "Could not send. Check the attachment and try again.";
+"chat_record_memo" = "Record voice message";
+"chat_stop_memo" = "Finish voice message";
+"chat_add_attachments" = "Attach a photo or voice message";

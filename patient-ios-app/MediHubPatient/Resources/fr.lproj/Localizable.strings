@@ -919,3 +919,11 @@
 
 "push_new_message_title" = "Nouveau message";
 "push_new_message_body" = "Vous avez un nouveau message de votre équipe soignante.";
+"chat_attach_photo" = "Joindre une photo";
+
+"chat_remove_attachment" = "Retirer la pièce jointe %d";
+
+"chat_attachment_failed" = "Échec de l’envoi. Vérifiez la pièce jointe et réessayez.";
+"chat_record_memo" = "Enregistrer un message vocal";
+"chat_stop_memo" = "Terminer le message vocal";
+"chat_add_attachments" = "Joindre une photo ou un message vocal";
