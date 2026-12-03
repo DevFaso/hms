@@ -59,10 +59,10 @@ interface ApiService {
         @Header("Cookie") xsrfCookie: String? = null
     ): Response<Unit>
 
-    // ── Push devices (idempotent; 204). The backend may not expose them yet:
-    // PushRegistrar treats every failure, 404/405 included, as silent. ──
+    // Bind the installation using the session that requested registration.
     @PUT("me/push-devices/{installationId}")
     suspend fun registerPushDevice(
+        @Header("Authorization") bearer: String,
         @Path("installationId") installationId: String,
         @Body request: PushDeviceRequest
     ): Response<Unit>

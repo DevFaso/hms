@@ -23,6 +23,30 @@ final class PushRegistrationTests: XCTestCase {
         XCTAssertEqual(attempts, 3)
     }
 
+    @MainActor
+    func testSignOutFinishesUnbindingBeforeTheNextSessionRegisters() async {
+        let queue = PushRegistrationQueue()
+        let body = PushRegistration.body(token: Data([1]), locale: "fr", appVersion: "1")
+        var events: [String] = []
+        var finish: CheckedContinuation<Void, Never>?
+        let started = expectation(description: "First registration started")
+        let first = Task { @MainActor in
+            await queue.submit(body) {
+                events.append("first")
+                await withCheckedContinuation { continuation in
+                    finish = continuation
+                    started.fulfill()
+                }
+            }
+        }
+        await fulfillment(of: [started], timeout: 2)
+        queue.reset { events.append("unbind") }
+        finish?.resume()
+        await queue.submit(body) { events.append("second") }
+        await first.value
+        XCTAssertEqual(events, ["first", "unbind", "second"])
+    }
+
     func testDeviceTokenIsLowercaseHexWithNoSeparators() {
         let token = Data([0x00, 0x0a, 0xff, 0x7f, 0xab])
         XCTAssertEqual(PushRegistration.hexString(token), "000aff7fab")
