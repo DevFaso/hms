@@ -916,3 +916,5 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Prête à retirer à %@";
 "medication_ready_since" = "Depuis le %@";
+
+"account_phone_title" = "Téléphone du compte et du dossier";

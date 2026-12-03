@@ -1,0 +1,71 @@
+import SwiftUI
+
+struct AccountPhone: Codable {
+    let phoneNumber: String?
+}
+
+struct OwnAccountPhoneClient {
+    var client = APIClient.shared
+    private let path = "/me/patient/profile"
+
+    func read() async throws -> AccountPhone { try await client.get(path) }
+    func save(_ phone: String) async throws -> AccountPhone {
+        try await client.put(path, body: AccountPhone(phoneNumber: phone))
+    }
+}
+
+struct AccountPhoneView: View {
+    @State private var phone: AccountPhone?
+    @State private var draft = ""
+    @State private var owner: String?
+    @State private var busy = false
+    @State private var failure: String?
+    private let service = OwnAccountPhoneClient()
+
+    var body: some View {
+        Form {
+            if let phone {
+                TextField("phone".localized, text: $draft).keyboardType(.phonePad)
+                Button("save".localized) { Task { await request(save: true) } }
+                    .disabled(clean.isEmpty || clean == phone.phoneNumber)
+            }
+            if busy { ProgressView() }
+            if let failure {
+                Text(failure)
+                if phone == nil { Button("retry".localized) { Task { await request(save: false) } } }
+            }
+        }
+        .disabled(busy)
+        .navigationTitle("account_phone_title".localized)
+        .task { await request(save: false) }
+    }
+
+    private var clean: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    @MainActor private func request(save: Bool) async {
+        guard !busy else { return }
+        busy = true
+        failure = nil
+        defer { busy = false }
+        do {
+            guard let id = await AuthManager.shared.ensureUserId(), !save || id == owner else {
+                throw APIError.unauthorized
+            }
+            let result: AccountPhone
+            if save { result = try await service.save(clean) } else { result = try await service.read() }
+            guard AuthManager.shared.currentUserId == id else { throw APIError.unauthorized }
+            owner = id
+            phone = result
+            draft = result.phoneNumber ?? ""
+        } catch {
+            if let apiError = error as? APIError {
+                switch apiError {
+                case .unauthorized, .httpError(statusCode: 403, message: _): phone = nil
+                default: break
+                }
+            }
+            if owner != AuthManager.shared.currentUserId { phone = nil }
+            failure = error.localizedDescription
+        }
+    }
+}
