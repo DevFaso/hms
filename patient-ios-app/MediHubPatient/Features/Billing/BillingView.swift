@@ -3,6 +3,8 @@ import SwiftUI
 struct BillingView: View {
     var embeddedInNav: Bool = true
     @StateObject private var vm = BillingViewModel()
+    @State private var detailTarget: InvoiceDTO?
+    @State private var documentsTarget: InvoiceDTO?
     @State private var payTarget: InvoiceDTO?
 
     var body: some View {
@@ -41,13 +43,19 @@ struct BillingView: View {
                                                description: Text("No billing records found."))
                     } else {
                         List(vm.invoices) { invoice in
-                            InvoiceRowView(invoice: invoice)
-                                .contentShape(Rectangle())
-                                .onTapGesture {
-                                    if !invoice.isPaid, !invoice.isCancelled {
-                                        payTarget = invoice
-                                    }
+                            VStack(alignment: .leading) {
+                                InvoiceRowView(invoice: invoice)
+                                    .contentShape(Rectangle())
+                                Button("hospital_invoice_details".localized) { detailTarget = invoice }
+                                    .buttonStyle(.borderless)
+                                if ["SENT", "PARTIALLY_PAID"].contains(invoice.status?.uppercased() ?? ""), invoice.displayBalance > 0 {
+                                    Button("pay_now".localized) { payTarget = invoice }.buttonStyle(.borderless)
                                 }
+                                if let id = invoice.id, UUID(uuidString: id) != nil {
+                                    Button("billing_invoice_documents".localized) { documentsTarget = invoice }
+                                        .buttonStyle(.borderless)
+                                }
+                            }
                         }
                         .listStyle(.insetGrouped)
                     }
@@ -56,6 +64,14 @@ struct BillingView: View {
         }
         .navigationTitle("billing_title".localized)
         .refreshable { await vm.load() }
+        .sheet(item: $detailTarget) { invoice in
+            HospitalInvoiceSheet(invoiceId: invoice.id ?? "")
+        }
+        .sheet(item: $documentsTarget) { invoice in
+            if let id = invoice.id.flatMap(UUID.init(uuidString:)) {
+                InvoiceDocumentsView(invoiceId: id)
+            }
+        }
         .sheet(item: $payTarget) { invoice in
             PaymentSheet(invoice: invoice, vm: vm)
         }
@@ -233,5 +249,50 @@ final class BillingViewModel: ObservableObject {
             invoices = await (try? APIClient.shared.get(APIEndpoints.invoices)) ?? []
         }
         isLoading = false
+    }
+}
+
+private struct HospitalInvoiceSheet: View {
+    let invoiceId: String
+    @State private var detail: HospitalInvoiceDetail?
+    @State private var failed = false
+    @State private var attempt = 0
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let detail {
+                    LabeledContent("outstanding_balance".localized) {
+                        Text(detail.invoice.displayBalance, format: .currency(code: BillingView.currencyCode))
+                    }
+                    ForEach(Array(detail.items.enumerated()), id: \.offset) { _, line in
+                        LabeledContent(line.itemDescription ?? "") {
+                            if let price = line.totalPrice { Text(price, format: .currency(code: BillingView.currencyCode)) }
+                        }
+                    }
+                    Section("hospital_invoice_payments".localized) {
+                        if detail.payments.isEmpty { Text("hospital_invoice_no_payments".localized) }
+                        ForEach(Array(detail.payments.enumerated()), id: \.offset) { _, payment in
+                            LabeledContent([EnumLabel.label(.paymentMethod, payment.paymentMethod), payment.statusLabel].compactMap { $0 }.joined(separator: " / ")) {
+                                Text(payment.amount, format: .currency(code: BillingView.currencyCode))
+                            }
+                        }
+                    }
+                } else if failed {
+                    Text("hospital_invoice_unavailable".localized)
+                    Button("retry".localized) { attempt += 1 }
+                } else { ProgressView() }
+            }.navigationTitle("hospital_invoice_details".localized)
+            .toolbar { Button("close".localized) { dismiss() } }
+        }
+        .task(id: attempt) {
+            failed = false
+            do {
+                let bill: HospitalInvoiceDetail = try await APIClient.shared.get(APIEndpoints.invoices + "/" + invoiceId)
+                guard bill.invoice.id == invoiceId else { throw APIError.unknown }
+                detail = bill
+            } catch { failed = true }
+        }
     }
 }

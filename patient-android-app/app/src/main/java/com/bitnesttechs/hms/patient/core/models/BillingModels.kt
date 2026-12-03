@@ -10,7 +10,7 @@ data class InvoiceDto(
     @Json(name = "invoiceDate") val invoiceDate: String? = null,
     @Json(name = "dueDate") val dueDate: String? = null,
     @Json(name = "totalAmount") val totalAmount: Double = 0.0,
-    @Json(name = "paidAmount") val paidAmount: Double = 0.0,
+    @Json(name = "amountPaid") val paidAmount: Double = 0.0,
     @Json(name = "balanceDue") val balanceDue: Double = 0.0,
     @Json(name = "status") val status: String = "",
     @Json(name = "description") val description: String? = null,
@@ -85,3 +85,13 @@ data class PharmacyClaimDto(
     val statusDisplay: String get() = claimStatus.replace("_", " ").lowercase()
         .replaceFirstChar { it.uppercase() }
 }
+
+@JsonClass(generateAdapter = true)
+data class HospitalInvoiceDetail(val invoice: InvoiceDto, val items: List<HospitalInvoiceLine>,
+    val payments: List<HospitalInvoicePayment>)
+
+@JsonClass(generateAdapter = true)
+data class HospitalInvoiceLine(val itemDescription: String?, val totalPrice: Double?)
+
+@JsonClass(generateAdapter = true)
+data class HospitalInvoicePayment(val amount: Double, val status: String?, val paymentMethod: String?)

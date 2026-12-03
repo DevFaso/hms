@@ -917,3 +917,25 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Ready for collection at %@";
 "medication_ready_since" = "Since %@";
+
+"hospital_invoice_details" = "Invoice details";
+"hospital_invoice_payments" = "Recorded payments";
+"hospital_invoice_no_payments" = "No payments recorded.";
+"hospital_invoice_unavailable" = "Could not load the invoice.";
+
+"hospital_payment_pending" = "Pending";
+"hospital_payment_confirmed" = "Confirmed";
+"hospital_payment_rejected" = "Rejected";
+"hospital_payment_reversed" = "Reversed";
+"billing_invoice_pdf" = "Save invoice PDF";
+
+"billing_receipts" = "Payment receipts";
+
+"billing_receipt_row" = "Receipt · %1$@ · %2$@";
+
+"billing_no_receipts" = "No confirmed payments";
+
+"billing_file_error" = "Could not load or save this document. Try again.";
+"billing_invoice_documents" = "Invoice and receipts";
+"billing_invoice_filename" = "invoice.pdf";
+"billing_receipt_filename" = "receipt.pdf";

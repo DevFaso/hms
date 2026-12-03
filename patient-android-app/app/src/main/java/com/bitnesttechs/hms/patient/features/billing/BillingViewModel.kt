@@ -1,6 +1,8 @@
 package com.bitnesttechs.hms.patient.features.billing
 
 import com.bitnesttechs.hms.patient.core.network.FailureText
+import com.bitnesttechs.hms.patient.core.models.InvoiceReceiptRow
+import retrofit2.HttpException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bitnesttechs.hms.patient.core.models.InvoiceDto
@@ -41,6 +43,21 @@ class BillingViewModel @Inject constructor(private val api: ApiService) : ViewMo
         .filter { !it.isPaid && !it.isCancelled }
         .sumOf { it.balanceDue }
 
+    suspend fun receipts(invoiceId: String): List<InvoiceReceiptRow> {
+        val response = api.invoiceDocuments(invoiceId)
+        if (!response.isSuccessful) throw HttpException(response)
+        return requireNotNull(response.body()?.data).receipts
+    }
+
+    suspend fun downloadPdf(invoiceId: String, paymentId: String?): ByteArray {
+        val response = if (paymentId == null) api.invoicePdf(invoiceId) else api.receiptPdf(invoiceId, paymentId)
+        if (!response.isSuccessful) throw HttpException(response)
+        return requireNotNull(response.body()).use {
+            require(it.contentType()?.type == "application" && it.contentType()?.subtype == "pdf")
+            it.bytes().also { bytes -> require(bytes.take(5).toByteArray().decodeToString() == "%PDF-") }
+        }
+    }
+
     init { load() }
 
     fun load() {
@@ -50,7 +67,7 @@ class BillingViewModel @Inject constructor(private val api: ApiService) : ViewMo
             try {
                 val resp = api.getInvoices(size = 50)
                 if (resp.isSuccessful) {
-                    invoices.value = resp.body()?.data ?: emptyList()
+                    invoices.value = resp.body()?.data?.content.orEmpty()
                 } else {
                     loadError.value = FailureText.http(resp.code())
                 }
@@ -68,6 +85,11 @@ class BillingViewModel @Inject constructor(private val api: ApiService) : ViewMo
      * SENT or PARTIALLY_PAID invoices only and rejects anything above the
      * balance, so its message is surfaced rather than replaced.
      */
+    suspend fun detail(invoiceId: String): com.bitnesttechs.hms.patient.core.models.HospitalInvoiceDetail? {
+        val response = api.getInvoice(invoiceId)
+        return response.body()?.data?.takeIf { response.isSuccessful && it.invoice.id == invoiceId }
+    }
+
     fun pay(invoiceId: String, amount: Double, method: String, reference: String?, notes: String?) {
         viewModelScope.launch {
             isPaying.value = true

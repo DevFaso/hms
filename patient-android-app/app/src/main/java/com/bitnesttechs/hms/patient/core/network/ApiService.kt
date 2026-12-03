@@ -231,14 +231,23 @@ interface ApiService {
     suspend fun cancelRefill(@Path("refillId") refillId: String): Response<ApiResponse<RefillDto>>
 
     // ── Billing ───────────────────────────────────────────────────────────────
+    @GET("me/patient/billing/invoices/{invoiceId}")
+    suspend fun invoiceDocuments(@Path("invoiceId") invoiceId: String): Response<ApiResponse<InvoiceDocumentDetail>>
+
+    @GET("me/patient/billing/invoices/{invoiceId}/pdf")
+    suspend fun invoicePdf(@Path("invoiceId") invoiceId: String): Response<ResponseBody>
+
+    @GET("me/patient/billing/invoices/{invoiceId}/payments/{paymentId}/receipt")
+    suspend fun receiptPdf(@Path("invoiceId") invoiceId: String, @Path("paymentId") paymentId: String): Response<ResponseBody>
+
     @GET("me/patient/billing/invoices")
     suspend fun getInvoices(
         @Query("page") page: Int = 0,
         @Query("size") size: Int = 20
-    ): Response<ApiResponse<List<InvoiceDto>>>
+    ): Response<ApiResponse<PageDto<InvoiceDto>>>
 
     @GET("me/patient/billing/invoices/{id}")
-    suspend fun getInvoice(@Path("id") id: String): Response<ApiResponse<InvoiceDto>>
+    suspend fun getInvoice(@Path("id") id: String): Response<ApiResponse<HospitalInvoiceDetail>>
 
     @POST("me/patient/billing/invoices/{invoiceId}/pay")
     suspend fun payInvoice(

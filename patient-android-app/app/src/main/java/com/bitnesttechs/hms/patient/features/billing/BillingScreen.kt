@@ -45,10 +45,13 @@ private fun money(amount: Double): String = String.format(Locale.getDefault(), "
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BillingScreen(onBack: () -> Unit = {}, viewModel: BillingViewModel = hiltViewModel()) {
+    var documentInvoice by remember { mutableStateOf<String?>(null) }
+    documentInvoice?.let { InvoiceDocuments(it, viewModel) { documentInvoice = null } }
     val invoices by viewModel.invoices.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val loadError by viewModel.loadError.collectAsState()
     val isPaying by viewModel.isPaying.collectAsState()
+    var detailTarget by remember { mutableStateOf<InvoiceDto?>(null) }
     var payTarget by remember { mutableStateOf<InvoiceDto?>(null) }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -139,12 +142,22 @@ fun BillingScreen(onBack: () -> Unit = {}, viewModel: BillingViewModel = hiltVie
             }
 
             items(invoices) { invoice ->
-                InvoiceCard(invoice = invoice, payEnabled = !isPaying, onPay = { payTarget = invoice })
+                Column {
+                    InvoiceCard(invoice = invoice, payEnabled = !isPaying, onDetail = { detailTarget = invoice }, onPay = { payTarget = invoice })
+                    if (invoice.id.isNotBlank()) {
+                        TextButton(onClick = { documentInvoice = invoice.id }) {
+                            Text(stringResource(R.string.billing_invoice_documents))
+                        }
+                    }
+                }
             }
             item { Spacer(Modifier.height(16.dp)) }
         }
     }
 
+    detailTarget?.let { target ->
+        HospitalInvoiceSheet(target.id, viewModel, onDismiss = { detailTarget = null })
+    }
     payTarget?.let { invoice ->
         PaymentSheet(
             invoice = invoice,
@@ -158,7 +171,7 @@ fun BillingScreen(onBack: () -> Unit = {}, viewModel: BillingViewModel = hiltVie
 }
 
 @Composable
-private fun InvoiceCard(invoice: InvoiceDto, payEnabled: Boolean, onPay: () -> Unit) {
+private fun InvoiceCard(invoice: InvoiceDto, payEnabled: Boolean, onDetail: () -> Unit, onPay: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
@@ -186,6 +199,7 @@ private fun InvoiceCard(invoice: InvoiceDto, payEnabled: Boolean, onPay: () -> U
             Spacer(Modifier.height(8.dp))
             HorizontalDivider()
             Spacer(Modifier.height(8.dp))
+            TextButton(onClick = onDetail) { Text(stringResource(R.string.hospital_invoice_details)) }
             AmountRow(stringResource(R.string.invoice_total), money(invoice.totalAmount))
             if (invoice.paidAmount > 0) {
                 AmountRow(stringResource(R.string.invoice_paid), money(invoice.paidAmount), SuccessGreen)
@@ -312,6 +326,46 @@ private fun PaymentSheet(
                 }
             }
             Spacer(Modifier.height(32.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HospitalInvoiceSheet(id: String, vm: BillingViewModel, onDismiss: () -> Unit) {
+    var detail by remember(id) { mutableStateOf<com.bitnesttechs.hms.patient.core.models.HospitalInvoiceDetail?>(null) }
+    var loading by remember(id) { mutableStateOf(true) }
+    var attempt by remember(id) { mutableIntStateOf(0) }
+    LaunchedEffect(id, attempt) {
+        loading = true
+        detail = try { vm.detail(id) } catch (e: java.io.IOException) { null }
+        loading = false
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        LazyColumn(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { Text(stringResource(R.string.hospital_invoice_details), style = MaterialTheme.typography.titleLarge) }
+            if (loading) item { CircularProgressIndicator() }
+            else if (detail == null) item {
+                Text(stringResource(R.string.hospital_invoice_unavailable))
+                TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.retry)) }
+            }
+            detail?.let { bill ->
+                item { AmountRow(stringResource(R.string.balance_due), money(bill.invoice.balanceDue)) }
+                items(bill.items) { line -> AmountRow(line.itemDescription.orEmpty(), line.totalPrice?.let(::money).orEmpty()) }
+                item { Text(stringResource(R.string.hospital_invoice_payments), style = MaterialTheme.typography.titleMedium) }
+                if (bill.payments.isEmpty()) item { Text(stringResource(R.string.hospital_invoice_no_payments)) }
+                items(bill.payments) { payment ->
+                    val status = when (payment.status) {
+                        "CONFIRMED" -> stringResource(R.string.hospital_payment_confirmed)
+                        "PENDING" -> stringResource(R.string.hospital_payment_pending)
+                        "REJECTED" -> stringResource(R.string.hospital_payment_rejected)
+                        "REVERSED" -> stringResource(R.string.hospital_payment_reversed)
+                        else -> payment.status
+                    }
+                    val label = listOfNotNull(payment.paymentMethod?.let { methodLabel(it) }, status).joinToString(" / ")
+                    AmountRow(label, money(payment.amount))
+                }
+            }
         }
     }
 }

@@ -1018,4 +1018,20 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Prête à retirer à %1$s</string>
     <string name="medication_ready_since">Depuis le %1$s</string>
+    <string name="hospital_invoice_details">Détail de la facture</string>
+    <string name="hospital_invoice_payments">Paiements enregistrés</string>
+    <string name="hospital_invoice_no_payments">Aucun paiement enregistré.</string>
+    <string name="hospital_invoice_unavailable">Impossible de charger la facture.</string>
+    <string name="hospital_payment_pending">En attente</string>
+    <string name="hospital_payment_confirmed">Confirmé</string>
+    <string name="hospital_payment_rejected">Refusé</string>
+    <string name="hospital_payment_reversed">Contrepassé</string>
+    <string name="billing_invoice_pdf">Enregistrer la facture PDF</string>
+    <string name="billing_receipts">Reçus de paiement</string>
+    <string name="billing_receipt_row">Reçu · %1$s · %2$s</string>
+    <string name="billing_no_receipts">Aucun paiement confirmé</string>
+    <string name="billing_file_error">Impossible de charger ou d’enregistrer le document. Réessayez.</string>
+    <string name="billing_invoice_documents">Facture et reçus</string>
+    <string name="billing_invoice_filename">facture.pdf</string>
+    <string name="billing_receipt_filename">reçu.pdf</string>
 </resources>
