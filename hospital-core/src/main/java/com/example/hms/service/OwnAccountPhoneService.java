@@ -1,14 +1,15 @@
 package com.example.hms.service;
 
 import com.example.hms.controller.support.ControllerAuthUtils;
+import com.example.hms.exception.ClientSafeAccessDeniedException;
 import com.example.hms.model.User;
 import com.example.hms.payload.dto.UpdateUserRequestDTO;
 import com.example.hms.payload.dto.portal.PatientProfileUpdateDTO;
+import com.example.hms.utility.MessageUtil;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,7 +32,7 @@ public class OwnAccountPhoneService {
         UUID id = ownId(auth);
         // Serialize mobile changes for this account before touching either record.
         if (entities.find(User.class, id, LockModeType.PESSIMISTIC_WRITE) == null) {
-            throw new AccessDeniedException("account.unavailable");
+            throw new ClientSafeAccessDeniedException(MessageUtil.resolve("access.denied"));
         }
         String phone = accounts.updateUser(id, UpdateUserRequestDTO.builder()
                 .phoneNumber(requestedPhone).build()).getPhoneNumber();
@@ -40,6 +41,6 @@ public class OwnAccountPhoneService {
     }
 
     private UUID ownId(Authentication auth) {
-        return authUtils.resolveUserId(auth).orElseThrow(() -> new AccessDeniedException("account.unavailable"));
+        return authUtils.resolveUserId(auth).orElseThrow(() -> new ClientSafeAccessDeniedException(MessageUtil.resolve("access.denied")));
     }
 }
