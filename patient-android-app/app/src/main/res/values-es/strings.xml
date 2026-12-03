@@ -1018,4 +1018,18 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Lista para recoger en %1$s</string>
     <string name="medication_ready_since">Desde el %1$s</string>
+    <string name="authenticator_title">Aplicación de autenticación</string>
+    <string name="authenticator_enabled">La autenticación en dos pasos está activada.</string>
+    <string name="authenticator_disabled">La autenticación en dos pasos está desactivada.</string>
+    <string name="authenticator_setup">Introduzca esta clave en su aplicación de autenticación.</string>
+    <string name="authenticator_backup">Guarde estos códigos de respaldo en un lugar seguro antes de confirmar.</string>
+    <string name="authenticator_new_code">Código de seis dígitos de la nueva aplicación</string>
+    <string name="authenticator_confirm">Confirmar la configuración</string>
+    <string name="authenticator_cancel">Cancelar</string>
+    <string name="authenticator_proof">Código actual o código de respaldo</string>
+    <string name="authenticator_replace">Reemplazar la aplicación</string>
+    <string name="authenticator_add">Configurar una aplicación</string>
+    <string name="authenticator_remove">Desactivar la autenticación en dos pasos</string>
+    <string name="authenticator_reload">Actualizar</string>
+    <string name="authenticator_failed">No se pudo completar la solicitud. Revise el código o reinicie la configuración.</string>
 </resources>

@@ -230,6 +230,11 @@ fun MainScreen(onLogout: () -> Unit) {
                     )
                 }
 
+                composable("authenticator") {
+                    com.bitnesttechs.hms.patient.features.account.AuthenticatorScreen(
+                        onBack = { navController.popBackStack() }
+                    )
+                }
                 composable("change_password") {
                     com.bitnesttechs.hms.patient.features.account.ChangePasswordScreen(
                         onBack = { navController.popBackStack() }

@@ -39,6 +39,29 @@ import java.io.IOException
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountFlowsTest {
 
+    @Test
+    fun authenticatorRequiresConfirmationAndCurrentProof() = runTest {
+        coEvery { api.authenticatorStatus() } returns com.bitnesttechs.hms.patient.core.models.AuthenticatorStatus(false)
+        coEvery { api.enrollAuthenticator(null) } returns com.bitnesttechs.hms.patient.core.models.AuthenticatorEnrollment(
+            "fixture", listOf("backup-fixture"))
+        val vm = AuthenticatorViewModel(api)
+        vm.enroll(null)
+        assertEquals(false, vm.enabled)
+        assertEquals("fixture", vm.pending?.secret)
+        coEvery { api.confirmAuthenticator(any()) } throws retrofit2.HttpException(json(400))
+        vm.confirm("111111")
+        assertTrue(vm.failed)
+        assertEquals(false, vm.enabled)
+        coEvery { api.confirmAuthenticator(mapOf("code" to "012345")) } returns Unit
+        vm.confirm("012345")
+        assertEquals(true, vm.enabled)
+        assertNull(vm.pending)
+        coEvery { api.removeAuthenticator("backup-fixture") } returns Unit
+        vm.remove("backup-fixture")
+        coVerify { api.removeAuthenticator("backup-fixture") }
+        assertEquals(false, vm.enabled)
+    }
+
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
     @After fun tearDown() = Dispatchers.resetMain()
 

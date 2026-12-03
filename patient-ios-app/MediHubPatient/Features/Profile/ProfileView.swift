@@ -144,6 +144,9 @@ struct ProfileView: View {
                         // patient's password is Keycloak's, not ours.
                         if isPasswordSession {
                             Section("security".localized) {
+                                NavigationLink { AuthenticatorView() } label: {
+                                    Label("authenticator_title".localized, systemImage: "lock.shield")
+                                }
                                 NavigationLink { ChangePasswordView() } label: {
                                     Label("change_password".localized, systemImage: "key")
                                 }

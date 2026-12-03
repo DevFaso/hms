@@ -22,6 +22,33 @@ final class AccountServiceTests: XCTestCase {
         super.tearDown()
     }
 
+    func testAuthenticatorManagementUsesTheServerStatusAndRequiredProof() async throws {
+        let service = AuthenticatorService(client: StubURLProtocol.client())
+        StubURLProtocol.responder = { request in
+            switch request.url?.lastPathComponent {
+            case "status": return (200, StubURLProtocol.json(["mfaEnabled": true]))
+            case "enroll": return (200, StubURLProtocol.json(["secret": "fixture", "backupCodes": ["backup-fixture"]]))
+            default: return (200, Data())
+            }
+        }
+        let enabled = try await service.status()
+        XCTAssertTrue(enabled)
+        let pending = try await service.enroll(proof: "backup-fixture")
+        XCTAssertEqual(pending.backupCodes, ["backup-fixture"])
+        try await service.confirm(code: "012345")
+        try await service.remove(proof: "654321")
+        let requests = StubURLProtocol.sent
+        XCTAssertEqual(requests.map(\.method), ["GET", "POST", "POST", "DELETE"])
+        XCTAssertEqual(requests.map { $0.url.lastPathComponent }, ["status", "enroll", "verify-enrollment", "mfa"])
+        func proof(_ index: Int) -> String? {
+            requests[index].headers.first { $0.key.lowercased() == "x-mfa-token" }?.value
+        }
+        XCTAssertEqual(proof(1), "backup-fixture")
+        XCTAssertNil(proof(2))
+        XCTAssertEqual(requests[2].bodyJSON?["code"] as? String, "012345")
+        XCTAssertEqual(proof(3), "654321")
+    }
+
     // MARK: - Face ID credentials
 
     func testChangePasswordUpdatesTheFaceIdPassword() async throws {

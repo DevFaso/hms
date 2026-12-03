@@ -374,6 +374,11 @@ fun ProfileScreen(
             if (viewModel.canChangePassword) {
                 item { ProfileSection(stringResource(R.string.password_label)) }
                 item {
+                    TextButton(onClick = { navController?.navigate("authenticator") }) {
+                        Text(stringResource(R.string.authenticator_title))
+                    }
+                }
+                item {
                     ProfileCard {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,

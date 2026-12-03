@@ -917,3 +917,18 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Lista para recoger en %@";
 "medication_ready_since" = "Desde el %@";
+
+"authenticator_title" = "Aplicación de autenticación";
+"authenticator_enabled" = "La autenticación en dos pasos está activada.";
+"authenticator_disabled" = "La autenticación en dos pasos está desactivada.";
+"authenticator_setup" = "Introduzca esta clave en su aplicación de autenticación.";
+"authenticator_backup" = "Guarde estos códigos de respaldo en un lugar seguro antes de confirmar.";
+"authenticator_new_code" = "Código de seis dígitos de la nueva aplicación";
+"authenticator_confirm" = "Confirmar la configuración";
+"authenticator_cancel" = "Cancelar";
+"authenticator_proof" = "Código actual o código de respaldo";
+"authenticator_replace" = "Reemplazar la aplicación";
+"authenticator_add" = "Configurar una aplicación";
+"authenticator_remove" = "Desactivar la autenticación en dos pasos";
+"authenticator_reload" = "Actualizar";
+"authenticator_failed" = "No se pudo completar la solicitud. Revise el código o reinicie la configuración.";
