@@ -269,3 +269,6 @@ data class GrantProxyRequest(
     @Json(name = "expiresAt") val expiresAt: String? = null,
     @Json(name = "notes") val notes: String? = null
 )
+
+@JsonClass(generateAdapter = true)
+data class AccountPhone(val phoneNumber: String?)

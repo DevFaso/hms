@@ -6,7 +6,7 @@ struct AccountPhone: Codable {
 
 struct OwnAccountPhoneClient {
     var client = APIClient.shared
-    private let path = "/me/patient/profile"
+    private let path = "/me/patient/account-phone"
 
     func read() async throws -> AccountPhone { try await client.get(path) }
     func save(_ phone: String) async throws -> AccountPhone {

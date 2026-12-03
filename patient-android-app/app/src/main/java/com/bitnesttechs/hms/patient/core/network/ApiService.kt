@@ -8,6 +8,12 @@ import retrofit2.Response
 import retrofit2.http.*
 
 interface ApiService {
+    @GET("me/patient/account-phone")
+    suspend fun getOwnAccountPhone(): Response<AccountPhone>
+
+    @PUT("me/patient/account-phone")
+    suspend fun updateOwnAccountPhone(@Body phone: AccountPhone): Response<AccountPhone>
+
 
     // ── Auth ──────────────────────────────────────────────────────────────────
     /** Login returns flat LoginResponse — NOT wrapped in ApiResponse. */
