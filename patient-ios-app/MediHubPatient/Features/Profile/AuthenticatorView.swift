@@ -19,7 +19,7 @@ struct AuthenticatorService {
     }
 
     func confirm(code: String) async throws {
-        try await client.sendNoContent(.POST, path: "/auth/mfa/verify-enrollment", body: ["code": code])
+        try await client.sendNoContent(.POST, path: "/auth/mfa/verify-enrollment", body: nil)
     }
 
     func remove(proof: String) async throws {

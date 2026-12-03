@@ -31,7 +31,7 @@ class AuthenticatorViewModel @Inject constructor(private val api: ApiService) : 
     fun enroll(proof: String?) = submit { pending = api.enrollAuthenticator(proof) }
     fun cancelSetup() { pending = null; failed = false }
     fun confirm(code: String) = submit {
-        api.confirmAuthenticator(mapOf("code" to code))
+        api.confirmAuthenticator(emptyMap())
         pending = null
         enabled = true
     }
