@@ -132,6 +132,9 @@ struct ProfileView: View {
                             NavigationLink { EducationView() } label: {
                                 Label("education".localized, systemImage: "book")
                             }
+                            NavigationLink { AccountActivityView() } label: {
+                                Label("account_activity".localized, systemImage: "clock.arrow.circlepath")
+                            }
                             NavigationLink { SharingPrivacyView() } label: {
                                 Label("sharing_privacy".localized, systemImage: "lock.shield")
                             }
