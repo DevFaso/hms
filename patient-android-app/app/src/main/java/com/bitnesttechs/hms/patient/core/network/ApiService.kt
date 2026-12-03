@@ -38,6 +38,9 @@ interface ApiService {
     suspend fun verifyEmail(@Query("email") email: String, @Query("token") token: String): Response<Unit>
 
     /** 200; 401 when the current password is wrong; 400 with a message for a refused new one. */
+    @POST("auth/me/complete-setup")
+    suspend fun completeSetup(@Body fields: Map<String, String>): Response<Unit>
+
     @POST("auth/me/change-password")
     suspend fun changePassword(@Body request: ChangePasswordRequest): Response<Unit>
 

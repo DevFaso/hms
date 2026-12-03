@@ -22,6 +22,23 @@ final class AccountServiceTests: XCTestCase {
         super.tearDown()
     }
 
+    func testFirstLoginCanRequireOnlyAUsernameChange() async throws {
+        let response = try JSONDecoder().decode(LoginResponse.self, from: StubURLProtocol.json([
+            "forceUsernameChange": true, "forcePasswordChange": false
+        ]))
+        XCTAssertEqual(response.forceUsernameChange, true)
+        XCTAssertEqual(response.forcePasswordChange, false)
+        StubURLProtocol.responder = { _ in (200, Data()) }
+        try await FirstLoginSetupView.complete(current: "fixture", username: " camille.test ", password: nil,
+                                               client: StubURLProtocol.client())
+        let request = try XCTUnwrap(StubURLProtocol.sent.first)
+        XCTAssertTrue(request.path.hasSuffix("/auth/me/complete-setup"))
+        XCTAssertEqual(request.method, "POST")
+        XCTAssertEqual(request.bodyJSON?["newUsername"] as? String, "camille.test")
+        XCTAssertEqual(request.bodyJSON?["currentPassword"] as? String, "fixture")
+        XCTAssertNil(request.bodyJSON?["newPassword"])
+    }
+
     // MARK: - Face ID credentials
 
     func testChangePasswordUpdatesTheFaceIdPassword() async throws {

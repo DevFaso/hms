@@ -25,6 +25,7 @@ import kotlinx.coroutines.withContext
 
 sealed class Screen(val route: String) {
     object Login : Screen("login")
+    object AccountSetup : Screen("account_setup")
     object Main : Screen("main")
     object ForgotPassword : Screen("forgot_password")
     object Activation : Screen("activation")
@@ -53,7 +54,11 @@ fun AppNavigation() {
     var startDest by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         startDest = withContext(Dispatchers.IO) {
-            if (tokenStorage.isLoggedIn) Screen.Main.route else Screen.Login.route
+            when {
+                !tokenStorage.isLoggedIn -> Screen.Login.route
+                tokenStorage.needsSetup -> Screen.AccountSetup.route
+                else -> Screen.Main.route
+            }
         }
         // A session from a build that never stored the HMS user id (every SSO
         // session did so) resolves it now, so chat and notes work without a
@@ -81,7 +86,7 @@ fun AppNavigation() {
             LoginScreen(
                 tokenStorage = tokenStorage,
                 onLoginSuccess = {
-                    navController.navigate(Screen.Main.route) {
+                    navController.navigate(if (tokenStorage.needsSetup) Screen.AccountSetup.route else Screen.Main.route) {
                         popUpTo(Screen.Login.route) { inclusive = true }
                     }
                 },
@@ -90,6 +95,13 @@ fun AppNavigation() {
             )
         }
 
+        composable(Screen.AccountSetup.route) {
+            com.bitnesttechs.hms.patient.features.account.FirstLoginSetupScreen {
+                navController.navigate(Screen.Login.route) {
+                    popUpTo(Screen.AccountSetup.route) { inclusive = true }
+                }
+            }
+        }
         composable(Screen.ForgotPassword.route) {
             ForgotPasswordScreen(onBack = { navController.popBackStack() })
         }

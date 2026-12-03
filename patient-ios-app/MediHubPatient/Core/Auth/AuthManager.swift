@@ -16,6 +16,9 @@ final class AuthManager: ObservableObject {
     // MARK: - Published state
 
     @Published var isAuthenticated: Bool = false
+    @Published var needsUsernameChange = false
+    @Published var needsPasswordChange = false
+    var needsSetup: Bool { needsUsernameChange || needsPasswordChange }
     @Published var currentUser: UserDTO?
 
     // MARK: - Session restore
@@ -23,7 +26,9 @@ final class AuthManager: ObservableObject {
     private func restoreSession() {
         isAuthenticated = KeychainHelper.shared.accessToken != nil
             || KeychainHelper.shared.oidcAccessToken != nil
-        guard isAuthenticated else { return }
+        needsUsernameChange = KeychainHelper.shared.needsUsernameChange
+        needsPasswordChange = KeychainHelper.shared.needsPasswordChange
+        guard isAuthenticated && !needsSetup else { return }
         // A session restored from a build that predates the bootstrap call
         // (an SSO session especially) has no persisted user id; resolve it
         // once instead of leaving chat reporting "not signed in".
@@ -134,8 +139,19 @@ final class AuthManager: ObservableObject {
             throw APIError.unknown
         }
 
+        needsUsernameChange = response.forceUsernameChange == true
+        needsPasswordChange = response.forcePasswordChange == true
+        KeychainHelper.shared.needsUsernameChange = needsUsernameChange
+        KeychainHelper.shared.needsPasswordChange = needsPasswordChange
         KeychainHelper.shared.accessToken = token
         KeychainHelper.shared.refreshToken = response.refreshToken
+        if needsSetup {
+            pendingCredentials = nil
+            KeychainHelper.shared.savedPassword = nil
+            KeychainHelper.shared.savedUsername = nil
+            isAuthenticated = true
+            return
+        }
         if let username, let password {
             KeychainHelper.shared.savedUsername = username
             KeychainHelper.shared.savedPassword = password
@@ -215,6 +231,8 @@ final class AuthManager: ObservableObject {
         ChatAttachmentCache.shared.clear()
         currentUser = nil
         isAuthenticated = false
+        needsUsernameChange = false
+        needsPasswordChange = false
 
         // Local sign-out is complete whatever happens next. The revocation is
         // one request each, with the captured token and no refresh path, so
@@ -335,6 +353,7 @@ struct LoginResponse: Decodable {
     let roleName: String?
     let patientId: String?
     let active: Bool?
+    let forceUsernameChange: Bool?
     let forcePasswordChange: Bool?
 
     // Gates that answer instead of a session (JwtResponse builder arms).

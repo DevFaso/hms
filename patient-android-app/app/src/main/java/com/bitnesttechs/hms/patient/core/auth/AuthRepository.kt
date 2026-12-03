@@ -78,7 +78,7 @@ class AuthRepository @Inject constructor(
                 AuthResult.MfaRequired(token, body.mfaEnrolled)
             } else if (response.isSuccessful && body != null) {
                 val result = acceptTokens(body)
-                if (result is AuthResult.Success && saveCredentials) {
+                if (result is AuthResult.Success && saveCredentials && !tokenStorage.needsSetup) {
                     tokenStorage.savedUsername = username
                     tokenStorage.savedPassword = password
                 }
@@ -146,8 +146,15 @@ class AuthRepository @Inject constructor(
             return AuthResult.Error(R.string.login_error_patients_only)
         }
         // Login response is FLAT — token + user fields at top level
+        tokenStorage.needsUsernameChange = body.forceUsernameChange
+        tokenStorage.needsPasswordChange = body.forcePasswordChange
         tokenStorage.accessToken = accessToken
         tokenStorage.refreshToken = body.refreshToken
+        if (tokenStorage.needsSetup) {
+            tokenStorage.clearCredentials()
+            pendingSavedCredentials = null
+            return AuthResult.Success
+        }
         return completeSignIn(sso = false, fallbackUserId = body.id)
     }
 

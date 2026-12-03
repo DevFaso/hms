@@ -13,6 +13,8 @@ final class KeychainHelper {
         static let accessToken = "com.bitnesttechs.hms.patient.accessToken"
         static let refreshToken = "com.bitnesttechs.hms.patient.refreshToken"
         static let username = "com.bitnesttechs.hms.patient.username"
+        static let setupPassword = "com.bitnesttechs.hms.patient.setupPassword"
+        static let setupUsername = "com.bitnesttechs.hms.patient.setupUsername"
         static let userId = "com.bitnesttechs.hms.patient.userId"
         static let password = "com.bitnesttechs.hms.patient.password"
         // KC-3 — Keycloak OIDC
@@ -36,6 +38,15 @@ final class KeychainHelper {
     /// Persisted so the user id survives a relaunch. `AuthManager.currentUser`
     /// is only populated by `login(...)`, so anything deriving an id from it
     /// broke as soon as the app was reopened on a restored session.
+    var needsPasswordChange: Bool {
+        get { read(key: Keys.setupPassword) == "1" }
+        set { if newValue { save("1", key: Keys.setupPassword) } else { delete(key: Keys.setupPassword) } }
+    }
+    var needsUsernameChange: Bool {
+        get { read(key: Keys.setupUsername) == "1" }
+        set { if newValue { save("1", key: Keys.setupUsername) } else { delete(key: Keys.setupUsername) } }
+    }
+
     var savedUserId: String? {
         get { read(key: Keys.userId) }
         set { newValue == nil ? delete(key: Keys.userId) : save(newValue!, key: Keys.userId) }
@@ -87,6 +98,8 @@ final class KeychainHelper {
     func clearSession() {
         delete(key: Keys.accessToken)
         delete(key: Keys.refreshToken)
+        delete(key: Keys.setupUsername)
+        delete(key: Keys.setupPassword)
         delete(key: Keys.userId)
         clearOidc()
     }
@@ -107,6 +120,8 @@ final class KeychainHelper {
         delete(key: Keys.password)
         // Without this the id outlives the session and the next person to
         // sign in on the device inherits the previous patient's chat threads.
+        delete(key: Keys.setupUsername)
+        delete(key: Keys.setupPassword)
         delete(key: Keys.userId)
         clearOidc()
     }

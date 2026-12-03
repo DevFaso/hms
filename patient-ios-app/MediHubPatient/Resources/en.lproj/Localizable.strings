@@ -917,3 +917,9 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Ready for collection at %@";
 "medication_ready_since" = "Since %@";
+
+"first_setup_title" = "First sign-in";
+"first_setup_info" = "Complete your account setup, then sign in again with your updated details.";
+"first_setup_username" = "New username (3–50 characters)";
+"first_setup_submit" = "Complete setup";
+"first_setup_failed" = "Setup failed. Check your details and try again.";

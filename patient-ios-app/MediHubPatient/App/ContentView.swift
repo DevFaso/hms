@@ -6,7 +6,11 @@ struct ContentView: View {
     var body: some View {
         Group {
             if authManager.isAuthenticated {
-                MainTabView()
+                if authManager.needsSetup {
+                    FirstLoginSetupView()
+                } else {
+                    MainTabView()
+                }
             } else {
                 LoginView()
             }
