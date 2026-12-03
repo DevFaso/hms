@@ -230,6 +230,19 @@ fun MainScreen(onLogout: () -> Unit) {
                     )
                 }
 
+                composable("change_account_email") {
+                    com.bitnesttechs.hms.patient.features.account.AccountEmailChangeScreen(
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+
+                composable("recovery_contacts") {
+                    com.bitnesttechs.hms.patient.features.account.RecoveryContactsScreen(onBack = { navController.popBackStack() })
+                }
+
+                composable("account_phone") {
+                    com.bitnesttechs.hms.patient.features.profile.AccountPhoneScreen { navController.popBackStack() }
+                }
                 composable("change_password") {
                     com.bitnesttechs.hms.patient.features.account.ChangePasswordScreen(
                         onBack = { navController.popBackStack() }

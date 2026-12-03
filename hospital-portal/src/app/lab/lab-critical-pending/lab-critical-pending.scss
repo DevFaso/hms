@@ -100,8 +100,10 @@
   overflow-wrap: anywhere;
 }
 
-.value {
-  color: #b42318;
+.value-clinical {
+  color: var(--text-secondary, #555);
+  font-size: 0.875rem;
+  font-style: italic;
 }
 
 .card-facts {

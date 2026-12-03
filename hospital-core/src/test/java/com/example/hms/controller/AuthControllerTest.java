@@ -2818,6 +2818,8 @@ class AuthControllerTest {
                         .header("X-Forwarded-For", "41.203.10.7"))
                 .andExpect(status().isOk());
 
+        UUID signedOutId = userRepository.findByUsername("patient1").orElseThrow().getId();
+        verify(userRepository).purgeMobileDevices(signedOutId);
         var rows = org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
         verify(auditEventLogService, org.mockito.Mockito.atLeastOnce()).logEvent(rows.capture());
         var signOut = rows.getAllValues().stream()

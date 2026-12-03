@@ -1160,6 +1160,7 @@ public class UserServiceImpl implements UserService {
         }
         request.setPassword(rawPassword);
         LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
+        userRepository.purgeMobileDevices(user.getId());
         com.example.hms.utility.TemporaryPasswords.assign(user, passwordEncoder.encode(rawPassword), now);
         user.setForceUsernameChange(true);
         user.setActive(false);
@@ -1834,6 +1835,7 @@ public class UserServiceImpl implements UserService {
         // A repeat delete is refused above (QA D327), so the first answer is
         // never overwritten by an already switched-off account.
         user.setActivatedBeforeDelete(user.isActive() || hasSignedInOrConfirmed(user));
+        userRepository.purgeMobileDevices(user.getId());
         user.setDeleted(true);
         user.setActive(false);
         // An administrator's disable: no invitation code or provider re-invite undoes it.
@@ -2045,6 +2047,7 @@ public class UserServiceImpl implements UserService {
             if (Boolean.TRUE.equals(dto.getActive()) && !user.isActive()) {
                 requireOwnAccountAge(user.getId());
             }
+            if (Boolean.FALSE.equals(dto.getActive())) userRepository.purgeMobileDevices(user.getId());
             reactivated = applyActive(user, dto.getActive());
         }
 
@@ -2075,6 +2078,7 @@ public class UserServiceImpl implements UserService {
             // Only an administrator reaches here (a self-edit cannot carry a
             // password), and a password someone else chose is a shared secret:
             // a temporary one, replaced at the next sign-in (D38), that expires.
+            userRepository.purgeMobileDevices(user.getId());
             com.example.hms.utility.TemporaryPasswords.assign(user, encoded, passwordSetAt);
             user.setPasswordRotationWarningAt(null);
             user.setPasswordRotationForcedAt(null);
@@ -2517,6 +2521,7 @@ public class UserServiceImpl implements UserService {
                 .orElseThrow(() -> new ResourceNotFoundException(USER_NOT_FOUND_KEY, userId));
         com.example.hms.security.PasswordPolicy.require("newPassword", newPassword, user);
         String encodedPassword = passwordEncoder.encode(newPassword);
+        userRepository.purgeMobileDevices(user.getId());
         user.setPasswordHash(encodedPassword);
         user.setPasswordChangedAt(LocalDateTime.now());
         user.setForcePasswordChange(false);
@@ -2567,6 +2572,7 @@ public class UserServiceImpl implements UserService {
             // Against the username the holder is taking, not the one being replaced.
             com.example.hms.security.PasswordPolicy.require("newPassword", newPassword, com.example.hms.security.PasswordPolicy.Identity.of(user));
             encodedPassword = passwordEncoder.encode(newPassword);
+            userRepository.purgeMobileDevices(user.getId());
             user.setPasswordHash(encodedPassword);
             user.setPasswordChangedAt(LocalDateTime.now());
             user.setForcePasswordChange(false);

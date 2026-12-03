@@ -1018,4 +1018,36 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Ready for collection at %1$s</string>
     <string name="medication_ready_since">Since %1$s</string>
+    <string name="chat_attach_photo">Attach a photo</string>
+    <string name="chat_remove_attachment">Remove attachment %d</string>
+    <string name="chat_attachment_failed">Could not send. Check the attachment and try again.</string>
+    <string name="chat_record_memo">Record voice message</string>
+    <string name="chat_stop_memo">Finish voice message</string>
+    <string name="account_email_title">Change account email</string>
+    <string name="account_email_new">New account email</string>
+    <string name="account_email_request">Request a code</string>
+    <string name="account_email_code">Verification code</string>
+    <string name="account_email_confirm">Confirm email change</string>
+    <string name="account_email_sent">Check the new email address for the code.</string>
+    <string name="account_email_undelivered">Code delivery could not be confirmed.</string>
+    <string name="account_email_restart">Start again</string>
+    <string name="account_email_done">Your account email has changed.</string>
+    <string name="account_email_expired">The request expired. Request a new code.</string>
+    <string name="account_email_failed">The request failed. Check your details and try again.</string>
+    <string name="recovery_contacts_title">Recovery contacts</string>
+    <string name="recovery_mfa">Verified authenticators</string>
+    <string name="recovery_verified">Verified</string>
+    <string name="recovery_unverified">Unverified</string>
+    <string name="recovery_primary">Primary contact</string>
+    <string name="recovery_send">Send a code to this contact</string>
+    <string name="recovery_remove">Remove this contact</string>
+    <string name="recovery_code">Verification code</string>
+    <string name="recovery_confirm">Confirm</string>
+    <string name="recovery_phone">Recovery phone</string>
+    <string name="recovery_email">Recovery email</string>
+    <string name="recovery_add">Add contact</string>
+    <string name="recovery_failed">The request failed. Check the contact or code and try again.</string>
+    <string name="recovery_cancel">Cancel</string>
+
+    <string name="account_phone_title">Account and patient record phone</string>
 </resources>

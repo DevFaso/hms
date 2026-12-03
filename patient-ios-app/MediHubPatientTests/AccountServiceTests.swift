@@ -22,6 +22,43 @@ final class AccountServiceTests: XCTestCase {
         super.tearDown()
     }
 
+    func testAccountEmailChangeRequestsDeliveryAndConfirmsTheCode() async throws {
+        let service = AccountEmailService(client: StubURLProtocol.client())
+        StubURLProtocol.responder = { _ in (200, StubURLProtocol.json(["delivery": [["outcome": "QUEUED"]]])) }
+        let result = try await service.request(email: " camille@example.test ", password: "fixture")
+        XCTAssertTrue(result.sent)
+        let request = try XCTUnwrap(StubURLProtocol.sent.first)
+        XCTAssertEqual(request.method, "POST")
+        XCTAssertTrue(request.path.hasSuffix("/auth/me/change-email"))
+        XCTAssertEqual(request.bodyJSON?["currentPassword"] as? String, "fixture")
+        XCTAssertEqual(request.bodyJSON?["newEmail"] as? String, "camille@example.test")
+        try await service.confirm(code: "012345")
+        let confirm = try XCTUnwrap(StubURLProtocol.sent.last)
+        XCTAssertTrue(confirm.path.hasSuffix("/auth/me/change-email/confirm"))
+        XCTAssertEqual(confirm.bodyJSON?["code"] as? String, "012345")
+    }
+
+    func testRecoveryContactSendsOnlyTheConfirmedValueAndVerifiesWithServer() async throws {
+        let service = RecoveryContactsService(client: StubURLProtocol.client())
+        let row = PatientRecoveryContact(id: "fixture-id", contactValue: "camille@example.test",
+                                         contactType: "EMAIL", verified: false, primaryContact: true, notes: nil)
+        StubURLProtocol.responder = { _ in (200, Data()) }
+        try await service.send(to: row)
+        let send = try XCTUnwrap(StubURLProtocol.sent.first)
+        XCTAssertTrue(send.path.hasSuffix("/auth/credentials/recovery/fixture-id/send-code"))
+        XCTAssertEqual(send.method, "POST")
+        XCTAssertEqual(send.bodyJSON?["confirmedContactValue"] as? String, row.contactValue)
+        StubURLProtocol.responder = { _ in (200, StubURLProtocol.json([
+            "id": row.id, "contactValue": row.contactValue, "contactType": "EMAIL",
+            "verified": true, "primaryContact": true
+        ])) }
+        let verified = try await service.verify(row, code: "012345")
+        XCTAssertTrue(verified.verified)
+        let confirm = try XCTUnwrap(StubURLProtocol.sent.last)
+        XCTAssertTrue(confirm.path.hasSuffix("/fixture-id/verify"))
+        XCTAssertEqual(confirm.bodyJSON?["code"] as? String, "012345")
+    }
+
     // MARK: - Face ID credentials
 
     func testChangePasswordUpdatesTheFaceIdPassword() async throws {

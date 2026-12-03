@@ -12,6 +12,7 @@ public interface PhoneOtpChallengeRepository extends JpaRepository<PhoneOtpChall
 
     List<PhoneOtpChallenge> findByPhoneNumberAndPurposeAndConsumedFalse(String phoneNumber, PhoneOtpPurpose purpose);
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     Optional<PhoneOtpChallenge> findByIdAndRequestedByUserId(UUID id, UUID requestedByUserId);
 
     /** Send-abuse guard: how many codes this staff member dispatched recently. */

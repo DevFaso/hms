@@ -3,6 +3,7 @@ plugins {
 }
 
 dependencies {
+    runtimeOnly "com.twelvemonkeys.imageio:imageio-webp:3.12.0"
     // --- Spring Boot starters ---
     implementation 'org.springframework.boot:spring-boot-starter-web'
     // Boot 4: RestTemplateBuilder / RestClient live in their own module.
@@ -19,6 +20,7 @@ dependencies {
     // OtlpMeterRegistry is ever built (see application.properties, OtlpMetricsExportTest).
     implementation 'org.springframework.boot:spring-boot-opentelemetry'
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
+    implementation 'com.google.auth:google-auth-library-oauth2-http:1.43.0'
     implementation 'org.springframework.boot:spring-boot-starter-websocket'
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
 

@@ -14,10 +14,14 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -90,11 +94,8 @@ open class AppLanguage @Inject constructor(@ApplicationContext private val conte
  * (`PUT /me/push-devices/{installationId}`) and unbinds it on sign-out
  * (`DELETE`, sent with the bearer captured before the session is cleared).
  *
- * Harmless by construction: when the build has no Firebase values nothing
- * happens at all, and every call is fully silent on ANY failure (the backend
- * endpoints may not be deployed yet: a 404 or 405 is expected), makes ONE
- * attempt (per sign-in, per new token, per language change, per cold start)
- * and never blocks a sign-in or a sign-out.
+ * Registration runs off the sign-in path. An unconfirmed registration
+ * can be retried on a later foreground transition.
  */
 @Singleton
 class PushRegistrar @Inject constructor(
@@ -108,6 +109,17 @@ class PushRegistrar @Inject constructor(
 ) {
     val enabled: Boolean get() = config.enabled
 
+    private val registrationLock = Mutex()
+    private val latestRequest = AtomicLong()
+    @Volatile private var needsRetry = false
+
+    fun retryIfNeeded() {
+        if (needsRetry) registerAsync()
+    }
+
+    private fun bearer(): String? =
+        (tokenStorage.oidcAccessToken ?: tokenStorage.accessToken)?.let { "Bearer $it" }
+
     /** Fire and forget: after a sign-in, at a cold start, after a language change. */
     fun registerAsync() {
         if (!config.enabled) return
@@ -120,22 +132,32 @@ class PushRegistrar @Inject constructor(
         scope.launch { register(token) }
     }
 
-    /** One attempt; silent whatever happens. */
     suspend fun register(knownToken: String? = null) {
         if (!config.enabled || !tokenStorage.isLoggedIn) return
-        runCatching {
-            val token = knownToken?.takeIf { it.isNotBlank() } ?: tokenSource.token() ?: return
-            val response = api.registerPushDevice(
-                store.installationId(),
-                PushDeviceRequest(
-                    token = token,
-                    platform = "ANDROID",
-                    locale = LocaleHelper.normalize(language.current()),
-                    appVersion = BuildConfig.VERSION_NAME
+        val session = bearer() ?: return
+        val request = latestRequest.incrementAndGet()
+        try {
+            val token = knownToken?.takeIf { it.isNotBlank() } ?: tokenSource.token()
+            registrationLock.withLock {
+                if (request != latestRequest.get() || !tokenStorage.isLoggedIn || bearer() != session) return
+                needsRetry = true
+                if (token == null) return
+                val response = api.registerPushDevice(
+                    session, store.installationId(),
+                    PushDeviceRequest(
+                        token = token, platform = "ANDROID",
+                        locale = LocaleHelper.normalize(language.current()), appVersion = BuildConfig.VERSION_NAME
+                    )
                 )
-            )
-            if (!response.isSuccessful) quietLog("Push registration not accepted (${response.code()})")
-        }.onFailure { quietLog("Push registration skipped: ${it.javaClass.simpleName}") }
+                needsRetry = !response.isSuccessful
+                if (needsRetry) quietLog("Push registration not accepted (${response.code()})")
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (request == latestRequest.get() && bearer() == session) needsRetry = true
+            quietLog("Push registration skipped: ${error.javaClass.simpleName}")
+        }
     }
 
     /**
@@ -145,7 +167,10 @@ class PushRegistrar @Inject constructor(
     suspend fun unregister(bearer: String) {
         if (!config.enabled) return
         runCatching {
-            val response = api.unregisterPushDevice(bearer, store.installationId())
+            val response = registrationLock.withLock {
+                if (!tokenStorage.isLoggedIn) needsRetry = false
+                api.unregisterPushDevice(bearer, store.installationId())
+            }
             if (!response.isSuccessful) quietLog("Push unregistration not accepted (${response.code()})")
         }.onFailure { quietLog("Push unregistration skipped: ${it.javaClass.simpleName}") }
     }

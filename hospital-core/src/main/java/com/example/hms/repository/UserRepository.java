@@ -32,6 +32,11 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("UPDATE User u SET u.passwordChangedAt = :claimedAt WHERE u.id = :id AND u.passwordChangedAt IS NULL")
     int claimFirstPasswordNeverChanged(@Param("id") UUID id, @Param("claimedAt") java.time.LocalDateTime claimedAt);
 
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.transaction.annotation.Transactional
+    @Query(value = "DELETE FROM security.mobile_push_devices WHERE user_id = :userId", nativeQuery = true)
+    int purgeMobileDevices(@Param("userId") UUID userId);
+
     /** Serialize every preference writer, including the insertion of the first choice. */
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.id = :id")
@@ -95,6 +100,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     /* ---------- Simple finders ---------- */
     @Query("select u from User u where lower(u.email) = lower(CAST(:email AS string))")
     Optional<User> findByEmail(@Param("email") String email);
+
+    boolean existsByPhoneNumberInAndIdNot(java.util.Collection<String> forms, UUID id);
 
     Optional<User> findByPhoneNumber(String phoneNumber);
 

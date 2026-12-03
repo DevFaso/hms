@@ -211,9 +211,17 @@ enum class ChatAttachmentKind {
 }
 
 @JsonClass(generateAdapter = true)
+data class UploadedChatAttachment(
+    val storageKey: String,
+    val kind: String,
+    val durationSeconds: Int? = null
+)
+
+@JsonClass(generateAdapter = true)
 data class SendChatMessageRequest(
     @Json(name = "recipientId") val recipientId: String,
-    @Json(name = "content") val content: String
+    @Json(name = "content") val content: String,
+    val attachments: List<UploadedChatAttachment>? = null
 )
 
 /**
