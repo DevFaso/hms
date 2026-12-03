@@ -108,7 +108,7 @@ final class AccountServiceTests: XCTestCase {
     func testPlusInAQueryValueIsPercentEncoded() throws {
         let request = try StubURLProtocol.client().makeRequest(
             .POST, path: "/auth/resend-verification",
-            queryItems: [URLQueryItem(name: "email", value: "a+b@x.com")], language: "en")
+            queryItems: [URLQueryItem(name: "email", value: "a+b@example.test")], language: "en")
         let query = try XCTUnwrap(request.url?.query)
 
         XCTAssertTrue(query.contains("a%2Bb"), "sent as \(query)")
@@ -119,14 +119,14 @@ final class AccountServiceTests: XCTestCase {
         StubURLProtocol.responder = { _ in (200, StubURLProtocol.json(["message": "sent"])) }
         try await StubURLProtocol.client().sendNoContent(
             .GET, path: "/auth/verify-email",
-            queryItems: [URLQueryItem(name: "email", value: "a+b@x.com"),
+            queryItems: [URLQueryItem(name: "email", value: "a+b@example.test"),
                          URLQueryItem(name: "token", value: "t+1&x=2")],
             auth: .none)
 
         let components = try XCTUnwrap(URLComponents(url: XCTUnwrap(StubURLProtocol.sent.first?.url),
                                                      resolvingAgainstBaseURL: false))
         let items = try XCTUnwrap(components.percentEncodedQueryItems)
-        XCTAssertEqual(items.first { $0.name == "email" }?.value?.removingPercentEncoding, "a+b@x.com")
+        XCTAssertEqual(items.first { $0.name == "email" }?.value?.removingPercentEncoding, "a+b@example.test")
         XCTAssertTrue(items.first { $0.name == "email" }?.value?.contains("%2B") == true)
         XCTAssertEqual(items.first { $0.name == "token" }?.value?.removingPercentEncoding, "t+1&x=2")
     }

@@ -67,8 +67,8 @@ class AccountFlowsTest {
     fun `a pasted link or a bare token both yield the token`() {
         assertEquals("abc-123", AccountRepository.fromLink("https://e-keneya.com/reset-password?token=abc-123", "token"))
         assertEquals("abc-123", AccountRepository.fromLink("  abc-123 ", "token"))
-        assertEquals("tok", AccountRepository.fromLink("https://dev.e-keneya.com/verify?email=awa@x.bf&token=tok", "token"))
-        assertEquals("awa+1@x.bf", AccountRepository.fromLink("https://dev.e-keneya.com/verify?email=awa+1@x.bf&token=tok", "email"))
+        assertEquals("tok", AccountRepository.fromLink("https://dev.e-keneya.com/verify?email=awa@example.test&token=tok", "token"))
+        assertEquals("awa+1@example.test", AccountRepository.fromLink("https://dev.e-keneya.com/verify?email=awa+1@example.test&token=tok", "email"))
         assertNull(AccountRepository.fromLink("abc-123", "email"))
         assertNull(AccountRepository.fromLink("   ", "token"))
         assertNull(AccountRepository.fromLink("https://e-keneya.com/reset-password", "token"))
@@ -88,14 +88,14 @@ class AccountFlowsTest {
     fun `asking for a reset link is neutral whatever the backend says`() = runTest {
         coEvery { api.requestPasswordReset(any()) } returns Response.success(204, Unit)
         val vm = ForgotPasswordViewModel(accounts)
-        vm.onEmail(" awa@x.bf ")
+        vm.onEmail(" awa@example.test ")
         vm.requestLink()
         assertTrue(vm.state.value.linkSent)
-        coVerify { api.requestPasswordReset(PasswordResetRequest("awa@x.bf")) }
+        coVerify { api.requestPasswordReset(PasswordResetRequest("awa@example.test")) }
 
         coEvery { api.requestPasswordReset(any()) } returns json(404)
         val vm2 = ForgotPasswordViewModel(accounts)
-        vm2.onEmail("nobody@x.bf")
+        vm2.onEmail("nobody@example.test")
         vm2.requestLink()
         assertTrue(vm2.state.value.linkSent)
     }
@@ -112,7 +112,7 @@ class AccountFlowsTest {
     fun `an unreachable server is reported, not dressed up as sent`() = runTest {
         coEvery { api.requestPasswordReset(any()) } throws IOException("offline")
         val vm = ForgotPasswordViewModel(accounts)
-        vm.onEmail("awa@x.bf")
+        vm.onEmail("awa@example.test")
         vm.requestLink()
         assertFalse(vm.state.value.linkSent)
         assertEquals(R.string.login_error_unreachable, vm.state.value.error?.messageRes)
@@ -194,9 +194,9 @@ class AccountFlowsTest {
     fun `resending activation is neutral`() = runTest {
         coEvery { api.resendVerification(any()) } returns Response.success(Unit)
         val vm = ActivationViewModel(accounts)
-        vm.onEmail("awa@x.bf")
+        vm.onEmail("awa@example.test")
         vm.resend()
-        coVerify { api.resendVerification(mapOf("email" to "awa@x.bf")) }
+        coVerify { api.resendVerification(mapOf("email" to "awa@example.test")) }
         assertTrue(vm.state.value.linkSent)
     }
 
@@ -332,6 +332,6 @@ class AccountFlowsTest {
     @Test
     fun `account results map every failure to a resource`() = runTest {
         coEvery { api.resendVerification(any()) } throws IOException("offline")
-        assertEquals(AccountResult.Failed(R.string.login_error_unreachable), accounts.resendActivation("a@b.c"))
+        assertEquals(AccountResult.Failed(R.string.login_error_unreachable), accounts.resendActivation("a@example.test"))
     }
 }
