@@ -159,6 +159,22 @@ describe('Pre-authorisation number (claims PR 1, QA D3984)', () => {
     ).toBeNull();
   });
 
+  it('QA D4233: no record button where no insurer is asked to pay the line', () => {
+    configure(['ROLE_BILLING_SPECIALIST']);
+    const fixture = TestBed.createComponent(LinePreAuthorisationComponent);
+    fixture.componentRef.setInput('invoiceId', 'inv-1');
+    fixture.componentRef.setInput('invoiceStatus', 'SENT');
+    fixture.componentRef.setInput('line', line);
+    fixture.componentRef.setInput('insurerExpects', false);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="line-pre-auth-edit-line-1"]')).toBeNull();
+
+    fixture.componentRef.setInput('insurerExpects', true);
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="line-pre-auth-edit-line-1"]')).not.toBeNull();
+  });
+
   it('billing answers the imaging follow-up task with the number', () => {
     configure(['ROLE_BILLING_SPECIALIST']);
     const fixture = TestBed.createComponent(ImagingPreAuthEntryComponent);

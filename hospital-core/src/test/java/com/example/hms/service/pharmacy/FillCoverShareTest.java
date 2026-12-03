@@ -124,12 +124,15 @@ class FillCoverShareTest {
 
     /** The plan pays 75 % of whatever this fill costs. */
     private void planPaysThreeQuarters() {
-        when(coverage.quoteForPrescription(any(), eq(hospitalId), any(), any(), any())).thenAnswer(call -> {
+        org.mockito.stubbing.Answer<Optional<InvoiceCoverageService.CoverageQuote>> threeQuarters = call -> {
             BigDecimal charge = call.getArgument(3);
             BigDecimal payer = charge.multiply(new BigDecimal("0.75"));
             return Optional.of(new InvoiceCoverageService.CoverageQuote(UUID.randomUUID(), "Mutuelle Test A", "F",
                 "P-1", null, null, 75, charge, payer, charge.subtract(payer)));
-        });
+        };
+        when(coverage.quoteForPrescription(any(), eq(hospitalId), any(), any(), any())).thenAnswer(threeQuarters);
+        when(coverage.quoteForRecordedPrescription(any(), eq(hospitalId), any(), any(), any()))
+            .thenAnswer(threeQuarters);
     }
 
     @Test
@@ -142,6 +145,7 @@ class FillCoverShareTest {
         assertThat(share.coverShare(fill, hospitalId)).contains(new BigDecimal("1170.00"));
         // No plan any more: the insurer pays nothing of this fill.
         when(coverage.quoteForPrescription(any(), any(), any(), any(), any())).thenReturn(Optional.empty());
+        when(coverage.quoteForRecordedPrescription(any(), any(), any(), any(), any())).thenReturn(Optional.empty());
         assertThat(share.coverShare(fill, hospitalId)).contains(BigDecimal.ZERO);
         assertThat(share.capOf(null, null, hospitalId, BigDecimal.TEN, prescriptionId)).isEqualByComparingTo("0");
         assertThat(share.capOf(BigDecimal.TEN, null, hospitalId, null, prescriptionId)).isEqualByComparingTo("10");
@@ -174,9 +178,32 @@ class FillCoverShareTest {
     }
 
     private void planOn(LocalDate day, String payerShare) {
-        when(coverage.quoteForPrescription(any(), eq(hospitalId), eq(day), any(), any())).thenReturn(Optional.of(
+        Optional<InvoiceCoverageService.CoverageQuote> quote = Optional.of(
             new InvoiceCoverageService.CoverageQuote(UUID.randomUUID(), "Mutuelle Test A", "F", "P-1", null, null, 75,
-                new BigDecimal("1560"), new BigDecimal(payerShare), BigDecimal.ZERO)));
+                new BigDecimal("1560"), new BigDecimal(payerShare), BigDecimal.ZERO));
+        when(coverage.quoteForPrescription(any(), eq(hospitalId), eq(day), any(), any())).thenReturn(quote);
+        when(coverage.quoteForRecordedPrescription(any(), eq(hospitalId), eq(day), any(), any())).thenReturn(quote);
+    }
+
+    @Test
+    @DisplayName("review of #1418 (F4): a cover already recorded, and a fill already handed over, keep their insurer "
+        + "share when the coverage no longer qualifies for a NEW share (plan of another payer, payer deactivated)")
+    void aRecordedShareIsNeverTakenBack() {
+        // The new-share rule finds no coverage now; the coverage the share was recorded on still prices it.
+        when(coverage.quoteForPrescription(any(), any(), any(), any(), any())).thenReturn(Optional.empty());
+        when(coverage.quoteForRecordedPrescription(any(), eq(hospitalId), any(), any(), any())).thenReturn(
+            Optional.of(new InvoiceCoverageService.CoverageQuote(UUID.randomUUID(), "Mutuelle Test A", "F", "P-1",
+                null, null, 75, new BigDecimal("1560"), new BigDecimal("1170"), new BigDecimal("390"))));
+        handedOverOn(2026, 11, 20);
+        assertThat(share.coverShare(fill, hospitalId)).contains(new BigDecimal("1170"));
+        // Handed over with no cover: the claim rule still gives the insurer its share, so the patient owes 390.
+        when(deferrals.findByHospitalIdAndPrescriptionIdAndStatusInOrderByRequestedAtAsc(eq(hospitalId),
+            eq(prescriptionId), any())).thenReturn(List.of());
+        assertThat(share.claimRuleShare(fill, hospitalId)).contains(new BigDecimal("1170"));
+        assertThat(share.insurerShare(fill, hospitalId)).isEqualByComparingTo("1170"); // the patient owes 390
+        // Still at the counter, the fill is a NEW share and the new-share rule decides: none.
+        fill.setStatus(DispenseStatus.PENDING);
+        assertThat(share.claimRuleShare(fill, hospitalId)).isEmpty();
     }
 
     private void handedOverOn(int year, int month, int day) {
@@ -215,11 +242,19 @@ class FillCoverShareTest {
     }
 
     @Test
-    @DisplayName("the insurer share is the larger of a live claim and the cover's share; zero with neither")
+    @DisplayName("the insurer share is the larger of a live claim and the claim rule's share (cover, else plan)")
     void theInsurerShare() {
-        planPaysThreeQuarters();
         when(deferrals.findByHospitalIdAndPrescriptionIdAndStatusInOrderByRequestedAtAsc(eq(hospitalId),
             eq(prescriptionId), any())).thenReturn(List.of());
+        assertThat(share.insurerShare(fill, hospitalId)).as("no plan, no cover, no claim").isEqualByComparingTo("0");
+
+        planPaysThreeQuarters();
+        // QA D4753 (r82): with a plan and no claim yet, the share is the plan's (it read 0, and the patient paid all).
+        assertThat(share.insurerShare(fill, hospitalId)).isEqualByComparingTo("1170");
+        assertThat(share.claimRuleShare(fill, hospitalId)).contains(new BigDecimal("1170.00"));
+        // A claim the insurer rejected, with none replacing it: the patient pays the whole charge.
+        when(claims.existsByDispenseIdAndClaimStatus(fill.getId(),
+            com.example.hms.enums.PharmacyClaimStatus.REJECTED)).thenReturn(true);
         assertThat(share.insurerShare(fill, hospitalId)).isEqualByComparingTo("0");
 
         when(claims.sumLiveForDispense(fill.getId())).thenReturn(new BigDecimal("1170"));
@@ -229,5 +264,25 @@ class FillCoverShareTest {
             eq(prescriptionId), any())).thenReturn(List.of(cover(DispenseBillingDeferralStatus.APPROVED, "1200")));
         // The cover recorded 1 200, but the plan pays 1 170 of this fill: the larger share standing is the claim's.
         assertThat(share.insurerShare(fill, hospitalId)).isEqualByComparingTo("1170");
+    }
+
+    @Test
+    @DisplayName("QA D4753 (r82): no fill, an unsaved fill or an unpriced one has no insurer share; the share never exceeds the charge")
+    void theInsurerShareEdges() {
+        planPaysThreeQuarters();
+        assertThat(share.insurerShare(null, hospitalId)).isEqualByComparingTo("0");
+        assertThat(share.claimRuleShare(null, hospitalId)).isEmpty();
+        Dispense unsaved = new Dispense();
+        assertThat(share.insurerShare(unsaved, hospitalId)).isEqualByComparingTo("0");
+
+        // A claim above the charge (an old one) is capped at the charge.
+        when(claims.sumLiveForDispense(fill.getId())).thenReturn(new BigDecimal("9999"));
+        assertThat(share.insurerShare(fill, hospitalId)).isEqualByComparingTo("1560");
+
+        // Unpriced: the plan has nothing to share.
+        when(claims.sumLiveForDispense(fill.getId())).thenReturn(BigDecimal.ZERO);
+        when(inventory.findByPharmacyIdAndMedicationCatalogItemId(any(), any())).thenReturn(Optional.empty());
+        assertThat(share.claimRuleShare(fill, hospitalId)).isEmpty();
+        assertThat(share.insurerShare(fill, hospitalId)).isEqualByComparingTo("0");
     }
 }

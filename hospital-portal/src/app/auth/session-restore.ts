@@ -62,6 +62,10 @@ export function restoreSessionOnStartup(): Promise<void> {
       auth.setToken(tokens.accessToken);
       // The server holds the lock: a tab whose storage no longer says so is locked all the same.
       if (tokens.sessionLocked) idle.lockFromServer();
+      // QA D4805: a lock this tab remembers that another tab has lifted since
+      // is forgotten, so the tab opens unlocked and does not lock the session
+      // (and every other tab of it) again.
+      else idle.forgetLockLiftedSince(tokens.sessionUnlockedAt, tokens.issuedAt);
       // Fail closed: without the credential status or the session bootstrap
       // the forced changes and the scope are unknown, so the tab signs in again
       // rather than opening routes without them.

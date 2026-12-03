@@ -121,15 +121,15 @@
                 <div class="module-stats">
                   <span class="stat stat-active">
                     <span class="material-icons">check_circle</span>
-                    {{ mod.activeIntegrations }} {{ 'COMMON.ACTIVE' | translate }}
+                    {{ 'PLATFORM.MODULE_ACTIVE' | plural: mod.activeIntegrations }}
                   </span>
                   <span class="stat stat-pending">
                     <span class="material-icons">schedule</span>
-                    {{ mod.pendingIntegrations }} {{ 'COMMON.PENDING' | translate }}
+                    {{ 'PLATFORM.MODULE_PENDING' | plural: mod.pendingIntegrations }}
                   </span>
                   <span class="stat stat-managed">
                     <span class="material-icons">admin_panel_settings</span>
-                    {{ mod.managedIntegrations }} {{ 'PLATFORM.MANAGED' | translate }}
+                    {{ 'PLATFORM.MODULE_MANAGED' | plural: mod.managedIntegrations }}
                   </span>
                 </div>
                 <button

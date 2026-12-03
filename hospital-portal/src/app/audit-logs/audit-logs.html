@@ -175,7 +175,7 @@
                       <dt>{{ 'AUDIT.DETAIL_REASON' | translate }}</dt>
                       <dd class="audit-detail__reason">{{ detail.reason }}</dd>
                     }
-                    @if (detail.selfAcknowledged !== null) {
+                    @if (detail.selfAcknowledged !== undefined) {
                       <dt>{{ 'AUDIT.DETAIL_ACKNOWLEDGED_BY' | translate }}</dt>
                       <dd data-testid="audit-detail-self-ack">
                         {{
@@ -185,6 +185,19 @@
                           ) | translate
                         }}
                       </dd>
+                    }
+                    @if (detail.beneficiary) {
+                      <dt>{{ 'AUDIT.DETAIL_BENEFICIARY' | translate }}</dt>
+                      <dd>
+                        {{ detail.beneficiary }}
+                        @if (detail.relationship) {
+                          — {{ detail.relationship | enumLabel: 'relationship' }}
+                        }
+                      </dd>
+                    }
+                    @if (detail.sections) {
+                      <dt>{{ 'AUDIT.DETAIL_SECTIONS' | translate }}</dt>
+                      <dd>{{ detail.sections | enumLabel: 'permissions' }}</dd>
                     }
                     @if (detail.attachment !== null) {
                       <dt>{{ 'AUDIT.DETAIL_ATTACHMENT' | translate }}</dt>

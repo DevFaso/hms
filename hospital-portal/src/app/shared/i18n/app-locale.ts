@@ -38,6 +38,16 @@ function readStored(): SupportedLang {
   }
 }
 
+/** The language the user picked in this browser, or null when none is stored (or storage throws). */
+export function explicitLangChoice(): SupportedLang | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return isSupportedLang(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The persisted choice, or the French default when none is stored or storage throws. */
 export function storedLang(): SupportedLang {
   cached ??= readStored();
@@ -234,6 +244,26 @@ export function formatCfa(
     useGrouping: true,
   })
     .format(value)
-    .replaceAll('\u202f', '\u00a0');
+    .replaceAll('\u202f', '\u00a0')
+    // QA D4231 (r81): a negative amount takes the minus sign (U+2212) the totals use, never a hyphen.
+    .replace(/^-/, '\u2212');
   return `${digits}\u00a0F\u00a0CFA`;
+}
+
+/**
+ * QA D4237 (r81): a file size in the reader's units: « 0,3 Ko », « 3,4 Mo », « 512 o » in French (« 0,3 KB » was
+ * English inside the French screen), « 0.3 KB » in English, « 0,3 KB » in Spanish. Below 1 024 bytes the bytes,
+ * below 1 Mo one decimal under 10 Ko and none above, then megabytes with one decimal.
+ */
+export function formatFileSize(bytes: number, locale: string = currentLocale()): string {
+  const french = locale.toLowerCase().startsWith('fr');
+  const units = french ? ['o', 'Ko', 'Mo'] : ['B', 'KB', 'MB'];
+  const number = (value: number, digits: number) =>
+    new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(value);
+  if (bytes < 1024) return `${number(bytes, 0)}\u00a0${units[0]}`;
+  if (bytes < 1024 * 1024) {
+    const kb = bytes / 1024;
+    return `${number(kb, kb < 10 ? 1 : 0)}\u00a0${units[1]}`;
+  }
+  return `${number(bytes / (1024 * 1024), 1)}\u00a0${units[2]}`;
 }

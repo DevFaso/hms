@@ -21,5 +21,19 @@ export interface OrganizationRegionRow {
  */
 export interface OrganizationRegionUpdate {
   region: OrganizationRegion;
-  reason?: string;
+  /** Required (QA r82 D4709): the change is audited with it. */
+  reason: string;
+}
+
+/**
+ * QA r82 D4709: one change of an organisation's region, read from its audit
+ * trail. `previousRegion` is null when the same region was confirmed again;
+ * `reason` is null on changes recorded before it was required.
+ */
+export interface OrganizationRegionChange {
+  changedAt: string;
+  changedBy?: string | null;
+  previousRegion: OrganizationRegion | null;
+  newRegion: OrganizationRegion;
+  reason: string | null;
 }

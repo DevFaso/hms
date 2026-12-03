@@ -98,7 +98,10 @@ export class PatientSafetyHeaderComponent implements OnChanges, OnDestroy {
         return { key: 'PATIENT_SAFETY.AGE_MONTHS', n: Math.max(0, months) };
       }
     }
-    return p.ageYears != null ? { key: 'PATIENT_SAFETY.AGE_YEARS', n: p.ageYears } : null;
+    // QA D4114 (r81): a baby with no date of birth read « 0 ans »; under a year with no date, no age is shown.
+    return p.ageYears != null && p.ageYears >= 1
+      ? { key: 'PATIENT_SAFETY.AGE_YEARS', n: p.ageYears }
+      : null;
   });
 
   private readonly storyboard = inject(StoryboardService);

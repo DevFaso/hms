@@ -20,6 +20,8 @@ import {
   countedRoundOf,
 } from '../../services/cash-session.service';
 import { CfaPipe } from '../../shared/pipes/cfa.pipe';
+import { PluralKeyPipe } from '../../shared/pipes/plural-key.pipe';
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { isMobileMoney, mobileMoneyOperatorLabelKey } from '../../shared/mobile-money-operator';
@@ -56,6 +58,8 @@ interface PendingAction {
     CfaPipe,
     ServerTimePipe,
     KeyLabelPipe,
+    PluralKeyPipe,
+    DateTimePipe,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './cash-supervisor.component.html',

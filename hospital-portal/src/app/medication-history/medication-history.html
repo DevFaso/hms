@@ -16,6 +16,8 @@
 
   <div class="filter-bar">
     <div class="mode-picker">
+      <!-- QA D4908 (r82): the search is named for a screen reader. -->
+      <label class="sr-only" for="mt-patient">{{ 'PATIENTS.PATIENT' | translate }}</label>
       <app-patient-picker
         inputId="mt-patient"
         [selected]="patient()"
@@ -314,17 +316,19 @@
                     }}
                   </td>
                   <td class="actions-cell">
-                    @if (canRecordFill) {
-                      <button
-                        type="button"
-                        class="btn-secondary btn-sm"
-                        [title]="'COMMON.EDIT' | translate"
-                        [attr.aria-label]="'COMMON.EDIT' | translate"
-                        (click)="openEditFill(f)"
-                      >
-                        <span class="material-symbols-outlined">edit</span>
-                      </button>
-                    }
+                    <div class="cell-box row-actions">
+                      @if (canRecordFill) {
+                        <button
+                          type="button"
+                          class="btn-secondary btn-sm"
+                          [title]="'COMMON.EDIT' | translate"
+                          [attr.aria-label]="'COMMON.EDIT' | translate"
+                          (click)="openEditFill(f)"
+                        >
+                          <span class="material-symbols-outlined">edit</span>
+                        </button>
+                      }
+                    </div>
                   </td>
                 </tr>
               }

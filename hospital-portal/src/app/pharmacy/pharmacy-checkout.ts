@@ -61,6 +61,15 @@ const CHECKOUT_FIELDS = ['amount', 'operator', 'ref'];
 /** The fill picker, refused when blank (QA D1306). */
 const DISPENSE_PICK_IDS = ['dispenseId'];
 
+/**
+ * Review of #1408: what a paid fill still owes its patient (the insurer's share fell after they paid), or null.
+ * A fill with this is offered at the checkout as a top-up of exactly that amount.
+ */
+export function topUpDue(d: DispenseResponse | null | undefined): number | null {
+  const due = d?.patientDueAmount;
+  return d?.paid === true && typeof due === 'number' && due > 0 ? due : null;
+}
+
 /** QA D4186: how many payments one page of the receipt history loads. */
 const HISTORY_PAGE_SIZE = 20;
 
@@ -126,7 +135,9 @@ export class PharmacyCheckoutComponent implements OnInit {
    * payment whose answer was lost is answered again, not recorded twice. Kept while the same dispense stays.
    */
   paymentKey: string | undefined;
+  /** The fill and the amount the key was made for: a top-up is another payment, so it gets its own key. */
   private keyedDispenseId: string | null = null;
+  readonly topUpDue = topUpDue;
   /** QA D416: the cashier picks a fill from the pharmacy's list. */
   pharmacies = signal<PharmacyResponse[]>([]);
   selectedPharmacyId = signal('');
@@ -263,7 +274,9 @@ export class PharmacyCheckoutComponent implements OnInit {
   /**
    * QA D416: the pharmacy's recent fills that can still be paid. A cancelled
    * one cannot be, and (QA D843) a paid one is not offered again: the server
-   * already refuses a second charge, the cashier must not be shown one.
+   * already refuses a second charge, the cashier must not be shown one. Review of
+   * #1408: unless its patient now owes more (the insurer's share fell): it is
+   * offered as a top-up.
    */
   loadDispenses(): void {
     const pharmacyId = this.selectedPharmacyId();
@@ -278,7 +291,9 @@ export class PharmacyCheckoutComponent implements OnInit {
       this.svc.listDispensesByPharmacy(pharmacyId, page, size).pipe(map((r) => r?.data)),
     ).subscribe({
       next: (rows) => {
-        this.dispenses.set(rows.filter((d) => d.status !== 'CANCELLED' && d.paid !== true));
+        this.dispenses.set(
+          rows.filter((d) => d.status !== 'CANCELLED' && (d.paid !== true || topUpDue(d) !== null)),
+        );
         this.dispensesLoading.set(false);
       },
       error: () => {
@@ -300,9 +315,14 @@ export class PharmacyCheckoutComponent implements OnInit {
     this.loadDispense();
   }
 
-  /** QA D843: this dispense already carries a payment; nothing is taken twice. */
+  /** QA D843: this dispense already carries a payment and owes nothing more; nothing is taken twice. */
   isPaid(): boolean {
-    return this.dispense()?.paid === true;
+    return this.dispense()?.paid === true && !this.isTopUp();
+  }
+
+  /** Review of #1408: a paid fill whose patient owes more; the checkout takes exactly that. */
+  isTopUp(): boolean {
+    return topUpDue(this.dispense()) !== null;
   }
 
   /** QA D264: the server priced this dispense, so the amount is fixed. */
@@ -324,14 +344,18 @@ export class PharmacyCheckoutComponent implements OnInit {
     this.svc.getDispense(this.dispenseId).subscribe({
       next: (res) => {
         const loaded = res?.data ?? null;
-        if ((loaded?.id ?? null) !== this.keyedDispenseId) {
-          this.keyedDispenseId = loaded?.id ?? null;
+        // QA D264: the amount is the dispense's charge, never a typed figure.
+        // QA D3408 (r70): with an insurer share, the patient pays the rest only.
+        // Review of #1408: on a top-up, exactly what the patient still owes.
+        const amount =
+          topUpDue(loaded) ?? loaded?.patientShareAmount ?? loaded?.chargeAmount ?? null;
+        const keyedFor = loaded ? `${loaded.id}:${topUpDue(loaded) === null ? '' : amount}` : null;
+        if (keyedFor !== this.keyedDispenseId) {
+          this.keyedDispenseId = keyedFor;
           this.paymentKey = loaded ? newPaymentRequestKey() : undefined;
         }
         this.dispense.set(loaded);
-        // QA D264: the amount is the dispense's charge, never a typed figure.
-        // QA D3408 (r70): with an insurer share, the patient pays the rest only.
-        this.amount = loaded?.patientShareAmount ?? loaded?.chargeAmount ?? null;
+        this.amount = amount;
         this.loading.set(false);
       },
       error: (err) => {
@@ -350,7 +374,7 @@ export class PharmacyCheckoutComponent implements OnInit {
       this.toast.error(this.translate.instant('PHARMACY.CHECKOUT_LOAD_DISPENSE_FIRST'));
       return;
     }
-    if (d.paid === true) {
+    if (d.paid === true && topUpDue(d) === null) {
       this.toast.error(this.translate.instant('PHARMACY_CHECKOUT.ALREADY_PAID'));
       return;
     }

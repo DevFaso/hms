@@ -49,6 +49,41 @@ describe('PaymentPendingPanelComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('QA D4236: one row per patient, with the invoice and what is owed', () => {
+    component.items = [
+      {
+        patientId: 'p1',
+        patientName: 'Awa Sawadogo',
+        appointmentId: 'a1',
+        appointmentTime: '08:40',
+        openInvoiceCount: 2,
+        balanceDue: 3700,
+        oldestOpenInvoiceNumber: 'TWP-2026-000057',
+      },
+      {
+        patientId: 'p1',
+        patientName: 'Awa Sawadogo',
+        appointmentId: 'a2',
+        appointmentTime: '10:20',
+        openInvoiceCount: 2,
+        balanceDue: 3700,
+        oldestOpenInvoiceNumber: 'TWP-2026-000057',
+      },
+    ] as any;
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelectorAll('[data-testid^="pending-row-"]').length).toBe(1);
+    expect(host.querySelector('[data-testid="pending-row-p1"]')!.textContent).toContain(
+      '08:40, 10:20',
+    );
+    expect(host.querySelector('[data-testid="pending-invoice-p1"]')!.textContent).toContain(
+      'TWP-2026-000057',
+    );
+    expect(host.querySelector('[data-testid="pending-balance-p1"]')!.textContent).toMatch(
+      /3\s?700/,
+    );
+  });
+
   it('should show empty state when no items', () => {
     component.items = [];
     fixture.detectChanges();

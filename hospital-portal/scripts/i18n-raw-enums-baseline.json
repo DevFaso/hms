@@ -8,6 +8,7 @@
     "human typed, or that its domain is not yet traced — not a way to make the",
     "build green.",
     "Nursing workboard department/clinician options are Department.name and Staff.fullName free text, traced through NurseTaskServiceImpl.toWorkboardCard; neither is an enum.",
+    "QA r82 D5154: entry.refusalReason is MedicationCatalogVersion.decisionReason of a refused proposal, free text the refusing approver typed (as version.decisionReason); not an enum.",
     "Tracker department options are Department.name free text, traced through PatientTrackerMapper.departmentName; not an enum.",
     "Result evolution unit options are LabResult.resultUnit / LabResultTrendPointDTO.resultUnit: free-text measurement-unit String fields, not enum codes. Preserve the exact recorded unit for series separation.",
     "Visit summary sections (2026-11-12): allergy reaction, prescription frequency and the family-history relationship are free text a clinician typed, as on the chart pages pinned above."
@@ -92,6 +93,8 @@
     "src/app/lab/lab-approval-queue/lab-approval-queue.html::def.rejectionReason",
     "src/app/pharmacy/medication-catalog-approvals.html::version.changeReason",
     "src/app/pharmacy/medication-catalog-approvals.html::version.decisionReason",
+    "src/app/pharmacy/medication-catalog-approvals.html::entry.refusalReason",
+    "src/app/pharmacy/medication-catalog.html::entry.refusalReason",
     "src/app/lab/lab-inventory/lab-inventory.html::item.category",
     "src/app/lab/lab-outbox/lab-outbox.html::d.message.messageType",
     "src/app/lab/lab-outbox/lab-outbox.html::row.messageType",
@@ -265,6 +268,7 @@
     "src/app/super-admin/integration-messages/integration-messages.html::row.messageType",
     "src/app/super-admin/providers/provider-detail/provider-detail.html::p.decisionReason",
     "src/app/super-admin/providers/provider-detail/provider-detail.html::row.decisionReason",
+    "src/app/super-admin/data-residency/data-residency.html::change.reason",
     "src/app/transfusion/incompatible-releases/incompatible-releases.component.html::r.unitChoiceReason",
     "src/app/transfusion/incompatible-releases/incompatible-releases.component.html::r.unreachableReason",
     "src/app/transfusion/transfusion.html::<option>a",
@@ -300,11 +304,13 @@
     "src/app/pharmacy/stock-count.html::count.closeReason",
     "src/app/billing/insurer-claims/claim-batch-detail.component.html::b.cancelReason",
     "src/app/billing/insurer-claims/claim-batch-detail.component.html::refusal.reason",
+    "src/app/billing/insurer-claims/claim-batch-detail.component.html::b.sendDateCorrectionReason",
     "src/app/billing/insurer-claims/insurer-payments.component.html::row.reversalReason",
     "src/app/billing/insurer-claims/insurer-receivables.component.html::row.reason",
     "src/app/billing/payer-shares/payer-shares-list.component.html::row.rejectionReason"
   ],
   "reasons": {
+    "src/app/super-admin/data-residency/data-residency.html::change.reason": "QA r82 D4709: OrganizationRegionChangeDTO.reason is the reason the super-admin typed in data-residency.html textarea#org-region-reason (OrganizationRegionUpdateRequestDTO.reason, 1000 characters), read back from the ORGANIZATION_REGION_UPDATED audit description by OrganizationRegionServiceImpl.getRegionHistory. Free text, not an enum token.",
     "src/app/lab/lab-results/lab-results.html::r.correctionReason": "LabResultRequestDTO.correctionReason is a size-bounded String (500 characters) typed in lab-results.html textarea#lr-correctionReason when a released result is corrected; LabResultServiceImpl.requireCorrectionReason trims and stores it on lab.lab_results.correction_reason (V467) and LabResultMapper returns it. It is the scientist's free text, not an enum token, and must remain as typed.",
     "src/app/pharmacy/dispensing.html::pay.freeOfChargeReason": "QA D4181: DispensePaymentStatusDTO.freeOfChargeReason is InventoryItem.freeOfChargeReason, the free text (max 500) the store manager or administrator typed in the inventory reason dialog (InventoryItemRequestDTO.freeOfChargeReason, InventoryServiceImpl.freeOfChargeChangeOf); not an enum.",
     "src/app/pharmacy/inventory-dashboard.html::item.freeOfChargeReason": "QA D4181: InventoryItemResponseDTO.freeOfChargeReason is the free text (max 500) typed in the inventory reason dialog and stored on InventoryItem.freeOfChargeReason by InventoryServiceImpl.applyFreeOfCharge; not an enum.",
@@ -347,6 +353,7 @@
     "src/app/pharmacy/stock-count.html::count.closeReason": "QA D4191: the reason a stock count was closed, typed by the person who closed it (free text)",
     "src/app/billing/insurer-claims/claim-batch-detail.component.html::b.cancelReason": "Insurer claims PR 2: InsurerClaimBatchDTO.cancelReason is the free text (500 characters) the hospital admin or accountant typed when cancelling a sent bordereau (InsurerClaimReasonRequestDTO.reason); not a wire token.",
     "src/app/billing/insurer-claims/claim-batch-detail.component.html::refusal.reason": "Insurer claims PR 3: InsurerClaimRefusalDTO.reason is the payer’s reason as the clerk typed it (InsurerClaimRefusalRequestDTO.reason, free text); its class and resolution beside it go through keyLabel.",
+    "src/app/billing/insurer-claims/claim-batch-detail.component.html::b.sendDateCorrectionReason": "QA D4850 (r82): InsurerClaimBatchDTO.sendDateCorrectionReason is the free text (500 characters) finance typed when correcting the send date (InsurerClaimSendDateRequestDTO.reason); not a wire token.",
     "src/app/billing/insurer-claims/insurer-payments.component.html::row.reversalReason": "Insurer claims PR 3: InsurerPaymentDTO.reversalReason is the free text the hospital admin or accountant typed when reversing an insurer payment; not a wire token.",
     "src/app/billing/insurer-claims/insurer-receivables.component.html::row.reason": "Insurer claims PR 4: InsurerClaimWriteOffDTO.reason is the free text typed with a write-off request (its reason code beside it goes through keyLabel); not a wire token.",
     "src/app/billing/payer-shares/payer-shares-list.component.html::row.rejectionReason": "Insurer claims PR 3 (QA D3983): OpenPayerShareDTO.rejectionReason is InvoicePayerShare.rejectionReason, the payer’s reason as typed, already shown as typed on the invoice drawer (share.rejectionReason); not a wire token."

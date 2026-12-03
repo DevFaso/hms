@@ -84,10 +84,24 @@
                     </span>
                   </td>
                   <td class="actions-col">
-                    <button type="button" class="btn-ghost" (click)="startEdit(row)">
-                      <span class="material-symbols-outlined">edit_location_alt</span>
-                      {{ 'ORG_REGION.RETAG' | translate }}
-                    </button>
+                    <div class="row-actions">
+                      <button type="button" class="btn-ghost" (click)="startEdit(row)">
+                        <span class="material-symbols-outlined" aria-hidden="true"
+                          >edit_location_alt</span
+                        >
+                        {{ 'ORG_REGION.RETAG' | translate }}
+                      </button>
+                      <!-- QA r82 D4709: the organisation's region changes, from its audit trail. -->
+                      <button
+                        type="button"
+                        class="btn-ghost"
+                        data-test="show-history"
+                        (click)="openHistory(row)"
+                      >
+                        <span class="material-symbols-outlined" aria-hidden="true">history</span>
+                        {{ 'ORG_REGION.SHOW_HISTORY' | translate }}
+                      </button>
+                    </div>
                   </td>
                 </tr>
               }
@@ -103,6 +117,7 @@
         class="edit-card"
         data-test="edit-card"
         appInlineSubForm
+        data-submit-scope
         #regionForm="inlineSubForm"
         (dismissed)="cancelEdit()"
       >
@@ -126,13 +141,29 @@
             </select>
           </label>
           <label class="span-2">
-            <span>{{ 'ORG_REGION.FIELD.REASON' | translate }}</span>
+            <span>{{ 'ORG_REGION.FIELD.REASON' | translate }} *</span>
+            <!-- QA r82 D4709: required, server-side too; a refusal is shown under the field. -->
             <textarea
               rows="2"
+              required
+              maxlength="1000"
+              id="org-region-reason"
+              data-test="edit-reason"
+              [attr.aria-invalid]="state.reasonError ? 'true' : null"
+              [attr.aria-describedby]="state.reasonError ? reasonFieldId + '-error' : null"
               [ngModel]="state.reason"
               (ngModelChange)="patchEdit('reason', $event)"
               [placeholder]="'ORG_REGION.FIELD.REASON_PLACEHOLDER' | translate"
             ></textarea>
+            @if (state.reasonError) {
+              <span
+                class="field-error"
+                [id]="reasonFieldId + '-error'"
+                data-test="edit-reason-error"
+              >
+                {{ state.reasonError | translate }}
+              </span>
+            }
           </label>
         </div>
         @if (state.error) {
@@ -144,7 +175,10 @@
             class="btn-primary"
             (click)="submitEdit()"
             [disabled]="state.busy"
+            appSubmitGuard
+            submitGuardRequired
             data-test="edit-submit"
+            data-testid="region-edit-submit"
           >
             {{ 'COMMON.SAVE' | translate }}
           </button>
@@ -153,6 +187,78 @@
           </button>
         </div>
         <app-inline-discard-ask [form]="regionForm" />
+      </section>
+    }
+
+    @if (history(); as h) {
+      <!-- QA r82 D4709: who changed the region, when, from what, to what and why. -->
+      <section class="history-card" data-test="history" aria-labelledby="org-region-history-title">
+        <div class="history-head">
+          <h2 id="org-region-history-title">
+            {{ 'ORG_REGION.HISTORY_TITLE' | translate }}
+            <span class="history-org">
+              {{ h.organizationName | orgText: h.organizationCode }}
+              <code>{{ h.organizationCode }}</code>
+            </span>
+          </h2>
+          <button
+            type="button"
+            class="btn-ghost"
+            data-test="history-close"
+            [attr.aria-label]="'COMMON.CLOSE' | translate"
+            [title]="'COMMON.CLOSE' | translate"
+            (click)="closeHistory()"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">close</span>
+          </button>
+        </div>
+        @if (h.loading) {
+          <p class="history-state" role="status">{{ 'ORG_REGION.HISTORY_LOADING' | translate }}</p>
+        } @else if (h.error) {
+          <p class="history-state error" role="alert" data-test="history-error">
+            {{ 'ORG_REGION.HISTORY_ERROR' | translate }}
+          </p>
+        } @else if (h.changes.length === 0) {
+          <p class="history-state" data-test="history-empty">
+            {{ 'ORG_REGION.HISTORY_EMPTY' | translate }}
+          </p>
+        } @else {
+          <ol class="history-list" data-test="history-list">
+            @for (change of h.changes; track $index) {
+              <li>
+                <div class="history-line">
+                  <strong class="history-change">
+                    @if (change.previousRegion) {
+                      {{
+                        'ORG_REGION.HISTORY_CHANGE'
+                          | translate
+                            : {
+                                from: (change.previousRegion | keyLabel: 'ORG_REGION.CODE.'),
+                                to: (change.newRegion | keyLabel: 'ORG_REGION.CODE.'),
+                              }
+                      }}
+                    } @else {
+                      {{
+                        'ORG_REGION.HISTORY_REAFFIRMED'
+                          | translate: { to: (change.newRegion | keyLabel: 'ORG_REGION.CODE.') }
+                      }}
+                    }
+                  </strong>
+                  {{ ' '
+                  }}<span class="history-meta">
+                    {{ change.changedAt | serverTime | dateTime }}
+                    @if (change.changedBy) {
+                      · {{ 'ORG_REGION.HISTORY_BY' | translate: { user: change.changedBy } }}
+                    }
+                  </span>
+                </div>
+                <p class="history-reason">
+                  {{ change.reason || ('ORG_REGION.HISTORY_NO_REASON' | translate) }}
+                </p>
+              </li>
+            }
+          </ol>
+        }
       </section>
     }
   }

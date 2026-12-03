@@ -229,6 +229,55 @@ describe('global design layer (QA r65)', () => {
       });
     }
 
+    // QA D4304 (r82): below the desktop width the table scrolls under its pin, it is not squeezed.
+    const SQUEEZED = `<div style="overflow-x:auto;width:100%"><table style="width:100%">
+        <thead><tr><th>Reçu</th><th>Utilisateur</th><th>Tentatives</th><th>Erreur</th><th>Adresse IP</th><th>Actions</th></tr></thead>
+        <tbody><tr style="background-color:rgba(220, 38, 38, 0.1)">
+          <td>28 nov. 2026, 16:58</td>
+          <td>Tiego Ouedraogo<span class="cell-secondary">Super administrateur</span></td>
+          <td>2</td><td>Aucun partenaire configuré pour cette intégration</td>
+          <td class="ip-cell" style="overflow-wrap:anywhere">152.233.47.67</td>
+          <td><div class="row-actions"><button class="btn-sm">Détails</button></div></td></tr>
+        </tbody></table></div>`;
+
+    it('scrolls a table under its pinned column at 768 instead of breaking its words', async () => {
+      const doc = await screen(768);
+      doc.body.innerHTML = SQUEEZED;
+      const view = doc.defaultView!;
+      const style = (el: Element) => view.getComputedStyle(el);
+      const header = doc.querySelectorAll<HTMLElement>('thead th')[2];
+      const cells = doc.querySelectorAll<HTMLElement>('tbody td');
+      const ip = doc.querySelector<HTMLElement>('td.ip-cell')!;
+      const pinned = doc.querySelector<HTMLElement>('tbody td:last-child')!;
+      // « Tentatives » is not hyphenated into « Ten-ta-tives ».
+      expect(style(header).hyphens).toBe('manual');
+      // A data column keeps a readable width; the address is never broken.
+      expect(parseFloat(style(cells[1]).minWidth)).toBeGreaterThanOrEqual(96);
+      expect(style(ip).overflowWrap).toBe('normal');
+      expect(style(ip).whiteSpace).toBe('nowrap');
+      expect(style(doc.querySelector('.cell-secondary')!).overflowWrap).toBe('break-word');
+      // The pinned cell is opaque over a see-through row tint.
+      expect(style(pinned).position).toBe('sticky');
+      expect(style(pinned).backgroundImage).not.toBe('none');
+      expect(style(pinned).backgroundBlendMode).toBe('multiply');
+      // Rendered: the address and the header each sit on one line, and the page does not scroll sideways.
+      const lines = (el: HTMLElement) => {
+        const range = doc.createRange();
+        range.selectNodeContents(el);
+        return new Set(Array.from(range.getClientRects()).map((r) => Math.round(r.top))).size;
+      };
+      expect(lines(ip)).toBe(1);
+      expect(lines(header)).toBe(1);
+      expect(doc.documentElement.scrollWidth).toBeLessThanOrEqual(769);
+    });
+
+    it('keeps the desktop-fit hyphenation of headers between 1024 and 1279', async () => {
+      const doc = await screen(1200);
+      doc.body.innerHTML = SQUEEZED;
+      const header = doc.querySelectorAll<HTMLElement>('thead th')[2];
+      expect(doc.defaultView!.getComputedStyle(header).hyphens).toBe('auto');
+    });
+
     // QA D4085 (r81): a tab bar that does not fit scrolls in place and keeps each tab whole.
     it('scrolls a tab bar that does not fit a phone, without squeezing or wrapping its tabs', async () => {
       const doc = await screen(390);

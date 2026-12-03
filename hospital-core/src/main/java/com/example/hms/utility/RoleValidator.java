@@ -267,6 +267,12 @@ public class RoleValidator {
         return hasAnyCode(userId, hospitalId, DOCTOR_ROLE, PHYSICIAN_ROLE, SURGEON_ROLE, NURSE_ROLE, MIDWIFE_ROLE, PHARMACIST_ROLE);
     }
     public boolean isHospitalAdmin(UUID userId, UUID hospitalId) { return hasAnyCode(userId, hospitalId, HOSPITAL_ADMIN_ROLE); }
+    /** QA D4087: the hospitals {@code userId} administers (an active hospital-admin assignment there). */
+    public java.util.List<com.example.hms.repository.UserRoleHospitalAssignmentRepository.HeldHospital>
+            hospitalsAdministeredBy(UUID userId) {
+        return userId == null ? java.util.List.of()
+            : assignmentRepository.findActiveHospitalsByUserAndAnyRoleCode(userId, expandCodesForDb(HOSPITAL_ADMIN_ROLE));
+    }
     public boolean isLabScientist(UUID userId, UUID hospitalId) { return hasAnyCode(userId, hospitalId, "LAB_SCIENTIST"); }
     public boolean isLabTechnician(UUID userId, UUID hospitalId) { return hasAnyCode(userId, hospitalId, "LAB_TECHNICIAN"); }
     public boolean isLabManager(UUID userId, UUID hospitalId) { return hasAnyCode(userId, hospitalId, "LAB_MANAGER"); }

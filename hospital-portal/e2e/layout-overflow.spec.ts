@@ -457,7 +457,10 @@ test.describe('layout: prescription patient safety (D4111)', () => {
         .toBeGreaterThan(60);
       const screenshot = testInfo.outputPath(`prescription-${width}.png`);
       await page.screenshot({ path: screenshot });
-      await testInfo.attach(`prescription-${width}`, { path: screenshot, contentType: 'image/png' });
+      await testInfo.attach(`prescription-${width}`, {
+        path: screenshot,
+        contentType: 'image/png',
+      });
     }
   });
 });
@@ -2072,6 +2075,7 @@ function claimLine(n: number, extra: Record<string, unknown> = {}) {
               reasonClass: 'PROVIDER_FAULT',
               reason: 'Lettre de prise en charge absente du dossier transmis à l’organisme',
               resolution: 'RESUBMIT',
+              decidedOn: '2026-11-18',
               recordedByName: 'Comptable Demo',
               recordedAt: '2026-11-20T10:00:00',
             },
@@ -2095,6 +2099,11 @@ function claimBatch(extra: Record<string, unknown> = {}) {
     submittedByName: 'Facturier Demo',
     payerReference: 'MASB/REC/2026/000981',
     payerReceivedOn: '2026-11-05',
+    submittedOnFirst: '2026-10-02',
+    sendDateCorrectedByName: 'Comptable Demo',
+    sendDateCorrectedAt: '2026-11-21T08:30:00',
+    sendDateCorrectionReason:
+      'Faute de frappe sur le mois lors de l’envoi du bordereau à l’organisme',
     lineCount: 3,
     fileCount: 3,
     grossTotal: 442_500,
@@ -2251,6 +2260,15 @@ const CLAIM_SCREENS: {
     then: async (page) => {
       await page.locator('[data-testid^="claim-line-refuse-"]').first().click();
       await expect(page.locator('[data-testid="claim-action-form"]')).toBeVisible();
+    },
+  },
+  {
+    label: 'bordereau, correction de la date d’envoi (D4850)',
+    route: `/billing/bordereaux/${CLAIM_BATCH_ID}`,
+    ready: '[data-testid="claim-batch-lines"]',
+    then: async (page) => {
+      await page.locator('[data-testid="claim-send-date-correct"]').click();
+      await expect(page.locator('[data-testid="claim-send-date-form"]')).toBeVisible();
     },
   },
   {

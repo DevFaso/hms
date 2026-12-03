@@ -424,6 +424,10 @@ public class MaternalEarlyWarningService {
         OffsetDateTime now = OffsetDateTime.now(clock);
         List<String> usernames = new java.util.ArrayList<>();
         for (OnCallSchedule shift : onCallScheduleRepository.findByHospitalAndWindow(hospitalId, now, now)) {
+            // QA D4902 (r82): a shift of another department never takes a maternal page from the maternity team.
+            if (!com.example.hms.service.maternity.ObstetricDepartments.isObstetric(shift.getDepartment())) {
+                continue;
+            }
             Staff staff = shift.getStaff();
             User user = staff == null ? null : staff.getUser();
             if (staff != null && staff.isActive() && user != null && user.getUsername() != null

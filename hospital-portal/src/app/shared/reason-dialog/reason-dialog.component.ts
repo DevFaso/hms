@@ -67,8 +67,15 @@ let nextId = 0;
               required
               aria-required="true"
               data-testid="reason-dialog-reason"
+              [attr.aria-invalid]="error() ? 'true' : null"
+              [attr.aria-describedby]="error() ? errorId : null"
               [(ngModel)]="reason"
             ></textarea>
+            @if (error()) {
+              <p class="form-error" role="alert" [id]="errorId" data-testid="reason-dialog-error">
+                {{ error() }}
+              </p>
+            }
           </div>
         </div>
         <div class="modal-actions">
@@ -112,6 +119,11 @@ export class ReasonDialogComponent {
   readonly dismissKey = input('COMMON.CANCEL');
   /** A request is in flight: the confirm button waits. */
   readonly busy = input(false);
+  /**
+   * Review of #1417 (r82 F2): the server's refusal of the reason itself (too short), shown under the reason. The
+   * dialog stays open on it and keeps what was typed.
+   */
+  readonly error = input<string | null>(null);
 
   /** The trimmed reason the user gave. */
   readonly confirmed = output<string>();
@@ -120,6 +132,7 @@ export class ReasonDialogComponent {
   private readonly uid = ++nextId;
   protected readonly titleId = `reason-dialog-title-${this.uid}`;
   protected readonly fieldId = `reason-dialog-reason-${this.uid}`;
+  protected readonly errorId = `reason-dialog-error-${this.uid}`;
   protected reason = '';
 
   protected cancel(): void {

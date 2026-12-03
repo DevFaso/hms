@@ -1346,6 +1346,7 @@ public class AuthController {
                     .refreshTokenExpiresAt(refreshExp)
                     .sessionEndsAt(liveSession.get().endsAt().toEpochMilli())
                     .sessionLocked(screenLocked ? Boolean.TRUE : null)
+                    .sessionUnlockedAt(screenLocked ? null : tokenBlacklistService.sessionUnlockedAt(sessionId))
                     .id(user.getId())
                     .username(user.getUsername())
                     .roles(roles)
@@ -1432,6 +1433,7 @@ public class AuthController {
                         ? "Lock-screen unlock refused: account locked; session ended"
                         : "Lock-screen unlock failed too many times: account locked; session ended")
                 .userId(user.getId())
+                .entityType("USER")
                 .resourceId(user.getId().toString())
                 .userName(user.getUsername())
                 .ipAddress(com.example.hms.security.ClientAddress.of(httpRequest))

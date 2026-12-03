@@ -525,6 +525,23 @@ class AuthControllerTest {
                 .andExpect(status().isBadRequest());
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {
+        "fr|Saisissez votre nom d’utilisateur.|Saisissez votre mot de passe.",
+        "en|Enter your username.|Enter your password."})
+    void login_empty_namesWhatToType_notTheValidatorsFieldList_D4274(String language, String username,
+                                                                      String password) throws Exception {
+        mockMvc.perform(post("/auth/login").header("Accept-Language", language)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"\",\"password\":\"\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.allOf(
+                        org.hamcrest.Matchers.containsString(username),
+                        org.hamcrest.Matchers.containsString(password),
+                        org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("veuillez renseigner")),
+                        org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(" : ")))));
+    }
+
     @Test
     void login_withBlankPassword_returns400() throws Exception {
         LoginRequest login = new LoginRequest();
@@ -1288,6 +1305,8 @@ class AuthControllerTest {
                 .thenReturn(new java.util.Date(accessExp));
         when(jwtTokenProvider.getExpiration("new.refresh.token"))
                 .thenReturn(new java.util.Date(refreshExp));
+        // A session never unlocked (the store answers null).
+        when(tokenBlacklistService.sessionUnlockedAt(any())).thenReturn(null);
 
         mockMvc.perform(post("/auth/token/refresh").header("Accept-Language", "en")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -1296,7 +1315,19 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.accessToken").value("new.access.token"))
                 .andExpect(jsonPath("$.refreshToken").value("new.refresh.token"))
                 .andExpect(jsonPath("$.accessTokenExpiresAt").value(accessExp))
-                .andExpect(jsonPath("$.refreshTokenExpiresAt").value(refreshExp));
+                .andExpect(jsonPath("$.refreshTokenExpiresAt").value(refreshExp))
+                // QA D4805: a session never unlocked says nothing about an unlock.
+                .andExpect(jsonPath("$.sessionUnlockedAt").doesNotExist());
+
+        // QA D4805: once another tab unlocked the session, the refresh says when.
+        when(tokenBlacklistService.sessionUnlockedAt(any())).thenReturn(1_234L);
+        claimableRefresh("old.refresh.token");
+        mockMvc.perform(post("/auth/token/refresh").header("Accept-Language", "en")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"old.refresh.token\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sessionLocked").doesNotExist())
+                .andExpect(jsonPath("$.sessionUnlockedAt").value(1_234L));
     }
 
     /** The refresh token has a jti, and this refresh is the one that claims it. */

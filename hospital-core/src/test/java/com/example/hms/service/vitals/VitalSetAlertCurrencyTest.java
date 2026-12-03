@@ -191,4 +191,35 @@ class VitalSetAlertCurrencyTest {
 
         assertThat(currency.maternalWarningResolved(source.getId(), PATIENT, HOSPITAL)).isFalse();
     }
+
+    @Test
+    void d4910_aLaterNormalNewbornSetClosesTheAssessmentsFindingsOfTheSameVitals() {
+        // QA D4910 (r82): the assessment (35,6 °C, 190, 72, 88 %) went to « non résolue » after a normal set.
+        baby.setId(PATIENT);
+        when(vitals.findWithinRange(eq(PATIENT), eq(HOSPITAL), eq(T0), any(), any())).thenAnswer(call -> later);
+        for (String type : List.of("THERMOREGULATION", "CARDIOVASCULAR", "RESPIRATORY", "OXYGENATION")) {
+            assertThat(currency.newbornAssessmentFindingResolved(baby, HOSPITAL, T0, type)).as("no set yet").isFalse();
+        }
+        later.add(set(T0.plusMinutes(5), newbornNormal()));
+        for (String type : List.of("THERMOREGULATION", "CARDIOVASCULAR", "RESPIRATORY", "OXYGENATION")) {
+            assertThat(currency.newbornAssessmentFindingResolved(baby, HOSPITAL, T0, type)).as(type).isTrue();
+        }
+        // A type a vital set does not measure never closes this way; nor does a set of the same minute.
+        assertThat(currency.newbornAssessmentFindingResolved(baby, HOSPITAL, T0, "APGAR")).isFalse();
+        assertThat(currency.newbornAssessmentFindingResolved(baby, HOSPITAL, T0.plusMinutes(5), "OXYGENATION")).isFalse();
+        // A later urgent set keeps it.
+        later.add(set(T0.plusMinutes(6), PatientVitalSign.builder().spo2Percent(86)));
+        assertThat(currency.newbornAssessmentFindingResolved(baby, HOSPITAL, T0, "OXYGENATION")).isFalse();
+    }
+
+    @Test
+    void d4910_anAssessmentOnTheMothersChartIsNeverClosedByHerOwnReadings() {
+        Patient mother = new Patient();
+        mother.setId(PATIENT);
+        mother.setDateOfBirth(T0.toLocalDate().minusYears(27));
+        when(vitals.findWithinRange(eq(PATIENT), eq(HOSPITAL), eq(T0), any(), any())).thenAnswer(call -> later);
+        later.add(set(T0.plusMinutes(5), newbornNormal()));
+
+        assertThat(currency.newbornAssessmentFindingResolved(mother, HOSPITAL, T0, "THERMOREGULATION")).isFalse();
+    }
 }

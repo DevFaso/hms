@@ -397,6 +397,10 @@ public class InvoiceRefundService {
         Actor actor = requireActor(roleValidator::canPayRefund, "billing.refund.payersOnly");
         BillingInvoice invoice = lockInScope(invoiceId, actor.hospitalId());
         InvoiceRefund refund = loadRefund(refundId, invoice, actor.hospitalId());
+        // QA D4230 (r81): a refund handed over already says so, not « n’est pas approuvé ».
+        if (refund.getStatus() == InvoiceRefundStatus.PAID) {
+            throw new ConflictException(MessageUtil.resolve("billing.refund.alreadyPaid"));
+        }
         if (refund.getStatus() != InvoiceRefundStatus.APPROVED) {
             throw new ConflictException(MessageUtil.resolve("billing.refund.notApproved"));
         }
@@ -555,8 +559,10 @@ public class InvoiceRefundService {
         // PR 8 review: the number stored at payout, never recomputed (a later payout cannot renumber it).
         String number = refund.getReceiptNumber();
         Locale effective = locale != null ? locale : LocaleContextHolder.getLocale();
+        // QA D4232 (r81): a refund's receipt names its approver, as a reversal's does.
         byte[] pdf = pdfInvoiceService.generateRefundReceiptPdf(invoice, refund, number,
-            displayName(refund.getPaidBy()), reversalDetails(invoice, refund), effective);
+            displayName(refund.getPaidBy()), reversalDetails(invoice, refund),
+            isReversal(refund) ? null : displayName(refund.getDecidedBy()), effective);
         return new InvoicePdfResponseDTO(pdf, number, invoice.getId());
     }
 

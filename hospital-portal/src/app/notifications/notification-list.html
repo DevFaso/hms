@@ -3,7 +3,7 @@
     <div>
       <h1 class="page-title">{{ 'NOTIFICATIONS.TITLE' | translate }}</h1>
       <p class="page-subtitle">
-        {{ 'NOTIFICATIONS.UNREAD_COUNT' | translate: { count: unreadCount() } }}
+        {{ 'NOTIFICATIONS.UNREAD_COUNT' | plural: unreadCount() }}
       </p>
     </div>
     <div class="header-actions">

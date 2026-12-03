@@ -393,6 +393,17 @@
   gap: 6px;
   align-items: center;
 }
+/* QA D4304 (r82): a cell stays a table cell (a flex or grid <td> drops out
+   of its row and its pin); the box inside it lays out what it holds. */
+td.actions-cell {
+  display: table-cell;
+}
+td.actions-cell > .cell-box {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
 
 .truncate-cell {
   max-width: 260px;
@@ -430,6 +441,8 @@
   min-height: 42px;
 }
 .overview-icon {
+  // QA D4112 (r82): the padding goes outside the 1em icon box, never into the glyph.
+  box-sizing: content-box;
   color: #08685b;
   background: #e7f4ef;
   border-radius: 11px;

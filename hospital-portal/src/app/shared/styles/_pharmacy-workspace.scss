@@ -60,6 +60,8 @@
       border-radius: 14px;
       box-shadow: 0 3px 8px #123e3005;
       > .material-symbols-outlined {
+        // QA D4112 (r82): the padding goes outside the 1em icon box, never into the glyph.
+        box-sizing: content-box;
         background: #e9f5f1;
         color: #087568;
         border-radius: 12px;
@@ -348,6 +350,8 @@
         flex-wrap: wrap;
       }
       .workspace-stat > .material-symbols-outlined {
+        // QA D4112 (r82): the padding goes outside the 1em icon box, never into the glyph.
+        box-sizing: content-box;
         padding: 8px;
       }
       .workspace-stat strong,

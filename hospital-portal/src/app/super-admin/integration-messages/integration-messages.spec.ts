@@ -7,6 +7,8 @@ import { Subject, of, throwError } from 'rxjs';
 
 import { IntegrationMessagesComponent } from './integration-messages';
 import { IntegrationMessagesService } from '../../services/integration-messages.service';
+import { IntegrationHealthService } from '../../services/integration-health.service';
+import { OrganizationService } from '../../services/organization.service';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { ToastService } from '../../core/toast.service';
 import {
@@ -53,7 +55,7 @@ describe('IntegrationMessagesComponent (MVP-c3)', () => {
   let confirm: jasmine.SpyObj<ConfirmService>;
   let toast: jasmine.SpyObj<ToastService>;
 
-  function setupFixture() {
+  function setupFixture(extraProviders: unknown[] = []) {
     TestBed.configureTestingModule({
       imports: [IntegrationMessagesComponent, TranslateModule.forRoot()],
       providers: [
@@ -63,6 +65,7 @@ describe('IntegrationMessagesComponent (MVP-c3)', () => {
         { provide: IntegrationMessagesService, useValue: service },
         { provide: ConfirmService, useValue: confirm },
         { provide: ToastService, useValue: toast },
+        ...(extraProviders as never[]),
       ],
     });
     const fixture = TestBed.createComponent(IntegrationMessagesComponent);
@@ -83,6 +86,51 @@ describe('IntegrationMessagesComponent (MVP-c3)', () => {
     confirm = jasmine.createSpyObj<ConfirmService>('ConfirmService', ['ask']);
     confirm.ask.and.resolveTo(true);
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
+  });
+
+  // QA D4083 / D4707 (r82): filters by name, integrations named as on « Santé des intégrations ».
+  it('offers organisations and integrations by name and names the integration in the list', () => {
+    service.search.and.returnValue(of(fakePage([fakeEvent({ integrationId: 'partner.nhis' })])));
+    const fixture = setupFixture([
+      {
+        provide: IntegrationHealthService,
+        useValue: {
+          getInventory: () =>
+            of({
+              integrations: [
+                {
+                  integrationId: 'partner.nhis',
+                  displayName: 'Assurance maladie nationale (NHIS)',
+                },
+              ],
+            }),
+        },
+      },
+      {
+        provide: OrganizationService,
+        useValue: {
+          list: () =>
+            of({
+              content: [{ id: 'org-1', name: 'Réseau fictif', code: 'RF' }],
+              totalPages: 1,
+              totalElements: 1,
+              number: 0,
+            }),
+        },
+      },
+    ]);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const orgFilter = el.querySelector('[data-test="filter-org-id"]')!;
+    const integrationFilter = el.querySelector('[data-test="filter-integration-id"]')!;
+    // Pickers, not free-text id fields.
+    expect(orgFilter.tagName).toBe('SELECT');
+    expect(integrationFilter.tagName).toBe('SELECT');
+    expect(orgFilter.textContent).toContain('Réseau fictif');
+    expect(integrationFilter.textContent).toContain('Assurance maladie nationale (NHIS)');
+    const row = el.querySelector('tbody tr')!;
+    expect(row.textContent).toContain('Assurance maladie nationale (NHIS)');
+    expect(row.textContent).not.toContain('partner.nhis');
   });
 
   it('loads the message page on init and exposes the dead-letter count', () => {

@@ -35,7 +35,8 @@ class WriteAuditDetailRouteLabelGuardTest {
         // Review of #1411: a critical finding acknowledged, or a critical value read back, by the person who sent
         // it while also its ordering clinician (selfAcknowledged on the row).
         "ImagingReportServiceImpl.java", "PUT /imaging/results/{reportId}/acknowledge-critical",
-        "LabResultServiceImpl.java", "POST /lab-results/{id}/critical-read-back");
+        "LabResultServiceImpl.java", "POST /lab-results/{id}/critical-read-back",
+        "PatientPortalController.java", "POST /me/patient/proxies");
 
     @Test
     void everyHandlerThatKeepsDetailsIsListedWithItsRoute() throws IOException {

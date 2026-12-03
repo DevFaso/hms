@@ -296,6 +296,14 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         this.recallService = recallService;
     }
 
+    /** QA D4198 (r82): which orders had their first fill. Setter-injected; null in hand-built unit tests. */
+    private com.example.hms.service.pharmacy.PrescriptionFirstFill firstFill;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setFirstFill(com.example.hms.service.pharmacy.PrescriptionFirstFill firstFill) {
+        this.firstFill = firstFill;
+    }
+
     @org.springframework.beans.factory.annotation.Value("${app.frontend.base-url}")
     private String frontendBaseUrl;
 
@@ -726,7 +734,8 @@ public class PatientPortalServiceImpl implements PatientPortalService {
     public Page<PatientConsentResponseDTO> getMyConsents(Authentication auth, Pageable pageable) {
         UUID patientId = resolvePatientId(auth);
         // QA D1960: the embedded chart without the care team's notes or why it is restricted.
-        return consentService.getConsentsByPatient(patientId, pageable)
+        // QA D4281: the patient's own consents, at no hospital (a patient has no hospital scope).
+        return consentService.getOwnConsents(patientId, pageable)
                 .map(com.example.hms.service.support.PatientSafeView::consent);
     }
 
@@ -1312,6 +1321,10 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         }
         if (!prescription.allowsRefill()) {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_PRESCRIPTION_ID, "patient.refill.notRefillable");
+        }
+        // QA D4198 (r82): a renewal renews a fill; an order with no fill yet is filled, not renewed.
+        if (firstFill != null && !firstFill.filled(prescription)) {
+            throw new com.example.hms.exception.FieldBusinessException(FIELD_PRESCRIPTION_ID, "patient.refill.notFilledYet");
         }
 
         // One open request per prescription. There was no guard at all, so a

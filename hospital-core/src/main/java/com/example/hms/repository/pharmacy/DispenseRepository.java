@@ -211,6 +211,15 @@ public interface DispenseRepository extends JpaRepository<Dispense, UUID> {
     /** True when the prescription has an open preparation (status PENDING). */
     boolean existsByPrescription_IdAndStatus(UUID prescriptionId, DispenseStatus status);
 
+    /** QA D4198 (r82): whether the prescription has a fill in one of {@code statuses} (its first fill). */
+    boolean existsByPrescription_IdAndStatusIn(UUID prescriptionId, Collection<DispenseStatus> statuses);
+
+    /** QA D4198: the prescriptions among {@code prescriptionIds} with a fill in one of {@code statuses}. */
+    @Query("SELECT DISTINCT d.prescription.id FROM Dispense d "
+         + "WHERE d.prescription.id IN :prescriptionIds AND d.status IN :statuses")
+    List<UUID> findPrescriptionIdsWithStatusIn(@Param("prescriptionIds") Collection<UUID> prescriptionIds,
+            @Param("statuses") Collection<DispenseStatus> statuses);
+
     /** The open preparation of one prescription, if any (at most one: V178). */
     Optional<Dispense> findFirstByPrescription_IdAndStatus(UUID prescriptionId, DispenseStatus status);
 

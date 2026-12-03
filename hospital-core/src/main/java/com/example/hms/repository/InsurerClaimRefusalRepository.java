@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -24,6 +25,14 @@ public interface InsurerClaimRefusalRepository extends JpaRepository<InsurerClai
     Optional<InsurerClaimRefusal> findByHospitalIdAndClientRequestId(UUID hospitalId, UUID clientRequestId);
 
     boolean existsByClaimLineIdInAndHospitalId(Collection<UUID> claimLineIds, UUID hospitalId);
+
+    /** QA D4850: the earliest decision day the payer gave for a refusal of these lines at one hospital; null when none. */
+    @Query("""
+           SELECT MIN(r.decidedOn) FROM InsurerClaimRefusal r
+            WHERE r.claimLineId IN :lineIds AND r.hospitalId = :hospitalId
+           """)
+    LocalDate firstDecisionDateOfLines(@Param("lineIds") Collection<UUID> lineIds,
+                                       @Param("hospitalId") UUID hospitalId);
 
     /**
      * What was re-billed to the patient of one share at one hospital by {@code at}: the part of the share that had

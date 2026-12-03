@@ -1,3 +1,4 @@
+import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
 import { allRows } from '../shared/all-pages';
 import { refusalReason } from '../shared/refusal-reason';
 import { FocusOnRenderDirective } from '../shared/a11y/focus-on-render.directive';
@@ -47,6 +48,7 @@ import { CatalogFormPipe } from './catalog-label';
   selector: 'app-inventory-dashboard',
   standalone: true,
   imports: [
+    HospitalOfPipe,
     CatalogFormPipe,
     DashPipe,
     SubmitGuardDirective,

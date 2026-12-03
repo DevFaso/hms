@@ -131,6 +131,8 @@ class RefillApprovalServiceImplTest {
         prescription.setHospital(hospital);
         lenient().when(roleValidator.canApproveRenewal(eq(userId), any(), org.mockito.ArgumentMatchers.anyBoolean()))
                 .thenReturn(true);
+        // The prescriber decides acting at the prescription's own hospital.
+        lenient().when(roleValidator.getCurrentHospitalId()).thenReturn(prescribingHospitalId);
     }
 
     private UUID prescribingHospitalId;
@@ -246,8 +248,10 @@ class RefillApprovalServiceImplTest {
         when(staffRepository.findByUserId(userId)).thenReturn(List.of(someoneElse));
         when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(pendingRefill()));
 
+        // QA D4904 (r82): the second doctor reads who may decide, never a bare « Accès refusé ».
         assertThatThrownBy(() -> service.approve(auth, refillId, null))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class)
+                .hasMessage("patient.refill.decision.notOwnPrescription");
     }
 
     // ── QA D3301 (r70): the designated cover of a prescriber who is no longer active ─────────
@@ -395,12 +399,36 @@ class RefillApprovalServiceImplTest {
         assertThat(service.reject(auth, refillId,
                 RefillDecisionRequestDTO.builder().providerNotes("Revoir").build()).getStatus()).isEqualTo("DENIED");
 
-        // Acting at another hospital, the same person holds no cover record there: refused.
+        // Acting at another hospital, the request is not there to decide: it answers as an unknown one.
         when(roleValidator.getCurrentHospitalId()).thenReturn(UUID.randomUUID());
         pending.setStatus(RefillStatus.REQUESTED);
         RefillDecisionRequestDTO refusal = RefillDecisionRequestDTO.builder().providerNotes("non").build();
         assertThatThrownBy(() -> service.reject(auth, refillId, refusal))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("a request of another hospital answers exactly as an unknown id, for every decision")
+    void aRequestOfAnotherHospitalAnswersAsAnUnknownOne() {
+        when(authUtils.resolveUserId(auth)).thenReturn(Optional.of(userId));
+        Staff someoneElse = new Staff();
+        someoneElse.setId(UUID.randomUUID());
+        when(staffRepository.findByUserId(userId)).thenReturn(List.of(someoneElse));
+        when(refillRequestRepository.findById(refillId)).thenReturn(Optional.of(pendingRefill()));
+        UUID unknown = UUID.randomUUID();
+        when(refillRequestRepository.findById(unknown)).thenReturn(Optional.empty());
+        when(roleValidator.getCurrentHospitalId()).thenReturn(UUID.randomUUID());
+
+        Throwable foreign = org.assertj.core.api.Assertions.catchThrowable(() -> service.approve(auth, refillId, null));
+        Throwable missing = org.assertj.core.api.Assertions.catchThrowable(() -> service.approve(auth, unknown, null));
+        assertThat(foreign).isInstanceOf(ResourceNotFoundException.class);
+        assertThat(missing).isInstanceOf(ResourceNotFoundException.class);
+        assertThat(((ResourceNotFoundException) foreign).getMessageKey())
+                .isEqualTo(((ResourceNotFoundException) missing).getMessageKey());
+        RefillDecisionRequestDTO notes = RefillDecisionRequestDTO.builder().providerNotes("Revoir").build();
+        assertThatThrownBy(() -> service.pause(auth, refillId, notes)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.reject(auth, refillId, notes)).isInstanceOf(ResourceNotFoundException.class);
+        verify(refillRequestRepository, never()).save(any());
     }
 
     @Test
@@ -751,6 +779,7 @@ class RefillApprovalServiceImplTest {
         com.example.hms.model.Hospital hospital = new com.example.hms.model.Hospital();
         hospital.setId(UUID.randomUUID());
         prescription.setHospital(hospital);
+        when(roleValidator.getCurrentHospitalId()).thenReturn(hospital.getId());
         com.example.hms.model.Admission stay = new com.example.hms.model.Admission();
         stay.setId(UUID.randomUUID());
         stay.setHospital(hospital);
@@ -910,7 +939,7 @@ class RefillApprovalServiceImplTest {
             RefillDecisionRequestDTO notes = RefillDecisionRequestDTO.builder().providerNotes("ok").build();
 
             assertThatThrownBy(() -> service.approve(auth, refillId, notes))
-                    .isInstanceOf(org.springframework.security.access.AccessDeniedException.class)
+                    .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class)
                     .hasMessage("patient.refill.decision.prescriberOnly");
             assertThatThrownBy(() -> service.pause(auth, refillId, notes))
                     .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);

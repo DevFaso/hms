@@ -1,3 +1,4 @@
+import { reasonFieldRefusal } from '../shared/reason-dialog/reason-refusal';
 import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
 import { BloodGroupStatusComponent } from '../shared/blood-group-status/blood-group-status.component';
 import { ClinicalRulesService } from '../services/clinical-rules.service';
@@ -114,8 +115,8 @@ import { MaternalConcernsComponent } from '../shared/maternal-concerns/maternal-
 import { MaternalConcern } from '../shared/maternal-concerns';
 import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.component';
 import { MarDoseHistoryComponent } from './mar-dose-history/mar-dose-history.component';
-import { earlyDoseDialogKeys, earlyDoseRefusal } from './early-dose';
-import { givenBeforeHoldRefusal } from './given-before-hold';
+import { EARLY_DOSE_FIELD, earlyDoseDialogKeys, earlyDoseRefusal } from './early-dose';
+import { GIVEN_BEFORE_HOLD_REASON_FIELD, givenBeforeHoldRefusal } from './given-before-hold';
 import {
   AllergyHold,
   allergyHoldRefusal,
@@ -855,6 +856,9 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     why: string;
   } | null>(null);
   readonly givenBeforeAt = signal('');
+  /** Review of #1417 (r82 F2): the server refused the typed reason itself; shown in the dialog, which stays open. */
+  readonly earlyDoseError = signal<string | null>(null);
+  readonly givenBeforeError = signal<string | null>(null);
 
   confirmGivenBeforeHold(reason: string): void {
     const prior = this.givenBeforeHold();
@@ -882,6 +886,23 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     this.sendAdministration(early.prompt, { ...early.payload, earlyDoseReason: reason });
   }
 
+  /** True when the server refused the reason a dialog sent: its dialog keeps open and shows why. */
+  private keepReasonDialogOn(err: unknown, payload: MedicationAdministrationRequest): boolean {
+    const early = payload.earlyDoseReason ? reasonFieldRefusal(err, EARLY_DOSE_FIELD) : null;
+    if (early && this.earlyDose()) {
+      this.earlyDoseError.set(early);
+      return true;
+    }
+    const given = payload.givenBeforeHoldReason
+      ? reasonFieldRefusal(err, GIVEN_BEFORE_HOLD_REASON_FIELD)
+      : null;
+    if (given && this.givenBeforeHold()) {
+      this.givenBeforeError.set(given);
+      return true;
+    }
+    return false;
+  }
+
   private sendAdministration(
     prompt: { taskId: string; action: 'GIVEN' | 'HELD' | 'REFUSED' },
     payload: MedicationAdministrationRequest,
@@ -906,6 +927,8 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
         this.earlyDose.set(null);
         this.givenBeforeHold.set(null);
         this.allergyHold.set(null);
+        this.earlyDoseError.set(null);
+        this.givenBeforeError.set(null);
         this.reasonPrompt.set(null);
         this.loadAll();
       },
@@ -918,8 +941,12 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
           return;
         }
         this.allergyHold.set(null);
+        // Review of #1417 (r82 F2): a reason refused as too short keeps its dialog open, with the typed reason,
+        // and the server's message under it.
+        if (this.keepReasonDialogOn(err, payload)) return;
         const held = givenBeforeHoldRefusal(err);
         if (held) {
+          this.givenBeforeError.set(null);
           this.givenBeforeHold.set({ prompt, payload, why: held });
           return;
         }
@@ -927,6 +954,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
         // QA D1210: too soon after the last dose: say why and ask for the reason.
         const tooSoon = earlyDoseRefusal(err);
         if (tooSoon && !payload.earlyDoseReason) {
+          this.earlyDoseError.set(null);
           this.earlyDose.set({ prompt, payload, why: tooSoon });
           return;
         }
@@ -944,6 +972,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
 
   cancelHoldRefuse(): void {
     this.earlyDose.set(null);
+    this.earlyDoseError.set(null);
     this.reasonPrompt.set(null);
     this.reasonText.set('');
     this.witnessUserId.set(null);

@@ -236,6 +236,8 @@ class DeceasedPatientCareGuardTest {
         Map.entry("DispenseBillingDeferral", BILLING), Map.entry("HospitalBillingPolicy", BILLING),
         Map.entry("CashSession", BILLING),
         Map.entry("StockCount", "physical pharmacy stock observations and reconciliations, no patient or care"),
+        // QA D2681 (r82): a nurse's draw from the ward store names no patient; it is the ward's stock.
+        Map.entry("WardStock", "a ward store's stock taken for the ward, names no patient"),
         Map.entry("DischargeApproval", "discharge and stay close-out"),
         Map.entry("DischargeSummary", "discharge and stay close-out"),
         Map.entry("Mortality", "the death record, and its dispute, which is what lifts the block"),
@@ -249,6 +251,8 @@ class DeceasedPatientCareGuardTest {
         // Policy 2026-11-20: releasing an existing result to a parent is a disclosure, not new care.
         Map.entry("MinorResultRelease", RECORDS), Map.entry("HospitalAdolescentConfidentialityAge", NOT_CARE),
         Map.entry("Hl7Inbound", INBOUND), Map.entry("InstrumentOutbox", INBOUND), Map.entry("PartnerSmsWebhook", INBOUND),
+        // QA D4712: Orange says whether an SMS reached a phone; no care is given.
+        Map.entry("OrangeSmsDeliveryReceipt", INBOUND),
         Map.entry("SuperAdminIntegrationMessage", INBOUND),
         Map.entry("AdtIntakeProviderConfig", NOT_CARE), Map.entry("Announcement", NOT_CARE), Map.entry("ApiKey", NOT_CARE),
         Map.entry("Auth", NOT_CARE), Map.entry("BedManagement", NOT_CARE), Map.entry("Chat", NOT_CARE),

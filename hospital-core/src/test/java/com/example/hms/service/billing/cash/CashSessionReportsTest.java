@@ -138,8 +138,15 @@ class CashSessionReportsTest {
         CashSessionDTO.Movement reversed = movement("PAYMENT", "IN", "CASH", "200", "TWP-2026-000031");
         reversed.setStatus("REVERSED");
         pharmacy.setMovements(List.of(voided, reversed));
+        com.example.hms.utility.MessageUtil.setMessageSource(TestMessageSources.bundles());
+        org.springframework.context.i18n.LocaleContextHolder.setLocale(Locale.FRENCH);
 
-        List<String> rows = new String(reports.journalCsv(DAY).content(), StandardCharsets.UTF_8).lines().toList();
+        List<String> rows;
+        try {
+            rows = new String(reports.journalCsv(DAY).content(), StandardCharsets.UTF_8).lines().toList();
+        } finally {
+            org.springframework.context.i18n.LocaleContextHolder.resetLocaleContext();
+        }
 
         String[] header = rows.get(0).split(";", -1);
         assertThat(header).hasSize(12);
@@ -147,11 +154,54 @@ class CashSessionReportsTest {
         assertThat(rows)
             .anySatisfy(row -> {
                 String[] cells = row.split(";", -1);
-                assertThat(cells[5]).isEqualTo("\"PHARMACY_PAYMENT\"");
-                assertThat(cells[6]).isEqualTo("\"VOIDED\"");
+                // QA D4231 (r81): written in the reader's language, never the code.
+                assertThat(cells[1]).isEqualTo("\"Pharmacie\"");
+                assertThat(cells[5]).isEqualTo("\"Paiement pharmacie\"");
+                assertThat(cells[6]).isEqualTo("\"Annulé\"");
+                assertThat(cells[7]).isEqualTo("\"Espèces\"");
                 assertThat(cells[10]).isEqualTo("400");
             })
-            .anySatisfy(row -> assertThat(row.split(";", -1)[6]).isEqualTo("\"REVERSED\""));
+            .anySatisfy(row -> assertThat(row.split(";", -1)[6]).isEqualTo("\"Annulé (contre-passé)\""));
+    }
+
+    @Test
+    @DisplayName("QA D4231 (r81): every code the journal can write has its label in English, French and Spanish")
+    void everyJournalCodeHasALabel() {
+        com.example.hms.utility.MessageUtil.setMessageSource(TestMessageSources.bundles());
+        List<String> codes = new ArrayList<>();
+        for (Enum<?> till : com.example.hms.enums.CashTill.values()) {
+            codes.add("pdf.cash.till." + till.name());
+        }
+        for (Enum<?> status : com.example.hms.enums.CashSessionStatus.values()) {
+            codes.add("pdf.cash.status." + status.name());
+        }
+        for (String kind : List.of("PAYMENT", "COPAY", "PHARMACY_PAYMENT", "COUNTER_SALE", "REVERSAL", "REFUND",
+                "PHARMACY_REFUND")) {
+            codes.add("pdf.cash.kind." + kind);
+        }
+        List<Enum<?>[]> statuses = List.of(com.example.hms.enums.PaymentStatus.values(),
+            com.example.hms.enums.PharmacyPaymentStatus.values(), com.example.hms.enums.PharmacySaleStatus.values(),
+            com.example.hms.enums.InvoiceRefundStatus.values(), com.example.hms.enums.PharmacyRefundStatus.values());
+        for (Enum<?>[] values : statuses) {
+            for (Enum<?> status : values) {
+                codes.add("pdf.cash.movementStatus." + status.name());
+            }
+        }
+        for (Enum<?> method : com.example.hms.enums.PaymentMethod.values()) {
+            codes.add("pdf.payment.method." + method.name());
+        }
+        for (Enum<?> operator : com.example.hms.enums.MobileMoneyOperator.values()) {
+            codes.add("pdf.payment.operator." + operator.name());
+        }
+        List<String> missing = new ArrayList<>();
+        for (Locale locale : List.of(Locale.ENGLISH, Locale.FRENCH, Locale.forLanguageTag("es"))) {
+            for (String key : codes) {
+                if (com.example.hms.utility.MessageUtil.resolveOrNull(locale, key) == null) {
+                    missing.add(locale + ":" + key);
+                }
+            }
+        }
+        assertThat(missing).isEmpty();
     }
 
     @Test
@@ -180,8 +230,8 @@ class CashSessionReportsTest {
 
         assertThat(text)
             .contains("Écart espèces : -500")
-            .contains("ÉCART sur 2 ligne(s)")
-            .contains("1 caisse(s) avec un écart")
+            .contains("ÉCART sur 2 lignes")
+            .contains("1 caisse avec un écart")
             .contains("Lignes retirées des factures")
             .contains("TWP-2026-000040").contains("Radiographie thorax").contains("Acte non realise");
     }

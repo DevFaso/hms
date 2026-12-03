@@ -1,4 +1,5 @@
 import { Component, ElementRef, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { BrandMarkComponent } from '../shared/brand-mark/brand-mark.component';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -20,10 +21,10 @@ const CODE_FIELD_IDS = ['mfa-challenge-code'];
 @Component({
   selector: 'app-mfa-challenge',
   standalone: true,
-  imports: [FormsModule, TranslateModule],
+  imports: [FormsModule, TranslateModule, BrandMarkComponent],
   templateUrl: './mfa-challenge.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  styleUrls: ['./mfa-enroll.scss'], // reuse same styles
+  styleUrls: ['./mfa-enroll.scss', './mfa-challenge.scss'], // the enrolment page's styles, plus its own
 })
 export class MfaChallengeComponent {
   private readonly translate = inject(TranslateService);

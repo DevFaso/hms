@@ -25,7 +25,7 @@ import {
   PatientDocumentType,
 } from '../../services/patient-portal.service';
 import { ToastService } from '../../core/toast.service';
-import { currentLocale } from '../../shared/i18n/app-locale';
+import { formatFileSize } from '../../shared/i18n/app-locale';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { blobRefusalReason } from '../../shared/blob-refusal';
 import { DashPipe } from '../../shared/pipes/dash.pipe';
@@ -223,12 +223,10 @@ export class DocumentsTabComponent implements OnInit, OnChanges {
     });
   }
 
-  /** Bytes → "12 KB" / "3.4 MB"; null when the server did not record a size. */
+  /** Bytes → « 47 Ko » / « 3,4 Mo » in the reader's units (QA D4237); null when the server did not record a size. */
   formatSize(bytes: number | null | undefined): string | null {
     if (bytes === null || bytes === undefined) return null;
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-    return `${new Intl.NumberFormat(currentLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(bytes / (1024 * 1024))} MB`;
+    return formatFileSize(bytes);
   }
 
   private serverMessage(err: unknown): string | null {

@@ -32,6 +32,7 @@ import {
 import dayGridPlugin from '@fullcalendar/angular/daygrid';
 import timeGridPlugin from '@fullcalendar/angular/timegrid';
 import interactionPlugin from '@fullcalendar/angular/interaction';
+import listPlugin from '@fullcalendar/angular/list';
 import classicThemePlugin from '@fullcalendar/angular/themes/classic';
 
 import {
@@ -255,6 +256,16 @@ export class AppointmentCalendarComponent implements OnInit, OnDestroy {
   private destroyed = false;
   /** Set by a failed fetch: the next view change must fetch even inside a loaded range. */
   private retryOnNextView = false;
+  /**
+   * QA D5005 (r82): a week of seven time columns squeezed into a phone made every
+   * appointment a 30-px chip with no name. On a narrow screen the calendar opens on
+   * the week as a list (time and patient on one line) and offers the list and the
+   * day; crossing the breakpoint switches between the two layouts.
+   */
+  private narrow = isNarrowScreen();
+  /** The phone-width query, listened to while the page is open. */
+  private narrowQuery: MediaQueryList | null = null;
+  private readonly onNarrowChange = (): void => this.applyWidth();
 
   @ViewChild(FullCalendarComponent) private calendar?: FullCalendarComponent;
 
@@ -276,6 +287,7 @@ export class AppointmentCalendarComponent implements OnInit, OnDestroy {
     // calendar in English rather than not there at all. The page shows its
     // loading cue meanwhile, not a blank space.
     this.state.set('loading');
+    this.watchWidth();
     const loadLocale = FULLCALENDAR_LOCALES[storedLang()];
     const locale: Promise<LocaleInput | null> = loadLocale
       ? loadLocale().catch(() => null)
@@ -290,6 +302,7 @@ export class AppointmentCalendarComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.destroyed = true;
+    this.narrowQuery?.removeEventListener('change', this.onNarrowChange);
     this.inFlight?.unsubscribe();
   }
 
@@ -327,16 +340,51 @@ export class AppointmentCalendarComponent implements OnInit, OnDestroy {
     this.calendar?.getApi().refetchEvents();
   }
 
+  private layoutFor(narrow: boolean): Pick<CalendarOptions, 'headerToolbar' | 'footerToolbar'> {
+    return narrow
+      ? {
+          headerToolbar: { left: 'prev,next', center: 'title', right: 'today' },
+          footerToolbar: { center: 'listWeek,timeGridDay' },
+        }
+      : {
+          headerToolbar: {
+            left: 'prev,next today',
+            center: 'title',
+            right: 'dayGridMonth,timeGridWeek,timeGridDay',
+          },
+          footerToolbar: false,
+        };
+  }
+
+  private watchWidth(): void {
+    try {
+      this.narrowQuery = window.matchMedia?.(NARROW_CALENDAR_QUERY) ?? null;
+      this.narrowQuery?.addEventListener('change', this.onNarrowChange);
+    } catch {
+      this.narrowQuery = null;
+    }
+  }
+
+  private applyWidth(): void {
+    const narrow = isNarrowScreen();
+    if (narrow === this.narrow) return;
+    this.narrow = narrow;
+    const api = this.calendar?.getApi();
+    if (!api) return;
+    const layout = this.layoutFor(narrow);
+    api.setOption('headerToolbar', layout.headerToolbar);
+    api.setOption('footerToolbar', layout.footerToolbar);
+    api.changeView(narrow ? NARROW_VIEW : WIDE_VIEW);
+  }
+
   private buildOptions(hid: string, locale: LocaleInput | null): CalendarOptions {
     return {
-      plugins: [classicThemePlugin, dayGridPlugin, timeGridPlugin, interactionPlugin],
+      plugins: [classicThemePlugin, dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin],
       locale: locale ?? 'en',
-      initialView: 'timeGridWeek',
-      headerToolbar: {
-        left: 'prev,next today',
-        center: 'title',
-        right: 'dayGridMonth,timeGridWeek,timeGridDay',
-      },
+      initialView: this.narrow ? NARROW_VIEW : WIDE_VIEW,
+      ...this.layoutFor(this.narrow),
+      // The list view's empty week, in the reader's language.
+      noEventsText: this.translate.instant('APPOINTMENT_CALENDAR.NO_APPOINTMENTS'),
       weekends: true,
       nowIndicator: true,
       height: 'auto',
@@ -447,6 +495,20 @@ export class AppointmentCalendarComponent implements OnInit, OnDestroy {
     const queryParams: Record<string, string> = { date: toIsoDate(date) };
     if (!allDay) queryParams['time'] = toIsoTime(date);
     this.router.navigate(['/appointments/new'], { queryParams });
+  }
+}
+
+/** QA D5005 (r82): below this width the calendar is a list (or one day), never a 7-column week. */
+export const NARROW_CALENDAR_QUERY = '(max-width: 640px)';
+export const NARROW_VIEW = 'listWeek';
+export const WIDE_VIEW = 'timeGridWeek';
+
+/** Whether the screen is a phone's (false where matchMedia is unavailable). */
+export function isNarrowScreen(): boolean {
+  try {
+    return typeof window !== 'undefined' && !!window.matchMedia?.(NARROW_CALENDAR_QUERY).matches;
+  } catch {
+    return false;
   }
 }
 

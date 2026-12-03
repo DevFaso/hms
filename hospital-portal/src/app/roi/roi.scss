@@ -477,6 +477,8 @@ table {
   gap: 8px;
 }
 .patient-link .material-symbols-outlined {
+  // QA D4112 (r82): the padding goes outside the 1em icon box, never into the glyph.
+  box-sizing: content-box;
   flex: none;
   color: #086d5e;
   background: #e7f4ef;

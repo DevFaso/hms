@@ -98,7 +98,7 @@ public class UploadSizeRefusalFilter extends OncePerRequestFilter {
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.getWriter().write("{\"timestamp\":\"" + LocalDateTime.now() + "\",\"status\":" + status.value()
             + ",\"error\":\"" + status.getReasonPhrase() + "\",\"message\":\"" + json(message)
-            + "\",\"path\":\"" + json(request.getRequestURI()) + "\"}");
+            + "\",\"path\":\"" + json(com.example.hms.security.SensitivePaths.redact(request.getRequestURI())) + "\"}");
     }
 
     private static String json(String text) {

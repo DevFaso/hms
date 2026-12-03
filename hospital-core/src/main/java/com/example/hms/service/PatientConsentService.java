@@ -22,4 +22,11 @@ public interface PatientConsentService {
      * Returns all consents by patient.
      */
     Page<PatientConsentResponseDTO> getConsentsByPatient(UUID patientId, Pageable pageable);
+
+    /**
+     * QA D4281: the signed-in patient's own consents, at every hospital. The
+     * caller resolved {@code patientId} from the patient's own account; a
+     * patient acts at no hospital, so no hospital scope is asked for.
+     */
+    Page<PatientConsentResponseDTO> getOwnConsents(UUID patientId, Pageable pageable);
 }

@@ -53,7 +53,7 @@ import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
-type ModalKind = 'create' | 'multi' | 'edit' | 'detail' | 'regen' | 'import' | null;
+type ModalKind = 'create' | 'multi' | 'edit' | 'detail' | 'regen' | 'import' | 'reactivate' | null;
 
 /**
  * Assignment administration (HOSPITAL_ADMIN / SUPER_ADMIN — enforced by a
@@ -227,8 +227,8 @@ export class AdminAssignmentsComponent implements OnInit {
       this.service.getById(reactivate).subscribe({
         next: (row) => {
           if (this.roleContext.isSuperAdmin()) {
-            this.openEdit(row);
-            this.formActive.set(true);
+            // QA D4319 (r82): « Réactiver » asks to reactivate THIS assignment, not to edit it.
+            this.openReactivate(row);
           } else {
             // The hospital administrator uses the existing confirmation-code flow.
             this.openDetail(row);
@@ -330,6 +330,51 @@ export class AdminAssignmentsComponent implements OnInit {
     this.formStartDate.set(row.startDate ?? '');
     this.formActive.set(row.active);
     this.modal.set('edit');
+  }
+
+  /**
+   * QA D4319 (r82): « Réactiver » on a deactivated staff member opened the generic
+   * « Modifier l'affectation » with every role on offer and no word of explanation. It now
+   * asks one question — reactivate this person at this hospital with this role? — and
+   * switches the existing assignment back on, unchanged. Changing the role is « Modifier ».
+   * Only a super-administrator switches an assignment back on from here (a hospital
+   * administrator goes through the confirmation code, QA D915).
+   */
+  openReactivate(row: AssignmentResponse): void {
+    if (row.active || !this.roleContext.isSuperAdmin()) return;
+    this.selected.set(row);
+    this.modal.set('reactivate');
+  }
+
+  readonly canReactivate = (row: AssignmentResponse): boolean =>
+    !row.active && this.roleContext.isSuperAdmin() && !this.isOwnRow(row);
+
+  submitReactivate(): void {
+    const row = this.selected();
+    if (!row?.roleId) return;
+    this.saving.set(true);
+    this.service
+      .update(row.id, {
+        userId: row.userId,
+        roleId: row.roleId,
+        hospitalId: row.hospitalId || undefined,
+        startDate: row.startDate || undefined,
+        active: true,
+      })
+      .subscribe({
+        next: (updated) => {
+          this.saving.set(false);
+          this.toast.success(this.translate.instant('ASSIGN_ADMIN.REACTIVATED'));
+          this.patchRow(updated);
+          this.closeModal();
+        },
+        error: (err: HttpErrorResponse) => {
+          this.saving.set(false);
+          this.toast.error(
+            refusalReason(err) ?? this.translate.instant('ASSIGN_ADMIN.ACTION_ERROR'),
+          );
+        },
+      });
   }
 
   openDetail(row: AssignmentResponse): void {

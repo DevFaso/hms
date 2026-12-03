@@ -53,6 +53,60 @@ public interface MedicationCatalogVersionRepository extends JpaRepository<Medica
                                                @Param("kind") MedicationCatalogVersionKind kind,
                                                Pageable pageable);
 
+    /**
+     * QA r82 D5156: the queue a hospital reads. Its own versions, and the national proposals it made (a platform
+     * version, {@code hospitalId} null, proposed from this hospital), so that their authors follow them and may take
+     * them back. Global view ({@code hospitalId} null) reads the platform's versions, as {@link #findInScope}.
+     */
+    @Query(value = """
+        SELECT v FROM MedicationCatalogVersion v
+        WHERE ((:hospitalId IS NULL AND v.hospitalId IS NULL) OR v.hospitalId = :hospitalId
+               OR (v.hospitalId IS NULL AND v.proposedByHospitalId = :hospitalId))
+          AND (:status IS NULL OR v.status = :status)
+          AND (:kind IS NULL OR v.kind = :kind)
+        ORDER BY v.proposedAt DESC
+        """, countQuery = """
+        SELECT COUNT(v) FROM MedicationCatalogVersion v
+        WHERE ((:hospitalId IS NULL AND v.hospitalId IS NULL) OR v.hospitalId = :hospitalId
+               OR (v.hospitalId IS NULL AND v.proposedByHospitalId = :hospitalId))
+          AND (:status IS NULL OR v.status = :status)
+          AND (:kind IS NULL OR v.kind = :kind)
+        """)
+    Page<MedicationCatalogVersion> findQueueAt(@Param("hospitalId") UUID hospitalId,
+                                               @Param("status") MedicationCatalogVersionStatus status,
+                                               @Param("kind") MedicationCatalogVersionKind kind,
+                                               Pageable pageable);
+
+    /**
+     * QA r82 D5156: a version its author takes back, locked: one of the hospital's own, or a national proposal the
+     * hospital made. Only its author withdraws it (the service checks).
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT v FROM MedicationCatalogVersion v
+        WHERE v.id = :id
+          AND ((:hospitalId IS NULL AND v.hospitalId IS NULL) OR v.hospitalId = :hospitalId
+               OR (v.hospitalId IS NULL AND v.proposedByHospitalId = :hospitalId))
+        """)
+    Optional<MedicationCatalogVersion> findForWithdrawal(@Param("id") UUID id, @Param("hospitalId") UUID hospitalId);
+
+    /**
+     * QA r82 D5154: the versions of one hospital (or of the platform) decided as {@code status} since a moment, the
+     * latest first: the proposals refused recently, shown beside a new one that looks like them.
+     */
+    @Query("""
+        SELECT v FROM MedicationCatalogVersion v
+        WHERE ((:hospitalId IS NULL AND v.hospitalId IS NULL) OR v.hospitalId = :hospitalId)
+          AND v.status = :status
+          AND v.kind = :kind
+          AND v.decidedAt >= :since
+        ORDER BY v.decidedAt DESC
+        """)
+    List<MedicationCatalogVersion> findDecidedInScopeSince(@Param("hospitalId") UUID hospitalId,
+                                                           @Param("status") MedicationCatalogVersionStatus status,
+                                                           @Param("kind") MedicationCatalogVersionKind kind,
+                                                           @Param("since") java.time.LocalDateTime since);
+
     /** The history of one entry at its hospital, the latest version first. */
     @Query("""
         SELECT v FROM MedicationCatalogVersion v

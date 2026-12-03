@@ -100,6 +100,10 @@ final class ComputedKeys {
     private static Map<String, Domain> registry() {
         Map<String, Domain> d = domains();
         Map<String, Domain> r = new LinkedHashMap<>();
+        // QA D4231 (r81): the day journal's codes in the reader's language, with the code as the fallback.
+        r.put("com/example/hms/service/billing/cash/CashSessionReports.java|prefix + code",
+            new Open("the journal's till, status, kind, method and operator codes go through resolveLabel, which falls"
+                + " back to the code; CashSessionReportsTest.everyJournalCodeHasALabel checks every label exists"));
         // Known specialty codes have localized PDF labels; other entered text falls back unchanged.
         r.put("com/example/hms/service/pharmacy/OrdonnancePdfService.java|\"pdf.ordonnance.specialty.\" + specialization.trim()",
             enumValues("pdf.ordonnance.specialty.", com.example.hms.enums.Specialization.class));
@@ -484,6 +488,18 @@ final class ComputedKeys {
             new Open("an obstetric alert message key stored on the escalation row (labor/newborn/postpartum alert codes, registered)"));
         r.put("com/example/hms/service/maternity/ObstetricAlertEscalationWorker.java|row.getAlertMessageKey()",
             new Open("an obstetric alert message key stored on the escalation row (labor/newborn/postpartum alert codes, registered)"));
+        // QA D4900 (r82): the same stored key, now also rendered on the copies a worse reading updates and in the
+        // notice that tells their holders.
+        // QA D4106 (r82): a step's bell held for the sweep keeps the step's own literal key (COVER_STEP_KEY,
+        // LEAD_STEP_KEY, UNRESOLVED_KEY, DOCUMENTER_WAITING_KEY), every one in every language.
+        r.put("com/example/hms/service/maternity/ObstetricAlertEscalationWorker.java|bell.key()",
+            new Open("a step notice key held for the sweep: the worker's literal step keys (UrgentAlertNoticeWordingGuardTest)"));
+        r.put("com/example/hms/service/maternity/ObstetricAlertEscalationWorker.java|first.key()",
+            new Open("a step notice key held for the sweep: the worker's literal step keys (UrgentAlertNoticeWordingGuardTest)"));
+        r.put("com/example/hms/service/maternity/ObstetricAlertEscalationWorker.java|row.getAlertMessageKey() #2",
+            new Open("an obstetric alert message key stored on the escalation row (labor/newborn/postpartum alert codes, registered)"));
+        r.put("com/example/hms/service/maternity/ObstetricAlertEscalationWorker.java|row.getAlertMessageKey() #3",
+            new Open("an obstetric alert message key stored on the escalation row (labor/newborn/postpartum alert codes, registered)"));
         site(r, d, "com/example/hms/service/maternity/ObstetricAlertEscalationWorker.java|typePrefix(sourceType) + \"type.\" + alertType",
             "ObstetricAlertEscalationWorker.java|type.");
         // K4: the urgent alerts that are not obstetric: their type label, and the sentence of their type.
@@ -513,6 +529,9 @@ final class ComputedKeys {
         site(r, d, "com/example/hms/service/pharmacy/PharmacyClaimServiceImpl.java|\"pharmacy.claim.status.\" + target.name()",
             "PharmacyClaimServiceImpl.java|pharmacy.claim.status.");
         site(r, d, "com/example/hms/service/pharmacy/PharmacyClaimServiceImpl.java|\"pharmacy.claim.status.\" + claim.getClaimStatus().name()",
+            "PharmacyClaimServiceImpl.java|pharmacy.claim.status.");
+        // QA D4757 (r82): the claims CSV writes each claim's status in words.
+        site(r, d, "com/example/hms/service/pharmacy/PharmacyClaimExportService.java|\"pharmacy.claim.status.\" + c.getClaimStatus().name()",
             "PharmacyClaimServiceImpl.java|pharmacy.claim.status.");
         site(r, d, "com/example/hms/service/pharmacy/PrescriberPharmacyNotificationWriter.java|KEY_PREFIX + event.name()",
             "PrescriberPharmacyNotificationWriter.java|prescription.pharmacy.event.");

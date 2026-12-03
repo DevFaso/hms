@@ -171,9 +171,8 @@ public class PrescriptionCopyPdfService {
         pdf.field(label(locale, "pdf.rxcopy.frequency"), rx.getFrequency(), 11f);
         if (com.example.hms.service.impl.PrnMinInterval.isAsNeeded(rx)) {
             // QA D1398: the patient takes this at home; "q6h" alone reads as a fixed schedule.
-            pdf.paragraph(PharmacyPdfWriter.REGULAR, 11f, rx.getPrnMinIntervalHours() != null
-                ? label(locale, "pdf.rxcopy.asNeededInterval", rx.getPrnMinIntervalHours())
-                : label(locale, "pdf.rxcopy.asNeeded"));
+            // QA D4109 (r82): a field like the others, as on the ordonnance.
+            pdf.field(label(locale, "pdf.rxcopy.asNeededLabel"), OrdonnancePdfService.asNeededValue(rx, locale), 11f);
         }
         pdf.field(label(locale, "pdf.rxcopy.duration"), rx.getDuration(), 11f);
         pdf.field(label(locale, "pdf.rxcopy.quantityToDispense"),

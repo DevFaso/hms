@@ -6,7 +6,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
 import { RoleContextService } from '../../core/role-context.service';
 import { ClinicalRuleStatus, ClinicalRulesOverview } from '../../services/clinical-rules.service';
-import { RuleStatusComponent } from './rule-status.component';
+import { RuleStatusComponent, withoutFinalStop } from './rule-status.component';
 import fr from '../../../assets/i18n/fr.json';
 import { useTestLanguage } from '../../testing/test-language';
 
@@ -151,5 +151,15 @@ describe('RuleStatusComponent (V356)', () => {
     fixture.detectChanges();
 
     expect(text('full')).toBe('Règle provisoire, en attente d’approbation.');
+  });
+});
+
+describe('withoutFinalStop (QA D4758)', () => {
+  it('drops the full stop a label writes itself, and nothing else', () => {
+    expect(withoutFinalStop('« aucun patient refoulé avant évaluation ».')).toBe(
+      '« aucun patient refoulé avant évaluation »',
+    );
+    expect(withoutFinalStop('Décision de la plateforme. ')).toBe('Décision de la plateforme');
+    expect(withoutFinalStop('art. 159, 274')).toBe('art. 159, 274');
   });
 });

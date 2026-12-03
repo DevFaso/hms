@@ -197,4 +197,56 @@ describe('restoreSessionOnStartup — the session after a reload comes from the 
     expect(sessionStorage.getItem('hms_idle_locked')).toBe('true');
     idle.release();
   });
+
+  it('QA D4805: a lock another tab lifted since is forgotten, and the shell neither shows nor reports it', async () => {
+    const idle = TestBed.inject(IdleService);
+    await bindTo('u1');
+    // This tab locked ten minutes ago; another tab unlocked the session a minute ago.
+    sessionStorage.setItem('hms_idle_locked', 'true');
+    sessionStorage.setItem('hms_lock_ts', String(Date.now() - 600_000));
+
+    const done = run();
+    http
+      .expectOne((r) => isRefresh(r.url))
+      .flush({
+        accessToken: tokenFor('u1'),
+        issuedAt: Date.now(),
+        sessionUnlockedAt: Date.now() - 60_000,
+      });
+    await settle();
+    http.expectOne((r) => r.url.endsWith('/auth/credentials/me')).flush({});
+    await settle();
+    http.expectOne((r) => r.url.endsWith('auth/session/bootstrap')).flush(bootstrap);
+    await done;
+
+    expect(auth.getToken()).toBeTruthy();
+    expect(sessionStorage.getItem('hms_idle_locked')).toBeNull();
+    idle.start(600_000);
+    expect(idle.locked()).toBeFalse();
+    http.expectNone('/auth/session/lock');
+    http.expectNone((r) => r.url.endsWith('/api/auth/logout'));
+    idle.stop();
+  });
+
+  it('QA D4805: a lock from after the last unlock (one the server never heard of) is kept', async () => {
+    await bindTo('u1');
+    sessionStorage.setItem('hms_idle_locked', 'true');
+    sessionStorage.setItem('hms_lock_ts', String(Date.now() - 1_000));
+
+    const done = run();
+    http
+      .expectOne((r) => isRefresh(r.url))
+      .flush({
+        accessToken: tokenFor('u1'),
+        issuedAt: Date.now(),
+        sessionUnlockedAt: Date.now() - 600_000,
+      });
+    await settle();
+    http.expectOne((r) => r.url.endsWith('/auth/credentials/me')).flush({});
+    await settle();
+    http.expectOne((r) => r.url.endsWith('auth/session/bootstrap')).flush(bootstrap);
+    await done;
+
+    expect(sessionStorage.getItem('hms_idle_locked')).toBe('true');
+  });
 });

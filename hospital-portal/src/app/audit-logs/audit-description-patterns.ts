@@ -23,6 +23,10 @@ export type AuditParamDomain =
   | 'labApprovalStatus'
   | 'scopeRefusal'
   | 'enum'
+  // QA D4318 (r82): a feature key read by its name (« Module de facturation »), and a
+  // switch's state read as « activé » / « désactivé », not `ff.platform.billing enabled=true`.
+  | 'featureKey'
+  | 'flagState'
   | `phrase:${string}`;
 
 export interface AuditDescriptionPattern {
@@ -441,7 +445,7 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     key: 'AUDIT.DESC.EMERGENCY_FLAG_KILLED',
     re: /^(EMERGENCY_[A-Z_]+) — Killed feature flag '([^']*)': (.*)$/,
     params: ['action', 'flag', 'reason'],
-    localise: { action: 'enum' },
+    localise: { action: 'enum', flag: 'featureKey' },
   },
   {
     key: 'AUDIT.DESC.EMERGENCY_ACTION',
@@ -471,17 +475,24 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     key: 'AUDIT.DESC.FLAG_OVERRIDE_DELETED',
     re: /^Feature flag override deleted key=(\S*)(.*) previousEnabled=(\S*)$/,
     params: ['key', 'scope', 'previous'],
+    localise: { key: 'featureKey', previous: 'flagState' },
   },
   {
     key: 'AUDIT.DESC.FLAG_OVERRIDE',
     re: /^Feature flag override (\S+) key=(\S*) enabled=(\S*)(.*) previousEnabled=(\S*)$/,
     params: ['verb', 'key', 'enabled', 'scope', 'previous'],
-    localise: { verb: 'phrase:FLAG_VERB' },
+    localise: {
+      verb: 'phrase:FLAG_VERB',
+      key: 'featureKey',
+      enabled: 'flagState',
+      previous: 'flagState',
+    },
   },
   {
     key: 'AUDIT.DESC.PLAN_TIER_BLOCKED',
     re: /^Plan-tier gate blocked flag '([^']*)' for organization (\S+)$/,
     params: ['flag', 'org'],
+    localise: { flag: 'featureKey' },
   },
   {
     key: 'AUDIT.DESC.API_KEY_EVENT',
@@ -1773,7 +1784,7 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
   {
     // Insurer claims PRs 2-4 (QA D3983): a bordereau, an insurer payment, a refusal or a write-off (ids only).
     key: 'AUDIT.DESC.INSURER_CLAIM_EVENT',
-    re: /^(Insurer claim draft created|Insurer claim draft changed|Insurer claim draft deleted|Insurer claim submitted|Insurer claim receipt by the payer recorded|Insurer claim cancelled|Insurer claim exported|Insurer payment recorded|Insurer payment allocated|Insurer payment reversed|Insurer claim line refused by the payer|Refused amount re-billed to the patient|Insurer claim write-off requested|Insurer claim write-off approved|Insurer claim write-off refused|Insurer claim write-off cancelled): (?:batch|payment|line|write-off) (\S+)$/,
+    re: /^(Insurer claim draft created|Insurer claim draft changed|Insurer claim draft deleted|Insurer claim submitted|Insurer claim receipt by the payer recorded|Insurer claim cancelled|Insurer claim send date corrected|Insurer claim exported|Insurer payment recorded|Insurer payment allocated|Insurer payment reversed|Insurer claim line refused by the payer|Refused amount re-billed to the patient|Insurer claim write-off requested|Insurer claim write-off approved|Insurer claim write-off refused|Insurer claim write-off cancelled): (?:batch|payment|line|write-off) (\S+)$/,
     params: ['what', 'id'],
     localise: { what: 'phrase:INSURER_CLAIM_EVENT' },
   },

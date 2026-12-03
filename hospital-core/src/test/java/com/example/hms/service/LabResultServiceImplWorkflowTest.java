@@ -589,7 +589,7 @@ class LabResultServiceImplWorkflowTest {
 
         when(labResultRepository.findById(labResultId)).thenReturn(Optional.of(labResult));
         when(authService.getCurrentUserId()).thenReturn(actorId);
-        when(roleValidator.isDoctor(actorId, hospitalId)).thenReturn(true);
+        when(roleValidator.isSigningPhysician(actorId, hospitalId)).thenReturn(true);
         when(assignmentRepository.findFirstByUser_IdAndHospital_IdAndActiveTrue(actorId, hospitalId))
             .thenReturn(Optional.of(resultAssignment));
         when(labResultRepository.save(labResult)).thenReturn(labResult);
@@ -618,13 +618,14 @@ class LabResultServiceImplWorkflowTest {
 
         when(labResultRepository.findById(labResultId)).thenReturn(Optional.of(labResult));
         when(authService.getCurrentUserId()).thenReturn(actorId);
-        when(roleValidator.isDoctor(actorId, hospitalId)).thenReturn(false);
+        when(roleValidator.isSigningPhysician(actorId, hospitalId)).thenReturn(false);
         when(roleValidator.isMidwife(actorId, hospitalId)).thenReturn(false);
         when(roleValidator.isLabScientist(actorId, hospitalId)).thenReturn(false);
         when(authService.hasRole("ROLE_SUPER_ADMIN")).thenReturn(false);
 
         LabResultSignatureRequestDTO request = new LabResultSignatureRequestDTO();
-        assertThrows(BusinessException.class,
+        // QA D5002 (r82): a refusal by role is a 403.
+        assertThrows(com.example.hms.exception.ClientSafeAccessDeniedException.class,
             () -> labResultService.signLabResult(labResultId, request, Locale.US));
         verify(labResultRepository, never()).save(any(LabResult.class));
     }

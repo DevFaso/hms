@@ -331,6 +331,10 @@ public class CashSessionService {
         CashSession session = sessionRepository.findLockedByIdAndHospitalId(id, actor.hospitalId())
             .orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND));
         requireNotOwn(session, actor);
+        // QA D4230 (r81): a till reviewed already says so, not « seule une caisse clôturée… ».
+        if (session.getStatus() == CashSessionStatus.REVIEWED) {
+            throw new ConflictException(MessageUtil.resolve("billing.cashSession.alreadyReviewed"));
+        }
         if (session.getStatus() != CashSessionStatus.CLOSED) {
             throw new ConflictException(MessageUtil.resolve("billing.cashSession.notClosed"));
         }
@@ -461,7 +465,8 @@ public class CashSessionService {
             .kind("COUNTER_SALE")
             .direction(IN)
             .at(s.getSaleDate() != null ? s.getSaleDate() : s.getCreatedAt())
-            .document(null)
+            // QA D4752 (r82): a counter sale has its receipt number since V421; the day report names it.
+            .document(s.getReceiptNumber())
             .patientName(s.getPatient() != null ? s.getPatient().getFullName() : null)
             .method(s.getPaymentMethod() != null ? s.getPaymentMethod().name() : null)
             .operator(s.getMobileMoneyOperator() != null ? s.getMobileMoneyOperator().name() : null)

@@ -136,8 +136,29 @@ class InBasketRecipientGuardTest {
         // check, for the hospital's billing staff.
         Map.entry("DispenseBillingDeferralFollowUp.java", codes(setConstant(
             com.example.hms.service.pharmacy.DispenseBillingDeferralFollowUp.class, "BILLING_ROLE_CODES"))),
+        // QA D4086 (r82): a staff chat message, for its recipient when they hold a role that reads the
+        // whole in-basket.
+        Map.entry("ChatInBasketNotifier.java", codes(setConstant(
+            com.example.hms.service.ChatInBasketNotifier.class, "INBOX_READER_ROLE_CODES"))),
         // The store itself: every sender above reaches it through createItem.
         Map.entry("InBasketServiceImpl.java", Set.of()));
+
+    /**
+     * QA D4086 (r82): a chat message reaches the inbox of everybody who reads the whole in-basket. The
+     * notifier's list holds every reader role of the controller except the hospital administrator (who,
+     * with no other role, reads only the dispute reviews) and the super-admin (not a chat recipient).
+     */
+    @Test
+    void theChatNotifierFilesForEveryRoleThatReadsTheWholeInBasket() {
+        Set<String> readers = new TreeSet<>(rolesOf(constant(InBasketController.class, "READERS")));
+        readers.removeAll(Set.of("HOSPITAL_ADMIN", "SUPER_ADMIN"));
+        Set<String> chat = codes(setConstant(com.example.hms.service.ChatInBasketNotifier.class,
+            "INBOX_READER_ROLE_CODES"));
+        assertThat(chat)
+            .as("a role that reads the whole in-basket is missing from ChatInBasketNotifier.INBOX_READER_ROLE_CODES"
+                + SourceScan.MANDATE)
+            .containsExactlyInAnyOrderElementsOf(readers);
+    }
 
     /** The exception to E9 #67 stays one exception: no other sender files an item for a hospital administrator. */
     @Test

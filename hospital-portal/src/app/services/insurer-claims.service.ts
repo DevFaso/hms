@@ -34,6 +34,8 @@ export interface ClaimRefusal {
   resolution: ClaimRefusalResolution;
   writeOffId?: string | null;
   writeOffStatus?: ClaimWriteOffStatus | null;
+  /** QA D4851: the day of the payer's decision, as on its statement (absent on refusals recorded before). */
+  decidedOn?: string | null;
   recordedByName?: string | null;
   recordedAt?: string | null;
 }
@@ -88,6 +90,11 @@ export interface ClaimBatch {
   submittedByName?: string | null;
   payerReference?: string | null;
   payerReceivedOn?: string | null;
+  /** QA D4850: when finance corrected the send date, the date first typed, by whom, when and why. */
+  submittedOnFirst?: string | null;
+  sendDateCorrectedByName?: string | null;
+  sendDateCorrectedAt?: string | null;
+  sendDateCorrectionReason?: string | null;
   createdAt?: string | null;
   createdByName?: string | null;
   lineCount: number;
@@ -169,6 +176,8 @@ export interface ClaimRefusalRequest {
   reasonClass: ClaimRefusalClass;
   reason: string;
   resolution: ClaimRefusalResolution;
+  /** QA D4851: required, not before the bordereau was sent, not in the future. */
+  decidedOn: string;
   writeOffReason?: ClaimWriteOffReason | null;
   supportingDocument?: string | null;
   clientRequestId: string;
@@ -301,6 +310,14 @@ export class InsurerClaimsService {
     body: { receivedOn: string; payerReference?: string | null },
   ): Observable<ClaimBatch> {
     return this.http.put<ClaimBatch>(`${BASE}/batches/${id}/payer-receipt`, body);
+  }
+
+  /** QA D4850: finance corrects the send date of a sent bordereau, with a reason; the amounts never change. */
+  correctSendDate(
+    id: string,
+    body: { submittedOn: string; reason: string },
+  ): Observable<ClaimBatch> {
+    return this.http.put<ClaimBatch>(`${BASE}/batches/${id}/send-date`, body);
   }
 
   cancelBatch(id: string, reason: string): Observable<ClaimBatch> {

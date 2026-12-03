@@ -135,7 +135,7 @@ class CashSessionServiceTest {
         when(refunds.findByCashSessionIdOrderByPaidAtAsc(session.getId())).thenReturn(List.of(refund, reversal));
         PharmacySale sale = PharmacySale.builder().totalAmount(new BigDecimal("300"))
             .paymentMethod(PharmacyPaymentMethod.CASH).status(PharmacySaleStatus.COMPLETED)
-            .saleDate(LocalDateTime.of(2026, 11, 20, 11, 0)).build();
+            .saleDate(LocalDateTime.of(2026, 11, 20, 11, 0)).receiptNumber("TWP-PH-2026-000016").build();
         when(sales.findByCashSessionIdOrderByCreatedAtAsc(session.getId())).thenReturn(List.of(sale));
         when(pharmacyPayments.findByCashSessionIdOrderByCreatedAtAsc(session.getId())).thenReturn(List.of());
     }
@@ -205,6 +205,9 @@ class CashSessionServiceTest {
         assertThat(dto.getTotalExpected()).isEqualByComparingTo("1650");
         assertThat(dto.getMovements()).extracting(CashSessionDTO.Movement::getKind)
             .contains("PAYMENT", "COUNTER_SALE", "REFUND", "REVERSAL");
+        // QA D4752 (r82): the counter sale's receipt number is its document, as a pharmacy payment's is.
+        assertThat(dto.getMovements()).filteredOn(m -> "COUNTER_SALE".equals(m.getKind()))
+            .extracting(CashSessionDTO.Movement::getDocument).containsExactly("TWP-PH-2026-000016");
     }
 
     @Test
@@ -337,7 +340,9 @@ class CashSessionServiceTest {
         CashSessionDTO reviewed = service.review(id, " Vérifiée avec le relevé Orange ");
         assertThat(reviewed.getStatus()).isEqualTo("REVIEWED");
         assertThat(reviewed.getReviewNote()).isEqualTo("Vérifiée avec le relevé Orange");
-        assertThatThrownBy(() -> service.review(id, null)).isInstanceOf(ConflictException.class);
+        // QA D4230 (r81): reviewed twice says it is already reviewed, not that the till is not closed.
+        assertThatThrownBy(() -> service.review(id, null)).isInstanceOf(ConflictException.class)
+            .hasMessage("Cette caisse est déjà marquée vérifiée.");
         // A reviewed till can still be reopened, which clears the review.
         CashSessionDTO reopened = service.reopen(id, "Erreur de compte");
         assertThat(reopened.getReviewNote()).isNull();

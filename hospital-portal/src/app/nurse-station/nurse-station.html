@@ -598,55 +598,57 @@
                         <app-mar-dose-history [doses]="m.doseHistory ?? []" />
                       </td>
                       <td class="action-cell">
-                        @if (canRecordDose(m)) {
-                          @if (canDocumentCare()) {
-                            <button
-                              class="action-btn action-give"
-                              (click)="administerMedication(m.id)"
-                              [disabled]="actionInProgress() === m.id"
-                              [title]="'NURSE.ADMINISTER' | translate"
-                            >
-                              <span class="material-symbols-outlined">check_circle</span>
-                              {{ 'NURSE.GIVE' | translate }}
-                            </button>
+                        <div class="cell-box row-actions">
+                          @if (canRecordDose(m)) {
+                            @if (canDocumentCare()) {
+                              <button
+                                class="action-btn action-give"
+                                (click)="administerMedication(m.id)"
+                                [disabled]="actionInProgress() === m.id"
+                                [title]="'NURSE.ADMINISTER' | translate"
+                              >
+                                <span class="material-symbols-outlined">check_circle</span>
+                                {{ 'NURSE.GIVE' | translate }}
+                              </button>
+                            }
+                            @if (canDocumentCare()) {
+                              <button
+                                class="action-btn action-hold"
+                                (click)="promptHoldRefuse(m.id, 'HELD')"
+                                [disabled]="actionInProgress() === m.id"
+                                [title]="'NURSE.HOLD' | translate"
+                              >
+                                <span class="material-symbols-outlined">pause_circle</span>
+                                {{ 'NURSE.HOLD' | translate }}
+                              </button>
+                            }
+                            @if (canDocumentCare()) {
+                              <button
+                                class="action-btn action-refuse"
+                                (click)="promptHoldRefuse(m.id, 'REFUSED')"
+                                [disabled]="actionInProgress() === m.id"
+                                [title]="'NURSE.REFUSE' | translate"
+                              >
+                                <span class="material-symbols-outlined">cancel</span>
+                                {{ 'NURSE.REFUSE' | translate }}
+                              </button>
+                            }
+                          } @else if (m.status === 'UPCOMING') {
+                            <span class="action-upcoming">
+                              <span class="material-symbols-outlined" aria-hidden="true"
+                                >schedule</span
+                              >
+                              {{ 'NURSE.NOT_YET_DUE' | translate }}
+                            </span>
+                          } @else {
+                            <span class="action-done">
+                              <span class="material-symbols-outlined" aria-hidden="true"
+                                >task_alt</span
+                              >
+                              {{ 'NURSE.COURSE_ENDED' | translate }}
+                            </span>
                           }
-                          @if (canDocumentCare()) {
-                            <button
-                              class="action-btn action-hold"
-                              (click)="promptHoldRefuse(m.id, 'HELD')"
-                              [disabled]="actionInProgress() === m.id"
-                              [title]="'NURSE.HOLD' | translate"
-                            >
-                              <span class="material-symbols-outlined">pause_circle</span>
-                              {{ 'NURSE.HOLD' | translate }}
-                            </button>
-                          }
-                          @if (canDocumentCare()) {
-                            <button
-                              class="action-btn action-refuse"
-                              (click)="promptHoldRefuse(m.id, 'REFUSED')"
-                              [disabled]="actionInProgress() === m.id"
-                              [title]="'NURSE.REFUSE' | translate"
-                            >
-                              <span class="material-symbols-outlined">cancel</span>
-                              {{ 'NURSE.REFUSE' | translate }}
-                            </button>
-                          }
-                        } @else if (m.status === 'UPCOMING') {
-                          <span class="action-upcoming">
-                            <span class="material-symbols-outlined" aria-hidden="true"
-                              >schedule</span
-                            >
-                            {{ 'NURSE.NOT_YET_DUE' | translate }}
-                          </span>
-                        } @else {
-                          <span class="action-done">
-                            <span class="material-symbols-outlined" aria-hidden="true"
-                              >task_alt</span
-                            >
-                            {{ 'NURSE.COURSE_ENDED' | translate }}
-                          </span>
-                        }
+                        </div>
                       </td>
                     </tr>
                   }
@@ -1644,8 +1646,9 @@
     [confirmKey]="earlyDoseKeys().confirm"
     dismissKey="COMMON.BACK"
     [busy]="!!actionInProgress()"
+    [error]="earlyDoseError()"
     (confirmed)="confirmEarlyDose($event)"
-    (cancelled)="earlyDose.set(null)"
+    (cancelled)="earlyDose.set(null); earlyDoseError.set(null)"
   >
     <p class="form-error" role="alert" data-testid="early-dose-why">{{ early.why }}</p>
   </app-reason-dialog>
@@ -1662,8 +1665,9 @@
     confirmKey="ORDER_REVIEW.GIVEN_BEFORE_CONFIRM"
     dismissKey="COMMON.BACK"
     [busy]="!!actionInProgress()"
+    [error]="givenBeforeError()"
     (confirmed)="confirmGivenBeforeHold($event)"
-    (cancelled)="givenBeforeHold.set(null)"
+    (cancelled)="givenBeforeHold.set(null); givenBeforeError.set(null)"
   >
     <p class="form-error" role="alert" data-testid="given-before-why">{{ prior.why }}</p>
     <div class="field">

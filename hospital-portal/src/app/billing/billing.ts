@@ -44,6 +44,7 @@ import { RefundQueueComponent } from './refunds/refund-queue.component';
 import { formatCfa } from '../shared/i18n/app-locale';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { DialogA11yDirective } from '../shared/a11y/dialog-a11y.directive';
 import { saveResponse } from '../shared/download-file';
 import {
@@ -142,6 +143,7 @@ export function lineQuantityMessageKey(qty: number | string | null | undefined):
     RefundQueueComponent,
     RouterLink,
     LinePreAuthorisationComponent,
+    DateTimePipe,
   ],
   templateUrl: './billing.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -1072,6 +1074,34 @@ export class BillingComponent implements OnInit {
   }
 
   /* ── Invoice lines ── */
+
+  /**
+   * QA D4233 (r81): a pre-authorisation is offered only where an insurer is asked to pay the line and has not been
+   * claimed: on a draft, when the coverage would pay part of it; once issued, when the line has an insurer share
+   * and every share of the invoice is still open.
+   */
+  preAuthorisationExpected(
+    inv: BillingInvoiceResponse,
+    line: { payerShareAmount?: number | null },
+  ): boolean {
+    if (inv.status === 'DRAFT') {
+      // The estimate is read on the draft's detail; before it is known the server decides.
+      const estimate = inv.estimatedInsuranceCoverageAmount;
+      return estimate == null || estimate > 0;
+    }
+    if (!inv.payerShares) {
+      // A row opened from the list carries no shares: the line's insurer part decides, the server the rest.
+      return (line.payerShareAmount ?? 0) > 0;
+    }
+    const shares = inv.payerShares.filter(
+      (share) => share.status !== 'REJECTED' && share.status !== 'CANCELLED',
+    );
+    return (
+      (line.payerShareAmount ?? 0) > 0 &&
+      shares.length > 0 &&
+      shares.every((share) => share.status === 'OPEN')
+    );
+  }
 
   /** Insurer claims PR 1 (QA D3984): a line's pre-authorisation number was recorded; its lines are read again. */
   preAuthorisationSaved(invoiceId: string): void {

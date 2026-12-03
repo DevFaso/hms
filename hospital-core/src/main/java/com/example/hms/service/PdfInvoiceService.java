@@ -240,7 +240,16 @@ public class PdfInvoiceService {
             if (mailed && com.example.hms.service.notification.SensitiveWording.reveals(reason)) {
                 reason = ""; // K4: the payer's words can name the condition; the desk explains it
             }
-            w.paragraph(BODY, 10, MARGIN, t.get("pdf.invoice.payerShareRejected", money(refused, t.locale()), reason));
+            // QA D4232 (r81): the refusal names the insurer that refused (the coverage line no longer shows once the
+            // whole share is refused), unless the mailed copy must not name it.
+            String payer = share.getPayerName() == null ? "" : share.getPayerName().strip();
+            if (payer.isEmpty() || (mailed && revealing(payer))) {
+                w.paragraph(BODY, 10, MARGIN, t.get("pdf.invoice.payerShareRejected", money(refused, t.locale()),
+                    reason));
+            } else {
+                w.paragraph(BODY, 10, MARGIN, t.get("pdf.invoice.payerShareRejectedBy", money(refused, t.locale()),
+                    reason, payer));
+            }
         }
     }
 
@@ -615,6 +624,17 @@ public class PdfInvoiceService {
     public byte[] generateRefundReceiptPdf(BillingInvoice invoice, com.example.hms.model.InvoiceRefund refund,
                                            String receiptNumber, String paidByName, ReversalDetails reversal,
                                            Locale locale) {
+        return generateRefundReceiptPdf(invoice, refund, receiptNumber, paidByName, reversal, null, locale);
+    }
+
+    /**
+     * QA D4232 (r81): a refund's receipt names who approved it, as a reversal's does ({@code approvedByName}; null
+     * prints nothing). The staff's typed reason stays off the patient's paper (PR 8 review).
+     */
+    @SuppressWarnings("java:S107") // the receipt's own inputs
+    public byte[] generateRefundReceiptPdf(BillingInvoice invoice, com.example.hms.model.InvoiceRefund refund,
+                                           String receiptNumber, String paidByName, ReversalDetails reversal,
+                                           String approvedByName, Locale locale) {
         PdfLabels t = PdfLabels.of(messageSource, locale);
         try (var doc = new PDDocument()) {
             var w = new Writer(doc);
@@ -643,6 +663,10 @@ public class PdfInvoiceService {
             if (reversal == null) {
                 // PR 8 review: the paper the patient keeps says what the money is, never the staff's typed reason.
                 w.paragraph(BODY, 11, MARGIN, t.get("pdf.refund.purpose"));
+                if (approvedByName != null && !approvedByName.isBlank()) {
+                    w.down(15);
+                    w.text(BODY, 11, MARGIN, t.get("pdf.reversal.approvedBy", approvedByName.strip()));
+                }
             } else {
                 // QA D3253: a reversal names the receipt it cancels, its reason and its approver.
                 w.paragraph(BODY, 11, MARGIN, t.get("pdf.reversal.purpose", safe(reversal.reversedReceiptNumber())));
