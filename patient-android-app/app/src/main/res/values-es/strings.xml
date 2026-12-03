@@ -1018,4 +1018,7 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Lista para recoger en %1$s</string>
     <string name="medication_ready_since">Desde el %1$s</string>
+    <string name="avatar_remove">Eliminar foto</string>
+    <string name="avatar_removed">Foto de perfil eliminada.</string>
+    <string name="avatar_remove_failed">Error al eliminar la foto.</string>
 </resources>

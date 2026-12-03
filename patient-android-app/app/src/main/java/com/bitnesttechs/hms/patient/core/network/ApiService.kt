@@ -81,6 +81,9 @@ interface ApiService {
     @PUT("me/patient/profile")
     suspend fun updateProfile(@Body update: PatientProfileUpdateDto): Response<ApiResponse<PatientProfileDto>>
 
+    @DELETE("files/profile-image")
+    suspend fun removeProfileImage(): Response<Unit>
+
     @Multipart
     @POST("files/profile-image")
     suspend fun uploadProfileImage(
