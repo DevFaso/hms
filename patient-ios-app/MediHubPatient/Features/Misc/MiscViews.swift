@@ -494,6 +494,9 @@ struct TabChip: View {
 
 @MainActor
 final class HealthRecordsViewModel: ObservableObject {
+    private let client: APIClient
+    init(client: APIClient = .shared) { self.client = client }
+
     @Published var summary: HealthSummaryDTO?
     @Published var encounters: [EncounterDTO] = []
     @Published var labs: [LabResultDTO] = []
@@ -507,28 +510,28 @@ final class HealthRecordsViewModel: ObservableObject {
         isLoading = true
         await withTaskGroup(of: Void.self) { group in
             group.addTask { @MainActor in
-                self.summary = try? await APIClient.shared.get(APIEndpoints.healthSummary)
+                self.summary = try? await self.client.get(APIEndpoints.healthSummary)
             }
             group.addTask { @MainActor in
-                self.encounters = await (try? APIClient.shared.get(APIEndpoints.encounters)) ?? []
+                self.encounters = await (try? self.client.get(APIEndpoints.encounters)) ?? []
             }
             group.addTask { @MainActor in
-                self.labs = await (try? APIClient.shared.get(
+                self.labs = await (try? self.client.get(
                     APIEndpoints.labResults,
                     queryItems: [URLQueryItem(name: "limit", value: "50")]
                 )) ?? []
             }
             group.addTask { @MainActor in
-                self.medications = await (try? APIClient.shared.get(
+                self.medications = await (try? self.client.get(
                     APIEndpoints.medications,
                     queryItems: [URLQueryItem(name: "limit", value: "50")]
                 )) ?? []
             }
             group.addTask { @MainActor in
-                self.immunizations = await (try? APIClient.shared.get(APIEndpoints.immunizations)) ?? []
+                self.immunizations = await (try? self.client.get(APIEndpoints.immunizations)) ?? []
             }
             group.addTask { @MainActor in
-                let page: PageDTO<TreatmentPlanDTO>? = try? await APIClient.shared.get(
+                let page: PageDTO<TreatmentPlanDTO>? = try? await self.client.get(
                     APIEndpoints.treatmentPlans,
                     queryItems: [URLQueryItem(name: "page", value: "0"),
                                  URLQueryItem(name: "size", value: "50")]
@@ -536,14 +539,14 @@ final class HealthRecordsViewModel: ObservableObject {
                 if let content = page?.content {
                     self.treatmentPlans = content
                 } else {
-                    self.treatmentPlans = await (try? APIClient.shared.get(APIEndpoints.treatmentPlans)) ?? []
+                    self.treatmentPlans = await (try? self.client.get(APIEndpoints.treatmentPlans)) ?? []
                 }
             }
             group.addTask { @MainActor in
-                if let list: [ReferralDTO] = try? await APIClient.shared.get(APIEndpoints.referrals) {
+                if let list: [ReferralDTO] = try? await self.client.get(APIEndpoints.referrals) {
                     self.referrals = list
                 } else {
-                    let page: PageDTO<ReferralDTO>? = try? await APIClient.shared.get(
+                    let page: PageDTO<ReferralDTO>? = try? await self.client.get(
                         APIEndpoints.referrals,
                         queryItems: [URLQueryItem(name: "page", value: "0"),
                                      URLQueryItem(name: "size", value: "50")]
