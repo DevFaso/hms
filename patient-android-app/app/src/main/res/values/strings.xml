@@ -1039,4 +1039,7 @@
     <string name="rr_fulfilled">Fulfilled</string>
     <string name="rr_denied">Denied</string>
     <string name="rr_cancelled">Cancelled</string>
+    <string name="rr_export">Save approved copy</string>
+    <string name="rr_export_failed">Could not save the approved copy. Try again.</string>
+    <string name="rr_export_filename">record-copy.pdf</string>
 </resources>

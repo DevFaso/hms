@@ -28,6 +28,7 @@ class RecordRightsModel @Inject constructor(private val api: ApiService) : ViewM
     }
 
     suspend fun hospitals() = api.getHealthSummary().value().data?.profile?.hospitalRecords.orEmpty()
+    suspend fun downloadCopy(id: String) = readRecordCopy(api, id)
     suspend fun history() = api.recordRequests().value()
     suspend fun submit(body: NewRecordRequest) = api.submitRecordRequest(body).value()
 }
@@ -118,6 +119,7 @@ fun RecordRightsScreen(vm: RecordRightsModel = hiltViewModel(), back: () -> Unit
                     if (row.requestKind == "CORRECTION") row.scopeDescription?.let { Text(it) }
                     row.decisionNote?.let { Text(stringResource(R.string.rr_decision) + " " + it) }
                     listOfNotNull(row.decidedAt, row.decidedByName).forEach { Text(it) }
+                    if (row.copyDownloadable == true) ApprovedRecordCopyButton(row.id, vm::downloadCopy)
                     if (row.copyDownloadable == true) row.copyAvailableUntil?.let { Text(stringResource(R.string.rr_download_until) + " " + it) }
                     if (row.copyDownloadable == false) Text(stringResource(R.string.rr_copy_expired))
                 }

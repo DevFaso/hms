@@ -8,6 +8,9 @@ import retrofit2.Response
 import retrofit2.http.*
 
 interface ApiService {
+    @GET("me/patient/roi-requests/{requestId}/record.pdf")
+    suspend fun approvedRecordCopy(@Path("requestId") requestId: String): Response<ResponseBody>
+
     @GET("me/patient/roi-requests")
     suspend fun recordRequests(): Response<List<RecordRequestDto>>
 

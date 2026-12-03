@@ -1039,4 +1039,7 @@
     <string name="rr_fulfilled">Satisfaite</string>
     <string name="rr_denied">Refusée</string>
     <string name="rr_cancelled">Annulée</string>
+    <string name="rr_export">Enregistrer la copie approuvée</string>
+    <string name="rr_export_failed">Impossible d’enregistrer la copie approuvée. Réessayez.</string>
+    <string name="rr_export_filename">copie-du-dossier.pdf</string>
 </resources>

@@ -1039,4 +1039,7 @@
     <string name="rr_fulfilled">Atendida</string>
     <string name="rr_denied">Denegada</string>
     <string name="rr_cancelled">Cancelada</string>
+    <string name="rr_export">Guardar la copia aprobada</string>
+    <string name="rr_export_failed">No se pudo guardar la copia aprobada. Vuelva a intentarlo.</string>
+    <string name="rr_export_filename">copia-del-expediente.pdf</string>
 </resources>

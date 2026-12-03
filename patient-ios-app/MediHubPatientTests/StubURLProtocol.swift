@@ -22,7 +22,10 @@ final class StubURLProtocol: URLProtocol {
     static var responder: ((URLRequest) -> (Int, Data))?
     static var sent: [Sent] = []
 
+    static var contentType = "application/json"
+
     static func reset() {
+        contentType = "application/json"
         responder = nil
         sent = []
     }
@@ -56,7 +59,7 @@ final class StubURLProtocol: URLProtocol {
         let response = HTTPURLResponse(url: request.url ?? URL(string: "about:blank")!,
                                        statusCode: status,
                                        httpVersion: "HTTP/1.1",
-                                       headerFields: ["Content-Type": "application/json"])!
+                                       headerFields: ["Content-Type": Self.contentType])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         if !data.isEmpty { client?.urlProtocol(self, didLoad: data) }
         client?.urlProtocolDidFinishLoading(self)

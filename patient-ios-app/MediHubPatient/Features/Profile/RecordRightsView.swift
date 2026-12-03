@@ -145,6 +145,7 @@ private struct RecordRequestRow: View {
             if let note = row.decisionNote { Text("rr_decision".localized + " " + note) }
             if let date = row.decidedAt { Text(date) }
             if let name = row.decidedByName { Text(name) }
+            if row.copyDownloadable == true { ApprovedRecordCopyButton(id: row.id) }
             if row.copyDownloadable == true, let date = row.copyAvailableUntil {
                 Text("rr_download_until".localized + " " + date)
             } else if row.copyDownloadable == false { Text("rr_copy_expired".localized) }

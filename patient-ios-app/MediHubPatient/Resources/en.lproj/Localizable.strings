@@ -939,3 +939,9 @@
 "rr_fulfilled" = "Fulfilled";
 "rr_denied" = "Denied";
 "rr_cancelled" = "Cancelled";
+
+"rr_export" = "Save approved copy";
+
+"rr_export_failed" = "Could not save the approved copy. Try again.";
+
+"rr_export_filename" = "record-copy.pdf";
