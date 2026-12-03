@@ -132,6 +132,9 @@ struct ProfileView: View {
                             NavigationLink { EducationView() } label: {
                                 Label("education".localized, systemImage: "book")
                             }
+                            NavigationLink { AccountPhoneView() } label: {
+                                Label("account_phone_title".localized, systemImage: "phone")
+                            }
                             NavigationLink { SharingPrivacyView() } label: {
                                 Label("sharing_privacy".localized, systemImage: "lock.shield")
                             }
@@ -142,8 +145,16 @@ struct ProfileView: View {
 
                         // Security — a password session only: an SSO
                         // patient's password is Keycloak's, not ours.
+                        Section {
+                            NavigationLink { RecoveryContactsView() } label: {
+                                Label("recovery_contacts_title".localized, systemImage: "person.crop.circle.badge.checkmark")
+                            }
+                        }
                         if isPasswordSession {
                             Section("security".localized) {
+                                NavigationLink { AccountEmailChangeView() } label: {
+                                    Label("account_email_title".localized, systemImage: "envelope")
+                                }
                                 NavigationLink { ChangePasswordView() } label: {
                                     Label("change_password".localized, systemImage: "key")
                                 }

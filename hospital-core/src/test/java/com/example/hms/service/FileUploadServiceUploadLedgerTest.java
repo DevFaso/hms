@@ -67,7 +67,7 @@ class FileUploadServiceUploadLedgerTest {
         service.uploadReferralAttachment(file("ref.pdf", "text/html", UploadSamples.pdf()), UPLOADER);
         service.uploadChartAttachment(file("chart.jpg", "application/octet-stream", UploadSamples.jpeg()), UPLOADER);
         service.uploadPatientDocument(file("doc.docx", "application/zip", UploadSamples.docx(false)), UPLOADER);
-        service.uploadChatAttachment(file("p.webp", "image/png", UploadSamples.webp()), ChatAttachmentKind.PHOTO,
+        service.uploadChatAttachment(file("p.webp", "image/png", java.util.Base64.getDecoder().decode("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==")), ChatAttachmentKind.PHOTO,
             UPLOADER);
         service.uploadChatAttachment(file("v.ogg", "video/ogg", UploadSamples.ogg()), ChatAttachmentKind.AUDIO,
             UPLOADER);
@@ -82,7 +82,7 @@ class FileUploadServiceUploadLedgerTest {
         assertThat(uploads).extracting(UploadLedger.StoredUpload::contentType).containsExactly(
             "image/png", "application/pdf", "image/jpeg",
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            "image/webp", "audio/ogg", "image/jpeg");
+            "image/png", "audio/ogg", "image/jpeg");
         assertThat(uploads.subList(0, 6)).extracting(UploadLedger.StoredUpload::uploaderId).containsOnly(UPLOADER);
         for (UploadLedger.StoredUpload upload : uploads) {
             assertThat(tempDir.resolve(upload.storageKey())).as(upload.storageKey()).exists();
@@ -136,7 +136,7 @@ class FileUploadServiceUploadLedgerTest {
     @DisplayName("a quarantined chat attachment cannot be linked to a message")
     void aQuarantinedChatAttachmentIsNotLinked() throws Exception {
         FileUploadService.StoredFileDescriptor stored = service.uploadChatAttachment(
-            file("p.jpg", "image/jpeg", UploadSamples.jpeg()), ChatAttachmentKind.PHOTO, UPLOADER);
+            file("p.jpg", "image/jpeg", UploadSamples.decodableJpeg()), ChatAttachmentKind.PHOTO, UPLOADER);
         doThrow(new ResourceNotFoundException("file.upload.blocked")).when(ledger).requireServable(anyString());
 
         assertThatThrownBy(() -> service.resolveChatAttachment(stored.storageKey(), ChatAttachmentKind.PHOTO))

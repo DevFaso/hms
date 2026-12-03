@@ -25,13 +25,6 @@ class EKeneyaMessagingService : FirebaseMessagingService() {
      * sent today.
      */
     override fun onMessageReceived(message: RemoteMessage) {
-        val data = message.data
-        if (data[PushTarget.EXTRA_TYPE] != PushTarget.TYPE_CHAT_MESSAGE) return
-        PushSetup.showMessageNotification(
-            context = this,
-            title = message.notification?.title ?: data["title"],
-            body = message.notification?.body ?: data["body"],
-            data = data.filterKeys { it == PushTarget.EXTRA_TYPE || it == PushTarget.EXTRA_SENDER_ID }
-        )
+        PushSetup.showMessageNotification(this, message.data)
     }
 }

@@ -18,6 +18,13 @@ public final class UploadSamples {
     private UploadSamples() {
     }
 
+    public static byte[] decodableJpeg() throws IOException {
+        var bytes = new ByteArrayOutputStream();
+        var image = new java.awt.image.BufferedImage(2, 2, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        javax.imageio.ImageIO.write(image, "jpeg", bytes);
+        return bytes.toByteArray();
+    }
+
     public static byte[] jpeg() {
         return jpeg(64);
     }

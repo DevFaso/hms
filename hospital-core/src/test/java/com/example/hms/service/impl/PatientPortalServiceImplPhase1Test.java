@@ -423,6 +423,21 @@ class PatientPortalServiceImplPhase1Test {
         }
 
         @Test
+        void phoneOnAnotherAccountUsesTheSameNeutralRefusalAsAPatientRecord() {
+            stubPatientResolution();
+            when(userRepository.existsByPhoneNumberInAndIdNot(org.mockito.ArgumentMatchers.anyCollection(),
+                    org.mockito.ArgumentMatchers.eq(userId))).thenReturn(true);
+            var dto = PatientProfileUpdateDTO.builder().phoneNumberPrimary("70202020").build();
+            var accountRefusal = org.junit.jupiter.api.Assertions.assertThrows(
+                    com.example.hms.exception.FieldBusinessException.class, () -> service.updateMyProfile(auth, dto));
+            when(patientRepository.existsByPhoneNumberPrimaryAndIdNot("+22670202020", patientId)).thenReturn(true);
+            var recordRefusal = org.junit.jupiter.api.Assertions.assertThrows(
+                    com.example.hms.exception.FieldBusinessException.class, () -> service.updateMyProfile(auth, dto));
+            assertThat(recordRefusal.getMessage()).isEqualTo(accountRefusal.getMessage());
+            verify(patientRepository, never()).save(any(Patient.class));
+        }
+
+        @Test
         @DisplayName("D113 — another patient's primary phone is refused")
         void updateMyProfile_phoneOfAnotherPatientRefused() {
             stubPatientResolution();

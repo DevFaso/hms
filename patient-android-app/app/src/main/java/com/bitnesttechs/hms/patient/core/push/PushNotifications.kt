@@ -64,7 +64,8 @@ object PushSetup {
      * no PHI ("New message"); the fallbacks are the app's own. Tapping opens
      * Messages (and the thread when the sender is known).
      */
-    fun showMessageNotification(context: Context, title: String?, body: String?, data: Map<String, String>) {
+    fun showMessageNotification(context: Context, data: Map<String, String>) {
+        val target = PushTarget.fromExtras(data[PushTarget.EXTRA_TYPE], data[PushTarget.EXTRA_SENDER_ID]) ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -72,18 +73,22 @@ object PushSetup {
         if (!manager.areNotificationsEnabled()) return
         val intent = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .apply { data.forEach { (k, v) -> putExtra(k, v) } }
+            .apply {
+                putExtra(PushTarget.EXTRA_TYPE, PushTarget.TYPE_CHAT_MESSAGE)
+                target.senderId?.let { putExtra(PushTarget.EXTRA_SENDER_ID, it) }
+            }
         val pending = PendingIntent.getActivity(
             context,
-            (data[PushTarget.EXTRA_SENDER_ID] ?: "messages").hashCode(),
+            (target.senderId ?: "messages").hashCode(),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
             .setSmallIcon(R.drawable.ic_stat_notification)
             .setColor(ContextCompat.getColor(context, R.color.brand_primary))
-            .setContentTitle(title?.takeIf { it.isNotBlank() } ?: AppText.get(R.string.push_new_message_title))
-            .setContentText(body?.takeIf { it.isNotBlank() } ?: AppText.get(R.string.push_new_message_body))
+            .setContentTitle(AppText.get(R.string.push_new_message_title))
+            .setContentText(AppText.get(R.string.push_new_message_body))
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pending)

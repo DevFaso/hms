@@ -61,6 +61,7 @@ class ChatMessageServiceImplTest {
     @Mock private PatientRepository patientRepository;
     @Mock private PatientLocaleResolver patientLocaleResolver;
     @Mock private com.example.hms.repository.PatientHospitalRegistrationRepository patientHospitalRegistrationRepository;
+    @Mock private org.springframework.context.ApplicationEventPublisher events;
     @Mock private ChatInBasketNotifier chatInBasketNotifier;
 
     @InjectMocks
@@ -184,6 +185,8 @@ class ChatMessageServiceImplTest {
 
         service.sendMessage(ChatMessageRequestDTO.builder().recipientId(patientId).content("x").build(), Locale.ENGLISH);
         verify(chatInBasketNotifier, never()).messageSent(any(), any(), org.mockito.ArgumentMatchers.eq(patientId));
+        verify(events).publishEvent(new PatientChatPush(patientId, senderId));
+        verify(events, never()).publishEvent(new PatientChatPush(doctorId, senderId));
     }
 
     /** QA D4086: reading the conversation clears its inbox item. */

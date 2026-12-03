@@ -39,6 +39,51 @@ import java.io.IOException
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountFlowsTest {
 
+    @Test
+    fun accountEmailChangeWaitsForVerifiedCodeAndClearsExpiredRequests() = runTest {
+        val vm = AccountEmailChangeViewModel(api)
+        val fields = mapOf("newEmail" to "camille@example.test", "currentPassword" to "fixture")
+        coEvery { api.requestAccountEmail(fields) } returns Response.success(
+            com.bitnesttechs.hms.patient.core.models.AccountEmailDispatch())
+        vm.request(" camille@example.test ", "fixture")
+        assertTrue(vm.pending)
+        assertFalse(vm.done)
+        assertEquals(R.string.account_email_undelivered, vm.message)
+        coEvery { api.confirmAccountEmail(mapOf("code" to "012345")) } returns json(410)
+        vm.confirm("012345")
+        assertFalse(vm.done)
+        assertFalse(vm.pending)
+        assertEquals(R.string.account_email_expired, vm.message)
+        vm.request("camille@example.test", "fixture")
+        coEvery { api.confirmAccountEmail(mapOf("code" to "012345")) } returns Response.success(Unit)
+        vm.confirm("012345")
+        assertTrue(vm.done)
+    }
+
+    @Test
+    fun contactVerificationRequiresTheConfirmedValueAndServerAcceptance() = runTest {
+        val row = com.bitnesttechs.hms.patient.core.models.RecoveryContact(
+            "fixture-id", "camille@example.test", "EMAIL", false, true)
+        val health = com.bitnesttechs.hms.patient.core.models.CredentialHealth(
+            "other@example.test", "camille", false, 0, listOf(row))
+        coEvery { api.credentialHealth() } returns health
+        val vm = RecoveryContactsViewModel(api)
+        vm.send(row.copy(contactValue = "changed@example.test"))
+        assertTrue(vm.failed)
+        coVerify(exactly = 0) { api.sendRecoveryCode(any(), any()) }
+        coEvery { api.sendRecoveryCode(row.id, mapOf("confirmedContactValue" to row.contactValue)) } returns Unit
+        vm.send(row)
+        assertEquals(row, vm.verification)
+        assertFalse(vm.health!!.recoveryContacts.single().verified)
+        coEvery { api.verifyRecoveryCode(row.id, mapOf("code" to "012345")) } returns row.copy(verified = true)
+        vm.verify("012345")
+        assertTrue(vm.health!!.recoveryContacts.single().verified)
+        assertNull(vm.verification)
+        vm.add("PHONE", "+22600001234", false)
+        assertTrue(vm.failed)
+        coVerify(exactly = 0) { api.saveRecoveryContacts(any()) }
+    }
+
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
     @After fun tearDown() = Dispatchers.resetMain()
 

@@ -4332,4 +4332,8 @@
         <sqlFile path="V485__insurer_claim_dates.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <changeSet id="V506-mobile-push-devices" author="hms-team">
+        <sqlFile path="V506__mobile_push_devices.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>

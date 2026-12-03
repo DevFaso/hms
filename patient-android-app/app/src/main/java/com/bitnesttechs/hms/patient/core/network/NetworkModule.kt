@@ -76,7 +76,12 @@ object NetworkModule {
             .addInterceptor(acceptLanguage)
             .addInterceptor(authInterceptor)
             .addInterceptor(csrfInterceptor)
-            .addInterceptor(logging)
+            .addInterceptor { chain ->
+                val path = chain.request().url.encodedPath
+                if (path.contains("/auth/me/change-email") || path.contains("/auth/credentials/") || path.endsWith("/me/patient/account-phone")) {
+                    chain.proceed(chain.request())
+                } else logging.intercept(chain)
+            }
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)

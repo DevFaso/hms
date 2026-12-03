@@ -757,7 +757,7 @@ public class AuthController {
             HttpServletResponse response) {
         String bodyRefresh = body != null ? body.get("refreshToken") : null;
         String signedOut = revokePresentedSession(request, response, bodyRefresh, "logout");
-        auditSignOut(signedOut);
+        completeSignOut(signedOut);
         SecurityContextHolder.clearContext();
         return ResponseEntity.ok(new MessageResponse(MessageUtil.resolve("auth.api.loggedOut")));
     }
@@ -825,7 +825,7 @@ public class AuthController {
     }
 
     /** The sign-out, in the audit trail, with the address and the device. Nothing when no session was presented. */
-    private void auditSignOut(String username) {
+    private void completeSignOut(String username) {
         if (username == null || username.isBlank()) {
             return;
         }
@@ -833,6 +833,7 @@ public class AuthController {
         if (account == null) {
             return;
         }
+        userRepository.purgeMobileDevices(account.getId());
         auditEventLogService.logEvent(com.example.hms.security.audit.SignInAuditRows.signedOut(account));
     }
 

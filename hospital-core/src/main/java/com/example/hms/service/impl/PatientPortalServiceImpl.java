@@ -392,7 +392,9 @@ public class PatientPortalServiceImpl implements PatientPortalService {
             // Never single-result: two records may already share the number,
             // and keeping one's own (unchanged) number is never a conflict.
             if (!primary.equals(patient.getPhoneNumberPrimary())
-                    && patientRepository.existsByPhoneNumberPrimaryAndIdNot(primary, selfId)) {
+                    && (patientRepository.existsByPhoneNumberPrimaryAndIdNot(primary, selfId)
+                        || (patient.getUser() != null && userRepository.existsByPhoneNumberInAndIdNot(
+                                com.example.hms.utility.PhoneNumbers.accountLookupForms(primary), patient.getUser().getId())))) {
                 throw new com.example.hms.exception.FieldBusinessException("phoneNumberPrimary", "patient.profile.phone.taken");
             }
             patient.setPhoneNumberPrimary(primary);
