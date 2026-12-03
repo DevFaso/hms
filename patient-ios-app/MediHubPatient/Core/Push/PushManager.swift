@@ -165,12 +165,16 @@ struct PushDeviceRegistration: Encodable, Equatable {
 /// Kept apart from `PushManager` so the delegate callbacks, which the system
 /// makes off the main actor, only pass plain strings across.
 final class PushNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
+    static func presentationOptions(for content: UNNotificationContent) -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
+    }
+
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        completionHandler([.banner, .list, .sound])
+        completionHandler(Self.presentationOptions(for: notification.request.content))
     }
 
     func userNotificationCenter(

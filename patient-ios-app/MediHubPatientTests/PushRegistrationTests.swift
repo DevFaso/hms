@@ -1,3 +1,4 @@
+import UserNotifications
 import XCTest
 @testable import MediHubPatient
 
@@ -5,6 +6,14 @@ import XCTest
 /// body `PUT /me/push-devices/{installationId}` expects, and an installation
 /// id that is stable per install and not tied to a user.
 final class PushRegistrationTests: XCTestCase {
+
+    func testUntrustedPreviewTextCannotAppearInForeground() {
+        let content = UNMutableNotificationContent()
+        content.userInfo = ["type": "CHAT_MESSAGE"]
+        content.title = "Synthetic patient name"
+        content.body = "Synthetic clinical result"
+        XCTAssertTrue(PushNotificationDelegate.presentationOptions(for: content).isEmpty)
+    }
 
     func testDeviceTokenIsLowercaseHexWithNoSeparators() {
         let token = Data([0x00, 0x0a, 0xff, 0x7f, 0xab])
