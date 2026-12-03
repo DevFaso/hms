@@ -7,6 +7,7 @@ DELETE /me/patient/documents/{documentId}
 DELETE /me/patient/proxies/{proxyId}
 DELETE /patients/{patientId}/record-sharing/opt-out
 GET /me/patient/access-log
+GET /me/patient/account-phone
 GET /me/patient/after-visit-summaries
 GET /me/patient/appointments
 GET /me/patient/appointments/{appointmentId}/questionnaires
@@ -86,6 +87,7 @@ POST /me/patient/refills
 POST /me/patient/roi-requests
 POST /me/patient/vitals
 POST /patients/{patientId}/record-sharing/opt-out
+PUT /me/patient/account-phone
 PUT /me/patient/appointments/cancel
 PUT /me/patient/appointments/reschedule
 PUT /me/patient/education/{resourceId}/progress
