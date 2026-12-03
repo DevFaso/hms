@@ -917,3 +917,7 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Ready for collection at %@";
 "medication_ready_since" = "Since %@";
+
+"patient_visit_assessment" = "Doctor's assessment";
+"patient_note_pending" = "Not finalised — awaiting the clinician’s signature";
+"patient_summary_pending" = "Not finalised — awaiting the clinician’s signature";

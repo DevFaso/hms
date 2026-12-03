@@ -136,6 +136,7 @@ private fun VisitSummaryCard(summary: DischargeSummaryDto) {
         Column {
             // ── Header ──
             CardHeader(summary)
+            if (summary.pendingSignature) Text(stringResource(R.string.patient_summary_pending), modifier = Modifier.padding(horizontal = 16.dp))
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 

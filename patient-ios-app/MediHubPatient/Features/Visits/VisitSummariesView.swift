@@ -55,6 +55,7 @@ struct VisitSummaryCard: View {
             // ── Header ──
             headerSection
                 .padding(16)
+            if summary.pendingSignature == true { Text("patient_summary_pending".localized).padding(.horizontal) }
 
             Divider()
 

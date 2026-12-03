@@ -2,7 +2,16 @@ import Foundation
 
 // MARK: - Encounter / Visit Models
 
+struct EncounterPatientNote: Codable, Hashable {
+    let signedAt: String?
+    let assessment: String?
+    let chiefComplaint: String?
+    var isSigned: Bool { !(signedAt ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+}
+
 struct EncounterDTO: Codable, Identifiable, Hashable {
+    let note: EncounterPatientNote?
+    let notePendingSignature: Bool?
     let id: String?
 
     // Backend field names (EncounterResponseDTO.java)
@@ -23,7 +32,11 @@ struct EncounterDTO: Codable, Identifiable, Hashable {
     var type: String? { EnumLabel.label(.encounterType, encounterType) }
     var providerName: String? { staffName }
     var department: String? { departmentName }
-    var reason: String? { chiefComplaint ?? appointmentReason }
+    var signedAssessment: String? { note?.isSigned == true ? note?.assessment : nil }
+    var reason: String? {
+        [note?.isSigned == true ? note?.chiefComplaint : nil, chiefComplaint, appointmentReason]
+            .compactMap { $0 }.first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
     var diagnosis: String? { diagnosisSummary }
     var doctorName: String? { staffName }
 }
@@ -31,6 +44,7 @@ struct EncounterDTO: Codable, Identifiable, Hashable {
 // MARK: - After Visit Summary
 
 struct AfterVisitSummaryDTO: Codable, Identifiable {
+    let pendingSignature: Bool?
     let id: String?
 
     // Patient

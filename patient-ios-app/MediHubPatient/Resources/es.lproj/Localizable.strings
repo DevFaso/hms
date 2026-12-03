@@ -917,3 +917,7 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Lista para recoger en %@";
 "medication_ready_since" = "Desde el %@";
+
+"patient_visit_assessment" = "Valoración del médico";
+"patient_note_pending" = "No finalizado — pendiente de la firma del profesional";
+"patient_summary_pending" = "No finalizado — pendiente de la firma del profesional";

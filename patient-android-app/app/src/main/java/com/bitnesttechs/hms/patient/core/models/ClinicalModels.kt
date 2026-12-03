@@ -5,6 +5,8 @@ import com.squareup.moshi.JsonClass
 
 @JsonClass(generateAdapter = true)
 data class EncounterDto(
+    val notePendingSignature: Boolean = false,
+    val note: EncounterPatientNote? = null,
     @Json(name = "id") val id: String = "",
     @Json(name = "encounterDate") val encounterDate: String = "",
     @Json(name = "type") val type: String? = null,
@@ -16,11 +18,22 @@ data class EncounterDto(
     @Json(name = "department") val department: String? = null,
     @Json(name = "departmentName") val departmentName: String? = null,
     @Json(name = "hospitalName") val hospitalName: String? = null,
-    @Json(name = "notes") val notes: String? = null
-)
+    @Json(name = "notes") val notes: String? = null,
+    val appointmentReason: String? = null
+) {
+    val signedAssessment: String? get() = note?.takeIf { it.isSigned }?.assessment
+    val displayComplaint: String? get() = listOf(note?.takeIf { it.isSigned }?.chiefComplaint, chiefComplaint,
+        appointmentReason).firstOrNull { !it.isNullOrBlank() }
+}
+
+@JsonClass(generateAdapter = true)
+data class EncounterPatientNote(val signedAt: String?, val assessment: String?, val chiefComplaint: String?) {
+    val isSigned: Boolean get() = !signedAt.isNullOrBlank()
+}
 
 @JsonClass(generateAdapter = true)
 data class DischargeSummaryDto(
+    val pendingSignature: Boolean = false,
     @Json(name = "id") val id: String = "",
     @Json(name = "patientId") val patientId: String? = null,
     @Json(name = "patientName") val patientName: String? = null,

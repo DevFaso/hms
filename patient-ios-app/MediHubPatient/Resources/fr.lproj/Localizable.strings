@@ -916,3 +916,7 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Prête à retirer à %@";
 "medication_ready_since" = "Depuis le %@";
+
+"patient_visit_assessment" = "Évaluation du médecin";
+"patient_note_pending" = "Non finalisé — en attente de signature du praticien";
+"patient_summary_pending" = "Non finalisé — en attente de signature du praticien";

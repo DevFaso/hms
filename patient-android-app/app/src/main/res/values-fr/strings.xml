@@ -1018,4 +1018,7 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Prête à retirer à %1$s</string>
     <string name="medication_ready_since">Depuis le %1$s</string>
+    <string name="patient_visit_assessment">Évaluation du médecin</string>
+    <string name="patient_note_pending">Non finalisé — en attente de signature du praticien</string>
+    <string name="patient_summary_pending">Non finalisé — en attente de signature du praticien</string>
 </resources>
