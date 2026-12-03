@@ -59,7 +59,7 @@ class ForgotPasswordViewModel @Inject constructor(
         val s = _state.value
         if (s.requesting) return
         if (s.email.isBlank()) {
-            _state.update { it.copy(error = FormError(R.string.reset_identifier_label)) }
+            _state.update { it.copy(error = FormError(R.string.enter_email)) }
             return
         }
         _state.update { it.copy(requesting = true, error = null, linkSent = false) }
