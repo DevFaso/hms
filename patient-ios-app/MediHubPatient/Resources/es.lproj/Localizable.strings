@@ -917,3 +917,18 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Lista para recoger en %@";
 "medication_ready_since" = "Desde el %@";
+
+"recovery_contacts_title" = "Contactos de recuperación";
+"recovery_mfa" = "Autenticadores verificados";
+"recovery_verified" = "Verificado";
+"recovery_unverified" = "Sin verificar";
+"recovery_primary" = "Contacto principal";
+"recovery_send" = "Enviar un código a este contacto";
+"recovery_remove" = "Eliminar este contacto";
+"recovery_code" = "Código de verificación";
+"recovery_confirm" = "Confirmar";
+"recovery_phone" = "Teléfono de recuperación";
+"recovery_email" = "Correo de recuperación";
+"recovery_add" = "Añadir contacto";
+"recovery_failed" = "No se pudo completar la solicitud. Revise el contacto o el código y vuelva a intentarlo.";
+"recovery_cancel" = "Cancelar";

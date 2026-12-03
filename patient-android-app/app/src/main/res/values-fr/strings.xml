@@ -1018,4 +1018,18 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Prête à retirer à %1$s</string>
     <string name="medication_ready_since">Depuis le %1$s</string>
+    <string name="recovery_contacts_title">Coordonnées de récupération</string>
+    <string name="recovery_mfa">Authentificateurs vérifiés</string>
+    <string name="recovery_verified">Vérifié</string>
+    <string name="recovery_unverified">À vérifier</string>
+    <string name="recovery_primary">Contact principal</string>
+    <string name="recovery_send">Envoyer un code à ce contact</string>
+    <string name="recovery_remove">Supprimer ce contact</string>
+    <string name="recovery_code">Code de vérification</string>
+    <string name="recovery_confirm">Confirmer</string>
+    <string name="recovery_phone">Téléphone de récupération</string>
+    <string name="recovery_email">E-mail de récupération</string>
+    <string name="recovery_add">Ajouter le contact</string>
+    <string name="recovery_failed">Impossible de terminer la demande. Vérifiez les coordonnées ou le code et réessayez.</string>
+    <string name="recovery_cancel">Annuler</string>
 </resources>

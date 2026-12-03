@@ -8,6 +8,18 @@ import retrofit2.Response
 import retrofit2.http.*
 
 interface ApiService {
+    @GET("auth/credentials/me")
+    suspend fun credentialHealth(): CredentialHealth
+
+    @PUT("auth/credentials/recovery")
+    suspend fun saveRecoveryContacts(@Body contacts: List<RecoveryContactInput>): List<RecoveryContact>
+
+    @POST("auth/credentials/recovery/{id}/send-code")
+    suspend fun sendRecoveryCode(@Path("id") id: String, @Body confirmed: Map<String, String>)
+
+    @POST("auth/credentials/recovery/{id}/verify")
+    suspend fun verifyRecoveryCode(@Path("id") id: String, @Body code: Map<String, String>): RecoveryContact
+
 
     // ── Auth ──────────────────────────────────────────────────────────────────
     /** Login returns flat LoginResponse — NOT wrapped in ApiResponse. */
