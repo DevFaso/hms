@@ -275,3 +275,17 @@ data class AccountEmailDispatch(val delivery: List<AccountEmailDelivery> = empty
 
 @JsonClass(generateAdapter = true)
 data class AccountEmailDelivery(val outcome: String?)
+
+@JsonClass(generateAdapter = true)
+data class CredentialHealth(val email: String?, val username: String?, val phoneRecoveryAvailable: Boolean = false,
+    val verifiedMfaCount: Int = 0, val recoveryContacts: List<RecoveryContact>)
+
+@JsonClass(generateAdapter = true)
+data class RecoveryContact(val id: String, val contactValue: String, val contactType: String,
+    val verified: Boolean, val primaryContact: Boolean, val notes: String? = null) {
+    fun input(primary: Boolean = primaryContact) = RecoveryContactInput(contactType, contactValue, primary, notes)
+}
+
+@JsonClass(generateAdapter = true)
+data class RecoveryContactInput(val contactType: String, val contactValue: String,
+    val primaryContact: Boolean, val notes: String? = null)

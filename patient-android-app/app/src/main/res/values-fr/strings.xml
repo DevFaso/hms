@@ -1034,4 +1034,18 @@
     <string name="account_email_done">L’adresse e-mail du compte a été modifiée.</string>
     <string name="account_email_expired">La demande a expiré. Demandez un nouveau code.</string>
     <string name="account_email_failed">La demande a échoué. Vérifiez les informations et réessayez.</string>
+    <string name="recovery_contacts_title">Coordonnées de récupération</string>
+    <string name="recovery_mfa">Authentificateurs vérifiés</string>
+    <string name="recovery_verified">Vérifié</string>
+    <string name="recovery_unverified">À vérifier</string>
+    <string name="recovery_primary">Contact principal</string>
+    <string name="recovery_send">Envoyer un code à ce contact</string>
+    <string name="recovery_remove">Supprimer ce contact</string>
+    <string name="recovery_code">Code de vérification</string>
+    <string name="recovery_confirm">Confirmer</string>
+    <string name="recovery_phone">Téléphone de récupération</string>
+    <string name="recovery_email">E-mail de récupération</string>
+    <string name="recovery_add">Ajouter le contact</string>
+    <string name="recovery_failed">Impossible de terminer la demande. Vérifiez les coordonnées ou le code et réessayez.</string>
+    <string name="recovery_cancel">Annuler</string>
 </resources>

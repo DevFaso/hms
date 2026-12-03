@@ -939,3 +939,17 @@
 "account_email_done" = "Your account email has changed.";
 "account_email_expired" = "The request expired. Request a new code.";
 "account_email_failed" = "The request failed. Check your details and try again.";
+"recovery_contacts_title" = "Recovery contacts";
+"recovery_mfa" = "Verified authenticators";
+"recovery_verified" = "Verified";
+"recovery_unverified" = "Unverified";
+"recovery_primary" = "Primary contact";
+"recovery_send" = "Send a code to this contact";
+"recovery_remove" = "Remove this contact";
+"recovery_code" = "Verification code";
+"recovery_confirm" = "Confirm";
+"recovery_phone" = "Recovery phone";
+"recovery_email" = "Recovery email";
+"recovery_add" = "Add contact";
+"recovery_failed" = "The request failed. Check the contact or code and try again.";
+"recovery_cancel" = "Cancel";

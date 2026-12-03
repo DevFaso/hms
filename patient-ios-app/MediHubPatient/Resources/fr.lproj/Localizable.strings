@@ -938,3 +938,17 @@
 "account_email_done" = "L’adresse e-mail du compte a été modifiée.";
 "account_email_expired" = "La demande a expiré. Demandez un nouveau code.";
 "account_email_failed" = "La demande a échoué. Vérifiez les informations et réessayez.";
+"recovery_contacts_title" = "Coordonnées de récupération";
+"recovery_mfa" = "Authentificateurs vérifiés";
+"recovery_verified" = "Vérifié";
+"recovery_unverified" = "À vérifier";
+"recovery_primary" = "Contact principal";
+"recovery_send" = "Envoyer un code à ce contact";
+"recovery_remove" = "Supprimer ce contact";
+"recovery_code" = "Code de vérification";
+"recovery_confirm" = "Confirmer";
+"recovery_phone" = "Téléphone de récupération";
+"recovery_email" = "E-mail de récupération";
+"recovery_add" = "Ajouter le contact";
+"recovery_failed" = "Impossible de terminer la demande. Vérifiez les coordonnées ou le code et réessayez.";
+"recovery_cancel" = "Annuler";

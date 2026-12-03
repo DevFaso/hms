@@ -142,6 +142,11 @@ struct ProfileView: View {
 
                         // Security — a password session only: an SSO
                         // patient's password is Keycloak's, not ours.
+                        Section {
+                            NavigationLink { RecoveryContactsView() } label: {
+                                Label("recovery_contacts_title".localized, systemImage: "person.crop.circle.badge.checkmark")
+                            }
+                        }
                         if isPasswordSession {
                             Section("security".localized) {
                                 NavigationLink { AccountEmailChangeView() } label: {

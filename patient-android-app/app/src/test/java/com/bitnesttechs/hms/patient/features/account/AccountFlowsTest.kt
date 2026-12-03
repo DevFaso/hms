@@ -60,6 +60,30 @@ class AccountFlowsTest {
         assertTrue(vm.done)
     }
 
+    @Test
+    fun contactVerificationRequiresTheConfirmedValueAndServerAcceptance() = runTest {
+        val row = com.bitnesttechs.hms.patient.core.models.RecoveryContact(
+            "fixture-id", "camille@example.test", "EMAIL", false, true)
+        val health = com.bitnesttechs.hms.patient.core.models.CredentialHealth(
+            "other@example.test", "camille", false, 0, listOf(row))
+        coEvery { api.credentialHealth() } returns health
+        val vm = RecoveryContactsViewModel(api)
+        vm.send(row.copy(contactValue = "changed@example.test"))
+        assertTrue(vm.failed)
+        coVerify(exactly = 0) { api.sendRecoveryCode(any(), any()) }
+        coEvery { api.sendRecoveryCode(row.id, mapOf("confirmedContactValue" to row.contactValue)) } returns Unit
+        vm.send(row)
+        assertEquals(row, vm.verification)
+        assertFalse(vm.health!!.recoveryContacts.single().verified)
+        coEvery { api.verifyRecoveryCode(row.id, mapOf("code" to "012345")) } returns row.copy(verified = true)
+        vm.verify("012345")
+        assertTrue(vm.health!!.recoveryContacts.single().verified)
+        assertNull(vm.verification)
+        vm.add("PHONE", "+22600001234", false)
+        assertTrue(vm.failed)
+        coVerify(exactly = 0) { api.saveRecoveryContacts(any()) }
+    }
+
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
     @After fun tearDown() = Dispatchers.resetMain()
 

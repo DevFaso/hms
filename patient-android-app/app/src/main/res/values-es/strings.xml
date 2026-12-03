@@ -1034,4 +1034,18 @@
     <string name="account_email_done">Se cambió el correo de su cuenta.</string>
     <string name="account_email_expired">La solicitud caducó. Solicite un nuevo código.</string>
     <string name="account_email_failed">Falló la solicitud. Revise los datos y vuelva a intentarlo.</string>
+    <string name="recovery_contacts_title">Contactos de recuperación</string>
+    <string name="recovery_mfa">Autenticadores verificados</string>
+    <string name="recovery_verified">Verificado</string>
+    <string name="recovery_unverified">Sin verificar</string>
+    <string name="recovery_primary">Contacto principal</string>
+    <string name="recovery_send">Enviar un código a este contacto</string>
+    <string name="recovery_remove">Eliminar este contacto</string>
+    <string name="recovery_code">Código de verificación</string>
+    <string name="recovery_confirm">Confirmar</string>
+    <string name="recovery_phone">Teléfono de recuperación</string>
+    <string name="recovery_email">Correo de recuperación</string>
+    <string name="recovery_add">Añadir contacto</string>
+    <string name="recovery_failed">No se pudo completar la solicitud. Revise el contacto o el código y vuelva a intentarlo.</string>
+    <string name="recovery_cancel">Cancelar</string>
 </resources>

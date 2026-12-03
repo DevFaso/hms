@@ -77,7 +77,8 @@ object NetworkModule {
             .addInterceptor(authInterceptor)
             .addInterceptor(csrfInterceptor)
             .addInterceptor { chain ->
-                if (chain.request().url.encodedPath.contains("/auth/me/change-email")) {
+                val path = chain.request().url.encodedPath
+                if (path.contains("/auth/me/change-email") || path.contains("/auth/credentials/")) {
                     chain.proceed(chain.request())
                 } else logging.intercept(chain)
             }

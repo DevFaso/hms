@@ -939,3 +939,17 @@
 "account_email_done" = "Se cambió el correo de su cuenta.";
 "account_email_expired" = "La solicitud caducó. Solicite un nuevo código.";
 "account_email_failed" = "Falló la solicitud. Revise los datos y vuelva a intentarlo.";
+"recovery_contacts_title" = "Contactos de recuperación";
+"recovery_mfa" = "Autenticadores verificados";
+"recovery_verified" = "Verificado";
+"recovery_unverified" = "Sin verificar";
+"recovery_primary" = "Contacto principal";
+"recovery_send" = "Enviar un código a este contacto";
+"recovery_remove" = "Eliminar este contacto";
+"recovery_code" = "Código de verificación";
+"recovery_confirm" = "Confirmar";
+"recovery_phone" = "Teléfono de recuperación";
+"recovery_email" = "Correo de recuperación";
+"recovery_add" = "Añadir contacto";
+"recovery_failed" = "No se pudo completar la solicitud. Revise el contacto o el código y vuelva a intentarlo.";
+"recovery_cancel" = "Cancelar";
