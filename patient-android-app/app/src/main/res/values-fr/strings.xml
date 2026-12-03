@@ -1018,4 +1018,7 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Prête à retirer à %1$s</string>
     <string name="medication_ready_since">Depuis le %1$s</string>
+    <string name="lab_history_total">Résultats : %d</string>
+    <string name="lab_history_previous">Précédents</string>
+    <string name="lab_history_next">Suivants</string>
 </resources>

@@ -32,6 +32,14 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import com.bitnesttechs.hms.patient.core.network.ApiResponse
+import com.bitnesttechs.hms.patient.core.network.PageDto
+import retrofit2.HttpException
+import retrofit2.Response
 import javax.inject.Inject
 
 @HiltViewModel
@@ -41,44 +49,57 @@ class ProxyDataViewModel @Inject constructor(
 
     val appointments = MutableStateFlow<List<AppointmentDto>>(emptyList())
     val medications = MutableStateFlow<List<MedicationDto>>(emptyList())
-    val labResults = MutableStateFlow<List<LabResultDto>>(emptyList())
     val invoices = MutableStateFlow<List<InvoiceDto>>(emptyList())
     val healthSummary = MutableStateFlow<HealthSummaryDto?>(null)
     val isLoading = MutableStateFlow(true)
     val error = MutableStateFlow<String?>(null)
 
+    val scope = MutableStateFlow<Pair<String, String>?>(null)
+    private var request: Job? = null
+
+    private suspend fun <T> Response<ApiResponse<T>>.required(): T {
+        currentCoroutineContext().ensureActive()
+        if (!isSuccessful) throw HttpException(this)
+        return requireNotNull(body()?.data)
+    }
+
+    private suspend fun <T> pages(fetch: suspend (Int) -> Response<ApiResponse<PageDto<T>>>): List<T> {
+        val rows = mutableListOf<T>()
+        var index = 0
+        do {
+            val page = fetch(index).required()
+            rows.addAll(page.content)
+            index++
+        } while (page.content.isNotEmpty() && (index < page.totalPages || !page.last))
+        return rows
+    }
+
     fun load(patientId: String, permission: String) {
-        viewModelScope.launch {
-            isLoading.value = true
-            error.value = null
+        request?.cancel()
+        isLoading.value = true
+        appointments.value = emptyList()
+        medications.value = emptyList()
+        invoices.value = emptyList()
+        healthSummary.value = null
+        error.value = null
+        scope.value = patientId to permission
+        request = viewModelScope.launch {
             try {
                 when (permission.uppercase()) {
-                    "VIEW_APPOINTMENTS" -> {
-                        val resp = api.getProxyAppointments(patientId)
-                        appointments.value = resp.body()?.data ?: emptyList()
-                    }
-                    "VIEW_MEDICATIONS" -> {
-                        val resp = api.getProxyMedications(patientId)
-                        medications.value = resp.body()?.data ?: emptyList()
-                    }
-                    "VIEW_LAB_RESULTS" -> {
-                        val resp = api.getProxyLabResults(patientId)
-                        labResults.value = resp.body()?.data ?: emptyList()
-                    }
-                    "VIEW_BILLING" -> {
-                        val resp = api.getProxyBilling(patientId)
-                        invoices.value = resp.body()?.data?.content ?: emptyList()
-                    }
-                    "VIEW_RECORDS" -> {
-                        val resp = api.getProxyRecords(patientId)
-                        healthSummary.value = resp.body()?.data
-                    }
+                    "VIEW_APPOINTMENTS" -> appointments.value = api.getProxyAppointments(patientId).required()
+                    "VIEW_MEDICATIONS" -> medications.value = pages { api.getProxyMedications(patientId, it) }.distinctBy { it.id }
+                    "VIEW_BILLING" -> invoices.value = pages { api.getProxyBilling(patientId, it) }.distinctBy { it.id }
+                    "VIEW_RECORDS" -> healthSummary.value = api.getProxyRecords(patientId).required()
                     else -> error.value = AppText.get(R.string.proxy_data_unsupported)
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
-                error.value = AppText.get(R.string.proxy_data_load_failed, FailureText.of(e))
+                currentCoroutineContext().ensureActive()
+                val detail = if (e is HttpException) FailureText.http(e.code()) else FailureText.of(e)
+                error.value = AppText.get(R.string.proxy_data_load_failed, detail)
             } finally {
-                isLoading.value = false
+                if (currentCoroutineContext()[Job]?.isActive == true) isLoading.value = false
             }
         }
     }
@@ -93,8 +114,15 @@ fun ProxyDataScreen(
     onBack: () -> Unit,
     viewModel: ProxyDataViewModel = androidx.hilt.navigation.compose.hiltViewModel()
 ) {
+    if (permission.equals("VIEW_LAB_RESULTS", ignoreCase = true)) {
+        key(patientId) {
+            com.bitnesttechs.hms.patient.features.labresults.LabResultsScreen(onBack, patientId, patientName)
+        }
+        return
+    }
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.error.collectAsState()
+    val scope by viewModel.scope.collectAsState()
 
     LaunchedEffect(patientId, permission) {
         viewModel.load(patientId, permission)
@@ -134,7 +162,7 @@ fun ProxyDataScreen(
         }
     ) { padding ->
         when {
-            isLoading -> {
+            isLoading || scope != (patientId to permission) -> {
                 Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = BrandPrimary)
                 }
@@ -145,6 +173,7 @@ fun ProxyDataScreen(
                         Icon(Icons.Default.ErrorOutline, null, Modifier.size(48.dp), tint = ErrorRed)
                         Spacer(Modifier.height(8.dp))
                         Text(error ?: stringResource(R.string.error_generic), color = StatusNegativeOnLight)
+                        TextButton(onClick = { viewModel.load(patientId, permission) }) { Text(stringResource(R.string.retry)) }
                     }
                 }
             }
@@ -152,7 +181,6 @@ fun ProxyDataScreen(
                 when (permission.uppercase()) {
                     "VIEW_APPOINTMENTS" -> AppointmentsList(viewModel, padding)
                     "VIEW_MEDICATIONS" -> MedicationsList(viewModel, padding)
-                    "VIEW_LAB_RESULTS" -> LabResultsList(viewModel, padding)
                     "VIEW_BILLING" -> BillingList(viewModel, padding)
                     "VIEW_RECORDS" -> RecordsSummary(viewModel, padding)
                     else -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
@@ -214,37 +242,6 @@ private fun MedicationsList(viewModel: ProxyDataViewModel, padding: PaddingValue
                         Text(med.name, fontWeight = FontWeight.Bold)
                         med.dosage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                         med.frequency?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LabResultsList(viewModel: ProxyDataViewModel, padding: PaddingValues) {
-    val results by viewModel.labResults.collectAsState()
-    if (results.isEmpty()) {
-        EmptyState(stringResource(R.string.proxy_no_lab_results), Icons.Default.Science, padding)
-        return
-    }
-    LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(results) { lab ->
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), elevation = CardDefaults.cardElevation(2.dp)) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Science, null, Modifier.size(24.dp), tint = BrandPrimary)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(lab.testName, fontWeight = FontWeight.Bold)
-                        lab.displayDate?.let { Text(it.take(10), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        if (lab.isPending) {
-                            Text(stringResource(R.string.lab_result_pending), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        } else {
-                            lab.valueWithUnit?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        }
-                    }
-                    Surface(shape = RoundedCornerShape(12.dp), color = lab.tone.badgeFill().copy(alpha = 0.15f)) {
-                        Text(stringResource(lab.statusLabelRes), Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, color = lab.tone.onBadge())
                     }
                 }
             }

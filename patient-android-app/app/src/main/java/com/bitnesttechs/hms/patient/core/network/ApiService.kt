@@ -190,9 +190,12 @@ interface ApiService {
     // PatientPortalController.getMyLabResults takes `limit`, not Spring
     // pageable params: `page`/`size` were silently dropped, so every caller
     // got the server default of 20 rows whatever it asked for.
+    @GET("me/patient/lab-results/count")
+    suspend fun labResultTotal(): Response<ApiResponse<Long>>
+
     @GET("me/patient/lab-results")
     suspend fun getLabResults(
-        @Query("limit") limit: Int = 20
+        @Query("limit") limit: Int = 20, @Query("offset") offset: Int? = null
     ): Response<ApiResponse<List<LabResultDto>>>
 
     // ── Medications ───────────────────────────────────────────────────────────
@@ -426,14 +429,15 @@ interface ApiService {
     @GET("me/patient/proxy-access/{patientId}/appointments")
     suspend fun getProxyAppointments(@Path("patientId") patientId: String): Response<ApiResponse<List<AppointmentDto>>>
 
-    @GET("me/patient/proxy-access/{patientId}/medications")
-    suspend fun getProxyMedications(@Path("patientId") patientId: String, @Query("limit") limit: Int = 50): Response<ApiResponse<List<MedicationDto>>>
+    @GET("me/patient/proxy-access/{patientId}/medications/page")
+    suspend fun getProxyMedications(@Path("patientId") patientId: String, @Query("page") page: Int,
+                                    @Query("size") size: Int = 50): Response<ApiResponse<PageDto<MedicationDto>>>
 
     @GET("me/patient/proxy-access/{patientId}/lab-results")
-    suspend fun getProxyLabResults(@Path("patientId") patientId: String, @Query("limit") limit: Int = 50): Response<ApiResponse<List<LabResultDto>>>
+    suspend fun getProxyLabResults(@Path("patientId") patientId: String, @Query("limit") limit: Int = 50, @Query("offset") offset: Int? = null): Response<ApiResponse<List<LabResultDto>>>
 
     @GET("me/patient/proxy-access/{patientId}/billing")
-    suspend fun getProxyBilling(@Path("patientId") patientId: String): Response<ApiResponse<PageDto<InvoiceDto>>>
+    suspend fun getProxyBilling(@Path("patientId") patientId: String, @Query("page") page: Int, @Query("size") size: Int = 50): Response<ApiResponse<PageDto<InvoiceDto>>>
 
     @GET("me/patient/proxy-access/{patientId}/records")
     suspend fun getProxyRecords(@Path("patientId") patientId: String): Response<ApiResponse<HealthSummaryDto>>
