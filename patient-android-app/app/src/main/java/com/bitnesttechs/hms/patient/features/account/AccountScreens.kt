@@ -146,6 +146,14 @@ fun BusyButton(label: String, busy: Boolean, enabled: Boolean = true, onClick: (
 }
 
 /** The web portal (the same origin as the API, without `/api`), as a fallback for any account step. */
+@Composable
+fun PrivacyPolicyLink() {
+    val context = LocalContext.current
+    TextButton(onClick = { openWebPortal(context, "/privacy-policy") }) {
+        Text(stringResource(R.string.privacy_policy))
+    }
+}
+
 fun openWebPortal(context: Context, path: String = "") {
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.WEB_PORTAL_URL.trimEnd('/') + path))
     try {

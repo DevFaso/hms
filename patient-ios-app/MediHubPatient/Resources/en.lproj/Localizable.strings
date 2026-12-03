@@ -917,3 +917,5 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Ready for collection at %@";
 "medication_ready_since" = "Since %@";
+
+"privacy_policy" = "Privacy policy";

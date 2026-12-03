@@ -1,5 +1,6 @@
 package com.bitnesttechs.hms.patient.features.profile
 
+import com.bitnesttechs.hms.patient.features.account.PrivacyPolicyLink
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -339,6 +340,7 @@ fun ProfileScreen(
             }
 
             // Language
+            item { PrivacyPolicyLink() }
             item { ProfileSection(stringResource(R.string.language)) }
             item {
                 ProfileCard {

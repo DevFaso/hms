@@ -110,7 +110,16 @@ class LoginScreenSsoOnlyTest {
             .performScrollTo()
             .assertIsDisplayed()
 
-        composeTestRule.onNodeWithText("Username or Email").performTextInput("alice")
+        composeTestRule.onNodeWithText("Privacy policy").performScrollTo().performClick()
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val policy = org.robolectric.Shadows.shadowOf(app).nextStartedActivity
+        org.junit.Assert.assertEquals(android.content.Intent.ACTION_VIEW, policy.action)
+        org.junit.Assert.assertEquals(
+            com.bitnesttechs.hms.patient.BuildConfig.WEB_PORTAL_URL.trimEnd('/') + "/privacy-policy",
+            policy.dataString
+        )
+
+        composeTestRule.onNodeWithText("Username or Email").performScrollTo().performTextInput("alice")
         composeTestRule.onNodeWithText("Password").performTextInput("hunter2")
         composeTestRule.onAllNodesWithText("Sign In")
             .filterToOne(hasClickAction())
