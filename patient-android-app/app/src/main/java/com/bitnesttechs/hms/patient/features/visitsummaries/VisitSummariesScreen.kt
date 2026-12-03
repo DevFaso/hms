@@ -42,6 +42,9 @@ fun VisitSummariesScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.error.collectAsState()
 
+    var documentId by remember { mutableStateOf<String?>(null) }
+    documentId?.let { id -> key(id) { VisitDocumentSheet(id, viewModel) { documentId = null } } }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -117,7 +120,7 @@ fun VisitSummariesScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     items(summaries) { summary ->
-                        VisitSummaryCard(summary)
+                        VisitSummaryCard(summary) { documentId = it }
                     }
                     item { Spacer(Modifier.height(16.dp)) }
                 }
@@ -127,7 +130,7 @@ fun VisitSummariesScreen(
 }
 
 @Composable
-private fun VisitSummaryCard(summary: DischargeSummaryDto) {
+private fun VisitSummaryCard(summary: DischargeSummaryDto, openDocument: (String) -> Unit) {
     Card(
         shape = RoundedCornerShape(16.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
@@ -136,6 +139,9 @@ private fun VisitSummaryCard(summary: DischargeSummaryDto) {
         Column {
             // ── Header ──
             CardHeader(summary)
+            summary.encounterId?.takeIf { it.isNotBlank() }?.let { id ->
+                TextButton(onClick = { openDocument(id) }) { Text(stringResource(R.string.visit_document)) }
+            }
             if (summary.pendingSignature) Text(stringResource(R.string.patient_summary_pending), modifier = Modifier.padding(horizontal = 16.dp))
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -491,3 +497,78 @@ private fun formatDateShort(iso: String): String =
                 .withLocale(java.util.Locale.getDefault())
         )
     }.getOrDefault(iso)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VisitDocumentSheet(id: String, vm: VisitSummariesViewModel, dismiss: () -> Unit) {
+    var attempt by remember { mutableIntStateOf(0) }
+    var document by remember { mutableStateOf<com.bitnesttechs.hms.patient.core.models.VisitDocumentDto?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(id, attempt) {
+        failed = false
+        try {
+            document = vm.document(id)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            failed = true
+        }
+    }
+    ModalBottomSheet(onDismissRequest = dismiss) {
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item { Text(stringResource(R.string.visit_document), style = MaterialTheme.typography.titleLarge) }
+            if (failed) {
+                item {
+                    Text(stringResource(R.string.visit_document_error))
+                    TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.retry)) }
+                }
+            } else if (document == null) {
+                item { CircularProgressIndicator() }
+            }
+            document?.let { doc ->
+                if (doc.pendingSignature == true) item { Text(stringResource(R.string.patient_summary_pending)) }
+                fun section(label: Int, value: String?) {
+                    if (!value.isNullOrBlank()) item {
+                        Column {
+                            Text(stringResource(label), style = MaterialTheme.typography.titleMedium)
+                            Text(value)
+                        }
+                    }
+                }
+                section(R.string.visit_document_patient, doc.patientName)
+                section(R.string.visit_document_birth, doc.patientDateOfBirth)
+                section(R.string.visit_document_mrn, doc.patientMrn)
+                section(R.string.visit_document_date, doc.visitDate)
+                section(R.string.visit_document_hospital, doc.hospitalName)
+                section(R.string.visit_document_department, doc.departmentName)
+                section(R.string.visit_document_provider, doc.providerName)
+                section(R.string.visit_document_signature, listOfNotNull(doc.signedByName, doc.signedAt).joinToString(" · "))
+                section(R.string.visit_document_follow_up, listOfNotNull(doc.followUpAppointmentDate, doc.followUpAppointmentTime, doc.followUpDepartmentName, doc.followUpClinicianName).joinToString(" · "))
+                section(R.string.visit_document_contact, listOfNotNull(doc.departmentPhone, doc.hospitalPhone).joinToString(" · "))
+                section(R.string.visit_document_allergy, doc.allergies?.joinToString("\n") { row ->
+                    listOfNotNull(row.allergen, row.reaction, row.severity).joinToString(" · ")
+                })
+                section(R.string.visit_document_medical, doc.medicalHistory?.joinToString("\n") { row ->
+                    listOfNotNull(row.condition, row.status).joinToString(" · ")
+                })
+                section(R.string.visit_document_surgical, doc.surgicalHistory?.joinToString("\n") { row ->
+                    listOfNotNull(row.procedure, row.date).joinToString(" · ")
+                })
+                section(R.string.visit_document_family, doc.familyHistory?.joinToString("\n") { row ->
+                    listOfNotNull(row.relationship, row.condition).joinToString(" · ")
+                })
+                section(R.string.visit_document_addenda, doc.noteAddenda?.filter { !it.signedAt.isNullOrBlank() }?.joinToString("\n") { row ->
+                    listOfNotNull(row.content, row.authorName, row.authorCredentials, row.signedAt).joinToString(" · ")
+                })
+                section(R.string.visit_document_diagnoses, doc.dischargeDiagnoses?.joinToString("\n"))
+                section(R.string.visit_document_chief_complaint, doc.chiefComplaint)
+                section(R.string.visit_document_clinical_assessment, doc.clinicalAssessment)
+                section(R.string.visit_document_clinical_plan, doc.clinicalPlan)
+                section(R.string.visit_document_prescription_summary, doc.prescriptionSummary)
+                section(R.string.visit_document_referral_summary, doc.referralSummary)
+                section(R.string.visit_document_follow_up_instructions, doc.followUpInstructions)
+                section(R.string.visit_document_patient_education_materials, doc.patientEducationMaterials)
+            }
+        }
+    }
+}

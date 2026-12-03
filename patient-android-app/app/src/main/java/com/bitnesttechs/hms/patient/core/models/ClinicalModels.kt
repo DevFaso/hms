@@ -297,3 +297,70 @@ data class ImmunizationDto(
     @Json(name = "nextDueDate") val nextDueDate: String? = null,
     @Json(name = "notes") val notes: String? = null
 )
+
+@JsonClass(generateAdapter = true)
+data class VisitDocumentDto(
+    val patientName: String?,
+    val patientDateOfBirth: String?,
+    val patientMrn: String?,
+    val visitDate: String?,
+    val providerName: String?,
+    val departmentName: String?,
+    val hospitalName: String?,
+    val signedAt: String?,
+    val signedByName: String?,
+    val followUpAppointmentDate: String?,
+    val followUpAppointmentTime: String?,
+    val followUpClinicianName: String?,
+    val followUpDepartmentName: String?,
+    val hospitalPhone: String?,
+    val departmentPhone: String?,
+    val allergies: List<VisitAllergy>?,
+    val medicalHistory: List<VisitMedical>?,
+    val surgicalHistory: List<VisitSurgical>?,
+    val familyHistory: List<VisitFamily>?,
+    val noteAddenda: List<VisitAddendum>?,
+    val encounterId: String,
+    val pendingSignature: Boolean?,
+    val dischargeDiagnoses: List<String>?,
+    val chiefComplaint: String?,
+    val clinicalAssessment: String?,
+    val clinicalPlan: String?,
+    val prescriptionSummary: String?,
+    val referralSummary: String?,
+    val followUpInstructions: String?,
+    val patientEducationMaterials: String?,
+)
+
+@JsonClass(generateAdapter = true)
+data class VisitAllergy(
+    val allergen: String?,
+    val reaction: String?,
+    val severity: String?,
+)
+
+@JsonClass(generateAdapter = true)
+data class VisitMedical(
+    val condition: String?,
+    val status: String?,
+)
+
+@JsonClass(generateAdapter = true)
+data class VisitSurgical(
+    val procedure: String?,
+    val date: String?,
+)
+
+@JsonClass(generateAdapter = true)
+data class VisitFamily(
+    val relationship: String?,
+    val condition: String?,
+)
+
+@JsonClass(generateAdapter = true)
+data class VisitAddendum(
+    val content: String?,
+    val authorName: String?,
+    val authorCredentials: String?,
+    val signedAt: String?,
+)

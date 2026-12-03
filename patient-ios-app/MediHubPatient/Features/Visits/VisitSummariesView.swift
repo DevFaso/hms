@@ -48,6 +48,7 @@ struct VisitSummariesView: View {
 
 struct VisitSummaryCard: View {
     let summary: AfterVisitSummaryDTO
+    @State private var showingDocument = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -56,6 +57,12 @@ struct VisitSummaryCard: View {
             headerSection
                 .padding(16)
             if summary.pendingSignature == true { Text("patient_summary_pending".localized).padding(.horizontal) }
+
+            if let id = summary.encounterId, !id.isEmpty {
+                Button("visit_document".localized) { showingDocument = true }
+                    .padding(.horizontal)
+                    .sheet(isPresented: $showingDocument) { VisitDocumentView(id: id).id(id) }
+            }
 
             Divider()
 
@@ -439,4 +446,145 @@ final class VisitSummariesViewModel: ObservableObject {
         )) ?? []
         isLoading = false
     }
+}
+
+struct PatientVisitDocument: Decodable {
+    let patientName: String?
+    let patientDateOfBirth: String?
+    let patientMrn: String?
+    let visitDate: String?
+    let providerName: String?
+    let departmentName: String?
+    let hospitalName: String?
+    let signedAt: String?
+    let signedByName: String?
+    let followUpAppointmentDate: String?
+    let followUpAppointmentTime: String?
+    let followUpClinicianName: String?
+    let followUpDepartmentName: String?
+    let hospitalPhone: String?
+    let departmentPhone: String?
+    let allergies: [VisitAllergy]?
+    let medicalHistory: [VisitMedical]?
+    let surgicalHistory: [VisitSurgical]?
+    let familyHistory: [VisitFamily]?
+    let noteAddenda: [VisitAddendum]?
+    let encounterId: String
+    let pendingSignature: Bool?
+    let dischargeDiagnoses: [String]?
+    let chiefComplaint: String?
+    let clinicalAssessment: String?
+    let clinicalPlan: String?
+    let prescriptionSummary: String?
+    let referralSummary: String?
+    let followUpInstructions: String?
+    let patientEducationMaterials: String?
+}
+
+private struct VisitDocumentView: View {
+    let id: String
+    @State private var document: PatientVisitDocument?
+    @State private var failed = false
+    @State private var attempt = 0
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if let doc = document {
+                        if doc.pendingSignature == true { Text("patient_summary_pending".localized) }
+                        section("visit_document_patient", doc.patientName)
+                        section("visit_document_birth", doc.patientDateOfBirth)
+                        section("visit_document_mrn", doc.patientMrn)
+                        section("visit_document_date", doc.visitDate)
+                        section("visit_document_hospital", doc.hospitalName)
+                        section("visit_document_department", doc.departmentName)
+                        section("visit_document_provider", doc.providerName)
+                        section("visit_document_signature", [doc.signedByName, doc.signedAt].compactMap { $0 }.joined(separator: " · "))
+                        section("visit_document_follow_up", [doc.followUpAppointmentDate, doc.followUpAppointmentTime, doc.followUpDepartmentName, doc.followUpClinicianName].compactMap { $0 }.joined(separator: " · "))
+                        section("visit_document_contact", [doc.departmentPhone, doc.hospitalPhone].compactMap { $0 }.joined(separator: " · "))
+                        section("visit_document_allergy", doc.allergies?.map { row in
+                            [row.allergen, row.reaction, row.severity].compactMap { $0 }.joined(separator: " · ")
+                        }.joined(separator: "\n"))
+                        section("visit_document_medical", doc.medicalHistory?.map { row in
+                            [row.condition, row.status].compactMap { $0 }.joined(separator: " · ")
+                        }.joined(separator: "\n"))
+                        section("visit_document_surgical", doc.surgicalHistory?.map { row in
+                            [row.procedure, row.date].compactMap { $0 }.joined(separator: " · ")
+                        }.joined(separator: "\n"))
+                        section("visit_document_family", doc.familyHistory?.map { row in
+                            [row.relationship, row.condition].compactMap { $0 }.joined(separator: " · ")
+                        }.joined(separator: "\n"))
+                        section("visit_document_addenda", doc.noteAddenda?.filter { $0.signedAt != nil }.map { row in
+                            [row.content, row.authorName, row.authorCredentials, row.signedAt].compactMap { $0 }.joined(separator: " · ")
+                        }.joined(separator: "\n"))
+                        section("visit_document_diagnoses", doc.dischargeDiagnoses?.joined(separator: "\n"))
+                        section("visit_document_chief_complaint", doc.chiefComplaint)
+                        section("visit_document_clinical_assessment", doc.clinicalAssessment)
+                        section("visit_document_clinical_plan", doc.clinicalPlan)
+                        section("visit_document_prescription_summary", doc.prescriptionSummary)
+                        section("visit_document_referral_summary", doc.referralSummary)
+                        section("visit_document_follow_up_instructions", doc.followUpInstructions)
+                        section("visit_document_patient_education_materials", doc.patientEducationMaterials)
+                    } else if failed {
+                        Text("visit_document_error".localized)
+                        Button("retry".localized) { attempt += 1 }
+                    } else {
+                        ProgressView()
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+            }
+            .navigationTitle("visit_document".localized)
+            .task(id: attempt) {
+                failed = false
+                do {
+                    let value: PatientVisitDocument = try await APIClient.shared.get("/encounters/\(id)/avs")
+                    guard !Task.isCancelled else { return }
+                    guard value.encounterId == id else { failed = true; return }
+                    document = value
+                } catch {
+                    if !Task.isCancelled { failed = true }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func section(_ key: String, _ value: String?) -> some View {
+        if let value, !value.isEmpty {
+            VStack(alignment: .leading) {
+                Text(key.localized).font(.headline)
+                Text(value)
+            }
+        }
+    }
+}
+
+struct VisitAllergy: Decodable {
+    let allergen: String?
+    let reaction: String?
+    let severity: String?
+}
+
+struct VisitMedical: Decodable {
+    let condition: String?
+    let status: String?
+}
+
+struct VisitSurgical: Decodable {
+    let procedure: String?
+    let date: String?
+}
+
+struct VisitFamily: Decodable {
+    let relationship: String?
+    let condition: String?
+}
+
+struct VisitAddendum: Decodable {
+    let content: String?
+    let authorName: String?
+    let authorCredentials: String?
+    let signedAt: String?
 }
