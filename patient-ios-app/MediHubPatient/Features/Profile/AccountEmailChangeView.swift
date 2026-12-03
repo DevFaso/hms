@@ -14,7 +14,7 @@ struct AccountEmailService {
     }
     func confirm(code: String) async throws {
         try await client.sendNoContent(.POST, path: "/auth/me/change-email/confirm",
-            body: ["code": code.trimmingCharacters(in: .whitespacesAndNewlines)])
+            body: nil)
     }
 }
 

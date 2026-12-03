@@ -34,7 +34,7 @@ class AccountEmailChangeViewModel @Inject constructor(private val api: ApiServic
     }
 
     fun confirm(code: String) = submit {
-        val result = api.confirmAccountEmail(mapOf("code" to code.trim()))
+        val result = api.confirmAccountEmail(emptyMap())
         if (result.isSuccessful) {
             done = true
             pending = false
