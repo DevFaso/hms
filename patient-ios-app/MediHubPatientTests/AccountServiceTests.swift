@@ -22,6 +22,12 @@ final class AccountServiceTests: XCTestCase {
         super.tearDown()
     }
 
+    func testResetSendsPhoneAsAccountIdentifier() throws {
+        let phone = "+22600001234"
+        let body = try JSONEncoder().encode(PasswordResetRequest(email: phone))
+        XCTAssertEqual(try JSONDecoder().decode([String: String].self, from: body), ["identifier": phone])
+    }
+
     // MARK: - Face ID credentials
 
     func testChangePasswordUpdatesTheFaceIdPassword() async throws {
