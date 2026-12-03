@@ -252,7 +252,7 @@ final class LabResultsViewModel: ObservableObject {
             try Task.checkCancellation()
             results = Array(page.prefix(20))
             offset = start
-            hasMore = page.count > 20
+
         } catch {
             if Task.isCancelled { return }
             var refused = false
