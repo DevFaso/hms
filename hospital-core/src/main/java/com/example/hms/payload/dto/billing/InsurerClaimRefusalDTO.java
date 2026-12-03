@@ -7,6 +7,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -30,6 +31,8 @@ public class InsurerClaimRefusalDTO {
     /** The write-off request the refusal opened, and where it stands. */
     private UUID writeOffId;
     private String writeOffStatus;
+    /** QA D4851: the day of the payer's decision; null on a refusal recorded before it was asked. */
+    private LocalDate decidedOn;
     private String recordedByName;
     private LocalDateTime recordedAt;
 }

@@ -340,7 +340,9 @@ class CashSessionServiceTest {
         CashSessionDTO reviewed = service.review(id, " Vérifiée avec le relevé Orange ");
         assertThat(reviewed.getStatus()).isEqualTo("REVIEWED");
         assertThat(reviewed.getReviewNote()).isEqualTo("Vérifiée avec le relevé Orange");
-        assertThatThrownBy(() -> service.review(id, null)).isInstanceOf(ConflictException.class);
+        // QA D4230 (r81): reviewed twice says it is already reviewed, not that the till is not closed.
+        assertThatThrownBy(() -> service.review(id, null)).isInstanceOf(ConflictException.class)
+            .hasMessage("Cette caisse est déjà marquée vérifiée.");
         // A reviewed till can still be reopened, which clears the review.
         CashSessionDTO reopened = service.reopen(id, "Erreur de compte");
         assertThat(reopened.getReviewNote()).isNull();

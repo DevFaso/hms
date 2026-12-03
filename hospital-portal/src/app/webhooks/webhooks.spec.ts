@@ -118,6 +118,43 @@ describe('WebhooksComponent', () => {
     expect(component.endpoints().length).toBe(1);
   });
 
+  // QA D4316 (r82): revoked keys and endpoints are hidden until asked for.
+  it('hides revoked keys and endpoints until « show revoked » is ticked', () => {
+    api.listKeys.and.returnValue(
+      of([
+        key({ id: 'k1' }),
+        key({ id: 'k2', status: 'REVOKED' }),
+        key({ id: 'k3', status: 'REVOKED' }),
+      ]),
+    );
+    api.listEndpoints.and.returnValue(
+      of([endpoint({ id: 'e1' }), endpoint({ id: 'e2', status: 'REVOKED' })]),
+    );
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const keyRows = () => el.querySelectorAll('section:first-of-type tbody tr').length;
+    expect(keyRows()).toBe(1);
+    expect(component.visibleEndpoints().map((e) => e.id)).toEqual(['e1']);
+
+    const keysToggle = el.querySelector<HTMLInputElement>('[data-testid="show-revoked-keys"]')!;
+    expect(keysToggle.checked).toBeFalse();
+    keysToggle.click();
+    fixture.detectChanges();
+    expect(keyRows()).toBe(3);
+
+    el.querySelector<HTMLInputElement>('[data-testid="show-revoked-endpoints"]')!.click();
+    fixture.detectChanges();
+    expect(component.visibleEndpoints().map((e) => e.id)).toEqual(['e1', 'e2']);
+  });
+
+  it('says the live list is empty when every key is revoked, and offers no toggle without revoked rows', () => {
+    api.listKeys.and.returnValue(of([key({ id: 'k2', status: 'REVOKED' })]));
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="all-keys-revoked"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="show-revoked-endpoints"]')).toBeNull();
+  });
+
   it('carries no scope chip or hint of its own: the route gate owns them', () => {
     // The route is flagged requiresHospitalScope: the shell shows the one
     // chip and builds this page only with a hospital pinned.

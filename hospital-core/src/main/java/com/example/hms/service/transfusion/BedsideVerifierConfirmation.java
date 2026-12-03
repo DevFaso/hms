@@ -47,7 +47,8 @@ public class BedsideVerifierConfirmation {
     public static final String FIELD_SECRET = "verifierSecret";
 
     static final String ACTION = "transfusion bedside second check";
-    static final String AUDIT_ENTITY = "TransfusionBedsideVerifier";
+    /** QA D4808: the audit entity token, labelled in the portal; never a class name. */
+    static final String AUDIT_ENTITY = "TRANSFUSION_BEDSIDE_VERIFIER";
 
     public static final String METHOD_TOTP = "TOTP";
     public static final String METHOD_PASSWORD = "PASSWORD";

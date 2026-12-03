@@ -735,6 +735,40 @@ class ReceptionServiceImplTest {
         }
 
         @Test
+        @DisplayName("QA D4236 (r81): each row says what the patient owes and on which invoice")
+        void eachRowNamesTheAmountAndTheInvoice() {
+            Appointment appt = makeAppointment(AppointmentStatus.SCHEDULED);
+            when(appointmentRepo.findByHospital_IdAndAppointmentDate(hospitalId, today))
+                    .thenReturn(List.of(appt));
+            when(encounterRepo.findByAppointmentIdIn(any())).thenReturn(Collections.emptyList());
+            when(encounterRepo.findWalkInsForHospitalAndPeriod(eq(hospitalId), any(), any()))
+                    .thenReturn(Collections.emptyList());
+            when(insuranceRepo.findByPatient_IdAndAssignment_Hospital_Id(any(), eq(hospitalId)))
+                    .thenReturn(Collections.emptyList());
+            when(invoiceRepo.existsOutstandingBalance(any(), eq(hospitalId))).thenReturn(true);
+            BillingInvoice newer = mock(BillingInvoice.class);
+            when(newer.getStatus()).thenReturn(InvoiceStatus.SENT);
+            when(newer.getTotalAmount()).thenReturn(new BigDecimal("2500.00"));
+            when(newer.getAmountPaid()).thenReturn(BigDecimal.ZERO);
+            when(newer.getInvoiceNumber()).thenReturn("TWP-2026-000060");
+            BillingInvoice older = mock(BillingInvoice.class);
+            when(older.getStatus()).thenReturn(InvoiceStatus.PARTIALLY_PAID);
+            when(older.getTotalAmount()).thenReturn(new BigDecimal("3000.00"));
+            when(older.getAmountPaid()).thenReturn(new BigDecimal("1800.00"));
+            when(older.getInvoiceNumber()).thenReturn("TWP-2026-000057");
+            BillingInvoice paid = mock(BillingInvoice.class);
+            when(paid.getStatus()).thenReturn(InvoiceStatus.PAID);
+            when(invoiceRepo.findByPatient_IdAndHospital_Id(any(), eq(hospitalId), any()))
+                    .thenReturn(new PageImpl<>(List.of(newer, paid, older)));
+
+            ReceptionQueueItemDTO row = service.getPaymentsPending(today, hospitalId).get(0);
+
+            assertThat(row.getBalanceDue()).isEqualByComparingTo("3700");
+            assertThat(row.getOpenInvoiceCount()).isEqualTo(2);
+            assertThat(row.getOldestOpenInvoiceNumber()).isEqualTo("TWP-2026-000057");
+        }
+
+        @Test
         @DisplayName("walk-in IN_PROGRESS computed as IN_PROGRESS")
         void walkInInProgressStatus() {
             when(appointmentRepo.findByHospital_IdAndAppointmentDate(hospitalId, today))
@@ -779,6 +813,15 @@ class ReceptionServiceImplTest {
     @Nested
     @DisplayName("getPatientSnapshot()")
     class GetPatientSnapshot {
+
+        @Test
+        @DisplayName("QA D4284: in global view (no hospital) the snapshot is refused with « select a hospital », not a 500")
+        void globalViewIsRefusedNotA500() {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.getPatientSnapshot(patientId, null))
+                .isInstanceOf(com.example.hms.exception.HospitalScopeRefusedException.class)
+                .extracting("reason").isEqualTo(com.example.hms.exception.HospitalScopeRefusedException.GLOBAL_VIEW);
+            org.mockito.Mockito.verifyNoInteractions(patientRepo, insuranceRepo, invoiceRepo);
+        }
 
         @Test
         @DisplayName("returns snapshot with billing and insurance info")

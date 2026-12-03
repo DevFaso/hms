@@ -23,6 +23,7 @@ import { actionRoles } from '../../core/action-permissions';
 import { AllergyReviewDialogComponent } from '../../shared/allergy-acknowledgement/allergy-review-dialog.component';
 import { refusalReason } from '../../shared/refusal-reason';
 import { ImagingPreAuthEntryComponent } from '../../billing/line-pre-authorisation/imaging-pre-auth-entry.component';
+import { PluralPipe } from '../../shared/i18n/plural';
 
 /** Policy 4: the notice of an allergy conflict awaiting the prescriber's review (its reference is the order). */
 export const ALLERGY_REVIEW_REFERENCE = 'PRESCRIPTION_ALLERGY_REVIEW';
@@ -57,6 +58,7 @@ const SERVER_TIME = new ServerTimePipe();
   selector: 'app-in-basket-panel',
   standalone: true,
   imports: [
+    PluralPipe,
     CommonModule,
     TranslateModule,
     RovingFocusDirective,
@@ -193,6 +195,18 @@ export class InBasketPanelComponent {
   openWork(item: InBasketItem): void {
     const link = this.workLink(item);
     if (link) this.router.navigate(link.path, link.query ? { queryParams: link.query } : undefined);
+  }
+
+  /**
+   * QA D4086: a chat message filed in the inbox (one item per conversation). It opens that
+   * conversation; reading it there removes the item.
+   */
+  isChatConversation(item: InBasketItem): boolean {
+    return item.referenceType === 'CHAT_CONVERSATION' && !!item.referenceId;
+  }
+
+  openChat(item: InBasketItem): void {
+    this.router.navigate(['/chat'], { queryParams: { with: item.referenceId } });
   }
 
   isNoteToSign(item: InBasketItem): boolean {

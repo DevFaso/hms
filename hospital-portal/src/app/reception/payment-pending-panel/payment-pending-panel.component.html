@@ -6,19 +6,42 @@
       <tr>
         <th>{{ 'COMMON.TIME' | translate }}</th>
         <th>{{ 'PATIENTS.PATIENT' | translate }}</th>
+        <th>{{ 'RECEPTION.INVOICE' | translate }}</th>
+        <th class="num">{{ 'RECEPTION.BALANCE' | translate }}</th>
         <th>{{ 'RECEPTION.PROVIDER' | translate }}</th>
         <th>{{ 'STAFF.DEPARTMENT' | translate }}</th>
-        <th></th>
+        <th>
+          <span class="sr-only">{{ 'RECEPTION.COLLECT' | translate }}</span>
+        </th>
       </tr>
     </thead>
     <tbody>
-      @for (item of items; track item.patientId + (item.appointmentId ?? '')) {
-        <tr>
-          <td>{{ item.appointmentTime | dash }}</td>
+      <!-- QA D4236 (r81): one row per patient (the balance is the patient's), with its invoice and amount. -->
+      @for (row of rows; track row.item.patientId) {
+        @let item = row.item;
+        <tr [attr.data-testid]="'pending-row-' + item.patientId">
+          <td>{{ row.times | dash }}</td>
           <td>
             <button class="patient-link" (click)="patientClicked.emit(item.patientId)">
               {{ item.patientName }}
             </button>
+          </td>
+          <td [attr.data-testid]="'pending-invoice-' + item.patientId">
+            {{ item.oldestOpenInvoiceNumber | dash }}
+            @if ((item.openInvoiceCount ?? 0) > 1) {
+              <span class="muted">{{
+                (item.openInvoiceCount ?? 1) - 1
+                  | pluralKey: 'RECEPTION.MORE_INVOICES'
+                  | translate: { count: (item.openInvoiceCount ?? 1) - 1 }
+              }}</span>
+            }
+          </td>
+          <td class="num" [attr.data-testid]="'pending-balance-' + item.patientId">
+            @if (item.balanceDue !== null && item.balanceDue !== undefined) {
+              {{ item.balanceDue | cfa: 'XOF' }}
+            } @else {
+              —
+            }
           </td>
           <td>{{ item.providerName | dash }}</td>
           <td>{{ item.departmentName | dash }}</td>

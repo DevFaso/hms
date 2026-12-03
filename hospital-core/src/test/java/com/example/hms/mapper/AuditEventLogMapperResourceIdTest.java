@@ -15,6 +15,13 @@ class AuditEventLogMapperResourceIdTest {
     }
 
     @Test
+    void thePlaceholderIsNotAName_D4808() {
+        assertThat(AuditEventLogMapper.shownResourceName("Unknown Resource")).isNull();
+        assertThat(AuditEventLogMapper.shownResourceName(" ")).isNull();
+        assertThat(AuditEventLogMapper.shownResourceName("USER")).isEqualTo("USER");
+    }
+
+    @Test
     void aRealIdIsKept() {
         assertThat(AuditEventLogMapper.shownResourceId("7f1c0d5e-0000-4000-8000-000000000001"))
             .isEqualTo("7f1c0d5e-0000-4000-8000-000000000001");

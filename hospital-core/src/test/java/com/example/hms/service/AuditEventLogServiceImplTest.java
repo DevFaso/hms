@@ -752,6 +752,27 @@ class AuditEventLogServiceImplTest {
         assertThat(written.getIpAddress()).isEqualTo("41.203.10.7");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0} written with no entity is about the account (D4808)")
+    @org.junit.jupiter.params.provider.EnumSource(value = AuditEventType.class,
+        names = {"LOGIN", "LOGOUT", "LOGIN_FAILURE", "ACCOUNT_LOCKED", "MFA_FAILURE"})
+    void aSignInRowWithNoEntityIsAboutTheAccount_D4808(AuditEventType type) {
+        User nurse = new User();
+        nurse.setId(UUID.randomUUID());
+        nurse.setUsername("awa.nurse");
+        when(userRepository.findById(nurse.getId())).thenReturn(Optional.of(nurse));
+        when(auditRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        AuditEventRequestDTO row = signInRow(nurse, type);
+        row.setEntityType(null);
+        row.setResourceId(null);
+
+        auditService.logEvent(row);
+
+        com.example.hms.model.AuditEventLog written = saved().getValue();
+        assertThat(written.getEntityType()).isEqualTo("USER");
+        assertThat(written.getResourceId()).isEqualTo(nurse.getId().toString());
+        assertThat(written.getResourceName()).isEqualTo("USER").isNotEqualTo("Unknown Resource");
+    }
+
     @Test
     @DisplayName("D4263: a patient-only account's sign-in row is filed at no hospital")
     void aPatientSignInRowIsFiledAtNoHospital_D4263() {

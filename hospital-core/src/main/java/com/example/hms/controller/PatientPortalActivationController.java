@@ -3,6 +3,7 @@ package com.example.hms.controller;
 import com.example.hms.controller.support.ControllerAuthUtils;
 import com.example.hms.payload.dto.AssignmentActivationCodeDTO;
 import com.example.hms.payload.dto.NotificationDeliveryStatusDTO;
+import com.example.hms.payload.dto.PortalActivationSmsStatusDTO;
 import com.example.hms.security.audit.WriteAudited;
 import com.example.hms.service.UserRoleHospitalAssignmentService;
 import com.example.hms.utility.ActivationDeliveryTracker;
@@ -15,6 +16,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -61,6 +63,20 @@ public class PatientPortalActivationController {
         return ResponseEntity.ok()
             .cacheControl(CacheControl.noStore())
             .body(assignmentService.revealPatientActivationCode(patientId, hospitalId));
+    }
+
+    @Operation(summary = "What became of the patient's latest activation SMS",
+        description = "QA D4712: the provider's delivery state for the pending invitation at the acting hospital, "
+            + "with the number masked. 204 when no SMS was tracked.",
+        security = @SecurityRequirement(name = "bearerAuth"))
+    @PreAuthorize(DESK)
+    @GetMapping("/sms-status")
+    public ResponseEntity<PortalActivationSmsStatusDTO> smsStatus(@PathVariable UUID patientId, Authentication auth) {
+        authUtils.requireAuth(auth);
+        UUID hospitalId = authUtils.resolveHospitalScope(auth, null, true);
+        return assignmentService.patientActivationSmsStatus(patientId, hospitalId)
+            .map(status -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(status))
+            .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     @WriteAudited(skip = true, reason = "service emits DATA_ACCESS for the re-send")

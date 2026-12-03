@@ -4,7 +4,7 @@ import { of, throwError } from 'rxjs';
 import { MAX_PATIENT_DOCUMENT_BYTES, MyDocumentsComponent } from './my-documents.component';
 import { PatientPortalService } from '../../services/patient-portal.service';
 import { ToastService } from '../../core/toast.service';
-import { currentLocale } from '../../shared/i18n/app-locale';
+import { currentLocale, formatFileSize } from '../../shared/i18n/app-locale';
 import { isSubmitBlocked } from '../../shared/forms/submit-guard.testing';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 
@@ -151,12 +151,8 @@ describe('MyDocumentsComponent', () => {
     expect(portalService.listDocuments).toHaveBeenCalledWith('LAB_RESULT', 0, 200); // QA D1347: every page
   });
 
-  it('fileSizeKb should format correctly', () => {
-    // The decimal separator follows the cached UI locale (French by default), so derive it.
-    const expected = new Intl.NumberFormat(currentLocale(), { minimumFractionDigits: 1 }).format(
-      50,
-    );
-    expect(component.fileSizeKb(51200)).toBe(expected);
+  it('QA D4237: a size is written with its unit in the reader language', () => {
+    expect(component.fileSize(51200)).toBe(formatFileSize(51200, currentLocale()));
   });
 });
 

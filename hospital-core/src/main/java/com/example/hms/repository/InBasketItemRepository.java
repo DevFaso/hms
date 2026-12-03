@@ -172,6 +172,50 @@ public interface InBasketItemRepository extends JpaRepository<InBasketItem, UUID
         @Param("hospitalId") UUID hospitalId,
         @Param("referenceType") String referenceType);
 
+    /** QA D4704: one recipient's copy of an item filed for a reference - how far that reader got. */
+    interface ReferenceItemState {
+        UUID getReferenceId();
+
+        InBasketItemStatus getStatus();
+
+        java.time.LocalDateTime getReadAt();
+
+        java.time.LocalDateTime getAcknowledgedAt();
+    }
+
+    /**
+     * QA D4704: every recipient's copy of the items filed for these references, so the sender of a
+     * request can be told whether the platform read or handled it. States only: no title, no body.
+     */
+    @Query("""
+        SELECT i.referenceId AS referenceId, i.status AS status, i.readAt AS readAt,
+               i.acknowledgedAt AS acknowledgedAt
+          FROM InBasketItem i
+         WHERE i.referenceType = :referenceType AND i.referenceId IN :referenceIds
+        """)
+    List<ReferenceItemState> findStatesForReferences(
+        @Param("referenceType") String referenceType,
+        @Param("referenceIds") java.util.Collection<UUID> referenceIds);
+
+    /**
+     * QA D4086: whether this recipient still has an item for the reference that nobody acknowledged
+     * (a conversation already waiting in their inbox).
+     */
+    boolean existsByReferenceIdAndReferenceTypeAndRecipientUser_IdAndStatusNot(
+        UUID referenceId, String referenceType, UUID recipientUserId, InBasketItemStatus status);
+
+    /** QA D4086: removes one recipient's items for a reference (a conversation they have now read). */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("""
+        DELETE FROM InBasketItem i
+        WHERE i.referenceId = :referenceId AND i.referenceType = :referenceType
+          AND i.recipientUser.id = :recipientUserId
+        """)
+    int deleteForReferenceAndRecipient(
+        @Param("referenceId") UUID referenceId,
+        @Param("referenceType") String referenceType,
+        @Param("recipientUserId") UUID recipientUserId);
+
     /**
      * QA D4900 (r82): the copies of an alert nobody has acknowledged yet, every recipient: the people who hold it,
      * whom a worse reading must reach and whose copy must show it.

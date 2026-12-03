@@ -39,6 +39,7 @@ import {
   cfaAmountMessageKey,
   cfaAmountProblem,
 } from '../../shared/cfa-amount';
+import { PluralKeyPipe } from '../../shared/pipes/plural-key.pipe';
 import { DashPipe } from '../../shared/pipes/dash.pipe';
 import {
   MOBILE_MONEY_OPERATORS,
@@ -60,13 +61,44 @@ interface OpenInvoice {
 @Component({
   selector: 'app-payment-pending-panel',
   standalone: true,
-  imports: [DashPipe, CommonModule, FormsModule, TranslateModule, CfaPipe, DialogFocusDirective],
+  imports: [
+    DashPipe,
+    CommonModule,
+    FormsModule,
+    TranslateModule,
+    CfaPipe,
+    DialogFocusDirective,
+    PluralKeyPipe,
+  ],
   templateUrl: './payment-pending-panel.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './payment-pending-panel.component.scss',
 })
 export class PaymentPendingPanelComponent {
   @Input() items: ReceptionQueueItem[] = [];
+
+  /**
+   * QA D4236 (r81): one row per patient, with every visit time of the day: the balance and the invoices are the
+   * patient's, so two visits never show as two identical rows.
+   */
+  get rows(): { item: ReceptionQueueItem; times: string | null }[] {
+    const byPatient = new Map<string, { item: ReceptionQueueItem; times: string[] }>();
+    for (const item of this.items) {
+      const row = byPatient.get(item.patientId);
+      if (row) {
+        if (item.appointmentTime) row.times.push(item.appointmentTime);
+      } else {
+        byPatient.set(item.patientId, {
+          item,
+          times: item.appointmentTime ? [item.appointmentTime] : [],
+        });
+      }
+    }
+    return [...byPatient.values()].map(({ item, times }) => ({
+      item,
+      times: times.length ? times.join(', ') : null,
+    }));
+  }
   @Output() patientClicked = new EventEmitter<string>();
   @Output() paymentCollected = new EventEmitter<void>();
 

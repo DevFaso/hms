@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, ElementRef, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -6,6 +13,10 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../../core/toast.service';
 import { refusalReason } from '../../shared/refusal-reason';
 import { refuseFields } from '../../shared/forms/invalid-fields';
+import {
+  SentPlatformRequest,
+  SentPlatformRequestsComponent,
+} from './sent-platform-requests.component';
 
 const SUBJECT_ID = 'platform-request-subject';
 const MESSAGE_ID = 'platform-request-message';
@@ -17,11 +28,12 @@ export const PLATFORM_REQUEST_MESSAGE_MAX = 2000;
 /**
  * QA D4308: a hospital administrator writes to the platform administrators.
  * The request lands in their inbox; nothing is sent by SMS or e-mail.
+ * QA D4704 (r82): the hospital's sent requests are listed below the form, with their status.
  */
 @Component({
   selector: 'app-platform-request',
   standalone: true,
-  imports: [FormsModule, TranslateModule],
+  imports: [FormsModule, TranslateModule, SentPlatformRequestsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="platform-request" data-testid="platform-request">
@@ -88,6 +100,7 @@ export const PLATFORM_REQUEST_MESSAGE_MAX = 2000;
           </div>
         </form>
       }
+      <app-sent-platform-requests (followUp)="followUp($event)" />
     </section>
   `,
   styles: `
@@ -157,6 +170,20 @@ export class PlatformRequestComponent {
   subject = '';
   message = '';
 
+  private readonly sentList = viewChild(SentPlatformRequestsComponent);
+
+  /** QA D4704: « Relancer » opens the form with a subject quoting the request's reference. */
+  followUp(request: SentPlatformRequest): void {
+    const subject = this.translate.instant('inBasket.platformRequest.followUpSubject', {
+      reference: request.reference,
+      subject: request.subject,
+    });
+    this.subject = String(subject).slice(0, this.subjectMax);
+    this.message = '';
+    this.error.set(null);
+    this.open.set(true);
+  }
+
   cancel(): void {
     this.open.set(false);
     this.error.set(null);
@@ -186,6 +213,7 @@ export class PlatformRequestComponent {
           this.message = '';
           this.open.set(false);
           this.toast.success(this.translate.instant('inBasket.platformRequest.sent'));
+          this.sentList()?.reload();
         },
         error: (err: unknown) => {
           this.sending.set(false);

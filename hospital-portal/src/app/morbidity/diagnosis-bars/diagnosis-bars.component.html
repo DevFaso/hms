@@ -5,9 +5,14 @@
     @for (slice of slices(); track trackKey(slice)) {
       <li class="dx-bars__row">
         <span class="dx-bars__name">
-          {{ slice.display }}
-          @if (slice.code) {
-            <span class="dx-bars__code">{{ slice.code }}</span>
+          {{ label(slice) }}
+          @for (code of codes(slice); track code) {
+            <span class="dx-bars__code">{{ code }}</span>
+          }
+          @if (slice.immediatelyNotifiable) {
+            <span class="dx-bars__notifiable" data-testid="dx-notifiable">{{
+              'MORBIDITY.IMMEDIATE' | translate
+            }}</span>
           }
         </span>
         <span class="dx-bars__track" aria-hidden="true">

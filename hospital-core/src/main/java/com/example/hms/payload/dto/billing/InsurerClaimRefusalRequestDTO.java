@@ -14,6 +14,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.UUID;
 
 /**
@@ -41,6 +42,10 @@ public class InsurerClaimRefusalRequestDTO {
     @Size(max = 500, message = "{billing.claim.reasonTooLong}")
     @NoCardNumber
     private String reason;
+
+    /** QA D4851: the day of the payer's decision, as on its statement; not in the future, not before the send. */
+    @NotNull(message = "{billing.claim.refusal.decidedOnRequired}")
+    private LocalDate decidedOn;
 
     @NotNull(message = "{billing.claim.refusal.resolutionRequired}")
     private ClaimRefusalResolution resolution;

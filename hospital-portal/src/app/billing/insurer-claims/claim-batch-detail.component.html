@@ -74,13 +74,21 @@
           </div>
           <div>
             <dt>{{ 'INSURER_CLAIMS.BATCHES.SUBMITTED_ON' | translate }}</dt>
-            <dd>
+            <dd data-testid="claim-batch-submitted-on">
               {{ b.submittedOn | dayMonth: undefined : true }}
               @if (b.submittedByName) {
                 <span class="muted">· {{ b.submittedByName }}</span>
               }
             </dd>
           </div>
+          @if (b.payerReceivedOn && !canBuild) {
+            <div>
+              <dt>{{ 'INSURER_CLAIMS.BATCH.RECEIVED_BY_PAYER' | translate }}</dt>
+              <dd data-testid="claim-batch-received-on">
+                {{ b.payerReceivedOn | dayMonth: undefined : true }}
+              </dd>
+            </div>
+          }
           @if (b.payerReference) {
             <div>
               <dt>{{ 'INSURER_CLAIMS.BATCH.PAYER_REFERENCE' | translate }}</dt>
@@ -89,6 +97,20 @@
           }
         }
       </dl>
+      @if (b.sendDateCorrectedAt) {
+        <p class="claims-note" data-testid="claim-batch-send-date-corrected">
+          {{
+            'INSURER_CLAIMS.BATCH.SEND_DATE_CORRECTED_LINE'
+              | translate
+                : {
+                    at: (b.sendDateCorrectedAt | serverTime | dateTime),
+                    by: b.sendDateCorrectedByName || '—',
+                    first: (b.submittedOnFirst | dayMonth: undefined : true),
+                    reason: b.sendDateCorrectionReason,
+                  }
+          }}
+        </p>
+      }
       @if (b.status === 'CANCELLED' && b.cancelReason) {
         <p class="claims-warning" data-testid="claim-batch-cancel-reason">
           {{ 'INSURER_CLAIMS.BATCH.CANCELLED_LINE' | translate: { reason: b.cancelReason } }}
@@ -135,6 +157,8 @@
               id="claim-submitted-on"
               name="submittedOn"
               required
+              [attr.min]="b.periodTo || null"
+              [attr.max]="today"
               [ngModel]="submittedOn()"
               (ngModelChange)="submittedOn.set($event ?? '')"
             />
@@ -183,46 +207,154 @@
     @if (isSent() && canBuild) {
       <section class="claims-panel" aria-labelledby="claim-batch-receipt">
         <h2 id="claim-batch-receipt">{{ 'INSURER_CLAIMS.BATCH.RECEIPT_TITLE' | translate }}</h2>
-        <form class="claims-form" (ngSubmit)="saveReceipt()">
-          <div>
-            <label for="claim-received-on"
-              >{{ 'INSURER_CLAIMS.BATCH.RECEIVED_ON' | translate }} *</label
-            >
-            <input
-              appFormControl
-              type="date"
-              id="claim-received-on"
-              name="receivedOn"
-              required
-              data-testid="claim-received-on"
-              [attr.min]="b.submittedOn || null"
-              [ngModel]="receivedOn()"
-              (ngModelChange)="receivedOn.set($event ?? '')"
-            />
-          </div>
-          <div class="claims-actions">
+        @if (b.payerReceivedOn && !editingReceipt()) {
+          <!-- QA D4852: the receipt recorded is shown, not an empty form inviting a second entry. -->
+          <p data-testid="claim-receipt-recorded">
+            {{
+              'INSURER_CLAIMS.BATCH.RECEIVED_RECORDED'
+                | translate: { date: (b.payerReceivedOn | dayMonth: undefined : true) }
+            }}
+            @if (b.payerReference) {
+              <span class="muted">· {{ b.payerReference }}</span>
+            }
+          </p>
+        } @else {
+          <form class="claims-form" (ngSubmit)="saveReceipt()">
+            <div>
+              <label for="claim-received-on"
+                >{{ 'INSURER_CLAIMS.BATCH.RECEIVED_ON' | translate }} *</label
+              >
+              <input
+                appFormControl
+                type="date"
+                id="claim-received-on"
+                name="receivedOn"
+                required
+                data-testid="claim-received-on"
+                [attr.min]="b.submittedOn || null"
+                [attr.max]="today"
+                [ngModel]="receivedOn()"
+                (ngModelChange)="receivedOn.set($event ?? '')"
+              />
+            </div>
+            <div class="claims-actions">
+              <button
+                type="submit"
+                class="btn-secondary btn-sm"
+                data-testid="claim-receipt-save"
+                [disabled]="busy()"
+                appSubmitGuard
+                submitGuardRequired
+              >
+                {{ 'COMMON.SAVE' | translate }}
+              </button>
+              @if (editingReceipt()) {
+                <button
+                  type="button"
+                  class="btn-secondary btn-sm"
+                  (click)="editingReceipt.set(false)"
+                >
+                  {{ 'COMMON.CANCEL' | translate }}
+                </button>
+              }
+            </div>
+          </form>
+        }
+        <div class="claims-actions">
+          @if (b.payerReceivedOn && !editingReceipt()) {
             <button
-              type="submit"
+              type="button"
               class="btn-secondary btn-sm"
-              data-testid="claim-receipt-save"
-              [disabled]="busy()"
-              appSubmitGuard
-              submitGuardRequired
+              data-testid="claim-receipt-change"
+              (click)="editingReceipt.set(true)"
             >
-              {{ 'COMMON.SAVE' | translate }}
+              {{ 'INSURER_CLAIMS.BATCH.CHANGE_RECEIPT' | translate }}
             </button>
-            @if (isFinance && b.status === 'SUBMITTED') {
+          }
+          @if (isFinance && !correctingSendDate()) {
+            <button
+              type="button"
+              class="btn-secondary btn-sm"
+              data-testid="claim-send-date-correct"
+              (click)="startSendDateCorrection()"
+            >
+              {{ 'INSURER_CLAIMS.BATCH.CORRECT_SEND_DATE' | translate }}
+            </button>
+          }
+          @if (isFinance && b.status === 'SUBMITTED') {
+            <button
+              type="button"
+              class="btn-secondary btn-sm"
+              data-testid="claim-batch-cancel"
+              (click)="cancelling.set(true)"
+            >
+              {{ 'INSURER_CLAIMS.BATCH.CANCEL' | translate }}
+            </button>
+          }
+        </div>
+        @if (correctingSendDate()) {
+          <form
+            class="claims-sub claims-form"
+            data-testid="claim-send-date-form"
+            (ngSubmit)="confirmSendDateCorrection()"
+          >
+            <p class="claims-note claims-wide">
+              {{ 'INSURER_CLAIMS.BATCH.SEND_DATE_HELP' | translate }}
+            </p>
+            <div>
+              <label for="claim-send-date-new"
+                >{{ 'INSURER_CLAIMS.BATCH.SEND_DATE_NEW' | translate }} *</label
+              >
+              <input
+                appFormControl
+                type="date"
+                id="claim-send-date-new"
+                name="sendDateNew"
+                required
+                data-testid="claim-send-date-new"
+                [attr.min]="b.periodTo || null"
+                [attr.max]="today"
+                [ngModel]="sendDateNew()"
+                (ngModelChange)="sendDateNew.set($event ?? '')"
+              />
+            </div>
+            <div class="claims-wide">
+              <label for="claim-send-date-reason"
+                >{{ 'INSURER_CLAIMS.BATCH.SEND_DATE_REASON' | translate }} *</label
+              >
+              <input
+                appFormControl
+                type="text"
+                id="claim-send-date-reason"
+                name="sendDateReason"
+                maxlength="500"
+                required
+                data-testid="claim-send-date-reason"
+                [ngModel]="sendDateReason()"
+                (ngModelChange)="sendDateReason.set($event ?? '')"
+              />
+            </div>
+            <div class="claims-actions">
+              <button
+                type="submit"
+                class="btn-primary btn-sm"
+                data-testid="claim-send-date-confirm"
+                [disabled]="busy()"
+                appSubmitGuard
+                submitGuardRequired
+              >
+                {{ 'INSURER_CLAIMS.BATCH.CORRECT_SEND_DATE' | translate }}
+              </button>
               <button
                 type="button"
                 class="btn-secondary btn-sm"
-                data-testid="claim-batch-cancel"
-                (click)="cancelling.set(true)"
+                (click)="correctingSendDate.set(false)"
               >
-                {{ 'INSURER_CLAIMS.BATCH.CANCEL' | translate }}
+                {{ 'COMMON.CANCEL' | translate }}
               </button>
-            }
-          </div>
-        </form>
+            </div>
+          </form>
+        }
         @if (cancelling()) {
           <form class="claims-sub claims-form" (ngSubmit)="confirmCancel()">
             <div class="claims-wide">
@@ -428,6 +560,24 @@
                           }})
                         }
                       </span>
+                      <!-- QA D4851: the payer's decision date, who recorded the refusal and when. -->
+                      <div
+                        class="claims-history-meta"
+                        [attr.data-testid]="'claim-refusal-meta-' + refusal.id"
+                      >
+                        {{
+                          (refusal.decidedOn
+                            ? 'INSURER_CLAIMS.BATCH.REFUSAL_META'
+                            : 'INSURER_CLAIMS.BATCH.REFUSAL_META_NO_DECISION'
+                          )
+                            | translate
+                              : {
+                                  decided: (refusal.decidedOn | dayMonth: undefined : true),
+                                  by: refusal.recordedByName || '—',
+                                  at: (refusal.recordedAt | serverTime | dateTime),
+                                }
+                        }}
+                      </div>
                     </li>
                   }
                 </ul>
@@ -474,6 +624,23 @@
                     />
                   </div>
                   @if (acting()?.mode === 'refuse') {
+                    <div>
+                      <label for="claim-action-decided-on"
+                        >{{ 'INSURER_CLAIMS.BATCH.DECIDED_ON' | translate }} *</label
+                      >
+                      <input
+                        appFormControl
+                        type="date"
+                        id="claim-action-decided-on"
+                        name="decidedOn"
+                        required
+                        data-testid="claim-action-decided-on"
+                        [attr.min]="b.submittedOn || null"
+                        [attr.max]="today"
+                        [ngModel]="decidedOn()"
+                        (ngModelChange)="decidedOn.set($event ?? '')"
+                      />
+                    </div>
                     <div>
                       <label for="claim-action-class"
                         >{{ 'INSURER_CLAIMS.BATCH.REFUSAL_CLASS' | translate }} *</label

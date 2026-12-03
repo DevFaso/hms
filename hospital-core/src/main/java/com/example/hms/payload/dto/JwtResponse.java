@@ -27,6 +27,14 @@ public class JwtResponse {
     private Long sessionEndsAt;
     /** True on a refresh whose session's screen is locked: the portal shows its lock screen. Absent otherwise. */
     private Boolean sessionLocked;
+    /**
+     * QA D4805: on a refresh whose session is not locked, when its lock was last
+     * lifted (epoch ms, server clock; {@link #issuedAt} is the same clock's now).
+     * A reloaded tab that still remembers a lock from before that time knows
+     * another tab unlocked it, and does not lock the session again. Absent
+     * when the session was never unlocked.
+     */
+    private Long sessionUnlockedAt;
 
     private UUID id;
     private String username;

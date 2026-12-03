@@ -51,10 +51,11 @@ class InvoiceItemServiceImplTest {
     private final RoleValidator roleValidator = mock(RoleValidator.class);
     private final ActingScopeResolver actingScopeResolver = mock(ActingScopeResolver.class);
 
+    private final com.example.hms.service.AuditEventLogService audit =
+        mock(com.example.hms.service.AuditEventLogService.class);
     private final InvoiceItemServiceImpl service = new InvoiceItemServiceImpl(itemRepository, invoiceRepository,
         assignmentRepository, treatmentRepository, new InvoiceItemMapper(), billingInvoiceService,
-        mock(MessageSource.class), roleValidator, actingScopeResolver,
-        mock(com.example.hms.service.AuditEventLogService.class));
+        mock(MessageSource.class), roleValidator, actingScopeResolver, audit);
 
     private BillingInvoice invoice;
     private UserRoleHospitalAssignment callerAssignment;
@@ -318,6 +319,79 @@ class InvoiceItemServiceImplTest {
         return InvoiceItemRequestDTO.builder().billingInvoiceId(invoice.getId()).itemDescription("widal")
             .quantity(1).unitPrice(new BigDecimal(price)).itemCategory(ItemCategory.GENERAL)
             .priceListItemId(itemId).build();
+    }
+
+    @Test
+    void anUnpricedLineGivenItsGridItemAtTheGridPriceIsATariffLineWithNoReason_D4857() {
+        var dressing = widal();
+        UUID priceId = UUID.randomUUID();
+        when(priceItems.findActiveByIdForCharge(dressing.getId(), HOSPITAL_ID)).thenReturn(Optional.of(dressing));
+        when(tariffs.resolveItem(HOSPITAL_ID, dressing.getId(), java.time.LocalDate.of(2026, 11, 25))).thenReturn(
+            Optional.of(new com.example.hms.service.billing.TariffResolver.Tariff(dressing.getId(), priceId,
+                dressing.getLabel(), new BigDecimal("3500"))));
+        InvoiceItem unpriced = InvoiceItem.builder().itemDescription("Acte à tarifer").quantity(1)
+            .unitPrice(BigDecimal.ZERO).totalPrice(BigDecimal.ZERO).itemCategory(ItemCategory.SERVICE).build();
+        unpriced.setId(UUID.randomUUID());
+        unpriced.setBillingInvoice(invoice);
+        when(itemRepository.findById(unpriced.getId())).thenReturn(Optional.of(unpriced));
+        InvoiceItemRequestDTO atGrid = typed(dressing.getId(), "3500");
+        atGrid.setItemDescription("Acte à tarifer");
+
+        service.updateInvoiceItem(unpriced.getId(), atGrid, Locale.FRENCH);
+
+        assertThat(unpriced.getPriceListItemId()).isEqualTo(dressing.getId());
+        assertThat(unpriced.getPriceListPriceId()).isEqualTo(priceId);
+        assertThat(unpriced.getPriceSource()).isEqualTo(com.example.hms.enums.InvoiceLinePriceSource.TARIFF);
+        assertThat(unpriced.getOverrideReason()).isNull();
+        assertThat(unpriced.getItemDescription()).isEqualTo("Sérodiagnostic de Widal");
+        assertThat(unpriced.getCoverageCategory()).isEqualTo(com.example.hms.enums.PriceListCategory.LAB_TEST);
+        assertThat(unpriced.getUnitPrice()).isEqualByComparingTo("3500");
+    }
+
+    private InvoiceItem unpricedLine(String price) {
+        InvoiceItem line = InvoiceItem.builder().itemDescription("Acte à tarifer").quantity(1)
+            .unitPrice(new BigDecimal(price)).totalPrice(new BigDecimal(price)).itemCategory(ItemCategory.SERVICE)
+            .priceSource(com.example.hms.enums.InvoiceLinePriceSource.MANUAL).build();
+        line.setId(UUID.randomUUID());
+        line.setBillingInvoice(invoice);
+        when(itemRepository.findById(line.getId())).thenReturn(Optional.of(line));
+        return line;
+    }
+
+    @Test
+    void anItemWithNoPriceThatDayPricesTheLineByHand_review1421F1() {
+        var dressing = widal();
+        when(priceItems.findActiveByIdForCharge(dressing.getId(), HOSPITAL_ID)).thenReturn(Optional.of(dressing));
+        when(tariffs.resolveItem(org.mockito.ArgumentMatchers.eq(HOSPITAL_ID),
+            org.mockito.ArgumentMatchers.eq(dressing.getId()), any())).thenReturn(Optional.empty());
+
+        // From 0 F with no reason: refused, as any line priced by hand from 0 F (QA D2703).
+        InvoiceItem unpriced = unpricedLine("0");
+        InvoiceItemRequestDTO noReason = typed(dressing.getId(), "3500");
+        UUID unpricedId = unpriced.getId();
+        assertThatThrownBy(() -> service.updateInvoiceItem(unpricedId, noReason, Locale.FRENCH))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
+
+        // With the reason (a fresh line: the refused call above rolls back in a real transaction): priced by hand,
+        // the reason kept and the audit row written.
+        unpriced = unpricedLine("0");
+        InvoiceItemRequestDTO withReason = typed(dressing.getId(), "3500");
+        withReason.setOverrideReason("Tarif convenu avec le patient");
+        service.updateInvoiceItem(unpriced.getId(), withReason, Locale.FRENCH);
+        assertThat(unpriced.getPriceSource()).isEqualTo(com.example.hms.enums.InvoiceLinePriceSource.MANUAL);
+        assertThat(unpriced.getOverrideReason()).isEqualTo("Tarif convenu avec le patient");
+        org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> row =
+            org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(audit).logEvent(row.capture());
+        assertThat(row.getValue().getEventType())
+            .isEqualTo(com.example.hms.enums.AuditEventType.INVOICE_LINE_PRICED_MANUALLY);
+
+        // Set to 0 F on the same item: refused without a reason too.
+        InvoiceItem priced = unpricedLine("2000");
+        InvoiceItemRequestDTO toZero = typed(dressing.getId(), "0");
+        UUID pricedId = priced.getId();
+        assertThatThrownBy(() -> service.updateInvoiceItem(pricedId, toZero, Locale.FRENCH))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
     }
 
     @Test

@@ -197,36 +197,38 @@
                     </span>
                   </td>
                   <td class="actions-cell">
-                    @if (a.status === 'PENDING' && canDecide) {
-                      <button
-                        class="btn-secondary btn-sm"
-                        (click)="openDecision(a, 'approve')"
-                        [title]="'DISCHARGE.APPROVE' | translate"
-                      >
-                        {{ 'DISCHARGE.APPROVE' | translate }}
-                      </button>
-                      <button
-                        class="btn-danger btn-sm"
-                        (click)="openDecision(a, 'reject')"
-                        [title]="'DISCHARGE.REJECT' | translate"
-                      >
-                        {{ 'DISCHARGE.REJECT' | translate }}
-                      </button>
-                    }
-                    @if (canCancelApproval(a)) {
-                      <button
-                        class="btn-secondary btn-sm"
-                        (click)="openCancel(a)"
-                        [title]="'COMMON.CANCEL' | translate"
-                      >
-                        {{ 'COMMON.CANCEL' | translate }}
-                      </button>
-                    }
-                    @if (a.status === 'REJECTED' && a.rejectionReason) {
-                      <span class="muted" [title]="a.rejectionReason">
-                        {{ 'DISCHARGE.SEE_REASON' | translate }}
-                      </span>
-                    }
+                    <div class="cell-box row-actions">
+                      @if (a.status === 'PENDING' && canDecide) {
+                        <button
+                          class="btn-secondary btn-sm"
+                          (click)="openDecision(a, 'approve')"
+                          [title]="'DISCHARGE.APPROVE' | translate"
+                        >
+                          {{ 'DISCHARGE.APPROVE' | translate }}
+                        </button>
+                        <button
+                          class="btn-danger btn-sm"
+                          (click)="openDecision(a, 'reject')"
+                          [title]="'DISCHARGE.REJECT' | translate"
+                        >
+                          {{ 'DISCHARGE.REJECT' | translate }}
+                        </button>
+                      }
+                      @if (canCancelApproval(a)) {
+                        <button
+                          class="btn-secondary btn-sm"
+                          (click)="openCancel(a)"
+                          [title]="'COMMON.CANCEL' | translate"
+                        >
+                          {{ 'COMMON.CANCEL' | translate }}
+                        </button>
+                      }
+                      @if (a.status === 'REJECTED' && a.rejectionReason) {
+                        <span class="muted" [title]="a.rejectionReason">
+                          {{ 'DISCHARGE.SEE_REASON' | translate }}
+                        </span>
+                      }
+                    </div>
                   </td>
                 </tr>
               }
@@ -357,38 +359,40 @@
                     </span>
                   </td>
                   <td class="actions-cell">
-                    <button
-                      class="btn-secondary btn-sm"
-                      (click)="openView(s)"
-                      [title]="'COMMON.VIEW' | translate"
-                    >
-                      {{ 'COMMON.VIEW' | translate }}
-                    </button>
-                    @if (!s.isFinalized && canWriteSummary(s)) {
+                    <div class="cell-box row-actions">
                       <button
                         class="btn-secondary btn-sm"
-                        (click)="openEditSummary(s)"
-                        [title]="'COMMON.EDIT' | translate"
+                        (click)="openView(s)"
+                        [title]="'COMMON.VIEW' | translate"
                       >
-                        {{ 'COMMON.EDIT' | translate }}
+                        {{ 'COMMON.VIEW' | translate }}
                       </button>
-                      @if (canFinalizeSummary(s)) {
+                      @if (!s.isFinalized && canWriteSummary(s)) {
                         <button
-                          class="btn-primary btn-sm"
-                          (click)="openFinalize(s)"
-                          [title]="'DISCHARGE.FINALIZE' | translate"
+                          class="btn-secondary btn-sm"
+                          (click)="openEditSummary(s)"
+                          [title]="'COMMON.EDIT' | translate"
                         >
-                          {{ 'DISCHARGE.FINALIZE' | translate }}
+                          {{ 'COMMON.EDIT' | translate }}
+                        </button>
+                        @if (canFinalizeSummary(s)) {
+                          <button
+                            class="btn-primary btn-sm"
+                            (click)="openFinalize(s)"
+                            [title]="'DISCHARGE.FINALIZE' | translate"
+                          >
+                            {{ 'DISCHARGE.FINALIZE' | translate }}
+                          </button>
+                        }
+                        <button
+                          class="btn-danger btn-sm"
+                          (click)="openDelete(s)"
+                          [title]="'COMMON.DELETE' | translate"
+                        >
+                          {{ 'COMMON.DELETE' | translate }}
                         </button>
                       }
-                      <button
-                        class="btn-danger btn-sm"
-                        (click)="openDelete(s)"
-                        [title]="'COMMON.DELETE' | translate"
-                      >
-                        {{ 'COMMON.DELETE' | translate }}
-                      </button>
-                    }
+                    </div>
                   </td>
                 </tr>
               }

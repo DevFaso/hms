@@ -100,6 +100,10 @@ final class ComputedKeys {
     private static Map<String, Domain> registry() {
         Map<String, Domain> d = domains();
         Map<String, Domain> r = new LinkedHashMap<>();
+        // QA D4231 (r81): the day journal's codes in the reader's language, with the code as the fallback.
+        r.put("com/example/hms/service/billing/cash/CashSessionReports.java|prefix + code",
+            new Open("the journal's till, status, kind, method and operator codes go through resolveLabel, which falls"
+                + " back to the code; CashSessionReportsTest.everyJournalCodeHasALabel checks every label exists"));
         // Known specialty codes have localized PDF labels; other entered text falls back unchanged.
         r.put("com/example/hms/service/pharmacy/OrdonnancePdfService.java|\"pdf.ordonnance.specialty.\" + specialization.trim()",
             enumValues("pdf.ordonnance.specialty.", com.example.hms.enums.Specialization.class));

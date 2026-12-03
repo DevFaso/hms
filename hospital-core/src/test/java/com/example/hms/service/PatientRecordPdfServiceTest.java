@@ -281,6 +281,32 @@ class PatientRecordPdfServiceTest {
     }
 
     @Test
+    void theCopyNamesWhoPrintedIt_neverTheirSignInName_D4807() throws Exception {
+        stubHappyPath();
+        com.example.hms.model.User printer = new com.example.hms.model.User();
+        printer.setUsername("r81s.printer.r81");
+        printer.setFirstName("Awa");
+        printer.setLastName("Sawadogo");
+        org.mockito.Mockito.lenient().when(userRepository.findByUsername("r81s.printer.r81"))
+            .thenReturn(Optional.of(printer));
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+            new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                "r81s.printer.r81", null, List.of()));
+        try {
+            String text = textOf(service.render(patientId));
+            assertThat(text).contains("pdf.record.printedBy Awa Sawadogo").doesNotContain("r81s.printer.r81");
+
+            // No name on record: no line at all, rather than the sign-in name.
+            printer.setFirstName(" ");
+            printer.setLastName(null);
+            String nameless = textOf(service.render(patientId));
+            assertThat(nameless).doesNotContain("pdf.record.printedBy").doesNotContain("r81s.printer.r81");
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
     void rendersIdentityStoryboardAndChartAndAuditsTheExportWithoutTheName() throws Exception {
         stubHappyPath();
 

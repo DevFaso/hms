@@ -27,6 +27,7 @@ import { ToastService } from '../../core/toast.service';
 import { CfaPipe } from '../../shared/pipes/cfa.pipe';
 import { DayMonthPipe } from '../../shared/pipes/day-month.pipe';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
+import { PluralKeyPipe } from '../../shared/pipes/plural-key.pipe';
 import { refusalReason } from '../../shared/refusal-reason';
 import { containsCardNumber } from '../../shared/mobile-money-operator';
 import { refuseFields } from '../../shared/forms/invalid-fields';
@@ -65,6 +66,7 @@ export function payerShareReasonId(share: { id: string }): string {
     EnumLabelPipe,
     RouterLink,
     ClaimsNavComponent,
+    PluralKeyPipe,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './payer-shares-list.component.html',

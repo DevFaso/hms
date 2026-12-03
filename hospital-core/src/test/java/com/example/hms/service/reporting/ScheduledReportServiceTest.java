@@ -24,6 +24,8 @@ import com.example.hms.service.EmailService;
 import com.example.hms.service.reporting.ReportGenerationService.GeneratedReport;
 import com.example.hms.i18n.TestMessageSources;
 import com.example.hms.utility.MessageUtil;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -254,8 +256,181 @@ class ScheduledReportServiceTest {
         when(generationService.generate(any(), anyString()))
             .thenThrow(new BusinessException("Unparseable period token 'garbage'"));
 
-        assertThatThrownBy(() -> service.execute(definition, "garbage", true))
+        assertThatThrownBy(() -> service.execute(definition, "202607", true))
             .isInstanceOf(BusinessException.class)
             .hasMessageContaining("Unparseable");
+    }
+
+    /* ── QA D4703 (r82) ─────────────────────────────────────────────── */
+
+    private void verifyNothingStoredOrSent() {
+        verify(runRepository, never()).saveAndFlush(any(ReportRun.class));
+        verify(runRepository, never()).save(any(ReportRun.class));
+        verify(emailService, never()).sendWithAttachment(
+            anyList(), anyList(), anyList(), anyString(), anyString(),
+            any(byte[].class), anyString(), anyString());
+    }
+
+    @Test
+    void qaD4703APeriodThatHasNotEndedIsRefusedOnItsFieldInWords() {
+        definition.setPeriod(ReportPeriod.DAILY);
+        MessageUtil.setMessageSource(TestMessageSources.bundles());
+        LocaleContextHolder.setLocale(Locale.FRENCH);
+        try {
+            String today = LocalDate.now().toString();
+            assertThatThrownBy(() -> service.execute(definition, "2099-12-25", true))
+                .isInstanceOf(FieldBusinessException.class)
+                .hasFieldOrPropertyWithValue("field", "periodToken")
+                .hasFieldOrPropertyWithValue("messageKey", "reportRun.periodNotEnded")
+                .hasMessageContaining("25 déc. 2099")
+                .satisfies(ex -> assertThat(ex.getMessage()).doesNotContain("2099-12-25"));
+            // Today has not ended either.
+            assertThatThrownBy(() -> service.execute(definition, today, true))
+                .hasFieldOrPropertyWithValue("messageKey", "reportRun.periodNotEnded");
+            verifyNothingStoredOrSent();
+        } finally {
+            LocaleContextHolder.resetLocaleContext();
+        }
+    }
+
+    @Test
+    void qaD4703TheCurrentWeekAndMonthAreRefusedTooAndNamedInWords() {
+        MessageUtil.setMessageSource(TestMessageSources.bundles());
+        LocaleContextHolder.setLocale(Locale.FRENCH);
+        try {
+            String thisMonth = java.time.YearMonth.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMM"));
+            assertThatThrownBy(() -> service.execute(definition, thisMonth, true))
+                .hasFieldOrPropertyWithValue("messageKey", "reportRun.periodNotEnded")
+                .satisfies(ex -> assertThat(ex.getMessage()).doesNotContain(thisMonth));
+            definition.setPeriod(ReportPeriod.WEEKLY);
+            assertThatThrownBy(() -> service.execute(definition, "2099-W10", true))
+                .hasFieldOrPropertyWithValue("messageKey", "reportRun.periodNotEnded")
+                .hasMessageContaining("semaine du 2 mars 2099");
+            verifyNothingStoredOrSent();
+        } finally {
+            LocaleContextHolder.resetLocaleContext();
+        }
+    }
+
+    @Test
+    void qaD4703AStoppedReportIsNotRunOnDemand() {
+        definition.setActive(false);
+
+        assertThatThrownBy(() -> service.execute(definition, "202607", true))
+            .isInstanceOf(BusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "reportRun.definitionStopped");
+        verifyNothingStoredOrSent();
+    }
+
+    @Test
+    void qaD4703AnUnreadableTokenIsRefusedOnItsFieldAndNothingIsStored() {
+        assertThatThrownBy(() -> service.execute(definition, "garbage", true))
+            .isInstanceOf(FieldBusinessException.class)
+            .hasFieldOrPropertyWithValue("field", "periodToken")
+            .hasFieldOrPropertyWithValue("messageKey", "report.period.invalid");
+        verifyNothingStoredOrSent();
+    }
+
+    @Test
+    void qaD4703ARefusedSecondRunNamesThePeriodInWords() {
+        MessageUtil.setMessageSource(TestMessageSources.bundles());
+        LocaleContextHolder.setLocale(Locale.FRENCH);
+        definition.setPeriod(ReportPeriod.DAILY);
+        ReportRun sent = ReportRun.builder()
+            .definition(definition).periodToken("2026-11-27")
+            .status(ReportRunStatus.SUCCEEDED).generatedAt(LocalDateTime.of(2026, 11, 28, 6, 0)).build();
+        when(runRepository.saveAndFlush(any(ReportRun.class)))
+            .thenThrow(new DataIntegrityViolationException("uq_report_run_period"));
+        when(runRepository.findByDefinition_IdAndPeriodToken(definition.getId(), "2026-11-27"))
+            .thenReturn(Optional.of(sent));
+        try {
+            assertThatThrownBy(() -> service.execute(definition, "2026-11-27", true))
+                .isInstanceOf(FieldBusinessException.class)
+                .hasFieldOrPropertyWithValue("field", "periodToken")
+                .hasFieldOrPropertyWithValue("messageKey", "reportRun.alreadyGenerated")
+                .hasMessageContaining("27 nov. 2026")
+                .satisfies(ex -> assertThat(ex.getMessage()).doesNotContain("2026-11-27"));
+        } finally {
+            LocaleContextHolder.resetLocaleContext();
+        }
+    }
+
+    @Test
+    void qaD4703ARunMadeBeforeItsPeriodEndedIsReplacedByTheRealOne() {
+        definition.setPeriod(ReportPeriod.DAILY);
+        // « Sent » for 25 December 2025 on 20 December: 0 rows, and it held the slot.
+        ReportRun premature = ReportRun.builder()
+            .definition(definition).periodToken("2025-12-25")
+            .status(ReportRunStatus.SUCCEEDED).rowCount(0)
+            .generatedAt(LocalDateTime.of(2025, 12, 20, 9, 0)).build();
+        premature.setId(UUID.randomUUID());
+        when(runRepository.saveAndFlush(any(ReportRun.class)))
+            .thenThrow(new DataIntegrityViolationException("uq_report_run_period"))
+            .thenAnswer(inv -> inv.getArgument(0));
+        when(runRepository.findByDefinition_IdAndPeriodToken(definition.getId(), "2025-12-25"))
+            .thenReturn(Optional.of(premature));
+
+        ReportRun run = service.execute(definition, "2025-12-25", false);
+
+        assertThat(run.getId()).isEqualTo(premature.getId());
+        assertThat(run.getStatus()).isEqualTo(ReportRunStatus.SUCCEEDED);
+        assertThat(run.getRowCount()).isEqualTo(3);
+        assertThat(run.getGeneratedAt().toLocalDate()).isAfter(LocalDate.of(2025, 12, 25));
+    }
+
+    @Test
+    void qaD4703TheSweepDoesNotSkipAPeriodHeldByARunMadeBeforeItEnded() {
+        when(definitionRepository.findByActiveTrue()).thenReturn(List.of(definition));
+        ReportRun premature = ReportRun.builder()
+            .definition(definition).periodToken("x")
+            .status(ReportRunStatus.SUCCEEDED).rowCount(0)
+            .generatedAt(LocalDateTime.now().minusMonths(3)).build();
+        when(runRepository.findByDefinition_IdAndPeriodToken(any(), anyString()))
+            .thenReturn(Optional.of(premature));
+        when(runRepository.saveAndFlush(any(ReportRun.class)))
+            .thenThrow(new DataIntegrityViolationException("uq_report_run_period"))
+            .thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(service.sweep()).isEqualTo(1);
+    }
+
+    /** A UTC server and a hospital at UTC+1 (no daylight saving), 23:45 UTC = 00:45 on the 29th there. */
+    private ReportRun utcPlusOneHospitalWithRunAt(LocalDateTime serverWallClock) {
+        service.setClock(java.time.Clock.fixed(java.time.Instant.parse("2026-11-28T23:45:00Z"), java.time.ZoneOffset.UTC));
+        definition.setPeriod(ReportPeriod.DAILY);
+        when(definitionRepository.findByActiveTrue()).thenReturn(List.of(definition));
+        lenient().when(definitionRepository.findHospitalTimeZoneById(definition.getId()))
+            .thenReturn(Optional.of("Africa/Lagos"));
+        ReportRun earlier = ReportRun.builder()
+            .definition(definition).periodToken("2026-11-28")
+            .status(ReportRunStatus.SUCCEEDED).rowCount(3)
+            .generatedAt(serverWallClock).build();
+        earlier.setId(UUID.randomUUID());
+        when(runRepository.findByDefinition_IdAndPeriodToken(definition.getId(), "2026-11-28"))
+            .thenReturn(Optional.of(earlier));
+        return earlier;
+    }
+
+    @Test
+    void reviewF2ARunMadeJustAfterTheHospitalsMidnightIsNotPrematureAndIsNotSentTwice() {
+        // 23:30 on the server (UTC) is 00:30 on the 29th at the hospital: the 28th had ended.
+        utcPlusOneHospitalWithRunAt(LocalDateTime.of(2026, 11, 28, 23, 30));
+
+        assertThat(service.sweep()).isZero();
+
+        verify(runRepository, never()).saveAndFlush(any(ReportRun.class));
+        verify(emailService, never()).sendWithAttachment(
+            any(), any(), any(), anyString(), anyString(), any(), anyString(), anyString());
+    }
+
+    @Test
+    void reviewF2ARunMadeBeforeTheHospitalsMidnightIsStillReplaced() {
+        // 22:30 on the server (UTC) is 23:30 on the 28th at the hospital: that day had not ended.
+        utcPlusOneHospitalWithRunAt(LocalDateTime.of(2026, 11, 28, 22, 30));
+        when(runRepository.saveAndFlush(any(ReportRun.class)))
+            .thenThrow(new DataIntegrityViolationException("uq_report_run_period"))
+            .thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(service.sweep()).isEqualTo(1);
     }
 }

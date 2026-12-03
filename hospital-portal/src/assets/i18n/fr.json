@@ -621,7 +621,8 @@
     "FILTER": {
       "USER_NAME": "Nom d'utilisateur",
       "USER_NAME_PLACEHOLDER": "correspondance partielle sur l'acteur",
-      "IMPERSONATOR_USER_ID": "ID de l'utilisateur ayant emprunté l'identité",
+      "IMPERSONATOR_USER_ID": "Administrateur ayant emprunté l'identité",
+      "IMPERSONATOR_UNLISTED": "Personne retenue par une recherche enregistrée",
       "ENTITY_TYPE": "Type d'entité cible",
       "ENTITY_TYPE_PLACEHOLDER": "PATIENT / UTILISATEUR / …",
       "RESOURCE_ID": "ID de la ressource cible",
@@ -805,7 +806,29 @@
     "SEATS_COUNT_ONE": "{{count}} licence utilisateur incluse",
     "SEATS_COUNT_OTHER": "{{count}} licences utilisateurs incluses",
     "USED_BY_ONE": "Utilisé par {{count}} organisation",
-    "USED_BY_OTHER": "Utilisé par {{count}} organisations"
+    "USED_BY_OTHER": "Utilisé par {{count}} organisations",
+    "MODULE": {
+      "ADMISSIONS_TITLE": "Hospitalisations",
+      "ADMISSIONS_DESCRIPTION": "Admissions, lits et sorties",
+      "BILLING_TITLE": "Facturation",
+      "BILLING_DESCRIPTION": "Factures, caisse et assurances",
+      "BLOOD_BANK_TITLE": "Banque de sang",
+      "BLOOD_BANK_DESCRIPTION": "Stock de sang et transfusions",
+      "EMERGENCY_TITLE": "Urgences",
+      "EMERGENCY_DESCRIPTION": "Triage et prise en charge des urgences",
+      "IMAGING_TITLE": "Imagerie",
+      "IMAGING_DESCRIPTION": "Demandes et comptes rendus d’imagerie",
+      "LAB_TITLE": "Laboratoire",
+      "LAB_DESCRIPTION": "Analyses et résultats",
+      "MATERNITY_TITLE": "Maternité",
+      "MATERNITY_DESCRIPTION": "Grossesse, travail et accouchement",
+      "MICROBIOLOGY_TITLE": "Microbiologie",
+      "MICROBIOLOGY_DESCRIPTION": "Cultures et antibiogrammes",
+      "PATIENT_PORTAL_TITLE": "Portail patient",
+      "PATIENT_PORTAL_DESCRIPTION": "Accès des patients à leur dossier",
+      "PHARMACY_TITLE": "Pharmacie",
+      "PHARMACY_DESCRIPTION": "Dispensation et stock de médicaments"
+    }
   },
   "ORG_REGION": {
     "TITLE": "Résidence des données",
@@ -969,8 +992,9 @@
     "RETENTION_OFF": "La conservation limitée du contenu des messages est DÉSACTIVÉE — le contenu est conservé jusqu'à son activation.",
     "FILTER": {
       "INTEGRATION_ID": "Intégration",
-      "INTEGRATION_ID_PLACEHOLDER": "ex. partner.nhis",
-      "ORG_ID": "Identifiant d'organisation",
+      "INTEGRATION_ANY": "Toutes les intégrations",
+      "ORG_ID": "Organisation",
+      "ORG_ANY": "Toutes les organisations",
       "STATUS": "Statut",
       "STATUS_ANY": "Tous",
       "FROM": "De",
@@ -1909,9 +1933,15 @@
     "WRITE_PATCH": "Modification : {{entity}}",
     "WRITE_DELETE": "Suppression : {{entity}}",
     "WRITE_ENTITY_UNKNOWN": "enregistrement",
-    "WRITE_ROUTE": { "INVOICE_EMAILED": "Envoi de la facture par e-mail" },
+    "WRITE_ROUTE": {
+      "INVOICE_EMAILED": "Envoi de la facture par e-mail",
+      "FAMILY_ACCESS_GRANTED": "Accès famille accordé",
+      "FAMILY_ACCESS_REVOKED": "Accès famille retiré"
+    },
     "DETAIL_OPEN": "Afficher le détail",
     "DETAIL_RECIPIENTS": "Destinataires",
+    "DETAIL_BENEFICIARY": "Accordé à",
+    "DETAIL_SECTIONS": "Parties partagées",
     "DETAIL_REASON": "Motif",
     "DETAIL_ATTACHMENT": "PDF de la facture joint",
     "RECIPIENT_KIND": {
@@ -2039,8 +2069,8 @@
       "READ_ONLY_ON": "Mode lecture seule de la plateforme activé",
       "READ_ONLY_OFF_REASON": "Mode lecture seule de la plateforme désactivé : {{reason}}",
       "READ_ONLY_OFF": "Mode lecture seule de la plateforme désactivé",
-      "FLAG_OVERRIDE_DELETED": "Réglage de fonctionnalité supprimé : {{key}}{{scope}} (activé auparavant : {{previous}})",
-      "FLAG_OVERRIDE": "Réglage de fonctionnalité {{verb}} : {{key}} activé={{enabled}}{{scope}} (auparavant {{previous}})",
+      "FLAG_OVERRIDE_DELETED": "Réglage de fonctionnalité supprimé : {{key}}{{scope}} (auparavant : {{previous}})",
+      "FLAG_OVERRIDE": "Réglage de fonctionnalité {{verb}} : {{key}} {{enabled}}{{scope}} (auparavant : {{previous}})",
       "PLAN_TIER_BLOCKED": "Fonctionnalité « {{flag}} » bloquée par le forfait de l’organisation {{org}}",
       "API_KEY_EVENT": "Clé d’API {{verb}} ({{prefix}})",
       "RELEASE_WINDOW": "Fenêtre de mise en production planifiée : {{details}}",
@@ -2586,6 +2616,11 @@
       "CREATED": "créé",
       "UPDATED": "modifié"
     },
+    "FLAG_STATE": {
+      "TRUE": "activé",
+      "FALSE": "désactivé",
+      "NULL": "aucun réglage"
+    },
     "CODE": {
       "HIV": "VIH",
       "TB": "tuberculose",
@@ -2679,6 +2714,7 @@
       "CASH_SESSION_REVIEWED": "Caisse vérifiée"
     },
     "INSURER_CLAIM_EVENT": {
+      "INSURER_CLAIM_SEND_DATE_CORRECTED": "Date d’envoi du bordereau corrigée",
       "INSURER_CLAIM_DRAFT_CREATED": "Brouillon de bordereau créé",
       "INSURER_CLAIM_DRAFT_CHANGED": "Brouillon de bordereau modifié",
       "INSURER_CLAIM_DRAFT_DELETED": "Brouillon de bordereau supprimé",
@@ -3179,6 +3215,9 @@
     "PAYMENT_DUPLICATE_CONFIRM": "Enregistrer un deuxième paiement identique ?",
     "UNPRICED_LINE_HINT": "Ligne sans prix de la grille : indiquez pourquoi vous la tarifez à la main.",
     "CASH_SESSION": {
+      "HISTORY_ROUND_NO_CASH_ONE": "Clôture {{round}} : écart total {{difference}} ; {{lines}} ligne avec écart",
+      "HISTORY_ROUND_ONE": "Clôture {{round}} : espèces attendues {{expected}}, comptées {{counted}}, écart {{difference}} ; {{lines}} ligne avec écart",
+      "LINES_WITH_DIFFERENCE_ONE": "{{count}} ligne avec écart",
       "TITLE": "Ma caisse du jour",
       "EMPTY": "Aucun encaissement ce jour-là : votre caisse s’ouvre au premier paiement que vous encaissez.",
       "TILLS": {
@@ -3191,7 +3230,7 @@
         "CLOSED": "Clôturée",
         "REVIEWED": "Vérifiée"
       },
-      "CASH_TO_COUNT": "Espèces à compter :",
+      "CASH_TO_COUNT": "Espèces à compter",
       "CLOSED_BY": "Caisse clôturée le {{ date }} par {{ name }}",
       "REOPENED_BY": "Rouverte le {{ date }} par {{ name }} — motif : {{ reason }}",
       "BY_METHOD": "Attendu, compté et écart par moyen de paiement",
@@ -3246,7 +3285,7 @@
       "EXPLANATION_VALUE": "Explication de l’écart : {{ text }}",
       "REVIEW_NOTE_VALUE": "Note de vérification : {{ text }}",
       "PHARMACY_LINK": "Clôture de caisse",
-      "LINES_WITH_DIFFERENCE": "{{count}} ligne(s) avec écart",
+      "LINES_WITH_DIFFERENCE": "{{count}} lignes avec écart",
       "REMOVED_LINES": "Lignes retirées des factures",
       "REMOVED_INVOICE": "Facture",
       "REMOVED_LINE": "Ligne retirée",
@@ -3254,8 +3293,8 @@
       "REMOVED_BY": "Retirée par",
       "CASH_DIFFERENCE_VALUE": "Écart espèces : {{ amount }}",
       "HISTORY_TITLE": "Clôtures précédentes (historique)",
-      "HISTORY_ROUND": "Clôture {{round}} : espèces attendues {{expected}}, comptées {{counted}}, écart {{difference}} ; {{lines}} ligne(s) avec écart",
-      "HISTORY_ROUND_NO_CASH": "Clôture {{round}} : écart total {{difference}} ; {{lines}} ligne(s) avec écart"
+      "HISTORY_ROUND": "Clôture {{round}} : espèces attendues {{expected}}, comptées {{counted}}, écart {{difference}} ; {{lines}} lignes avec écart",
+      "HISTORY_ROUND_NO_CASH": "Clôture {{round}} : écart total {{difference}} ; {{lines}} lignes avec écart"
     },
     "UNPRICED_LINES_REASON": "Motif des lignes à 0 F CFA",
     "UNPRICED_LINES_REASON_PLACEHOLDER": "Pourquoi ces lignes sont-elles émises gratuitement ?",
@@ -4368,9 +4407,13 @@
     "DESCRIPTION_LABEL": "Description",
     "DESCRIPTION_PLACEHOLDER": "Décrivez la fonctionnalité…",
     "DISABLED": "Désactivé",
+    "ENABLED_COUNT_ONE": "{{count}} activé",
+    "ENABLED_COUNT_OTHER": "{{count}} activés",
+    "DISABLED_COUNT_ONE": "{{count}} désactivé",
+    "DISABLED_COUNT_OTHER": "{{count}} désactivés",
     "ENABLED": "Activé",
-    "FLAG_DISABLED": "Drapeau {{key}} désactivé",
-    "FLAG_ENABLED": "Drapeau {{key}} activé",
+    "FLAG_DISABLED": "« {{key}} » désactivé",
+    "FLAG_ENABLED": "« {{key}} » activé",
     "FLAG_KEY": "Clé du drapeau",
     "INITIAL_STATE": "État initial",
     "KEY_LABEL": "Clé",
@@ -4383,15 +4426,15 @@
     "NO_FLAGS_MATCHING": "Aucun drapeau ne correspond à « {{query}} »",
     "OFF": "DÉSACTIVÉ",
     "ON": "ACTIVÉ",
-    "OVERRIDE_REMOVED": "Remplacement supprimé pour {{key}}",
-    "OVERRIDE_REMOVE_FAILED": "Échec de la suppression du remplacement pour {{key}}",
+    "OVERRIDE_REMOVED": "Réglage de « {{key}} » supprimé : la valeur par défaut s’applique",
+    "OVERRIDE_REMOVE_FAILED": "Le réglage de « {{key}} » n’a pas pu être supprimé",
     "REMOVE_OVERRIDE_CONFIRM": "Supprimer le remplacement de « {{key}} » ? L’indicateur reprend sa valeur par défaut.",
     "REMOVE_OVERRIDE": "Supprimer le remplacement",
     "SEARCH_PLACEHOLDER": "Rechercher des drapeaux…",
     "SUBTITLE": "Gérer les bascules de fonctionnalité",
     "TITLE": "Indicateurs de fonctionnalités",
     "TOGGLE": "Basculer",
-    "TOGGLE_FAILED": "Échec du basculement de {{key}}",
+    "TOGGLE_FAILED": "« {{key}} » n’a pas pu être activé ou désactivé",
     "DISABLE_FLAG": "Désactiver {{key}}",
     "ENABLE_FLAG": "Activer {{key}}"
   },
@@ -5755,6 +5798,8 @@
     "TYPE_SYSTEM": "Système",
     "UNREAD": "Non lu",
     "UNREAD_COUNT": "{{count}} notifications non lues",
+    "UNREAD_COUNT_ONE": "{{count}} notification non lue",
+    "UNREAD_COUNT_OTHER": "{{count}} notifications non lues",
     "VIEW_ALL": "Voir tout",
     "SETTINGS_SECURITY_NOTE": "Les messages de sécurité de votre compte (réinitialisation du mot de passe, codes de vérification) sont toujours envoyés, quel que soit votre choix.",
     "PREFERENCES_LOAD_FAILED": "Impossible de charger les choix de communication. Réessayez avant de les modifier."
@@ -6291,6 +6336,12 @@
     "ENDPOINTS_TITLE": "Points de terminaison webhook",
     "ENDPOINTS_HINT": "URL HTTPS notifiées lors des événements souscrits. Les contenus ne portent que des identifiants - jamais de données patient - et chaque envoi est signé (HMAC).",
     "NO_ENDPOINTS": "Aucun point de terminaison enregistré.",
+    "SHOW_REVOKED_KEYS_ONE": "Afficher la clé révoquée ({{count}})",
+    "SHOW_REVOKED_KEYS_OTHER": "Afficher les clés révoquées ({{count}})",
+    "SHOW_REVOKED_ENDPOINTS_ONE": "Afficher le point de terminaison révoqué ({{count}})",
+    "SHOW_REVOKED_ENDPOINTS_OTHER": "Afficher les points de terminaison révoqués ({{count}})",
+    "NO_ACTIVE_KEYS": "Aucune clé API active. Les clés révoquées sont masquées.",
+    "NO_ACTIVE_ENDPOINTS": "Aucun point de terminaison actif. Les points de terminaison révoqués sont masqués.",
     "REGISTER_ENDPOINT": "Enregistrer un point de terminaison",
     "EDIT_ENDPOINT": "Modifier le point de terminaison",
     "ENDPOINT_HINT": "Hôtes publics HTTPS uniquement. Le secret de signature est généré côté serveur et affiché une seule fois.",
@@ -6305,6 +6356,8 @@
     "STATUS_DISABLED": "Désactivé automatiquement",
     "STATUS_REVOKED": "Révoqué",
     "DISABLED_HINT": "{{count}} échecs consécutifs - réparez le récepteur puis cliquez sur « Reprendre ».",
+    "DISABLED_HINT_ONE": "{{count}} échec consécutif - réparez le récepteur puis cliquez sur « Reprendre ».",
+    "DISABLED_HINT_OTHER": "{{count}} échecs consécutifs - réparez le récepteur puis cliquez sur « Reprendre ».",
     "PING": "Ping",
     "PING_QUEUED": "Envoi de test en file - il part au prochain balayage.",
     "PAUSE": "Suspendre",
@@ -6799,6 +6852,12 @@
     "MAINTENANCE_MESSAGE": "Message de maintenance",
     "MAINTENANCE_MODE": "Mode maintenance",
     "MANAGED": "Géré",
+    "MODULE_ACTIVE_ONE": "{{count}} actif",
+    "MODULE_ACTIVE_OTHER": "{{count}} actifs",
+    "MODULE_PENDING_ONE": "{{count}} en attente",
+    "MODULE_PENDING_OTHER": "{{count}} en attente",
+    "MODULE_MANAGED_ONE": "{{count}} géré",
+    "MODULE_MANAGED_OTHER": "{{count}} gérés",
     "MANAGED_BY_PLATFORM": "Géré par la plateforme",
     "MAX_ATTEMPTS": "Tentatives de connexion max.",
     "MAX_HOSPITALS": "Hôpitaux max.",
@@ -7865,7 +7924,7 @@
         "DRAFT": "Brouillon",
         "PAID": "Payée",
         "PARTIALLY_PAID": "Partiellement payée",
-        "SENT": "Envoyée",
+        "SENT": "Émise",
         "UNKNOWN": "Inconnu"
       },
       "ALLERGY_VERIFICATION_STATUS": {
@@ -8151,6 +8210,7 @@
         "INSURER_CLAIM_BATCH_DRAFTED": "Brouillon de bordereau préparé ou modifié",
         "INSURER_CLAIM_BATCH_SUBMITTED": "Bordereau envoyé à l’organisme",
         "INSURER_CLAIM_BATCH_CANCELLED": "Bordereau annulé",
+        "INSURER_CLAIM_BATCH_SEND_DATE_CORRECTED": "Date d’envoi du bordereau corrigée",
         "INSURER_CLAIM_BATCH_EXPORTED": "Bordereau exporté",
         "INSURER_PAYMENT_RECORDED": "Règlement assureur enregistré ou affecté",
         "INSURER_PAYMENT_REVERSED": "Règlement assureur annulé",
@@ -8553,7 +8613,7 @@
       "INVOICE_ITEM_CATEGORY": {
         "SERVICE": "Prestation",
         "MEDICATION": "Médicament",
-        "LAB_TEST": "Analyse de laboratoire",
+        "LAB_TEST": "Laboratoire",
         "GENERAL": "Général"
       },
       "AUDIT_ENTITY_TYPE": {
@@ -8874,7 +8934,7 @@
         "OTHER": "Autre"
       },
       "PRICE_LIST_CATEGORY": {
-        "CONSULTATION": "Consultations",
+        "CONSULTATION": "Consultation",
         "LAB_TEST": "Laboratoire",
         "IMAGING": "Imagerie",
         "PROCEDURE": "Acte",
@@ -9578,6 +9638,8 @@
     "MFA_REMOVE_ASK": "Votre compte ne demandera plus de code à la connexion, sauf si votre rôle l’exige. Continuer ?"
   },
   "RECEPTION": {
+    "MORE_INVOICES_ONE": "+ {{count}} autre facture",
+    "MORE_INVOICES": "+ {{count}} autres factures",
     "BOOK_RECALL": "Prendre RDV",
     "CLEAR_PATIENT": "Retirer le patient",
     "CLEAR_PROVIDER": "Retirer le soignant",
@@ -9702,7 +9764,7 @@
     "MARK_ELIGIBILITY_VERIFIED": "Marquer l'éligibilité vérifiée",
     "MARK_VERIFIED": "Marquer comme vérifié",
     "MEDICATIONS": "Médicaments",
-    "METHOD": "Méthode",
+    "METHOD": "Mode de paiement",
     "MISSING_INSURANCE_LABEL": "Assurance manquante",
     "MRN": "N° dossier",
     "NORMAL": "Normal",
@@ -9783,7 +9845,7 @@
     "RECALL_TYPE_OTHER": "Autre",
     "RECALL_TYPE_PREVENTIVE": "Préventif",
     "RECALL_TYPE_RESULT_FOLLOW_UP": "Suivi de résultat",
-    "RECORD_PAYMENT": "Enregistrer le paiement",
+    "RECORD_PAYMENT": "Enregistrer un paiement",
     "REGISTER": "Enregistrer",
     "REGISTERING": "Enregistrement en cours...",
     "REGISTER_WALKIN": "Enregistrer un sans rendez-vous",
@@ -10089,6 +10151,8 @@
     "NO_ROLES": "Aucun rôle trouvé",
     "NO_ROLES_FOUND": "Aucun rôle trouvé",
     "PERMISSIONS": "Autorisations",
+    "PERMISSIONS_COUNT_ONE": "{{count}} autorisation",
+    "PERMISSIONS_COUNT_OTHER": "{{count}} autorisations",
     "ROLE_NAME": "Nom du rôle",
     "SAVE_PERMISSIONS": "Enregistrer les permissions",
     "SEARCH": "Rechercher des rôles...",
@@ -10099,6 +10163,7 @@
     "TITLE": "Rôles et autorisations",
     "USERS_COUNT": "Utilisateurs",
     "CODE_PLACEHOLDER_EXAMPLE": "ex. ROLE_PHARMACIST",
+    "NAME_PLACEHOLDER_EXAMPLE": "ex. Pharmacien(ne) chef",
     "TOAST": {
       "LOAD_FAILED": "Échec du chargement des rôles",
       "NAME_REQUIRED": "Le nom du rôle est requis",
@@ -11009,6 +11074,8 @@
     "title": "Boîte de réception",
     "unreadCount": "Nombre d'éléments non lus",
     "unread": "{{count}} non lus",
+    "unread_ONE": "{{count}} non lu",
+    "unread_OTHER": "{{count}} non lus",
     "urgent": "Urgent",
     "openVisitToSign": "Ouvrir la visite pour signer",
     "lastUpdated": "Dernière actualisation : {{time}}",
@@ -11053,8 +11120,27 @@
       "sending": "Envoi…",
       "sent": "Demande envoyée aux administrateurs de la plateforme.",
       "failed": "La demande n’a pas pu être envoyée. Réessayez.",
-      "required": "Ce champ est obligatoire."
-    }
+      "required": "Ce champ est obligatoire.",
+      "sentTitle": "Demandes envoyées",
+      "sentEmpty": "Votre hôpital n’a encore envoyé aucune demande à la plateforme.",
+      "sentLoadFailed": "Les demandes envoyées n’ont pas pu être chargées.",
+      "reference": "Réf. {{reference}}",
+      "sentByMe": "envoyée par vous",
+      "sentBy": "envoyée par {{name}}",
+      "readOn": "lue le {{date}}",
+      "handledOn": "traitée le {{date}}",
+      "showMessage": "Voir le message",
+      "hideMessage": "Masquer le message",
+      "followUp": "Relancer",
+      "followUpSubject": "Relance réf. {{reference}} : {{subject}}",
+      "more": "Voir plus",
+      "status": {
+        "SENT": "Envoyée",
+        "READ": "Lue",
+        "HANDLED": "Traitée"
+      }
+    },
+    "openChat": "Ouvrir la conversation"
   },
   "common": {
     "loading": "Chargement…"
@@ -12543,6 +12629,8 @@
     "OPEN_PATIENT_RECORD": "Ouvrir le dossier"
   },
   "COVERAGE": {
+    "MAKE_GUARANTOR_PRIMARY": "Garant principal (celui que l’on contacte en premier)",
+    "GUARANTOR_PRIMARY": "Garant principal",
     "PROVIDER_DEFAULTS_TO_PAYER": "Par défaut, le code de l’organisme",
     "TAB": "Couverture",
     "TAB_TITLE": "Assurance et enregistrements hospitaliers",
@@ -12586,7 +12674,7 @@
     "GUARANTOR_RELATIONSHIP": "Lien",
     "GUARANTOR_CONTACT": "Contact",
     "GUARANTOR_PHONE": "Téléphone",
-    "GUARANTOR_EMAIL": "Courriel",
+    "GUARANTOR_EMAIL": "E-mail",
     "GUARANTOR_ADDRESS": "Adresse",
     "GUARANTOR_NOTES": "Notes",
     "GUARANTOR_NAME_REQUIRED": "Le nom complet du garant est requis.",
@@ -13450,6 +13538,10 @@
     "CHECKLIST": "Liste de contrôle du profil",
     "REGENERATE": "Régénérer le code",
     "REGENERATE_TITLE": "Régénérer le code d'affectation",
+    "REACTIVATE": "Réactiver",
+    "REACTIVATE_CONFIRM": "Réactiver {{name}} à {{hospital}} avec le rôle {{role}} ?",
+    "REACTIVATE_BODY": "L’affectation existante est réactivée telle quelle : même hôpital, même rôle. Pour changer de rôle ou d’hôpital, utilisez « Modifier ».",
+    "REACTIVATED": "Affectation réactivée",
     "REGENERATE_WARNING": "Cette action renouvelle les codes d'affectation et de confirmation et RÉINITIALISE toute vérification existante — la personne devra vérifier à nouveau.",
     "RESEND_ON_REGEN": "Renvoyer la notification avec le nouveau code",
     "RESEND": "Renvoyer la notification",
@@ -14150,14 +14242,55 @@
     "AGGREGATE_ONLY_NOTE": "Comptages uniquement — cette page n'affiche jamais de dossiers patients.",
     "TOP_DIAGNOSES": "Principaux diagnostics",
     "BY_HOSPITAL": "Par hôpital",
-    "BY_HOSPITAL_HINT": "Les principaux diagnostics propres à chaque hôpital pour le mois.",
+    "BY_HOSPITAL_HINT": "Les principaux diagnostics propres à chaque hôpital pour la période.",
     "TOTAL_SHOWN": "{{count}} enregistrés parmi les diagnostics affichés",
     "RECORDED_TOTAL": "{{count}} enregistrés",
     "LEADING": "En tête : {{diagnosis}}",
     "NO_DATA": "Aucun diagnostic n'a été enregistré durant cette période.",
     "LOAD_FAILED": "Échec du chargement des données de diagnostic",
     "PREVIOUS_MONTH": "Mois précédent",
-    "NEXT_MONTH": "Mois suivant"
+    "NEXT_MONTH": "Mois suivant",
+    "PERIOD_TYPE": "Période",
+    "PERIOD_MONTH": "Mois",
+    "PERIOD_WEEK": "Semaine",
+    "PREVIOUS_WEEK": "Semaine précédente",
+    "NEXT_WEEK": "Semaine suivante",
+    "WEEK_LABEL": "Semaine {{week}} ({{from}} – {{to}})",
+    "HOSPITAL_FILTER": "Établissement",
+    "HOSPITAL_FILTER_DEFAULT": "Périmètre actuel",
+    "EXPORT": "Exporter (CSV)",
+    "IMMEDIATE": "Déclaration immédiate",
+    "NOTIFIABLE_TITLE": "Maladies à déclaration immédiate",
+    "NOTIFIABLE_CASES_ONE": "{{disease}} : {{count}} cas enregistré",
+    "NOTIFIABLE_CASES_OTHER": "{{disease}} : {{count}} cas enregistrés",
+    "NOTIFIABLE_HINT": "Liste provisoire (guide SIMR de l’OMS et RSI 2005), à confirmer par votre approbateur. Rien n’est déclaré automatiquement.",
+    "CSV": {
+      "PERIOD": "Période",
+      "HOSPITAL": "Établissement",
+      "DIAGNOSIS": "Diagnostic",
+      "CODES": "Codes CIM-10",
+      "IMMEDIATE": "Déclaration immédiate",
+      "COUNT": "Effectif",
+      "YES": "Oui",
+      "ALL_HOSPITALS": "Tous les établissements",
+      "FILE_NAME": "surveillance-maladies"
+    },
+    "DISEASE": {
+      "MALARIA": "Paludisme",
+      "CHOLERA": "Choléra",
+      "MENINGOCOCCAL_MENINGITIS": "Méningite à méningocoque",
+      "MEASLES": "Rougeole",
+      "YELLOW_FEVER": "Fièvre jaune",
+      "VIRAL_HAEMORRHAGIC_FEVER": "Fièvre hémorragique virale",
+      "DENGUE": "Fièvre de la dengue",
+      "PLAGUE": "Peste",
+      "POLIOMYELITIS": "Poliomyélite",
+      "ANTHRAX": "Charbon",
+      "RABIES": "Rage",
+      "SMALLPOX": "Variole",
+      "SARS": "SRAS",
+      "NOVEL_INFLUENZA": "Grippe (nouveau sous-type)"
+    }
   },
   "REPORTS": {
     "DEACTIVATE_CONFIRM": "Désactiver le rapport {{name}} ? Ses exécutions planifiées s'arrêtent.",
@@ -15178,7 +15311,7 @@
   "MFA": {
     "CHALLENGE_CODE_HINT": "Saisissez le code à 6 chiffres de votre application d'authentification ou un code de secours à 8 caractères.",
     "CHALLENGE_NOT_ENROLLED": "Votre compte exige l'authentification à deux facteurs, mais vous ne l'avez pas encore configurée. Veuillez l'activer maintenant.",
-    "CHALLENGE_SIGNED_IN_AS": "Connecté en tant que {{username}}",
+    "CHALLENGE_ACCOUNT": "Compte : {{username}}",
     "CHALLENGE_TITLE": "Vérifiez votre identité",
     "CHALLENGE_VERIFY": "Vérifier",
     "CHALLENGE_VERIFYING": "Vérification…",
@@ -17080,7 +17213,10 @@
       "NO_ACTIVE_PLAN": "Aucun plan actif à attribuer : créez-en un ci-dessus.",
       "HISTORY": "Plans précédents",
       "HISTORY_LINE": "du {{from}} au {{to}}",
-      "LOAD_FAILED": "Les affectations n’ont pas pu être chargées. Réessayez."
+      "LOAD_FAILED": "Les affectations n’ont pas pu être chargées. Réessayez.",
+      "SAME_PLAN_HINT": "C’est déjà le plan de cette organisation : changez le nombre de licences ou la périodicité pour modifier l’abonnement.",
+      "SAME_PLAN_REFUSAL": "Rien ne change : même plan, même nombre de licences et même périodicité.",
+      "SEATS_ABOVE_PLAN": "Plus de licences que le plan n’en inclut ({{included}}) : vérifiez le prix convenu."
     },
     "AUDIT_TABS": {
       "LABEL": "Écrans d’audit",
@@ -17259,9 +17395,26 @@
     "SHOW": "Afficher le code d’activation",
     "RESEND": "Renvoyer l’activation",
     "HOW_TO": "Le patient ouvre la page de connexion, choisit « J’ai un code d’activation », puis saisit son numéro de téléphone et ce code. L’affichage du code est inscrit au journal d’audit.",
-    "RESENT": "Activation renvoyée.",
+    "RESENT": "Activation renvoyée. Vérifiez ci-dessous si le SMS a bien été reçu.",
     "RESENT_NOWHERE": "L’activation n’a pas pu être envoyée : affichez le code et remettez-le en main propre.",
-    "RESEND_FAILED": "L’activation n’a pas pu être renvoyée."
+    "RESEND_FAILED": "L’activation n’a pas pu être renvoyée.",
+    "SMS": {
+      "LAST": "Dernier SMS d’activation ({{to}}) : {{state}}",
+      "STATE": {
+        "ACCEPTED": "accepté par l’opérateur, réception non confirmée",
+        "MESSAGE_WAITING": "en attente chez l’opérateur",
+        "DELIVERED_TO_NETWORK": "transmis au réseau, réception non confirmée",
+        "DELIVERY_UNCERTAIN": "remise incertaine",
+        "DELIVERED_TO_TERMINAL": "reçu sur le téléphone",
+        "DELIVERY_IMPOSSIBLE": "non remis",
+        "NO_RECEIPT": "non confirmé"
+      },
+      "AWAITING": "En attente de la confirmation de réception du téléphone (environ 2 minutes).",
+      "DELIVERED": "Le téléphone du patient a reçu le SMS.",
+      "UNCONFIRMED": "Le téléphone n’a pas confirmé la réception du SMS. Ne comptez pas dessus : cliquez sur « Afficher le code d’activation » et remettez le code au patient.",
+      "UNTRACKED": "Réception non confirmée : ce serveur ne reçoit pas les accusés de réception de l’opérateur. Si le patient n’a pas reçu le SMS, cliquez sur « Afficher le code d’activation » et remettez-lui le code.",
+      "FAILED": "Le SMS n’a pas pu être remis au téléphone. Cliquez sur « Afficher le code d’activation » et remettez le code au patient."
+    }
   },
   "INSURER_CLAIMS": {
     "SHARES": {
@@ -17336,6 +17489,19 @@
       "OPEN": "Ouvrir"
     },
     "BATCH": {
+      "RECEIVED_BY_PAYER": "Reçu par l’organisme le",
+      "RECEIVED_RECORDED": "Reçu par l’organisme le {{date}}",
+      "CHANGE_RECEIPT": "Corriger la date de réception",
+      "CORRECT_SEND_DATE": "Corriger la date d’envoi",
+      "SEND_DATE_NEW": "Date d’envoi exacte",
+      "SEND_DATE_REASON": "Motif de la correction",
+      "SEND_DATE_HELP": "Seule la date change : le numéro et les montants restent ceux envoyés. L’ancienneté des créances repart de la nouvelle date, qui ne peut être ni avant la fin de la période ou les soins, ni après la première réponse de l’organisme.",
+      "SEND_DATE_CONFIRM": "Corriger la date d’envoi du bordereau {{number}} au {{date}} ?",
+      "SEND_DATE_SAVED": "Date d’envoi corrigée.",
+      "SEND_DATE_CORRECTED_LINE": "Date d’envoi corrigée le {{at}} par {{by}} (date saisie à l’envoi : {{first}}). Motif : {{reason}}",
+      "DECIDED_ON": "Date de la décision de l’organisme",
+      "REFUSAL_META": "Décision de l’organisme du {{decided}} · saisie par {{by}} le {{at}}",
+      "REFUSAL_META_NO_DECISION": "Date de décision non saisie · saisie par {{by}} le {{at}}",
       "LOAD_FAILED": "Ce bordereau n’a pas pu être chargé.",
       "BACK": "Retour aux bordereaux",
       "PERIOD_LINE": "Soins du {{from}} au {{to}}",
@@ -17448,6 +17614,7 @@
       "REVERSED": "Annulé"
     },
     "PAYMENTS": {
+      "PAYER_INACTIVE": "désactivé",
       "TITLE": "Règlements assureurs",
       "SUBTITLE": "Ce que chaque organisme a versé, avec sa date et sa référence, et les lignes de bordereau réglées. Jamais un mouvement de caisse.",
       "RECORD": "Enregistrer un règlement",
@@ -17505,6 +17672,7 @@
       "RECEIVED": "Reçu"
     },
     "WRITE_OFFS": {
+      "ACT": "Acte",
       "TITLE": "Passages en perte à approuver",
       "EMPTY": "Aucun passage en perte en attente.",
       "ASKED_BY": "Demandé par",
@@ -17559,22 +17727,23 @@
       "CLOSE_CONFIRM_MESSAGE": "Compté {{counted}} pour {{expected}} attendus (écart {{difference}}). Une fois clôturée, seul un responsable peut la rouvrir."
     },
     "SHARES": {
+      "TOTAL_ONE": "{{count}} part, {{amount}} au total",
       "TITLE": "Parts assureurs",
-      "SUBTITLE": "Ce que les organismes payeurs doivent sur les factures de l’établissement : réclamez-les, enregistrez leur paiement ou leur refus.",
+      "SUBTITLE": "Ce que les organismes payeurs doivent sur les factures de l’établissement, part par part. Réclamez-les dans « Bordereaux » et enregistrez leurs règlements dans « Règlements assureurs » ; une part refusée avant tout bordereau se refuse ici.",
       "REFRESH": "Actualiser",
       "VIEWS": "Parts à afficher",
       "VIEW_OPEN": "À réclamer ou réclamées",
       "VIEW_CLOSED": "Payées ou refusées",
       "LOAD_FAILED": "Impossible de charger les parts assureurs.",
       "EMPTY": "Aucune part assureur ici.",
-      "TOTAL": "{{count}} part(s), {{amount}} au total",
+      "TOTAL": "{{count}} parts, {{amount}} au total",
       "PLAN": "Formule",
       "INVOICE": "Facture",
       "AMOUNT": "Montant",
       "CLAIM": "Marquer réclamée",
       "PAID": "Marquer payée",
       "PAID_CONFIRM": "Marquer payée cette part de {{amount}} de {{payer}} ? Elle ne pourra plus être réclamée ni refusée.",
-      "REJECT": "Refusée par l’assureur",
+      "REJECT": "Refuser",
       "REASON": "Motif de l’assureur",
       "REASON_REQUIRED": "Saisissez le motif du refus de l’assureur.",
       "DECIDE_FAILED": "Impossible de mettre à jour la part.",

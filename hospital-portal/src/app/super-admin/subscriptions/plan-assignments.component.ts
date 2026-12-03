@@ -135,6 +135,11 @@ const FORM_FIELD_IDS: readonly string[] = Object.values(FIELD_BY_PROPERTY);
                 <option [value]="plan.id">{{ plan.name }} ({{ plan.tierCode }})</option>
               }
             </select>
+            @if (isCurrentPlan()) {
+              <p class="pa-help" data-testid="plan-assignments-same-plan">
+                {{ 'PLATFORM_SETUP.PLANS.SAME_PLAN_HINT' | translate }}
+              </p>
+            }
           </div>
           <div class="pa-field pa-field-sm">
             <label for="pa-seats">{{ 'PLATFORM_SETUP.PLANS.SEATS' | translate }} *</label>
@@ -150,6 +155,12 @@ const FORM_FIELD_IDS: readonly string[] = Object.values(FIELD_BY_PROPERTY);
               [ngModel]="seatLimit()"
               (ngModelChange)="seatLimit.set($event)"
             />
+            @if (seatsAbovePlan(); as included) {
+              <!-- QA D4311: a remark, not a refusal: the seats are what was agreed. -->
+              <p class="pa-remark" role="status" data-testid="plan-assignments-seats-above-plan">
+                {{ 'PLATFORM_SETUP.PLANS.SEATS_ABOVE_PLAN' | translate: { included: included } }}
+              </p>
+            }
           </div>
           <div class="pa-field pa-field-sm">
             <label for="pa-period">{{ 'PLATFORM_SETUP.PLANS.BILLING_PERIOD' | translate }}</label>
@@ -244,6 +255,12 @@ const FORM_FIELD_IDS: readonly string[] = Object.values(FIELD_BY_PROPERTY);
         margin: 0 0 12px;
         font-size: 0.875rem;
         color: var(--text-secondary);
+      }
+      .pa-remark {
+        margin: 0;
+        font-size: 0.8125rem;
+        color: var(--warning-text);
+        overflow-wrap: anywhere;
       }
       .pa-field {
         display: grid;
@@ -356,6 +373,21 @@ export class PlanAssignmentsComponent implements OnInit {
 
   readonly activePlans = computed(() => this.plans().filter((plan) => plan.active));
   readonly current = computed(() => this.rows().find((sub) => sub.status === 'ACTIVE') ?? null);
+  /** QA D4311: the plan chosen is the one the organisation is already on. */
+  readonly isCurrentPlan = computed(() => {
+    const current = this.current();
+    return !!current && !!this.planId() && current.planId === this.planId();
+  });
+  /**
+   * QA D4311: the plan's included seats when the seats typed exceed them (12 on a 5-seat plan was
+   * accepted without a word); null otherwise. Said, never refused: the seats are what was agreed.
+   */
+  readonly seatsAbovePlan = computed<number | null>(() => {
+    const plan = this.activePlans().find((candidate) => candidate.id === this.planId());
+    const seats = Number(this.seatLimit());
+    if (!plan || this.seatLimit() === null || !Number.isFinite(seats)) return null;
+    return seats > plan.includedSeats ? plan.includedSeats : null;
+  });
   /** Ended subscriptions, most recent first. */
   readonly history = computed(() =>
     this.rows()
@@ -379,9 +411,19 @@ export class PlanAssignmentsComponent implements OnInit {
     this.reload();
   }
 
-  /** Choosing a plan proposes its own seat count; the super-admin may change it. */
+  /**
+   * Choosing a plan proposes its own seat count; the super-admin may change it. QA D4311: choosing the plan the
+   * organisation is already on proposes its current seats and period instead, so « Changer de plan » with nothing
+   * changed is not a new subscription (the plan's own seat count made it one).
+   */
   selectPlan(id: string): void {
     this.planId.set(id ?? '');
+    const current = this.current();
+    if (current && current.planId === id) {
+      this.seatLimit.set(current.seatLimit);
+      this.billingPeriod.set((current.billingPeriod as BillingPeriod) ?? 'MONTHLY');
+      return;
+    }
     const plan = this.activePlans().find((candidate) => candidate.id === id);
     if (plan) this.seatLimit.set(plan.includedSeats);
   }
@@ -399,6 +441,22 @@ export class PlanAssignmentsComponent implements OnInit {
         ['pa-seats'],
         FORM_FIELD_IDS,
         this.translate.instant('PLATFORM_SETUP.PLANS.SEATS_INVALID'),
+      );
+      return;
+    }
+    const current = this.current();
+    if (
+      current &&
+      current.planId === planId &&
+      current.seatLimit === seats &&
+      (current.billingPeriod ?? 'MONTHLY') === this.billingPeriod()
+    ) {
+      // QA D4311: the server refuses it too (subscription.plan.alreadyAssigned); said on the field first.
+      refuseFields(
+        this.host.nativeElement,
+        ['pa-plan'],
+        FORM_FIELD_IDS,
+        this.translate.instant('PLATFORM_SETUP.PLANS.SAME_PLAN_REFUSAL'),
       );
       return;
     }

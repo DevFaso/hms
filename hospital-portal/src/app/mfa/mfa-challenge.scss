@@ -1,0 +1,32 @@
+/* QA D4277: the sign-in page's brand, and room between the two buttons. */
+.brand-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin-bottom: 1rem;
+}
+
+.brand-word {
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #0e7c6b;
+  line-height: 1;
+}
+
+.brand-accent {
+  color: #e39a2b;
+}
+
+/* « Vérifier » and « ← Retour à la connexion » never touch, whatever the width. */
+.mfa-back-link {
+  display: inline-block;
+  margin-top: 1.25rem;
+  padding: 0.5rem 0.25rem;
+}
+
+@media (max-width: 480px) {
+  .brand-word {
+    font-size: 1.4rem;
+  }
+}

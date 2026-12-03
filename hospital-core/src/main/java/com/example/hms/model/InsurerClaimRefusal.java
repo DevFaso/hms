@@ -17,6 +17,7 @@ import lombok.Setter;
 import lombok.ToString;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -68,6 +69,13 @@ public class InsurerClaimRefusal extends BaseEntity {
     /** The write-off request this refusal opened, when its resolution is WRITE_OFF_REQUEST. */
     @Column(name = "write_off_id", updatable = false)
     private UUID writeOffId;
+
+    /**
+     * QA D4851 (V485): the day of the payer's decision, as on its statement; never before the bordereau was sent.
+     * Null on a refusal recorded before V485.
+     */
+    @Column(name = "decided_on", updatable = false)
+    private LocalDate decidedOn;
 
     @Column(name = "recorded_by", nullable = false, updatable = false)
     private UUID recordedBy;

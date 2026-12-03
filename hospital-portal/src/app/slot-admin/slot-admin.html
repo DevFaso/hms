@@ -92,32 +92,36 @@
                     </span>
                   </td>
                   <td class="actions-cell">
-                    @if (vt.active) {
+                    <div class="cell-box row-actions">
+                      @if (vt.active) {
+                        <button
+                          class="btn-icon"
+                          (click)="openEditVisitType(vt)"
+                          [attr.data-testid]="'vt-edit-' + vt.id"
+                          [attr.aria-label]="'COMMON.EDIT' | translate"
+                          [title]="'COMMON.EDIT' | translate"
+                        >
+                          <span class="material-symbols-outlined">edit</span>
+                        </button>
+                      }
                       <button
                         class="btn-icon"
-                        (click)="openEditVisitType(vt)"
-                        [attr.data-testid]="'vt-edit-' + vt.id"
-                        [attr.aria-label]="'COMMON.EDIT' | translate"
-                        [title]="'COMMON.EDIT' | translate"
+                        [class.danger]="vt.active"
+                        [class.btn-restore]="!vt.active"
+                        (click)="toggleVisitTypeActive(vt)"
+                        [attr.data-testid]="'vt-toggle-' + vt.id"
+                        [attr.aria-label]="
+                          (vt.active ? 'SLOT_ADMIN.RETIRE' : 'SLOT_ADMIN.RESTORE') | translate
+                        "
+                        [title]="
+                          (vt.active ? 'SLOT_ADMIN.RETIRE' : 'SLOT_ADMIN.RESTORE') | translate
+                        "
                       >
-                        <span class="material-symbols-outlined">edit</span>
+                        <span class="material-symbols-outlined">{{
+                          vt.active ? 'block' : 'restart_alt'
+                        }}</span>
                       </button>
-                    }
-                    <button
-                      class="btn-icon"
-                      [class.danger]="vt.active"
-                      [class.btn-restore]="!vt.active"
-                      (click)="toggleVisitTypeActive(vt)"
-                      [attr.data-testid]="'vt-toggle-' + vt.id"
-                      [attr.aria-label]="
-                        (vt.active ? 'SLOT_ADMIN.RETIRE' : 'SLOT_ADMIN.RESTORE') | translate
-                      "
-                      [title]="(vt.active ? 'SLOT_ADMIN.RETIRE' : 'SLOT_ADMIN.RESTORE') | translate"
-                    >
-                      <span class="material-symbols-outlined">{{
-                        vt.active ? 'block' : 'restart_alt'
-                      }}</span>
-                    </button>
+                    </div>
                   </td>
                 </tr>
               }
@@ -194,34 +198,36 @@
                     </span>
                   </td>
                   <td class="actions-cell">
-                    @if (tpl.active) {
+                    <div class="cell-box row-actions">
+                      @if (tpl.active) {
+                        <button
+                          class="btn-icon"
+                          (click)="openEditTemplate(tpl)"
+                          [attr.data-testid]="'tpl-edit-' + tpl.id"
+                          [attr.aria-label]="'COMMON.EDIT' | translate"
+                          [title]="'COMMON.EDIT' | translate"
+                        >
+                          <span class="material-symbols-outlined">edit</span>
+                        </button>
+                      }
                       <button
                         class="btn-icon"
-                        (click)="openEditTemplate(tpl)"
-                        [attr.data-testid]="'tpl-edit-' + tpl.id"
-                        [attr.aria-label]="'COMMON.EDIT' | translate"
-                        [title]="'COMMON.EDIT' | translate"
+                        [class.danger]="tpl.active"
+                        [class.btn-restore]="!tpl.active"
+                        (click)="toggleTemplateActive(tpl)"
+                        [attr.data-testid]="'tpl-toggle-' + tpl.id"
+                        [attr.aria-label]="
+                          (tpl.active ? 'SLOT_ADMIN.RETIRE' : 'SLOT_ADMIN.RESTORE') | translate
+                        "
+                        [title]="
+                          (tpl.active ? 'SLOT_ADMIN.RETIRE' : 'SLOT_ADMIN.RESTORE') | translate
+                        "
                       >
-                        <span class="material-symbols-outlined">edit</span>
+                        <span class="material-symbols-outlined">{{
+                          tpl.active ? 'block' : 'restart_alt'
+                        }}</span>
                       </button>
-                    }
-                    <button
-                      class="btn-icon"
-                      [class.danger]="tpl.active"
-                      [class.btn-restore]="!tpl.active"
-                      (click)="toggleTemplateActive(tpl)"
-                      [attr.data-testid]="'tpl-toggle-' + tpl.id"
-                      [attr.aria-label]="
-                        (tpl.active ? 'SLOT_ADMIN.RETIRE' : 'SLOT_ADMIN.RESTORE') | translate
-                      "
-                      [title]="
-                        (tpl.active ? 'SLOT_ADMIN.RETIRE' : 'SLOT_ADMIN.RESTORE') | translate
-                      "
-                    >
-                      <span class="material-symbols-outlined">{{
-                        tpl.active ? 'block' : 'restart_alt'
-                      }}</span>
-                    </button>
+                    </div>
                   </td>
                 </tr>
               }
@@ -344,29 +350,31 @@
                     </span>
                   </td>
                   <td class="actions-cell">
-                    @if (slot.status === 'OPEN') {
-                      <button
-                        class="btn-icon danger"
-                        (click)="confirmBlock(slot)"
-                        [attr.data-testid]="'slot-block-' + slot.id"
-                        [attr.aria-label]="'SLOT_ADMIN.BLOCK' | translate"
-                        [title]="'SLOT_ADMIN.BLOCK' | translate"
-                      >
-                        <span class="material-symbols-outlined">block</span>
-                      </button>
-                    }
-                    @if (slot.status === 'HELD' || slot.status === 'BLOCKED') {
-                      <button
-                        class="btn-icon btn-restore"
-                        (click)="release(slot)"
-                        [disabled]="releasingId() !== null"
-                        [attr.data-testid]="'slot-release-' + slot.id"
-                        [attr.aria-label]="'SLOT_ADMIN.RELEASE' | translate"
-                        [title]="'SLOT_ADMIN.RELEASE' | translate"
-                      >
-                        <span class="material-symbols-outlined">lock_open</span>
-                      </button>
-                    }
+                    <div class="cell-box row-actions">
+                      @if (slot.status === 'OPEN') {
+                        <button
+                          class="btn-icon danger"
+                          (click)="confirmBlock(slot)"
+                          [attr.data-testid]="'slot-block-' + slot.id"
+                          [attr.aria-label]="'SLOT_ADMIN.BLOCK' | translate"
+                          [title]="'SLOT_ADMIN.BLOCK' | translate"
+                        >
+                          <span class="material-symbols-outlined">block</span>
+                        </button>
+                      }
+                      @if (slot.status === 'HELD' || slot.status === 'BLOCKED') {
+                        <button
+                          class="btn-icon btn-restore"
+                          (click)="release(slot)"
+                          [disabled]="releasingId() !== null"
+                          [attr.data-testid]="'slot-release-' + slot.id"
+                          [attr.aria-label]="'SLOT_ADMIN.RELEASE' | translate"
+                          [title]="'SLOT_ADMIN.RELEASE' | translate"
+                        >
+                          <span class="material-symbols-outlined">lock_open</span>
+                        </button>
+                      }
+                    </div>
                   </td>
                 </tr>
               }

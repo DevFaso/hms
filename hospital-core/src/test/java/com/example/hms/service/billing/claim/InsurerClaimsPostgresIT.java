@@ -17,6 +17,7 @@ import com.example.hms.payload.dto.billing.InsurerClaimBatchSharesRequestDTO;
 import com.example.hms.payload.dto.billing.InsurerClaimBatchSubmitRequestDTO;
 import com.example.hms.payload.dto.billing.InsurerClaimLineDTO;
 import com.example.hms.payload.dto.billing.InsurerClaimRefusalRequestDTO;
+import com.example.hms.payload.dto.billing.InsurerClaimSendDateRequestDTO;
 import com.example.hms.payload.dto.billing.InsurerClaimWriteOffDTO;
 import com.example.hms.payload.dto.billing.InsurerClaimWriteOffRequestDTO;
 import com.example.hms.payload.dto.billing.InsurerPaymentAllocationRequestDTO;
@@ -103,7 +104,8 @@ class InsurerClaimsPostgresIT {
     static class Beans {
         @Bean
         Clock clock() {
-            return Clock.systemDefaultZone();
+            // QA D4850: a bordereau is sent after its period ends, so the claims run on a fixed day after November.
+            return Clock.fixed(TODAY.atTime(12, 0).toInstant(java.time.ZoneOffset.UTC), java.time.ZoneOffset.UTC);
         }
 
         @Bean
@@ -135,6 +137,8 @@ class InsurerClaimsPostgresIT {
     private static final LocalDate OCTOBER = LocalDate.of(2026, 10, 20);
     private static final LocalDate FROM = LocalDate.of(2026, 11, 1);
     private static final LocalDate TO = LocalDate.of(2026, 11, 30);
+    /** The hospital's day in these tests (the fixed clock): after the November period, so it can be sent. */
+    static final LocalDate TODAY = LocalDate.of(2027, 1, 20);
 
     @MockitoBean private RoleValidator roles;
     @MockitoBean private ActingScopeResolver scope;
@@ -291,12 +295,12 @@ class InsurerClaimsPostgresIT {
     private InsurerClaimBatchDTO sent(UUID payer) {
         InsurerClaimBatchDTO draft = draft(payer);
         return batches.submit(draft.getId(),
-            InsurerClaimBatchSubmitRequestDTO.builder().submittedOn(LocalDate.now().minusDays(40)).build());
+            InsurerClaimBatchSubmitRequestDTO.builder().submittedOn(TODAY.minusDays(40)).build());
     }
 
     private InsurerPaymentRequestDTO payment(String amount, String reference, InsurerPaymentAllocationRequestDTO... on) {
         return InsurerPaymentRequestDTO.builder().payerId(payerP).amount(new BigDecimal(amount))
-            .receivedDate(LocalDate.now()).method(InsurerPaymentMethod.BANK_TRANSFER).reference(reference)
+            .receivedDate(TODAY).method(InsurerPaymentMethod.BANK_TRANSFER).reference(reference)
             .allocations(List.of(on)).clientRequestId(UUID.randomUUID()).build();
     }
 
@@ -307,7 +311,7 @@ class InsurerClaimsPostgresIT {
     private InsurerClaimRefusalRequestDTO refusal(String amount, ClaimRefusalClass reasonClass,
                                                   ClaimRefusalResolution resolution) {
         return InsurerClaimRefusalRequestDTO.builder().amount(new BigDecimal(amount)).reasonClass(reasonClass)
-            .reason("Motif de l'organisme").resolution(resolution)
+            .reason("Motif de l'organisme").resolution(resolution).decidedOn(TODAY)
             .writeOffReason(resolution == ClaimRefusalResolution.WRITE_OFF_REQUEST
                 ? ClaimWriteOffReason.CONTRACTUAL_ADJUSTMENT : null)
             .supportingDocument(resolution == ClaimRefusalResolution.WRITE_OFF_REQUEST ? "Courrier du 12/11" : null)
@@ -374,16 +378,19 @@ class InsurerClaimsPostgresIT {
             .satisfies(line -> assertThat(line.getAttachedDocuments()).isEqualTo("Ordonnance, compte rendu"));
         // The day the payer received the file is kept apart from the sending date, never before it, never to come.
         com.example.hms.payload.dto.billing.InsurerClaimBatchReceiptRequestDTO early =
-            new com.example.hms.payload.dto.billing.InsurerClaimBatchReceiptRequestDTO(LocalDate.now().minusDays(1),
+            new com.example.hms.payload.dto.billing.InsurerClaimBatchReceiptRequestDTO(TODAY.minusDays(1),
                 null);
         assertThatThrownBy(() -> batches.recordPayerReceipt(draft.getId(), early))
             .isInstanceOf(FieldBusinessException.class);
         assertThat(batches.recordPayerReceipt(draft.getId(),
-            new com.example.hms.payload.dto.billing.InsurerClaimBatchReceiptRequestDTO(LocalDate.now(), "REC-981"))
-            .getPayerReceivedOn()).isEqualTo(LocalDate.now());
+            new com.example.hms.payload.dto.billing.InsurerClaimBatchReceiptRequestDTO(TODAY, "REC-981"))
+            .getPayerReceivedOn()).isEqualTo(TODAY);
         assertThat(batches.get(draft.getId()).getPayerReference()).isEqualTo("REC-981");
         assertThat(submitted.getStatus()).isEqualTo("SUBMITTED");
-        assertThat(submitted.getNumber()).isEqualTo("BORD-" + LocalDate.now().getYear() + "-0001");
+        // QA D4856 (r82): one invoice's acts are listed in the invoice's own order (posted 09:01, then 09:02).
+        assertThat(submitted.getLines()).filteredOn(line -> line.getInvoiceId().equals(sawadogo.invoice()))
+            .extracting(line -> line.getGrossAmount().intValue()).containsExactly(2000, 5000);
+        assertThat(submitted.getNumber()).isEqualTo("BORD-" + TODAY.getYear() + "-0001");
         assertThat(submitted.getGrossTotal()).isEqualByComparingTo("17000");
         assertThat(submitted.getPatientTotal()).isEqualByComparingTo("3400");
         assertThat(submitted.getClaimedTotal()).isEqualByComparingTo("13600");
@@ -837,5 +844,133 @@ class InsurerClaimsPostgresIT {
             total.paid().add(total.rebilled()).add(total.writtenOff()).add(total.outstanding()));
         assertThat(total.received().subtract(total.unallocated())).as(at + ": received = allocated + to allocate")
             .isEqualByComparingTo(total.paid());
+    }
+
+    @Test
+    @DisplayName("review of #1421 (F2): a deactivated payer takes a bordereau only for the shares it still owes")
+    void aDeactivatedPayerIsClaimedOnlyForWhatItStillOwes() {
+        Issued owed = issued("Desactive", planQ, NOVEMBER, "4000");
+        jdbc.update("UPDATE billing.payers SET active = false, deactivated_at = now(),"
+            + " deactivation_reason = 'Fin de convention' WHERE id = ?", payerQ);
+
+        InsurerClaimBatchDTO lastClaim = draft(payerQ);
+        assertThat(lastClaim.getLines()).extracting(InsurerClaimLineDTO::getShareId).containsOnly(owed.share());
+
+        // Nothing left to claim once that share is on a bordereau: no new bordereau for it.
+        assertThatThrownBy(() -> draft(payerQ))
+            .isInstanceOfSatisfying(FieldBusinessException.class,
+                refused -> assertThat(refused.getFieldErrors()).containsOnlyKeys("payerId"));
+    }
+
+    private static void refusedOn(org.assertj.core.api.ThrowableAssert.ThrowingCallable call, String field,
+                                  String text) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(FieldBusinessException.class, refused -> {
+            assertThat(refused.getFieldErrors()).containsOnlyKeys(field);
+            assertThat(refused.getFieldErrors().get(field)).contains(text);
+        });
+    }
+
+    @Test
+    @DisplayName("QA D4850, D4851 (r82): a bordereau is sent after its period and its care, never in the future; the "
+        + "payer receives, pays and refuses it on or after that day; finance corrects a wrong send date with a "
+        + "reason, never after the payer answered, the amounts unchanged, and the ageing runs from the new day")
+    void claimDatesFollowTheCare() {
+        issued("Novembre", planP, NOVEMBER, "10000");
+        Issued december = issued("Decembre", planP, LocalDate.of(2026, 12, 15), "5000");
+        InsurerClaimBatchDTO draft = draft(payerP);
+        UUID batchId = draft.getId();
+        // A December act added by hand to the November bordereau: the bordereau goes after it.
+        batches.changeShares(batchId, InsurerClaimBatchSharesRequestDTO.builder()
+            .add(List.of(december.share())).build());
+
+        refusedOn(() -> batches.submit(batchId, sendOn(LocalDate.of(2026, 11, 1))), "submittedOn",
+            "avant la fin de sa période (30 nov. 2026)");
+        refusedOn(() -> batches.submit(batchId, sendOn(LocalDate.of(2026, 12, 10))), "submittedOn",
+            "avant les soins qu’il réclame (derniers soins le 15 déc. 2026)");
+        refusedOn(() -> batches.submit(batchId, sendOn(TODAY.plusDays(1))), "submittedOn", "dans le futur");
+        assertThat(text("SELECT status FROM billing.insurer_claim_batches WHERE id = ?", batchId)).isEqualTo("DRAFT");
+
+        // Sent on 5 January (a typo for 16 December): 15 days old, the ageing puts it in 0-30.
+        InsurerClaimBatchDTO sent = batches.submit(batchId, sendOn(LocalDate.of(2027, 1, 5)));
+        assertThat(sent.getSubmittedOn()).isEqualTo(LocalDate.of(2027, 1, 5));
+        assertThat(reports.ageing(null).total().days0To30()).isEqualByComparingTo("12000");
+
+        // The payer received it, paid it and refused part of it on or after that day only.
+        refusedOn(() -> batches.recordPayerReceipt(batchId,
+                new com.example.hms.payload.dto.billing.InsurerClaimBatchReceiptRequestDTO(LocalDate.of(2027, 1, 4),
+                    null)), "receivedOn", "avant son envoi");
+        UUID first = sent.getLines().get(0).getId();
+        UUID second = sent.getLines().get(1).getId();
+        InsurerPaymentRequestDTO early = payment("3000", "VIR-D4850-0", on(first, "3000"));
+        early.setReceivedDate(LocalDate.of(2026, 1, 5));
+        refusedOn(() -> settlement.recordPayment(early), "receivedDate", "avant l’envoi du bordereau "
+            + sent.getNumber() + " (5 janv. 2027)");
+        InsurerPaymentRequestDTO paid = payment("3000", "VIR-D4850-1", on(first, "3000"));
+        paid.setReceivedDate(LocalDate.of(2027, 1, 8));
+        settlement.recordPayment(paid);
+        InsurerClaimRefusalRequestDTO before = refusal("1000", ClaimRefusalClass.DISPUTED,
+            ClaimRefusalResolution.CONTEST);
+        before.setDecidedOn(LocalDate.of(2027, 1, 4));
+        refusedOn(() -> settlement.refuse(second, before), "decidedOn", "avant l’envoi du bordereau");
+        InsurerClaimRefusalRequestDTO noDate = refusal("1000", ClaimRefusalClass.DISPUTED,
+            ClaimRefusalResolution.CONTEST);
+        noDate.setDecidedOn(null);
+        refusedOn(() -> settlement.refuse(second, noDate), "decidedOn", "date de la décision");
+        InsurerClaimRefusalRequestDTO decided = refusal("1000", ClaimRefusalClass.DISPUTED,
+            ClaimRefusalResolution.CONTEST);
+        decided.setDecidedOn(LocalDate.of(2027, 1, 10));
+        InsurerClaimBatchDTO refused = settlement.refuse(second, decided);
+        assertThat(refused.getLines()).flatExtracting(InsurerClaimLineDTO::getRefusals).singleElement()
+            .satisfies(row -> {
+                assertThat(row.getDecidedOn()).isEqualTo(LocalDate.of(2027, 1, 10));
+                assertThat(row.getRecordedAt()).isNotNull();
+            });
+
+        // The payer answered: it can no longer be cancelled, but finance corrects the send date with a reason.
+        assertThatThrownBy(() -> batches.cancel(batchId, "Mauvaise date")).isInstanceOf(ConflictException.class);
+        refusedOn(() -> batches.correctSendDate(batchId, correction(LocalDate.of(2027, 1, 9), "Faute de frappe")),
+            "submittedOn", "première réponse de l’organisme sur ce bordereau (8 janv. 2027)");
+        refusedOn(() -> batches.correctSendDate(batchId, correction(LocalDate.of(2026, 12, 14), "Faute de frappe")),
+            "submittedOn", "derniers soins le 15 déc. 2026");
+        refusedOn(() -> batches.correctSendDate(batchId, correction(LocalDate.of(2026, 12, 16), " ")), "reason",
+            "");
+        when(roles.canSettleInsurerClaims(any(), any())).thenReturn(false);
+        InsurerClaimSendDateRequestDTO byDesk = correction(LocalDate.of(2026, 12, 16), "Faute de frappe");
+        assertThatThrownBy(() -> batches.correctSendDate(batchId, byDesk))
+            .isInstanceOf(ClientSafeAccessDeniedException.class);
+        when(roles.canSettleInsurerClaims(any(), any())).thenReturn(true);
+
+        InsurerClaimBatchDTO corrected = batches.correctSendDate(batchId,
+            correction(LocalDate.of(2026, 12, 16), "Faute de frappe à l’envoi"));
+        assertThat(corrected.getSubmittedOn()).isEqualTo(LocalDate.of(2026, 12, 16));
+        assertThat(corrected.getSubmittedOnFirst()).isEqualTo(LocalDate.of(2027, 1, 5));
+        assertThat(corrected.getSendDateCorrectionReason()).isEqualTo("Faute de frappe à l’envoi");
+        assertThat(corrected.getSendDateCorrectedAt()).isNotNull();
+        // The number and every amount stay as they were sent.
+        assertThat(corrected.getNumber()).isEqualTo(sent.getNumber());
+        assertThat(corrected.getClaimedTotal()).isEqualByComparingTo(sent.getClaimedTotal());
+        assertThat(corrected.getGrossTotal()).isEqualByComparingTo(sent.getGrossTotal());
+        assertThat(corrected.getPaidTotal()).isEqualByComparingTo("3000");
+        // The ageing runs from the corrected day: 35 days old on 20 January, so 31-60.
+        InsurerReceivablesDTO.AgeingRow aged = reports.ageing(null).total();
+        assertThat(aged.days0To30()).isZero();
+        assertThat(aged.days31To60()).isEqualByComparingTo(aged.outstanding());
+        // The date first typed is kept through a second correction.
+        assertThat(batches.correctSendDate(batchId, correction(LocalDate.of(2026, 12, 17), "Relevé de la poste"))
+            .getSubmittedOnFirst()).isEqualTo(LocalDate.of(2027, 1, 5));
+        refusedOn(() -> batches.correctSendDate(batchId, correction(LocalDate.of(2026, 12, 17), "Encore")),
+            "submittedOn", "déjà la date d’envoi");
+        // A draft has no send date to correct.
+        UUID other = draft(payerQ).getId();
+        InsurerClaimSendDateRequestDTO onDraft = correction(LocalDate.of(2026, 12, 16), "Essai");
+        assertThatThrownBy(() -> batches.correctSendDate(other, onDraft)).isInstanceOf(ConflictException.class);
+    }
+
+    private static InsurerClaimBatchSubmitRequestDTO sendOn(LocalDate day) {
+        return InsurerClaimBatchSubmitRequestDTO.builder().submittedOn(day).build();
+    }
+
+    private static InsurerClaimSendDateRequestDTO correction(LocalDate day, String reason) {
+        return InsurerClaimSendDateRequestDTO.builder().submittedOn(day).reason(reason).build();
     }
 }
