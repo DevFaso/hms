@@ -107,7 +107,7 @@ public class WriteAuditInterceptor implements HandlerInterceptor {
             // The response is already written; an audit problem must neither
             // become the caller's problem nor pass silently.
             log.warn("[WRITE-AUDIT] Failed to record {} {}: {}",
-                request.getMethod(), request.getRequestURI(), failure.getMessage(), failure);
+                request.getMethod(), com.example.hms.security.SensitivePaths.redact(request.getRequestURI()), failure.getMessage(), failure);
         }
     }
 
@@ -327,7 +327,7 @@ public class WriteAuditInterceptor implements HandlerInterceptor {
 
     private static String matchedPattern(HttpServletRequest request) {
         Object pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
-        return pattern != null ? pattern.toString() : request.getRequestURI();
+        return pattern != null ? pattern.toString() : com.example.hms.security.SensitivePaths.redact(request.getRequestURI());
     }
 
     @SuppressWarnings("unchecked")

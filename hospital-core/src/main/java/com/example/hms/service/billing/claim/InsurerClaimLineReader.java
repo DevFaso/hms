@@ -206,6 +206,26 @@ public class InsurerClaimLineReader {
     }
 
     /**
+     * QA D4856 (r82): the posting rank of every line of these invoices at one hospital (created, then id: the order
+     * the invoice prints them in), so a bordereau lists one invoice's acts in the invoice's own order.
+     */
+    public Map<UUID, Integer> postingOrder(Collection<UUID> invoiceIds, UUID hospitalId) {
+        Map<UUID, Integer> rank = new java.util.HashMap<>();
+        if (invoiceIds == null || invoiceIds.isEmpty()) {
+            return rank;
+        }
+        List<InvoiceItem> items = itemRepository.findByBillingInvoice_IdInAndBillingInvoice_Hospital_Id(invoiceIds,
+                hospitalId).stream()
+            .sorted(Comparator.comparing(InvoiceItem::getCreatedAt, Comparator.nullsFirst(Comparator.naturalOrder()))
+                .thenComparing(item -> String.valueOf(item.getId())))
+            .toList();
+        for (int i = 0; i < items.size(); i++) {
+            rank.put(items.get(i).getId(), i);
+        }
+        return rank;
+    }
+
+    /**
      * The acts one share claims, in posting order: from the share's own rows (V383) when it has any, else from the
      * live split on the invoice lines (a share written before V383).
      */

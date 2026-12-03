@@ -53,7 +53,13 @@
             >
               <option value="">{{ 'INSURER_CLAIMS.BATCHES.CHOOSE_PAYER' | translate }}</option>
               @for (payer of payers(); track payer.id) {
-                <option [value]="payer.id">{{ payer.name }}</option>
+                <!-- QA D4854 (r82): a deactivated payer may still settle old claims, so it is named as such. -->
+                <option [value]="payer.id">
+                  {{ payer.name }}
+                  @if (payer.active === false) {
+                    ({{ 'INSURER_CLAIMS.PAYMENTS.PAYER_INACTIVE' | translate }})
+                  }
+                </option>
               }
             </select>
           </div>
@@ -84,6 +90,7 @@
               name="receivedDate"
               required
               data-testid="insurer-payment-date"
+              [attr.max]="today"
               [ngModel]="receivedDate()"
               (ngModelChange)="receivedDate.set($event ?? '')"
             />

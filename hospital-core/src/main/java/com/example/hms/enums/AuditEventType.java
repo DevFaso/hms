@@ -151,6 +151,8 @@ public enum AuditEventType {
     INSURER_CLAIM_BATCH_SUBMITTED,
     /** Insurer claims plan PR 2: a submitted bordereau cancelled (ids only, never the reason). */
     INSURER_CLAIM_BATCH_CANCELLED,
+    /** QA D4850 (r82): finance corrected the day a sent bordereau was sent, with a reason. */
+    INSURER_CLAIM_BATCH_SEND_DATE_CORRECTED,
     /** Insurer claims plan PR 2: a bordereau exported as PDF or CSV: patient data leaves for the payer (ids only). */
     INSURER_CLAIM_BATCH_EXPORTED,
     /** Insurer claims plan PR 3 (V456): a payer's remittance recorded or allocated to lines (ids only). */

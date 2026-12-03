@@ -126,6 +126,22 @@ class PatientConsentServiceImplTest {
     }
 
     @Test
+    void ownConsents_needNoHospitalScope_D4281() {
+        UUID patientId = UUID.randomUUID();
+        Patient patient = Patient.builder().build();
+        patient.setId(patientId);
+        when(consentRepository.findAllByPatientId(eq(patientId), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(consentFor(patient))));
+        stubMappers(patient);
+
+        Page<PatientConsentResponseDTO> result = service.getOwnConsents(patientId, PageRequest.of(0, 10));
+
+        assertThat(result.getContent()).hasSize(1);
+        org.mockito.Mockito.verifyNoInteractions(roleValidator);
+        assertThat(service.getOwnConsents(null, PageRequest.of(0, 10)).getContent()).isEmpty();
+    }
+
+    @Test
     void getConsentsByPatient_empty_returnsEmptyPage() {
         UUID patientId = UUID.randomUUID();
         when(consentRepository.findAllByPatientId(eq(patientId), any(Pageable.class)))

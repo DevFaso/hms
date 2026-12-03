@@ -44,6 +44,11 @@
                   <span class="muted">· {{ row.patientName || '—' }}</span>
                 </dd>
               </div>
+              <!-- QA D4854 (r82): the act the write-off is asked on. -->
+              <div>
+                <dt>{{ 'INSURER_CLAIMS.WRITE_OFFS.ACT' | translate }}</dt>
+                <dd [attr.data-testid]="'write-off-act-' + row.id">{{ row.actLabel || '—' }}</dd>
+              </div>
               <div>
                 <dt>{{ 'INSURER_CLAIMS.BATCH.WRITE_OFF_CODE' | translate }}</dt>
                 <dd>{{ row.reasonCode | keyLabel: 'INSURER_CLAIMS.WRITE_OFF_REASON.' }}</dd>
@@ -54,7 +59,14 @@
               </div>
               <div>
                 <dt>{{ 'INSURER_CLAIMS.WRITE_OFFS.ASKED_BY' | translate }}</dt>
-                <dd>{{ row.requestedByName || '—' }}</dd>
+                <dd>
+                  {{ row.requestedByName || '—' }}
+                  @if (row.requestedAt) {
+                    <span class="muted" [attr.data-testid]="'write-off-asked-at-' + row.id"
+                      >· {{ row.requestedAt | serverTime | dateTime }}</span
+                    >
+                  }
+                </dd>
               </div>
             </dl>
             <p class="claims-note">{{ row.reason }}</p>

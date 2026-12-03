@@ -210,6 +210,9 @@ public final class ClinicalRuleRegistry {
         rule(ClinicalRuleSetKey.MINOR_PORTAL_RIGHTS, "2026-11-28.2",
             "service.recordaccess.MinorPortalRights",
             "service.recordaccess.GuardianAccessService"),
+        // QA D4087 (r82): WHO AFRO IDSR guidelines (3rd ed., 2019) and IHR (2005) annex 2; the ICD-10 reading is ours.
+        rule(ClinicalRuleSetKey.SURVEILLANCE_DISEASES, "2026-11-28.1",
+            "service.analytics.SurveillanceDiseases"),
         // QA D4140 (r81, V465): a nurse's or midwife's imaging request waits for a physician of the hospital.
         rule(ClinicalRuleSetKey.IMAGING_ORDER_PHYSICIAN_AUTHORISATION, "2026-11-27.1",
             "service.imaging.ImagingOrderAuthorisation",

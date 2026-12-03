@@ -91,7 +91,7 @@
     "@angular/platform-browser": "22.3.0",
     "@angular/platform-server": "22.3.0",
     "@angular/router": "22.3.0",
-    "@angular/ssr": "^22.2.8",
+    "@angular/ssr": "^22.3.0",
     "@fullcalendar/angular": "7.1.5",
     "@grafana/faro-web-sdk": "^2.15.0",
     "@grafana/faro-web-tracing": "^2.15.0",
@@ -108,8 +108,8 @@
     "zone.js": "^0.16.3"
   },
   "devDependencies": {
-    "@angular/build": "^22.2.8",
-    "@angular/cli": "^22.2.8",
+    "@angular/build": "^22.3.0",
+    "@angular/cli": "^22.3.0",
     "@angular/compiler-cli": "22.3.0",
     "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
@@ -134,6 +134,7 @@
     "postcss": "8.5.33",
     "prettier": "^3.10.1",
     "puppeteer": "^25.18.1",
+    "sass": "^1.108.2",
     "typescript": "6.0.3",
     "typescript-eslint": "^8.74.0"
   }

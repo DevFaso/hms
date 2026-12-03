@@ -944,6 +944,60 @@ class PatientInsuranceServiceImplTest {
         verify(patientInsuranceRepository, never()).save(any());
     }
 
+
+    @Test
+    void d4228_anEditOfALegacyLinkThatKeepsTheInsurerIsNeverCheckedAndANewInsurerIsCheckedOnItsField() {
+        PatientInsurance row = rowAtThisHospital();
+        UUID legacyPlan = UUID.randomUUID();
+        row.setPayerPlanId(legacyPlan);
+        row.setPayerCode("MUT-TEST-A");
+        row.setProviderName("Mutuelle Test A");
+        when(roleValidator.isPatientOnlyFromAuth()).thenReturn(false);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(patientInsuranceRepository.findById(insuranceId)).thenReturn(Optional.of(row));
+        when(patientInsuranceRepository.save(row)).thenReturn(row);
+        PatientInsuranceRequestDTO policyOnly = new PatientInsuranceRequestDTO();
+        policyOnly.setPolicyNumber("POL-CORRECTED");
+
+        // A policy number corrected on a coverage linked before D4228: nothing about the plan is checked.
+        service.updatePatientInsurance(insuranceId, policyOnly, locale);
+        verify(payerCatalogueService, never()).requirePlanOfRecordedInsurer(any(), any(), any(), any(), any());
+
+        // The insurer changed: the kept plan is checked against the new insurer, on the insurer field.
+        org.mockito.Mockito.doAnswer(call -> {
+            call.<PatientInsurance>getArgument(0).setProviderName("Mutuelle R82-BILLING");
+            return null;
+        }).when(patientInsuranceMapper).updateEntityFromDto(any(), any(), any());
+        PatientInsuranceRequestDTO newInsurer = new PatientInsuranceRequestDTO();
+        newInsurer.setProviderName("Mutuelle R82-BILLING");
+        service.updatePatientInsurance(insuranceId, newInsurer, locale);
+        verify(payerCatalogueService).requirePlanOfRecordedInsurer(legacyPlan, "MUT-TEST-A", "Mutuelle R82-BILLING",
+            hospitalId, "providerName");
+    }
+
+    @Test
+    void d4228_anEditOfTheInsurerAndThePlanTogetherChecksTheNewPair() {
+        PatientInsurance row = rowAtThisHospital();
+        row.setPayerPlanId(UUID.randomUUID());
+        row.setProviderName("Mutuelle Test A");
+        receptionAtThisHospital(true);
+        when(roleValidator.isPatientOnlyFromAuth()).thenReturn(false);
+        when(patientInsuranceRepository.findById(insuranceId)).thenReturn(Optional.of(row));
+        when(patientInsuranceRepository.save(row)).thenReturn(row);
+        org.mockito.Mockito.doAnswer(call -> {
+            call.<PatientInsurance>getArgument(0).setProviderName("Mutuelle R82-BILLING");
+            return null;
+        }).when(patientInsuranceMapper).updateEntityFromDto(any(), any(), any());
+        UUID r82Plan = UUID.randomUUID();
+        PatientInsuranceRequestDTO edit = new PatientInsuranceRequestDTO();
+        edit.setProviderName("Mutuelle R82-BILLING");
+        edit.setPayerPlanId(r82Plan);
+
+        service.updatePatientInsurance(insuranceId, edit, locale);
+
+        verify(payerCatalogueService).requirePlanOfRecordedInsurer(r82Plan, null, "Mutuelle R82-BILLING", hospitalId);
+        assertThat(row.getPayerPlanId()).isEqualTo(r82Plan);
+    }
     @Test
     void namingThePlanACoverageAlreadyHasNeedsNoPlanRole() {
         PatientInsurance row = rowAtThisHospital();

@@ -6,6 +6,7 @@ import { of } from 'rxjs';
 import { ClaimBatchesComponent, previousMonth } from './claim-batches.component';
 import { ClaimBatch, InsurerClaimsService } from '../../services/insurer-claims.service';
 import { PayerCatalogueService } from '../../services/payer-catalogue.service';
+import { BillingService } from '../../services/billing.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
@@ -35,7 +36,12 @@ describe('ClaimBatchesComponent (QA D3983)', () => {
     outstandingTotal: 4600,
   };
 
-  function render(roles: string[], rows: ClaimBatch[] = [sent]): void {
+  function render(
+    roles: string[],
+    rows: ClaimBatch[] = [sent],
+    payers: unknown[] = [{ id: 'payer-1', name: 'Mutuelle Test A', plans: [], active: true }],
+    owing: Record<string, number> = {},
+  ): void {
     claims = jasmine.createSpyObj<InsurerClaimsService>('InsurerClaimsService', [
       'listBatches',
       'createBatch',
@@ -54,7 +60,21 @@ describe('ClaimBatchesComponent (QA D3983)', () => {
         { provide: InsurerClaimsService, useValue: claims },
         {
           provide: PayerCatalogueService,
-          useValue: { list: () => of([{ id: 'payer-1', name: 'Mutuelle Test A', plans: [] }]) },
+          useValue: { list: () => of(payers) },
+        },
+        {
+          provide: BillingService,
+          useValue: {
+            searchHospitalPayerShares: (filter: { payerId?: string }) =>
+              of({
+                content: [],
+                page: 0,
+                size: 1,
+                totalElements: owing[filter.payerId ?? ''] ?? 0,
+                totalPages: 1,
+                totalAmount: 0,
+              }),
+          },
         },
         {
           provide: RoleContextService,
@@ -72,6 +92,29 @@ describe('ClaimBatchesComponent (QA D3983)', () => {
 
   afterEach(() => {
     (fixture?.nativeElement as HTMLElement | undefined)?.remove();
+  });
+
+  it('review of #1421 (F2): a deactivated payer is offered, marked, only while it still owes open shares', () => {
+    render(
+      ['ROLE_ACCOUNTANT'],
+      [sent],
+      [
+        { id: 'payer-1', name: 'Mutuelle Test A', plans: [], active: true },
+        { id: 'payer-2', name: 'Sonde R81', plans: [], active: false },
+        { id: 'payer-3', name: 'Ancienne mutuelle', plans: [], active: false },
+      ],
+      { 'payer-2': 3 },
+    );
+    const options = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLOptionElement>(
+        '[data-testid="claim-batch-payer"] option',
+      ),
+    ).map((option) => option.textContent!.trim());
+    expect(options.some((text) => text.startsWith('Mutuelle Test A'))).toBeTrue();
+    expect(
+      options.some((text) => text.startsWith('Sonde R81') && text.includes('PAYER_INACTIVE')),
+    ).toBeTrue();
+    expect(options.some((text) => text.startsWith('Ancienne mutuelle'))).toBeFalse();
   });
 
   it('the usual period is the whole month before today', () => {

@@ -69,6 +69,16 @@ class RefundReceiptPdfTest {
     }
 
     @Test
+    void d4232_aRefundNamesItsApproverButNeverTheTypedReason() throws Exception {
+        BillingInvoice invoice = invoice();
+        String text = textOf(service.generateRefundReceiptPdf(invoice, refund(invoice), "CHWF-2026-000013-RB1",
+            "Awa Caisse", null, "Mariam Comptable", Locale.FRENCH));
+
+        assertThat(text).contains("Remboursement du trop-perçu", "Approuvé par : Mariam Comptable")
+            .doesNotContain("Trop-perçu du ticket modérateur");
+    }
+
+    @Test
     void itPrintsInEnglish() throws Exception {
         BillingInvoice invoice = invoice();
         String text = textOf(service.generateRefundReceiptPdf(invoice, refund(invoice), "CHWF-2026-000013-RB1",

@@ -305,6 +305,7 @@
     "src/app/pharmacy/stock-count.html::count.closeReason",
     "src/app/billing/insurer-claims/claim-batch-detail.component.html::b.cancelReason",
     "src/app/billing/insurer-claims/claim-batch-detail.component.html::refusal.reason",
+    "src/app/billing/insurer-claims/claim-batch-detail.component.html::b.sendDateCorrectionReason",
     "src/app/billing/insurer-claims/insurer-payments.component.html::row.reversalReason",
     "src/app/billing/insurer-claims/insurer-receivables.component.html::row.reason",
     "src/app/billing/payer-shares/payer-shares-list.component.html::row.rejectionReason"
@@ -353,6 +354,7 @@
     "src/app/pharmacy/stock-count.html::count.closeReason": "QA D4191: the reason a stock count was closed, typed by the person who closed it (free text)",
     "src/app/billing/insurer-claims/claim-batch-detail.component.html::b.cancelReason": "Insurer claims PR 2: InsurerClaimBatchDTO.cancelReason is the free text (500 characters) the hospital admin or accountant typed when cancelling a sent bordereau (InsurerClaimReasonRequestDTO.reason); not a wire token.",
     "src/app/billing/insurer-claims/claim-batch-detail.component.html::refusal.reason": "Insurer claims PR 3: InsurerClaimRefusalDTO.reason is the payer’s reason as the clerk typed it (InsurerClaimRefusalRequestDTO.reason, free text); its class and resolution beside it go through keyLabel.",
+    "src/app/billing/insurer-claims/claim-batch-detail.component.html::b.sendDateCorrectionReason": "QA D4850 (r82): InsurerClaimBatchDTO.sendDateCorrectionReason is the free text (500 characters) finance typed when correcting the send date (InsurerClaimSendDateRequestDTO.reason); not a wire token.",
     "src/app/billing/insurer-claims/insurer-payments.component.html::row.reversalReason": "Insurer claims PR 3: InsurerPaymentDTO.reversalReason is the free text the hospital admin or accountant typed when reversing an insurer payment; not a wire token.",
     "src/app/billing/insurer-claims/insurer-receivables.component.html::row.reason": "Insurer claims PR 4: InsurerClaimWriteOffDTO.reason is the free text typed with a write-off request (its reason code beside it goes through keyLabel); not a wire token.",
     "src/app/billing/payer-shares/payer-shares-list.component.html::row.rejectionReason": "Insurer claims PR 3 (QA D3983): OpenPayerShareDTO.rejectionReason is InvoicePayerShare.rejectionReason, the payer’s reason as typed, already shown as typed on the invoice drawer (share.rejectionReason); not a wire token."

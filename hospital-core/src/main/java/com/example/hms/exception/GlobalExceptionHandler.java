@@ -146,7 +146,7 @@ public class GlobalExceptionHandler {
             // is taken") is marked on its field, in the shape every form reads.
             body.put(FIELD_ERRORS, Map.of(field, passThrough(message)));
         }
-        body.put(FIELD_PATH, request.getDescription(false).replace("uri=", ""));
+        body.put(FIELD_PATH, com.example.hms.security.SensitivePaths.redact(request.getDescription(false).replace("uri=", "")));
         return new ResponseEntity<>(body, HttpStatus.CONFLICT);
     }
 
@@ -191,7 +191,7 @@ public class GlobalExceptionHandler {
         if (ex.getReviewState() != null) {
             body.put("reviewState", ex.getReviewState());
         }
-        body.put(FIELD_PATH, request.getDescription(false).replace("uri=", ""));
+        body.put(FIELD_PATH, com.example.hms.security.SensitivePaths.redact(request.getDescription(false).replace("uri=", "")));
         return new ResponseEntity<>(body, HttpStatus.BAD_REQUEST);
     }
 
@@ -621,7 +621,7 @@ public class GlobalExceptionHandler {
                 ? localized("error.validation.request", "Validation errors in request")
                 : reasons);
         body.put(FIELD_ERRORS, fieldErrors);
-        body.put(FIELD_PATH, request.getDescription(false).replace("uri=", ""));
+        body.put(FIELD_PATH, com.example.hms.security.SensitivePaths.redact(request.getDescription(false).replace("uri=", "")));
 
         return new ResponseEntity<>(body, HttpStatus.BAD_REQUEST);
     }
@@ -879,12 +879,43 @@ public class GlobalExceptionHandler {
         return null;
     }
 
+    /**
+     * QA D4230 (r81): the path of a violation on a method's parameter without the method's own node
+     * ({@code listPayments.size} becomes {@code size}); null when the violation is on a bean.
+     */
+    static String parameterPath(jakarta.validation.Path propertyPath) {
+        StringBuilder out = new StringBuilder();
+        boolean onMethod = false;
+        for (jakarta.validation.Path.Node node : propertyPath) {
+            jakarta.validation.ElementKind kind = node.getKind();
+            if (kind == jakarta.validation.ElementKind.METHOD || kind == jakarta.validation.ElementKind.CONSTRUCTOR) {
+                onMethod = true;
+                continue;
+            }
+            if (node.getName() == null) {
+                continue;
+            }
+            if (!out.isEmpty()) {
+                out.append('.');
+            }
+            out.append(node.getName());
+            if (node.getIndex() != null) {
+                out.append('[').append(node.getIndex()).append(']');
+            }
+        }
+        return onMethod && !out.isEmpty() ? out.toString() : null;
+    }
+
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<Object> handleConstraintViolation(ConstraintViolationException ex, WebRequest request) {
         Map<String, String> violations = new LinkedHashMap<>();
         for (jakarta.validation.ConstraintViolation<?> v : ex.getConstraintViolations()) {
             // QA D1338 (round 29): keyed on the request's JSON name ("testName", not "name").
-            String path = RequestFieldPaths.toJson(v.getRootBeanClass(), v.getPropertyPath().toString());
+            // QA D4230 (r81): a request parameter is keyed on its own name ("size"), never on the Java method that
+            // declares it ("listPayments.size").
+            String parameter = parameterPath(v.getPropertyPath());
+            String path = parameter != null ? parameter
+                : RequestFieldPaths.toJson(v.getRootBeanClass(), v.getPropertyPath().toString());
             violations.putIfAbsent(path, constraintReason(v.getMessage(), v.getMessageTemplate(), path, v));
         }
         String reasons = joinReasons(violations.values().stream());
@@ -897,7 +928,7 @@ public class GlobalExceptionHandler {
                 ? localized("error.validation.parameters", "Constraint violation in request parameters")
                 : reasons);
         body.put(FIELD_ERRORS, violations);
-        body.put(FIELD_PATH, request.getDescription(false).replace("uri=", ""));
+        body.put(FIELD_PATH, com.example.hms.security.SensitivePaths.redact(request.getDescription(false).replace("uri=", "")));
         return new ResponseEntity<>(body, HttpStatus.BAD_REQUEST);
     }
 
@@ -1112,7 +1143,7 @@ public class GlobalExceptionHandler {
         body.put(FIELD_STATUS, status.value());
         body.put(FIELD_ERROR, status.getReasonPhrase());
         body.put(FIELD_MESSAGE, message);
-        body.put(FIELD_PATH, request.getDescription(false).replace("uri=", ""));
+        body.put(FIELD_PATH, com.example.hms.security.SensitivePaths.redact(request.getDescription(false).replace("uri=", "")));
         return body;
     }
 
@@ -1235,7 +1266,7 @@ public class GlobalExceptionHandler {
 
     /** The request path for a log line, with line breaks removed so a crafted URI cannot forge a log entry. */
     private static String logPath(WebRequest request) {
-        return String.valueOf(request.getDescription(false)).replaceAll("[\r\n\t]", "_");
+        return String.valueOf(com.example.hms.security.SensitivePaths.redact(request.getDescription(false))).replaceAll("[\r\n\t]", "_");
     }
 
     /**

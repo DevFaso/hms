@@ -238,6 +238,18 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     }
 
     /**
+     * QA D4712: the activation SMS's delivery state. Setter-injected and
+     * optional: unit tests that build this service with mocks keep their
+     * constructor, and then nothing is tracked.
+     */
+    private com.example.hms.service.sms.SmsDeliveryReceiptService smsDeliveryReceipts;
+
+    @Autowired(required = false)
+    void setSmsDeliveryReceipts(com.example.hms.service.sms.SmsDeliveryReceiptService smsDeliveryReceipts) {
+        this.smsDeliveryReceipts = smsDeliveryReceipts;
+    }
+
+    /**
      * Sends a set-password link to the holder of an account activated by its
      * registrar (no activation page, so no first password shown to them).
      * Setter-injected so the unit tests that build this service with mocks
@@ -1122,6 +1134,8 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     private UserRoleHospitalAssignment reissueCode(UserRoleHospitalAssignment assignment, boolean resendNotifications) {
         // QA D789: no fresh invitation into an archived hospital.
         FacilityAssignmentGuard.requireOpenForAssignment(assignment.getHospital());
+        // QA D4804: no fresh code, sent or not, for a child under 13.
+        requireOwnAccountAge(assignment);
         assignment.setAssignmentCode(generateAssignCode(assignment.getUser(), assignment.getHospital()));
         assignment.setConfirmationCode(generateConfirmationCode());
         assignment.setConfirmationSentAt(LocalDateTime.now());
@@ -1246,6 +1260,8 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         if (assignment.getConfirmationVerifiedAt() != null) {
             throw new BusinessException(MSG_ASSIGNMENT_ALREADY_CONFIRMED);
         }
+        // QA D4804: the generic path shows no code for a child under 13 either.
+        requireOwnAccountAge(assignment);
         User registrar = assignment.getRegisteredBy();
         User actor = requireCallerAccount();
         if (registrar == null || registrar.getId() == null || !registrar.getId().equals(actor.getId())) {
@@ -1312,6 +1328,21 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         // The patient only: no registrar or hospital FYI on a re-send (they were told at registration).
         sendAssignmentEmailNotification(fresh);
         sendAssignmentSmsNotifications(fresh, false);
+    }
+
+    /**
+     * QA D4712: what became of the latest activation SMS of the patient's pending invitation at the acting
+     * hospital. Same scope and refusals as {@link #revealPatientActivationCode}; empty when none was tracked.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Optional<com.example.hms.payload.dto.PortalActivationSmsStatusDTO> patientActivationSmsStatus(
+            UUID patientId, UUID hospitalId) {
+        UserRoleHospitalAssignment assignment = pendingPatientInvitation(patientId, hospitalId);
+        if (smsDeliveryReceipts == null) {
+            return java.util.Optional.empty();
+        }
+        return smsDeliveryReceipts.latestActivationSms(assignment.getId(), hospitalId);
     }
 
     /** QA r70 review: the desk's re-send waits as long as the public one (AuthController.RESEND_COOLDOWN). */
@@ -3090,7 +3121,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         // its outcome must not be lumped in with the registrar/hospital FYI
         // messages the outer catch covers.
         try {
-            sendSmsSilently(phone, message);
+            SmsService.SmsSendReceipt accepted = smsService.sendTracked(phone, message);
             boolean real = smsService.deliversRealSms();
             recordDelivery(NotificationDeliveryStatusDTO.CHANNEL_SMS,
                 NotificationDeliveryStatusDTO.PURPOSE_ACTIVATION,
@@ -3098,6 +3129,9 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
                      : NotificationDeliveryStatusDTO.OUTCOME_MOCKED,
                 ActivationDeliveryTracker.maskPhone(phone),
                 real ? null : "SMS transport disabled — mock channel only logs");
+            if (real && accepted != null) {
+                trackActivationSms(assignment, phone, accepted);
+            }
         } catch (com.example.hms.service.integration.SmsRecipientNotAllowedException ex) {
             // QA D1842: a dev/uat allowlist refusal is not a transport failure —
             // nothing is broken and a retry would be refused again. The number
@@ -3126,6 +3160,29 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
                 NotificationDeliveryStatusDTO.PURPOSE_ACTIVATION,
                 NotificationDeliveryStatusDTO.OUTCOME_FAILED,
                 ActivationDeliveryTracker.maskPhone(phone), DETAIL_SEE_SERVER_LOGS);
+        }
+    }
+
+    /**
+     * QA D4712: « SENT » means the provider accepted the message, not that it
+     * arrived. The accepted message is tracked so its delivery receipts reach
+     * the desk's « Compte portail » card. Ids only (this may run after commit,
+     * with no persistence context), and never at the expense of the send.
+     */
+    private void trackActivationSms(UserRoleHospitalAssignment assignment, String phone,
+                                    SmsService.SmsSendReceipt accepted) {
+        if (smsDeliveryReceipts == null) {
+            return;
+        }
+        try {
+            Hospital hospital = assignment.getHospital();
+            smsDeliveryReceipts.recordAccepted(accepted.provider(), accepted.messageId(),
+                com.example.hms.model.platform.SmsDeliveryReceipt.PURPOSE_ACTIVATION,
+                hospital != null ? hospital.getId() : null, assignment.getId(),
+                ActivationDeliveryTracker.maskPhone(phone));
+        } catch (RuntimeException ex) {
+            log.warn("⚠️ Activation SMS for assignment '{}' sent but not tracked: {}", assignment.getId(),
+                ex.getClass().getSimpleName());
         }
     }
 
@@ -3496,6 +3553,8 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         if (assignment.getConfirmationVerifiedAt() != null) {
             throw new com.example.hms.exception.ConflictException("assignment.resend.alreadyVerified");
         }
+        // QA D4804: and no code re-sent for a child under 13.
+        requireOwnAccountAge(assignment);
         notifyAssignee(assignment);
     }
 

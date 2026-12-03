@@ -17,6 +17,7 @@ import com.example.hms.payload.dto.billing.InsurerClaimBatchReceiptRequestDTO;
 import com.example.hms.payload.dto.billing.InsurerClaimBatchRequestDTO;
 import com.example.hms.payload.dto.billing.InsurerClaimBatchSharesRequestDTO;
 import com.example.hms.payload.dto.billing.InsurerClaimBatchSubmitRequestDTO;
+import com.example.hms.payload.dto.billing.InsurerClaimSendDateRequestDTO;
 import com.example.hms.payload.dto.billing.InsurerClaimLineDTO;
 import com.example.hms.payload.dto.billing.InsurerClaimPagesDTO;
 import com.example.hms.payload.dto.billing.InsurerClaimRefusalDTO;
@@ -85,6 +86,7 @@ public class InsurerClaimBatchService {
     private static final int REFERENCE_MAX = 120;
     private static final int DOCUMENTS_MAX = 300;
     private static final UUID NO_ID = new UUID(0L, 0L);
+    private static final String FIELD_SUBMITTED_ON = "submittedOn";
     private static final Set<InsurerClaimBatchStatus> LISTED = EnumSet.of(InsurerClaimBatchStatus.DRAFT,
         InsurerClaimBatchStatus.SUBMITTED, InsurerClaimBatchStatus.PARTIALLY_SETTLED,
         InsurerClaimBatchStatus.SETTLED);
@@ -108,6 +110,10 @@ public class InsurerClaimBatchService {
         if (body.getPeriodTo().isBefore(body.getPeriodFrom())) {
             throw new FieldBusinessException("periodTo", "billing.payerShare.periodReversed");
         }
+        // QA D4855 (r82): a period that has not started holds no care to claim.
+        if (body.getPeriodFrom().isAfter(access.today(actor.hospitalId()))) {
+            throw new FieldBusinessException("periodFrom", "billing.claim.periodNotStarted");
+        }
         if (body.getClientRequestId() != null) {
             InsurerClaimBatch replay = batchRepository
                 .findByHospitalIdAndClientRequestId(actor.hospitalId(), body.getClientRequestId()).orElse(null);
@@ -120,6 +126,11 @@ public class InsurerClaimBatchService {
         }
         Payer payer = payerRepository.findByIdAndHospitalId(body.getPayerId(), actor.hospitalId())
             .orElseThrow(() -> new FieldBusinessException("payerId", "billing.claim.payerNotFound"));
+        List<InvoicePayerShare> open = shareRepository.findClaimableOfPayer(payer.getId(), actor.hospitalId());
+        // Review of #1421 (F2): a deactivated payer takes a bordereau only to claim the shares it still owes.
+        if (!payer.isActive() && open.isEmpty()) {
+            throw new FieldBusinessException("payerId", "billing.claim.payerInactiveNothingOwed");
+        }
         InsurerClaimBatch batch;
         try {
             batch = batchRepository.saveAndFlush(InsurerClaimBatch.builder()
@@ -134,7 +145,6 @@ public class InsurerClaimBatchService {
         } catch (DataIntegrityViolationException ex) {
             throw new ConflictException(MessageUtil.resolve("billing.claim.clientRequestReused"));
         }
-        List<InvoicePayerShare> open = shareRepository.findClaimableOfPayer(payer.getId(), actor.hospitalId());
         Map<UUID, InsurerClaimLineReader.ShareFacts> facts = reader.read(open, actor.hospitalId(),
             LocaleContextHolder.getLocale());
         List<InsurerClaimLine> lines = new ArrayList<>();
@@ -233,7 +243,7 @@ public class InsurerClaimBatchService {
         LocalDate today = access.today(actor.hospitalId());
         LocalDate submittedOn = body != null && body.getSubmittedOn() != null ? body.getSubmittedOn() : today;
         if (submittedOn.isAfter(today)) {
-            throw new FieldBusinessException("submittedOn", "billing.claim.dateInFuture");
+            throw new FieldBusinessException(FIELD_SUBMITTED_ON, InsurerClaimDates.IN_FUTURE);
         }
         String payerReference = InsurerClaimAccess.optionalText(body != null ? body.getPayerReference() : null,
             "payerReference", REFERENCE_MAX);
@@ -247,6 +257,13 @@ public class InsurerClaimBatchService {
         // The document sent is French: the labels the server wrote are frozen in the staff language.
         Map<UUID, InsurerClaimLineReader.ShareFacts> facts = reader.read(shares, actor.hospitalId(),
             BillingTextRenderer.STORED_LOCALE);
+        // QA D4850: never sent before the period ends nor before the last care it claims, never in the future.
+        LocalDate lastCare = null;
+        for (InsurerClaimLineReader.ShareFacts share : facts.values()) {
+            lastCare = InsurerClaimDates.latest(lastCare,
+                InsurerClaimDates.latest(share.serviceDate(), share.dischargeDate()));
+        }
+        InsurerClaimDates.requireSendDate(submittedOn, today, batch.getPeriodTo(), lastCare, FIELD_SUBMITTED_ON);
         LocalDateTime at = access.now();
         BigDecimal gross = BigDecimal.ZERO;
         BigDecimal claimed = BigDecimal.ZERO;
@@ -309,12 +326,8 @@ public class InsurerClaimBatchService {
             throw new ConflictException(MessageUtil.resolve("billing.claim.notSubmitted"));
         }
         LocalDate receivedOn = body.getReceivedOn();
-        if (receivedOn.isAfter(access.today(actor.hospitalId()))) {
-            throw new FieldBusinessException("receivedOn", "billing.claim.dateInFuture");
-        }
-        if (receivedOn.isBefore(batch.getSubmittedOn())) {
-            throw new FieldBusinessException("receivedOn", "billing.claim.receivedBeforeSent");
-        }
+        InsurerClaimDates.requirePayerDay(receivedOn, access.today(actor.hospitalId()), batch, "receivedOn",
+            "billing.claim.receivedBeforeSent");
         String reference = InsurerClaimAccess.optionalText(body.getPayerReference(), "payerReference", REFERENCE_MAX);
         batch.setPayerReceivedOn(receivedOn);
         if (reference != null) {
@@ -323,6 +336,60 @@ public class InsurerClaimBatchService {
         batchRepository.save(batch);
         access.audit(AuditEventType.INSURER_CLAIM_BATCH_SUBMITTED, actor, batch.getId(),
             "Insurer claim receipt by the payer recorded", "batch", batch.getId());
+        return detailOf(batch);
+    }
+
+    /**
+     * QA D4850 (r82): finance corrects the day a sent bordereau was sent, with a reason: once the payer has answered
+     * it can no longer be cancelled. The new day is checked as at submission (after the period and the care, not in
+     * the future) and is never after a day the payer already acted on it: its receipt, a payment in force on its
+     * lines, a refusal decision. Only the date changes: the number, the lines and the amounts stay as they were sent,
+     * and the ageing reads the corrected day. The date first typed, who corrected it, when and why are kept on the
+     * bordereau, and every correction is audited.
+     */
+    @Transactional
+    public InsurerClaimBatchDTO correctSendDate(UUID batchId, InsurerClaimSendDateRequestDTO body) {
+        InsurerClaimAccess.Actor actor = access.requireFinance();
+        String reason = InsurerClaimAccess.requireText(body.getReason(), "reason", InsurerClaimAccess.TEXT_MAX,
+            "billing.claim.reasonRequired");
+        InsurerClaimBatch batch = lock(batchId, actor.hospitalId());
+        if (!batch.getStatus().isSent()) {
+            throw new ConflictException(MessageUtil.resolve("billing.claim.notSubmitted"));
+        }
+        LocalDate submittedOn = body.getSubmittedOn();
+        if (submittedOn.equals(batch.getSubmittedOn())) {
+            throw new FieldBusinessException(FIELD_SUBMITTED_ON, "billing.claim.sendDateUnchanged");
+        }
+        List<InsurerClaimLine> lines = lineRepository.findByBatchIdAndHospitalId(batch.getId(), actor.hospitalId());
+        LocalDate lastCare = null;
+        for (InsurerClaimLine line : lines) {
+            lastCare = InsurerClaimDates.latest(lastCare,
+                InsurerClaimDates.latest(line.getServiceDate(), line.getDischargeDate()));
+        }
+        InsurerClaimDates.requireSendDate(submittedOn, access.today(actor.hospitalId()), batch.getPeriodTo(),
+            lastCare, FIELD_SUBMITTED_ON);
+        Set<UUID> lineIds = lines.stream().map(InsurerClaimLine::getId).collect(Collectors.toSet());
+        LocalDate firstAnswer = batch.getPayerReceivedOn();
+        if (!lineIds.isEmpty()) {
+            firstAnswer = InsurerClaimDates.earliest(firstAnswer,
+                allocationRepository.firstLiveReceivedDateOfLines(lineIds, actor.hospitalId()));
+            firstAnswer = InsurerClaimDates.earliest(firstAnswer,
+                refusalRepository.firstDecisionDateOfLines(lineIds, actor.hospitalId()));
+        }
+        if (firstAnswer != null && submittedOn.isAfter(firstAnswer)) {
+            throw new FieldBusinessException(FIELD_SUBMITTED_ON, "billing.claim.sentAfterPayerAnswer",
+                com.example.hms.utility.DisplayDates.date(firstAnswer));
+        }
+        if (batch.getSubmittedOnFirst() == null) {
+            batch.setSubmittedOnFirst(batch.getSubmittedOn());
+        }
+        batch.setSubmittedOn(submittedOn);
+        batch.setSendDateCorrectedAt(access.now());
+        batch.setSendDateCorrectedBy(actor.userId());
+        batch.setSendDateCorrectionReason(reason);
+        batchRepository.saveAndFlush(batch);
+        access.audit(AuditEventType.INSURER_CLAIM_BATCH_SEND_DATE_CORRECTED, actor, batch.getId(),
+            "Insurer claim send date corrected", "batch", batch.getId());
         return detailOf(batch);
     }
 
@@ -335,6 +402,10 @@ public class InsurerClaimBatchService {
         InsurerClaimBatch batch = lock(batchId, actor.hospitalId());
         if (batch.getStatus() == InsurerClaimBatchStatus.DRAFT) {
             throw new ConflictException(MessageUtil.resolve("billing.claim.notSubmitted"));
+        }
+        // QA D4853 (r82): cancelling twice says it is cancelled already, not that the payer answered.
+        if (batch.getStatus() == InsurerClaimBatchStatus.CANCELLED) {
+            throw new ConflictException(MessageUtil.resolve("billing.claim.alreadyCancelled"));
         }
         List<InsurerClaimLine> lines = lineRepository.findByBatchIdAndHospitalId(batch.getId(), actor.hospitalId());
         Set<UUID> lineIds = lines.stream().map(InsurerClaimLine::getId).collect(Collectors.toSet());
@@ -453,9 +524,13 @@ public class InsurerClaimBatchService {
                 out.add(frozenLine(line, batch, byLine.getOrDefault(line.getId(), List.of())));
             }
         }
+        // QA D4856 (r82): one invoice's acts in the invoice's own order, as the invoice prints them.
+        Map<UUID, Integer> rank = reader.postingOrder(lines.stream().map(InsurerClaimLine::getInvoiceId)
+            .filter(Objects::nonNull).collect(Collectors.toSet()), hospitalId);
         out.sort(Comparator.comparing(InsurerClaimLineDTO::getPatientName,
                 Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
             .thenComparing(InsurerClaimLineDTO::getInvoiceNumber, Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(line -> rank.getOrDefault(line.getInvoiceItemId(), Integer.MAX_VALUE))
             .thenComparing(line -> String.valueOf(line.getId())));
         return out;
     }
@@ -471,6 +546,7 @@ public class InsurerClaimBatchService {
             .resolution(row.getResolution().name())
             .writeOffId(row.getWriteOffId())
             .writeOffStatus(row.getWriteOffId() != null ? writeOffStatus.get(row.getWriteOffId()) : null)
+            .decidedOn(row.getDecidedOn())
             .recordedByName(names.get(row.getRecordedBy()))
             .recordedAt(row.getRecordedAt())
             .build();
@@ -494,6 +570,10 @@ public class InsurerClaimBatchService {
             .periodFrom(summary.getPeriodFrom()).periodTo(summary.getPeriodTo())
             .submittedOn(summary.getSubmittedOn()).submittedByName(summary.getSubmittedByName())
             .payerReference(summary.getPayerReference()).payerReceivedOn(summary.getPayerReceivedOn())
+            .submittedOnFirst(summary.getSubmittedOnFirst())
+            .sendDateCorrectedByName(summary.getSendDateCorrectedByName())
+            .sendDateCorrectedAt(summary.getSendDateCorrectedAt())
+            .sendDateCorrectionReason(summary.getSendDateCorrectionReason())
             .createdAt(summary.getCreatedAt()).createdByName(summary.getCreatedByName())
             .lineCount(lines.size())
             .fileCount((int) lines.stream().map(InsurerClaimLineDTO::getInvoiceId).distinct().count())
@@ -513,7 +593,7 @@ public class InsurerClaimBatchService {
                                            Map<UUID, Payer> payers) {
         Payer payer = payers.get(batch.getPayerId());
         Map<UUID, String> names = access.names(java.util.Arrays.asList(batch.getCreatedBy(),
-            batch.getSubmittedBy()));
+            batch.getSubmittedBy(), batch.getSendDateCorrectedBy()));
         BigDecimal claimed = sums != null ? sums.claimed() : BigDecimal.ZERO;
         return InsurerClaimBatchDTO.builder()
             .id(batch.getId())
@@ -528,6 +608,11 @@ public class InsurerClaimBatchService {
             .submittedByName(batch.getSubmittedBy() != null ? names.get(batch.getSubmittedBy()) : null)
             .payerReference(batch.getPayerReference())
             .payerReceivedOn(batch.getPayerReceivedOn())
+            .submittedOnFirst(batch.getSubmittedOnFirst())
+            .sendDateCorrectedByName(batch.getSendDateCorrectedBy() != null
+                ? names.get(batch.getSendDateCorrectedBy()) : null)
+            .sendDateCorrectedAt(batch.getSendDateCorrectedAt())
+            .sendDateCorrectionReason(batch.getSendDateCorrectionReason())
             .createdAt(batch.getCreatedAt())
             .createdByName(batch.getCreatedBy() != null ? names.get(batch.getCreatedBy()) : null)
             .lineCount(batch.getLineCount() != null ? batch.getLineCount() : 0)

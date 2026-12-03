@@ -254,6 +254,8 @@ class DeceasedPatientCareGuardTest {
         // an existing account: access and registration, no care.
         Map.entry("GuardianAccess", RECORDS), Map.entry("ExistingAccountPatient", RECORDS),
         Map.entry("Hl7Inbound", INBOUND), Map.entry("InstrumentOutbox", INBOUND), Map.entry("PartnerSmsWebhook", INBOUND),
+        // QA D4712: Orange says whether an SMS reached a phone; no care is given.
+        Map.entry("OrangeSmsDeliveryReceipt", INBOUND),
         Map.entry("SuperAdminIntegrationMessage", INBOUND),
         Map.entry("AdtIntakeProviderConfig", NOT_CARE), Map.entry("Announcement", NOT_CARE), Map.entry("ApiKey", NOT_CARE),
         Map.entry("Auth", NOT_CARE), Map.entry("BedManagement", NOT_CARE), Map.entry("Chat", NOT_CARE),

@@ -43,6 +43,13 @@ public class ReceptionQueueItemDTO {
     private UUID encounterId;
     private boolean hasInsuranceIssue;
     private boolean hasOutstandingBalance;
+    /**
+     * QA D4236 (r81): on the « Paiements en attente » rows only, what the patient owes here (the patient's share of
+     * the open invoices, less what is held), how many invoices, and the oldest one's number. Null elsewhere.
+     */
+    private Integer openInvoiceCount;
+    private java.math.BigDecimal balanceDue;
+    private String oldestOpenInvoiceNumber;
     /** QA D1489: a check-in on either is refused, so the row does not offer one. */
     private boolean patientDeceased;
     private boolean registrationInactive;

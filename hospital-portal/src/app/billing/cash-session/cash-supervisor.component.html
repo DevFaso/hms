@@ -94,7 +94,8 @@
                 @if ((s.differenceLines ?? 0) > 0) {
                   <span class="gap-flag gap" [attr.data-testid]="'cash-difference-flag-' + s.id">
                     {{
-                      'BILLING.CASH_SESSION.LINES_WITH_DIFFERENCE'
+                      s.differenceLines
+                        | pluralKey: 'BILLING.CASH_SESSION.LINES_WITH_DIFFERENCE'
                         | translate: { count: s.differenceLines }
                     }}
                   </span>
@@ -232,7 +233,8 @@
                           <li [attr.data-testid]="'cash-history-round-' + h.closeRound">
                             @if (h.cashCounted !== null && h.cashCounted !== undefined) {
                               {{
-                                'BILLING.CASH_SESSION.HISTORY_ROUND'
+                                h.differenceLines
+                                  | pluralKey: 'BILLING.CASH_SESSION.HISTORY_ROUND'
                                   | translate
                                     : {
                                         round: h.closeRound,
@@ -244,7 +246,8 @@
                               }}
                             } @else {
                               {{
-                                'BILLING.CASH_SESSION.HISTORY_ROUND_NO_CASH'
+                                h.differenceLines
+                                  | pluralKey: 'BILLING.CASH_SESSION.HISTORY_ROUND_NO_CASH'
                                   | translate
                                     : {
                                         round: h.closeRound,
@@ -255,7 +258,7 @@
                             }
                             @if (h.closedAt) {
                               <span class="field-hint">
-                                — {{ h.closedAt | serverTime | date: 'short' }}</span
+                                — {{ h.closedAt | serverTime | dateTime }}</span
                               >
                             }
                           </li>

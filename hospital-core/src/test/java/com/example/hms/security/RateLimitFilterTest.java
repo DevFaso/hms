@@ -117,6 +117,82 @@ class RateLimitFilterTest {
         }
     }
 
+    @org.junit.jupiter.api.AfterEach
+    void noEdgeConfigured() {
+        ClientAddress.trustAlso(java.util.List.of());
+        ClientAddress.readPlatformHeader(null);
+    }
+
+    @Test
+    void qaD4802_behindAConfiguredEdge_anonymousCredentialRequestsAreThrottledPerClient()
+            throws ServletException, IOException {
+        ClientAddress.readPlatformHeader("X-Real-IP");
+        RateLimitFilter limiter = new RateLimitFilter(120, 3, false);
+        // Every caller comes through the same edge hop; the edge names each client.
+        for (int i = 0; i < 3; i++) {
+            MockHttpServletResponse ok = new MockHttpServletResponse();
+            limiter.doFilter(viaEdge("/api/auth/login", "41.203.10.7"), ok, chain);
+            assertThat(ok.getStatus()).isEqualTo(200);
+        }
+        for (String path : java.util.List.of("/api/auth/login", "/api/auth/password/request", "/api/auth/username/reminder")) {
+            MockHttpServletResponse refused = new MockHttpServletResponse();
+            limiter.doFilter(viaEdge(path, "41.203.10.7"), refused, chain);
+            assertThat(refused.getStatus()).as(path).isEqualTo(429);
+        }
+        // Another client behind the same edge is not refused with it.
+        MockHttpServletResponse other = new MockHttpServletResponse();
+        limiter.doFilter(viaEdge("/api/auth/login", "41.203.10.8"), other, chain);
+        assertThat(other.getStatus()).isEqualTo(200);
+        // A forwarded entry the caller wrote never names a new client.
+        MockHttpServletRequest spoof = viaEdge("/api/auth/login", "41.203.10.7");
+        spoof.addHeader("X-Forwarded-For", "203.0.113.9");
+        MockHttpServletResponse stillRefused = new MockHttpServletResponse();
+        limiter.doFilter(spoof, stillRefused, chain);
+        assertThat(stillRefused.getStatus()).isEqualTo(429);
+    }
+
+    @Test
+    void qaD4802_aRefreshIsNotACredentialRequest() throws ServletException, IOException {
+        ClientAddress.readPlatformHeader("X-Real-IP");
+        RateLimitFilter limiter = new RateLimitFilter(120, 2, false);
+        for (int i = 0; i < 5; i++) {
+            MockHttpServletResponse ok = new MockHttpServletResponse();
+            limiter.doFilter(viaEdge("/api/auth/token/refresh", "41.203.10.7"), ok, chain);
+            assertThat(ok.getStatus()).isEqualTo(200);
+        }
+    }
+
+    @Test
+    void qaD4802_behindAnUndescribedEdge_thePerClientBucketIsNotSharedByEveryone() throws ServletException, IOException {
+        // Nothing says how the edge reports the client: the address read would be
+        // the edge's, so the small per-client bucket must not apply to it.
+        RateLimitFilter limiter = new RateLimitFilter(120, 2, false);
+        for (int i = 0; i < 6; i++) {
+            MockHttpServletResponse ok = new MockHttpServletResponse();
+            limiter.doFilter(loginFrom("10.0.0.5", "198.51.101.65"), ok, chain);
+            assertThat(ok.getStatus()).isEqualTo(200);
+        }
+    }
+
+    @Test
+    void qaD4802_aDirectClientIsThrottledOnItsOwnAddress() throws ServletException, IOException {
+        RateLimitFilter limiter = new RateLimitFilter(120, 2, false);
+        for (int i = 0; i < 2; i++) {
+            limiter.doFilter(loginFrom("41.203.10.7", null), new MockHttpServletResponse(), chain);
+        }
+        MockHttpServletResponse third = new MockHttpServletResponse();
+        limiter.doFilter(loginFrom("41.203.10.7", "203.0.113.1"), third, chain);
+        assertThat(third.getStatus()).isEqualTo(429);
+    }
+
+    private static MockHttpServletRequest viaEdge(String path, String client) {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", path);
+        request.setRequestURI(path);
+        request.setRemoteAddr("fd12:a9af::1");
+        request.addHeader("X-Real-IP", client);
+        return request;
+    }
+
     private static MockHttpServletRequest loginFrom(String peer, String forwardedFor) {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/auth/login");
         request.setServletPath("/api/auth/login");

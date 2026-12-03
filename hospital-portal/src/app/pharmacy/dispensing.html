@@ -1116,33 +1116,37 @@
                   }
                 </td>
                 <td class="refill-cell">
-                  @if (rx.refill; as refill) {
-                    @if (refill.lastStatus) {
-                      <span
-                        [class]="refillBadgeClass(refill.lastStatus)"
-                        [attr.data-testid]="'rx-refill-status-' + rx.id"
-                        [title]="refill.lastProviderNotes || ''"
-                        >{{ 'REFILLS.STATUS_' + refill.lastStatus | translate }}</span
-                      >
-                    }
-                    @if (refill.awaitingRefillPickup) {
-                      <span class="refill-note" [attr.data-testid]="'rx-refill-pickup-' + rx.id">{{
-                        'PHARMACY.REFILL_AWAITING_PICKUP' | translate
+                  <div class="cell-box">
+                    @if (rx.refill; as refill) {
+                      @if (refill.lastStatus) {
+                        <span
+                          [class]="refillBadgeClass(refill.lastStatus)"
+                          [attr.data-testid]="'rx-refill-status-' + rx.id"
+                          [title]="refill.lastProviderNotes || ''"
+                          >{{ 'REFILLS.STATUS_' + refill.lastStatus | translate }}</span
+                        >
+                      }
+                      @if (refill.awaitingRefillPickup) {
+                        <span
+                          class="refill-note"
+                          [attr.data-testid]="'rx-refill-pickup-' + rx.id"
+                          >{{ 'PHARMACY.REFILL_AWAITING_PICKUP' | translate }}</span
+                        >
+                      }
+                      <span class="refill-note">{{
+                        'PHARMACY.REFILL_REMAINING'
+                          | pluralKey: refill.remaining ?? 0
+                          | translate: { count: refill.remaining ?? 0 }
                       }}</span>
+                      @if (refill.lastProviderNotes) {
+                        <span class="refill-note refill-note--quote">{{
+                          refill.lastProviderNotes
+                        }}</span>
+                      }
+                    } @else {
+                      <span class="refill-note">{{ 'PHARMACY.REFILL_NONE' | translate }}</span>
                     }
-                    <span class="refill-note">{{
-                      'PHARMACY.REFILL_REMAINING'
-                        | pluralKey: refill.remaining ?? 0
-                        | translate: { count: refill.remaining ?? 0 }
-                    }}</span>
-                    @if (refill.lastProviderNotes) {
-                      <span class="refill-note refill-note--quote">{{
-                        refill.lastProviderNotes
-                      }}</span>
-                    }
-                  } @else {
-                    <span class="refill-note">{{ 'PHARMACY.REFILL_NONE' | translate }}</span>
-                  }
+                  </div>
                 </td>
                 <td>{{ rx.staff?.user | personName }}</td>
                 <!-- QA D4199 (r82): the row's actions, one line each at a desktop width. -->

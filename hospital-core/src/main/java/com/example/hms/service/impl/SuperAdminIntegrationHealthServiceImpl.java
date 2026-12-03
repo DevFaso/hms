@@ -198,7 +198,7 @@ public class SuperAdminIntegrationHealthServiceImpl implements SuperAdminIntegra
             .probeSupported(actionService.supportsProbe(connectorId))
             .resyncSupported(actionService.supportsResync(connectorId))
             .capabilities(List.of())
-            .rolledUpStatus(rollUp(orgEntries))
+            .rolledUpStatus(rollUp(orgEntries, actionService.isStub(connectorId)))
             .organizations(orgEntries)
             .build();
     }
@@ -242,7 +242,7 @@ public class SuperAdminIntegrationHealthServiceImpl implements SuperAdminIntegra
             .probeSupported(true)
             .resyncSupported(actionService.supportsResync(descriptor.getId()))
             .capabilities(descriptor.getCapabilities() == null ? List.of() : descriptor.getCapabilities())
-            .rolledUpStatus(rollUp(orgEntries))
+            .rolledUpStatus(rollUp(orgEntries, descriptor.isStub()))
             .organizations(orgEntries)
             .build();
     }
@@ -261,12 +261,14 @@ public class SuperAdminIntegrationHealthServiceImpl implements SuperAdminIntegra
             .serviceType(null)
             .provider(text("integration.eligibility.provider", locale))
             .enabled(true)
+            // QA D4702 (r82): only the built-in reference provider answers: no insurer is connected.
+            .stub(eligibilityIsStub())
             .probeSupported(true)
             .resyncSupported(actionService.supportsResync(INTEGRATION_ID_ELIGIBILITY))
             .capabilities(List.of(
                 text("integration.eligibility.capability.coverage", locale),
                 text("integration.eligibility.capability.priorAuth", locale)))
-            .rolledUpStatus(rollUp(orgEntries))
+            .rolledUpStatus(rollUp(orgEntries, eligibilityIsStub()))
             .organizations(orgEntries)
             .build();
     }
@@ -281,7 +283,14 @@ public class SuperAdminIntegrationHealthServiceImpl implements SuperAdminIntegra
         }
         List<IntegrationHealthOrgEntryDTO> entries = new ArrayList<>(snapshots.size());
         for (IntegrationHealthSnapshot snapshot : snapshots) {
-            entries.add(snapshotMapper.toDto(snapshot));
+            IntegrationHealthOrgEntryDTO entry = snapshotMapper.toDto(snapshot);
+            // QA D4702 (r82): a failure that only said nothing is connected or switched on
+            // (stored before such answers stopped being recorded) is not a failure.
+            if (entry != null && entry.getStatus() == IntegrationHealthStatus.FAILING
+                    && IntegrationDiagnosticText.isConfigurationState(snapshot.getLastErrorMessage())) {
+                entry.setStatus(IntegrationHealthStatus.NO_HISTORY);
+            }
+            entries.add(entry);
         }
         return entries;
     }
@@ -290,9 +299,14 @@ public class SuperAdminIntegrationHealthServiceImpl implements SuperAdminIntegra
      * Worst-case status: FAILING > DEGRADED > HEALTHY > NO_HISTORY. An empty
      * org list rolls up to NO_HISTORY (the integration is registered but has
      * never been called).
+     *
+     * <p>QA D4702 (r82): a connector with nothing connected behind it ({@code stub})
+     * has no health to report, neither « EN ÉCHEC » nor « SAIN »: it rolls up to
+     * NO_HISTORY whatever was stored. (A stored configuration-state failure is
+     * already read as NO_HISTORY by {@link #mapEntries}.)
      */
-    private IntegrationHealthStatus rollUp(Collection<IntegrationHealthOrgEntryDTO> entries) {
-        if (entries == null || entries.isEmpty()) {
+    private IntegrationHealthStatus rollUp(Collection<IntegrationHealthOrgEntryDTO> entries, boolean stub) {
+        if (stub || entries == null || entries.isEmpty()) {
             return IntegrationHealthStatus.NO_HISTORY;
         }
         IntegrationHealthStatus worst = IntegrationHealthStatus.NO_HISTORY;

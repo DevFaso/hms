@@ -8,7 +8,9 @@ import com.example.hms.model.Hospital;
 import com.example.hms.model.User;
 import com.example.hms.payload.dto.clinical.CreateInBasketItemRequest;
 import com.example.hms.repository.HospitalRepository;
+import com.example.hms.repository.InBasketItemRepository;
 import com.example.hms.repository.UserRepository;
+import com.example.hms.repository.platform.PlatformRequestRepository;
 import com.example.hms.security.context.HospitalContext;
 import com.example.hms.security.context.HospitalContextHolder;
 import com.example.hms.service.InBasketService;
@@ -18,8 +20,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -46,6 +55,9 @@ class PlatformInboxTest {
     private InBasketService inBasket;
     private UserRepository users;
     private PlatformInbox inbox;
+    /** What the inbox did, in order: transactions begun and committed, in-basket calls. */
+    private final List<String> events = new ArrayList<>();
+    private int open;
     private final UUID firstAdmin = UUID.randomUUID();
     private final UUID secondAdmin = UUID.randomUUID();
 
@@ -55,7 +67,7 @@ class PlatformInboxTest {
         inBasket = mock(InBasketService.class);
         users = mock(UserRepository.class);
         when(users.findActivePlatformAdministrators()).thenReturn(List.of(user(firstAdmin), user(secondAdmin)));
-        inbox = new PlatformInbox(inBasket, users);
+        inbox = new PlatformInbox(inBasket, users, recordingTransactions());
     }
 
     @AfterEach
@@ -98,6 +110,80 @@ class PlatformInboxTest {
         assertThat(item.getBody()).contains("PH-BOBO");
         // A second submission replaces the item of the first.
         verify(inBasket).removeAllItemsForReference(facility, PlatformInbox.PROVIDER_VERIFICATION);
+    }
+
+    /** A transaction manager that only records what it is asked for. */
+    private PlatformTransactionManager recordingTransactions() {
+        return new PlatformTransactionManager() {
+            @Override
+            public TransactionStatus getTransaction(TransactionDefinition definition) {
+                open++;
+                events.add("begin:" + definition.getPropagationBehavior());
+                return new SimpleTransactionStatus(true);
+            }
+
+            @Override
+            public void commit(TransactionStatus status) {
+                open--;
+                events.add("commit");
+            }
+
+            @Override
+            public void rollback(TransactionStatus status) {
+                open--;
+                events.add("rollback");
+            }
+        };
+    }
+
+    /**
+     * QA D4701 (r82): the provider task is filed after the facility's transaction commits. A removal
+     * that merely joined that finished transaction failed, and nothing was filed. Each step now runs in a
+     * transaction of its own, and the removal commits before the replacement is filed (filing skips a
+     * reference a recipient still holds).
+     */
+    @Test
+    @DisplayName("D4701: after the commit, the removal commits in its own transaction before the task is filed")
+    void theRemovalCommitsInItsOwnTransactionBeforeTheTaskIsFiled() {
+        UUID facility = UUID.randomUUID();
+        when(inBasket.removeAllItemsForReference(facility, PlatformInbox.PROVIDER_VERIFICATION)).thenAnswer(call -> {
+            events.add("remove(open=" + open + ")");
+            return 1;
+        });
+        when(inBasket.createItemInNewTransaction(any())).thenAnswer(call -> {
+            events.add("file(open=" + open + ")");
+            return null;
+        });
+        int requiresNew = TransactionDefinition.PROPAGATION_REQUIRES_NEW;
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            inbox.providerAwaitingVerification(facility, "Labo Test Ouaga", "LB01");
+            assertThat(events).as("nothing before the facility's transaction commits").isEmpty();
+            for (TransactionSynchronization sync : TransactionSynchronizationManager.getSynchronizations()) {
+                sync.afterCommit();
+            }
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        assertThat(events).containsExactly(
+            "begin:" + requiresNew, "remove(open=1)", "commit",
+            "begin:" + requiresNew, "file(open=1)", "file(open=1)", "commit");
+    }
+
+    @Test
+    @DisplayName("D4701: a decision's removal runs in a transaction of its own after the commit")
+    void theDecisionsRemovalRunsInItsOwnTransaction() {
+        UUID facility = UUID.randomUUID();
+        when(inBasket.removeOpenItemsForReference(facility, PlatformInbox.PROVIDER_VERIFICATION)).thenAnswer(call -> {
+            events.add("remove(open=" + open + ")");
+            return 2;
+        });
+
+        inbox.providerDecided(facility);
+
+        assertThat(events).containsExactly(
+            "begin:" + TransactionDefinition.PROPAGATION_REQUIRES_NEW, "remove(open=1)", "commit");
     }
 
     @Test
@@ -172,7 +258,7 @@ class PlatformInboxTest {
         when(users.findById(requester)).thenReturn(Optional.of(admin));
         HospitalContextHolder.setContext(HospitalContext.builder()
             .activeHospitalId(hospitalId).permittedHospitalIds(Set.of(hospitalId)).build());
-        PlatformRequestService service = new PlatformRequestService(inbox, hospitals, users);
+        PlatformRequestService service = new PlatformRequestService(inbox, hospitals, users, keptRequests(), mock(InBasketItemRepository.class));
 
         UUID id = service.send(requester, "  Plan  ", " Dix comptes de plus, s'il vous plaît. ");
 
@@ -193,7 +279,7 @@ class PlatformInboxTest {
         when(hospitals.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         HospitalContextHolder.setContext(HospitalContext.builder()
             .activeHospitalId(hospitalId).permittedHospitalIds(Set.of(hospitalId)).build());
-        return new PlatformRequestService(inbox, hospitals, users);
+        return new PlatformRequestService(inbox, hospitals, users, keptRequests(), mock(InBasketItemRepository.class));
     }
 
     @Test
@@ -254,7 +340,8 @@ class PlatformInboxTest {
     @Test
     @DisplayName("a request needs a subject and a message within their limits, each refusal naming its field")
     void aRequestIsValidatedFieldByField() {
-        PlatformRequestService service = new PlatformRequestService(inbox, mock(HospitalRepository.class), users);
+        PlatformRequestService service = new PlatformRequestService(inbox, mock(HospitalRepository.class), users, keptRequests(),
+            mock(InBasketItemRepository.class));
         UUID requester = UUID.randomUUID();
 
         assertThatThrownBy(() -> service.send(requester, " ", ""))
@@ -267,5 +354,16 @@ class PlatformInboxTest {
             .isInstanceOfSatisfying(FieldBusinessException.class,
                 refusal -> assertThat(refusal.getField()).isEqualTo("message"));
         verifyNoInteractions(inBasket);
+    }
+
+    /** QA D4704: a store that keeps each request and gives it an id, as the database does. */
+    static PlatformRequestRepository keptRequests() {
+        PlatformRequestRepository repository = mock(PlatformRequestRepository.class);
+        when(repository.save(any())).thenAnswer(call -> {
+            com.example.hms.model.platform.PlatformRequest request = call.getArgument(0);
+            request.setId(UUID.randomUUID());
+            return request;
+        });
+        return repository;
     }
 }

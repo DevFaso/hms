@@ -36,6 +36,11 @@ public class InsurerClaimBatchDTO {
     private String submittedByName;
     private String payerReference;
     private LocalDate payerReceivedOn;
+    /** QA D4850: when the send date was corrected, the date first typed, by whom, when and why. */
+    private LocalDate submittedOnFirst;
+    private String sendDateCorrectedByName;
+    private LocalDateTime sendDateCorrectedAt;
+    private String sendDateCorrectionReason;
     private LocalDateTime createdAt;
     private String createdByName;
 

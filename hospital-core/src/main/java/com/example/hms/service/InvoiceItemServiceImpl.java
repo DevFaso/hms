@@ -292,16 +292,38 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
             ? item.getRelatedService()
             : resolveRelatedService(dto.getRelatedServiceId(), invoice);
 
+        // QA D4857 (r82): an unpriced line given its price-list item is linked as a line typed with one is: at the
+        // grid price it is a TARIFF line of that act (no reason), at another price an override.
+        boolean linking = dto.getPriceListItemId() != null && item.getPriceListItemId() == null;
         // Billing-money plan PR 3: the price first, so a refused override changes nothing on the line.
-        PriceChange priceChange = applyPrice(item, dto.getUnitPrice(), dto.getOverrideReason(), invoice);
+        PriceChange priceChange;
+        if (linking) {
+            java.math.BigDecimal before = item.getUnitPrice();
+            item.setUnitPrice(dto.getUnitPrice());
+            priceChange = linkToPriceList(item, dto.getPriceListItemId(), dto.getOverrideReason(), invoice);
+            // Review of #1421 (F1): an item with no price on the invoice's day prices the line by hand, so the
+            // by-hand rule applies (QA D2703): priced from 0 F, or set to 0 F, it needs a reason, is audited and is
+            // listed on the day report.
+            boolean noGridPrice = item.getPriceSource() == InvoiceLinePriceSource.MANUAL
+                && item.getTariffUnitPrice() == null;
+            boolean changed = before == null || dto.getUnitPrice().compareTo(before) != 0;
+            boolean fromZero = before == null || before.signum() == 0;
+            if (noGridPrice && changed && (fromZero || dto.getUnitPrice().signum() == 0)) {
+                item.setOverrideReason(requireOverrideReason(dto.getOverrideReason()));
+                priceChange = PriceChange.PRICED_BY_HAND;
+            }
+        } else {
+            priceChange = applyPrice(item, dto.getUnitPrice(), dto.getOverrideReason(), invoice);
+        }
 
         // apply updates
         item.setBillingInvoice(invoice);
         // QA D1901: pricing a line in place echoes its description in the
         // reader's language; an echo keeps the server's code, anything else
         // is the person's own text, shown as typed.
-        boolean rewritten = !com.example.hms.service.billing.BillingTextRenderer.isShownText(dto.getItemDescription(),
-            item.getTextCode(), item.getTextArgs(), item.getItemDescription());
+        // A line just linked takes the item's label and category (linkToPriceList), not the typed ones.
+        boolean rewritten = !linking && !com.example.hms.service.billing.BillingTextRenderer.isShownText(
+            dto.getItemDescription(), item.getTextCode(), item.getTextArgs(), item.getItemDescription());
         if (rewritten) {
             item.setItemDescription(dto.getItemDescription());
             item.setTextCode(null);
@@ -311,11 +333,13 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
         // a price edit (the till echoes the label and category). A line rewritten as something else - its label or
         // its item category changed - is the cashier's own line: no posted category. QA D3980: like any typed line it
         // is then covered only through its price-list item (the act it bills), and with none it is not claimed.
-        if (rewritten || dto.getItemCategory() != item.getItemCategory()) {
+        if (!linking && (rewritten || dto.getItemCategory() != item.getItemCategory())) {
             item.setCoverageCategory(null);
         }
         item.setQuantity(dto.getQuantity());
-        item.setItemCategory(dto.getItemCategory());
+        if (!linking) {
+            item.setItemCategory(dto.getItemCategory());
+        }
         item.setAssignment(assignment);
         item.setRelatedService(related);
         // totalPrice recalculated by @PreUpdate

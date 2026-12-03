@@ -119,6 +119,8 @@ public class CashSessionReports {
     @Transactional(readOnly = true)
     public Rendered journalCsv(LocalDate date) {
         CashSessionService.DayReport day = sessions.dayReport(date);
+        // QA D4231 (r81): every code is written in the reader's language, as on the day report's PDF.
+        Locale locale = effective(null);
         java.time.ZoneId zone = hospitalRepository.findById(day.hospitalId())
             .map(com.example.hms.utility.HospitalTime::zoneOf).orElse(java.time.ZoneId.systemDefault());
         StringBuilder out = new StringBuilder().append((char) 0xFEFF);
@@ -132,12 +134,27 @@ public class CashSessionReports {
                     ? m.getAmount().setScale(0, java.math.RoundingMode.HALF_UP).longValueExact() : 0L);
                 out.append(String.join(SEPARATOR,
                     m.getAt() != null ? TIME.format(com.example.hms.utility.HospitalTime.at(m.getAt(), zone)) : "",
-                    cell(s.getTill()), cell(s.getCashierName()), cell(s.getStatus()), cell(m.getDocument()),
-                    cell(m.getKind()), cell(m.getStatus()), cell(m.getMethod()), cell(m.getOperator()), cell(m.getReference()),
+                    cell(label(locale, "pdf.cash.till.", s.getTill())), cell(s.getCashierName()),
+                    cell(label(locale, "pdf.cash.status.", s.getStatus())), cell(m.getDocument()),
+                    cell(label(locale, "pdf.cash.kind.", m.getKind())),
+                    cell(label(locale, "pdf.cash.movementStatus.", m.getStatus())),
+                    cell(label(locale, "pdf.payment.method.", m.getMethod())),
+                    cell(label(locale, "pdf.payment.operator.", m.getOperator())), cell(m.getReference()),
                     in ? amount : "", in ? "" : amount)).append(CRLF);
             }
         }
         return new Rendered(out.toString().getBytes(StandardCharsets.UTF_8), "journal-caisses-" + day.day());
+    }
+
+    /**
+     * QA D4231 (r81): a code of the journal ({@code BILLING}, {@code PAYMENT}, {@code CONFIRMED}, {@code CASH},
+     * {@code ORANGE_MONEY} ...) in the reader's language; the code itself when no label is known, null kept null.
+     */
+    static String label(Locale locale, String prefix, String code) {
+        if (code == null || code.isBlank()) {
+            return code;
+        }
+        return com.example.hms.utility.MessageUtil.resolveLabel(locale, prefix + code, code);
     }
 
     /** A cell: quoted, never read as a formula (CSV injection), no line break. */

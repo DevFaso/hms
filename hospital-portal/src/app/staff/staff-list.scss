@@ -105,13 +105,13 @@
   }
 }
 
+/* QA D4278: the whole address is shown; a long one wraps inside the card (never cut). */
 .staff-email {
   margin: 0.375rem 0 0;
   font-size: 0.75rem;
   color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .staff-actions-col {

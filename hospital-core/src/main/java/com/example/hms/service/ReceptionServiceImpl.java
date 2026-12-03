@@ -231,6 +231,13 @@ public class ReceptionServiceImpl implements ReceptionService {
 
     @Override
     public FrontDeskPatientSnapshotDTO getPatientSnapshot(UUID patientId, UUID hospitalId, UUID appointmentId) {
+        // QA D4284: the desk snapshot is one hospital's (its record number,
+        // insurance, balance). In global view there is none: the same « select
+        // a hospital » refusal as every other one-hospital action, not a 500.
+        if (hospitalId == null) {
+            throw new com.example.hms.exception.HospitalScopeRefusedException(
+                "Select a hospital: this action needs one hospital and the request is in global view.");
+        }
         // Unscoped lookup plus an explicit registration check — the pattern
         // PatientRepository.findByIdUnscoped's javadoc prescribes.
         //
@@ -297,15 +304,7 @@ public class ReceptionServiceImpl implements ReceptionService {
                 .build();
 
         // Billing
-        // QA D1295 class: every invoice of the patient here, not an unordered first 100.
-        List<BillingInvoice> invoices = invoiceRepo.findByPatient_IdAndHospital_Id(patientId, hospitalId,
-                EVERY_INVOICE_NEWEST_FIRST).getContent();
-        List<BillingInvoice> openInvoices = invoices.stream()
-                .filter(inv -> inv.getStatus() != InvoiceStatus.PAID
-                        && inv.getStatus() != InvoiceStatus.CANCELLED
-                        && inv.getStatus() != InvoiceStatus.DRAFT)
-                .filter(inv -> balanceDue(inv).compareTo(BigDecimal.ZERO) > 0)
-                .toList();
+        List<BillingInvoice> openInvoices = openInvoicesOf(patientId, hospitalId);
         BigDecimal totalBalance = openInvoices.stream()
                 .map(this::balanceDue)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -416,8 +415,34 @@ public class ReceptionServiceImpl implements ReceptionService {
 
     @Override
     public List<ReceptionQueueItemDTO> getPaymentsPending(LocalDate date, UUID hospitalId) {
-        return getQueue(date, hospitalId, ReceptionQueueFilters.ALL, null, null).stream()
+        List<ReceptionQueueItemDTO> rows = getQueue(date, hospitalId, ReceptionQueueFilters.ALL, null, null).stream()
                 .filter(ReceptionQueueItemDTO::isHasOutstandingBalance)
+                .toList();
+        // QA D4236 (r81): each row says what is owed and on which invoice, read once per patient.
+        java.util.Map<UUID, List<BillingInvoice>> openByPatient = new java.util.HashMap<>();
+        for (ReceptionQueueItemDTO row : rows) {
+            List<BillingInvoice> open = openByPatient.computeIfAbsent(row.getPatientId(),
+                    patientId -> openInvoicesOf(patientId, hospitalId));
+            row.setOpenInvoiceCount(open.size());
+            row.setBalanceDue(open.stream().map(this::balanceDue).reduce(BigDecimal.ZERO, BigDecimal::add));
+            row.setOldestOpenInvoiceNumber(open.isEmpty() ? null : open.get(open.size() - 1).getInvoiceNumber());
+        }
+        return rows;
+    }
+
+    /** The patient's invoices here that still ask the patient for money, the newest first. */
+    private List<BillingInvoice> openInvoicesOf(UUID patientId, UUID hospitalId) {
+        // QA D1295 class: every invoice of the patient here, not an unordered first 100.
+        org.springframework.data.domain.Page<BillingInvoice> page = invoiceRepo.findByPatient_IdAndHospital_Id(
+                patientId, hospitalId, EVERY_INVOICE_NEWEST_FIRST);
+        if (page == null) {
+            return List.of();
+        }
+        return page.getContent().stream()
+                .filter(inv -> inv.getStatus() != InvoiceStatus.PAID
+                        && inv.getStatus() != InvoiceStatus.CANCELLED
+                        && inv.getStatus() != InvoiceStatus.DRAFT)
+                .filter(inv -> balanceDue(inv).compareTo(BigDecimal.ZERO) > 0)
                 .toList();
     }
 
@@ -1592,7 +1617,8 @@ public class ReceptionServiceImpl implements ReceptionService {
 
     private WaitlistEntryResponseDTO toWaitlistResponse(AppointmentWaitlist e, UUID hospitalId) {
         Patient p = e.getPatient();
-        String mrn = p.getHospitalRegistrations().stream()
+        // QA D4284 class: no hospital, no record number (never a NullPointerException).
+        String mrn = hospitalId == null ? null : p.getHospitalRegistrations().stream()
                 .filter(r -> r.getHospital() != null && hospitalId.equals(r.getHospital().getId()))
                 .map(PatientHospitalRegistration::getMrn)
                 .findFirst().orElse(null);

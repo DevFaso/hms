@@ -61,6 +61,7 @@ class ChatMessageServiceImplTest {
     @Mock private PatientRepository patientRepository;
     @Mock private PatientLocaleResolver patientLocaleResolver;
     @Mock private com.example.hms.repository.PatientHospitalRegistrationRepository patientHospitalRegistrationRepository;
+    @Mock private ChatInBasketNotifier chatInBasketNotifier;
 
     @InjectMocks
     private ChatMessageServiceImpl chatMessageService;
@@ -156,6 +157,52 @@ class ChatMessageServiceImplTest {
 
         assertNotNull(service.sendMessage(
             ChatMessageRequestDTO.builder().recipientId(recipientId).content("x").build(), Locale.ENGLISH));
+    }
+
+    /** QA D4086: a chat message reaches a staff recipient's inbox; a patient, who has no inbox, gets no item. */
+    @Test
+    void sendMessage_filesAnInboxItemForAStaffRecipient_notForAPatient_D4086() {
+        UUID senderId = UUID.randomUUID();
+        UUID doctorId = UUID.randomUUID();
+        UUID patientId = UUID.randomUUID();
+        User sender = new User();
+        sender.setId(senderId);
+        sender.setFirstName("Awa");
+        sender.setLastName("Ouedraogo");
+        when(userRepository.findById(senderId)).thenReturn(Optional.of(sender));
+        when(userRepository.findById(doctorId)).thenReturn(Optional.of(userWithRole(doctorId, "ROLE_DOCTOR")));
+        when(userRepository.findById(patientId)).thenReturn(Optional.of(userWithRole(patientId, "ROLE_PATIENT")));
+        when(chatMessageRepository.save(any(ChatMessage.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(chatMessageMapper.toChatMessageResponseDTO(any(ChatMessage.class), any(java.util.Collection.class)))
+            .thenReturn(ChatMessageResponseDTO.builder().build());
+        setSecurityContext("ROLE_SUPER_ADMIN");
+        ChatMessageServiceImpl service = spy(chatMessageService);
+        doReturn(senderId).when(service).getCurrentUserId();
+
+        service.sendMessage(ChatMessageRequestDTO.builder().recipientId(doctorId).content("x").build(), Locale.ENGLISH);
+        verify(chatInBasketNotifier).messageSent(senderId, "Awa Ouedraogo", doctorId);
+
+        service.sendMessage(ChatMessageRequestDTO.builder().recipientId(patientId).content("x").build(), Locale.ENGLISH);
+        verify(chatInBasketNotifier, never()).messageSent(any(), any(), org.mockito.ArgumentMatchers.eq(patientId));
+    }
+
+    /** QA D4086: reading the conversation clears its inbox item. */
+    @Test
+    void markMessagesAsRead_clearsTheConversationsInboxItem_D4086() {
+        UUID senderId = UUID.randomUUID();
+        UUID recipientId = UUID.randomUUID();
+        User sender = userWithRole(senderId, "ROLE_NURSE");
+        User recipient = userWithRole(recipientId, "ROLE_DOCTOR");
+        when(userRepository.findById(senderId)).thenReturn(Optional.of(sender));
+        when(userRepository.findById(recipientId)).thenReturn(Optional.of(recipient));
+        when(chatMessageRepository.findUnreadMessages(sender, recipient)).thenReturn(List.of());
+        setSecurityContext("ROLE_DOCTOR");
+        ChatMessageServiceImpl service = spy(chatMessageService);
+        doReturn(recipientId).when(service).getCurrentUserId();
+
+        service.markMessagesAsRead(senderId, recipientId, Locale.ENGLISH);
+
+        verify(chatInBasketNotifier).conversationRead(senderId, recipientId);
     }
 
     @AfterEach

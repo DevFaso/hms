@@ -83,7 +83,7 @@ public class AuditEventLogMapper {
                 return event.getResourceId();
             }
         }
-        return event.getResourceId();
+        return shownResourceId(event.getResourceId());
     }
 
     /** MVP-8 fast path — same fallback chain as {@link #resolveResourceName}
@@ -101,10 +101,16 @@ public class AuditEventLogMapper {
     static final String UNKNOWN_RESOURCE = "Unknown Resource";
 
     private String resolveResourceNameFromColumns(AuditEventLog event) {
-        if (event.getResourceName() != null && !event.getResourceName().isBlank()) {
-            return event.getResourceName();
-        }
-        return event.getResourceId();
+        String stored = shownResourceName(event.getResourceName());
+        return stored != null ? stored : shownResourceId(event.getResourceId());
+    }
+
+    /**
+     * QA D4808: the writer's placeholder for a missing name is not a name; a
+     * reader gets none (the portal then labels the row by its entity).
+     */
+    public static String shownResourceName(String stored) {
+        return stored == null || stored.isBlank() || UNKNOWN_RESOURCE.equals(stored) ? null : stored;
     }
 
     private String resolveHospitalName(AuditEventLog event, UserRoleHospitalAssignment assignment) {

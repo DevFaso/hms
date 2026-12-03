@@ -51,6 +51,25 @@ describe('AuditDescriptionService (QA D894)', () => {
     }
   });
 
+  // QA D4318 (r82): a feature-flag change reads with the flag's name and its state in words.
+  it('reads a feature-flag change by the flag name, never the raw key or enabled=true', () => {
+    const text = describeIn(
+      'fr',
+      'Feature flag override updated key=ff.platform.billing enabled=true previousEnabled=false',
+    );
+    expect(text).toContain('Module de facturation');
+    expect(text).toContain('activé');
+    expect(text).not.toContain('ff.platform.billing');
+    expect(text).not.toContain('enabled=');
+    expect(text).not.toContain('true');
+    const removed = describeIn(
+      'fr',
+      'Feature flag override deleted key=ff.platform.ehr previousEnabled=true',
+    );
+    expect(removed).not.toContain('ff.platform.ehr');
+    expect(removed).toContain('activé');
+  });
+
   it('reads the duplicate decision audit in all three reader languages', () => {
     const expected = {
       en: 'Possible duplicate kept as a separate patient',
@@ -575,6 +594,31 @@ describe('AuditDescriptionService: routes that name their own action (QA D4226, 
       reason: 'Employeur du patient',
       attachment: true,
     });
+  });
+
+  it('QA D4283: a family-access grant shows who received it and the sections shared', () => {
+    const detail = auditRowDetail(
+      JSON.stringify({
+        beneficiary: 'moussa.aidant',
+        relationship: 'PARENT',
+        sections: 'MEDICATIONS,LAB_RESULTS',
+        expiresAt: null,
+      }),
+    );
+    expect(detail).toEqual({
+      recipients: [],
+      reason: null,
+      attachment: null,
+      beneficiary: 'moussa.aidant',
+      relationship: 'PARENT',
+      sections: 'MEDICATIONS,LAB_RESULTS',
+    });
+    expect(WRITE_ROUTE_KEYS['POST /me/patient/proxies']).toBe(
+      'AUDIT.WRITE_ROUTE.FAMILY_ACCESS_GRANTED',
+    );
+    expect(WRITE_ROUTE_KEYS['DELETE /me/patient/proxies/{proxyId}']).toBe(
+      'AUDIT.WRITE_ROUTE.FAMILY_ACCESS_REVOKED',
+    );
   });
 
   it('a row with no details, broken details or nothing to show has no detail', () => {
