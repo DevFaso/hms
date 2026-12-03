@@ -243,7 +243,7 @@ final class VitalsViewModel: ObservableObject {
                 return seen.insert(id).inserted
             })
             vitals = rows
-            total = count
+
             nextPage = page + 1 < pages ? page + 1 : nil
         } catch { if !Task.isCancelled { errorMessage = error.localizedDescription } }
     }
