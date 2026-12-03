@@ -917,3 +917,13 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Ready for collection at %@";
 "medication_ready_since" = "Since %@";
+
+"hospital_invoice_details" = "Invoice details";
+"hospital_invoice_payments" = "Recorded payments";
+"hospital_invoice_no_payments" = "No payments recorded.";
+"hospital_invoice_unavailable" = "Could not load the invoice.";
+
+"hospital_payment_pending" = "Pending";
+"hospital_payment_confirmed" = "Confirmed";
+"hospital_payment_rejected" = "Rejected";
+"hospital_payment_reversed" = "Reversed";

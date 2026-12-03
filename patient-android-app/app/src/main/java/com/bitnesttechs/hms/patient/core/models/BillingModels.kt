@@ -85,3 +85,13 @@ data class PharmacyClaimDto(
     val statusDisplay: String get() = claimStatus.replace("_", " ").lowercase()
         .replaceFirstChar { it.uppercase() }
 }
+
+@JsonClass(generateAdapter = true)
+data class HospitalInvoiceDetail(val invoice: InvoiceDto, val items: List<HospitalInvoiceLine>,
+    val payments: List<HospitalInvoicePayment>)
+
+@JsonClass(generateAdapter = true)
+data class HospitalInvoiceLine(val itemDescription: String?, val totalPrice: Double?)
+
+@JsonClass(generateAdapter = true)
+data class HospitalInvoicePayment(val amount: Double, val status: String?, val paymentMethod: String?)

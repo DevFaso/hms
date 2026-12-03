@@ -1018,4 +1018,12 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Ready for collection at %1$s</string>
     <string name="medication_ready_since">Since %1$s</string>
+    <string name="hospital_invoice_details">Invoice details</string>
+    <string name="hospital_invoice_payments">Recorded payments</string>
+    <string name="hospital_invoice_no_payments">No payments recorded.</string>
+    <string name="hospital_invoice_unavailable">Could not load the invoice.</string>
+    <string name="hospital_payment_pending">Pending</string>
+    <string name="hospital_payment_confirmed">Confirmed</string>
+    <string name="hospital_payment_rejected">Rejected</string>
+    <string name="hospital_payment_reversed">Reversed</string>
 </resources>

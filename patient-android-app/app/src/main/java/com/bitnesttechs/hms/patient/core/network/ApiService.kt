@@ -238,7 +238,7 @@ interface ApiService {
     ): Response<ApiResponse<PageDto<InvoiceDto>>>
 
     @GET("me/patient/billing/invoices/{id}")
-    suspend fun getInvoice(@Path("id") id: String): Response<ApiResponse<InvoiceDto>>
+    suspend fun getInvoice(@Path("id") id: String): Response<ApiResponse<HospitalInvoiceDetail>>
 
     @POST("me/patient/billing/invoices/{invoiceId}/pay")
     suspend fun payInvoice(

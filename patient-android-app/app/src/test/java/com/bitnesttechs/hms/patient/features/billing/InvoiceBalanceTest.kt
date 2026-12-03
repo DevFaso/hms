@@ -17,6 +17,18 @@ import retrofit2.converter.moshi.MoshiConverterFactory
 
 class InvoiceBalanceTest {
     @Test
+    fun invoiceDetailReadsItsNestedInvoiceLinesAndPayments() {
+        val body = """{"invoice":{"id":"one","balanceDue":700},"items":[{"itemDescription":"Consultation","totalPrice":1000}],
+            "payments":[{"amount":300,"status":"CONFIRMED","paymentMethod":"CASH"}]}"""
+        val bill = requireNotNull(Moshi.Builder().build()
+            .adapter(com.bitnesttechs.hms.patient.core.models.HospitalInvoiceDetail::class.java).fromJson(body))
+        assertEquals(700.0, bill.invoice.balanceDue, 0.0)
+        assertEquals("Consultation", bill.items.single().itemDescription)
+        assertEquals(300.0, bill.payments.single().amount, 0.0)
+        assertEquals("CONFIRMED", bill.payments.single().status)
+    }
+
+    @Test
     fun partiallyPaidInvoiceUsesServerBalance() = runBlocking {
         val json = """{"success":true,"data":{"content":[{"id":"one","amountPaid":300,"balanceDue":700,"totalAmount":1000}]}}"""
         val client = OkHttpClient.Builder().addInterceptor { chain ->
