@@ -62,7 +62,10 @@
           </div>
           <div class="card-value">
             <span class="test">{{ row.labTestName }}</span>
-            <strong class="value">{{ row.resultValue | labValue: row.resultUnit }}</strong>
+            <!-- QA D4152 (coordinator's decision): the value stays clinical; the server sends none here. -->
+            <span class="value-clinical" data-testid="critical-pending-value-clinical">{{
+              'LAB_CRITICAL_PENDING.VALUE_CLINICAL' | translate
+            }}</span>
             <!-- QA D1016: a correction says it replaces a validated value -->
             <app-lab-correction-badge [corrected]="!!row.supersedesResultId" />
           </div>
@@ -75,6 +78,22 @@
             </dd>
             <dt>{{ 'LAB_CRITICAL_PENDING.ROUNDS' | translate }}</dt>
             <dd>{{ escalationRounds(row) }}</dd>
+            <dt>{{ 'LAB_CRITICAL_PENDING.ACK_STATUS' | translate }}</dt>
+            <dd data-testid="critical-pending-ack">
+              @if (row.criticalReadBackAt || row.acknowledgedAt) {
+                {{
+                  'LAB_CRITICAL_PENDING.ACK_DONE'
+                    | translate
+                      : {
+                          name: row.criticalReadBackBy || row.acknowledgedBy || '—',
+                          date:
+                            (row.criticalReadBackAt || row.acknowledgedAt | serverTime | dateTime),
+                        }
+                }}
+              } @else {
+                {{ 'LAB_CRITICAL_PENDING.ACK_PENDING' | translate }}
+              }
+            </dd>
           </dl>
         </li>
       }

@@ -66,6 +66,17 @@ public final class PhoneNumbers {
     private static final Pattern NATIONAL_DIGITS = Pattern.compile("\\d{6,15}");
 
     /** Whether {@code country} is one whose calling code this class knows. */
+    public static java.util.Set<String> accountLookupForms(String normalized) {
+        var forms = new java.util.HashSet<String>();
+        forms.add(normalized);
+        if (normalized.startsWith("+")) {
+            String digits = normalized.substring(1);
+            forms.add(digits);
+            if (digits.startsWith(DEFAULT_CALLING_CODE)) forms.add(digits.substring(DEFAULT_CALLING_CODE.length()));
+        }
+        return forms;
+    }
+
     public static boolean isKnownCountry(String country) {
         if (country == null || country.isBlank()) {
             return false;

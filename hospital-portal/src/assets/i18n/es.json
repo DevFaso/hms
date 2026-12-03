@@ -1935,9 +1935,14 @@
     "WRITE_ENTITY_UNKNOWN": "registro",
     "WRITE_ROUTE": {
       "INVOICE_EMAILED": "Envío de la factura por correo",
+      "IMAGING_CRITICAL_ACKNOWLEDGED": "Hallazgo crítico de imagen confirmado",
+      "LAB_CRITICAL_READ_BACK": "Valor crítico de laboratorio repetido",
       "FAMILY_ACCESS_GRANTED": "Acceso familiar concedido",
       "FAMILY_ACCESS_REVOKED": "Acceso familiar retirado"
     },
+    "DETAIL_ACKNOWLEDGED_BY": "Confirmado por",
+    "ACKNOWLEDGED_BY_AUTHOR": "su autor, que también lo prescribió",
+    "ACKNOWLEDGED_BY_RECIPIENT": "un clínico que lo recibió",
     "DETAIL_OPEN": "Mostrar el detalle",
     "DETAIL_RECIPIENTS": "Destinatarios",
     "DETAIL_BENEFICIARY": "Concedido a",
@@ -8649,6 +8654,7 @@
         "GENERAL": "General"
       },
       "AUDIT_ENTITY_TYPE": {
+        "PUSH_DEVICE": "Dispositivo de notificaciones",
         "CONTROLLED_STOCK_WITNESS": "Confirmación del testigo de estupefaciente",
         "TRANSFUSION_BEDSIDE_VERIFIER": "Segundo control a pie de cama de una transfusión",
         "FAMILY_ACCESS": "Acceso familiar",
@@ -16570,6 +16576,10 @@
     "NOT_ATTESTED": "No atestada"
   },
   "LAB_CRITICAL_PENDING": {
+    "ACK_STATUS": "Repetición",
+    "ACK_PENDING": "En espera de la repetición de un clínico",
+    "ACK_DONE": "Repetido por {{name}}, {{date}}",
+    "VALUE_CLINICAL": "El valor solo se muestra a los clínicos.",
     "TITLE": "Resultados críticos por repetir",
     "SUBTITLE": "Resultados de laboratorio críticos de este hospital que ningún clínico ha repetido todavía",
     "WHAT_TO_DO": "Cada resultado sigue alertando. Llame al médico solicitante, o al clínico de guardia, y asegúrese de que un médico, enfermero o partera repita el valor en e-Keneya: eso detiene las alertas.",

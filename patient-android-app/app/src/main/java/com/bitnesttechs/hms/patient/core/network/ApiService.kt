@@ -8,6 +8,24 @@ import retrofit2.Response
 import retrofit2.http.*
 
 interface ApiService {
+    @GET("auth/credentials/me")
+    suspend fun credentialHealth(): CredentialHealth
+
+    @PUT("auth/credentials/recovery")
+    suspend fun saveRecoveryContacts(@Body contacts: List<RecoveryContactInput>): List<RecoveryContact>
+
+    @POST("auth/credentials/recovery/{id}/send-code")
+    suspend fun sendRecoveryCode(@Path("id") id: String, @Body confirmed: Map<String, String>)
+
+    @POST("auth/credentials/recovery/{id}/verify")
+    suspend fun verifyRecoveryCode(@Path("id") id: String, @Body code: Map<String, String>): RecoveryContact
+
+    @GET("me/patient/account-phone")
+    suspend fun getOwnAccountPhone(): Response<AccountPhone>
+
+    @PUT("me/patient/account-phone")
+    suspend fun updateOwnAccountPhone(@Body phone: AccountPhone): Response<AccountPhone>
+
 
     // ── Auth ──────────────────────────────────────────────────────────────────
     /** Login returns flat LoginResponse — NOT wrapped in ApiResponse. */
@@ -38,6 +56,12 @@ interface ApiService {
     suspend fun verifyEmail(@Query("email") email: String, @Query("token") token: String): Response<Unit>
 
     /** 200; 401 when the current password is wrong; 400 with a message for a refused new one. */
+    @POST("auth/me/change-email")
+    suspend fun requestAccountEmail(@Body fields: Map<String, String>): Response<AccountEmailDispatch>
+
+    @POST("auth/me/change-email/confirm")
+    suspend fun confirmAccountEmail(@Body fields: Map<String, String>): Response<Unit>
+
     @POST("auth/me/change-password")
     suspend fun changePassword(@Body request: ChangePasswordRequest): Response<Unit>
 
@@ -59,10 +83,10 @@ interface ApiService {
         @Header("Cookie") xsrfCookie: String? = null
     ): Response<Unit>
 
-    // ── Push devices (idempotent; 204). The backend may not expose them yet:
-    // PushRegistrar treats every failure, 404/405 included, as silent. ──
+    // Bind the installation using the session that requested registration.
     @PUT("me/push-devices/{installationId}")
     suspend fun registerPushDevice(
+        @Header("Authorization") bearer: String,
         @Path("installationId") installationId: String,
         @Body request: PushDeviceRequest
     ): Response<Unit>
@@ -381,6 +405,14 @@ interface ApiService {
     @Streaming
     @GET("chat/attachments/{attachmentId}/download")
     suspend fun downloadChatAttachment(@Path("attachmentId") attachmentId: String): Response<ResponseBody>
+
+    @Multipart
+    @POST("files/chat-attachments")
+    suspend fun uploadChatAttachment(
+        @Part file: MultipartBody.Part,
+        @Part("kind") kind: RequestBody,
+        @Part("durationSeconds") durationSeconds: RequestBody? = null
+    ): Response<UploadedChatAttachment>
 
     @POST("chat/send")
     suspend fun sendChatMessage(

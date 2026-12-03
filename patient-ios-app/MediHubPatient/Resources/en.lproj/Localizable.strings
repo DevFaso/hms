@@ -917,3 +917,41 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Ready for collection at %@";
 "medication_ready_since" = "Since %@";
+
+"push_new_message_title" = "New message";
+"push_new_message_body" = "You have a new message from your care team.";
+"chat_attach_photo" = "Attach a photo";
+
+"chat_remove_attachment" = "Remove attachment %d";
+
+"chat_attachment_failed" = "Could not send. Check the attachment and try again.";
+"chat_record_memo" = "Record voice message";
+"chat_stop_memo" = "Finish voice message";
+"chat_add_attachments" = "Attach a photo or voice message";
+"account_email_title" = "Change account email";
+"account_email_new" = "New account email";
+"account_email_request" = "Request a code";
+"account_email_code" = "Verification code";
+"account_email_confirm" = "Confirm email change";
+"account_email_sent" = "Check the new email address for the code.";
+"account_email_undelivered" = "Code delivery could not be confirmed.";
+"account_email_restart" = "Start again";
+"account_email_done" = "Your account email has changed.";
+"account_email_expired" = "The request expired. Request a new code.";
+"account_email_failed" = "The request failed. Check your details and try again.";
+"recovery_contacts_title" = "Recovery contacts";
+"recovery_mfa" = "Verified authenticators";
+"recovery_verified" = "Verified";
+"recovery_unverified" = "Unverified";
+"recovery_primary" = "Primary contact";
+"recovery_send" = "Send a code to this contact";
+"recovery_remove" = "Remove this contact";
+"recovery_code" = "Verification code";
+"recovery_confirm" = "Confirm";
+"recovery_phone" = "Recovery phone";
+"recovery_email" = "Recovery email";
+"recovery_add" = "Add contact";
+"recovery_failed" = "The request failed. Check the contact or code and try again.";
+"recovery_cancel" = "Cancel";
+
+"account_phone_title" = "Account and patient record phone";

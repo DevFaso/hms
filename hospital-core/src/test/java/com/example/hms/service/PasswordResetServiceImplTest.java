@@ -469,6 +469,7 @@ class PasswordResetServiceImplTest {
 
         service.confirmReset(rawToken, "newPassword");
 
+        verify(userRepository).purgeMobileDevices(userId);
         // D18: no transaction in a unit test, so the after-commit callback runs inline.
         verify(loginAttemptService).resetAttempts(userId);
         ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> audit =

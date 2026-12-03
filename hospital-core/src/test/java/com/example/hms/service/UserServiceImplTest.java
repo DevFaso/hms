@@ -960,6 +960,7 @@ class UserServiceImplTest {
             assertThat(user.isActive()).isFalse();
             assertThat(user.getActivatedBeforeDelete()).isTrue();
             verify(userRepository).save(user);
+            verify(userRepository).purgeMobileDevices(userId);
         }
 
         @Test
@@ -1677,6 +1678,7 @@ class UserServiceImplTest {
             assertThat(saved.isForcePasswordChange()).as("D38: an admin-chosen password must be replaced at next sign-in").isTrue();
             assertThat(saved.getTemporaryPasswordExpiresAt()).as("and expires 72 hours after it was set")
                 .isEqualTo(saved.getPasswordChangedAt().plusHours(72));
+            verify(userRepository).purgeMobileDevices(userId);
         }
 
         @Test

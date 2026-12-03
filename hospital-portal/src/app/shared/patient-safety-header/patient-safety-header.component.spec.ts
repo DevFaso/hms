@@ -90,6 +90,27 @@ describe('PatientSafetyHeaderComponent', () => {
     expect(text(el, 'patient-safety-blood-group')).toBe('PATIENT_SAFETY.NOT_DOCUMENTED');
   });
 
+  it('QA D4950: a severe reaction from another hospital is an alert, not a « missing » slot', () => {
+    storyboard.getStoryboard.and.returnValue(
+      of(
+        summary({
+          bloodType: null,
+          bloodGroup: {
+            declared: null,
+            confirmed: null,
+            severeTransfusionReaction: true,
+            severeTransfusionReactionType: 'ACUTE_HEMOLYTIC',
+            severeTransfusionReactionAt: '2026-11-28T10:00:00',
+            severeTransfusionReactionHospitalName: 'Hôpital A',
+          },
+        }),
+      ),
+    );
+    const el = show('p-1');
+    expect(text(el, 'blood-group-severe-reaction')).toContain('BLOOD_GROUP.SEVERE_REACTION');
+    expect(el.querySelector('.psh-fact-blood')?.classList.contains('psh-fact-missing')).toBeFalse();
+  });
+
   it('keeps the blood group readable when the request action shares a narrow header', () => {
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation(

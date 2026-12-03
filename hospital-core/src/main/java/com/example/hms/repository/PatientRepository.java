@@ -202,6 +202,10 @@ public interface PatientRepository extends JpaRepository<Patient, UUID> {
 
     List<Patient> findAllByPhoneNumberSecondary(String phoneNumberSecondary);
 
+    /** Whether a record outside the caller’s account already uses a form of the number. */
+    @Query("select (count(p) > 0) from Patient p left join p.user u where p.phoneNumberPrimary in :forms and (u.id is null or u.id <> :owner)")
+    boolean phoneOnOtherRecord(@Param("forms") java.util.Collection<String> forms, @Param("owner") UUID owner);
+
     /** Whether a patient other than {@code id} holds this primary number. */
     boolean existsByPhoneNumberPrimaryAndIdNot(String phoneNumberPrimary, UUID id);
 

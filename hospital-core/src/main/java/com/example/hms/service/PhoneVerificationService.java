@@ -35,6 +35,12 @@ public interface PhoneVerificationService {
      */
     boolean sendCapReached(UUID requestedByUserId);
 
+    ChallengeView requestAccountPhone(String phone, UUID owner, boolean deliver);
+
+    void confirmAccountPhone(UUID challengeId, String code, UUID owner, String phone);
+
+    void notifyPreviousNumber(String previousPhone);
+
     /** Verify the code the patient read back; marks the challenge verified. */
     ChallengeView confirmRegistrationVerification(UUID challengeId, String code, UUID requestedByUserId);
 

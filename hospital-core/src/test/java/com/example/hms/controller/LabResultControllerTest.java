@@ -194,6 +194,65 @@ class LabResultControllerTest {
         assertThat(readBack).doesNotContain(administrator).doesNotContain("LAB_DIRECTOR");
     }
 
+    // ── QA D4152 (coordinator's decision): an administrator reads the critical lists without the value ──
+
+    private static LabResultResponseDTO criticalWithValue() {
+        return LabResultResponseDTO.builder()
+            .id("r-1").labTestName("Kaliémie").patientFullName("Boukary Test").patientMrn("TWP9496")
+            .resultValue("6.9").resultUnit("mmol/L").severityFlag("CRITICAL").notes("hémolysé ?")
+            .criticalReadBackValue("6.9").criticalReadBackBy("Dr Test")
+            .build();
+    }
+
+    private static void signedInAs(String... roles) {
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+            new org.springframework.security.authentication.UsernamePasswordAuthenticationToken("u", "n/a",
+                java.util.Arrays.stream(roles)
+                    .map(org.springframework.security.core.authority.SimpleGrantedAuthority::new).toList()));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"ROLE_HOSPITAL_ADMIN", "ROLE_SUPER_ADMIN"})
+    void d4152_anAdministratorReadsBothCriticalListsWithoutTheValue(String role) {
+        UUID hospitalId = UUID.randomUUID();
+        when(labResultService.getCriticalResultsRequiringAcknowledgment(any(), any()))
+            .thenReturn(List.of(criticalWithValue()));
+        when(labResultService.getCriticalResults(any(), any(), any())).thenReturn(List.of(criticalWithValue()));
+        signedInAs(role);
+        try {
+            List<LabResultResponseDTO> pending =
+                controller.getUnacknowledgedCriticalResults(hospitalId, Locale.FRENCH).getBody();
+            List<LabResultResponseDTO> recent = controller.getCriticalResults(hospitalId, null, Locale.FRENCH).getBody();
+            for (List<LabResultResponseDTO> list : List.of(pending, recent)) {
+                assertThat(list).singleElement().satisfies(r -> {
+                    assertThat(r.getResultValue()).isNull();
+                    assertThat(r.getResultUnit()).isNull();
+                    assertThat(r.getSeverityFlag()).isNull();
+                    assertThat(r.getNotes()).isNull();
+                    assertThat(r.getCriticalReadBackValue()).isNull();
+                    assertThat(r.getLabTestName()).isEqualTo("Kaliémie");
+                    assertThat(r.getPatientFullName()).isEqualTo("Boukary Test");
+                    assertThat(r.getCriticalReadBackBy()).isEqualTo("Dr Test");
+                });
+            }
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    void d4152_aClinicianStillReadsTheValueOnTheCriticalList() {
+        when(labResultService.getCriticalResultsRequiringAcknowledgment(any(), any()))
+            .thenReturn(List.of(criticalWithValue()));
+        signedInAs("ROLE_DOCTOR", "ROLE_HOSPITAL_ADMIN");
+        try {
+            assertThat(controller.getUnacknowledgedCriticalResults(UUID.randomUUID(), Locale.FRENCH).getBody())
+                .singleElement().extracting(LabResultResponseDTO::getResultValue).isEqualTo("6.9");
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
     // ── getAllLabResults must include SUPER_ADMIN for cross-tenant browsing ──
 
     @Test

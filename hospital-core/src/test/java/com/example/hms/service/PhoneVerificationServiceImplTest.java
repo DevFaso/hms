@@ -61,6 +61,7 @@ class PhoneVerificationServiceImplTest {
     @BeforeEach
     void setUp() {
         StaticMessageSource messages = new StaticMessageSource();
+        messages.addMessage("patient.account.phone.changed", Locale.FRENCH, "Changement du téléphone du compte.");
         messages.addMessage("sms.phoneVerification.code", Locale.FRENCH,
             "e-Keneya : votre code de vérification est {0}. Il expire dans {1} minutes.");
         service = new PhoneVerificationServiceImpl(challengeRepository, ikoddiGateway, auditService, messages,
@@ -128,6 +129,77 @@ class PhoneVerificationServiceImplTest {
         Matcher m = SIX_DIGITS.matcher(body);
         assertThat(m.find()).as("the SMS carries a six-digit code: " + body).isTrue();
         return m.group(1);
+    }
+
+    @Test
+    void phoneChangeCodeIsBoundToPurposeAndTarget() {
+        var challenge = localChallenge("012345");
+        when(challengeRepository.findByIdAndRequestedByUserId(challengeId, staffUserId))
+                .thenReturn(java.util.Optional.of(challenge));
+        assertThatThrownBy(() -> service.confirmAccountPhone(challengeId, "012345", staffUserId, challenge.getPhoneNumber()))
+                .isInstanceOf(com.example.hms.exception.BusinessException.class);
+        challenge.setPurpose(PhoneOtpPurpose.ACCOUNT_PHONE_CHANGE);
+        assertThatThrownBy(() -> service.confirmAccountPhone(challengeId, "012345", staffUserId, "+22600000002"))
+                .isInstanceOf(com.example.hms.exception.BusinessException.class);
+        service.confirmAccountPhone(challengeId, "012345", staffUserId, challenge.getPhoneNumber());
+        assertThatThrownBy(() -> service.confirmAccountPhone(challengeId, "012345", staffUserId, challenge.getPhoneNumber()))
+                .isInstanceOf(com.example.hms.exception.BusinessException.class);
+    }
+
+    @Test
+    @DisplayName("an account-phone code and a desk code never stand in for each other")
+    void accountPhoneAndDeskCodesDoNotCross() {
+        // The desk reads back its own codes (registration, existing account, guardian) and never the owner's.
+        for (PhoneOtpPurpose desk : List.of(PhoneOtpPurpose.EXISTING_ACCOUNT_LINK,
+                PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT)) {
+            PhoneOtpChallenge c = localChallenge("123456");
+            c.setPurpose(desk);
+            when(challengeRepository.findByIdAndRequestedByUserId(challengeId, staffUserId)).thenReturn(Optional.of(c));
+            assertThat(service.confirmRegistrationVerification(challengeId, "123456", staffUserId).verified())
+                .as(desk.name()).isTrue();
+            // ... and the owner's confirm never reads a desk code back.
+            PhoneOtpChallenge again = localChallenge("123456");
+            again.setPurpose(desk);
+            when(challengeRepository.findByIdAndRequestedByUserId(challengeId, staffUserId))
+                .thenReturn(Optional.of(again));
+            assertThatThrownBy(() -> service.confirmAccountPhone(challengeId, "123456", staffUserId,
+                again.getPhoneNumber())).as(desk.name()).isInstanceOf(BusinessException.class);
+            assertThat(again.isVerified()).isFalse();
+        }
+        PhoneOtpChallenge owners = localChallenge("123456");
+        owners.setPurpose(PhoneOtpPurpose.ACCOUNT_PHONE_CHANGE);
+        when(challengeRepository.findByIdAndRequestedByUserId(challengeId, staffUserId)).thenReturn(Optional.of(owners));
+        assertThatThrownBy(() -> service.confirmRegistrationVerification(challengeId, "123456", staffUserId))
+            .isInstanceOf(BusinessException.class);
+        assertThat(owners.isVerified()).isFalse();
+
+        // A verified account-phone code is claimed by no desk step, and a desk step never sends one.
+        owners.setVerified(true);
+        owners.setCreatedAt(NOW.minusMinutes(1));
+        org.mockito.Mockito.lenient().when(challengeRepository.findById(challengeId)).thenReturn(Optional.of(owners));
+        org.mockito.Mockito.lenient().when(challengeRepository.claimUnused(challengeId)).thenReturn(1);
+        for (PhoneOtpPurpose desk : List.of(PhoneOtpPurpose.EXISTING_ACCOUNT_LINK,
+                PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT)) {
+            assertThat(service.consumeBoundChallenge(challengeId, owners.getPhoneNumber(), desk, staffUserId,
+                hospitalId, null)).as(desk.name()).isFalse();
+        }
+        assertThat(service.consumeVerifiedChallenge(challengeId, owners.getPhoneNumber())).isFalse();
+        assertThatThrownBy(() -> service.requestVerification("+22670707070", staffUserId, hospitalId,
+            PhoneOtpPurpose.ACCOUNT_PHONE_CHANGE, null)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void changedAccountNoticeGoesOnlyToThePreviousNumber() {
+        service.notifyPreviousNumber("+22600000001");
+        verify(ikoddiGateway).sendSms(List.of("+22600000001"), "Changement du téléphone du compte.", "account-phone-change");
+    }
+
+    @Test
+    void hourlyLimitAlsoAppliesToPhoneChanges() {
+        when(challengeRepository.countByRequestedByUserIdAndCreatedAtAfter(eq(staffUserId), any())).thenReturn(100L);
+        assertThatThrownBy(() -> service.requestAccountPhone("+22600000002", staffUserId, true))
+                .isInstanceOf(com.example.hms.exception.BusinessException.class);
+        verify(ikoddiGateway, never()).sendSms(any(), any(), any());
     }
 
     @Test

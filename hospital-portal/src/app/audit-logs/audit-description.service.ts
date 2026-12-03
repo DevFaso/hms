@@ -27,6 +27,10 @@ const WRITE_ACTION_KEYS: Readonly<Record<string, string>> = {
  */
 export const WRITE_ROUTE_KEYS: Readonly<Record<string, string>> = {
   'POST /billing-invoices/{id}/email': 'AUDIT.WRITE_ROUTE.INVOICE_EMAILED',
+  // Review of #1411: the acknowledgement of a critical result says whether its sender, who also ordered it, gave it.
+  'PUT /imaging/results/{reportId}/acknowledge-critical':
+    'AUDIT.WRITE_ROUTE.IMAGING_CRITICAL_ACKNOWLEDGED',
+  'POST /lab-results/{id}/critical-read-back': 'AUDIT.WRITE_ROUTE.LAB_CRITICAL_READ_BACK',
   // QA D4283: a patient giving or taking back family access to their record.
   'POST /me/patient/proxies': 'AUDIT.WRITE_ROUTE.FAMILY_ACCESS_GRANTED',
   'DELETE /me/patient/proxies/{proxyId}': 'AUDIT.WRITE_ROUTE.FAMILY_ACCESS_REVOKED',
@@ -59,6 +63,11 @@ export interface AuditRowDetail {
   relationship?: string | null;
   /** QA D4283: the sections of the record they may read, codes. */
   sections?: string | null;
+  /**
+   * Review of #1411: a critical result acknowledged (or read back) by the person who sent it, allowed because he
+   * also ordered it; null when the row does not say.
+   */
+  selfAcknowledged?: boolean;
 }
 
 /**
@@ -98,10 +107,15 @@ export function auditRowDetail(details: string | null | undefined): AuditRowDeta
   const beneficiary = text('beneficiary');
   const relationship = text('relationship');
   const sections = text('sections');
-  if (recipients.length === 0 && !reason && !beneficiary) return null;
-  return beneficiary
+  const selfAcknowledged =
+    typeof data['selfAcknowledged'] === 'boolean' ? data['selfAcknowledged'] : null;
+  if (recipients.length === 0 && !reason && !beneficiary && selfAcknowledged === null) return null;
+  const detail: AuditRowDetail = beneficiary
     ? { recipients, reason, attachment, beneficiary, relationship, sections }
     : { recipients, reason, attachment };
+  // Review of #1411: present only on the rows of a critical acknowledgement or read-back.
+  if (selfAcknowledged !== null) detail.selfAcknowledged = selfAcknowledged;
+  return detail;
 }
 
 /** A raw enum token in free text: ROLE_PATIENT, SUBMIT_FOR_QA, PENDING_QA_REVIEW. */

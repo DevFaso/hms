@@ -103,6 +103,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     private final FileUploadService fileUploadService;
     private final com.example.hms.repository.PatientHospitalRegistrationRepository patientHospitalRegistrationRepository;
     private final ChatInBasketNotifier chatInBasketNotifier;
+    private final org.springframework.context.ApplicationEventPublisher events;
 
     @Override
     @Transactional
@@ -197,7 +198,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
 
         ChatMessage saved = chatMessageRepository.save(message);
 
-        List<ChatAttachment> persistedAttachments = persistAttachments(saved, dto.getAttachments());
+        List<ChatAttachment> persistedAttachments = persistAttachments(saved, dto.getAttachments(), sender.getId());
 
         // The bell entry is read by the RECIPIENT, so it is rendered in the
         // language they read it in, never the sender's (QA D665). QA D983: typed
@@ -212,6 +213,8 @@ public class ChatMessageServiceImpl implements ChatMessageService {
                 ((sender.getFirstName() == null ? "" : sender.getFirstName()) + " "
                     + (sender.getLastName() == null ? "" : sender.getLastName())).trim(),
                 recipient.getId());
+        } else {
+            events.publishEvent(new PatientChatPush(recipient.getId(), sender.getId()));
         }
 
         return chatMessageMapper.toChatMessageResponseDTO(saved, persistedAttachments);
@@ -228,7 +231,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
      * Bounded by {@link #MAX_ATTACHMENTS_PER_MESSAGE} so a sender can't fan out an arbitrary
      * number of media rows under one chat send.
      */
-    private List<ChatAttachment> persistAttachments(ChatMessage message, List<ChatAttachmentDTO> incoming) {
+    private List<ChatAttachment> persistAttachments(ChatMessage message, List<ChatAttachmentDTO> incoming, UUID senderId) {
         if (incoming == null || incoming.isEmpty()) {
             return List.of();
         }
@@ -247,6 +250,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             }
             FileUploadService.StoredFileDescriptor descriptor;
             try {
+                fileUploadService.requireOwnChatUpload(dto.getStorageKey(), senderId);
                 descriptor = fileUploadService.resolveChatAttachment(dto.getStorageKey(), dto.getKind());
             } catch (java.io.IOException ex) {
                 throw new IllegalArgumentException(com.example.hms.utility.MessageUtil.resolveOrRaw("chat.attachment.unresolvable"), ex);

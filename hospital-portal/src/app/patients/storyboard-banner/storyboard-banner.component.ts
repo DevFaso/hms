@@ -27,6 +27,7 @@ import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { DashPipe } from '../../shared/pipes/dash.pipe';
 import { BloodGroupStatusComponent } from '../../shared/blood-group-status/blood-group-status.component';
 import { isChartRestricted } from '../chart-restricted';
+import { hasBloodSafetyFlag } from '../../shared/blood-group-status/blood-group-status';
 
 type LoadState = 'loading' | 'ready' | 'empty' | 'error' | 'restricted';
 
@@ -173,9 +174,12 @@ export class StoryboardBannerComponent implements OnChanges, OnDestroy {
       .subscribe({
         next: (s) => {
           this.summary.set(s ?? null);
+          // QA D4950: a severe reaction, an antibody or an RhD exposure on record (at any hospital) is never
+          // « nothing on record »: the banner shows the blood line with it.
           const empty =
             !s ||
-            ((s.allergies?.length ?? 0) === 0 &&
+            (!hasBloodSafetyFlag(s.patient?.bloodGroup) &&
+              (s.allergies?.length ?? 0) === 0 &&
               (s.problems?.length ?? 0) === 0 &&
               (s.restrictedRows?.length ?? 0) === 0 &&
               !s.activeEncounter &&
