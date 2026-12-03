@@ -235,7 +235,7 @@ interface ApiService {
     suspend fun getInvoices(
         @Query("page") page: Int = 0,
         @Query("size") size: Int = 20
-    ): Response<ApiResponse<List<InvoiceDto>>>
+    ): Response<ApiResponse<PageDto<InvoiceDto>>>
 
     @GET("me/patient/billing/invoices/{id}")
     suspend fun getInvoice(@Path("id") id: String): Response<ApiResponse<InvoiceDto>>

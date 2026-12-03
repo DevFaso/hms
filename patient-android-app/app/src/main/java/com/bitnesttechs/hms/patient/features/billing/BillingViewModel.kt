@@ -50,7 +50,7 @@ class BillingViewModel @Inject constructor(private val api: ApiService) : ViewMo
             try {
                 val resp = api.getInvoices(size = 50)
                 if (resp.isSuccessful) {
-                    invoices.value = resp.body()?.data ?: emptyList()
+                    invoices.value = resp.body()?.data?.content.orEmpty()
                 } else {
                     loadError.value = FailureText.http(resp.code())
                 }

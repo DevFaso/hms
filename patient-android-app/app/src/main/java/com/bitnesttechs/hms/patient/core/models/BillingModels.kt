@@ -10,7 +10,7 @@ data class InvoiceDto(
     @Json(name = "invoiceDate") val invoiceDate: String? = null,
     @Json(name = "dueDate") val dueDate: String? = null,
     @Json(name = "totalAmount") val totalAmount: Double = 0.0,
-    @Json(name = "paidAmount") val paidAmount: Double = 0.0,
+    @Json(name = "amountPaid") val paidAmount: Double = 0.0,
     @Json(name = "balanceDue") val balanceDue: Double = 0.0,
     @Json(name = "status") val status: String = "",
     @Json(name = "description") val description: String? = null,
