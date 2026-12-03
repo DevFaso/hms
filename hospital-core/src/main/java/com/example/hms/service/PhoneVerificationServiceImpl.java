@@ -99,6 +99,12 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
         return requestCode(phone, owner, null, PhoneOtpPurpose.ACCOUNT_PHONE_CHANGE, deliver);
     }
 
+    @Override
+    public void notifyPreviousNumber(String previousPhone) {
+        String message = messageSource.getMessage("patient.account.phone.changed", null, java.util.Locale.FRENCH);
+        ikoddiGateway.sendSms(List.of(previousPhone), message, "account-phone-change");
+    }
+
     private ChallengeView requestCode(String rawPhone, UUID requestedByUserId, UUID hospitalId,
                                       PhoneOtpPurpose purpose, boolean deliver) {
         String phone = normalizePhone(rawPhone);

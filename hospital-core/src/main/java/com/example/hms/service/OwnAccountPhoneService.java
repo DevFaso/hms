@@ -25,7 +25,6 @@ public class OwnAccountPhoneService {
     private final PhoneVerificationService verification;
     private final com.example.hms.repository.UserRepository users;
     private final com.example.hms.repository.PatientRepository patients;
-    private final com.example.hms.service.integration.IkoddiGateway gateway;
 
     public record PhoneState(String phoneNumber, UUID challengeId) {}
 
@@ -38,7 +37,7 @@ public class OwnAccountPhoneService {
     public PhoneState update(Authentication auth, String requestedPhone) {
         UUID id = ownId(auth);
         User account = entities.find(User.class, id, LockModeType.PESSIMISTIC_WRITE);
-        requireOpen(account);
+        if (isClosed(account)) throw new ClientSafeAccessDeniedException(MessageUtil.resolve("access.denied"));
         String target = normalize(requestedPhone);
         var challenge = verification.requestAccountPhone(target, id, !taken(target, id));
         return new PhoneState(account.getPhoneNumber(), challenge.challengeId());
@@ -50,7 +49,7 @@ public class OwnAccountPhoneService {
         String target = normalize(requestedPhone);
         verification.confirmAccountPhone(challenge, code, id, target);
         User account = entities.find(User.class, id, LockModeType.PESSIMISTIC_WRITE);
-        requireOpen(account);
+        if (isClosed(account)) throw new ClientSafeAccessDeniedException(MessageUtil.resolve("access.denied"));
         if (taken(target, id)) throw unavailable();
         String previous = account.getPhoneNumber();
         try {
@@ -62,7 +61,7 @@ public class OwnAccountPhoneService {
         records.updateMyProfile(auth, PatientProfileUpdateDTO.builder().phoneNumberPrimary(target).build());
         entities.flush();
         if (previous != null && !previous.isBlank() && !previous.equals(target)) {
-            gateway.sendSms(java.util.List.of(previous), MessageUtil.resolveOrRaw("patient.account.phone.changed"), "account-phone-change");
+            verification.notifyPreviousNumber(previous);
         }
         return new PhoneState(target, null);
     }
@@ -82,10 +81,8 @@ public class OwnAccountPhoneService {
         return new com.example.hms.exception.FieldBusinessException("phoneNumber", "patient.profile.phone.taken");
     }
 
-    private static void requireOpen(User account) {
-        if (account == null || !account.isActive() || account.isDeleted()) {
-            throw new ClientSafeAccessDeniedException(MessageUtil.resolve("access.denied"));
-        }
+    private static boolean isClosed(User account) {
+        return account == null || !account.isActive() || account.isDeleted();
     }
 
     private UUID ownId(Authentication auth) {

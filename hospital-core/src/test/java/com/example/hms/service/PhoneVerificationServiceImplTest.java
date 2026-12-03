@@ -61,6 +61,7 @@ class PhoneVerificationServiceImplTest {
     @BeforeEach
     void setUp() {
         StaticMessageSource messages = new StaticMessageSource();
+        messages.addMessage("patient.account.phone.changed", Locale.FRENCH, "Changement du téléphone du compte.");
         messages.addMessage("sms.phoneVerification.code", Locale.FRENCH,
             "e-Keneya : votre code de vérification est {0}. Il expire dans {1} minutes.");
         service = new PhoneVerificationServiceImpl(challengeRepository, ikoddiGateway, auditService, messages,
@@ -143,6 +144,12 @@ class PhoneVerificationServiceImplTest {
         service.confirmAccountPhone(challengeId, "012345", staffUserId, challenge.getPhoneNumber());
         assertThatThrownBy(() -> service.confirmAccountPhone(challengeId, "012345", staffUserId, challenge.getPhoneNumber()))
                 .isInstanceOf(com.example.hms.exception.BusinessException.class);
+    }
+
+    @Test
+    void changedAccountNoticeGoesOnlyToThePreviousNumber() {
+        service.notifyPreviousNumber("+22600000001");
+        verify(ikoddiGateway).sendSms(List.of("+22600000001"), "Changement du téléphone du compte.", "account-phone-change");
     }
 
     @Test

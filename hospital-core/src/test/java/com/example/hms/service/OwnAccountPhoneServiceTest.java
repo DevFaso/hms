@@ -32,7 +32,6 @@ class OwnAccountPhoneServiceTest {
     private final PhoneVerificationService verification = mock(PhoneVerificationService.class);
     private final com.example.hms.repository.UserRepository users = mock(com.example.hms.repository.UserRepository.class);
     private final com.example.hms.repository.PatientRepository patients = mock(com.example.hms.repository.PatientRepository.class);
-    private final com.example.hms.service.integration.IkoddiGateway gateway = mock(com.example.hms.service.integration.IkoddiGateway.class);
     private final UUID ownId = UUID.randomUUID();
     private final UUID challenge = UUID.randomUUID();
     private JdbcTemplate db;
@@ -56,7 +55,7 @@ class OwnAccountPhoneServiceTest {
             db.update("update phones set phone=? where kind='account'", dto.getPhoneNumber());
             return UserResponseDTO.builder().phoneNumber(dto.getPhoneNumber()).build();
         });
-        var proxy = new ProxyFactory(new OwnAccountPhoneService(resolver, accounts, records, entities, verification, users, patients, gateway));
+        var proxy = new ProxyFactory(new OwnAccountPhoneService(resolver, accounts, records, entities, verification, users, patients));
         var advice = new TransactionInterceptor();
         advice.setTransactionManager(new DataSourceTransactionManager(source));
         advice.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
@@ -75,7 +74,7 @@ class OwnAccountPhoneServiceTest {
         when(records.updateMyProfile(eq(auth), any())).thenThrow(new IllegalArgumentException("refused"));
         assertThrows(IllegalArgumentException.class, () -> service.confirm(auth, AFTER, challenge, "012345"));
         assertEquals(2, countPhones(BEFORE));
-        verifyNoInteractions(gateway);
+        verify(verification, never()).notifyPreviousNumber(anyString());
     }
 
     @Test void acceptedChangeCommitsBothPhones() {
@@ -86,7 +85,7 @@ class OwnAccountPhoneServiceTest {
         });
         assertEquals(AFTER, service.confirm(auth, AFTER, challenge, "012345").phoneNumber());
         verify(verification).confirmAccountPhone(challenge, "012345", ownId, AFTER);
-        verify(gateway).sendSms(eq(java.util.List.of(BEFORE)), anyString(), eq("account-phone-change"));
+        verify(verification).notifyPreviousNumber(BEFORE);
         assertEquals(2, countPhones(AFTER));
     }
 
@@ -96,7 +95,8 @@ class OwnAccountPhoneServiceTest {
         assertThrows(com.example.hms.exception.BusinessException.class,
                 () -> service.confirm(auth, AFTER, challenge, "999999"));
         assertEquals(2, countPhones(BEFORE));
-        verifyNoInteractions(gateway, records);
+        verifyNoInteractions(records);
+        verify(verification, never()).notifyPreviousNumber(anyString());
     }
 
     @Test void numberClaimedByAnotherAccountGetsNeutralChallengeAndCannotBeSaved() {
@@ -106,7 +106,8 @@ class OwnAccountPhoneServiceTest {
         assertThrows(com.example.hms.exception.FieldBusinessException.class,
                 () -> service.confirm(auth, AFTER, challenge, "012345"));
         assertEquals(2, countPhones(BEFORE));
-        verifyNoInteractions(gateway, records);
+        verifyNoInteractions(records);
+        verify(verification, never()).notifyPreviousNumber(anyString());
     }
 
     @Test void disabledAccountCannotChangeEitherPhone() {

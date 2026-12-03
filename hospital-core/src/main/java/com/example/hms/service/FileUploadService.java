@@ -591,7 +591,10 @@ public class FileUploadService {
         boolean jpeg = vetted.mediaType().equals(MIME_JPEG);
         String extension = jpeg ? ".jpg" : ".png";
         String mediaType = jpeg ? MIME_JPEG : MIME_PNG;
-        byte[] pixels = ChatPhotoEncoder.encode(file, jpeg ? "JPEG" : "PNG");
+        byte[] pixels;
+        try (InputStream input = file.getInputStream()) {
+            pixels = ChatPhotoEncoder.encode(input, jpeg ? "JPEG" : "PNG");
+        }
         if (pixels.length > MAX_CHAT_PHOTO_SIZE) {
             throw new IllegalArgumentException(com.example.hms.utility.MessageUtil.resolveOrRaw("file.photo.tooLarge"));
         }

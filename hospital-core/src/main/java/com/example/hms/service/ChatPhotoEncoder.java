@@ -4,15 +4,15 @@ import com.example.hms.utility.MessageUtil;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import javax.imageio.ImageIO;
-import org.springframework.web.multipart.MultipartFile;
+import java.io.InputStream;
 
 final class ChatPhotoEncoder {
     private static final long MAX_PIXELS = 25_000_000L;
 
     private ChatPhotoEncoder() {}
 
-    static byte[] encode(MultipartFile source, String format) throws IOException {
-        try (var input = source.getInputStream(); var stream = ImageIO.createImageInputStream(input)) {
+    static byte[] encode(InputStream input, String format) throws IOException {
+        try (var stream = ImageIO.createImageInputStream(input)) {
             var readers = ImageIO.getImageReaders(stream);
             if (!readers.hasNext()) throw new IllegalArgumentException(MessageUtil.resolveOrRaw("file.photo.unsupported"));
             var reader = readers.next();
