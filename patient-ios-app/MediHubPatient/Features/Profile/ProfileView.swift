@@ -478,7 +478,7 @@ final class ProfileViewModel: ObservableObject {
             let _: ProfileImageResponse = try await client.delete(APIEndpoints.uploadProfileImage)
             photoRevision += 1
             profileImage = nil
-            profile?.profileImageUrl = nil
+
             ProfileImageManager.shared.update(url: nil)
         } catch { errorMessage = error.localizedDescription }
     }
