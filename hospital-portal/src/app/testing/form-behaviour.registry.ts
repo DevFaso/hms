@@ -40,8 +40,10 @@ import { BreakGlassBannerComponent } from '../patients/break-glass-banner/break-
 import { PatientChannelPreferencesComponent } from '../patients/channel-preferences/patient-channel-preferences.component';
 import { CoverageTabComponent } from '../patients/coverage-tab/coverage-tab.component';
 import { DocumentsTabComponent } from '../patients/documents-tab/documents-tab.component';
+import { ExistingAccountLinkComponent } from '../patients/existing-account-link/existing-account-link.component';
 import { FamilyReleaseComponent } from '../patients/family-release/family-release.component';
 import { FluidBalanceTabComponent } from '../patients/fluid-balance/fluid-balance-tab.component';
+import { GuardianAccessComponent } from '../patients/guardian-access/guardian-access.component';
 import { MedicalHistoryTabComponent } from '../patients/medical-history-tab/medical-history-tab.component';
 import { NationalUniqueIdEditorComponent } from '../patients/national-unique-id-editor.component';
 import { OrderReviewPanelComponent } from '../patients/order-review-panel/order-review-panel.component';
@@ -282,6 +284,11 @@ export const FORM_BEHAVIOUR_COMPONENTS: readonly {
     type: DocumentsTabComponent,
   },
   {
+    name: 'ExistingAccountLinkComponent',
+    file: 'patients/existing-account-link/existing-account-link.component',
+    type: ExistingAccountLinkComponent,
+  },
+  {
     name: 'FamilyReleaseComponent',
     file: 'patients/family-release/family-release.component',
     type: FamilyReleaseComponent,
@@ -290,6 +297,11 @@ export const FORM_BEHAVIOUR_COMPONENTS: readonly {
     name: 'FluidBalanceTabComponent',
     file: 'patients/fluid-balance/fluid-balance-tab.component',
     type: FluidBalanceTabComponent,
+  },
+  {
+    name: 'GuardianAccessComponent',
+    file: 'patients/guardian-access/guardian-access.component',
+    type: GuardianAccessComponent,
   },
   {
     name: 'MedicalHistoryTabComponent',

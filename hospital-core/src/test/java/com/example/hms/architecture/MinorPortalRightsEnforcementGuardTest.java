@@ -137,7 +137,10 @@ class MinorPortalRightsEnforcementGuardTest {
         "the assignment edit: updateAssignment refuses switching on a PATIENT assignment "
             + "(enforcePatientInactiveConstraint), and any other only through its code (requireActivationThroughCode)",
         "UserMapper#updateEntityFromDTO",
-        "no caller in the services: the administrator's update goes through applyActive");
+        "no caller in the services: the administrator's update goes through applyActive",
+        "ExistingAccountPatientRegistrationService#givePatientRoleHere",
+        "QA D4806: a PATIENT role here on an account already active as staff of another hospital, after the person "
+            + "read back a code to its phone; it opens no new login (PatientAccountLinkGuard refuses any other)");
 
     private static final java.util.Set<String> ACCOUNT_OWNERS = java.util.Set.of(
         "com/example/hms/model/User", "com/example/hms/model/UserRoleHospitalAssignment");

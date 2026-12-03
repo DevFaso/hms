@@ -498,6 +498,17 @@ export const ACTION_PERMISSIONS = {
     endpoint: 'PatientInsuranceController#reuseOtherHospitalPolicy',
     roles: ['ROLE_HOSPITAL_ADMIN', 'ROLE_BILLING_SPECIALIST', 'ROLE_RECEPTIONIST'],
   },
+  // QA D4803 (r82): the desk or a hospital admin gives a parent or guardian access to a minor's record, withdraws it,
+  // records a refusal and re-opens sharing with the parent present (GuardianAccessController, one role set).
+  guardianAccessManage: {
+    endpoint: 'GuardianAccessController#grant',
+    roles: ['ROLE_HOSPITAL_ADMIN', 'ROLE_RECEPTIONIST'],
+  },
+  // QA D4806 (r82): a patient record registered on an existing staff account of another hospital.
+  existingAccountPatientRegister: {
+    endpoint: 'ExistingAccountPatientController#register',
+    roles: ['ROLE_HOSPITAL_ADMIN', 'ROLE_RECEPTIONIST'],
+  },
   // QA D2203: the desk records a patient's SMS / e-mail choices.
   patientChannelPreferencesUpdate: {
     endpoint: 'PatientChannelPreferenceController#update',

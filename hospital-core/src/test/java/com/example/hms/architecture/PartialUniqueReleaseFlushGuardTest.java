@@ -55,6 +55,8 @@ class PartialUniqueReleaseFlushGuardTest {
     private static final Map<String, String> ENTITY_OF_TABLE = Map.ofEntries(
         // X2 (V320): cancelling a formerly-live legacy booking releases its request identity.
         Map.entry("appointments", "Appointment"),
+        // QA D4803 (r82, V483): one active family-access grant per grantor and holder.
+        Map.entry("patient_proxies", "PatientProxy"),
         Map.entry("identity_aliases", "EmpiIdentityAlias"),
         Map.entry("death_records", "DeathRecord"),
         Map.entry("fetal_death_events", "FetalDeathEvent"),

@@ -486,6 +486,11 @@ class CancelVoidReasonGuardTest {
         CLINICAL_HANDLERS.put("PUT /advance-directives/{id}/revoke",
             "DirectiveRevocationRequestDTO.reason (@NotBlank) -> VALIDATED"); // QA D1267: its own body and wording
         // QA D1247 (round 25): "deactivate" is a withdrawal too; the guarantor's took an empty body.
+        // QA D4803 (r82): the desk withdraws a minor's family access with a reason, or records a refused request.
+        CLINICAL_HANDLERS.put("POST /patients/{patientId}/guardian-access/grants/{grantId}/revoke",
+            "GuardianAccessRevokeRequestDTO.reason -> service/recordaccess/GuardianAccessServiceTest#aWithdrawalNeedsAReason");
+        CLINICAL_HANDLERS.put("POST /patients/{patientId}/guardian-access/holder-code",
+            "NOT A WITHDRAWAL: sends a code to the parent's own account before access is given");
         CLINICAL_HANDLERS.put("POST /patients/{patientId}/guarantors/{guarantorId}/deactivate",
             "GuarantorDeactivationRequestDTO.reason (@NotBlank) -> VALIDATED"); // QA D1267: its own body and wording
         // Billing-money plan PR 2: retiring a price-list item keeps its history with who, when and why.

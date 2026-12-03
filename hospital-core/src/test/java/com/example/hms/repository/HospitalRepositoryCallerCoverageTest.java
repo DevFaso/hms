@@ -77,6 +77,10 @@ class HospitalRepositoryCallerCoverageTest {
     /** Class.method#by-id read of a hospital → why it is not findClinicalById. Frozen: it only shrinks. */
     private static final Map<String, String> BY_ID_RECORDED = Map.ofEntries(
         entry("MeController.myHospital#findById", LABEL + " (the caller's own facility)"),
+        // QA D4803 / D4806 (r82): the acting hospital's country, to read a phone number typed at its desk.
+        entry("GuardianAccessService.callingCodeOf#findById", LABEL + " (the acting hospital's calling code)"),
+        entry("ExistingAccountPatientRegistrationService.callingCodeOf#findById",
+            LABEL + " (the acting hospital's calling code)"),
         entry("UrgentEscalationSupport.hospital#findById", "Scorecard K4: reads the escalation minutes and the médecin-chef"
             + " of the hospital an urgent alert already belongs to (the alert row's own, never a request field); writes and lists nothing"),
         entry("MedicationCatalogApprovalPolicy.isMedicalLead#findById", "Go-live D2 (V385): reads the médecin-chef of"

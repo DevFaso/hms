@@ -49,6 +49,13 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
      */
     static final String LOCAL_CODE_PREFIX = "local-sha256:";
     static final String OTP_SMS_CAMPAIGN = "phone-verification-code";
+    /**
+     * The codes the desk sends and reads back (POST /patients/phone-verification/confirm). The account-phone code is
+     * its owner's alone: never sent, confirmed or claimed through a desk step.
+     */
+    static final java.util.Set<PhoneOtpPurpose> DESK_PURPOSES = java.util.EnumSet.of(
+        PhoneOtpPurpose.REGISTRATION_PHONE_VERIFICATION, PhoneOtpPurpose.EXISTING_ACCOUNT_LINK,
+        PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT);
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final PhoneOtpChallengeRepository challengeRepository;
@@ -91,12 +98,30 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
 
     @Override
     public ChallengeView requestRegistrationVerification(String rawPhone, UUID requestedByUserId, UUID hospitalId) {
-        return requestCode(rawPhone, requestedByUserId, hospitalId, PhoneOtpPurpose.REGISTRATION_PHONE_VERIFICATION, true);
+        return requestCode(rawPhone, requestedByUserId, hospitalId, PhoneOtpPurpose.REGISTRATION_PHONE_VERIFICATION,
+            null, true);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean sendCapReached(UUID requestedByUserId) {
+        return requestedByUserId != null && challengeRepository.countByRequestedByUserIdAndCreatedAtAfter(
+            requestedByUserId, LocalDateTime.now(clock).minusHours(1)) >= MAX_SENDS_PER_USER_PER_HOUR;
+    }
+
+    @Override
+    public ChallengeView requestVerification(String rawPhone, UUID requestedByUserId, UUID hospitalId,
+                                             PhoneOtpPurpose purpose, UUID subjectId) {
+        // A desk step's code: never the account-phone purpose, which only its owner asks for.
+        if (purpose == null || !DESK_PURPOSES.contains(purpose)) {
+            throw new IllegalArgumentException("purpose");
+        }
+        return requestCode(rawPhone, requestedByUserId, hospitalId, purpose, subjectId, true);
     }
 
     @Override
     public ChallengeView requestAccountPhone(String phone, UUID owner, boolean deliver) {
-        return requestCode(phone, owner, null, PhoneOtpPurpose.ACCOUNT_PHONE_CHANGE, deliver);
+        return requestCode(phone, owner, null, PhoneOtpPurpose.ACCOUNT_PHONE_CHANGE, null, deliver);
     }
 
     @Override
@@ -106,7 +131,7 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
     }
 
     private ChallengeView requestCode(String rawPhone, UUID requestedByUserId, UUID hospitalId,
-                                      PhoneOtpPurpose purpose, boolean deliver) {
+                                      PhoneOtpPurpose purpose, UUID subjectId, boolean deliver) {
         String phone = normalizePhone(rawPhone);
         if (!SmsCountryPolicy.allows(phone)) {
             // Every code is a paid SMS: only well-formed numbers in the countries we text.
@@ -115,8 +140,7 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
 
         // ── Send-abuse guards: SMS dispatches cost money and can harass a
         // victim's phone. Cooldown per number + hourly cap per staff account. ──
-        if (challengeRepository.countByRequestedByUserIdAndCreatedAtAfter(
-                requestedByUserId, LocalDateTime.now(clock).minusHours(1)) >= MAX_SENDS_PER_USER_PER_HOUR) {
+        if (sendCapReached(requestedByUserId)) {
             throw new BusinessException("phoneVerification.limitReached");
         }
         List<PhoneOtpChallenge> active = challengeRepository
@@ -160,6 +184,7 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
             .attempts(0)
             .requestedByUserId(requestedByUserId)
             .hospitalId(hospitalId)
+            .subjectId(subjectId)
             .build();
         PhoneOtpChallenge saved = challengeRepository.save(challenge);
         emitOtpAudit("OTP dispatched to " + maskPhone(phone), requestedByUserId, saved.getId());
@@ -172,23 +197,23 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
     // rollback rule the 5-attempt cap would be a no-op.
     @Transactional(noRollbackFor = BusinessException.class)
     public ChallengeView confirmRegistrationVerification(UUID challengeId, String code, UUID requestedByUserId) {
-        return confirmCode(challengeId, code, requestedByUserId, PhoneOtpPurpose.REGISTRATION_PHONE_VERIFICATION, null);
+        return confirmCode(challengeId, code, requestedByUserId, DESK_PURPOSES, null);
     }
 
     @Override
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW,
                    noRollbackFor = BusinessException.class)
     public void confirmAccountPhone(UUID challengeId, String code, UUID owner, String phone) {
-        confirmCode(challengeId, code, owner, PhoneOtpPurpose.ACCOUNT_PHONE_CHANGE, phone);
+        confirmCode(challengeId, code, owner, java.util.Set.of(PhoneOtpPurpose.ACCOUNT_PHONE_CHANGE), phone);
     }
 
     private ChallengeView confirmCode(UUID challengeId, String code, UUID requestedByUserId,
-                                      PhoneOtpPurpose purpose, String expectedPhone) {
+                                      java.util.Set<PhoneOtpPurpose> purposes, String expectedPhone) {
         PhoneOtpChallenge challenge = challengeRepository
             .findByIdAndRequestedByUserId(challengeId, requestedByUserId)
             .orElseThrow(() -> new ResourceNotFoundException("phoneVerification.challenge.notFound", challengeId));
 
-        if (challenge.getPurpose() != purpose || (expectedPhone != null && !expectedPhone.equals(challenge.getPhoneNumber()))) {
+        if (!purposes.contains(challenge.getPurpose()) || (expectedPhone != null && !expectedPhone.equals(challenge.getPhoneNumber()))) {
             throw new BusinessException("phoneVerification.code.invalid");
         }
         if (challenge.isConsumed()) {
@@ -293,17 +318,42 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
         if (challengeId == null || rawPhone == null || rawPhone.isBlank()) {
             return false;
         }
+        // A code sent for another step (an existing account's link, a guardian's access) never registers a patient.
         return challengeRepository.findById(challengeId)
             .filter(c -> c.getPurpose() == PhoneOtpPurpose.REGISTRATION_PHONE_VERIFICATION)
             .filter(PhoneOtpChallenge::isVerified)
             .filter(c -> !c.isUsedForRegistration())
             .filter(c -> c.getPhoneNumber().equals(normalizePhone(rawPhone)))
-            .map(c -> {
-                c.setUsedForRegistration(true);
-                challengeRepository.save(c);
-                return true;
-            })
+            .map(this::claim)
             .orElse(false);
+    }
+
+    @Override
+    public boolean consumeBoundChallenge(UUID challengeId, String rawPhone, PhoneOtpPurpose purpose,
+                                         UUID requestedByUserId, UUID hospitalId, UUID subjectId) {
+        if (challengeId == null || rawPhone == null || rawPhone.isBlank() || purpose == null
+            || requestedByUserId == null || hospitalId == null) {
+            return false;
+        }
+        String phone = normalizePhone(rawPhone);
+        LocalDateTime oldest = LocalDateTime.now(clock).minusMinutes(BOUND_CHALLENGE_MAX_AGE_MINUTES);
+        return challengeRepository.findByIdAndRequestedByUserId(challengeId, requestedByUserId)
+            .filter(c -> c.getPurpose() == purpose)
+            .filter(c -> hospitalId.equals(c.getHospitalId()))
+            .filter(c -> java.util.Objects.equals(subjectId, c.getSubjectId()))
+            .filter(PhoneOtpChallenge::isVerified)
+            .filter(c -> !c.isUsedForRegistration())
+            .filter(c -> c.getCreatedAt() != null && !c.getCreatedAt().isBefore(oldest))
+            .filter(c -> phone.equals(c.getPhoneNumber()))
+            .map(c -> challengeRepository.claimUnused(c.getId()) == 1)
+            .orElse(false);
+    }
+
+    /** Marks a verified challenge used: it proves one step, once. */
+    private boolean claim(PhoneOtpChallenge challenge) {
+        challenge.setUsedForRegistration(true);
+        challengeRepository.save(challenge);
+        return true;
     }
 
     /**

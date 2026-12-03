@@ -427,6 +427,20 @@ public enum AuditEventType {
     AUDIT_RETENTION_PURGED,
     /** QA D4269 (r81): an action on a minor's own portal account refused by the age rule (ids, action, age band). */
     MINOR_PORTAL_ACTION_REFUSED,
+    /**
+     * QA D4803 (r82, V483): staff gave a parent or the legal guardian family access to a minor's record after an
+     * in-person check (ids, relationship and document type; never the document reference).
+     */
+    GUARDIAN_ACCESS_GRANTED,
+    /** QA D4803 (r82): staff withdrew a family access to a minor's record at the desk (ids and relationship). */
+    GUARDIAN_ACCESS_REVOKED,
+    /** QA D4803 (r82): staff refused to give a parent or guardian access after the in-person check (ids, reason code). */
+    GUARDIAN_ACCESS_REFUSED,
+    /**
+     * QA D4806 (r82): a new patient record linked to an existing account that holds staff roles at another
+     * hospital, after the person was identified at the desk (ids, document type).
+     */
+    EXISTING_ACCOUNT_LINKED_TO_PATIENT,
 
     OTHER
 }

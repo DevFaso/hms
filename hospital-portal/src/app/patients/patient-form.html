@@ -500,6 +500,9 @@
       </div>
     }
 
+    <!-- QA D4806 (r82): a staff member of another hospital registered here on their existing account. -->
+    <app-existing-account-link (enabledChange)="existingAccountMode = $event" />
+
     <div class="form-actions">
       <!-- MVP 11: Inline duplicate warning strip -->
       @if (duplicateCandidates.length > 0 && !showDuplicateWarning) {

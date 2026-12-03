@@ -40,6 +40,11 @@ public class PatientAccountLinkGuard {
 
     static final String STAFF_ACCOUNT_KEY = "userId:patient.account.staffAccount";
     static final String ALREADY_LINKED_KEY = "userId:patient.account.alreadyLinked";
+    /**
+     * QA D4806 (r82): the one answer of the existing-account step, whatever the reason an account cannot be linked,
+     * so the step never tells the desk what kind of account an identifier names.
+     */
+    static final String EXISTING_NOT_LINKABLE_KEY = "identifier:linkedAccount.notLinkable";
     private static final String PATIENT = "PATIENT";
     private static final String ROLE_PATIENT = "ROLE_PATIENT";
     private static final String USER_NOT_FOUND_KEY = "user.notFound";
@@ -84,6 +89,59 @@ public class PatientAccountLinkGuard {
             throw new ResourceNotFoundException(USER_NOT_FOUND_KEY, user.getId());
         }
         requireLinkable(user, patientId);
+    }
+
+    /**
+     * QA D4806 (r82): the one exception to "a patient record logs in with a patient-only account". The desk at
+     * {@code hospitalId} registers a person who already holds a staff account at another hospital, after the person
+     * was identified in person and read back a code sent to that account's phone
+     * ({@code ExistingAccountPatientRegistrationService}, the only caller). The account then holds a PATIENT role
+     * here and its staff roles elsewhere: here it acts only as a patient, there only as staff (r81 #1392).
+     * Refused, as ONE 409 on {@code identifier} whatever the reason ({@link #EXISTING_NOT_LINKABLE_KEY}):
+     * <ul>
+     *   <li>an account that is not a staff account (a patient's own account links its record through
+     *       {@code POST /registrations});</li>
+     *   <li>an account with a staff record or a role other than PATIENT at this hospital: nobody is a patient of the
+     *       hospital where they work through this path (D819 stays whole there);</li>
+     *   <li>a super-admin's account;</li>
+     *   <li>an account already the login of a patient record (one person, one record).</li>
+     * </ul>
+     */
+    public void requireLinkableExistingStaffAccount(User user, UUID hospitalId) {
+        if (user == null || user.getId() == null || hospitalId == null) {
+            throw new ConflictException(EXISTING_NOT_LINKABLE_KEY);
+        }
+        if (!isStaffAccount(user)) {
+            throw new ConflictException(EXISTING_NOT_LINKABLE_KEY);
+        }
+        UUID userId = user.getId();
+        boolean staffHere = staffRepository.findByUserId(userId).stream()
+            .anyMatch(staff -> staff.getHospital() != null && hospitalId.equals(staff.getHospital().getId()))
+            || assignmentRepository.findByUserId(userId).stream()
+                .anyMatch(a -> a.getHospital() != null && hospitalId.equals(a.getHospital().getId())
+                    && a.getRole() != null && !isPatientRole(a.getRole()));
+        if (staffHere) {
+            throw new ConflictException(EXISTING_NOT_LINKABLE_KEY);
+        }
+        boolean superAdmin = assignmentRepository.findByUserId(userId).stream()
+                .anyMatch(a -> a.getRole() != null && isSuperAdminRole(a.getRole()))
+            || (user.getUserRoles() != null && user.getUserRoles().stream()
+                .map(UserRole::getRole).filter(Objects::nonNull).anyMatch(PatientAccountLinkGuard::isSuperAdminRole));
+        if (superAdmin) {
+            throw new ConflictException(EXISTING_NOT_LINKABLE_KEY);
+        }
+        if (patientRepository.existsByUserId(userId)) {
+            throw new ConflictException(EXISTING_NOT_LINKABLE_KEY);
+        }
+    }
+
+    private static boolean isSuperAdminRole(Role role) {
+        String code = role.getCode() != null ? role.getCode() : role.getName();
+        if (code == null) {
+            return false;
+        }
+        String normalized = code.trim().toUpperCase(Locale.ROOT);
+        return "SUPER_ADMIN".equals(normalized) || "ROLE_SUPER_ADMIN".equals(normalized);
     }
 
     /** The account holds a role at some hospital, and none (active or awaiting activation) at this one. */

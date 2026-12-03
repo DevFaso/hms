@@ -112,6 +112,8 @@ class ReceptionistClinicalReadGuardTest {
         Map.entry("EncounterResponseDTO#appointmentReason", "the booked visit reason"),
         Map.entry("EncounterResponseDTO#appointmentNotes", "booking notes the desk writes"),
         Map.entry("RecallResponseDTO#reason", "the desk phones the patient about the recall"),
+        Map.entry("GuardianAccessWithdrawalDTO#revocationReason",
+            "QA D4803: why staff withdrew a minor's family access, as the desk itself typed it; no clinical content"),
         Map.entry("PatientDocumentResponseDTO#notes", "QA D1599: the patient's note on an upload, blanked by PatientDocumentServiceImpl for the desk"),
         Map.entry("RecallResponseDTO#notes", "the desk's own recall notes"),
         Map.entry("RecallResponseDTO#closeReason", "the desk closes recalls"),
@@ -181,6 +183,9 @@ class ReceptionistClinicalReadGuardTest {
     private static final Map<String, String> THE_DESK_WRITES_IT = Map.ofEntries(
         Map.entry("PatientRequestDTO#duplicateReviewReason", "administrative identity-review reason for KEEP_SEPARATE; audited in the registration transaction, never a clinical record or permission grant"),
         Map.entry("AppointmentRequestDTO#notes", "booking notes the desk writes"),
+        // QA D4803 (r82): access management at the desk, no clinical content.
+        Map.entry("GuardianAccessRevokeRequestDTO#reason", "why the desk withdraws a family access to a minor's record"),
+        Map.entry("GuardianAccessRefusalRequestDTO#reason", "a code: why the desk refused a parent's access request"),
         Map.entry("InvoiceRefundRequestDTO#reason", "why the copay till asks to hand money back: no clinical content"),
         Map.entry("InvoiceRefundReasonRequestDTO#reason", "why a refund is rejected or withdrawn: money"),
         Map.entry("AppointmentRequestDTO#reason", "the visit reason the desk books"),

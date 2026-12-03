@@ -203,8 +203,13 @@ public final class ClinicalRuleRegistry {
             "service.formulary.MedicationCatalogApprovalPolicy"),
         // QA D4269 (r81), owner decision 2026-11-27, research report « Minors and the patient portal in Burkina
         // Faso »: no own account under 13, read-only at 13-14, narrowing only at 15-17; a jurist is to confirm.
-        rule(ClinicalRuleSetKey.MINOR_PORTAL_RIGHTS, "2026-11-27.1",
-            "service.recordaccess.MinorPortalRights"),
+        // QA D4803 (r82): 2026-11-28.1 adds the desk path (a verified parent or guardian given access, sharing
+        // re-opened with the parent present) the refusals name. 2026-11-28.2: the parent's account is proven by a code
+        // to its own phone before a desk grant, the holder is an adult; from 15 re-opening sharing needs the patient's
+        // agreement too, and an administrator's opt-out is ended by an administrator only.
+        rule(ClinicalRuleSetKey.MINOR_PORTAL_RIGHTS, "2026-11-28.2",
+            "service.recordaccess.MinorPortalRights",
+            "service.recordaccess.GuardianAccessService"),
         // QA D4087 (r82): WHO AFRO IDSR guidelines (3rd ed., 2019) and IHR (2005) annex 2; the ICD-10 reading is ours.
         rule(ClinicalRuleSetKey.SURVEILLANCE_DISEASES, "2026-11-28.1",
             "service.analytics.SurveillanceDiseases"),

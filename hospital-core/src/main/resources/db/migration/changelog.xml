@@ -4308,6 +4308,23 @@
                  splitStatements="true" stripComments="false"/>
     </changeSet>
 
+    <!-- V483 (QA D4803, r82): family access to a minor's record given at the desk to a verified parent or
+         guardian (relationship, document checked, who gave it), on clinical.patient_proxies, and one active
+         grant per grantor and holder (a guarded DO block: splitStatements="false"). Additive.
+         Range V483-V484 is reserved for the r82 parent-proxy / dual-account lane. -->
+    <changeSet id="V483-guardian-access-desk-grants" author="hms-team" runOnChange="false">
+        <sqlFile path="V483__guardian_access_desk_grants.sql" relativeToChangelogFile="true"
+                 splitStatements="false" stripComments="true"/>
+    </changeSet>
+
+    <!-- V484 (QA D4803, r82): a minor's sharing re-opened at the desk with a parent or guardian present
+         (relationship and document checked, and from 15 the patient's agreement), on
+         clinical.patient_record_sharing_optouts. Additive. -->
+    <changeSet id="V484-record-sharing-reopened-with-guardian" author="hms-team" runOnChange="false">
+        <sqlFile path="V484__record_sharing_reopened_with_guardian.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
     <!-- V470 (QA D4704, r82): a hospital's requests to the platform are kept so their sender can follow them. -->
     <changeSet id="V470-platform-requests" author="hms-team" runOnChange="false">
         <sqlFile path="V470__platform_requests.sql" relativeToChangelogFile="true"

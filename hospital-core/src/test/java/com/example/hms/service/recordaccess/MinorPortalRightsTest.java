@@ -109,12 +109,11 @@ class MinorPortalRightsTest {
                 assertThat(text).as("%s in %s", key, language).isNotBlank();
             }
         }
-        // QA D4269 review: granting access, re-opening sharing and withdrawing a verified guardian's access have no
-        // desk route; the reader is sent to the facility's administration, never « à l'accueil ».
+        // QA D4803 (r82): granting access, re-opening sharing and withdrawing a verified guardian's access now have
+        // a desk route (GuardianAccessController); the reader is sent to the reception desk, which can do it.
         for (String key : new String[]{"portal.minor.grantNeedsGuardian", "portal.minor.sharingOnNeedsGuardian",
                 "portal.minor.verifiedGuardianAccess"}) {
-            assertThat(bundles.getMessage(key, null, java.util.Locale.FRENCH)).as(key)
-                .contains("administration de l’établissement").doesNotContain("accueil");
+            assertThat(bundles.getMessage(key, null, java.util.Locale.FRENCH)).as(key).contains("accueil");
         }
         assertThat(bundles.getMessage("portal.minor.grantNeedsGuardian", null, java.util.Locale.FRENCH))
             .contains("parent", "tuteur");
