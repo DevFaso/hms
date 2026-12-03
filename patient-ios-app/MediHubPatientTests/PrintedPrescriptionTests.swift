@@ -5,6 +5,17 @@ final class PrintedPrescriptionTests: XCTestCase {
     override func setUp() { super.setUp(); StubURLProtocol.reset() }
     override func tearDown() { StubURLProtocol.reset(); super.tearDown() }
 
+    func testRejectsAnErrorPageLabelledAsPdf() async throws {
+        StubURLProtocol.contentType = "application/pdf"
+        StubURLProtocol.responder = { _ in (200, Data("<html>Error</html>".utf8)) }
+        do {
+            _ = try await PrintedPrescription.download(id: "sample", client: StubURLProtocol.client())
+            XCTFail("An error page must not be offered as a prescription")
+        } catch {
+            XCTAssertEqual((error as NSError).code, NSFileReadCorruptFileError)
+        }
+    }
+
     func testDownloadsOwnPdfAndRejectsRefusedBytes() async throws {
         let pdf = Data("%PDF-fixture".utf8)
         StubURLProtocol.contentType = "application/pdf"
