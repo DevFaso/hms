@@ -82,6 +82,12 @@ struct NotificationRow: View {
 
 @MainActor
 final class NotificationsViewModel: ObservableObject {
+    private let client: APIClient
+
+    init(client: APIClient = .shared) {
+        self.client = client
+    }
+
     @Published var notifications: [NotificationDTO] = []
     @Published var isLoading = false
     @Published var errorMessage: String?
@@ -94,7 +100,7 @@ final class NotificationsViewModel: ObservableObject {
         isLoading = true
         errorMessage = nil
         do {
-            let page: PageDTO<NotificationDTO> = try await APIClient.shared.get(
+            let page: PageDTO<NotificationDTO> = try await client.get(
                 APIEndpoints.notifications,
                 queryItems: [URLQueryItem(name: "page", value: "0"), URLQueryItem(name: "size", value: "50")]
             )
@@ -112,7 +118,7 @@ final class NotificationsViewModel: ObservableObject {
     func markRead(_ notification: NotificationDTO) async {
         guard let id = notification.id, !notification.isRead else { return }
         do {
-            let _: NotificationDTO? = try await APIClient.shared.put(APIEndpoints.markNotificationRead(id: id))
+            let _: NotificationDTO? = try await client.put(APIEndpoints.markNotificationRead(id: id))
             await load()
         } catch {
             actionError = error.localizedDescription
@@ -121,7 +127,7 @@ final class NotificationsViewModel: ObservableObject {
 
     func markAllRead() async {
         do {
-            let _: [String: Int]? = try await APIClient.shared.put(APIEndpoints.markAllNotificationsRead)
+            let _: [String: Int]? = try await client.put(APIEndpoints.markAllNotificationsRead)
             await load()
         } catch {
             actionError = error.localizedDescription

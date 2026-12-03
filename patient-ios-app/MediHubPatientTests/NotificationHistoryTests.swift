@@ -1,0 +1,39 @@
+﻿import XCTest
+@testable import MediHubPatient
+
+@MainActor
+final class NotificationHistoryTests: XCTestCase {
+    private func stubHistory(refuseOlderPage: Bool) {
+        StubURLProtocol.reset()
+        StubURLProtocol.responder = { request in
+            let query = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems
+            let index = Int(query?.first { $0.name == "page" }?.value ?? "") ?? 0
+            if refuseOlderPage && index == 1 {
+                return (403, StubURLProtocol.json(["message": "Accès refusé"]))
+            }
+            return (200, StubURLProtocol.json(["content": [["id": "n\(index)", "read": false]],
+                                               "number": index, "size": 1, "totalElements": 2,
+                                               "totalPages": 2, "last": index == 1]))
+        }
+    }
+
+    func testShowsNotificationFromOlderPage() async {
+        stubHistory(refuseOlderPage: false)
+        defer { StubURLProtocol.reset() }
+        let vm = NotificationsViewModel(client: StubURLProtocol.client())
+        await vm.load()
+        XCTAssertEqual(vm.notifications.compactMap(\.id), ["n0", "n1"])
+    }
+
+    func testSecondPageRefusalClearsPreviouslyLoadedHistory() async {
+        defer { StubURLProtocol.reset() }
+        let vm = NotificationsViewModel(client: StubURLProtocol.client())
+        stubHistory(refuseOlderPage: false)
+        await vm.load()
+        XCTAssertFalse(vm.notifications.isEmpty)
+        stubHistory(refuseOlderPage: true)
+        await vm.load()
+        XCTAssertTrue(vm.notifications.isEmpty)
+        XCTAssertNotNil(vm.errorMessage)
+    }
+}
