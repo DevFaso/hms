@@ -30,10 +30,14 @@ data class MedicationDto(
      * for a prescription authoritatively: `refillRequestOpen` is computed over
      * every refill row for the page (`latestRefillsFor`, no pagination),
      * unlike anything the app can derive from a page of
-     * `/me/patient/refills`. (`refillable` is served beside it and is not
-     * decoded: it is the same verdict as [PrescriptionStatus.isRefillable],
-     * which the app mirrors exactly.)
+     * `/me/patient/refills`.
      */
+    val asNeeded: Boolean? = null,
+    val prnMinIntervalHours: Int? = null,
+    val refillsRemaining: Int? = null,
+    val refillable: Boolean? = null,
+    val refillBlockedReason: String? = null,
+    val refillProviderNotes: String? = null,
     @Json(name = "refillRequestOpen") val refillRequestOpen: Boolean = false,
     /**
      * The wire name of that request's status, so the app can tell "awaiting

@@ -113,9 +113,9 @@ class MedicationsViewModel @Inject constructor(private val api: ApiService) : Vi
                 // supervisor each failure surfaces at its own await and
                 // nowhere else.
                 supervisorScope {
-                    val m = async { api.getMedications() }
+                    val m = async { medicationHistory(api) }
                     val p = async { api.getPrescriptions() }
-                    val r = async { api.getRefills() }
+                    val r = async { refillHistory(api) }
                     // Spelled out three times rather than through a generic
                     // helper: the three response types differ and the house
                     // rule is no `<T>` helpers.
@@ -160,15 +160,15 @@ class MedicationsViewModel @Inject constructor(private val api: ApiService) : Vi
                     // generation and the lists against another until the
                     // replacement load finished.
                     publishLoaded(
-                        medications = mResp?.body()?.data ?: medications.value,
+                        medications = mResp ?: medications.value,
                         prescriptions = pResp?.body()?.data ?: prescriptions.value,
-                        refills = rResp?.body()?.data?.content ?: refills.value
+                        refills = rResp ?: refills.value
                     )
                     reportLoadOutcome(
                         LoadFailures(
-                            medications = mResp?.isSuccessful != true,
+                            medications = mResp == null,
                             prescriptions = pResp?.isSuccessful != true,
-                            refills = rResp?.isSuccessful != true
+                            refills = rResp == null
                         ),
                         hadDataBefore
                     )

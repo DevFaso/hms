@@ -158,6 +158,7 @@ fun MedicationsScreen(onBack: () -> Unit = {}, viewModel: MedicationsViewModel =
                                                 fontWeight = FontWeight.Medium)
                                         }
                                     }
+                                    MedicationSafetyText(med)
                                     med.dosage?.let { dosage ->
                                         val dosageFreq = listOfNotNull(dosage, med.frequency).joinToString(" · ")
                                         Text(dosageFreq, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -285,7 +286,7 @@ fun MedicationsScreen(onBack: () -> Unit = {}, viewModel: MedicationsViewModel =
                                     Text(stringResource(openRefillMessage(openRefill)),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                } else if (rx.statusEnum.isRefillable) {
+                                } else if (rx.statusEnum.isRefillable && medications.firstOrNull { it.id == rx.id }?.refillable != false) {
                                     // The backend gate is PrescriptionStatus.isRefillable(),
                                     // not a refill counter — this DTO has never carried one.
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -485,6 +486,8 @@ private fun MedicationDetailDialog(med: MedicationDto, onDismiss: () -> Unit) {
 
                 Text(stringResource(R.string.dosage_and_administration),
                     style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                MedicationSafetyText(med)
+                med.refillsRemaining?.let { MedDetailRow(stringResource(R.string.refills_remaining), it.toString()) }
                 med.dosage?.let { MedDetailRow(stringResource(R.string.dosage), it) }
                 med.frequency?.let { MedDetailRow(stringResource(R.string.frequency), it) }
                 med.route?.let { MedDetailRow(stringResource(R.string.route), it) }

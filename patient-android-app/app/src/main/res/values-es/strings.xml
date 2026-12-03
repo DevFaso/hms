@@ -1018,4 +1018,9 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Lista para recoger en %1$s</string>
     <string name="medication_ready_since">Desde el %1$s</string>
+    <string name="med_safety_as_needed">Si es necesario</string>
+    <string name="med_safety_as_needed_interval">Si es necesario: al menos %d h entre dos dosis</string>
+    <string name="med_safety_not_refillable_controlled">Este es un medicamento controlado: no se puede renovar desde el portal. Póngase en contacto con su equipo de atención para obtener una nueva receta.</string>
+    <string name="med_safety_not_refillable">Esta receta ya no se puede renovar. Póngase en contacto con su equipo de atención para obtener una nueva receta.</string>
+    <string name="med_safety_not_filled_yet">Aún no dispensada: la renovación se pide después de la primera dispensación.</string>
 </resources>

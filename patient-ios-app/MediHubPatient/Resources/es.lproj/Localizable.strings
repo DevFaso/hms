@@ -917,3 +917,9 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Lista para recoger en %@";
 "medication_ready_since" = "Desde el %@";
+
+"med_safety_as_needed" = "Si es necesario";
+"med_safety_as_needed_interval" = "Si es necesario: al menos %ld h entre dos dosis";
+"med_safety_not_refillable_controlled" = "Este es un medicamento controlado: no se puede renovar desde el portal. Póngase en contacto con su equipo de atención para obtener una nueva receta.";
+"med_safety_not_refillable" = "Esta receta ya no se puede renovar. Póngase en contacto con su equipo de atención para obtener una nueva receta.";
+"med_safety_not_filled_yet" = "Aún no dispensada: la renovación se pide después de la primera dispensación.";

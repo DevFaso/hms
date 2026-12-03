@@ -1018,4 +1018,9 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Ready for collection at %1$s</string>
     <string name="medication_ready_since">Since %1$s</string>
+    <string name="med_safety_as_needed">As needed</string>
+    <string name="med_safety_as_needed_interval">As needed: at least %d h between two doses</string>
+    <string name="med_safety_not_refillable_controlled">This is a controlled medicine: it cannot be renewed from the portal. Please contact your care team for a new prescription.</string>
+    <string name="med_safety_not_refillable">This prescription can no longer be refilled. Please contact your care team for a new prescription.</string>
+    <string name="med_safety_not_filled_yet">Not filled yet: a renewal is asked for after the first fill.</string>
 </resources>
