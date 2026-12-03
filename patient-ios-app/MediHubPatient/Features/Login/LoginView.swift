@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct LoginView: View {
+    @State private var showUsernameReminder = false
     @StateObject private var vm = LoginViewModel()
     @EnvironmentObject var localization: LocalizationManager
     @FocusState private var focusedField: Field?
@@ -213,6 +214,8 @@ struct LoginView: View {
                             .padding(.horizontal, 20)
 
                         // Forgot password — was a button with an empty action.
+                        Button("username_reminder".localized) { showUsernameReminder = true }
+                            .font(.footnote.weight(.medium))
                         Button("forgot_password".localized) {
                             vm.showForgotPassword = true
                         }
@@ -239,6 +242,7 @@ struct LoginView: View {
             }
         }
         .onTapGesture { focusedField = nil }
+        .sheet(isPresented: $showUsernameReminder) { UsernameReminderView() }
         .sheet(isPresented: $vm.showForgotPassword) {
             ForgotPasswordView()
         }

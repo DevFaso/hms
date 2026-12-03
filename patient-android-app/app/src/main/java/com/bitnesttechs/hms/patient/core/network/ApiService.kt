@@ -22,6 +22,9 @@ interface ApiService {
     suspend fun verifyMfa(@Body request: MfaVerifyRequest): Response<LoginResponse>
 
     /** 204 whether or not the address exists: the backend does not disclose it. */
+    @POST("auth/username/reminder")
+    suspend fun remindUsername(@Body request: Map<String, String>): Response<Unit>
+
     @POST("auth/password/request")
     suspend fun requestPasswordReset(@Body request: PasswordResetRequest): Response<Unit>
 

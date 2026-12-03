@@ -158,6 +158,20 @@ fun openWebPortal(context: Context, path: String = "") {
 // ── Forgot password ─────────────────────────────────────────────────────────
 
 @Composable
+fun UsernameReminderScreen(onBack: () -> Unit, viewModel: UsernameReminderViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsState()
+    AccountFormScaffold(stringResource(R.string.username_reminder), onBack) {
+        OutlinedTextField(value = state.contact, onValueChange = viewModel::edit,
+            label = { Text(stringResource(R.string.reminder_contact)) }, enabled = !state.busy,
+            singleLine = true, modifier = Modifier.fillMaxWidth())
+        BusyButton(stringResource(R.string.reminder_submit), busy = state.busy,
+            enabled = state.contact.isNotBlank(), onClick = viewModel::submit)
+        if (state.done) ConfirmationText(stringResource(R.string.reminder_neutral))
+        FormErrorText(state.error)
+    }
+}
+
+@Composable
 fun ForgotPasswordScreen(onBack: () -> Unit, viewModel: ForgotPasswordViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current

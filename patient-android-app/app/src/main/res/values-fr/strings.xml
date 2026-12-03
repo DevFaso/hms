@@ -1018,4 +1018,9 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Prête à retirer à %1$s</string>
     <string name="medication_ready_since">Depuis le %1$s</string>
+    <string name="username_reminder">Identifiant oublié ?</string>
+    <string name="reminder_contact">Adresse e-mail ou numéro de téléphone</string>
+    <string name="reminder_submit">Demander mon identifiant</string>
+    <string name="reminder_neutral">Si ces coordonnées sont associées à un compte, vous recevrez votre identifiant.</string>
+    <string name="reminder_failed">La demande a échoué. Réessayez.</string>
 </resources>

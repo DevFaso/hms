@@ -917,3 +917,9 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Lista para recoger en %@";
 "medication_ready_since" = "Desde el %@";
+
+"username_reminder" = "¿Olvidó su nombre de usuario?";
+"reminder_contact" = "Correo electrónico o número de teléfono";
+"reminder_submit" = "Solicitar mi nombre de usuario";
+"reminder_neutral" = "Si estos datos corresponden a una cuenta, recibirá su nombre de usuario.";
+"reminder_failed" = "No se pudo enviar la solicitud. Vuelva a intentarlo.";

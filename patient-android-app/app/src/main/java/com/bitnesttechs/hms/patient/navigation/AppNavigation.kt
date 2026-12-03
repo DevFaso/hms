@@ -13,6 +13,7 @@ import com.bitnesttechs.hms.patient.core.auth.AuthRepository
 import com.bitnesttechs.hms.patient.core.auth.TokenStorage
 import com.bitnesttechs.hms.patient.core.push.PushRegistrar
 import com.bitnesttechs.hms.patient.features.account.ActivationScreen
+import com.bitnesttechs.hms.patient.features.account.UsernameReminderScreen
 import com.bitnesttechs.hms.patient.features.account.ForgotPasswordScreen
 import com.bitnesttechs.hms.patient.features.login.LoginScreen
 import dagger.hilt.android.EntryPointAccessors
@@ -26,6 +27,7 @@ import kotlinx.coroutines.withContext
 sealed class Screen(val route: String) {
     object Login : Screen("login")
     object Main : Screen("main")
+    object UsernameReminder : Screen("username_reminder")
     object ForgotPassword : Screen("forgot_password")
     object Activation : Screen("activation")
 }
@@ -85,11 +87,15 @@ fun AppNavigation() {
                         popUpTo(Screen.Login.route) { inclusive = true }
                     }
                 },
+                onUsernameReminder = { navController.navigate(Screen.UsernameReminder.route) },
                 onForgotPassword = { navController.navigate(Screen.ForgotPassword.route) },
                 onActivateAccount = { navController.navigate(Screen.Activation.route) }
             )
         }
 
+        composable(Screen.UsernameReminder.route) {
+            UsernameReminderScreen(onBack = { navController.popBackStack() })
+        }
         composable(Screen.ForgotPassword.route) {
             ForgotPasswordScreen(onBack = { navController.popBackStack() })
         }

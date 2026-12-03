@@ -28,6 +28,11 @@ class AccountRepository @Inject constructor(
     private val tokenStorage: TokenStorage
 ) {
 
+    suspend fun remindUsername(identifier: String): AccountResult = call {
+        val response = api.remindUsername(mapOf("identifier" to identifier.trim()))
+        if (response.isSuccessful) AccountResult.Done else AccountResult.Failed(R.string.reminder_failed)
+    }
+
     /** POST /auth/password/request: 204 whatever the address, so any HTTP answer is "sent". */
     suspend fun requestPasswordReset(email: String): AccountResult = call {
         api.requestPasswordReset(PasswordResetRequest(email.trim()))

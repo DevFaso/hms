@@ -52,7 +52,8 @@ fun LoginScreen(
     onLoginSuccess: () -> Unit,
     onForgotPassword: () -> Unit = {},
     onActivateAccount: () -> Unit = {},
-    viewModel: LoginViewModel = hiltViewModel()
+    viewModel: LoginViewModel = hiltViewModel(),
+    onUsernameReminder: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val ssoEnabled by viewModel.ssoEnabled.collectAsState()
@@ -277,6 +278,10 @@ fun LoginScreen(
                             color = Color(0xFF1C1B1F),
                             style = MaterialTheme.typography.bodySmall
                         )
+                    }
+
+                    TextButton(onClick = onUsernameReminder, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                        Text(stringResource(R.string.username_reminder), color = BrandPrimaryDark)
                     }
 
                     // Forgot password

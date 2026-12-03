@@ -1018,4 +1018,9 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Ready for collection at %1$s</string>
     <string name="medication_ready_since">Since %1$s</string>
+    <string name="username_reminder">Forgot username?</string>
+    <string name="reminder_contact">Email address or phone number</string>
+    <string name="reminder_submit">Request my username</string>
+    <string name="reminder_neutral">If these contact details match an account, you will receive your username.</string>
+    <string name="reminder_failed">The request failed. Please try again.</string>
 </resources>

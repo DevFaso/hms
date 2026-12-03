@@ -39,6 +39,23 @@ import java.io.IOException
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountFlowsTest {
 
+    @Test
+    fun reminderShowsOneNeutralResultForAnAcceptedContact() = runTest {
+        val vm = UsernameReminderViewModel(accounts)
+        coEvery { api.remindUsername(any()) } returns Response.success(Unit)
+        for (contact in listOf("patient@example.test", "+22600001234")) {
+            vm.edit(" $contact ")
+            vm.submit()
+            coVerify { api.remindUsername(mapOf("identifier" to contact)) }
+            assertTrue(vm.state.value.done)
+            assertNull(vm.state.value.error)
+        }
+        coEvery { api.remindUsername(any()) } returns json(429)
+        vm.submit()
+        assertFalse(vm.state.value.done)
+        assertEquals(R.string.reminder_failed, vm.state.value.error?.messageRes)
+    }
+
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
     @After fun tearDown() = Dispatchers.resetMain()
 

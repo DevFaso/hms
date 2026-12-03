@@ -917,3 +917,9 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Ready for collection at %@";
 "medication_ready_since" = "Since %@";
+
+"username_reminder" = "Forgot username?";
+"reminder_contact" = "Email address or phone number";
+"reminder_submit" = "Request my username";
+"reminder_neutral" = "If these contact details match an account, you will receive your username.";
+"reminder_failed" = "The request failed. Please try again.";

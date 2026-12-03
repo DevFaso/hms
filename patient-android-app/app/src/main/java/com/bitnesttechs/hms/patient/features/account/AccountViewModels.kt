@@ -29,6 +29,28 @@ internal fun passwordProblem(new: String, confirm: String): Int? = when {
 
 // ── Forgot password ─────────────────────────────────────────────────────────
 
+data class UsernameReminderState(val contact: String = "", val busy: Boolean = false,
+                                val done: Boolean = false, val error: FormError? = null)
+
+@HiltViewModel
+class UsernameReminderViewModel @Inject constructor(private val accounts: AccountRepository) : ViewModel() {
+    private val _state = MutableStateFlow(UsernameReminderState())
+    val state = _state.asStateFlow()
+
+    fun edit(value: String) = _state.update { it.copy(contact = value, done = false, error = null) }
+
+    fun submit() {
+        val current = _state.value
+        if (current.busy || current.contact.isBlank()) return
+        _state.update { it.copy(busy = true, done = false, error = null) }
+        viewModelScope.launch {
+            val result = accounts.remindUsername(current.contact)
+            _state.update { it.copy(busy = false, done = result == AccountResult.Done,
+                                    error = (result as? AccountResult.Failed)?.toFormError()) }
+        }
+    }
+}
+
 data class ForgotPasswordState(
     val email: String = "",
     val requesting: Boolean = false,

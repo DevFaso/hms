@@ -22,6 +22,18 @@ final class AccountServiceTests: XCTestCase {
         super.tearDown()
     }
 
+    func testUsernameReminderSendsContactInBodyAndAcceptsNeutralResponse() async throws {
+        StubURLProtocol.responder = { _ in (204, Data()) }
+        for contact in ["patient@example.test", "+22600001234"] {
+            try await AccountService.remindUsername(contact: " " + contact + " ", client: StubURLProtocol.client())
+            let request = try XCTUnwrap(StubURLProtocol.sent.last)
+            XCTAssertEqual(request.method, "POST")
+            XCTAssertTrue(request.path.hasSuffix("/auth/username/reminder"))
+            XCTAssertNil(request.url.query)
+            XCTAssertEqual(request.bodyJSON?["identifier"] as? String, contact)
+        }
+    }
+
     // MARK: - Face ID credentials
 
     func testChangePasswordUpdatesTheFaceIdPassword() async throws {
