@@ -1046,4 +1046,24 @@
     <string name="visit_document_signature">Firma</string>
     <string name="visit_document_follow_up">Cita de seguimiento</string>
     <string name="visit_document_addenda">Adendas firmadas</string>
+    <string name="visit_document_blood">Grupo sanguíneo</string>
+    <string name="visit_document_confirmed">confirmado por el laboratorio</string>
+    <string name="visit_document_declared">declarado, no verificado</string>
+    <string name="visit_document_discrepancy">Difiere del grupo declarado (%1$s, no verificado)</string>
+    <string name="visit_document_vitals">Signos vitales de la visita</string>
+    <string name="visit_document_vitals_flagged">Valores señalados</string>
+    <string name="visit_document_recorded_at">Registrados el</string>
+    <string name="visit_document_blood_pressure">Presión arterial</string>
+    <string name="visit_document_flag_low">Bajo</string>
+    <string name="visit_document_flag_high">Alto</string>
+    <string name="visit_document_flag_abnormal">Anormal</string>
+    <string name="visit_document_heart_rate">Frecuencia cardíaca</string>
+    <string name="visit_document_respiratory_rate">Frecuencia respiratoria</string>
+    <string name="visit_document_temperature">Temperatura</string>
+    <string name="visit_document_spo2">Saturación de oxígeno</string>
+    <string name="visit_document_glucose">Glucemia</string>
+    <string name="visit_document_weight">Peso</string>
+    <string name="visit_document_height">Talla</string>
+    <string name="visit_document_bmi">IMC</string>
+    <string name="visit_document_pain">Dolor</string>
 </resources>

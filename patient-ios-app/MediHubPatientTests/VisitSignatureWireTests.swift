@@ -13,6 +13,24 @@ final class VisitSignatureWireTests: XCTestCase {
 }
 
 final class PatientVisitDocumentTests: XCTestCase {
+    func testLegacyBloodGroupIsOnlyDeclared() throws {
+        let fixture = #"{"encounterId":"a","patientBloodType":"A+"}"#
+        let doc = try JSONDecoder().decode(PatientVisitDocument.self, from: Data(fixture.utf8))
+        XCTAssertNil(doc.confirmedGroup)
+        XCTAssertEqual(doc.declaredGroup, "A+")
+        XCTAssertNil(doc.conflictingGroup)
+    }
+
+    func testConfirmedGroupPreservesConflictingDeclarationAndServerVitalFlags() throws {
+        let fixture = #"{"encounterId":"a","patientBloodType":"A+","patientBloodGroup":{"confirmed":"B+","confirmedHospitalName":"Test Lab"},"vitalSigns":{"painScore":0,"heartRateBpm":65,"valueFlags":{"heartRateBpm":"LOW"}}}"#
+        let doc = try JSONDecoder().decode(PatientVisitDocument.self, from: Data(fixture.utf8))
+        XCTAssertEqual(doc.confirmedGroup, "B+")
+        XCTAssertEqual(doc.conflictingGroup, "A+")
+        XCTAssertEqual(doc.patientBloodGroup?.confirmedHospitalName, "Test Lab")
+        XCTAssertEqual(doc.vitalSigns?.painScore, 0)
+        XCTAssertEqual(doc.vitalSigns?.valueFlags?["heartRateBpm"], "LOW")
+    }
+
     override func tearDown() {
         StubURLProtocol.reset()
         super.tearDown()

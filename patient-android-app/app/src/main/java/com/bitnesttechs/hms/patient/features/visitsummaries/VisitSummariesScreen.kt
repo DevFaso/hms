@@ -538,7 +538,24 @@ private fun VisitDocumentSheet(id: String, vm: VisitSummariesViewModel, dismiss:
                 section(R.string.visit_document_patient, doc.patientName)
                 section(R.string.visit_document_birth, doc.patientDateOfBirth)
                 section(R.string.visit_document_mrn, doc.patientMrn)
+                if (doc.confirmedGroup != null || doc.declaredGroup != null) item {
+                    Column {
+                        Text(stringResource(R.string.visit_document_blood), style = MaterialTheme.typography.titleMedium)
+                        val confirmed = doc.confirmedGroup
+                        if (confirmed != null) {
+                            Text(confirmed, fontWeight = FontWeight.Bold)
+                            Text(listOfNotNull(stringResource(R.string.visit_document_confirmed),
+                                doc.patientBloodGroup?.confirmedHospitalName, doc.patientBloodGroup?.confirmedAt).joinToString(" · "))
+                            doc.conflictingGroup?.let {
+                                Text(stringResource(R.string.visit_document_discrepancy, it), color = MaterialTheme.colorScheme.error)
+                            }
+                        } else {
+                            Text(listOfNotNull(doc.declaredGroup, stringResource(R.string.visit_document_declared)).joinToString(" · "))
+                        }
+                    }
+                }
                 section(R.string.visit_document_date, doc.visitDate)
+                doc.vitalSigns?.let { vitals -> item { VisitVitalSigns(vitals) } }
                 section(R.string.visit_document_hospital, doc.hospitalName)
                 section(R.string.visit_document_department, doc.departmentName)
                 section(R.string.visit_document_provider, doc.providerName)
@@ -571,4 +588,39 @@ private fun VisitDocumentSheet(id: String, vm: VisitSummariesViewModel, dismiss:
             }
         }
     }
+}
+
+@Composable
+private fun VisitVitalSigns(vitals: com.bitnesttechs.hms.patient.core.models.VisitVitals) {
+    val numbers = java.text.NumberFormat.getNumberInstance()
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(R.string.visit_document_vitals), style = MaterialTheme.typography.titleMedium)
+        if (vitals.flagged == true) Text(stringResource(R.string.visit_document_vitals_flagged))
+        vitals.recordedAt?.let { Text(stringResource(R.string.visit_document_recorded_at) + " " + it) }
+        if (vitals.systolicBpMmHg != null || vitals.diastolicBpMmHg != null) {
+            val pressure = "${vitals.systolicBpMmHg ?: "—"}/${vitals.diastolicBpMmHg ?: "—"} mmHg"
+            VisitMeasurement(R.string.visit_document_blood_pressure, pressure,
+                vitals.valueFlags?.get("systolicBpMmHg") ?: vitals.valueFlags?.get("diastolicBpMmHg"))
+        }
+        vitals.heartRateBpm?.let { VisitMeasurement(R.string.visit_document_heart_rate, numbers.format(it) + " /min", vitals.valueFlags?.get("heartRateBpm")) }
+        vitals.respiratoryRateBpm?.let { VisitMeasurement(R.string.visit_document_respiratory_rate, numbers.format(it) + " /min", vitals.valueFlags?.get("respiratoryRateBpm")) }
+        vitals.temperatureCelsius?.let { VisitMeasurement(R.string.visit_document_temperature, numbers.format(it) + " °C", vitals.valueFlags?.get("temperatureCelsius")) }
+        vitals.spo2Percent?.let { VisitMeasurement(R.string.visit_document_spo2, numbers.format(it) + " %", vitals.valueFlags?.get("spo2Percent")) }
+        vitals.bloodGlucoseMgDl?.let { VisitMeasurement(R.string.visit_document_glucose, numbers.format(it) + " mg/dL", vitals.valueFlags?.get("bloodGlucoseMgDl")) }
+        vitals.weightKg?.let { VisitMeasurement(R.string.visit_document_weight, numbers.format(it) + " kg", vitals.valueFlags?.get("weightKg")) }
+        vitals.heightCm?.let { VisitMeasurement(R.string.visit_document_height, numbers.format(it) + " cm", vitals.valueFlags?.get("heightCm")) }
+        vitals.bmi?.let { VisitMeasurement(R.string.visit_document_bmi, numbers.format(it) + " kg/m²", vitals.valueFlags?.get("bmi")) }
+        vitals.painScore?.let { VisitMeasurement(R.string.visit_document_pain, numbers.format(it) + " /10", vitals.valueFlags?.get("painScore")) }
+    }
+}
+
+@Composable
+private fun VisitMeasurement(label: Int, value: String, flag: String?) {
+    val verdict = when (flag) {
+        "LOW" -> stringResource(R.string.visit_document_flag_low)
+        "HIGH" -> stringResource(R.string.visit_document_flag_high)
+        "ABNORMAL" -> stringResource(R.string.visit_document_flag_abnormal)
+        else -> null
+    }
+    Text(listOfNotNull(stringResource(label), value, verdict).joinToString(" · "))
 }

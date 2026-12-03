@@ -300,6 +300,9 @@ data class ImmunizationDto(
 
 @JsonClass(generateAdapter = true)
 data class VisitDocumentDto(
+    val vitalSigns: VisitVitals?,
+    val patientBloodType: String?,
+    val patientBloodGroup: VisitBloodGroup?,
     val patientName: String?,
     val patientDateOfBirth: String?,
     val patientMrn: String?,
@@ -330,6 +333,21 @@ data class VisitDocumentDto(
     val referralSummary: String?,
     val followUpInstructions: String?,
     val patientEducationMaterials: String?,
+) {
+    val confirmedGroup get() = patientBloodGroup?.confirmed?.takeIf(String::isNotBlank)
+    val declaredGroup get() = patientBloodGroup?.declared?.takeIf(String::isNotBlank) ?: patientBloodType?.takeIf(String::isNotBlank)
+    val conflictingGroup get() = declaredGroup?.takeIf {
+        confirmedGroup != null && (patientBloodGroup?.discrepancy ?: (confirmedGroup != it))
+    }
+}
+
+@JsonClass(generateAdapter = true)
+data class VisitBloodGroup(
+    val declared: String?,
+    val confirmed: String?,
+    val confirmedAt: String?,
+    val confirmedHospitalName: String?,
+    val discrepancy: Boolean?,
 )
 
 @JsonClass(generateAdapter = true)
@@ -363,4 +381,22 @@ data class VisitAddendum(
     val authorName: String?,
     val authorCredentials: String?,
     val signedAt: String?,
+)
+
+@JsonClass(generateAdapter = true)
+data class VisitVitals(
+    val recordedAt: String?,
+    val systolicBpMmHg: Int?,
+    val diastolicBpMmHg: Int?,
+    val heartRateBpm: Int?,
+    val respiratoryRateBpm: Int?,
+    val temperatureCelsius: Double?,
+    val spo2Percent: Int?,
+    val bloodGlucoseMgDl: Int?,
+    val weightKg: Double?,
+    val heightCm: Double?,
+    val bmi: Double?,
+    val painScore: Int?,
+    val flagged: Boolean?,
+    val valueFlags: Map<String, String>?,
 )

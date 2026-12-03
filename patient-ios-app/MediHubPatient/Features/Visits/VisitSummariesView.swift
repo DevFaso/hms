@@ -448,7 +448,32 @@ final class VisitSummariesViewModel: ObservableObject {
     }
 }
 
+struct VisitBloodGroup: Decodable {
+    let declared: String?
+    let confirmed: String?
+    let confirmedAt: String?
+    let confirmedHospitalName: String?
+    let discrepancy: Bool?
+}
+
 struct PatientVisitDocument: Decodable {
+    let vitalSigns: VisitVitals?
+    let patientBloodType: String?
+    let patientBloodGroup: VisitBloodGroup?
+
+    private func nonblank(_ value: String?) -> String? {
+        guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return value
+    }
+
+    var confirmedGroup: String? { nonblank(patientBloodGroup?.confirmed) }
+    var declaredGroup: String? { nonblank(patientBloodGroup?.declared) ?? nonblank(patientBloodType) }
+    var conflictingGroup: String? {
+        guard let confirmedGroup, let declaredGroup,
+              patientBloodGroup?.discrepancy ?? (confirmedGroup != declaredGroup) else { return nil }
+        return declaredGroup
+    }
+
     let patientName: String?
     let patientDateOfBirth: String?
     let patientMrn: String?
@@ -502,7 +527,19 @@ private struct VisitDocumentView: View {
                         section("visit_document_patient", doc.patientName)
                         section("visit_document_birth", doc.patientDateOfBirth)
                         section("visit_document_mrn", doc.patientMrn)
+                        if let confirmed = doc.confirmedGroup {
+                            section("visit_document_blood", confirmed)
+                            Text(["visit_document_confirmed".localized, doc.patientBloodGroup?.confirmedHospitalName,
+                                  doc.patientBloodGroup?.confirmedAt].compactMap { $0 }.joined(separator: " · "))
+                            if let conflicting = doc.conflictingGroup {
+                                Text(String(format: "visit_document_discrepancy".localized, conflicting))
+                                    .foregroundStyle(.red)
+                            }
+                        } else if let declared = doc.declaredGroup {
+                            section("visit_document_blood", [declared, "visit_document_declared".localized].joined(separator: " · "))
+                        }
                         section("visit_document_date", doc.visitDate)
+                        if let vitals = doc.vitalSigns { VisitVitalSigns(vitals: vitals) }
                         section("visit_document_hospital", doc.hospitalName)
                         section("visit_document_department", doc.departmentName)
                         section("visit_document_provider", doc.providerName)
@@ -592,4 +629,52 @@ struct VisitAddendum: Decodable {
     let authorName: String?
     let authorCredentials: String?
     let signedAt: String?
+}
+
+struct VisitVitals: Decodable {
+    let recordedAt: String?
+    let systolicBpMmHg: Int?
+    let diastolicBpMmHg: Int?
+    let heartRateBpm: Int?
+    let respiratoryRateBpm: Int?
+    let temperatureCelsius: Double?
+    let spo2Percent: Int?
+    let bloodGlucoseMgDl: Int?
+    let weightKg: Double?
+    let heightCm: Double?
+    let bmi: Double?
+    let painScore: Int?
+    let flagged: Bool?
+    let valueFlags: [String: String]?
+}
+
+private struct VisitVitalSigns: View {
+    let vitals: VisitVitals
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("visit_document_vitals".localized).font(.headline)
+            if vitals.flagged == true { Text("visit_document_vitals_flagged".localized) }
+            if let recorded = vitals.recordedAt { Text("visit_document_recorded_at".localized + " " + recorded) }
+            if vitals.systolicBpMmHg != nil || vitals.diastolicBpMmHg != nil {
+                let pressure = [vitals.systolicBpMmHg, vitals.diastolicBpMmHg].map { $0?.formatted() ?? "—" }.joined(separator: "/")
+                measurement("visit_document_blood_pressure", pressure + " mmHg",
+                            vitals.valueFlags?["systolicBpMmHg"] ?? vitals.valueFlags?["diastolicBpMmHg"])
+            }
+            if let value = vitals.heartRateBpm { measurement("visit_document_heart_rate", value.formatted() + " /min", vitals.valueFlags?["heartRateBpm"]) }
+            if let value = vitals.respiratoryRateBpm { measurement("visit_document_respiratory_rate", value.formatted() + " /min", vitals.valueFlags?["respiratoryRateBpm"]) }
+            if let value = vitals.temperatureCelsius { measurement("visit_document_temperature", value.formatted() + " °C", vitals.valueFlags?["temperatureCelsius"]) }
+            if let value = vitals.spo2Percent { measurement("visit_document_spo2", value.formatted() + " %", vitals.valueFlags?["spo2Percent"]) }
+            if let value = vitals.bloodGlucoseMgDl { measurement("visit_document_glucose", value.formatted() + " mg/dL", vitals.valueFlags?["bloodGlucoseMgDl"]) }
+            if let value = vitals.weightKg { measurement("visit_document_weight", value.formatted() + " kg", vitals.valueFlags?["weightKg"]) }
+            if let value = vitals.heightCm { measurement("visit_document_height", value.formatted() + " cm", vitals.valueFlags?["heightCm"]) }
+            if let value = vitals.bmi { measurement("visit_document_bmi", value.formatted() + " kg/m²", vitals.valueFlags?["bmi"]) }
+            if let value = vitals.painScore { measurement("visit_document_pain", value.formatted() + " /10", vitals.valueFlags?["painScore"]) }
+        }
+    }
+
+    private func measurement(_ label: String, _ value: String, _ flag: String?) -> some View {
+        let flags = ["LOW": "visit_document_flag_low", "HIGH": "visit_document_flag_high", "ABNORMAL": "visit_document_flag_abnormal"]
+        return Text([label.localized, value, flag.flatMap { flags[$0]?.localized }].compactMap { $0 }.joined(separator: " · "))
+    }
 }
