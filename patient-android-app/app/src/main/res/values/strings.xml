@@ -1055,4 +1055,6 @@
     <string name="family_13_14">You can view family access. Changes require a parent or guardian.</string>
     <string name="family_15_17">New access requires a parent or guardian. You can revoke access except that of a verified parent or guardian.</string>
     <string name="family_rights_unknown">Family access permissions are unavailable. Refresh to try again.</string>
+    <string name="sharing_rights_unknown">Sharing permissions are unavailable. Refresh to try again.</string>
+    <string name="sharing_requires_guardian">This change requires a parent or guardian.</string>
 </resources>

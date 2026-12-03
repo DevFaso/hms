@@ -961,3 +961,5 @@
 "family_rights_unknown" = "Les droits d’accès familial sont indisponibles. Actualisez pour réessayer.";
 "family_no_grants" = "Vous n’avez accordé aucun accès.";
 "family_revoke_failed" = "Impossible de retirer cet accès. Actualisez et réessayez.";
+"sharing_rights_unknown" = "Les droits de partage sont indisponibles. Actualisez pour réessayer.";
+"sharing_requires_guardian" = "Ce changement nécessite un parent ou un tuteur.";

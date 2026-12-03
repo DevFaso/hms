@@ -69,7 +69,10 @@ struct SharingPrivacyView: View {
                         Text(vm.optedOut ? "sharing_optout_disable".localized : "sharing_optout_enable".localized)
                     }
                 }
-                .disabled(vm.optOutSaving)
+                .disabled(vm.optOutSaving || vm.rights?.canChange(optedOut: vm.optedOut) != true)
+                if vm.rights?.canChange(optedOut: vm.optedOut) != true {
+                    Text((vm.rights == nil ? "sharing_rights_unknown" : "sharing_requires_guardian").localized)
+                }
             }
         } header: {
             Text("sharing_optout_title".localized)
@@ -381,6 +384,17 @@ final class SharingPrivacyViewModel: ObservableObject {
 
     // ── Opt-out ──
     @Published var optOut: RecordSharingOptOutDTO?
+    struct SharingRights: Decodable {
+        let closeSharing: Bool
+        let reopenSharing: Bool
+        func canChange(optedOut: Bool) -> Bool { optedOut ? reopenSharing : closeSharing }
+    }
+    struct SharingProfile: Decodable {
+        let id: String?
+        let patientId: String?
+        let portalRights: SharingRights?
+    }
+    @Published var rights: SharingRights?
     @Published var optOutLoading = true
     /// A load failure is shown as such, never as "sharing is on".
     @Published var optOutFailed = false
@@ -491,12 +505,12 @@ final class SharingPrivacyViewModel: ObservableObject {
     func loadOptOut() async {
         guard !optOutSaving else { return }
         optOutLoading = true
+        rights = nil
         optOutFailed = false
         do {
-            if patientId.isEmpty {
-                let profile: PatientProfileDTO = try await APIClient.shared.get(APIEndpoints.profile)
-                patientId = profile.id ?? ""
-            }
+            let profile: SharingProfile = try await APIClient.shared.get(APIEndpoints.profile)
+            patientId = profile.id ?? profile.patientId ?? ""
+            rights = profile.portalRights
             guard !patientId.isEmpty else {
                 optOutFailed = true
                 optOutLoading = false
@@ -512,6 +526,7 @@ final class SharingPrivacyViewModel: ObservableObject {
     }
 
     func openOptOutForm() {
+        guard rights?.closeSharing == true else { return }
         optOutReason = ""
         optOutError = nil
         optOutNotice = nil
@@ -531,7 +546,7 @@ final class SharingPrivacyViewModel: ObservableObject {
 
     /// `POST .../record-sharing/opt-out` with the trimmed reason, or none.
     func confirmOptOut() {
-        guard !patientId.isEmpty, !optOutSaving else { return }
+        guard rights?.closeSharing == true, !patientId.isEmpty, !optOutSaving else { return }
         let reason = optOutReason.trimmingCharacters(in: .whitespacesAndNewlines)
         guard reason.utf16.count <= Self.reasonMaxLength else {
             optOutError = String(format: "sharing_optout_reason_too_long".localized, Self.reasonMaxLength)
@@ -561,7 +576,7 @@ final class SharingPrivacyViewModel: ObservableObject {
 
     /// `DELETE .../record-sharing/opt-out`; the row stays for the disclosure report.
     func revokeOptOut() {
-        guard !patientId.isEmpty, !optOutSaving else { return }
+        guard rights?.reopenSharing == true, !patientId.isEmpty, !optOutSaving else { return }
         optOutSaving = true
         optOutError = nil
         optOutNotice = nil
@@ -596,8 +611,11 @@ final class SharingPrivacyViewModel: ObservableObject {
         optOutSaving = false
         showOptOutForm = false
         optOutError = nil
-        optOutNotice = noticeKey.localized
+        optOutNotice = nil
         await loadOptOut()
+        if !optOutFailed && optedOut == (noticeKey == "sharing_optout_already_off") {
+            optOutNotice = noticeKey.localized
+        }
     }
 
     /// The web's generic wording, plus the server's own message when it sent one.

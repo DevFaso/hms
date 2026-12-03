@@ -962,3 +962,5 @@
 "family_rights_unknown" = "Los permisos de acceso familiar no están disponibles. Actualice para volver a intentarlo.";
 "family_no_grants" = "No ha concedido acceso a nadie.";
 "family_revoke_failed" = "No se pudo retirar este acceso. Actualice y vuelva a intentarlo.";
+"sharing_rights_unknown" = "Los permisos para compartir no están disponibles. Actualice para volver a intentarlo.";
+"sharing_requires_guardian" = "Este cambio requiere a un padre, una madre o un tutor.";

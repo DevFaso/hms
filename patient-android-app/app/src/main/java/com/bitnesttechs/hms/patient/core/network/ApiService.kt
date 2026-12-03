@@ -102,6 +102,9 @@ interface ApiService {
     @GET("me/patient/profile")
     suspend fun getProfile(): Response<ApiResponse<PatientProfileDto>>
 
+    @GET("me/patient/profile")
+    suspend fun getSharingProfile(): Response<ApiResponse<SharingProfile>>
+
     @PUT("me/patient/profile")
     suspend fun updateProfile(@Body update: PatientProfileUpdateDto): Response<ApiResponse<PatientProfileDto>>
 

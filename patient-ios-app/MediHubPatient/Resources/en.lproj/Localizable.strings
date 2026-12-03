@@ -962,3 +962,5 @@
 "family_rights_unknown" = "Family access permissions are unavailable. Refresh to try again.";
 "family_no_grants" = "You have not granted anyone access.";
 "family_revoke_failed" = "Could not revoke this access. Refresh and try again.";
+"sharing_rights_unknown" = "Sharing permissions are unavailable. Refresh to try again.";
+"sharing_requires_guardian" = "This change requires a parent or guardian.";

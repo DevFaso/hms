@@ -47,6 +47,7 @@ class SharingPrivacyViewModel @Inject constructor(
     data class UiState(
         /* ── Opt-out ── */
         val optOutLoading: Boolean = true,
+        val rights: com.bitnesttechs.hms.patient.core.models.SharingRights? = null,
         /** Load failure is shown as such, never as "sharing is on". */
         val optOutFailed: Boolean = false,
         val optOut: RecordSharingOptOutDto? = null,
@@ -136,17 +137,16 @@ class SharingPrivacyViewModel @Inject constructor(
 
     /* ── Opt-out ── */
 
-    fun loadOptOut() {
+    fun loadOptOut(expectedState: Boolean? = null, @StringRes notice: Int? = null) {
         viewModelScope.launch {
-            _state.update { it.copy(optOutLoading = true, optOutFailed = false) }
+            _state.update { it.copy(optOutLoading = true, optOutFailed = false, rights = null) }
             try {
                 // A save started by a ViewModel that is gone (back, then reopen)
                 // must land before this read, or the card shows the old state.
                 saveTracker.inFlight.value?.join()
-                if (patientId.isBlank()) {
-                    val profile = api.getProfile()
-                    patientId = profile.body()?.data?.id.orEmpty()
-                }
+                val profile = api.getSharingProfile().body()?.data
+                patientId = (profile?.id ?: profile?.patientId).orEmpty()
+                val rights = profile?.portalRights
                 if (patientId.isBlank()) {
                     _state.update { it.copy(optOutLoading = false, optOutFailed = true) }
                     return@launch
@@ -154,7 +154,8 @@ class SharingPrivacyViewModel @Inject constructor(
                 val resp = api.getRecordSharingOptOut(patientId)
                 val body = resp.body()
                 if (resp.isSuccessful && body != null) {
-                    _state.update { it.copy(optOutLoading = false, optOut = body) }
+                    _state.update { it.copy(optOutLoading = false, optOut = body, rights = rights,
+                        outcome = if (notice != null && body.inForce == expectedState) Outcome(notice) else it.outcome) }
                 } else {
                     _state.update { it.copy(optOutLoading = false, optOutFailed = true) }
                 }
@@ -165,6 +166,7 @@ class SharingPrivacyViewModel @Inject constructor(
     }
 
     fun openOptOutForm() {
+        if (_state.value.rights?.closeSharing != true) return
         _state.update { it.copy(showOptOutForm = true, optOutReason = "") }
     }
 
@@ -185,7 +187,7 @@ class SharingPrivacyViewModel @Inject constructor(
      */
     fun confirmOptOut() {
         val s = _state.value
-        if (s.optOutSaving || patientId.isBlank()) return
+        if (s.rights?.closeSharing != true || s.optOutSaving || patientId.isBlank()) return
         val reason = s.optOutReason.trim().takeIf { it.isNotEmpty() }
         save(R.string.sharing_opt_out_saved_on, R.string.sharing_already_off) {
             api.optOutOfRecordSharing(patientId, OptOutRequest(reason))
@@ -195,7 +197,7 @@ class SharingPrivacyViewModel @Inject constructor(
     /** The web has no second confirmation for re-opening the record; neither does this. */
     fun revokeOptOut() {
         val s = _state.value
-        if (s.optOutSaving || patientId.isBlank()) return
+        if (s.rights?.reopenSharing != true || s.optOutSaving || patientId.isBlank()) return
         save(R.string.sharing_opt_out_saved_off, R.string.sharing_already_on) { api.revokeRecordSharingOptOut(patientId) }
     }
 
@@ -226,8 +228,8 @@ class SharingPrivacyViewModel @Inject constructor(
                         it.copy(optOutSaving = false, showOptOutForm = false, optOut = body, outcome = Outcome(savedRes))
                     }
                     resp.code() == 409 -> {
-                        _state.update { it.copy(optOutSaving = false, showOptOutForm = false, outcome = Outcome(alreadyRes)) }
-                        loadOptOut()
+                        _state.update { it.copy(optOutSaving = false, showOptOutForm = false, outcome = null) }
+                        loadOptOut(expectedState = alreadyRes == R.string.sharing_already_off, notice = alreadyRes)
                     }
                     else -> _state.update {
                         it.copy(optOutSaving = false,
