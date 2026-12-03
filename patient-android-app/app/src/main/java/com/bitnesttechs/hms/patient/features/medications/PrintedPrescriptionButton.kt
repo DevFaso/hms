@@ -14,6 +14,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okio.ByteString.Companion.encodeUtf8
 import retrofit2.HttpException
 
 internal suspend fun readPrintedCopy(api: ApiService, id: String): ByteArray = withContext(Dispatchers.IO) {
@@ -21,7 +22,8 @@ internal suspend fun readPrintedCopy(api: ApiService, id: String): ByteArray = w
     if (!response.isSuccessful) throw HttpException(response)
     response.body()?.use { body ->
         if (body.contentType()?.let { it.type == "application" && it.subtype == "pdf" } != true) throw IOException()
-        body.bytes().takeIf { it.isNotEmpty() } ?: throw IOException()
+        if (!body.source().rangeEquals(0, "%PDF-".encodeUtf8())) throw IOException()
+        body.bytes()
     } ?: throw IOException()
 }
 
@@ -29,6 +31,7 @@ internal suspend fun readPrintedCopy(api: ApiService, id: String): ByteArray = w
 internal fun PrintedPrescriptionButton(id: String, download: suspend (String) -> ByteArray) {
     val scope = rememberCoroutineScope()
     val resolver = LocalContext.current.contentResolver
+    val filename = stringResource(R.string.rx_printed_filename)
     var data by remember(id) { mutableStateOf<ByteArray?>(null) }
     var busy by remember(id) { mutableStateOf(false) }
     var failed by remember(id) { mutableStateOf(false) }
@@ -55,7 +58,7 @@ internal fun PrintedPrescriptionButton(id: String, download: suspend (String) ->
             scope.launch {
                 try {
                     data = download(id)
-                    save.launch("ordonnance.pdf")
+                    save.launch(filename)
                 } catch (e: CancellationException) { throw e }
                 catch (e: Exception) { data = null; failed = true; busy = false }
             }

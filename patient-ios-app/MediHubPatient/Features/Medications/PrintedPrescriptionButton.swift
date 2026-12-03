@@ -16,7 +16,7 @@ struct PrintedPrescription: FileDocument {
 
     static func download(id: String, client: APIClient = .shared) async throws -> PrintedPrescription {
         let (bytes, type) = try await client.downloadFile("/me/patient/prescriptions/\(id)/printed-copy")
-        guard type == "application/pdf", !bytes.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        guard type == "application/pdf", bytes.starts(with: "%PDF-".utf8) else { throw CocoaError(.fileReadCorruptFile) }
         return PrintedPrescription(bytes: bytes)
     }
 }
@@ -41,7 +41,7 @@ struct PrintedPrescriptionButton: View {
             }
         }
         .disabled(loading || exporting)
-        .fileExporter(isPresented: $exporting, document: copy, contentType: .pdf, defaultFilename: "ordonnance.pdf") { result in
+        .fileExporter(isPresented: $exporting, document: copy, contentType: .pdf, defaultFilename: "rx_printed_filename".localized) { result in
             copy = nil
             if case .failure(let error) = result { failed = (error as NSError).code != NSUserCancelledError }
         }

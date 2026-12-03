@@ -918,5 +918,6 @@
 "medication_ready_for_collection" = "Lista para recoger en %@";
 "medication_ready_since" = "Desde el %@";
 
+"rx_printed_filename" = "receta.pdf";
 "rx_printed_copy" = "Descargar la receta impresa";
 "rx_printed_copy_failed" = "No se pudo abrir la receta impresa.";
