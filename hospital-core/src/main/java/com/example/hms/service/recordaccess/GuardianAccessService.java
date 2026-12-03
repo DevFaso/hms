@@ -147,7 +147,9 @@ public class GuardianAccessService {
         UUID hospitalId = requireActingHospital();
         Patient patient = requirePatientInTenant(patientId, hospitalId);
         requireMinor(patient);
-        requireUnrestrictedOrAdmin(patient, actorIsHospitalAdmin);
+        if (restrictedForTheDesk(patient, actorIsHospitalAdmin)) {
+            throw new ClientSafeAccessDeniedException(MessageUtil.resolveOrRaw("guardianAccess.restrictedChart"));
+        }
         // Before any account is looked up: a desk that used up its codes or its refusals gets one answer, whatever
         // it names.
         if (lookupThrottle.blocked(actorUserId) || phoneVerificationService.sendCapReached(actorUserId)) {
@@ -192,7 +194,9 @@ public class GuardianAccessService {
         UUID hospitalId = requireActingHospital();
         Patient patient = requirePatientInTenant(patientId, hospitalId);
         requireMinor(patient);
-        requireUnrestrictedOrAdmin(patient, actorIsHospitalAdmin);
+        if (restrictedForTheDesk(patient, actorIsHospitalAdmin)) {
+            throw new ClientSafeAccessDeniedException(MessageUtil.resolveOrRaw("guardianAccess.restrictedChart"));
+        }
         if (lookupThrottle.blocked(actorUserId)) {
             lookupThrottle.auditLimited(actorUserId, hospitalId, STEP_GRANT);
             throw new BusinessException(MSG_LIMIT_REACHED);
@@ -295,7 +299,9 @@ public class GuardianAccessService {
         UUID hospitalId = requireActingHospital();
         Patient patient = requirePatientInTenant(patientId, hospitalId);
         requireMinor(patient);
-        requireUnrestrictedOrAdmin(patient, actorIsHospitalAdmin);
+        if (restrictedForTheDesk(patient, actorIsHospitalAdmin)) {
+            throw new ClientSafeAccessDeniedException(MessageUtil.resolveOrRaw("guardianAccess.restrictedChartWithdraw"));
+        }
         PatientProxy grant = patientProxyRepository.findById(grantId)
             .filter(found -> found.getGrantorPatient() != null && patientId.equals(found.getGrantorPatient().getId()))
             .orElseThrow(() -> new ResourceNotFoundException(MSG_GRANT_NOT_FOUND, grantId));
@@ -331,7 +337,9 @@ public class GuardianAccessService {
         UUID hospitalId = requireActingHospital();
         Patient patient = requirePatientInTenant(patientId, hospitalId);
         requireMinor(patient);
-        requireUnrestrictedOrAdmin(patient, actorIsHospitalAdmin);
+        if (restrictedForTheDesk(patient, actorIsHospitalAdmin)) {
+            throw new ClientSafeAccessDeniedException(MessageUtil.resolveOrRaw("guardianAccess.restrictedChartReopen"));
+        }
         PatientRecordSharingOptOut open = optOutRepository
             .findFirstByPatient_IdAndRevokedAtIsNullOrderByOptedOutAtDesc(patient.getId())
             .orElse(null);
@@ -378,11 +386,9 @@ public class GuardianAccessService {
         }
     }
 
-    /** A restricted chart is the hospital admin's: the desk does not open it to a parent. */
-    private static void requireUnrestrictedOrAdmin(Patient patient, boolean actorIsHospitalAdmin) {
-        if (patient.isChartRestricted() && !actorIsHospitalAdmin) {
-            throw new ClientSafeAccessDeniedException(MessageUtil.resolveOrRaw("guardianAccess.restrictedChart"));
-        }
+    /** A restricted chart is the hospital admin's: the desk neither opens it to a parent nor changes its access. */
+    private static boolean restrictedForTheDesk(Patient patient, boolean actorIsHospitalAdmin) {
+        return patient.isChartRestricted() && !actorIsHospitalAdmin;
     }
 
     /**

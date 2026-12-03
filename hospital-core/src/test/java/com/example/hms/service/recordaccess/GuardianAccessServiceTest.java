@@ -486,7 +486,7 @@ class GuardianAccessServiceTest {
         UUID grantId = verified.getId();
 
         assertThatThrownBy(() -> service.revoke(childId, grantId, "Décision du juge", deskUserId, false))
-            .isInstanceOf(AccessDeniedException.class);
+            .isInstanceOf(AccessDeniedException.class).hasMessage("guardianAccess.restrictedChartWithdraw");
         assertThat(verified.getStatus()).isEqualTo(ProxyStatus.ACTIVE);
         service.revoke(childId, grantId, "Décision du juge", deskUserId, true);
         assertThat(verified.getStatus()).isEqualTo(ProxyStatus.REVOKED);
@@ -672,7 +672,7 @@ class GuardianAccessServiceTest {
         GuardianSharingReopenRequestDTO request = reopen(null);
 
         assertThatThrownBy(() -> service.reopenSharing(childId, request, deskUserId, false, Locale.FRENCH))
-            .isInstanceOf(AccessDeniedException.class);
+            .isInstanceOf(AccessDeniedException.class).hasMessage("guardianAccess.restrictedChartReopen");
         verify(optOutService, never()).revokeWithGuardian(any(), any(), any(), any(), any(), any(), any());
         service.reopenSharing(childId, request, deskUserId, true, Locale.FRENCH);
         verify(optOutService).revokeWithGuardian(any(), any(), any(), any(), any(), any(), any());
