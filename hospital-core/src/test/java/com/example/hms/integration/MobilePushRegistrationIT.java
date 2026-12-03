@@ -1,0 +1,84 @@
+package com.example.hms.integration;
+
+import com.example.hms.BaseIT;
+import com.example.hms.security.EncryptedStringConverter;
+import com.example.hms.security.HospitalUserDetails;
+import java.security.SecureRandom;
+import java.util.Base64;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.WebApplicationContext;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@Transactional
+class MobilePushRegistrationIT extends BaseIT {
+    @Autowired WebApplicationContext context;
+    @Autowired JdbcTemplate jdbc;
+
+    @DynamicPropertySource
+    static void encryption(DynamicPropertyRegistry properties) {
+        byte[] key = new byte[32];
+        new SecureRandom().nextBytes(key);
+        properties.add("app.encryption.key", () -> Base64.getEncoder().encodeToString(key));
+    }
+
+    @Test
+    void registrationTracksTheCurrentAccountAndLatestDeviceToken() throws Exception {
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        UUID installation = UUID.randomUUID();
+        Authentication first = account("+22600000011");
+        Authentication second = account("+22600000012");
+        String route = "/me/push-devices/" + installation;
+        for (Authentication caller : List.of(first, second, second)) {
+            String platform = caller == first ? "ANDROID" : "IOS";
+            String body = """
+                {"token":"fixture-%s","platform":"%s","locale":"fr","appVersion":"1.0"}
+                """.formatted(platform, platform);
+            mvc.perform(put(route).principal(caller).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNoContent());
+        }
+        mvc.perform(delete(route).principal(first)).andExpect(status().isNoContent());
+        var row = jdbc.queryForMap("SELECT * FROM security.mobile_push_devices WHERE installation_id = ?", installation);
+        assertEquals(((HospitalUserDetails) second.getPrincipal()).getUserId(), row.get("user_id"));
+        assertEquals("IOS", row.get("platform"));
+        assertEquals("fr", row.get("locale"));
+        assertEquals("1.0", row.get("app_version"));
+        String stored = (String) row.get("token_ciphertext");
+        assertTrue(stored.startsWith("gcm1:"));
+        assertEquals("fixture-IOS", new EncryptedStringConverter().convertToEntityAttribute(stored));
+        mvc.perform(delete(route).principal(second)).andExpect(status().isNoContent());
+        mvc.perform(delete(route).principal(second)).andExpect(status().isNoContent());
+        assertEquals(0, jdbc.queryForObject(
+            "SELECT count(*) FROM security.mobile_push_devices WHERE installation_id = ?", Integer.class, installation));
+    }
+
+    private Authentication account(String phone) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO security.users (id, username, first_name, last_name, password_hash, email, phone_number,
+                is_active, is_deleted, force_password_change, created_at, updated_at)
+            VALUES (?, ?, 'Camille', 'Test', 'fixture', ?, ?, true, false, false, now(), now())
+            """, id, id.toString(), id + "@example.test", phone);
+        HospitalUserDetails details = mock(HospitalUserDetails.class);
+        when(details.getUserId()).thenReturn(id);
+        return new UsernamePasswordAuthenticationToken(details, null, List.of());
+    }
+}
