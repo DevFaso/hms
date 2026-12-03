@@ -997,3 +997,5 @@
 "screen_general_access_permission" = "General access permission";
 "screen_finalized" = "Finalized";
 "billing_loading_invoices" = "Loading invoices…";
+"care_team_current" = "Current";
+"care_team_former" = "Former";

@@ -996,3 +996,5 @@
 "screen_general_access_permission" = "Autorisation d’accès générale";
 "screen_finalized" = "Finalisé";
 "billing_loading_invoices" = "Chargement des factures…";
+"care_team_current" = "En fonction";
+"care_team_former" = "Ancien membre";
