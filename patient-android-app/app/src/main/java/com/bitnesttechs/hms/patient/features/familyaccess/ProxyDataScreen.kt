@@ -32,6 +32,14 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import com.bitnesttechs.hms.patient.core.network.ApiResponse
+import com.bitnesttechs.hms.patient.core.network.PageDto
+import retrofit2.HttpException
+import retrofit2.Response
 import javax.inject.Inject
 
 @HiltViewModel
@@ -47,38 +55,54 @@ class ProxyDataViewModel @Inject constructor(
     val isLoading = MutableStateFlow(true)
     val error = MutableStateFlow<String?>(null)
 
+    val scope = MutableStateFlow<Pair<String, String>?>(null)
+    private var request: Job? = null
+
+    private suspend fun <T> Response<ApiResponse<T>>.required(): T {
+        currentCoroutineContext().ensureActive()
+        if (!isSuccessful) throw HttpException(this)
+        return requireNotNull(body()?.data)
+    }
+
+    private suspend fun <T> pages(fetch: suspend (Int) -> Response<ApiResponse<PageDto<T>>>): List<T> {
+        val rows = mutableListOf<T>()
+        var index = 0
+        do {
+            val page = fetch(index).required()
+            rows.addAll(page.content)
+            index++
+        } while (page.content.isNotEmpty() && (index < page.totalPages || !page.last))
+        return rows
+    }
+
     fun load(patientId: String, permission: String) {
-        viewModelScope.launch {
-            isLoading.value = true
-            error.value = null
+        request?.cancel()
+        isLoading.value = true
+        appointments.value = emptyList()
+        medications.value = emptyList()
+        labResults.value = emptyList()
+        invoices.value = emptyList()
+        healthSummary.value = null
+        error.value = null
+        scope.value = patientId to permission
+        request = viewModelScope.launch {
             try {
                 when (permission.uppercase()) {
-                    "VIEW_APPOINTMENTS" -> {
-                        val resp = api.getProxyAppointments(patientId)
-                        appointments.value = resp.body()?.data ?: emptyList()
-                    }
-                    "VIEW_MEDICATIONS" -> {
-                        val resp = api.getProxyMedications(patientId)
-                        medications.value = resp.body()?.data ?: emptyList()
-                    }
-                    "VIEW_LAB_RESULTS" -> {
-                        val resp = api.getProxyLabResults(patientId)
-                        labResults.value = resp.body()?.data ?: emptyList()
-                    }
-                    "VIEW_BILLING" -> {
-                        val resp = api.getProxyBilling(patientId)
-                        invoices.value = resp.body()?.data?.content ?: emptyList()
-                    }
-                    "VIEW_RECORDS" -> {
-                        val resp = api.getProxyRecords(patientId)
-                        healthSummary.value = resp.body()?.data
-                    }
+                    "VIEW_APPOINTMENTS" -> appointments.value = api.getProxyAppointments(patientId).required()
+                    "VIEW_MEDICATIONS" -> medications.value = pages { api.getProxyMedications(patientId, it) }.distinctBy { it.id }
+                    "VIEW_LAB_RESULTS" -> labResults.value = api.getProxyLabResults(patientId).required()
+                    "VIEW_BILLING" -> invoices.value = pages { api.getProxyBilling(patientId, it) }.distinctBy { it.id }
+                    "VIEW_RECORDS" -> healthSummary.value = api.getProxyRecords(patientId).required()
                     else -> error.value = AppText.get(R.string.proxy_data_unsupported)
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
-                error.value = AppText.get(R.string.proxy_data_load_failed, FailureText.of(e))
+                currentCoroutineContext().ensureActive()
+                val detail = if (e is HttpException) FailureText.http(e.code()) else FailureText.of(e)
+                error.value = AppText.get(R.string.proxy_data_load_failed, detail)
             } finally {
-                isLoading.value = false
+                if (currentCoroutineContext()[Job]?.isActive == true) isLoading.value = false
             }
         }
     }
@@ -95,6 +119,7 @@ fun ProxyDataScreen(
 ) {
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.error.collectAsState()
+    val scope by viewModel.scope.collectAsState()
 
     LaunchedEffect(patientId, permission) {
         viewModel.load(patientId, permission)
@@ -134,7 +159,7 @@ fun ProxyDataScreen(
         }
     ) { padding ->
         when {
-            isLoading -> {
+            isLoading || scope != (patientId to permission) -> {
                 Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = BrandPrimary)
                 }
@@ -145,6 +170,7 @@ fun ProxyDataScreen(
                         Icon(Icons.Default.ErrorOutline, null, Modifier.size(48.dp), tint = ErrorRed)
                         Spacer(Modifier.height(8.dp))
                         Text(error ?: stringResource(R.string.error_generic), color = StatusNegativeOnLight)
+                        TextButton(onClick = { viewModel.load(patientId, permission) }) { Text(stringResource(R.string.retry)) }
                     }
                 }
             }
