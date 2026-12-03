@@ -36,42 +36,66 @@ class PharmacyInvoicesViewModel @Inject constructor(
     val totalPaid: Double get() = _payments.value.paidTotal()
     val totalClaimed: Double get() = _claims.value.sumOf { it.amount }
 
+    val paymentsAvailable = MutableStateFlow(false)
+    val claimsAvailable = MutableStateFlow(false)
+
     init { load() }
 
     fun load() {
+        if (_isLoading.value) return
+        _isLoading.value = true
         viewModelScope.launch {
-            _isLoading.value = true
             _error.value = null
-
             val failures = mutableListOf<String>()
             try {
-                val paymentsResp = api.getPharmacyPayments()
-                if (paymentsResp.isSuccessful) {
-                    _payments.value = paymentsResp.body()?.data?.content ?: emptyList()
-                } else {
+                try {
+                    _payments.value = allPayments()
+                    paymentsAvailable.value = true
+                } catch (ex: kotlinx.coroutines.CancellationException) { throw ex }
+                catch (ex: Exception) {
+                    paymentsAvailable.value = false
                     _payments.value = emptyList()
-                    failures += AppText.get(R.string.pharmacy_payments_load_failed, FailureText.http(paymentsResp.code()))
+                    failures += AppText.get(R.string.pharmacy_payments_load_failed, FailureText.of(ex))
                 }
-            } catch (ex: Exception) {
-                _payments.value = emptyList()
-                failures += AppText.get(R.string.pharmacy_payments_load_failed, FailureText.of(ex))
-            }
-
-            try {
-                val claimsResp = api.getPharmacyClaims()
-                if (claimsResp.isSuccessful) {
-                    _claims.value = claimsResp.body()?.data?.content ?: emptyList()
-                } else {
+                try {
+                    _claims.value = allClaims()
+                    claimsAvailable.value = true
+                } catch (ex: kotlinx.coroutines.CancellationException) { throw ex }
+                catch (ex: Exception) {
+                    claimsAvailable.value = false
                     _claims.value = emptyList()
-                    failures += AppText.get(R.string.pharmacy_claims_load_failed, FailureText.http(claimsResp.code()))
+                    failures += AppText.get(R.string.pharmacy_claims_load_failed, FailureText.of(ex))
                 }
-            } catch (ex: Exception) {
-                _claims.value = emptyList()
-                failures += AppText.get(R.string.pharmacy_claims_load_failed, FailureText.of(ex))
-            } finally {
                 _error.value = failures.takeIf { it.isNotEmpty() }?.joinToString("\n")
-                _isLoading.value = false
-            }
+            } finally { _isLoading.value = false }
         }
+    }
+
+    private suspend fun allPayments(): List<PharmacyPaymentDto> {
+        val rows = mutableListOf<PharmacyPaymentDto>()
+        var index = 0
+        do {
+            val response = api.getPharmacyPayments(page = index)
+            if (!response.isSuccessful) throw retrofit2.HttpException(response)
+            val page = requireNotNull(response.body()?.data)
+            check(page.number == index)
+            rows.addAll(page.content)
+            index++
+        } while (index < page.totalPages)
+        return rows.distinctBy { it.id }
+    }
+
+    private suspend fun allClaims(): List<PharmacyClaimDto> {
+        val rows = mutableListOf<PharmacyClaimDto>()
+        var index = 0
+        do {
+            val response = api.getPharmacyClaims(page = index)
+            if (!response.isSuccessful) throw retrofit2.HttpException(response)
+            val page = requireNotNull(response.body()?.data)
+            check(page.number == index)
+            rows.addAll(page.content)
+            index++
+        } while (index < page.totalPages)
+        return rows.distinctBy { it.id }
     }
 }
