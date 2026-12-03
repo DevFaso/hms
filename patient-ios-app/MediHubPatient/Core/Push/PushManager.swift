@@ -22,11 +22,7 @@ final class PushManager: ObservableObject {
     @Published var messagesRequest: MessagesRequest?
 
     private var deviceToken: Data?
-    /// Token and locale of the last registration attempted this session.
-    /// One attempt per sign-in, token change or language change — never a
-    /// retry loop: the push endpoints may not exist on every backend yet, and
-    /// a 404 there must cost one silent request, not one per screen.
-    private var lastAttempt: String?
+    private let registrations = PushRegistrationQueue()
     private var cancellables = Set<AnyCancellable>()
 
     private init() {
@@ -85,7 +81,7 @@ final class PushManager: ObservableObject {
 
     /// Sign-out: the next session registers afresh.
     func sessionDidEnd() {
-        lastAttempt = nil
+        registrations.reset()
     }
 
     private func uploadRegistration(locale: String?) async {
@@ -93,18 +89,11 @@ final class PushManager: ObservableObject {
         let body = PushRegistration.body(token: token,
                                          locale: locale ?? LocalizationManager.shared.currentLanguage,
                                          appVersion: PushRegistration.appVersion)
-        let attempt = body.token + "|" + body.locale
-        guard attempt != lastAttempt else { return }
-        // Recorded before the request, so a failure is not retried either.
-        lastAttempt = attempt
-        // Best effort and silent on ANY failure (404/405 included): the send
-        // side is off by default server-side, and a registration problem
-        // must never surface to the patient or hold up anything else.
-        try? await APIClient.shared.sendNoContent(
-            .PUT,
-            path: APIEndpoints.pushDevice(installationId: PushRegistration.installationId()),
-            body: body
-        )
+        await registrations.submit(body) {
+            try await APIClient.shared.sendNoContent(
+                .PUT, path: APIEndpoints.pushDevice(installationId: PushRegistration.installationId()), body: body
+            )
+        }
     }
 
     // MARK: Tap handling
@@ -113,6 +102,21 @@ final class PushManager: ObservableObject {
     func handleNotificationTap(type: String?, senderId: String?) {
         guard type == "CHAT_MESSAGE" else { return }
         messagesRequest = MessagesRequest(senderId: senderId)
+    }
+}
+
+@MainActor
+final class PushRegistrationQueue {
+    private var lastAttempt: PushDeviceRegistration?
+
+    func submit(_ body: PushDeviceRegistration, send: @escaping @MainActor () async throws -> Void) async {
+        guard lastAttempt != body else { return }
+        lastAttempt = body
+        try? await send()
+    }
+
+    func reset() {
+        lastAttempt = nil
     }
 }
 

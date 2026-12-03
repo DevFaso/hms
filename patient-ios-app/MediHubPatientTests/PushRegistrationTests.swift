@@ -6,6 +6,23 @@ import XCTest
 /// id that is stable per install and not tied to a user.
 final class PushRegistrationTests: XCTestCase {
 
+    @MainActor
+    func testRefusedRegistrationCanRetryWithoutChangingTokenOrLanguage() async {
+        let queue = PushRegistrationQueue()
+        let body = PushRegistration.body(token: Data([1]), locale: "fr", appVersion: "1")
+        var attempts = 0
+        await queue.submit(body) {
+            attempts += 1
+            throw URLError(.notConnectedToInternet)
+        }
+        await queue.submit(body) { attempts += 1 }
+        await queue.submit(body) { attempts += 1 }
+        XCTAssertEqual(attempts, 2)
+        queue.reset()
+        await queue.submit(body) { attempts += 1 }
+        XCTAssertEqual(attempts, 3)
+    }
+
     func testDeviceTokenIsLowercaseHexWithNoSeparators() {
         let token = Data([0x00, 0x0a, 0xff, 0x7f, 0xab])
         XCTAssertEqual(PushRegistration.hexString(token), "000aff7fab")
