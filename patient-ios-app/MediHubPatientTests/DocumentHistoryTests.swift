@@ -11,7 +11,7 @@ final class DocumentHistoryTests: XCTestCase {
             let second = query.contains(URLQueryItem(name: "page", value: "1"))
             if second && refuse { return (403, Data()) }
             let rows = second ? [["id": "older"]] : (0..<50).map { ["id": "fixture-\($0)"] }
-            return (200, StubURLProtocol.json(["data": ["content": rows, "last": second,
+            return (200, StubURLProtocol.json(["success": true, "data": ["content": rows, "last": second,
                                                         "totalPages": 2, "totalElements": 51, "size": 50]]))
         }
         let vm = DocumentsViewModel(client: StubURLProtocol.client())
