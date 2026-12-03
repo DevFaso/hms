@@ -4,7 +4,7 @@ import com.squareup.moshi.JsonClass
 
 @JsonClass(generateAdapter = true)
 data class InvoiceDocumentDetail(val payments: List<InvoiceReceiptRow>) {
-    val receipts get() = payments.filter { it.status == "CONFIRMED" && it.id.isNotBlank() }
+    val receipts get() = payments
 }
 
 @JsonClass(generateAdapter = true)

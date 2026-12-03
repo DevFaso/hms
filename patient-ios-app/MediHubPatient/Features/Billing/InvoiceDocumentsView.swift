@@ -10,7 +10,7 @@ struct InvoiceReceiptDetail: Decodable {
     }
 
     let payments: [Payment]
-    var receipts: [Payment] { payments.filter { $0.status == "CONFIRMED" } }
+    var receipts: [Payment] { payments }
 }
 
 struct InvoicePDFDocument: FileDocument {
