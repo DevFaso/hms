@@ -34,6 +34,12 @@ interface ApiService {
     suspend fun resendVerification(@Query("email") email: String): Response<Unit>
 
     /** 200 activates the account; 400 when the link is invalid or expired. */
+    @POST("assignments/public/activate-by-phone")
+    suspend fun activateByPhone(@Body request: Map<String, String>): Response<Unit>
+
+    @POST("auth/resend-verification")
+    suspend fun resendPhoneCode(@Body request: Map<String, String>): Response<Unit>
+
     @GET("auth/verify-email")
     suspend fun verifyEmail(@Query("email") email: String, @Query("token") token: String): Response<Unit>
 

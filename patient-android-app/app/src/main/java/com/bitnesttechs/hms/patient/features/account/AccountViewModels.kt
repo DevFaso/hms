@@ -119,6 +119,21 @@ class ActivationViewModel @Inject constructor(
     val state: StateFlow<ActivationState> = _state.asStateFlow()
 
     fun onEmail(value: String) = _state.update { it.copy(email = value, error = null) }
+    fun submitPhone(phone: String, code: String?) {
+        if (_state.value.activating || _state.value.sending || phone.isBlank()) return
+        if (code != null && !code.matches(Regex("[0-9]{6}"))) return
+        _state.update { it.copy(activating = code != null, sending = code == null, linkSent = false, error = null) }
+        viewModelScope.launch {
+            val result = if (code == null) accounts.resendPhoneCode(phone) else accounts.activateByPhone(phone, code)
+            _state.update {
+                when (result) {
+                    AccountResult.Done -> it.copy(activating = false, sending = false, activated = code != null, linkSent = code == null)
+                    is AccountResult.Failed -> it.copy(activating = false, sending = false, error = result.toFormError())
+                }
+            }
+        }
+    }
+
     fun onLink(value: String) = _state.update { it.copy(link = value, error = null) }
 
     fun resend() {

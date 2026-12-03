@@ -57,6 +57,18 @@ class AccountRepository @Inject constructor(
         AccountResult.Done
     }
 
+    suspend fun activateByPhone(phone: String, code: String): AccountResult = call {
+        val response = api.activateByPhone(mapOf("phone" to phone.trim(), "confirmationCode" to code))
+        if (response.isSuccessful) AccountResult.Done else AccountResult.Failed(
+            R.string.activation_failed, ServerMessage.parse(response.errorBody()?.string()))
+    }
+
+    suspend fun resendPhoneCode(phone: String): AccountResult = call {
+        val response = api.resendPhoneCode(mapOf("phone" to phone.trim()))
+        if (response.isSuccessful) AccountResult.Done else AccountResult.Failed(
+            R.string.activation_failed, ServerMessage.parse(response.errorBody()?.string()))
+    }
+
     /** GET /auth/verify-email: 200 activates the account, 400 is an invalid or expired link. */
     suspend fun verifyEmail(email: String, token: String): AccountResult = call {
         val response = api.verifyEmail(email.trim(), token.trim())

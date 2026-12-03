@@ -217,6 +217,26 @@ fun ActivationScreen(onBack: () -> Unit, viewModel: ActivationViewModel = hiltVi
             BusyButton(stringResource(R.string.account_back_to_sign_in), busy = false, onClick = onBack)
             return@AccountFormScaffold
         }
+        var byPhone by remember { mutableStateOf(true) }
+        var phone by remember { mutableStateOf("") }
+        var code by remember { mutableStateOf("") }
+        TextButton(enabled = !state.activating && !state.sending, onClick = { byPhone = !byPhone }) {
+            Text(stringResource(if (byPhone) R.string.activation_use_email else R.string.activation_use_sms))
+        }
+        if (byPhone) {
+            OutlinedTextField(phone, { phone = it }, label = { Text(stringResource(R.string.phone)) },
+                singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+            OutlinedTextField(code, { code = it.filter { digit -> digit in '0'..'9' }.take(6) },
+                label = { Text(stringResource(R.string.activation_sms_code)) }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            Button(enabled = phone.isNotBlank() && code.length == 6 && !state.activating && !state.sending,
+                onClick = { viewModel.submitPhone(phone, code) }) { Text(stringResource(R.string.activation_submit)) }
+            TextButton(enabled = phone.isNotBlank() && !state.activating && !state.sending,
+                onClick = { viewModel.submitPhone(phone, null) }) { Text(stringResource(R.string.activation_resend_code)) }
+            if (state.linkSent) ConfirmationText(stringResource(R.string.activation_sms_sent))
+            FormErrorText(state.error)
+            return@AccountFormScaffold
+        }
         Text(stringResource(R.string.activation_instruction), style = MaterialTheme.typography.bodyMedium)
         OutlinedTextField(
             value = state.email,

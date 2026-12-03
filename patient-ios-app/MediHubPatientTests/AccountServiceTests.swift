@@ -22,6 +22,16 @@ final class AccountServiceTests: XCTestCase {
         super.tearDown()
     }
 
+    func testPhoneActivationSubmitsCodeAsText() async throws {
+        try await AccountService.activateByPhone(phone: "+22600001234", code: "012345", client: StubURLProtocol.client())
+        let request = try XCTUnwrap(StubURLProtocol.sent.first)
+        XCTAssertTrue(request.path.hasSuffix("/assignments/public/activate-by-phone"))
+        XCTAssertEqual(request.method, "POST")
+        XCTAssertNil(request.url.query)
+        XCTAssertEqual(request.bodyJSON?["confirmationCode"] as? String, "012345")
+        XCTAssertEqual(request.bodyJSON?["phone"] as? String, "+22600001234")
+    }
+
     // MARK: - Face ID credentials
 
     func testChangePasswordUpdatesTheFaceIdPassword() async throws {

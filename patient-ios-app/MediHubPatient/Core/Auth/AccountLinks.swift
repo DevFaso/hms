@@ -67,6 +67,11 @@ enum PasswordRules {
 /// The account calls whose side effects on this device matter: what happens
 /// to the password Face ID signs in with.
 enum AccountService {
+    static func activateByPhone(phone: String, code: String, client: APIClient = .shared) async throws {
+        try await client.sendNoContent(.POST, path: "/assignments/public/activate-by-phone",
+            body: ["phone": phone, "confirmationCode": code], auth: .none)
+    }
+
     /// `POST /auth/me/change-password` with an explicit bearer (no refresh:
     /// a wrong current password is a 401, which on the refreshing path would
     /// sign the patient out). On success the password Face ID replays is

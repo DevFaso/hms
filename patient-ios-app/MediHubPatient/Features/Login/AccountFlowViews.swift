@@ -157,12 +157,33 @@ struct AccountActivationView: View {
 
     @State private var link = ""
     @State private var isActivating = false
+    @State private var byPhone = true
+    @State private var phone = ""
+    @State private var smsCode = ""
     @State private var activated: Bool?
     @State private var errorText: String?
 
     var body: some View {
         NavigationStack {
             Form {
+                Picker("activation_title".localized, selection: $byPhone) {
+                    Text("activation_use_sms".localized).tag(true)
+                    Text("activation_use_email".localized).tag(false)
+                }.disabled(isActivating || isSending)
+                .onChange(of: byPhone) { _, _ in linkSent = false; activated = nil; errorText = nil }
+                if byPhone {
+                    Section {
+                        TextField("phone".localized, text: $phone).keyboardType(.phonePad)
+                        TextField("activation_sms_code".localized, text: $smsCode)
+                            .keyboardType(.numberPad).textContentType(.oneTimeCode)
+                        Button("activate_account".localized) { Task { await submitPhone(resend: false) } }
+                            .disabled(phone.isEmpty || smsCode.range(of: "^[0-9]{6}$", options: .regularExpression) == nil || isActivating || isSending)
+                        Button("activation_resend_code".localized) { Task { await submitPhone(resend: true) } }
+                            .disabled(phone.isEmpty || isActivating || isSending)
+                        if linkSent { Text("activation_sms_sent".localized) }
+                        if activated == true { Text("activation_success".localized) }
+                    }
+                } else {
                 Section {
                     Text("activation_instruction".localized)
                         .font(.subheadline)
@@ -207,6 +228,7 @@ struct AccountActivationView: View {
                 } footer: {
                     Text("activation_have_link_desc".localized)
                 }
+                }
 
                 if let errorText {
                     Section { Text(errorText).foregroundStyle(.red) }
@@ -219,6 +241,29 @@ struct AccountActivationView: View {
                     Button("close".localized) { dismiss() }
                 }
             }
+        }
+    }
+
+    private func submitPhone(resend: Bool) async {
+        guard !isActivating && !isSending else { return }
+        isActivating = true
+        defer { isActivating = false }
+        errorText = nil
+        activated = nil
+        linkSent = false
+        do {
+            let number = phone.trimmingCharacters(in: .whitespacesAndNewlines)
+            if resend {
+                try await APIClient.shared.sendNoContent(.POST, path: APIEndpoints.resendVerification,
+                    body: ["phone": number], auth: .none)
+                linkSent = true
+            } else {
+                try await AccountService.activateByPhone(phone: number, code: smsCode)
+                activated = true
+                smsCode = ""
+            }
+        } catch {
+            errorText = error.localizedDescription
         }
     }
 

@@ -1018,4 +1018,9 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Lista para recoger en %1$s</string>
     <string name="medication_ready_since">Desde el %1$s</string>
+    <string name="activation_use_email">Por correo electrónico</string>
+    <string name="activation_use_sms">Por SMS</string>
+    <string name="activation_sms_code">Código SMS de seis dígitos</string>
+    <string name="activation_resend_code">Reenviar el código</string>
+    <string name="activation_sms_sent">Si este número corresponde a una cuenta pendiente, se ha enviado un código.</string>
 </resources>

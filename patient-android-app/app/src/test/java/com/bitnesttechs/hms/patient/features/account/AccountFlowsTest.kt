@@ -42,6 +42,19 @@ class AccountFlowsTest {
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
     @After fun tearDown() = Dispatchers.resetMain()
 
+    @Test
+    fun smsActivationRequiresAcceptedCode() = runTest {
+        val body = mapOf("phone" to "+22600001234", "confirmationCode" to "012345")
+        coEvery { api.activateByPhone(body) } returns json(400)
+        val vm = ActivationViewModel(accounts)
+        vm.submitPhone("+22600001234", "012345")
+        assertFalse(vm.state.value.activated)
+        assertEquals(R.string.activation_failed, vm.state.value.error?.messageRes)
+        coEvery { api.activateByPhone(body) } returns Response.success(Unit)
+        vm.submitPhone("+22600001234", "012345")
+        assertTrue(vm.state.value.activated)
+    }
+
     private val api = mockk<ApiService>()
     private val tokenStorage = mockk<com.bitnesttechs.hms.patient.core.auth.TokenStorage>(relaxed = true)
     private val accounts = AccountRepository(api, tokenStorage)
