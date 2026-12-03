@@ -917,3 +917,11 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Ready for collection at %@";
 "medication_ready_since" = "Since %@";
+
+"account_identity_title" = "Account identity";
+
+"account_identity_username" = "Username: %@";
+
+"account_given_name" = "First name";
+
+"account_family_name" = "Last name";

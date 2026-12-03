@@ -132,6 +132,9 @@ struct ProfileView: View {
                             NavigationLink { EducationView() } label: {
                                 Label("education".localized, systemImage: "book")
                             }
+                            NavigationLink { AccountIdentityView() } label: {
+                                Label("account_identity_title".localized, systemImage: "person.text.rectangle")
+                            }
                             NavigationLink { SharingPrivacyView() } label: {
                                 Label("sharing_privacy".localized, systemImage: "lock.shield")
                             }

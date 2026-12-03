@@ -1018,4 +1018,8 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Lista para recoger en %1$s</string>
     <string name="medication_ready_since">Desde el %1$s</string>
+    <string name="account_identity_title">Identidad de la cuenta</string>
+    <string name="account_identity_username">Nombre de usuario: %1$s</string>
+    <string name="account_given_name">Nombre</string>
+    <string name="account_family_name">Apellido</string>
 </resources>

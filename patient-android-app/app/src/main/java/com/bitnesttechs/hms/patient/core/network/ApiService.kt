@@ -8,6 +8,14 @@ import retrofit2.Response
 import retrofit2.http.*
 
 interface ApiService {
+    @GET("users/{userId}")
+    suspend fun getAccountIdentity(@Path("userId") userId: String): Response<AccountIdentityDto>
+
+    @PUT("users/{userId}")
+    suspend fun updateAccountNames(
+        @Path("userId") userId: String, @Body names: AccountNames
+    ): Response<AccountIdentityDto>
+
 
     // ── Auth ──────────────────────────────────────────────────────────────────
     /** Login returns flat LoginResponse — NOT wrapped in ApiResponse. */

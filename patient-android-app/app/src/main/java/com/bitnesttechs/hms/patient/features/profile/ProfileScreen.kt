@@ -370,6 +370,14 @@ fun ProfileScreen(
                 }
             }
 
+            item {
+                ProfileCard {
+                    TextButton(onClick = { navController?.navigate("account_identity") }) {
+                        Text(stringResource(R.string.account_identity_title))
+                    }
+                }
+            }
+
             // Password (an SSO account's password lives in Keycloak, not here)
             if (viewModel.canChangePassword) {
                 item { ProfileSection(stringResource(R.string.password_label)) }
