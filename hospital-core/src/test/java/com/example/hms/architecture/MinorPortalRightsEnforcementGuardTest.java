@@ -42,7 +42,7 @@ class MinorPortalRightsEnforcementGuardTest {
             "requireMinorMay(patient, com.example.hms.service.recordaccess.MinorPortalRights.Action.GRANT_FAMILY_ACCESS);"},
         "DELETE /me/patient/proxies/{proxyId}",
         new String[]{"service/impl/PatientPortalServiceImpl.java",
-            "com.example.hms.service.recordaccess.MinorPortalRights.Action.REVOKE_FAMILY_ACCESS);"},
+            "requireMinorMay(proxy.getGrantorPatient(), com.example.hms.service.recordaccess.MinorPortalRights.revokeAction(proxy.isVerifiedParentOrGuardian()));"},
         "PUT /me/patient/notification-preferences",
         new String[]{"service/NotificationServiceImpl.java", "requireMinorMayChangeContactConsent(userId, updates);"},
         "PUT /notifications/preferences",

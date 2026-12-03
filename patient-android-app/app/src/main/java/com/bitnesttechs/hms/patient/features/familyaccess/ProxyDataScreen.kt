@@ -45,7 +45,7 @@ import javax.inject.Inject
 @HiltViewModel
 class ProxyDataViewModel @Inject constructor(
     private val api: ApiService
-) : ViewModel() {
+) : ViewModel(), FamilyRecordHolder {
 
     val appointments = MutableStateFlow<List<AppointmentDto>>(emptyList())
     val medications = MutableStateFlow<List<MedicationDto>>(emptyList())
@@ -75,15 +75,28 @@ class ProxyDataViewModel @Inject constructor(
         return rows
     }
 
-    fun load(patientId: String, permission: String) {
+    init { FamilyRecords.register(this) }
+
+    override fun clearFamilyRecords() {
         request?.cancel()
-        isLoading.value = true
+        resetRows()
+        scope.value = null
+        isLoading.value = false
+    }
+
+    private fun resetRows() {
         appointments.value = emptyList()
         medications.value = emptyList()
         labResults.value = emptyList()
         invoices.value = emptyList()
         healthSummary.value = null
         error.value = null
+    }
+
+    fun load(patientId: String, permission: String) {
+        request?.cancel()
+        isLoading.value = true
+        resetRows()
         scope.value = patientId to permission
         request = viewModelScope.launch {
             try {
@@ -99,8 +112,9 @@ class ProxyDataViewModel @Inject constructor(
                 throw cancelled
             } catch (e: Exception) {
                 currentCoroutineContext().ensureActive()
-                val detail = if (e is HttpException) FailureText.http(e.code()) else FailureText.of(e)
-                error.value = AppText.get(R.string.proxy_data_load_failed, detail)
+                val reason = FamilyRecords.failure(e)
+                scope.value = patientId to permission
+                error.value = reason
             } finally {
                 if (currentCoroutineContext()[Job]?.isActive == true) isLoading.value = false
             }
@@ -141,7 +155,7 @@ fun ProxyDataScreen(
                     Column {
                         Text(title)
                         Text(
-                            patientName,
+                            if (error == null && scope == (patientId to permission)) patientName else "",
                             style = MaterialTheme.typography.bodySmall,
                             color = OnBrandMuted
                         )

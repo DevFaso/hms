@@ -1959,7 +1959,7 @@ public class PatientPortalServiceImpl implements PatientPortalService {
     public List<ProxyResponseDTO> getMyProxies(Authentication auth) {
         UUID patientId = resolvePatientId(auth);
         return patientProxyRepository.findByGrantorPatient_IdAndStatus(patientId, ProxyStatus.ACTIVE)
-                .stream().map(this::toProxyResponseDTO).map(PatientPortalServiceImpl::asTheGrantorReadsIt).toList();
+                .stream().map(this::grantorResponse).toList();
         // Expired-but-ACTIVE rows still list for the grantor (with EXPIRED shown
         // as the effective status in the DTO) so they can see and clean them up.
     }
@@ -2020,7 +2020,7 @@ public class PatientPortalServiceImpl implements PatientPortalService {
                 .notes(dto.getNotes())
                 .build();
 
-        return asTheGrantorReadsIt(toProxyResponseDTO(patientProxyRepository.save(proxy)));
+        return grantorResponse(patientProxyRepository.save(proxy));
     }
 
     /** Refused family-access grants, per grantor (this instance's memory). */
@@ -2044,7 +2044,10 @@ public class PatientPortalServiceImpl implements PatientPortalService {
      * A grant as its grantor reads it: the identifier they typed and what
      * they chose. The holder's name and account id are not part of it.
      */
-    private static ProxyResponseDTO asTheGrantorReadsIt(ProxyResponseDTO dto) {
+    private ProxyResponseDTO grantorResponse(PatientProxy proxy) {
+        ProxyResponseDTO dto = toProxyResponseDTO(proxy);
+        dto.setRevocableByMe(minorPortalRights != null && minorPortalRights.revocable(proxy.getGrantorPatient(),
+            proxy.isVerifiedParentOrGuardian()));
         dto.setProxyUserId(null);
         dto.setProxyDisplayName(dto.getProxyUsername());
         return dto;
@@ -2067,9 +2070,7 @@ public class PatientPortalServiceImpl implements PatientPortalService {
             throw new BusinessException("proxyGrant.alreadyRevoked");
         }
         // QA D4269: a minor's own grant, once it is known to be theirs and still open.
-        requireMinorMay(proxy.getGrantorPatient(), proxy.isVerifiedParentOrGuardian()
-            ? com.example.hms.service.recordaccess.MinorPortalRights.Action.REVOKE_VERIFIED_GUARDIAN_ACCESS
-            : com.example.hms.service.recordaccess.MinorPortalRights.Action.REVOKE_FAMILY_ACCESS);
+        requireMinorMay(proxy.getGrantorPatient(), com.example.hms.service.recordaccess.MinorPortalRights.revokeAction(proxy.isVerifiedParentOrGuardian()));
 
         proxy.setStatus(ProxyStatus.REVOKED);
         proxy.setRevokedAt(java.time.LocalDateTime.now());

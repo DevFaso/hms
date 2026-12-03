@@ -23,9 +23,6 @@ struct FamilyAccessRights: Codable {
     let band: String
     let grantFamilyAccess: Bool
     let revokeFamilyAccess: Bool
-    func mayRevoke(verifiedParent: Bool) -> Bool {
-        revokeFamilyAccess && (!verifiedParent || band == "ADULT")
-    }
 }
 
 struct PatientProfileDTO: Codable, Identifiable {

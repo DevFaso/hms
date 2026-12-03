@@ -1,5 +1,7 @@
 package com.bitnesttechs.hms.patient.features.sharingprivacy
 
+import com.bitnesttechs.hms.patient.features.familyaccess.FamilyRecords
+import com.bitnesttechs.hms.patient.features.familyaccess.checked
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -89,7 +91,7 @@ class SharingPrivacyViewModel @Inject constructor(
         viewModelScope.launch {
             _state.update { it.copy(logLoading = true, logFailed = false, loadMoreFailed = false) }
             try {
-                val resp = api.getMyDisclosures(page = 0, size = PAGE_SIZE)
+                val resp = api.getMyDisclosures(page = 0, size = PAGE_SIZE).checked()
                 val body = resp.body()?.data
                 if (resp.isSuccessful && body != null) {
                     _state.update {
@@ -102,7 +104,8 @@ class SharingPrivacyViewModel @Inject constructor(
                     _state.update { it.copy(logLoading = false, logFailed = true) }
                 }
             } catch (e: Exception) {
-                _state.update { it.copy(logLoading = false, logFailed = true) }
+                val reason = FamilyRecords.failure(e)
+                _state.update { it.copy(logLoading = false, logFailed = true, outcome = Outcome(R.string.sharing_opt_out_failed, reason)) }
             }
         }
     }
@@ -115,7 +118,7 @@ class SharingPrivacyViewModel @Inject constructor(
         viewModelScope.launch {
             _state.update { it.copy(loadingMore = true, loadMoreFailed = false) }
             try {
-                val resp = api.getMyDisclosures(page = next, size = PAGE_SIZE)
+                val resp = api.getMyDisclosures(page = next, size = PAGE_SIZE).checked()
                 val body = resp.body()?.data
                 if (resp.isSuccessful && body != null) {
                     _state.update { cur ->
@@ -130,7 +133,8 @@ class SharingPrivacyViewModel @Inject constructor(
                     _state.update { it.copy(loadingMore = false, loadMoreFailed = true) }
                 }
             } catch (e: Exception) {
-                _state.update { it.copy(loadingMore = false, loadMoreFailed = true) }
+                val reason = FamilyRecords.failure(e)
+                _state.update { it.copy(loadingMore = false, loadMoreFailed = true, outcome = Outcome(R.string.sharing_opt_out_failed, reason)) }
             }
         }
     }
@@ -144,14 +148,14 @@ class SharingPrivacyViewModel @Inject constructor(
                 // A save started by a ViewModel that is gone (back, then reopen)
                 // must land before this read, or the card shows the old state.
                 saveTracker.inFlight.value?.join()
-                val profile = api.getSharingProfile().body()?.data
+                val profile = api.getSharingProfile().checked().body()?.data
                 patientId = (profile?.id ?: profile?.patientId).orEmpty()
                 val rights = profile?.portalRights
                 if (patientId.isBlank()) {
                     _state.update { it.copy(optOutLoading = false, optOutFailed = true) }
                     return@launch
                 }
-                val resp = api.getRecordSharingOptOut(patientId)
+                val resp = api.getRecordSharingOptOut(patientId).checked()
                 val body = resp.body()
                 if (resp.isSuccessful && body != null) {
                     _state.update { it.copy(optOutLoading = false, optOut = body, rights = rights,
@@ -160,7 +164,8 @@ class SharingPrivacyViewModel @Inject constructor(
                     _state.update { it.copy(optOutLoading = false, optOutFailed = true) }
                 }
             } catch (e: Exception) {
-                _state.update { it.copy(optOutLoading = false, optOutFailed = true) }
+                val reason = FamilyRecords.failure(e)
+                _state.update { it.copy(optOutLoading = false, optOutFailed = true, outcome = Outcome(R.string.sharing_opt_out_failed, reason)) }
             }
         }
     }
@@ -222,6 +227,7 @@ class SharingPrivacyViewModel @Inject constructor(
         val job: Job = applicationScope.launch(start = CoroutineStart.LAZY) {
             try {
                 val resp = call()
+                if (resp.code() == 403) resp.checked()
                 val body = resp.body()
                 when {
                     resp.isSuccessful && body != null -> _state.update {
@@ -237,7 +243,8 @@ class SharingPrivacyViewModel @Inject constructor(
                     }
                 }
             } catch (e: Exception) {
-                _state.update { it.copy(optOutSaving = false, outcome = Outcome(R.string.sharing_opt_out_failed)) }
+                val reason = FamilyRecords.failure(e)
+                _state.update { it.copy(optOutSaving = false, showOptOutForm = false, outcome = Outcome(R.string.sharing_opt_out_failed, reason)) }
             }
         }
         if (saveTracker.start(job)) job.start()

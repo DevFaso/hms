@@ -112,3 +112,8 @@ class TokenStorage @Inject constructor(
         private const val KEY_OIDC_ID_TOKEN = "oidc_id_token"
     }
 }
+
+internal fun TokenStorage.endSession() {
+    com.bitnesttechs.hms.patient.features.familyaccess.FamilyRecords.clear()
+    clearAll()
+}

@@ -245,6 +245,7 @@ data class ProfileImageResponse(
 
 @JsonClass(generateAdapter = true)
 data class ProxyResponse(
+    val revocableByMe: Boolean = false,
     @Json(name = "verifiedParentOrGuardian") val verifiedParentOrGuardian: Boolean = false,
     @Json(name = "id") val id: String = "",
     @Json(name = "grantorPatientId") val grantorPatientId: String? = null,
@@ -298,7 +299,4 @@ data class AccountPhone(val phoneNumber: String?, val challengeId: String? = nul
 }
 
 @JsonClass(generateAdapter = true)
-data class FamilyAccessRights(val band: String, val grantFamilyAccess: Boolean, val revokeFamilyAccess: Boolean) {
-    fun mayRevoke(verifiedParent: Boolean): Boolean =
-        revokeFamilyAccess && (!verifiedParent || band == "ADULT")
-}
+data class FamilyAccessRights(val band: String, val grantFamilyAccess: Boolean, val revokeFamilyAccess: Boolean)

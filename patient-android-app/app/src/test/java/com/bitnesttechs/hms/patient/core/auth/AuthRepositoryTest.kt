@@ -30,6 +30,14 @@ class AuthRepositoryTest {
     private val api = mockk<ApiService>()
     private val repo = AuthRepository(api, tokenStorage, mockk(relaxed = true), mockk(relaxed = true), kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined), com.bitnesttechs.hms.patient.core.network.SessionCookieJar())
 
+    @Test
+    fun signOutClearsFamilyRecords() = runTest {
+        val holder = mockk<com.bitnesttechs.hms.patient.features.familyaccess.FamilyRecordHolder>(relaxed = true)
+        com.bitnesttechs.hms.patient.features.familyaccess.FamilyRecords.register(holder)
+        repo.logout()
+        io.mockk.verify { holder.clearFamilyRecords() }
+    }
+
     private val legacyDisabledMessage =
         "Legacy username/password login is disabled. Sign in via Single Sign-On."
 

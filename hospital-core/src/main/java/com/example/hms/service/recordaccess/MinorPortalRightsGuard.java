@@ -71,6 +71,11 @@ public class MinorPortalRightsGuard {
             MinorPortalRights.Action.ACTIVATE_ACCOUNT);
     }
 
+    public boolean revocable(Patient patient, boolean verifiedGuardian) {
+        return MinorPortalRights.permits(MinorPortalRights.bandOf(patient.getDateOfBirth(), LocalDate.now(clock)),
+            MinorPortalRights.revokeAction(verifiedGuardian));
+    }
+
     public MinorPortalRights.Rights rightsOf(Patient patient) {
         return MinorPortalRights.rightsOf(patient == null ? null : patient.getDateOfBirth(), LocalDate.now(clock));
     }

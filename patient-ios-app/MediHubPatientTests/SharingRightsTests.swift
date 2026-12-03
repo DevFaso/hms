@@ -3,6 +3,19 @@ import XCTest
 
 final class SharingRightsTests: XCTestCase {
     @MainActor
+    func testRefusedSharingReadShowsReasonAndClearsFamilyLists() async throws {
+        defer { StubURLProtocol.reset() }
+        let reason = "Le partage est protégé."
+        StubURLProtocol.responder = { _ in (403, StubURLProtocol.json(["message": reason])) }
+        let family = FamilyAccessViewModel()
+        family.accessIHave = try JSONDecoder().decode([ProxyResponse].self, from: Data(#"[{"id":"fixture"}]"#.utf8))
+        let sharing = SharingPrivacyViewModel(client: StubURLProtocol.client())
+        await sharing.loadOptOut()
+        XCTAssertEqual(sharing.optOutError, reason)
+        XCTAssertTrue(family.accessIHave.isEmpty)
+    }
+
+    @MainActor
     func testSharingFormUsesThePermissionForTheRequestedDirection() throws {
         for (close, reopen) in [(false, false), (true, false), (true, true)] {
             let data = try JSONSerialization.data(withJSONObject: [

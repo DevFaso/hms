@@ -82,12 +82,14 @@ struct ProxyDataView: View {
         .navigationTitle(kind.titleKey.localized)
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top) {
+            if vm.errorMessage == nil && vm.matches(patientId: patientId, kind: kind) {
             Text(String(format: "proxy_data_viewing_for".localized, patientName))
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
                 .background(.thinMaterial)
+            }
         }
         .task(id: kind.path(patientId: patientId)) { await vm.load(patientId: patientId, kind: kind) }
         .refreshable { await vm.load(patientId: patientId, kind: kind) }
@@ -206,9 +208,12 @@ struct ProxyDataView: View {
 }
 
 @MainActor
-final class ProxyDataViewModel: ObservableObject {
+final class ProxyDataViewModel: ObservableObject, FamilyRecordHolder {
     private let client: APIClient
-    init(client: APIClient = .shared) { self.client = client }
+    init(client: APIClient = .shared) {
+        self.client = client
+        FamilyRecords.register(self)
+    }
 
     @Published var appointments: [AppointmentDTO] = []
     @Published var medications: [MedicationDTO] = []
@@ -220,6 +225,23 @@ final class ProxyDataViewModel: ObservableObject {
 
     @Published private var path: String?
     private var generation = UUID()
+
+    func clearFamilyRecords(reason: String?) {
+        generation = UUID()
+        path = nil
+        isLoading = false
+        resetRows()
+        errorMessage = reason
+    }
+
+    private func resetRows() {
+        errorMessage = nil
+        appointments = []
+        medications = []
+        labResults = []
+        invoices = []
+        records = nil
+    }
 
     func matches(patientId: String, kind: ProxyDataKind) -> Bool {
         path == kind.path(patientId: patientId)
@@ -249,12 +271,7 @@ final class ProxyDataViewModel: ObservableObject {
         generation = request
         let selected = kind.path(patientId: patientId)
         isLoading = true
-        errorMessage = nil
-        appointments = []
-        medications = []
-        labResults = []
-        invoices = []
-        records = nil
+        resetRows()
         path = selected
         defer { if generation == request { isLoading = false } }
         do {
@@ -281,7 +298,9 @@ final class ProxyDataViewModel: ObservableObject {
                 records = summary
             }
         } catch {
-            if generation == request && !Task.isCancelled { errorMessage = error.localizedDescription }
+            guard generation == request && !Task.isCancelled else { return }
+            errorMessage = FamilyRecords.failure(error)
+            path = selected
         }
     }
 }

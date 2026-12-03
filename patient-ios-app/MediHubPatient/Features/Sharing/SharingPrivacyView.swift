@@ -41,7 +41,7 @@ struct SharingPrivacyView: View {
             } else if vm.optOutFailed {
                 // A load failure is shown as such, never as "sharing is on".
                 VStack(alignment: .leading, spacing: 8) {
-                    Label("sharing_optout_load_failed".localized, systemImage: "exclamationmark.triangle")
+                    Label(vm.optOutError ?? "sharing_optout_load_failed".localized, systemImage: "exclamationmark.triangle")
                         .foregroundColor(.red)
                     Button("retry".localized) { Task { await vm.loadOptOut() } }
                 }
@@ -102,7 +102,7 @@ struct SharingPrivacyView: View {
                 // Kept apart from "no rows": an empty log tells a patient nobody
                 // has looked, which is not a safe thing to say about a failed request.
                 VStack(alignment: .leading, spacing: 8) {
-                    Label("disclosures_failed_title".localized, systemImage: "exclamationmark.triangle")
+                    Label(vm.logReason ?? "disclosures_failed_title".localized, systemImage: "exclamationmark.triangle")
                         .font(.headline)
                         .foregroundColor(.red)
                     Text("disclosures_failed_desc".localized)
@@ -130,7 +130,7 @@ struct SharingPrivacyView: View {
                 if vm.logFailed {
                     // A refresh that failed keeps the rows already shown and says so.
                     HStack(spacing: 8) {
-                        Text("disclosures_failed_title".localized).font(.caption).foregroundColor(.red)
+                        Text(vm.logReason ?? "disclosures_failed_title".localized).font(.caption).foregroundColor(.red)
                         Spacer()
                         Button("retry".localized) { Task { await vm.loadDisclosures() } }
                             .font(.caption)
@@ -161,7 +161,7 @@ struct SharingPrivacyView: View {
                     }
                     .disabled(vm.loadingMore)
                     if vm.loadMoreFailed {
-                        Text("disclosures_load_more_failed".localized).font(.caption).foregroundColor(.red)
+                        Text(vm.logReason ?? "disclosures_load_more_failed".localized).font(.caption).foregroundColor(.red)
                     }
                 }
             }
@@ -361,6 +361,9 @@ enum DisclosureFormat {
 
 @MainActor
 final class SharingPrivacyViewModel: ObservableObject {
+    private let client: APIClient
+    init(client: APIClient = .shared) { self.client = client }
+
     /// What the web asks for on its one page.
     static let pageSize = 50
     /// `OptOutRequestDTO.reason` is `@Size(max = 1000)`; Bean Validation counts
@@ -411,6 +414,7 @@ final class SharingPrivacyViewModel: ObservableObject {
     @Published var accounting: DisclosureAccountingDTO?
     @Published var logLoading = true
     /// Distinguished from "no rows": a failed request must never read as "nobody looked".
+    @Published var logReason: String?
     @Published var logFailed = false
     @Published var loadingMore = false
     @Published var loadMoreFailed = false
@@ -465,6 +469,7 @@ final class SharingPrivacyViewModel: ObservableObject {
             entries = first.entries ?? []
         } catch {
             guard generation == disclosuresGeneration else { return }
+            logReason = FamilyRecords.failure(error)
             logFailed = true
         }
         logLoading = false
@@ -483,13 +488,14 @@ final class SharingPrivacyViewModel: ObservableObject {
             entries += (next.entries ?? []).filter { !seen.contains($0.id) }
         } catch {
             guard generation == disclosuresGeneration else { loadingMore = false; return }
+            logReason = FamilyRecords.failure(error)
             loadMoreFailed = true
         }
         loadingMore = false
     }
 
     private func fetchPage(_ pageIndex: Int) async throws -> DisclosureAccountingDTO {
-        try await APIClient.shared.get(
+        try await client.get(
             APIEndpoints.disclosures,
             queryItems: [
                 URLQueryItem(name: "page", value: String(pageIndex)),
@@ -508,7 +514,7 @@ final class SharingPrivacyViewModel: ObservableObject {
         rights = nil
         optOutFailed = false
         do {
-            let profile: SharingProfile = try await APIClient.shared.get(APIEndpoints.profile)
+            let profile: SharingProfile = try await client.get(APIEndpoints.profile)
             patientId = profile.id ?? profile.patientId ?? ""
             rights = profile.portalRights
             guard !patientId.isEmpty else {
@@ -516,10 +522,11 @@ final class SharingPrivacyViewModel: ObservableObject {
                 optOutLoading = false
                 return
             }
-            let state: RecordSharingOptOutDTO = try await APIClient.shared.get(
+            let state: RecordSharingOptOutDTO = try await client.get(
                 APIEndpoints.recordSharingOptOut(patientId: patientId))
             optOut = state
         } catch {
+            optOutError = FamilyRecords.failure(error)
             optOutFailed = true
         }
         optOutLoading = false
@@ -557,7 +564,7 @@ final class SharingPrivacyViewModel: ObservableObject {
         optOutNotice = nil
         saveTask = Task {
             do {
-                let state: RecordSharingOptOutDTO = try await APIClient.shared.post(
+                let state: RecordSharingOptOutDTO = try await client.post(
                     APIEndpoints.recordSharingOptOut(patientId: patientId),
                     body: OptOutRequest(reason: reason.isEmpty ? nil : reason))
                 optOut = state
@@ -582,7 +589,7 @@ final class SharingPrivacyViewModel: ObservableObject {
         optOutNotice = nil
         saveTask = Task {
             do {
-                let state: RecordSharingOptOutDTO = try await APIClient.shared.delete(
+                let state: RecordSharingOptOutDTO = try await client.delete(
                     APIEndpoints.recordSharingOptOut(patientId: patientId))
                 optOut = state
                 optOutNotice = "sharing_optout_saved_off".localized
@@ -620,10 +627,6 @@ final class SharingPrivacyViewModel: ObservableObject {
 
     /// The web's generic wording, plus the server's own message when it sent one.
     private static func failureText(_ error: Error) -> String {
-        let base = "sharing_optout_failed".localized
-        if case let APIError.httpError(_, message) = error, let message, !message.isEmpty {
-            return base + " " + message
-        }
-        return base
+        FamilyRecords.failure(error)
     }
 }

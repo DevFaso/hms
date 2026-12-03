@@ -135,7 +135,7 @@ class AuthInterceptor @Inject constructor(
                 body.refreshToken?.let { tokenStorage.refreshToken = it }
                 true
             } else {
-                tokenStorage.clearAll()
+                tokenStorage.endSession()
                 false
             }
         } catch (e: Exception) {

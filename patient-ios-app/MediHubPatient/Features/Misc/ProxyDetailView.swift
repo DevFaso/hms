@@ -1,6 +1,21 @@
 import SwiftUI
 
 struct ProxyDetailView: View {
+    @ObservedObject var family: FamilyAccessViewModel
+    let id: String?
+    let isGrantor: Bool
+
+    var body: some View {
+        if let id, let row = (isGrantor ? family.grantedByMe : family.accessIHave).first(where: { $0.id == id }) {
+            ProxyDetailContent(proxy: row, isGrantor: isGrantor,
+                               revokeAction: isGrantor && row.revocableByMe == true ? { Task { await family.revoke(proxyId: id) } } : nil)
+        } else if let reason = family.errorMessage {
+            Text(reason)
+        }
+    }
+}
+
+private struct ProxyDetailContent: View {
     let proxy: ProxyResponse
     /// true when viewing from "Granted by Me" (grantor perspective)
     let isGrantor: Bool

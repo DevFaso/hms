@@ -12,7 +12,7 @@ final class ProxyHistoryTests: XCTestCase {
             guard accepted else { return (404, Data()) }
             let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             let second = query.contains(URLQueryItem(name: "page", value: "1"))
-            if second && refuseSecond { return (403, Data()) }
+            if second && refuseSecond { return (403, StubURLProtocol.json(["message": "Accès retiré."])) }
             let rows = second ? [["id": "older"]] : (0..<50).map { ["id": "fixture-\($0)"] }
             return (200, StubURLProtocol.json(["success": true, "data": [
                 "content": rows, "totalPages": 2, "totalElements": 51, "last": second]]))
@@ -28,7 +28,7 @@ final class ProxyHistoryTests: XCTestCase {
         refuseSecond = true
         await vm.load(patientId: "grantor", kind: .billing)
         XCTAssertTrue(vm.invoices.isEmpty)
-        XCTAssertNotNil(vm.errorMessage)
+        XCTAssertEqual(vm.errorMessage, "Accès retiré.")
     }
 
     func testRefusedSecondPatientClearsTheFirstPatientsAppointments() async {

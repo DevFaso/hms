@@ -167,13 +167,13 @@ class AuthRepository @Inject constructor(
             ?.takeIf { it.isSuccessful }
             ?.body()
         if (boot != null && !isPatient(boot.roles)) {
-            tokenStorage.clearAll()
+            tokenStorage.endSession()
             return AuthResult.Error(R.string.login_error_patients_only)
         }
         val userId = boot?.userId?.takeIf { it.isNotBlank() }
             ?: fallbackUserId?.takeIf { !sso && it.isNotBlank() }
         if (userId == null) {
-            tokenStorage.clearAll()
+            tokenStorage.endSession()
             return AuthResult.Error(R.string.login_error_session)
         }
         tokenStorage.userId = userId
@@ -232,7 +232,7 @@ class AuthRepository @Inject constructor(
         val endSessionIntent = if (tokenStorage.hasOidcSession) {
             runCatching { keycloak.buildEndSessionIntent() }.getOrNull()
         } else null
-        tokenStorage.clearAll()
+        tokenStorage.endSession()
         cookieJar.clear()
         _currentUser.value = null
         if (ending != null) appScope.launch { endSessionOnServer(ending) }

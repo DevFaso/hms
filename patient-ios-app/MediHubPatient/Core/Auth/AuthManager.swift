@@ -212,6 +212,7 @@ final class AuthManager: ObservableObject {
         // keep logout delegating through the service so the two paths cannot drift.
         KeycloakAuthService.shared.clear()
         // Photos and voice notes a clinician sent do not outlive the session.
+        FamilyRecords.clear()
         ChatAttachmentCache.shared.clear()
         currentUser = nil
         isAuthenticated = false
