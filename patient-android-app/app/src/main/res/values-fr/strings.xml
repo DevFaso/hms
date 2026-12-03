@@ -1018,4 +1018,6 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Prête à retirer à %1$s</string>
     <string name="medication_ready_since">Depuis le %1$s</string>
+    <string name="rx_printed_copy">Télécharger l’ordonnance imprimée</string>
+    <string name="rx_printed_copy_failed">L’ordonnance imprimée n’a pas pu être ouverte.</string>
 </resources>

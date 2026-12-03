@@ -8,6 +8,9 @@ import retrofit2.Response
 import retrofit2.http.*
 
 interface ApiService {
+    @GET("me/patient/prescriptions/{id}/printed-copy")
+    suspend fun printedPrescription(@Path("id") id: String): Response<ResponseBody>
+
 
     // ── Auth ──────────────────────────────────────────────────────────────────
     /** Login returns flat LoginResponse — NOT wrapped in ApiResponse. */

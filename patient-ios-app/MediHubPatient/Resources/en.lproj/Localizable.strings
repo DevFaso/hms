@@ -917,3 +917,6 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Ready for collection at %@";
 "medication_ready_since" = "Since %@";
+
+"rx_printed_copy" = "Download the printed prescription";
+"rx_printed_copy_failed" = "The printed prescription could not be opened.";
