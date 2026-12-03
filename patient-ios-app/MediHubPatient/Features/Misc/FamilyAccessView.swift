@@ -20,6 +20,8 @@ struct FamilyAccessView: View {
 
     private var content: some View {
         VStack(spacing: 0) {
+            if vm.revokeFailed { Text("family_revoke_failed".localized).foregroundStyle(.red) }
+            if !vm.isLoading, let notice = vm.notice { Text(notice.localized).padding(.horizontal) }
             Picker("", selection: $selectedTab) {
                 Text("granted_by_me".localized).tag(0)
                 Text("access_i_have".localized).tag(1)
@@ -38,8 +40,8 @@ struct FamilyAccessView: View {
         .navigationTitle("family_access".localized)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button { showGrantSheet = true } label: {
-                    Image(systemName: "plus.circle.fill")
+                if vm.rights?.grantFamilyAccess == true {
+                    Button { showGrantSheet = true } label: { Image(systemName: "plus.circle.fill") }
                 }
             }
         }
@@ -55,16 +57,16 @@ struct FamilyAccessView: View {
         Group {
             if vm.grantedByMe.isEmpty {
                 ContentUnavailableView("No Proxies Granted", systemImage: "person.2.slash",
-                                       description: Text("You haven't granted access to anyone. Tap + to add."))
+                                       description: Text("family_no_grants".localized))
             } else {
                 List {
                     ForEach(vm.grantedByMe) { proxy in
                         NavigationLink(destination: ProxyDetailView(
                             proxy: proxy,
                             isGrantor: true,
-                            revokeAction: { Task { await vm.revoke(proxyId: proxy.id ?? "") } }
+                            revokeAction: vm.mayRevoke(proxy) ? { Task { await vm.revoke(proxyId: proxy.id ?? "") } } : nil
                         )) {
-                            ProxyCard(proxy: proxy, showRevoke: true) {
+                            ProxyCard(proxy: proxy, showRevoke: vm.mayRevoke(proxy)) {
                                 Task { await vm.revoke(proxyId: proxy.id ?? "") }
                             }
                         }
@@ -254,6 +256,7 @@ struct GrantProxySheet: View {
     }
 
     private func grant() async {
+        guard vm.rights?.grantFamilyAccess == true else { return }
         isSubmitting = true
         errorMsg = nil
 
@@ -301,13 +304,35 @@ struct GrantProxySheet: View {
 
 @MainActor
 final class FamilyAccessViewModel: ObservableObject {
+    @Published var revokeFailed = false
+    @Published var rights: FamilyAccessRights?
+    var notice: String? {
+        switch rights?.band {
+        case "ADULT": return nil
+        case "UNDER_13": return "family_under_13"
+        case "AGE_13_14": return "family_13_14"
+        case "AGE_15_17": return "family_15_17"
+        default: return "family_rights_unknown"
+        }
+    }
+
+    func mayRevoke(_ row: ProxyResponse) -> Bool {
+        rights?.mayRevoke(verifiedParent: row.verifiedParentOrGuardian == true) == true
+    }
+
     @Published var grantedByMe: [ProxyResponse] = []
     @Published var accessIHave: [ProxyResponse] = []
     @Published var isLoading = false
 
     func loadAll() async {
         isLoading = true
+        rights = nil
         await withTaskGroup(of: Void.self) { group in
+            group.addTask { @MainActor in
+                struct ProfileRights: Decodable { let portalRights: FamilyAccessRights? }
+                let profile: ProfileRights? = try? await APIClient.shared.get(APIEndpoints.profile)
+                self.rights = profile?.portalRights
+            }
             group.addTask { @MainActor in
                 self.grantedByMe = await (try? APIClient.shared.get(APIEndpoints.proxies)) ?? []
             }
@@ -319,7 +344,11 @@ final class FamilyAccessViewModel: ObservableObject {
     }
 
     func revoke(proxyId: String) async {
-        let _: String? = try? await APIClient.shared.delete(APIEndpoints.revokeProxy(id: proxyId))
-        await loadAll()
+        guard let row = grantedByMe.first(where: { $0.id == proxyId }), mayRevoke(row) else { return }
+        revokeFailed = false
+        do {
+            try await APIClient.shared.sendNoContent(.DELETE, path: APIEndpoints.revokeProxy(id: proxyId))
+            await loadAll()
+        } catch { revokeFailed = true }
     }
 }

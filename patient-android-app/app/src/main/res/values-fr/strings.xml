@@ -1050,4 +1050,9 @@
     <string name="recovery_cancel">Annuler</string>
 
     <string name="account_phone_title">Téléphone du compte et du dossier</string>
+
+    <string name="family_under_13">Les accès familiaux sont gérés par un parent ou un tuteur vérifié.</string>
+    <string name="family_13_14">Vous pouvez consulter les accès familiaux. Un parent ou un tuteur doit en autoriser les changements.</string>
+    <string name="family_15_17">Un nouvel accès nécessite un parent ou un tuteur. Vous pouvez retirer les autres accès, sauf celui d’un parent ou tuteur vérifié.</string>
+    <string name="family_rights_unknown">Les droits d’accès familial sont indisponibles. Actualisez pour réessayer.</string>
 </resources>

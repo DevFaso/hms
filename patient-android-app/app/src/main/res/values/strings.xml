@@ -1050,4 +1050,9 @@
     <string name="recovery_cancel">Cancel</string>
 
     <string name="account_phone_title">Account and patient record phone</string>
+
+    <string name="family_under_13">Family access is managed by a verified parent or guardian.</string>
+    <string name="family_13_14">You can view family access. Changes require a parent or guardian.</string>
+    <string name="family_15_17">New access requires a parent or guardian. You can revoke access except that of a verified parent or guardian.</string>
+    <string name="family_rights_unknown">Family access permissions are unavailable. Refresh to try again.</string>
 </resources>

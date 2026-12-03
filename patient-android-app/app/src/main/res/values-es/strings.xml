@@ -1050,4 +1050,9 @@
     <string name="recovery_cancel">Cancelar</string>
 
     <string name="account_phone_title">Teléfono de la cuenta y del expediente</string>
+
+    <string name="family_under_13">El acceso familiar lo gestiona un padre, una madre o un tutor verificado.</string>
+    <string name="family_13_14">Puede consultar el acceso familiar. Los cambios requieren a un padre, una madre o un tutor.</string>
+    <string name="family_15_17">Un acceso nuevo requiere a un padre, una madre o un tutor. Puede retirar el acceso salvo el de un padre, madre o tutor verificado.</string>
+    <string name="family_rights_unknown">Los permisos de acceso familiar no están disponibles. Actualice para volver a intentarlo.</string>
 </resources>
