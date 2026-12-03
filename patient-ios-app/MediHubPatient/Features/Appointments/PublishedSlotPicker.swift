@@ -12,7 +12,7 @@ struct PublishedSlot: Decodable, Identifiable, Equatable {
     func booking(requestId: String, hospital: String, department: String, reason: String, notes: String) -> BookAppointmentRequest {
         let why = reason.trimmingCharacters(in: .whitespacesAndNewlines)
         let note = notes.trimmingCharacters(in: .whitespacesAndNewlines)
-        return BookAppointmentRequest(bookingRequestId: requestId, hospitalId: hospital, departmentId: department,
+        return BookAppointmentRequest(hospitalId: hospital, departmentId: department,
             staffId: staffId, date: date, startTime: startTime, endTime: endTime,
             reason: why.isEmpty ? nil : why, notes: note.isEmpty ? nil : note)
     }

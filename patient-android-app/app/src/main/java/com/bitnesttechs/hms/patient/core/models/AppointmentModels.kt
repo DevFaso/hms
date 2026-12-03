@@ -108,7 +108,7 @@ data class RescheduleAppointmentRequest(
 data class PublishedSlot(val slotId: String, val staffId: String, val staffName: String?,
                          val date: String, val startTime: String, val endTime: String) {
     fun booking(requestId: String, hospital: String, department: String, reason: String, notes: String) =
-        BookAppointmentRequest(bookingRequestId = requestId, hospitalId = hospital, departmentId = department,
+        BookAppointmentRequest(hospitalId = hospital, departmentId = department,
             staffId = staffId, date = date, startTime = startTime, endTime = endTime,
             reason = reason.trim().ifEmpty { null }, notes = notes.trim().ifEmpty { null })
 }
