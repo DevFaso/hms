@@ -121,7 +121,7 @@ class ActivationViewModel @Inject constructor(
     fun onEmail(value: String) = _state.update { it.copy(email = value, error = null) }
     fun submitPhone(phone: String, code: String?) {
         if (_state.value.activating || _state.value.sending || phone.isBlank()) return
-        if (code != null && !code.matches(Regex("[0-9]{6}"))) return
+        if (code != null) return
         _state.update { it.copy(activating = code != null, sending = code == null, linkSent = false, error = null) }
         viewModelScope.launch {
             val result = if (code == null) accounts.resendPhoneCode(phone) else accounts.activateByPhone(phone, code)
@@ -163,7 +163,8 @@ class ActivationViewModel @Inject constructor(
         val s = _state.value
         if (s.activating) return
         val token = AccountRepository.fromLink(s.link, "token")
-        if (token == null) {
+        val address = AccountRepository.fromLink(s.link, "email") ?: s.email.trim().takeIf { it.isNotEmpty() }
+        if (token == null || address == null) {
             _state.update { it.copy(error = FormError(R.string.activation_link_missing)) }
             return
         }
