@@ -29,7 +29,7 @@ class AccountRepository @Inject constructor(
 ) {
 
     suspend fun remindUsername(identifier: String): AccountResult = call {
-        val response = api.remindUsername(mapOf("identifier" to identifier.trim()))
+        val response = api.remindUsername(emptyMap())
         if (response.isSuccessful) AccountResult.Done else AccountResult.Failed(R.string.reminder_failed)
     }
 

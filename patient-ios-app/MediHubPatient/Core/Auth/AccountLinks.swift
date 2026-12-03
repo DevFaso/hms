@@ -69,7 +69,7 @@ enum PasswordRules {
 enum AccountService {
     static func remindUsername(contact: String, client: APIClient = .shared) async throws {
         try await client.sendNoContent(.POST, path: "/auth/username/reminder",
-            body: ["identifier": contact.trimmingCharacters(in: .whitespacesAndNewlines)], auth: .none)
+            body: nil, auth: .none)
     }
 
     /// `POST /auth/me/change-password` with an explicit bearer (no refresh:
