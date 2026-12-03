@@ -169,6 +169,15 @@ class AuthRepository @Inject constructor(
      * Keycloak id — so there a failed bootstrap ends the session rather than
      * leave the patient signed in with chat and notes silently unusable.
      */
+    suspend fun restoreSetupRequirements(): Boolean {
+        if (tokenStorage.hasOidcSession || tokenStorage.setupStatusKnown) return true
+        val response = try { api.getSetupRequirements() } catch (e: java.io.IOException) { return false }
+        val requirements = response.body()?.takeIf { response.isSuccessful } ?: return false
+        tokenStorage.needsUsernameChange = requirements.forceUsernameChange
+        tokenStorage.needsPasswordChange = requirements.forcePasswordChange
+        return true
+    }
+
     suspend fun completeSignIn(sso: Boolean, fallbackUserId: String? = null): AuthResult {
         val boot = runCatching { api.getSessionBootstrap() }.getOrNull()
             ?.takeIf { it.isSuccessful }

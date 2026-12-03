@@ -1,5 +1,10 @@
 import SwiftUI
 
+struct SetupRequirements: Decodable {
+    let forceUsernameChange: Bool
+    let forcePasswordChange: Bool
+}
+
 struct FirstLoginSetupView: View {
     @EnvironmentObject var auth: AuthManager
     @State private var username = ""

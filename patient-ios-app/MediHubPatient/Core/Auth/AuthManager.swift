@@ -16,6 +16,9 @@ final class AuthManager: ObservableObject {
     // MARK: - Published state
 
     @Published var isAuthenticated: Bool = false
+    private var setupCheckId = UUID()
+    @Published var checkingLegacySetup = false
+    @Published var setupCheckFailed = false
     @Published var needsUsernameChange = false
     @Published var needsPasswordChange = false
     var needsSetup: Bool { needsUsernameChange || needsPasswordChange }
@@ -28,6 +31,10 @@ final class AuthManager: ObservableObject {
             || KeychainHelper.shared.oidcAccessToken != nil
         needsUsernameChange = KeychainHelper.shared.needsUsernameChange
         needsPasswordChange = KeychainHelper.shared.needsPasswordChange
+        if isAuthenticated && KeychainHelper.shared.oidcAccessToken == nil && !KeychainHelper.shared.setupStatusKnown {
+            checkLegacySetup()
+            return
+        }
         guard isAuthenticated && !needsSetup else { return }
         // A session restored from a build that predates the bootstrap call
         // (an SSO session especially) has no persisted user id; resolve it
@@ -38,6 +45,25 @@ final class AuthManager: ObservableObject {
                 _ = try? await self.resolveSessionIdentity()
             }
             PushManager.shared.sessionDidStart()
+        }
+    }
+
+    func checkLegacySetup() {
+        let checkId = UUID()
+        setupCheckId = checkId
+        checkingLegacySetup = true
+        setupCheckFailed = false
+        Task {
+            do {
+                let flags: SetupRequirements = try await APIClient.shared.get("/auth/credentials/me")
+                guard isAuthenticated, setupCheckId == checkId else { return }
+                KeychainHelper.shared.needsUsernameChange = flags.forceUsernameChange
+                KeychainHelper.shared.needsPasswordChange = flags.forcePasswordChange
+                checkingLegacySetup = false
+                restoreSession()
+            } catch {
+                if isAuthenticated && setupCheckId == checkId { setupCheckFailed = true }
+            }
         }
     }
 
@@ -230,7 +256,10 @@ final class AuthManager: ObservableObject {
         // Photos and voice notes a clinician sent do not outlive the session.
         ChatAttachmentCache.shared.clear()
         currentUser = nil
+        setupCheckId = UUID()
         isAuthenticated = false
+        checkingLegacySetup = false
+        setupCheckFailed = false
         needsUsernameChange = false
         needsPasswordChange = false
 

@@ -3,6 +3,12 @@ package com.bitnesttechs.hms.patient.navigation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.Button
+import androidx.compose.ui.res.stringResource
+import com.bitnesttechs.hms.patient.R
+import com.bitnesttechs.hms.patient.features.account.AccountFormScaffold
+import com.bitnesttechs.hms.patient.features.account.FirstLoginSetupScreen
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import dagger.hilt.InstallIn
 import dagger.hilt.android.components.ActivityComponent
 import dagger.hilt.EntryPoint
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -52,7 +59,15 @@ fun AppNavigation() {
 
     // Check login state off the main thread to avoid blocking on EncryptedSharedPreferences
     var startDest by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
+    var attempt by remember { mutableIntStateOf(0) }
+    var restoreFailed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(attempt) {
+        restoreFailed = false
+        if (tokenStorage.isLoggedIn && !entryPoint.authRepository().restoreSetupRequirements()) {
+            restoreFailed = true
+            return@LaunchedEffect
+        }
         startDest = withContext(Dispatchers.IO) {
             when {
                 !tokenStorage.isLoggedIn -> Screen.Login.route
@@ -71,6 +86,18 @@ fun AppNavigation() {
         }
     }
 
+    if (restoreFailed) {
+        AccountFormScaffold(
+            stringResource(R.string.first_setup_title),
+            onBack = { scope.launch { entryPoint.authRepository().logout(); attempt++ } }
+        ) {
+            Text(stringResource(R.string.first_setup_failed))
+            Button(onClick = { attempt++ }) {
+                Text(stringResource(R.string.retry))
+            }
+        }
+        return
+    }
     if (startDest == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
@@ -96,7 +123,7 @@ fun AppNavigation() {
         }
 
         composable(Screen.AccountSetup.route) {
-            com.bitnesttechs.hms.patient.features.account.FirstLoginSetupScreen {
+            FirstLoginSetupScreen {
                 navController.navigate(Screen.Login.route) {
                     popUpTo(Screen.AccountSetup.route) { inclusive = true }
                 }

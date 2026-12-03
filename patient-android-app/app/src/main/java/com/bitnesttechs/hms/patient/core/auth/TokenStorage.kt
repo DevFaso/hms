@@ -74,6 +74,7 @@ class TokenStorage @Inject constructor(
     var needsPasswordChange: Boolean
         get() = prefs.getBoolean("setup_password", false)
         set(value) = prefs.edit().putBoolean("setup_password", value).apply()
+    val setupStatusKnown: Boolean get() = prefs.contains("setup_username") && prefs.contains("setup_password")
     val needsSetup: Boolean get() = needsUsernameChange || needsPasswordChange
 
     val isLoggedIn: Boolean get() = accessToken != null || oidcAccessToken != null

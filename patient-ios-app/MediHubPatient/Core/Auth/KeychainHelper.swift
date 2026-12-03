@@ -38,13 +38,16 @@ final class KeychainHelper {
     /// Persisted so the user id survives a relaunch. `AuthManager.currentUser`
     /// is only populated by `login(...)`, so anything deriving an id from it
     /// broke as soon as the app was reopened on a restored session.
+    var setupStatusKnown: Bool {
+        read(key: Keys.setupUsername) != nil && read(key: Keys.setupPassword) != nil
+    }
     var needsPasswordChange: Bool {
         get { read(key: Keys.setupPassword) == "1" }
-        set { if newValue { save("1", key: Keys.setupPassword) } else { delete(key: Keys.setupPassword) } }
+        set { _ = save(newValue ? "1" : "0", key: Keys.setupPassword) }
     }
     var needsUsernameChange: Bool {
         get { read(key: Keys.setupUsername) == "1" }
-        set { if newValue { save("1", key: Keys.setupUsername) } else { delete(key: Keys.setupUsername) } }
+        set { _ = save(newValue ? "1" : "0", key: Keys.setupUsername) }
     }
 
     var savedUserId: String? {
