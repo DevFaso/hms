@@ -1018,4 +1018,7 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Ready for collection at %1$s</string>
     <string name="medication_ready_since">Since %1$s</string>
+    <string name="published_slots_failed">Could not load appointment times.</string>
+    <string name="published_slots_empty">No appointments available on this date.</string>
+    <string name="published_slots_select">Select an appointment time</string>
 </resources>

@@ -916,3 +916,7 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Prête à retirer à %@";
 "medication_ready_since" = "Depuis le %@";
+
+"published_slots_failed" = "Impossible de charger les créneaux.";
+"published_slots_empty" = "Aucun créneau disponible ce jour.";
+"published_slots_select" = "Choisir un créneau";

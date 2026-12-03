@@ -146,6 +146,13 @@ interface ApiService {
      * the registration and the hospital/department pairing; the staff endpoint
      * (POST /appointments) skips both.
      */
+    @GET("me/patient/booking/hospitals/{hospital}/departments/{department}/slots")
+    suspend fun bookingSlots(@Path("hospital") hospital: String, @Path("department") department: String,
+        @Query("date") date: String, @Query("staffId") staffId: String?): Response<ApiResponse<List<PublishedSlot>>>
+
+    @GET("me/patient/appointments/{id}/reschedule-slots")
+    suspend fun rescheduleSlots(@Path("id") id: String, @Query("date") date: String): Response<ApiResponse<List<PublishedSlot>>>
+
     @POST("me/patient/appointments")
     suspend fun bookAppointment(@Body request: BookAppointmentRequest): Response<ApiResponse<AppointmentDto>>
 

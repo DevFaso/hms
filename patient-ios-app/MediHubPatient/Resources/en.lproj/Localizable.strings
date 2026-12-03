@@ -917,3 +917,7 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Ready for collection at %@";
 "medication_ready_since" = "Since %@";
+
+"published_slots_failed" = "Could not load appointment times.";
+"published_slots_empty" = "No appointments available on this date.";
+"published_slots_select" = "Select an appointment time";

@@ -1018,4 +1018,7 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Lista para recoger en %1$s</string>
     <string name="medication_ready_since">Desde el %1$s</string>
+    <string name="published_slots_failed">No se pudieron cargar los horarios.</string>
+    <string name="published_slots_empty">No hay citas disponibles para esta fecha.</string>
+    <string name="published_slots_select">Elegir un horario</string>
 </resources>
