@@ -1018,4 +1018,8 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Lista para recoger en %1$s</string>
     <string name="medication_ready_since">Desde el %1$s</string>
+    <string name="vitals_date_time">Fecha y hora</string>
+    <string name="vitals_body_position">Posición corporal</string>
+    <string name="vitals_clinically_significant">⚠ Clínicamente significativo</string>
+    <string name="vitals_breaths_per_minute">%1$d respiraciones/min</string>
 </resources>

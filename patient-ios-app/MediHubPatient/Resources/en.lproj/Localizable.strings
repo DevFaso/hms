@@ -917,3 +917,15 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Ready for collection at %@";
 "medication_ready_since" = "Since %@";
+
+/* Vital signs */
+"vitals_full_details" = "View Full Details";
+"vitals_recorded" = "Recorded";
+"vitals_source" = "Source";
+"vitals_recorded_by" = "Recorded By";
+"vitals_readings" = "Readings";
+"vitals_no_detail" = "No detailed readings available";
+"vitals_details_title" = "Vital Details";
+"respiratory_rate" = "Respiratory Rate";
+"blood_glucose" = "Blood Glucose";
+"vitals_breaths_per_minute" = "%d breaths/min";

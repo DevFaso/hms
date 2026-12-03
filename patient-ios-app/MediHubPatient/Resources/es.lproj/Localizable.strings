@@ -917,3 +917,15 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Lista para recoger en %@";
 "medication_ready_since" = "Desde el %@";
+
+/* Vital signs */
+"vitals_full_details" = "Ver todos los detalles";
+"vitals_recorded" = "Registro";
+"vitals_source" = "Fuente";
+"vitals_recorded_by" = "Registrado por";
+"vitals_readings" = "Mediciones";
+"vitals_no_detail" = "No hay mediciones detalladas disponibles";
+"vitals_details_title" = "Detalle de los signos vitales";
+"respiratory_rate" = "Frecuencia respiratoria";
+"blood_glucose" = "Glucemia";
+"vitals_breaths_per_minute" = "%d respiraciones/min";

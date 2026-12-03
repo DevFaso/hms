@@ -84,7 +84,7 @@ fun VitalsScreen(onBack: () -> Unit = {}, viewModel: VitalsViewModel = hiltViewM
                             Spacer(Modifier.height(8.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 latest.temperatureDisplay?.let { VitalTile(stringResource(R.string.temperature), it, Icons.Default.Thermostat, color = Color(0xFFFB8C00), modifier = Modifier.weight(1f)) }
-                                latest.oxygenDisplay?.let { VitalTile("SpO₂", it, Icons.Default.Air, color = Color(0xFF1E88E5), modifier = Modifier.weight(1f)) }
+                                latest.oxygenDisplay?.let { VitalTile(stringResource(R.string.oxygen_saturation), it, Icons.Default.Air, color = Color(0xFF1E88E5), modifier = Modifier.weight(1f)) }
                             }
                             Spacer(Modifier.height(8.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -180,7 +180,7 @@ private fun VitalDetailDialog(vital: VitalSignDto, onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(stringResource(R.string.vitals_recorded), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                VitalRow("Date/Time", vital.recordedDateDisplay)
+                VitalRow(stringResource(R.string.vitals_date_time), vital.recordedDateDisplay)
                 vital.sourceDisplay?.let { VitalRow(stringResource(R.string.vitals_source), it) }
                 vital.recordedByName?.let { VitalRow(stringResource(R.string.vitals_recorded_by), it) }
                 HorizontalDivider()
@@ -193,12 +193,12 @@ private fun VitalDetailDialog(vital: VitalSignDto, onDismiss: () -> Unit) {
                 vital.respiratoryRateDisplay?.let { VitalRow(stringResource(R.string.respiratory_rate), it) }
                 vital.bloodGlucoseDisplay?.let { VitalRow(stringResource(R.string.glucose), it) }
                 vital.weightDisplay?.let { VitalRow(stringResource(R.string.weight), it) }
-                vital.bodyPosition?.let { VitalRow("Body Position", it.replace("_", " ").replaceFirstChar { c -> c.uppercase() }) }
+                vital.bodyPosition?.let { VitalRow(stringResource(R.string.vitals_body_position), it.replace("_", " ").replaceFirstChar { c -> c.uppercase() }) }
 
                 if (vital.clinicallySignificant == true) {
                     HorizontalDivider()
                     Surface(shape = RoundedCornerShape(8.dp), color = Color(0xFFFEF3C7)) {
-                        Text("⚠ Clinically Significant", modifier = Modifier.padding(8.dp),
+                        Text(stringResource(R.string.vitals_clinically_significant), modifier = Modifier.padding(8.dp),
                             style = MaterialTheme.typography.labelSmall, color = Color(0xFF92400E),
                             fontWeight = FontWeight.SemiBold)
                     }

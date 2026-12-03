@@ -1,5 +1,7 @@
 package com.bitnesttechs.hms.patient.core.models
 
+import com.bitnesttechs.hms.patient.R
+import com.bitnesttechs.hms.patient.core.network.AppText
 import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
 
@@ -38,7 +40,7 @@ data class VitalSignDto(
     val oxygenDisplay: String?
         get() = spo2Percent?.let { "$it%" }
     val respiratoryRateDisplay: String?
-        get() = respiratoryRateBpm?.let { "$it breaths/min" }
+        get() = respiratoryRateBpm?.let { AppText.get(R.string.vitals_breaths_per_minute, it) }
     val bloodGlucoseDisplay: String?
         get() = bloodGlucoseMgDl?.let { "$it mg/dL" }
     val weightDisplay: String?
