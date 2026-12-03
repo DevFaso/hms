@@ -1,3 +1,4 @@
+import UserNotifications
 import XCTest
 @testable import MediHubPatient
 
@@ -45,6 +46,24 @@ final class PushRegistrationTests: XCTestCase {
         await queue.submit(body) { events.append("second") }
         await first.value
         XCTAssertEqual(events, ["first", "unbind", "second"])
+    }
+
+    func testOnlyGenericLocalizedChatAlertIsPresented() {
+        let content = UNMutableNotificationContent()
+        var alert = ["title-loc-key": "push_new_message_title", "loc-key": "push_new_message_body"]
+        content.userInfo = ["type": "CHAT_MESSAGE", "aps": ["alert": alert]]
+        XCTAssertTrue(PushNotificationDelegate.presentationOptions(for: content).contains(.banner))
+        alert["subtitle"] = "Synthetic result"
+        content.userInfo = ["type": "CHAT_MESSAGE", "aps": ["alert": alert]]
+        XCTAssertTrue(PushNotificationDelegate.presentationOptions(for: content).isEmpty)
+    }
+
+    func testUntrustedPreviewTextCannotAppearInForeground() {
+        let content = UNMutableNotificationContent()
+        content.userInfo = ["type": "CHAT_MESSAGE"]
+        content.title = "Synthetic patient name"
+        content.body = "Synthetic clinical result"
+        XCTAssertTrue(PushNotificationDelegate.presentationOptions(for: content).isEmpty)
     }
 
     func testDeviceTokenIsLowercaseHexWithNoSeparators() {
