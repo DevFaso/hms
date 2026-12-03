@@ -1,10 +1,5 @@
 import SwiftUI
 
-struct RecordHospital: Codable {
-    let hospitalId: String
-    let hospitalName: String?
-}
-
 struct PatientRecordRequest: Decodable, Identifiable {
     let id: String
     let status: String

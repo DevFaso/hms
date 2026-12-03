@@ -3,9 +3,6 @@ package com.bitnesttechs.hms.patient.core.models
 import com.squareup.moshi.JsonClass
 
 @JsonClass(generateAdapter = true)
-data class RecordHospital(val hospitalId: String, val hospitalName: String?)
-
-@JsonClass(generateAdapter = true)
 data class RecordRequestDto(
     val id: String, val status: String, val requestKind: String?, val requestedOn: String,
     val hospitalName: String?, val purpose: String?, val scopeDescription: String?, val dueOn: String?,
