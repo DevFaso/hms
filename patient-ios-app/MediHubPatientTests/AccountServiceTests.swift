@@ -22,6 +22,22 @@ final class AccountServiceTests: XCTestCase {
         super.tearDown()
     }
 
+    func testAccountEmailChangeRequestsDeliveryAndConfirmsTheCode() async throws {
+        let service = AccountEmailService(client: StubURLProtocol.client())
+        StubURLProtocol.responder = { _ in (200, StubURLProtocol.json(["delivery": [["outcome": "QUEUED"]]])) }
+        let result = try await service.request(email: " camille@example.test ", password: "fixture")
+        XCTAssertTrue(result.sent)
+        let request = try XCTUnwrap(StubURLProtocol.sent.first)
+        XCTAssertEqual(request.method, "POST")
+        XCTAssertTrue(request.path.hasSuffix("/auth/me/change-email"))
+        XCTAssertEqual(request.bodyJSON?["currentPassword"] as? String, "fixture")
+        XCTAssertEqual(request.bodyJSON?["newEmail"] as? String, "camille@example.test")
+        try await service.confirm(code: "012345")
+        let confirm = try XCTUnwrap(StubURLProtocol.sent.last)
+        XCTAssertTrue(confirm.path.hasSuffix("/auth/me/change-email/confirm"))
+        XCTAssertEqual(confirm.bodyJSON?["code"] as? String, "012345")
+    }
+
     // MARK: - Face ID credentials
 
     func testChangePasswordUpdatesTheFaceIdPassword() async throws {

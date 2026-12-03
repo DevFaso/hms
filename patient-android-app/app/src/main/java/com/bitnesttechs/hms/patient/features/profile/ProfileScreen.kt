@@ -374,6 +374,11 @@ fun ProfileScreen(
             if (viewModel.canChangePassword) {
                 item { ProfileSection(stringResource(R.string.password_label)) }
                 item {
+                    TextButton(onClick = { navController?.navigate("change_account_email") }) {
+                        Text(stringResource(R.string.account_email_title))
+                    }
+                }
+                item {
                     ProfileCard {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,

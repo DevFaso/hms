@@ -928,3 +928,14 @@
 "chat_record_memo" = "Record voice message";
 "chat_stop_memo" = "Finish voice message";
 "chat_add_attachments" = "Attach a photo or voice message";
+"account_email_title" = "Change account email";
+"account_email_new" = "New account email";
+"account_email_request" = "Request a code";
+"account_email_code" = "Verification code";
+"account_email_confirm" = "Confirm email change";
+"account_email_sent" = "Check the new email address for the code.";
+"account_email_undelivered" = "Code delivery could not be confirmed.";
+"account_email_restart" = "Start again";
+"account_email_done" = "Your account email has changed.";
+"account_email_expired" = "The request expired. Request a new code.";
+"account_email_failed" = "The request failed. Check your details and try again.";
