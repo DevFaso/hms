@@ -387,7 +387,7 @@ final class SharingPrivacyViewModel: ObservableObject {
     struct SharingRights: Decodable {
         let closeSharing: Bool
         let reopenSharing: Bool
-        func canChange(optedOut: Bool) -> Bool { optedOut ? reopenSharing : closeSharing }
+        func canChange(optedOut: Bool) -> Bool { optedOut ? false : closeSharing }
     }
     struct SharingProfile: Decodable {
         let id: String?

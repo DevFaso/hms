@@ -62,5 +62,5 @@ data class SharingProfile(val id: String?, val patientId: String?, val portalRig
 
 @JsonClass(generateAdapter = true)
 data class SharingRights(val closeSharing: Boolean, val reopenSharing: Boolean) {
-    fun canChange(optedOut: Boolean) = if (optedOut) reopenSharing else closeSharing
+    fun canChange(optedOut: Boolean) = if (optedOut) false else closeSharing
 }
