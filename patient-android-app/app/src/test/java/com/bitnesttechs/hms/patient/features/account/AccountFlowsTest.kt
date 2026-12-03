@@ -39,6 +39,27 @@ import java.io.IOException
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountFlowsTest {
 
+    @Test
+    fun accountEmailChangeWaitsForVerifiedCodeAndClearsExpiredRequests() = runTest {
+        val vm = AccountEmailChangeViewModel(api)
+        val fields = mapOf("newEmail" to "camille@example.test", "currentPassword" to "fixture")
+        coEvery { api.requestAccountEmail(fields) } returns Response.success(
+            com.bitnesttechs.hms.patient.core.models.AccountEmailDispatch())
+        vm.request(" camille@example.test ", "fixture")
+        assertTrue(vm.pending)
+        assertFalse(vm.done)
+        assertEquals(R.string.account_email_undelivered, vm.message)
+        coEvery { api.confirmAccountEmail(mapOf("code" to "012345")) } returns json(410)
+        vm.confirm("012345")
+        assertFalse(vm.done)
+        assertFalse(vm.pending)
+        assertEquals(R.string.account_email_expired, vm.message)
+        vm.request("camille@example.test", "fixture")
+        coEvery { api.confirmAccountEmail(mapOf("code" to "012345")) } returns Response.success(Unit)
+        vm.confirm("012345")
+        assertTrue(vm.done)
+    }
+
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
     @After fun tearDown() = Dispatchers.resetMain()
 

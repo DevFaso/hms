@@ -1018,4 +1018,15 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Ready for collection at %1$s</string>
     <string name="medication_ready_since">Since %1$s</string>
+    <string name="account_email_title">Change account email</string>
+    <string name="account_email_new">New account email</string>
+    <string name="account_email_request">Request a code</string>
+    <string name="account_email_code">Verification code</string>
+    <string name="account_email_confirm">Confirm email change</string>
+    <string name="account_email_sent">Check the new email address for the code.</string>
+    <string name="account_email_undelivered">Code delivery could not be confirmed.</string>
+    <string name="account_email_restart">Start again</string>
+    <string name="account_email_done">Your account email has changed.</string>
+    <string name="account_email_expired">The request expired. Request a new code.</string>
+    <string name="account_email_failed">The request failed. Check your details and try again.</string>
 </resources>
