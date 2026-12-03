@@ -8,6 +8,13 @@ import retrofit2.Response
 import retrofit2.http.*
 
 interface ApiService {
+    @GET("me/patient/imaging")
+    suspend fun imagingStudies(): Response<ApiResponse<List<PatientImagingStudy>>>
+
+    @Streaming
+    @GET("me/patient/imaging/images/{id}/content")
+    suspend fun imagingContent(@Path("id") id: String): Response<ResponseBody>
+
 
     // ── Auth ──────────────────────────────────────────────────────────────────
     /** Login returns flat LoginResponse — NOT wrapped in ApiResponse. */

@@ -76,7 +76,10 @@ object NetworkModule {
             .addInterceptor(acceptLanguage)
             .addInterceptor(authInterceptor)
             .addInterceptor(csrfInterceptor)
-            .addInterceptor(logging)
+            .addInterceptor { chain ->
+                if (chain.request().url.encodedPath.contains("/me/patient/imaging")) chain.proceed(chain.request())
+                else logging.intercept(chain)
+            }
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)

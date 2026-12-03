@@ -1018,4 +1018,20 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Lista para recoger en %1$s</string>
     <string name="medication_ready_since">Desde el %1$s</string>
+    <string name="imaging_title">Imágenes médicas</string>
+    <string name="imaging_empty">No hay informes de imágenes disponibles.</string>
+    <string name="imaging_failed">No se pudo cargar este contenido.</string>
+    <string name="imaging_open">Abrir imagen</string>
+    <string name="imaging_technique">Técnica</string>
+    <string name="imaging_findings">Hallazgos</string>
+    <string name="imaging_impression">Conclusión</string>
+    <string name="imaging_recommendations">Recomendaciones</string>
+    <string name="imaging_comparison">Comparación</string>
+    <string name="imaging_signed">Firmado por</string>
+    <string name="imaging_final">Definitivo</string>
+    <string name="imaging_corrected">Corregido</string>
+    <string name="imaging_amended">Modificado</string>
+    <string name="imaging_preliminary">Preliminar</string>
+    <string name="imaging_previous">Página anterior</string>
+    <string name="imaging_next">Página siguiente</string>
 </resources>

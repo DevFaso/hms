@@ -67,6 +67,7 @@ data class DrawerItem(@StringRes val labelRes: Int, val icon: ImageVector, val r
 val drawerItems = listOf(
     DrawerItem(R.string.dashboard, Icons.Default.Home, "tab_dashboard"),
     DrawerItem(R.string.appointments, Icons.Default.CalendarMonth, "tab_appointments"),
+    DrawerItem(R.string.imaging_title, Icons.Default.Image, "patient_imaging"),
     DrawerItem(R.string.lab_results, Icons.Default.Science, "lab_results"),
     DrawerItem(R.string.medications, Icons.Default.Medication, "medications"),
     DrawerItem(R.string.vitals, Icons.Default.Favorite, "vitals"),
@@ -237,6 +238,9 @@ fun MainScreen(onLogout: () -> Unit) {
                 }
 
                 // ── Dashboard destinations ────────────────────────────────────────
+                composable("patient_imaging") {
+                    com.bitnesttechs.hms.patient.features.imaging.PatientImagingScreen { navController.popBackStack() }
+                }
                 composable("lab_results") { LabResultsScreen(onBack = { navController.popBackStack() }) }
                 composable("medications") { MedicationsScreen(onBack = { navController.popBackStack() }) }
                 composable("billing") { BillingScreen(onBack = { navController.popBackStack() }) }

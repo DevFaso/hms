@@ -917,3 +917,20 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Ready for collection at %@";
 "medication_ready_since" = "Since %@";
+
+"imaging_title" = "Imaging";
+"imaging_empty" = "No imaging reports are available.";
+"imaging_failed" = "Could not load this content.";
+"imaging_open" = "Open image";
+"imaging_technique" = "Technique";
+"imaging_findings" = "Findings";
+"imaging_impression" = "Impression";
+"imaging_recommendations" = "Recommendations";
+"imaging_comparison" = "Comparison";
+"imaging_signed" = "Signed by";
+"imaging_final" = "Final";
+"imaging_corrected" = "Corrected";
+"imaging_amended" = "Amended";
+"imaging_preliminary" = "Preliminary";
+"imaging_previous" = "Previous page";
+"imaging_next" = "Next page";
