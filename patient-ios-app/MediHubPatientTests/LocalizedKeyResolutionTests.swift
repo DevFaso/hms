@@ -154,15 +154,17 @@ final class LocalizedKeyResolutionTests: XCTestCase {
     func testPatientScreenLabelsUseTheInAppLanguage() throws {
         let screens: Set<String> = [
             "AppointmentDetailView.swift", "AppointmentsView.swift", "BillingView.swift",
-            "FamilyAccessView.swift", "MiscViews.swift", "ProxyDetailView.swift",
+            "CareTeamView.swift", "FamilyAccessView.swift", "MiscViews.swift", "ProxyDetailView.swift",
             "VisitHistoryView.swift", "VisitSummariesView.swift"
         ]
         let files = try swiftSources().filter { screens.contains($0.lastPathComponent) }
         XCTAssertEqual(files.count, screens.count)
-        let literal = #"(?:\b(?:Label|Button|Text|Section|TextField|DatePicker|Picker|ProgressView|Toggle|LabeledContent|DisclosureGroup|SecureField|Menu|Link|GroupBox|Stepper|navigationTitle|alert|accessibilityLabel|ContentUnavailableView)\(\s*|\b(?:title|label):\s*)"([^"\\\n]*[A-Za-z][^"\\\n]*)"(?!\.localized)"#
+        let literal = #"(?:\b(?:Label|Button|Text|Section|TextField|DatePicker|Picker|ProgressView|Toggle|LabeledContent|DisclosureGroup|SecureField|Menu|Link|GroupBox|Stepper|navigationTitle|alert|accessibilityLabel|ContentUnavailableView)\(\s*|\bStatusBadge\(text:\s*|\b(?:title|label):\s*)"([^"\\\n]*[A-Za-z][^"\\\n]*)"(?!\.localized)"#
         for file in files {
             let source = stripComments(try String(contentsOf: file, encoding: .utf8))
             XCTAssertEqual(matches(literal, in: source), [], file.lastPathComponent)
+            let interpolatedPrefix = #"\bText\(\s*"([A-Za-z][^"\\\n]*)\\\("#
+            XCTAssertEqual(matches(interpolatedPrefix, in: source), [], file.lastPathComponent)
         }
     }
 
