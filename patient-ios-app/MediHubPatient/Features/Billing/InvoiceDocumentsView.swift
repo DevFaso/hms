@@ -43,7 +43,7 @@ struct InvoiceDocumentsView: View {
     @State private var request: Download?
     @State private var document: InvoicePDFDocument?
     @State private var exporting = false
-    @State private var filename = "invoice.pdf"
+    @State private var filename = ""
 
     private enum Download: Equatable {
         case invoice
@@ -105,7 +105,7 @@ struct InvoiceDocumentsView: View {
                 let file = try await APIClient.shared.downloadFile(Self.path(invoiceId, payment: payment))
                 try Task.checkCancellation()
                 document = try InvoicePDFDocument(bytes: file.data, mime: file.mimeType)
-                filename = payment == nil ? "invoice.pdf" : "receipt.pdf"
+                filename = payment == nil ? "billing_invoice_filename".localized : "billing_receipt_filename".localized
                 exporting = true
             } catch { if !Task.isCancelled { downloadFailed = true } }
             self.request = nil

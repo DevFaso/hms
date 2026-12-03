@@ -927,3 +927,5 @@
 
 "billing_file_error" = "Impossible de charger ou d’enregistrer le document. Réessayez.";
 "billing_invoice_documents" = "Facture et reçus";
+"billing_invoice_filename" = "facture.pdf";
+"billing_receipt_filename" = "reçu.pdf";

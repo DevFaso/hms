@@ -928,3 +928,5 @@
 
 "billing_file_error" = "No se pudo cargar o guardar el documento. Vuelva a intentarlo.";
 "billing_invoice_documents" = "Factura y recibos";
+"billing_invoice_filename" = "factura.pdf";
+"billing_receipt_filename" = "recibo.pdf";

@@ -1024,4 +1024,6 @@
     <string name="billing_no_receipts">No hay pagos confirmados</string>
     <string name="billing_file_error">No se pudo cargar o guardar el documento. Vuelva a intentarlo.</string>
     <string name="billing_invoice_documents">Factura y recibos</string>
+    <string name="billing_invoice_filename">factura.pdf</string>
+    <string name="billing_receipt_filename">recibo.pdf</string>
 </resources>

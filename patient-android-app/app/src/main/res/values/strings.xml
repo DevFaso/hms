@@ -1024,4 +1024,6 @@
     <string name="billing_no_receipts">No confirmed payments</string>
     <string name="billing_file_error">Could not load or save this document. Try again.</string>
     <string name="billing_invoice_documents">Invoice and receipts</string>
+    <string name="billing_invoice_filename">invoice.pdf</string>
+    <string name="billing_receipt_filename">receipt.pdf</string>
 </resources>

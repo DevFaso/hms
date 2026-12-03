@@ -140,10 +140,14 @@ fun BillingScreen(onBack: () -> Unit = {}, viewModel: BillingViewModel = hiltVie
                 }
             }
 
-            items(invoices, key = { it.id }) { invoice ->
+            items(invoices) { invoice ->
                 Column {
                     InvoiceCard(invoice = invoice, payEnabled = !isPaying, onPay = { payTarget = invoice })
-                    TextButton(onClick = { documentInvoice = invoice.id }) { Text(stringResource(R.string.billing_invoice_documents)) }
+                    if (invoice.id.isNotBlank()) {
+                        TextButton(onClick = { documentInvoice = invoice.id }) {
+                            Text(stringResource(R.string.billing_invoice_documents))
+                        }
+                    }
                 }
             }
             item { Spacer(Modifier.height(16.dp)) }

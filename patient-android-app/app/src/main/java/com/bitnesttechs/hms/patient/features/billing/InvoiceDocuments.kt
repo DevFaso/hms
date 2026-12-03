@@ -52,7 +52,8 @@ internal fun InvoiceDocuments(invoiceId: String, model: BillingViewModel, dismis
         scope.launch {
             try {
                 pending = withContext(Dispatchers.IO) { model.downloadPdf(invoiceId, paymentId) }
-                save.launch(if (paymentId == null) "invoice.pdf" else "receipt.pdf")
+                val name = if (paymentId == null) R.string.billing_invoice_filename else R.string.billing_receipt_filename
+                save.launch(context.getString(name))
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { pending = null; busy = false; fileFailed = true }
         }

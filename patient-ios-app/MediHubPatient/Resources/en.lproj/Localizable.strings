@@ -928,3 +928,5 @@
 
 "billing_file_error" = "Could not load or save this document. Try again.";
 "billing_invoice_documents" = "Invoice and receipts";
+"billing_invoice_filename" = "invoice.pdf";
+"billing_receipt_filename" = "receipt.pdf";
