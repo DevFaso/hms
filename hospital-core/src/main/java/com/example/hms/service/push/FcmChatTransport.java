@@ -31,7 +31,7 @@ public class FcmChatTransport implements MobilePushTransport {
     }
 
     private static URI projectEndpoint(String project) {
-        if (!project.matches("[a-zA-Z0-9-]+")) throw new IllegalArgumentException("Invalid FCM project ID");
+        if (!project.matches("[a-zA-Z0-9-]+")) throw new IllegalArgumentException("portal.chat.push.invalidFcmProject");
         return URI.create("https://fcm.googleapis.com/v1/projects/" + project + "/messages:send");
     }
 
