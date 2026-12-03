@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import OSLog
 import UIKit
 import UserNotifications
 
@@ -22,14 +23,15 @@ final class PushManager: ObservableObject {
     @Published var messagesRequest: MessagesRequest?
 
     private var deviceToken: Data?
-    /// Token and locale of the last registration attempted this session.
-    /// One attempt per sign-in, token change or language change — never a
-    /// retry loop: the push endpoints may not exist on every backend yet, and
-    /// a 404 there must cost one silent request, not one per screen.
-    private var lastAttempt: String?
+    private let registrations = PushRegistrationQueue()
     private var cancellables = Set<AnyCancellable>()
 
     private init() {
+        NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
+            .sink { [weak self] _ in
+                Task { @MainActor in await self?.uploadRegistration(locale: nil) }
+            }
+            .store(in: &cancellables)
         // The server composes the notification text in the registered locale,
         // so a language change re-registers. `@Published` emits BEFORE the
         // value changes, hence the value is passed along rather than re-read.
@@ -84,8 +86,8 @@ final class PushManager: ObservableObject {
     }
 
     /// Sign-out: the next session registers afresh.
-    func sessionDidEnd() {
-        lastAttempt = nil
+    func sessionDidEnd(revoking plan: SessionRevocationPlan) {
+        registrations.reset { await SessionRevoker.revoke(plan) }
     }
 
     private func uploadRegistration(locale: String?) async {
@@ -93,18 +95,14 @@ final class PushManager: ObservableObject {
         let body = PushRegistration.body(token: token,
                                          locale: locale ?? LocalizationManager.shared.currentLanguage,
                                          appVersion: PushRegistration.appVersion)
-        let attempt = body.token + "|" + body.locale
-        guard attempt != lastAttempt else { return }
-        // Recorded before the request, so a failure is not retried either.
-        lastAttempt = attempt
-        // Best effort and silent on ANY failure (404/405 included): the send
-        // side is off by default server-side, and a registration problem
-        // must never surface to the patient or hold up anything else.
-        try? await APIClient.shared.sendNoContent(
-            .PUT,
-            path: APIEndpoints.pushDevice(installationId: PushRegistration.installationId()),
-            body: body
-        )
+        let keychain = KeychainHelper.shared
+        guard let bearer = keychain.oidcAccessToken ?? keychain.accessToken else { return }
+        await registrations.submit(body) {
+            try await APIClient.shared.sendNoContent(
+                .PUT, path: APIEndpoints.pushDevice(installationId: PushRegistration.installationId()),
+                body: body, auth: .bearer(bearer)
+            )
+        }
     }
 
     // MARK: Tap handling
@@ -113,6 +111,50 @@ final class PushManager: ObservableObject {
     func handleNotificationTap(type: String?, senderId: String?) {
         guard type == "CHAT_MESSAGE" else { return }
         messagesRequest = MessagesRequest(senderId: senderId)
+    }
+}
+
+@MainActor
+final class PushRegistrationQueue {
+    private var accepted: PushDeviceRegistration?
+    private var tail: Task<Void, Never>?
+    private var session = UUID()
+    private var lastOperation = UUID()
+
+    func submit(_ body: PushDeviceRegistration, send: @escaping @MainActor () async throws -> Void) async {
+        let currentSession = session
+        let operation = enqueue {
+            guard self.session == currentSession, self.accepted != body else { return }
+            self.accepted = nil
+            do {
+                try await send()
+                if self.session == currentSession { self.accepted = body }
+            } catch {
+                Logger(subsystem: "com.bitnesttechs.hms.patient.native", category: "push")
+                    .notice("Push registration was not confirmed. A later lifecycle event can retry.")
+            }
+        }
+        await operation.value
+    }
+
+    func reset(revoke: (@MainActor () async -> Void)? = nil) {
+        session = UUID()
+        accepted = nil
+        if let revoke { _ = enqueue(revoke) }
+    }
+
+    // Finish any previous PUT before unbinding, and unbind before registering a new session.
+    private func enqueue(_ action: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let previous = tail
+        let id = UUID()
+        lastOperation = id
+        let task = Task { @MainActor in
+            await previous?.value
+            await action()
+            if self.lastOperation == id { self.tail = nil }
+        }
+        tail = task
+        return task
     }
 }
 

@@ -8639,6 +8639,7 @@
         "GENERAL": "General"
       },
       "AUDIT_ENTITY_TYPE": {
+        "PUSH_DEVICE": "Notification device",
         "CONTROLLED_STOCK_WITNESS": "Controlled-drug witness confirmation",
         "TRANSFUSION_BEDSIDE_VERIFIER": "Transfusion bedside second check",
         "FAMILY_ACCESS": "Family access",

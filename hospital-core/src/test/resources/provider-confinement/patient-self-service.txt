@@ -5,6 +5,7 @@
 # carry their reason there. Each acts on the caller's own record only.
 DELETE /me/patient/documents/{documentId}
 DELETE /me/patient/proxies/{proxyId}
+DELETE /me/push-devices/{installationId}
 DELETE /patients/{patientId}/record-sharing/opt-out
 GET /me/patient/access-log
 GET /me/patient/after-visit-summaries
@@ -94,3 +95,4 @@ PUT /me/patient/notifications/read-all
 PUT /me/patient/notifications/{notificationId}/read
 PUT /me/patient/profile
 PUT /me/patient/refills/{refillId}/cancel
+PUT /me/push-devices/{installationId}
