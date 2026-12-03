@@ -469,6 +469,12 @@ struct PatientVisitDocument: Decodable {
     let surgicalHistory: [VisitSurgical]?
     let familyHistory: [VisitFamily]?
     let noteAddenda: [VisitAddendum]?
+    static func load(id: String, client: APIClient = .shared) async throws -> Self {
+        let value: Self = try await client.get("/encounters/\(id)/avs")
+        guard value.encounterId == id else { throw URLError(.badServerResponse) }
+        return value
+    }
+
     let encounterId: String
     let pendingSignature: Bool?
     let dischargeDiagnoses: [String]?
@@ -540,9 +546,8 @@ private struct VisitDocumentView: View {
             .task(id: attempt) {
                 failed = false
                 do {
-                    let value: PatientVisitDocument = try await APIClient.shared.get("/encounters/\(id)/avs")
+                    let value = try await PatientVisitDocument.load(id: id)
                     guard !Task.isCancelled else { return }
-                    guard value.encounterId == id else { failed = true; return }
                     document = value
                 } catch {
                     if !Task.isCancelled { failed = true }
