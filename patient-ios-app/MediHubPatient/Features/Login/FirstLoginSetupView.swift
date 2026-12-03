@@ -59,7 +59,6 @@ struct FirstLoginSetupView: View {
 
     static func complete(current: String, username: String?, password: String?, client: APIClient = .shared) async throws {
         var fields = ["currentPassword": current]
-        fields["newUsername"] = username?.trimmingCharacters(in: .whitespacesAndNewlines)
         fields["newPassword"] = password
         try await client.sendNoContent(.POST, path: "/auth/me/complete-setup", body: fields)
     }

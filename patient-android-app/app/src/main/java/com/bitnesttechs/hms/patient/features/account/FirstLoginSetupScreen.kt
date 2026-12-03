@@ -36,7 +36,6 @@ class FirstLoginSetupViewModel @Inject constructor(
             try {
                 val fields = buildMap {
                     put("currentPassword", current)
-                    if (rename) put("newUsername", username.trim())
                     if (rotate) put("newPassword", password)
                 }
                 if (api.completeSetup(fields).isSuccessful) {
