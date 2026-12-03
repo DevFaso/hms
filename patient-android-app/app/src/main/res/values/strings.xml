@@ -1018,4 +1018,8 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Ready for collection at %1$s</string>
     <string name="medication_ready_since">Since %1$s</string>
+    <string name="record_blood_confirmed">confirmed by the laboratory</string>
+    <string name="record_blood_declared">declared, not verified</string>
+    <string name="record_blood_conflict">Differs from the declared group (%1$s, not verified)</string>
+    <string name="record_unknown_hospital">Unnamed hospital</string>
 </resources>

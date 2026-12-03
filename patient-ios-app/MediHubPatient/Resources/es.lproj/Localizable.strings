@@ -917,3 +917,13 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Lista para recoger en %@";
 "medication_ready_since" = "Desde el %@";
+
+"record_blood_confirmed" = "confirmado por el laboratorio";
+
+"record_blood_declared" = "declarado, no verificado";
+
+"record_blood_conflict" = "Difiere del grupo declarado (%@, no verificado)";
+
+"record_unknown_hospital" = "Hospital sin nombre";
+
+"record_no_conditions" = "Sin afecciones activas";

@@ -1018,4 +1018,8 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Prête à retirer à %1$s</string>
     <string name="medication_ready_since">Depuis le %1$s</string>
+    <string name="record_blood_confirmed">confirmé par le laboratoire</string>
+    <string name="record_blood_declared">déclaré, non vérifié</string>
+    <string name="record_blood_conflict">Diffère du groupe déclaré (%1$s, non vérifié)</string>
+    <string name="record_unknown_hospital">Hôpital sans nom</string>
 </resources>

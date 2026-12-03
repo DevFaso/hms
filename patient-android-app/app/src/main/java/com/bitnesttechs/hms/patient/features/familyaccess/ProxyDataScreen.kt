@@ -304,36 +304,18 @@ private fun RecordsSummary(viewModel: ProxyDataViewModel, padding: PaddingValues
                 }
             }
         }
-        // Chronic conditions
-        if (!s.chronicConditions.isNullOrEmpty()) {
-            item {
-                SectionCard(stringResource(R.string.chronic_conditions), Icons.Default.MonitorHeart) {
-                    s.chronicConditions!!.forEach { condition ->
-                        Text("• $condition", style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-            }
-        }
         // Active diagnoses
-        if (!s.activeDiagnoses.isNullOrEmpty()) {
+        if (s.conditions.isNotEmpty()) {
             item {
                 SectionCard(stringResource(R.string.active_diagnoses), Icons.Default.MedicalInformation) {
-                    s.activeDiagnoses!!.forEach { dx ->
+                    s.conditions.forEach { dx ->
                         Text("• $dx", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
         }
-        // Stats
-        item {
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(stringResource(R.string.proxy_summary), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(8.dp))
-                    Text(stringResource(R.string.proxy_medication_count, s.medicationCount), style = MaterialTheme.typography.bodyMedium)
-                    Text(stringResource(R.string.proxy_lab_result_count, s.labResultCount), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
+        s.currentMedications?.let { visibleMedications ->
+            item { Text(stringResource(R.string.proxy_medication_count, visibleMedications.size)) }
         }
     }
 }

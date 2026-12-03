@@ -109,8 +109,8 @@ fun DashboardScreen(
                             modifier = Modifier.padding(16.dp),
                             horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
-                            StatChip("Medications", summary.medicationCount.toString(), Icons.Default.Medication)
-                            StatChip("Lab Results", summary.labResultCount.toString(), Icons.Default.Science)
+                            StatChip(stringResource(R.string.medications), summary.medicationCount?.toString() ?: "—", Icons.Default.Medication)
+                            StatChip(stringResource(R.string.lab_results), summary.labResultCount?.toString() ?: "—", Icons.Default.Science)
                         }
                     }
                 }
@@ -135,10 +135,10 @@ fun DashboardScreen(
                 }
 
                 // Active conditions
-                if (!summary.activeDiagnoses.isNullOrEmpty()) {
+                if (summary.conditions.isNotEmpty()) {
                     item {
                         SectionCard(title = stringResource(R.string.active_conditions)) {
-                            summary.activeDiagnoses.forEach { condition ->
+                            summary.conditions.forEach { condition ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(
                                         Modifier.size(8.dp).clip(CircleShape)
@@ -153,24 +153,7 @@ fun DashboardScreen(
                     }
                 }
 
-                // Chronic conditions
-                if (!summary.chronicConditions.isNullOrEmpty()) {
-                    item {
-                        SectionCard(title = stringResource(R.string.chronic_conditions)) {
-                            summary.chronicConditions.forEach { condition ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(
-                                        Modifier.size(8.dp).clip(CircleShape)
-                                            .background(WarningAmber)
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(condition, style = MaterialTheme.typography.bodyMedium)
-                                }
-                                Spacer(Modifier.height(4.dp))
-                            }
-                        }
-                    }
-                }
+
             }
 
             // Quick links

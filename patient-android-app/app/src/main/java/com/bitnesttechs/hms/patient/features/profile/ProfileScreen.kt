@@ -258,7 +258,7 @@ fun ProfileScreen(
             item { ProfileSection(stringResource(R.string.medical_information)) }
             item {
                 ProfileCard {
-                    profile?.bloodType?.let { ProfileRow(Icons.Default.Bloodtype, stringResource(R.string.blood_type), it) }
+                    profile?.let { com.bitnesttechs.hms.patient.features.healthrecords.RecordIdentity(it) }
                     profile?.allergiesList?.takeIf { it.isNotEmpty() }?.let {
                         ProfileRow(Icons.Default.Warning, stringResource(R.string.allergies), it.joinToString(", "))
                     }

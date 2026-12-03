@@ -21,6 +21,16 @@ struct UserDTO: Codable, Identifiable {
 
 struct PatientProfileDTO: Codable, Identifiable {
     // API returns "id" directly — also accept "patientId" for compat
+    let hospitalRecords: [RecordHospital]?
+    let bloodGroup: ProfileBloodGroup?
+    var declaredGroup: String? { [bloodGroup?.declared, bloodType].compactMap { $0 }.first { !$0.isEmpty } }
+    var confirmedGroup: String? { bloodGroup?.confirmed.flatMap { $0.isEmpty ? nil : $0 } }
+    var conflictingGroup: String? {
+        guard let confirmedGroup, let declaredGroup,
+              bloodGroup?.discrepancy ?? (confirmedGroup != declaredGroup) else { return nil }
+        return declaredGroup
+    }
+    var numberedRecords: [RecordHospital] { (hospitalRecords ?? []).filter { $0.mrn?.isEmpty == false } }
     let rawId: String?
     let patientId: String?
     var id: String? {
@@ -71,9 +81,10 @@ struct PatientProfileDTO: Codable, Identifiable {
     let insurancePlanType: String?
 
     /// allergies comes as String from /profile, [String] from /health-summary
-    let allergies: FlexibleAllergies
+    let allergies: FlexibleAllergies?
 
     enum CodingKeys: String, CodingKey {
+        case hospitalRecords, bloodGroup
         case rawId = "id"
         case patientId, firstName, lastName, middleName, dateOfBirth, gender
         case email, phone, address
@@ -93,7 +104,7 @@ struct PatientProfileDTO: Codable, Identifiable {
     }
 
     var allergiesList: [String] {
-        allergies.values
+        allergies?.values ?? []
     }
 
     var displayPhone: String? {
@@ -137,6 +148,16 @@ struct FlexibleAllergies: Codable {
 // MARK: - Health Summary (matches HealthSummaryDTO)
 
 struct HealthSummaryDTO: Codable {
+    let medicationTotal: Int?
+    let labResultTotal: Int?
+
+    var conditions: [String] {
+        var seen = Set<String>()
+        return ((activeDiagnoses ?? []) + (chronicConditions ?? []))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+    }
+
     let profile: PatientProfileDTO?
     let recentLabResults: [LabResultDTO]?
     let currentMedications: [MedicationDTO]?
@@ -182,4 +203,12 @@ struct PatientProfileUpdateDTO: Encodable {
 struct ProfileImageResponse: Codable {
     let message: String?
     let imageUrl: String?
+}
+
+struct ProfileBloodGroup: Codable {
+    let declared: String?
+    let confirmed: String?
+    let confirmedHospitalName: String?
+    let confirmedAt: String?
+    let discrepancy: Bool?
 }
