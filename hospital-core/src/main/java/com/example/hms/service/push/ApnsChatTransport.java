@@ -89,7 +89,8 @@ public class ApnsChatTransport implements MobilePushTransport {
         return bearer;
     }
 
-    @Override public void send(String deviceToken, UUID senderId) throws IOException, InterruptedException {
+    @Override
+    public void send(String deviceToken, UUID senderId) throws IOException, InterruptedException {
         if (!deviceToken.matches("[0-9a-fA-F]+")) throw new IOException("Invalid APNs device identifier");
         var request = HttpRequest.newBuilder(endpoint.resolve(deviceToken))
                 .timeout(Duration.ofSeconds(5)).header("authorization", "bearer " + bearer())

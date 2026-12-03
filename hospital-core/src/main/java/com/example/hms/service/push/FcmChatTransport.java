@@ -49,7 +49,8 @@ public class FcmChatTransport implements MobilePushTransport {
                 "data", Map.of("type", "CHAT_MESSAGE", "senderId", senderId.toString())));
     }
 
-    @Override public void send(String deviceToken, UUID senderId) throws IOException, InterruptedException {
+    @Override
+    public void send(String deviceToken, UUID senderId) throws IOException, InterruptedException {
         credentials.refreshIfExpired();
         var request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(5))
                 .header("Authorization", "Bearer " + credentials.getAccessToken().getTokenValue())
