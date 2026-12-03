@@ -15,7 +15,7 @@ struct PrintedPrescription: FileDocument {
     }
 
     static func download(id: String, client: APIClient = .shared) async throws -> PrintedPrescription {
-        let (bytes, type) = try await client.downloadFile("/me/patient/prescriptions/\(id)/printed-copy")
+        let (bytes, type) = try await client.downloadFile("/me/patient/prescriptions/\(id)")
         guard type == "application/pdf", !bytes.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
         return PrintedPrescription(bytes: bytes)
     }
