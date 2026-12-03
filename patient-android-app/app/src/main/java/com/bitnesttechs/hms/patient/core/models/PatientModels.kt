@@ -275,5 +275,5 @@ data class GrantProxyRequest(
 @JsonClass(generateAdapter = true)
 data class FamilyAccessRights(val band: String, val grantFamilyAccess: Boolean, val revokeFamilyAccess: Boolean) {
     fun mayRevoke(verifiedParent: Boolean): Boolean =
-        revokeFamilyAccess && (!verifiedParent || band == "ADULT")
+        revokeFamilyAccess && (band == "ADULT")
 }

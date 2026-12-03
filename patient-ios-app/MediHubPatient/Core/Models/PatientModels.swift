@@ -24,7 +24,7 @@ struct FamilyAccessRights: Codable {
     let grantFamilyAccess: Bool
     let revokeFamilyAccess: Bool
     func mayRevoke(verifiedParent: Bool) -> Bool {
-        revokeFamilyAccess && (!verifiedParent || band == "ADULT")
+        revokeFamilyAccess && (band == "ADULT")
     }
 }
 
