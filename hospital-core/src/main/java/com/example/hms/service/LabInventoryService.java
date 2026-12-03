@@ -27,4 +27,13 @@ public interface LabInventoryService {
     void deactivate(UUID id, Locale locale);
 
     List<LabInventoryItemResponseDTO> getLowStockItems(UUID hospitalId, Locale locale);
+
+    /** QA D4146: a new lot of an item (lot number, expiry, quantity); the item's quantity is the sum of its lots. */
+    LabInventoryItemResponseDTO addLot(UUID itemId, com.example.hms.payload.dto.LabInventoryLotRequestDTO lot);
+
+    /** QA D4146: a lot's quantity, expiry or number changes. */
+    LabInventoryItemResponseDTO updateLot(UUID itemId, UUID lotId, com.example.hms.payload.dto.LabInventoryLotRequestDTO lot);
+
+    /** QA D4146: a lot is used up or withdrawn; it leaves the item's stock. */
+    LabInventoryItemResponseDTO removeLot(UUID itemId, UUID lotId);
 }

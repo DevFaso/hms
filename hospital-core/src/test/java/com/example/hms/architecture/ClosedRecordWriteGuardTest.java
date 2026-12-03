@@ -73,6 +73,8 @@ class ClosedRecordWriteGuardTest {
         "InventoryServiceImpl#updateInventoryItem", 1, NO_TERMINAL_STATE,
         "LabInstrumentServiceImpl#update", 1, NO_TERMINAL_STATE,
         "LabInventoryServiceImpl#update", 1, NO_TERMINAL_STATE,
+        // QA D4146: a lot is edited through its active item (a withdrawn item or lot answers 404), as the item is.
+        "LabInventoryServiceImpl#updateLot", 1, NO_TERMINAL_STATE,
         "LabReflexRuleServiceImpl#updateRule", 1, NO_TERMINAL_STATE,
         "LabTestDefinitionServiceImpl#update", 1, NO_TERMINAL_STATE,
         "LabTestDefinitionServiceImpl#updateReferenceRanges", 1, NO_TERMINAL_STATE,

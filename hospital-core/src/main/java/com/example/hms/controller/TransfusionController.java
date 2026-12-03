@@ -161,9 +161,14 @@ public class TransfusionController {
     @GetMapping("/units/assignable")
     @PreAuthorize(READER)
     @Operation(summary = "Units that can still be committed to a patient",
-               description = "On hand, in date, not already reserved. Shortest-dated first.")
-    public ResponseEntity<List<BloodUnitResponseDTO>> listAssignableUnits() {
-        return ResponseEntity.ok(transfusionService.listAssignableUnits());
+               description = "On hand, in date, not already reserved. Shortest-dated first. With requestId: only "
+                   + "the request's product, ABO/Rh compatible with the patient's group on file (QA D4955).")
+    public ResponseEntity<List<BloodUnitResponseDTO>> listAssignableUnits(
+        @RequestParam(required = false) UUID requestId
+    ) {
+        return ResponseEntity.ok(requestId == null
+            ? transfusionService.listAssignableUnits()
+            : transfusionService.listAssignableUnits(requestId));
     }
 
     @PostMapping("/units/{unitId}/discard")

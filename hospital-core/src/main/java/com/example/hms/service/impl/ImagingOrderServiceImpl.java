@@ -355,10 +355,11 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         // QA D1925 (r53): the steps follow each other; results come from a
         // signed report. A routine study needing pre-authorisation starts with
         // its number; an urgent or STAT one starts without it (provisional rule 1).
-        com.example.hms.service.support.ImagingOrderTransitions.require(order.getStatus(), request.getStatus());
         // QA D4140 (provisional): a request placed by a nurse or a midwife is not scheduled or started before a
         // physician of the hospital has authorised it. It can only be kept pending, declined or withdrawn.
+        // QA D4954 (r82): asked before the step order, so a start is refused for the reason that holds.
         authorisation().requireAuthorisedFor(order, request.getStatus());
+        com.example.hms.service.support.ImagingOrderTransitions.require(order.getStatus(), request.getStatus());
         // Policy rule 3 (provisional): a technician starts, completes or discontinues the exam; the
         // order itself (its schedule, its pre-authorisation, calling it off before it starts) is not theirs.
         // QA D2915: what the caller is counts at the order's hospital (ImagingRoleScope), never
@@ -764,9 +765,10 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         ImagingOrder order = getOrderInScope(orderId);
         com.example.hms.service.support.CancelledOrders.requireNotCancelled(order.getStatus(),
             IMAGING_ORDER_CANCELLED_LOCKED);
-        com.example.hms.service.support.ImagingExamRecord.requireCheckInOpen(order.getStatus());
-        // QA D4140: no patient is checked in on a request no physician has authorised.
+        // QA D4140: no patient is checked in on a request no physician has authorised. QA D4954 (r82): asked
+        // first, so the refusal says the request waits for a physician, not that the exam is not open.
         authorisation().requireAuthorised(order);
+        com.example.hms.service.support.ImagingExamRecord.requireCheckInOpen(order.getStatus());
         // Whoever holds no exam role at the order's hospital is refused here; the answer itself changes nothing.
         roles().actsAsTechnician(order);
         if (order.getCheckedInAt() != null) {
@@ -792,9 +794,9 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         ImagingOrder order = getOrderInScope(orderId);
         com.example.hms.service.support.CancelledOrders.requireNotCancelled(order.getStatus(),
             IMAGING_ORDER_CANCELLED_LOCKED);
-        com.example.hms.service.support.ImagingExamRecord.requireRecordOpen(order.getStatus());
-        // QA D4140: nor is an exam recorded on one.
+        // QA D4140: nor is an exam recorded on one (QA D4954: asked before whether the record is open).
         authorisation().requireAuthorised(order);
+        com.example.hms.service.support.ImagingExamRecord.requireRecordOpen(order.getStatus());
         if (roles().actsAsTechnician(order)) {
             roles().requireMayPerform(order);
         }

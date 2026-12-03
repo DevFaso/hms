@@ -64,7 +64,15 @@
           <div class="form-row">
             <label
               >{{ 'LAB_INVENTORY.QUANTITY' | translate }} *
-              <input type="number" [(ngModel)]="form.quantity" name="quantity" required min="0" />
+              <!-- QA D4146: an item with lots counts its lots; the quantity is edited lot by lot. -->
+              <input
+                type="number"
+                [(ngModel)]="form.quantity"
+                name="quantity"
+                required
+                min="0"
+                [readonly]="hasLots()"
+              />
             </label>
             <label
               >{{ 'LAB_INVENTORY.UNIT' | translate }}
@@ -85,20 +93,120 @@
             >{{ 'LAB_INVENTORY.SUPPLIER' | translate }}
             <input type="text" [(ngModel)]="form.supplier" name="supplier" />
           </label>
-          <div class="form-row">
-            <label
-              >{{ 'LAB_INVENTORY.LOT_NUMBER' | translate }}
-              <input type="text" [(ngModel)]="form.lotNumber" name="lotNumber" />
-            </label>
-            <label
-              >{{ 'LAB_INVENTORY.EXPIRATION' | translate }}
-              <input type="date" [(ngModel)]="form.expirationDate" name="expirationDate" />
-            </label>
-          </div>
+          @if (!hasLots()) {
+            <div class="form-row">
+              <label
+                >{{ 'LAB_INVENTORY.LOT_NUMBER' | translate }}
+                <input type="text" [(ngModel)]="form.lotNumber" name="lotNumber" />
+              </label>
+              <label
+                >{{ 'LAB_INVENTORY.EXPIRATION' | translate }}
+                <input type="date" [(ngModel)]="form.expirationDate" name="expirationDate" />
+              </label>
+            </div>
+          }
           <label
             >{{ 'LAB_INVENTORY.NOTES' | translate }}
             <textarea [(ngModel)]="form.notes" name="notes" rows="3"></textarea>
           </label>
+          @if (editingId()) {
+            <!-- QA D4146 (r81, r82): the lots of the item, each with its expiry and quantity. -->
+            <fieldset class="lots" data-testid="inventory-lots">
+              <legend>{{ 'LAB_INVENTORY.LOTS' | translate }}</legend>
+              <p class="field-hint">{{ 'LAB_INVENTORY.LOTS_HINT' | translate }}</p>
+              @for (lot of editingLots(); track lot.id) {
+                <div class="lot-row" [attr.data-testid]="'inventory-lot-row-' + lot.id">
+                  <label
+                    >{{ 'LAB_INVENTORY.LOT_NUMBER' | translate }}
+                    <input
+                      appFormControl
+                      type="text"
+                      [(ngModel)]="lot.lotNumber"
+                      [name]="'lotNumber-' + lot.id"
+                    />
+                  </label>
+                  <label
+                    >{{ 'LAB_INVENTORY.EXPIRATION' | translate }}
+                    <input
+                      appFormControl
+                      type="date"
+                      [(ngModel)]="lot.expirationDate"
+                      [name]="'lotExpiry-' + lot.id"
+                    />
+                  </label>
+                  <label
+                    >{{ 'LAB_INVENTORY.QUANTITY' | translate }}
+                    <input
+                      appFormControl
+                      type="number"
+                      min="0"
+                      [(ngModel)]="lot.quantity"
+                      [name]="'lotQuantity-' + lot.id"
+                    />
+                  </label>
+                  <div class="lot-actions">
+                    <button
+                      type="button"
+                      class="btn-secondary btn-sm"
+                      [disabled]="lotBusy()"
+                      (click)="saveLot(lot)"
+                    >
+                      {{ 'COMMON.SAVE' | translate }}
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-secondary btn-sm danger"
+                      [disabled]="lotBusy()"
+                      (click)="removeLot(lot)"
+                    >
+                      {{ 'LAB_INVENTORY.REMOVE_LOT' | translate }}
+                    </button>
+                  </div>
+                </div>
+              }
+              <div class="lot-row lot-new" data-testid="inventory-lot-new">
+                <label
+                  >{{ 'LAB_INVENTORY.LOT_NUMBER' | translate }}
+                  <input
+                    appFormControl
+                    type="text"
+                    [(ngModel)]="newLot.lotNumber"
+                    name="newLotNumber"
+                  />
+                </label>
+                <label
+                  >{{ 'LAB_INVENTORY.EXPIRATION' | translate }}
+                  <input
+                    appFormControl
+                    type="date"
+                    [(ngModel)]="newLot.expirationDate"
+                    name="newLotExpiry"
+                  />
+                </label>
+                <label
+                  >{{ 'LAB_INVENTORY.QUANTITY' | translate }}
+                  <input
+                    appFormControl
+                    type="number"
+                    min="0"
+                    [(ngModel)]="newLot.quantity"
+                    name="newLotQuantity"
+                  />
+                </label>
+                <div class="lot-actions">
+                  <button
+                    type="button"
+                    class="btn-secondary btn-sm"
+                    data-testid="inventory-lot-add"
+                    [disabled]="lotBusy()"
+                    (click)="addLot()"
+                  >
+                    {{ 'LAB_INVENTORY.ADD_LOT' | translate }}
+                  </button>
+                </div>
+              </div>
+            </fieldset>
+          }
           <div class="form-actions">
             <button type="button" class="btn-secondary" (click)="cancelForm()">
               {{ 'COMMON.CANCEL' | translate }}
@@ -194,7 +302,18 @@
               <td>{{ item.category ?? '—' }}</td>
               <td>{{ item.quantity | countUnit: item.unit }}</td>
               <td>{{ item.reorderThreshold | countUnit: item.unit }}</td>
-              <td data-test="inventory-lot">{{ item.lotNumber || '—' }}</td>
+              <td data-test="inventory-lot">
+                {{ item.lotNumber || '—' }}
+                @if ((item.lots?.length ?? 0) > 1) {
+                  <!-- QA D4146: the other lots of the item, counted. -->
+                  <span class="cell-secondary" data-testid="inventory-more-lots">{{
+                    ((item.lots?.length ?? 0) - 1 === 1
+                      ? 'LAB_INVENTORY.MORE_LOTS_ONE'
+                      : 'LAB_INVENTORY.MORE_LOTS_OTHER'
+                    ) | translate: { count: (item.lots?.length ?? 0) - 1 }
+                  }}</span>
+                }
+              </td>
               <td>
                 {{
                   item.expirationDate

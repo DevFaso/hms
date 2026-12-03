@@ -307,6 +307,8 @@ export class TransfusionComponent implements OnInit {
     'RETURNED',
     'DISCARDED',
     'EXPIRED',
+    // QA D4160: a reaction's bag, kept as evidence.
+    'QUARANTINED',
   ];
   readonly reactionTypes: TransfusionReactionType[] = [
     'FEBRILE_NON_HEMOLYTIC',
@@ -960,7 +962,7 @@ export class TransfusionComponent implements OnInit {
       (u) => u.status === 'CROSSMATCHED' || u.status === 'ISSUED',
     );
     this.assignableUnits.set(held);
-    this.transfusion.listAssignableUnits().subscribe({
+    this.transfusion.listAssignableUnits(this.selectedRequest()?.id).subscribe({
       next: (list) =>
         this.assignableUnits.set([
           ...held,
@@ -1640,6 +1642,7 @@ export class TransfusionComponent implements OnInit {
         return 'status-preliminary';
       case 'CROSSMATCHED':
       case 'ISSUED':
+      case 'QUARANTINED':
         return 'status-progress';
       case 'CANCELLED':
       case 'DISCARDED':

@@ -41,9 +41,11 @@ public class RoleValidator {
      * that refuses the same condition for its own reason — the encounter
      * reads refuse a {@code null} scope the verified super-admin flag does not
      * back — says it in the same words, and a rewording here reaches both.
+     *
+     * <p>QA D4159 (r81, r82): a message key, so {@code BusinessException} answers in the caller's language; it
+     * was an English sentence, the one English line of the French lab outbox.
      */
-    public static final String HOSPITAL_CONTEXT_REQUIRED =
-        "Hospital context required. Please select an active hospital or include X-Hospital-Id header.";
+    public static final String HOSPITAL_CONTEXT_REQUIRED = "hospitalScope.refused.NO_HOSPITAL";
 
 
     private final UserRoleHospitalAssignmentRepository assignmentRepository;

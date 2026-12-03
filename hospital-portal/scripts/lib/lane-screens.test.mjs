@@ -87,6 +87,11 @@ test('D4163: the wide lane lists read as cards on a tablet instead of scrolling 
     ['lab', 'lab-outbox', 'lab-outbox.html'],
     ['lab', 'lab-release-worklist', 'lab-release-worklist.html'],
     ['lab', 'lab-staff-list', 'lab-staff-list.html'],
+    // QA D4163 (r82): the four lists still scrolling sideways at 768 px.
+    ['lab', 'lab.html'],
+    ['imaging', 'imaging.html'],
+    ['micro', 'microbiology.html'],
+    ['in-basket', 'lab-results-inbox', 'lab-results-inbox.html'],
   ]) {
     assert.match(app(...file), /<table[^>]*data-cards-tablet/, file.join('/'));
   }

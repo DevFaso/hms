@@ -72,6 +72,9 @@ public class ImagingCriticalNotificationService {
 
     /** The notice of the last step of the ladder and of every reminder after it: {3} the minutes unacknowledged. */
     static final String UNRESOLVED_KEY = "imaging.critical.unresolved";
+    /** QA D4952: the covering doctor's step, and the médecin-chef's, named in their notice. */
+    static final String COVER_KEY = "imaging.critical.escalation.cover";
+    static final String LEAD_KEY = "imaging.critical.escalation.lead";
 
     /** SMS is a 320-char channel and carries no findings text (the recall-SMS stance). */
     private static final int IMPRESSION_SNIPPET_LIMIT = 140;
@@ -229,6 +232,20 @@ public class ImagingCriticalNotificationService {
         return Boolean.TRUE.equals(other.getLatestVersion());
     }
 
+    /**
+     * QA D4952 (r82): as the lab's notices do, the covering doctor and the médecin-chef are told which step reached
+     * them; the prescriber keeps the plain escalation, and the unresolved steps say how long, to everyone.
+     */
+    private static NotificationText noticeFor(String recipient, String prescriber,
+                                              CriticalResultEscalationLadder.Step step, boolean unresolved,
+                                              NotificationText message) {
+        if (unresolved || (prescriber != null && recipient.equalsIgnoreCase(prescriber))) {
+            return message;
+        }
+        return NotificationText.of(step == CriticalResultEscalationLadder.Step.COVER ? COVER_KEY : LEAD_KEY,
+            message.args());
+    }
+
     private boolean escalateOne(ImagingReport report, LocalDateTime now) {
         if (handedOverToANewerVersion(report)) {
             return false;
@@ -251,8 +268,10 @@ public class ImagingCriticalNotificationService {
         }
 
         Set<String> chain = escalationRecipients(report, step);
+        String prescriber = resolveOrderingUsername(report);
         for (String recipient : chain) {
-            notificationService.createNotification(message.key(), message.args(), recipient, ESCALATION_TYPE);
+            NotificationText sent = noticeFor(recipient, prescriber, step, unresolved, message);
+            notificationService.createNotification(sent.key(), sent.args(), recipient, ESCALATION_TYPE);
         }
         if (step != CriticalResultEscalationLadder.Step.REMINDER) {
             // One SMS to the ordering provider at each step that widens the circle, and one to the clinicians

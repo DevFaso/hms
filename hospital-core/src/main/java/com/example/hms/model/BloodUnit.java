@@ -149,6 +149,7 @@ public class BloodUnit extends BaseEntity {
     public boolean isTerminal() {
         return status == BloodUnitStatus.TRANSFUSED
             || status == BloodUnitStatus.DISCARDED
-            || status == BloodUnitStatus.EXPIRED;
+            || status == BloodUnitStatus.EXPIRED
+            || status == BloodUnitStatus.QUARANTINED;
     }
 }

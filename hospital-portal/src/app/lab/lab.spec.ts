@@ -6,6 +6,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 
 import { EncounterService, EncounterResponse } from '../services/encounter.service';
+import { MicroCultureResponse, MicroService } from '../services/micro.service';
 import { LabComponent } from './lab';
 import {
   EXPECTED_PICKER_SUBLINES,
@@ -533,6 +534,39 @@ describe('LabComponent — performing laboratory', () => {
         )?.textContent,
       ).toContain('Tube inadapté');
     });
+  });
+
+  // QA D4145 (r81, r82): a completed culture order showed no result and no link to its report.
+  it('QA D4145 — a culture order shows its report, the organisms and a link to Microbiologie', async () => {
+    const o = order({ status: 'COMPLETED', labTestCulture: true, patientId: 'pat-1' });
+    await setup(['ROLE_DOCTOR'], [o]);
+    labService.listSpecimens.and.returnValue(of([]));
+    const micro = TestBed.inject(MicroService);
+    spyOn(micro, 'listForPatient').and.returnValue(
+      of([
+        {
+          id: 'cul-1',
+          labOrderId: o.id,
+          status: 'FINAL',
+          growthResult: 'GROWTH',
+          createdAt: '2026-11-28T10:00:00',
+          finalizedAt: '2026-11-28T16:00:00',
+          isolates: [{ id: 'i-1', organismName: 'Escherichia coli' }],
+        },
+        { id: 'cul-other', labOrderId: 'another-order', status: 'FINAL', isolates: [] },
+      ] as unknown as MicroCultureResponse[]),
+    );
+
+    component.viewOrder(o);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(micro.listForPatient).toHaveBeenCalledWith('pat-1');
+    expect(host.querySelector('[data-testid="detail-culture-cul-1"]')?.textContent).toContain(
+      'Escherichia coli',
+    );
+    expect(host.querySelector('[data-testid="detail-culture-link-cul-1"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="detail-culture-cul-other"]')).toBeNull();
   });
 
   it('QA D227: the specimens modal names the order by its short code, not the raw UUID', async () => {

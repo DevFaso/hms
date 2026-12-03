@@ -1,5 +1,5 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateModule } from '@ngx-translate/core';
@@ -503,5 +503,69 @@ describe('MicrobiologyComponent', () => {
       expect(history).toBeTruthy();
       expect(history.textContent).toContain('Escherichia coli');
     });
+  });
+});
+
+// QA D4145 (r81, r82): the list names the order and the organisms; a link from the lab order opens the report.
+describe('MicrobiologyComponent — QA D4145', () => {
+  it('lists the order code and the organisms, and opens the report a link names', async () => {
+    const micro = jasmine.createSpyObj<MicroService>('MicroService', ['list', 'get']);
+    const report = {
+      id: 'c9',
+      labOrderId: 'o9',
+      labOrderCode: 'LAB-000062',
+      labTestName: 'ECBU',
+      patientId: 'p1',
+      patientName: 'Salimata Test',
+      status: 'FINAL',
+      growthResult: 'GROWTH',
+      createdAt: '2026-11-28T10:00:00',
+      isolates: [{ id: 'i1', organismName: 'Proteus mirabilis', susceptibilities: [] }],
+      corrections: [],
+    } as unknown as MicroCultureResponse;
+    micro.list.and.returnValue(
+      of({ content: [report], totalElements: 1, totalPages: 1, number: 0 }),
+    );
+    micro.get.and.returnValue(of(report));
+    const lab = jasmine.createSpyObj<LabService>('LabService', ['listOrders']);
+    lab.listOrders.and.returnValue(of([]));
+    await TestBed.configureTestingModule({
+      imports: [MicrobiologyComponent, TranslateModule.forRoot()],
+      providers: [
+        provideHttpClient(withXhr()),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: MicroService, useValue: micro },
+        { provide: LabService, useValue: lab },
+        {
+          provide: ToastService,
+          useValue: jasmine.createSpyObj('ToastService', ['success', 'error', 'info']),
+        },
+        {
+          provide: RoleContextService,
+          useValue: roleContextStub({
+            superAdmin: false,
+            hospitalId: 'h1',
+            roles: ['ROLE_DOCTOR'],
+          }),
+        },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap: convertToParamMap({ culture: 'c9' }) } },
+        },
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(MicrobiologyComponent);
+    fixture.detectChanges();
+
+    const row = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="cultures-table"] tbody tr',
+    );
+    expect(row?.textContent).toContain('LAB-000062');
+    expect(row?.querySelector('[data-testid="culture-organisms"]')?.textContent).toContain(
+      'Proteus mirabilis',
+    );
+    expect(micro.get).toHaveBeenCalledWith('c9');
+    expect(fixture.componentInstance.selected()?.id).toBe('c9');
   });
 });

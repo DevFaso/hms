@@ -407,7 +407,7 @@ class ActingScopeResolverTest {
             produce(null, at(A, "ROLE_DOCTOR"), at(B, "ROLE_DOCTOR"));
             assertThatThrownBy(validator::requireActiveHospitalId)
                 .isInstanceOf(BusinessException.class)
-                .hasMessage(RoleValidator.HOSPITAL_CONTEXT_REQUIRED);
+                .hasMessage(com.example.hms.utility.MessageUtil.resolveOrRaw(RoleValidator.HOSPITAL_CONTEXT_REQUIRED));
         }
 
         @Test

@@ -135,7 +135,7 @@ class RoleValidatorTest {
         setAuthenticatedUser(UUID.randomUUID(), new SimpleGrantedAuthority("ROLE_SUPER_ADMIN"));
         org.assertj.core.api.Assertions.assertThatThrownBy(roleValidator::requireActiveHospitalId)
             .isInstanceOf(com.example.hms.exception.BusinessException.class)
-            .hasMessage(RoleValidator.HOSPITAL_CONTEXT_REQUIRED);
+            .hasMessage(com.example.hms.utility.MessageUtil.resolveOrRaw(RoleValidator.HOSPITAL_CONTEXT_REQUIRED));
         Mockito.verifyNoInteractions(assignmentRepository);
     }
 

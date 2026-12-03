@@ -93,6 +93,10 @@ const PATTERNS = [
   new RegExp(`(?:labelKey|valueKey):\\s*['"\`]${KEY}['"\`]`, 'g'),
   // QA D1525: the ultrasound observations keep each answer's key by name.
   new RegExp(`(?:trueKey|falseKey|notAssessedKey|legacyKey):\\s*['"\`]${KEY}['"\`]`, 'g'),
+  // QA D4957 (r82): `(cond ? 'NS.A' : 'NS.B') | translate` — both branches of a ternary of keys. The
+  // pipe pattern saw only the closing parenthesis, so a key filed under the wrong object printed raw.
+  new RegExp(`\\?\\s*['"\`]${KEY}['"\`]\\s*:`, 'g'),
+  new RegExp(`\\?\\s*['"\`][A-Z][A-Z0-9_.]*['"\`]\\s*:\\s*['"\`]${KEY}['"\`]`, 'g'),
 ];
 
 const defined = flatten(JSON.parse(readFileSync(EN, 'utf8')));

@@ -82,6 +82,12 @@ public interface TransfusionService {
     /** Units that can still be committed: on hand, in date, not reserved. */
     List<BloodUnitResponseDTO> listAssignableUnits();
 
+    /**
+     * QA D4955 (r82): the units that can still be committed to this request: its product, and, when the patient
+     * has a group on file, ABO/Rh compatible with it (a platelet bag failing only on Rh stays, for its override).
+     */
+    List<BloodUnitResponseDTO> listAssignableUnits(UUID requestId);
+
     BloodUnitResponseDTO discardUnit(UUID unitId, String reason);
 
     /** QA D4178: the laboratory records what became of a bag it issued and that was never hung. */

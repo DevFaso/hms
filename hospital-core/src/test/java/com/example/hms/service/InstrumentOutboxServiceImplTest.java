@@ -334,7 +334,10 @@ class InstrumentOutboxServiceImplTest {
         when(roleValidator.requireActiveHospitalId()).thenReturn(null);
         assertThatThrownBy(() -> service.retry(UUID.randomUUID()))
             .isInstanceOf(BusinessException.class)
-            .hasMessageContaining("Hospital context required");
+            .matches(e -> e.getMessage().contains("Hospital context required")
+                || e.getMessage().equals(com.example.hms.utility.MessageUtil.resolveOrRaw(
+                    com.example.hms.utility.RoleValidator.HOSPITAL_CONTEXT_REQUIRED)),
+                "the no-hospital refusal (QA D4159: a message key)");
         verify(outboxRepository, never()).findById(any());
         verify(outboxRepository, never()).save(any());
     }
@@ -447,7 +450,10 @@ class InstrumentOutboxServiceImplTest {
 
         assertThatThrownBy(() -> service.getMessage(id))
             .isInstanceOf(BusinessException.class)
-            .hasMessageContaining("Hospital context required");
+            .matches(e -> e.getMessage().contains("Hospital context required")
+                || e.getMessage().equals(com.example.hms.utility.MessageUtil.resolveOrRaw(
+                    com.example.hms.utility.RoleValidator.HOSPITAL_CONTEXT_REQUIRED)),
+                "the no-hospital refusal (QA D4159: a message key)");
         verify(outboxRepository, never()).findById(any());
         verify(auditEventLogService, never()).logEvent(any());
     }

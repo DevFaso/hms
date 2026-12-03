@@ -745,8 +745,8 @@ class TransfusionServiceImplTest {
         // the record must not show it still running.
         assertThat(admin.getStatus()).isEqualTo(TransfusionAdministrationStatus.STOPPED);
         assertThat(admin.getStopReason()).isNotBlank().doesNotContain("Transfusion reaction: ACUTE");
-        // The implicated bag is evidence for the workup, not stock.
-        assertThat(admin.getBloodUnit().getStatus()).isEqualTo(BloodUnitStatus.DISCARDED);
+        // The implicated bag is evidence for the workup, not stock (QA D4160: quarantined, not destroyed).
+        assertThat(admin.getBloodUnit().getStatus()).isEqualTo(BloodUnitStatus.QUARANTINED);
         verify(reactionRepository).save(any(TransfusionReaction.class));
     }
 
@@ -1254,6 +1254,29 @@ class TransfusionServiceImplTest {
         assertThat(service.listUnits(null)).hasSize(1);
         assertThat(service.listUnits("available")).hasSize(1);
         assertThat(service.listAssignableUnits()).hasSize(1);
+    }
+
+    /** QA D4955 (r82): for a plasma request of an A+ man the picker listed red cells, platelets, cryo and O plasma. */
+    @Test
+    void d4955_theUnitsForARequestAreItsProductAndCompatibleWithThePatient() {
+        TransfusionRequest plasma = request(group(AboGroup.A, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE),
+            TransfusionUrgency.ROUTINE);
+        plasma.setProductType(BloodProductType.FRESH_FROZEN_PLASMA);
+        BloodUnit redCells = unit(AboGroup.A, RhFactor.POSITIVE, BloodProductType.PACKED_RED_CELLS, BloodUnitStatus.AVAILABLE);
+        BloodUnit platelets = unit(AboGroup.A, RhFactor.POSITIVE, BloodProductType.PLATELETS, BloodUnitStatus.AVAILABLE);
+        BloodUnit oPlasma = unit(AboGroup.O, RhFactor.POSITIVE, BloodProductType.FRESH_FROZEN_PLASMA, BloodUnitStatus.AVAILABLE);
+        BloodUnit aPlasma = unit(AboGroup.A, RhFactor.NEGATIVE, BloodProductType.FRESH_FROZEN_PLASMA, BloodUnitStatus.AVAILABLE);
+        BloodUnit abPlasma = unit(AboGroup.AB, RhFactor.POSITIVE, BloodProductType.FRESH_FROZEN_PLASMA, BloodUnitStatus.AVAILABLE);
+        when(unitRepository.findAssignable(eq(hospitalId), any()))
+            .thenReturn(List.of(redCells, platelets, oPlasma, aPlasma, abPlasma));
+
+        assertThat(service.listAssignableUnits(plasma.getId())).extracting(BloodUnitResponseDTO::getId)
+            .containsExactly(aPlasma.getId(), abPlasma.getId());
+        assertThat(service.listAssignableUnits()).hasSize(5);
+        assertThat(service.listAssignableUnits((UUID) null)).hasSize(5);
+        // A patient with no group on file: the request's product only.
+        plasma.setBloodGroup(null);
+        assertThat(service.listAssignableUnits(plasma.getId())).hasSize(3);
     }
 
     @Test
@@ -1885,8 +1908,36 @@ class TransfusionServiceImplTest {
         service.recordReaction(running.getId(), reactionNow());
 
         assertThat(running.getStatus()).isEqualTo(TransfusionAdministrationStatus.STOPPED);
-        assertThat(running.getBloodUnit().getStatus()).isEqualTo(BloodUnitStatus.DISCARDED);
+        assertThat(running.getBloodUnit().getStatus()).isEqualTo(BloodUnitStatus.QUARANTINED);
         assertThat(running.getRequest().getStatus()).isEqualTo(TransfusionRequestStatus.COMPLETED);
+    }
+
+    /** QA D4160 (r81, r82): the nurse stops the bag first, then writes the reaction: the bag is quarantined. */
+    @Test
+    void d4160_aBagStoppedAtTheBedsideThenReportedForAReactionIsQuarantined() {
+        TransfusionAdministration running = running();
+        when(reactionRepository.save(any(TransfusionReaction.class))).thenAnswer(call -> call.getArgument(0));
+        service.stopAdministration(running.getId(), "Frissons, arrêt de la poche");
+        assertThat(running.getBloodUnit().getStatus()).isEqualTo(BloodUnitStatus.DISCARDED);
+
+        service.recordReaction(running.getId(), reactionNow());
+
+        assertThat(running.getBloodUnit().getStatus()).isEqualTo(BloodUnitStatus.QUARANTINED);
+        assertThat(running.getBloodUnit().isAssignable()).isFalse();
+        assertThat(running.getBloodUnit().isTerminal()).isTrue();
+    }
+
+    @Test
+    void d4160_aBagTheLaboratoryAlreadyDestroyedStaysDestroyed() {
+        TransfusionAdministration running = running();
+        when(reactionRepository.save(any(TransfusionReaction.class))).thenAnswer(call -> call.getArgument(0));
+        service.stopAdministration(running.getId(), "Voie veineuse perdue");
+        running.getBloodUnit().setDiscardReason("Détruite après enquête");
+
+        service.recordReaction(running.getId(), reactionNow());
+
+        assertThat(running.getBloodUnit().getStatus()).isEqualTo(BloodUnitStatus.DISCARDED);
+        assertThat(running.getBloodUnit().getDiscardReason()).isEqualTo("Détruite après enquête");
     }
 
     @Test

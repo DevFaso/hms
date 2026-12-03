@@ -106,6 +106,39 @@ public class LabInventoryController {
         return ResponseEntity.noContent().build();
     }
 
+    // ── QA D4146 (r81, r82): the lots of an item ─────────────────────────
+
+    @Operation(summary = "Add a lot to an inventory item",
+        description = "A new lot of the item (lot number, expiry, quantity). The item's quantity is the sum of its lots.")
+    @PostMapping("/{id}/lots")
+    @PreAuthorize(LOT_WRITERS)
+    public ResponseEntity<LabInventoryItemResponseDTO> addLot(
+            @PathVariable UUID id,
+            @Valid @RequestBody com.example.hms.payload.dto.LabInventoryLotRequestDTO lot) {
+        return ResponseEntity.ok(inventoryService.addLot(id, lot));
+    }
+
+    @Operation(summary = "Change a lot of an inventory item")
+    @PutMapping("/{id}/lots/{lotId}")
+    @PreAuthorize(LOT_WRITERS)
+    public ResponseEntity<LabInventoryItemResponseDTO> updateLot(
+            @PathVariable UUID id,
+            @PathVariable UUID lotId,
+            @Valid @RequestBody com.example.hms.payload.dto.LabInventoryLotRequestDTO lot) {
+        return ResponseEntity.ok(inventoryService.updateLot(id, lotId, lot));
+    }
+
+    @Operation(summary = "Remove a used-up or withdrawn lot from an inventory item")
+    @DeleteMapping("/{id}/lots/{lotId}")
+    @PreAuthorize(LOT_WRITERS)
+    public ResponseEntity<LabInventoryItemResponseDTO> removeLot(@PathVariable UUID id, @PathVariable UUID lotId) {
+        return ResponseEntity.ok(inventoryService.removeLot(id, lotId));
+    }
+
+    /** The roles that write the inventory (create, update, deactivate). */
+    private static final String LOT_WRITERS =
+        "hasAnyAuthority('ROLE_LAB_DIRECTOR','ROLE_LAB_MANAGER','ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')";
+
     @Operation(summary = "Get low-stock items for a hospital")
     @GetMapping("/hospital/{hospitalId}/low-stock")
     @PreAuthorize("hasAnyAuthority('ROLE_LAB_DIRECTOR','ROLE_LAB_MANAGER','ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')")

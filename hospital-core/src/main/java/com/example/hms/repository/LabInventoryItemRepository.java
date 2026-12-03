@@ -35,6 +35,15 @@ public interface LabInventoryItemRepository extends JpaRepository<LabInventoryIt
 
     Optional<LabInventoryItem> findByIdAndActiveTrue(UUID id);
 
+    /**
+     * QA D4146 (review of #1416): the item row, locked for the write that follows. Every write to an item's lots,
+     * and every edit of the item, takes it first, so the item's quantity stays the sum of its lots when two
+     * people change the stock at once. Taken before the item is read.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT i FROM LabInventoryItem i WHERE i.id = :id")
+    Optional<LabInventoryItem> lockById(@Param("id") UUID id);
+
     boolean existsByHospitalIdAndItemCode(UUID hospitalId, String itemCode);
 
     @Query("SELECT i FROM LabInventoryItem i WHERE i.hospital.id = :hospitalId "

@@ -4971,6 +4971,10 @@
       "COMPLETED_HINT": "Demandes dont tous les résultats sont validés",
       "CANCELLED": "Annulées"
     },
+    "CULTURE_TITLE": "Résultat de culture",
+    "CULTURE_PENDING": "Pas encore de rapport de culture : le laboratoire n’en a pas enregistré.",
+    "CULTURE_OPEN": "Ouvrir le rapport de culture",
+    "CULTURE_ORGANISMS": "Germes",
     "TIMELINE": {
       "TITLE": "Échantillon et suivi",
       "ORDERED": "Demandée",
@@ -5386,9 +5390,9 @@
     "DEACTIVATED": "Instrument désactivé.",
     "DEACTIVATE_ERROR": "Impossible de désactiver l'instrument.",
     "CONFIRM_DEACTIVATE": "Êtes-vous sûr de vouloir désactiver cet instrument ?",
-    "DATES": "Calibration et maintenance",
-    "LAST_CALIBRATION": "Dernière calibration",
-    "NEXT_CALIBRATION": "Prochaine calibration",
+    "DATES": "Étalonnage et maintenance",
+    "LAST_CALIBRATION": "Dernier étalonnage",
+    "NEXT_CALIBRATION": "Prochain étalonnage",
     "LAST_MAINTENANCE": "Dernière maintenance",
     "NEXT_MAINTENANCE": "Prochaine maintenance",
     "INACTIVE": "Désactivé",
@@ -5461,6 +5465,16 @@
     "COPY_ERROR": "Le message n’a pas pu être copié."
   },
   "LAB_INVENTORY": {
+    "LOTS": "Lots en stock",
+    "LOTS_HINT": "Chaque lot a sa date de péremption et sa quantité ; la quantité de l’article est leur somme.",
+    "ADD_LOT": "Ajouter le lot",
+    "REMOVE_LOT": "Retirer le lot",
+    "LOT_ADDED": "Lot ajouté",
+    "LOT_UPDATED": "Lot modifié",
+    "LOT_REMOVED": "Lot retiré",
+    "CONFIRM_REMOVE_LOT": "Retirer ce lot du stock ?",
+    "MORE_LOTS_ONE": "+ {{count}} autre lot",
+    "MORE_LOTS_OTHER": "+ {{count}} autres lots",
     "TITLE": "Inventaire de laboratoire",
     "SUBTITLE": "Gérer les consommables, réactifs et fournitures",
     "LOADING": "Chargement de l'inventaire…",
@@ -6063,8 +6077,6 @@
     "TOAST": {
       "VITALS_LOAD_FAILED": "Échec du chargement des signes vitaux",
       "MEDS_LOAD_FAILED": "Échec du chargement des médicaments",
-      "ORDERS_CULTURE_ONLY": "Seules les demandes ouvertes d’un examen configuré en culture sont proposées.",
-      "ORDERS_NONE_OPEN": "Aucune demande de culture ouverte. Seule une demande ouverte d’un examen configuré en culture peut recevoir un rapport de culture.",
       "ORDERS_LOAD_FAILED": "Échec du chargement des demandes",
       "HANDOFFS_LOAD_FAILED": "Échec du chargement des transmissions",
       "REASON_REQUIRED": "Un motif est requis pour la pause ou le refus",
@@ -11112,6 +11124,8 @@
     "acknowledgedBy": "Acquittée par {{name}} · {{time}}",
     "acknowledgedBySomebody": "Acquittée par un autre membre de l’équipe · {{time}}",
     "openPlatformItem": "Ouvrir",
+    "openImagingRequest": "Ouvrir la demande",
+    "openBloodBank": "Ouvrir la banque de sang",
     "platformRequest": {
       "open": "Écrire à la plateforme",
       "title": "Demande à la plateforme",
@@ -14049,6 +14063,8 @@
     "LATE_ENTRY": "saisie tardive"
   },
   "MICRO": {
+    "ORDERS_NONE_OPEN": "Aucune demande de culture ouverte. Seule une demande ouverte d’un examen configuré en culture peut recevoir un rapport de culture.",
+    "ORDERS_CULTURE_ONLY": "Seules les demandes ouvertes d’un examen configuré en culture sont proposées.",
     "OTHER_REPORTS_EARLIER_MANY": "Cette demande a aussi des comptes rendus plus anciens :",
     "OTHER_REPORTS_EARLIER": "Cette demande a aussi un compte rendu plus ancien :",
     "OTHER_REPORTS_LATER": "Un compte rendu plus récent existe pour cette demande : lisez-le avant de vous fier à celui-ci.",
@@ -14123,6 +14139,7 @@
     "COL_SOURCE": "Origine",
     "COL_STATUS": "Statut",
     "COL_GROWTH": "Croissance",
+    "COL_ORDER": "Demande",
     "INTERP_SUSCEPTIBLE": "Sensible",
     "INTERP_INTERMEDIATE": "Intermédiaire",
     "INTERP_RESISTANT": "Résistant",
@@ -14815,6 +14832,7 @@
     "UNIT_STATUS_TRANSFUSED": "Transfusée",
     "UNIT_STATUS_RETURNED": "Retournée",
     "UNIT_STATUS_DISCARDED": "Détruite",
+    "UNIT_STATUS_QUARANTINED": "En quarantaine (enquête sur la réaction)",
     "UNIT_STATUS_EXPIRED": "Périmée",
     "LOAD_ERROR": "Impossible de charger les données de la banque de sang",
     "REQUEST_CREATED": "Demande de transfusion enregistrée",

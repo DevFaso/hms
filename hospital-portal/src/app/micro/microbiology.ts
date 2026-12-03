@@ -18,6 +18,7 @@ import { RoleContextService } from '../core/role-context.service';
 import { finalize } from 'rxjs';
 import { LabOrderResponse, LabService } from '../services/lab.service';
 import { shortOrderCode } from '../shared/lab/order-code';
+import { ActivatedRoute } from '@angular/router';
 import {
   GROWTH_RESULTS,
   INTERPRETATIONS,
@@ -86,6 +87,8 @@ export class MicrobiologyComponent implements OnInit {
   private readonly confirm = inject(ConfirmService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly roleContext = inject(RoleContextService);
+  // Optional: the specs that build the page without a router still render it.
+  private readonly route = inject(ActivatedRoute, { optional: true });
 
   readonly growthResults = GROWTH_RESULTS;
   readonly methods = SUSCEPTIBILITY_METHODS;
@@ -178,6 +181,30 @@ export class MicrobiologyComponent implements OnInit {
 
   ngOnInit(): void {
     this.load();
+    this.openCultureFromLink();
+  }
+
+  /** QA D4145 (r81, r82): the lab order's « Voir le rapport de culture » opens that report here. */
+  private openCultureFromLink(): void {
+    const cultureId = this.route?.snapshot?.queryParamMap?.get('culture');
+    if (!cultureId) return;
+    this.microService
+      .get(cultureId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (culture) => {
+          if (culture) this.select(culture);
+        },
+        error: () => this.toast.error(this.translate.instant('MICRO.LOAD_FAILED')),
+      });
+  }
+
+  /** QA D4145: the organisms a culture grew, for the list and the lab order. */
+  organisms(culture: MicroCultureResponse): string {
+    return (culture.isolates ?? [])
+      .map((isolate) => isolate.organismName)
+      .filter((name) => !!name)
+      .join(', ');
   }
 
   load(): void {

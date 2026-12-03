@@ -355,9 +355,11 @@ export class UrgentAlertsBannerComponent {
   formatDate(iso: string | null): string {
     if (!iso) return '';
     return serverInstant(iso).toLocaleString(currentLocale(), {
+      // QA D4161 (r81, r82): the lane screens' date and time — « 28 nov. 2026, 05:34 », with the year.
+      year: 'numeric',
       month: 'short',
       day: 'numeric',
-      hour: 'numeric',
+      hour: '2-digit',
       minute: '2-digit',
     });
   }
