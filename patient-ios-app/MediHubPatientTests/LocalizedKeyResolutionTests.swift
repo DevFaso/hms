@@ -151,6 +151,21 @@ final class LocalizedKeyResolutionTests: XCTestCase {
         }
     }
 
+    func testPatientScreenLabelsUseTheInAppLanguage() throws {
+        let screens: Set<String> = [
+            "AppointmentDetailView.swift", "AppointmentsView.swift", "BillingView.swift",
+            "FamilyAccessView.swift", "MiscViews.swift", "ProxyDetailView.swift",
+            "VisitHistoryView.swift", "VisitSummariesView.swift"
+        ]
+        let files = try swiftSources().filter { screens.contains($0.lastPathComponent) }
+        XCTAssertEqual(files.count, screens.count)
+        let literal = #"(?:\b(?:Label|Button|Text|Section|TextField|DatePicker|Picker|navigationTitle|alert|accessibilityLabel|ContentUnavailableView)\(\s*|\b(?:title|label):\s*)"([^"\\\n]*[A-Za-z][^"\\\n]*)"(?!\.localized)"#
+        for file in files {
+            let source = stripComments(try String(contentsOf: file, encoding: .utf8))
+            XCTAssertEqual(matches(literal, in: source), [], file.lastPathComponent)
+        }
+    }
+
     // MARK: - 3. The constructed families, which no scan can see
 
     /// Keys built at runtime from a wire value. A scan cannot find these, so
