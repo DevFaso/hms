@@ -19,12 +19,20 @@ struct VitalsView: View {
         Group {
             if vm.isLoading, vm.vitals.isEmpty {
                 ProgressView("loading".localized)
+            } else if vm.vitals.isEmpty, vm.errorMessage != nil {
+                VStack {
+                    Text("vital_history_failed".localized)
+                    Button("retry".localized) { Task { await vm.load() } }
+                }
             } else if vm.vitals.isEmpty {
                 ContentUnavailableView("no_vitals".localized,
                                        systemImage: "heart.fill",
                                        description: Text("no_vitals_desc".localized))
             } else {
                 ScrollView {
+                    if let total = vm.total {
+                        Text(String(format: "vital_record_total".localized, total))
+                    }
                     // Latest readings card
                     if let latest = vm.vitals.first {
                         VStack(alignment: .leading, spacing: 8) {
@@ -77,6 +85,12 @@ struct VitalsView: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .padding()
+                    }
+                    if vm.errorMessage != nil { Text("vital_history_failed".localized) }
+                    if vm.nextPage != nil {
+                        Button((vm.errorMessage == nil ? "disclosures_load_more" : "retry").localized) {
+                            Task { await vm.loadMore() }
+                        }.disabled(vm.isLoading)
                     }
                 }
             }
@@ -199,12 +213,38 @@ final class VitalsViewModel: ObservableObject {
     @Published var isLoading = false
     @Published var errorMessage: String?
 
-    func load() async {
+    @Published var total: Int?
+    @Published var nextPage: Int? = 0
+    private let client: APIClient
+
+    init(client: APIClient = .shared) { self.client = client }
+    func load() async { await fetch(page: 0) }
+    func loadMore() async {
+        if let page = nextPage { await fetch(page: page) }
+    }
+
+    private func fetch(page: Int) async {
+        guard !isLoading else { return }
         isLoading = true
-        vitals = await (try? APIClient.shared.get(
-            APIEndpoints.vitals,
-            queryItems: [URLQueryItem(name: "limit", value: "20")]
-        )) ?? []
-        isLoading = false
+        errorMessage = nil
+        defer { isLoading = false }
+        do {
+            let slice: PageDTO<VitalSignDTO> = try await client.get(
+                "/me/patient/vitals/history",
+                queryItems: [URLQueryItem(name: "page", value: String(page)), URLQueryItem(name: "size", value: "10")]
+            )
+            guard slice.number == page, let count = slice.totalElements, let pages = slice.totalPages else {
+                throw APIError.unknown
+            }
+            var rows = page == 0 ? [] : vitals
+            var seen = Set(rows.compactMap { $0.id })
+            rows.append(contentsOf: slice.content.filter { row in
+                guard let id = row.id else { return true }
+                return seen.insert(id).inserted
+            })
+            vitals = rows
+            total = count
+            nextPage = page + 1 < pages ? page + 1 : nil
+        } catch { if !Task.isCancelled { errorMessage = error.localizedDescription } }
     }
 }

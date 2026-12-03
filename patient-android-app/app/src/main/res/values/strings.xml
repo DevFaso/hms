@@ -1018,4 +1018,6 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Ready for collection at %1$s</string>
     <string name="medication_ready_since">Since %1$s</string>
+    <string name="vital_record_total">Recorded readings: %d</string>
+    <string name="vital_history_failed">Could not load the readings.</string>
 </resources>

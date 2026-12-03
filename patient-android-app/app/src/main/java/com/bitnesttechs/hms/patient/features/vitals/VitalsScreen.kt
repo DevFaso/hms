@@ -27,8 +27,8 @@ import com.bitnesttechs.hms.patient.ui.theme.BrandSoft
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VitalsScreen(onBack: () -> Unit = {}, viewModel: VitalsViewModel = hiltViewModel()) {
-    val vitals by viewModel.vitals.collectAsState()
-    val isLoading by viewModel.isLoading.collectAsState()
+    val history by viewModel.history.collectAsState()
+    val vitals = history.vitals
     var selectedVital by remember { mutableStateOf<VitalSignDto?>(null) }
 
     Scaffold(
@@ -45,7 +45,7 @@ fun VitalsScreen(onBack: () -> Unit = {}, viewModel: VitalsViewModel = hiltViewM
             )
         }
     ) { padding ->
-        if (isLoading) {
+        if (history.loading && vitals.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = BrandPrimary)
             }
@@ -57,6 +57,8 @@ fun VitalsScreen(onBack: () -> Unit = {}, viewModel: VitalsViewModel = hiltViewM
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            history.total?.let { total -> item { Text(stringResource(R.string.vital_record_total, total)) } }
+            if (history.total == 0L) item { Text(stringResource(R.string.no_vitals)) }
             // Latest vitals grid
             vitals.firstOrNull()?.let { latest ->
                 item {
@@ -105,6 +107,12 @@ fun VitalsScreen(onBack: () -> Unit = {}, viewModel: VitalsViewModel = hiltViewM
                 item { Text(stringResource(R.string.history), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
                 items(vitals.drop(1)) { vital ->
                     VitalHistoryRow(vital, onClick = { selectedVital = vital })
+                }
+            }
+            if (history.failed) item { Text(stringResource(R.string.vital_history_failed)) }
+            if (history.nextPage != null) item {
+                TextButton(onClick = viewModel::load, enabled = !history.loading) {
+                    Text(stringResource(if (history.failed) R.string.retry else R.string.sharing_load_more))
                 }
             }
             item { Spacer(Modifier.height(16.dp)) }

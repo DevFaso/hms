@@ -917,3 +917,6 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Lista para recoger en %@";
 "medication_ready_since" = "Desde el %@";
+
+"vital_record_total" = "Mediciones registradas: %ld";
+"vital_history_failed" = "No se pudieron cargar las mediciones.";
