@@ -30,7 +30,7 @@ public class FcmChatTransport implements MobilePushTransport {
                 .createScoped(List.of("https://www.googleapis.com/auth/firebase.messaging")), projectEndpoint(project));
     }
 
-    private static URI projectEndpoint(String project) {
+    static URI projectEndpoint(String project) {
         if (!project.matches("[a-zA-Z0-9-]+")) throw new IllegalArgumentException("portal.chat.push.invalidFcmProject");
         return URI.create("https://fcm.googleapis.com/v1/projects/" + project + "/messages:send");
     }

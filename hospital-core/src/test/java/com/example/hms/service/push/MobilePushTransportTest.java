@@ -7,6 +7,10 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Base64;
+import org.junit.jupiter.api.io.TempDir;
 import java.security.KeyPairGenerator;
 import java.security.interfaces.ECPrivateKey;
 import java.security.spec.ECGenParameterSpec;
@@ -19,6 +23,23 @@ import tools.jackson.databind.ObjectMapper;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MobilePushTransportTest {
+    @Test void configurationUsesTheExpectedProviderAndSigningKey(@TempDir Path directory) throws Exception {
+        assertEquals(URI.create("https://fcm.googleapis.com/v1/projects/test-project/messages:send"),
+                FcmChatTransport.projectEndpoint("test-project"));
+        var invalid = assertThrows(IllegalArgumentException.class, () -> FcmChatTransport.projectEndpoint("bad/project"));
+        assertEquals("portal.chat.push.invalidFcmProject", invalid.getMessage());
+
+        var generator = KeyPairGenerator.getInstance("EC");
+        generator.initialize(new ECGenParameterSpec("secp256r1"));
+        var key = generator.generateKeyPair().getPrivate();
+        var file = directory.resolve("simulated.p8");
+        Files.writeString(file, "-----BEGIN PRIVATE KEY-----\n" + Base64.getMimeEncoder().encodeToString(key.getEncoded())
+                + "\n-----END PRIVATE KEY-----\n");
+        assertEquals("IOS", new ApnsChatTransport(new ObjectMapper(), "fixture", "fixture", file).platform());
+        Files.delete(file);
+        assertThrows(IOException.class, () -> new ApnsChatTransport(new ObjectMapper(), "fixture", "fixture", file));
+    }
+
     @Test void loopbackProvidersReceiveTheExpectedRequestsAndRefusalsAreReported() throws Exception {
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         var body = new AtomicReference<String>();
@@ -39,14 +60,19 @@ class MobilePushTransportTest {
             UUID sender = UUID.randomUUID();
             var credentials = GoogleCredentials.create(new AccessToken("fixture", Date.from(Instant.now().plusSeconds(3600))));
             var fcm = new FcmChatTransport(json, credentials, base.resolve("/v1/projects/test/messages:send"));
+            assertEquals("ANDROID", fcm.platform());
             fcm.send("android-fixture", sender);
             assertEquals("/v1/projects/test/messages:send", path.get());
             assertEquals(json.valueToTree(FcmChatTransport.payload("android-fixture", sender)), json.readTree(body.get()));
+
+            var refusedFcm = new FcmChatTransport(json, credentials, base.resolve("/dead"));
+            assertThrows(IOException.class, () -> refusedFcm.send("android-fixture", sender));
 
             var generator = KeyPairGenerator.getInstance("EC");
             generator.initialize(new ECGenParameterSpec("secp256r1"));
             var apns = new ApnsChatTransport(json, "fixture", "fixture",
                     (ECPrivateKey) generator.generateKeyPair().getPrivate(), base.resolve("/3/device/"));
+            assertThrows(IOException.class, () -> apns.send("invalid-device", sender));
             apns.send("abcd", sender);
             assertEquals("/3/device/abcd", path.get());
             assertEquals("com.bitnesttechs.hms.patient.native", topic.get());

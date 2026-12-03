@@ -15,7 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.*;
 
 class PatientChatPushDeliveryTest {
     @Test void deliveryStartsWithoutAnApplicationTaskExecutor() {
@@ -73,6 +73,37 @@ class PatientChatPushDeliveryTest {
         jdbc.update("delete from security.mobile_push_devices where installation_id=?", removed);
         queue.remove().run();
         assertEquals(List.of("ANDROID/new", "IOS/ios-fixture"), received.stream().sorted().toList());
+    }
+
+    @Test void anUnavailableWorkerCannotFailTheCommittedChat() {
+        var jdbc = mock(JdbcTemplate.class);
+        var manager = mock(PlatformTransactionManager.class);
+        var provider = simulated("IOS", new ArrayList<>(), UUID.randomUUID());
+        var event = new PatientChatPush(UUID.randomUUID(), UUID.randomUUID());
+        var submissions = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.Executor full = work -> {
+            submissions.incrementAndGet();
+            throw new java.util.concurrent.RejectedExecutionException();
+        };
+        new PatientChatPushDelivery(jdbc, manager, full, List.of()).afterCommit(event);
+        assertEquals(0, submissions.get());
+        new PatientChatPushDelivery(jdbc, manager, full, List.of(provider)).afterCommit(event);
+        assertEquals(1, submissions.get());
+        verifyNoInteractions(jdbc, manager);
+    }
+
+    @Test void unavailableRegistrationStoreDoesNotPropagateIntoChat() {
+        var jdbc = mock(JdbcTemplate.class);
+        var event = new PatientChatPush(UUID.randomUUID(), UUID.randomUUID());
+        var provider = mock(MobilePushTransport.class);
+        when(provider.platform()).thenReturn("IOS");
+        when(jdbc.queryForList(anyString(), eq(UUID.class), eq(event.recipientId())))
+                .thenThrow(new org.springframework.jdbc.CannotGetJdbcConnectionException("offline"));
+        var manager = mock(PlatformTransactionManager.class);
+        var delivery = new PatientChatPushDelivery(jdbc, manager, Runnable::run, List.of(provider));
+        assertDoesNotThrow(() -> delivery.afterCommit(event));
+        verify(jdbc).queryForList(anyString(), eq(UUID.class), eq(event.recipientId()));
+        verifyNoInteractions(manager);
     }
 
     private MobilePushTransport simulated(String platform, List<String> received, UUID expectedSender) {
