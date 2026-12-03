@@ -31,13 +31,17 @@ public class OwnAccountPhoneService {
     public String update(Authentication auth, String requestedPhone) {
         UUID id = ownId(auth);
         // Serialize mobile changes for this account before touching either record.
-        if (entities.find(User.class, id, LockModeType.PESSIMISTIC_WRITE) == null) {
-            throw new ClientSafeAccessDeniedException(MessageUtil.resolve("access.denied"));
-        }
+        requireOpen(entities.find(User.class, id, LockModeType.PESSIMISTIC_WRITE));
         String phone = accounts.updateUser(id, UpdateUserRequestDTO.builder()
                 .phoneNumber(requestedPhone).build()).getPhoneNumber();
         records.updateMyProfile(auth, PatientProfileUpdateDTO.builder().phoneNumberPrimary(phone).build());
         return phone;
+    }
+
+    private static void requireOpen(User account) {
+        if (account == null || !account.isActive() || account.isDeleted()) {
+            throw new ClientSafeAccessDeniedException(MessageUtil.resolve("access.denied"));
+        }
     }
 
     private UUID ownId(Authentication auth) {

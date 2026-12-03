@@ -28,6 +28,7 @@ class OwnAccountPhoneServiceTest {
     private static final String AFTER = "+22600000002";
     private final Authentication auth = mock(Authentication.class);
     private final PatientPortalService records = mock(PatientPortalService.class);
+    private final User account = User.builder().isActive(true).build();
     private JdbcTemplate db;
     private OwnAccountPhoneService service;
 
@@ -40,7 +41,7 @@ class OwnAccountPhoneServiceTest {
         var resolver = mock(ControllerAuthUtils.class);
         when(resolver.resolveUserId(auth)).thenReturn(Optional.of(ownId));
         var entities = mock(EntityManager.class);
-        when(entities.find(User.class, ownId, LockModeType.PESSIMISTIC_WRITE)).thenReturn(mock(User.class));
+        when(entities.find(User.class, ownId, LockModeType.PESSIMISTIC_WRITE)).thenReturn(account);
         var accounts = mock(UserService.class);
         when(accounts.updateUser(eq(ownId), any())).thenAnswer(call -> {
             UpdateUserRequestDTO dto = call.getArgument(1);
@@ -69,6 +70,22 @@ class OwnAccountPhoneServiceTest {
         });
         assertEquals(AFTER, service.update(auth, AFTER));
         assertEquals(2, countPhones(AFTER));
+    }
+
+    @Test void disabledAccountCannotChangeEitherPhone() {
+        account.setActive(false);
+        assertClosedAccountRefused();
+    }
+
+    @Test void deletedAccountCannotChangeEitherPhone() {
+        account.setDeleted(true);
+        assertClosedAccountRefused();
+    }
+
+    private void assertClosedAccountRefused() {
+        assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> service.update(auth, AFTER));
+        assertEquals(2, countPhones(BEFORE));
+        verifyNoInteractions(records);
     }
 
     private int countPhones(String phone) {

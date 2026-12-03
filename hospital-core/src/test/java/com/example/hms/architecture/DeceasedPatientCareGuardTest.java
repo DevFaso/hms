@@ -187,6 +187,7 @@ class DeceasedPatientCareGuardTest {
         PatientRecipientVerification#request,confirm | security-only proof of the contact already on file; no care or clinical message is created (PatientRecipientChallengeServiceTest and PatientRecipientVerificationGuardTest)
         PatientSelfRecipientVerification#request,confirm | own-account security-only contact proof, like account housekeeping; no care or clinical message is created
         PatientPortal#updateMyProfile,updateNotificationPreferences,markNotificationRead,markAllNotificationsRead | account housekeeping
+        OwnAccountPhone#update | account contact maintenance, like the patient portal profile update
         PatientPortal#payMyInvoice | billing and payments
         PatientPortal#cancelMyAppointment,cancelMyRefill | cancels
         PatientPortal#createRoiRequest,grantProxy,revokeProxy,uploadDocument,deleteDocument | records access and documents, not care
