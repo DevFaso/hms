@@ -39,6 +39,17 @@ class MobilePushRegistrationIT extends BaseIT {
 
     @Autowired WebApplicationContext context;
     @Autowired JdbcTemplate jdbc;
+    @Autowired com.example.hms.service.MobilePushDeviceService pushDeviceService;
+
+    @Test
+    void registeringAgainReplacesTheStoredLocale() {
+        UUID owner = ((HospitalUserDetails) account("+22600000031").getPrincipal()).getUserId();
+        UUID installation = UUID.randomUUID();
+        pushDeviceService.registerInstallation(installation, owner, "fixture-one", "ANDROID", "fr", "1");
+        pushDeviceService.registerInstallation(installation, owner, "fixture-two", "ANDROID", "es", "2");
+        assertEquals("es", jdbc.queryForObject(
+            "SELECT locale FROM security.mobile_push_devices WHERE installation_id = ?", String.class, installation));
+    }
 
     @DynamicPropertySource
     static void encryption(DynamicPropertyRegistry properties) {

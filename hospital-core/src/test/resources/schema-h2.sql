@@ -283,3 +283,13 @@ CREATE TABLE IF NOT EXISTS lab.lab_inventory_items (
 	createdAt TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
 	updatedAt TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
+
+-- V506: account device bindings, managed by JDBC rather than Hibernate.
+CREATE TABLE IF NOT EXISTS security.mobile_push_devices (
+    installation_id UUID PRIMARY KEY,
+    user_id UUID NOT NULL,
+    token_ciphertext TEXT NOT NULL,
+    platform VARCHAR(7) NOT NULL CHECK (platform IN ('ANDROID', 'IOS')),
+    locale VARCHAR(64),
+    app_version VARCHAR(128)
+);
