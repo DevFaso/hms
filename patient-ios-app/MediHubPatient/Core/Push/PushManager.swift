@@ -150,6 +150,7 @@ enum PushRegistration {
 struct MessagesRequest: Equatable {
     let id = UUID()
     let senderId: String?
+    var openUnread = false
 }
 
 /// `PUT /me/push-devices/{installationId}`.

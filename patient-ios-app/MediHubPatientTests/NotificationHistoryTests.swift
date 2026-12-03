@@ -25,6 +25,19 @@ final class NotificationHistoryTests: XCTestCase {
         XCTAssertEqual(vm.notifications.compactMap(\.id), ["n0", "n1"])
     }
 
+    func testKnownClinicalNotificationsOpenTheCorrespondingPatientPage() {
+        let destinations: [String: DashboardView.DashboardDestination] = [
+            "LAB_RESULT": .labResults, "APPOINTMENT_REMINDER": .appointments,
+            "PRENATAL_REMINDER": .appointments, "MEDICATION_REFILL": .medications,
+            "PHARMACY_EVENT": .medications, "DISCHARGE_SUMMARY": .visitSummaries,
+            "BREAK_GLASS_OPT_OUT_OVERRIDE": .sharingPrivacy
+        ]
+        for (type, destination) in destinations {
+            XCTAssertEqual(DashboardView.notificationDestination(type), destination)
+        }
+        XCTAssertNil(DashboardView.notificationDestination("UNKNOWN"))
+    }
+
     func testUnreadFilterIsSentOnEveryPage() async {
         stubHistory(refuseOlderPage: false)
         defer { StubURLProtocol.reset() }

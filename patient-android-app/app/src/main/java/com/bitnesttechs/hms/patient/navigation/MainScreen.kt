@@ -245,7 +245,18 @@ fun MainScreen(onLogout: () -> Unit) {
                 composable("care_team") { CareTeamScreen(onBack = { navController.popBackStack() }) }
                 composable("visits") { VisitHistoryScreen(onBack = { navController.popBackStack() }) }
                 composable("visit_summaries") { VisitSummariesScreen(onBack = { navController.popBackStack() }) }
-                composable("notifications") { NotificationsScreen(onBack = { navController.popBackStack() }) }
+                composable("notifications") {
+                    NotificationsScreen(
+                        onBack = { navController.popBackStack() },
+                        onNavigate = { navController.navigate(it) }
+                    )
+                }
+                composable("notification_messages") {
+                    MessagesScreen(
+                        openUnread = true,
+                        onThreadClick = { navController.navigate("thread/$it") }
+                    )
+                }
                 composable("documents") { DocumentsScreen(onBack = { navController.popBackStack() }) }
                 composable("screenings") { ScreeningsScreen(onBack = { navController.popBackStack() }) }
                 composable("education") { EducationScreen(onBack = { navController.popBackStack() }) }

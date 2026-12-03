@@ -34,6 +34,17 @@ class NotificationHistoryTest {
         size = 1, totalPages = 2, totalElements = 2, number = index, last = index == 1
     )))
 
+    @Test fun routesKnownTypesAndLeavesUnknownTypesInTheInbox() {
+        val destinations = mapOf(
+            "CHAT_MESSAGE" to "notification_messages", "LAB_RESULT" to "lab_results",
+            "APPOINTMENT_REMINDER" to "tab_appointments", "PRENATAL_REMINDER" to "tab_appointments",
+            "MEDICATION_REFILL" to "medications", "PHARMACY_EVENT" to "medications",
+            "DISCHARGE_SUMMARY" to "visit_summaries", "BREAK_GLASS_OPT_OUT_OVERRIDE" to "sharing_privacy"
+        )
+        destinations.forEach { (type, route) -> assertEquals(route, notificationDestination(type)) }
+        assertEquals(null, notificationDestination("UNKNOWN"))
+    }
+
     @Test fun loadsOlderNotifications() {
         coEvery { api.getNotifications(null, 0, any()) } returns page(0)
         coEvery { api.getNotifications(null, 1, any()) } returns page(1)

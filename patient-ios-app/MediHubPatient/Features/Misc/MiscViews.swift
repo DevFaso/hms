@@ -2,6 +2,7 @@ import SwiftUI
 
 struct NotificationsView: View {
     var embeddedInNav: Bool = true
+    var onOpen: (String?) -> Void = { _ in }
     @StateObject private var vm = NotificationsViewModel()
 
     var body: some View {
@@ -32,6 +33,7 @@ struct NotificationsView: View {
                 List(vm.notifications) { notif in
                     Button {
                         Task { await vm.markRead(notif) }
+                        onOpen(notif.type)
                     } label: {
                         NotificationRow(notification: notif)
                     }

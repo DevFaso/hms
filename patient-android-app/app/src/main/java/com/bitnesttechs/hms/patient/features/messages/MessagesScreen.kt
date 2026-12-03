@@ -40,6 +40,7 @@ import java.util.Locale
 @Composable
 fun MessagesScreen(
     onThreadClick: (String) -> Unit,
+    openUnread: Boolean = false,
     viewModel: MessagesViewModel = hiltViewModel()
 ) {
     val conversations by viewModel.conversations.collectAsState()
@@ -54,6 +55,14 @@ fun MessagesScreen(
     // Every time the inbox is shown, not once per ViewModel: coming back from
     // a thread must clear the badge that opening it marked read.
     LaunchedEffect(Unit) { viewModel.load() }
+
+    var pendingUnread by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(openUnread) }
+    LaunchedEffect(isLoading, conversations) {
+        if (pendingUnread && !isLoading) {
+            pendingUnread = false
+            conversations.firstOrNull { it.unreadCount > 0 }?.let { onThreadClick(it.conversationUserId) }
+        }
+    }
 
     // Android 13+: the notification permission is asked for once, on the first
     // visit to Messages (not at cold start), and only when push is configured.

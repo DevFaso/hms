@@ -24,7 +24,7 @@ import com.bitnesttechs.hms.patient.ui.theme.BrandSoft
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NotificationsScreen(onBack: () -> Unit = {}, viewModel: NotificationsViewModel = hiltViewModel()) {
+fun NotificationsScreen(onBack: () -> Unit = {}, onNavigate: (String) -> Unit, viewModel: NotificationsViewModel = hiltViewModel()) {
     val notifications by viewModel.notifications.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val unreadCount by viewModel.unreadCount.collectAsState()
@@ -90,8 +90,9 @@ fun NotificationsScreen(onBack: () -> Unit = {}, viewModel: NotificationsViewMod
             LazyColumn(Modifier.fillMaxSize()) {
                 items(notifications) { notif ->
                     NotificationRow(notif, onTap = {
-                        selectedNotification = notif
                         if (!notif.isRead) viewModel.markRead(notif.id)
+                        val destination = notificationDestination(notif.type)
+                        if (destination == null) selectedNotification = notif else onNavigate(destination)
                     })
                     HorizontalDivider()
                 }
@@ -177,6 +178,16 @@ private fun NotificationRow(notif: NotificationDto, onTap: () -> Unit) {
             }
         }
     }
+}
+
+internal fun notificationDestination(type: String?): String? = when (type) {
+    "CHAT_MESSAGE" -> "notification_messages"
+    "LAB_RESULT" -> "lab_results"
+    "APPOINTMENT_REMINDER", "PRENATAL_REMINDER" -> "tab_appointments"
+    "MEDICATION_REFILL", "PHARMACY_EVENT" -> "medications"
+    "DISCHARGE_SUMMARY" -> "visit_summaries"
+    "BREAK_GLASS_OPT_OUT_OVERRIDE" -> "sharing_privacy"
+    else -> null
 }
 
 private fun notificationIcon(type: String?) = when (type?.uppercase()) {
