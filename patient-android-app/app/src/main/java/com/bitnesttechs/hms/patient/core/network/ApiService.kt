@@ -382,6 +382,14 @@ interface ApiService {
     @GET("chat/attachments/{attachmentId}/download")
     suspend fun downloadChatAttachment(@Path("attachmentId") attachmentId: String): Response<ResponseBody>
 
+    @Multipart
+    @POST("files/chat-attachments")
+    suspend fun uploadChatAttachment(
+        @Part file: MultipartBody.Part,
+        @Part("kind") kind: RequestBody,
+        @Part("durationSeconds") durationSeconds: RequestBody? = null
+    ): Response<UploadedChatAttachment>
+
     @POST("chat/send")
     suspend fun sendChatMessage(
         @Body request: SendChatMessageRequest

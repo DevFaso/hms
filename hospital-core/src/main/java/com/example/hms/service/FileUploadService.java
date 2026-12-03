@@ -591,6 +591,14 @@ public class FileUploadService {
 
     private static final String CHAT_ATTACHMENT_KEY_PREFIX = "/uploads/chat-attachments/";
 
+    /** Upload mints this prefix from the authenticated uploader. Only the sender can link the upload. */
+    public void requireOwnChatUpload(String storageKey, UUID senderId) {
+        if (senderId == null || storageKey == null || !storageKey.startsWith(CHAT_ATTACHMENT_KEY_PREFIX + senderId + "_")) {
+            throw new IllegalArgumentException(com.example.hms.utility.MessageUtil.resolveOrRaw(MSG_ATTACHMENT_KEY_INVALID));
+        }
+    }
+
+
     /**
      * Re-derive a server-trusted descriptor from a previously uploaded chat-attachment storage
      * key. The caller (chat send path) only supplies the storage key + declared kind +

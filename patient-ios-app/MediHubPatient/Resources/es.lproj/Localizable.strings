@@ -917,3 +917,12 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Lista para recoger en %@";
 "medication_ready_since" = "Desde el %@";
+
+"chat_attach_photo" = "Adjuntar una foto";
+
+"chat_remove_attachment" = "Quitar el archivo adjunto %d";
+
+"chat_attachment_failed" = "No se pudo enviar. Revisa el archivo adjunto y vuelve a intentarlo.";
+"chat_record_memo" = "Grabar un mensaje de voz";
+"chat_stop_memo" = "Finalizar el mensaje de voz";
+"chat_add_attachments" = "Adjuntar una foto o un mensaje de voz";

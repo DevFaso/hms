@@ -1,4 +1,7 @@
 import SwiftUI
+import CoreTransferable
+import PhotosUI
+import UniformTypeIdentifiers
 
 struct MessagesView: View {
     @StateObject private var vm = MessagesViewModel()
@@ -162,14 +165,44 @@ final class MessagesViewModel: ObservableObject {
 
 // MARK: - Message Thread
 
+private enum ChatPhotoError: LocalizedError {
+    case invalid
+    var errorDescription: String? { "chat_attachment_failed".localized }
+}
+
+private struct ChatPhoto: Transferable {
+    static let maxBytes = 10 * 1024 * 1024
+    let bytes: Data
+
+    static func imageKind(_ data: Data) -> (ext: String, mimeType: String)? {
+        if data.count >= 12, data.prefix(4) == Data("RIFF".utf8), data[8..<12] == Data("WEBP".utf8) {
+            return ("webp", "image/webp")
+        }
+        return DocumentUploadRules.imageKind(of: data)
+    }
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .image) { received in
+            let handle = try FileHandle(forReadingFrom: received.file)
+            defer { try? handle.close() }
+            guard let bytes = try handle.read(upToCount: maxBytes + 1), bytes.count <= maxBytes else {
+                throw ChatPhotoError.invalid
+            }
+            return ChatPhoto(bytes: bytes)
+        }
+    }
+}
+
 struct MessageThreadView: View {
+    @State private var recording = false
+    @State private var selectedPhoto: PhotosPickerItem?
     let conversation: ChatConversationDTO
     @StateObject private var vm: MessageThreadViewModel
 
-    init(conversation: ChatConversationDTO) {
+    init(conversation: ChatConversationDTO, initialDraft: String = "") {
         self.conversation = conversation
         _vm = StateObject(wrappedValue: MessageThreadViewModel(
-            otherUserId: conversation.conversationUserId
+            otherUserId: conversation.conversationUserId, initialDraft: initialDraft
         ))
     }
 
@@ -205,8 +238,32 @@ struct MessageThreadView: View {
 
             Divider()
 
+            ForEach(Array(vm.pending.enumerated()), id: \.element.storageKey) { index, item in
+                Button(String(format: "chat_remove_attachment".localized, index + 1)) {
+                    vm.pending.removeAll { $0.storageKey == item.storageKey }
+                }
+                .disabled(vm.attachmentBusy)
+            }
+            PhotosPicker(selection: $selectedPhoto, matching: .images, preferredItemEncoding: .compatible) {
+                Label("chat_attach_photo".localized, systemImage: "photo")
+            }
+            .disabled(recording || vm.attachmentBusy || vm.pending.count >= 4)
+            .onChange(of: selectedPhoto) { _, item in
+                guard let item else { return }
+                Task {
+                    await vm.uploadPhoto { try await item.loadTransferable(type: ChatPhoto.self)?.bytes }
+                    selectedPhoto = nil
+                }
+            }
+            ChatVoiceButton(recording: $recording, enabled: !vm.attachmentBusy && vm.pending.count < 4) { data, seconds in
+                Task { await vm.uploadMemo(data, seconds: seconds) }
+            } onFailure: {
+                vm.errorMessage = "chat_attachment_failed".localized
+            }
+            if vm.attachmentBusy { ProgressView() }
             HStack(spacing: 12) {
                 TextField("chat_message_placeholder".localized, text: $vm.draft)
+                    .disabled(vm.attachmentBusy)
                     .padding(10)
                     .background(Color(.systemGray6))
                     .cornerRadius(20)
@@ -214,7 +271,7 @@ struct MessageThreadView: View {
                     Image(systemName: "paperplane.fill").foregroundColor(.accentColor)
                 }
                 .accessibilityLabel(Text("send".localized))
-                .disabled(vm.draft.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(recording || vm.attachmentBusy || (vm.draft.trimmingCharacters(in: .whitespaces).isEmpty && vm.pending.isEmpty))
             }
             .padding()
         }
@@ -270,9 +327,10 @@ final class MessageThreadViewModel: ObservableObject {
     @Published var attachmentBusy = false
     private let client: APIClient
 
-    init(otherUserId: String, client: APIClient = .shared) {
+    init(otherUserId: String, client: APIClient = .shared, initialDraft: String = "") {
         self.client = client
         self.otherUserId = otherUserId
+        self.draft = initialDraft
     }
 
     func load() async {
@@ -309,10 +367,47 @@ final class MessageThreadViewModel: ObservableObject {
         )
     }
 
+    func uploadPhoto(_ read: () async throws -> Data?) async {
+        guard !attachmentBusy, pending.count < 4 else { return }
+        attachmentBusy = true
+        errorMessage = nil
+        defer { attachmentBusy = false }
+        do {
+            guard let data = try await read(), data.count <= ChatPhoto.maxBytes,
+                  let kind = ChatPhoto.imageKind(data),
+                  ["jpg", "png", "webp"].contains(kind.ext) else { throw ChatPhotoError.invalid }
+            let descriptor: UploadedChatAttachment = try await client.uploadMultipart(
+                "/files/chat-attachments", fileData: data, fileName: "photo.\(kind.ext)",
+                mimeType: kind.mimeType, fields: ["kind": "PHOTO"])
+            guard !descriptor.storageKey.isEmpty, descriptor.kind == "PHOTO" else { throw ChatPhotoError.invalid }
+            pending.append(descriptor)
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    func uploadMemo(_ data: Data, seconds: Int) async {
+        guard !attachmentBusy, pending.count < 4 else { return }
+        attachmentBusy = true
+        errorMessage = nil
+        defer { attachmentBusy = false }
+        do {
+            guard (1...90).contains(seconds), !data.isEmpty, data.count <= 5 * 1024 * 1024 else {
+                throw ChatPhotoError.invalid
+            }
+            let descriptor: UploadedChatAttachment = try await client.uploadMultipart(
+                "/files/chat-attachments", fileData: data, fileName: "memo.m4a", mimeType: "audio/mp4",
+                fields: ["kind": "AUDIO", "durationSeconds": String(seconds)])
+            guard !descriptor.storageKey.isEmpty, descriptor.kind == "AUDIO", descriptor.durationSeconds == seconds
+            else { throw ChatPhotoError.invalid }
+            pending.append(descriptor)
+        } catch { errorMessage = error.localizedDescription }
+    }
+
     func send() async {
         let text = draft.trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty else { return }
-        draft = ""
+        guard !attachmentBusy, !text.isEmpty || !pending.isEmpty else { return }
+        attachmentBusy = true
+        defer { attachmentBusy = false }
+
         // Cleared on every attempt: otherwise one failed send pinned the red
         // banner above the composer for the rest of the session, including
         // over messages that then sent fine.
@@ -320,12 +415,14 @@ final class MessageThreadViewModel: ObservableObject {
         do {
             let sent: ChatMessageDTO = try await client.post(
                 APIEndpoints.chatSend,
-                body: SendChatMessageRequest(recipientId: otherUserId, content: text)
+                body: SendChatMessageRequest(recipientId: otherUserId, content: text, attachments: pending.isEmpty ? nil : pending)
             )
             messages.append(sent)
+            pending.removeAll()
+            draft = ""
         } catch {
             // Put the text back so a failed send does not lose what was typed.
-            draft = text
+
             errorMessage = error.localizedDescription
         }
     }
@@ -357,6 +454,8 @@ struct ComposeMessageView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var vm = ComposeMessageViewModel()
     @State private var selected: ChatRecipient?
+    @State private var attachmentThread: ChatConversationDTO?
+    @State private var attachmentDraft = ""
     @State private var messageBody = ""
 
     var body: some View {
@@ -379,6 +478,15 @@ struct ComposeMessageView: View {
                 }
                 Section("message".localized) {
                     TextEditor(text: $messageBody).frame(minHeight: 120)
+                    if let selected {
+                        Button("chat_add_attachments".localized) {
+                            attachmentDraft = messageBody
+                            messageBody = ""
+                            attachmentThread = ChatConversationDTO(conversationUserId: selected.id,
+                                conversationUserName: selected.name, lastMessageContent: nil,
+                                lastMessageTimestamp: nil, hospitalId: nil, lastMessageRead: nil, unreadCount: nil)
+                        }
+                    }
                 }
                 if let warning = vm.recipientsWarning {
                     Section { Text(warning).foregroundStyle(.orange) }
@@ -386,6 +494,9 @@ struct ComposeMessageView: View {
                 if let error = vm.errorMessage {
                     Section { Text(error).foregroundStyle(.red) }
                 }
+            }
+            .navigationDestination(item: $attachmentThread) { person in
+                MessageThreadView(conversation: person, initialDraft: attachmentDraft)
             }
             .navigationTitle("new_message".localized)
             .navigationBarTitleDisplayMode(.inline)

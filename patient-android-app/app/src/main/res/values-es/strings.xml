@@ -1018,4 +1018,9 @@
     <!-- G15: a fill waiting at the pharmacy counter -->
     <string name="medication_ready_for_collection">Lista para recoger en %1$s</string>
     <string name="medication_ready_since">Desde el %1$s</string>
+    <string name="chat_attach_photo">Adjuntar una foto</string>
+    <string name="chat_remove_attachment">Quitar el archivo adjunto %d</string>
+    <string name="chat_attachment_failed">No se pudo enviar. Revisa el archivo adjunto y vuelve a intentarlo.</string>
+    <string name="chat_record_memo">Grabar un mensaje de voz</string>
+    <string name="chat_stop_memo">Finalizar el mensaje de voz</string>
 </resources>

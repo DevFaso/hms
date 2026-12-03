@@ -207,11 +207,18 @@ fun MessageThreadScreen(
 ) {
     val messages by viewModel.messages.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val pending by viewModel.pending.collectAsState()
+    val uploading by viewModel.uploading.collectAsState()
+    val failed by viewModel.sendFailed.collectAsState()
     val isSending by viewModel.isSending.collectAsState()
+    var recording by remember(threadId) { mutableStateOf(false) }
     var inputText by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
     val locale = currentLocale()
     val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.attachPhoto(context.contentResolver, uri)
+    }
     val attachmentFiles by viewModel.attachmentFiles.collectAsState()
     val failedAttachments by viewModel.failedAttachments.collectAsState()
     val playingAudioId by viewModel.playingAudioId.collectAsState()
@@ -244,30 +251,44 @@ fun MessageThreadScreen(
                 modifier = Modifier.imePadding(),
                 shadowElevation = 4.dp
             ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = inputText,
-                        onValueChange = { inputText = it },
-                        placeholder = { Text(stringResource(R.string.type_message)) },
-                        modifier = Modifier.weight(1f),
-                        maxLines = 4,
-                        shape = RoundedCornerShape(24.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    IconButton(
-                        onClick = {
-                            if (inputText.isNotBlank()) {
-                                viewModel.sendMessage(inputText.trim())
-                                inputText = ""
-                            }
-                        },
-                        enabled = inputText.isNotBlank() && !isSending
+                Column {
+                    if (failed) Text(stringResource(R.string.chat_attachment_failed))
+                    pending.forEachIndexed { index, item ->
+                        TextButton(onClick = { viewModel.removeAttachment(item) }, enabled = !isSending) {
+                            Text(stringResource(R.string.chat_remove_attachment, index + 1))
+                        }
+                    }
+                    TextButton(onClick = { picker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) },
+                        enabled = !recording && !uploading && !isSending && pending.size < 4) {
+                        Text(stringResource(R.string.chat_attach_photo))
+                    }
+                    ChatVoiceButton(enabled = !uploading && !isSending && pending.size < 4,
+                        onRecording = { recording = it }, onMemo = viewModel::attachVoice,
+                        onFailure = { viewModel.sendFailed.value = true })
+                    if (uploading) LinearProgressIndicator()
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (isSending) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        else Icon(Icons.Default.Send, null, tint = BrandPrimary)
+                        OutlinedTextField(
+                            value = inputText,
+                            enabled = !isSending,
+                            onValueChange = { inputText = it },
+                            placeholder = { Text(stringResource(R.string.type_message)) },
+                            modifier = Modifier.weight(1f),
+                            maxLines = 4,
+                            shape = RoundedCornerShape(24.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        IconButton(
+                            onClick = {
+                                viewModel.sendMessage(inputText) { inputText = "" }
+                            },
+                            enabled = (inputText.isNotBlank() || pending.isNotEmpty()) && !isSending && !uploading && !recording
+                        ) {
+                            if (isSending) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            else Icon(Icons.Default.Send, null, tint = BrandPrimary)
+                        }
                     }
                 }
             }

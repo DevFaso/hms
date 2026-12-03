@@ -2,3 +2,5 @@
    (English) value lives in project.yml; every key there has a line here in
    each language. */
 "NSFaceIDUsageDescription" = "Use Face ID to sign in to e-Keneya without typing your password.";
+
+"NSMicrophoneUsageDescription" = "Record a voice message to attach to this conversation.";
