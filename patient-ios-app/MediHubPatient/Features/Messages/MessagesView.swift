@@ -1,5 +1,11 @@
 import SwiftUI
 
+extension APIClient {
+    func chatRows<Row: Decodable & Identifiable>(_ path: String) async throws -> [Row] {
+        try await get(path)
+    }
+}
+
 struct MessagesView: View {
     @StateObject private var vm = MessagesViewModel()
     /// A tapped chat notification names the thread to open.
@@ -141,7 +147,7 @@ final class MessagesViewModel: ObservableObject {
             return
         }
         do {
-            conversations = try await APIClient.shared.get(
+            conversations = try await APIClient.shared.chatRows(
                 APIEndpoints.chatConversations(userId: userId)
             )
         } catch {
@@ -280,7 +286,7 @@ final class MessageThreadViewModel: ObservableObject {
             return
         }
         do {
-            let page: [ChatMessageDTO] = try await APIClient.shared.get(
+            let page: [ChatMessageDTO] = try await APIClient.shared.chatRows(
                 APIEndpoints.chatHistory(userId: userId, otherUserId: otherUserId)
             )
             // The endpoint returns newest first; the transcript reads oldest
