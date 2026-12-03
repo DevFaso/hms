@@ -266,7 +266,12 @@ final class MessageThreadViewModel: ObservableObject {
     /// patient could not tell their own messages from the clinician's.
     var currentUserId: String? { AuthManager.shared.currentUserId }
 
-    init(otherUserId: String) {
+    @Published var pending: [UploadedChatAttachment] = []
+    @Published var attachmentBusy = false
+    private let client: APIClient
+
+    init(otherUserId: String, client: APIClient = .shared) {
+        self.client = client
         self.otherUserId = otherUserId
     }
 
@@ -313,7 +318,7 @@ final class MessageThreadViewModel: ObservableObject {
         // over messages that then sent fine.
         errorMessage = nil
         do {
-            let sent: ChatMessageDTO = try await APIClient.shared.post(
+            let sent: ChatMessageDTO = try await client.post(
                 APIEndpoints.chatSend,
                 body: SendChatMessageRequest(recipientId: otherUserId, content: text)
             )
