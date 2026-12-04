@@ -1236,4 +1236,12 @@
     <string name="secondary_phone">Secondary phone</string>
     <string name="address_line_2">Address line 2</string>
     <string name="country">Country</string>
+    <string name="billing_invoice_pdf">Save invoice PDF</string>
+    <string name="billing_receipts">Payment receipts</string>
+    <string name="billing_receipt_row">Receipt · %1$s · %2$s</string>
+    <string name="billing_no_receipts">No confirmed payments</string>
+    <string name="billing_file_error">Could not load or save this document. Try again.</string>
+    <string name="billing_invoice_documents">Invoice and receipts</string>
+    <string name="billing_invoice_filename">invoice.pdf</string>
+    <string name="billing_receipt_filename">receipt.pdf</string>
 </resources>

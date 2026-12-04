@@ -1504,3 +1504,16 @@
 "activity_pending" = "En attente";
 
 "patient_ethnicity" = "Origine ethnique (facultatif)";
+
+"billing_invoice_pdf" = "Enregistrer la facture PDF";
+
+"billing_receipts" = "Reçus de paiement";
+
+"billing_receipt_row" = "Reçu · %1$@ · %2$@";
+
+"billing_no_receipts" = "Aucun paiement confirmé";
+
+"billing_file_error" = "Impossible de charger ou d’enregistrer le document. Réessayez.";
+"billing_invoice_documents" = "Facture et reçus";
+"billing_invoice_filename" = "facture.pdf";
+"billing_receipt_filename" = "reçu.pdf";

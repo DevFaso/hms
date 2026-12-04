@@ -43,6 +43,8 @@ private fun money(amount: Double): String = String.format(Locale.getDefault(), "
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BillingScreen(onBack: () -> Unit = {}, viewModel: BillingViewModel = hiltViewModel()) {
+    var documentInvoice by remember { mutableStateOf<String?>(null) }
+    documentInvoice?.let { InvoiceDocuments(it, viewModel) { documentInvoice = null } }
     val invoices by viewModel.invoices.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val loadError by viewModel.loadError.collectAsState()
@@ -138,7 +140,14 @@ fun BillingScreen(onBack: () -> Unit = {}, viewModel: BillingViewModel = hiltVie
             }
 
             items(invoices) { invoice ->
-                InvoiceCard(invoice = invoice, payEnabled = !isPaying, onDetail = { detailTarget = invoice }, onPay = { paymentError = null; payTarget = invoice })
+                Column {
+                    InvoiceCard(invoice = invoice, payEnabled = !isPaying, onDetail = { detailTarget = invoice }, onPay = { paymentError = null; payTarget = invoice })
+                    if (invoice.id.isNotBlank()) {
+                        TextButton(onClick = { documentInvoice = invoice.id }) {
+                            Text(stringResource(R.string.billing_invoice_documents))
+                        }
+                    }
+                }
             }
             item { Spacer(Modifier.height(16.dp)) }
         }

@@ -1236,4 +1236,12 @@
     <string name="secondary_phone">Teléfono secundario</string>
     <string name="address_line_2">Segunda línea de dirección</string>
     <string name="country">País</string>
+    <string name="billing_invoice_pdf">Guardar factura PDF</string>
+    <string name="billing_receipts">Recibos de pago</string>
+    <string name="billing_receipt_row">Recibo · %1$s · %2$s</string>
+    <string name="billing_no_receipts">No hay pagos confirmados</string>
+    <string name="billing_file_error">No se pudo cargar o guardar el documento. Vuelva a intentarlo.</string>
+    <string name="billing_invoice_documents">Factura y recibos</string>
+    <string name="billing_invoice_filename">factura.pdf</string>
+    <string name="billing_receipt_filename">recibo.pdf</string>
 </resources>

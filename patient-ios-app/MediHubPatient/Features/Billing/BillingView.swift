@@ -4,6 +4,7 @@ struct BillingView: View {
     var embeddedInNav: Bool = true
     @StateObject private var vm = BillingViewModel()
     @State private var detailTarget: InvoiceDTO?
+    @State private var documentsTarget: InvoiceDTO?
     @State private var payTarget: InvoiceDTO?
 
     var body: some View {
@@ -42,12 +43,18 @@ struct BillingView: View {
                                                description: Text("No billing records found."))
                     } else {
                         List(vm.invoices) { invoice in
-                            InvoiceRowView(invoice: invoice)
-                                .contentShape(Rectangle())
-                            Button("hospital_invoice_details".localized) { detailTarget = invoice }
-                                .buttonStyle(.borderless)
-                            if ["SENT", "PARTIALLY_PAID"].contains(invoice.status?.uppercased() ?? ""), invoice.displayBalance > 0 {
-                                Button("pay_now".localized) { payTarget = invoice }.buttonStyle(.borderless)
+                            VStack(alignment: .leading) {
+                                InvoiceRowView(invoice: invoice)
+                                    .contentShape(Rectangle())
+                                Button("hospital_invoice_details".localized) { detailTarget = invoice }
+                                    .buttonStyle(.borderless)
+                                if ["SENT", "PARTIALLY_PAID"].contains(invoice.status?.uppercased() ?? ""), invoice.displayBalance > 0 {
+                                    Button("pay_now".localized) { payTarget = invoice }.buttonStyle(.borderless)
+                                }
+                                if let id = invoice.id, UUID(uuidString: id) != nil {
+                                    Button("billing_invoice_documents".localized) { documentsTarget = invoice }
+                                        .buttonStyle(.borderless)
+                                }
                             }
                         }
                         .listStyle(.insetGrouped)
@@ -62,6 +69,11 @@ struct BillingView: View {
         }
         .alert("declaration_success".localized, isPresented: $vm.declarationSent) {
             Button("ok".localized) {}
+        }
+        .sheet(item: $documentsTarget) { invoice in
+            if let id = invoice.id.flatMap(UUID.init(uuidString:)) {
+                InvoiceDocumentsView(invoiceId: id)
+            }
         }
         .sheet(item: $payTarget) { invoice in
             PaymentSheet(invoice: invoice, vm: vm)
