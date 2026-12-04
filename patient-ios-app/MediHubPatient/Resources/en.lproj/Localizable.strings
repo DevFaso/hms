@@ -1043,3 +1043,9 @@
 "lab_history_next" = "Next";
 
 "avatar_remove" = "Remove Photo";
+
+"med_safety_as_needed" = "As needed";
+"med_safety_as_needed_interval" = "As needed: at least %ld h between two doses";
+"med_safety_not_refillable_controlled" = "This is a controlled medicine: it cannot be renewed from the portal. Please contact your care team for a new prescription.";
+"med_safety_not_refillable" = "This prescription can no longer be refilled. Please contact your care team for a new prescription.";
+"med_safety_not_filled_yet" = "Not filled yet: a renewal is asked for after the first fill.";

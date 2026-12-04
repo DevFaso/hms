@@ -1120,4 +1120,9 @@
     <string name="avatar_remove">Supprimer la photo</string>
     <string name="avatar_removed">Photo de profil supprimée.</string>
     <string name="avatar_remove_failed">Échec de la suppression de la photo.</string>
+    <string name="med_safety_as_needed">Si besoin</string>
+    <string name="med_safety_as_needed_interval">Si besoin : au moins %d h entre deux prises</string>
+    <string name="med_safety_not_refillable_controlled">Ce médicament est un médicament contrôlé : il ne peut pas être renouvelé depuis le portail. Contactez votre équipe soignante pour une nouvelle ordonnance.</string>
+    <string name="med_safety_not_refillable">Cette ordonnance ne peut plus être renouvelée. Contactez votre équipe soignante pour une nouvelle ordonnance.</string>
+    <string name="med_safety_not_filled_yet">Pas encore délivrée : le renouvellement se demande après la première délivrance.</string>
 </resources>

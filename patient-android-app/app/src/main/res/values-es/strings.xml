@@ -1120,4 +1120,9 @@
     <string name="avatar_remove">Eliminar foto</string>
     <string name="avatar_removed">Foto de perfil eliminada.</string>
     <string name="avatar_remove_failed">Error al eliminar la foto.</string>
+    <string name="med_safety_as_needed">Si es necesario</string>
+    <string name="med_safety_as_needed_interval">Si es necesario: al menos %d h entre dos dosis</string>
+    <string name="med_safety_not_refillable_controlled">Este es un medicamento controlado: no se puede renovar desde el portal. Póngase en contacto con su equipo de atención para obtener una nueva receta.</string>
+    <string name="med_safety_not_refillable">Esta receta ya no se puede renovar. Póngase en contacto con su equipo de atención para obtener una nueva receta.</string>
+    <string name="med_safety_not_filled_yet">Aún no dispensada: la renovación se pide después de la primera dispensación.</string>
 </resources>

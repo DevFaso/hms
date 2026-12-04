@@ -1042,3 +1042,9 @@
 "lab_history_next" = "Suivants";
 
 "avatar_remove" = "Supprimer la photo";
+
+"med_safety_as_needed" = "Si besoin";
+"med_safety_as_needed_interval" = "Si besoin : au moins %ld h entre deux prises";
+"med_safety_not_refillable_controlled" = "Ce médicament est un médicament contrôlé : il ne peut pas être renouvelé depuis le portail. Contactez votre équipe soignante pour une nouvelle ordonnance.";
+"med_safety_not_refillable" = "Cette ordonnance ne peut plus être renouvelée. Contactez votre équipe soignante pour une nouvelle ordonnance.";
+"med_safety_not_filled_yet" = "Pas encore délivrée : le renouvellement se demande après la première délivrance.";

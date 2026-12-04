@@ -266,6 +266,9 @@ interface ApiService {
     // a patient with more medications than that was silently shown a slice.
     // The prescriptions tab also joins on these rows for `refillRequestOpen`,
     // which only helps for the prescriptions the window covers.
+    @GET("me/patient/medications/page")
+    suspend fun medicationPage(@Query("page") page: Int, @Query("size") size: Int = 50): Response<ApiResponse<PageDto<MedicationDto>>>
+
     @GET("me/patient/medications")
     suspend fun getMedications(
         @Query("limit") limit: Int = 100

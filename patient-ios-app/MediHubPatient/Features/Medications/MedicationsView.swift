@@ -101,6 +101,7 @@ struct MedicationsView: View {
                                 if let dosage = med.dosage, let freq = med.frequency {
                                     Text("\(dosage) · \(freq)").font(.subheadline).foregroundColor(.secondary)
                                 }
+                                MedicationSafetyText(medication: med)
                                 if let dr = med.prescribedBy {
                                     Text(String(format: "prescribed_by_with_value".localized, dr))
                                         .font(.caption).foregroundColor(.secondary)
@@ -206,7 +207,7 @@ struct MedicationsView: View {
                         if let open = vm.openRefillStatus(forPrescription: rx.id) {
                             Text(MedicationsViewModel.openRefillMessageKey(open).localized)
                                 .font(.caption2).foregroundColor(.secondary)
-                        } else if rx.statusEnum.isRefillable {
+                        } else if rx.statusEnum.isRefillable && vm.medications.first(where: { $0.id == rx.id })?.refillable != false {
                             // The backend gate is PrescriptionStatus.isRefillable(),
                             // not a refill counter — this DTO has never carried one.
                             HStack {
@@ -405,6 +406,7 @@ struct MedicationDetailSheet: View {
                     if let dosage = medication.dosage {
                         detailRow("dosage".localized, dosage)
                     }
+                    MedicationSafetyText(medication: medication)
                     if let freq = medication.frequency {
                         detailRow("frequency".localized, freq)
                     }
@@ -577,10 +579,7 @@ final class MedicationsViewModel: ObservableObject {
                 // for `refillRequestOpen`, which only helps for the
                 // prescriptions the window covers.
                 do {
-                    self.medications = try await APIClient.shared.get(
-                        APIEndpoints.medications,
-                        queryItems: [URLQueryItem(name: "limit", value: "100")]
-                    )
+                    self.medications = try await MedicationHistory.medications()
                     return nil
                 } catch { return error.localizedDescription }
             }
@@ -595,14 +594,7 @@ final class MedicationsViewModel: ObservableObject {
                 // this page, and an open REQUESTED/PAUSED row outside it would
                 // put the button back on screen.
                 do {
-                    let page: PageDTO<RefillDTO> = try await APIClient.shared.get(
-                        APIEndpoints.refills,
-                        queryItems: [
-                            URLQueryItem(name: "size", value: "50"),
-                            URLQueryItem(name: "sort", value: "createdAt,desc")
-                        ]
-                    )
-                    self.refills = page.content
+                    self.refills = try await MedicationHistory.refills()
                     return nil
                 } catch { return error.localizedDescription }
             }
