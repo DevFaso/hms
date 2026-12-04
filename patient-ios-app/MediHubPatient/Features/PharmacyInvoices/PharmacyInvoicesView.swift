@@ -18,8 +18,8 @@ struct PharmacyInvoicesView: View {
     private var content: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                PharmacySummaryTile(title: "total_paid".localized, amount: vm.totalPaid, currency: vm.payments.first?.displayCurrency ?? "XOF")
-                PharmacySummaryTile(title: "total_claimed".localized, amount: vm.totalClaimed, currency: vm.claims.first?.displayCurrency ?? "XOF")
+                if vm.paymentsAvailable { PharmacySummaryTile(title: "total_paid".localized, amount: vm.totalPaid, currency: vm.payments.first?.displayCurrency ?? "XOF") }
+                if vm.claimsAvailable { PharmacySummaryTile(title: "total_claimed".localized, amount: vm.totalClaimed, currency: vm.claims.first?.displayCurrency ?? "XOF") }
             }
             .padding()
 
@@ -34,6 +34,8 @@ struct PharmacyInvoicesView: View {
                 Spacer()
                 ProgressView("loading".localized)
                 Spacer()
+            } else if (selectedTab == 0 && !vm.paymentsAvailable) || (selectedTab == 1 && !vm.claimsAvailable) {
+                Button("retry".localized) { Task { await vm.load() } }
             } else if selectedTab == 0 {
                 paymentList
             } else {
@@ -171,35 +173,51 @@ final class PharmacyInvoicesViewModel: ObservableObject {
     var totalPaid: Double { payments.paidTotal }
     var totalClaimed: Double { claims.reduce(0) { $0 + ($1.amount ?? 0) } }
 
+    @Published private(set) var paymentsAvailable = false
+    @Published private(set) var claimsAvailable = false
+    private let client: APIClient
+
+    init(client: APIClient = .shared) { self.client = client }
+
     func load() async {
+        guard !isLoading else { return }
         isLoading = true
+        defer { isLoading = false }
         errorMessage = nil
-
-        async let paymentsRequest: PageDTO<PharmacyPaymentDTO> = APIClient.shared.get(
-            APIEndpoints.pharmacyPayments,
-            queryItems: [URLQueryItem(name: "page", value: "0"), URLQueryItem(name: "size", value: "50")]
-        )
-        async let claimsRequest: PageDTO<PharmacyClaimDTO> = APIClient.shared.get(
-            APIEndpoints.pharmacyClaims,
-            queryItems: [URLQueryItem(name: "page", value: "0"), URLQueryItem(name: "size", value: "50")]
-        )
-
+        async let loadedPayments: [PharmacyPaymentDTO] = allRows(APIEndpoints.pharmacyPayments)
+        async let loadedClaims: [PharmacyClaimDTO] = allRows(APIEndpoints.pharmacyClaims)
         var errors: [String] = []
         do {
-            let paymentsPage = try await paymentsRequest
-            payments = paymentsPage.content
+            payments = try await loadedPayments
+            paymentsAvailable = true
         } catch {
             payments = []
+            paymentsAvailable = false
             errors.append(String(format: "pharmacy_payments_load_failed".localized, error.localizedDescription))
         }
         do {
-            let claimsPage = try await claimsRequest
-            claims = claimsPage.content
+            claims = try await loadedClaims
+            claimsAvailable = true
         } catch {
             claims = []
+            claimsAvailable = false
             errors.append(String(format: "pharmacy_claims_load_failed".localized, error.localizedDescription))
         }
         errorMessage = errors.isEmpty ? nil : errors.joined(separator: "\n")
-        isLoading = false
+    }
+
+    private func allRows<Row: Codable & Identifiable>(_ path: String) async throws -> [Row] where Row.ID == String? {
+        var rows: [Row] = []
+        var seen = Set<String>()
+        var index = 0
+        while true {
+            let page: PageDTO<Row> = try await client.get(path, queryItems: [
+                URLQueryItem(name: "page", value: String(index)), URLQueryItem(name: "size", value: "50")
+            ])
+            guard page.number == index, let pages = page.totalPages else { throw APIError.unknown }
+            rows.append(contentsOf: page.content.filter { row in row.id.map { seen.insert($0).inserted } ?? true })
+            index += 1
+            if index >= pages { return rows }
+        }
     }
 }

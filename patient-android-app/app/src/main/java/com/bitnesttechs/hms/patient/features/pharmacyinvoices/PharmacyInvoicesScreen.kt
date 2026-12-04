@@ -27,6 +27,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -58,6 +59,8 @@ fun PharmacyInvoicesScreen(
     val payments by viewModel.payments.collectAsState()
     val claims by viewModel.claims.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val paymentsAvailable by viewModel.paymentsAvailable.collectAsState()
+    val claimsAvailable by viewModel.claimsAvailable.collectAsState()
     val error by viewModel.error.collectAsState()
     var selectedTab by remember { mutableIntStateOf(0) }
 
@@ -89,8 +92,8 @@ fun PharmacyInvoicesScreen(
                 Modifier.fillMaxWidth().padding(16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                SummaryCard(stringResource(R.string.total_paid), viewModel.totalPaid, payments.firstOrNull()?.currency ?: "XOF", Modifier.weight(1f))
-                SummaryCard(stringResource(R.string.total_claimed), viewModel.totalClaimed, claims.firstOrNull()?.currency ?: "XOF", Modifier.weight(1f))
+                if (paymentsAvailable) SummaryCard(stringResource(R.string.total_paid), viewModel.totalPaid, payments.firstOrNull()?.currency ?: "XOF", Modifier.weight(1f))
+                if (claimsAvailable) SummaryCard(stringResource(R.string.total_claimed), viewModel.totalClaimed, claims.firstOrNull()?.currency ?: "XOF", Modifier.weight(1f))
             }
 
             ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 16.dp) {
@@ -106,7 +109,9 @@ fun PharmacyInvoicesScreen(
                 )
             }
 
-            if (selectedTab == 0) {
+            if ((selectedTab == 0 && !paymentsAvailable) || (selectedTab == 1 && !claimsAvailable)) {
+                TextButton(onClick = viewModel::load) { Text(stringResource(R.string.retry)) }
+            } else if (selectedTab == 0) {
                 PaymentList(payments)
             } else {
                 ClaimList(claims)
