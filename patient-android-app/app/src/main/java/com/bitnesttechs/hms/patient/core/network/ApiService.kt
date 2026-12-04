@@ -26,6 +26,20 @@ interface ApiService {
     @PUT("me/patient/account-phone")
     suspend fun updateOwnAccountPhone(@Body phone: AccountPhone): Response<AccountPhone>
 
+    @GET("me/patient/proxy-access/{patientId}/imaging")
+    suspend fun proxyImagingStudies(@Path("patientId") patientId: String): Response<ApiResponse<List<PatientImagingStudy>>>
+
+    @Streaming
+    @GET("me/patient/proxy-access/{patientId}/imaging/images/{id}/content")
+    suspend fun proxyImagingContent(@Path("patientId") patientId: String, @Path("id") id: String): Response<ResponseBody>
+
+    @GET("me/patient/imaging")
+    suspend fun imagingStudies(): Response<ApiResponse<List<PatientImagingStudy>>>
+
+    @Streaming
+    @GET("me/patient/imaging/images/{id}/content")
+    suspend fun imagingContent(@Path("id") id: String): Response<ResponseBody>
+
 
     // ── Auth ──────────────────────────────────────────────────────────────────
     /** Login returns flat LoginResponse — NOT wrapped in ApiResponse. */

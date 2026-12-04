@@ -1068,4 +1068,21 @@
     <string name="published_slots_failed">Impossible de charger les créneaux.</string>
     <string name="published_slots_empty">Aucun créneau disponible ce jour.</string>
     <string name="published_slots_select">Choisir un créneau</string>
+    <string name="imaging_title">Imagerie</string>
+    <string name="imaging_empty">Aucun compte rendu disponible.</string>
+    <string name="imaging_failed">Impossible de charger ce contenu.</string>
+    <string name="imaging_open">Ouvrir l’image</string>
+    <string name="imaging_technique">Technique</string>
+    <string name="imaging_findings">Résultats</string>
+    <string name="imaging_impression">Conclusion</string>
+    <string name="imaging_recommendations">Recommandations</string>
+    <string name="imaging_comparison">Comparaison</string>
+    <string name="imaging_signed">Signé par</string>
+    <string name="imaging_final">Définitif</string>
+    <string name="imaging_corrected">Corrigé</string>
+    <string name="imaging_amended">Modifié</string>
+    <string name="imaging_preliminary">Préliminaire</string>
+    <string name="imaging_page_number">Page %1$d sur %2$d</string>
+    <string name="imaging_previous">Page précédente</string>
+    <string name="imaging_next">Page suivante</string>
 </resources>

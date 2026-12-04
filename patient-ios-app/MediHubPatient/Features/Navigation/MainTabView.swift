@@ -280,6 +280,7 @@ struct SideMenuView: View {
                     MenuLink(icon: "heart.fill", title: "vitals_title".localized) {
                         open(.vitals)
                     }
+                    MenuLink(icon: "photo", title: "imaging_title".localized) { PatientImagingView() }
                     MenuLink(icon: "testtube.2", title: "lab_results_title".localized) {
                         open(.labResults)
                     }

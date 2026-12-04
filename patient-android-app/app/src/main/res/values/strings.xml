@@ -1068,4 +1068,21 @@
     <string name="published_slots_failed">Could not load appointment times.</string>
     <string name="published_slots_empty">No appointments available on this date.</string>
     <string name="published_slots_select">Select an appointment time</string>
+    <string name="imaging_title">Imaging</string>
+    <string name="imaging_empty">No imaging reports are available.</string>
+    <string name="imaging_failed">Could not load this content.</string>
+    <string name="imaging_open">Open image</string>
+    <string name="imaging_technique">Technique</string>
+    <string name="imaging_findings">Findings</string>
+    <string name="imaging_impression">Impression</string>
+    <string name="imaging_recommendations">Recommendations</string>
+    <string name="imaging_comparison">Comparison</string>
+    <string name="imaging_signed">Signed by</string>
+    <string name="imaging_final">Final</string>
+    <string name="imaging_corrected">Corrected</string>
+    <string name="imaging_amended">Amended</string>
+    <string name="imaging_preliminary">Preliminary</string>
+    <string name="imaging_page_number">Page %1$d of %2$d</string>
+    <string name="imaging_previous">Previous page</string>
+    <string name="imaging_next">Next page</string>
 </resources>

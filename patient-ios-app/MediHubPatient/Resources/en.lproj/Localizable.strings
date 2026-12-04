@@ -985,3 +985,20 @@
 "published_slots_failed" = "Could not load appointment times.";
 "published_slots_empty" = "No appointments available on this date.";
 "published_slots_select" = "Select an appointment time";
+
+"imaging_title" = "Imaging";
+"imaging_empty" = "No imaging reports are available.";
+"imaging_failed" = "Could not load this content.";
+"imaging_open" = "Open image";
+"imaging_technique" = "Technique";
+"imaging_findings" = "Findings";
+"imaging_impression" = "Impression";
+"imaging_recommendations" = "Recommendations";
+"imaging_comparison" = "Comparison";
+"imaging_signed" = "Signed by";
+"imaging_final" = "Final";
+"imaging_corrected" = "Corrected";
+"imaging_amended" = "Amended";
+"imaging_preliminary" = "Preliminary";
+"imaging_previous" = "Previous page";
+"imaging_next" = "Next page";

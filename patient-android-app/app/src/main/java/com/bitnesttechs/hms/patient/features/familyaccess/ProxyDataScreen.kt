@@ -131,6 +131,16 @@ fun ProxyDataScreen(
     onBack: () -> Unit,
     viewModel: ProxyDataViewModel = androidx.hilt.navigation.compose.hiltViewModel()
 ) {
+    var showingImaging by remember(patientId, permission) { mutableStateOf(false) }
+    if (showingImaging && permission.equals("VIEW_RECORDS", ignoreCase = true) && patientId.isNotBlank()) {
+        androidx.activity.compose.BackHandler { showingImaging = false }
+        key(patientId) {
+            com.bitnesttechs.hms.patient.features.imaging.PatientImagingScreen(proxyPatientId = patientId) {
+                showingImaging = false
+            }
+        }
+        return
+    }
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.error.collectAsState()
     val scope by viewModel.scope.collectAsState()
@@ -159,6 +169,13 @@ fun ProxyDataScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = OnBrandMuted
                         )
+                    }
+                },
+                actions = {
+                    if (permission.equals("VIEW_RECORDS", ignoreCase = true) && patientId.isNotBlank()) {
+                        TextButton(onClick = { showingImaging = true }) {
+                            Text(stringResource(R.string.imaging_title), color = Color.White)
+                        }
                     }
                 },
                 navigationIcon = {
