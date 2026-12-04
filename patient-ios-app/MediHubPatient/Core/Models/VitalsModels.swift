@@ -53,7 +53,7 @@ struct VitalSignDTO: Codable, Identifiable {
     }
 
     var respiratoryRateDisplay: String {
-        respiratoryRateBpm.map { "\($0) breaths/min" } ?? "—"
+        respiratoryRateBpm.map { String(format: "vitals_breaths_per_minute".localized, $0) } ?? "—"
     }
 
     var bloodGlucoseDisplay: String {
@@ -80,13 +80,13 @@ struct VitalSignDTO: Codable, Identifiable {
     /// All available readings for detail display
     var allReadings: [(label: String, value: String)] {
         var readings: [(String, String)] = []
-        if let s = systolicBpMmHg, let d = diastolicBpMmHg { readings.append(("Blood Pressure", "\(s)/\(d) mmHg")) }
-        if let hr = heartRateBpm { readings.append(("Heart Rate", "\(hr) bpm")) }
-        if let rr = respiratoryRateBpm { readings.append(("Respiratory Rate", "\(rr) breaths/min")) }
-        if let o2 = spo2Percent { readings.append(("SpO₂", "\(o2)%")) }
-        if let t = temperatureCelsius { readings.append(("Temperature", String(format: "%.1f °C", t))) }
-        if let bg = bloodGlucoseMgDl { readings.append(("Blood Glucose", "\(bg) mg/dL")) }
-        if let w = weightKg { readings.append(("Weight", String(format: "%.1f kg", w))) }
+        if let s = systolicBpMmHg, let d = diastolicBpMmHg { readings.append(("blood_pressure".localized, "\(s)/\(d) mmHg")) }
+        if let hr = heartRateBpm { readings.append(("heart_rate".localized, "\(hr) bpm")) }
+        if let rr = respiratoryRateBpm { readings.append(("respiratory_rate".localized, String(format: "vitals_breaths_per_minute".localized, rr))) }
+        if let o2 = spo2Percent { readings.append(("oxygen_saturation".localized, "\(o2)%")) }
+        if let t = temperatureCelsius { readings.append(("temperature".localized, String(format: "%.1f °C", t))) }
+        if let bg = bloodGlucoseMgDl { readings.append(("blood_glucose".localized, "\(bg) mg/dL")) }
+        if let w = weightKg { readings.append(("weight".localized, String(format: "%.1f kg", w))) }
         return readings
     }
 

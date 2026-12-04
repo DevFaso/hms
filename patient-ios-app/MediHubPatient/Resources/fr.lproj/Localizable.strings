@@ -1575,3 +1575,13 @@
 "account_given_name" = "Prénom";
 
 "account_family_name" = "Nom";
+"vitals_full_details" = "Voir tous les détails";
+"vitals_recorded" = "Enregistrement";
+"vitals_source" = "Source";
+"vitals_recorded_by" = "Enregistré par";
+"vitals_readings" = "Mesures";
+"vitals_no_detail" = "Aucune mesure détaillée disponible";
+"vitals_details_title" = "Détail des constantes";
+"respiratory_rate" = "Fréquence respiratoire";
+"blood_glucose" = "Glycémie";
+"vitals_breaths_per_minute" = "%d respirations/min";
