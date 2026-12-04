@@ -243,6 +243,7 @@ struct ProfileView: View {
     private func readOnlyContent(_ profile: PatientProfileDTO) -> some View {
         Section("personal_information".localized) {
             ProfileRow(label: "date_of_birth".localized, value: profile.dateOfBirth)
+            ProfileRow(label: "patient_ethnicity".localized, value: profile.ethnicity)
             ProfileRow(label: "gender".localized, value: EnumLabel.label(.gender, profile.gender, rawFallback: true))
             RecordIdentity(profile: profile)
             ProfileRow(label: "language".localized, value: profile.preferredLanguage)
@@ -284,6 +285,7 @@ struct ProfileView: View {
     private var editableContent: some View {
         Section("contact_info".localized) {
             EditableRow(label: "phone".localized, text: $vm.editPhone)
+            EditableRow(label: "patient_ethnicity".localized, text: $vm.editEthnicity)
             EditableRow(label: "secondary_phone".localized, text: $vm.editPhoneSecondary)
             EditableRow(label: "email".localized, text: $vm.editEmail)
         }
@@ -407,6 +409,7 @@ final class ProfileViewModel: ObservableObject {
 
     // Edit fields
     @Published var editPhone = ""
+    @Published var editEthnicity = ""
     @Published var editPhoneSecondary = ""
     @Published var editEmail = ""
     @Published var editAddress1 = ""
@@ -433,6 +436,7 @@ final class ProfileViewModel: ObservableObject {
     func prepareEdit() {
         guard let p = profile else { return }
         editPhone = p.displayPhone ?? ""
+        editEthnicity = p.ethnicity ?? ""
         editPhoneSecondary = p.phoneNumberSecondary ?? ""
         editEmail = p.email ?? ""
         editAddress1 = p.addressLine1 ?? ""
@@ -450,19 +454,20 @@ final class ProfileViewModel: ObservableObject {
     func saveProfile() async {
         isSaving = true
         let dto = PatientProfileUpdateDTO(
-            phoneNumberPrimary: editPhone.isEmpty ? nil : editPhone,
-            phoneNumberSecondary: editPhoneSecondary.isEmpty ? nil : editPhoneSecondary,
-            email: editEmail.isEmpty ? nil : editEmail,
-            addressLine1: editAddress1.isEmpty ? nil : editAddress1,
-            addressLine2: editAddress2.isEmpty ? nil : editAddress2,
-            city: editCity.isEmpty ? nil : editCity,
-            state: editState.isEmpty ? nil : editState,
-            zipCode: editZip.isEmpty ? nil : editZip,
-            country: editCountry.isEmpty ? nil : editCountry,
-            emergencyContactName: editEmergencyName.isEmpty ? nil : editEmergencyName,
-            emergencyContactPhone: editEmergencyPhone.isEmpty ? nil : editEmergencyPhone,
-            emergencyContactRelationship: editEmergencyRelationship.isEmpty ? nil : editEmergencyRelationship,
-            preferredPharmacy: editPharmacy.isEmpty ? nil : editPharmacy
+            phoneNumberPrimary: editPhone == (profile?.displayPhone ?? "") ? nil : editPhone,
+            phoneNumberSecondary: editPhoneSecondary == (profile?.phoneNumberSecondary ?? "") ? nil : editPhoneSecondary,
+            email: editEmail == (profile?.email ?? "") ? nil : editEmail,
+            addressLine1: editAddress1 == (profile?.addressLine1 ?? "") ? nil : editAddress1,
+            addressLine2: editAddress2 == (profile?.addressLine2 ?? "") ? nil : editAddress2,
+            city: editCity == (profile?.city ?? "") ? nil : editCity,
+            state: editState == (profile?.state ?? "") ? nil : editState,
+            zipCode: editZip == (profile?.zipCode ?? "") ? nil : editZip,
+            country: editCountry == (profile?.country ?? "") ? nil : editCountry,
+            emergencyContactName: editEmergencyName == (profile?.emergencyContactName ?? "") ? nil : editEmergencyName,
+            emergencyContactPhone: editEmergencyPhone == (profile?.emergencyContactPhone ?? "") ? nil : editEmergencyPhone,
+            emergencyContactRelationship: editEmergencyRelationship == (profile?.emergencyContactRelationship ?? "") ? nil : editEmergencyRelationship,
+            ethnicity: editEthnicity == (profile?.ethnicity ?? "") ? nil : editEthnicity,
+            preferredPharmacy: editPharmacy == (profile?.preferredPharmacy ?? "") ? nil : editPharmacy
         )
         do {
             let updated: PatientProfileDTO = try await APIClient.shared.put(APIEndpoints.updateProfile, body: dto)

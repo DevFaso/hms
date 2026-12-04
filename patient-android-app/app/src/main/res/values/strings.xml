@@ -1232,4 +1232,8 @@
     <string name="record_unknown_hospital">Unnamed hospital</string>
     <string name="notifications_unread_only">Unread only</string>
     <string name="search_conversations">Search conversations</string>
+    <string name="patient_ethnicity">Ethnicity (optional)</string>
+    <string name="secondary_phone">Secondary phone</string>
+    <string name="address_line_2">Address line 2</string>
+    <string name="country">Country</string>
 </resources>

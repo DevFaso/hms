@@ -1232,4 +1232,8 @@
     <string name="record_unknown_hospital">Hôpital sans nom</string>
     <string name="notifications_unread_only">Non lues uniquement</string>
     <string name="search_conversations">Rechercher une conversation</string>
+    <string name="patient_ethnicity">Origine ethnique (facultatif)</string>
+    <string name="secondary_phone">Téléphone secondaire</string>
+    <string name="address_line_2">Complément d’adresse</string>
+    <string name="country">Pays</string>
 </resources>

@@ -1502,3 +1502,5 @@
 "activity_insurer_claim_write_off_cancelled" = "Demande de passage en perte retirée";
 "activity_failed" = "Échec";
 "activity_pending" = "En attente";
+
+"patient_ethnicity" = "Origine ethnique (facultatif)";

@@ -1503,3 +1503,5 @@
 "activity_insurer_claim_write_off_cancelled" = "Write-off request withdrawn";
 "activity_failed" = "Failed";
 "activity_pending" = "Pending";
+
+"patient_ethnicity" = "Ethnicity (optional)";
