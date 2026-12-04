@@ -142,77 +142,91 @@
                 </span>
               </td>
               <td class="actions-cell">
-                <button
-                  type="button"
-                  class="icon-btn"
-                  (click)="openDetail(row)"
-                  [title]="'COMMON.VIEW' | translate"
-                  [attr.aria-label]="'COMMON.VIEW' | translate"
-                >
-                  <span class="material-symbols-outlined">visibility</span>
-                </button>
-                @if (fullAdmin) {
+                <div class="cell-box row-actions">
                   <button
                     type="button"
                     class="icon-btn"
-                    data-test="assignment-edit"
-                    (click)="openEdit(row)"
-                    [title]="'COMMON.EDIT' | translate"
-                    [attr.aria-label]="'COMMON.EDIT' | translate"
+                    (click)="openDetail(row)"
+                    [title]="'COMMON.VIEW' | translate"
+                    [attr.aria-label]="'COMMON.VIEW' | translate"
                   >
-                    <span class="material-symbols-outlined">edit</span>
+                    <span class="material-symbols-outlined">visibility</span>
                   </button>
-                }
-                <!-- Rule 1c: nobody sends a fresh activation code to their own account. -->
-                @if (!isOwnRow(row)) {
-                  <button
-                    type="button"
-                    class="icon-btn"
-                    data-test="assignment-regenerate"
-                    (click)="openRegen(row)"
-                    [title]="'ASSIGN_ADMIN.REGENERATE' | translate"
-                    [attr.aria-label]="'ASSIGN_ADMIN.REGENERATE' | translate"
-                  >
-                    <span class="material-symbols-outlined">key</span>
-                  </button>
-                }
-                <!-- QA r22: an activated account has no activation message to re-send. -->
-                @if (!row.confirmationVerified) {
-                  <button
-                    type="button"
-                    class="icon-btn"
-                    (click)="resendNotification(row)"
-                    [title]="'ASSIGN_ADMIN.RESEND' | translate"
-                    [attr.aria-label]="'ASSIGN_ADMIN.RESEND' | translate"
-                  >
-                    <span class="material-symbols-outlined">forward_to_inbox</span>
-                  </button>
-                }
-                @if (!isOwnRow(row)) {
-                  @if (row.active) {
-                    <button
-                      type="button"
-                      class="icon-btn warn"
-                      (click)="deactivate(row)"
-                      [title]="'ASSIGN_ADMIN.DEACTIVATE' | translate"
-                      [attr.aria-label]="'ASSIGN_ADMIN.DEACTIVATE' | translate"
-                    >
-                      <span class="material-symbols-outlined">block</span>
-                    </button>
-                  }
                   @if (fullAdmin) {
                     <button
                       type="button"
-                      class="icon-btn danger"
-                      data-test="assignment-delete"
-                      (click)="delete(row)"
-                      [title]="'COMMON.DELETE' | translate"
-                      [attr.aria-label]="'COMMON.DELETE' | translate"
+                      class="icon-btn"
+                      data-test="assignment-edit"
+                      (click)="openEdit(row)"
+                      [title]="'COMMON.EDIT' | translate"
+                      [attr.aria-label]="'COMMON.EDIT' | translate"
                     >
-                      <span class="material-symbols-outlined">delete</span>
+                      <span class="material-symbols-outlined">edit</span>
                     </button>
                   }
-                }
+                  <!-- Rule 1c: nobody sends a fresh activation code to their own account. -->
+                  @if (!isOwnRow(row)) {
+                    <button
+                      type="button"
+                      class="icon-btn"
+                      data-test="assignment-regenerate"
+                      (click)="openRegen(row)"
+                      [title]="'ASSIGN_ADMIN.REGENERATE' | translate"
+                      [attr.aria-label]="'ASSIGN_ADMIN.REGENERATE' | translate"
+                    >
+                      <span class="material-symbols-outlined">key</span>
+                    </button>
+                  }
+                  <!-- QA r22: an activated account has no activation message to re-send. -->
+                  @if (!row.confirmationVerified) {
+                    <button
+                      type="button"
+                      class="icon-btn"
+                      (click)="resendNotification(row)"
+                      [title]="'ASSIGN_ADMIN.RESEND' | translate"
+                      [attr.aria-label]="'ASSIGN_ADMIN.RESEND' | translate"
+                    >
+                      <span class="material-symbols-outlined">forward_to_inbox</span>
+                    </button>
+                  }
+                  @if (!isOwnRow(row)) {
+                    @if (row.active) {
+                      <button
+                        type="button"
+                        class="icon-btn warn"
+                        (click)="deactivate(row)"
+                        [title]="'ASSIGN_ADMIN.DEACTIVATE' | translate"
+                        [attr.aria-label]="'ASSIGN_ADMIN.DEACTIVATE' | translate"
+                      >
+                        <span class="material-symbols-outlined">block</span>
+                      </button>
+                    }
+                    @if (canReactivate(row)) {
+                      <button
+                        type="button"
+                        class="icon-btn"
+                        data-test="assignment-reactivate"
+                        (click)="openReactivate(row)"
+                        [title]="'ASSIGN_ADMIN.REACTIVATE' | translate"
+                        [attr.aria-label]="'ASSIGN_ADMIN.REACTIVATE' | translate"
+                      >
+                        <span class="material-symbols-outlined">person_add</span>
+                      </button>
+                    }
+                    @if (fullAdmin) {
+                      <button
+                        type="button"
+                        class="icon-btn danger"
+                        data-test="assignment-delete"
+                        (click)="delete(row)"
+                        [title]="'COMMON.DELETE' | translate"
+                        [attr.aria-label]="'COMMON.DELETE' | translate"
+                      >
+                        <span class="material-symbols-outlined">delete</span>
+                      </button>
+                    }
+                  }
+                </div>
               </td>
             </tr>
           }
@@ -622,6 +636,16 @@
           }
         </div>
         <div class="modal-actions">
+          @if (!row.active && !isOwnRow(row)) {
+            <button
+              type="button"
+              class="btn-secondary"
+              data-testid="assignment-reinvite"
+              (click)="openRegen(row)"
+            >
+              {{ 'ASSIGN_ADMIN.REGENERATE' | translate }}
+            </button>
+          }
           <button type="button" class="btn-primary" (click)="closeModal()">
             {{ 'COMMON.CLOSE' | translate }}
           </button>
@@ -669,6 +693,55 @@
           </button>
           <button type="button" class="btn-primary" [disabled]="saving()" (click)="submitRegen()">
             {{ 'ASSIGN_ADMIN.REGENERATE' | translate }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- QA D4319 (r82): reactivating an assignment is one question, not the edit form. -->
+  @if (modal() === 'reactivate' && selected(); as row) {
+    <div
+      class="modal-backdrop"
+      tabindex="-1"
+      (click)="closeModal()"
+      (keydown.escape)="closeModal()"
+    >
+      <div
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        tabindex="-1"
+        data-test="reactivate-dialog"
+        (click)="$event.stopPropagation()"
+        (keydown.escape)="closeModal(); $event.stopPropagation()"
+        appModalDialog
+        aria-labelledby="admin-assignments-reactivate-title"
+      >
+        <h2 id="admin-assignments-reactivate-title">
+          {{
+            'ASSIGN_ADMIN.REACTIVATE_CONFIRM'
+              | translate
+                : {
+                    name: row.userName || row.userEmail || '—',
+                    hospital: row.hospitalName || '—',
+                    role: (row.roleName || row.roleCode | roleLabel) || '—',
+                  }
+          }}
+        </h2>
+        <p>{{ 'ASSIGN_ADMIN.REACTIVATE_BODY' | translate }}</p>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" (click)="closeModal()">
+            {{ 'COMMON.CANCEL' | translate }}
+          </button>
+          <button
+            type="button"
+            class="btn-primary"
+            data-test="reactivate-confirm"
+            [disabled]="saving()"
+            (click)="submitReactivate()"
+          >
+            {{ 'ASSIGN_ADMIN.REACTIVATE' | translate }}
           </button>
         </div>
       </div>

@@ -116,6 +116,16 @@ class CancelVoidReasonGuardTest {
         // Billing-money plan PR 7: a payer's rejection of its share names the payer's reason.
         HANDLERS.put("POST /billing-invoices/{invoiceId}/payer-shares/{shareId}/reject",
             "PayerShareRejectRequestDTO.reason -> service/billing/InvoiceCoverageServiceTest#rejectingNeedsTheReasonAndNeverACardNumber");
+        // Insurer claims plan PRs 2-4: a sent bordereau cancelled, an insurer payment reversed and a write-off
+        // refused each name their reason; a draft is deleted and a waiting request withdrawn, which undo nothing.
+        HANDLERS.put("POST /billing-invoices/insurer-claims/batches/{batchId}/cancel",
+            "InsurerClaimReasonRequestDTO.reason (@NotBlank) -> service/billing/claim/InsurerClaimsPostgresIT#theBordereauFromDraftToSent");
+        HANDLERS.put("POST /billing-invoices/insurer-claims/payments/{paymentId}/reverse",
+            "InsurerClaimReasonRequestDTO.reason (@NotBlank) -> controller/InsurerClaimAccessTest#incompleteMoneyRequestsAreRefusedAtTheEdge");
+        HANDLERS.put("POST /billing-invoices/insurer-claims/write-offs/{writeOffId}/cancel",
+            "NOT A VOID: withdraws a write-off request not yet decided; nothing was written off and the amount is owed by the payer as before");
+        HANDLERS.put("DELETE /billing-invoices/insurer-claims/batches/{batchId}",
+            "NOT A VOID: only a DRAFT bordereau is deleted (billing.claim.notDraft); a sent one is cancelled with a reason");
         HANDLERS.put("DELETE /billing-invoices/{id}",
             "NOT A VOID: only a DRAFT is deleted (billing.invoice.deleteOnlyDraft, QA D613); an issued invoice is cancelled with a reason");
         HANDLERS.put("DELETE /invoice-items/{id}",
@@ -446,6 +456,11 @@ class CancelVoidReasonGuardTest {
             "NOT A WITHDRAWAL: a temporary reservation of a free slot");
         CLINICAL_HANDLERS.put("PATCH /staff/scheduling/leaves/{leaveId}/cancel",
             "NOT A CLINICAL RECORD: a staff member's own leave request");
+        CLINICAL_HANDLERS.put("POST /super-admin/platform/release-windows/{id}/cancel",
+            "PlatformReleaseWindowCancelRequestDTO.reason -> service/impl/SuperAdminPlatformRegistryServiceImplTest#cancelReleaseWindowNeedsAReason");
+        // QA D4140: whoever placed an imaging request that waits for a physician withdraws it, with a reason.
+        CLINICAL_HANDLERS.put("POST /imaging/orders/{orderId}/withdrawal",
+            "ImagingOrderWithdrawalRequestDTO.cancellationReason -> service/ImagingOrderServiceImplTest#d4140_whoeverAskedWithdrawsHerOwnPendingRequest_andNothingElse");
         CLINICAL_HANDLERS.put("POST /imaging/images/{imageId}/withdraw",
             "WithdrawRequest.reason -> service/imaging/ImagingStudyImageServiceTest#aReasonIsRequiredAndAnUnlockedImageIsRemovedInstead");
         CLINICAL_HANDLERS.put("POST /break-glass/{sessionId}/revoke",
@@ -471,12 +486,24 @@ class CancelVoidReasonGuardTest {
         CLINICAL_HANDLERS.put("PUT /advance-directives/{id}/revoke",
             "DirectiveRevocationRequestDTO.reason (@NotBlank) -> VALIDATED"); // QA D1267: its own body and wording
         // QA D1247 (round 25): "deactivate" is a withdrawal too; the guarantor's took an empty body.
+        // QA D4803 (r82): the desk withdraws a minor's family access with a reason, or records a refused request.
+        CLINICAL_HANDLERS.put("POST /patients/{patientId}/guardian-access/grants/{grantId}/revoke",
+            "GuardianAccessRevokeRequestDTO.reason -> service/recordaccess/GuardianAccessServiceTest#aWithdrawalNeedsAReason");
+        CLINICAL_HANDLERS.put("POST /patients/{patientId}/guardian-access/holder-code",
+            "NOT A WITHDRAWAL: sends a code to the parent's own account before access is given");
         CLINICAL_HANDLERS.put("POST /patients/{patientId}/guarantors/{guarantorId}/deactivate",
             "GuarantorDeactivationRequestDTO.reason (@NotBlank) -> VALIDATED"); // QA D1267: its own body and wording
         // Billing-money plan PR 2: retiring a price-list item keeps its history with who, when and why.
         CLINICAL_HANDLERS.put("POST /billing/price-list/{id}/deactivate",
             "PriceListDeactivateRequestDTO.reason -> service/billing/PriceListServiceTest#deactivatingNeedsAReason");
         // Billing-money plan PR 6: retiring a payer keeps who, when and why (ending a rule too: PayerCatalogueServiceTest).
+        // Go-live D2 (V385): refusing a version of the medication catalogue states why; the author taking back
+        // their own waiting proposal ends nothing that was ever in force.
+        CLINICAL_HANDLERS.put("POST /medication-catalog/versions/{versionId}/reject",
+            "MedicationCatalogVersionDecisionDTO.reason -> service/formulary/MedicationCatalogVersionServiceTest#aRefusalNeedsItsReason_andChangesNothing");
+        CLINICAL_HANDLERS.put("POST /medication-catalog/versions/{versionId}/withdraw",
+            "NOT A CLINICAL RECORD: the author takes back their own proposal before any decision; it never took "
+                + "effect, and the catalogue is unchanged (MedicationCatalogVersionServiceTest#onlyTheAuthorWithdrawsAWaitingVersion)");
         CLINICAL_HANDLERS.put("POST /billing/payers/{payerId}/deactivate",
             "PayerReasonRequestDTO.reason -> service/billing/PayerCatalogueServiceTest#deactivatingAPayerNeedsAReason");
         CLINICAL_HANDLERS.put("POST /admissions/order-sets/{orderSetId}/deactivate",
@@ -537,6 +564,8 @@ class CancelVoidReasonGuardTest {
             "NOT A CLINICAL RECORD: a staff role assignment");
         DELETE_PROOFS.put("DELETE /beds/{bedId}",
             "NOT A CLINICAL RECORD: ward configuration");
+        DELETE_PROOFS.put("DELETE /billing-invoices/insurer-claims/batches/{batchId}",
+            "NOT A CLINICAL RECORD: a draft bordereau that was never sent; a sent one is cancelled with a reason");
         DELETE_PROOFS.put("DELETE /billing-invoices/{id}",
             "KNOWN GAP (D1241 class, standing debt): an administrator hard-deletes an invoice; billing files belong to fix/r25-mar-cds-pharmacy-billing (the reasoned cancel is the supported path)");
         DELETE_PROOFS.put("DELETE /birth-plans/{id}",
@@ -572,6 +601,8 @@ class CancelVoidReasonGuardTest {
             "NOT A CLINICAL RECORD: lab equipment");
         DELETE_PROOFS.put("DELETE /lab/inventory/{id}",
             "NOT A CLINICAL RECORD: lab stock item");
+        DELETE_PROOFS.put("DELETE /lab/inventory/{id}/lots/{lotId}",
+            "NOT A CLINICAL RECORD: a used-up or withdrawn lot of a lab stock item (QA D4146)");
         DELETE_PROOFS.put("DELETE /maternal-history/{id}",
             "KNOWN GAP (D1241 class, standing debt): platform-operator delete (SUPER_ADMIN only)");
         DELETE_PROOFS.put("DELETE /me/patient/documents/{documentId}",
@@ -650,6 +681,8 @@ class CancelVoidReasonGuardTest {
             "NOT A CLINICAL RECORD: subscription plan");
         DELETE_PROOFS.put("DELETE /treatments/{id}",
             "NOT A CLINICAL RECORD: treatment catalogue entry (HOSPITAL_ADMIN)");
+        DELETE_PROOFS.put("DELETE /me/push-devices/{installationId}",
+            "NOT A CLINICAL RECORD: the caller unregisters their own notification installation");
         DELETE_PROOFS.put("DELETE /auth/mfa",
             "NOT A CLINICAL RECORD: the caller's own authenticator, removed after a current or backup code (QA r64)");
         DELETE_PROOFS.put("DELETE /users/{id}",

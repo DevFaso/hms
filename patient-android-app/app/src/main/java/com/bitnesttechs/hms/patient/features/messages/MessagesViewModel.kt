@@ -8,6 +8,12 @@ import com.bitnesttechs.hms.patient.core.network.ApiService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MultipartBody
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import com.bitnesttechs.hms.patient.core.push.PushRegistrar
 import android.media.MediaPlayer
 import java.io.File
@@ -79,6 +85,10 @@ class MessageThreadViewModel @Inject constructor(
     val currentUserId: String get() = tokenStorage.userId ?: ""
 
     fun loadThread(otherUserId: String) {
+        if (recipientId != otherUserId) {
+            pending.value = emptyList()
+            sendFailed.value = false
+        }
         recipientId = otherUserId
         val userId = tokenStorage.userId ?: return
         viewModelScope.launch {
@@ -167,16 +177,94 @@ class MessageThreadViewModel @Inject constructor(
         super.onCleared()
     }
 
-    fun sendMessage(content: String) {
+    val pending = MutableStateFlow<List<UploadedChatAttachment>>(emptyList())
+    val sendFailed = MutableStateFlow(false)
+    val uploading = MutableStateFlow(false)
+
+    fun removeAttachment(item: UploadedChatAttachment) {
+        if (!isSending.value) pending.update { it - item }
+    }
+
+    fun attachPhoto(resolver: android.content.ContentResolver, uri: android.net.Uri) {
+        attach("PHOTO", null) {
+            val mime = resolver.getType(uri)
+            val ext = when (mime) {
+                "image/jpeg" -> "jpg"
+                "image/png" -> "png"
+                "image/webp" -> "webp"
+                else -> error("unsupported photo")
+            }
+            val bytes = checkNotNull(resolver.openInputStream(uri)).use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var count = input.read(buffer)
+                while (count != -1) {
+                    require(output.size() + count <= 10 * 1024 * 1024)
+                    output.write(buffer, 0, count)
+                    count = input.read(buffer)
+                }
+                output.toByteArray()
+            }
+            MultipartBody.Part.createFormData("file", "photo.$ext", bytes.toRequestBody(mime.toMediaType()))
+        }
+    }
+
+    fun attachVoice(bytes: ByteArray, duration: Int) {
+        if (duration !in 1..90 || bytes.isEmpty() || bytes.size > 5 * 1024 * 1024) {
+            sendFailed.value = true
+            return
+        }
+        attach("AUDIO", duration) {
+            MultipartBody.Part.createFormData("file", "memo.m4a", bytes.toRequestBody("audio/mp4".toMediaType()))
+        }
+    }
+
+    internal fun attach(kind: String, duration: Int?, io: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
+                        file: () -> MultipartBody.Part) {
+        if (uploading.value || isSending.value || pending.value.size >= 4 || recipientId.isBlank()) return
+        val thread = recipientId
+        val owner = tokenStorage.userId ?: return
+        uploading.value = true
+        sendFailed.value = false
         viewModelScope.launch {
-            isSending.value = true
             try {
-                val resp = api.sendChatMessage(
-                    SendChatMessageRequest(recipientId = recipientId, content = content)
-                )
-                resp.body()?.let { messages.value = messages.value + it }
-            } catch (_: Exception) {}
-            finally { isSending.value = false }
+                val part = withContext(io) { file() }
+                check(thread == recipientId && owner == tokenStorage.userId)
+                val response = api.uploadChatAttachment(part, kind.toRequestBody(), duration?.toString()?.toRequestBody())
+                check(response.isSuccessful)
+                val item = checkNotNull(response.body())
+                check(item.storageKey.isNotBlank() && item.kind == kind && item.durationSeconds == duration)
+                if (thread == recipientId && owner == tokenStorage.userId) pending.update { it + item }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (thread == recipientId) sendFailed.value = true
+            } finally { uploading.value = false }
+        }
+    }
+
+    fun sendMessage(content: String, onSent: () -> Unit = {}) {
+        val items = pending.value
+        if (isSending.value || uploading.value || (content.isBlank() && items.isEmpty())) return
+        val thread = recipientId
+        if (thread.isBlank()) return
+        isSending.value = true
+        sendFailed.value = false
+        viewModelScope.launch {
+            try {
+                val response = api.sendChatMessage(SendChatMessageRequest(thread, content.trim(), items.ifEmpty { null }))
+                check(response.isSuccessful)
+                val sent = checkNotNull(response.body())
+                if (thread == recipientId) {
+                    messages.update { it + sent }
+                    pending.value = emptyList()
+                    onSent()
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (thread == recipientId) sendFailed.value = true
+            } finally { isSending.value = false }
         }
     }
 }

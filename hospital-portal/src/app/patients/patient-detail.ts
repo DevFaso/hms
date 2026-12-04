@@ -50,6 +50,7 @@ import { MicroTabComponent } from './micro/micro-tab.component';
 import { PatientPhotoComponent } from './patient-photo/patient-photo.component';
 import { PrintLabelService } from '../services/print-label.service';
 import { PatientChannelPreferencesComponent } from './channel-preferences/patient-channel-preferences.component';
+import { GuardianAccessComponent } from './guardian-access/guardian-access.component';
 import { CoverageTabComponent } from './coverage-tab/coverage-tab.component';
 import { DocumentsTabComponent } from './documents-tab/documents-tab.component';
 import { HospitalScopeChipComponent } from '../shared/hospital-scope-chip/hospital-scope-chip.component';
@@ -77,6 +78,7 @@ import { NationalUniqueIdViewComponent } from './national-unique-id-view.compone
 import { RuleStatusComponent } from '../shared/rule-status/rule-status.component';
 import { PatientPortalActivationComponent } from './portal-activation/patient-portal-activation.component';
 import { BloodGroupStatusComponent } from '../shared/blood-group-status/blood-group-status.component';
+import { hasBloodGroupContent } from '../shared/blood-group-status/blood-group-status';
 
 /** The chart-restriction reason box: the server names it `reason` in a 400. */
 const RESTRICTION_REASON_FIELD = 'restriction-reason';
@@ -134,6 +136,7 @@ type TabKey =
     PatientPhotoComponent,
     CoverageTabComponent,
     PatientChannelPreferencesComponent,
+    GuardianAccessComponent,
     DocumentsTabComponent,
     HospitalScopeChipComponent,
     MedicalHistoryTabComponent,
@@ -159,6 +162,8 @@ export class PatientDetailComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   protected readonly permissions = inject(PermissionService);
+  /** QA D4950: the header's blood line shows for a group or for a flag from another hospital. */
+  protected readonly hasBloodGroupContent = hasBloodGroupContent;
   private readonly roleContext = inject(RoleContextService);
   private readonly printService = inject(PrintLabelService);
   // Optional: a few specs build the component outside a view (no ElementRef there).
@@ -307,9 +312,9 @@ export class PatientDetailComponent implements OnInit {
     this.loadPatient(id);
   }
 
-  /** Active hospital for the caller. Null when no scope is selected (e.g. SUPER_ADMIN unscoped view). */
+  /** Emergency access follows the selected scope, not the account's primary hospital. */
   currentHospitalId(): string | null {
-    return this.roleContext.activeHospitalId ?? null;
+    return this.scopedHospitalId();
   }
 
   /** E9 #64 — the break-glass banner, so a restricted line can open its declaration. */
@@ -880,10 +885,28 @@ export class PatientDetailComponent implements OnInit {
     return `${p.firstName?.charAt(0) ?? ''}${p.lastName?.charAt(0) ?? ''}`.toUpperCase();
   }
 
-  getAge(dob?: string): string {
+  getAge(dob?: string, now: Date = new Date()): string {
     if (!dob) return '—';
     const birth = serverDateOrInstant(dob);
-    const now = new Date();
+    // QA r81 D4114: a newborn read « 0 ans »; under a month in days, under two years in months.
+    let months = (now.getFullYear() - birth.getFullYear()) * 12 + now.getMonth() - birth.getMonth();
+    if (now.getDate() < birth.getDate()) months--;
+    const singular = (n: number) =>
+      n === 1 || (n === 0 && (this.translate.currentLang || 'fr').toLowerCase().startsWith('fr'));
+    if (months < 1) {
+      const days = Math.max(0, Math.floor((now.getTime() - birth.getTime()) / 86_400_000));
+      return this.translate.instant(singular(days) ? 'PATIENTS.AGE_DAY' : 'PATIENTS.AGE_DAYS', {
+        count: days,
+      });
+    }
+    if (months < 24) {
+      return this.translate.instant(
+        singular(months) ? 'PATIENTS.AGE_MONTH' : 'PATIENTS.AGE_MONTHS',
+        {
+          count: months,
+        },
+      );
+    }
     let age = now.getFullYear() - birth.getFullYear();
     if (
       now.getMonth() < birth.getMonth() ||

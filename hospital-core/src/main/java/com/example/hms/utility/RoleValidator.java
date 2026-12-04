@@ -41,9 +41,11 @@ public class RoleValidator {
      * that refuses the same condition for its own reason — the encounter
      * reads refuse a {@code null} scope the verified super-admin flag does not
      * back — says it in the same words, and a rewording here reaches both.
+     *
+     * <p>QA D4159 (r81, r82): a message key, so {@code BusinessException} answers in the caller's language; it
+     * was an English sentence, the one English line of the French lab outbox.
      */
-    public static final String HOSPITAL_CONTEXT_REQUIRED =
-        "Hospital context required. Please select an active hospital or include X-Hospital-Id header.";
+    public static final String HOSPITAL_CONTEXT_REQUIRED = "hospitalScope.refused.NO_HOSPITAL";
 
 
     private final UserRoleHospitalAssignmentRepository assignmentRepository;
@@ -267,6 +269,12 @@ public class RoleValidator {
         return hasAnyCode(userId, hospitalId, DOCTOR_ROLE, PHYSICIAN_ROLE, SURGEON_ROLE, NURSE_ROLE, MIDWIFE_ROLE, PHARMACIST_ROLE);
     }
     public boolean isHospitalAdmin(UUID userId, UUID hospitalId) { return hasAnyCode(userId, hospitalId, HOSPITAL_ADMIN_ROLE); }
+    /** QA D4087: the hospitals {@code userId} administers (an active hospital-admin assignment there). */
+    public java.util.List<com.example.hms.repository.UserRoleHospitalAssignmentRepository.HeldHospital>
+            hospitalsAdministeredBy(UUID userId) {
+        return userId == null ? java.util.List.of()
+            : assignmentRepository.findActiveHospitalsByUserAndAnyRoleCode(userId, expandCodesForDb(HOSPITAL_ADMIN_ROLE));
+    }
     public boolean isLabScientist(UUID userId, UUID hospitalId) { return hasAnyCode(userId, hospitalId, "LAB_SCIENTIST"); }
     public boolean isLabTechnician(UUID userId, UUID hospitalId) { return hasAnyCode(userId, hospitalId, "LAB_TECHNICIAN"); }
     public boolean isLabManager(UUID userId, UUID hospitalId) { return hasAnyCode(userId, hospitalId, "LAB_MANAGER"); }
@@ -313,6 +321,15 @@ public class RoleValidator {
      */
     public boolean isSuperAdminActingAt(UUID hospitalId) {
         return com.example.hms.security.CallerIdentity.isSuperAdminFor(hospitalId);
+    }
+
+    /**
+     * QA D4270 review: the staff who collect any approved release-of-information copy of {@code hospitalId}: a
+     * doctor, a nurse or a midwife assigned THERE. Reception is not one (it reads no clinical content), and a role
+     * held at another hospital does not count.
+     */
+    public boolean collectsReleaseCopies(UUID userId, UUID hospitalId) {
+        return hasAnyCode(userId, hospitalId, DOCTOR_ROLE, NURSE_ROLE, MIDWIFE_ROLE);
     }
 
     /** QA D2915: who places an imaging order there: a doctor, a physician, a surgeon, a nurse or a midwife. */
@@ -544,6 +561,26 @@ public class RoleValidator {
     public boolean canDecidePayerShare(UUID userId, UUID hospitalId) {
         return hasAnyCode(userId, hospitalId, HOSPITAL_ADMIN_ROLE, ACCOUNTANT_ROLE, BILLING_SPECIALIST_ROLE,
             CLAIMS_REVIEWER_ROLE);
+    }
+
+    /**
+     * Insurer claims plan PR 3 (owner decision of 2026-11-26, Q2): who records, allocates or reverses a payer's
+     * remittance at {@code hospitalId}, cancels a submitted bordereau, re-bills a refused amount to the patient and
+     * approves or refuses a write-off: a hospital admin or an accountant assignment there. Never the billing
+     * specialist (the till) and never the platform super-admin on their own.
+     */
+    public boolean canSettleInsurerClaims(UUID userId, UUID hospitalId) {
+        return hasAnyCode(userId, hospitalId, HOSPITAL_ADMIN_ROLE, ACCOUNTANT_ROLE);
+    }
+
+    /**
+     * Insurer claims plan PR 1 (QA D3984, plan section 4.4): who records or corrects the insurer's pre-authorisation
+     * number of an act at {@code hospitalId} - on its invoice line or, without any clinical field, on its imaging
+     * order: the deciders of a payer share and reception, which obtains the number from the patient's insurer.
+     */
+    public boolean canRecordPreAuthorisation(UUID userId, UUID hospitalId) {
+        return hasAnyCode(userId, hospitalId, HOSPITAL_ADMIN_ROLE, ACCOUNTANT_ROLE, BILLING_SPECIALIST_ROLE,
+            CLAIMS_REVIEWER_ROLE, RECEPTIONIST_ROLE);
     }
 
     /** Billing-money plan PR 6: who reads a hospital's payer catalogue there (the price list's readers). */

@@ -78,7 +78,7 @@ import static org.mockito.Mockito.when;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-@Import({TransfusionServiceImpl.class, PositiveAntibodyScreenService.class, TransfusionMapper.class,
+@Import({TransfusionServiceImpl.class, com.example.hms.service.transfusion.OPositiveReleaseAuthorityService.class, com.example.hms.service.transfusion.OPositiveReleaseNotices.class, com.example.hms.service.transfusion.IncompatibleReleaseDecisions.class, com.example.hms.service.transfusion.IncompatibleReleaseNotices.class, PositiveAntibodyScreenService.class, TransfusionMapper.class,
     com.example.hms.security.EncryptionKeyHolder.class, TransfusionPositiveAntibodyScreenPostgresIT.Config.class})
 @org.junit.jupiter.api.extension.ExtendWith(com.example.hms.i18n.EnglishMessageBundles.class)
 @DisplayName("positive antibody screen, on PostgreSQL")
@@ -119,6 +119,8 @@ class TransfusionPositiveAntibodyScreenPostgresIT {
     @MockitoBean private PatientChartAccess patientChartAccess;
     @MockitoBean private InBasketService inBasketService;
     @MockitoBean private AuditEventLogService auditEventLogService;
+    /** QA D4141: the second checker's own confirmation; its rules are BedsideVerifierConfirmationTest's. */
+    @MockitoBean private com.example.hms.service.transfusion.BedsideVerifierConfirmation bedsideVerifier;
     /** The account of cross-hospital reads: in the slice as a double, so the reads it is handed can be checked. */
     @MockitoBean private com.example.hms.service.recordaccess.CrossHospitalReachRecorder reachRecorder;
 

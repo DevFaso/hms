@@ -146,6 +146,64 @@ describe('PlanAssignmentsComponent (QA r65 D2766)', () => {
     expect(el(fixture, 'plan-assignments-end')).not.toBeNull();
   });
 
+  it('choosing the current plan proposes its current seats and period; unchanged, it is refused on the plan (D4311)', () => {
+    subscriptions.listForOrganization.and.returnValue(
+      of([sub({ seatLimit: 12, billingPeriod: 'QUARTERLY' })]),
+    );
+    const fixture = render([plan({ includedSeats: 5 })]);
+    document.body.appendChild(fixture.nativeElement);
+    const component = fixture.componentInstance;
+    component.selectOrganisation('o-1');
+    component.selectPlan('p-1');
+    fixture.detectChanges();
+
+    // Not the plan's own 5 seats: that made « Changer de plan » a new subscription each time.
+    expect(component.seatLimit()).toBe(12);
+    expect(component.billingPeriod()).toBe('QUARTERLY');
+    expect(el(fixture, 'plan-assignments-same-plan')).not.toBeNull();
+
+    component.assign();
+    fixture.detectChanges();
+
+    expectFieldsMarked(fixture, { 'pa-plan': 'PLATFORM_SETUP.PLANS.SAME_PLAN_REFUSAL' });
+    expect(subscriptions.assignPlan).not.toHaveBeenCalled();
+
+    // A real change of the same plan (more seats) is sent.
+    subscriptions.assignPlan.and.returnValue(of(sub({ seatLimit: 15 })));
+    component.seatLimit.set(15);
+    component.assign();
+    expect(subscriptions.assignPlan).toHaveBeenCalledOnceWith('o-1', {
+      planId: 'p-1',
+      seatLimit: 15,
+      billingPeriod: 'QUARTERLY',
+    });
+    (fixture.nativeElement as HTMLElement).remove();
+  });
+
+  it('more seats than the plan includes is remarked on, not refused (D4311)', () => {
+    const fixture = render([plan({ includedSeats: 5 })]);
+    const component = fixture.componentInstance;
+    component.selectOrganisation('o-1');
+    component.selectPlan('p-1');
+    fixture.detectChanges();
+    expect(el(fixture, 'plan-assignments-seats-above-plan')).toBeNull();
+
+    component.seatLimit.set(12);
+    fixture.detectChanges();
+    const remark = el(fixture, 'plan-assignments-seats-above-plan')!;
+    expect(remark).not.toBeNull();
+    expect(remark.getAttribute('role')).toBe('status');
+    expect(component.seatsAbovePlan()).toBe(5);
+
+    subscriptions.assignPlan.and.returnValue(of(sub({ seatLimit: 12 })));
+    component.assign();
+    expect(subscriptions.assignPlan).toHaveBeenCalledOnceWith('o-1', {
+      planId: 'p-1',
+      seatLimit: 12,
+      billingPeriod: 'MONTHLY',
+    });
+  });
+
   it('pressed with nothing chosen, the plan and the seats are marked and nothing is sent', () => {
     const fixture = render();
     document.body.appendChild(fixture.nativeElement);
@@ -174,8 +232,32 @@ describe('PlanAssignmentsComponent (QA r65 D2766)', () => {
     expectFieldsMarked(fixture, { 'pa-seats': 'PLATFORM_SETUP.PLANS.SEATS_INVALID' });
     component.seatLimit.set(-1);
     component.assign();
+    // QA r82 D4706: zero seats is refused too.
+    component.seatLimit.set(0);
+    component.assign();
+    expectFieldsMarked(fixture, { 'pa-seats': 'PLATFORM_SETUP.PLANS.SEATS_INVALID' });
 
     expect(subscriptions.assignPlan).not.toHaveBeenCalled();
+    (fixture.nativeElement as HTMLElement).remove();
+  });
+
+  it('an organisation out of service, refused by the server, is marked on the organisation picked (QA r82 D4706)', () => {
+    const fixture = render();
+    document.body.appendChild(fixture.nativeElement);
+    const component = fixture.componentInstance;
+    component.selectOrganisation('o-1');
+    component.selectPlan('p-1');
+    fixture.detectChanges();
+    subscriptions.assignPlan.and.returnValue(
+      throwError(() =>
+        fieldErrorsResponse({ organizationId: "L'organisation OTD n'est pas en service." }),
+      ),
+    );
+
+    component.assign();
+    fixture.detectChanges();
+
+    expectFieldsMarked(fixture, { 'pa-org': "L'organisation OTD n'est pas en service." });
     (fixture.nativeElement as HTMLElement).remove();
   });
 

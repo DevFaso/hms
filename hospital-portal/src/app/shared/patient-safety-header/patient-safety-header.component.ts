@@ -23,6 +23,8 @@ import { KeyLabelPipe } from '../pipes/key-label.pipe';
 import { ServerTimePipe } from '../pipes/server-time.pipe';
 import { serverDateOrInstant } from '../date-utils';
 import { BloodGroupStatusComponent } from '../blood-group-status/blood-group-status.component';
+import { hasBloodGroupContent } from '../blood-group-status/blood-group-status';
+import { BloodRequestLinkComponent } from '../blood-request-link/blood-request-link.component';
 
 type LoadState = 'loading' | 'ready' | 'error' | 'hidden';
 
@@ -53,6 +55,7 @@ const SEVERE: ReadonlySet<AllergySeverity> = new Set(['SEVERE', 'LIFE_THREATENIN
     KeyLabelPipe,
     ServerTimePipe,
     BloodGroupStatusComponent,
+    BloodRequestLinkComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './patient-safety-header.component.html',
@@ -63,6 +66,13 @@ export class PatientSafetyHeaderComponent implements OnChanges, OnDestroy {
   readonly hospitalId = input<string | null | undefined>(null);
   /** Hide the name line where the host already shows the patient's name prominently. */
   readonly showName = input<boolean>(true);
+  /**
+   * QA D3220: « Demander du sang » beside the blood group, on the cards where bleeding is watched (labour and
+   * delivery, post-partum) and where the prescriber writes orders. Off on the other screens.
+   */
+  readonly bloodRequest = input<boolean>(false);
+  /** QA D4950: a flag from another hospital is not « missing » even with no group here. */
+  protected readonly hasBloodGroupContent = hasBloodGroupContent;
 
   protected readonly state = signal<LoadState>('loading');
   protected readonly summary = signal<PatientStoryboard | null>(null);
@@ -88,7 +98,10 @@ export class PatientSafetyHeaderComponent implements OnChanges, OnDestroy {
         return { key: 'PATIENT_SAFETY.AGE_MONTHS', n: Math.max(0, months) };
       }
     }
-    return p.ageYears != null ? { key: 'PATIENT_SAFETY.AGE_YEARS', n: p.ageYears } : null;
+    // QA D4114 (r81): a baby with no date of birth read « 0 ans »; under a year with no date, no age is shown.
+    return p.ageYears != null && p.ageYears >= 1
+      ? { key: 'PATIENT_SAFETY.AGE_YEARS', n: p.ageYears }
+      : null;
   });
 
   private readonly storyboard = inject(StoryboardService);

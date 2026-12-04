@@ -54,12 +54,15 @@
         <!-- QA D3901: the laboratory's group, a typed one labelled « non vérifié », and the antibody alert. -->
         <div
           class="psh-fact psh-fact-blood"
-          [class.psh-fact-missing]="!p.bloodType && !p.bloodGroup?.confirmed"
+          [class.psh-fact-missing]="!hasBloodGroupContent(p.bloodGroup, p.bloodType)"
         >
           <dt>{{ 'PATIENT_SAFETY.BLOOD_GROUP' | translate }}</dt>
           <dd data-testid="patient-safety-blood-group">
             <app-blood-group-status [status]="p.bloodGroup" [declared]="p.bloodType" />
           </dd>
+          @if (bloodRequest()) {
+            <app-blood-request-link [patientId]="patientId()" />
+          }
         </div>
         <div class="psh-fact psh-fact-allergies" [class.psh-fact-alert]="hasSevereAllergy()">
           <dt>{{ 'PATIENT_SAFETY.ALLERGIES' | translate }}</dt>

@@ -30,7 +30,7 @@ public interface InBasketItemRepository extends JpaRepository<InBasketItem, UUID
         LEFT JOIN FETCH i.patient
         LEFT JOIN FETCH i.encounter
         WHERE i.recipientUser.id = :userId
-          AND (:hospitalId IS NULL OR i.hospital.id = :hospitalId)
+          AND (:hospitalId IS NULL OR i.hospital.id = :hospitalId OR i.hospital IS NULL)
           AND (:type IS NULL OR i.itemType = :type)
           AND (:status IS NULL OR i.status = :status)
         ORDER BY
@@ -43,7 +43,7 @@ public interface InBasketItemRepository extends JpaRepository<InBasketItem, UUID
     """, countQuery = """
         SELECT COUNT(i) FROM InBasketItem i
         WHERE i.recipientUser.id = :userId
-          AND (:hospitalId IS NULL OR i.hospital.id = :hospitalId)
+          AND (:hospitalId IS NULL OR i.hospital.id = :hospitalId OR i.hospital IS NULL)
           AND (:type IS NULL OR i.itemType = :type)
           AND (:status IS NULL OR i.status = :status)
     """)
@@ -63,7 +63,7 @@ public interface InBasketItemRepository extends JpaRepository<InBasketItem, UUID
     @Query("""
         SELECT COUNT(i) FROM InBasketItem i
         WHERE i.recipientUser.id = :userId
-          AND (:hospitalId IS NULL OR i.hospital.id = :hospitalId)
+          AND (:hospitalId IS NULL OR i.hospital.id = :hospitalId OR i.hospital IS NULL)
           AND i.status = :status
     """)
     long countByRecipientForSummary(
@@ -75,7 +75,7 @@ public interface InBasketItemRepository extends JpaRepository<InBasketItem, UUID
     @Query("""
         SELECT COUNT(i) FROM InBasketItem i
         WHERE i.recipientUser.id = :userId
-          AND (:hospitalId IS NULL OR i.hospital.id = :hospitalId)
+          AND (:hospitalId IS NULL OR i.hospital.id = :hospitalId OR i.hospital IS NULL)
           AND i.status = :status
           AND i.itemType = :itemType
     """)
@@ -133,6 +133,103 @@ public interface InBasketItemRepository extends JpaRepository<InBasketItem, UUID
         @Param("referenceId") UUID referenceId,
         @Param("referenceType") String referenceType);
 
+    /**
+     * QA D4104 (r81): one acknowledgement answers an urgent alert for everybody it was filed to. The other
+     * recipients' copies still open are marked acknowledged with that same person and time, so no reader is left
+     * with an active item for an alert somebody already took.
+     *
+     * <p>Flushed before it runs, never cleared after: it is called inside a clinical write (a new reading that
+     * repeats an acknowledged alert), whose own entities must stay managed.
+     */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @Query("""
+        UPDATE InBasketItem i
+           SET i.status = com.example.hms.enums.InBasketItemStatus.ACKNOWLEDGED,
+               i.acknowledgedAt = :at, i.acknowledgedBy = :by, i.updatedAt = :at
+         WHERE i.referenceId = :referenceId AND i.referenceType = :referenceType
+           AND i.status <> com.example.hms.enums.InBasketItemStatus.ACKNOWLEDGED
+        """)
+    int acknowledgeOpenByReference(
+        @Param("referenceId") UUID referenceId,
+        @Param("referenceType") String referenceType,
+        @Param("by") UUID by,
+        @Param("at") java.time.LocalDateTime at);
+
+    /**
+     * QA D4101 (r81): the caller's items still to acknowledge for urgent alerts of the ladder that are still open
+     * at the hospital, the oldest alert first.
+     */
+    @Query("""
+        SELECT i FROM InBasketItem i, com.example.hms.model.labor.ObstetricAlertEscalation e
+        WHERE e.id = i.referenceId AND i.referenceType = :referenceType
+          AND i.recipientUser.id = :userId
+          AND i.status <> com.example.hms.enums.InBasketItemStatus.ACKNOWLEDGED
+          AND e.hospitalId = :hospitalId AND e.acknowledgedAt IS NULL AND e.ladderBacklog = false
+        ORDER BY e.createdAt ASC
+        """)
+    List<InBasketItem> findOpenUrgentAlertItems(
+        @Param("userId") UUID userId,
+        @Param("hospitalId") UUID hospitalId,
+        @Param("referenceType") String referenceType);
+
+    /** QA D4704: one recipient's copy of an item filed for a reference - how far that reader got. */
+    interface ReferenceItemState {
+        UUID getReferenceId();
+
+        InBasketItemStatus getStatus();
+
+        java.time.LocalDateTime getReadAt();
+
+        java.time.LocalDateTime getAcknowledgedAt();
+    }
+
+    /**
+     * QA D4704: every recipient's copy of the items filed for these references, so the sender of a
+     * request can be told whether the platform read or handled it. States only: no title, no body.
+     */
+    @Query("""
+        SELECT i.referenceId AS referenceId, i.status AS status, i.readAt AS readAt,
+               i.acknowledgedAt AS acknowledgedAt
+          FROM InBasketItem i
+         WHERE i.referenceType = :referenceType AND i.referenceId IN :referenceIds
+        """)
+    List<ReferenceItemState> findStatesForReferences(
+        @Param("referenceType") String referenceType,
+        @Param("referenceIds") java.util.Collection<UUID> referenceIds);
+
+    /**
+     * QA D4086: whether this recipient still has an item for the reference that nobody acknowledged
+     * (a conversation already waiting in their inbox).
+     */
+    boolean existsByReferenceIdAndReferenceTypeAndRecipientUser_IdAndStatusNot(
+        UUID referenceId, String referenceType, UUID recipientUserId, InBasketItemStatus status);
+
+    /** QA D4086: removes one recipient's items for a reference (a conversation they have now read). */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("""
+        DELETE FROM InBasketItem i
+        WHERE i.referenceId = :referenceId AND i.referenceType = :referenceType
+          AND i.recipientUser.id = :recipientUserId
+        """)
+    int deleteForReferenceAndRecipient(
+        @Param("referenceId") UUID referenceId,
+        @Param("referenceType") String referenceType,
+        @Param("recipientUserId") UUID recipientUserId);
+
+    /**
+     * QA D4900 (r82): the copies of an alert nobody has acknowledged yet, every recipient: the people who hold it,
+     * whom a worse reading must reach and whose copy must show it.
+     */
+    @Query("""
+        SELECT i FROM InBasketItem i
+        WHERE i.referenceId = :referenceId AND i.referenceType = :referenceType
+          AND i.status <> com.example.hms.enums.InBasketItemStatus.ACKNOWLEDGED
+        ORDER BY i.createdAt ASC
+        """)
+    List<InBasketItem> findOpenByReference(
+        @Param("referenceId") UUID referenceId,
+        @Param("referenceType") String referenceType);
+
     /** Check if a duplicate in-basket item already exists for a reference. */
     boolean existsByReferenceIdAndReferenceTypeAndRecipientUser_Id(
         UUID referenceId, String referenceType, UUID recipientUserId);
@@ -142,7 +239,7 @@ public interface InBasketItemRepository extends JpaRepository<InBasketItem, UUID
         SELECT i FROM InBasketItem i
         WHERE i.recipientUser.id = :userId
           AND i.referenceType = :referenceType
-          AND (:hospitalId IS NULL OR i.hospital.id = :hospitalId)
+          AND (:hospitalId IS NULL OR i.hospital.id = :hospitalId OR i.hospital IS NULL)
           AND (:status IS NULL OR i.status = :status)
         ORDER BY i.createdAt DESC
         """)
@@ -157,7 +254,7 @@ public interface InBasketItemRepository extends JpaRepository<InBasketItem, UUID
         SELECT COUNT(i) FROM InBasketItem i
         WHERE i.recipientUser.id = :userId
           AND i.referenceType = :referenceType
-          AND (:hospitalId IS NULL OR i.hospital.id = :hospitalId)
+          AND (:hospitalId IS NULL OR i.hospital.id = :hospitalId OR i.hospital IS NULL)
           AND i.status = :status
         """)
     long countByRecipientAndReferenceType(

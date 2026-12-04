@@ -42,6 +42,45 @@ public class EmergencyReleaseOptionsDTO {
     /** Who can authorise a serologically incompatible release: never the caller. */
     private List<StockWitnessCandidateDTO> authorisers;
 
+    /** What the O positive authority rule says for this patient (V380). */
+    private OPositiveRule positiveRule;
+
+    /** What the incompatible release rule says at this hospital for the caller (V381). */
+    private IncompatibleRule incompatibleRule;
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class IncompatibleRule {
+        /** The hospital switched on « Libération incompatible sans médecin joignable ». */
+        private boolean fallbackEnabled;
+        /** The caller holds a role the hospital allows to declare that no physician can be reached. */
+        private boolean callerMayDeclare;
+        private int countersignDeadlineHours;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class OPositiveRule {
+        private com.example.hms.enums.OPositiveRiskTier riskTier;
+        private com.example.hms.enums.OPositiveTierReason tierReason;
+        private boolean protocolActive;
+        private int femaleAgeCutoff;
+        private boolean boysLowRisk;
+        private int reviewDeadlineHours;
+        /** The low-risk tier: the issuer may be named as deciding, from {@link EmergencyReleaseOptionsDTO#deciders}. */
+        private boolean issuerMayDecide;
+        /** O positive leaves by the plain issue, with nothing asked. */
+        private boolean plainIssueAllowed;
+        /** Who can be named as the physician ordering it: never the caller. Empty in the low-risk tier. */
+        private List<StockWitnessCandidateDTO> physicians;
+        /** Who can be named as the biologist, for a patient with a known antibody. */
+        private List<StockWitnessCandidateDTO> biologists;
+    }
+
     @Data
     @Builder
     @NoArgsConstructor
@@ -69,6 +108,13 @@ public class EmergencyReleaseOptionsDTO {
         private String incompatibilityReason;
         /** False when the patient's group excludes this bag, or it is held for another request: refused either way. */
         private boolean releasable;
+        /** V381: the RhD of the bag suits the patient. */
+        private boolean rhdMatched;
+        /** V381: what the laboratory recorded with the crossmatch; null when it recorded nothing. */
+        private Boolean rhKellMatched;
+        private Boolean antigenNegative;
+        /** V381: no releasable bag ranks better; the fallback releases only such a bag. */
+        private boolean leastIncompatible;
         /** Releasing it needs the statement that the O negative shown cannot be obtained in time. */
         private boolean statementRequired;
     }

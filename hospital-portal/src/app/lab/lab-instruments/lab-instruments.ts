@@ -34,7 +34,21 @@ const SAVE_FIELD_LABELS: Readonly<Record<string, string>> = {
   manufacturer: 'LAB_INSTRUMENTS.MANUFACTURER',
   modelNumber: 'LAB_INSTRUMENTS.MODEL',
   notes: 'LAB_INSTRUMENTS.NOTES',
+  installationDate: 'LAB_INSTRUMENTS.INSTALLATION_DATE',
+  lastCalibrationDate: 'LAB_INSTRUMENTS.LAST_CALIBRATION_DATE',
+  nextCalibrationDate: 'LAB_INSTRUMENTS.NEXT_CALIBRATION_DATE',
+  lastMaintenanceDate: 'LAB_INSTRUMENTS.LAST_MAINTENANCE_DATE',
+  nextMaintenanceDate: 'LAB_INSTRUMENTS.NEXT_MAINTENANCE_DATE',
 };
+
+/** QA D4153: the dates of an instrument the form edits. */
+const INSTRUMENT_DATE_FIELDS = [
+  'installationDate',
+  'lastCalibrationDate',
+  'nextCalibrationDate',
+  'lastMaintenanceDate',
+  'nextMaintenanceDate',
+] as const;
 
 @Component({
   selector: 'app-lab-instruments',
@@ -64,6 +78,8 @@ export class LabInstrumentsComponent implements OnInit {
   error = signal<string | null>(null);
   instruments = signal<LabInstrumentResponse[]>([]);
   totalElements = signal(0);
+  /** QA D4314: also list the deactivated instruments, to reactivate one. */
+  showInactive = signal(false);
 
   /** Whether user can create/edit/delete instruments. */
   canManage = computed(() => {
@@ -97,18 +113,20 @@ export class LabInstrumentsComponent implements OnInit {
     this.loading.set(true);
     this.error.set(null);
 
-    this.instrumentService.getInstruments(hospitalId).subscribe({
-      next: (page) => {
-        this.instruments.set(page.content ?? []);
-        this.totalElements.set(page.totalElements ?? 0);
-        this.loading.set(false);
-      },
-      error: (err) => {
-        console.error('Failed to load instruments', err);
-        this.error.set(this.translate.instant('LAB_INSTRUMENTS.LOAD_ERROR'));
-        this.loading.set(false);
-      },
-    });
+    this.instrumentService
+      .getInstruments(hospitalId, undefined, undefined, this.showInactive())
+      .subscribe({
+        next: (page) => {
+          this.instruments.set(page.content ?? []);
+          this.totalElements.set(page.totalElements ?? 0);
+          this.loading.set(false);
+        },
+        error: (err) => {
+          console.error('Failed to load instruments', err);
+          this.error.set(this.translate.instant('LAB_INSTRUMENTS.LOAD_ERROR'));
+          this.loading.set(false);
+        },
+      });
   }
 
   openCreate(): void {
@@ -142,15 +160,28 @@ export class LabInstrumentsComponent implements OnInit {
     this.form = this.emptyForm();
   }
 
+  /**
+   * QA D4153: the installation, calibration and maintenance dates are entered in the form. A date
+   * field left or made empty is sent as no date, never as an empty string.
+   */
+  private datedForm(): LabInstrumentRequest {
+    const body: LabInstrumentRequest = { ...this.form };
+    for (const field of INSTRUMENT_DATE_FIELDS) {
+      if (!body[field]) body[field] = undefined;
+    }
+    return body;
+  }
+
   save(): void {
     const hospitalId = this.auth.getHospitalId();
     if (!hospitalId) return;
     this.saving.set(true);
 
     const id = this.editingId();
+    const body = this.datedForm();
     const op = id
-      ? this.instrumentService.updateInstrument(id, this.form)
-      : this.instrumentService.createInstrument(hospitalId, this.form);
+      ? this.instrumentService.updateInstrument(id, body)
+      : this.instrumentService.createInstrument(hospitalId, body);
 
     op.subscribe({
       next: () => {
@@ -171,6 +202,25 @@ export class LabInstrumentsComponent implements OnInit {
         );
         this.saving.set(false);
       },
+    });
+  }
+
+  toggleInactive(show: boolean): void {
+    this.showInactive.set(show);
+    this.loadInstruments();
+  }
+
+  /** QA D4314: a deactivated instrument comes back. */
+  reactivate(instrument: LabInstrumentResponse): void {
+    this.instrumentService.reactivateInstrument(instrument.id).subscribe({
+      next: () => {
+        this.toast.success(this.translate.instant('LAB_INSTRUMENTS.REACTIVATED'));
+        this.loadInstruments();
+      },
+      error: (err) =>
+        this.toast.error(
+          refusalReason(err) ?? this.translate.instant('LAB_INSTRUMENTS.REACTIVATE_ERROR'),
+        ),
     });
   }
 

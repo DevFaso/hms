@@ -1,5 +1,6 @@
 package com.example.hms.service.impl;
 
+import com.example.hms.service.recordaccess.RestrictedVisitScope;
 import com.example.hms.service.recordaccess.NeverSentRule;
 import com.example.hms.model.Encounter;
 import com.example.hms.model.Hospital;
@@ -104,20 +105,27 @@ public class ChartReviewServiceImpl implements ChartReviewService {
                                          ChartReviewSection section, int page) {
         int size = clampLimit(limit);
         int safePage = Math.max(page, 0);
-        return assemble(patientId, hospitalId, section, (long) safePage * size, size, safePage, false);
+        return assemble(patientId, hospitalId, section, (long) safePage * size, size, safePage, false, false);
     }
 
     @Override
     @Transactional(readOnly = true)
     public ChartReviewDTO getCompleteChartReview(UUID patientId, UUID hospitalId) {
-        return assemble(patientId, hospitalId, null, 0L, Integer.MAX_VALUE, 0, false);
+        return assemble(patientId, hospitalId, null, 0L, Integer.MAX_VALUE, 0, false, false);
     }
 
     @Override
     @Transactional(readOnly = true)
     public ChartReviewDTO getHospitalReleaseChart(UUID patientId, UUID hospitalId) {
         java.util.Objects.requireNonNull(hospitalId, "release hospital");
-        return assemble(patientId, hospitalId, null, 0L, Integer.MAX_VALUE, 0, true);
+        return assemble(patientId, hospitalId, null, 0L, Integer.MAX_VALUE, 0, true, false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ChartReviewDTO getPatientReleaseChart(UUID patientId, UUID hospitalId) {
+        java.util.Objects.requireNonNull(hospitalId, "release hospital");
+        return assemble(patientId, hospitalId, null, 0L, Integer.MAX_VALUE, 0, true, true);
     }
 
     /**
@@ -130,11 +138,13 @@ public class ChartReviewServiceImpl implements ChartReviewService {
      * returned are accounted as surfaced from another hospital.
      */
     private ChartReviewDTO assemble(UUID patientId, UUID hospitalId, ChartReviewSection section,
-                                    long offset, int size, int page, boolean release) {
+                                    long offset, int size, int page, boolean release, boolean patientCopy) {
         // Resolves unscoped then authorizes against the registration table —
         // the tenant-scoped findById used to 404 every cross-hospital patient
         // whose chart header had just loaded fine. See PatientChartAccess.
-        Patient patient = patientChartAccess.require(patientId, hospitalId);
+        Patient patient = release
+            ? patientChartAccess.requireForRelease(patientId, hospitalId)
+            : patientChartAccess.require(patientId, hospitalId);
 
         // E9 #60 — the chart review follows the patient: with an acting hospital
         // every section reads the policy's readable set and the reach of the
@@ -156,12 +166,21 @@ public class ChartReviewServiceImpl implements ChartReviewService {
         List<EncounterEntryDTO> encounters = loadEncounters(patient.getId(), hospitalId, readable, sources, unlocked);
         List<NoteEntryDTO> notes = new ArrayList<>(loadNotes(encounters));
         notes.addAll(loadNursingNotes(patient.getId(), readable, sources, unlocked, hospitalId));
+        // QA D4270 review: the patient's own copy carries a note once its author signed it, as the portal does.
+        if (patientCopy) {
+            notes.removeIf(n -> !n.isSigned());
+        }
         notes.sort(Comparator.comparing(NoteEntryDTO::getDocumentedAt, Comparator.nullsLast(Comparator.reverseOrder()))
             .thenComparing(NoteEntryDTO::getId, Comparator.nullsLast(Comparator.naturalOrder())));
-        List<ResultEntryDTO> results = loadResults(patient.getId(), hospitalId, readable, sources, release);
-        List<MedicationEntryDTO> medications = loadMedications(patient.getId(), hospitalId, readable, sources);
-        List<ImagingEntryDTO> imaging = loadImaging(patient.getId(), hospitalId, readable, sources);
-        List<ProcedureEntryDTO> procedures = loadProcedures(patient.getId(), readable, sources);
+        // What a visit produced follows the visit: a result, a prescription,
+        // an imaging order or a procedure order recorded in a withheld visit
+        // is withheld with it (and unlocked with it).
+        RestrictedVisitScope restricted = release || readable == null ? RestrictedVisitScope.none()
+            : RestrictedVisitScope.of(recordAccessPolicy.withheldVisits(requesterUserId, patient.getId(), hospitalId));
+        List<ResultEntryDTO> results = loadResults(patient.getId(), hospitalId, readable, sources, release, patientCopy, restricted);
+        List<MedicationEntryDTO> medications = loadMedications(patient.getId(), hospitalId, readable, sources, restricted);
+        List<ImagingEntryDTO> imaging = loadImaging(patient.getId(), hospitalId, readable, sources, patientCopy, restricted);
+        List<ProcedureEntryDTO> procedures = loadProcedures(patient.getId(), readable, sources, restricted);
         List<TimelineEventDTO> timeline = buildTimeline(encounters, notes, results, medications, imaging, procedures);
 
         ChartReviewDTO.Totals totals = ChartReviewDTO.Totals.builder()
@@ -401,7 +420,8 @@ public class ChartReviewServiceImpl implements ChartReviewService {
     }
 
     private List<ResultEntryDTO> loadResults(UUID patientId, UUID hospitalId, Set<UUID> readable,
-                                             RowSources sources, boolean release) {
+                                             RowSources sources, boolean release, boolean patientCopy,
+                                             RestrictedVisitScope restricted) {
         // QA D1380: every result, counted; id breaks resultDate ties, so a
         // page boundary is the same on every read.
         Pageable page = Pageable.unpaged(Sort.by(Sort.Direction.DESC, "resultDate", "id"));
@@ -414,10 +434,15 @@ public class ChartReviewServiceImpl implements ChartReviewService {
         // QA D741: a superseded result and a legacy duplicate are not current.
         List<LabResult> source = ClinicalLabResultView.current(readable != null
             ? labResultRepository.findPatientResultsReadableAt(patientId, readable, hospitalId, false, page)
-            : labResultRepository.findAllPatientResults(patientId, page));
+            : labResultRepository.findAllPatientResults(patientId, page))
+            .stream().filter(restricted::admits).toList();
         // A laboratory's treatment right to foreign orders is not disclosure authority.
         if (release) {
             source = source.stream().filter(r -> hospitalId.equals(orderingHospitalIdOf(r))).toList();
+        }
+        // QA D4270 review: the patient's own copy carries a result once the laboratory released it.
+        if (patientCopy) {
+            source = source.stream().filter(LabResult::isReleased).toList();
         }
         for (LabResult r : source) {
             if (CrossHospitalReachRecorder.isPerformedHere(r, hospitalId)) {
@@ -439,7 +464,7 @@ public class ChartReviewServiceImpl implements ChartReviewService {
     }
 
     private List<MedicationEntryDTO> loadMedications(UUID patientId, UUID hospitalId, Set<UUID> readable,
-                                                     RowSources sources) {
+                                                     RowSources sources, RestrictedVisitScope restricted) {
         // QA D1380: every prescription (667 for one QA patient), counted.
         Pageable page = Pageable.unpaged(Sort.by(Sort.Direction.DESC, "createdAt"));
         // QA D652: less another hospital's never-sent prescriptions (NeverSentRule).
@@ -450,7 +475,8 @@ public class ChartReviewServiceImpl implements ChartReviewService {
                 .getContent(), hospitalId)
             : prescriptionRepository
                 .findByPatient_Id(patientId, page)
-                .getContent());
+                .getContent())
+            .stream().filter(restricted::admits).toList();
         source.forEach(p -> sources.treatment(p.getId(), CrossHospitalReachRecorder.hospitalIdOf(p.getHospital())));
         return source.stream()
             .map(this::toMedicationDto)
@@ -460,7 +486,8 @@ public class ChartReviewServiceImpl implements ChartReviewService {
     }
 
     private List<ImagingEntryDTO> loadImaging(UUID patientId, UUID hospitalId, Set<UUID> readable,
-                                              RowSources sources) {
+                                              RowSources sources, boolean patientCopy,
+                                              RestrictedVisitScope restricted) {
         // QA D1380: every imaging order, counted.
         Pageable page = Pageable.unpaged();
         // QA D652: less another hospital's never-sent DRAFTs (NeverSentRule).
@@ -471,6 +498,7 @@ public class ChartReviewServiceImpl implements ChartReviewService {
             : imagingOrderRepository
                 .findByPatient_IdOrderByOrderedAtDesc(patientId, page)
                 .getContent();
+        orders = orders.stream().filter(restricted::admits).toList();
         orders.forEach(o -> sources.treatment(o.getId(), CrossHospitalReachRecorder.hospitalIdOf(o.getHospital())));
         if (orders.isEmpty()) {
             return List.of();
@@ -480,7 +508,7 @@ public class ChartReviewServiceImpl implements ChartReviewService {
         Map<UUID, Integer> imageCounts = imageCountsOf(orders);
         return orders.stream()
             .map(o -> toImagingDto(o, latestByOrderId.get(o.getId()), historyByOrderId.get(o.getId()),
-                imageCounts.get(o.getId())))
+                imageCounts.get(o.getId()), patientCopy))
             .sorted(Comparator.comparing(ImagingEntryDTO::getOrderedAt, Comparator.nullsLast(Comparator.reverseOrder()))
                 .thenComparing(ImagingEntryDTO::getId, Comparator.nullsLast(Comparator.naturalOrder())))
             .toList();
@@ -580,6 +608,14 @@ public class ChartReviewServiceImpl implements ChartReviewService {
             ? List.of(latest) : List.of();
     }
 
+    /**
+     * QA D4270 review: what the patient's own copy shows of a study's reports: only reads released to the patient
+     * ({@link ImagingReport#isReleasedToPatient()}, the D1910 rule). The care team's unsigned read is never printed.
+     */
+    static List<ImagingReport> patientShownImagingReports(ImagingReport latest, List<ImagingReport> history) {
+        return shownImagingReports(latest, history).stream().filter(ImagingReport::isReleasedToPatient).toList();
+    }
+
     /** Never on the chart: a draft, and a voided or rejected report. */
     private static final Set<com.example.hms.enums.ImagingReportStatus> UNSHOWN_IMAGING_REPORTS = java.util.EnumSet.of(
         com.example.hms.enums.ImagingReportStatus.DRAFT, com.example.hms.enums.ImagingReportStatus.CANCELLED,
@@ -601,11 +637,13 @@ public class ChartReviewServiceImpl implements ChartReviewService {
         return Integer.compare(aValue, bValue);
     }
 
-    private List<ProcedureEntryDTO> loadProcedures(UUID patientId, Set<UUID> readable, RowSources sources) {
+    private List<ProcedureEntryDTO> loadProcedures(UUID patientId, Set<UUID> readable, RowSources sources,
+                                                   RestrictedVisitScope restricted) {
         // QA D1380: every procedure order, counted.
-        List<ProcedureOrder> orders = readable != null
+        List<ProcedureOrder> orders = (readable != null
             ? procedureOrderRepository.findByPatient_IdAndHospital_IdInOrderByOrderedAtDesc(patientId, readable)
-            : procedureOrderRepository.findByPatient_IdOrderByOrderedAtDesc(patientId);
+            : procedureOrderRepository.findByPatient_IdOrderByOrderedAtDesc(patientId))
+            .stream().filter(restricted::admits).toList();
         orders.forEach(o -> sources.treatment(o.getId(), CrossHospitalReachRecorder.hospitalIdOf(o.getHospital())));
         return orders.stream()
             .map(this::toProcedureDto)
@@ -857,12 +895,13 @@ public class ChartReviewServiceImpl implements ChartReviewService {
     }
 
     private ImagingEntryDTO toImagingDto(ImagingOrder o, ImagingReport latest, List<ImagingReport> history,
-                                         Integer imageCount) {
+                                         Integer imageCount, boolean patientCopy) {
         // QA D1926 (r53): the appointment's time, when one was typed, is kept.
         java.time.LocalTime time = wallTime(o.getScheduledTime());
         LocalDateTime scheduledFor = o.getScheduledDate() != null
             ? o.getScheduledDate().atTime(time != null ? time : java.time.LocalTime.MIDNIGHT) : null;
-        List<ImagingReport> shown = shownImagingReports(latest, history);
+        List<ImagingReport> shown = patientCopy
+            ? patientShownImagingReports(latest, history) : shownImagingReports(latest, history);
         ImagingReport conclusion = conclusionReport(shown);
         return ImagingEntryDTO.builder()
             .id(o.getId())

@@ -1,6 +1,10 @@
 <div class="page-container">
   <div class="page-header">
     <div>
+      <p class="diagnostics-eyebrow">
+        <span class="material-symbols-outlined" aria-hidden="true">bloodtype</span
+        ><span>{{ 'DIAGNOSTICS_WORKSPACE.LABEL' | translate }}</span>
+      </p>
       <h1 class="page-title">{{ 'TRANSFUSION.TITLE' | translate }}</h1>
       <p class="page-subtitle">{{ 'TRANSFUSION.SUBTITLE' | translate }}</p>
     </div>
@@ -37,6 +41,22 @@
       <button class="tab-btn" [class.active]="tab() === 'units'" (click)="setTab('units')">
         {{ 'TRANSFUSION.UNITS_TAB' | translate }}
       </button>
+      <button
+        class="tab-btn"
+        data-testid="tab-o-positive"
+        [class.active]="tab() === 'opositive'"
+        (click)="setTab('opositive')"
+      >
+        {{ 'TRANSFUSION.OPOS.TAB' | translate }}
+      </button>
+      <button
+        class="tab-btn"
+        data-testid="tab-incompatible"
+        [class.active]="tab() === 'incompatible'"
+        (click)="setTab('incompatible')"
+      >
+        {{ 'TRANSFUSION.INCOMPAT.TAB' | translate }}
+      </button>
     </div>
     <div class="results-filters">
       @if (tab() === 'requests') {
@@ -51,7 +71,7 @@
             <option [value]="s">{{ 'TRANSFUSION.REQUEST_STATUS_' + s | translate }}</option>
           }
         </select>
-      } @else {
+      } @else if (tab() === 'units') {
         <select
           appFormControl
           [ngModel]="unitStatusFilter()"
@@ -152,7 +172,7 @@
                     }}</span>
                   }
                 </td>
-                <td>{{ r.requestedAt | serverTime | date: 'short' }}</td>
+                <td>{{ r.requestedAt | serverTime | dateTime }}</td>
                 <td>
                   <div class="action-group">
                     <button
@@ -181,6 +201,15 @@
         </table>
       </div>
     }
+  }
+
+  <!-- ══ Emergency O positive releases (V380) ══ -->
+  @if (tab() === 'opositive') {
+    <app-o-positive-releases />
+  }
+  @if (tab() === 'incompatible') {
+    <!-- Releases despite an incompatible crossmatch, and the hospital's fallback (V381) -->
+    <app-incompatible-releases />
   }
 
   <!-- ══ Units ══ -->
@@ -228,9 +257,30 @@
                   <span class="status-badge {{ statusClass(u.status) }}">{{
                     'TRANSFUSION.UNIT_STATUS_' + u.status | translate
                   }}</span>
+                  @if (u.awaitingReturn) {
+                    {{ ' '
+                    }}<span
+                      class="status-badge status-preliminary"
+                      [attr.data-testid]="'unit-awaiting-return-' + u.id"
+                      >{{ 'TRANSFUSION.RETURN.AWAITING' | translate }}</span
+                    >
+                  }
                 </td>
                 <td>
-                  @if (canStock && u.status !== 'TRANSFUSED' && u.status !== 'DISCARDED') {
+                  <!-- QA D4178: a bag that is out comes back through a recorded return, never a write-off. -->
+                  @if (canRecordReturn(u)) {
+                    <button
+                      type="button"
+                      class="action-link"
+                      [attr.data-testid]="'unit-return-' + u.id"
+                      (click)="openReturn(u)"
+                      [title]="'TRANSFUSION.RETURN.ACTION' | translate"
+                      [attr.aria-label]="'TRANSFUSION.RETURN.ACTION' | translate"
+                    >
+                      <span class="material-symbols-outlined">assignment_return</span>
+                    </button>
+                  }
+                  @if (canDiscard(u)) {
                     <button
                       class="action-link delete"
                       (click)="discardUnit(u)"
@@ -272,6 +322,23 @@
           </button>
         </div>
         <div class="detail-body">
+          <!-- V380: the permanent flag of an emergency RhD positive exposure; it follows the patient. -->
+          @if (req.rhdPositiveExposed) {
+            <div class="warn-banner" role="alert" data-testid="rhd-exposed">
+              <span class="material-symbols-outlined" aria-hidden="true">bloodtype</span>
+              {{
+                (req.rhdPositiveExposureConfirmed
+                  ? 'TRANSFUSION.OPOS.EXPOSED_BANNER'
+                  : 'TRANSFUSION.OPOS.EXPOSED_BANNER_UNCONFIRMED'
+                )
+                  | translate
+                    : {
+                        date: (req.rhdPositiveExposedAt | serverTime | date: 'mediumDate') ?? '',
+                        hospital: req.rhdPositiveExposedHospitalName ?? '',
+                      }
+              }}
+            </div>
+          }
           <!-- QA D3351: the permanent flag, what the biologist recorded, and what red cells still wait for. -->
           @if (req.alloImmunised) {
             <div class="emergency-banner antibody-banner" role="alert" data-testid="allo-immunised">
@@ -444,11 +511,35 @@
                             }}
                           </div>
                         }
+                        @if (r.incompatibleDecision; as i) {
+                          <div class="warn-inline" data-testid="release-incompat-decision">
+                            {{ 'TRANSFUSION.INCOMPAT.BASIS_' + i.decisionBasis | translate }} ·
+                            {{ 'TRANSFUSION.INCOMPAT.TIMING_' + i.authorityTiming | translate }}
+                            @if (i.countersignedByName) {
+                              ({{ i.countersignedByName }})
+                            }
+                            @if (!i.monitoringOutcome) {
+                              · {{ 'TRANSFUSION.INCOMPAT.MONITORING_OWED' | translate }}
+                            }
+                          </div>
+                        }
+                        @if (r.positiveDecision; as d) {
+                          <div class="warn-inline" data-testid="release-opos-decision">
+                            {{ 'TRANSFUSION.OPOS.TIER_' + d.riskTier | translate }} ·
+                            {{ 'TRANSFUSION.OPOS.BASIS_' + d.decisionBasis | translate }}
+                            @if (d.countersignDueAt && !d.countersignedAt) {
+                              · {{ 'TRANSFUSION.OPOS.COUNTERSIGN_OWED' | translate }}
+                            }
+                            @if (!d.reviewedAt) {
+                              · {{ 'TRANSFUSION.OPOS.REVIEW_OWED' | translate }}
+                            }
+                          </div>
+                        }
                       </td>
                       <td>{{ r.reason || '—' }}</td>
                       <td>{{ r.authoriserName || '—' }}</td>
                       <td>{{ r.issuedByName || '—' }}</td>
-                      <td>{{ r.issuedAt | serverTime | date: 'short' }}</td>
+                      <td>{{ r.issuedAt | serverTime | dateTime }}</td>
                     </tr>
                   }
                 </tbody>
@@ -497,7 +588,7 @@
                 <div class="administration-facts">
                   <span
                     >{{ 'TRANSFUSION.ADMIN_STARTED' | translate }}{{ 'COMMON.COLON' | translate }}
-                    {{ a.startedAt | serverTime | date: 'short' }}</span
+                    {{ a.startedAt | serverTime | dateTime }}</span
                   >
                   @if (a.administeredByName) {
                     <span
@@ -514,7 +605,7 @@
                   @if (a.completedAt) {
                     <span
                       >{{ 'TRANSFUSION.ADMIN_ENDED' | translate }}{{ 'COMMON.COLON' | translate }}
-                      {{ a.completedAt | serverTime | date: 'short' }}</span
+                      {{ a.completedAt | serverTime | dateTime }}</span
                     >
                   }
                   @if (a.volumeTransfusedMl !== null) {
@@ -571,7 +662,7 @@
                     <span>
                       {{ 'TRANSFUSION.REACTION_' + rx.reactionType | translate }} —
                       {{ 'TRANSFUSION.SEVERITY_' + rx.severity | translate }} —
-                      {{ rx.onsetAt | serverTime | date: 'short' }}
+                      {{ rx.onsetAt | serverTime | dateTime }}
                     </span>
                   </div>
                 }
@@ -751,7 +842,13 @@
       >
         <div class="modal-header">
           <h2 id="transfusion-dialog-1-title">{{ 'TRANSFUSION.NEW_REQUEST' | translate }}</h2>
-          <button class="modal-close" (click)="closeNewRequest()">&times;</button>
+          <button
+            class="modal-close"
+            (click)="closeNewRequest()"
+            [attr.aria-label]="'COMMON.CLOSE' | translate"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">close</span>
+          </button>
         </div>
         <div class="modal-body">
           <!-- QA D1304 (D1272 class): the required picker shows a visible, starred label. -->
@@ -819,6 +916,41 @@
                 <span class="warn-inline">{{ 'TRANSFUSION.NO_GROUP_ON_FILE' | translate }}</span>
               }
               @if (requestAntibody(); as known) {
+                <!-- QA D4151: a severe reaction on record is said before blood is asked for again. -->
+                @if (known.severeTransfusionReaction) {
+                  <span class="warn-inline" role="alert" data-testid="request-severe-reaction">
+                    {{
+                      'BLOOD_GROUP.SEVERE_REACTION'
+                        | translate
+                          : {
+                              type: severeReactionTypeKey(known) | translate,
+                              date:
+                                (known.severeTransfusionReactionAt
+                                  | serverTime
+                                  | date: 'mediumDate') ?? '',
+                              hospital: known.severeTransfusionReactionHospitalName ?? '',
+                            }
+                    }}
+                  </span>
+                }
+                <!-- V380: read with or without a grouping here: a patient this hospital never typed still shows it. -->
+                @if (known.rhdPositiveExposed) {
+                  <span class="warn-inline" role="alert" data-testid="request-rhd-exposed">
+                    {{
+                      (known.rhdPositiveExposureConfirmed
+                        ? 'TRANSFUSION.OPOS.EXPOSED_BANNER'
+                        : 'TRANSFUSION.OPOS.EXPOSED_BANNER_UNCONFIRMED'
+                      )
+                        | translate
+                          : {
+                              date:
+                                (known.rhdPositiveExposedAt | serverTime | date: 'mediumDate') ??
+                                '',
+                              hospital: known.rhdPositiveExposedHospitalName ?? '',
+                            }
+                    }}
+                  </span>
+                }
                 @if (known.alloImmunised) {
                   <span class="warn-inline" role="alert" data-testid="request-antibody-known">
                     @if (known.identified) {
@@ -993,7 +1125,13 @@
       >
         <div class="modal-header">
           <h2 id="transfusion-dialog-2-title">{{ 'TRANSFUSION.RECORD_GROUP' | translate }}</h2>
-          <button class="modal-close" (click)="closeGroupModal()">&times;</button>
+          <button
+            class="modal-close"
+            (click)="closeGroupModal()"
+            [attr.aria-label]="'COMMON.CLOSE' | translate"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">close</span>
+          </button>
         </div>
         <div class="modal-body">
           @if (groupNeedsPatient()) {
@@ -1098,7 +1236,13 @@
       >
         <div class="modal-header">
           <h2 id="transfusion-dialog-3-title">{{ 'TRANSFUSION.RECEIVE_UNIT' | translate }}</h2>
-          <button class="modal-close" (click)="closeUnitModal()">&times;</button>
+          <button
+            class="modal-close"
+            (click)="closeUnitModal()"
+            [attr.aria-label]="'COMMON.CLOSE' | translate"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">close</span>
+          </button>
         </div>
         <div class="modal-body">
           <div class="field">
@@ -1196,7 +1340,13 @@
       >
         <div class="modal-header">
           <h2 id="transfusion-dialog-4-title">{{ 'TRANSFUSION.RECORD_CROSSMATCH' | translate }}</h2>
-          <button class="modal-close" (click)="closeCrossmatch()">&times;</button>
+          <button
+            class="modal-close"
+            (click)="closeCrossmatch()"
+            [attr.aria-label]="'COMMON.CLOSE' | translate"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">close</span>
+          </button>
         </div>
         <div class="modal-body">
           @if (lateResultUnit(); as unitNumber) {
@@ -1328,7 +1478,13 @@
           <h2 id="transfusion-dialog-antibody-title">
             {{ 'TRANSFUSION.ANTIBODY_RECORD' | translate }}
           </h2>
-          <button class="modal-close" (click)="showAntibodyModal.set(false)">&times;</button>
+          <button
+            class="modal-close"
+            (click)="showAntibodyModal.set(false)"
+            [attr.aria-label]="'COMMON.CLOSE' | translate"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">close</span>
+          </button>
         </div>
         <div class="modal-body">
           <p class="modal-hint">{{ 'TRANSFUSION.ANTIBODY_RECORD_HINT' | translate }}</p>
@@ -1436,7 +1592,13 @@
       >
         <div class="modal-header">
           <h2 id="transfusion-dialog-7-title">{{ 'TRANSFUSION.EMERGENCY_RELEASE' | translate }}</h2>
-          <button class="modal-close" (click)="closeEmergencyRelease()">&times;</button>
+          <button
+            class="modal-close"
+            (click)="closeEmergencyRelease()"
+            [attr.aria-label]="'COMMON.CLOSE' | translate"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">close</span>
+          </button>
         </div>
         <div class="modal-body">
           <p class="modal-hint warn">{{ 'TRANSFUSION.EMERGENCY_RELEASE_HINT' | translate }}</p>
@@ -1484,15 +1646,73 @@
             <p class="modal-hint warn" data-testid="decision-required">
               {{ 'TRANSFUSION.O_POSITIVE_DECISION_HINT' | translate }}
             </p>
+            @if (positiveRule(); as rule) {
+              <p class="modal-hint warn" role="status" data-testid="opos-form-tier">
+                {{
+                  'TRANSFUSION.OPOS.FORM_TIER_' + rule.riskTier
+                    | translate: { hours: rule.reviewDeadlineHours }
+                }}
+                @if (!rule.protocolActive) {
+                  {{ 'TRANSFUSION.OPOS.NO_PROTOCOL_HINT' | translate }}
+                }
+              </p>
+            }
             <div class="field">
-              <label for="em-decider">{{ 'TRANSFUSION.DECIDER' | translate }} *</label>
-              <select required id="em-decider" [(ngModel)]="emergencyAuthoriserId">
+              <label for="em-decider">
+                {{
+                  (emergencyPhysicianTier() ? 'TRANSFUSION.OPOS.PHYSICIAN' : 'TRANSFUSION.DECIDER')
+                    | translate
+                }}
+                @if (!emergencyUnreachable) {
+                  *
+                }
+              </label>
+              <select
+                id="em-decider"
+                [required]="!emergencyUnreachable"
+                [disabled]="emergencyUnreachable"
+                [(ngModel)]="emergencyAuthoriserId"
+              >
                 <option value="">{{ 'COMMON.SELECT' | translate }}</option>
-                @for (c of emergencyOptions()?.deciders ?? []; track c.userId) {
+                @for (c of emergencyDeciders(); track c.userId) {
                   <option [value]="c.userId">{{ c.displayName }}</option>
                 }
               </select>
             </div>
+            @if (emergencyPhysicianTier()) {
+              <label class="checkbox-field">
+                <input
+                  type="checkbox"
+                  id="em-unreachable"
+                  data-testid="physician-unreachable"
+                  [(ngModel)]="emergencyUnreachable"
+                  (ngModelChange)="onEmergencyUnreachableChanged()"
+                />
+                {{ 'TRANSFUSION.OPOS.UNREACHABLE' | translate }}
+              </label>
+              @if (!emergencyUnreachable) {
+                <label class="checkbox-field">
+                  <input
+                    type="checkbox"
+                    id="em-verbal"
+                    data-testid="verbal-order"
+                    [(ngModel)]="emergencyVerbalOrder"
+                  />
+                  {{ 'TRANSFUSION.OPOS.VERBAL_ORDER_CHECK' | translate }}
+                </label>
+              }
+              @if (positiveRule()?.riskTier === 'KNOWN_ANTIBODY') {
+                <div class="field">
+                  <label for="em-biologist">{{ 'TRANSFUSION.OPOS.BIOLOGIST' | translate }}</label>
+                  <select id="em-biologist" [(ngModel)]="emergencyBiologistId">
+                    <option value="">{{ 'COMMON.SELECT' | translate }}</option>
+                    @for (c of positiveRule()?.biologists ?? []; track c.userId) {
+                      <option [value]="c.userId">{{ c.displayName }}</option>
+                    }
+                  </select>
+                </div>
+              }
+            }
             <div class="field">
               <label for="em-reason">{{ 'TRANSFUSION.RELEASE_REASON' | translate }} *</label>
               <textarea
@@ -1526,12 +1746,7 @@
             data-testid="submit-emergency-release"
             (click)="submitEmergencyRelease()"
             [disabled]="emergencySubmitting()"
-            [appSubmitGuard]="
-              !emergencyUnitId ||
-              (emergencyDecisionRequired() &&
-                (!emergencyAuthoriserId || !emergencyReason.trim())) ||
-              (emergencyStatementRequired() && !emergencyNegativeStated)
-            "
+            [appSubmitGuard]="emergencyFormIncomplete()"
             [submitGuardFields]="['em-unit', 'em-decider', 'em-reason', 'em-statement']"
           >
             {{ 'TRANSFUSION.ISSUE' | translate }}
@@ -1560,7 +1775,13 @@
           <h2 id="transfusion-dialog-8-title">
             {{ 'TRANSFUSION.INCOMPATIBLE_RELEASE' | translate }}
           </h2>
-          <button class="modal-close" (click)="closeIncompatibleRelease()">&times;</button>
+          <button
+            class="modal-close"
+            (click)="closeIncompatibleRelease()"
+            [attr.aria-label]="'COMMON.CLOSE' | translate"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">close</span>
+          </button>
         </div>
         <div class="modal-body">
           <p class="modal-hint warn">{{ 'TRANSFUSION.INCOMPATIBLE_RELEASE_HINT' | translate }}</p>
@@ -1589,20 +1810,164 @@
                   {{ u.unitNumber }} — {{ u.aboGroup }}{{ u.rhFactor === 'POSITIVE' ? '+' : '−' }}
                   @if (!u.releasable) {
                     — {{ 'TRANSFUSION.INCOMPATIBLE_RELEASE_REFUSED' | translate }}
+                  } @else if (u.leastIncompatible) {
+                    — {{ 'TRANSFUSION.INCOMPAT.LEAST_INCOMPATIBLE' | translate }}
                   }
                 </option>
               }
             </select>
           </div>
+          @if (incompatibleUnitPicked(); as bag) {
+            <!-- V381: what makes this bag more or less incompatible, as the laboratory recorded it. -->
+            <p class="modal-hint" data-testid="si-unit-facts">
+              {{
+                (bag.rhdMatched
+                  ? 'TRANSFUSION.INCOMPAT.FACT_RHD_MATCHED'
+                  : 'TRANSFUSION.INCOMPAT.FACT_RHD_MISMATCH'
+                ) | translate
+              }}
+              ·
+              {{
+                (bag.rhKellMatched
+                  ? 'TRANSFUSION.INCOMPAT.FACT_KELL_MATCHED'
+                  : 'TRANSFUSION.INCOMPAT.FACT_KELL_NOT_RECORDED'
+                ) | translate
+              }}
+              ·
+              {{
+                (bag.antigenNegative
+                  ? 'TRANSFUSION.INCOMPAT.FACT_ANTIGEN_NEGATIVE'
+                  : 'TRANSFUSION.INCOMPAT.FACT_ANTIGEN_NOT_RECORDED'
+                ) | translate
+              }}
+            </p>
+          }
           <div class="field">
-            <label for="si-authoriser">{{ 'TRANSFUSION.AUTHORISER' | translate }} *</label>
-            <select required id="si-authoriser" [(ngModel)]="emergencyAuthoriserId">
+            <label for="si-choice"
+              >{{ 'TRANSFUSION.INCOMPAT.UNIT_CHOICE_REASON' | translate }} *</label
+            >
+            <textarea
+              required
+              id="si-choice"
+              rows="2"
+              maxlength="2000"
+              data-testid="si-choice-reason"
+              [(ngModel)]="incompatibleChoiceReason"
+            ></textarea>
+          </div>
+          @if (incompatibleFallbackOffered()) {
+            <!-- V381: the hospital enabled the release with no physician reachable; the caller may declare it. -->
+            <label class="checkbox-field">
+              <input
+                type="checkbox"
+                id="si-unreachable"
+                data-testid="si-unreachable"
+                [(ngModel)]="incompatibleUnreachable"
+                (ngModelChange)="onIncompatibleUnreachableChanged()"
+              />
+              {{ 'TRANSFUSION.INCOMPAT.UNREACHABLE_CHECK' | translate }}
+            </label>
+          }
+          @if (incompatibleDeclaring()) {
+            <p class="modal-hint warn" role="status" data-testid="si-fallback-hint">
+              {{
+                'TRANSFUSION.INCOMPAT.FALLBACK_HINT'
+                  | translate
+                    : { hours: emergencyOptions()?.incompatibleRule?.countersignDeadlineHours }
+              }}
+            </p>
+            @if (incompatibleNotLeast()) {
+              <p class="modal-hint warn" role="alert" data-testid="si-not-least">
+                {{ 'TRANSFUSION.INCOMPAT.NOT_LEAST_HINT' | translate }}
+              </p>
+            }
+            <div class="field">
+              <label for="si-unreachable-reason"
+                >{{ 'TRANSFUSION.INCOMPAT.UNREACHABLE_REASON' | translate }} *</label
+              >
+              <textarea
+                required
+                id="si-unreachable-reason"
+                rows="2"
+                maxlength="2000"
+                data-testid="si-unreachable-reason"
+                [(ngModel)]="incompatibleUnreachableReason"
+              ></textarea>
+            </div>
+          } @else {
+            <div class="field">
+              <label for="si-authoriser">{{ 'TRANSFUSION.AUTHORISER' | translate }} *</label>
+              <select required id="si-authoriser" [(ngModel)]="emergencyAuthoriserId">
+                <option value="">{{ 'COMMON.SELECT' | translate }}</option>
+                @for (c of emergencyOptions()?.authorisers ?? []; track c.userId) {
+                  <option [value]="c.userId">{{ c.displayName }}</option>
+                }
+              </select>
+            </div>
+            @if (emergencyOptions()?.incompatibleRule && !incompatibleFallbackOffered()) {
+              <p class="modal-hint" data-testid="si-fallback-off">
+                {{ 'TRANSFUSION.INCOMPAT.FALLBACK_OFF_HINT' | translate }}
+              </p>
+            }
+          }
+          <div class="field">
+            <label for="si-informed"
+              >{{ 'TRANSFUSION.INCOMPAT.PATIENT_INFORMED' | translate }} *</label
+            >
+            <select
+              required
+              id="si-informed"
+              data-testid="si-patient-informed"
+              [(ngModel)]="incompatiblePatientInformed"
+            >
               <option value="">{{ 'COMMON.SELECT' | translate }}</option>
-              @for (c of emergencyOptions()?.authorisers ?? []; track c.userId) {
-                <option [value]="c.userId">{{ c.displayName }}</option>
+              @for (status of patientInformedStatuses; track status) {
+                <option [value]="status">
+                  {{ 'TRANSFUSION.INCOMPAT.INFORMED_' + status | translate }}
+                </option>
               }
             </select>
           </div>
+          @if (incompatiblePositiveTier(); as rule) {
+            <!-- V380: an O positive bag for a patient at risk: how the order was given, and the biologist. -->
+            <p class="modal-hint warn" role="status" data-testid="si-opos-tier">
+              {{
+                'TRANSFUSION.OPOS.INCOMPATIBLE_HINT'
+                  | translate: { hours: rule.reviewDeadlineHours }
+              }}
+            </p>
+            <label class="checkbox-field">
+              <input
+                type="checkbox"
+                id="si-verbal"
+                data-testid="si-verbal-order"
+                [(ngModel)]="emergencyVerbalOrder"
+              />
+              {{ 'TRANSFUSION.OPOS.VERBAL_ORDER_CHECK' | translate }}
+            </label>
+            <div class="field">
+              <label for="si-ordering">{{
+                'TRANSFUSION.OPOS.ORDERING_PHYSICIAN' | translate
+              }}</label>
+              <select id="si-ordering" data-testid="si-ordering" [(ngModel)]="emergencyOrderingId">
+                <option value="">{{ 'TRANSFUSION.OPOS.ORDERING_SAME' | translate }}</option>
+                @for (c of rule.physicians; track c.userId) {
+                  <option [value]="c.userId">{{ c.displayName }}</option>
+                }
+              </select>
+            </div>
+            @if (rule.riskTier === 'KNOWN_ANTIBODY') {
+              <div class="field">
+                <label for="si-biologist">{{ 'TRANSFUSION.OPOS.BIOLOGIST' | translate }}</label>
+                <select id="si-biologist" [(ngModel)]="emergencyBiologistId">
+                  <option value="">{{ 'COMMON.SELECT' | translate }}</option>
+                  @for (c of rule.biologists; track c.userId) {
+                    <option [value]="c.userId">{{ c.displayName }}</option>
+                  }
+                </select>
+              </div>
+            }
+          }
           <div class="field">
             <label for="si-reason">{{ 'TRANSFUSION.RELEASE_REASON' | translate }} *</label>
             <textarea
@@ -1637,13 +2002,16 @@
             data-testid="submit-incompatible-release"
             (click)="submitIncompatibleRelease()"
             [disabled]="incompatibleSubmitting()"
-            [appSubmitGuard]="
-              !emergencyUnitId ||
-              !emergencyAuthoriserId ||
-              !emergencyReason.trim() ||
-              (emergencyStatementRequired() && !emergencyNegativeStated)
-            "
-            [submitGuardFields]="['si-unit', 'si-authoriser', 'si-reason', 'si-statement']"
+            [appSubmitGuard]="incompatibleFormIncomplete()"
+            [submitGuardFields]="[
+              'si-unit',
+              'si-choice',
+              'si-authoriser',
+              'si-unreachable-reason',
+              'si-informed',
+              'si-reason',
+              'si-statement',
+            ]"
           >
             {{ 'TRANSFUSION.INCOMPATIBLE_RELEASE' | translate }}
           </button>
@@ -1669,7 +2037,13 @@
       >
         <div class="modal-header">
           <h2 id="transfusion-dialog-5-title">{{ 'TRANSFUSION.HANG' | translate }}</h2>
-          <button class="modal-close" (click)="closeHang()">&times;</button>
+          <button
+            class="modal-close"
+            (click)="closeHang()"
+            [attr.aria-label]="'COMMON.CLOSE' | translate"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">close</span>
+          </button>
         </div>
         <div class="modal-body">
           <p class="modal-hint">{{ 'TRANSFUSION.HANG_HINT' | translate }}</p>
@@ -1680,6 +2054,7 @@
               id="hang-verifier"
               data-testid="hang-verifier"
               [(ngModel)]="hangForm.verifiedByUserId"
+              (ngModelChange)="onHangVerifierChange()"
             >
               <option value="">{{ 'COMMON.SELECT' | translate }}</option>
               @for (c of verifierCandidates(); track c.userId) {
@@ -1694,6 +2069,40 @@
               }
             </small>
           </div>
+          <!-- QA D4141: the second checker confirms the check themselves, with their own factor. -->
+          @if (hangVerifierMethod(); as method) {
+            @if (method === 'UNAVAILABLE') {
+              <p class="field-hint" role="alert" data-testid="hang-verifier-unavailable">
+                {{ 'TRANSFUSION.VERIFIER_CONFIRM.UNAVAILABLE' | translate }}
+              </p>
+            } @else {
+              <div class="field">
+                <label for="hang-verifier-secret"
+                  >{{
+                    (method === 'TOTP'
+                      ? 'TRANSFUSION.VERIFIER_CONFIRM.CODE_LABEL'
+                      : 'TRANSFUSION.VERIFIER_CONFIRM.PASSWORD_LABEL'
+                    ) | translate
+                  }}
+                  *</label
+                >
+                <input
+                  required
+                  id="hang-verifier-secret"
+                  data-testid="hang-verifier-secret"
+                  data-server-field="verifierSecret"
+                  [type]="method === 'TOTP' ? 'text' : 'password'"
+                  [attr.inputmode]="method === 'TOTP' ? 'numeric' : null"
+                  [attr.autocomplete]="method === 'TOTP' ? 'one-time-code' : 'off'"
+                  maxlength="256"
+                  [(ngModel)]="hangForm.verifierSecret"
+                />
+                <small class="field-hint">{{
+                  'TRANSFUSION.VERIFIER_CONFIRM.HINT' | translate
+                }}</small>
+              </div>
+            }
+          }
           <div class="field">
             <label for="hang-method">{{ 'TRANSFUSION.VERIFICATION_METHOD' | translate }}</label>
             <input id="hang-method" type="text" [(ngModel)]="hangForm.verificationMethod" />
@@ -1707,8 +2116,12 @@
             class="btn-primary"
             (click)="submitHang()"
             [disabled]="hangSubmitting()"
-            [appSubmitGuard]="!hangForm.verifiedByUserId"
-            [submitGuardFields]="['hang-verifier']"
+            [appSubmitGuard]="hangIncomplete()"
+            [submitGuardFields]="
+              hangForm.verifiedByUserId && hangVerifierMethod() !== 'UNAVAILABLE'
+                ? ['hang-verifier-secret']
+                : ['hang-verifier']
+            "
           >
             {{ 'COMMON.SAVE' | translate }}
           </button>
@@ -1734,7 +2147,13 @@
       >
         <div class="modal-header">
           <h2 id="transfusion-dialog-6-title">{{ 'TRANSFUSION.REPORT_REACTION' | translate }}</h2>
-          <button class="modal-close" (click)="closeReaction()">&times;</button>
+          <button
+            class="modal-close"
+            (click)="closeReaction()"
+            [attr.aria-label]="'COMMON.CLOSE' | translate"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">close</span>
+          </button>
         </div>
         <div class="modal-body">
           <p class="modal-hint warn">{{ 'TRANSFUSION.REACTION_HINT' | translate }}</p>
@@ -1813,6 +2232,119 @@
     (cancelled)="cancellingRequest.set(null)"
   />
 }
+<!-- QA D4178: the laboratory records what became of a bag it had issued. -->
+@if (returningUnit(); as u) {
+  <div
+    class="modal-backdrop"
+    tabindex="-1"
+    appBackdropClose
+    (backdropClose)="closeReturn()"
+    (keydown.escape)="closeReturn()"
+  >
+    <div
+      class="modal"
+      appModalDialog
+      aria-labelledby="transfusion-return-title"
+      (escaped)="closeReturn()"
+      data-testid="unit-return-dialog"
+    >
+      <div class="modal-header">
+        <h2 id="transfusion-return-title">
+          {{ 'TRANSFUSION.RETURN.TITLE' | translate: { unit: u.unitNumber } }}
+        </h2>
+        <button
+          class="btn-close"
+          (click)="closeReturn()"
+          [title]="'COMMON.CLOSE' | translate"
+          [attr.aria-label]="'COMMON.CLOSE' | translate"
+        >
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-hint">{{ 'TRANSFUSION.RETURN.HINT' | translate }}</p>
+        <fieldset class="field return-outcomes">
+          <legend>{{ 'TRANSFUSION.RETURN.OUTCOME' | translate }} *</legend>
+          @for (outcome of returnOutcomes; track outcome) {
+            <label class="checkbox-field">
+              <input
+                type="radio"
+                name="return-outcome"
+                [id]="'return-outcome-' + outcome"
+                [attr.data-testid]="'return-outcome-' + outcome"
+                [value]="outcome"
+                [(ngModel)]="returnForm.outcome"
+              />
+              {{ 'TRANSFUSION.RETURN.OUTCOME_' + outcome | translate }}
+            </label>
+          }
+        </fieldset>
+        @if (returnForm.outcome === 'FIT_FOR_STOCK') {
+          <label class="checkbox-field">
+            <input
+              required
+              id="return-cold-chain"
+              data-testid="return-cold-chain"
+              data-server-field="coldChainKept"
+              type="checkbox"
+              [(ngModel)]="returnForm.coldChainKept"
+            />
+            {{ 'TRANSFUSION.RETURN.COLD_CHAIN' | translate }} *
+          </label>
+          <label class="checkbox-field">
+            <input
+              required
+              id="return-intact"
+              data-testid="return-intact"
+              data-server-field="bagIntact"
+              type="checkbox"
+              [(ngModel)]="returnForm.bagIntact"
+            />
+            {{ 'TRANSFUSION.RETURN.INTACT' | translate }} *
+          </label>
+        }
+        @if (returnForm.outcome === 'NOT_RECOVERED') {
+          <p class="field-hint" role="status">
+            {{ 'TRANSFUSION.RETURN.NOT_RECOVERED_HINT' | translate }}
+          </p>
+        }
+        <div class="field">
+          <label for="return-note"
+            >{{ 'TRANSFUSION.RETURN.NOTE' | translate }}
+            @if (returnForm.outcome && returnForm.outcome !== 'FIT_FOR_STOCK') {
+              *
+            }
+          </label>
+          <textarea
+            id="return-note"
+            data-testid="return-note"
+            data-server-field="note"
+            rows="2"
+            maxlength="500"
+            [required]="!!returnForm.outcome && returnForm.outcome !== 'FIT_FOR_STOCK'"
+            [(ngModel)]="returnForm.note"
+          ></textarea>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-secondary" (click)="closeReturn()">
+          {{ 'COMMON.CANCEL' | translate }}
+        </button>
+        <button
+          class="btn-primary"
+          data-testid="return-submit"
+          (click)="submitReturn()"
+          [disabled]="returnBusy()"
+          submitGuardRequired
+          [appSubmitGuard]="returnIncomplete()"
+          [submitGuardFields]="returnMissingFields()"
+        >
+          {{ 'TRANSFUSION.RETURN.SAVE' | translate }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
 @if (discardingUnit(); as u) {
   <app-reason-dialog
     titleKey="TRANSFUSION.DISCARD_PROMPT"
@@ -1823,6 +2355,18 @@
   />
 }
 <!-- QA CX-008: both of these end the transfusion, so each asks first. -->
+@if (addUnitPrompt(); as prompt) {
+  <!-- QA D3906: a bag beyond the units requested goes out only on this deliberate step. -->
+  <app-confirm-dialog
+    data-testid="add-unit-prompt"
+    titleKey="TRANSFUSION.ADD_UNIT_TITLE"
+    [messageText]="prompt.message"
+    messageKey="TRANSFUSION.ADD_UNIT_MESSAGE"
+    confirmKey="TRANSFUSION.ADD_UNIT_CONFIRM"
+    (confirmed)="confirmAddUnit()"
+    (cancelled)="addUnitPrompt.set(null)"
+  />
+}
 @if (completingAdministration(); as a) {
   <app-confirm-dialog
     titleKey="TRANSFUSION.ADMIN_COMPLETE_TITLE"

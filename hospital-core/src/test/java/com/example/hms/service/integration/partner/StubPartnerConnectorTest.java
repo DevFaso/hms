@@ -58,7 +58,10 @@ class StubPartnerConnectorTest {
 
         assertThat(probe.ok()).isFalse();
         assertThat(probe.latencyMs()).isZero();
-        assertThat(probe.message()).contains("stub mode").contains("partner.nhis");
+        // QA D4303: a diagnostic key, read in the reader's language - not an English sentence.
+        assertThat(probe.message()).isEqualTo(
+            com.example.hms.service.integration.health.IntegrationDiagnosticText.NOT_CONNECTED);
+        assertThat(nhis.stub()).isTrue();
         // Probes are pure — no health-recorder interaction (the action
         // service records the probe outcome on the caller's behalf).
         verifyNoInteractions(recorder);
@@ -81,11 +84,12 @@ class StubPartnerConnectorTest {
     }
 
     @Test
-    void resyncRecordsSyntheticSuccessAgainstTheRecorder() {
+    void resyncRecordsNoHealthReadingAgainstTheRecorder() {
         UUID orgId = UUID.randomUUID();
         new CnamgsConnector(recorder, messageRecorder).resync(orgId);
 
-        verify(recorder).recordSuccess("partner.cnamgs", orgId, null);
+        // QA D4702 (r82): a stub re-sync succeeded at nothing; it used to read « SAIN ».
+        verifyNoInteractions(recorder);
         // MVP-c3 — re-sync also writes an OUTBOUND/SENT row to the
         // message log so the operator can confirm a re-sync happened.
         verify(messageRecorder).recordMessage(
@@ -104,6 +108,6 @@ class StubPartnerConnectorTest {
         // specific tenant.
         new MutuelleConnector(recorder, messageRecorder).resync(null);
 
-        verify(recorder).recordSuccess("partner.mutuelle", null, null);
+        verifyNoInteractions(recorder);
     }
 }

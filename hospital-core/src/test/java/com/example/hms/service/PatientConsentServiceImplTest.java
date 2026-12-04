@@ -40,6 +40,7 @@ class PatientConsentServiceImplTest {
     @Mock private PatientConsentMapper consentMapper;
     @Mock private PatientMapper patientMapper;
     @Mock private HospitalMapper hospitalMapper;
+    @Mock private com.example.hms.utility.RoleValidator roleValidator;
 
     @InjectMocks private PatientConsentServiceImpl service;
 
@@ -55,11 +56,46 @@ class PatientConsentServiceImplTest {
     }
 
     private void stubMappers(Patient patient) {
-        when(patientMapper.toPatientDTO(eq(patient), any(UUID.class), eq(true), eq(true)))
-            .thenReturn(new PatientResponseDTO());
+        when(patientMapper.toPatientDTOs(eq(List.of(patient)), any(UUID.class)))
+            .thenReturn(List.of(new PatientResponseDTO()));
         when(hospitalMapper.toHospitalDTO(any(Hospital.class))).thenReturn(HospitalResponseDTO.builder().build());
         when(consentMapper.toDto(any(PatientConsent.class), any(), any(), any()))
             .thenReturn(PatientConsentResponseDTO.builder().build());
+    }
+
+    @Test
+    void mixedHospitalPagesBatchEachHospitalAndKeepTheOriginalPageOrder() {
+        // Only the authenticated super-admin global scope may include both hospitals.
+        when(roleValidator.requireActiveHospitalId()).thenReturn(null);
+        Patient patient = new Patient();
+        patient.setId(UUID.randomUUID());
+        PatientConsent first = consentFor(patient);
+        PatientConsent otherHospital = consentFor(patient);
+        PatientConsent last = consentFor(patient);
+        last.setFromHospital(first.getFromHospital());
+        Pageable pageable = PageRequest.of(2, 3);
+        when(consentRepository.findAll(pageable)).thenReturn(new PageImpl<>(List.of(first, otherHospital, last), pageable, 9));
+        PatientResponseDTO own = PatientResponseDTO.builder().id(patient.getId()).mrn("A-ONLY").build();
+        PatientResponseDTO elsewhere = PatientResponseDTO.builder().id(patient.getId()).mrn("B-ONLY").build();
+        when(patientMapper.toPatientDTOs(List.of(patient, patient), first.getFromHospital().getId()))
+            .thenReturn(List.of(own, own));
+        when(patientMapper.toPatientDTOs(List.of(patient), otherHospital.getFromHospital().getId()))
+            .thenReturn(List.of(elsewhere));
+        when(hospitalMapper.toHospitalDTO(any(Hospital.class))).thenReturn(HospitalResponseDTO.builder().build());
+        when(consentMapper.toDto(any(PatientConsent.class), any(), any(), any())).thenAnswer(call ->
+            PatientConsentResponseDTO.builder().id(((PatientConsent) call.getArgument(0)).getId())
+                .patient(call.getArgument(1)).build());
+
+        Page<PatientConsentResponseDTO> result = service.getAllConsents(pageable);
+
+        assertThat(result.getContent()).extracting(PatientConsentResponseDTO::getId)
+            .containsExactly(first.getId(), otherHospital.getId(), last.getId());
+        assertThat(result.getContent()).extracting(row -> row.getPatient().getMrn())
+            .containsExactly("A-ONLY", "B-ONLY", "A-ONLY");
+        assertThat(result.getNumber()).isEqualTo(2);
+        assertThat(result.getTotalElements()).isEqualTo(9);
+        org.mockito.Mockito.verify(patientMapper, org.mockito.Mockito.times(2)).toPatientDTOs(any(), any());
+        org.mockito.Mockito.verifyNoMoreInteractions(patientMapper);
     }
 
     @Test
@@ -90,6 +126,22 @@ class PatientConsentServiceImplTest {
     }
 
     @Test
+    void ownConsents_needNoHospitalScope_D4281() {
+        UUID patientId = UUID.randomUUID();
+        Patient patient = Patient.builder().build();
+        patient.setId(patientId);
+        when(consentRepository.findAllByPatientId(eq(patientId), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(consentFor(patient))));
+        stubMappers(patient);
+
+        Page<PatientConsentResponseDTO> result = service.getOwnConsents(patientId, PageRequest.of(0, 10));
+
+        assertThat(result.getContent()).hasSize(1);
+        org.mockito.Mockito.verifyNoInteractions(roleValidator);
+        assertThat(service.getOwnConsents(null, PageRequest.of(0, 10)).getContent()).isEmpty();
+    }
+
+    @Test
     void getConsentsByPatient_empty_returnsEmptyPage() {
         UUID patientId = UUID.randomUUID();
         when(consentRepository.findAllByPatientId(eq(patientId), any(Pageable.class)))
@@ -98,5 +150,41 @@ class PatientConsentServiceImplTest {
         Page<PatientConsentResponseDTO> result = service.getConsentsByPatient(patientId, PageRequest.of(0, 10));
 
         assertThat(result.getContent()).isEmpty();
+    }
+
+    @Test
+    void hospitalCallerUsesTheScopedQueryBeforePaginationAndMapsOnlyInItsOwnScope() {
+        UUID hospital = UUID.randomUUID();
+        Patient patient = new Patient();
+        patient.setId(UUID.randomUUID());
+        PatientConsent row = consentFor(patient);
+        row.getToHospital().setId(hospital);
+        Pageable pageable = PageRequest.of(0, 1);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospital);
+        when(consentRepository.findVisibleInHospital(hospital, null, pageable))
+            .thenReturn(new PageImpl<>(List.of(row), pageable, 2));
+        stubMappers(patient);
+        Page<PatientConsentResponseDTO> result = service.getAllConsents(pageable);
+        assertThat(result.getTotalElements()).isEqualTo(2);
+        org.mockito.Mockito.verify(consentRepository, org.mockito.Mockito.never()).findAll(any(Pageable.class));
+        org.mockito.Mockito.verify(patientMapper).toPatientDTOs(List.of(patient), hospital);
+    }
+
+    @Test
+    void hospitalPatientLookupUsesTheSameScopedPaginationQuery() {
+        UUID hospital = UUID.randomUUID();
+        UUID patient = UUID.randomUUID();
+        Pageable pageable = PageRequest.of(0, 1);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospital);
+        when(consentRepository.findVisibleInHospital(hospital, patient, pageable)).thenReturn(Page.empty(pageable));
+        assertThat(service.getConsentsByPatient(patient, pageable).getTotalElements()).isZero();
+        org.mockito.Mockito.verify(consentRepository, org.mockito.Mockito.never()).findAllByPatientId(any(), any());
+    }
+    @Test
+    void missingOrRefusedHospitalContextCannotReachAnUnscopedRepositoryRead() {
+        when(roleValidator.requireActiveHospitalId()).thenThrow(new com.example.hms.exception.BusinessException("request.hospitalContext.required"));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.getAllConsents(PageRequest.of(0, 10)))
+            .isInstanceOf(com.example.hms.exception.BusinessException.class);
+        org.mockito.Mockito.verifyNoInteractions(consentRepository, patientMapper);
     }
 }

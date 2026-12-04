@@ -32,7 +32,14 @@ export const ACTION_PERMISSIONS = {
   },
   roiRecordPdfExport: {
     endpoint: 'RoiRecordExportController#download',
-    roles: ['ROLE_DOCTOR', 'ROLE_NURSE', 'ROLE_MIDWIFE', 'ROLE_SUPER_ADMIN'],
+    // QA D4270: the hospital administrator too, for the requests they approved (roi.ts). Not reception: the copy
+    // is the whole chart, and the desk reads no clinical content (owner rule 2026-11-06).
+    roles: ['ROLE_DOCTOR', 'ROLE_NURSE', 'ROLE_MIDWIFE', 'ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN'],
+  },
+  // QA D3220: « Demander du sang » on the labour card, the post-partum watch and the prescription dialog.
+  transfusionRequestCreate: {
+    endpoint: 'TransfusionController#createRequest',
+    roles: ['ROLE_DOCTOR', 'ROLE_SURGEON', 'ROLE_MIDWIFE'],
   },
   labOrderCreate: {
     endpoint: 'LabOrderController#createLabOrder',
@@ -67,6 +74,16 @@ export const ACTION_PERMISSIONS = {
     endpoint: 'ImagingOrderController#updateStatus',
     // Policy rule 3 (provisional): the imaging technician starts, completes or discontinues the exam.
     roles: ['ROLE_DOCTOR', 'ROLE_RADIOLOGIST', 'ROLE_IMAGING_TECHNICIAN'],
+  },
+  /** QA D4140 (provisional): a physician authorises (signs) a request a nurse or a midwife placed. */
+  imagingOrderSign: {
+    endpoint: 'ImagingOrderController#captureSignature',
+    roles: ['ROLE_DOCTOR'],
+  },
+  /** QA D4140: whoever placed a request that still waits for a physician withdraws it. */
+  imagingOrderWithdraw: {
+    endpoint: 'ImagingOrderController#withdrawPendingRequest',
+    roles: ['ROLE_DOCTOR', 'ROLE_NURSE', 'ROLE_MIDWIFE'],
   },
   /** Provisional rule 1: the pre-authorisation number of a study done without it. Never the technician. */
   imagingOrderAuthorization: {
@@ -345,6 +362,41 @@ export const ACTION_PERMISSIONS = {
     endpoint: 'pharmacy.InventoryController#triggerReorderAlerts',
     roles: ['ROLE_STORE_MANAGER', 'ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN'],
   },
+  // QA D4183 (r81): the physical stock count; the accountant reads the page and is offered none of these.
+  stockCountRecord: {
+    endpoint: 'pharmacy.StockCountController#record',
+    roles: [
+      'ROLE_PHARMACIST',
+      'ROLE_INVENTORY_CLERK',
+      'ROLE_STORE_MANAGER',
+      'ROLE_HOSPITAL_ADMIN',
+      'ROLE_SUPER_ADMIN',
+    ],
+  },
+  stockCountConfirm: {
+    endpoint: 'pharmacy.StockCountController#confirm',
+    roles: [
+      'ROLE_PHARMACIST',
+      'ROLE_INVENTORY_CLERK',
+      'ROLE_STORE_MANAGER',
+      'ROLE_HOSPITAL_ADMIN',
+      'ROLE_SUPER_ADMIN',
+    ],
+  },
+  stockCountClose: {
+    endpoint: 'pharmacy.StockCountController#close',
+    roles: [
+      'ROLE_PHARMACIST',
+      'ROLE_INVENTORY_CLERK',
+      'ROLE_STORE_MANAGER',
+      'ROLE_HOSPITAL_ADMIN',
+      'ROLE_SUPER_ADMIN',
+    ],
+  },
+  stockBalanceReconcile: {
+    endpoint: 'pharmacy.StockCountController#reconcileBalance',
+    roles: ['ROLE_PHARMACIST', 'ROLE_STORE_MANAGER', 'ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN'],
+  },
   /** Labour transfer (provisional rule, 2026-11-12): the service also requires the role AT the hospital. */
   laborTransfer: {
     endpoint: 'LaborController#transferEpisode',
@@ -445,6 +497,17 @@ export const ACTION_PERMISSIONS = {
   patientInsuranceReuseOtherHospital: {
     endpoint: 'PatientInsuranceController#reuseOtherHospitalPolicy',
     roles: ['ROLE_HOSPITAL_ADMIN', 'ROLE_BILLING_SPECIALIST', 'ROLE_RECEPTIONIST'],
+  },
+  // QA D4803 (r82): the desk or a hospital admin gives a parent or guardian access to a minor's record, withdraws it,
+  // records a refusal and re-opens sharing with the parent present (GuardianAccessController, one role set).
+  guardianAccessManage: {
+    endpoint: 'GuardianAccessController#grant',
+    roles: ['ROLE_HOSPITAL_ADMIN', 'ROLE_RECEPTIONIST'],
+  },
+  // QA D4806 (r82): a patient record registered on an existing staff account of another hospital.
+  existingAccountPatientRegister: {
+    endpoint: 'ExistingAccountPatientController#register',
+    roles: ['ROLE_HOSPITAL_ADMIN', 'ROLE_RECEPTIONIST'],
   },
   // QA D2203: the desk records a patient's SMS / e-mail choices.
   patientChannelPreferencesUpdate: {

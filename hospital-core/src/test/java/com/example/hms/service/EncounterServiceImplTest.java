@@ -2673,6 +2673,45 @@ class EncounterServiceImplTest {
         }
 
         @Test
+        @DisplayName("createEncounter refuses a hospital other than the acting one, however the request names it")
+        void createRefusesAnotherHospitalNamedByCode() {
+            UUID patientId = UUID.randomUUID();
+            UUID staffId = UUID.randomUUID();
+            Hospital other = new Hospital();
+            other.setId(OTHER_HOSPITAL);
+            com.example.hms.model.Patient patient = new com.example.hms.model.Patient();
+            patient.setId(patientId);
+            when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+            when(staffRepository.findById(staffId)).thenReturn(Optional.of(new com.example.hms.model.Staff()));
+            when(hospitalRepository.findClinicalByNameOrCodeOrEmail("OTHER")).thenReturn(Optional.of(other));
+            when(hospitalRepository.findClinicalById(OTHER_HOSPITAL)).thenReturn(Optional.of(other));
+            com.example.hms.payload.dto.EncounterRequestDTO request =
+                new com.example.hms.payload.dto.EncounterRequestDTO();
+            request.setPatientId(patientId);
+            request.setStaffId(staffId);
+            request.setHospitalIdentifier("OTHER");
+            request.setDepartmentId(UUID.randomUUID());
+            request.setEncounterType(com.example.hms.enums.EncounterType.CONSULTATION);
+
+            com.example.hms.security.context.HospitalContextHolder.clear();
+            com.example.hms.security.context.HospitalContextHolder.setContext(
+                com.example.hms.security.context.HospitalContext.builder()
+                    .principalUserId(UUID.randomUUID())
+                    .permittedHospitalIds(java.util.Set.of(CALLER_HOSPITAL))
+                    .activeHospitalId(CALLER_HOSPITAL)
+                    .build());
+            try {
+                assertThatThrownBy(() -> service.createEncounter(request, Locale.ENGLISH))
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .hasMessageContaining(OTHER_HOSPITAL.toString());
+            } finally {
+                com.example.hms.security.context.HospitalContextHolder.clear();
+            }
+            verify(encounterRepository, never()).save(any());
+            verify(patientHospitalRegistrationRepository, never()).existsByPatientIdAndHospitalId(any(), any());
+        }
+
+        @Test
         @DisplayName("submitTriage refuses an encounter belonging to another hospital")
         void submitTriageRefusesForeignEncounter() {
             Encounter foreign = encounterAt(OTHER_HOSPITAL);
@@ -3201,6 +3240,50 @@ class EncounterServiceImplTest {
             org.mockito.ArgumentCaptor<Encounter> saved = org.mockito.ArgumentCaptor.forClass(Encounter.class);
             verify(encounterRepository).save(saved.capture());
             assertThat(saved.getValue().getStatus()).isEqualTo(EncounterStatus.ARRIVED);
+        }
+
+        @Test
+        void r81_d4115_aSecondQueuedWalkInTheSameDayInTheSameDepartmentIsRefused() {
+            // QA r81 D4115: the queue listed the patient twice. Only a visit still in the queue counts.
+            when(encounterRepository
+                .existsByHospital_IdAndPatient_IdAndDepartment_IdAndEncounterTypeAndStatusInAndEncounterDateBetween(
+                    eq(hospitalId), any(), eq(departmentId), eq(com.example.hms.enums.EncounterType.CONSULTATION),
+                    eq(java.util.EnumSet.of(EncounterStatus.ARRIVED, EncounterStatus.TRIAGE,
+                        EncounterStatus.WAITING_FOR_PHYSICIAN)),
+                    any(), any()))
+                .thenReturn(true);
+            when(roleValidator.isEncounterProvider(userId, hospitalId)).thenReturn(true);
+            com.example.hms.payload.dto.EncounterRequestDTO request = request(null, LocalDateTime.now());
+            request.setEncounterType(com.example.hms.enums.EncounterType.CONSULTATION);
+            request.setStatus(EncounterStatus.ARRIVED);
+
+            assertThatThrownBy(() -> service.createEncounter(request, locale))
+                .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class,
+                    e -> assertThat(e.getMessageKey()).isEqualTo("encounter.duplicateOpenVisit"));
+            verify(encounterRepository, never()).save(any());
+        }
+
+        @Test
+        void r81_d4115_anEmergencyWalkInIsNeverRefusedAtTheDesk() {
+            // Review of #1378 F6 / QA D1476: a patient seen this morning (READY_FOR_DISCHARGE) or still queued
+            // returns with a new emergency: the walk-in is accepted, whatever the same-day visits.
+            lenient().when(encounterRepository
+                .existsByHospital_IdAndPatient_IdAndDepartment_IdAndEncounterTypeAndStatusInAndEncounterDateBetween(
+                    any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(true);
+            Encounter fresh = encounter();
+            when(encounterMapper.mergeEncounter(any(com.example.hms.payload.dto.EncounterRequestDTO.class),
+                    isNull(), any(Patient.class), any(Staff.class), any(Hospital.class),
+                    org.mockito.ArgumentMatchers.<Appointment>isNull(), any()))
+                .thenReturn(fresh);
+            when(roleValidator.isEncounterProvider(userId, hospitalId)).thenReturn(true);
+            com.example.hms.payload.dto.EncounterRequestDTO request = request(null, LocalDateTime.now());
+            request.setEncounterType(com.example.hms.enums.EncounterType.EMERGENCY);
+            request.setStatus(EncounterStatus.ARRIVED);
+
+            service.createEncounter(request, locale);
+
+            verify(encounterRepository).save(any(Encounter.class));
         }
 
         @Test
@@ -3989,5 +4072,70 @@ class EncounterServiceImplTest {
         assertThat(summary.getDischargeDiagnosis()).isEqualTo("as signed");
         assertThat(summary.getFollowUpInstructions()).isEqualTo("as signed");
         verify(dischargeSummaryRepository, never()).save(summary);
+    }
+
+    @Test
+    void byDoctor_aHospitalClinicianGetsOneAnswerForUnknownAndOtherHospitalsStaff_D4282() {
+        UUID mine = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        when(roleValidator.requireActiveHospitalId()).thenReturn(mine);
+        // Unknown everywhere.
+        when(staffRepository.findByUsernameOrLicenseOrRoleCode("nobody")).thenReturn(java.util.Optional.empty());
+        // A doctor of another hospital.
+        Hospital elsewhere = new Hospital();
+        elsewhere.setId(other);
+        User theirUser = new User();
+        theirUser.setId(UUID.randomUUID());
+        Staff theirs = new Staff();
+        theirs.setId(UUID.randomUUID());
+        theirs.setHospital(elsewhere);
+        theirs.setUser(theirUser);
+        when(staffRepository.findByUsernameOrLicenseOrRoleCode("dr.elsewhere")).thenReturn(java.util.Optional.of(theirs));
+
+        assertThat(service.getEncountersByDoctorIdentifier("nobody", java.util.Locale.FRENCH)).isEmpty();
+        assertThat(service.getEncountersByDoctorIdentifier("dr.elsewhere", java.util.Locale.FRENCH)).isEmpty();
+        assertThat(service.getEncountersByDoctorIdentifier("   ", java.util.Locale.FRENCH)).isEmpty();
+        verify(encounterRepository, never()).findByStaff_Id(any());
+    }
+
+    @Test
+    void byDoctor_aSameHospitalNonProviderGetsTheSameEmptyList_andThePersonsRowHereIsTheOneSearched_D4282() {
+        UUID mine = UUID.randomUUID();
+        Hospital here = new Hospital();
+        here.setId(mine);
+        Hospital elsewhere = new Hospital();
+        elsewhere.setId(UUID.randomUUID());
+        when(roleValidator.requireActiveHospitalId()).thenReturn(mine);
+
+        // A receptionist of this hospital: named here, but no care provider.
+        User desk = new User();
+        desk.setId(UUID.randomUUID());
+        Staff deskRow = new Staff();
+        deskRow.setId(UUID.randomUUID());
+        deskRow.setHospital(here);
+        deskRow.setUser(desk);
+        when(staffRepository.findByUsernameOrLicenseOrRoleCode("desk.here")).thenReturn(java.util.Optional.of(deskRow));
+        when(roleValidator.isEncounterProvider(desk.getId(), mine)).thenReturn(false);
+        assertThat(service.getEncountersByDoctorIdentifier("desk.here", java.util.Locale.FRENCH)).isEmpty();
+
+        // A doctor with a row at each hospital, found first through the other one.
+        User doctor = new User();
+        doctor.setId(UUID.randomUUID());
+        Staff otherRow = new Staff();
+        otherRow.setId(UUID.randomUUID());
+        otherRow.setHospital(elsewhere);
+        otherRow.setUser(doctor);
+        Staff hereRow = new Staff();
+        hereRow.setId(UUID.randomUUID());
+        hereRow.setHospital(here);
+        hereRow.setUser(doctor);
+        when(staffRepository.findByUserEmail("dr@both.test")).thenReturn(List.of(otherRow, hereRow));
+        when(roleValidator.isEncounterProvider(doctor.getId(), mine)).thenReturn(true);
+        when(encounterRepository.findByStaff_Id(hereRow.getId())).thenReturn(List.of());
+
+        assertThat(service.getEncountersByDoctorIdentifier("dr@both.test", java.util.Locale.FRENCH)).isEmpty();
+        verify(encounterRepository).findByStaff_Id(hereRow.getId());
+        verify(encounterRepository, never()).findByStaff_Id(otherRow.getId());
+        verify(encounterRepository, never()).findByStaff_Id(deskRow.getId());
     }
 }

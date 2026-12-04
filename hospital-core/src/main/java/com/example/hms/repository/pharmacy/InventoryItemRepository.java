@@ -18,6 +18,13 @@ import java.util.UUID;
 
 @Repository
 public interface InventoryItemRepository extends JpaRepository<InventoryItem, UUID> {
+    /** Reload the delivery decision inside its own transaction; the sweep's entity may already be stale. */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"pharmacy", "pharmacy.hospital", "medicationCatalogItem"})
+    @Query("SELECT i FROM InventoryItem i WHERE i.id = :id")
+    Optional<InventoryItem> findForAlertDelivery(@Param("id") UUID id);
+    /** Transfers hold several stock rows: refuse contention immediately rather than waiting with a partial lock set. */
+    @Query(value = "SELECT * FROM clinical.inventory_items WHERE id = :id FOR UPDATE NOWAIT", nativeQuery = true)
+    Optional<InventoryItem> tryLockById(@Param("id") UUID id);
 
     Page<InventoryItem> findByPharmacyIdAndActiveTrue(UUID pharmacyId, Pageable pageable);
 
@@ -41,15 +48,32 @@ public interface InventoryItemRepository extends JpaRepository<InventoryItem, UU
 
     Optional<InventoryItem> findByPharmacyIdAndMedicationCatalogItemId(UUID pharmacyId, UUID medicationCatalogItemId);
 
+    /** QA D4183: the active, lot-tracked items of a pharmacy whose total differs from the sum of their lots. */
+    @Query("SELECT i FROM InventoryItem i LEFT JOIN FETCH i.medicationCatalogItem m WHERE i.pharmacy.id = :pharmacyId "
+         + "AND i.active = true AND EXISTS (SELECT l.id FROM StockLot l WHERE l.inventoryItem = i) "
+         + "AND i.quantityOnHand <> (SELECT COALESCE(SUM(l.remainingQuantity), 0) FROM StockLot l WHERE l.inventoryItem = i) "
+         + "ORDER BY m.nameFr, i.id")
+    List<InventoryItem> findWithLotBalanceDrift(@Param("pharmacyId") UUID pharmacyId);
+
+    // QA D4182 (r81): low stock is a matter of the hospital's own stores; an item left in a partner pharmacy's
+    // row raised an alert ("0 en stock, seuil 0") for a shelf the hospital does not keep.
     @Query("SELECT i FROM InventoryItem i WHERE i.pharmacy.id = :pharmacyId "
+         + "AND i.pharmacy.pharmacyType = com.example.hms.enums.PharmacyType.HOSPITAL_DISPENSARY "
          + "AND i.active = true AND i.quantityOnHand <= i.reorderThreshold")
     List<InventoryItem> findBelowReorderThreshold(@Param("pharmacyId") UUID pharmacyId);
 
     @Query("SELECT i FROM InventoryItem i WHERE i.pharmacy.hospital.id = :hospitalId "
+         + "AND i.pharmacy.pharmacyType = com.example.hms.enums.PharmacyType.HOSPITAL_DISPENSARY "
          + "AND i.active = true AND i.quantityOnHand <= i.reorderThreshold")
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"pharmacy", "pharmacy.hospital", "medicationCatalogItem"})
     List<InventoryItem> findBelowReorderThresholdByHospital(@Param("hospitalId") UUID hospitalId);
 
-    Page<InventoryItem> findByPharmacyHospitalIdAndActiveTrue(UUID hospitalId, Pageable pageable);
+    /**
+     * QA D4750 (r82): the hospital's inventory is its own stores' items: a partner pharmacy's item (left from before
+     * D4182) is not listed with them.
+     */
+    Page<InventoryItem> findByPharmacyHospitalIdAndPharmacyPharmacyTypeAndActiveTrue(UUID hospitalId,
+            com.example.hms.enums.PharmacyType pharmacyType, Pageable pageable);
 
     List<InventoryItem> findByPharmacyHospitalIdAndMedicationCatalogItemIdAndActiveTrue(UUID hospitalId, UUID medicationCatalogItemId);
 
@@ -100,4 +124,15 @@ public interface InventoryItemRepository extends JpaRepository<InventoryItem, UU
     @Query("UPDATE InventoryItem i SET i.quantityOnHand = i.quantityOnHand * :factor, i.updatedAt = :now "
          + "WHERE i.id = :id")
     int scaleOnHand(@Param("id") UUID id, @Param("factor") BigDecimal factor, @Param("now") LocalDateTime now);
+    /**
+     * The scheduled low-stock sweep (D3950). QA D4750 (r82): the hospital's own stores only, as the manual and list
+     * paths (D4182): a partner pharmacy's item raised a daily alert to the hospital's pharmacist and store manager.
+     */
+    @Query("SELECT i.id FROM InventoryItem i WHERE i.active = true AND i.pharmacy.active = true "
+        + "AND i.pharmacy.pharmacyType = com.example.hms.enums.PharmacyType.HOSPITAL_DISPENSARY "
+        + "AND i.pharmacy.hospital.active = true "
+        + "AND i.pharmacy.hospital.lifecycleState = com.example.hms.enums.HospitalLifecycleState.ACTIVE "
+        + "AND i.quantityOnHand <= i.reorderThreshold")
+    List<UUID> findLowStockIdsAcrossActiveFacilities();
+
 }

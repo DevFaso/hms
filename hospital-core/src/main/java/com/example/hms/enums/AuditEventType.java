@@ -145,6 +145,34 @@ public enum AuditEventType {
     PAYER_SHARE_DECIDED,
     /** Billing-money plan PR 7: a payer share cancelled with its invoice, or replaced after a credit note (ids only). */
     PAYER_SHARE_CANCELLED,
+    /** Insurer claims plan PR 2 (V455): a draft bordereau built, changed or deleted (ids only). */
+    INSURER_CLAIM_BATCH_DRAFTED,
+    /** Insurer claims plan PR 2: a bordereau sent to the payer, or the payer's receipt of it recorded (ids only). */
+    INSURER_CLAIM_BATCH_SUBMITTED,
+    /** Insurer claims plan PR 2: a submitted bordereau cancelled (ids only, never the reason). */
+    INSURER_CLAIM_BATCH_CANCELLED,
+    /** QA D4850 (r82): finance corrected the day a sent bordereau was sent, with a reason. */
+    INSURER_CLAIM_BATCH_SEND_DATE_CORRECTED,
+    /** Insurer claims plan PR 2: a bordereau exported as PDF or CSV: patient data leaves for the payer (ids only). */
+    INSURER_CLAIM_BATCH_EXPORTED,
+    /** Insurer claims plan PR 3 (V456): a payer's remittance recorded or allocated to lines (ids only). */
+    INSURER_PAYMENT_RECORDED,
+    /** Insurer claims plan PR 3: a payer's remittance reversed by another person (ids only, never the reason). */
+    INSURER_PAYMENT_REVERSED,
+    /** Insurer claims plan PR 3 (V458): a payer's refusal of a bordereau line recorded (ids only). */
+    INSURER_CLAIM_LINE_REFUSED,
+    /** Insurer claims plan PR 3: a refused amount re-billed to the patient by an approver (ids only). */
+    INSURER_CLAIM_LINE_REBILLED,
+    /** Insurer claims plan PR 4 (V458): a write-off asked for, approved, refused or cancelled (ids only). */
+    INSURER_CLAIM_WRITE_OFF_REQUESTED,
+    INSURER_CLAIM_WRITE_OFF_APPROVED,
+    INSURER_CLAIM_WRITE_OFF_REFUSED,
+    INSURER_CLAIM_WRITE_OFF_CANCELLED,
+    /**
+     * Insurer claims plan PR 1 (V383, QA D3984): an insurer's pre-authorisation number recorded on an invoice line or
+     * an imaging order, or copied from the order onto its lines (ids and counts only, never the number).
+     */
+    PRE_AUTHORISATION_RECORDED,
     /** Billing-money plan PR 4: a price-list CSV file applied (import id and row counts only). */
     PRICE_LIST_IMPORTED,
     /** Billing-money plan PR 3 (D-2): a tariff price overridden on a draft line, with a reason (ids only). */
@@ -296,6 +324,21 @@ public enum AuditEventType {
     // Blood bank. Past tense per the naming convention above. The row carries
     // who released it, the unit id and the request id only.
     EMERGENCY_BLOOD_RELEASED,
+    // QA D3906: a bag issued beyond the units requested, on the « ajouter une unité » step. Ids only.
+    BLOOD_UNIT_ADDED_BEYOND_REQUEST,
+
+    // Emergency O RhD positive release authority (V380). Past tense; each row carries ids only.
+    O_POSITIVE_RELEASE_DECIDED,
+    O_POSITIVE_RELEASE_COUNTERSIGNED,
+    O_POSITIVE_RELEASE_REVIEWED,
+    O_POSITIVE_FOLLOW_UP_RECORDED,
+    O_POSITIVE_COUNTERSIGN_OVERDUE,
+
+    // Release despite an incompatible crossmatch (V381). Past tense; each row carries ids and codes only.
+    INCOMPATIBLE_RELEASE_DECIDED,
+    INCOMPATIBLE_RELEASE_COUNTERSIGNED,
+    INCOMPATIBLE_RELEASE_MONITORING_RECORDED,
+    INCOMPATIBLE_COUNTERSIGN_OVERDUE,
 
     // QA D1538 (round 40): an obstetric order or referral placed as an emergency for a patient the
     // obstetric rule would refuse (recorded male, or a child). The row carries the rule, the priority,
@@ -367,6 +410,8 @@ public enum AuditEventType {
     DISPENSE_BILLING_DEFERRAL_CANCELLED,
     /** Policy rule 6: a fill handed over unpaid on a logged urgency override; finance reviews it. */
     DISPENSE_BILLING_URGENCY_OVERRIDE,
+    /** Review of #1380: a fill of an item with no selling price left on an urgency override or an open stay. */
+    DISPENSE_RELEASED_UNPRICED,
     /** Policy rule 6: an urgency override reviewed by finance afterwards. */
     DISPENSE_BILLING_OVERRIDE_REVIEWED,
     /** Policy rule 6: an inpatient fill charged to the account of the open stay. */
@@ -375,6 +420,27 @@ public enum AuditEventType {
     CLINICAL_RULE_SIGNED_OFF,
     /** V356: a rule set's sign-off revoked at a hospital; it reads « provisoire » again (ids, key and version only). */
     CLINICAL_RULE_SIGNOFF_REVOKED,
+    /**
+     * V382: audit rows past the retention period removed by {@code support.purge_expired_audit_rows}, the only
+     * delete the audit tables accept. Written by the database function itself (counts and cutoff only).
+     */
+    AUDIT_RETENTION_PURGED,
+    /** QA D4269 (r81): an action on a minor's own portal account refused by the age rule (ids, action, age band). */
+    MINOR_PORTAL_ACTION_REFUSED,
+    /**
+     * QA D4803 (r82, V483): staff gave a parent or the legal guardian family access to a minor's record after an
+     * in-person check (ids, relationship and document type; never the document reference).
+     */
+    GUARDIAN_ACCESS_GRANTED,
+    /** QA D4803 (r82): staff withdrew a family access to a minor's record at the desk (ids and relationship). */
+    GUARDIAN_ACCESS_REVOKED,
+    /** QA D4803 (r82): staff refused to give a parent or guardian access after the in-person check (ids, reason code). */
+    GUARDIAN_ACCESS_REFUSED,
+    /**
+     * QA D4806 (r82): a new patient record linked to an existing account that holds staff roles at another
+     * hospital, after the person was identified at the desk (ids, document type).
+     */
+    EXISTING_ACCOUNT_LINKED_TO_PATIENT,
 
     OTHER
 }

@@ -10,10 +10,33 @@
     </div>
   </div>
 
+  @if (isSuperAdmin()) {
+    @if (
+      !showPartnerForm() && !showBackOrderForm() && !saving() && !printingCopy() && !allergyHold()
+    ) {
+      <app-hospital-scope-chip
+        [preserveScope]="true"
+        [disableUrlSync]="true"
+        (scopeChange)="onScopeChange()"
+      />
+    } @else {
+      <p class="scope-switch-note" role="status">
+        {{ 'PHARMACY_WORKSPACE.SCOPE_LOCKED' | translate }}
+      </p>
+    }
+    @if (scopeChanged()) {
+      <p class="scope-switch-note" role="status">
+        {{ 'PHARMACY_WORKSPACE.SCOPE_CHANGED' | translate }}
+      </p>
+    }
+  }
+
   <!-- The reads on this page answer in global view; the writes behind them
        still require a hospital, so the hint says which and the controls are
        disabled rather than offered and refused. -->
-  <app-hospital-scope-hint />
+  @if (canAct) {
+    <app-hospital-scope-hint />
+  }
 
   <ol class="workspace-steps" [attr.aria-label]="'PHARMACY.STOCK_ROUTING' | translate">
     <li
@@ -165,6 +188,21 @@
           <span class="value" [class.text-danger]="!stockResult()!.sufficient">
             {{ stockResult()!.quantityOnHand | number: '1.0-2' }}
           </span>
+          <!-- QA D4193 (r81): the total is not what one store can fill from. 118 was shown for an order
+               the dispensing pharmacy held 83 of; each store's own stock is said under the total. -->
+          @if ((stockResult()!.stores?.length ?? 0) > 1) {
+            <ul class="store-stock" data-testid="stock-per-store">
+              @for (store of stockResult()!.stores; track store.pharmacyId) {
+                <li>
+                  <span class="store-name">{{ store.pharmacyName }}</span>{{
+                    'COMMON.COLON' | translate
+                  }}
+                  <strong>{{ store.quantityOnHand | countUnit: store.unit }}</strong>
+                </li>
+              }
+            </ul>
+            <small class="field-hint">{{ 'PHARMACY.STOCK_PER_STORE_HINT' | translate }}</small>
+          }
         </div>
         <div class="stock-info">
           <span class="label"
@@ -208,7 +246,12 @@
       @if (canAct && isPrinted()) {
         <div class="routing-options" data-testid="printed-copy-panel">
           <p>{{ 'PHARMACY.PRINTED_COPY_HINT' | translate }}</p>
-          <button class="btn-secondary" (click)="reprintCopy()" data-testid="reprint-copy">
+          <button
+            class="btn-secondary"
+            (click)="reprintCopy()"
+            [disabled]="printingCopy()"
+            data-testid="reprint-copy"
+          >
             {{ 'PHARMACY.REPRINT_COPY' | translate }}
           </button>
         </div>
@@ -471,7 +514,7 @@
                   —
                 }
               </td>
-              <td>{{ d.decidedAt | serverTime | date: 'short' }}</td>
+              <td>{{ d.decidedAt | serverTime | dateTime }}</td>
               <td>
                 @if (canAct && d.status === 'PENDING' && d.routingType === 'PARTNER') {
                   <button

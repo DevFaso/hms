@@ -1,5 +1,6 @@
 package com.example.hms.service.impl;
 
+import com.example.hms.service.recordaccess.RestrictedVisitScope;
 import com.example.hms.enums.ImagingModality;
 import com.example.hms.enums.ImagingOrderStatus;
 import com.example.hms.exception.ResourceNotFoundException;
@@ -113,6 +114,12 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         com.example.hms.model.User orderingUser = resolveOrderingUser(orderingUserId);
         imagingOrder.setOrderingProviderUserId(orderingUser != null ? orderingUser.getId() : null);
         imagingOrder.setOrderingProviderName(orderingUser != null ? displayName(orderingUser) : null);
+        // QA D4140: a request placed by a nurse or a midwife is not an order yet. It is kept pending, with who
+        // asked, until a physician of this hospital authorises it (ImagingOrderAuthorisation, provisional).
+        if (authorisation().stampRequest(imagingOrder, imagingOrder.getOrderingProviderUserId(),
+                imagingOrder.getOrderingProviderName())) {
+            imagingOrder.setStatus(ImagingOrderStatus.DRAFT);
+        }
 
         // QA D3450 / D3254: the duplicate rule compares the order as it is stored: with a catalogue exam, the
         // exam's own modality and body region, not what the form displayed.
@@ -135,6 +142,10 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
 
         ImagingOrder saved = imagingOrderRepository.save(imagingOrder);
         followUp(saved, preAuth);
+        // QA D4140 review: the physicians are told a request waits for them (urgent for a STAT one).
+        if (awaitingFollowUp != null && Boolean.TRUE.equals(saved.getPhysicianAuthorisationRequired())) {
+            awaitingFollowUp.requestPlaced(saved);
+        }
         if (duplicateOverride != null) {
             duplicateOverride.audit(saved, duplicateMatches);
         }
@@ -183,6 +194,20 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         boolean sameName = studyBefore != null && studyNow != null
             && studyBefore.trim().equalsIgnoreCase(studyNow.trim());
         return sameName ? itemBefore : null;
+    }
+
+    /** QA D4140 review: the physicians' task for a request that waits for them; null in a hand-built unit test. */
+    private com.example.hms.service.imaging.ImagingAuthorisationRequestFollowUp awaitingFollowUp;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAwaitingFollowUp(com.example.hms.service.imaging.ImagingAuthorisationRequestFollowUp awaitingFollowUp) {
+        this.awaitingFollowUp = awaitingFollowUp;
+    }
+
+    private void settleAwaiting(ImagingOrder saved) {
+        if (awaitingFollowUp != null) {
+            awaitingFollowUp.requestSettled(saved);
+        }
     }
 
     /** Provisional rule 1: the billing follow-up of a pending pre-authorisation; null in a hand-built unit test. */
@@ -280,6 +305,7 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
 
         requireNotInThePast(request.getScheduledDate(), order.getScheduledDate());
         UUID visitBefore = order.getEncounterId();
+        ImagingOrderStatus statusBefore = order.getStatus();
         UUID catalogueItemBefore = order.getCatalogueItemId();
         String studyBefore = order.getStudyType();
         imagingOrderMapper.updateEntityFromRequest(order, request);
@@ -294,6 +320,12 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         }
 
         List<ImagingOrder> duplicateMatches = reconcileDuplicateOnEdit(order, request, studyKeyBefore, callerUserId);
+        // QA D4140: an edit never moves a request that waits for a physician: it keeps the status it had (a
+        // pending draft stays a draft; an older order a nurse placed keeps its place in the workflow, whose
+        // transitions an edit does not make).
+        if (authorisation().awaitsPhysician(order)) {
+            order.setStatus(statusBefore);
+        }
         // Provisional rule 1: an edit that records the number clears the flag.
         ImagingPreAuthorisationPolicy.FollowUp preAuth = ImagingPreAuthorisationPolicy.reconcile(order, LocalDateTime.now());
 
@@ -323,6 +355,10 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         // QA D1925 (r53): the steps follow each other; results come from a
         // signed report. A routine study needing pre-authorisation starts with
         // its number; an urgent or STAT one starts without it (provisional rule 1).
+        // QA D4140 (provisional): a request placed by a nurse or a midwife is not scheduled or started before a
+        // physician of the hospital has authorised it. It can only be kept pending, declined or withdrawn.
+        // QA D4954 (r82): asked before the step order, so a start is refused for the reason that holds.
+        authorisation().requireAuthorisedFor(order, request.getStatus());
         com.example.hms.service.support.ImagingOrderTransitions.require(order.getStatus(), request.getStatus());
         // Policy rule 3 (provisional): a technician starts, completes or discontinues the exam; the
         // order itself (its schedule, its pre-authorisation, calling it off before it starts) is not theirs.
@@ -381,7 +417,52 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
 
         ImagingOrder saved = imagingOrderRepository.save(order);
         followUp(saved, preAuth);
+        if (saved.getStatus() == ImagingOrderStatus.CANCELLED) {
+            settleAwaiting(saved);
+        }
         return imagingOrderMapper.toResponseDTO(saved);
+    }
+
+    /**
+     * QA D4140: whoever placed a request that still waits for a physician withdraws it herself, with a
+     * reason. A nurse or a midwife holds no role on the status endpoint (she never starts, schedules or
+     * cancels an order), so the withdrawal has its own door: her own pending request, nothing else.
+     */
+    @Override
+    public ImagingOrderResponseDTO withdrawPendingRequest(UUID orderId, String reason) {
+        ImagingOrder order = getOrderInScope(orderId);
+        com.example.hms.service.support.CancelledOrders.requireNotCancelled(order.getStatus(),
+            IMAGING_ORDER_CANCELLED_LOCKED);
+        // A request that waits has no result; the shared rule says so for every cancellation (QA D1098).
+        com.example.hms.service.support.CancelledOrders.requireResultStaysClosed(order.getStatus(),
+            ImagingOrderStatus.CANCELLED, RESULTED_STATES);
+        roles().requireOrderer(order);
+        UUID actorId = com.example.hms.security.CallerIdentity.currentUserId();
+        requireAuthor(order, actorId);
+        String cancellationReason =
+            com.example.hms.service.support.CancelledOrders.requireCancelReason(reason, "cancellationReason");
+        com.example.hms.model.User actor = actorId == null ? null : userRepository.findById(actorId).orElse(null);
+        LocalDateTime now = LocalDateTime.now();
+        order.setStatus(ImagingOrderStatus.CANCELLED);
+        order.setStatusUpdatedAt(now);
+        order.setStatusUpdatedBy(actorId);
+        order.setCancellationReason(cancellationReason);
+        order.setCancelledAt(now);
+        order.setCancelledByUserId(actorId);
+        order.setCancelledByName(actor != null ? displayName(actor) : null);
+        ImagingPreAuthorisationPolicy.FollowUp preAuth = ImagingPreAuthorisationPolicy.reconcile(order, now);
+        ImagingOrder saved = imagingOrderRepository.save(order);
+        followUp(saved, preAuth);
+        settleAwaiting(saved);
+        return imagingOrderMapper.toResponseDTO(saved);
+    }
+
+    /** QA D4140: only whoever placed a request that still waits withdraws it (ImagingOrderAuthorisation#mayWithdraw). */
+    private void requireAuthor(ImagingOrder order, UUID actorId) {
+        if (!authorisation().mayWithdraw(order, actorId)) {
+            throw new com.example.hms.exception.ClientSafeAccessDeniedException(
+                com.example.hms.utility.MessageUtil.resolveOrRaw("imaging.order.withdrawForbidden"));
+        }
     }
 
     /**
@@ -423,6 +504,10 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         }
         UUID hospitalId = order.getHospital() != null ? order.getHospital().getId() : null;
         if (caller != null && hospitalId != null && roleValidator.hasRole(caller, hospitalId, "RADIOLOGIST")) {
+            return;
+        }
+        // QA D4140: a physician of the hospital declines a request a nurse or a midwife placed.
+        if (authorisation().mayDecline(order, caller)) {
             return;
         }
         throw new com.example.hms.exception.ClientSafeAccessDeniedException(
@@ -549,6 +634,8 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
 
         ImagingOrder saved = imagingOrderRepository.save(order);
         followUp(saved, preAuth);
+        // QA D4140 review: an authorised request no longer waits in the physicians' in-baskets.
+        settleAwaiting(saved);
         return imagingOrderMapper.toResponseDTO(saved);
     }
 
@@ -575,13 +662,90 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
             throw new com.example.hms.exception.FieldBusinessException("authorizationNumber",
                 "imaging.order.authorizationNumberBlank");
         }
+        // Insurer claims PR 1 (D-15): the number reaches invoice lines and the paper; never a payment-card number.
+        com.example.hms.utility.CardNumbers.requireNone(number, "authorizationNumber");
+        ImagingOrder saved = applyAuthorization(order, number);
+        // Insurer claims plan PR 1 (QA D3984): the number reaches the invoice lines the order was billed on.
+        copyToInvoiceLines(saved, number, com.example.hms.security.CallerIdentity.currentUserId());
+        return imagingOrderMapper.toResponseDTO(saved);
+    }
+
+    /** The order takes the number: pre-authorisation required and numbered, its pending flag and task reconciled. */
+    private ImagingOrder applyAuthorization(ImagingOrder order, String number) {
         order.setRequiresAuthorization(true);
         order.setAuthorizationNumber(number);
         ImagingPreAuthorisationPolicy.FollowUp preAuth = ImagingPreAuthorisationPolicy.reconcile(order, LocalDateTime.now());
-
         ImagingOrder saved = imagingOrderRepository.save(order);
         followUp(saved, preAuth);
-        return imagingOrderMapper.toResponseDTO(saved);
+        return saved;
+    }
+
+    /** Insurer claims plan PR 1: copies the order's number onto its invoice lines; null in a hand-built unit test. */
+    private com.example.hms.service.billing.InvoiceLinePreAuthorisations invoiceLinePreAuthorisations;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setInvoiceLinePreAuthorisations(
+            com.example.hms.service.billing.InvoiceLinePreAuthorisations invoiceLinePreAuthorisations) {
+        this.invoiceLinePreAuthorisations = invoiceLinePreAuthorisations;
+    }
+
+    private int copyToInvoiceLines(ImagingOrder order, String number, UUID actorId) {
+        if (invoiceLinePreAuthorisations == null || order.getHospital() == null) {
+            return 0;
+        }
+        return invoiceLinePreAuthorisations.copyFromOrder(
+            com.example.hms.service.billing.BillableOrderType.IMAGING_ORDER, order.getId(),
+            order.getHospital().getId(), number, actorId);
+    }
+
+    /**
+     * Insurer claims plan PR 1 (QA D3984, US-1): the desk or billing records the number the insurer gave, without
+     * any clinical field in the answer (owner rule 2026-11-06: reception sees no clinical notes). Who: the
+     * pre-authorisation recorders ({@code RoleValidator#canRecordPreAuthorisation}) at the order's hospital, which
+     * must be the acting one; never a support session. A cancelled order is closed (QA D1066) unless its study was
+     * done before it was cancelled, as on the clinicians' path.
+     */
+    @Override
+    public com.example.hms.payload.dto.imaging.ImagingPreAuthorisationDeskDTO recordAuthorizationAtDesk(UUID orderId,
+                                                                                                      String rawNumber) {
+        com.example.hms.security.context.ImpersonationLimits.refuseMoneyWrite(() -> auditEventLogService,
+            "pre-authorisation number");
+        UUID hospitalId = roleValidator.requireActiveHospitalId();
+        UUID userId = roleValidator.getCurrentUserId();
+        ImagingOrder order = getOrderEntity(orderId);
+        if (hospitalId == null || order.getHospital() == null || !hospitalId.equals(order.getHospital().getId())) {
+            throw new ResourceNotFoundException("imaging.order.notFound", orderId);
+        }
+        if (userId == null || !roleValidator.canRecordPreAuthorisation(userId, hospitalId)) {
+            throw new com.example.hms.exception.ClientSafeAccessDeniedException(
+                com.example.hms.utility.MessageUtil.resolve("billing.preAuthorisation.recordersOnly"));
+        }
+        if (order.getAuthorizationPendingSince() == null) {
+            com.example.hms.service.support.CancelledOrders.requireNotCancelled(order.getStatus(),
+                IMAGING_ORDER_CANCELLED_LOCKED);
+        }
+        String number = com.example.hms.service.billing.InvoiceLinePreAuthorisations.normalise(rawNumber,
+            com.example.hms.service.billing.InvoiceLinePreAuthorisations.FIELD);
+        ImagingOrder saved = applyAuthorization(order, number);
+        int lines = copyToInvoiceLines(saved, number, userId);
+        return new com.example.hms.payload.dto.imaging.ImagingPreAuthorisationDeskDTO(saved.getId(),
+            saved.getAuthorizationNumber(), ImagingPreAuthorisationPolicy.isPending(saved), lines);
+    }
+
+    @Override
+    public boolean recordAuthorizationFromInvoiceLine(UUID orderId, UUID hospitalId, String number) {
+        if (orderId == null || hospitalId == null || number == null || number.isBlank()) {
+            return false;
+        }
+        ImagingOrder order = imagingOrderRepository.findById(orderId)
+            .filter(found -> found.getHospital() != null && hospitalId.equals(found.getHospital().getId()))
+            .orElse(null);
+        if (order == null || (order.getStatus() == ImagingOrderStatus.CANCELLED
+                && order.getAuthorizationPendingSince() == null)) {
+            return false;
+        }
+        applyAuthorization(order, number);
+        return true;
     }
 
     /** The actor's staff row at the order's hospital, or null (a clinician with none there). */
@@ -601,6 +765,9 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         ImagingOrder order = getOrderInScope(orderId);
         com.example.hms.service.support.CancelledOrders.requireNotCancelled(order.getStatus(),
             IMAGING_ORDER_CANCELLED_LOCKED);
+        // QA D4140: no patient is checked in on a request no physician has authorised. QA D4954 (r82): asked
+        // first, so the refusal says the request waits for a physician, not that the exam is not open.
+        authorisation().requireAuthorised(order);
         com.example.hms.service.support.ImagingExamRecord.requireCheckInOpen(order.getStatus());
         // Whoever holds no exam role at the order's hospital is refused here; the answer itself changes nothing.
         roles().actsAsTechnician(order);
@@ -627,6 +794,8 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         ImagingOrder order = getOrderInScope(orderId);
         com.example.hms.service.support.CancelledOrders.requireNotCancelled(order.getStatus(),
             IMAGING_ORDER_CANCELLED_LOCKED);
+        // QA D4140: nor is an exam recorded on one (QA D4954: asked before whether the record is open).
+        authorisation().requireAuthorised(order);
         com.example.hms.service.support.ImagingExamRecord.requireRecordOpen(order.getStatus());
         if (roles().actsAsTechnician(order)) {
             roles().requireMayPerform(order);
@@ -646,6 +815,11 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
     /** QA D2915: what the caller is at the order's hospital; never the role their token names. */
     private ImagingRoleScope roles() {
         return new ImagingRoleScope(roleValidator);
+    }
+
+    /** QA D4140: whether a request waits for a physician, and who may authorise, decline or withdraw it. */
+    private com.example.hms.service.imaging.ImagingOrderAuthorisation authorisation() {
+        return new com.example.hms.service.imaging.ImagingOrderAuthorisation(roleValidator);
     }
 
     /** The exam record's own audit row; setter-injected so the unit tests that build this service keep working. */
@@ -736,7 +910,10 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         if (patientId == null
                 || !NeverSentRule.readableHere(orderHospitalId, activeHospitalId, wasSent(order))
                 || !recordAccessPolicy.readableHospitalIds(requesterUserId, patientId, activeHospitalId)
-                    .contains(orderHospitalId)) {
+                    .contains(orderHospitalId)
+                // An imaging order follows the restriction of the visit it was placed in, as in the list.
+                || !RestrictedVisitScope.of(recordAccessPolicy.withheldVisits(requesterUserId, patientId, activeHospitalId))
+                    .admits(order)) {
             throw new ResourceNotFoundException("imaging.order.notFound", orderId);
         }
         reachRecorder.recordReach(patientId, activeHospitalId, requesterUserId, null,
@@ -775,7 +952,7 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
             // E9 #59b — imaging orders follow the patient: read across the
             // readable hospitals at the database, where this used to load the
             // patient's whole history and keep the acting hospital's rows in
-            // memory. Untagged (V158), so every foreign row travels; accounted.
+            // memory. Untagged (V158): an order follows its visit's restriction; accounted.
             UUID requesterUserId = roleValidator.getCurrentUserId();
             // QA D2915: the chart list is the care team's of the acting hospital; a technician there
             // (whatever their token names) has none.
@@ -792,6 +969,10 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
                 : imagingOrderRepository.findByPatient_IdAndHospital_IdInOrderByOrderedAtDesc(patientId, readable);
             // QA D652: less another hospital's never-sent DRAFTs, as the by-id read (NeverSentRule).
             orders = NeverSentRule.imagingOrdersReadableHere(orders, activeHospitalId);
+            // And less the orders placed in a visit withheld from this hospital, as the by-id read.
+            RestrictedVisitScope restricted = reader.administrator() ? RestrictedVisitScope.none()
+                : RestrictedVisitScope.of(recordAccessPolicy.withheldVisits(requesterUserId, patientId, activeHospitalId));
+            orders = orders.stream().filter(restricted::admits).toList();
             reachRecorder.recordReach(patientId, activeHospitalId, requesterUserId, null,
                 CrossHospitalReachRecorder.reachOf(orders.stream().map(o -> CrossHospitalReachRecorder.hospitalIdOf(o.getHospital())).toList(), activeHospitalId),
                 "Cross-hospital imaging order read on the treatment relationship");

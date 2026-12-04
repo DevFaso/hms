@@ -77,6 +77,7 @@ public class StockTransactionServiceImpl implements StockTransactionService {
     private final FefoLotPolicy fefoLotPolicy;
     /** QA D3415 (r70): a return that may not go back on sale is set aside. */
     private final StockQuarantine stockQuarantine;
+    private final StockTransferBooking transferBooking;
 
     @Override
     @Transactional
@@ -90,6 +91,7 @@ public class StockTransactionServiceImpl implements StockTransactionService {
                 : null;
 
         requireMovementIsAccountable(dto, item, lot);
+        StockTransferBooking.Route transferRoute = transferBooking.prepare(dto, item);
         requireFefoForTransfer(dto, lot);
         // QA D668 (returns), D779 (every movement): an item counted in whole
         // units never moves by a fraction, or its stock shows decimals.
@@ -111,6 +113,7 @@ public class StockTransactionServiceImpl implements StockTransactionService {
         StockTransaction tx = stockTransactionMapper.toEntity(dto, item, lot, performer);
         tx.setWitnessedByUser(witness);
         StockTransaction saved = stockTransactionRepository.save(tx);
+        transferBooking.bookCounterpart(transferRoute, saved);
 
         // QA D3415 (r70): a returned morphine ampoule went straight back into the saleable lot. A return that may
         // not be sold again (not intact, or a controlled drug back from outside) stays off the lot, set aside.
@@ -142,7 +145,32 @@ public class StockTransactionServiceImpl implements StockTransactionService {
         StockTransaction tx = stockTransactionRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("stockTransaction.notFound", id));
         enforceHospitalScope(tx.getInventoryItem().getPharmacy());
-        return stockTransactionMapper.toResponseDTO(tx);
+        return withTransferStores(new org.springframework.data.domain.PageImpl<>(List.of(tx))).getContent().get(0);
+    }
+
+    /**
+     * QA D4184 (r81): the movements as the ledger lists them: each names its product ({@code StockTransactionMapper})
+     * and, for a transfer, the other store. Two statements for the page, whatever its size.
+     */
+    private Page<StockTransactionResponseDTO> withTransferStores(Page<StockTransaction> page) {
+        List<UUID> ids = page.getContent().stream().map(StockTransaction::getId)
+            .filter(java.util.Objects::nonNull).toList();
+        java.util.Map<UUID, String> stores = new java.util.HashMap<>();
+        if (!ids.isEmpty()) {
+            for (Object[] row : stockTransactionRepository.transferDestinationNames(ids)) {
+                stores.put((UUID) row[0], (String) row[1]);
+            }
+            for (Object[] row : stockTransactionRepository.transferSourceNames(ids)) {
+                stores.put((UUID) row[0], (String) row[1]);
+            }
+        }
+        return page.map(tx -> {
+            StockTransactionResponseDTO dto = stockTransactionMapper.toResponseDTO(tx);
+            if (dto != null) {
+                dto.setCounterpartPharmacyName(stores.get(tx.getId()));
+            }
+            return dto;
+        });
     }
 
     @Override
@@ -150,16 +178,14 @@ public class StockTransactionServiceImpl implements StockTransactionService {
     public Page<StockTransactionResponseDTO> listByInventoryItem(UUID inventoryItemId, Pageable pageable) {
         InventoryItem item = resolveInventoryItem(inventoryItemId);
         enforceHospitalScope(item.getPharmacy());
-        return stockTransactionRepository.findByInventoryItemId(inventoryItemId, pageable)
-                .map(stockTransactionMapper::toResponseDTO);
+        return withTransferStores(stockTransactionRepository.findByInventoryItemId(inventoryItemId, pageable));
     }
 
     @Override
     @Transactional(readOnly = true)
     public Page<StockTransactionResponseDTO> listByPharmacy(UUID pharmacyId, Pageable pageable) {
         enforcePharmacyScope(pharmacyId);
-        return stockTransactionRepository.findByInventoryItemPharmacyId(pharmacyId, pageable)
-                .map(stockTransactionMapper::toResponseDTO);
+        return withTransferStores(stockTransactionRepository.findByInventoryItemPharmacyId(pharmacyId, pageable));
     }
 
     @Override
@@ -167,8 +193,7 @@ public class StockTransactionServiceImpl implements StockTransactionService {
     public Page<StockTransactionResponseDTO> listByPharmacyAndDateRange(
             UUID pharmacyId, LocalDateTime from, LocalDateTime to, Pageable pageable) {
         enforcePharmacyScope(pharmacyId);
-        return stockTransactionRepository.findByPharmacyAndDateRange(pharmacyId, from, to, pageable)
-                .map(stockTransactionMapper::toResponseDTO);
+        return withTransferStores(stockTransactionRepository.findByPharmacyAndDateRange(pharmacyId, from, to, pageable));
     }
 
     @Override
@@ -176,9 +201,8 @@ public class StockTransactionServiceImpl implements StockTransactionService {
     public Page<StockTransactionResponseDTO> listByPharmacyAndType(
             UUID pharmacyId, StockTransactionType type, Pageable pageable) {
         enforcePharmacyScope(pharmacyId);
-        return stockTransactionRepository.findByInventoryItemPharmacyIdAndTransactionType(
-                        pharmacyId, type, pageable)
-                .map(stockTransactionMapper::toResponseDTO);
+        return withTransferStores(stockTransactionRepository.findByInventoryItemPharmacyIdAndTransactionType(
+                        pharmacyId, type, pageable));
     }
 
     @Override
@@ -189,7 +213,9 @@ public class StockTransactionServiceImpl implements StockTransactionService {
             return List.of();
         }
         UUID self = roleValidator.getCurrentUserId();
-        Map<UUID, StockWitnessCandidateDTO> byUser = new LinkedHashMap<>();
+        // QA D2679: pharmacy staff first. The administrator is listed only when none of them can witness.
+        Map<UUID, User> pharmacyStaff = new LinkedHashMap<>();
+        Map<UUID, User> administrators = new LinkedHashMap<>();
         for (UserRoleHospitalAssignment a : assignmentRepository.findStaffRowsByHospitalId(hospitalId)) {
             User user = a.getUser();
             if (!Boolean.TRUE.equals(a.getActive()) || user == null || !user.isActive() || user.isDeleted()
@@ -198,12 +224,62 @@ public class StockTransactionServiceImpl implements StockTransactionService {
                     || !WITNESS_ROLE_CODES.contains(upper(a.getRole().getCode()))) {
                 continue;
             }
-            byUser.putIfAbsent(user.getId(), new StockWitnessCandidateDTO(user.getId(), displayName(user)));
+            boolean pharmacyRole = ControlledStockWitness.PHARMACY_WITNESS_ROLE_CODES.contains(upper(a.getRole().getCode()));
+            (pharmacyRole ? pharmacyStaff : administrators).putIfAbsent(user.getId(), user);
+        }
+        Map<UUID, StockWitnessCandidateDTO> byUser = new LinkedHashMap<>();
+        pharmacyStaff.forEach((id, user) -> byUser.put(id, new StockWitnessCandidateDTO(id, displayName(user),
+                controlledStockWitness.confirmationMethodOf(user), false)));
+        if (pharmacyStaff.isEmpty()) {
+            administrators.forEach((id, user) -> byUser.put(id, new StockWitnessCandidateDTO(id, displayName(user),
+                    controlledStockWitness.confirmationMethodOf(user), true)));
         }
         return byUser.values().stream()
                 .sorted(Comparator.comparing(StockWitnessCandidateDTO::displayName,
                         Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
                 .toList();
+    }
+
+    /**
+     * QA D2679: no {@code @Transactional} here on purpose. A refused confirmation throws, and the witness's
+     * failed attempt (the sign-in bucket, the audit row) must stay counted: each of those writes commits in its
+     * own transaction, and the confirmation row is one repository save.
+     */
+    @Override
+    public com.example.hms.payload.dto.pharmacy.WitnessConfirmationResponseDTO confirmWitness(
+            com.example.hms.payload.dto.pharmacy.WitnessConfirmationRequestDTO dto) {
+        UUID hospitalId = roleValidator.requireActiveHospitalId();
+        if (hospitalId == null) {
+            throw new BusinessException("witnessConfirmation.hospitalRequired");
+        }
+        UUID self = roleValidator.getCurrentUserId();
+        User performer = self == null ? null : userRepository.findById(self).orElse(null);
+        if (performer == null) {
+            throw new BusinessException("pharmacy.currentUserUnknown");
+        }
+        com.example.hms.model.pharmacy.StockWitnessConfirmation confirmed =
+                controlledStockWitness.confirmWitness(dto.getWitnessedBy(), dto.getSecret(), performer, hospitalId);
+        User witness = userRepository.findById(confirmed.getWitnessUserId()).orElse(null);
+        return new com.example.hms.payload.dto.pharmacy.WitnessConfirmationResponseDTO(confirmed.getWitnessUserId(),
+                witness == null ? null : displayName(witness), confirmed.getMethod(), confirmed.getConfirmedAt(),
+                confirmed.getExpiresAt());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<com.example.hms.payload.dto.pharmacy.ReturnableTransferDTO> listReturnableTransfers(UUID inventoryItemId, UUID stockLotId) {
+        InventoryItem item = resolveInventoryItem(inventoryItemId);
+        enforceHospitalScope(item.getPharmacy());
+        if (stockLotId != null) requireLotOfItem(stockLotId, item);
+        return stockTransactionRepository.findReturnablePairedTransfers(item.getId(), stockLotId != null, stockLotId).stream()
+            .map(row -> {
+                BigDecimal available = nz(row.getOutstandingQuantity()).min(nz(row.getDestinationQuantity()));
+                if (row.getLotQuantity() != null) available = available.min(row.getLotQuantity());
+                return new com.example.hms.payload.dto.pharmacy.ReturnableTransferDTO(row.getTransferId(), row.getStockLotId(), row.getDestinationName(),
+                    row.getTransferredAt(), available.max(BigDecimal.ZERO));
+            })
+            .filter(row -> row.returnableQuantity().signum() > 0)
+            .toList();
     }
 
     /** QA D932: the states a fill can be returned against (the same as requireReturnWithinDispense). */
@@ -258,14 +334,19 @@ public class StockTransactionServiceImpl implements StockTransactionService {
         return out;
     }
 
+    private StockLot requireLotOfItem(UUID stockLotId, InventoryItem item) {
+        StockLot lot = stockLotRepository.findById(stockLotId)
+            .orElseThrow(() -> new ResourceNotFoundException("stockLot.notFound", stockLotId));
+        if (lot.getInventoryItem() == null || !item.getId().equals(lot.getInventoryItem().getId())) {
+            throw new BusinessException(MessageUtil.resolve("stockTransaction.lot.wrongItem"));
+        }
+        return lot;
+    }
+
     /** Every fill of the item (of the lot, when one is named) a return may be booked against, newest first. */
     private List<com.example.hms.model.pharmacy.Dispense> returnableFills(InventoryItem item, UUID stockLotId) {
         if (stockLotId != null) {
-            StockLot lot = stockLotRepository.findById(stockLotId)
-                    .orElseThrow(() -> new ResourceNotFoundException("stockLot.notFound", stockLotId));
-            if (lot.getInventoryItem() == null || !item.getId().equals(lot.getInventoryItem().getId())) {
-                throw new BusinessException(MessageUtil.resolve("stockTransaction.lot.wrongItem"));
-            }
+            requireLotOfItem(stockLotId, item);
             return dispenseRepository.findReturnableFillsOfLot(stockLotId,
                     RETURNABLE_FILL_STATES);
         }
@@ -335,7 +416,8 @@ public class StockTransactionServiceImpl implements StockTransactionService {
                     MessageUtil.resolve("stockTransaction.quarantine.viaWorkflow"));
         }
         // QA D2670 (r65): a SALE leaves stock through the counter sale, which writes it with the sale's id.
-        if (type == StockTransactionType.DISPENSE || type == StockTransactionType.SALE) {
+        if (type == StockTransactionType.DISPENSE || type == StockTransactionType.SALE
+                || type == StockTransactionType.WARD_DRAW) {
             throw new com.example.hms.exception.FieldBusinessException("transactionType", MessageUtil.resolve("stockTransaction.dispense.viaWorkflow"));
         }
     }
@@ -573,6 +655,10 @@ public class StockTransactionServiceImpl implements StockTransactionService {
      */
     private void attributeUnreferencedReturn(StockTransactionRequestDTO dto, InventoryItem item, StockLot lot) {
         inventoryItemRepository.lockById(item.getId());
+        if (stockTransactionRepository.hasPairedTransfer(item.getId(), lot != null, lot == null ? null : lot.getId())) {
+            throw new com.example.hms.exception.FieldBusinessException("referenceId",
+                "stockTransaction.transfer.referenceRequired");
+        }
         BigDecimal transferred;
         BigDecimal returned;
         if (lot != null) {
@@ -699,7 +785,7 @@ public class StockTransactionServiceImpl implements StockTransactionService {
                                      StockTransactionType type, BigDecimal quantity) {
         LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
         switch (type) {
-            case DISPENSE, TRANSFER, SALE -> takeOff(item, lot, quantity, now);
+            case DISPENSE, TRANSFER, SALE, WARD_DRAW -> takeOff(item, lot, quantity, now);
             case RECEIPT, RETURN -> putOn(item, lot, quantity, now);
             // Never through this path (requireMovementIsAccountable refuses them).
             case QUARANTINE, DESTRUCTION -> throw new com.example.hms.exception.FieldBusinessException(
@@ -760,7 +846,7 @@ public class StockTransactionServiceImpl implements StockTransactionService {
             case ADJUSTMENT -> AuditEventType.STOCK_ADJUSTMENT;
             case TRANSFER -> AuditEventType.STOCK_TRANSFER;
             case RETURN -> AuditEventType.STOCK_RETURN;
-            case DISPENSE, SALE, QUARANTINE, DESTRUCTION -> AuditEventType.STOCK_ADJUSTMENT;
+            case DISPENSE, SALE, QUARANTINE, DESTRUCTION, WARD_DRAW -> AuditEventType.STOCK_ADJUSTMENT;
         };
     }
 

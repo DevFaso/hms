@@ -102,6 +102,17 @@ public class OrdonnancePdfService {
         this.controlledResolver = controlledResolver;
     }
 
+    /**
+     * QA D3865: the patient's known allergies on the ordonnance (a hand-built instance or a mocked slice bean may leave it
+     * out; each line's allergy override is printed regardless).
+     */
+    private PrescriptionAllergyNotice allergyNotice;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAllergyNotice(PrescriptionAllergyNotice allergyNotice) {
+        this.allergyNotice = allergyNotice;
+    }
+
     @Transactional(readOnly = true)
     public byte[] forPrescriber(UUID prescriptionId) {
         UUID hospitalId = roleValidator.requireActiveHospitalId();
@@ -245,6 +256,16 @@ public class OrdonnancePdfService {
         if (mrn != null && !mrn.isBlank()) {
             pdf.field(label(locale, "pdf.ordonnance.mrn"), mrn, 11f);
         }
+        writeKnownAllergies(pdf, rx, locale);
+    }
+
+    /** QA D3865: the patient's known allergies, or none recorded, so an outside pharmacy reads them. */
+    private void writeKnownAllergies(PharmacyPdfWriter pdf, Prescription rx, Locale locale) throws IOException {
+        if (allergyNotice == null) {
+            return;
+        }
+        PrescriptionAllergyNotice.KnownAllergies known = allergyNotice.knownAllergies(rx, locale);
+        pdf.field(PrescriptionAllergyNotice.allergiesLabel(locale), allergyNotice.allergiesValue(known, locale), 11f);
     }
 
     /** The most recent measured weight in this hospital, explicitly dated rather than a dose snapshot. */
@@ -276,14 +297,14 @@ public class OrdonnancePdfService {
                 com.example.hms.service.emar.MedicationRoutes.label(rx.getRoute(), locale), 10f);
         pdf.field("   " + label(locale, "pdf.rxcopy.frequency"), rx.getFrequency(), 10f);
         if (com.example.hms.service.impl.PrnMinInterval.isAsNeeded(rx)) {
-            pdf.paragraph(PharmacyPdfWriter.REGULAR, 10f, "   " + (rx.getPrnMinIntervalHours() != null
-                    ? label(locale, "pdf.rxcopy.asNeededInterval", rx.getPrnMinIntervalHours())
-                    : label(locale, "pdf.rxcopy.asNeeded")));
+            // QA D4109 (r81, r82): the as-needed line is a field of the medicine like the others, its label in bold
+            // and its value after it, never a loose sentence between them.
+            pdf.field("   " + label(locale, "pdf.rxcopy.asNeededLabel"), asNeededValue(rx, locale), 10f);
         }
         pdf.field("   " + label(locale, "pdf.rxcopy.duration"), rx.getDuration(), 10f);
         if (rx.getQuantity() != null) {
             pdf.field("   " + label(locale, "pdf.ordonnance.quantity"),
-                    joinNonBlank(" ", com.example.hms.utility.DisplayNumbers.quantity(rx.getQuantity(), locale), rx.getQuantityUnit()), 10f);
+                    com.example.hms.utility.DisplayNumbers.countedUnit(rx.getQuantity(), rx.getQuantityUnit(), locale), 10f);
         }
         if (rx.getRefillsAllowed() != null && rx.getRefillsAllowed() > 0) {
             pdf.field("   " + label(locale, "pdf.ordonnance.refills"), String.valueOf(rx.getRefillsAllowed()), 10f);
@@ -294,7 +315,19 @@ public class OrdonnancePdfService {
         if (controlledResolver != null ? controlledResolver.isControlled(rx) : rx.isControlledSubstance()) {
             pdf.paragraph(PharmacyPdfWriter.BOLD, 9f, "   " + label(locale, "pdf.rxcopy.controlled"));
         }
+        // QA D3865: a line signed over an allergy alert says so, with the prescriber's reason.
+        String allergyOverride = PrescriptionAllergyNotice.overrideLine(rx, locale);
+        if (allergyOverride != null) {
+            pdf.paragraph(PharmacyPdfWriter.BOLD, 10f, "   " + allergyOverride);
+        }
         pdf.space(6f);
+    }
+
+    /** The minimum interval of an as-needed medicine, or that none is written. */
+    static String asNeededValue(Prescription rx, Locale locale) {
+        return rx.getPrnMinIntervalHours() != null
+            ? label(locale, "pdf.rxcopy.asNeededMinInterval", rx.getPrnMinIntervalHours())
+            : label(locale, "pdf.rxcopy.asNeededNoInterval");
     }
 
     private static String label(Locale locale, String key, Object... args) {

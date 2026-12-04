@@ -1,5 +1,9 @@
+import { provideRouter } from '@angular/router';
+import en from '../../assets/i18n/en.json';
+import fr from '../../assets/i18n/fr.json';
+import es from '../../assets/i18n/es.json';
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { InventoryDashboardComponent } from './inventory-dashboard';
 import { InventoryItemResponse, PharmacyService } from '../services/pharmacy.service';
@@ -14,6 +18,7 @@ describe('InventoryDashboardComponent savePrice (QA D264)', () => {
     TestBed.configureTestingModule({
       imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
       providers: [
+        provideRouter([]),
         { provide: PharmacyService, useValue: svc },
         { provide: ToastService, useValue: toast },
         { provide: RoleContextService, useValue: { hasAnyActiveRoleExactly: () => true } },
@@ -45,6 +50,12 @@ describe('InventoryDashboardComponent savePrice (QA D264)', () => {
     expect(req.priceChangeReason).toBe('Nouveau tarif fournisseur');
     expect(toast.success).toHaveBeenCalled();
 
+    // Review of #1380 (F1): 0 is never a selling price; nothing is sent.
+    svc.updateInventoryItem.calls.reset();
+    c.savePrice(item, '0', 'gratuité');
+    expect(svc.updateInventoryItem).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith('PHARMACY.PRICE_INVALID');
+
     // The same price again is no price change: it needs no reason and sends none.
     svc.updateInventoryItem.calls.reset();
     c.savePrice({ ...item, unitPrice: 250 } as InventoryItemResponse, '250');
@@ -58,12 +69,12 @@ describe('InventoryDashboardComponent price column (QA D835)', () => {
     priceSetter: (roles: string[]) => boolean = () => true,
   ) {
     const svc = jasmine.createSpyObj<PharmacyService>('PharmacyService', [
-      'listPharmacies',
+      'listStores',
       'listInventoryByPharmacy',
       'getReorderAlertsByPharmacy',
       'updateInventoryItem',
     ]);
-    svc.listPharmacies.and.returnValue(
+    svc.listStores.and.returnValue(
       of({ content: [{ id: 'ph-1', name: 'Pharmacie centrale' }] }) as never,
     );
     svc.getReorderAlertsByPharmacy.and.returnValue(of({ data: [] }) as never);
@@ -92,6 +103,7 @@ describe('InventoryDashboardComponent price column (QA D835)', () => {
     TestBed.configureTestingModule({
       imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
       providers: [
+        provideRouter([]),
         { provide: PharmacyService, useValue: svc },
         {
           provide: ToastService,
@@ -224,14 +236,15 @@ describe('InventoryDashboardComponent price column (QA D835)', () => {
 describe('InventoryDashboardComponent reorder trigger (QA D965)', () => {
   function create(role: string) {
     const svc = jasmine.createSpyObj<PharmacyService>('PharmacyService', [
-      'listPharmacies',
+      'listStores',
       'getReorderAlertsByPharmacy',
     ]);
-    svc.listPharmacies.and.returnValue(of({ content: [] }) as never);
+    svc.listStores.and.returnValue(of({ content: [] }) as never);
     svc.getReorderAlertsByPharmacy.and.returnValue(of({ data: [] }) as never);
     TestBed.configureTestingModule({
       imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
       providers: [
+        provideRouter([]),
         { provide: PharmacyService, useValue: svc },
         {
           provide: ToastService,
@@ -274,6 +287,7 @@ describe('Inventory workspace scoped reads', () => {
     TestBed.configureTestingModule({
       imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
       providers: [
+        provideRouter([]),
         { provide: PharmacyService, useValue: svc },
         { provide: RoleContextService, useValue: { hasAnyActiveRoleExactly: () => true } },
         { provide: ToastService, useValue: { error: jasmine.createSpy('error') } },
@@ -331,5 +345,78 @@ describe('Inventory workspace scoped reads', () => {
     expect(c.alertsFailed()).toBeTrue();
     expect(c.expiryFailed()).toBeTrue();
     expect(TestBed.inject(ToastService).error).not.toHaveBeenCalled();
+  });
+});
+
+describe('InventoryDashboard expiry day wording', () => {
+  for (const [language, messages, singular, plural] of [
+    ['en', en, '1 day', '2 days'],
+    ['fr', fr, '1 jour', '2 jours'],
+    ['es', es, '1 d\u00eda', '2 d\u00edas'],
+  ] as const) {
+    it(`uses singular for one day in ${language}`, () => {
+      TestBed.configureTestingModule({
+        imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
+        providers: [
+          provideRouter([]),
+          { provide: PharmacyService, useValue: {} },
+          { provide: ToastService, useValue: {} },
+          { provide: RoleContextService, useValue: { hasAnyActiveRoleExactly: () => true } },
+        ],
+      });
+      const component = TestBed.createComponent(InventoryDashboardComponent).componentInstance;
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation(language, messages);
+      translate.use(language);
+      expect(translate.instant(component.expiryDaysLabelKey(1), { days: 1 })).toBe(singular);
+      expect(translate.instant(component.expiryDaysLabelKey(2), { days: 2 })).toBe(plural);
+    });
+  }
+});
+
+describe('InventoryDashboardComponent expiry report (QA D4184)', () => {
+  it('names the medicine of each lot beside its number: lot numbers repeat across medicines', () => {
+    const svc = jasmine.createSpyObj<PharmacyService>('PharmacyService', [
+      'listStores',
+      'listInventoryByPharmacy',
+      'getExpiringSoon',
+    ]);
+    svc.listStores.and.returnValue(of({ content: [{ id: 'p-1', name: 'Pharmacie' }] }) as never);
+    svc.listInventoryByPharmacy.and.returnValue(of({ data: { content: [] } }) as never);
+    const lot = {
+      lotNumber: 'R81-A-1',
+      expiryDate: '2099-01-31',
+      remainingQuantity: 20,
+      unit: 'comprimé',
+    };
+    svc.getExpiringSoon.and.returnValue(
+      of({
+        data: [
+          { ...lot, id: 'l-1', productName: 'Métronidazole 250 mg', form: 'TABLET' },
+          { ...lot, id: 'l-2', productName: 'Métronidazole 500 mg', form: 'CAPSULE' },
+        ],
+      }) as never,
+    );
+    TestBed.configureTestingModule({
+      imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
+      providers: [
+        provideRouter([]),
+        { provide: PharmacyService, useValue: svc },
+        { provide: ToastService, useValue: jasmine.createSpyObj('ToastService', ['error']) },
+        { provide: RoleContextService, useValue: { hasAnyActiveRoleExactly: () => true } },
+      ],
+    });
+    const fixture = TestBed.createComponent(InventoryDashboardComponent);
+    fixture.detectChanges();
+    fixture.componentInstance.setTab('expiry');
+    fixture.detectChanges();
+    const products = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('[data-testid="expiry-product"]'),
+    ).map((cell) => cell.textContent!.replace(/\s+/g, ' ').trim());
+    expect(products).toEqual([
+      'Métronidazole 250 mgPHARMACY.FORM_OPTION.TABLET',
+      'Métronidazole 500 mgPHARMACY.FORM_OPTION.CAPSULE',
+    ]);
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('20 comprimés');
   });
 });

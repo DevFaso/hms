@@ -32,6 +32,11 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("UPDATE User u SET u.passwordChangedAt = :claimedAt WHERE u.id = :id AND u.passwordChangedAt IS NULL")
     int claimFirstPasswordNeverChanged(@Param("id") UUID id, @Param("claimedAt") java.time.LocalDateTime claimedAt);
 
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.transaction.annotation.Transactional
+    @Query(value = "DELETE FROM security.mobile_push_devices WHERE user_id = :userId", nativeQuery = true)
+    int purgeMobileDevices(@Param("userId") UUID userId);
+
     /** Serialize every preference writer, including the insertion of the first choice. */
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.id = :id")
@@ -95,6 +100,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     /* ---------- Simple finders ---------- */
     @Query("select u from User u where lower(u.email) = lower(CAST(:email AS string))")
     Optional<User> findByEmail(@Param("email") String email);
+
+    boolean existsByPhoneNumberInAndIdNot(java.util.Collection<String> forms, UUID id);
 
     Optional<User> findByPhoneNumber(String phoneNumber);
 
@@ -270,6 +277,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     /** The hospital set an unscoped directory call passes: a sentinel no hospital has. */
     java.util.Set<UUID> DIRECTORY_UNSCOPED = java.util.Set.of(new UUID(0L, 0L));
 
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"staffProfile", "patientProfile"})
     @Query(value = "SELECT u FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_SEARCH_FILTERS,
         countQuery = "SELECT COUNT(u) FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_SEARCH_FILTERS)
     Page<User> searchUsers(@Param("name") String name,
@@ -293,6 +301,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
      * {@link #DIRECTORY_VISIBLE} says; a scoped caller never sees the
      * deleted view.
      */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"staffProfile", "patientProfile"})
     @Query(value = "SELECT u FROM User u " + DIRECTORY_VISIBLE,
         countQuery = "SELECT COUNT(u) FROM User u " + DIRECTORY_VISIBLE)
     Page<User> findAllPaged(@Param("includeDeleted") boolean includeDeleted,
@@ -316,7 +325,42 @@ public interface UserRepository extends JpaRepository<User, UUID> {
                            WHERE sa.user = u AND UPPER(sr.code) <> 'ROLE_PATIENT') )
         """;
 
+    /**
+     * QA D4308: the accounts a platform item is addressed to - every live,
+     * active account holding the platform administrator role by an active
+     * assignment, the same test that makes a caller a platform administrator.
+     * The account's role link alone is not enough: it outlives a deactivated
+     * assignment.
+     */
+    @Query("SELECT u FROM User u WHERE u.isDeleted = false AND u.isActive = true AND EXISTS "
+        + "(SELECT 1 FROM UserRoleHospitalAssignment a WHERE a.user = u AND a.active = true "
+        + "AND UPPER(a.role.code) IN ('ROLE_SUPER_ADMIN', 'SUPER_ADMIN'))")
+    java.util.List<User> findActivePlatformAdministrators();
+
+    interface DirectoryProfile { UUID getId(); String getProfileType(); }
+
+    @Query("SELECT u.id AS id, CASE WHEN EXISTS (SELECT 1 FROM Staff s WHERE s.user = u) THEN 'STAFF' "
+        + "WHEN EXISTS (SELECT 1 FROM Patient p WHERE p.user = u) THEN 'PATIENT' ELSE null END AS profileType "
+        + "FROM User u WHERE u.id IN :ids")
+    java.util.List<DirectoryProfile> findDirectoryProfiles(@Param("ids") Collection<UUID> ids);
+
+    @Query("SELECT u.id FROM User u WHERE u.id IN :ids AND (EXISTS "
+        + "(SELECT 1 FROM UserRoleHospitalAssignment a WHERE a.user = u AND a.active = true "
+        + "AND UPPER(a.role.code) IN ('ROLE_SUPER_ADMIN', 'SUPER_ADMIN')) OR EXISTS "
+        + "(SELECT 1 FROM UserRole ur WHERE ur.id.userId = u.id "
+        + "AND UPPER(ur.role.code) IN ('ROLE_SUPER_ADMIN', 'SUPER_ADMIN')))")
+    java.util.Set<UUID> findPrivilegedDirectoryIds(@Param("ids") Collection<UUID> ids);
+
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"staffProfile", "patientProfile"})
+    @Query(value = "SELECT u FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_STAFF_ONLY
+        + " AND u.isActive = true AND EXISTS (SELECT 1 FROM UserRoleHospitalAssignment live "
+        + "WHERE live.user = u AND live.active = true AND UPPER(live.role.code) NOT IN ('PATIENT','ROLE_PATIENT') AND (:scoped = false OR live.hospital.id IN :hospitalIds))")
+    Page<User> findLiveChatRecipients(@Param("scoped") boolean scoped,
+        @Param("hospitalIds") Collection<UUID> hospitalIds, @Param("includeDeleted") boolean includeDeleted,
+        @Param("onlyDeleted") boolean onlyDeleted, Pageable pageable);
+
     /** {@link #findAllPaged} for a non-administrator: staff accounts only (QA D430). */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"staffProfile", "patientProfile"})
     @Query(value = "SELECT u FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_STAFF_ONLY,
         countQuery = "SELECT COUNT(u) FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_STAFF_ONLY)
     Page<User> findStaffDirectoryPaged(@Param("scoped") boolean scoped,
@@ -326,6 +370,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
                                        Pageable pageable);
 
     /** {@link #searchUsers} for a non-administrator: staff accounts only (QA D430). */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"staffProfile", "patientProfile"})
     @Query(value = "SELECT u FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_SEARCH_FILTERS + DIRECTORY_STAFF_ONLY,
         countQuery = "SELECT COUNT(u) FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_SEARCH_FILTERS + DIRECTORY_STAFF_ONLY)
     @SuppressWarnings("java:S107") // JPQL search: one bind parameter per filter, mirrors searchUsers
@@ -379,4 +424,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("select (count(u) > 0) from User u where u.phoneNumber = :phone")
     Boolean existsByPhoneNumber(@Param("phone") String phone);
 
+
+    /** The account behind an activation link's token (the stored form: see {@code ActivationTokens}). */
+    Optional<User> findByActivationToken(String activationToken);
 }

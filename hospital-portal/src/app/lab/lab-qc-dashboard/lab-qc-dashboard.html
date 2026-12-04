@@ -247,7 +247,7 @@
                   | translate
                     : {
                         name: currentTarget()?.approvedByDisplay,
-                        date: (currentTarget()?.approvedAt | serverTime | date: 'short'),
+                        date: (currentTarget()?.approvedAt | serverTime | dateTime),
                       }
               }}
             </p>
@@ -310,13 +310,15 @@
         <div class="summary-card">
           <div
             class="icon-box"
-            [class.bg-green]="overallPassRate() >= 90"
-            [class.bg-amber]="overallPassRate() < 90"
+            [class.bg-green]="totalValidationStudies() > 0 && overallPassRate() >= 90"
+            [class.bg-amber]="totalValidationStudies() > 0 && overallPassRate() < 90"
           >
             <span class="material-symbols-outlined">verified</span>
           </div>
           <div>
-            <div class="value">{{ overallPassRate() | measure: '%' }}</div>
+            <div class="value" data-testid="validation-pass-rate">
+              {{ totalValidationStudies() > 0 ? (overallPassRate() | measure: '%') : '—' }}
+            </div>
             <div class="label">{{ 'LAB_QC.VALIDATION_PASS_RATE' | translate }}</div>
           </div>
         </div>
@@ -634,7 +636,7 @@
                           <tbody>
                             @for (run of recentRuns(); track run.id) {
                               <tr>
-                                <td>{{ run.recordedAt | serverTime | date: 'short' }}</td>
+                                <td>{{ run.recordedAt | serverTime | dateTime }}</td>
                                 <td>
                                   {{
                                     (run.qcLevel === 'LOW_CONTROL'

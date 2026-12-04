@@ -1,3 +1,4 @@
+@use '../shared/styles/diagnostics-header' as lane-header;
 .micro-page {
   display: flex;
   flex-direction: column;
@@ -103,6 +104,20 @@
     padding: 0.55rem 0.7rem;
     border-bottom: 1px solid #f3f4f6;
     white-space: nowrap;
+  }
+
+  /* QA D4145 (r82): with the order column, the test and the source wrap so the list fits 1440 px
+     without a sideways scroll; the growth cell names the organisms on their own line. */
+  td:nth-child(4),
+  td:nth-child(5),
+  td:last-child {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  td:last-child .cell-secondary {
+    display: block;
+    margin-top: 0.15rem;
   }
 
   th {
@@ -445,3 +460,27 @@
     white-space: pre-line;
   }
 }
+
+/* QA r81 D4175: the other reports of the same order. */
+.other-reports {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background: #fef3c7;
+  color: #78350f;
+  font-size: 0.82rem;
+  margin: 0.5rem 0;
+
+  p {
+    margin: 0 0 0.25rem;
+    font-weight: 600;
+  }
+
+  ul {
+    margin: 0;
+    padding-left: 1rem;
+  }
+}
+@include lane-header.header;

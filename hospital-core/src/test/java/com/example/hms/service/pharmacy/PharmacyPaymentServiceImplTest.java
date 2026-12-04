@@ -201,8 +201,14 @@ class PharmacyPaymentServiceImplTest {
         when(paymentRepository.findFirstByDispense_IdOrderByCreatedAtAsc(dispenseId)).thenReturn(Optional.of(prior));
         lenient().when(claimRepository.sumLiveForDispense(dispenseId)).thenReturn(new BigDecimal("1000"));
         when(paymentMapper.toResponseDTO(any())).thenReturn(PharmacyPaymentResponseDTO.builder().build());
+        prior.setDispense(dispense);
 
-        assertThat(service.createPayment(dto)).isNotNull();
+        PharmacyPaymentResponseDTO answer = service.createPayment(dto);
+        assertThat(answer).isNotNull();
+        // Review F2: a replay found without a key prints no price line either (no time window bounds it).
+        assertThat(answer.getReceipt()).isNotNull();
+        assertThat(answer.getReceipt().getUnitPrice()).isNull();
+        assertThat(answer.getReceipt().getInsurerShare()).isNull();
         verify(paymentRepository, never()).save(any());
     }
 
@@ -236,6 +242,55 @@ class PharmacyPaymentServiceImplTest {
         when(paymentRepository.findFirstByDispense_IdOrderByCreatedAtAsc(dispenseId)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.createPayment(whole))
                 .extracting("messageKey").isEqualTo("pharmacy.payment.patientShareOnly");
+    }
+
+    @Test
+    @DisplayName("QA D4186: the price charged is kept on the payment, and the history reprints it as a duplicate whatever the price is today")
+    void d4186_thePriceChargedIsKeptAndReprinted() {
+        PharmacyPaymentRequestDTO dto = request(PharmacyPaymentMethod.CASH);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(roleValidator.getCurrentUserId()).thenReturn(userId);
+        when(dispenseRepository.findLockedById(dispenseId)).thenReturn(Optional.of(dispense));
+        when(patientRepository.findById(patientId)).thenReturn(Optional.of(patient));
+        when(hospitalRepository.findById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        PharmacyPayment taken = new PharmacyPayment();
+        taken.setDispense(dispense);
+        taken.setPatient(patient);
+        taken.setHospital(hospital);
+        taken.setAmount(new BigDecimal("2500"));
+        when(paymentMapper.toEntity(any(), any(), any(), any(), any())).thenReturn(taken);
+        when(paymentRepository.save(any())).thenAnswer(inv -> {
+            PharmacyPayment p = inv.getArgument(0);
+            p.setId(UUID.randomUUID());
+            return p;
+        });
+        when(paymentMapper.toResponseDTO(any())).thenAnswer(inv -> PharmacyPaymentResponseDTO.builder().build());
+
+        PharmacyPaymentResponseDTO first = service.createPayment(dto);
+
+        assertThat(taken.getChargedUnitPrice()).isEqualByComparingTo("250");
+        assertThat(taken.getChargedLineTotal()).isEqualByComparingTo("2500");
+        assertThat(first.getReceipt().isDuplicate()).as("the first answer is the original").isFalse();
+        assertThat(first.getReceipt().getUnitPrice()).isEqualByComparingTo("250");
+
+        // The store manager changes the price afterwards; the reprint must not move.
+        inventoryItem.setUnitPrice(new BigDecimal("400.00"));
+        when(paymentRepository.findById(taken.getId())).thenReturn(Optional.of(taken));
+        PharmacyPaymentResponseDTO reopened = service.getPayment(taken.getId());
+        assertThat(reopened.getReceipt().isDuplicate()).isTrue();
+        assertThat(reopened.getReceipt().getUnitPrice()).isEqualByComparingTo("250");
+        assertThat(reopened.getReceipt().getLineTotal()).isEqualByComparingTo("2500");
+        assertThat(reopened.getReceipt().getPatientName()).contains("Awa");
+
+        when(paymentRepository.findHistoryForPharmacy(eq(hospitalId), eq(pharmacy.getId()), any()))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(java.util.List.of(taken)));
+        var history = service.listByPharmacy(pharmacy.getId(), org.springframework.data.domain.PageRequest.of(0, 20));
+        assertThat(history.getContent()).singleElement().satisfies(row -> {
+            assertThat(row.getReceipt().isDuplicate()).isTrue();
+            assertThat(row.getReceipt().getUnitPrice()).isEqualByComparingTo("250");
+            assertThat(row.getReceipt().getMedicationName()).isEqualTo("Amoxicilline 500mg");
+        });
     }
 
     @Test
@@ -891,9 +946,124 @@ class PharmacyPaymentServiceImplTest {
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
         when(dispenseRepository.findLockedById(dispenseId)).thenReturn(Optional.of(dispense));
         when(paymentRepository.findFirstByDispense_IdOrderByCreatedAtAsc(dispenseId)).thenReturn(Optional.of(prior));
+        lenient().when(paymentRepository.sumPostedForDispense(dispenseId)).thenReturn(new BigDecimal("2500"));
         when(paymentMapper.toResponseDTO(prior)).thenReturn(priorDto);
 
         assertThat(service.createPayment(dto)).isSameAs(priorDto);
+        verify(paymentRepository, never()).save(any());
+    }
+
+    /** Review of #1408: the patient paid their 625 share of a 2 500 fill; the insurer's share is now {@code insurer}. */
+    private FillCoverShare paidShareThenInsurerShareIs(String insurer) {
+        FillCoverShare cover = mock(FillCoverShare.class);
+        service.setFillCoverShare(cover);
+        // Lenient: the refusals were already refused before the top-up, without reading the shares.
+        lenient().when(cover.insurerShare(dispense, hospitalId)).thenReturn(new BigDecimal(insurer));
+        PharmacyPayment prior = new PharmacyPayment();
+        prior.setId(UUID.randomUUID());
+        prior.setDispense(dispense);
+        prior.setAmount(new BigDecimal("625"));
+        prior.setPaymentMethod(PharmacyPaymentMethod.CASH);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(dispenseRepository.findLockedById(dispenseId)).thenReturn(Optional.of(dispense));
+        when(paymentRepository.findFirstByDispense_IdOrderByCreatedAtAsc(dispenseId)).thenReturn(Optional.of(prior));
+        lenient().when(paymentRepository.sumPostedForDispense(dispenseId)).thenReturn(new BigDecimal("625"));
+        return cover;
+    }
+
+    private void stubRecording() {
+        when(roleValidator.getCurrentUserId()).thenReturn(userId);
+        when(patientRepository.findById(patientId)).thenReturn(Optional.of(patient));
+        when(hospitalRepository.findById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(paymentMapper.toEntity(any(), any(), any(), any(), any())).thenAnswer(inv -> {
+            PharmacyPaymentRequestDTO sent = inv.getArgument(0);
+            PharmacyPayment p = new PharmacyPayment();
+            p.setAmount(sent.getAmount());
+            p.setPaymentMethod(sent.getPaymentMethod());
+            return p;
+        });
+        when(paymentRepository.save(any())).thenAnswer(inv -> {
+            PharmacyPayment p = inv.getArgument(0);
+            p.setId(UUID.randomUUID());
+            return p;
+        });
+        when(paymentMapper.toResponseDTO(any())).thenReturn(PharmacyPaymentResponseDTO.builder().build());
+    }
+
+    @Test
+    @DisplayName("Review of #1408: after the claim is rejected, the rest of the charge is taken as an audited top-up")
+    void topUp_afterARejectedClaim() {
+        paidShareThenInsurerShareIs("0");
+        stubRecording();
+        PharmacyPaymentRequestDTO rest = request(PharmacyPaymentMethod.CASH);
+        rest.setAmount(new BigDecimal("1875"));
+
+        assertThat(service.createPayment(rest)).isNotNull();
+
+        verify(paymentRepository).save(any());
+        verify(support).logAudit(eq(com.example.hms.enums.AuditEventType.PAYMENT_POSTED),
+                org.mockito.ArgumentMatchers.startsWith("Pharmacy top-up payment CASH"), any(), eq("PHARMACY_PAYMENT"));
+    }
+
+    @Test
+    @DisplayName("Review of #1408: after the plan's rate drops, the difference is taken, even when it equals the first payment")
+    void topUp_afterTheRateDrops() {
+        paidShareThenInsurerShareIs("1250");
+        stubRecording();
+        PharmacyPaymentRequestDTO difference = request(PharmacyPaymentMethod.CASH);
+        difference.setAmount(new BigDecimal("625")); // 1 250 owed now, 625 paid
+
+        assertThat(service.createPayment(difference)).isNotNull();
+
+        verify(paymentRepository).save(any());
+        verify(support).logAudit(eq(com.example.hms.enums.AuditEventType.PAYMENT_POSTED),
+                org.mockito.ArgumentMatchers.startsWith("Pharmacy top-up payment"), any(), any());
+    }
+
+    @Test
+    @DisplayName("Review of #1408: a second payment above the difference is refused as already paid")
+    void topUp_overpaymentIsRefused() {
+        paidShareThenInsurerShareIs("1250");
+        PharmacyPaymentRequestDTO tooMuch = request(PharmacyPaymentMethod.CASH);
+        tooMuch.setAmount(new BigDecimal("1875")); // only 625 is owed
+
+        assertThatThrownBy(() -> service.createPayment(tooMuch))
+                .isInstanceOf(BusinessException.class)
+                .extracting("messageKey").isEqualTo("pharmacy.payment.alreadyPaid");
+        verify(paymentRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Review of #1408: with nothing more owed, a second payment is refused as before")
+    void topUp_nothingOwedRefusesASecondPayment() {
+        paidShareThenInsurerShareIs("1875");
+        PharmacyPaymentRequestDTO again = request(PharmacyPaymentMethod.CASH);
+        again.setAmount(new BigDecimal("100"));
+
+        assertThatThrownBy(() -> service.createPayment(again))
+                .extracting("messageKey").isEqualTo("pharmacy.payment.alreadyPaid");
+        verify(paymentRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Review of #1408: a top-up sent again answers with the top-up already recorded")
+    void topUp_sentAgainIsAReplay() {
+        paidShareThenInsurerShareIs("0");
+        when(paymentRepository.sumPostedForDispense(dispenseId)).thenReturn(new BigDecimal("2500"));
+        PharmacyPayment recorded = new PharmacyPayment();
+        recorded.setId(UUID.randomUUID());
+        recorded.setDispense(dispense);
+        recorded.setAmount(new BigDecimal("1875"));
+        recorded.setPaymentMethod(PharmacyPaymentMethod.CASH);
+        when(paymentRepository.findByDispense_IdAndStatus(dispenseId,
+                com.example.hms.enums.PharmacyPaymentStatus.POSTED)).thenReturn(java.util.List.of(recorded));
+        PharmacyPaymentResponseDTO recordedDto = PharmacyPaymentResponseDTO.builder().build();
+        when(paymentMapper.toResponseDTO(recorded)).thenReturn(recordedDto);
+        PharmacyPaymentRequestDTO again = request(PharmacyPaymentMethod.CASH);
+        again.setAmount(new BigDecimal("1875"));
+
+        assertThat(service.createPayment(again)).isSameAs(recordedDto);
         verify(paymentRepository, never()).save(any());
     }
 
@@ -1013,7 +1183,13 @@ class PharmacyPaymentServiceImplTest {
         when(paymentRepository.findByHospital_IdAndClientRequestId(hospitalId, key)).thenReturn(Optional.of(prior));
         when(paymentMapper.toResponseDTO(prior)).thenReturn(PharmacyPaymentResponseDTO.builder().build());
 
-        assertThat(service.createPayment(dto)).isNotNull();
+        PharmacyPaymentResponseDTO answer = service.createPayment(dto);
+        assertThat(answer).isNotNull();
+        // An earlier payment: today's list price may not be what it charged, so no price line and no insurer share.
+        assertThat(answer.getReceipt()).isNotNull();
+        assertThat(answer.getReceipt().getUnitPrice()).isNull();
+        assertThat(answer.getReceipt().getLineTotal()).isNull();
+        assertThat(answer.getReceipt().getInsurerShare()).isNull();
         verify(paymentRepository, never()).save(any());
         verify(paymentRepository, never()).saveAndFlush(any());
         verify(mobileMoneyGateway, never()).charge(any());

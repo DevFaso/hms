@@ -1,5 +1,6 @@
 package com.example.hms.service;
 
+import com.example.hms.service.recordaccess.RestrictedVisitScope;
 import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
 import com.example.hms.service.clinicalrules.ProvisionalRule;
 import com.example.hms.cdshooks.CdsCriticalBlockException;
@@ -64,6 +65,9 @@ public class PrescriptionServiceImpl implements PrescriptionService {
     // Sonar S1192 (Pattern 5 of docs/SonarQubeInstructions.md): the
     // i18n key for "prescription not found" appears 5x in this file.
     private static final String PRESCRIPTION_NOT_FOUND = "prescription.notfound";
+    /** The assignment codes a prescriber may hold (QA D5002: a physician and a surgeon are doctors). */
+    private static final List<String> PRESCRIBER_ASSIGNMENT_CODES =
+        List.of("DOCTOR", "ROLE_DOCTOR", "PHYSICIAN", "ROLE_PHYSICIAN", "SURGEON", "ROLE_SURGEON");
     /** QA D1432: the statuses in which medicine has left the counter under this order. */
     private static final java.util.Set<PrescriptionStatus> DISPENSED_FROM = java.util.EnumSet.of(
         PrescriptionStatus.DISPENSED, PrescriptionStatus.PARTNER_DISPENSED, PrescriptionStatus.PARTIALLY_FILLED);
@@ -343,6 +347,11 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         }
         UUID requesterUserId = authService.getCurrentUserId();
         if (!recordAccessPolicy.readableHospitalIds(requesterUserId, patientId, hospitalId).contains(rowHospitalId)) {
+            return false;
+        }
+        // A prescription follows the restriction of the visit it was written in, as in the list.
+        if (!RestrictedVisitScope.of(recordAccessPolicy.withheldVisits(requesterUserId, patientId, hospitalId))
+                .admits(prescription)) {
             return false;
         }
         reachRecorder.recordReach(patientId, hospitalId, requesterUserId, null,
@@ -670,12 +679,13 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         boolean tied = heldForException(cards);
         String token = tied ? doseExceptionToken(prescription, signer, cards) : null;
         String reason = request == null || request.getAllergyOverrideReason() == null
-            ? "" : request.getAllergyOverrideReason().trim();
-        boolean stale = tied && !reason.isEmpty() && !tokenMatches(request, token);
-        if (reason.isEmpty() || stale) {
+            ? "" : com.example.hms.service.clinicalrules.ClinicalOverrideReason.trim(request.getAllergyOverrideReason());
+        boolean sufficient = com.example.hms.service.clinicalrules.ClinicalOverrideReason.isSufficient(reason);
+        boolean stale = tied && sufficient && !tokenMatches(request, token);
+        if (!sufficient || stale) {
             throw new CdsCriticalBlockException(
-                com.example.hms.utility.MessageUtil.resolveOrRaw(signatureRefusalKey(tied, stale), held.get(0).summary()),
-                refusedAtSignature(prescription, held, token, signer, cards));
+                com.example.hms.utility.MessageUtil.resolveOrRaw(sufficient ? signatureRefusalKey(tied, stale) : "clinical.override.reasonMin", held.get(0).summary()),
+                refusedAtSignature(prescription, held, token, signer, cards), FIELD_ALLERGY_OVERRIDE_REASON);
         }
         return reason;
     }
@@ -824,11 +834,10 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         CdsCard card = stop.get().card().withExceptionKey(ALLERGY_KEY_PREFIX + token);
         String allergen = com.example.hms.service.allergy.AllergyDrugIdentity.displayOf(stop.get().allergy());
         String reason = request == null || request.getAllergyOverrideReason() == null
-            ? "" : request.getAllergyOverrideReason().trim();
-        if (reason.isEmpty()) {
+            ? "" : com.example.hms.service.clinicalrules.ClinicalOverrideReason.trim(request.getAllergyOverrideReason());
+        if (!com.example.hms.service.clinicalrules.ClinicalOverrideReason.isSufficient(reason)) {
             throw new CdsCriticalBlockException(
-                com.example.hms.utility.MessageUtil.resolveOrRaw("prescription.allergy.signatureReasonRequired",
-                    card.summary(), allergen),
+                com.example.hms.utility.MessageUtil.resolveOrRaw("clinical.override.reasonMin"),
                 List.of(card), FIELD_ALLERGY_OVERRIDE_REASON);
         }
         if (!tokenMatches(request, token)) {
@@ -1100,13 +1109,14 @@ public class PrescriptionServiceImpl implements PrescriptionService {
     private String requireUrgentReason(Prescription prescription, List<CdsCard> cards, Staff signer,
                                        com.example.hms.payload.dto.SignPrescriptionRequestDTO request) {
         String token = doseExceptionToken(prescription, signer, cards);
-        String reason = request.getAllergyOverrideReason() == null ? "" : request.getAllergyOverrideReason().trim();
-        boolean stale = !reason.isEmpty() && !tokenMatches(request, token);
-        if (reason.isEmpty() || stale) {
+        String reason = request.getAllergyOverrideReason() == null ? "" : com.example.hms.service.clinicalrules.ClinicalOverrideReason.trim(request.getAllergyOverrideReason());
+        boolean sufficient = com.example.hms.service.clinicalrules.ClinicalOverrideReason.isSufficient(reason);
+        boolean stale = sufficient && !tokenMatches(request, token);
+        if (!sufficient || stale) {
             List<CdsCard> review = cards.stream().filter(CdsCard::requiresReview).toList();
             throw new CdsCriticalBlockException(
-                com.example.hms.utility.MessageUtil.resolveOrRaw(signatureRefusalKey(true, stale), review.get(0).summary()),
-                refusedAtSignature(prescription, review, token, signer, cards));
+                com.example.hms.utility.MessageUtil.resolveOrRaw(sufficient ? signatureRefusalKey(true, stale) : "clinical.override.reasonMin", review.get(0).summary()),
+                refusedAtSignature(prescription, review, token, signer, cards), FIELD_ALLERGY_OVERRIDE_REASON);
         }
         return reason;
     }
@@ -1207,6 +1217,11 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         }
         if (trimmed.length() > 1000) {
             throw new com.example.hms.exception.FieldBusinessException("reason", "prescription.pediatricReview.reasonTooLong", 1000);
+        }
+        // QA D4903 (r82, the D4108 class): the reviewer's reason for accepting a child's dose is a clinical
+        // justification, held to the 10-character minimum (provisional rule).
+        if (!com.example.hms.service.clinicalrules.ClinicalOverrideReason.isSufficient(trimmed)) {
+            throw new com.example.hms.exception.FieldBusinessException("reason", "clinical.override.reasonMin");
         }
         UUID actingHospitalId = roleValidator.requireActiveHospitalId();
         Prescription prescription = lockForUpdateInActingHospital(id, actingHospitalId);
@@ -1314,6 +1329,11 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         if (rationale.isEmpty()) {
             throw new com.example.hms.exception.FieldBusinessException("rationale", "allergy.review.rationaleRequired");
         }
+        // QA r81 D4108 class: the rationale is at least 10 non-whitespace characters (provisional rule), as the
+        // request's own validation says at the edge.
+        if (!com.example.hms.service.clinicalrules.ClinicalOverrideReason.isSufficient(rationale)) {
+            throw new com.example.hms.exception.FieldBusinessException("rationale", "clinical.override.reasonMin");
+        }
         if (decision == com.example.hms.enums.AllergyReviewDecision.CONTINUE && plan.isEmpty()) {
             throw new com.example.hms.exception.FieldBusinessException("plan", "allergy.review.planRequired");
         }
@@ -1402,6 +1422,8 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         String reviewerName = reviewer == null ? null
             : java.util.Objects.toString(com.example.hms.service.allergy.CurrentAllergyRecheck.reviewerName(reviewer), "");
         String token = conflict.map(com.example.hms.service.allergy.CurrentAllergyRecheck.Conflict::reviewToken).orElse(null);
+        String voidedBecause = conflict.map(c -> com.example.hms.service.allergy.CurrentAllergyRecheck
+            .voidedBecauseOf(prescription, c.reviewToken(), c.stop())).orElse(null);
         return com.example.hms.payload.dto.prescription.AllergyConflictDTO.builder()
             .conflict(conflict.isPresent())
             .allergen(conflict.map(c -> c.stop().allergen()).orElse(null))
@@ -1413,6 +1435,9 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             .reviewedByName(reviewerName)
             .reviewedAt(prescription.getAllergyReviewedAt())
             .reviewCurrent(token != null && token.equals(prescription.getAllergyReviewToken()))
+            // QA D3945: a review on record that no longer answers the conflict says why.
+            .voidedBecause(voidedBecause)
+            .voidedBecauseText(com.example.hms.service.allergy.CurrentAllergyRecheck.voidedBecauseText(voidedBecause))
             .build();
     }
 
@@ -1967,7 +1992,9 @@ public class PrescriptionServiceImpl implements PrescriptionService {
     /**
      * E9 #59c - the prescription list follows the patient across the readable
      * hospitals, and every foreign row on the page is accounted for.
-     * Prescriptions carry no sensitivity tag (V158).
+     * A prescription carries no sensitivity tag of its own (V158): it follows
+     * the restriction of the visit it was written in, in the query, so the
+     * page and its count never include a withheld row.
      */
     private Page<Prescription> patientRows(UUID patientId, UUID hospitalId,
                                            List<PrescriptionStatus> filter, Pageable pageable) {
@@ -1983,14 +2010,30 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         // review: nor any hospital's proposal withdrawn before signing, the
         // acting hospital's included (it was listed as CANCELLED). One query
         // for one hospital or several: the acting hospital's rows are kept.
-        Page<Prescription> rows = filter.isEmpty()
-            ? prescriptionRepository.findSentAcrossHospitals(patientId, readable, hospitalId, NEVER_SENT, pageable)
-            : prescriptionRepository.findSentAcrossHospitalsAndStatusIn(
-                patientId, readable, hospitalId, NEVER_SENT, filter, pageable);
+        RestrictedVisitScope restricted =
+            RestrictedVisitScope.of(recordAccessPolicy.withheldVisits(requesterUserId, patientId, hospitalId));
+        Page<Prescription> rows = sentRows(patientId, hospitalId, readable, restricted, filter, pageable);
         reachRecorder.recordReach(patientId, hospitalId, requesterUserId, null,
             CrossHospitalReachRecorder.reachOf(rows.getContent().stream().map(p -> CrossHospitalReachRecorder.hospitalIdOf(p.getHospital())).toList(), hospitalId),
             CROSS_HOSPITAL_READ);
         return rows;
+    }
+
+    /** The page of {@link #patientRows}: the plain query when no visit is withheld, else the one that leaves them out. */
+    private Page<Prescription> sentRows(UUID patientId, UUID hospitalId, Set<UUID> readable,
+                                        RestrictedVisitScope restricted, List<PrescriptionStatus> filter,
+                                        Pageable pageable) {
+        if (restricted.isEmpty()) {
+            return filter.isEmpty()
+                ? prescriptionRepository.findSentAcrossHospitals(patientId, readable, hospitalId, NEVER_SENT, pageable)
+                : prescriptionRepository.findSentAcrossHospitalsAndStatusIn(
+                    patientId, readable, hospitalId, NEVER_SENT, filter, pageable);
+        }
+        return filter.isEmpty()
+            ? prescriptionRepository.findSentAcrossHospitalsOutsideVisits(
+                patientId, readable, hospitalId, NEVER_SENT, restricted.visitIdsForQuery(), pageable)
+            : prescriptionRepository.findSentAcrossHospitalsAndStatusInOutsideVisits(
+                patientId, readable, hospitalId, NEVER_SENT, filter, restricted.visitIdsForQuery(), pageable);
     }
 
     private Page<Prescription> staffRows(UUID staffId, UUID hospitalId,
@@ -2776,9 +2819,12 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             Set<UUID> readable = recordAccessPolicy.readableHospitalIds(requesterUserId, patientId, hospitalId);
             // QA D652: less another hospital's never-sent prescriptions (NeverSentRule).
             // QA D1537 review: and less any proposal withdrawn before signing.
+            RestrictedVisitScope restricted =
+                RestrictedVisitScope.of(recordAccessPolicy.withheldVisits(requesterUserId, patientId, hospitalId));
             List<Prescription> rows = com.example.hms.service.support.PrescriptionIssuance.withoutDiscardedProposals(
                 NeverSentRule.prescriptionsReadableHere(
-                    prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, readable), hospitalId));
+                    prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, readable), hospitalId))
+                .stream().filter(restricted::admits).toList();
             reachRecorder.recordReach(patientId, hospitalId, requesterUserId, null,
                 CrossHospitalReachRecorder.reachOf(rows.stream().map(p -> CrossHospitalReachRecorder.hospitalIdOf(p.getHospital())).toList(), hospitalId),
                 CROSS_HOSPITAL_READ);
@@ -3195,13 +3241,15 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             throw new BusinessException("prescription.assignment.missing.staff.user");
         }
 
-        Optional<UserRoleHospitalAssignment> viaDoctor =
-            urhaRepository.findByUserIdAndHospitalIdAndRole_CodeIgnoreCaseAndActiveTrue(staffUserId, hospitalId, "DOCTOR");
-        if (viaDoctor.isEmpty()) {
-            viaDoctor = urhaRepository.findByUserIdAndHospitalIdAndRole_CodeIgnoreCaseAndActiveTrue(staffUserId, hospitalId, "ROLE_DOCTOR");
+        // QA D5002 (r82): a physician and a surgeon prescribe as a doctor does, so their assignment counts too.
+        for (String role : PRESCRIBER_ASSIGNMENT_CODES) {
+            Optional<UserRoleHospitalAssignment> viaDoctor =
+                urhaRepository.findByUserIdAndHospitalIdAndRole_CodeIgnoreCaseAndActiveTrue(staffUserId, hospitalId, role);
+            if (viaDoctor.isPresent()) {
+                return viaDoctor.get();
+            }
         }
-
-        return viaDoctor.orElseThrow(() -> new BusinessException("prescription.assignment.missing"));
+        throw new BusinessException("prescription.assignment.missing");
     }
 
     /**
@@ -3222,7 +3270,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         }
         // A hard safety stop: an allergy recorded at ANY hospital counts.
         List<PatientAllergy> allergies = patientAllergyRepository.findByPatient_Id(patient.getId());
-        String reason = request.getOverrideReason() != null ? request.getOverrideReason().trim() : "";
+        String reason = request.getOverrideReason() != null ? com.example.hms.service.clinicalrules.ClinicalOverrideReason.trim(request.getOverrideReason()) : "";
         Optional<CdsCard> block = allergyBlock(medicationName, allergyItems(medicationName, catalogItem, hospitalId),
             allergies);
         if (block.isEmpty()) {
@@ -3230,11 +3278,16 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         }
         logger.warn("ALLERGY ALERT: patient {} has a documented allergy the prescribed drug may meet. Override: {}",
             patient.getId(), request.getForceOverride());
-        if (!Boolean.TRUE.equals(request.getForceOverride()) || reason.isEmpty()) {
-            // Sent as a critical CDS card so the prescribing screen shows the
-            // alert and offers the override (with its mandatory reason).
+        if (!Boolean.TRUE.equals(request.getForceOverride())) {
+            // Sent as a critical CDS card so the prescribing screen shows the alert. The card's summary
+            // already starts with « Alerte allergie : » (QA r81 review F4: never wrapped a second time).
             String message = block.get().summary();
             throw new CdsCriticalBlockException(message, List.of(block.get()));
+        }
+        if (!com.example.hms.service.clinicalrules.ClinicalOverrideReason.isSufficient(reason)) {
+            throw new CdsCriticalBlockException(
+                com.example.hms.utility.MessageUtil.resolveOrRaw("clinical.override.reasonMin"),
+                List.of(block.get()), "overrideReason");
         }
         return reason;
     }
@@ -3334,7 +3387,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
                 || advisories.stream().noneMatch(c -> c.indicator() == CdsCard.Indicator.CRITICAL)) {
             return null;
         }
-        String reason = request.getOverrideReason() == null ? "" : request.getOverrideReason().trim();
+        String reason = request.getOverrideReason() == null ? "" : com.example.hms.service.clinicalrules.ClinicalOverrideReason.trim(request.getOverrideReason());
         return reason.isEmpty() ? null : reason;
     }
 
@@ -3585,10 +3638,10 @@ public class PrescriptionServiceImpl implements PrescriptionService {
      */
     private static void requireOverrideReasonForCritical(PrescriptionRequestDTO request, List<CdsCard> advisories) {
         boolean critical = advisories.stream().anyMatch(c -> c.indicator() == CdsCard.Indicator.CRITICAL);
-        if (critical && (request.getOverrideReason() == null || request.getOverrideReason().isBlank())) {
+        if (critical && !com.example.hms.service.clinicalrules.ClinicalOverrideReason.isSufficient(request.getOverrideReason())) {
             throw new CdsCriticalBlockException(
-                com.example.hms.utility.MessageUtil.resolveOrRaw("prescription.cds.overrideReasonRequired"),
-                advisories);
+                com.example.hms.utility.MessageUtil.resolveOrRaw("clinical.override.reasonMin"),
+                advisories, "overrideReason");
         }
     }
 

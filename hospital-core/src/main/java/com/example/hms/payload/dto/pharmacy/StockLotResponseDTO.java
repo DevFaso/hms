@@ -28,6 +28,7 @@ public class StockLotResponseDTO {
     private LocalDate expiryDate;
     private BigDecimal initialQuantity;
     private BigDecimal remainingQuantity;
+    private Long stockRevision;
     private String supplier;
     private BigDecimal unitCost;
     private LocalDate receivedDate;
@@ -41,9 +42,10 @@ public class StockLotResponseDTO {
     private String barcodeValue;
 
     /*
-     * QA D3940 (r77): what the dispensing lot picker shows of each lot's product, filled by the dispensable-lots
-     * read only. The picker showed the lot number and the expiry, never the product or its strength, and
-     * preselected a 250 mg lot for a 500 mg order.
+     * QA D3940 (r77): what the dispensing lot picker shows of each lot's product. The picker showed the lot number
+     * and the expiry, never the product or its strength, and preselected a 250 mg lot for a 500 mg order.
+     * QA D4184 (r81): filled on EVERY read of a lot ({@code StockLotMapper}): the expiry report listed lots with
+     * no medicine, and lot numbers repeat across medicines. Only {@code productMatch} is the dispensing read's.
      */
     /** The lot's product in the reader's language, with its strength. */
     private String productName;
@@ -53,6 +55,11 @@ public class StockLotResponseDTO {
     private String form;
     /** PRESCRIBED, EQUIVALENT or SUBSTITUTE ({@code DispensedProductMatch}); a substitute needs a recorded reason. */
     private String productMatch;
+    /**
+     * QA D3949 (r77): whether a fill in the order's unit may come from this lot, by the fill's own rule
+     * ({@code DispenseUnitForms#fits}). The dispensable-lots read's only; the panel does not compare units itself.
+     */
+    private Boolean unitFits;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

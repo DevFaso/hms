@@ -20,10 +20,15 @@ describe('PharmacyCheckoutComponent (QA D264)', () => {
     svc = jasmine.createSpyObj<PharmacyService>('PharmacyService', [
       'getDispense',
       'createPayment',
-      'listPharmacies',
+      'listStores',
       'listDispensesByPharmacy',
+      'listPaymentsByPharmacy',
     ]);
-    svc.listPharmacies.and.returnValue(of({ content: [{ id: 'ph-1', name: 'Main' }] }) as never);
+    // QA D4186: the receipt history loads with the pharmacy.
+    svc.listPaymentsByPharmacy.and.returnValue(
+      of({ data: { content: [], totalPages: 0 } }) as never,
+    );
+    svc.listStores.and.returnValue(of({ content: [{ id: 'ph-1', name: 'Main' }] }) as never);
     svc.listDispensesByPharmacy.and.returnValue(
       of({
         data: {
@@ -177,6 +182,78 @@ describe('PharmacyCheckoutComponent (QA D264)', () => {
     expect(c).toBeTruthy();
   });
 
+  it('QA D2310: the receipt prints quantity, unit price, record number, cashier and the pharmacy', () => {
+    create(375, false);
+    const fixture = TestBed.createComponent(PharmacyCheckoutComponent);
+    const view = fixture.componentInstance;
+    view.receipt.set({
+      id: 'pay-1',
+      receiptNumber: 'CHWF2396-PH-2026-000003',
+      dispenseId: 'd-1',
+      patientId: 'p-1',
+      hospitalId: 'h-1',
+      paymentMethod: 'CASH',
+      amount: 75,
+      currency: 'XOF',
+      receipt: {
+        medicationName: 'Paracétamol 500 mg',
+        quantity: 15,
+        unit: 'comprimé',
+        unitPrice: 25,
+        lineTotal: 375,
+        insurerShare: 300,
+        patientMrn: 'CHW-000123',
+        cashierName: 'Awa Traoré',
+        pharmacyName: 'Pharmacie du CHU',
+        pharmacyAddress: 'Avenue Kwame Nkrumah, Ouagadougou',
+        pharmacyPhone: '+22625300000',
+      },
+    } as never);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const text = (testId: string): string =>
+      host.querySelector(`[data-testid="${testId}"]`)?.textContent?.replace(/\s+/g, ' ').trim() ??
+      '';
+
+    expect(text('receipt-quantity')).toContain('15');
+    expect(text('receipt-unit-price')).toContain('25');
+    expect(text('receipt-line-total')).toContain('375');
+    expect(text('receipt-insurer-share')).toContain('300');
+    expect(text('receipt-mrn')).toBe('CHW-000123');
+    expect(text('receipt-cashier')).toBe('Awa Traoré');
+    expect(text('receipt-pharmacy')).toContain('Pharmacie du CHU');
+    expect(text('receipt-pharmacy')).toContain('Avenue Kwame Nkrumah, Ouagadougou');
+    // What the patient paid stays the total of the receipt.
+    expect(host.querySelector('.total-row .amount')?.textContent).toContain('75');
+  });
+
+  it('QA D2310: a receipt the server sent no lines for prints no empty line', () => {
+    create(375, false);
+    const fixture = TestBed.createComponent(PharmacyCheckoutComponent);
+    fixture.componentInstance.receipt.set({
+      id: 'pay-2',
+      receiptNumber: 'CHWF2396-PH-2026-000004',
+      dispenseId: 'd-1',
+      patientId: 'p-1',
+      hospitalId: 'h-1',
+      paymentMethod: 'CASH',
+      amount: 375,
+    } as never);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    for (const testId of [
+      'receipt-unit-price',
+      'receipt-line-total',
+      'receipt-insurer-share',
+      'receipt-mrn',
+      'receipt-cashier',
+    ]) {
+      expect(host.querySelector(`[data-testid="${testId}"]`))
+        .withContext(testId)
+        .toBeNull();
+    }
+  });
+
   it('QA D1058: the fill picker names the patient before the medicine', () => {
     create(3600, false);
     const fixture = TestBed.createComponent(PharmacyCheckoutComponent);
@@ -198,6 +275,139 @@ describe('PharmacyCheckoutComponent (QA D264)', () => {
     expect(option?.textContent?.indexOf('Salif')).toBeLessThan(
       option?.textContent?.indexOf('Paracétamol') ?? 0,
     );
+  });
+
+  it('QA D4753 (r82): an insured fill is listed and pre-filled with the patient share only', () => {
+    create(3600, false);
+    const fixture = TestBed.createComponent(PharmacyCheckoutComponent);
+    const view = fixture.componentInstance;
+    fixture.detectChanges();
+    view.dispenses.set([
+      {
+        id: 'd-ins',
+        medicationName: 'Métronidazole',
+        patientName: 'Adama Traoré',
+        quantityDispensed: 10,
+        chargeAmount: 300,
+        insurerShareAmount: 225,
+        patientShareAmount: 75,
+      },
+    ] as never);
+    fixture.detectChanges();
+    const option = (fixture.nativeElement as HTMLElement).querySelector(
+      '#dispenseId option[value="d-ins"]',
+    );
+    expect(option?.textContent).toContain('R82_PHARMACY.CHECKOUT.PATIENT_SHARE_OPTION');
+    svc.getDispense.and.returnValue(
+      of({
+        data: {
+          id: 'd-ins',
+          chargeAmount: 300,
+          insurerShareAmount: 225,
+          patientShareAmount: 75,
+          paid: false,
+        },
+      } as unknown as DispenseResult),
+    );
+    view.pickDispense('d-ins');
+    expect(view.amount).toBe(75);
+  });
+
+  describe('review of #1408: a paid fill whose patient owes more is a top-up', () => {
+    const topUpFill = {
+      id: 'd-top',
+      patientId: 'p-1',
+      medicationName: 'Métronidazole',
+      patientName: 'Adama Traoré',
+      quantityDispensed: 10,
+      chargeAmount: 300,
+      paid: true,
+      patientDueAmount: 225,
+    };
+
+    function openTopUp(): {
+      view: PharmacyCheckoutComponent;
+      el: HTMLElement;
+      f: ComponentFixture<PharmacyCheckoutComponent>;
+    } {
+      create(3600, false);
+      svc.listDispensesByPharmacy.and.returnValue(
+        of({
+          data: {
+            content: [
+              topUpFill,
+              // Paid whole: nothing more owed, so it stays out.
+              { id: 'd-done', status: 'COMPLETED', paid: true, patientDueAmount: null },
+            ],
+          },
+        }) as never,
+      );
+      svc.getDispense.and.returnValue(of({ data: topUpFill } as unknown as DispenseResult));
+      const f = TestBed.createComponent(PharmacyCheckoutComponent);
+      const view = f.componentInstance;
+      f.detectChanges();
+      view.pickDispense('d-top');
+      f.detectChanges();
+      return { view, el: f.nativeElement as HTMLElement, f };
+    }
+
+    it('is listed as a top-up, and a fill paid whole is not', () => {
+      const { view, el } = openTopUp();
+      expect(view.dispenses().map((d) => d.id)).toEqual(['d-top']);
+      expect(el.querySelector('#dispenseId option[value="d-top"]')?.textContent).toContain(
+        'R82_PHARMACY.CHECKOUT.TOP_UP_OPTION',
+      );
+    });
+
+    it('pre-fills exactly what is due, read-only, and takes the payment', () => {
+      const { view, el } = openTopUp();
+      expect(view.isTopUp()).toBeTrue();
+      expect(view.isPaid()).toBeFalse();
+      expect(view.amount).toBe(225);
+      expect((el.querySelector('#amount') as HTMLInputElement).readOnly).toBeTrue();
+      expect(el.querySelector('[data-testid="checkout-top-up"]')?.textContent).toContain(
+        'R82_PHARMACY.CHECKOUT.TOP_UP_TITLE',
+      );
+      expect(el.querySelector('[data-testid="checkout-already-paid"]')).toBeNull();
+      svc.createPayment.and.returnValue(of({ data: { id: 'pay-top' } }) as never);
+      view.submit();
+      expect(svc.createPayment).toHaveBeenCalledTimes(1);
+      expect(svc.createPayment.calls.mostRecent().args[0].amount).toBe(225);
+    });
+
+    it('lets the cashier take a mobile-money top-up as usual', () => {
+      const { view } = openTopUp();
+      view.paymentMethod = 'MOBILE_MONEY';
+      view.mobileMoneyOperator = 'ORANGE_MONEY';
+      view.referenceNumber = 'OM-123456';
+      svc.createPayment.and.returnValue(of({ data: { id: 'pay-top' } }) as never);
+      view.submit();
+      const sent = svc.createPayment.calls.mostRecent().args[0];
+      expect(sent.paymentMethod).toBe('MOBILE_MONEY');
+      expect(sent.mobileMoneyOperator).toBe('ORANGE_MONEY');
+      expect(sent.amount).toBe(225);
+    });
+
+    for (const width of [390, 1440]) {
+      it(`fits the top-up form at ${width} px`, () => {
+        const { el, f } = openTopUp();
+        el.style.display = 'block';
+        el.style.width = `${width}px`;
+        document.body.appendChild(el);
+        f.detectChanges();
+        const hint = el.querySelector('[data-testid="checkout-top-up"]') as HTMLElement;
+        const amount = el.querySelector('#amount') as HTMLElement;
+        // The rows this change adds (the top-up notice, the fixed amount) stay inside the page. The page's other
+        // rows are not measured here: in this test the labels are raw keys, wider than any real text.
+        expect(hint.getBoundingClientRect().right).toBeLessThanOrEqual(
+          el.getBoundingClientRect().right + 0.5,
+        );
+        expect(amount.getBoundingClientRect().right).toBeLessThanOrEqual(
+          el.getBoundingClientRect().right + 0.5,
+        );
+        el.remove();
+      });
+    }
   });
 
   it('exposes the current lookup/payment step and hides steps on the receipt', () => {

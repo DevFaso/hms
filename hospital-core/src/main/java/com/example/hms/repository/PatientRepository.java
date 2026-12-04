@@ -202,6 +202,10 @@ public interface PatientRepository extends JpaRepository<Patient, UUID> {
 
     List<Patient> findAllByPhoneNumberSecondary(String phoneNumberSecondary);
 
+    /** Whether a record outside the caller’s account already uses a form of the number. */
+    @Query("select (count(p) > 0) from Patient p left join p.user u where p.phoneNumberPrimary in :forms and (u.id is null or u.id <> :owner)")
+    boolean phoneOnOtherRecord(@Param("forms") java.util.Collection<String> forms, @Param("owner") UUID owner);
+
     /** Whether a patient other than {@code id} holds this primary number. */
     boolean existsByPhoneNumberPrimaryAndIdNot(String phoneNumberPrimary, UUID id);
 
@@ -259,6 +263,13 @@ public interface PatientRepository extends JpaRepository<Patient, UUID> {
      */
     @Query("SELECT p.id FROM Patient p WHERE p.user.id = :userId ORDER BY p.id")
     List<UUID> findIdsByUserId(@Param("userId") UUID userId);
+
+    /**
+     * QA D4803 (r82): whether a patient row of this account was born after {@code bornAfter} (so is younger than the
+     * age that date marks). Ids and dates only: the guardian check never decrypts a name.
+     */
+    @Query("SELECT (COUNT(p) > 0) FROM Patient p WHERE p.user.id = :userId AND p.dateOfBirth > :bornAfter")
+    boolean existsByUserIdBornAfter(@Param("userId") UUID userId, @Param("bornAfter") java.time.LocalDate bornAfter);
 
     /**
      * QA D819: is this account already the login of a patient record other

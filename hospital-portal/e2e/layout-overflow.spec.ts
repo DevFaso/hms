@@ -7,7 +7,14 @@ import { test, expect } from './fixtures/test-fixtures';
 import { routedPages } from './helpers/routed-page-inventory';
 import { installLocalIconFonts } from './helpers/local-icon-fonts';
 import { signInAs, TEST_ID } from './helpers/role-session';
-import { auditAtWidths, formatOffenders, heightFor, LAYOUT_WIDTHS } from './helpers/layout-audit';
+import { registerStaffStateLayoutChecks } from './helpers/staff-state-layout';
+import {
+  auditAtWidths,
+  auditLayout,
+  formatOffenders,
+  heightFor,
+  LAYOUT_WIDTHS,
+} from './helpers/layout-audit';
 
 /**
  * QA D2230 / D2231 (owner screenshots 39–41, 2026-11-18): the invoice drawer
@@ -25,6 +32,8 @@ import { auditAtWidths, formatOffenders, heightFor, LAYOUT_WIDTHS } from './help
  * Runs in the a11y-smoke CI job (`npm run e2e:layout`), against the mocked
  * backend in fixtures/test-fixtures.ts; no live server.
  */
+
+registerStaffStateLayoutChecks();
 
 const PUBLIC = new Set([
   '/login',
@@ -56,7 +65,12 @@ async function open(page: Page, baseURL: string, role: string | null, path: stri
   if (role) await signInAs(page, role, baseURL);
   await installLocalIconFonts(page);
   await page.goto(path, { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('h1, h2, [role="heading"]').first()).toBeVisible();
+  // The first heading in the document is a menu group's, inside the navigation
+  // drawer. On a phone the closed drawer is hidden (P5: it left the Tab order),
+  // so wait for the first heading a reader can see: the page's own.
+  await expect(
+    page.locator('h1:visible, h2:visible, [role="heading"]:visible').first(),
+  ).toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
@@ -398,6 +412,58 @@ const DRAWERS: DrawerCase[] = [
     drawer: '.detail-panel',
   },
 ];
+
+test.describe('layout: prescription patient safety (D4111)', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test('the patient name and blood group remain readable', async ({ page }, testInfo) => {
+    const baseURL = testInfo.project.use.baseURL as string;
+    await signInAs(page, 'ROLE_DOCTOR', baseURL);
+    await installLocalIconFonts(page);
+    const patient = {
+      id: TEST_ID,
+      firstName: 'Pengdwend\u00e9-LongueIdentit\u00e9',
+      lastName: 'Yam\u00e9ogo',
+      active: true,
+    };
+    await page.route(/\/api\/patients(?:\?.*)?$/, (r) => r.fulfill({ json: [patient] }));
+    await page.route(`**/api/patients/${TEST_ID}/storyboard**`, (r) =>
+      r.fulfill({
+        json: {
+          patient: {
+            id: TEST_ID,
+            fullName: 'Pengdwend\u00e9-LongueIdentit\u00e9 Yam\u00e9ogo',
+            bloodType: null,
+          },
+          allergies: [],
+          problems: [],
+          hasHighSeverityAllergy: false,
+          hasChronicProblem: false,
+        },
+      }),
+    );
+    await page.goto(`/prescriptions?new=1&patientId=${TEST_ID}`, { waitUntil: 'domcontentloaded' });
+    const name = page.locator('.picker-chip .chip-name');
+    await expect(name).toContainText('Pengdwend\u00e9-LongueIdentit\u00e9', { timeout: 60_000 });
+    const blood = page.locator('[data-testid="patient-safety-blood-group"]');
+    await expect(blood).toBeVisible();
+    for (const width of [390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect
+        .poll(() => name.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+        .toBe(true);
+      await expect
+        .poll(() => blood.evaluate((el) => el.getBoundingClientRect().width))
+        .toBeGreaterThan(60);
+      const screenshot = testInfo.outputPath(`prescription-${width}.png`);
+      await page.screenshot({ path: screenshot });
+      await testInfo.attach(`prescription-${width}`, {
+        path: screenshot,
+        contentType: 'image/png',
+      });
+    }
+  });
+});
 
 /*
  * QA D2644 (r65): « Latéralité » shared its row with the full-width « Question
@@ -832,7 +898,7 @@ const FRONT_DESK: {
         grantorName: LONG_NAME,
         proxyUserId: TEST_ID,
         proxyUsername: 'boureima.demo.ouedraogo',
-        proxyDisplayName: 'Boureima Démo-Ouédraogo',
+        proxyDisplayName: 'boureima.demo.ouedraogo',
         relationship: 'SPOUSE',
         status: 'ACTIVE',
         permissions: 'APPOINTMENTS,LAB_RESULTS,MEDICATIONS',
@@ -911,7 +977,9 @@ test.describe('layout overflow: front desk and ward lists (D2241 / D2242 / D2246
       if (c.then) await c.then(page);
       // The seeded rows are on screen (an empty list has no actions to lose).
       if (c.rows !== false) {
-        await expect(page.getByText(/Démo-Ouédraogo|MRN-CHWP|sawadogo/i).first()).toBeVisible();
+        await expect(
+          page.getByText(/Démo-Ouédraogo|MRN-CHWP|sawadogo|boureima\.demo/i).first(),
+        ).toBeVisible();
       }
       const found = await auditAtWidths(page, c.label ?? c.route);
       await shoot(page, `list-${(c.label ?? c.route).replace(/\W+/g, '-')}`, [1024, 768, 390]);
@@ -1577,4 +1645,687 @@ test.describe('card mode: sortable lists keep their sort (#1247)', () => {
       ).toHaveCount(1);
     }
   });
+});
+
+test.describe('D3850: public login links have distinct phone-sized click targets', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const language of ['en', 'fr', 'es']) {
+    test(`login help targets at 390px in ${language}`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width: 390, height: 1000 });
+      await page.addInitScript((lang) => localStorage.setItem('lang', lang), language);
+      await installLocalIconFonts(page);
+      await page.goto('/login');
+      const links = page.locator('.forgot-links .forgot-link');
+      await expect(links).toHaveCount(4);
+      await expect(links.first()).toBeVisible();
+      const boxes = await links.evaluateAll((elements) =>
+        elements.map((element) => {
+          const r = element.getBoundingClientRect();
+          return { top: r.top, bottom: r.bottom, height: r.height, width: r.width };
+        }),
+      );
+      for (let index = 1; index < boxes.length; index++) {
+        expect(boxes[index].top).toBeGreaterThanOrEqual(boxes[index - 1].bottom);
+      }
+      for (const box of boxes) {
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        expect(box.width).toBeGreaterThanOrEqual(44);
+      }
+      await testInfo.attach(`login-help-${language}-390`, {
+        body: await page.screenshot({ animations: 'disabled' }),
+        contentType: 'image/png',
+      });
+    });
+  }
+});
+
+// D3943: a paired return is an explicit stock action on the original transfer, never a patient refund.
+test.describe('D3943 paired transfer return form', () => {
+  const ITEM = '00000000-0000-0000-0000-000000001343';
+  const LOT = '00000000-0000-0000-0000-000000002343';
+  const TRANSFER = '00000000-0000-0000-0000-000000003343';
+  const empty = { content: [], totalElements: 0, totalPages: 0, number: 0, size: 20, last: true };
+  for (const width of [390, 1440]) {
+    test(`original transfer and explicit save at ${width}px`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_SUPER_ADMIN', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route(/\/api\/pharmacy-registry(?:\?.*)?$/, (route) =>
+        route.fulfill({
+          json: {
+            ...empty,
+            content: [
+              {
+                id: TEST_ID,
+                hospitalId: TEST_ID,
+                name: 'Pharmacie centrale de test',
+                active: true,
+              },
+            ],
+            totalElements: 1,
+            totalPages: 1,
+          },
+        }),
+      );
+      await page.route(/\/api\/pharmacy\/inventory\/items\/pharmacy\//, (route) =>
+        route.fulfill({
+          json: {
+            data: {
+              ...empty,
+              content: [
+                {
+                  id: ITEM,
+                  pharmacyId: TEST_ID,
+                  medicationCatalogItemId: ITEM,
+                  medicationName: 'Amoxicilline de test',
+                  unit: 'gélule',
+                  quantityOnHand: 20,
+                  active: true,
+                  reorderThreshold: 5,
+                  reorderQuantity: 20,
+                  controlled: false,
+                },
+              ],
+              totalElements: 1,
+              totalPages: 1,
+            },
+          },
+        }),
+      );
+      await page.route(/\/api\/pharmacy\/inventory\/lots\/item\//, (route) =>
+        route.fulfill({
+          json: {
+            data: {
+              ...empty,
+              content: [
+                {
+                  id: LOT,
+                  inventoryItemId: ITEM,
+                  lotNumber: 'SYNTHETIC-TRANSFER-77',
+                  expiryDate: '2030-01-01',
+                  remainingQuantity: 20,
+                  initialQuantity: 30,
+                },
+              ],
+              totalElements: 1,
+              totalPages: 1,
+            },
+          },
+        }),
+      );
+      await page.route(
+        /\/api\/pharmacy\/stock-transactions\/returnable-dispenses(?:\?.*)?$/,
+        (route) => route.fulfill({ json: { data: [] } }),
+      );
+      await page.route(
+        /\/api\/pharmacy\/stock-transactions\/returnable-transfers(?:\?.*)?$/,
+        (route) =>
+          route.fulfill({
+            json: {
+              data: [
+                {
+                  transferId: TRANSFER,
+                  stockLotId: LOT,
+                  destinationName: 'Dépôt de maternité de test',
+                  transferredAt: '2026-11-25T08:00:00',
+                  returnableQuantity: 6,
+                },
+              ],
+            },
+          }),
+      );
+      const recorded: Record<string, unknown>[] = [];
+      await page.route(/\/api\/pharmacy\/stock-transactions$/, async (route) => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        recorded.push(route.request().postDataJSON());
+        return route.fulfill({
+          json: { data: { id: LOT, transactionType: 'RETURN', quantity: 2 } },
+        });
+      });
+      await page.goto('/pharmacy/stock-adjustment');
+      await page.locator('.page-header .btn-primary').click();
+      await page.locator('#txType').selectOption('RETURN');
+      await page.locator('#txItem').selectOption(ITEM);
+      await expect(page.locator('#retTransfer option[value="' + TRANSFER + '"]')).toBeAttached();
+      await page.locator('#txQty').fill('2');
+      const intactValue = await page
+        .locator('#retCondition option')
+        .evaluateAll((options) =>
+          options
+            .map((option) => (option as HTMLOptionElement).value)
+            .find((value) => value.endsWith('INTACT')),
+        );
+      expect(intactValue).toBeTruthy();
+      await page.locator('#retCondition').selectOption(intactValue!);
+      const lotValue = await page
+        .locator('#txLot option')
+        .evaluateAll((options) =>
+          options
+            .map((option) => (option as HTMLOptionElement).value)
+            .find((value) => value.endsWith('00000000-0000-0000-0000-000000002343')),
+        );
+      expect(lotValue).toBeTruthy();
+      await page.locator('#txLot').selectOption(lotValue!);
+      await page.locator('#retRef').fill('reference de test');
+      const save = page
+        .locator('form')
+        .filter({ has: page.locator('#txType') })
+        .locator('button[type="submit"]');
+      await save.click();
+      await expect(page.locator('#retTransfer')).toHaveAttribute('aria-invalid', 'true');
+      await expect(page.locator('#retTransfer')).toBeFocused();
+      expect(recorded).toHaveLength(0);
+      await page.locator('#retTransfer').selectOption(TRANSFER);
+      await expect(page.locator('[data-testid="return-transfer-available"]')).toBeVisible();
+      await expect(page.locator('[data-testid="return-transfer-available"]')).toContainText('6');
+      await expect(page.locator('.toast-close')).toHaveCount(0, { timeout: 10000 });
+      await expect(page.locator('#txLot option:checked')).toContainText('SYNTHETIC-TRANSFER-77');
+      await page.locator('#retRef').fill('');
+      await page
+        .locator('#returnTransferFefo')
+        .fill('Retour du stock inutilisé au magasin central');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width + 1,
+      );
+      await page.locator('#txType').scrollIntoViewIfNeeded();
+      await testInfo.attach(`paired-stock-return-top-${width}`, {
+        body: await page.screenshot({ animations: 'disabled' }),
+        contentType: 'image/png',
+      });
+      await page.locator('#returnTransferFefo').scrollIntoViewIfNeeded();
+      await testInfo.attach(`paired-stock-return-${width}`, {
+        body: await page.screenshot({ fullPage: true, animations: 'disabled' }),
+        contentType: 'image/png',
+      });
+      expect(recorded).toHaveLength(0);
+      await save.click();
+      await expect.poll(() => recorded.length).toBe(1);
+      expect(recorded[0]).toMatchObject({
+        inventoryItemId: ITEM,
+        stockLotId: LOT,
+        referenceId: TRANSFER,
+        transactionType: 'RETURN',
+        quantity: 2,
+        stockCondition: 'INTACT',
+      });
+      expect(recorded[0]).not.toHaveProperty('transferOriginId');
+      await expect(page.locator('[data-testid="refund-prompt"]')).toHaveCount(0);
+    });
+  }
+});
+
+// D3908/D3909: populated diagnostics worklists, not just their empty states.
+test.describe('r77 diagnostic worklist controls', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  for (const width of [390, 1440]) {
+    test(`D3904: culture catalogue setting is visible and governed at ${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_LAB_DIRECTOR', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.addInitScript(() => localStorage.setItem('lang', 'fr'));
+      await page.route(/\/api\/lab-test-definitions\/search(?:\?.*)?$/, (route) =>
+        route.fulfill({
+          json: {
+            data: {
+              content: [
+                {
+                  id: TEST_ID,
+                  testCode: 'ECBU',
+                  testName: 'ECBU',
+                  category: 'Microbiologie',
+                  culture: true,
+                  approvalStatus: 'ACTIVE',
+                  isActive: true,
+                  referenceRanges: [],
+                },
+              ],
+              totalElements: 1,
+              totalPages: 1,
+              number: 0,
+            },
+          },
+        }),
+      );
+      await page.goto('/lab-test-config');
+      await page.getByTestId('edit-def').first().click();
+      const culture = page.locator('#defCulture');
+      await expect(culture).toBeChecked();
+      await expect(culture).toBeDisabled();
+      await expect(page.locator('label[for="defCulture"]')).toContainText('Culture');
+      await expect(page.locator('#defCultureHint')).toBeVisible();
+      await testInfo.attach(`culture-catalogue-${width}`, {
+        body: await page.screenshot(),
+        contentType: 'image/png',
+      });
+      await page.keyboard.press('Escape');
+      await expect(culture).toHaveCount(0);
+      await page.locator('.header-right .btn-primary').click();
+      await expect(culture).not.toBeChecked();
+      await expect(culture).toBeEnabled();
+    });
+
+    test(`D3908: blood-bank tabs and row actions are styled at ${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_LAB_DIRECTOR', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route(/\/api\/transfusions\/requests(?:\?.*)?$/, (route) =>
+        route.fulfill({
+          json: [
+            {
+              id: TEST_ID,
+              patientId: TEST_ID,
+              hospitalId: TEST_ID,
+              patientName: LONG_NAME,
+              patientMrn: 'SYN-77',
+              productType: 'PACKED_RED_CELLS',
+              unitsRequested: 1,
+              indication: 'Synthetic worklist',
+              urgency: 'ROUTINE',
+              status: 'REQUESTED',
+              requestedAt: '2026-11-25T10:00:00',
+              patientAboGroup: null,
+              patientRhFactor: null,
+            },
+          ],
+        }),
+      );
+      await page.goto('/transfusions');
+      const selected = page.locator('.tab-btn.active');
+      const rowAction = page.locator('tbody .action-link').first();
+      await expect(rowAction).toBeVisible();
+      for (const control of [selected, rowAction]) {
+        const style = await control.evaluate((element) => {
+          const computed = getComputedStyle(element);
+          return {
+            radius: parseFloat(computed.borderRadius),
+            height: element.getBoundingClientRect().height,
+          };
+        });
+        expect(style.radius).toBeGreaterThanOrEqual(8);
+        expect(style.height).toBeGreaterThanOrEqual(40);
+      }
+      await selected.focus();
+      await expect(selected).toBeFocused();
+      await testInfo.attach(`blood-bank-${width}`, {
+        body: await page.screenshot(),
+        contentType: 'image/png',
+      });
+    });
+  }
+
+  test('D3909: the received-date header stays clear of Actions on a desktop', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await signInAs(page, 'ROLE_LAB_DIRECTOR', testInfo.project.use.baseURL as string);
+    await installLocalIconFonts(page);
+    await page.route(/\/api\/lab-results\/pending-release(?:\?.*)?$/, (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            content: [
+              {
+                id: TEST_ID,
+                patientId: TEST_ID,
+                hospitalId: TEST_ID,
+                patientFullName: LONG_NAME,
+                labTestName: 'Potassium - laboratoire de biochimie',
+                labOrderCode: 'LAB-SYNTHETIC-77',
+                resultValue: '4.2',
+                resultUnit: 'mmol/L',
+                severity: 'NORMAL',
+                resultDate: '2026-11-25T10:00:00',
+                createdAt: '2026-11-25T10:02:00',
+                resultStatus: 'FINAL',
+                validated: false,
+              },
+            ],
+            totalElements: 1,
+            totalPages: 1,
+            number: 0,
+            size: 20,
+          },
+        },
+      }),
+    );
+    await page.goto('/lab-release-worklist');
+    await expect(page.locator('[data-testid="release-row-' + TEST_ID + '"]')).toBeVisible();
+    const headers = page.locator('.release-table thead th');
+    const received = await headers.nth(6).boundingBox();
+    const actions = await headers.nth(7).boundingBox();
+    expect(received).not.toBeNull();
+    expect(actions).not.toBeNull();
+    expect(received!.x + received!.width).toBeLessThanOrEqual(actions!.x + 1);
+    const receivedText = await headers.nth(6).evaluate((header) => {
+      const range = document.createRange();
+      range.selectNodeContents(header);
+      return [...range.getClientRects()]
+        .filter((rect) => rect.width > 0)
+        .map((rect) => ({
+          left: rect.left,
+          right: rect.right,
+        }));
+    });
+    expect(receivedText.length).toBeGreaterThan(0);
+    for (const text of receivedText) {
+      expect(text.left).toBeGreaterThanOrEqual(received!.x - 1);
+      expect(text.right).toBeLessThanOrEqual(received!.x + received!.width + 1);
+      expect(text.right).toBeLessThanOrEqual(actions!.x + 1);
+    }
+
+    await testInfo.attach('release-worklist-1440', {
+      body: await page.screenshot(),
+      contentType: 'image/png',
+    });
+  });
+});
+
+/* ── Insurer claims (QA D3983): bordereaux, insurer payments, receivables, with rows ─────────────── */
+
+const CLAIM_BATCH_ID = '00000000-0000-0000-0000-0000000c1001';
+const CLAIM_PAYER = { id: TEST_ID, name: 'Mutuelle des Agents de la Santé du Burkina', plans: [] };
+
+function claimLine(n: number, extra: Record<string, unknown> = {}) {
+  return {
+    id: `00000000-0000-0000-0000-0000000c20${10 + n}`,
+    batchId: CLAIM_BATCH_ID,
+    batchNumber: 'BORD-2026-0001',
+    submittedOn: '2026-11-02',
+    shareId: `00000000-0000-0000-0000-0000000c30${10 + n}`,
+    invoiceId: `00000000-0000-0000-0000-0000000c40${10 + n}`,
+    invoiceItemId: `00000000-0000-0000-0000-0000000c50${10 + n}`,
+    patientName: n % 2 ? LONG_NAME : 'Kadidia Demo-Caisse',
+    patientMrn: 'MRN-CHWP-2026-000123',
+    policyNumber: 'MASB-2026-000045871-A',
+    subscriberName: 'Boukary Démo-Ouédraogo',
+    subscriberRelationship: 'Conjoint',
+    planName: 'Formule Famille Étendue',
+    invoiceNumber: `CHWF2396-2026-00000${n}`,
+    invoiceDate: '2026-10-14',
+    serviceDate: '2026-10-14',
+    dischargeDate: n === 2 ? '2026-10-19' : null,
+    actCode: 'IMG-SCAN-THX',
+    actLabel: 'Scanner thoracique avec injection de produit de contraste',
+    category: 'IMAGING',
+    quantity: 1,
+    grossAmount: 147_500,
+    patientAmount: 29_500,
+    preAuthorisationNumber: n === 3 ? null : 'BON-MASB-2026-000117',
+    attachedDocuments: 'Ordonnance, compte rendu, lettre de prise en charge',
+    claimedAmount: 118_000,
+    paidAmount: 90_000,
+    rebilledAmount: 0,
+    writtenOffAmount: 0,
+    writeOffPendingAmount: 0,
+    outstandingAmount: 28_000,
+    availableAmount: 28_000,
+    warnings: [],
+    refusals:
+      n === 1
+        ? [
+            {
+              id: '00000000-0000-0000-0000-0000000c6001',
+              claimLineId: `00000000-0000-0000-0000-0000000c2011`,
+              amount: 12_000,
+              reasonClass: 'PROVIDER_FAULT',
+              reason: 'Lettre de prise en charge absente du dossier transmis à l’organisme',
+              resolution: 'RESUBMIT',
+              decidedOn: '2026-11-18',
+              recordedByName: 'Comptable Demo',
+              recordedAt: '2026-11-20T10:00:00',
+            },
+          ]
+        : [],
+    ...extra,
+  };
+}
+
+function claimBatch(extra: Record<string, unknown> = {}) {
+  return {
+    id: CLAIM_BATCH_ID,
+    number: 'BORD-2026-0001',
+    payerId: TEST_ID,
+    payerName: CLAIM_PAYER.name,
+    payerType: 'MUTUELLE',
+    status: 'PARTIALLY_SETTLED',
+    periodFrom: '2026-10-01',
+    periodTo: '2026-10-31',
+    submittedOn: '2026-11-02',
+    submittedByName: 'Facturier Demo',
+    payerReference: 'MASB/REC/2026/000981',
+    payerReceivedOn: '2026-11-05',
+    submittedOnFirst: '2026-10-02',
+    sendDateCorrectedByName: 'Comptable Demo',
+    sendDateCorrectedAt: '2026-11-21T08:30:00',
+    sendDateCorrectionReason:
+      'Faute de frappe sur le mois lors de l’envoi du bordereau à l’organisme',
+    lineCount: 3,
+    fileCount: 3,
+    grossTotal: 442_500,
+    patientTotal: 88_500,
+    claimedTotal: 354_000,
+    paidTotal: 270_000,
+    rebilledTotal: 0,
+    writtenOffTotal: 0,
+    writeOffPendingTotal: 0,
+    outstandingTotal: 84_000,
+    lines: [claimLine(1), claimLine(2), claimLine(3)],
+    ...extra,
+  };
+}
+
+const CLAIM_PAGE = (rows: unknown[]) => ({
+  content: rows,
+  page: 0,
+  size: 25,
+  totalElements: rows.length,
+  totalPages: 1,
+});
+
+const AGEING_ROW = {
+  payerId: TEST_ID,
+  payerName: CLAIM_PAYER.name,
+  notClaimed: 1_250_000,
+  days0To30: 354_000,
+  days31To60: 1_875_500,
+  days61To90: 0,
+  over90Days: 12_450_000,
+  outstanding: 14_679_500,
+  writeOffPending: 28_000,
+  unallocated: 300_000,
+};
+
+const RECONCILIATION_ROW = {
+  payerId: TEST_ID,
+  payerName: CLAIM_PAYER.name,
+  batchCount: 12,
+  claimed: 24_679_500,
+  paid: 9_000_000,
+  rebilled: 500_000,
+  writtenOff: 500_000,
+  writeOffPending: 28_000,
+  outstanding: 14_679_500,
+  received: 9_300_000,
+  unallocated: 300_000,
+};
+
+const CLAIM_WRITE_OFF = {
+  id: '00000000-0000-0000-0000-0000000c7001',
+  claimLineId: '00000000-0000-0000-0000-0000000c2011',
+  batchId: CLAIM_BATCH_ID,
+  batchNumber: 'BORD-2026-0001',
+  payerName: CLAIM_PAYER.name,
+  invoiceNumber: 'CHWF2396-2026-000001',
+  patientName: LONG_NAME,
+  amount: 28_000,
+  reasonCode: 'IRRECOVERABLE_AFTER_RECOVERY',
+  reason:
+    'Organisme en liquidation : procès-verbal de carence reçu après mise en demeure restée sans effet',
+  supportingDocument: 'PV de carence n° 2026/0457 du 12/11/2026',
+  status: 'REQUESTED',
+  requestedByName: 'Facturier Demo',
+  requestedAt: '2026-11-21T09:00:00',
+  requestedByMe: false,
+};
+
+const CLAIM_PAYMENT = {
+  id: '00000000-0000-0000-0000-0000000c8001',
+  payerId: TEST_ID,
+  payerName: CLAIM_PAYER.name,
+  amount: 300_000,
+  receivedDate: '2026-11-20',
+  method: 'BANK_TRANSFER',
+  reference: 'VIR-BOA-2026-11-000457812',
+  note: 'Virement groupé couvrant les bordereaux d’octobre',
+  status: 'RECORDED',
+  allocatedAmount: 270_000,
+  unallocatedAmount: 30_000,
+  recordedByName: 'Comptable Demo',
+  recordedAt: '2026-11-20T11:00:00',
+  recordedByMe: false,
+};
+
+async function seedInsurerClaims(page: Page): Promise<void> {
+  const base = '**/api/billing-invoices/insurer-claims';
+  await page.route('**/api/billing/payers**', (r) => r.fulfill({ json: [CLAIM_PAYER] }));
+  await page.route(`${base}/batches**`, (r) =>
+    r.fulfill({
+      json: CLAIM_PAGE([
+        claimBatch({ lines: undefined }),
+        claimBatch({ id: TEST_ID, number: null, status: 'DRAFT', lines: undefined }),
+      ]),
+    }),
+  );
+  await page.route(`${base}/batches/${CLAIM_BATCH_ID}`, (r) => r.fulfill({ json: claimBatch() }));
+  await page.route(`${base}/open-lines**`, (r) =>
+    r.fulfill({ json: [claimLine(1), claimLine(2), claimLine(3)] }),
+  );
+  await page.route(`${base}/payments**`, (r) =>
+    r.fulfill({
+      json: CLAIM_PAGE([
+        CLAIM_PAYMENT,
+        {
+          ...CLAIM_PAYMENT,
+          id: TEST_ID,
+          status: 'REVERSED',
+          reversalReason: 'Saisi deux fois par erreur le même jour',
+        },
+      ]),
+    }),
+  );
+  await page.route(`${base}/write-offs**`, (r) => r.fulfill({ json: [CLAIM_WRITE_OFF] }));
+  await page.route(`${base}/reports/ageing**`, (r) =>
+    r.fulfill({ json: { asOf: '2026-11-27', rows: [AGEING_ROW], total: AGEING_ROW } }),
+  );
+  await page.route(`${base}/reports/reconciliation**`, (r) =>
+    r.fulfill({
+      json: {
+        fromDate: null,
+        toDate: '2026-11-27',
+        rows: [RECONCILIATION_ROW],
+        total: RECONCILIATION_ROW,
+      },
+    }),
+  );
+}
+
+/** The widths the insurer claims screens are checked at: a phone, a tablet and a desktop. */
+const CLAIM_WIDTHS = [1440, 768, 390] as const;
+
+const CLAIM_SCREENS: {
+  label: string;
+  route: string;
+  ready: string;
+  then?: (page: Page) => Promise<void>;
+}[] = [
+  {
+    label: 'bordereaux',
+    route: '/billing/bordereaux',
+    ready: '[data-testid="claim-batches-list"]',
+  },
+  {
+    label: 'bordereau envoyé',
+    route: `/billing/bordereaux/${CLAIM_BATCH_ID}`,
+    ready: '[data-testid="claim-batch-lines"]',
+  },
+  {
+    label: 'bordereau, refus d’une ligne',
+    route: `/billing/bordereaux/${CLAIM_BATCH_ID}`,
+    ready: '[data-testid="claim-batch-lines"]',
+    then: async (page) => {
+      await page.locator('[data-testid^="claim-line-refuse-"]').first().click();
+      await expect(page.locator('[data-testid="claim-action-form"]')).toBeVisible();
+    },
+  },
+  {
+    label: 'bordereau, correction de la date d’envoi (D4850)',
+    route: `/billing/bordereaux/${CLAIM_BATCH_ID}`,
+    ready: '[data-testid="claim-batch-lines"]',
+    then: async (page) => {
+      await page.locator('[data-testid="claim-send-date-correct"]').click();
+      await expect(page.locator('[data-testid="claim-send-date-form"]')).toBeVisible();
+    },
+  },
+  {
+    label: 'règlements assureurs',
+    route: '/billing/reglements-assureurs',
+    ready: '[data-testid="insurer-payments-list"]',
+  },
+  {
+    label: 'règlement, grille d’affectation',
+    route: '/billing/reglements-assureurs',
+    ready: '[data-testid="insurer-payments-list"]',
+    then: async (page) => {
+      await page.locator('[data-testid="insurer-payment-new"]').click();
+      await page.locator('#insurer-payment-payer').selectOption(TEST_ID);
+      await expect(page.locator('[data-testid="insurer-payment-grid"]')).toBeVisible();
+    },
+  },
+  {
+    label: 'créances assureurs',
+    route: '/billing/creances-assureurs',
+    ready: '[data-testid="ageing-table"]',
+  },
+];
+
+test.describe('layout overflow: insurer claims screens (D3983)', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  for (const screen of CLAIM_SCREENS) {
+    test(`fits at 390, 768 and 1440: ${screen.label}`, async ({ page }, testInfo) => {
+      await seedInsurerClaims(page);
+      await open(page, testInfo.project.use.baseURL as string, 'ROLE_ACCOUNTANT', screen.route);
+      await expect(page.locator(screen.ready)).toBeVisible();
+      if (screen.then) await screen.then(page);
+      const found: Awaited<ReturnType<typeof auditAtWidths>> = [];
+      for (const width of CLAIM_WIDTHS) {
+        await page.setViewportSize({ width, height: heightFor(width) });
+        await page.evaluate(() => {
+          const backdrop = document.querySelector<HTMLElement>('.sidebar-backdrop');
+          if (backdrop && getComputedStyle(backdrop).display !== 'none') backdrop.click();
+        });
+        await page.evaluate(
+          () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+        );
+        for (const offender of await auditLayout(page)) {
+          found.push({ where: screen.label, width, offender });
+        }
+        // The page itself never scrolls sideways.
+        const sideways = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        expect
+          .soft(sideways, `${screen.label} scrolls sideways at ${width}px`)
+          .toBeLessThanOrEqual(1);
+      }
+      const name = 'claims-' + screen.label.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '');
+      await shoot(page, name, CLAIM_WIDTHS);
+      expect(found, formatOffenders(found)).toEqual([]);
+    });
+  }
 });

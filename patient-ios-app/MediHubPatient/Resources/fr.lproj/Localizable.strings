@@ -916,3 +916,41 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Prête à retirer à %@";
 "medication_ready_since" = "Depuis le %@";
+
+"push_new_message_title" = "Nouveau message";
+"push_new_message_body" = "Vous avez un nouveau message de votre équipe soignante.";
+"chat_attach_photo" = "Joindre une photo";
+
+"chat_remove_attachment" = "Retirer la pièce jointe %d";
+
+"chat_attachment_failed" = "Échec de l’envoi. Vérifiez la pièce jointe et réessayez.";
+"chat_record_memo" = "Enregistrer un message vocal";
+"chat_stop_memo" = "Terminer le message vocal";
+"chat_add_attachments" = "Joindre une photo ou un message vocal";
+"account_email_title" = "Changer l’adresse e-mail du compte";
+"account_email_new" = "Nouvelle adresse e-mail du compte";
+"account_email_request" = "Demander un code";
+"account_email_code" = "Code de vérification";
+"account_email_confirm" = "Confirmer le changement";
+"account_email_sent" = "Consultez la nouvelle adresse pour obtenir le code.";
+"account_email_undelivered" = "L’envoi du code n’a pas été confirmé.";
+"account_email_restart" = "Recommencer";
+"account_email_done" = "L’adresse e-mail du compte a été modifiée.";
+"account_email_expired" = "La demande a expiré. Demandez un nouveau code.";
+"account_email_failed" = "La demande a échoué. Vérifiez les informations et réessayez.";
+"recovery_contacts_title" = "Coordonnées de récupération";
+"recovery_mfa" = "Authentificateurs vérifiés";
+"recovery_verified" = "Vérifié";
+"recovery_unverified" = "À vérifier";
+"recovery_primary" = "Contact principal";
+"recovery_send" = "Envoyer un code à ce contact";
+"recovery_remove" = "Supprimer ce contact";
+"recovery_code" = "Code de vérification";
+"recovery_confirm" = "Confirmer";
+"recovery_phone" = "Téléphone de récupération";
+"recovery_email" = "E-mail de récupération";
+"recovery_add" = "Ajouter le contact";
+"recovery_failed" = "Impossible de terminer la demande. Vérifiez les coordonnées ou le code et réessayez.";
+"recovery_cancel" = "Annuler";
+
+"account_phone_title" = "Téléphone du compte et du dossier";

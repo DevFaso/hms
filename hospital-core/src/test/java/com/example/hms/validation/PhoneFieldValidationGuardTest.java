@@ -42,6 +42,8 @@ class PhoneFieldValidationGuardTest {
     /** Classes a name cannot place, each with why its phone field is not a write. */
     private static final Map<String, String> READ_ONLY = Map.ofEntries(
         Map.entry("PatientRecordDTO", "the chart record the server returns"),
+        // QA D4803 (r82): the desk's family-access card, returned only; the phone is masked by the server.
+        Map.entry("GuardianAccessWithdrawalDTO", "a withdrawn family access the server returns (masked phone)"),
         Map.entry("PatientProfileDTO",
             "the portal profile the server returns (writes go through PatientProfileUpdateDTO)"),
         Map.entry("ProviderProfileDTO",
@@ -56,7 +58,9 @@ class PhoneFieldValidationGuardTest {
         Map.entry("PatientLookupRequestDTO", "search criteria of a read-only patient lookup; nothing is stored"),
         Map.entry("DuplicateCandidateRequestDTO", "search criteria of the read-only duplicate check"),
         Map.entry("RegistrationMatchRequestDTO", "search criteria of the read-only registration match"),
-        Map.entry("PhoneQueryDTO", "a lookup key of a read-only search by phone; nothing is stored"));
+        Map.entry("PhoneQueryDTO", "a lookup key of a read-only search by phone; nothing is stored"),
+        Map.entry("PharmacyReceiptDetailsDTO", "the receipt lines nested in PharmacyPaymentResponseDTO, read on the"
+            + " server from the payment's pharmacy; never bound from a request"));
 
     /**
      * Writes whose service already applies the STRICTER facility phone rule

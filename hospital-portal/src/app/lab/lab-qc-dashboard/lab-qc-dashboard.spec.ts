@@ -123,6 +123,15 @@ describe('LabQcDashboardComponent', () => {
     expect(component.overallPassRate()).toBe(90); // 9/10 * 100
   });
 
+  it('shows no rate when there are no validation studies', () => {
+    component.validationSummary.set([]);
+    fixture.detectChanges();
+    const rate: HTMLElement = fixture.nativeElement.querySelector(
+      '[data-testid="validation-pass-rate"]',
+    );
+    expect(rate.textContent?.trim()).toBe('—');
+  });
+
   it('should show toast on load error', () => {
     mockLabService.getQcSummary.and.returnValue(throwError(() => new Error('fail')));
     const newFixture = TestBed.createComponent(LabQcDashboardComponent);
@@ -247,6 +256,23 @@ describe('LabQcDashboardComponent', () => {
       lab.getQcTargets = jasmine.createSpy('getQcTargets').and.returnValue(of([target]));
       lab.recordQcEvent = jasmine.createSpy('recordQcEvent').and.returnValue(of({}));
       lab.saveQcTarget = jasmine.createSpy('saveQcTarget').and.returnValue(of(target));
+    });
+
+    it('offers quantitative tests only and never selects a qualitative or culture test', () => {
+      lab.listTestDefinitions.and.returnValue(
+        of([
+          { id: 'numeric', testName: 'Potassium', isActive: true },
+          { id: 'qualitative', testName: 'Rapid test', isActive: true, expectedResult: 'Negative' },
+          { id: 'culture', testName: 'Culture', isActive: true, culture: true },
+          { id: 'retired', testName: 'Old test', isActive: false },
+        ]),
+      );
+      component.openRecordForm('culture');
+      expect(component.tests().map((item) => item.id)).toEqual(['numeric']);
+      expect(component.qcTestId()).toBe('');
+      expect(lab.getQcTargets).not.toHaveBeenCalled();
+      component.openRecordForm('numeric');
+      expect(component.qcTestId()).toBe('numeric');
     });
 
     it('lets the technician in: no validation-study read, the run form, no target editing', () => {

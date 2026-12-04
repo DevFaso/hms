@@ -122,6 +122,13 @@ class ActivationSmsD1123Test {
         lenient().when(assignmentRepository.findById(assignment.getId())).thenReturn(Optional.of(assignment));
         lenient().when(assignmentLinkService.buildProfileCompletionUrl("CHW-P-0042")).thenReturn(LINK);
         lenient().when(smsService.deliversRealSms()).thenReturn(true);
+        // QA D4712: the activation SMS goes through sendTracked; these checks read every body through send.
+        lenient().when(smsService.sendTracked(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString()))
+            .thenAnswer(inv -> {
+                smsService.send(inv.getArgument(0), inv.getArgument(1));
+                return null;
+            });
         lenient().when(userRepository.claimFirstPassword(org.mockito.ArgumentMatchers.any(),
             org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(1);
         lenient().when(userRepository.claimFirstPasswordNeverChanged(org.mockito.ArgumentMatchers.any(),

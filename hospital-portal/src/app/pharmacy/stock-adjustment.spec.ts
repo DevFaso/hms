@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { Observable, of, NEVER } from 'rxjs';
+import { Observable, of, NEVER, throwError } from 'rxjs';
 import { StockAdjustmentComponent } from './stock-adjustment';
 import { PharmacyService } from '../services/pharmacy.service';
 import { ToastService } from '../core/toast.service';
@@ -9,7 +9,7 @@ import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
 type LotsPage =
   ReturnType<PharmacyService['listLotsByInventoryItem']> extends Observable<infer T> ? T : never;
 type PharmaciesPage =
-  ReturnType<PharmacyService['listPharmacies']> extends Observable<infer T> ? T : never;
+  ReturnType<PharmacyService['listStores']> extends Observable<infer T> ? T : never;
 
 describe('StockAdjustmentComponent (D82 / D108)', () => {
   let svc: jasmine.SpyObj<PharmacyService>;
@@ -17,7 +17,7 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
 
   function create(): StockAdjustmentComponent {
     svc = jasmine.createSpyObj<PharmacyService>('PharmacyService', [
-      'listPharmacies',
+      'listStores',
       'listInventoryByPharmacy',
       'listTransactionsByPharmacy',
       'listTransactionsByType',
@@ -26,10 +26,12 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
       'receiveStock',
       'listWitnessCandidates',
       'listReturnableDispenses',
+      'listReturnableTransfers',
       'listQuarantine',
       'destroyQuarantined',
     ]);
     svc.listReturnableDispenses.and.returnValue(of({ data: [] }) as never);
+    svc.listReturnableTransfers.and.returnValue(of({ data: [] }) as never);
     svc.listQuarantine.and.returnValue(of({ data: [] }) as never);
     svc.listWitnessCandidates.and.returnValue(
       of({ data: [{ userId: 'u-2', displayName: 'Awa Traore' }] } as unknown as ReturnType<
@@ -38,7 +40,7 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
         ? T
         : never),
     );
-    svc.listPharmacies.and.returnValue(of({ content: [] } as unknown as PharmaciesPage));
+    svc.listStores.and.returnValue(of({ content: [] } as unknown as PharmaciesPage));
     svc.listLotsByInventoryItem.and.returnValue(
       of({
         data: { content: [{ id: 'lot-1', lotNumber: 'L1', remainingQuantity: 50 }] },
@@ -54,6 +56,28 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
     });
     return TestBed.createComponent(StockAdjustmentComponent).componentInstance;
   }
+
+  it('D3943: lists every other active store of the source hospital, including ward stores', () => {
+    const c = create();
+    c.selectedPharmacyId = 'source';
+    const timestamps = { createdAt: '2026-11-25T00:00:00', updatedAt: '2026-11-25T00:00:00' };
+    c.pharmacies.set([
+      { ...timestamps, id: 'source', hospitalId: 'A', name: 'Central', active: true },
+      {
+        ...timestamps,
+        id: 'ward',
+        hospitalId: 'A',
+        name: 'Ward store',
+        active: true,
+        pharmacyType: 'HOSPITAL_DISPENSARY',
+      },
+      { ...timestamps, id: 'foreign', hospitalId: 'B', name: 'Other hospital', active: true },
+      { ...timestamps, id: 'closed', hospitalId: 'A', name: 'Closed', active: false },
+    ]);
+    expect(c.transferDestinationOptions().map((p) => p.id)).toEqual(['ward']);
+    c.selectedPharmacyId = 'missing';
+    expect(c.transferDestinationOptions()).toEqual([]);
+  });
 
   it('does not offer DISPENSE as a manual stock movement', () => {
     const c = create();
@@ -170,6 +194,98 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
     expect(svc.receiveStock.calls.mostRecent().args[0].witnessedBy).toBe('u-2');
   });
 
+  describe('QA D4184: the movement list names what moved', () => {
+    const ledger = [
+      {
+        id: 't-1',
+        inventoryItemId: 'i-1',
+        transactionType: 'TRANSFER',
+        quantity: 20,
+        stockLotNumber: 'R81-A-1',
+        medicationName: 'Métronidazole 250 mg',
+        form: 'TABLET',
+        unit: 'comprimé',
+        counterpartPharmacyName: 'Réserve de service',
+        reason: 'TRANSFER to Réserve de service',
+        createdAt: '2026-11-27T05:41:00',
+      },
+      {
+        id: 't-2',
+        inventoryItemId: 'i-2',
+        transactionType: 'DISPENSE',
+        quantity: 1,
+        stockLotNumber: 'R81-A-1',
+        medicationName: 'Métronidazole 500 mg',
+        form: 'CAPSULE',
+        unit: 'gélule',
+        reason: 'Dispense for prescription 4f0c',
+        createdAt: '2026-11-20T09:00:00',
+      },
+      {
+        id: 't-3',
+        inventoryItemId: 'i-9',
+        transactionType: 'ADJUSTMENT',
+        quantity: -2,
+        reason: 'DAMAGE: flacon cassé au déballage, constaté par le magasinier',
+        createdAt: '2026-11-10T09:00:00',
+      },
+    ];
+
+    function withLedger() {
+      const c = create();
+      svc.listStores.and.returnValue(of({ content: [{ id: 'p-1', name: 'Pharmacie' }] }) as never);
+      svc.listInventoryByPharmacy.and.returnValue(
+        of({ data: { content: [{ id: 'i-9', medicationName: 'Sirop Paracétamol' }] } }) as never,
+      );
+      svc.listTransactionsByPharmacy.and.returnValue(of({ data: { content: ledger } }) as never);
+      const fixture = TestBed.createComponent(StockAdjustmentComponent);
+      fixture.detectChanges();
+      return {
+        c: fixture.componentInstance,
+        fixture,
+        el: fixture.nativeElement as HTMLElement,
+        unused: c,
+      };
+    }
+
+    it('each row names its medicine and form, its unit and a transfer its destination; the reason is whole', () => {
+      const { el } = withLedger();
+      const rows = Array.from(el.querySelectorAll('[data-testid="ledger-row"]')).map((row) =>
+        row.textContent!.replace(/\s+/g, ' '),
+      );
+      // The same lot number on two medicines: each row says which.
+      expect(rows[0]).toContain('Métronidazole 250 mg');
+      expect(rows[0]).toContain('PHARMACY.FORM_OPTION.TABLET');
+      expect(rows[0]).toContain('-20 comprimés');
+      expect(rows[1]).toContain('Métronidazole 500 mg');
+      expect(rows[1]).toContain('-1 gélule');
+      expect(el.querySelector('[data-testid="ledger-transfer-store"]')!.textContent).toContain(
+        'PHARMACY.LEDGER.TRANSFER_TO',
+      );
+      // A movement from a server that sends no name falls back to the store's own item list.
+      expect(rows[2]).toContain('Sirop Paracétamol');
+      expect(rows[2]).toContain('flacon cassé au déballage, constaté par le magasinier');
+      expect(el.querySelector('.reason-cell')!.hasAttribute('title')).toBeFalse();
+    });
+
+    it('filters by medicine or lot and by period, and says when nothing matches', () => {
+      const { c, fixture, el } = withLedger();
+      c.filterMedicine = '500';
+      expect(c.visibleTransactions().map((tx) => tx.id)).toEqual(['t-2']);
+      c.filterMedicine = 'r81-a-1';
+      expect(c.visibleTransactions().length).toBe(2);
+      c.filterMedicine = '';
+      c.filterFrom = '2026-11-15';
+      c.filterTo = '2026-11-25';
+      expect(c.visibleTransactions().map((tx) => tx.id)).toEqual(['t-2']);
+      c.filterMedicine = 'aucun';
+      fixture.detectChanges();
+      expect(el.querySelector('[data-testid="ledger-no-match"]')).not.toBeNull();
+      c.clearLedgerFilters();
+      expect(c.visibleTransactions().length).toBe(3);
+    });
+  });
+
   it('QA D158: the ledger signs receipts positive and an adjustment by its own sign', () => {
     const c = create();
     expect(c.signedQuantity({ transactionType: 'RECEIPT', quantity: 20 } as never)).toBe('+20');
@@ -284,6 +400,96 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
       c.submitForm();
       expect(toast.error).not.toHaveBeenCalled();
       expect(svc.recordTransaction).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('paired transfer returns', () => {
+    const transfer = {
+      transferId: 'transfer-77',
+      stockLotId: 'lot-1',
+      destinationName: 'Ward store',
+      transferredAt: '2026-11-26T08:00:00',
+      returnableQuantity: 6,
+    };
+
+    function open(c: StockAdjustmentComponent): void {
+      svc.listReturnableTransfers.and.returnValue(of({ data: [transfer] }) as never);
+      c.openForm();
+      c.onTypeChange('RETURN');
+      c.onItemChange('item-1');
+      c.form.quantity = 2;
+      c.returnCondition = 'INTACT';
+    }
+
+    it('selects the original transfer and lot and sends no request before explicit save', () => {
+      const c = create();
+      open(c);
+      c.returnTransferId = transfer.transferId;
+      c.onReturnTransferChange();
+      expect(c.form.stockLotId).toBe('lot-1');
+      expect(svc.recordTransaction).not.toHaveBeenCalled();
+      svc.recordTransaction.and.returnValue(NEVER);
+      c.submitForm();
+      expect(svc.recordTransaction).toHaveBeenCalled();
+      const request = svc.recordTransaction.calls.mostRecent().args[0];
+      expect(request.referenceId).toBe(transfer.transferId);
+      expect(request.reason).toContain(transfer.destinationName);
+    });
+
+    it('an internal transfer return never offers a patient refund', () => {
+      const c = create();
+      open(c);
+      c.returnTransferId = transfer.transferId;
+      c.onReturnTransferChange();
+      svc.listInventoryByPharmacy.and.returnValue(of({ data: { content: [] } }) as never);
+      svc.listTransactionsByPharmacy.and.returnValue(of({ data: { content: [] } }) as never);
+      svc.listTransactionsByType.and.returnValue(of({ data: { content: [] } }) as never);
+      svc.recordTransaction.and.returnValue(of({ data: { id: 'internal-return-77' } }) as never);
+      c.submitForm();
+      expect(svc.recordTransaction).toHaveBeenCalled();
+      expect(c.refundPrompt()).toBeNull();
+    });
+
+    it('requires a real source choice rather than treating typed text as a transfer ID', () => {
+      const c = create();
+      open(c);
+      c.returnReference = 'typed reference';
+      c.submitForm();
+      expect(svc.recordTransaction).not.toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalledWith('PHARMACY.RETURN_SOURCE_REQUIRED');
+    });
+
+    it('refuses an excessive quantity and keeps patient dispenses and transfer choices exclusive', () => {
+      const c = create();
+      open(c);
+      c.returnDispenseId = 'earlier-fill';
+      c.returnTransferId = transfer.transferId;
+      c.onReturnTransferChange();
+      expect(c.returnDispenseId).toBe('');
+      c.form.quantity = 7;
+      c.submitForm();
+      expect(svc.recordTransaction).not.toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalledWith('PHARMACY.RETURN_EXCEEDS_TRANSFER');
+    });
+
+    it('a failed source lookup shows a refusal and remains retryable', () => {
+      const c = create();
+      svc.listReturnableTransfers.and.returnValue(
+        throwError(() => new Error('Synthetic lookup failure')),
+      );
+      c.openForm();
+      c.onTypeChange('RETURN');
+      c.onItemChange('item-1');
+      c.form.quantity = 1;
+      c.returnReference = 'legacy';
+      c.returnCondition = 'INTACT';
+      c.submitForm();
+      expect(c.returnableFailed()).toBeTrue();
+      expect(svc.recordTransaction).not.toHaveBeenCalled();
+      svc.listReturnableTransfers.and.returnValue(of({ data: [transfer] }) as never);
+      c.loadReturnableDispenses();
+      expect(c.returnableFailed()).toBeFalse();
+      expect(c.returnableTransfers()).toEqual([transfer]);
     });
   });
 

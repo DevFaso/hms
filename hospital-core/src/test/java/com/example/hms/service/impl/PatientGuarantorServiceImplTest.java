@@ -106,6 +106,62 @@ class PatientGuarantorServiceImplTest {
         assertThat(created.isPrimary()).isFalse();
     }
 
+
+    @Test
+    void d4227_theSamePersonIsNotAddedTwice() {
+        PatientGuarantor existing = stored(false, true);
+        existing.setPhone("+226 70 00 00 00");
+        when(guarantorRepository.findByPatient_IdAndHospital_IdAndActiveTrue(patientId, hospitalId))
+            .thenReturn(List.of(existing));
+        GuarantorRequestDTO same = request("  mariam   KABORÉ ", false);
+
+        assertThatThrownBy(() -> service.add(patientId, hospitalId, same))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("messageKey").isEqualTo("guarantor.duplicate");
+        UUID existingId = existing.getId();
+        when(guarantorRepository.findById(existingId)).thenReturn(Optional.of(existing));
+        // Editing the row itself is not a duplicate of itself; another phone is another person.
+        assertThat(service.update(patientId, existingId, hospitalId, same).getFullName())
+            .isEqualTo("mariam   KABORÉ");
+        GuarantorRequestDTO otherPhone = request("Mariam Kaboré", false);
+        otherPhone.setPhone("+22676000000");
+        assertThat(service.add(patientId, hospitalId, otherPhone).isActive()).isTrue();
+    }
+
+    @Test
+    void d4227_aGuarantorSwitchedBackOnIsNotADuplicateOfAnActiveOne_review1421F3() {
+        PatientGuarantor inactive = stored(false, false);
+        inactive.setPhone("+22670000000");
+        PatientGuarantor active = stored(true, true);
+        active.setPhone("+226 70 00 00 00");
+        when(guarantorRepository.findById(inactive.getId())).thenReturn(Optional.of(inactive));
+        when(guarantorRepository.findByPatient_IdAndHospital_IdAndActiveTrue(patientId, hospitalId))
+            .thenReturn(List.of(active));
+        UUID id = inactive.getId();
+
+        assertThatThrownBy(() -> service.reactivate(patientId, id, hospitalId))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("messageKey").isEqualTo("guarantor.duplicate");
+        assertThat(inactive.isActive()).isFalse();
+    }
+
+    @Test
+    void d4227_thePrimarySwitchedOffHandsOverToTheOldestActiveOne() {
+        PatientGuarantor primary = stored(true, true);
+        PatientGuarantor older = stored(false, true);
+        older.setCreatedAt(java.time.LocalDateTime.of(2026, 11, 1, 8, 0));
+        PatientGuarantor newer = stored(false, true);
+        newer.setCreatedAt(java.time.LocalDateTime.of(2026, 11, 20, 8, 0));
+        when(guarantorRepository.findById(primary.getId())).thenReturn(Optional.of(primary));
+        when(guarantorRepository.findByPatient_IdAndHospital_IdAndActiveTrue(patientId, hospitalId))
+            .thenReturn(List.of(newer, older));
+
+        service.deactivate(patientId, primary.getId(), hospitalId, "Ne paie plus", UUID.randomUUID());
+
+        assertThat(primary.isPrimary()).isFalse();
+        assertThat(older.isPrimary()).isTrue();
+        assertThat(newer.isPrimary()).isFalse();
+    }
     @Test
     void addRequiresAHospitalScope() {
         GuarantorRequestDTO dto = request("X", false);

@@ -23,6 +23,7 @@ import com.example.hms.repository.StaffRepository;
 import com.example.hms.repository.UserRepository;
 import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
 import org.springframework.security.access.AccessDeniedException;
+import com.example.hms.security.HmsRoles;
 import com.example.hms.security.PrincipalUserIds;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -101,6 +102,8 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     private final ChatAttachmentRepository chatAttachmentRepository;
     private final FileUploadService fileUploadService;
     private final com.example.hms.repository.PatientHospitalRegistrationRepository patientHospitalRegistrationRepository;
+    private final ChatInBasketNotifier chatInBasketNotifier;
+    private final org.springframework.context.ApplicationEventPublisher events;
 
     @Override
     @Transactional
@@ -140,6 +143,11 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         if (sender.getId().equals(recipient.getId())) {
             throw new IllegalArgumentException(com.example.hms.utility.MessageUtil.resolveOrRaw("chat.recipient.self"));
         }
+
+        // QA D4320: chat recipients are limited to people the sender may message.
+        // A recipient outside that set answers exactly as an unknown one does.
+        requireReachableRecipient(sender, recipient,
+            dto.getRecipientId() != null ? dto.getRecipientId() : dto.getRecipientEmail());
 
         // Enforce role-based messaging hierarchy. Sender roles are
         // read from SecurityContextHolder inside the validator; the sender
@@ -190,7 +198,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
 
         ChatMessage saved = chatMessageRepository.save(message);
 
-        List<ChatAttachment> persistedAttachments = persistAttachments(saved, dto.getAttachments());
+        List<ChatAttachment> persistedAttachments = persistAttachments(saved, dto.getAttachments(), sender.getId());
 
         // The bell entry is read by the RECIPIENT, so it is rendered in the
         // language they read it in, never the sender's (QA D665). QA D983: typed
@@ -198,6 +206,16 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         notificationService.createNotification("chat.newMessage.notification",
             new Object[]{(sender.getFirstName() + " " + sender.getLastName()).trim()},
             recipient.getUsername(), "CHAT_MESSAGE");
+
+        // QA D4086: the message reaches the recipient's inbox, one item per conversation. A patient has no inbox.
+        if (!isPatientOnly(recipient)) {
+            chatInBasketNotifier.messageSent(sender.getId(),
+                ((sender.getFirstName() == null ? "" : sender.getFirstName()) + " "
+                    + (sender.getLastName() == null ? "" : sender.getLastName())).trim(),
+                recipient.getId());
+        } else {
+            events.publishEvent(new PatientChatPush(recipient.getId(), sender.getId()));
+        }
 
         return chatMessageMapper.toChatMessageResponseDTO(saved, persistedAttachments);
     }
@@ -213,7 +231,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
      * Bounded by {@link #MAX_ATTACHMENTS_PER_MESSAGE} so a sender can't fan out an arbitrary
      * number of media rows under one chat send.
      */
-    private List<ChatAttachment> persistAttachments(ChatMessage message, List<ChatAttachmentDTO> incoming) {
+    private List<ChatAttachment> persistAttachments(ChatMessage message, List<ChatAttachmentDTO> incoming, UUID senderId) {
         if (incoming == null || incoming.isEmpty()) {
             return List.of();
         }
@@ -232,6 +250,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             }
             FileUploadService.StoredFileDescriptor descriptor;
             try {
+                fileUploadService.requireOwnChatUpload(dto.getStorageKey(), senderId);
                 descriptor = fileUploadService.resolveChatAttachment(dto.getStorageKey(), dto.getKind());
             } catch (java.io.IOException ex) {
                 throw new IllegalArgumentException(com.example.hms.utility.MessageUtil.resolveOrRaw("chat.attachment.unresolvable"), ex);
@@ -337,9 +356,9 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         // Real-world rules (C3): staff-to-staff is always allowed; the only
         // boundary is the patient one — a patient reaches only clinical care
         // roles, and only clinical care roles reach a patient.
-        boolean senderIsStaff = senderRoles.stream().anyMatch(r -> !ROLE_PATIENT.equals(r));
+        boolean senderIsStaff = senderRoles.stream().anyMatch(ChatMessageServiceImpl::isStaffRole);
         boolean senderIsClinical = senderRoles.stream().anyMatch(CLINICAL_CARE_ROLES::contains);
-        boolean recipientIsStaff = recipientRoles.stream().anyMatch(r -> !ROLE_PATIENT.equals(r));
+        boolean recipientIsStaff = recipientRoles.stream().anyMatch(ChatMessageServiceImpl::isStaffRole);
         boolean recipientIsClinical = recipientRoles.stream().anyMatch(CLINICAL_CARE_ROLES::contains);
 
         boolean allowed = recipientIsStaff
@@ -364,15 +383,66 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         }
     }
 
-    private void requireSharedHospital(UUID patientUserId, UUID staffUserId) {
-        boolean shared = patientHospitalRegistrationRepository.findByPatientUserIdAndActiveTrue(patientUserId)
+    /**
+     * Whether an authority makes its holder staff: one of the application's own
+     * roles other than the patient one. Any other authority (an identity
+     * provider's stock roles, for one) says nothing about who the holder is.
+     */
+    private static boolean isStaffRole(String authority) {
+        return authority != null && !ROLE_PATIENT.equals(authority) && HmsRoles.isHmsRole(authority);
+    }
+
+    /**
+     * QA D4320: a staff member reaches a colleague - somebody holding an active
+     * role at a hospital where the sender holds one too - and can answer anybody
+     * who wrote to them first. A platform administrator reaches everybody. The
+     * patient boundary keeps its own, stricter rule ({@link #validateMessageHierarchy}).
+     *
+     * <p>Somebody who is staff somewhere and a patient somewhere else keeps the
+     * care relationship of a patient: they reach a clinician of a hospital they are
+     * registered at, and that clinician reaches them.
+     *
+     * <p>The refusal is the unknown-recipient one, with the identifier as it was
+     * sent, so it tells the sender nothing about the account behind it.
+     */
+    private void requireReachableRecipient(User sender, User recipient, Object requested) {
+        if (isSuperAdminContext()) {
+            return;
+        }
+        boolean recipientIsStaff = recipient.getUserRoles().stream()
+            .filter(ur -> ur.getRole() != null && ur.getRole().getName() != null)
+            .map(ur -> ur.getRole().getName())
+            .anyMatch(name -> isStaffRole(name.startsWith(ROLE_PREFIX) ? name : ROLE_PREFIX + name));
+        boolean senderIsStaff = SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
+            .anyMatch(a -> isStaffRole(a.getAuthority()));
+        if (!senderIsStaff || !recipientIsStaff) {
+            return;
+        }
+        if (userRoleHospitalAssignmentRepository.sharesActiveHospital(sender.getId(), recipient.getId())
+                || chatMessageRepository.existsBySender_IdAndRecipient_Id(recipient.getId(), sender.getId())
+                || sharesCareHospital(sender.getId(), recipient.getId())
+                || sharesCareHospital(recipient.getId(), sender.getId())) {
+            return;
+        }
+        throw new ResourceNotFoundException("chat.recipient.notFound", requested);
+    }
+
+    /**
+     * QA D170: the patient holds an active registration at a hospital where the
+     * staff member holds an active assignment.
+     */
+    private boolean sharesCareHospital(UUID patientUserId, UUID staffUserId) {
+        return patientHospitalRegistrationRepository.findByPatientUserIdAndActiveTrue(patientUserId)
             .stream()
             .map(r -> r.getHospital() == null ? null : r.getHospital().getId())
             .filter(java.util.Objects::nonNull)
             .distinct()
             .anyMatch(hospitalId -> userRoleHospitalAssignmentRepository
                 .existsByUserIdAndHospitalIdAndActiveTrue(staffUserId, hospitalId));
-        if (!shared) {
+    }
+
+    private void requireSharedHospital(UUID patientUserId, UUID staffUserId) {
+        if (!sharesCareHospital(patientUserId, staffUserId)) {
             throw new com.example.hms.exception.ClientSafeAccessDeniedException(
                 com.example.hms.utility.MessageUtil.resolveOrRaw("chat.send.careTeamOnly"));
         }
@@ -435,6 +505,22 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         List<ChatMessage> messages = chatMessageRepository.findUnreadMessages(sender, recipient);
         messages.forEach(m -> m.setRead(true));
         chatMessageRepository.saveAll(messages);
+        // QA D4086: the conversation is read, so its inbox item goes.
+        chatInBasketNotifier.conversationRead(sender.getId(), recipient.getId());
+    }
+
+    /** A user whose only role is PATIENT: they read messages in the patient app, not in an inbox. */
+    private static boolean isPatientOnly(User user) {
+        if (user.getUserRoles() == null || user.getUserRoles().isEmpty()) {
+            return false;
+        }
+        return user.getUserRoles().stream()
+            .filter(ur -> ur.getRole() != null && ur.getRole().getName() != null)
+            .map(ur -> {
+                String roleName = ur.getRole().getName();
+                return roleName.startsWith(ROLE_PREFIX) ? roleName : ROLE_PREFIX + roleName;
+            })
+            .allMatch(ROLE_PATIENT::equals);
     }
 
     @Override

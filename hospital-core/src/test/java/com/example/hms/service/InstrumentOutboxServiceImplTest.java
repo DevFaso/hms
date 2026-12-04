@@ -3,6 +3,8 @@ package com.example.hms.service;
 import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.InstrumentOutboxStatus;
 import com.example.hms.exception.BusinessException;
+import com.example.hms.exception.ChartRestrictedException;
+import com.example.hms.security.chart.RestrictedChartGate;
 import com.example.hms.exception.ResourceNotFoundException;
 import com.example.hms.hl7.mllp.MllpOutboundProperties;
 import com.example.hms.model.Hospital;
@@ -41,6 +43,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -52,6 +56,7 @@ class InstrumentOutboxServiceImplTest {
     @Mock private RoleValidator roleValidator;
     @Mock private com.example.hms.repository.LabResultRepository labResultRepository;
     @Mock private AuditEventLogService auditEventLogService;
+    @Mock private RestrictedChartGate restrictedChartGate;
 
     // Real properties, not a mock: the transport endpoint must report the
     // actual defaults, and a mock would pass with all-zero nonsense.
@@ -70,9 +75,13 @@ class InstrumentOutboxServiceImplTest {
         hospitalId = UUID.randomUUID();
         Hospital hospital = new Hospital();
         hospital.setId(hospitalId);
+        hospital.setName("Ordering hospital");
         labOrder = LabOrder.builder().build();
         labOrder.setId(labOrderId);
         labOrder.setHospital(hospital);
+        com.example.hms.model.Patient patient = new com.example.hms.model.Patient();
+        patient.setId(UUID.randomUUID());
+        labOrder.setPatient(patient);
     }
 
     private InstrumentOutbox message(InstrumentOutboxStatus status) {
@@ -202,7 +211,8 @@ class InstrumentOutboxServiceImplTest {
             .containsExactlyInAnyOrder("PENDING", "ERROR");
         InstrumentOutboxResponseDTO errorRow = result.stream()
             .filter(r -> "ERROR".equals(r.getStatus())).findFirst().orElseThrow();
-        assertThat(errorRow.getLastError()).isEqualTo("Negative acknowledgement: MSA|AE|1");
+        // QA D4078: a cause, not the stored English sentence (no bundle is loaded here).
+        assertThat(errorRow.getLastError()).isEqualTo("NEGATIVE_ACK: MSA|AE|1");
         assertThat(errorRow.getAttempts()).isEqualTo(1);
     }
 
@@ -244,6 +254,9 @@ class InstrumentOutboxServiceImplTest {
     @Test
     void search_returnsScopedPageWithCountsAndNoPayload() {
         InstrumentOutbox row = message(InstrumentOutboxStatus.ERROR);
+        labOrder.getPatient().setFirstName("Awa");
+        labOrder.getPatient().setLastName("Kaboré");
+        labOrder.setLabTestDefinition(com.example.hms.model.LabTestDefinition.builder().name("Kaliémie").build());
         row.setLastError("SocketTimeoutException: read timed out");
         row.setAttempts(5);
 
@@ -260,7 +273,15 @@ class InstrumentOutboxServiceImplTest {
         assertThat(page.getContent()).hasSize(1);
         // A list row must not ship the HL7 payload — PHI-bearing and TEXT-sized.
         assertThat(page.getContent().get(0).getPayload()).isNull();
-        assertThat(page.getContent().get(0).getLastError()).contains("SocketTimeoutException");
+        assertThat(page.getContent().get(0).getOrderingHospitalId()).isEqualTo(hospitalId);
+        assertThat(page.getContent().get(0).getOrderingHospitalName()).isEqualTo("Ordering hospital");
+        // QA r81 D4168: the row says which order, patient and test it carries.
+        assertThat(page.getContent().get(0).getPatientName()).contains("Awa");
+        assertThat(page.getContent().get(0).getTestName()).isEqualTo("Kaliémie");
+        assertThat(page.getContent().get(0).getLabOrderCode()).isNotBlank();
+        // QA D4078: the text of the exception never reaches the page.
+        assertThat(page.getContent().get(0).getLastError())
+            .isEqualTo("TIMEOUT").doesNotContain("Exception");
         assertThat(page.getPendingCount()).isEqualTo(3);
         assertThat(page.getErrorCount()).isEqualTo(2);
         assertThat(page.getAckCount()).isEqualTo(40);
@@ -291,6 +312,95 @@ class InstrumentOutboxServiceImplTest {
         InstrumentOutboxResponseDTO dto = service.getMessage(row.getId());
 
         assertThat(dto.getPayload()).isEqualTo("MSH|...|OML^O21|...");
+    }
+
+    @Test
+    void restrictedChartRefusesPayloadAndRetryBeforeMutation() {
+        InstrumentOutbox row = message(InstrumentOutboxStatus.ERROR);
+        UUID patientId = labOrder.getPatient().getId();
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(outboxRepository.findById(row.getId())).thenReturn(Optional.of(row));
+        doThrow(new ChartRestrictedException(patientId)).when(restrictedChartGate).requireReadable(patientId);
+
+        assertThatThrownBy(() -> service.getMessage(row.getId())).isInstanceOf(ChartRestrictedException.class);
+        assertThatThrownBy(() -> service.retry(row.getId())).isInstanceOf(ChartRestrictedException.class);
+        verify(auditEventLogService, never()).logEvent(any());
+        verify(outboxRepository, never()).save(any());
+        assertThat(row.getStatus()).isEqualTo(InstrumentOutboxStatus.ERROR);
+    }
+
+    @Test
+    void retryRequiresAHospitalBeforeLoadingOrChangingTheMessage() {
+        when(roleValidator.requireActiveHospitalId()).thenReturn(null);
+        assertThatThrownBy(() -> service.retry(UUID.randomUUID()))
+            .isInstanceOf(BusinessException.class)
+            .matches(e -> e.getMessage().contains("Hospital context required")
+                || e.getMessage().equals(com.example.hms.utility.MessageUtil.resolveOrRaw(
+                    com.example.hms.utility.RoleValidator.HOSPITAL_CONTEXT_REQUIRED)),
+                "the no-hospital refusal (QA D4159: a message key)");
+        verify(outboxRepository, never()).findById(any());
+        verify(outboxRepository, never()).save(any());
+    }
+
+    @Test
+    void missingPatientIdentityCannotExposePayloadOrRetry() {
+        InstrumentOutbox row = message(InstrumentOutboxStatus.ERROR);
+        labOrder.setPatient(null);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(outboxRepository.findById(row.getId())).thenReturn(Optional.of(row));
+
+        assertThatThrownBy(() -> service.getMessage(row.getId())).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.retry(row.getId())).isInstanceOf(ResourceNotFoundException.class);
+        verify(restrictedChartGate, never()).requireReadable(any());
+        verify(outboxRepository, never()).save(any());
+    }
+
+    @Test
+    void orphanMessageIsNotFoundBeforePayloadOrRetry() {
+        InstrumentOutbox row = message(InstrumentOutboxStatus.ERROR);
+        row.setLabOrder(null);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(outboxRepository.findById(row.getId())).thenReturn(Optional.of(row));
+        assertThatThrownBy(() -> service.getMessage(row.getId())).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.retry(row.getId())).isInstanceOf(ResourceNotFoundException.class);
+        verify(outboxRepository, never()).save(any());
+    }
+
+    @Test
+    void realRestrictedChartGateBlocksAdministratorUntilBreakGlass() {
+        UUID patientId = labOrder.getPatient().getId();
+        UUID actor = UUID.randomUUID();
+        var patients = mock(com.example.hms.repository.PatientRepository.class);
+        var registrations = mock(com.example.hms.repository.PatientHospitalRegistrationRepository.class);
+        var sessions = mock(com.example.hms.repository.BreakGlassSessionRepository.class);
+        var breakGlass = mock(com.example.hms.service.recordaccess.BreakGlassGate.class);
+        var realGate = new RestrictedChartGate(patients, registrations, breakGlass, sessions,
+            java.time.Clock.systemUTC());
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "restrictedChartGate", realGate);
+        var auth = org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(
+            "administrator", "n/a", org.springframework.security.core.authority.AuthorityUtils.createAuthorityList("ROLE_SUPER_ADMIN"));
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(auth);
+        com.example.hms.security.context.HospitalContextHolder.setContext(
+            com.example.hms.security.context.HospitalContext.builder()
+                .principalUserId(actor).activeHospitalId(hospitalId)
+                .permittedHospitalIds(java.util.Set.of(hospitalId)).staffHospitalIds(java.util.Set.of(hospitalId)).build());
+        try {
+            InstrumentOutbox row = message(InstrumentOutboxStatus.ERROR);
+            when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+            when(outboxRepository.findById(row.getId())).thenReturn(Optional.of(row));
+            when(patients.findChartRestrictedById(patientId)).thenReturn(Optional.of(true));
+            when(registrations.existsByPatientIdAndHospitalId(patientId, hospitalId)).thenReturn(true);
+            when(breakGlass.liveSession(actor, patientId, hospitalId)).thenReturn(Optional.empty());
+            assertThatThrownBy(() -> service.getMessage(row.getId())).isInstanceOf(ChartRestrictedException.class);
+            assertThatThrownBy(() -> service.retry(row.getId())).isInstanceOf(ChartRestrictedException.class);
+            verify(outboxRepository, never()).save(any());
+            when(breakGlass.liveSession(actor, patientId, hospitalId))
+                .thenReturn(Optional.of(new com.example.hms.model.BreakGlassSession()));
+            assertThat(service.getMessage(row.getId()).getPayload()).isEqualTo(row.getPayload());
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+            com.example.hms.security.context.HospitalContextHolder.clear();
+        }
     }
 
     @Test
@@ -340,7 +450,10 @@ class InstrumentOutboxServiceImplTest {
 
         assertThatThrownBy(() -> service.getMessage(id))
             .isInstanceOf(BusinessException.class)
-            .hasMessageContaining("Hospital context required");
+            .matches(e -> e.getMessage().contains("Hospital context required")
+                || e.getMessage().equals(com.example.hms.utility.MessageUtil.resolveOrRaw(
+                    com.example.hms.utility.RoleValidator.HOSPITAL_CONTEXT_REQUIRED)),
+                "the no-hospital refusal (QA D4159: a message key)");
         verify(outboxRepository, never()).findById(any());
         verify(auditEventLogService, never()).logEvent(any());
     }
@@ -386,6 +499,7 @@ class InstrumentOutboxServiceImplTest {
         InstrumentOutboxResponseDTO dto = service.retry(row.getId());
 
         assertThat(dto.getStatus()).isEqualTo("PENDING");
+        assertThat(dto.getPayload()).isNull();
         // Attempts must reset: findDispatchable requires attempts < maxAttempts,
         // so a row requeued at the ceiling would be re-parked before reaching
         // the wire.

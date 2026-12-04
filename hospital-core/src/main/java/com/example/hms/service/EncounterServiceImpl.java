@@ -167,6 +167,26 @@ public class EncounterServiceImpl implements EncounterService {
     @Override
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public List<EncounterResponseDTO> getEncountersByDoctorIdentifier(String identifier, Locale locale) {
+        // SECURITY: Determine caller's active hospital once to avoid repeated lookups
+        UUID activeHospitalId = roleValidator.requireActiveHospitalId();
+        if (activeHospitalId != null) {
+            // QA D4282: for a hospital's clinician, an identifier that names nobody,
+            // somebody at another hospital, somebody no longer active here or no
+            // care provider here all get the same empty list: the search tells
+            // nothing about other hospitals' staff. The row searched is the
+            // person's row at this hospital, never the first one found.
+            Staff here = staffAtHospital(identifier, activeHospitalId);
+            if (here == null || here.getUser() == null
+                    || !roleValidator.isEncounterProvider(here.getUser().getId(), activeHospitalId)) {
+                return List.of();
+            }
+            UUID hereId = here.getId();
+            return encounterRepository.findByStaff_Id(hereId).stream()
+                .filter(e -> e.getHospital() != null && activeHospitalId.equals(e.getHospital().getId()))
+                .filter(e -> !e.isPrescriptionAnchor())
+                .map(encounterMapper::toEncounterResponseDTO)
+                .toList();
+        }
         UUID staffId = resolveStaffIdByIdentifier(identifier);
         Staff staff = staffRepository.findById(staffId)
             .orElseThrow(() -> new ResourceNotFoundException(MSG_STAFF_NOT_FOUND, staffId));
@@ -177,8 +197,6 @@ public class EncounterServiceImpl implements EncounterService {
             throw new BusinessException(MSG_ENCOUNTER_STAFF_INVALID);
         }
 
-        // SECURITY: Determine caller's active hospital once to avoid repeated lookups
-        UUID activeHospitalId = roleValidator.requireActiveHospitalId();
         return encounterRepository.findByStaff_Id(staffId).stream()
             .filter(e ->
                 activeHospitalId == null // super-admin
@@ -187,6 +205,49 @@ public class EncounterServiceImpl implements EncounterService {
             .filter(e -> !e.isPrescriptionAnchor())
             .map(encounterMapper::toEncounterResponseDTO)
             .toList();
+    }
+
+    /**
+     * The active staff row at {@code hospitalId} that an identifier (UUID | email
+     * | username | license/roleCode) names, or null; never throws. A person with
+     * rows at several hospitals is searched through their row at this one.
+     */
+    private Staff staffAtHospital(String identifier, UUID hospitalId) {
+        if (identifier == null || identifier.isBlank()) {
+            return null;
+        }
+        String typed = identifier.trim();
+        if (typed.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")) {
+            return staffRepository.findByIdAndHospital_IdAndActiveTrue(UUID.fromString(typed), hospitalId).orElse(null);
+        }
+        Staff named = null;
+        if (typed.contains("@")) {
+            java.util.List<Staff> matches = staffRepository.findByUserEmail(typed);
+            for (Staff match : matches) {
+                if (isActiveAt(match, hospitalId)) {
+                    return match;
+                }
+            }
+            named = matches.isEmpty() ? null : matches.get(0);
+        }
+        if (named == null) {
+            named = staffRepository.findByUsernameOrLicenseOrRoleCode(typed).orElse(null);
+        }
+        if (named == null) {
+            return null;
+        }
+        if (isActiveAt(named, hospitalId)) {
+            return named;
+        }
+        // The same person's row here, when the one found is another hospital's.
+        return named.getUser() == null || named.getUser().getId() == null ? null
+            : staffRepository.findByUserIdAndHospitalId(named.getUser().getId(), hospitalId)
+                .filter(row -> isActiveAt(row, hospitalId))
+                .orElse(null);
+    }
+
+    private static boolean isActiveAt(Staff staff, UUID hospitalId) {
+        return staff.isActive() && staff.getHospital() != null && hospitalId.equals(staff.getHospital().getId());
     }
 
     /** Accepts UUID | email | username | license/roleCode and returns Staff ID. */
@@ -504,6 +565,7 @@ public class EncounterServiceImpl implements EncounterService {
         }
 
         assertNoDuplicateEncounter(ctx, encounterDate);
+        assertNoOpenSameDayVisit(ctx, request.getEncounterType(), encounterDate);
 
         Encounter encounter = encounterMapper.mergeEncounter(
             request,
@@ -1236,6 +1298,10 @@ public class EncounterServiceImpl implements EncounterService {
         // unknown one (provider plan AC-11).
         Hospital hospital = hospitalRepository.findClinicalById(hospitalId)
             .orElseThrow(() -> new ResourceNotFoundException(MSG_HOSPITAL_NOT_FOUND, hospitalId));
+        // A visit is written at the caller's acting hospital, however the request named
+        // it (an id, a name, a code): any other hospital answers as an unknown one.
+        com.example.hms.security.tenant.TenantOwnership.requireOwnedByActingHospital(
+            hospital, MSG_HOSPITAL_NOT_FOUND, hospitalId);
 
         // SECURITY: Verify the patient is registered at this hospital
         if (!patientHospitalRegistrationRepository.existsByPatientIdAndHospitalId(patientId, hospitalId)) {
@@ -1315,6 +1381,38 @@ public class EncounterServiceImpl implements EncounterService {
         if (exists) {
             // QA D1367 class (round 31): the date already holding a visit is named.
             throw new com.example.hms.exception.FieldBusinessException("encounterDate", "encounter.duplicate");
+        }
+    }
+
+    /**
+     * QA r81 D4115: the statuses of a visit still in the queue, before any physician has seen the patient. A visit
+     * a physician has started (IN_PROGRESS, AWAITING_RESULTS, READY_FOR_DISCHARGE) never blocks a new one.
+     */
+    private static final java.util.Set<EncounterStatus> QUEUED_VISIT_STATUSES = java.util.EnumSet.of(
+        EncounterStatus.ARRIVED, EncounterStatus.TRIAGE, EncounterStatus.WAITING_FOR_PHYSICIAN);
+
+    /**
+     * QA r81 D4115: a second walk-in of the same type, for the same patient, in the same department and on the
+     * same day, while the first is still open, was created with no word and the triage queue listed the patient
+     * twice. It is refused while the first is still in the queue (not yet seen by a physician), and the department
+     * is named; once a physician has started it, or it is closed, a new one is accepted. An EMERGENCY walk-in is
+     * never refused (QA D1476). A booked appointment keeps its own check above.
+     */
+    private void assertNoOpenSameDayVisit(EncounterResolution ctx, com.example.hms.enums.EncounterType type,
+                                          LocalDateTime encounterDate) {
+        // QA D1476: emergency care is never refused at the desk; an EMERGENCY walk-in is always accepted.
+        if (ctx.appointment() != null || ctx.department() == null || type == null
+                || type == com.example.hms.enums.EncounterType.EMERGENCY) {
+            return;
+        }
+        LocalDateTime dayStart = encounterDate.toLocalDate().atStartOfDay();
+        boolean open = encounterRepository
+            .existsByHospital_IdAndPatient_IdAndDepartment_IdAndEncounterTypeAndStatusInAndEncounterDateBetween(
+                ctx.hospitalId(), ctx.patient().getId(), ctx.department().getId(), type, QUEUED_VISIT_STATUSES,
+                dayStart, dayStart.plusDays(1).minusNanos(1));
+        if (open) {
+            throw new com.example.hms.exception.FieldBusinessException("encounterType", "encounter.duplicateOpenVisit",
+                ctx.department().getName());
         }
     }
 

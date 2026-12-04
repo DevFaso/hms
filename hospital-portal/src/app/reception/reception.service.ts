@@ -49,6 +49,10 @@ export interface ReceptionQueueItem {
   encounterId: string | null;
   hasInsuranceIssue: boolean;
   hasOutstandingBalance: boolean;
+  /** QA D4236: on the « Paiements en attente » rows, what the patient owes here and on which invoice. */
+  openInvoiceCount?: number | null;
+  balanceDue?: number | null;
+  oldestOpenInvoiceNumber?: string | null;
   /** QA D1591: the patient pre-checked in from the portal, when, and whether they consented there. */
   preCheckedIn?: boolean;
   preCheckinTimestamp?: string | null;
@@ -81,7 +85,12 @@ export interface InsuranceSummary {
 
 export interface BillingSummary {
   openInvoiceCount: number;
+  /** QA D3985 (r77): the open invoices plus the pharmacy fills still due. */
   totalBalanceDue: number;
+  invoiceBalanceDue?: number | null;
+  /** QA D3985: pharmacy fills that left « à facturer » and are still due. */
+  pharmacyCreditCount?: number;
+  pharmacyCreditDue?: number | null;
 }
 
 export interface AlertFlags {
@@ -90,6 +99,8 @@ export interface AlertFlags {
   expiredInsurance: boolean;
   noPrimaryInsurance: boolean;
   outstandingBalance: boolean;
+  /** QA D3985: a pharmacy fill left « à facturer » and is not settled. */
+  pharmacyCreditDue?: boolean;
 }
 
 export interface FrontDeskPatientSnapshot {
@@ -280,8 +291,19 @@ export class ReceptionService {
     return this.http.get<ReceptionQueueItem[]>(`${this.base}/queue`, { params });
   }
 
-  getPatientSnapshot(patientId: string): Observable<FrontDeskPatientSnapshot> {
-    return this.http.get<FrontDeskPatientSnapshot>(`${this.base}/patients/${patientId}/snapshot`);
+  /**
+   * QA D4221: with the appointment being checked in, the suggested copay is the share of the consultation tariff
+   * that visit will be billed (an emergency at night, a specialty), not the general consultation.
+   */
+  getPatientSnapshot(
+    patientId: string,
+    appointmentId?: string | null,
+  ): Observable<FrontDeskPatientSnapshot> {
+    const url = `${this.base}/patients/${patientId}/snapshot`;
+    if (!appointmentId) return this.http.get<FrontDeskPatientSnapshot>(url);
+    return this.http.get<FrontDeskPatientSnapshot>(url, {
+      params: new HttpParams().set('appointmentId', appointmentId),
+    });
   }
 
   getInsuranceIssues(date?: string): Observable<InsuranceIssue[]> {

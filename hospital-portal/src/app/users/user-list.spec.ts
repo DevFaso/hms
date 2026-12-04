@@ -81,6 +81,84 @@ describe('UserListComponent registration', () => {
     fixture.detectChanges();
   }
 
+  it('support sessions use server eligibility even when a super-admin displays a nurse role', () => {
+    const target = {
+      id: 'platform-admin',
+      username: 'platform',
+      email: '',
+      firstName: 'Synthetic',
+      lastName: 'Admin',
+      active: true,
+      accessActive: true,
+      deleted: false,
+      roleName: 'ROLE_NURSE',
+      roleCount: 1,
+      profileType: 'STAFF',
+      impersonationEligible: false,
+    };
+    expect(component.canImpersonate(target)).toBeFalse();
+    expect(component.canImpersonate({ ...target, impersonationEligible: true })).toBeTrue();
+    expect(component.canImpersonate({ ...target, impersonationEligible: undefined })).toBeFalse();
+  });
+
+  it('D4021: an enabled account with revoked scoped access appears in the inactive filter', () => {
+    const retired = {
+      id: 'retired',
+      active: true,
+      accessActive: false,
+      deleted: false,
+      reactivationAssignmentId: '00000000-0000-0000-0000-000000004021',
+    } as never;
+    const working = { id: 'working', active: true, accessActive: true, deleted: false } as never;
+    component.users.set([retired, working]);
+    component.statusFilter = 'inactive';
+    component.applyFilter();
+    expect(component.filtered()).toEqual([retired]);
+    expect(component.isDirectoryActive(retired)).toBeFalse();
+    expect(component.reactivationHref(retired)).toContain('/admin-assignments?reactivate=');
+    expect(component.reactivationHref(working)).toBeNull();
+  });
+
+  it('offers scoped assignment recovery independently of global account edit rights', () => {
+    const retired = {
+      id: 'scoped-retired',
+      active: true,
+      accessActive: false,
+      manageable: false,
+      deleted: false,
+      reactivationAssignmentId: 'local-assignment',
+    } as never;
+    component.users.set([retired]);
+    component.applyFilter();
+    fixture.detectChanges();
+    expect(component.isManageable(retired)).toBeFalse();
+    const link = fixture.nativeElement.querySelector('[data-testid="user-reactivate-access"]');
+    expect(link?.getAttribute('href')).toBe('/admin-assignments?reactivate=local-assignment');
+  });
+
+  it('requires an explicit hospital and role choice for ambiguous retired assignments', () => {
+    const retired = {
+      id: 'ambiguous',
+      active: true,
+      accessActive: false,
+      manageable: false,
+      deleted: false,
+      reactivationOptions: [
+        { assignmentId: 'a', hospitalName: 'Hospital A', roleCode: 'ROLE_NURSE' },
+        { assignmentId: 'b', hospitalName: 'Hospital B', roleCode: 'ROLE_MIDWIFE' },
+      ],
+    } as never;
+    component.users.set([retired]);
+    component.applyFilter();
+    fixture.detectChanges();
+    expect(component.reactivationHref(retired)).toBeNull();
+    const choice = fixture.nativeElement.querySelector('[data-testid="user-recovery-options"]');
+    expect(choice?.textContent).toContain('Hospital A');
+    expect(choice?.textContent).toContain('Hospital B');
+    expect(choice?.querySelectorAll('a').length).toBe(2);
+    expect(users.update).not.toHaveBeenCalled();
+  });
+
   it('ends the delete confirmation with no doubled question mark (D192)', () => {
     component.confirmDelete({ id: 'u7', firstName: 'Awa', lastName: 'Traoré' } as never);
     fixture.detectChanges();
@@ -164,6 +242,20 @@ describe('UserListComponent registration', () => {
     expect(sent.jobTitle).toBeUndefined();
     expect(sent.employmentType).toBeUndefined();
     expect(sent.hospitalId).toBeUndefined();
+  });
+
+  it('does not show staff-only fields when editing a patient profile', () => {
+    users.getById.and.returnValue(of({ id: 'p1', roles: ['ROLE_PATIENT'] } as UserDetail));
+    component.openEdit({
+      id: 'p1',
+      firstName: 'A',
+      lastName: 'B',
+      profileType: 'PATIENT',
+    } as never);
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.css('[data-testid="edit-staff-hospital"]'))).toBeNull();
+    expect(fixture.debugElement.query(By.css('#jobTitle'))).toBeNull();
+    expect(fixture.debugElement.query(By.css('#employmentType'))).toBeNull();
   });
 
   it('D765 path re-verified: create still offers role checkboxes and sends the roles', () => {

@@ -92,24 +92,26 @@
               <td class="notes-cell" [title]="entry.notes ?? ''">{{ entry.notes || '—' }}</td>
               @if (canManage()) {
                 <td class="actions-cell">
-                  <button
-                    class="btn-icon"
-                    (click)="openEdit(entry)"
-                    [attr.data-testid]="'oncall-edit-' + entry.id"
-                    [attr.aria-label]="'COMMON.EDIT' | translate"
-                    [title]="'COMMON.EDIT' | translate"
-                  >
-                    <span class="material-symbols-outlined">edit</span>
-                  </button>
-                  <button
-                    class="btn-icon danger"
-                    (click)="confirmDelete(entry)"
-                    [attr.data-testid]="'oncall-delete-' + entry.id"
-                    [attr.aria-label]="'COMMON.DELETE' | translate"
-                    [title]="'COMMON.DELETE' | translate"
-                  >
-                    <span class="material-symbols-outlined">delete</span>
-                  </button>
+                  <div class="cell-box row-actions">
+                    <button
+                      class="btn-icon"
+                      (click)="openEdit(entry)"
+                      [attr.data-testid]="'oncall-edit-' + entry.id"
+                      [attr.aria-label]="'COMMON.EDIT' | translate"
+                      [title]="'COMMON.EDIT' | translate"
+                    >
+                      <span class="material-symbols-outlined">edit</span>
+                    </button>
+                    <button
+                      class="btn-icon danger"
+                      (click)="confirmDelete(entry)"
+                      [attr.data-testid]="'oncall-delete-' + entry.id"
+                      [attr.aria-label]="'COMMON.DELETE' | translate"
+                      [title]="'COMMON.DELETE' | translate"
+                    >
+                      <span class="material-symbols-outlined">delete</span>
+                    </button>
+                  </div>
                 </td>
               }
             </tr>

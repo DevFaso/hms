@@ -10,6 +10,12 @@ import { BillingComponent } from '../billing/billing';
 import { CashClosingComponent } from '../billing/cash-closing/cash-closing.component';
 import { CashSessionComponent } from '../billing/cash-session/cash-session.component';
 import { CashSupervisorComponent } from '../billing/cash-session/cash-supervisor.component';
+import { ClaimBatchDetailComponent } from '../billing/insurer-claims/claim-batch-detail.component';
+import { ClaimBatchesComponent } from '../billing/insurer-claims/claim-batches.component';
+import { InsurerPaymentsComponent } from '../billing/insurer-claims/insurer-payments.component';
+import { InsurerReceivablesComponent } from '../billing/insurer-claims/insurer-receivables.component';
+import { ImagingPreAuthEntryComponent } from '../billing/line-pre-authorisation/imaging-pre-auth-entry.component';
+import { LinePreAuthorisationComponent } from '../billing/line-pre-authorisation/line-pre-authorisation.component';
 import { InvoicePayerSharesComponent } from '../billing/payer-shares/invoice-payer-shares.component';
 import { PayerSharesListComponent } from '../billing/payer-shares/payer-shares-list.component';
 import { PayersComponent } from '../billing/payers/payers.component';
@@ -34,8 +40,10 @@ import { BreakGlassBannerComponent } from '../patients/break-glass-banner/break-
 import { PatientChannelPreferencesComponent } from '../patients/channel-preferences/patient-channel-preferences.component';
 import { CoverageTabComponent } from '../patients/coverage-tab/coverage-tab.component';
 import { DocumentsTabComponent } from '../patients/documents-tab/documents-tab.component';
+import { ExistingAccountLinkComponent } from '../patients/existing-account-link/existing-account-link.component';
 import { FamilyReleaseComponent } from '../patients/family-release/family-release.component';
 import { FluidBalanceTabComponent } from '../patients/fluid-balance/fluid-balance-tab.component';
+import { GuardianAccessComponent } from '../patients/guardian-access/guardian-access.component';
 import { MedicalHistoryTabComponent } from '../patients/medical-history-tab/medical-history-tab.component';
 import { NationalUniqueIdEditorComponent } from '../patients/national-unique-id-editor.component';
 import { OrderReviewPanelComponent } from '../patients/order-review-panel/order-review-panel.component';
@@ -61,7 +69,10 @@ import { PharmacyClaimsComponent } from '../pharmacy/pharmacy-claims';
 import { PharmacyReconciliationComponent } from '../pharmacy/pharmacy-reconciliation';
 import { PharmacyRegistryComponent } from '../pharmacy/pharmacy-registry';
 import { StockAdjustmentComponent } from '../pharmacy/stock-adjustment';
+import { StockConsumptionComponent } from '../pharmacy/stock-consumption';
+import { StockCountComponent } from '../pharmacy/stock-count';
 import { StockRoutingComponent } from '../pharmacy/stock-routing';
+import { WitnessConfirmComponent } from '../pharmacy/witness-confirm/witness-confirm.component';
 import { CheckinDialogComponent } from '../reception/checkin-dialog/checkin-dialog.component';
 import { CloseUnseenDialogComponent } from '../reception/close-unseen-dialog/close-unseen-dialog.component';
 import { EmpiCandidatesPanelComponent } from '../reception/empi-candidates-panel/empi-candidates-panel.component';
@@ -125,6 +136,36 @@ export const FORM_BEHAVIOUR_COMPONENTS: readonly {
     name: 'CashSupervisorComponent',
     file: 'billing/cash-session/cash-supervisor.component',
     type: CashSupervisorComponent,
+  },
+  {
+    name: 'ClaimBatchDetailComponent',
+    file: 'billing/insurer-claims/claim-batch-detail.component',
+    type: ClaimBatchDetailComponent,
+  },
+  {
+    name: 'ClaimBatchesComponent',
+    file: 'billing/insurer-claims/claim-batches.component',
+    type: ClaimBatchesComponent,
+  },
+  {
+    name: 'InsurerPaymentsComponent',
+    file: 'billing/insurer-claims/insurer-payments.component',
+    type: InsurerPaymentsComponent,
+  },
+  {
+    name: 'InsurerReceivablesComponent',
+    file: 'billing/insurer-claims/insurer-receivables.component',
+    type: InsurerReceivablesComponent,
+  },
+  {
+    name: 'ImagingPreAuthEntryComponent',
+    file: 'billing/line-pre-authorisation/imaging-pre-auth-entry.component',
+    type: ImagingPreAuthEntryComponent,
+  },
+  {
+    name: 'LinePreAuthorisationComponent',
+    file: 'billing/line-pre-authorisation/line-pre-authorisation.component',
+    type: LinePreAuthorisationComponent,
   },
   {
     name: 'InvoicePayerSharesComponent',
@@ -243,6 +284,11 @@ export const FORM_BEHAVIOUR_COMPONENTS: readonly {
     type: DocumentsTabComponent,
   },
   {
+    name: 'ExistingAccountLinkComponent',
+    file: 'patients/existing-account-link/existing-account-link.component',
+    type: ExistingAccountLinkComponent,
+  },
+  {
     name: 'FamilyReleaseComponent',
     file: 'patients/family-release/family-release.component',
     type: FamilyReleaseComponent,
@@ -251,6 +297,11 @@ export const FORM_BEHAVIOUR_COMPONENTS: readonly {
     name: 'FluidBalanceTabComponent',
     file: 'patients/fluid-balance/fluid-balance-tab.component',
     type: FluidBalanceTabComponent,
+  },
+  {
+    name: 'GuardianAccessComponent',
+    file: 'patients/guardian-access/guardian-access.component',
+    type: GuardianAccessComponent,
   },
   {
     name: 'MedicalHistoryTabComponent',
@@ -349,7 +400,18 @@ export const FORM_BEHAVIOUR_COMPONENTS: readonly {
     file: 'pharmacy/stock-adjustment',
     type: StockAdjustmentComponent,
   },
+  {
+    name: 'StockConsumptionComponent',
+    file: 'pharmacy/stock-consumption',
+    type: StockConsumptionComponent,
+  },
+  { name: 'StockCountComponent', file: 'pharmacy/stock-count', type: StockCountComponent },
   { name: 'StockRoutingComponent', file: 'pharmacy/stock-routing', type: StockRoutingComponent },
+  {
+    name: 'WitnessConfirmComponent',
+    file: 'pharmacy/witness-confirm/witness-confirm.component',
+    type: WitnessConfirmComponent,
+  },
   {
     name: 'CheckinDialogComponent',
     file: 'reception/checkin-dialog/checkin-dialog.component',

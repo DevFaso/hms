@@ -66,16 +66,21 @@ class OrderReviewHoldGuardTest {
     /** {@code Controller#endpoint,endpoint | why it does not use a held order}. */
     private static final String NOT_A_USE = """
         Transfusion#recordAntibodyWorkup | the biologist's record of an antibody (QA D3351): no unit leaves on it, and issuing stays gated
+        Transfusion#countersignPositiveRelease,reviewPositiveRelease,recordPositiveFollowUp | V380: what follows an O positive release already made; no unit leaves on it, and issuing stays gated
+        Transfusion#setPositiveProtocol | V380: a hospital's emergency O positive protocol, no order
+        Transfusion#countersignIncompatibleRelease,recordIncompatibleMonitoring | V381: what follows an incompatible release already made; no unit leaves on it, and issuing stays gated
+        Transfusion#setIncompatibleProtocol | V381: a hospital's fallback setting for an incompatible release, no order
         Prescription#create | a new order written after the dispute follows the normal workflow
         Prescription#pediatricDoseReview,allergyReview,requestClarification,resolveClarification | a review note: nothing leaves, signing and dispensing are refused
         Prescription#search | a read over POST (the list's search box, QA D3750): nothing leaves
         Prescription#update,delete | an edit holds the order again (reviewAgainAfterChange, pinned below); a withdrawal stops the order
         Dispense#claimQueueRow,takeOverQueueRow,releaseQueueRow | the work queue: nothing leaves the pharmacy
+        Dispense#searchWorkQueue | a read over POST: the queue's typed search term travels in the body (QA D2319)
         Dispense#cancelReady,cancelDispense | hands stock back
         NurseTask#createHandoff,completeHandoff,captureVitals,createNursingTask,completeNursingTask,markInboxRead,createCareNote | no order
         Transfusion#createRequest | a new order written after the dispute follows the normal workflow
         Transfusion#recordBloodGroup,recordCrossmatch | a laboratory result, which must always be written; issue and start are refused
-        Transfusion#receiveUnit,discardUnit | blood bank stock
+        Transfusion#receiveUnit,discardUnit,recordUnitReturn | blood bank stock (recordUnitReturn: QA D4178, an issued bag coming back to the laboratory; nothing leaves on it)
         Transfusion#cancelRequest | stops the request
         Transfusion#completeAdministration,stopAdministration,recordReaction | treatment already running: never held, stop and complete stay available
         StockOutRouting#confirmPartnerDispense,partnerNoShow | a partner's outcome of a routing made before the hold: a hand-over that happened is recorded and raised, the hold stands

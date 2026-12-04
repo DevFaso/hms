@@ -9,6 +9,8 @@ import type { BloodGroupStatus } from '../shared/blood-group-status/blood-group-
 
 /* ── DTOs matching backend PatientPortalController ── */
 
+import { PortalRights } from '../patient-portal/minor-rights';
+
 export interface PatientProfileDTO {
   nationalUniqueIdMasked?: string | null;
   /** The patient id, as the backend sends it. */
@@ -53,6 +55,8 @@ export interface PatientProfileDTO {
    * the record number THAT hospital gave them (they quote it at the desk).
    */
   hospitalRecords?: PatientHospitalRecord[];
+  /** QA D4269: what the account may do alone, by the patient's age (own profile only). */
+  portalRights?: PortalRights | null;
 }
 
 /** One hospital registration as the patient profile carries it. */
@@ -193,7 +197,7 @@ export interface MedicationSummary {
    * portal) or NOT_REFILLABLE. The refill request is refused for the same
    * reason, in the same words.
    */
-  refillBlockedReason?: 'CONTROLLED' | 'NOT_REFILLABLE' | null;
+  refillBlockedReason?: 'CONTROLLED' | 'NOT_REFILLABLE' | 'NOT_FILLED_YET' | null;
   /** Where the patient's most recent request stands; absent if they never asked. */
   refillRequestStatus?: RefillRequestStatus;
   refillRequestUpdatedAt?: string;
@@ -609,6 +613,8 @@ export interface PortalPayerShare {
   amount: number;
   status: 'OPEN' | 'CLAIMED' | 'PAID' | 'REJECTED' | 'CANCELLED' | string;
   rejectionReason?: string | null;
+  /** Insurer claims PR 3: the part of the share my insurer refused and that is now mine to pay. */
+  rejectedAmount?: number | null;
 }
 
 export function mapPortalInvoice(api: InvoiceApiResponse): PortalInvoice {
@@ -927,7 +933,9 @@ export type DisclosureCategory =
   | 'COPY_RELEASED'
   | 'IDENTITY_CHANGE'
   /** QA D3451 (r70): a clinician released one of the patient's results to a parent or guardian. */
-  | 'RELEASED_TO_FAMILY';
+  | 'RELEASED_TO_FAMILY'
+  /** QA D3451 (r77): the holder of a family-access grant read part of the record. */
+  | 'FAMILY_ACCESS';
 
 export interface AccessLogEntry {
   id: string;
@@ -948,6 +956,8 @@ export interface AccessLogEntry {
   recipientRelationship?: string | null;
   /** The category of the released result (HIV), never its value. */
   resultCategory?: string | null;
+  /** QA D3451 (r77): on a family-access read, the part of the record opened (MEDICATIONS, RECORDS, …). */
+  accessedSection?: string | null;
 }
 
 export interface DisclosureAccounting {
@@ -1133,6 +1143,8 @@ export interface ProxyResponse {
   revokedAt: string | null;
   notes: string | null;
   createdAt: string;
+  /** QA D4269: a verified parent's or guardian's access, which a 15–17 year old does not withdraw alone. */
+  verifiedParentOrGuardian?: boolean;
 }
 
 export interface ProxyGrantRequest {

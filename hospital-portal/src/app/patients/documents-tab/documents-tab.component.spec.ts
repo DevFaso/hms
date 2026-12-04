@@ -8,7 +8,7 @@ import {
   PatientDocumentsService,
 } from '../../services/patient-documents.service';
 import { ToastService } from '../../core/toast.service';
-import { currentLocale } from '../../shared/i18n/app-locale';
+import { currentLocale, formatFileSize } from '../../shared/i18n/app-locale';
 import { PatientDocumentResponse } from '../../services/patient-portal.service';
 
 const doc = (over: Partial<PatientDocumentResponse> = {}): PatientDocumentResponse => ({
@@ -74,7 +74,7 @@ describe('DocumentsTabComponent', () => {
     expect(component.documents().length).toBe(1);
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('referral.pdf');
-    expect(text).toContain('47 KB');
+    expect(text).toContain(formatFileSize(48_211, currentLocale()));
   });
 
   it('QA D1599: the front desk view asks for insurance only and offers no type filter', () => {
@@ -187,14 +187,8 @@ describe('DocumentsTabComponent', () => {
     expect(toastSpy.error).toHaveBeenCalledWith("Le fichier stocké n'est plus disponible.");
   });
 
-  it('formats sizes for humans', () => {
-    expect(component.formatSize(512)).toBe('512 B');
-    expect(component.formatSize(48_211)).toBe('47 KB');
-    // The decimal separator follows the cached UI locale (French by default), so derive it.
-    const decimal = new Intl.NumberFormat(currentLocale(), { minimumFractionDigits: 1 }).format(
-      3.4,
-    );
-    expect(component.formatSize(3_600_000)).toBe(`${decimal} MB`);
+  it('QA D4237: formats sizes in the units of the reader language', () => {
+    expect(component.formatSize(3_600_000)).toBe(formatFileSize(3_600_000, currentLocale()));
     expect(component.formatSize(null)).toBeNull();
   });
 });

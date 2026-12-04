@@ -121,6 +121,10 @@ public final class CommonProviderConfinement {
     private static final String OWN_OPT_OUT = "/patients/{patientId}/record-sharing/opt-out";
 
     public static final List<ConfinementRule> PATIENT_SELF_SERVICE_RULES = List.of(
+        new ConfinementRule("PUT", "/me/push-devices/{installationId}",
+            "a patient registers their installation for account notifications; the controller derives the owner from authentication"),
+        new ConfinementRule("DELETE", "/me/push-devices/{installationId}",
+            "a patient removes an installation only if it still belongs to their account"),
         new ConfinementRule("GET", OWN_OPT_OUT,
             "the patient's own sharing opt-out (portal and apps); no provider role is opt-out staff,"
                 + " so the handler binds the caller to their own patient row"),

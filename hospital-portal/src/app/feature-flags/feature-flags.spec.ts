@@ -91,6 +91,24 @@ describe('FeatureFlagsComponent', () => {
     expect(component.flagDescription(custom)).toBe('FLAGS.NO_DESCRIPTION');
   });
 
+  // QA D4318 (r82): « Toggled ff.platform.billing » is an echo of the switch, not a description.
+  it('shows the catalogue words, not a saved echo of the raw key or of the title', () => {
+    const flag = { key: 'ff.platform.billing', enabled: true, editing: false, description: '' };
+    for (const echo of ['Toggled ff.platform.billing', 'FLAGS.CATALOG.BILLING_TITLE']) {
+      component.overrides.set([
+        {
+          id: 'override',
+          flagKey: flag.key,
+          enabled: true,
+          description: echo,
+          updatedBy: 'cdx-admin',
+          updatedAt: '2026-11-22',
+        },
+      ]);
+      expect(component.flagDescription(flag)).toBe('FLAGS.CATALOG.BILLING_DESCRIPTION');
+    }
+  });
+
   it('D2769: the configure dialog offers only keys declared by the server', () => {
     const fixture = TestBed.createComponent(FeatureFlagsComponent);
     fixture.detectChanges();

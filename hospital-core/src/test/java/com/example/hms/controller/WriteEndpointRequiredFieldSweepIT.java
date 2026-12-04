@@ -134,6 +134,9 @@ class WriteEndpointRequiredFieldSweepIT extends BaseIT {
      * /pattern". Stale entries fail.
      */
     private static final Map<String, String> NO_REQUIRED_FIELD = Map.ofEntries(
+        // Go-live D2 (V385): the body is optional (required = false); a note on an approval is optional.
+        Map.entry("POST /medication-catalog/versions/{versionId}/approve",
+            "an approval's note is optional and the body itself may be left out"),
         Map.entry("POST /lab-results/{id}/release",
             "r63: the body documents a critical result's call or a QC override, each required by the service only"
                 + " when the result is critical or its QC rejected; a normal release sends none"),
@@ -273,6 +276,10 @@ class WriteEndpointRequiredFieldSweepIT extends BaseIT {
             NOTES_OPTIONAL),
         Map.entry("POST /staff/{staffId}/credentials/renew",
             "every field optional (diplomas do not expire: no mandatory expiry)"),
+        Map.entry("POST /transfusions/o-positive-releases/{decisionId}/countersign",
+            "V380: the caller signs; the « nobody else reachable » statement is asked only of a known antibody's second step, named then"),
+        Map.entry("POST /transfusions/o-positive-releases/{decisionId}/review",
+            "V380: the biologist's review note is optional"),
         Map.entry("POST /transfers/{orderId}/complete",
             "the completing staff (the caller by default) and notes are optional"),
         Map.entry("PUT /appointments/{id}/status",
@@ -284,7 +291,14 @@ class WriteEndpointRequiredFieldSweepIT extends BaseIT {
         Map.entry("PUT /nurse/tasks/{taskId}/complete",
             "the completion note is optional"),
         Map.entry("PUT /refills/{refillId}/approve",
-            "the provider notes are optional to approve (required to deny or hold, D1315)")
+            "the provider notes are optional to approve (required to deny or hold, D1315)"),
+        // Insurer claims PRs 2-3 (#1394): the body is optional; the service state refuses.
+        Map.entry("POST /billing-invoices/insurer-claims/batches/{batchId}/submit",
+            "body optional by design; refusals come from the service state"),
+        Map.entry("PUT /billing-invoices/insurer-claims/batches/{batchId}/lines/{lineId}/documents",
+            "body optional by design; refusals come from the service state"),
+        Map.entry("PUT /billing-invoices/insurer-claims/batches/{batchId}/shares",
+            "body optional by design; refusals come from the service state")
     );
 
     /**
@@ -338,7 +352,16 @@ class WriteEndpointRequiredFieldSweepIT extends BaseIT {
         Map.entry("POST /auth/password/confirm", "state: the sample token is no live reset link"),
         Map.entry("POST /auth/password/reset-password", "state: the sample token is no live reset link"),
         Map.entry("POST /auth/reset-password", "state: the sample token is no live reset link"),
+        // Scorecard K4: the activation link carries its token alone; a sample token names no live link.
+        Map.entry("POST /auth/verify-email", "state: the sample token is no live activation link"),
         Map.entry("POST /high-risk-care-plans", "role: the sweep's caller is not obstetric clinical staff"),
+        // QA D4803 (r82): the desk path is a minor's; the sweep's sample patient is an adult.
+        Map.entry("POST /patients/{patientId}/guardian-access/holder-code", "state: the sample patient is an adult"),
+        Map.entry("POST /patients/{patientId}/guardian-access/grants", "state: the sample patient is an adult"),
+        Map.entry("POST /patients/{patientId}/guardian-access/refusals", "state: the sample patient is an adult"),
+        Map.entry("POST /patients/{patientId}/guardian-access/grants/{grantId}/revoke",
+            "state: the sample patient is an adult"),
+        Map.entry("POST /patients/{patientId}/guardian-access/sharing/reopen", "state: the sample patient is an adult"),
         Map.entry("PUT /high-risk-care-plans/{planId}", "role: the sweep's caller is not obstetric clinical staff"),
         Map.entry("POST /high-risk-care-plans/{planId}/care-team-notes", "role: limited to the care team or the patient"),
         Map.entry("POST /high-risk-care-plans/{planId}/medication-logs", "role: limited to the care team"),
@@ -367,7 +390,10 @@ class WriteEndpointRequiredFieldSweepIT extends BaseIT {
         // only when the chosen time is not a published free slot (QA D1429, round 34)
         Map.entry("POST /appointments", Set.of("overbookReason")),
         // Policy 4: the plan only for CONTINUE (the sample decision is the first constant)
-        Map.entry("POST /prescriptions/{id}/allergy-review", Set.of("plan"))
+        Map.entry("POST /prescriptions/{id}/allergy-review", Set.of("plan")),
+        // QA r82 D4706: not a missing field but the organisation's state (only one in service gets a plan);
+        // named once the body is complete, when the sweep's organisation is no longer in service
+        Map.entry("POST /super-admin/subscriptions/organizations/{organizationId}", Set.of("organizationId"))
     );
 
     private final AtomicInteger sequence = new AtomicInteger();

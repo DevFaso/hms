@@ -17,6 +17,8 @@ import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { finalize } from 'rxjs';
 import { LabOrderResponse, LabService } from '../services/lab.service';
+import { shortOrderCode } from '../shared/lab/order-code';
+import { ActivatedRoute } from '@angular/router';
 import {
   GROWTH_RESULTS,
   INTERPRETATIONS,
@@ -29,6 +31,7 @@ import {
   SUSCEPTIBILITY_METHODS,
 } from '../services/micro.service';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { toServerDateTime } from '../shared/date-utils';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { InlineSubFormDirective } from '../shared/a11y/inline-sub-form.directive';
@@ -37,6 +40,17 @@ import { ConfirmDialogComponent } from '../shared/confirm-dialog/confirm-dialog.
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { refuseFields } from '../shared/forms/invalid-fields';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
+
+/**
+ * QA D4176 (r81): the culture form listed every lab order in scope (a potassium, a blood count, orders
+ * already completed), and the server then refused the ones that are not cultures. Only an open order
+ * of a culture definition takes a new culture report.
+ */
+const CLOSED_TO_A_NEW_CULTURE = new Set(['COMPLETED', 'CANCELLED', 'ENTERED_IN_ERROR']);
+
+export function takesNewCulture(order: LabOrderResponse): boolean {
+  return order.labTestCulture === true && !CLOSED_TO_A_NEW_CULTURE.has(order.status);
+}
 
 /**
  * Microbiology workbench (P3 #19) — the lab-facing resulting surface:
@@ -53,6 +67,7 @@ import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
     ModalDialogDirective,
     SubmitGuardDirective,
     ServerTimePipe,
+    DateTimePipe,
     CommonModule,
     FormsModule,
     TranslateModule,
@@ -72,6 +87,8 @@ export class MicrobiologyComponent implements OnInit {
   private readonly confirm = inject(ConfirmService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly roleContext = inject(RoleContextService);
+  // Optional: the specs that build the page without a router still render it.
+  private readonly route = inject(ActivatedRoute, { optional: true });
 
   readonly growthResults = GROWTH_RESULTS;
   readonly methods = SUSCEPTIBILITY_METHODS;
@@ -164,6 +181,30 @@ export class MicrobiologyComponent implements OnInit {
 
   ngOnInit(): void {
     this.load();
+    this.openCultureFromLink();
+  }
+
+  /** QA D4145 (r81, r82): the lab order's « Voir le rapport de culture » opens that report here. */
+  private openCultureFromLink(): void {
+    const cultureId = this.route?.snapshot?.queryParamMap?.get('culture');
+    if (!cultureId) return;
+    this.microService
+      .get(cultureId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (culture) => {
+          if (culture) this.select(culture);
+        },
+        error: () => this.toast.error(this.translate.instant('MICRO.LOAD_FAILED')),
+      });
+  }
+
+  /** QA D4145: the organisms a culture grew, for the list and the lab order. */
+  organisms(culture: MicroCultureResponse): string {
+    return (culture.isolates ?? [])
+      .map((isolate) => isolate.organismName)
+      .filter((name) => !!name)
+      .join(', ');
   }
 
   load(): void {
@@ -254,7 +295,7 @@ export class MicrobiologyComponent implements OnInit {
     // QA D1347: every order in scope, not the 100 newest.
     this.labService.listOrders().subscribe({
       next: (orders) => {
-        this.orders.set(orders);
+        this.orders.set(orders.filter(takesNewCulture));
         this.ordersLoading.set(false);
       },
       error: () => {
@@ -533,4 +574,7 @@ export class MicrobiologyComponent implements OnInit {
     const test = order.labTestName || order.labTestCode || '—';
     return `${patient} — ${test}`;
   }
+
+  /** QA D4176: the order's own number, which tells two orders of one patient for the same test apart. */
+  readonly shortOrderCode = shortOrderCode;
 }

@@ -1,5 +1,6 @@
 package com.example.hms.service;
 
+import com.example.hms.service.recordaccess.RestrictedVisitScope;
 import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.AuditStatus;
 import com.example.hms.exception.BusinessException;
@@ -226,6 +227,10 @@ public class LabResultServiceImpl implements LabResultService {
         // interface account's normal state; a null acting hospital then means
         // "no scope to judge against", which the helpers below already handle.
         UUID actingHospitalId = unscopedIngest ? null : roleValidator.requireActiveHospitalId();
+        // QA D4150: the result of an order sent to another laboratory is entered there. A message from an
+        // analyzer is judged by the hospital that sent it (whoever relays it), a typed result by where it is typed.
+        requireEnteredByPerformingLab(labOrder,
+            ingested && senderHospitalId != null ? senderHospitalId : actingHospitalId);
 
         // Who may record THIS test's result. Role alone cannot answer it: a
         // nurse recording a bedside glucose is doing their job, and the same
@@ -333,9 +338,11 @@ public class LabResultServiceImpl implements LabResultService {
         }
 
         LabResult superseded = null;
+        String correctionReason = null;
         if (!ingested) {
             superseded = requireSupersedable(request.getSupersedesResultId(), lockedOrder);
             requireNoLiveResult(superseded, lockedOrder);
+            correctionReason = requireCorrectionReason(superseded, request.getCorrectionReason());
         }
         LabResult result = labResultMapper.toEntity(request, labOrder, assignment);
         if (!ingested) {
@@ -360,6 +367,8 @@ public class LabResultServiceImpl implements LabResultService {
         if (superseded != null) {
             result.setSupersedesResultId(superseded.getId());
         }
+        // QA D4143: the reason of a correction, and of nothing else, whatever a client sent.
+        result.setCorrectionReason(correctionReason);
         LabResult saved = labResultRepository.save(result);
         // The released row is NOT marked superseded here: an unreleased (or
         // later deleted) correction must not withdraw the value clinicians
@@ -545,10 +554,8 @@ public class LabResultServiceImpl implements LabResultService {
         // released is not work still outstanding — it is a record of what the
         // analyzer said first. Left counted, it would hold the order open for
         // ever, since nobody will ever release a superseded preliminary.
-        Set<UUID> superseded = SupersededLabResults.supersededRowIds(results, results);
-        boolean nothingOutstanding = results.stream()
-            .allMatch(result -> result.isReleased() || superseded.contains(result.getId()));
-        if (!results.isEmpty() && nothingOutstanding) {
+        if (com.example.hms.service.lab.LabOrderCompletion.allReleased(results,
+                labResultRepository.countPendingCulturesForOrder(orderId) == 0, false)) {
             // ...and #721's writer: the status is written by the compare-and-set
             // statement, decided on the value committed under the lock.
             moveStatus(orderId, committedStatus,
@@ -697,6 +704,7 @@ public class LabResultServiceImpl implements LabResultService {
         LabResultResponseDTO response = labResultMapper.toResponseDTO(labResult);
         response.setTrendHistory(toTrendPoints(trend));
         addDetailContext(response, labResult.getLabOrder());
+        addSupersededValue(response, labResult);
         return response;
     }
 
@@ -926,6 +934,8 @@ public class LabResultServiceImpl implements LabResultService {
         if (!labOrder.isHandledBy(activeHospitalId)) {
             throw new ResourceNotFoundException("laborder.notfound");
         }
+        // QA D4150: nor is it edited by the laboratory that sent the order out.
+        requireEnteredByPerformingLab(labOrder, activeHospitalId);
         request.setResultDate(plausibleResultDate(request.getResultDate(), labOrder));
         // r63: a panel's values are checked per component and summarised; a single value as before.
         java.util.List<com.example.hms.model.LabResultComponent> panelValues =
@@ -1071,6 +1081,8 @@ public class LabResultServiceImpl implements LabResultService {
         LabResult labResult = labResultRepository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException(LAB_RESULT_NOT_FOUND));
         requireResultInActiveHospital(labResult);
+        // QA D4150 (class): nor is it deleted by the laboratory that sent the order out.
+        requireEnteredByPerformingLab(labResult.getLabOrder(), roleValidator.requireActiveHospitalId());
         requireNotReleased(labResult);
         // QA D1428 class: nor is the signature taken away with the row.
         if (labResult.getSignedAt() != null) {
@@ -1147,6 +1159,43 @@ public class LabResultServiceImpl implements LabResultService {
             && !requestedPatientId.equals(labOrder.getPatient().getId())) {
             throw new com.example.hms.exception.FieldBusinessException("patientId", "labresult.patientMismatch");
         }
+    }
+
+    /**
+     * QA D4143 (r81): a correction of a released result says why. A culture report and a blood grouping both
+     * ask for the reason of a correction; a corrected creatinine carried none, and the clinician who had acted
+     * on the first value had nothing to read. Null for a result that corrects nothing.
+     */
+    static String requireCorrectionReason(LabResult superseded, String reason) {
+        if (superseded == null) {
+            return null;
+        }
+        if (reason == null || reason.isBlank()) {
+            throw new com.example.hms.exception.FieldBusinessException("correctionReason",
+                "labresult.correction.reasonRequired");
+        }
+        return reason.trim();
+    }
+
+    /**
+     * QA D4143: the value a correction replaced, read for the single-result read of the correction. The
+     * replaced result stays on record (marked superseded) and no list shows it; this is where its value is read.
+     */
+    private void addSupersededValue(LabResultResponseDTO response, LabResult correction) {
+        UUID supersededId = correction.getSupersedesResultId();
+        if (supersededId == null) {
+            return;
+        }
+        labResultRepository.findById(supersededId)
+            // Only a released value of the same order: what the clinician may have read and acted on.
+            .filter(old -> old.getReleasedAt() != null && old.getLabOrder() != null && correction.getLabOrder() != null
+                && Objects.equals(old.getLabOrder().getId(), correction.getLabOrder().getId()))
+            .ifPresent(old -> {
+                response.setSupersededResultValue(old.getResultValue());
+                response.setSupersededResultUnit(LabResultMapper.unitOrTestUnit(old.getResultUnit(),
+                    old.getLabOrder().getLabTestDefinition()));
+                response.setSupersededReleasedAt(old.getReleasedAt());
+            });
     }
 
     /**
@@ -1292,10 +1341,38 @@ public class LabResultServiceImpl implements LabResultService {
         requireReleasedForClinician(labResult);
 
         UUID actorId = authService.getCurrentUserId();
+        boolean selfAcknowledged = requireNotResultSender(labResult, actorId);
         LabResult updated = criticalValueNotificationService.recordReadBack(
             labResult, request.getRepeatedValue(), actorId, resolveActorDisplay(actorId),
             acknowledgingRole(), request.getChannel());
+        // The audit row names the result and its patient, and says when the sender read back his own value.
+        com.example.hms.security.audit.WriteAuditDetail.describe(AuditEventType.LAB_RESULT_ACKNOWLEDGED, labResult.getId(),
+            labResult.getLabOrder() != null && labResult.getLabOrder().getPatient() != null
+                ? labResult.getLabOrder().getPatient().getId() : null,
+            java.util.Map.of("criticalReadBack", true, "selfAcknowledged", selfAcknowledged));
         return labResultMapper.toResponseDTO(updated);
+    }
+
+    /**
+     * QA D4951 (r82) class: a critical value is read back by the clinician who receives it, never by whoever sent
+     * it — the person who released the result or phoned it through. The roles of the endpoint already keep the
+     * laboratory out; this also covers a clinician who entered and released a result himself.
+     */
+    private static boolean requireNotResultSender(LabResult labResult, UUID actorId) {
+        if (actorId == null) {
+            return false;
+        }
+        if (!actorId.equals(labResult.getReleasedByUserId()) && !actorId.equals(labResult.getCriticalCommunicatedByUserId())) {
+            return false;
+        }
+        // Owner decision 2026-11-28 (review of #1411): the sender who also ordered the test treats the patient (a
+        // clinic with one doctor); his read-back stands, and its audit row says it was his own.
+        LabOrder order = labResult.getLabOrder();
+        com.example.hms.model.Staff ordering = order == null ? null : order.getOrderingStaff();
+        if (ordering != null && ordering.getUser() != null && actorId.equals(ordering.getUser().getId())) {
+            return true;
+        }
+        throw new BusinessException("lab.criticalReadBack.bySender");
     }
 
     /** The clinical role the caller acts under (the endpoint admits only these), for the acknowledgement record. */
@@ -1463,6 +1540,19 @@ public class LabResultServiceImpl implements LabResultService {
         } catch (RuntimeException ex) {
             LOG.warn("Cross-hospital disclosure accounting failed for a performing-laboratory result read at {}: {}",
                 actingHospitalId, ex.getMessage());
+        }
+    }
+
+    /**
+     * QA D4150 (r81): entering a result, like releasing it, is the running laboratory's work. The ordering
+     * hospital's laboratory typed the value of an order it had sent out: the value then sat in the performing
+     * laboratory's validation queue as if it were theirs, and their own entry was refused as a second result.
+     * A caller with no hospital scope (a super-admin in global view) is not judged here.
+     */
+    static void requireEnteredByPerformingLab(LabOrder labOrder, UUID enteringHospitalId) {
+        if (enteringHospitalId != null && labOrder != null && labOrder.isPerformedExternally()
+                && !labOrder.isPerformedAt(enteringHospitalId)) {
+            throw new com.example.hms.exception.FieldBusinessException("labOrderId", "lab.result.entryOtherLab");
         }
     }
 
@@ -1655,6 +1745,10 @@ public class LabResultServiceImpl implements LabResultService {
             throw new com.example.hms.exception.FieldBusinessException("qcOverrideReason", "lab.qc.releaseBlocked",
                 test != null ? test.getName() : "");
         }
+        if (!com.example.hms.service.clinicalrules.ClinicalOverrideReason.isSufficient(reason)) {
+            throw new com.example.hms.exception.FieldBusinessException("qcOverrideReason", "clinical.override.reasonMin");
+        }
+        reason = com.example.hms.service.clinicalrules.ClinicalOverrideReason.trim(reason);
         labResult.setQcOverrideReason(reason);
         labResult.setQcOverrideEventId(blocking.get().getId());
         labResult.setQcOverrideByUserId(actorId);
@@ -2057,12 +2151,13 @@ public class LabResultServiceImpl implements LabResultService {
             throw new BusinessException("lab.result.signHospitalUnknown");
         }
 
-        boolean allowed = roleValidator.isDoctor(userId, hospitalId)
+        // QA D5002 (r82): a physician and a surgeon sign as a doctor does; a refusal is a 403.
+        boolean allowed = roleValidator.isSigningPhysician(userId, hospitalId)
             || roleValidator.isMidwife(userId, hospitalId)
             || roleValidator.isLabScientist(userId, hospitalId);
 
         if (!allowed) {
-            throw new BusinessException("lab.result.signRoleRequired");
+            throw new com.example.hms.exception.ClientSafeAccessDeniedException("lab.result.signRoleRequired");
         }
     }
 
@@ -2224,6 +2319,10 @@ public class LabResultServiceImpl implements LabResultService {
                 rule.getId(), rule.getReflexTestDefinition().getId());
             return;
         }
+        if (!reflexDef.isOrderable()) {
+            LOG.warn("Reflex rule {} references an unavailable or unapproved test definition; no new order created", rule.getId());
+            return;
+        }
         LabOrder child = LabOrder.builder()
             .patient(parent.getPatient())
             .orderingStaff(parent.getOrderingStaff())
@@ -2280,7 +2379,7 @@ public class LabResultServiceImpl implements LabResultService {
             return;
         }
         if (!holdsLabResultAuthorRole(userId, hospitalId)) {
-            throw new BusinessException("lab.result.noRoleHere");
+            throw new com.example.hms.exception.ClientSafeAccessDeniedException("lab.result.noRoleHere");
         }
     }
 
@@ -2288,7 +2387,7 @@ public class LabResultServiceImpl implements LabResultService {
     private boolean holdsLabResultAuthorRole(UUID userId, UUID hospitalId) {
         return roleValidator.hasRole(userId, hospitalId, "ROLE_LAB_SCIENTIST")
             || roleValidator.isMidwife(userId, hospitalId)
-            || roleValidator.isDoctor(userId, hospitalId)
+            || roleValidator.isSigningPhysician(userId, hospitalId)
             || roleValidator.isNurse(userId, hospitalId)
             || roleValidator.isLabTechnician(userId, hospitalId)
             || roleValidator.isLabManager(userId, hospitalId)
@@ -2396,10 +2495,14 @@ public class LabResultServiceImpl implements LabResultService {
         Set<UUID> readable = new java.util.HashSet<>(
             recordAccessPolicy.readableHospitalIds(currentPrincipalUserId(), patientId, actingHospitalId));
         readable.add(actingHospitalId);
+        // A result follows the restriction of the visit its order was placed in.
+        RestrictedVisitScope restricted = RestrictedVisitScope.of(
+            recordAccessPolicy.withheldVisits(currentPrincipalUserId(), patientId, actingHospitalId));
         List<LabResult> readableRows = labResultRepository.findTrendReadableAt(patientId, testDefinitionId,
                 readable, actingHospitalId, false, window)
             .stream()
             .filter(r -> isReadableAt(r, actingHospitalId, readable))
+            .filter(restricted::admits)
             .toList();
         // QA D211: outside the laboratory an unreleased value is not a result
         // yet, in a trend any more than on its own. QA D741: nor is a released

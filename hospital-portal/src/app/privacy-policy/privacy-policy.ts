@@ -1,10 +1,11 @@
 import { Component, ChangeDetectionStrategy } from '@angular/core';
+import { explicitLangChoice } from '../shared/i18n/app-locale';
 
 @Component({
   selector: 'app-privacy-policy',
   standalone: true,
   template: `
-    <div class="privacy-policy">
+    <main class="privacy-policy">
       <div class="lang-toggle">
         <button [class.active]="lang === 'en'" (click)="setLang('en')">English</button>
         <button [class.active]="lang === 'fr'" (click)="setLang('fr')">Français</button>
@@ -415,7 +416,7 @@ import { Component, ChangeDetectionStrategy } from '@angular/core';
           </section>
         }
       </div>
-    </div>
+    </main>
   `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [
@@ -487,12 +488,25 @@ export class PrivacyPolicyComponent {
   lang: 'en' | 'fr' = 'en';
 
   constructor() {
-    // Auto-detect browser language
-    const browserLang = (navigator.language || '').toLowerCase();
-    this.lang = browserLang.startsWith('fr') ? 'fr' : 'en';
+    this.lang = initialPolicyLang();
   }
 
   setLang(lang: 'en' | 'fr') {
     this.lang = lang;
   }
+}
+
+/**
+ * QA D5008 (r82): the portal's language decides first: a user who chose English read
+ * the whole policy in French because the browser's own language is French. The policy
+ * exists in English and French; Spanish reads the English text. Without a choice made
+ * in the portal, the browser's language decides, as before.
+ */
+export function initialPolicyLang(
+  choice: string | null = explicitLangChoice(),
+  browserLang: string = typeof navigator === 'undefined' ? '' : navigator.language || '',
+): 'en' | 'fr' {
+  if (choice === 'fr') return 'fr';
+  if (choice === 'en' || choice === 'es') return 'en';
+  return browserLang.toLowerCase().startsWith('fr') ? 'fr' : 'en';
 }

@@ -84,6 +84,41 @@ public class PatientProxy extends BaseEntity {
     @Column(name = "relationship_verified_by_user_id")
     private java.util.UUID relationshipVerifiedByUserId;
 
+    /**
+     * QA D4803 (r82, V483): father, mother or legal guardian, when the desk gave the grant after an in-person
+     * check. NULL on a grant the patient gave, or one a recorded birth gave.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "guardian_relationship", length = 20)
+    private com.example.hms.enums.GuardianRelationship guardianRelationship;
+
+    /** V483: the document staff checked (type; the reference is below, encrypted). */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "verification_document_type", length = 30)
+    private com.example.hms.enums.IdentityDocumentType verificationDocumentType;
+
+    /** V483: the reference of the document checked (an identity document number). */
+    @jakarta.persistence.Convert(converter = com.example.hms.security.EncryptedStringConverter.class)
+    @Column(name = "verification_document_reference", columnDefinition = "TEXT")
+    private String verificationDocumentReference;
+
+    /** V483: the staff member who gave the grant at the desk; NULL on a grant the patient gave. */
+    @Column(name = "granted_by_staff_user_id")
+    private java.util.UUID grantedByStaffUserId;
+
+    /** V483: the hospital the desk gave the grant at. */
+    @Column(name = "granted_at_hospital_id")
+    private java.util.UUID grantedAtHospitalId;
+
+    /** V483: who withdrew the grant (the patient, or staff at the desk). */
+    @Column(name = "revoked_by_user_id")
+    private java.util.UUID revokedByUserId;
+
+    /** V483: why staff withdrew it (their words, encrypted). */
+    @jakarta.persistence.Convert(converter = com.example.hms.security.EncryptedStringConverter.class)
+    @Column(name = "revocation_reason", columnDefinition = "TEXT")
+    private String revocationReason;
+
     /** A parent or legal guardian whose relationship staff verified. */
     public boolean isVerifiedParentOrGuardian() {
         return relationshipVerifiedAt != null

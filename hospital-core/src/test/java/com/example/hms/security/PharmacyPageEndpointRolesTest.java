@@ -75,6 +75,15 @@ class PharmacyPageEndpointRolesTest {
             // Round 18 (QA D935): the paediatric dose limits are the pharmacy's
             // (and the hospital admin's); a doctor or store manager reads them.
             Map.entry("medication-catalog#updatePediatricDosing", "canEditDosing()"),
+            // Go-live D2 (V385): the approval queue and its count are read by those who propose and those
+            // who decide (not the store manager); an entry is submitted as it stands by whoever manages it.
+            Map.entry("medication-catalog#listCatalogVersions", "canSeeApprovals()"),
+            Map.entry("medication-catalog#requestCatalogApproval", "canSubmitAsIs(hItem)"),
+            // QA D4183 (r81): the count sheet and the confirmation are offered to the counting roles only;
+            // the accountant reads the recorded counts and the reconciliation.
+            Map.entry("stock-count#listInventoryByPharmacy", "@if (canCount()) {"),
+            Map.entry("stock-count#listLotsByPharmacy", "@if (canCount()) {"),
+            Map.entry("stock-count#listWitnessCandidates", "@if (canCount() && (count.status === 'PENDING'"),
             Map.entry("pharmacy-registry#createPharmacy", "canManage()"),
             Map.entry("pharmacy-registry#updatePharmacy", "canManage()"),
             Map.entry("pharmacy-registry#deletePharmacy", "canManage()"),

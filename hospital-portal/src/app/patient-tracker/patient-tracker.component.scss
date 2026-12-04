@@ -392,6 +392,8 @@
   border-radius: 14px;
 }
 .flow-metric > .material-symbols-outlined {
+  // QA D4112 (r82): the padding goes outside the 1em icon box, never into the glyph.
+  box-sizing: content-box;
   grid-row: span 2;
   padding: 10px;
   background: #e3f2ed;

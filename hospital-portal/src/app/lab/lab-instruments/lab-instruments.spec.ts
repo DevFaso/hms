@@ -1,3 +1,4 @@
+import { formatDate } from '@angular/common';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
@@ -96,6 +97,26 @@ describe('LabInstrumentsComponent', () => {
     expect(component.loading()).toBeFalse();
     expect(component.instruments().length).toBe(2);
     expect(component.totalElements()).toBe(2);
+  });
+
+  it('shows the next calibration and maintenance dates even when they are overdue', () => {
+    fixture.detectChanges();
+    flushInstruments({
+      ...PAGED,
+      content: [
+        mockInstrument({
+          nextCalibrationDate: '2025-03-15',
+          nextMaintenanceDate: '2025-04-21',
+          calibrationOverdue: true,
+          maintenanceOverdue: true,
+        }),
+      ],
+    });
+    fixture.detectChanges();
+    const row = (fixture.nativeElement as HTMLElement).querySelector('tbody tr')!;
+    expect(row.textContent).toContain(formatDate('2025-03-15', 'mediumDate', 'en-US'));
+    expect(row.textContent).toContain(formatDate('2025-04-21', 'mediumDate', 'en-US'));
+    expect(row.textContent).toContain('LAB_INSTRUMENTS.OVERDUE');
   });
 
   it('should show loading state initially', () => {
@@ -213,6 +234,41 @@ describe('LabInstrumentsComponent', () => {
     expect(component.saving()).toBeFalse();
 
     // Reload triggered
+    flushInstruments();
+  });
+
+  it('QA D4153: the form offers the five dates and sends the ones entered, an emptied one as no date', () => {
+    fixture.detectChanges();
+    flushInstruments();
+
+    component.openCreate();
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    for (const field of [
+      'installationDate',
+      'lastCalibrationDate',
+      'nextCalibrationDate',
+      'lastMaintenanceDate',
+      'nextMaintenanceDate',
+    ]) {
+      const input = el.querySelector<HTMLInputElement>(`[data-testid="instrument-${field}"]`);
+      expect(input?.type).withContext(field).toBe('date');
+    }
+
+    component.form.name = 'Ionogramme';
+    component.form.serialNumber = 'SN-DATES';
+    component.form.installationDate = '2026-01-15';
+    component.form.nextCalibrationDate = '2026-12-01';
+    component.form.lastMaintenanceDate = '';
+    component.save();
+
+    const req = httpMock.expectOne(
+      (r) => r.url.includes('/lab/instruments/hospital/h-1') && r.method === 'POST',
+    );
+    expect(req.request.body.installationDate).toBe('2026-01-15');
+    expect(req.request.body.nextCalibrationDate).toBe('2026-12-01');
+    expect(req.request.body.lastMaintenanceDate).toBeUndefined();
+    req.flush(mockInstrument({ id: 'inst-dates' }));
     flushInstruments();
   });
 

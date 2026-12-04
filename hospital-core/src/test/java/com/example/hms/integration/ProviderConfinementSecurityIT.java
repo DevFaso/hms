@@ -215,6 +215,7 @@ class ProviderConfinementSecurityIT extends BaseIT {
             for (MockHttpServletRequestBuilder request : List.of(
                     get("/me/patient/profile"),
                     get("/me/patient/appointments"),
+                    delete("/me/push-devices/{installationId}", UUID.randomUUID()),
                     get("/patients/{patientId}/record-sharing/opt-out", UUID.randomUUID()))) {
                 MvcResult result = as(token, request);
                 assertThat(refusalShape(result)).as("reached the handler: " + label(result))
@@ -231,6 +232,7 @@ class ProviderConfinementSecurityIT extends BaseIT {
 
         for (MockHttpServletRequestBuilder request : List.of(
                 get("/me/patient/profile"),
+                delete("/me/push-devices/{installationId}", UUID.randomUUID()),
                 get("/patients/{patientId}/record-sharing/opt-out", UUID.randomUUID()))) {
             MvcResult result = as(pharmacist, request);
             assertThat(refusalShape(result)).as(label(result)).isEqualTo(unmapped);

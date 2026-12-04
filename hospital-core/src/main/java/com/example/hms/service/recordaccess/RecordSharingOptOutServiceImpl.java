@@ -92,6 +92,34 @@ public class RecordSharingOptOutServiceImpl implements RecordSharingOptOutServic
         return toDto(patientId, row);
     }
 
+    @Override
+    @Transactional
+    public RecordSharingOptOutDTO revokeWithGuardian(UUID patientId, UUID actorUserId,
+                                                     com.example.hms.enums.GuardianRelationship relationship,
+                                                     com.example.hms.enums.IdentityDocumentType documentType,
+                                                     String documentReference, Boolean minorCoApproved,
+                                                     Locale locale) {
+        Patient patient = requirePatient(patientId, actorUserId);
+        PatientRecordSharingOptOut row = optOutRepository
+            .findFirstByPatient_IdAndRevokedAtIsNullOrderByOptedOutAtDesc(patientId)
+            .orElseThrow(() -> new ConflictException(messageSource.getMessage(
+                "recordaccess.optout.none", new Object[]{patientId}, locale)));
+        row.setRevokedAt(LocalDateTime.now());
+        row.setRevokedByUserId(actorUserId);
+        row.setReopenedGuardianRelationship(relationship);
+        row.setReopenedGuardianDocumentType(documentType);
+        row.setReopenedGuardianDocumentReference(documentReference == null ? null : documentReference.trim());
+        row.setReopenedMinorCoApproved(minorCoApproved);
+        row = optOutRepository.save(row);
+        audit(patient, actorUserId, "Minor's cross-hospital record sharing re-opened at the desk with a parent or guardian",
+            Map.of("patientId", patientId.toString(),
+                "guardianRelationship", String.valueOf(relationship),
+                "documentType", String.valueOf(documentType),
+                "minorCoApproved", String.valueOf(minorCoApproved)));
+        log.info("[record-access] opt-out revoked at the desk with a guardian for patient {}", patientId);
+        return toDto(patientId, row);
+    }
+
     /**
      * Who may reach this patient's consent row. A patient reaches their own; a
      * super-admin in global view reaches any; every staff role goes through the
@@ -124,6 +152,10 @@ public class RecordSharingOptOutServiceImpl implements RecordSharingOptOutServic
      * from undoing the opt-out.
      */
     private void audit(Patient patient, UUID actorUserId, String description) {
+        audit(patient, actorUserId, description, Map.of("patientId", patient.getId().toString()));
+    }
+
+    private void audit(Patient patient, UUID actorUserId, String description, Map<String, Object> details) {
         UUID patientId = patient.getId();
         // QA D533: the hospital the desk acts at, captured now (the callback
         // may run after the request context is gone); the audit service anchors
@@ -146,7 +178,7 @@ public class RecordSharingOptOutServiceImpl implements RecordSharingOptOutServic
                     .entityType("PATIENT_RECORD_SHARING_OPTOUT")
                     .resourceId(patientId.toString())
                     .eventDescription(description)
-                    .details(Map.of("patientId", patientId.toString()))
+                    .details(details)
                     .build());
             } catch (RuntimeException ex) {
                 log.warn("[record-access] audit emission failed for patient {}: {}", patientId, ex.getMessage());

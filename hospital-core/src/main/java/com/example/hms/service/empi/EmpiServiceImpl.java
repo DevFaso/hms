@@ -212,8 +212,9 @@ public class EmpiServiceImpl implements EmpiService, EmpiAuthorisedMergePort {
         }
         if (scope.hospitalId() == null
             || !registrationRepository.existsByPatientIdAndHospitalId(patientId, scope.hospitalId())) {
-            throw new org.springframework.security.access.AccessDeniedException(
-                MessageUtil.resolve(MSG_MERGE_CROSS_TENANT));
+            // Deliberately generic (QA r82 D5153 guard): the patient is not registered here, and a sentence about
+            // "another hospital" would tell the caller it is registered elsewhere. The handler answers « Accès refusé ».
+            throw new org.springframework.security.access.AccessDeniedException("access.denied");
         }
     }
 

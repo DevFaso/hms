@@ -104,6 +104,18 @@
   }
 }
 
+// QA D4184 (r81): the product of a lot, in the expiry report.
+.lot-product {
+  min-width: 11rem;
+  white-space: normal;
+}
+
+.lot-form {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
 // Alerts tab
 .alerts-header {
   margin-bottom: 1rem;
@@ -355,5 +367,14 @@ tr.expiring-soon td {
   display: block;
   font-size: 0.75rem;
   color: var(--text-secondary, #5b6472);
+  overflow-wrap: anywhere;
+}
+
+// QA D4181 (r81): the reason an item is free of charge, under its badge, never wider than the price column.
+.free-reason {
+  display: block;
+  max-width: 16rem;
+  font-size: 0.8125rem;
+  color: var(--text-secondary, inherit);
   overflow-wrap: anywhere;
 }

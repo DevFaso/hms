@@ -93,6 +93,8 @@ public class TransfusionServiceImpl implements TransfusionService {
     /** Request properties a refusal names (QA D1352 class, round 30). */
     private static final String FIELD_BLOOD_UNIT_ID = "bloodUnitId";
     private static final String FIELD_REASON = "reason";
+    /** QA D3906: the « ajouter une unité » step a bag beyond the units requested needs. */
+    private static final String FIELD_ADDITIONAL_UNIT = "additionalUnit";
     /** The stop_reason and discard_reason columns. */
     private static final int MAX_REASON_LENGTH = 500;
 
@@ -115,7 +117,6 @@ public class TransfusionServiceImpl implements TransfusionService {
     public static final String RELEASE_REVIEW_BODY_KEY = "transfusion.emergency.incompatible.inBasketBody";
     static final String RELEASE_REFERENCE_TYPE = "TRANSFUSION_EMERGENCY_RELEASE";
     private static final String FIELD_RELEASE_TYPE = "releaseType";
-    private static final String FIELD_AUTHORISER = "authoriserUserId";
     private static final String FIELD_COMPATIBLE = "compatible";
     private static final String FIELD_NEGATIVE_UNOBTAINABLE = "negativeUnobtainable";
     private static final int MAX_AUDIT_SHOWN_IDS = 20;
@@ -167,6 +168,28 @@ public class TransfusionServiceImpl implements TransfusionService {
         this.antibodyScreen = antibodyScreen;
     }
 
+    /**
+     * Owner decision 2026-11-25 (V380): the one decision service for O RhD positive red cells in an emergency
+     * (rule set EMERGENCY_O_POSITIVE_AUTHORITY). Setter injection, required: every release below goes through it.
+     */
+    private com.example.hms.service.transfusion.OPositiveReleaseAuthorityService positiveAuthority;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setPositiveAuthority(com.example.hms.service.transfusion.OPositiveReleaseAuthorityService positiveAuthority) {
+        this.positiveAuthority = positiveAuthority;
+    }
+
+    /**
+     * QA D4141: the second bedside checker's own confirmation. Setter injection, required: no bag is hung
+     * without it.
+     */
+    private com.example.hms.service.transfusion.BedsideVerifierConfirmation bedsideVerifier;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setBedsideVerifier(com.example.hms.service.transfusion.BedsideVerifierConfirmation bedsideVerifier) {
+        this.bedsideVerifier = bedsideVerifier;
+    }
+
     @Override
     public com.example.hms.payload.dto.transfusion.AntibodyStatusResponseDTO recordAntibodyWorkup(
             com.example.hms.payload.dto.transfusion.AntibodyWorkupRequestDTO request) {
@@ -175,18 +198,68 @@ public class TransfusionServiceImpl implements TransfusionService {
         return antibodyScreen.recordWorkup(request, patient, hospitalRef(hospitalId));
     }
 
+    /**
+     * QA D3905: closes the patient's blood-group lab orders a grouping answers. Setter injection; null in a
+     * hand-built unit test.
+     */
+    private com.example.hms.service.transfusion.BloodGroupingOrderCompletion groupingOrders;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setGroupingOrders(com.example.hms.service.transfusion.BloodGroupingOrderCompletion groupingOrders) {
+        this.groupingOrders = groupingOrders;
+    }
+
+    /** QA D4151: the severe reaction on record at any hospital; null in a hand-built unit test. */
+    private com.example.hms.service.transfusion.SevereTransfusionReactionLookup severeReactions;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSevereReactions(com.example.hms.service.transfusion.SevereTransfusionReactionLookup severeReactions) {
+        this.severeReactions = severeReactions;
+    }
+
     @Override
     @Transactional(readOnly = true)
     public com.example.hms.payload.dto.transfusion.AntibodyStatusResponseDTO getAntibodyStatus(UUID patientId) {
         UUID hospitalId = requireHospital();
         Patient patient = patientChartAccess.require(patientId, hospitalId);
-        return antibodyScreen.status(patient.getId(), hospitalId, patient.getFullName());
+        com.example.hms.payload.dto.transfusion.AntibodyStatusResponseDTO status =
+            antibodyScreen.status(patient.getId(), hospitalId, patient.getFullName());
+        // V380: the RhD positive exposure flag rides with the antibody status, which is read whether or not this
+        // hospital ever typed the patient (the new-request form before any grouping).
+        com.example.hms.service.transfusion.OPositiveReleaseAuthorityService.RhdExposure exposure =
+            positiveAuthority.exposureShownAt(patient.getId(), hospitalId);
+        if (status != null && exposure != null) {
+            status.setRhdPositiveExposed(true);
+            status.setRhdPositiveExposedAt(exposure.issuedAt());
+            status.setRhdPositiveExposedHospitalName(exposure.hospitalName());
+            status.setRhdPositiveExposureConfirmed(exposure.confirmed());
+        }
+        // QA D4151: a severe reaction on record, at any hospital, warns whoever asks for blood again.
+        if (status != null && severeReactions != null) {
+            severeReactions.shownAt(patient.getId(), hospitalId).ifPresent(reaction -> {
+                status.setSevereTransfusionReaction(true);
+                status.setSevereTransfusionReactionType(reaction.type());
+                status.setSevereTransfusionReactionAt(reaction.onsetAt());
+                status.setSevereTransfusionReactionHospitalName(reaction.hospitalName());
+            });
+        }
+        return status;
     }
 
     /** The group as it is shown, with the permanent allo-immunisation flag of this hospital's record. */
     private PatientBloodGroupResponseDTO withAntibodyFlag(PatientBloodGroupResponseDTO dto, UUID patientId, UUID hospitalId) {
         if (dto != null && antibodyScreen != null) {
             dto.setAlloImmunised(antibodyScreen.alloImmunisedShownAt(patientId, hospitalId));
+        }
+        if (dto != null) {
+            com.example.hms.service.transfusion.OPositiveReleaseAuthorityService.RhdExposure exposure =
+                positiveAuthority.exposureShownAt(patientId, hospitalId);
+            if (exposure != null) {
+                dto.setRhdPositiveExposed(true);
+                dto.setRhdPositiveExposedAt(exposure.issuedAt());
+                dto.setRhdPositiveExposedHospitalName(exposure.hospitalName());
+                dto.setRhdPositiveExposureConfirmed(exposure.confirmed());
+            }
         }
         return dto;
     }
@@ -251,6 +324,15 @@ public class TransfusionServiceImpl implements TransfusionService {
 
         PatientBloodGroup saved = bloodGroupRepository.save(group);
         moveOpenRequestsOnto(saved);
+        if (groupingOrders != null) {
+            // QA D3905: the blood-group order this grouping answers leaves « En analyse »; one entry, one truth.
+            groupingOrders.closeAnsweredOrders(patient.getId(), hospitalId);
+        }
+        if (saved.getAntibodyScreen() == AntibodyScreenResult.NEGATIVE || saved.getAntibodyScreen() == AntibodyScreenResult.POSITIVE) {
+            // V380: the antibody screen a clinician asked for after an RhD positive exposure is now on record.
+            // A grouping recorded with the screen not done is no screen.
+            positiveAuthority.noteAntibodyScreen(patient.getId(), hospitalId, now);
+        }
         if (antibodyScreen != null) {
             // QA D3351: a positive screen asks the biologist to identify the antibody or refer the sample.
             notifySafely(() -> antibodyScreen.askBiologistToIdentify(saved), saved.getId());
@@ -386,6 +468,28 @@ public class TransfusionServiceImpl implements TransfusionService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<BloodUnitResponseDTO> listAssignableUnits(UUID requestId) {
+        if (requestId == null) {
+            return unitRepository.findAssignable(requireHospital(), LocalDate.now(clock))
+                .stream().map(mapper::toDto).toList();
+        }
+        TransfusionRequest request = loadRequestScoped(requestId);
+        // The screen a crossmatch would use (currentScreen), read without moving the request onto it.
+        PatientBloodGroup group = request.getPatient() == null || request.getHospital() == null
+            ? request.getBloodGroup()
+            : bloodGroupRepository.findByPatient_IdAndHospital_IdAndSupersededFalse(
+                    request.getPatient().getId(), request.getHospital().getId())
+                .orElse(request.getBloodGroup());
+        return unitRepository.findAssignable(requireHospital(), LocalDate.now(clock)).stream()
+            .filter(unit -> unit.getProductType() == request.getProductType())
+            .filter(unit -> group == null || group.getAboGroup() == null
+                || serologicallyCompatible(group, unit, request) || isPlateletRhOnlyMismatch(group, unit, request))
+            .map(mapper::toDto)
+            .toList();
+    }
+
+    @Override
     public BloodUnitResponseDTO discardUnit(UUID unitId, String reason) {
         if (!StringUtils.hasText(reason)) {
             throw new com.example.hms.exception.FieldBusinessException("reason", "transfusion.unit.discardReasonRequired");
@@ -400,6 +504,13 @@ public class TransfusionServiceImpl implements TransfusionService {
         if (unit.getStatus() == BloodUnitStatus.DISCARDED) {
             throw new BusinessException("transfusion.unit.alreadyDiscarded", unit.getUnitNumber());
         }
+        // QA D4178 (same class): a bag out of the laboratory and never hung is not written off from the
+        // stock screen, which closed the follow-up of its release on the word that it was never given.
+        // The laboratory records its return, and what it found (recordUnitReturn).
+        if (unit.getStatus() == BloodUnitStatus.ISSUED
+                && administrationRepository.findByBloodUnit_Id(unit.getId()).isEmpty()) {
+            throw new BusinessException("transfusion.unit.discardIssued", unit.getUnitNumber());
+        }
         // QA CX-008 sibling: a bag running into a patient is stopped at the
         // bedside, which is what discards it; the stock screen cannot.
         if (administrationRepository.findByBloodUnit_Id(unit.getId())
@@ -408,6 +519,8 @@ public class TransfusionServiceImpl implements TransfusionService {
         }
         unit.setStatus(BloodUnitStatus.DISCARDED);
         unit.setDiscardReason(reason);
+        // V380: discarded without being hung (a hung bag's release is already written as given).
+        positiveAuthority.noteBagBack(unit.getId());
         return mapper.toDto(unitRepository.save(unit));
     }
 
@@ -564,18 +677,144 @@ public class TransfusionServiceImpl implements TransfusionService {
         if (administrationRepository.existsByRequest_IdAndStatus(requestId, TransfusionAdministrationStatus.IN_PROGRESS)) {
             throw new BusinessException("transfusion.request.inProgress");
         }
-        // Release anything held for this patient rather than stranding it. A bag
+        // Release anything reserved for this patient rather than stranding it. A bag
         // that has been hung never goes back to stock, whatever its status reads.
+        List<BloodUnit> outOfTheLab = new ArrayList<>();
         for (BloodUnit unit : unitRepository.findByRequest_IdOrderByUnitNumberAsc(requestId)) {
-            boolean held = unit.getStatus() == BloodUnitStatus.CROSSMATCHED || unit.getStatus() == BloodUnitStatus.ISSUED;
-            if (held && administrationRepository.findByBloodUnit_Id(unit.getId()).isEmpty()) {
+            if (administrationRepository.findByBloodUnit_Id(unit.getId()).isPresent()) {
+                continue;
+            }
+            if (unit.getStatus() == BloodUnitStatus.CROSSMATCHED) {
+                // Reserved and still in the laboratory's fridge: it is simply free again.
                 unit.setStatus(BloodUnitStatus.RETURNED);
                 unitRepository.save(unit);
+                positiveAuthority.noteBagBack(unit.getId());
+            } else if (unit.getStatus() == BloodUnitStatus.ISSUED) {
+                // QA D4178: an issued bag has left the laboratory. The prescriber's word does not bring it
+                // back: it stays out of stock, with whatever follow-up its release opened, until the
+                // laboratory records what became of it (recordUnitReturn).
+                outOfTheLab.add(unit);
             }
         }
         request.setStatus(TransfusionRequestStatus.CANCELLED);
         request.setCancelReason(reason);
-        return requestRepository.save(request);
+        TransfusionRequest saved = requestRepository.save(request);
+        if (!outOfTheLab.isEmpty()) {
+            notifySafely(() -> fileBagsToRecoverAfterCommit(saved, outOfTheLab), requestId);
+        }
+        return saved;
+    }
+
+    public static final String RECOVER_TITLE_KEY = "transfusion.unit.toRecover.inBasketTitle";
+    public static final String RECOVER_BODY_KEY = "transfusion.unit.toRecover.inBasketBody";
+    public static final String RECOVER_INCOMPATIBLE_BODY_KEY = "transfusion.unit.toRecover.incompatibleBody";
+    /** The reference of the « bag to recover » task, closed when the laboratory records the return. */
+    public static final String UNIT_REFERENCE_TYPE = "BLOOD_UNIT_TO_RECOVER";
+    private static final Set<String> LAB_MANAGER_ROLE_CODES = Set.of(SecurityConstants.ROLE_LAB_MANAGER);
+
+    /**
+     * QA D4178: a request was cancelled with a bag out of the laboratory. Each lab director is asked, after
+     * the commit, to get the bag back and record what became of it. A task, not an alarm: nobody is in danger.
+     */
+    private void fileBagsToRecoverAfterCommit(TransfusionRequest request, List<BloodUnit> units) {
+        fileBagsToRecoverAfterCommit(request, units, false);
+    }
+
+    /**
+     * QA D4178 review: the same task when a bag issued and never hung is found incompatible. It stays out of
+     * stock with its release follow-up open; the laboratory gets it back and records its return.
+     */
+    private void fileBagsToRecoverAfterCommit(TransfusionRequest request, List<BloodUnit> units, boolean incompatible) {
+        List<UUID> readers = labDirectors(request);
+        if (readers.isEmpty()) {
+            // A hospital with no lab director: its lab managers recover the bag.
+            readers = assignmentRepository
+                .findLiveUsersAtHospitalWithRoleCodes(request.getHospital().getId(), LAB_MANAGER_ROLE_CODES)
+                .stream().map(com.example.hms.model.User::getId).distinct().toList();
+        }
+        if (readers.isEmpty()) {
+            log.warn("Transfusion request {} was cancelled with {} bag(s) out of the laboratory and no lab director or manager to tell",
+                request.getId(), units.size());
+            return;
+        }
+        Patient patient = request.getPatient();
+        List<com.example.hms.payload.dto.clinical.CreateInBasketItemRequest> items = new ArrayList<>();
+        for (BloodUnit unit : units) {
+            Object[] titleArgs = {unit.getUnitNumber()};
+            Object[] bodyArgs = {unit.getUnitNumber(), patient != null ? patient.getFullName() : null};
+            for (UUID reader : readers) {
+                com.example.hms.payload.dto.clinical.CreateInBasketItemRequest item = urgentItem(reader, request,
+                    com.example.hms.enums.InBasketItemType.TASK, unit.getId(), UNIT_REFERENCE_TYPE);
+                item.setPriority(com.example.hms.enums.InBasketPriority.NORMAL);
+                item.setTitleKey(RECOVER_TITLE_KEY);
+                if (incompatible) {
+                    item.setBodyKey(RECOVER_INCOMPATIBLE_BODY_KEY);
+                } else {
+                    item.setBodyKey(RECOVER_BODY_KEY);
+                }
+                items.add(staffCopy(item, titleArgs, bodyArgs));
+            }
+        }
+        fileAfterCommit(items, request.getId());
+    }
+
+    /**
+     * QA D4178: the laboratory records what became of a bag it issued and that was never hung. The one way
+     * such a bag re-enters stock, and it takes the laboratory's own statements (cold chain kept, bag
+     * intact); otherwise the bag is out of stock for good. A bag that never came back keeps the follow-up
+     * its release opened: nobody can say it was not given.
+     */
+    @Override
+    public BloodUnitResponseDTO recordUnitReturn(UUID unitId,
+            com.example.hms.payload.dto.transfusion.BloodUnitReturnRequestDTO request) {
+        unitRepository.lockById(unitId);
+        BloodUnit unit = loadUnitScoped(unitId);
+        if (unit.getStatus() != BloodUnitStatus.ISSUED) {
+            throw new BusinessException("transfusion.unit.return.notIssued", unit.getUnitNumber());
+        }
+        // A bag that was hung is opened: it is stopped or completed at the bedside, never returned.
+        if (administrationRepository.findByBloodUnit_Id(unit.getId()).isPresent()) {
+            throw new BusinessException("transfusion.unit.alreadyHung", unit.getUnitNumber());
+        }
+        com.example.hms.enums.BloodUnitReturnOutcome outcome = request.getOutcome();
+        String note = hasText(request.getNote()) ? request.getNote().trim() : null;
+        if (outcome == com.example.hms.enums.BloodUnitReturnOutcome.FIT_FOR_STOCK) {
+            if (!Boolean.TRUE.equals(request.getColdChainKept())) {
+                throw new FieldBusinessException("coldChainKept", "transfusion.unit.return.coldChainRequired");
+            }
+            if (!Boolean.TRUE.equals(request.getBagIntact())) {
+                throw new FieldBusinessException("bagIntact", "transfusion.unit.return.intactRequired");
+            }
+            if (unit.isExpiredOn(LocalDate.now(clock))) {
+                throw new FieldBusinessException("outcome", "transfusion.unit.expired", unit.getUnitNumber(),
+                    DisplayDates.date(unit.getExpiresOn()));
+            }
+            unit.setStatus(BloodUnitStatus.RETURNED);
+            // V380: an O positive bag that came back unused exposed nobody; its follow-up is closed.
+            positiveAuthority.noteBagBack(unit.getId());
+        } else {
+            if (note == null) {
+                throw new FieldBusinessException("note", "transfusion.unit.return.noteRequired");
+            }
+            unit.setStatus(BloodUnitStatus.DISCARDED);
+            unit.setDiscardReason(note);
+            if (outcome == com.example.hms.enums.BloodUnitReturnOutcome.UNFIT_DESTROYED) {
+                // The laboratory holds the bag: nobody received it.
+                positiveAuthority.noteBagBack(unit.getId());
+            }
+            // NOT_RECOVERED: the follow-up of its release stays open.
+        }
+        UUID actorId = roleValidator.getCurrentUserId();
+        unit.setReturnOutcome(outcome);
+        unit.setReturnRecordedAt(LocalDateTime.now(clock));
+        unit.setReturnRecordedByUserId(actorId);
+        unit.setReturnRecordedByName(actorId == null ? null : userRepository.findById(actorId)
+            .map(com.example.hms.mapper.TransfusionMapper::userName).orElse(null));
+        unit.setReturnNote(note);
+        BloodUnit saved = unitRepository.save(unit);
+        // The « bag to recover » task is done: the laboratory has recorded what became of the bag.
+        inBasketService.removeOpenItemsForReference(saved.getId(), UNIT_REFERENCE_TYPE);
+        return mapper.toDto(saved);
     }
 
     // ── Crossmatch and issue ────────────────────────────────────────────
@@ -660,6 +899,11 @@ public class TransfusionServiceImpl implements TransfusionService {
         if (Boolean.TRUE.equals(request.getCompatible()) && !serologicallyCompatible) {
             boolean rhOnly = isPlateletRhOnlyMismatch(group, unit, transfusionRequest);
             boolean overridden = rhOnly && hasText(request.getIncompatibilityReason());
+            if (overridden && !com.example.hms.service.clinicalrules.ClinicalOverrideReason.isSufficient(request.getIncompatibilityReason())) {
+                // QA r81 D4108 class: an override reason is at least 10 non-whitespace characters. An
+                // incompatible RESULT's reason below is a laboratory finding (« Anti-K ») and keeps its own rule.
+                throw new FieldBusinessException("incompatibilityReason", "clinical.override.reasonMin");
+            }
             if (!overridden) {
                 throw new com.example.hms.exception.FieldBusinessException("incompatibilityReason", rhOnly ? "transfusion.crossmatch.incompatibleRhOverridable" : "transfusion.crossmatch.incompatible",
                     unit.getUnitNumber(),
@@ -741,16 +985,24 @@ public class TransfusionServiceImpl implements TransfusionService {
             if ((unit.getStatus() == BloodUnitStatus.ISSUED || hung != null) && !alreadyIncompatible) {
                 notifySafely(() -> fileIncompatibleResultAfterCommit(transfusionRequest, unit, hung, saved), saved.getId());
             }
+            // QA D4178 review: an issued bag never hung stays out of stock; the laboratory is asked to get it back.
+            if (hung == null && unit.getStatus() == BloodUnitStatus.ISSUED && !alreadyIncompatible) {
+                notifySafely(() -> fileBagsToRecoverAfterCommit(transfusionRequest, List.of(unit), true),
+                    saved.getId());
+            }
             // A running bag stays what it is: it is not back at the lab, and only the
             // clinician stops it. Stopping or finishing it closes it as any other. A bag whose
             // transfusion ended keeps its final status, and so does its request.
-            if (hung == null
-                    && (unit.getStatus() == BloodUnitStatus.CROSSMATCHED || unit.getStatus() == BloodUnitStatus.ISSUED)) {
-                // A bag reserved here, or out and not hung, and now found incompatible goes
-                // back to the lab. Left as it was, nothing could ever release it: issue and
-                // hang refuse it, and it is hidden from the units that can be crossmatched.
+            // QA D4178 (class): a bag that was issued is out of the laboratory. An incompatible result does not
+            // bring it back: it stays ISSUED (hang refuses it), its release follow-up stays open, and it re-enters
+            // stock only through the laboratory's recorded return (recordUnitReturn).
+            if (hung == null && unit.getStatus() == BloodUnitStatus.CROSSMATCHED) {
+                // A bag reserved here, still in the laboratory's fridge, and now found incompatible is
+                // free again. Left as it was, nothing could ever release it: issue and hang refuse it,
+                // and it is hidden from the units that can be crossmatched.
                 unit.setStatus(BloodUnitStatus.RETURNED);
                 unitRepository.save(unit);
+                positiveAuthority.noteBagBack(unit.getId());
             }
         }
         return mapper.toDto(saved);
@@ -920,7 +1172,10 @@ public class TransfusionServiceImpl implements TransfusionService {
      * against which request, of which type, ids only: the callback has no session.
      */
     private EmergencyBloodRelease recordRelease(TransfusionRequest request, BloodUnit unit, EmergencyReleaseType type,
-                                                String reason, UUID authoriserUserId, List<BloodUnit> negativeShown) {
+                                                String reason,
+                                                com.example.hms.service.transfusion.OPositiveReleaseAuthorityService.Authorisation authorisation,
+                                                UUID authoriserUserId, List<BloodUnit> negativeShown,
+                                                List<BloodUnit> negativeOnHand) {
         UUID actorUserId = roleValidator.getCurrentUserId();
         EmergencyBloodRelease saved = releaseRepository.save(EmergencyBloodRelease.builder()
             .request(request)
@@ -936,6 +1191,8 @@ public class TransfusionServiceImpl implements TransfusionService {
             .negativeUnitsShown(negativeShown.isEmpty() ? null
                 : negativeShown.stream().map(BloodUnit::getUnitNumber).collect(java.util.stream.Collectors.joining(", ")))
             .build());
+        // V380: O positive red cells keep their decision beside the release row, and what follows it is filed.
+        positiveAuthority.record(saved, authorisation, request, unit, negativeStatus(authorisation, negativeShown, negativeOnHand));
         UUID hospitalId = request.getHospital().getId();
         UUID requestId = request.getId();
         UUID unitId = unit.getId();
@@ -957,6 +1214,21 @@ public class TransfusionServiceImpl implements TransfusionService {
             }
         });
         return saved;
+    }
+
+    /** Why O negative did not go out instead, for the decision row of an O positive release. */
+    private static com.example.hms.enums.ONegativeStatus negativeStatus(
+            com.example.hms.service.transfusion.OPositiveReleaseAuthorityService.Authorisation authorisation,
+            List<BloodUnit> negativeShown, List<BloodUnit> negativeOnHand) {
+        if (!negativeShown.isEmpty()) {
+            return com.example.hms.enums.ONegativeStatus.STATED_UNOBTAINABLE;
+        }
+        // No statement was asked (the plain issue, or a patient O positive goes to first): what the stock held at
+        // the ONE read of this submit, the same the statement was asked on; never a second read, never inferred
+        // from an empty list on the form.
+        boolean inStock = authorisation.applies() && !negativeOnHand.isEmpty();
+        return inStock ? com.example.hms.enums.ONegativeStatus.PROTOCOL_FIRST_LINE
+            : com.example.hms.enums.ONegativeStatus.OUT_OF_STOCK;
     }
 
     /**
@@ -992,13 +1264,14 @@ public class TransfusionServiceImpl implements TransfusionService {
     }
 
     @Override
-    public BloodUnitResponseDTO issueUnit(UUID requestId, UUID unitId) {
+    public BloodUnitResponseDTO issueUnit(UUID requestId, UUID unitId, boolean additionalUnit) {
         requestRepository.lockById(requestId);
         unitRepository.lockById(unitId);
         TransfusionRequest request = loadRequestScoped(requestId);
         com.example.hms.service.support.DeceasedPatientGuard.refuseNewCare(request.getPatient());
         com.example.hms.service.support.OrderReviewHoldGuard.refuseBloodRequestIfHeld(requestId, "requestId");
         BloodUnit unit = issuableUnit(request, unitId);
+        int unitNumberOnRequest = requireWithinRequestedOrAdded(request, unit, additionalUnit);
 
         TransfusionCrossmatch crossmatch = crossmatchRepository
             .findByRequest_IdAndBloodUnit_Id(requestId, unitId).orElse(null);
@@ -1018,14 +1291,24 @@ public class TransfusionServiceImpl implements TransfusionService {
             // haemorrhage the crossmatch takes longer than the patient has. Anything else must
             // be crossmatched first, and an incompatible bag only leaves by emergencyRelease.
             requireUncrossmatchedRelease(request, unit, crossmatch, refusal);
+            // V380: O positive leaves here only for the low-risk tier; any other is sent to the documented release.
+            com.example.hms.service.transfusion.OPositiveReleaseAuthorityService.Authorisation authorisation =
+                positiveAuthority.authorise(request, unit, EmergencyReleaseType.UNCROSSMATCHED, null, positiveAssessmentFor(request, unit));
             log.warn("EMERGENCY uncrossmatched release of unit {} against request {}",
                 unit.getUnitNumber(), requestId);
-            recordRelease(request, unit, EmergencyReleaseType.UNCROSSMATCHED, null, null, List.of());
+            recordRelease(request, unit, EmergencyReleaseType.UNCROSSMATCHED, null, authorisation, null, List.of(),
+                authorisation.applies() ? negativeStock(request) : List.of());
         }
         if (crossmatchAfterwards) {
             notifySafely(() -> antibodyScreen.askRetrospectiveCrossmatch(request, unit), unit.getId());
         }
-        return putOut(request, unit);
+        return putOut(request, unit, unitNumberOnRequest);
+    }
+
+    @Override
+    public BloodUnitResponseDTO issueUnit(UUID requestId, UUID unitId) {
+        // Declared here, not as an interface default: the class's transaction applies to it.
+        return issueUnit(requestId, unitId, false);
     }
 
     @Override
@@ -1037,12 +1320,11 @@ public class TransfusionServiceImpl implements TransfusionService {
         if (reason.length() > MAX_REASON_LENGTH) {
             throw new FieldBusinessException(FIELD_REASON, "transfusion.emergency.reasonTooLong", MAX_REASON_LENGTH);
         }
-        if (release.getAuthoriserUserId() == null) {
-            throw new FieldBusinessException(FIELD_AUTHORISER, "transfusion.emergency.authoriserRequired");
-        }
         if (release.getReleaseType() == EmergencyReleaseType.UNCROSSMATCHED) {
             throw new FieldBusinessException(FIELD_RELEASE_TYPE, "transfusion.emergency.typeNotDocumented");
         }
+        // V380, V381: who a release names is the decision service's to check: an O positive decision may go with
+        // nobody named, an incompatible release only on the fallback of the hospital.
         if (roleValidator.getCurrentUserId() == null) {
             // A documented release names who issued it: an actor nobody can name cannot make one.
             throw new AccessDeniedException("A documented emergency release needs an identified caller.");
@@ -1059,6 +1341,7 @@ public class TransfusionServiceImpl implements TransfusionService {
         if (!AboGroup.isEmergencyRedCells(request.getProductType())) {
             throw new BusinessException("transfusion.emergency.redCellsOnly");
         }
+        int unitNumberOnRequest = requireWithinRequestedOrAdded(request, unit, Boolean.TRUE.equals(release.getAdditionalUnit()));
         // QA D3351: for an allo-immunised patient the emergency path belongs to an EMERGENCY request only.
         boolean crossmatchAfterwards = antibodyEmergencyPath(request);
         TransfusionCrossmatch crossmatch = crossmatchRepository
@@ -1071,20 +1354,35 @@ public class TransfusionServiceImpl implements TransfusionService {
         } else {
             requireIncompatibleReleaseAllowed(request, unit, crossmatch);
         }
-        List<BloodUnit> negativeShown = negativeStockAhead(request, unit);
+        // The stock is read ONCE per submit: the statement is asked, and the release recorded, on the same answer.
+        List<BloodUnit> negativeOnHand = negativeOnHand(request, unit);
+        List<BloodUnit> negativeShown = negativeOnHand.isEmpty() || !positiveAssessment(request).oNegativeFirst()
+            ? List.of() : negativeOnHand;
         if (!negativeShown.isEmpty() && !Boolean.TRUE.equals(release.getNegativeUnobtainable())) {
             throw new FieldBusinessException(FIELD_NEGATIVE_UNOBTAINABLE, "transfusion.emergency.negativeStatementRequired",
                 unit.getUnitNumber(), negativeShown.stream().map(BloodUnit::getUnitNumber).collect(java.util.stream.Collectors.joining(", ")));
         }
-        requireAnswerableAuthoriser(request, release);
+        // V380, V381: whose authority the bag goes out on. For an incompatible release the decision service applies
+        // the ABO block, then a named physician or the fallback of the hospital; for O positive it refuses a false
+        // record, never a missing person.
+        com.example.hms.service.transfusion.OPositiveReleaseAuthorityService.Authorisation authorisation =
+            positiveAuthority.authorise(request, unit, release.getReleaseType(), release, positiveAssessmentFor(request, unit));
+        // An incompatible release names the authoriser its own rule validated, whatever the O positive tier says, and
+        // nobody on the fallback. An O positive decision names who decided, and nobody while its authority is owed:
+        // the issuer is never recorded as the authoriser.
+        boolean incompatibleRelease = release.getReleaseType() == EmergencyReleaseType.SEROLOGICALLY_INCOMPATIBLE;
+        UUID positiveAnswerable = authorisation.applies() ? authorisation.answerable() : release.getAuthoriserUserId();
+        UUID answerable = incompatibleRelease ? authorisation.incompatibleAuthoriser() : positiveAnswerable;
         log.warn("EMERGENCY {} release of unit {} against request {}",
             release.getReleaseType(), unit.getUnitNumber(), requestId);
-        EmergencyBloodRelease saved = recordRelease(request, unit, release.getReleaseType(), reason, release.getAuthoriserUserId(), negativeShown);
-        if (release.getReleaseType() == EmergencyReleaseType.SEROLOGICALLY_INCOMPATIBLE) {
+        EmergencyBloodRelease saved = recordRelease(request, unit, release.getReleaseType(), reason, authorisation, answerable, negativeShown, negativeOnHand);
+        if (incompatibleRelease && saved.getAuthoriser() != null) {
+            // The review of a release a physician authorised. A fallback release (V381) names nobody: its critical
+            // alert and countersignature task reach the laboratory director from the decision row instead.
             notifySafely(() -> fileReleaseReviewAfterCommit(request, unit, saved), saved.getId());
         }
         askCrossmatchAfterwards(crossmatchAfterwards, release.getReleaseType(), request, unit);
-        return putOut(request, unit);
+        return putOut(request, unit, unitNumberOnRequest);
     }
 
     /** QA D3351: whether the antibody rule holds this request and lets it take the emergency path (it refuses otherwise). */
@@ -1150,11 +1448,86 @@ public class TransfusionServiceImpl implements TransfusionService {
             : crossmatchBasisRefusal(request, unit, crossmatch, now);
     }
 
+    /**
+     * QA D3906: a bag beyond the units the request asked for leaves only on the deliberate « ajouter une unité »
+     * step, never silently, whatever the path (crossmatched, uncrossmatched, O positive decision, incompatible
+     * release). It is a prompt, never a block: with the step taken the bag goes out at once, and the rules of its
+     * path apply unchanged. Bags that came back unused do not count: their replacement is within the request.
+     *
+     * @return the bag's number on the request (1 for the first), above {@code unitsRequested} when added
+     */
+    private int requireWithinRequestedOrAdded(TransfusionRequest request, BloodUnit unit, boolean additionalUnit) {
+        int alreadyOut = unitsOutOnRequest(request, unit.getId());
+        int requested = request.getUnitsRequested() == null ? 0 : request.getUnitsRequested();
+        if (alreadyOut >= requested && !additionalUnit) {
+            throw new FieldBusinessException(FIELD_ADDITIONAL_UNIT, "transfusion.issue.beyondRequested",
+                unit.getUnitNumber(), requested, alreadyOut);
+        }
+        return alreadyOut + 1;
+    }
+
+    /** The bags of this request the patient has or may have had: out, given, or never recovered. */
+    private int unitsOutOnRequest(TransfusionRequest request, UUID issuingUnitId) {
+        return (int) unitRepository.findByRequest_IdOrderByUnitNumberAsc(request.getId()).stream()
+            .filter(bag -> !Objects.equals(bag.getId(), issuingUnitId))
+            .filter(this::reachedThePatientSide)
+            .count();
+    }
+
+    private boolean reachedThePatientSide(BloodUnit bag) {
+        BloodUnitStatus status = bag.getStatus();
+        if (status == BloodUnitStatus.ISSUED || status == BloodUnitStatus.TRANSFUSED) {
+            return true;
+        }
+        // QA D4160: a reaction's bag, quarantined, was hung.
+        if (status == BloodUnitStatus.QUARANTINED) {
+            return true;
+        }
+        // Discarded after it went out: never recovered, or hung and then stopped (a reaction).
+        return status == BloodUnitStatus.DISCARDED
+            && (bag.getReturnOutcome() == com.example.hms.enums.BloodUnitReturnOutcome.NOT_RECOVERED
+                || administrationRepository.findByBloodUnit_Id(bag.getId()).isPresent());
+    }
+
+    /** QA D3906: the added bag's audit, after the commit and by ids only: who added which bag to which request. */
+    private void auditAddedUnit(TransfusionRequest request, BloodUnit unit, int unitNumberOnRequest) {
+        UUID actorUserId = roleValidator.getCurrentUserId();
+        UUID hospitalId = request.getHospital() != null ? request.getHospital().getId() : null;
+        UUID requestId = request.getId();
+        UUID unitId = unit.getId();
+        int requested = request.getUnitsRequested() == null ? 0 : request.getUnitsRequested();
+        String description = "Blood unit " + unitId + " added beyond the units requested on transfusion request "
+            + requestId + ": unit " + unitNumberOnRequest + " of " + requested + " requested";
+        com.example.hms.utility.TransactionCallbacks.afterCommit(() -> {
+            try {
+                auditEventLogService.logEvent(com.example.hms.payload.dto.AuditEventRequestDTO.builder()
+                    .userId(actorUserId)
+                    .hospitalId(hospitalId)
+                    .eventType(com.example.hms.enums.AuditEventType.BLOOD_UNIT_ADDED_BEYOND_REQUEST)
+                    .status(com.example.hms.enums.AuditStatus.SUCCESS)
+                    .eventDescription(description)
+                    .entityType(REQUEST_ENTITY_TYPE)
+                    .resourceId(requestId.toString())
+                    .build());
+            } catch (RuntimeException ex) {
+                log.warn("Audit not written for the added unit {} on request {}: {}",
+                    unitId, requestId, ex.getClass().getSimpleName());
+            }
+        });
+    }
+
     /** The one place the bag leaves the lab. */
-    private BloodUnitResponseDTO putOut(TransfusionRequest request, BloodUnit unit) {
+    private BloodUnitResponseDTO putOut(TransfusionRequest request, BloodUnit unit, int unitNumberOnRequest) {
+        // V381, the never event: whatever path led here, a red-cell bag the ABO group of the patient excludes stays.
+        PatientBloodGroup screen = lookupScreen(request);
+        positiveAuthority.requireAboCompatible(screen != null ? screen.getAboGroup() : null, unit);
         unit.setStatus(BloodUnitStatus.ISSUED);
         unit.setRequest(request);
         BloodUnit saved = unitRepository.save(unit);
+        Integer requested = request.getUnitsRequested();
+        if (requested != null && unitNumberOnRequest > requested) {
+            auditAddedUnit(request, saved, unitNumberOnRequest);
+        }
 
         if (request.getStatus() != TransfusionRequestStatus.ISSUED) {
             request.setStatus(TransfusionRequestStatus.ISSUED);
@@ -1164,8 +1537,8 @@ public class TransfusionServiceImpl implements TransfusionService {
     }
 
     /**
-     * The release that takes no decision: O negative as it always was, or O positive for an adult
-     * male the record says nothing against. Everything else is refused, naming the next step.
+     * The release that takes no decision: O negative as it always was, or O positive, which the caller then
+     * puts to the O positive decision service. Everything else is refused, naming the next step.
      */
     private void requireUncrossmatchedRelease(TransfusionRequest request, BloodUnit unit,
                                               TransfusionCrossmatch crossmatch, BusinessException refusal) {
@@ -1182,9 +1555,7 @@ public class TransfusionServiceImpl implements TransfusionService {
                 || !AboGroup.isEmergencyOPositive(unit.getAboGroup(), unit.getRhFactor(), unit.getProductType())) {
             throw refusal;
         }
-        if (oPositiveStep(request) != EmergencyReleasePolicy.OPositiveStep.NONE) {
-            throw new FieldBusinessException(FIELD_AUTHORISER, "transfusion.emergency.decisionRequired", unit.getUnitNumber());
-        }
+        // O positive on an emergency request: who may let it go is the decision service's answer (issueUnit).
     }
 
     /**
@@ -1231,14 +1602,13 @@ public class TransfusionServiceImpl implements TransfusionService {
     }
 
     /**
-     * The O negative this O positive bag would go out ahead of, by what the system shows: empty when
-     * the bag is not O positive, or this patient does not take O negative first. The system can be
+     * The O negative on hand when an O positive bag is released, read once per submit: empty when the bag is
+     * not O positive. It is shown, and a statement asked, when this patient takes O negative first. The system can be
      * wrong (a bag recorded as returned can still be on the ward), so this asks for a statement and
      * never refuses outright: the documented decision must not become a block on transfusion.
      */
-    private List<BloodUnit> negativeStockAhead(TransfusionRequest request, BloodUnit unit) {
-        if (!AboGroup.isEmergencyOPositive(unit.getAboGroup(), unit.getRhFactor(), unit.getProductType())
-                || oPositiveStep(request) != EmergencyReleasePolicy.OPositiveStep.O_NEGATIVE_FIRST) {
+    private List<BloodUnit> negativeOnHand(TransfusionRequest request, BloodUnit unit) {
+        if (!AboGroup.isEmergencyOPositive(unit.getAboGroup(), unit.getRhFactor(), unit.getProductType())) {
             return List.of();
         }
         return negativeStock(request);
@@ -1249,29 +1619,27 @@ public class TransfusionServiceImpl implements TransfusionService {
             AboGroup.emergencyReleaseGroup(), AboGroup.emergencyReleaseRh(), LocalDate.now(clock));
     }
 
-    /** The named person holds a live role here; for an incompatible release, a doctor or lab director who is not the issuer. */
-    private void requireAnswerableAuthoriser(TransfusionRequest request, EmergencyReleaseRequestDTO release) {
-        boolean incompatible = release.getReleaseType() == EmergencyReleaseType.SEROLOGICALLY_INCOMPATIBLE;
-        if (incompatible && Objects.equals(release.getAuthoriserUserId(), roleValidator.getCurrentUserId())) {
-            throw new FieldBusinessException(FIELD_AUTHORISER, "transfusion.emergency.authoriserNotIssuer");
-        }
-        Set<String> roles = incompatible
-            ? EmergencyReleasePolicy.INCOMPATIBLE_AUTHORISER_ROLE_CODES
-            : EmergencyReleasePolicy.O_POSITIVE_DECIDER_ROLE_CODES;
-        if (!assignmentRepository.existsActiveWitness(release.getAuthoriserUserId(), request.getHospital().getId(), roles)) {
-            throw new FieldBusinessException(FIELD_AUTHORISER, "transfusion.emergency.authoriserInvalid");
-        }
+    /**
+     * The assessment for the bag going out: read only for O positive red cells. An O negative release, or any
+     * other bag, reads neither the protocol nor the antibody history of a rule that does not apply to it, so
+     * nothing of that rule can fail it.
+     */
+    private com.example.hms.service.transfusion.OPositiveReleaseAuthorityService.Assessment positiveAssessmentFor(
+            TransfusionRequest request, BloodUnit unit) {
+        return AboGroup.isEmergencyOPositive(unit.getAboGroup(), unit.getRhFactor(), unit.getProductType())
+            ? positiveAssessment(request) : null;
     }
 
-    private EmergencyReleasePolicy.OPositiveStep oPositiveStep(TransfusionRequest request) {
-        Patient patient = request.getPatient();
+    /**
+     * What the O positive authority rule says for this request now: the laboratory's current RhD for the patient
+     * here, and an antibody known at this hospital or, through the antibody rule, at any other.
+     */
+    private com.example.hms.service.transfusion.OPositiveReleaseAuthorityService.Assessment positiveAssessment(TransfusionRequest request) {
         PatientBloodGroup screen = lookupScreen(request);
-        return EmergencyReleasePolicy.oPositiveStep(
-            patient != null ? patient.getGender() : null,
-            patient != null ? patient.getDateOfBirth() : null,
-            LocalDate.now(clock),
-            screen != null ? screen.getRhFactor() : null,
-            positiveScreenOnRecord(request) != null);
+        boolean antibodyKnown = positiveScreenOnRecord(request) != null
+            || (antibodyScreen != null && request.getPatient() != null
+                && antibodyScreen.alloImmunised(request.getPatient().getId()));
+        return positiveAuthority.assess(request, screen != null ? screen.getRhFactor() : null, antibodyKnown);
     }
 
     /**
@@ -1317,15 +1685,18 @@ public class TransfusionServiceImpl implements TransfusionService {
         TransfusionRequest request = loadRequestScoped(requestId);
         UUID hospitalId = request.getHospital().getId();
         PatientBloodGroup positive = positiveScreenOnRecord(request);
-        EmergencyReleasePolicy.OPositiveStep step = oPositiveStep(request);
-        List<BloodUnit> shown = step == EmergencyReleasePolicy.OPositiveStep.O_NEGATIVE_FIRST ? negativeStock(request) : List.of();
+        com.example.hms.service.transfusion.OPositiveReleaseAuthorityService.Assessment assessment = positiveAssessment(request);
+        boolean decisionStep = !assessment.plainIssueAllowed();
+        List<BloodUnit> shown = assessment.oNegativeFirst() ? negativeStock(request) : List.of();
         return EmergencyReleaseOptionsDTO.builder()
             .antibodyWarning(positive != null)
             .antibodyDetail(positive != null ? positive.getAntibodyDetail() : null)
             .negativeStock(shown.stream().map(bag -> EmergencyReleaseOptionsDTO.Unit.builder()
                 .id(bag.getId()).unitNumber(bag.getUnitNumber())
                 .aboGroup(bag.getAboGroup()).rhFactor(bag.getRhFactor()).expiresOn(bag.getExpiresOn()).build()).toList())
-            .units(uncrossmatchedOptions(request, step, !shown.isEmpty()))
+            .units(uncrossmatchedOptions(request, decisionStep, !shown.isEmpty()))
+            .positiveRule(positiveAuthority.ruleFor(assessment, hospitalId))
+            .incompatibleRule(positiveAuthority.incompatibleRule(hospitalId))
             .incompatibleUnits(incompatibleOptions(request, !shown.isEmpty()))
             .deciders(candidates(hospitalId, EmergencyReleasePolicy.O_POSITIVE_DECIDER_ROLE_CODES, null))
             .authorisers(candidates(hospitalId, EmergencyReleasePolicy.INCOMPATIBLE_AUTHORISER_ROLE_CODES,
@@ -1339,10 +1710,9 @@ public class TransfusionServiceImpl implements TransfusionService {
      * now needs one. Nothing found incompatible for this patient: that has its own action.
      */
     private List<EmergencyReleaseOptionsDTO.Unit> uncrossmatchedOptions(TransfusionRequest request,
-                                                                        EmergencyReleasePolicy.OPositiveStep step,
+                                                                        boolean decisionStep,
                                                                         boolean negativeShown) {
         LocalDate today = LocalDate.now(clock);
-        boolean decisionStep = step != EmergencyReleasePolicy.OPositiveStep.NONE;
         Map<UUID, BloodUnit> bags = new LinkedHashMap<>();
         unitRepository.findByRequest_IdOrderByUnitNumberAsc(request.getId()).stream()
             .filter(bag -> !bag.isExpiredOn(today) && administrationRepository.findByBloodUnit_Id(bag.getId()).isEmpty())
@@ -1378,6 +1748,8 @@ public class TransfusionServiceImpl implements TransfusionService {
     private List<EmergencyReleaseOptionsDTO.IncompatibleUnit> incompatibleOptions(TransfusionRequest request,
                                                                                   boolean negativeShown) {
         LocalDate today = LocalDate.now(clock);
+        // V381: which of these bags is the least incompatible is the decision service's ranking, shown as it is.
+        com.example.hms.service.transfusion.IncompatibleReleaseDecisions.Ranking ranking = positiveAuthority.incompatibleRanking(request);
         return crossmatchRepository.findByRequest_IdOrderByPerformedAtDesc(request.getId()).stream()
             .filter(result -> !Boolean.TRUE.equals(result.getCompatible()))
             .filter(result -> {
@@ -1395,6 +1767,10 @@ public class TransfusionServiceImpl implements TransfusionService {
                     .aboGroup(bag.getAboGroup()).rhFactor(bag.getRhFactor())
                     .incompatibilityReason(result.getIncompatibilityReason())
                     .releasable(!heldBack && documentedReleaseAllows(request, bag))
+                    .rhdMatched(ranking.candidate(bag.getId()) != null && ranking.candidate(bag.getId()).dMatched())
+                    .rhKellMatched(result.getRhKellMatched())
+                    .antigenNegative(result.getAntigenNegative())
+                    .leastIncompatible(ranking.least(bag.getId()))
                     .statementRequired(negativeShown
                         && AboGroup.isEmergencyOPositive(bag.getAboGroup(), bag.getRhFactor(), bag.getProductType()))
                     .build();
@@ -1477,6 +1853,17 @@ public class TransfusionServiceImpl implements TransfusionService {
         if (samePerson) {
             throw new BusinessException("transfusion.administration.twoPersonCheck");
         }
+        // QA D4141: the second check is a clinician's. The named person is of the bedside team of this
+        // hospital (the people the picker lists), whatever the client sent.
+        if (verifier.getUser() == null
+                || !com.example.hms.service.transfusion.BedsideVerifierConfirmation.holdsBedsideRole(verifier)) {
+            throw new FieldBusinessException(verifierField(request), "transfusion.administration.verifierNotBedside");
+        }
+        // ...and they confirm it themselves, with their own factor. Last, so that nothing else can still
+        // refuse the hang once their code or password has been used.
+        String confirmedBy = bedsideVerifier.confirm(verifier.getUser(),
+            administering.getUser() != null ? administering.getUser().getId() : null, hospitalId,
+            request.getVerifierSecret());
 
         TransfusionAdministration administration = TransfusionAdministration.builder()
             .request(transfusionRequest)
@@ -1487,12 +1874,21 @@ public class TransfusionServiceImpl implements TransfusionService {
             .startedAt(LocalDateTime.now(clock))
             .administeredBy(administering)
             .verifiedBy(verifier)
+            .verifierConfirmedAt(LocalDateTime.now(clock))
+            .verifierConfirmationMethod(confirmedBy)
             .verificationMethod(request.getVerificationMethod())
             .notes(request.getNotes())
             .build();
 
         TransfusionAdministration saved = administrationRepository.save(administration);
+        // V380: the O positive release this bag went out on is the one that was given.
+        positiveAuthority.noteAdministered(unit.getId(), transfusionRequest.getId(), saved.getStartedAt());
         return toDetail(saved, List.of());
+    }
+
+    /** The request property that named the second checker, for a refusal about them. */
+    private static String verifierField(TransfusionAdministrationRequestDTO request) {
+        return request.getVerifiedByUserId() != null ? "verifiedByUserId" : "verifiedByStaffId";
     }
 
     /**
@@ -1510,12 +1906,12 @@ public class TransfusionServiceImpl implements TransfusionService {
             .filter(Staff::isActive)
             .filter(staff -> staff.getUser() != null && staff.getUser().isActive() && !staff.getUser().isDeleted()
                 && !Objects.equals(staff.getUser().getId(), self))
-            .filter(staff -> staff.getAssignment() != null && staff.getAssignment().getRole() != null
-                && staff.getAssignment().getRole().getCode() != null
-                && com.example.hms.service.emar.ControlledAdministrationWitness.WITNESS_ROLE_CODES
-                    .contains(staff.getAssignment().getRole().getCode().toUpperCase(java.util.Locale.ROOT)))
+            // QA D4141: the one question the hang asks of the person it is sent.
+            .filter(com.example.hms.service.transfusion.BedsideVerifierConfirmation::holdsBedsideRole)
             .map(staff -> new com.example.hms.payload.dto.pharmacy.StockWitnessCandidateDTO(
-                staff.getUser().getId(), verifierName(staff)))
+                staff.getUser().getId(), verifierName(staff),
+                // What this colleague will type to confirm: their code, their password, or nothing they can give.
+                bedsideVerifier.methodFor(staff.getUser()), false))
             .sorted(java.util.Comparator.comparing(
                 com.example.hms.payload.dto.pharmacy.StockWitnessCandidateDTO::displayName,
                 java.util.Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
@@ -1635,21 +2031,69 @@ public class TransfusionServiceImpl implements TransfusionService {
         // a reaction was documented would describe something that must not
         // happen, so recording one stops it.
         if (administration.isInProgress()) {
-            stopInternal(administration, "Transfusion reaction: " + request.getReactionType());
+            // QA r81 D4159: the stored reason is staff-readable French, not the enum constant.
+            stopInternal(administration, MessageUtil.resolve(com.example.hms.service.i18n.NotificationLocales.STAFF,
+                "transfusion.reaction.stopReason", reactionLabel(request.getReactionType())));
             administrationRepository.save(administration);
         }
 
         // The implicated bag is evidence for the workup, not stock. A delayed
         // reaction to a bag that ran to the end leaves it what it is: transfused.
-        discardHungUnit(administration.getBloodUnit(), "Transfusion reaction (" + request.getReactionType() + ")");
+        // QA D4160: it is « en quarantaine », kept by the laboratory, not « détruite ».
+        quarantineHungUnit(administration, administration.getBloodUnit(),
+            MessageUtil.resolve(com.example.hms.service.i18n.NotificationLocales.STAFF,
+                "transfusion.reaction.discardReason", reactionLabel(request.getReactionType())));
         completeRequestIfDone(administration.getRequest());
 
         if (saved.isSevere()) {
             log.warn("SEVERE transfusion reaction {} on administration {} for patient {}",
                 request.getReactionType(), administrationId,
                 administration.getPatient() != null ? administration.getPatient().getId() : null);
+            fileSevereReactionForAcknowledgement(saved, administration);
         }
         return mapper.toDto(saved);
+    }
+
+    /** Scorecard K4: the urgent-alert escalation (setter-injected; absent in a unit test of the record alone). */
+    private final com.example.hms.service.escalation.UrgentAlertsAccess urgentAlerts =
+        new com.example.hms.service.escalation.UrgentAlertsAccess();
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setUrgentAlertsProvider(org.springframework.beans.factory.ObjectProvider<com.example.hms.service.maternity.ObstetricAlertEscalationService> urgentAlertsProvider) {
+        this.urgentAlerts.useProvider(urgentAlertsProvider);
+    }
+
+    /** A unit test's escalation service, used in place of the context's. */
+    void setUrgentAlerts(com.example.hms.service.maternity.ObstetricAlertEscalationService urgentAlerts) {
+        this.urgentAlerts.useService(urgentAlerts);
+    }
+
+    /**
+     * Scorecard K4: a severe transfusion reaction is an urgent alert to acknowledge. Its row is written here,
+     * with the reaction: from this commit the first notice is owed (a CRITICAL item
+     * for the clinician who asked for the blood and the covering physician, the haemovigilance task for the
+     * laboratory director), delivered after the commit and again by the sweep if that fails, then escalated on the
+     * one ladder until somebody other than the person who reported it acknowledges. Not caught: see
+     * {@code ObstetricAlertEscalationService#raiseAfterCommit}.
+     */
+    private void fileSevereReactionForAcknowledgement(TransfusionReaction reaction,
+                                                      TransfusionAdministration administration) {
+        Patient patient = administration.getPatient();
+        if (urgentAlerts.get() == null || reaction.getId() == null || patient == null || administration.getHospital() == null) {
+            return;
+        }
+        Staff requester = administration.getRequest() == null ? null : administration.getRequest().getRequestedBy();
+        String requesterUsername = requester == null || requester.getUser() == null
+            ? null : requester.getUser().getUsername();
+        Staff reporter = reaction.getReportedBy();
+        UUID reporterUserId = reporter == null || reporter.getUser() == null ? null : reporter.getUser().getId();
+        urgentAlerts.get().raiseAfterCommit(com.example.hms.service.escalation.UrgentAlerts.of(
+                new com.example.hms.service.escalation.UrgentAlerts.Subject(administration.getHospital().getId(),
+                    patient.getId(), patient.getFullName()),
+                com.example.hms.service.maternity.ObstetricAlertEscalationService.SOURCE_TRANSFUSION_REACTION,
+                reaction.getId(), com.example.hms.service.escalation.UrgentAlerts.TYPE_SEVERE_TRANSFUSION_REACTION,
+                null, reporterUserId)
+            .withNamedRecipients(requesterUsername == null ? List.of() : List.of(requesterUsername)));
     }
 
     @Override
@@ -1855,7 +2299,30 @@ public class TransfusionServiceImpl implements TransfusionService {
         }
     }
 
-    /** The bag behind a stopped transfusion or a reaction; a transfused or discarded one stays as it is. */
+    /**
+     * QA D4160 (r81, r82): the bag of a reaction read « Détruite » while the haemovigilance task said it was kept as
+     * evidence. It is quarantined: never back to stock, destroyed by the laboratory once the workup is done. A bag
+     * already transfused, quarantined or destroyed by the laboratory stays as it is.
+     */
+    private void quarantineHungUnit(TransfusionAdministration administration, BloodUnit unit, String reason) {
+        if (unit == null) {
+            return;
+        }
+        // A bag the bedside stop of this administration discarded moments before the reaction was written is the
+        // reaction's bag too; one the laboratory destroyed (another reason) stays destroyed.
+        boolean discardedByTheStop = unit.getStatus() == BloodUnitStatus.DISCARDED
+            && unit.getReturnOutcome() == null
+            && Objects.equals(unit.getDiscardReason(), administration.getStopReason());
+        if (unit.getStatus() == BloodUnitStatus.QUARANTINED || unit.getStatus() == BloodUnitStatus.TRANSFUSED
+                || (unit.getStatus() == BloodUnitStatus.DISCARDED && !discardedByTheStop)) {
+            return;
+        }
+        unit.setStatus(BloodUnitStatus.QUARANTINED);
+        unit.setDiscardReason(reason);
+        unitRepository.save(unit);
+    }
+
+    /** The bag behind a stopped transfusion; a transfused or discarded one stays as it is. */
     private void discardHungUnit(BloodUnit unit, String reason) {
         if (unit != null && unit.getStatus() != BloodUnitStatus.DISCARDED
                 && unit.getStatus() != BloodUnitStatus.TRANSFUSED) {
@@ -1893,6 +2360,12 @@ public class TransfusionServiceImpl implements TransfusionService {
     /** The product's name in the caller's language (QA D885). */
     private static String productLabel(BloodProductType type) {
         return type == null ? "" : MessageUtil.resolveOrRaw("transfusion.productType." + type.name());
+    }
+
+    /** The reaction's name in the staff locale, for a stored reason (QA r81 D4159). */
+    private static String reactionLabel(com.example.hms.enums.TransfusionReactionType type) {
+        return type == null ? "" : MessageUtil.resolve(com.example.hms.service.i18n.NotificationLocales.STAFF,
+            "transfusion.reactionType." + type.name());
     }
 
     private void stopInternal(TransfusionAdministration administration, String reason) {
@@ -1939,7 +2412,102 @@ public class TransfusionServiceImpl implements TransfusionService {
             detail.setAlloImmunised(true);
             detail.setAntibodyWorkupServes(antibodyScreen.workupServes(request));
         }
+        withPositiveDecisions(detail, request);
         return detail;
+    }
+
+    /** V380: each O positive release with its decision, and the patient's permanent RhD exposure flag. */
+    private void withPositiveDecisions(TransfusionRequestResponseDTO detail, TransfusionRequest request) {
+        List<com.example.hms.payload.dto.transfusion.EmergencyBloodReleaseResponseDTO> releases = detail.getEmergencyReleases();
+        if (releases != null && !releases.isEmpty()) {
+            Map<UUID, com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO> decisions = positiveAuthority.byRelease(
+                releases.stream().map(com.example.hms.payload.dto.transfusion.EmergencyBloodReleaseResponseDTO::getId).toList());
+            releases.forEach(release -> release.setPositiveDecision(decisions.get(release.getId())));
+            // V381: a release despite an incompatible crossmatch with its authority, its bag and its monitoring.
+            Map<UUID, com.example.hms.payload.dto.transfusion.IncompatibleReleaseDecisionDTO> incompatible = positiveAuthority.incompatibleByRelease(
+                releases.stream().map(com.example.hms.payload.dto.transfusion.EmergencyBloodReleaseResponseDTO::getId).toList());
+            releases.forEach(release -> release.setIncompatibleDecision(incompatible.get(release.getId())));
+        }
+        if (request.getPatient() == null || request.getHospital() == null) {
+            return;
+        }
+        com.example.hms.service.transfusion.OPositiveReleaseAuthorityService.RhdExposure exposure =
+            positiveAuthority.exposureShownAt(request.getPatient().getId(), request.getHospital().getId());
+        if (exposure != null) {
+            detail.setRhdPositiveExposed(true);
+            detail.setRhdPositiveExposedAt(exposure.issuedAt());
+            detail.setRhdPositiveExposedHospitalName(exposure.hospitalName());
+            detail.setRhdPositiveExposureConfirmed(exposure.confirmed());
+        }
+    }
+
+    // ── The O positive authority rule (V380) ────────────────────────────
+
+    @Override
+    @Transactional(readOnly = true)
+    public com.example.hms.payload.dto.transfusion.OPositiveProtocolDTO getPositiveProtocol() {
+        return positiveAuthority.protocol(requireHospital());
+    }
+
+    @Override
+    public com.example.hms.payload.dto.transfusion.OPositiveProtocolDTO setPositiveProtocol(
+            com.example.hms.payload.dto.transfusion.OPositiveProtocolDTO update) {
+        return positiveAuthority.setProtocol(hospitalRef(requireHospital()), update);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO> listPositiveReleases(boolean openOnly) {
+        return positiveAuthority.list(requireHospital(), openOnly);
+    }
+
+    @Override
+    public com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO countersignPositiveRelease(UUID decisionId,
+            boolean noOtherPersonReachable) {
+        return positiveAuthority.countersign(decisionId, requireHospital(), noOtherPersonReachable);
+    }
+
+    @Override
+    public com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO reviewPositiveRelease(UUID decisionId, String note,
+            boolean noOtherPersonReachable) {
+        return positiveAuthority.review(decisionId, requireHospital(), note, noOtherPersonReachable);
+    }
+
+    @Override
+    public com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO recordPositiveFollowUp(UUID decisionId,
+            com.example.hms.payload.dto.transfusion.OPositiveFollowUpRequestDTO request) {
+        return positiveAuthority.recordFollowUp(decisionId, requireHospital(), request);
+    }
+
+    // ── Release despite an incompatible crossmatch (V381) ───────────────
+
+    @Override
+    @Transactional(readOnly = true)
+    public com.example.hms.payload.dto.transfusion.IncompatibleReleaseProtocolDTO getIncompatibleProtocol() {
+        return positiveAuthority.incompatibleProtocol(requireHospital());
+    }
+
+    @Override
+    public com.example.hms.payload.dto.transfusion.IncompatibleReleaseProtocolDTO setIncompatibleProtocol(
+            com.example.hms.payload.dto.transfusion.IncompatibleReleaseProtocolDTO update) {
+        return positiveAuthority.setIncompatibleProtocol(hospitalRef(requireHospital()), update);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<com.example.hms.payload.dto.transfusion.IncompatibleReleaseDecisionDTO> listIncompatibleReleases(boolean openOnly) {
+        return positiveAuthority.listIncompatible(requireHospital(), openOnly);
+    }
+
+    @Override
+    public com.example.hms.payload.dto.transfusion.IncompatibleReleaseDecisionDTO countersignIncompatibleRelease(UUID decisionId) {
+        return positiveAuthority.countersignIncompatible(decisionId, requireHospital());
+    }
+
+    @Override
+    public com.example.hms.payload.dto.transfusion.IncompatibleReleaseDecisionDTO recordIncompatibleMonitoring(UUID decisionId,
+            com.example.hms.payload.dto.transfusion.IncompatibleMonitoringRequestDTO request) {
+        return positiveAuthority.recordIncompatibleMonitoring(decisionId, requireHospital(), request);
     }
 
     /** 404-not-403 — a request at another hospital is indistinguishable from a missing one. */

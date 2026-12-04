@@ -26,6 +26,28 @@ export interface MedicationCatalogItemRequest {
   sensitivityCategory?: SensitivityCategory;
   /** True clears the sensitive category. */
   clearSensitivityCategory?: boolean;
+  /**
+   * Go-live D2 (V385): why the entry is created, or why what is prescribed and dispensed changes.
+   * Required whenever the request proposes a version awaiting approval.
+   */
+  changeReason?: string;
+  /**
+   * QA r82 D5150: where a NEW entry belongs, chosen by its author and honoured as sent: the
+   * hospital's own catalogue, or a proposal for the national list. Required on creation.
+   */
+  scope?: MedicationCatalogScope;
+}
+
+/** QA r82 D5150: the catalogue a new entry is proposed for. */
+export type MedicationCatalogScope = 'HOSPITAL' | 'NATIONAL';
+
+/**
+ * QA r82 D5152: what the catalogue list is narrowed to. NATIONAL: the national list only;
+ * HOSPITAL: the hospitals' own entries (one hospital's with `hospitalId`).
+ */
+export interface MedicationCatalogOwnerFilter {
+  owner?: MedicationCatalogScope | null;
+  hospitalId?: string | null;
 }
 
 /** Round 18 (QA D935): one weight band; min inclusive, max exclusive (null: no upper bound). */
@@ -51,7 +73,8 @@ export interface PediatricDosingRequest {
   pediatricManualReviewUnderMonths: number | null;
   pediatricWeightBands: PediatricWeightBand[];
   pediatricDoseSource: string | null;
-  pediatricDoseStatus: PediatricDoseLimitStatus;
+  /** Go-live D2 (V385): why these limits are proposed; the approver reads it. */
+  changeReason: string;
 }
 
 export interface MedicationCatalogItemResponse {
@@ -81,12 +104,117 @@ export interface MedicationCatalogItemResponse {
   pediatricDoseSource?: string | null;
   pediatricDoseStatus?: PediatricDoseLimitStatus | null;
   pediatricDoseReviewedAt?: string | null;
+  /**
+   * Go-live D2 (V385): the approved version in force, per circuit. Null: nobody approved the entry
+   * (or its limits) as a second person yet; it works as before and is shown as provisional.
+   */
+  formularyApprovedVersion?: number | null;
+  doseLimitApprovedVersion?: number | null;
+  /** Go-live D2 (V385): the version awaiting a decision on this entry, per circuit. */
+  pendingFormularyVersionId?: string | null;
+  pendingDoseLimitVersionId?: string | null;
   active: boolean;
   description?: string;
   hospitalId?: string;
   hospitalName?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/* ──────────────── Medication catalogue approvals (go-live D2, V385) ──────────────── */
+
+export type MedicationCatalogVersionKind = 'FORMULARY' | 'DOSE_LIMIT';
+/** WITHDRAWAL (QA D4190): the entry taken out of the catalogue; a line of its history, never decided. */
+export type MedicationCatalogChangeType = 'CREATE' | 'UPDATE' | 'RATIFY' | 'WITHDRAWAL';
+
+/**
+ * QA D4180 (r81): an entry of the catalogue, or a proposal still waiting, that looks like the one
+ * being proposed. `exact` (same name, form and strength) is refused by the server.
+ */
+export interface MedicationCatalogSimilarEntry {
+  catalogItemId?: string | null;
+  versionId?: string | null;
+  label: string;
+  form?: string | null;
+  exact: boolean;
+  /** REFUSED (QA r82 D5154): a proposal refused recently, shown with its reason; never refuses. */
+  state: 'IN_CATALOGUE' | 'WITHDRAWN' | 'PENDING' | 'REFUSED';
+  platform: boolean;
+  refusalReason?: string | null;
+  refusedAt?: string | null;
+}
+/** RECORDED (QA D4190): an act that took effect when it was recorded (a withdrawal from the catalogue). */
+export type MedicationCatalogVersionStatus =
+  'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'SUPERSEDED' | 'WITHDRAWN' | 'RECORDED';
+
+/** A formulary entry as one version carries it. */
+export interface FormularySnapshot {
+  nameFr?: string | null;
+  genericName?: string | null;
+  brandName?: string | null;
+  atcCode?: string | null;
+  form?: string | null;
+  strength?: string | null;
+  strengthUnit?: string | null;
+  rxnormCode?: string | null;
+  tallManName?: string | null;
+  route?: string | null;
+  controlled?: boolean;
+  active?: boolean;
+  category?: string | null;
+  essentialList?: boolean;
+  description?: string | null;
+}
+
+/** The dose limits of an entry as one version carries them. */
+export interface DoseLimitSnapshot {
+  maxDoseMgPerKg?: number | null;
+  maxDailyMgPerKg?: number | null;
+  maxSingleDoseMg?: number | null;
+  maxDailyMg?: number | null;
+  manualReviewUnderMonths?: number | null;
+  weightBands?: PediatricWeightBand[];
+  source?: string | null;
+}
+
+/**
+ * One version of a catalogue entry or of its dose limits: what is proposed, what was in force,
+ * who proposed it, when and why, and who approved, refused or withdrew it.
+ */
+export interface MedicationCatalogVersion {
+  id: string;
+  hospitalId?: string | null;
+  catalogItemId?: string | null;
+  kind: MedicationCatalogVersionKind;
+  changeType: MedicationCatalogChangeType;
+  versionNumber: number;
+  status: MedicationCatalogVersionStatus;
+  itemLabel: string;
+  formulary?: FormularySnapshot | null;
+  previousFormulary?: FormularySnapshot | null;
+  doseLimits?: DoseLimitSnapshot | null;
+  previousDoseLimits?: DoseLimitSnapshot | null;
+  changedFields?: string[];
+  changeReason: string;
+  proposedById?: string;
+  proposedByName?: string | null;
+  proposedAt: string;
+  /** QA r82 D5156: the hospital it was proposed from (none from the platform's global view). */
+  proposedByHospitalId?: string | null;
+  proposedByHospitalName?: string | null;
+  decidedById?: string | null;
+  decidedByName?: string | null;
+  decidedAt?: string | null;
+  decisionReason?: string | null;
+  /** On what authority it was decided; MEDICAL_LEAD_NO_PHARMACIST is the no-pharmacist fallback. */
+  decisionBasis?:
+    'PHARMACIST' | 'MEDICAL_LEAD' | 'MEDICAL_LEAD_NO_PHARMACIST' | 'PLATFORM_ADMIN' | null;
+  /** Whether the signed-in user may approve it: the right role here, and not their own proposal. */
+  callerMayApprove: boolean;
+  callerMayReject: boolean;
+  ownProposal: boolean;
+  /** QA D4180: for a formulary version still waiting, the entries and proposals that look like it. */
+  similarEntries?: MedicationCatalogSimilarEntry[] | null;
 }
 
 /* ───────────────────────────── Pharmacy Registry ───────────────────────────── */
@@ -148,10 +276,17 @@ export interface InventoryItemRequest {
   unitPrice?: number | null;
   /** Review of #1239: why the price changes; required by the server when it does (price history). */
   priceChangeReason?: string;
+  /**
+   * QA D4181 (r81): true documents the item as handed over at no charge (with `freeOfChargeReason`), false
+   * withdraws that (with `priceChangeReason`); absent leaves it as it is. Store manager or administrator.
+   */
+  freeOfCharge?: boolean;
+  freeOfChargeReason?: string;
   active?: boolean;
 }
 
 export interface InventoryItemResponse {
+  stockRevision?: number;
   id: string;
   pharmacyId: string;
   medicationCatalogItemId: string;
@@ -162,6 +297,9 @@ export interface InventoryItemResponse {
   reorderQuantity: number;
   unit?: string;
   unitPrice?: number | null;
+  /** QA D4181 (r81): documented as handed over at no charge at this pharmacy, and why. */
+  freeOfCharge?: boolean;
+  freeOfChargeReason?: string | null;
   active: boolean;
   /** QA D157: a controlled substance; a manual movement of it needs a witness. */
   controlled?: boolean;
@@ -180,6 +318,19 @@ export interface InventoryItemResponse {
 export interface StockWitnessCandidate {
   userId: string;
   displayName: string;
+  /** QA D2679: what the witness types to confirm; UNAVAILABLE when their account has neither factor. */
+  confirmationMethod?: 'TOTP' | 'PASSWORD' | 'UNAVAILABLE';
+  /** QA D2679: the hospital administrator, listed only when no pharmacy colleague can witness. */
+  fallback?: boolean;
+}
+
+/** QA D2679: a witness's own confirmation, good for the caller's controlled movements until `expiresAt`. */
+export interface WitnessConfirmation {
+  witnessedBy: string;
+  displayName?: string | null;
+  method: 'TOTP' | 'PASSWORD';
+  confirmedAt: string;
+  expiresAt: string;
 }
 
 export interface StockLotRequest {
@@ -202,6 +353,7 @@ export interface StockLotRequest {
 }
 
 export interface StockLotResponse {
+  stockRevision?: number;
   id: string;
   inventoryItemId: string;
   lotNumber: string;
@@ -226,14 +378,21 @@ export interface StockLotResponse {
   unit?: string | null;
   /**
    * QA D3940: the lot's product (reader's language, with its strength), its
-   * strength and form, and how it relates to the order — filled by the
-   * dispensable-lots read only. A SUBSTITUTE leaves only as a recorded
-   * substitution; the server never lists another strength or molecule.
+   * strength and form — on every read of a lot since QA D4184 (r81): a lot is
+   * never listed without its medicine. `productMatch` (how it relates to the
+   * order) is the dispensable-lots read's only. A SUBSTITUTE leaves only as a
+   * recorded substitution; the server never lists another strength or molecule.
    */
   productName?: string | null;
   strength?: string | null;
   form?: string | null;
   productMatch?: 'PRESCRIBED' | 'EQUIVALENT' | 'SUBSTITUTE' | null;
+  /**
+   * QA D3949: whether a fill in the order's unit may come from this lot, decided
+   * by the server's fill rule (a « plaquette » order from a lot counted in
+   * « plaquette de 10 comprimés »). The dispensable-lots read's only.
+   */
+  unitFits?: boolean | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -319,6 +478,14 @@ export interface ControlledRegister {
  * QA D932: a fill a return can be booked against (completed or partial, of
  * the chosen item and lot, with stock still out).
  */
+export interface ReturnableTransfer {
+  transferId: string;
+  stockLotId?: string | null;
+  destinationName: string;
+  transferredAt: string;
+  returnableQuantity: number;
+}
+
 export interface ReturnableDispense {
   dispenseId: string;
   prescriptionId?: string;
@@ -349,6 +516,16 @@ export interface StockTransactionResponse {
   /** QA D158: the lot's number, never its id. */
   stockLotNumber?: string;
   createdAt: string;
+  /**
+   * QA D4184 (r81): what moved (the product in the reader's language with its strength, its
+   * dosage form's code), in which unit (absent on movements older than the unit snapshot), and
+   * for a transfer the other store.
+   */
+  medicationName?: string | null;
+  strength?: string | null;
+  form?: string | null;
+  unit?: string | null;
+  counterpartPharmacyName?: string | null;
   // FU-2: first-class RECEIPT fields
   lotNumber?: string;
   supplier?: string;
@@ -460,6 +637,9 @@ export interface DispenseResponse {
   patientId: string;
   /** The patient as a person reads them (QA D102); on every dispense read since QA D1058. */
   patientName?: string;
+  /** QA D4185 (r81): the record number at the dispensing hospital, and the date of birth. */
+  patientMrn?: string | null;
+  patientDateOfBirth?: string | null;
   /** The pharmacy name; GET /pharmacy/dispense/{id} only (QA D102). */
   pharmacyName?: string;
   pharmacyId: string;
@@ -474,7 +654,10 @@ export interface DispenseResponse {
   medicationName: string;
   quantityRequested: number;
   quantityDispensed: number;
-  /** QA D264: what the dispense costs; null when the pharmacy has not priced the medication. */
+  /**
+   * QA D264: what the dispense costs; null when the pharmacy has not priced the medication. Sent by
+   * GET /pharmacy/dispense/{id} and, since QA D4186, on the unpaid rows of the pharmacy's list.
+   */
   chargeAmount?: number | null;
   /**
    * QA D3408 (r70): the insurer share of this fill (a live claim, or a third-party cover approved by the
@@ -488,6 +671,11 @@ export interface DispenseResponse {
    * absent elsewhere.
    */
   paid?: boolean | null;
+  /**
+   * Review of #1408: on a paid fill, what the patient still owes because the insurer's share fell after they
+   * paid (a rejected claim, a lapsed plan, a lower rate). The checkout takes exactly this as a top-up.
+   */
+  patientDueAmount?: number | null;
   unit?: string;
   substitution: boolean;
   substitutionReason?: string;
@@ -627,6 +815,9 @@ export interface WorkQueuePrescription {
     firstName?: string;
     middleName?: string;
     lastName?: string;
+    /** QA D4185 (r81): the record number at the order's hospital, and the date of birth. */
+    mrn?: string | null;
+    dateOfBirth?: string | null;
   };
   staff?: {
     id: string;
@@ -726,6 +917,19 @@ export interface StockCheckResult {
   prescriptionStatus?: string;
   /** QA D966: whether a routing action can still be taken; the buttons follow it. */
   routable?: boolean;
+  /**
+   * QA D4193 (r81): what each of the hospital's own stores holds; `quantityOnHand` is their
+   * total. Absent from a server that predates it.
+   */
+  stores?: StoreStock[] | null;
+}
+
+/** One of the hospital's own stores and what it holds of the prescribed medicine. */
+export interface StoreStock {
+  pharmacyId: string;
+  pharmacyName: string;
+  quantityOnHand: number;
+  unit?: string | null;
 }
 
 export interface PartnerOption {
@@ -818,6 +1022,29 @@ export interface PharmacyPaymentResponse {
   voidReason?: string | null;
   createdAt: string;
   updatedAt: string;
+  /** QA D2310: the receipt's lines, read on the server; on the checkout's answer and a single payment read. */
+  receipt?: PharmacyReceiptDetails | null;
+}
+
+/** QA D2310: quantity, unit price, record number, cashier and pharmacy of a pharmacy receipt. */
+export interface PharmacyReceiptDetails {
+  medicationName?: string | null;
+  quantity?: number | null;
+  unit?: string | null;
+  /** QA D4186: the prices kept on the payment when it was taken; absent on a payment older than that. */
+  unitPrice?: number | null;
+  lineTotal?: number | null;
+  insurerShare?: number | null;
+  patientMrn?: string | null;
+  /** QA D4186: the patient, read from the payment, so a receipt reopened later still names them. */
+  patientName?: string | null;
+  patientDateOfBirth?: string | null;
+  cashierName?: string | null;
+  pharmacyName?: string | null;
+  pharmacyAddress?: string | null;
+  pharmacyPhone?: string | null;
+  /** QA D4186: true on a later read of the payment (history, reprint): the receipt is a « Duplicata ». */
+  duplicate?: boolean;
 }
 
 /* ───────────────────────────── Pharmacy Claims (T-47/T-48/T-49) ───────────────────────────── */
@@ -843,6 +1070,9 @@ export interface PharmacyClaimResponse {
   patientId: string;
   /** QA D992 class: shown instead of a slice of the patient id. */
   patientName?: string | null;
+  /** QA D4185 (r81): the record number at the claim's hospital, and the date of birth. */
+  patientMrn?: string | null;
+  patientDateOfBirth?: string | null;
   hospitalId: string;
   coverageReference?: string;
   claimStatus: PharmacyClaimStatus;
@@ -867,8 +1097,15 @@ export class PharmacyService {
 
   // ── Medication Catalog ──
 
-  listMedications(page = 0, size = 20): Observable<Page<MedicationCatalogItemResponse>> {
-    const params = new HttpParams().set('page', page).set('size', size);
+  listMedications(
+    page = 0,
+    size = 20,
+    filter?: MedicationCatalogOwnerFilter,
+  ): Observable<Page<MedicationCatalogItemResponse>> {
+    const params = PharmacyService.ownerParams(
+      new HttpParams().set('page', page).set('size', size),
+      filter,
+    );
     return this.http.get<Page<MedicationCatalogItemResponse>>('/medication-catalog', { params });
   }
 
@@ -876,19 +1113,88 @@ export class PharmacyService {
     query: string,
     page = 0,
     size = 20,
+    filter?: MedicationCatalogOwnerFilter,
   ): Observable<Page<MedicationCatalogItemResponse>> {
-    const params = new HttpParams().set('q', query).set('page', page).set('size', size);
+    const params = PharmacyService.ownerParams(
+      new HttpParams().set('q', query).set('page', page).set('size', size),
+      filter,
+    );
     return this.http.get<Page<MedicationCatalogItemResponse>>('/medication-catalog/search', {
       params,
     });
+  }
+
+  /** QA r82 D5152: the owner filter of the super-admin's catalogue, as query parameters. */
+  private static ownerParams(
+    params: HttpParams,
+    filter?: MedicationCatalogOwnerFilter,
+  ): HttpParams {
+    let out = params;
+    if (filter?.owner) out = out.set('owner', filter.owner);
+    if (filter?.hospitalId) out = out.set('hospitalId', filter.hospitalId);
+    return out;
   }
 
   getMedication(id: string): Observable<MedicationCatalogItemResponse> {
     return this.http.get<MedicationCatalogItemResponse>(`/medication-catalog/${id}`);
   }
 
-  createMedication(req: MedicationCatalogItemRequest): Observable<MedicationCatalogItemResponse> {
-    return this.http.post<MedicationCatalogItemResponse>('/medication-catalog', req);
+  /**
+   * Go-live D2 (V385): a new entry is proposed, not created. The answer is the version awaiting
+   * approval; the entry is in the catalogue once a pharmacist other than its author approved it.
+   */
+  createMedication(req: MedicationCatalogItemRequest): Observable<MedicationCatalogVersion> {
+    return this.http.post<MedicationCatalogVersion>('/medication-catalog', req);
+  }
+
+  /** The approval queue (or every version, with no status) of the acting hospital. */
+  listCatalogVersions(
+    status: MedicationCatalogVersionStatus | null,
+    page = 0,
+    size = 50,
+  ): Observable<Page<MedicationCatalogVersion>> {
+    let params = new HttpParams().set('page', page).set('size', size);
+    if (status) params = params.set('status', status);
+    return this.http.get<Page<MedicationCatalogVersion>>('/medication-catalog/versions', {
+      params,
+    });
+  }
+
+  /** Every version of one entry, the latest first. */
+  catalogVersionHistory(itemId: string): Observable<MedicationCatalogVersion[]> {
+    return this.http.get<MedicationCatalogVersion[]>(`/medication-catalog/${itemId}/versions`);
+  }
+
+  approveCatalogVersion(versionId: string): Observable<MedicationCatalogVersion> {
+    return this.http.post<MedicationCatalogVersion>(
+      `/medication-catalog/versions/${versionId}/approve`,
+      {},
+    );
+  }
+
+  rejectCatalogVersion(versionId: string, reason: string): Observable<MedicationCatalogVersion> {
+    return this.http.post<MedicationCatalogVersion>(
+      `/medication-catalog/versions/${versionId}/reject`,
+      { reason },
+    );
+  }
+
+  withdrawCatalogVersion(versionId: string): Observable<MedicationCatalogVersion> {
+    return this.http.post<MedicationCatalogVersion>(
+      `/medication-catalog/versions/${versionId}/withdraw`,
+      {},
+    );
+  }
+
+  /** Submits an entry nobody approved yet, as it stands, for its approval. */
+  requestCatalogApproval(
+    itemId: string,
+    reason: string,
+  ): Observable<MedicationCatalogItemResponse> {
+    return this.http.post<MedicationCatalogItemResponse>(
+      `/medication-catalog/${itemId}/approval-request`,
+      { reason },
+    );
   }
 
   updateMedication(
@@ -898,11 +1204,34 @@ export class PharmacyService {
     return this.http.put<MedicationCatalogItemResponse>(`/medication-catalog/${id}`, req);
   }
 
-  deleteMedication(id: string): Observable<void> {
-    return this.http.delete<void>(`/medication-catalog/${id}`);
+  /** QA D4190 (r81): a withdrawal says why; the reason is kept on the entry's history. */
+  deleteMedication(id: string, reason: string): Observable<void> {
+    const params = new HttpParams().set('reason', reason);
+    return this.http.delete<void>(`/medication-catalog/${id}`, { params });
   }
 
-  /** Round 18 (QA D935): the pharmacy sets or approves an item's paediatric dose limits. */
+  /** QA D4180 (r81): what already looks like the entry about to be proposed. */
+  similarMedications(
+    entry: { nameFr: string; form?: string; strength?: string; strengthUnit?: string },
+    excludeId?: string | null,
+    scope?: MedicationCatalogScope | null,
+  ): Observable<MedicationCatalogSimilarEntry[]> {
+    let params = new HttpParams().set('nameFr', entry.nameFr);
+    // QA r82 D5150: a national proposal is compared with the national list.
+    if (scope) params = params.set('scope', scope);
+    if (entry.form) params = params.set('form', entry.form);
+    if (entry.strength) params = params.set('strength', entry.strength);
+    if (entry.strengthUnit) params = params.set('strengthUnit', entry.strengthUnit);
+    if (excludeId) params = params.set('excludeId', excludeId);
+    return this.http.get<MedicationCatalogSimilarEntry[]>('/medication-catalog/similar', {
+      params,
+    });
+  }
+
+  /**
+   * Round 18 (QA D935): the pharmacy sets an item's paediatric dose limits. Go-live D2 (V385):
+   * they are proposed, and in force once another pharmacist or the médecin-chef approved them.
+   */
   updatePediatricDosing(
     id: string,
     req: PediatricDosingRequest,
@@ -915,8 +1244,23 @@ export class PharmacyService {
 
   // ── Pharmacy Registry ──
 
+  /**
+   * The whole registry: the hospital's own pharmacies AND the partner and community pharmacies an order
+   * can be sent to. Only the registry page lists it. A store picker calls `listStores`
+   * (QA D4182, `scripts/lib/r81-pharmacy-dispensing.test.mjs`).
+   */
   listPharmacies(page = 0, size = 20): Observable<Page<PharmacyResponse>> {
     const params = new HttpParams().set('page', page).set('size', size);
+    return this.http.get<Page<PharmacyResponse>>('/pharmacy-registry', { params });
+  }
+
+  /**
+   * QA D4182 (r81): the hospital's own stores, the list behind every store picker (dispensing, inventory,
+   * goods receipt, adjustments and transfers, controlled register, checkout, counter sale). A partner
+   * pharmacy is another business: it holds no hospital stock and has no till of the hospital.
+   */
+  listStores(page = 0, size = 20): Observable<Page<PharmacyResponse>> {
+    const params = new HttpParams().set('page', page).set('size', size).set('storesOnly', true);
     return this.http.get<Page<PharmacyResponse>>('/pharmacy-registry', { params });
   }
 
@@ -1081,6 +1425,20 @@ export class PharmacyService {
     );
   }
 
+  /**
+   * QA D2679: the witness confirms with their own password, or the code of their authenticator. The secret
+   * is posted in the body of this one call, checked and dropped by the server; nothing else carries it.
+   */
+  confirmWitness(
+    witnessedBy: string,
+    secret: string,
+  ): Observable<ApiResponse<WitnessConfirmation>> {
+    return this.http.post<ApiResponse<WitnessConfirmation>>(
+      '/pharmacy/stock-transactions/witness-confirmations',
+      { witnessedBy, secret },
+    );
+  }
+
   /** QA D967: the controlled-drug register (dates are ISO YYYY-MM-DD). */
   getControlledRegister(
     pharmacyId: string,
@@ -1116,6 +1474,18 @@ export class PharmacyService {
     let params = new HttpParams().set('pharmacyId', pharmacyId).set('from', from).set('to', to);
     if (inventoryItemId) params = params.set('inventoryItemId', inventoryItemId);
     return params;
+  }
+
+  listReturnableTransfers(
+    inventoryItemId: string,
+    stockLotId?: string,
+  ): Observable<ApiResponse<ReturnableTransfer[]>> {
+    let params = new HttpParams().set('inventoryItemId', inventoryItemId);
+    if (stockLotId) params = params.set('stockLotId', stockLotId);
+    return this.http.get<ApiResponse<ReturnableTransfer[]>>(
+      '/pharmacy/stock-transactions/returnable-transfers',
+      { params },
+    );
   }
 
   /** QA D932: the fills a return of this item (and lot) can be booked against. */
@@ -1208,11 +1578,22 @@ export class PharmacyService {
     size = 20,
     claim: QueueClaimFilter = 'ALL',
     sort?: string[],
+    search?: string,
   ): Observable<ApiResponse<Page<WorkQueuePrescription>>> {
     let params = new HttpParams().set('page', page).set('size', size);
     if (claim !== 'ALL') params = params.set('claim', claim);
     for (const key of sort ?? []) {
       params = params.append('sort', key);
+    }
+    // QA D2319: the queue's search box (a patient's name, their record number, a medication). The typed
+    // term is posted in the body, never put in the URL; the claim filter and the paging stay in the query.
+    const term = search?.trim();
+    if (term) {
+      return this.http.post<ApiResponse<Page<WorkQueuePrescription>>>(
+        '/pharmacy/dispense/work-queue/term-search',
+        { search: term },
+        { params },
+      );
     }
     return this.http.get<ApiResponse<Page<WorkQueuePrescription>>>(
       '/pharmacy/dispense/work-queue',
@@ -1493,6 +1874,22 @@ export class PharmacyService {
 
   getPayment(id: string): Observable<ApiResponse<PharmacyPaymentResponse>> {
     return this.http.get<ApiResponse<PharmacyPaymentResponse>>(`/pharmacy/payments/${id}`);
+  }
+
+  /**
+   * QA D4186 (r81): the payments taken for fills of one pharmacy, newest first, each with its receipt as
+   * first charged: the history a receipt is reopened and reprinted from.
+   */
+  listPaymentsByPharmacy(
+    pharmacyId: string,
+    page = 0,
+    size = 20,
+  ): Observable<ApiResponse<Page<PharmacyPaymentResponse>>> {
+    const params = new HttpParams().set('page', page).set('size', size);
+    return this.http.get<ApiResponse<Page<PharmacyPaymentResponse>>>(
+      `/pharmacy/payments/pharmacy/${pharmacyId}`,
+      { params },
+    );
   }
 
   listPaymentsByDispense(

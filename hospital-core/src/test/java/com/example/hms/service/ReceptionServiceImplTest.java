@@ -141,6 +141,8 @@ class ReceptionServiceImplTest {
         hospital = mock(Hospital.class);
         lenient().when(hospital.getId()).thenReturn(hospitalId);
         lenient().when(hospital.getName()).thenReturn("Central Hospital");
+        // QA D4225: the fixture department is one of the fixture hospital's.
+        lenient().when(department.getHospital()).thenReturn(hospital);
 
         // @Value field — never injected by Mockito, and a null language tag NPEs.
         org.springframework.test.util.ReflectionTestUtils.setField(service, "outreachLocale", "en");
@@ -733,6 +735,40 @@ class ReceptionServiceImplTest {
         }
 
         @Test
+        @DisplayName("QA D4236 (r81): each row says what the patient owes and on which invoice")
+        void eachRowNamesTheAmountAndTheInvoice() {
+            Appointment appt = makeAppointment(AppointmentStatus.SCHEDULED);
+            when(appointmentRepo.findByHospital_IdAndAppointmentDate(hospitalId, today))
+                    .thenReturn(List.of(appt));
+            when(encounterRepo.findByAppointmentIdIn(any())).thenReturn(Collections.emptyList());
+            when(encounterRepo.findWalkInsForHospitalAndPeriod(eq(hospitalId), any(), any()))
+                    .thenReturn(Collections.emptyList());
+            when(insuranceRepo.findByPatient_IdAndAssignment_Hospital_Id(any(), eq(hospitalId)))
+                    .thenReturn(Collections.emptyList());
+            when(invoiceRepo.existsOutstandingBalance(any(), eq(hospitalId))).thenReturn(true);
+            BillingInvoice newer = mock(BillingInvoice.class);
+            when(newer.getStatus()).thenReturn(InvoiceStatus.SENT);
+            when(newer.getTotalAmount()).thenReturn(new BigDecimal("2500.00"));
+            when(newer.getAmountPaid()).thenReturn(BigDecimal.ZERO);
+            when(newer.getInvoiceNumber()).thenReturn("TWP-2026-000060");
+            BillingInvoice older = mock(BillingInvoice.class);
+            when(older.getStatus()).thenReturn(InvoiceStatus.PARTIALLY_PAID);
+            when(older.getTotalAmount()).thenReturn(new BigDecimal("3000.00"));
+            when(older.getAmountPaid()).thenReturn(new BigDecimal("1800.00"));
+            when(older.getInvoiceNumber()).thenReturn("TWP-2026-000057");
+            BillingInvoice paid = mock(BillingInvoice.class);
+            when(paid.getStatus()).thenReturn(InvoiceStatus.PAID);
+            when(invoiceRepo.findByPatient_IdAndHospital_Id(any(), eq(hospitalId), any()))
+                    .thenReturn(new PageImpl<>(List.of(newer, paid, older)));
+
+            ReceptionQueueItemDTO row = service.getPaymentsPending(today, hospitalId).get(0);
+
+            assertThat(row.getBalanceDue()).isEqualByComparingTo("3700");
+            assertThat(row.getOpenInvoiceCount()).isEqualTo(2);
+            assertThat(row.getOldestOpenInvoiceNumber()).isEqualTo("TWP-2026-000057");
+        }
+
+        @Test
         @DisplayName("walk-in IN_PROGRESS computed as IN_PROGRESS")
         void walkInInProgressStatus() {
             when(appointmentRepo.findByHospital_IdAndAppointmentDate(hospitalId, today))
@@ -779,6 +815,15 @@ class ReceptionServiceImplTest {
     class GetPatientSnapshot {
 
         @Test
+        @DisplayName("QA D4284: in global view (no hospital) the snapshot is refused with « select a hospital », not a 500")
+        void globalViewIsRefusedNotA500() {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.getPatientSnapshot(patientId, null))
+                .isInstanceOf(com.example.hms.exception.HospitalScopeRefusedException.class)
+                .extracting("reason").isEqualTo(com.example.hms.exception.HospitalScopeRefusedException.GLOBAL_VIEW);
+            org.mockito.Mockito.verifyNoInteractions(patientRepo, insuranceRepo, invoiceRepo);
+        }
+
+        @Test
         @DisplayName("returns snapshot with billing and insurance info")
         void returnsSnapshot() {
             patient.setHospitalRegistrations(Collections.emptySet());
@@ -794,6 +839,56 @@ class ReceptionServiceImplTest {
             assertThat(result.getFullName()).isEqualTo("John Doe");
             assertThat(result.getPatientId()).isEqualTo(patientId);
             assertThat(result.getAlerts().isMissingInsurance()).isTrue();
+        }
+
+        @Test
+        @DisplayName("QA D4221: an emergency checked in at night is suggested the emergency night tariff the invoice bills")
+        void theDeskSuggestsTheTariffTheInvoiceBills_D4221() {
+            patient.setHospitalRegistrations(Collections.emptySet());
+            when(patientRepo.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+            when(registrationRepo.existsByPatientIdAndHospitalId(patientId, hospitalId)).thenReturn(true);
+            when(insuranceRepo.findByPatient_IdAndAssignment_Hospital_Id(patientId, hospitalId))
+                    .thenReturn(Collections.emptyList());
+            when(invoiceRepo.findByPatient_IdAndHospital_Id(eq(patientId), eq(hospitalId), any()))
+                    .thenReturn(new PageImpl<>(Collections.emptyList()));
+            com.example.hms.model.Department emergency = new com.example.hms.model.Department();
+            emergency.setName("Urgences");
+            Hospital here = new Hospital();
+            here.setId(hospitalId);
+            Appointment appointment = new Appointment();
+            appointment.setId(UUID.randomUUID());
+            appointment.setHospital(here);
+            appointment.setPatient(patient);
+            appointment.setDepartment(emergency);
+            when(appointmentRepo.findById(appointment.getId())).thenReturn(Optional.of(appointment));
+
+            com.example.hms.service.billing.TariffResolver tariffs =
+                    mock(com.example.hms.service.billing.TariffResolver.class);
+            when(tariffs.businessTimeOf(any())).thenReturn(java.time.LocalDateTime.of(2026, 11, 26, 23, 30));
+            when(tariffs.peek(eq(hospitalId), any(), any(), any())).thenReturn(Optional.empty());
+            when(tariffs.peek(eq(hospitalId), any(), eq("CONSULTATION_DEFAULT"), any())).thenReturn(Optional.of(
+                    new com.example.hms.service.billing.TariffResolver.Tariff(UUID.randomUUID(), UUID.randomUUID(),
+                            "Consultation", new java.math.BigDecimal("2000"))));
+            when(tariffs.peek(eq(hospitalId), any(), eq("CONSULTATION_EMERGENCY_NIGHT"), any())).thenReturn(Optional.of(
+                    new com.example.hms.service.billing.TariffResolver.Tariff(UUID.randomUUID(), UUID.randomUUID(),
+                            "Urgence de nuit", new java.math.BigDecimal("7500"))));
+            com.example.hms.service.billing.InvoiceCoverageService coverage =
+                    mock(com.example.hms.service.billing.InvoiceCoverageService.class);
+            when(coverage.quote(any(), any(), any(), any(), any(), any())).thenReturn(Optional.empty());
+            service.setTariffResolver(tariffs);
+            service.setInvoiceCoverage(coverage);
+
+            FrontDeskPatientSnapshotDTO atNight = service.getPatientSnapshot(patientId, hospitalId, appointment.getId());
+
+            assertThat(atNight.getInsurance().getConsultationFee()).isEqualByComparingTo("7500");
+            assertThat(atNight.getInsurance().getConsultationLabel()).isEqualTo("Urgence de nuit");
+            assertThat(atNight.getInsurance().getSuggestedCopay()).isEqualByComparingTo("7500");
+            // Without the appointment (or one of another hospital) the general consultation is suggested.
+            assertThat(service.getPatientSnapshot(patientId, hospitalId).getInsurance().getConsultationFee())
+                    .isEqualByComparingTo("2000");
+            here.setId(UUID.randomUUID());
+            assertThat(service.getPatientSnapshot(patientId, hospitalId, appointment.getId()).getInsurance()
+                    .getConsultationFee()).isEqualByComparingTo("2000");
         }
 
         @Test
@@ -875,6 +970,34 @@ class ReceptionServiceImplTest {
 
             assertThat(result.getAlerts().isOutstandingBalance()).isTrue();
             assertThat(result.getBilling().getTotalBalanceDue()).isEqualByComparingTo("100.00");
+        }
+
+        @Test
+        @DisplayName("QA D3985 (r77): an unpaid pharmacy credit « à facturer » is in the desk balance and raises the alert")
+        void aPharmacyCreditStillDueIsInTheDeskBalance() {
+            patient.setHospitalRegistrations(Collections.emptySet());
+            when(patientRepo.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+            when(registrationRepo.existsByPatientIdAndHospitalId(patientId, hospitalId)).thenReturn(true);
+            when(insuranceRepo.findByPatient_IdAndAssignment_Hospital_Id(patientId, hospitalId))
+                    .thenReturn(Collections.emptyList());
+            when(invoiceRepo.findByPatient_IdAndHospital_Id(eq(patientId), eq(hospitalId), any()))
+                    .thenReturn(new PageImpl<>(Collections.emptyList()));
+            com.example.hms.service.pharmacy.PatientPharmacyCredit credit =
+                    mock(com.example.hms.service.pharmacy.PatientPharmacyCredit.class);
+            when(credit.of(patientId, hospitalId)).thenReturn(
+                    new com.example.hms.service.pharmacy.PatientPharmacyCredit.Due(1, new BigDecimal("1500")));
+            service.setPharmacyCredit(credit);
+
+            FrontDeskPatientSnapshotDTO result = service.getPatientSnapshot(patientId, hospitalId);
+
+            // No open invoice, 1 500 F of pharmacy credit still due: the desk sees 1 500, not 0.
+            assertThat(result.getBilling().getOpenInvoiceCount()).isZero();
+            assertThat(result.getBilling().getInvoiceBalanceDue()).isEqualByComparingTo("0");
+            assertThat(result.getBilling().getPharmacyCreditCount()).isEqualTo(1);
+            assertThat(result.getBilling().getPharmacyCreditDue()).isEqualByComparingTo("1500");
+            assertThat(result.getBilling().getTotalBalanceDue()).isEqualByComparingTo("1500");
+            assertThat(result.getAlerts().isOutstandingBalance()).isTrue();
+            assertThat(result.getAlerts().isPharmacyCreditDue()).isTrue();
         }
 
         @Test
@@ -1379,6 +1502,40 @@ class ReceptionServiceImplTest {
                     .doesNotThrowAnyException();
         }
 
+        /** r81: a preferred clinician, or a department, of another hospital answers as an unknown id. */
+        @Test
+        @DisplayName("refuses a preferred clinician or a department of another hospital as unknown")
+        void refusesAnotherHospitalsClinicianOrDepartment() {
+            Hospital other = mock(Hospital.class);
+            when(other.getId()).thenReturn(UUID.randomUUID());
+            Staff foreignClinician = mock(Staff.class);
+            when(foreignClinician.getHospital()).thenReturn(other);
+            UUID clinicianId = UUID.randomUUID();
+            WaitlistEntryRequestDTO req = new WaitlistEntryRequestDTO();
+            req.setDepartmentId(departmentId);
+            req.setPatientId(patientId);
+            req.setPreferredProviderId(clinicianId);
+            when(hospitalRepo.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+            when(departmentRepo.findById(departmentId)).thenReturn(Optional.of(department));
+            when(patientRepo.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+            when(registrationRepo.existsByPatientIdAndHospitalId(patientId, hospitalId)).thenReturn(true);
+            when(staffRepo.findById(clinicianId)).thenReturn(Optional.of(foreignClinician));
+
+            assertThatThrownBy(() -> service.addToWaitlist(req, hospitalId, "user"))
+                    .isInstanceOf(ResourceNotFoundException.class);
+
+            Department foreignDepartment = mock(Department.class);
+            when(foreignDepartment.getHospital()).thenReturn(other);
+            UUID foreignDepartmentId = UUID.randomUUID();
+            when(departmentRepo.findById(foreignDepartmentId)).thenReturn(Optional.of(foreignDepartment));
+            WaitlistEntryRequestDTO elsewhere = new WaitlistEntryRequestDTO();
+            elsewhere.setDepartmentId(foreignDepartmentId);
+            elsewhere.setPatientId(patientId);
+            assertThatThrownBy(() -> service.addToWaitlist(elsewhere, hospitalId, "user"))
+                    .isInstanceOf(ResourceNotFoundException.class);
+            verify(waitlistRepo, never()).save(any(AppointmentWaitlist.class));
+        }
+
         @Test
         @DisplayName("refuses a patient not registered at this hospital")
         void refusesAnUnregisteredPatient() {
@@ -1396,6 +1553,100 @@ class ReceptionServiceImplTest {
 
             assertThatThrownBy(() -> service.addToWaitlist(req, hospitalId, "user"))
                     .isInstanceOf(ResourceNotFoundException.class);
+            verify(waitlistRepo, never()).save(any(AppointmentWaitlist.class));
+        }
+
+        private WaitlistEntryRequestDTO aRequest() {
+            WaitlistEntryRequestDTO req = new WaitlistEntryRequestDTO();
+            req.setDepartmentId(departmentId);
+            req.setPatientId(patientId);
+            when(hospitalRepo.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+            when(departmentRepo.findById(departmentId)).thenReturn(Optional.of(department));
+            when(patientRepo.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+            when(registrationRepo.existsByPatientIdAndHospitalId(patientId, hospitalId)).thenReturn(true);
+            when(waitlistRepo.save(any(AppointmentWaitlist.class))).thenAnswer(i -> i.getArgument(0));
+            return req;
+        }
+
+        @Test
+        @DisplayName("QA D4225: a department that is not one of this hospital's is « not found », and nothing is saved")
+        void qaD4225_refusesADepartmentOfAnotherHospital() {
+            WaitlistEntryRequestDTO req = aRequest();
+            Hospital elsewhere = mock(Hospital.class);
+            when(elsewhere.getId()).thenReturn(UUID.randomUUID());
+            when(department.getHospital()).thenReturn(elsewhere);
+
+            assertThatThrownBy(() -> service.addToWaitlist(req, hospitalId, "receptionist1"))
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .extracting("messageKey").isEqualTo("department.notFound");
+            verify(waitlistRepo, never()).save(any(AppointmentWaitlist.class));
+        }
+
+        @Test
+        @DisplayName("QA D4225: the refusal is the same for an id that exists nowhere")
+        void qaD4225_anUnknownDepartmentReadsTheSame() {
+            WaitlistEntryRequestDTO req = aRequest();
+            when(departmentRepo.findById(departmentId)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.addToWaitlist(req, hospitalId, "receptionist1"))
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .extracting("messageKey").isEqualTo("department.notFound");
+        }
+
+        @Test
+        @DisplayName("QA D4225: a preferred clinician who is unknown, inactive or of another hospital is refused")
+        void qaD4225_refusesAClinicianWhoIsNotOnThisHospitalsStaff() {
+            WaitlistEntryRequestDTO req = aRequest();
+            UUID unknown = UUID.randomUUID();
+            req.setPreferredProviderId(unknown);
+            when(staffRepo.findByIdAndActiveTrue(unknown)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.addToWaitlist(req, hospitalId, "receptionist1"))
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .extracting("messageKey").isEqualTo("provider.notFound");
+
+            UUID foreign = UUID.randomUUID();
+            req.setPreferredProviderId(foreign);
+            Staff outsider = mock(Staff.class);
+            Hospital elsewhere = mock(Hospital.class);
+            when(elsewhere.getId()).thenReturn(UUID.randomUUID());
+            when(outsider.getHospital()).thenReturn(elsewhere);
+            when(staffRepo.findByIdAndActiveTrue(foreign)).thenReturn(Optional.of(outsider));
+
+            assertThatThrownBy(() -> service.addToWaitlist(req, hospitalId, "receptionist1"))
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .extracting("messageKey").isEqualTo("provider.notFound");
+            verify(waitlistRepo, never()).save(any(AppointmentWaitlist.class));
+        }
+
+        @Test
+        @DisplayName("QA D4225: a clinician of this hospital's staff is kept on the entry")
+        void qaD4225_keepsAClinicianOfThisHospital() {
+            WaitlistEntryRequestDTO req = aRequest();
+            UUID staffId = UUID.randomUUID();
+            req.setPreferredProviderId(staffId);
+            Staff clinician = mock(Staff.class);
+            when(clinician.getHospital()).thenReturn(hospital);
+            when(staffRepo.findByIdAndActiveTrue(staffId)).thenReturn(Optional.of(clinician));
+            org.mockito.ArgumentCaptor<AppointmentWaitlist> saved =
+                org.mockito.ArgumentCaptor.forClass(AppointmentWaitlist.class);
+
+            assertThatCode(() -> service.addToWaitlist(req, hospitalId, "receptionist1")).doesNotThrowAnyException();
+
+            verify(waitlistRepo).save(saved.capture());
+            assertThat(saved.getValue().getPreferredProvider()).isSameAs(clinician);
+        }
+
+        @Test
+        @DisplayName("QA D4229: a patient already waiting for a department is not added to it twice")
+        void qaD4229_refusesASecondOpenRequestForTheSameDepartment() {
+            WaitlistEntryRequestDTO req = aRequest();
+            when(waitlistRepo.existsByHospital_IdAndPatient_IdAndDepartment_IdAndStatusIn(
+                    hospitalId, patientId, departmentId, List.of("WAITING", "OFFERED"))).thenReturn(true);
+
+            assertThatThrownBy(() -> service.addToWaitlist(req, hospitalId, "receptionist1"))
+                    .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                    .extracting("messageKey").isEqualTo("waitlist.entry.alreadyOpen");
             verify(waitlistRepo, never()).save(any(AppointmentWaitlist.class));
         }
     }

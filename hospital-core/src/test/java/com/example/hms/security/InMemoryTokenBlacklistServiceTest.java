@@ -117,4 +117,42 @@ class InMemoryTokenBlacklistServiceTest {
         assertThat(service.isSessionRevoked(" ")).isFalse();
         assertThat(service.isSessionRevoked(null)).isFalse();
     }
+
+    @Test
+    void aLockedSessionStaysLockedUntilItIsUnlocked() {
+        long now = System.currentTimeMillis();
+        service.lockSession("session-1", now, now + 60_000);
+
+        assertThat(service.isSessionLocked("session-1")).isTrue();
+        assertThat(service.sessionLockedAt("session-1")).isEqualTo(now);
+        assertThat(service.isSessionLocked("session-2")).isFalse();
+
+        service.unlockSession("session-1");
+        assertThat(service.isSessionLocked("session-1")).isFalse();
+    }
+
+    /** QA D4805: the unlock is remembered, so a tab that still remembers the lock can tell it was lifted. */
+    @Test
+    void anUnlockIsRemembered() {
+        long now = System.currentTimeMillis();
+        assertThat(service.sessionUnlockedAt("session-1")).isNull();
+        service.lockSession("session-1", now, now + 60_000);
+        assertThat(service.sessionUnlockedAt("session-1")).isNull();
+
+        service.unlockSession("session-1");
+
+        assertThat(service.sessionUnlockedAt("session-1")).isBetween(now, System.currentTimeMillis());
+        assertThat(service.sessionUnlockedAt("session-2")).isNull();
+        assertThat(service.sessionUnlockedAt(null)).isNull();
+    }
+
+    @Test
+    void aLockDoesNotOutliveItsSession() {
+        long now = System.currentTimeMillis();
+        service.lockSession("session-1", now - 120_000, now - 1);
+
+        assertThat(service.isSessionLocked("session-1")).isFalse();
+        assertThat(service.isSessionLocked(null)).isFalse();
+        assertThat(service.isSessionLocked(" ")).isFalse();
+    }
 }

@@ -99,6 +99,8 @@ class LabResultEntryEndpointsGuardTest {
         Map.entry("TransfusionController#recordAntibodyWorkup", Kind.LAB_ONLY),
         Map.entry("TransfusionController#receiveUnit", Kind.LAB_ONLY),
         Map.entry("TransfusionController#discardUnit", Kind.LAB_ONLY),
+        // QA D4178: the laboratory's record of an issued bag coming back, or not.
+        Map.entry("TransfusionController#recordUnitReturn", Kind.LAB_ONLY),
         Map.entry("TransfusionController#recordCrossmatch", Kind.LAB_ONLY),
         Map.entry("TransfusionController#issueUnit", Kind.LAB_ONLY),
         Map.entry("TransfusionController#emergencyRelease", Kind.LAB_ONLY),
@@ -107,7 +109,16 @@ class LabResultEntryEndpointsGuardTest {
         Map.entry("TransfusionController#startAdministration", Kind.NOT_A_RESULT),
         Map.entry("TransfusionController#completeAdministration", Kind.NOT_A_RESULT),
         Map.entry("TransfusionController#stopAdministration", Kind.NOT_A_RESULT),
-        Map.entry("TransfusionController#recordReaction", Kind.NOT_A_RESULT)));
+        Map.entry("TransfusionController#recordReaction", Kind.NOT_A_RESULT),
+        // V380: the O positive authority rule writes a decision's signature, review and follow-up, and a setting.
+        Map.entry("TransfusionController#countersignPositiveRelease", Kind.NOT_A_RESULT),
+        Map.entry("TransfusionController#reviewPositiveRelease", Kind.NOT_A_RESULT),
+        Map.entry("TransfusionController#recordPositiveFollowUp", Kind.NOT_A_RESULT),
+        Map.entry("TransfusionController#setPositiveProtocol", Kind.NOT_A_RESULT),
+        // V381: the incompatible release rule writes a countersignature, a monitoring record and a setting.
+        Map.entry("TransfusionController#countersignIncompatibleRelease", Kind.NOT_A_RESULT),
+        Map.entry("TransfusionController#recordIncompatibleMonitoring", Kind.NOT_A_RESULT),
+        Map.entry("TransfusionController#setIncompatibleProtocol", Kind.NOT_A_RESULT)));
 
     private final DefaultMethodSecurityExpressionHandler handler = new DefaultMethodSecurityExpressionHandler();
 

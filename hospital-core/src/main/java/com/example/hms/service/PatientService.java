@@ -75,6 +75,12 @@ public interface PatientService {
 
     PatientResponseDTO createPatientByStaff(PatientRequestDTO dto, Locale locale);
 
+    /**
+     * QA D4806 (r82): {@link #createPatientByStaff} for a person whose existing account holds staff roles at another
+     * hospital, identified at the desk. Only {@code ExistingAccountPatientRegistrationService} calls it.
+     */
+    PatientResponseDTO createPatientOnConfirmedStaffAccount(PatientRequestDTO dto, java.util.Locale locale);
+
     List<PatientResponseDTO> lookupPatients(
         String identifier,
         String email,

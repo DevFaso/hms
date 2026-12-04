@@ -4040,6 +4040,12 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V375 (QA r77 D3862): the escalation path accepts an adult NEWS2 and a newborn vital-set finding. -->
+    <changeSet id="V375-early-warning-escalation-sources" author="hms-team" runOnChange="false">
+        <sqlFile path="V375__early_warning_escalation_sources.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
     <changeSet id="V391-patient-recipient-verification" author="codex" runOnChange="false">
         <sqlFile path="V391__patient_recipient_verification.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
@@ -4052,6 +4058,305 @@
 
     <changeSet id="V393-patient-record-rights" author="codex" runOnChange="false">
         <sqlFile path="V393__patient_record_rights.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V380 (owner decision 2026-11-25): the emergency O positive protocol of a hospital, and the decision,
+         countersignature, review and follow-up kept for every O positive red-cell release. -->
+    <changeSet id="V380-emergency-o-positive-release-authority" author="hms-team" runOnChange="false">
+        <sqlFile path="V380__emergency_o_positive_release_authority.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- ==========================================================         V382: the audit tables are append-only (support.audit_event_logs,
+         support.frontend_audit_events, permission_matrix_audit_events,
+         clinical.digital_signature_audit_log): triggers refuse UPDATE,
+         DELETE and TRUNCATE; support.purge_expired_audit_rows() is the one
+         delete, past a retention of at least six years, and records itself.
+         Dollar-quoted function bodies: splitStatements="false". Idempotent
+         (CREATE OR REPLACE, DROP TRIGGER IF EXISTS). PostgreSQL only.
+         ================================================================= -->
+    <changeSet id="V382-audit-rows-append-only" author="hms-team" runOnChange="false" dbms="postgresql">
+        <sqlFile path="V382__audit_rows_append_only.sql"
+                 relativeToChangelogFile="true"
+                 splitStatements="false"
+                 stripComments="false"/>
+    </changeSet>
+
+    <!-- V381 (owner decision 2026-11-26, option B): the fallback of a hospital for a release despite an
+         incompatible crossmatch when no physician can be reached, and the decision kept for every such release. -->
+    <changeSet id="V381-incompatible-release-fallback" author="hms-team" runOnChange="false">
+        <sqlFile path="V381__incompatible_release_fallback.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V385 (go-live D2): versions of the medication catalogue (formulary entries and dose limits), each
+         approved per hospital by a second person; the catalogue row records the approved version in force. -->
+    <changeSet id="V385-medication-catalog-versions" author="hms-team" runOnChange="false">
+        <sqlFile path="V385__medication_catalog_versions.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V387 (scorecard K4): the in-app notification body is stored encrypted like the clinical text columns;
+         the column is widened to TEXT for the stored form. No row is rewritten by the migration. -->
+    <changeSet id="V387-notification-message-encrypted-at-rest" author="hms-team" runOnChange="false">
+        <sqlFile path="V387__notification_message_encrypted_at_rest.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V388 (QA D2679): the witness of a controlled-drug movement confirms with their own password or
+         authenticator code; one row per confirmation (ids, method, times), read by the witness rule. -->
+    <changeSet id="V388-stock-witness-confirmations" author="hms-team" runOnChange="false">
+        <sqlFile path="V388__stock_witness_confirmations.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <changeSet id="V395-stock-transfer-counterpart-lookup" author="codex" runOnChange="false">
+        <sqlFile path="V395__stock_transfer_counterpart_lookup.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="false"/>
+    </changeSet>
+
+    <changeSet id="V400-stock-transfer-counterpart-link" author="codex">
+        <sqlFile path="V400__stock_transfer_counterpart_link.sql" relativeToChangelogFile="true" splitStatements="true"/>
+    </changeSet>
+    <!-- V386 (scorecard K4): one escalation ladder for every urgent clinical alert: the owed first notice, no
+         round cap, the new sources, and the register of unresolved alerts. -->
+    <changeSet id="V386-urgent-alert-escalation-ladder" author="hms-team" runOnChange="false">
+        <sqlFile path="V386__urgent_alert_escalation_ladder.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V383 (insurer claims plan PR 1, QA r77 D3984): the pre-authorisation number on an invoice line, and the
+         order the line bills. -->
+    <changeSet id="V383-invoice-line-pre-authorisation" author="hms-team" runOnChange="false">
+        <sqlFile path="V383__invoice_line_pre_authorisation.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <changeSet id="V394-lab-culture-definition-flag" author="codex" runOnChange="false">
+        <sqlFile path="V394__lab_culture_definition_flag.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="false"/>
+    </changeSet>
+    <changeSet id="V396-pharmacy-stock-controls" author="codex" runOnChange="false">
+        <sqlFile path="V396__pharmacy_stock_controls.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V397-physical-stock-counts" author="codex" runOnChange="false">
+        <sqlFile path="V397__physical_stock_counts.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V398-stock-movement-unit-snapshot" author="codex" runOnChange="false">
+        <sqlFile path="V398__stock_movement_unit_snapshot.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V399-stock-count-revisions" author="codex" runOnChange="false">
+        <sqlFile path="V399__stock_count_revisions.sql" relativeToChangelogFile="true"
+                 splitStatements="false" stripComments="false"/>
+    </changeSet>
+
+    <changeSet id="V401-stock-count-confirmation-provenance" author="codex" runOnChange="false">
+        <sqlFile path="V401__stock_count_confirmation_provenance.sql" relativeToChangelogFile="true" splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V402-stock-balance-reconciliation-evidence" author="codex" runOnChange="false">
+        <sqlFile path="V402__stock_balance_reconciliation_evidence.sql" relativeToChangelogFile="true" splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V403-stock-receipt-metadata" author="codex" runOnChange="false">
+        <sqlFile path="V403__stock_receipt_metadata.sql" relativeToChangelogFile="true" splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V410 (QA D4308): an in-basket item for the platform administrators may name no hospital. -->
+    <changeSet id="V410-in-basket-platform-items" author="hms-team" runOnChange="false">
+        <sqlFile path="V410__in_basket_platform_items.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V467 (QA D4143, r81): why a released lab result was corrected, on lab.lab_results. Additive.
+         Range V465-V469 is reserved for the r81 lab lane (V465 and V466 are in the lane's first PR). -->
+    <changeSet id="V467-lab-result-correction-reason" author="hms-team" runOnChange="false">
+        <sqlFile path="V467__lab_result_correction_reason.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V384: the record of every stored upload (type by content, size, sender, hospital) and the state of its
+         malware check; the daily upload allowance is counted from it. -->
+    <changeSet id="V384-upload-records" author="hms-team" runOnChange="false">
+        <sqlFile path="V384__upload_records.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V415 (QA r81 D4074, D4312): provider facilities keep the licence authority as typed, and one
+         VERIFIED facility per CNSS number (index created only when no duplicate exists). DO block. -->
+    <changeSet id="V415-provider-licence-authority-label" author="hms-team" runOnChange="false">
+        <sqlFile path="V415__provider_licence_authority_label.sql" relativeToChangelogFile="true"
+                 splitStatements="false" stripComments="false"/>
+    </changeSet>
+
+    <!-- V416 (QA r81 D4317): an inactive organization that still holds an active facility gets its
+         active flag back; nothing is suspended. -->
+    <changeSet id="V416-organization-active-follows-lifecycle" author="hms-team" runOnChange="false">
+        <sqlFile path="V416__organization_active_follows_lifecycle.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V473 (QA r82 D4705): every organization's active flag follows its lifecycle state, as
+         reactivate()/deactivate() do; nothing is suspended. Range V473-V474 is the r82 platform-lows lane. -->
+    <changeSet id="V473-organization-active-flag-realigned" author="hms-team" runOnChange="false">
+        <sqlFile path="V473__organization_active_flag_realigned.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V417 (QA r81 D4082): a cancelled release window keeps its reason. -->
+    <changeSet id="V417-release-window-cancel-reason" author="hms-team" runOnChange="false">
+        <sqlFile path="V417__release_window_cancel_reason.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V455-V458 (insurer claims plan PRs 2-4, QA D3983; V455-V459 reserved, V459 unused): the bordereau sent to
+         a payer and its lines (V455), the payer's remittances and their allocation to lines (V456), a payer share
+         settled by amounts with PARTIALLY_PAID and WRITTEN_OFF (V457), the payer's refusals and the four-eyes
+         write-offs (V458). Plain DDL, no DO block. -->
+    <changeSet id="V455-insurer-claim-batches" author="hms-team" runOnChange="false">
+        <sqlFile path="V455__insurer_claim_batches.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V456-insurer-payments" author="hms-team" runOnChange="false">
+        <sqlFile path="V456__insurer_payments.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V457-payer-share-settlement" author="hms-team" runOnChange="false">
+        <sqlFile path="V457__payer_share_settlement.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V458-insurer-claim-refusals-write-offs" author="hms-team" runOnChange="false">
+        <sqlFile path="V458__insurer_claim_refusals_write_offs.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V465 (QA D4140, r81): an imaging request placed by a nurse or a midwife waits for a physician. Who
+         placed the request and whether it needs a physician, on clinical.imaging_orders. Additive.
+         Range V465-V469 is reserved for the r81 lab lane. -->
+    <changeSet id="V465-imaging-order-physician-authorisation" author="hms-team" runOnChange="false">
+        <sqlFile path="V465__imaging_order_physician_authorisation.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V466 (QA D4141, D4178, r81): the second bedside checker's own confirmation on
+         clinical.transfusion_administrations, and the laboratory's record of an issued bag's return on
+         clinical.blood_units. Additive. -->
+    <changeSet id="V466-transfusion-bedside-confirmation-and-unit-return" author="hms-team" runOnChange="false">
+        <sqlFile path="V466__transfusion_bedside_confirmation_and_unit_return.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- =================================================================
+         V420 — QA r81 D4181: an inventory item is sold at a price or documented as free of charge.
+         Adds clinical.inventory_items.free_of_charge_reason (IF NOT EXISTS) and gives each item a stock
+         transfer created without a selling price the price of its source item, with a price-history row.
+         Range V420-V424 is reserved for the r81 pharmacy dispensing fixes.
+         ================================================================= -->
+    <changeSet id="V420-inventory-item-free-of-charge-and-transfer-prices" author="hms-team" runOnChange="false">
+        <sqlFile path="V420__inventory_item_free_of_charge_and_transfer_prices.sql"
+                 relativeToChangelogFile="true"
+                 splitStatements="true"
+                 stripComments="true"/>
+    </changeSet>
+
+    <!-- =================================================================
+         V421 — QA r81 D4186: the price charged is kept on a pharmacy payment (charged_unit_price,
+         charged_line_total) and a counter sale gets a receipt number, so a receipt reprints as first printed.
+         ================================================================= -->
+    <changeSet id="V421-pharmacy-receipt-reprint" author="hms-team" runOnChange="false">
+        <sqlFile path="V421__pharmacy_receipt_reprint.sql"
+                 relativeToChangelogFile="true"
+                 splitStatements="true"
+                 stripComments="true"/>
+    </changeSet>
+
+    <!-- =================================================================
+         V425: a physical stock count can be closed (QA r81 D4191).
+         Range V425-V429 is the r81 pharmacy-stock lane's. Four nullable columns on
+         clinical.pharmacy_stock_counts (closed_at, closed_by_user_id, closed_by_name,
+         close_reason), one CHECK (a closed count names who and why, and was never
+         applied) and a partial index on the counts still waiting. Additive,
+         IF NOT EXISTS; no rollback declared (forward-only).
+         ================================================================= -->
+    <changeSet id="V425-stock-count-closure" author="hms-team" runOnChange="false">
+        <sqlFile path="V425__stock_count_closure.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- =================================================================
+         V426: the withdrawal of a medicine is a line of its history (QA r81 D4190).
+         Widens two CHECKs of clinical.medication_catalog_versions (change type
+         WITHDRAWAL, status RECORDED) and ties the two together. No column, no data
+         change; no rollback declared (forward-only).
+         ================================================================= -->
+    <changeSet id="V426-medication-catalog-withdrawal-history" author="hms-team" runOnChange="false">
+        <sqlFile path="V426__medication_catalog_withdrawal_history.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V450 (QA D4221): the starter price list's consultation and observation items take their system links; no price and no invoice changes. -->
+    <changeSet id="V450-consultation-tariff-links" author="hms-team" runOnChange="false">
+        <sqlFile path="V450__consultation_tariff_links.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V408 (QA D3905 / D4144): blood-group test definitions are flagged, so the blood-bank grouping closes their order. -->
+    <changeSet id="V408-lab-blood-grouping-definition-flag" author="hms-team" runOnChange="false">
+        <sqlFile path="V408__lab_blood_grouping_definition_flag.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="false"/>
+    </changeSet>
+
+    <!-- V483 (QA D4803, r82): family access to a minor's record given at the desk to a verified parent or
+         guardian (relationship, document checked, who gave it), on clinical.patient_proxies, and one active
+         grant per grantor and holder (a guarded DO block: splitStatements="false"). Additive.
+         Range V483-V484 is reserved for the r82 parent-proxy / dual-account lane. -->
+    <changeSet id="V483-guardian-access-desk-grants" author="hms-team" runOnChange="false">
+        <sqlFile path="V483__guardian_access_desk_grants.sql" relativeToChangelogFile="true"
+                 splitStatements="false" stripComments="true"/>
+    </changeSet>
+
+    <!-- V484 (QA D4803, r82): a minor's sharing re-opened at the desk with a parent or guardian present
+         (relationship and document checked, and from 15 the patient's agreement), on
+         clinical.patient_record_sharing_optouts. Additive. -->
+    <changeSet id="V484-record-sharing-reopened-with-guardian" author="hms-team" runOnChange="false">
+        <sqlFile path="V484__record_sharing_reopened_with_guardian.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V470 (QA D4704, r82): a hospital's requests to the platform are kept so their sender can follow them. -->
+    <changeSet id="V470-platform-requests" author="hms-team" runOnChange="false">
+        <sqlFile path="V470__platform_requests.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="false"/>
+    </changeSet>
+
+    <!-- V505 (QA r82 D5156): the hospital a catalogue version was proposed from (national proposals by a hospital). -->
+    <changeSet id="V505-medication-catalog-proposing-hospital" author="hms-team" runOnChange="false">
+        <sqlFile path="V505__medication_catalog_proposing_hospital.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V474 (QA D4712): per-message SMS delivery state, updated by the provider's delivery receipts and read by the desk. -->
+    <changeSet id="V474-sms-delivery-receipts" author="hms-team" runOnChange="false">
+        <sqlFile path="V474__sms_delivery_receipts.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V485 (QA D4850, D4851, r82): a corrected bordereau send date with its reason, and the payer's decision date
+         of a refusal. Additive. Range V485-V489 is reserved for the r82 billing lane. -->
+    <changeSet id="V485-insurer-claim-dates" author="hms-team" runOnChange="false">
+        <sqlFile path="V485__insurer_claim_dates.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V506-mobile-push-devices" author="hms-team">
+        <sqlFile path="V506__mobile_push_devices.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V495 (QA D4146): the lots of a lab inventory item (lot, expiry, quantity each); backfilled from the item's own lot. -->
+    <changeSet id="V495-lab-inventory-lots" author="hms-team" runOnChange="false">
+        <sqlFile path="V495__lab_inventory_lots.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 

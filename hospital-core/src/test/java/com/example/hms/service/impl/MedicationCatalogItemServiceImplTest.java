@@ -4,7 +4,13 @@ import com.example.hms.enums.AuditEventType;
 import com.example.hms.exception.ResourceNotFoundException;
 import com.example.hms.mapper.MedicationCatalogItemMapper;
 import com.example.hms.model.Hospital;
+import com.example.hms.enums.MedicationCatalogScope;
+import com.example.hms.enums.MedicationCatalogVersionStatus;
+import com.example.hms.model.medication.FormularySnapshot;
 import com.example.hms.model.medication.MedicationCatalogItem;
+import com.example.hms.model.medication.MedicationCatalogVersion;
+import com.example.hms.payload.dto.medication.MedicationCatalogVersionResponseDTO;
+import com.example.hms.service.formulary.MedicationCatalogVersionService;
 import com.example.hms.payload.dto.AuditEventRequestDTO;
 import com.example.hms.payload.dto.medication.MedicationCatalogItemRequestDTO;
 import com.example.hms.payload.dto.medication.MedicationCatalogItemResponseDTO;
@@ -32,6 +38,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -42,6 +51,8 @@ class MedicationCatalogItemServiceImplTest {
     @Mock private MedicationCatalogItemMapper mapper;
     @Mock private AuditEventLogService auditEventLogService;
     @Mock private RoleValidator roleValidator;
+    /** Go-live D2 (V385): the approval circuit; what it does with a proposal is MedicationCatalogVersionServiceTest's. */
+    @Mock private MedicationCatalogVersionService versionService;
 
     @InjectMocks private MedicationCatalogItemServiceImpl service;
 
@@ -82,6 +93,7 @@ class MedicationCatalogItemServiceImplTest {
                 .strengthUnit("mg")
                 .category("Analgesic")
                 .hospitalId(hospitalId)
+                .scope(MedicationCatalogScope.HOSPITAL)
                 .active(true)
                 .build();
 
@@ -92,22 +104,42 @@ class MedicationCatalogItemServiceImplTest {
 
     // ── create ──
 
+    /** Go-live D2 (V385): what a create proposes, as the version service receives it. */
+    private FormularySnapshot proposedFor(Hospital expectedHospital) {
+        ArgumentCaptor<FormularySnapshot> proposed = ArgumentCaptor.forClass(FormularySnapshot.class);
+        if (expectedHospital == null) {
+            verify(versionService).proposeNewEntry(isNull(), proposed.capture(), any());
+        } else {
+            verify(versionService).proposeNewEntry(same(expectedHospital), proposed.capture(), any());
+        }
+        return proposed.getValue();
+    }
+
+    private void theVersionServiceAcceptsTheProposal() {
+        MedicationCatalogVersion version = new MedicationCatalogVersion();
+        when(versionService.proposeNewEntry(any(), any(), any())).thenReturn(version);
+        when(versionService.toDto(version)).thenReturn(MedicationCatalogVersionResponseDTO.builder()
+            .status(MedicationCatalogVersionStatus.PENDING_APPROVAL).build());
+    }
+
     @Test
-    void create_success() {
-        // Default-case create: a hospital admin adds Paracétamol to their own
-        // hospital's catalog. The V95 platform-scope refactor adds a scope
-        // check — JWT must report this hospital as the active scope.
+    void create_proposesAVersion_andWritesNothingToTheCatalogue() {
+        // Go-live D2 (V385): a hospital admin's new entry is a proposal; the catalogue row is the approval's.
         when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(false);
+        when(roleValidator.hasAnyAuthority("ROLE_HOSPITAL_ADMIN")).thenReturn(true);
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
-        when(mapper.toEntity(requestDTO)).thenReturn(item);
-        when(catalogRepository.save(any(MedicationCatalogItem.class))).thenReturn(item);
-        when(mapper.toResponseDTO(item)).thenReturn(responseDTO);
+        theVersionServiceAcceptsTheProposal();
+        requestDTO.setChangeReason("Ajout au formulaire");
 
-        MedicationCatalogItemResponseDTO result = service.create(requestDTO);
+        MedicationCatalogVersionResponseDTO result = service.create(requestDTO);
 
-        assertThat(result.getNameFr()).isEqualTo("Paracétamol");
-        verify(catalogRepository).save(any(MedicationCatalogItem.class));
+        assertThat(result.getStatus()).isEqualTo(MedicationCatalogVersionStatus.PENDING_APPROVAL);
+        FormularySnapshot proposed = proposedFor(hospital);
+        assertThat(proposed.nameFr()).isEqualTo("Paracétamol");
+        assertThat(proposed.strength()).isEqualTo("500");
+        verify(versionService).proposeNewEntry(any(), any(), eq("Ajout au formulaire"));
+        verify(catalogRepository, never()).save(any());
     }
 
     @Test
@@ -123,37 +155,29 @@ class MedicationCatalogItemServiceImplTest {
 
     /**
      * Regression for the dev 400 reported on 2026-05-10: super-admin posted
-     * a medication payload without {@code hospitalId} (the frontend doesn't
-     * carry the field) and was rejected by the old DTO-level {@code @NotNull}.
-     * After V95, super-admin omitting hospitalId means "create a global /
-     * platform / LNME entry" — the service must save the entity with a
-     * {@code null} Hospital association.
+     * a medication payload without {@code hospitalId}. After V95 that is a
+     * global / platform / LNME entry: the proposal names no hospital.
      */
     @Test
-    void create_asSuperAdmin_withoutHospitalId_savesAsGlobal() {
+    void create_asSuperAdmin_withoutHospitalId_proposesAPlatformEntry() {
         MedicationCatalogItemRequestDTO global = MedicationCatalogItemRequestDTO.builder()
                 .nameFr("Amoxicilline")
                 .genericName("Amoxicillin")
                 .atcCode("J01CA04")
                 .rxnormCode("112233")
+                .scope(MedicationCatalogScope.NATIONAL)
                 .active(true)
                 .build(); // no hospitalId
 
         when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(true);
-        when(mapper.toEntity(global)).thenReturn(item);
-        when(catalogRepository.save(any(MedicationCatalogItem.class))).thenReturn(item);
-        when(mapper.toResponseDTO(item)).thenReturn(responseDTO);
+        theVersionServiceAcceptsTheProposal();
 
         service.create(global);
 
-        // The saved entity must carry a null Hospital — that's what marks
-        // it as a platform-wide LNME row.
-        ArgumentCaptor<MedicationCatalogItem> captor =
-                ArgumentCaptor.forClass(MedicationCatalogItem.class);
-        verify(catalogRepository).save(captor.capture());
-        assertThat(captor.getValue().getHospital()).isNull();
+        assertThat(proposedFor(null).atcCode()).isEqualTo("J01CA04");
         // And we must NOT have looked up a hospital — there's no UUID to look up.
         verify(hospitalRepository, never()).findById(any());
+        verify(catalogRepository, never()).save(any());
     }
 
     /**
@@ -167,20 +191,17 @@ class MedicationCatalogItemServiceImplTest {
         MedicationCatalogItemRequestDTO noHospital = MedicationCatalogItemRequestDTO.builder()
                 .nameFr("Amoxicilline")
                 .genericName("Amoxicillin")
+                .scope(MedicationCatalogScope.HOSPITAL)
                 .build();
         when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(false);
+        when(roleValidator.hasAnyAuthority("ROLE_HOSPITAL_ADMIN")).thenReturn(true);
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
-        when(mapper.toEntity(noHospital)).thenReturn(item);
-        when(catalogRepository.save(any(MedicationCatalogItem.class))).thenReturn(item);
-        when(mapper.toResponseDTO(item)).thenReturn(responseDTO);
+        theVersionServiceAcceptsTheProposal();
 
         service.create(noHospital);
 
-        ArgumentCaptor<MedicationCatalogItem> captor =
-                ArgumentCaptor.forClass(MedicationCatalogItem.class);
-        verify(catalogRepository).save(captor.capture());
-        assertThat(captor.getValue().getHospital()).isSameAs(hospital);
+        assertThat(proposedFor(hospital).nameFr()).isEqualTo("Amoxicilline");
     }
 
     @Test
@@ -188,8 +209,10 @@ class MedicationCatalogItemServiceImplTest {
         MedicationCatalogItemRequestDTO global = MedicationCatalogItemRequestDTO.builder()
                 .nameFr("Amoxicilline")
                 .genericName("Amoxicillin")
+                .scope(MedicationCatalogScope.HOSPITAL)
                 .build();
         when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(false);
+        when(roleValidator.hasAnyAuthority("ROLE_HOSPITAL_ADMIN")).thenReturn(true);
         when(roleValidator.requireActiveHospitalId()).thenReturn(null);
 
         assertThatThrownBy(() -> service.create(global))
@@ -216,9 +239,11 @@ class MedicationCatalogItemServiceImplTest {
                 .nameFr("X")
                 .genericName("X")
                 .hospitalId(foreignHospitalId)
+                .scope(MedicationCatalogScope.HOSPITAL)
                 .build();
 
         when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(false);
+        when(roleValidator.hasAnyAuthority("ROLE_HOSPITAL_ADMIN")).thenReturn(true);
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId); // NOT foreign
         when(hospitalRepository.findClinicalById(foreignHospitalId)).thenReturn(Optional.of(foreign));
 
@@ -234,19 +259,107 @@ class MedicationCatalogItemServiceImplTest {
      * that only one site stocks.
      */
     @Test
-    void create_asSuperAdmin_withExplicitHospitalId_savesAsTenantScoped() {
+    void create_asSuperAdmin_withExplicitHospitalId_proposesItForThatHospital() {
         when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(true);
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
-        when(mapper.toEntity(requestDTO)).thenReturn(item);
-        when(catalogRepository.save(any(MedicationCatalogItem.class))).thenReturn(item);
-        when(mapper.toResponseDTO(item)).thenReturn(responseDTO);
+        theVersionServiceAcceptsTheProposal();
 
         service.create(requestDTO);
 
-        ArgumentCaptor<MedicationCatalogItem> captor =
-                ArgumentCaptor.forClass(MedicationCatalogItem.class);
-        verify(catalogRepository).save(captor.capture());
-        assertThat(captor.getValue().getHospital()).isEqualTo(hospital);
+        assertThat(proposedFor(hospital).genericName()).isEqualTo("Paracetamol");
+    }
+
+    // ── create — QA r82 D5150 / D5156: the scope is the author's explicit choice ──
+
+    private MedicationCatalogItemRequestDTO amoxicillin(MedicationCatalogScope scope) {
+        return MedicationCatalogItemRequestDTO.builder()
+                .nameFr("Amoxicilline")
+                .genericName("Amoxicillin")
+                .scope(scope)
+                .changeReason("Ajout")
+                .build();
+    }
+
+    @Test
+    void create_withNoScope_isRefusedOnTheScopeField_andNothingIsInferred() {
+        assertThatThrownBy(() -> service.create(amoxicillin(null)))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                .satisfies(error -> assertThat(error).extracting("field").isEqualTo("scope"))
+                .satisfies(error -> assertThat(error).extracting("messageKey")
+                    .isEqualTo("medication.catalog.scope.required"));
+        verify(versionService, never()).proposeNewEntry(any(), any(), any());
+    }
+
+    @Test
+    void create_aSuperAdminPinnedToAHospital_whoChoosesTheHospital_proposesItForThatHospital_notNationally() {
+        // QA r82 D5150: pinned to hospital A with no hospitalId in the body, the entry became a national proposal.
+        when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(true);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        theVersionServiceAcceptsTheProposal();
+
+        service.create(amoxicillin(MedicationCatalogScope.HOSPITAL));
+
+        assertThat(proposedFor(hospital).nameFr()).isEqualTo("Amoxicilline");
+        verify(versionService, never()).proposeNewEntry(isNull(), any(), any());
+    }
+
+    @Test
+    void create_aSuperAdminPinnedToAHospital_whoChoosesTheNationalList_proposesANationalEntry() {
+        when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(true);
+        theVersionServiceAcceptsTheProposal();
+
+        service.create(amoxicillin(MedicationCatalogScope.NATIONAL));
+
+        assertThat(proposedFor(null).nameFr()).isEqualTo("Amoxicilline");
+        verify(hospitalRepository, never()).findClinicalById(any());
+    }
+
+    @Test
+    void create_aSuperAdminInGlobalView_whoChoosesAHospital_mustNameIt() {
+        when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(true);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(null);
+
+        assertThatThrownBy(() -> service.create(amoxicillin(MedicationCatalogScope.HOSPITAL)))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                .satisfies(error -> assertThat(error).extracting("field").isEqualTo("hospitalId"))
+                .satisfies(error -> assertThat(error).extracting("messageKey").isEqualTo("catalog.hospital.required"));
+        verify(versionService, never()).proposeNewEntry(any(), any(), any());
+    }
+
+    @Test
+    void create_aHospitalPharmacistsNationalProposal_namesNoHospital() {
+        // QA r82 D5156: a hospital may propose for the national list; a platform administrator decides it.
+        when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(false);
+        theVersionServiceAcceptsTheProposal();
+
+        service.create(amoxicillin(MedicationCatalogScope.NATIONAL));
+
+        assertThat(proposedFor(null).nameFr()).isEqualTo("Amoxicilline");
+        verify(hospitalRepository, never()).findClinicalById(any());
+    }
+
+    @Test
+    void create_aPharmacistAddingToTheHospitalsOwnCatalogue_isToldWhoDoes() {
+        // QA r82 D5156: the pharmacist proposes for the national list; the hospital's own catalogue is its admin's.
+        when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(false);
+        when(roleValidator.hasAnyAuthority("ROLE_HOSPITAL_ADMIN")).thenReturn(false);
+
+        assertThatThrownBy(() -> service.create(amoxicillin(MedicationCatalogScope.HOSPITAL)))
+                .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+        verify(versionService, never()).proposeNewEntry(any(), any(), any());
+    }
+
+    @Test
+    void create_aNationalProposal_thatNamesAHospital_isRefused() {
+        MedicationCatalogItemRequestDTO named = amoxicillin(MedicationCatalogScope.NATIONAL);
+        named.setHospitalId(hospitalId);
+
+        assertThatThrownBy(() -> service.create(named))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                .satisfies(error -> assertThat(error).extracting("messageKey")
+                    .isEqualTo("medication.catalog.scope.nationalHasNoHospital"));
+        verify(versionService, never()).proposeNewEntry(any(), any(), any());
     }
 
     // ── getById ──
@@ -339,6 +452,106 @@ class MedicationCatalogItemServiceImplTest {
         verify(catalogRepository).save(item);
     }
 
+    // ── Go-live D2 (V385): what prescribing and dispensing read is never edited in place ──
+
+    @Test
+    void update_aChangeOfStrength_isProposed_andTheRowKeepsTheStrengthInForce() {
+        actingAtTheItemsHospital();
+        when(catalogRepository.save(any(MedicationCatalogItem.class))).thenReturn(item);
+        when(mapper.toResponseDTO(item)).thenReturn(responseDTO);
+        requestDTO.setStrength("1000");
+        requestDTO.setControlled(true);
+        requestDTO.setChangeReason("Nouveau dosage référencé");
+
+        service.update(itemId, requestDTO);
+
+        ArgumentCaptor<FormularySnapshot> proposed = ArgumentCaptor.forClass(FormularySnapshot.class);
+        verify(versionService).proposeFormulary(same(item), proposed.capture(), eq("Nouveau dosage référencé"));
+        assertThat(proposed.getValue().strength()).isEqualTo("1000");
+        assertThat(proposed.getValue().controlled()).isTrue();
+        // The row prescribing and dispensing read is untouched until the approval.
+        assertThat(item.getStrength()).isEqualTo("500");
+        assertThat(item.isControlled()).isFalse();
+    }
+
+    @Test
+    void update_ofTheDescriptionAndCategoryOnly_isSavedAtOnce_withNoVersion() {
+        actingAtTheItemsHospital();
+        when(catalogRepository.save(any(MedicationCatalogItem.class))).thenReturn(item);
+        when(mapper.toResponseDTO(item)).thenReturn(responseDTO);
+        requestDTO.setDescription("Antalgique de palier 1");
+        requestDTO.setCategory("Antalgique");
+        requestDTO.setEssentialList(true);
+
+        service.update(itemId, requestDTO);
+
+        verify(versionService, never()).proposeFormulary(any(), any(), any());
+        assertThat(item.getDescription()).isEqualTo("Antalgique de palier 1");
+        assertThat(item.getCategory()).isEqualTo("Antalgique");
+        assertThat(item.isEssentialList()).isTrue();
+    }
+
+    @Test
+    void update_thatWithdrawsTheEntry_takesEffectAtOnce_andIsAudited() {
+        // A recalled medicine does not wait for a second person; putting it back does.
+        actingAtTheItemsHospital();
+        when(catalogRepository.save(any(MedicationCatalogItem.class))).thenReturn(item);
+        when(mapper.toResponseDTO(item)).thenReturn(responseDTO);
+        requestDTO.setActive(false);
+        requestDTO.setChangeReason("Rappel de lot");
+
+        service.update(itemId, requestDTO);
+
+        assertThat(item.isActive()).isFalse();
+        // QA D4190: the withdrawal is a line of the entry's history, with its reason.
+        verify(versionService).recordWithdrawal(item, "Rappel de lot", "changeReason");
+        verify(versionService, never()).proposeFormulary(any(), any(), any());
+        ArgumentCaptor<AuditEventRequestDTO> row = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+        verify(auditEventLogService).logEvent(row.capture());
+        assertThat(row.getValue().getEventType()).isEqualTo(AuditEventType.MEDICATION_DEACTIVATED);
+    }
+
+    @Test
+    void update_thatPutsAWithdrawnEntryBack_isProposed_andTheEntryStaysWithdrawn() {
+        item.deactivate();
+        actingAtTheItemsHospital();
+        when(catalogRepository.save(any(MedicationCatalogItem.class))).thenReturn(item);
+        when(mapper.toResponseDTO(item)).thenReturn(responseDTO);
+        requestDTO.setChangeReason("Rappel de lot levé");
+
+        service.update(itemId, requestDTO);
+
+        ArgumentCaptor<FormularySnapshot> proposed = ArgumentCaptor.forClass(FormularySnapshot.class);
+        verify(versionService).proposeFormulary(same(item), proposed.capture(), eq("Rappel de lot levé"));
+        assertThat(proposed.getValue().active()).isTrue();
+        assertThat(item.isActive()).isFalse();
+    }
+
+    @Test
+    void requestFormularyApproval_submitsTheEntryAsItStands() {
+        actingAtTheItemsHospital();
+        when(mapper.toResponseDTO(item)).thenReturn(responseDTO);
+
+        service.requestFormularyApproval(itemId, "Revue du formulaire à la mise en service");
+
+        ArgumentCaptor<FormularySnapshot> proposed = ArgumentCaptor.forClass(FormularySnapshot.class);
+        verify(versionService).proposeFormulary(same(item), proposed.capture(),
+            eq("Revue du formulaire à la mise en service"));
+        assertThat(proposed.getValue().clinicalDifferences(FormularySnapshot.of(item))).isEmpty();
+        verify(catalogRepository, never()).save(any());
+    }
+
+    @Test
+    void requestFormularyApproval_ofAnotherHospitalsEntry_isNotFound() {
+        when(catalogRepository.findLockedById(itemId)).thenReturn(Optional.of(item));
+        when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(false);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(UUID.randomUUID());
+
+        assertThatThrownBy(() -> service.requestFormularyApproval(itemId, "x"))
+            .isInstanceOf(ResourceNotFoundException.class);
+        verify(versionService, never()).proposeFormulary(any(), any(), any());
+    }
+
     // Policy 2026-11-20 (provisional): a medicine's sensitive category.
 
     @Test
@@ -377,7 +590,7 @@ class MedicationCatalogItemServiceImplTest {
 
     @Test
     void update_notFound_throws() {
-        when(catalogRepository.findById(itemId)).thenReturn(Optional.empty());
+        when(catalogRepository.findLockedById(itemId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.update(itemId, requestDTO))
                 .isInstanceOf(ResourceNotFoundException.class);
@@ -385,7 +598,7 @@ class MedicationCatalogItemServiceImplTest {
 
     /** A hospital admin acting at the hospital that owns {@link #item}. */
     private void actingAtTheItemsHospital() {
-        when(catalogRepository.findById(itemId)).thenReturn(Optional.of(item));
+        when(catalogRepository.findLockedById(itemId)).thenReturn(Optional.of(item));
         when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(false);
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
     }
@@ -417,7 +630,7 @@ class MedicationCatalogItemServiceImplTest {
     @Test
     void update_anotherHospitalsEntry_isNotFound_evenWhenTheBodyNamesItsHospital() {
         // The lookup used the body's hospital as given: an admin of B naming A edited A's formulary.
-        when(catalogRepository.findById(itemId)).thenReturn(Optional.of(item));
+        when(catalogRepository.findLockedById(itemId)).thenReturn(Optional.of(item));
         when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(false);
         when(roleValidator.requireActiveHospitalId()).thenReturn(UUID.randomUUID());
 
@@ -428,7 +641,7 @@ class MedicationCatalogItemServiceImplTest {
 
     @Test
     void update_aHospitalIdThatIsNotTheEntrys_isNotFound() {
-        when(catalogRepository.findById(itemId)).thenReturn(Optional.of(item));
+        when(catalogRepository.findLockedById(itemId)).thenReturn(Optional.of(item));
         when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(true);
         requestDTO.setHospitalId(UUID.randomUUID());
 
@@ -440,7 +653,7 @@ class MedicationCatalogItemServiceImplTest {
     @Test
     void update_aPlatformEntry_isTheSuperAdminsOnly_andAHospitalAdminIsToldWhy() {
         item.setHospital(null);
-        when(catalogRepository.findById(itemId)).thenReturn(Optional.of(item));
+        when(catalogRepository.findLockedById(itemId)).thenReturn(Optional.of(item));
         when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(false);
         requestDTO.setHospitalId(null);
 
@@ -457,7 +670,7 @@ class MedicationCatalogItemServiceImplTest {
 
     @Test
     void update_aSuperAdminInGlobalView_editsAHospitalsEntryWithoutNamingTheHospital() {
-        when(catalogRepository.findById(itemId)).thenReturn(Optional.of(item));
+        when(catalogRepository.findLockedById(itemId)).thenReturn(Optional.of(item));
         when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(true);
         when(catalogRepository.save(any(MedicationCatalogItem.class))).thenReturn(item);
         requestDTO.setHospitalId(null);
@@ -471,14 +684,14 @@ class MedicationCatalogItemServiceImplTest {
     void update_aSuperAdminPinnedToAnotherHospital_doesNotReachThisHospitalsEntryByItsId() {
         // Review of #1250: the super-admin bypass ignored the pin. Acting at hospital B, the id of
         // hospital A's entry is "not found", for an edit and for a deactivation.
-        when(catalogRepository.findById(itemId)).thenReturn(Optional.of(item));
+        when(catalogRepository.findLockedById(itemId)).thenReturn(Optional.of(item));
         when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(true);
         when(roleValidator.requireActiveHospitalId()).thenReturn(UUID.randomUUID());
         requestDTO.setHospitalId(null);
 
         assertThatThrownBy(() -> service.update(itemId, requestDTO))
             .isInstanceOf(ResourceNotFoundException.class);
-        assertThatThrownBy(() -> service.deactivate(itemId, null))
+        assertThatThrownBy(() -> service.deactivate(itemId, null, "Rappel de lot"))
             .isInstanceOf(ResourceNotFoundException.class);
         verify(catalogRepository, never()).save(any());
         assertThat(item.isActive()).isTrue();
@@ -494,7 +707,7 @@ class MedicationCatalogItemServiceImplTest {
     void update_aPlatformEntry_isEditedByASuperAdminPinnedToAHospital() {
         // A platform entry is in every hospital's list: the pin does not hide it from the platform admin.
         item.setHospital(null);
-        when(catalogRepository.findById(itemId)).thenReturn(Optional.of(item));
+        when(catalogRepository.findLockedById(itemId)).thenReturn(Optional.of(item));
         when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(true);
         when(catalogRepository.save(any(MedicationCatalogItem.class))).thenReturn(item);
         requestDTO.setHospitalId(null);
@@ -511,18 +724,21 @@ class MedicationCatalogItemServiceImplTest {
         actingAtTheItemsHospital();
         when(catalogRepository.save(any(MedicationCatalogItem.class))).thenReturn(item);
 
-        service.deactivate(itemId, null);
+        service.deactivate(itemId, null, "Rappel de lot");
 
         assertThat(item.isActive()).isFalse();
+        // Review F1 (#1360): the row is read under its lock, so an approval being applied lands first or waits.
+        verify(catalogRepository).findLockedById(itemId);
+        verify(catalogRepository, never()).findById(any());
     }
 
     @Test
     void deactivate_anotherHospitalsEntry_isNotFound() {
-        when(catalogRepository.findById(itemId)).thenReturn(Optional.of(item));
+        when(catalogRepository.findLockedById(itemId)).thenReturn(Optional.of(item));
         when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(false);
         when(roleValidator.requireActiveHospitalId()).thenReturn(UUID.randomUUID());
 
-        assertThatThrownBy(() -> service.deactivate(itemId, null))
+        assertThatThrownBy(() -> service.deactivate(itemId, null, "Rappel de lot"))
             .isInstanceOf(ResourceNotFoundException.class);
         assertThat(item.isActive()).isTrue();
     }
@@ -534,7 +750,7 @@ class MedicationCatalogItemServiceImplTest {
         actingAtTheItemsHospital();
         when(catalogRepository.save(any(MedicationCatalogItem.class))).thenReturn(item);
 
-        service.deactivate(itemId, hospitalId);
+        service.deactivate(itemId, hospitalId, "Rappel de lot");
 
         assertThat(item.isActive()).isFalse();
         verify(catalogRepository).save(item);
@@ -547,7 +763,7 @@ class MedicationCatalogItemServiceImplTest {
         actingAtTheItemsHospital();
         when(catalogRepository.save(any(MedicationCatalogItem.class))).thenReturn(item);
 
-        service.deactivate(itemId, hospitalId);
+        service.deactivate(itemId, hospitalId, "Rappel de lot");
 
         ArgumentCaptor<AuditEventRequestDTO> captor = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
         verify(auditEventLogService).logEvent(captor.capture());
@@ -558,10 +774,51 @@ class MedicationCatalogItemServiceImplTest {
     }
 
     @Test
-    void deactivate_notFound_throws() {
-        when(catalogRepository.findById(itemId)).thenReturn(Optional.empty());
+    void deactivate_writesTheWithdrawalOnTheEntrysHistory_withItsReason_beforeTheRowIsDeactivated() {
+        // QA D4190 (r81): who withdrew it, when and why. It asked no reason and left no line.
+        actingAtTheItemsHospital();
+        when(catalogRepository.save(any(MedicationCatalogItem.class))).thenReturn(item);
+        when(versionService.recordWithdrawal(any(), any(), any())).thenAnswer(call -> {
+            assertThat(((MedicationCatalogItem) call.getArgument(0)).isActive())
+                .as("the history line is written from the entry still in force").isTrue();
+            return null;
+        });
 
-        assertThatThrownBy(() -> service.deactivate(itemId, hospitalId))
+        service.deactivate(itemId, hospitalId, "Rappel de lot");
+
+        verify(versionService).recordWithdrawal(item, "Rappel de lot", "reason");
+        assertThat(item.isActive()).isFalse();
+    }
+
+    @Test
+    void deactivate_withoutAReason_isRefused_andTheEntryStaysInTheCatalogue() {
+        actingAtTheItemsHospital();
+        when(versionService.recordWithdrawal(any(), any(), any())).thenThrow(
+            new com.example.hms.exception.FieldBusinessException("reason", "medication.catalog.withdrawal.reasonRequired"));
+
+        assertThatThrownBy(() -> service.deactivate(itemId, hospitalId, " "))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .hasFieldOrPropertyWithValue("field", "reason");
+        assertThat(item.isActive()).isTrue();
+        verify(catalogRepository, never()).save(any());
+    }
+
+    @Test
+    void deactivate_ofAnEntryAlreadyWithdrawn_writesNoSecondLine() {
+        item.deactivate();
+        actingAtTheItemsHospital();
+        when(catalogRepository.save(any(MedicationCatalogItem.class))).thenReturn(item);
+
+        service.deactivate(itemId, hospitalId, null);
+
+        verify(versionService, never()).recordWithdrawal(any(), any(), any());
+    }
+
+    @Test
+    void deactivate_notFound_throws() {
+        when(catalogRepository.findLockedById(itemId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.deactivate(itemId, hospitalId, "Rappel de lot"))
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 }

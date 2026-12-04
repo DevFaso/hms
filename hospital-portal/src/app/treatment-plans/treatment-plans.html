@@ -494,6 +494,12 @@
                 data-testid="tp-author-self"
                 [value]="authorDisplayName() || '—'"
               />
+              @if (staffLoaded() && !editing() && !ownAuthorStaffId()) {
+                <!-- QA D5004 (r82): say why the author is empty instead of leaving a blank field. -->
+                <p class="field-hint" role="status" data-testid="tp-author-missing">
+                  {{ 'TREATMENT.AUTHOR_SELF_MISSING' | translate }}
+                </p>
+              }
             }
           </div>
         </div>

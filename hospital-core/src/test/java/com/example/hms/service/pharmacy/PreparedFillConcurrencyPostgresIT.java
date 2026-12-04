@@ -118,7 +118,7 @@ import static org.mockito.Mockito.when;
 @Import({DispenseServiceImpl.class, PreparedFillVoider.class, StockQuarantine.class, PharmacyPaymentVoider.class, PrescriptionQueueClaimService.class,
         DispenseVerificationService.class,
         ControlledSubstanceGuard.class, PrescriptionControlledResolver.class, ControlledStockWitness.class, FefoLotPolicy.class, StockOutRoutingServiceImpl.class, DispenseMapper.class,
-        StockTransactionServiceImpl.class, com.example.hms.mapper.pharmacy.StockTransactionMapper.class,
+        StockTransactionServiceImpl.class, StockTransferBooking.class, PharmacyPriceHistory.class, com.example.hms.mapper.pharmacy.StockTransactionMapper.class,
         PrescriptionRoutingMapper.class, com.example.hms.mapper.pharmacy.StockLotMapper.class, EncryptionKeyHolder.class,
         com.example.hms.service.EndedStayOrderGuard.class, com.example.hms.service.StayOrderDiscontinuation.class,
         PreparedFillConcurrencyPostgresIT.Config.class})
@@ -154,6 +154,8 @@ class PreparedFillConcurrencyPostgresIT {
     }
 
     @MockitoBean private RoleValidator roleValidator;
+    /** QA D2679: the witness rule asks for the witness's own confirmation; no controlled drug moves here. */
+    @MockitoBean private ControlledWitnessConfirmation witnessConfirmation;
     /** QA D1555: the allergy gate itself is tested in the unit tests; none of these patients has an allergy. */
     @MockitoBean private com.example.hms.service.allergy.CurrentAllergyRecheck allergyRecheck;
     /** Policy rule 6 (V345): the deferral gate, mocked: these tests are about locks, not money. */
@@ -723,6 +725,8 @@ class PreparedFillConcurrencyPostgresIT {
         entityManager.persist(partner);
         InventoryItem item = InventoryItem.builder()
             .pharmacy(dispensary).medicationCatalogItem(amoxicillin)
+            // QA D4181 (r81): a fill leaves only from an item that is priced or documented as free.
+            .freeOfChargeReason("Programme national (fixture)")
             .quantityOnHand(BigDecimal.valueOf(100)).active(true).build();
         entityManager.persist(item);
         lot = StockLot.builder()

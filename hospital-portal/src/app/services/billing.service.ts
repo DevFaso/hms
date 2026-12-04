@@ -73,10 +73,15 @@ export interface BillingInvoiceResponse {
 }
 
 /** Billing-money plan PR 7: the life of a payer's share of an invoice. */
-export type PayerShareStatus = 'OPEN' | 'CLAIMED' | 'PAID' | 'REJECTED' | 'CANCELLED';
+export type PayerShareStatus =
+  'OPEN' | 'CLAIMED' | 'PARTIALLY_PAID' | 'PAID' | 'WRITTEN_OFF' | 'REJECTED' | 'CANCELLED';
 
 /** Billing-money plan PR 7: the decisions recorded on a payer's share (the path segment of each). */
-export type PayerShareDecision = 'claim' | 'paid' | 'reject';
+/**
+ * Insurer claims PR 3: a share is claimed by sending its bordereau and paid by an insurer payment (amount, date,
+ * reference); the only decision left on the share itself is the payer's refusal before any claim.
+ */
+export type PayerShareDecision = 'reject';
 
 /** Billing-money plan PR 7: what one payer plan owes on an invoice (InvoicePayerShareDTO). */
 export interface InvoicePayerShare {
@@ -89,6 +94,69 @@ export interface InvoicePayerShare {
   rejectionReason?: string | null;
   decidedAt?: string | null;
   createdAt?: string | null;
+  /** Insurer claims PR 1 (QA D2712): the policy and subscriber of the coverage the share was computed under. */
+  policyNumber?: string | null;
+  subscriberName?: string | null;
+  subscriberRelationship?: string | null;
+  /** Insurer claims PR 3: what the payer paid, refused (re-billed to the patient) and what was written off. */
+  paidAmount?: number | null;
+  rejectedAmount?: number | null;
+  writtenOffAmount?: number | null;
+}
+
+/** Insurer claims PR 1 (G1): one act a payer pays part of, as a claim lists it (PayerShareLineDTO). */
+export interface PayerShareLine {
+  itemId: string;
+  description?: string | null;
+  /** The hospital's act code from its price list; null for an act not priced from it. */
+  actCode?: string | null;
+  /** The price-list category a plan reads (IMAGING, PROCEDURE, ...), else the line's own category. */
+  category?: string | null;
+  quantity?: number | null;
+  grossAmount: number;
+  payerShare: number;
+  patientShare: number;
+  preAuthorisationNumber?: string | null;
+}
+
+/** Insurer claims PR 1 (G2): one page of « Parts assureurs », with the count and total of every page. */
+export interface PayerSharePage {
+  content: OpenPayerShare[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  totalAmount: number;
+}
+
+/** Insurer claims PR 1 (G2): the filters of « Parts assureurs »; each one left out is not applied. */
+export interface PayerShareFilter {
+  statuses?: PayerShareStatus[];
+  payerId?: string | null;
+  planId?: string | null;
+  /** Service date (the invoice date), inclusive, yyyy-MM-dd. */
+  fromDate?: string | null;
+  toDate?: string | null;
+  /** Zero-based. */
+  page?: number;
+  size?: number;
+}
+
+/** Insurer claims PR 1 (QA D3984): a line's pre-authorisation number as recorded. */
+export interface InvoiceLinePreAuthorisation {
+  itemId: string;
+  invoiceId: string;
+  preAuthorisationNumber: string;
+  recordedAt?: string | null;
+  orderUpdated: boolean;
+}
+
+/** Insurer claims PR 1 (QA D3984): an imaging order's number recorded from the desk (no clinical field). */
+export interface ImagingPreAuthorisationDesk {
+  orderId: string;
+  authorizationNumber: string;
+  authorizationPending: boolean;
+  invoiceLinesUpdated: number;
 }
 
 /** QA D2706 (r70): one payer share on the hospital-wide « Parts assureurs » list (OpenPayerShareDTO). */
@@ -104,6 +172,24 @@ export interface OpenPayerShare {
   amount: number;
   status: PayerShareStatus;
   createdAt?: string | null;
+  /* Insurer claims PR 1 (G1): what a claim needs. */
+  payerId?: string | null;
+  planId?: string | null;
+  payerType?: string | null;
+  policyNumber?: string | null;
+  subscriberName?: string | null;
+  subscriberRelationship?: string | null;
+  coverageVerifiedAt?: string | null;
+  lines?: PayerShareLine[];
+  /* Insurer claims PRs 2 and 3: how far the share is settled, and the bordereau it is on. */
+  paidAmount?: number | null;
+  rejectedAmount?: number | null;
+  writtenOffAmount?: number | null;
+  openAmount?: number | null;
+  rejectionReason?: string | null;
+  decidedAt?: string | null;
+  claimBatchId?: string | null;
+  claimBatchNumber?: string | null;
 }
 
 export interface InvoiceItemResponse {
@@ -129,6 +215,11 @@ export interface InvoiceItemResponse {
   patientShareAmount?: number;
   /** QA D2437: on a draft, the payer's part is an estimate, fixed when the invoice is issued. */
   payerShareEstimated?: boolean;
+  /** Insurer claims PR 1 (QA D3984): the insurer's pre-authorisation number of the act. */
+  preAuthorisationNumber?: string | null;
+  preAuthorisationRecordedAt?: string | null;
+  /** The kind of order the line bills (IMAGING_ORDER, PROCEDURE_ORDER), when posted at checkout. */
+  sourceOrderType?: string | null;
 }
 
 /** Backend InvoiceLinePriceSource. */
@@ -143,6 +234,13 @@ export const INVOICE_ITEM_CATEGORIES: InvoiceItemCategory[] = [
   'GENERAL',
 ];
 
+/** Review of #1338: a price-list item's grid price on a draft invoice's service date. */
+export interface InvoiceLineGridPrice {
+  priceListItemId: string;
+  serviceDate: string;
+  unitPrice?: number | null;
+}
+
 export interface InvoiceItemRequest {
   billingInvoiceId: string;
   itemDescription: string;
@@ -154,6 +252,12 @@ export interface InvoiceItemRequest {
    * (QA D2703): also required to add a line by hand to a visit's invoice.
    */
   overrideReason?: string;
+  /**
+   * QA D3980 (r77), create only: the price-list item (act) the line bills. The server names the line after it,
+   * prices it at the grid and lets the patient's plan apply its rules; a line without one is never claimed from
+   * the insurer.
+   */
+  priceListItemId?: string;
 }
 
 /**
@@ -287,8 +391,12 @@ export interface BillingSummary {
   paid: number;
   outstanding: number;
   overdue: number;
+  /** QA D3981 (r77): net revenue: received less the refunds paid out. */
   totalRevenue: number;
   balance: number;
+  /** QA D3981: received before refunds, and the refunds paid out. */
+  grossReceived?: number | null;
+  refunded?: number | null;
 }
 
 /** Billing-money plan PR 8: money received at the till (IN) or handed back on a refund (OUT). */
@@ -388,6 +496,29 @@ export interface InvoicePage {
   size: number;
 }
 
+/** QA D4222 / D4223: what the invoice e-mail dialog offers before anything is sent. */
+export interface InvoiceMailRecipientOptions {
+  /** The patient's own address on file; null when there is none. */
+  patient: {
+    address: string;
+    /** False when a send to this address would be refused. */
+    usable: boolean;
+    /** The delivery ledger's code (OPTED_OUT, RECIPIENT_UNVERIFIED); null when usable. */
+    refusalCode: string | null;
+    refusalMessage: string | null;
+  } | null;
+  guarantors: {
+    guarantorId: string;
+    fullName: string;
+    relationship: string | null;
+    address: string;
+    primary: boolean;
+  }[];
+  maxRecipients: number;
+  reasonMaxLength: number;
+  messageMaxLength: number;
+}
+
 @Injectable({ providedIn: 'root' })
 export class BillingService {
   private readonly http = inject(HttpClient);
@@ -447,6 +578,17 @@ export class BillingService {
 
   createInvoiceItem(req: InvoiceItemRequest): Observable<InvoiceItemResponse> {
     return this.http.post<InvoiceItemResponse>('/invoice-items', req);
+  }
+
+  /**
+   * Review of #1338 (QA D3980): the grid price a line typed on this draft would take for a price-list item, on the
+   * invoice's own service date (the price the server checks the line against). Null when none is in force then.
+   */
+  getGridPrice(invoiceId: string, priceListItemId: string): Observable<InvoiceLineGridPrice> {
+    const params = new HttpParams()
+      .set('billingInvoiceId', invoiceId)
+      .set('priceListItemId', priceListItemId);
+    return this.http.get<InvoiceLineGridPrice>('/invoice-items/grid-price', { params });
   }
 
   /** The backend answers text/plain, so parse as text. */
@@ -564,15 +706,46 @@ export class BillingService {
     return this.http.get<InvoicePayerShare[]>(`/billing-invoices/${invoiceId}/payer-shares`);
   }
 
-  /** QA D2706 (r70): the hospital-wide « Parts assureurs » list (OPEN and CLAIMED by default). */
-  listHospitalPayerShares(statuses: PayerShareStatus[] = []): Observable<OpenPayerShare[]> {
-    const query = statuses.map((s) => `status=${encodeURIComponent(s)}`).join('&');
-    return this.http.get<OpenPayerShare[]>(
-      `/billing-invoices/payer-shares${query ? '?' + query : ''}`,
+  /**
+   * QA D2706 (r70), insurer claims PR 1 (G1, G2): one page of the hospital-wide « Parts assureurs » list (OPEN and
+   * CLAIMED by default), filtered by payer, plan and service date, with each share's policy and claimed acts.
+   */
+  searchHospitalPayerShares(filter: PayerShareFilter = {}): Observable<PayerSharePage> {
+    let params = new HttpParams();
+    for (const status of filter.statuses ?? []) params = params.append('status', status);
+    if (filter.payerId) params = params.set('payerId', filter.payerId);
+    if (filter.planId) params = params.set('planId', filter.planId);
+    if (filter.fromDate) params = params.set('fromDate', filter.fromDate);
+    if (filter.toDate) params = params.set('toDate', filter.toDate);
+    if (filter.page != null) params = params.set('page', String(filter.page));
+    if (filter.size != null) params = params.set('size', String(filter.size));
+    return this.http.get<PayerSharePage>('/billing-invoices/payer-shares', { params });
+  }
+
+  /** Insurer claims PR 1 (QA D3984): record or correct an invoice line's pre-authorisation number. */
+  recordLinePreAuthorisation(
+    invoiceId: string,
+    itemId: string,
+    authorizationNumber: string,
+  ): Observable<InvoiceLinePreAuthorisation> {
+    return this.http.put<InvoiceLinePreAuthorisation>(
+      `/billing-invoices/${invoiceId}/items/${itemId}/pre-authorisation`,
+      { authorizationNumber },
     );
   }
 
-  /** The payer's decision on its share: sent on a bordereau, settled, or refused with its reason. */
+  /** Insurer claims PR 1 (QA D3984): the desk records an imaging order's pre-authorisation number. */
+  recordImagingPreAuthorisation(
+    orderId: string,
+    authorizationNumber: string,
+  ): Observable<ImagingPreAuthorisationDesk> {
+    return this.http.put<ImagingPreAuthorisationDesk>(
+      `/billing-invoices/imaging-orders/${orderId}/pre-authorisation`,
+      { authorizationNumber },
+    );
+  }
+
+  /** The payer refused, with its reason, a share not yet on a sent bordereau. */
   decidePayerShare(
     invoiceId: string,
     shareId: string,
@@ -581,7 +754,7 @@ export class BillingService {
   ): Observable<InvoicePayerShare[]> {
     return this.http.post<InvoicePayerShare[]>(
       `/billing-invoices/${invoiceId}/payer-shares/${shareId}/${decision}`,
-      decision === 'reject' ? { reason } : {},
+      { reason },
     );
   }
 
@@ -645,8 +818,18 @@ export class BillingService {
     });
   }
 
-  /** Synchronous send; flips the invoice to SENT on success. attachPdf
-   *  defaults to false server-side, so pass it explicitly. */
+  /**
+   * QA D4222 / D4223 (round 81): the addresses on file this invoice may be
+   * mailed to (the patient's own, the active guarantors'), and whether a send
+   * to the patient's would be refused and why. Nothing is sent.
+   */
+  emailRecipients(id: string): Observable<InvoiceMailRecipientOptions> {
+    return this.http.get<InvoiceMailRecipientOptions>(`/billing-invoices/${id}/email-recipients`);
+  }
+
+  /** Synchronous send; the invoice keeps its status (QA D758). attachPdf
+   *  defaults to false server-side, so pass it explicitly. `reason` is
+   *  required by the server for an address that is on no file (QA D4223). */
   emailInvoice(
     id: string,
     data: {
@@ -656,6 +839,7 @@ export class BillingService {
       message?: string;
       locale?: string;
       attachPdf: boolean;
+      reason?: string;
     },
   ): Observable<{ status: string; sentAt?: string; error?: string }> {
     return this.http.post<{ status: string; sentAt?: string; error?: string }>(

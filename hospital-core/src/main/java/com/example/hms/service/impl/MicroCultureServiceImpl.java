@@ -90,6 +90,7 @@ public class MicroCultureServiceImpl implements MicroCultureService {
     private final MicroSusceptibilityRepository susceptibilityRepository;
     private final MicroCultureCorrectionRepository correctionRepository;
     private final LabOrderRepository labOrderRepository;
+    private final com.example.hms.repository.LabResultRepository labResultRepository;
     private final LabSpecimenRepository specimenRepository;
     private final PatientChartAccess patientChartAccess;
     private final StaffRepository staffRepository;
@@ -97,6 +98,45 @@ public class MicroCultureServiceImpl implements MicroCultureService {
     private final NotificationService notificationService;
     private final MessageSource messageSource;
     private final Clock clock;
+    private final jakarta.persistence.EntityManager entityManager;
+
+    /** D3905: every final/corrected culture write also closes its finished worklist item. */
+    private MicroCultureResult saveCulture(MicroCultureResult culture, UUID hospitalId) {
+        MicroCultureResult saved = cultureRepository.save(culture);
+        if (saved.getStatus() != MicroCultureStatus.FINAL && saved.getStatus() != MicroCultureStatus.CORRECTED) {
+            return saved;
+        }
+        LabOrder order = saved.getLabOrder();
+        if (order == null || order.getId() == null) {
+            return saved;
+        }
+        UUID orderId = order.getId();
+        if (hospitalId == null || saved.getHospital() == null
+            || !hospitalId.equals(saved.getHospital().getId())) {
+            throw new ResourceNotFoundException("microculture.culture.notFound", saved.getId());
+        }
+        LabOrder lockedOrder = labOrderRepository.findWithLockByIdAndHospitalId(orderId, hospitalId)
+            .orElseThrow(() -> new ResourceNotFoundException("microculture.culture.notFound", saved.getId()));
+        // The order may already be managed from before the lock; reload its committed definition.
+        entityManager.refresh(lockedOrder);
+        // Legacy reports may predate the culture flag. They can be corrected, but must never close a non-culture order.
+        if (lockedOrder.getLabTestDefinition() == null || !lockedOrder.getLabTestDefinition().isCulture()
+            || !com.example.hms.service.lab.LabDefinitionEligibility.canResultOrderedVersion(lockedOrder.getLabTestDefinition())) {
+            return saved;
+        }
+        LabOrderStatus committed = labOrderRepository.findStatusByIdAndHospitalId(orderId, hospitalId);
+        LabOrderStatus target = com.example.hms.service.lab.LabOrderLifecycle.statusAfterAllResultsReleased(committed);
+        if (target == null) {
+            return saved;
+        }
+        boolean culturesFinished = cultureRepository.findByLabOrder_IdAndHospital_IdOrderByCreatedAtDesc(orderId, hospitalId).stream()
+            .allMatch(row -> row.getStatus() == MicroCultureStatus.FINAL || row.getStatus() == MicroCultureStatus.CORRECTED);
+        java.util.List<com.example.hms.model.LabResult> results = labResultRepository.findByLabOrder_IdAndLabOrder_Hospital_Id(orderId, hospitalId);
+        if (com.example.hms.service.lab.LabOrderCompletion.allReleased(results, culturesFinished, true)) {
+            labOrderRepository.updateStatusFromInHospital(orderId, hospitalId, committed, target);
+        }
+        return saved;
+    }
 
     @Override
     public MicroCultureResponseDTO createCulture(UUID hospitalId, UUID actorUserId,
@@ -111,12 +151,24 @@ public class MicroCultureServiceImpl implements MicroCultureService {
         if (order.getHospital() == null || !Objects.equals(order.getHospital().getId(), hospitalId)) {
             throw new ResourceNotFoundException("labOrder.notFound", request.getLabOrderId());
         }
-        if (order.getStatus() == LabOrderStatus.CANCELLED) {
+        // Creation and finalization serialize on the same order. Read its committed state, not the pre-lock snapshot.
+        order = labOrderRepository.findWithLockByIdAndHospitalId(order.getId(), hospitalId)
+            .orElseThrow(() -> new ResourceNotFoundException("labOrder.notFound", request.getLabOrderId()));
+        // A lock does not refresh a previously managed entity.
+        entityManager.refresh(order);
+        LabOrderStatus committed = labOrderRepository.findStatusByIdAndHospitalId(order.getId(), hospitalId);
+        if (committed == LabOrderStatus.CANCELLED) {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_LAB_ORDER_ID, "micro.culture.orderCancelled");
         }
         // QA D820: nor can one voided as entered in error.
-        if (order.getStatus() == LabOrderStatus.ENTERED_IN_ERROR) {
+        if (committed == LabOrderStatus.ENTERED_IN_ERROR) {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_LAB_ORDER_ID, "lab.order.enteredInError");
+        }
+        if (order.getLabTestDefinition() == null || !order.getLabTestDefinition().isCulture()) {
+            throw new com.example.hms.exception.FieldBusinessException(FIELD_LAB_ORDER_ID, "micro.culture.cultureOrderRequired");
+        }
+        if (!com.example.hms.service.lab.LabDefinitionEligibility.canResultOrderedVersion(order.getLabTestDefinition())) {
+            throw new FieldBusinessException(FIELD_LAB_ORDER_ID, "micro.culture.orderDefinitionUnapproved");
         }
         Patient patient = order.getPatient();
         if (patient == null) {
@@ -150,7 +202,12 @@ public class MicroCultureServiceImpl implements MicroCultureService {
             staffRepository.findByUserIdAndHospitalId(actorUserId, hospitalId)
                 .ifPresent(culture::setReportedByStaff);
         }
-        return toDto(cultureRepository.save(culture));
+        MicroCultureResult saved = saveCulture(culture, hospitalId);
+        LabOrderStatus target = com.example.hms.service.lab.LabOrderLifecycle.statusAfterNewResult(committed);
+        if (target != null) {
+            labOrderRepository.updateStatusFromInHospital(order.getId(), hospitalId, committed, target);
+        }
+        return toDto(saved);
     }
 
     @Override
@@ -205,7 +262,7 @@ public class MicroCultureServiceImpl implements MicroCultureService {
         if (request.getNotes() != null) {
             culture.setNotes(request.getNotes());
         }
-        MicroCultureResult saved = cultureRepository.save(culture);
+        MicroCultureResult saved = saveCulture(culture, hospitalId);
         notifyIfCorrectionChangedOutcome(saved, outcomeBefore);
         return toDto(saved);
     }
@@ -224,10 +281,11 @@ public class MicroCultureServiceImpl implements MicroCultureService {
         culture.setStatus(MicroCultureStatus.FINAL);
         culture.setFinalizedAt(LocalDateTime.now(clock));
         culture.setFinalizedByUserId(actorUserId);
-        MicroCultureResult saved = cultureRepository.save(culture);
+        MicroCultureResult saved = saveCulture(culture, hospitalId);
 
         if (saved.getGrowthResult() == MicroGrowthResult.GROWTH) {
             notifyOrderingProviderBestEffort(saved);
+            filePositiveCultureForAcknowledgement(saved);
         }
         return toDto(saved);
     }
@@ -259,7 +317,7 @@ public class MicroCultureServiceImpl implements MicroCultureService {
             .notes(request.getNotes())
             .build();
         isolateRepository.save(isolate);
-        MicroCultureResult saved = cultureRepository.save(culture);
+        MicroCultureResult saved = saveCulture(culture, hospitalId);
         notifyIfCorrectionChangedOutcome(saved, outcomeBefore);
         return toDto(saved);
     }
@@ -278,7 +336,7 @@ public class MicroCultureServiceImpl implements MicroCultureService {
         isolate.setGrowthQuantity(request.getGrowthQuantity());
         isolate.setNotes(request.getNotes());
         isolateRepository.save(isolate);
-        return toDto(cultureRepository.save(culture));
+        return toDto(saveCulture(culture, hospitalId));
     }
 
     @Override
@@ -293,7 +351,7 @@ public class MicroCultureServiceImpl implements MicroCultureService {
                 "micro.culture.lastIsolateNeedsOutcome");
         }
         removeWithSusceptibilities(List.of(isolate));
-        return toDto(cultureRepository.save(culture));
+        return toDto(saveCulture(culture, hospitalId));
     }
 
     @Override
@@ -316,7 +374,7 @@ public class MicroCultureServiceImpl implements MicroCultureService {
             .notes(request.getNotes())
             .build();
         susceptibilityRepository.save(row);
-        return toDto(cultureRepository.save(culture));
+        return toDto(saveCulture(culture, hospitalId));
     }
 
     @Override
@@ -329,7 +387,7 @@ public class MicroCultureServiceImpl implements MicroCultureService {
             .orElseThrow(() -> new ResourceNotFoundException("microculture.susceptibility.notFound", susceptibilityId));
         applyCorrectionGuard(culture, correctionReason);
         susceptibilityRepository.delete(row);
-        return toDto(cultureRepository.save(culture));
+        return toDto(saveCulture(culture, hospitalId));
     }
 
     /* ── Guards ────────────────────────────────────────────────────────── */
@@ -498,6 +556,14 @@ public class MicroCultureServiceImpl implements MicroCultureService {
      * clinical write (same stance as CriticalValueNotificationService).
      */
     private void notifyOrderingProviderBestEffort(MicroCultureResult culture) {
+        // Read in the caller's transaction, outside the best-effort catch: a failed read there would
+        // mark the shared transaction rollback-only (QA D1212). The report itself reads the same rows.
+        List<MicroIsolate> isolates = isolateRepository
+            .findByCultureResult_IdOrderByIsolateNumberAscCreatedAtAsc(culture.getId());
+        // QA r81 D4156: say susceptibilities are in the chart only when there are some.
+        boolean hasSusceptibilities = !isolates.isEmpty() && !susceptibilityRepository
+            .findByIsolate_IdInOrderByAntibioticNameAsc(isolates.stream().map(MicroIsolate::getId).toList())
+            .isEmpty();
         try {
             LabOrder order = culture.getLabOrder();
             Staff orderingStaff = order != null ? order.getOrderingStaff() : null;
@@ -507,13 +573,15 @@ public class MicroCultureServiceImpl implements MicroCultureService {
                     culture.getId());
                 return;
             }
-            String organisms = isolateRepository
-                .findByCultureResult_IdOrderByIsolateNumberAscCreatedAtAsc(culture.getId()).stream()
+            String organisms = isolates.stream()
                 .map(MicroIsolate::getOrganismName)
                 .collect(Collectors.joining(", "));
             String patientName = culture.getPatient() != null ? culture.getPatient().getFullName() : null;
             // Read by the ordering provider, in their language (QA D665).
-            notificationService.createNotification("microculture.positive.notification",
+            String noticeKey = hasSusceptibilities
+                ? "microculture.positive.notification"
+                : "microculture.positive.notification.noSusceptibility";
+            notificationService.createNotification(noticeKey,
                 new Object[]{
                     patientName != null && !patientName.isBlank()
                         ? patientName
@@ -526,6 +594,63 @@ public class MicroCultureServiceImpl implements MicroCultureService {
         } catch (RuntimeException ex) {
             log.warn("Positive-culture notification failed for culture {}: {}",
                 culture.getId(), ex.getMessage(), ex);
+        }
+    }
+
+    /** Scorecard K4: the urgent-alert escalation (setter-injected; absent in a unit test of the report alone). */
+    private final com.example.hms.service.escalation.UrgentAlertsAccess urgentAlerts =
+        new com.example.hms.service.escalation.UrgentAlertsAccess();
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setUrgentAlertsProvider(org.springframework.beans.factory.ObjectProvider<com.example.hms.service.maternity.ObstetricAlertEscalationService> urgentAlertsProvider) {
+        this.urgentAlerts.useProvider(urgentAlertsProvider);
+    }
+
+    /** A unit test's escalation service, used in place of the context's. */
+    void setUrgentAlerts(com.example.hms.service.maternity.ObstetricAlertEscalationService urgentAlerts) {
+        this.urgentAlerts.useService(urgentAlerts);
+    }
+
+    /**
+     * Scorecard K4: a positive culture is an urgent alert to acknowledge. Its row is written here, with the
+     * report: a CRITICAL item for the clinician who ordered the culture (the covering clinician when the order
+     * names nobody who can be reached), then the one ladder until somebody other than the person who reported it
+     * acknowledges. The ordering provider
+     * has had the bell above, so the first notice is the item only. A report corrected to no growth closes its
+     * alert ({@code ObstetricAlertCurrency}). Not caught: see
+     * {@code ObstetricAlertEscalationService#raiseAfterCommit}.
+     */
+    private void filePositiveCultureForAcknowledgement(MicroCultureResult culture) {
+        if (urgentAlerts.get() == null || culture.getId() == null || culture.getPatient() == null
+                || culture.getHospital() == null) {
+            return;
+        }
+        List<String> named = ordererUsername(culture);
+        // The item says a culture is positive and sends its reader to the report: the organisms are read there.
+        urgentAlerts.get().raiseAfterCommit(com.example.hms.service.escalation.UrgentAlerts.of(
+                new com.example.hms.service.escalation.UrgentAlerts.Subject(culture.getHospital().getId(),
+                    culture.getPatient().getId(), culture.getPatient().getFullName()),
+                com.example.hms.service.maternity.ObstetricAlertEscalationService.SOURCE_POSITIVE_CULTURE,
+                culture.getId(), com.example.hms.service.escalation.UrgentAlerts.TYPE_POSITIVE_CULTURE,
+                null, culture.getFinalizedByUserId())
+            .withNamedRecipients(named).withAlreadyNotified(named));
+    }
+
+    /**
+     * The username of the clinician who ordered the culture, or none. Read best effort, as the bell above reads
+     * it: an order whose ordering staff row is gone (or cannot be read) names nobody, and the ladder's first
+     * notice goes to the covering clinician. Saving the report never depends on it.
+     */
+    private static List<String> ordererUsername(MicroCultureResult culture) {
+        try {
+            LabOrder order = culture.getLabOrder();
+            Staff orderingStaff = order != null ? order.getOrderingStaff() : null;
+            User orderer = orderingStaff != null ? orderingStaff.getUser() : null;
+            return orderer == null || orderer.getUsername() == null ? List.of() : List.of(orderer.getUsername());
+        } catch (RuntimeException unreadable) {
+            log.warn("Positive culture {}: ordering clinician not readable ({}); the covering clinician is told",
+                culture.getId(), unreadable.getClass().getSimpleName());
+            return List.of();
         }
     }
 
@@ -542,6 +667,7 @@ public class MicroCultureServiceImpl implements MicroCultureService {
         }
         if (outcome == MicroGrowthResult.GROWTH) {
             notifyOrderingProviderBestEffort(culture);
+            filePositiveCultureForAcknowledgement(culture);
         } else if (outcomeBefore == MicroGrowthResult.GROWTH) {
             notifyPositiveWithdrawnBestEffort(culture);
         }
@@ -582,6 +708,22 @@ public class MicroCultureServiceImpl implements MicroCultureService {
                 .collect(Collectors.groupingBy(s -> s.getIsolate().getId()));
 
         LabOrder order = culture.getLabOrder();
+        // QA r81 D4175: the reports of the same order, newest first, so two are never read apart.
+        List<MicroCultureResult> onOrder = order == null || order.getId() == null || culture.getHospital() == null
+            ? List.of()
+            : cultureRepository.findByLabOrder_IdAndHospital_IdOrderByCreatedAtDesc(order.getId(),
+                culture.getHospital().getId());
+        if (onOrder == null) onOrder = List.of();
+        List<MicroCultureResponseDTO.OtherReport> others = onOrder.stream()
+            .filter(other -> other.getId() != null && !other.getId().equals(culture.getId()))
+            .map(other -> MicroCultureResponseDTO.OtherReport.builder()
+                .id(other.getId())
+                .status(other.getStatus())
+                .growthResult(other.getGrowthResult())
+                .specimenAccessionNumber(other.getSpecimen() != null ? other.getSpecimen().getAccessionNumber() : null)
+                .createdAt(other.getCreatedAt())
+                .build())
+            .toList();
         List<MicroCultureResponseDTO.Correction> corrections =
             correctionRepository.findByCultureResult_IdOrderByCorrectedAtDesc(culture.getId()).stream()
                 .map(this::toCorrectionDto)
@@ -617,6 +759,9 @@ public class MicroCultureServiceImpl implements MicroCultureService {
                 .map(isolate -> toIsolateDto(isolate, byIsolate.getOrDefault(isolate.getId(), List.of())))
                 .toList())
             .corrections(corrections)
+            .otherReportsOnOrder(others)
+            .latestOnOrder(onOrder.isEmpty() || culture.getId() == null
+                || culture.getId().equals(onOrder.get(0).getId()))
             .build();
     }
 

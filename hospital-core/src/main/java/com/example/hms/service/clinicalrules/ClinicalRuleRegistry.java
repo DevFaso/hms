@@ -58,7 +58,8 @@ public final class ClinicalRuleRegistry {
     private static final String DATE_2026_11_22_REVIEWED = "2026-11-22.2";
 
     private static final List<ClinicalRuleSet> ALL = List.of(
-        rule(ClinicalRuleSetKey.BLOOD_EMERGENCY_RELEASE, DATE_2026_11_07,
+        // 2026-11-25 (.1): who may receive O positive moved to EMERGENCY_O_POSITIVE_AUTHORITY; the role sets stay.
+        rule(ClinicalRuleSetKey.BLOOD_EMERGENCY_RELEASE, "2026-11-25.1",
             "service.support.EmergencyReleasePolicy"),
         rule(ClinicalRuleSetKey.NEWBORN_VITALS, DATE_2026_11_07,
             "service.maternity.NewbornAlertRules"),
@@ -86,6 +87,9 @@ public final class ClinicalRuleRegistry {
             "service.impl.AdmissionServiceImpl"),
         rule(ClinicalRuleSetKey.ALLERGY_OVERRIDE_REASON, "2026-11-09.1",
             "service.PrescriptionServiceImpl"),
+        // Owner decision: provisional until clinical approval.
+        rule(ClinicalRuleSetKey.CLINICAL_OVERRIDE_REASON_MINIMUM, "2026-11-27.1",
+            "service.clinicalrules.ClinicalOverrideReason"),
         rule(ClinicalRuleSetKey.ALLERGY_CONFLICT_REVIEW, "2026-11-10.1",
             "service.allergy.CurrentAllergyRecheck"),
         rule(ClinicalRuleSetKey.LABOUR_TRANSFER, "2026-11-12.1",
@@ -120,14 +124,17 @@ public final class ClinicalRuleRegistry {
             "service.impl.RefillApprovalServiceImpl", "service.pharmacy.RenewalAlertRouting"),
         rule(ClinicalRuleSetKey.DEFERRED_BILLING, DATE_2026_11_20,
             "service.pharmacy.DispenseBillingDeferralService"),
-        rule(ClinicalRuleSetKey.CONSULTATION_FEE, DATE_2026_11_20,
-            "service.billing.ConsultationChargeSource"),
+        // 2026-11-27 (.1), QA D4221: the consultation is billed the tariff of its kind (emergency by day or by
+        // night, follow-up, antenatal, postnatal, a specialty) when the price list has one; else the default.
+        rule(ClinicalRuleSetKey.CONSULTATION_FEE, "2026-11-27.1",
+            "service.billing.ConsultationChargeSource", "service.billing.ConsultationTariffContext"),
         rule(ClinicalRuleSetKey.EMERGENCY_EPISODE_CONSULTATION, DATE_2026_11_20,
             "service.billing.EmergencyEpisodeConsultation"),
         rule(ClinicalRuleSetKey.MATERNAL_EARLY_WARNING, DATE_2026_11_20,
             MEWS_RULES, "service.vitals.MaternalEarlyWarning", "service.vitals.News2Applicability"),
         // 2026-11-22 (QA D3304): a medium, high or red page is also an urgent alert to acknowledge.
-        rule(ClinicalRuleSetKey.MATERNAL_EWS_ESCALATION, DATE_2026_11_22,
+        // QA D4902 (r82, 2026-11-28.1): the page reads only the on-call shifts of a maternity or obstetric department.
+        rule(ClinicalRuleSetKey.MATERNAL_EWS_ESCALATION, "2026-11-28.1",
             MEWS_SERVICE, MEWS_RULES),
         rule(ClinicalRuleSetKey.CRADLE_SHOCK_INDEX, DATE_2026_11_20,
             MEWS_RULES),
@@ -156,9 +163,60 @@ public final class ClinicalRuleRegistry {
         rule(ClinicalRuleSetKey.CRITICAL_RESULT_ESCALATION, DATE_2026_11_22_REVIEWED,
             "service.lab.CriticalResultEscalationLadder", "service.lab.CriticalResultRecipients",
             "service.lab.CriticalResultEscalationSettingsService"),
+        // QA D4147 (r81): the 1-3s rejection rule of internal quality control.
+        rule(ClinicalRuleSetKey.LAB_QC_REJECTION, "2026-11-27.1",
+            "service.lab.LabQcAcceptanceRule"),
         // QA D3940 (r77): what a fill may take from the shelf against an order; substitution by ingredient and strength.
+        // Review of #1380 (QA r81 D4181), coordinator decision: a missing price never blocks care.
+        rule(ClinicalRuleSetKey.UNPRICED_FILL_RELEASE, "2026-11-27.1",
+            "service.pharmacy.UnpricedFillRelease"),
         rule(ClinicalRuleSetKey.DISPENSED_PRODUCT_SUBSTITUTION, "2026-11-25.1",
-            "service.pharmacy.DispensedProductMatch", "service.pharmacy.DispenseVerificationService"));
+            "service.pharmacy.DispensedProductMatch", "service.pharmacy.DispenseVerificationService"),
+        // Owner decision 2026-11-25, research report « Emergency O positive release authority »: who decides, by tier.
+        rule(ClinicalRuleSetKey.EMERGENCY_O_POSITIVE_AUTHORITY, "2026-11-25.1",
+            "service.support.OPositiveReleaseAuthority", "service.transfusion.OPositiveReleaseAuthorityService",
+            "service.transfusion.OPositiveReleaseNotices",
+            "service.scheduled.OPositiveCountersignEscalationScheduler"),
+        // Owner decision 2026-11-26 (option B), research report « Incompatible blood release authority »: a named
+        // physician, or the fallback a hospital switched on; never an ABO-excluded bag.
+        rule(ClinicalRuleSetKey.INCOMPATIBLE_RELEASE_AUTHORITY, "2026-11-26.1",
+            "service.support.IncompatibleReleaseAuthority", "service.transfusion.IncompatibleReleaseDecisions",
+            "service.transfusion.IncompatibleReleaseNotices"),
+        // QA D3862 (r77): a HIGH NEWS2 is an urgent alert to acknowledge (the D3304 path), not a bell alone.
+        // Scorecard K4: its reminders are now the steps of the urgent-alert ladder, with no cap (.2).
+        rule(ClinicalRuleSetKey.NEWS2_ESCALATION, "2026-11-26.2",
+            "service.vitals.News2EscalationService", "service.vitals.News2CareTeam"),
+        // Scorecard K4 (V386): one ladder for every urgent clinical alert: cover, médecin-chef, incident, no cap.
+        // QA D4103 (r81, 2026-11-27.1): an alert raised from a vital set closes on a later reading the raising rule
+        // no longer judges urgent, as an adult's NEWS2 already did.
+        // QA D4900, D4902 (r82, 2026-11-28.1): a worse reading reaches every holder of the open alert, which shows
+        // it; an on-call shift takes obstetric and newborn first notices only in a maternity or obstetric department
+        // (coordinator decision, provisional); a newborn assessment's finding closes on a later normal vital set of
+        // the baby (D4910).
+        rule(ClinicalRuleSetKey.URGENT_ALERT_ESCALATION, "2026-11-28.1",
+            "service.escalation.UrgentEscalationSupport", "service.vitals.VitalSetAlertCurrency",
+            "service.maternity.ObstetricDepartments"),
+        // Go-live D2 (V385): a formulary entry or a dose limit takes effect when a second person approves it.
+        // 2026-11-28.1 (QA r82 D5156, coordinator decision, provisional): a hospital's pharmacist or administrator
+        // may propose an entry for the national list; a platform administrator other than its author decides it.
+        rule(ClinicalRuleSetKey.CATALOGUE_CHANGE_APPROVAL, "2026-11-28.1",
+            "service.formulary.MedicationCatalogApprovalPolicy"),
+        // QA D4269 (r81), owner decision 2026-11-27, research report « Minors and the patient portal in Burkina
+        // Faso »: no own account under 13, read-only at 13-14, narrowing only at 15-17; a jurist is to confirm.
+        // QA D4803 (r82): 2026-11-28.1 adds the desk path (a verified parent or guardian given access, sharing
+        // re-opened with the parent present) the refusals name. 2026-11-28.2: the parent's account is proven by a code
+        // to its own phone before a desk grant, the holder is an adult; from 15 re-opening sharing needs the patient's
+        // agreement too, and an administrator's opt-out is ended by an administrator only.
+        rule(ClinicalRuleSetKey.MINOR_PORTAL_RIGHTS, "2026-11-28.2",
+            "service.recordaccess.MinorPortalRights",
+            "service.recordaccess.GuardianAccessService"),
+        // QA D4087 (r82): WHO AFRO IDSR guidelines (3rd ed., 2019) and IHR (2005) annex 2; the ICD-10 reading is ours.
+        rule(ClinicalRuleSetKey.SURVEILLANCE_DISEASES, "2026-11-28.1",
+            "service.analytics.SurveillanceDiseases"),
+        // QA D4140 (r81, V465): a nurse's or midwife's imaging request waits for a physician of the hospital.
+        rule(ClinicalRuleSetKey.IMAGING_ORDER_PHYSICIAN_AUTHORISATION, "2026-11-27.1",
+            "service.imaging.ImagingOrderAuthorisation",
+            "service.imaging.ImagingAuthorisationRequestFollowUp"));
 
     private static final Map<ClinicalRuleSetKey, ClinicalRuleSet> BY_KEY = index();
 

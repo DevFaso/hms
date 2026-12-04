@@ -270,6 +270,8 @@ class PatientTwoHospitalsIT {
     @DisplayName("a refill on B's prescription and a payment on B's invoice act on B's records")
     void refillAndPayment(String path) {
         String token = token(path);
+        // QA D4198 (r82): a renewal renews a fill; B's order was filled before the patient asks for it again.
+        jdbc.update("UPDATE clinical.prescriptions SET status = 'DISPENSED' WHERE id = ?", siteB.prescription().getId());
 
         ResponseEntity<String> refill = send(HttpMethod.POST, "/me/patient/refills",
             "{\"prescriptionId\":\"" + siteB.prescription().getId() + "\",\"notes\":\"running low\"}", token);

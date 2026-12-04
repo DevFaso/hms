@@ -3,7 +3,7 @@ import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Router } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { DashboardComponent, currentMedications } from './dashboard';
+import { DashboardComponent, currentMedications, safetyAlertsCard } from './dashboard';
 import type { MedicationSummary, PortalInvoice } from '../services/patient-portal.service';
 import { routes as appRoutes } from '../app.routes';
 import { AuthService } from '../auth/auth.service';
@@ -281,6 +281,34 @@ describe('Dashboard navigation & RBAC', () => {
     const refillTile = pharmacist.pharmacistWorkflowTiles().find((t) => t.icon === 'loop');
     expect(refillTile).toBeDefined();
     expect(refillTile?.route).toBe('/refills');
+  });
+
+  // ── QA D4200 (r81): the store manager's and the inventory clerk's dashboard ──
+
+  it('QA D4200: names the stock roles and gives them their stock pages, never the generic staff dashboard', () => {
+    const manager = createComponent(['ROLE_STORE_MANAGER'], []);
+    expect(manager.roleLabel()).toBe('DASHBOARD.ROLE.STORE_MANAGER');
+    const routes = manager.stockWorkflowTiles().map((t) => t.route);
+    expect(routes).toContain('/pharmacy/inventory');
+    expect(routes).toContain('/pharmacy/stock-count');
+    TestBed.resetTestingModule();
+
+    const clerk = createComponent(['ROLE_INVENTORY_CLERK'], []);
+    expect(clerk.roleLabel()).toBe('DASHBOARD.ROLE.INVENTORY_CLERK');
+    expect(clerk.stockWorkflowTiles().length).toBeGreaterThan(0);
+  });
+
+  it('QA D4200: the stock card counts the low and the empty items, the emptiest first', () => {
+    const manager = createComponent(['ROLE_STORE_MANAGER'], []);
+    expect(manager.stockAlertsShown()).toEqual([]);
+    manager.stockAlerts.set([
+      { id: 'a', medicationName: 'Amoxicilline', quantityOnHand: 4, reorderThreshold: 10 },
+      { id: 'b', medicationName: 'Paracétamol', quantityOnHand: 0, reorderThreshold: 20 },
+      { id: 'c', medicationName: 'Métronidazole', quantityOnHand: 1, reorderThreshold: 5 },
+    ] as unknown as import('../services/pharmacy.service').InventoryItemResponse[]);
+
+    expect(manager.stockOutCount()).toBe(1);
+    expect(manager.stockAlertsShown().map((i) => i.id)).toEqual(['b', 'c', 'a']);
   });
 
   // ── Nurse workflow tiles SHOULD include /nurse-station ──────
@@ -2143,5 +2171,17 @@ describe('QA D254: dashboard billing widget', () => {
     expect(row.querySelector('.bill-amount')?.classList).toContain('bill-due');
     expect(row.textContent).toContain('Balance due');
     expect(row.textContent).toContain(c.formatInvoiceAmount(3000));
+  });
+});
+
+describe('safetyAlertsCard (QA D4906)', () => {
+  it('counts the critical results and the urgent alerts waiting on the reader, and opens the in-basket', () => {
+    const card = safetyAlertsCard('Alertes de sécurité', 1, 17);
+    expect(card.value).toBe(18);
+    expect(card.route).toBe('/in-basket');
+    expect(card.color).toBe('#dc2626');
+    // The médecin-chef: no critical result of hers, seven urgent alerts.
+    expect(safetyAlertsCard('Alertes de sécurité', 0, 7).value).toBe(7);
+    expect(safetyAlertsCard('Alertes de sécurité', 0, 0).color).toBe('#64748b');
   });
 });

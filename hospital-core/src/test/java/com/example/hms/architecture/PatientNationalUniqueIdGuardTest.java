@@ -63,9 +63,16 @@ class PatientNationalUniqueIdGuardTest {
     @Test
     void allPatientIdentityWritersCompleteRequiredAuditAndPrivateAliasSynchronization() throws Exception {
         String source = Files.readString(MAIN.resolve("service/PatientServiceImpl.java"));
-        for (String method : Set.of("createPatient", "createPatientByStaff", "updatePatient", "patchPatient")) {
+        for (String method : Set.of("createPatient", "updatePatient", "patchPatient")) {
             String body = methodBody(source, "public PatientResponseDTO " + method + "(");
             assertThat(body).as(method).contains("prepareNationalUniqueId(", "completeNationalUniqueId(");
+        }
+        // QA D4806 (r82): both staff registrations share one body, which completes the identity.
+        assertThat(methodBody(source, "private PatientResponseDTO createByStaff(")).as("createByStaff")
+            .contains("prepareNationalUniqueId(", "completeNationalUniqueId(");
+        for (String method : Set.of("createPatientByStaff", "createPatientOnConfirmedStaffAccount")) {
+            assertThat(methodBody(source, "public PatientResponseDTO " + method + "(")).as(method)
+                .contains("return createByStaff(dto, locale, ");
         }
         String service = Files.readString(MAIN.resolve("service/PatientNationalUniqueIdService.java"));
         assertThat(service).contains("aliases.synchronize(patient)", "audit.getObject().logRequiredEvent(",
@@ -138,6 +145,9 @@ class PatientNationalUniqueIdGuardTest {
             .doesNotContain(".active(", ".deceased(", ".chartRestricted(");
         String mapper = sourceAt(MAIN.resolve("mapper/PatientMapper.java"));
         assertThat(methodBody(mapper, "public PatientResponseDTO toPatientDTO(Patient patient,\n"))
+            .contains("return toPatientDTO(patient, scopedHospitalId, includeHospital, includeDepartment, group)");
+        // Single reads and batches share the same identity/status builder after resolving the scoped group.
+        assertThat(methodBody(mapper, "private PatientResponseDTO toPatientDTO(Patient patient, UUID scopedHospitalId,"))
             .contains("withIdentityStatus(PatientResponseDTO.builder(), patient)");
         String flags = methodBody(mapper, "public static PatientResponseDTO.PatientResponseDTOBuilder withIdentityStatus(");
         assertThat(flags).contains(".active(patient.isActive())", ".deceased(patient.isDeceased())",

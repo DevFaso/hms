@@ -66,7 +66,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                     @NonNull HttpServletResponse response,
                                     @NonNull FilterChain filterChain) throws ServletException, IOException {
         long start = System.nanoTime();
-        String path = request.getRequestURI();
+        // Logged on every request at trace: a secret path segment is masked first (QA D4712 review).
+        String path = SensitivePaths.redact(request.getRequestURI());
         if (log.isTraceEnabled()) {
             log.trace("[JWT] Incoming path={} method={} thread={}", path, request.getMethod(),
                 Thread.currentThread().getName());
@@ -311,6 +312,19 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             HospitalContextHolder.clear();
             ImpersonationContextHolder.clear();
             PasswordChangeGate.writeRefusal(response);
+            return false;
+        }
+
+        // ── Locked screen (SessionLockGate) ─────────────────────────────
+        // The session's screen is locked: until its holder authenticates
+        // again it may only unlock, read who it is, refresh and sign out.
+        if (!challenge && tokenBlacklistService.isSessionLocked(tokenProvider.getSessionId(jwt))
+                && !SessionLockGate.admits(request)) {
+            log.debug("[JWT] Refusing request on path={} while the session's screen is locked", path);
+            SecurityContextHolder.clearContext();
+            HospitalContextHolder.clear();
+            ImpersonationContextHolder.clear();
+            SessionLockGate.writeRefusal(response);
             return false;
         }
 

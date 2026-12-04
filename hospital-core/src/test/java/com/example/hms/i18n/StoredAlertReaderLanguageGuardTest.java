@@ -63,10 +63,23 @@ class StoredAlertReaderLanguageGuardTest {
         Map.entry("service/impl/PostpartumCareServiceImpl.java", ALERT + "; the escalation reason is never returned"),
         // QA D3304: the stored copy of a maternal early-warning alert; each reader's item is rendered from its keys.
         Map.entry("service/vitals/MaternalEarlyWarningService.java", ALERT),
+        Map.entry("service/escalation/UrgentAlerts.java", NOTICE),
+        // QA D4308: a platform inbox item's stored fallback; InBasketMapper renders the reader's from its key.
+        Map.entry("service/platform/PlatformInbox.java", NOTICE),
+        // QA D4086 (r82): a chat inbox item's stored fallback; InBasketMapper renders the reader's from its key.
+        Map.entry("service/ChatInBasketNotifier.java", NOTICE),
+        Map.entry("service/escalation/UrgentEscalationSupport.java", "an SMS: the recipient's phone has no session"),
+        // QA D3862: the stored copy of a HIGH NEWS2 or an URGENT newborn vital-set alert; the reader's is keyed.
+        Map.entry("service/vitals/News2EscalationService.java", ALERT),
+        Map.entry("service/vitals/VitalSignJudgement.java", ALERT),
         Map.entry("service/impl/PatientPortalServiceImpl.java", "the refill e-mail to staff; the bell is keyed (D665)"),
         Map.entry("service/impl/TransfusionServiceImpl.java", NOTICE),
         // QA D3351: the biologist's tasks of the positive antibody screen rule; the reader's copy is keyed.
         Map.entry("service/transfusion/PositiveAntibodyScreenService.java", NOTICE),
+        // V380: the review, countersignature and follow-up tasks of an O positive release; the reader's copy is keyed.
+        Map.entry("service/transfusion/OPositiveReleaseNotices.java", NOTICE),
+        // V381: the alert, monitoring and haemovigilance tasks of an incompatible release; the reader's copy is keyed.
+        Map.entry("service/transfusion/IncompatibleReleaseNotices.java", NOTICE),
         Map.entry("service/impl/DeathDisputeServiceImpl.java", NOTICE),
         // QA D1802: the reconciliation task of a contradicted stillbirth certificate; the reader's copy is keyed.
         Map.entry("service/maternity/StillbirthCertificateConflicts.java", NOTICE),
@@ -74,6 +87,7 @@ class StoredAlertReaderLanguageGuardTest {
         Map.entry("service/safeguarding/SafeguardingReviewWorker.java", NOTICE),
         // Provisional rule 1 (2026-11-15): the billing task of an urgent study done without its pre-authorisation; keyed.
         Map.entry("service/imaging/ImagingPreAuthorisationFollowUp.java", NOTICE),
+        Map.entry("service/imaging/ImagingAuthorisationRequestFollowUp.java", NOTICE),
         // Policy rule 2 (2026-11-20): the physician's task for a newborn a midwife placed in a NICU cot; keyed.
         Map.entry("service/maternity/MidwifeNewbornCare.java", NOTICE),
         // Policy rule 6 (V345): the billing task of an urgency override or a third-party cover to check; keyed.

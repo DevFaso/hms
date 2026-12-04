@@ -16,6 +16,21 @@ export interface PortalActivationCode {
   expiresAt?: string | null;
 }
 
+/** QA D4712: what became of the latest activation SMS (the provider's delivery receipts). */
+export interface PortalActivationSmsStatus {
+  /** ACCEPTED, MESSAGE_WAITING, DELIVERED_TO_NETWORK, DELIVERY_UNCERTAIN, DELIVERED_TO_TERMINAL, DELIVERY_IMPOSSIBLE, NO_RECEIPT. */
+  state: string;
+  acceptedAt?: string | null;
+  /** Masked by the server (+226*****56); never the full number. */
+  recipient?: string | null;
+  /** False when no receipt can ever arrive (no public callback configured, or no message id). */
+  receiptsTracked: boolean;
+  /** The desk should not count on the SMS: point to « Afficher le code ». */
+  unconfirmed: boolean;
+  /** Still inside the confirmation window. */
+  awaiting: boolean;
+}
+
 export interface PatientAddressHistoryEntry {
   id: string;
   /** The composed address line as it stood. */
@@ -618,6 +633,13 @@ export class PatientService {
     );
   }
 
+  /** QA D4712: the latest activation SMS's delivery state; null when none was tracked (204). */
+  getPortalActivationSmsStatus(id: string): Observable<PortalActivationSmsStatus | null> {
+    return this.http.get<PortalActivationSmsStatus | null>(
+      `/patients/${id}/portal-activation/sms-status`,
+    );
+  }
+
   getById(id: string, hospitalId?: string): Observable<PatientResponse> {
     let params = new HttpParams();
     if (hospitalId) params = params.set('hospitalId', hospitalId);
@@ -694,6 +716,21 @@ export class PatientService {
     return this.http.post<PhoneVerificationChallenge>('/patients/phone-verification', {
       phoneNumber,
     });
+  }
+
+  /**
+   * QA D4806 (r82): register the patient on the person's existing account (a staff member of another
+   * hospital), after the code sent to that account's phone was read back and the identity document checked.
+   */
+  registerOnExistingAccount(body: {
+    identifier: string;
+    phoneVerificationId: string;
+    documentType: string;
+    documentReference: string;
+    identityConfirmed: boolean;
+    patient: PatientCreateRequest;
+  }): Observable<{ id: string }> {
+    return this.http.post<{ id: string }>('/patients/existing-account', body);
   }
 
   confirmPhoneVerification(

@@ -28,6 +28,8 @@ public class LabTestDefinitionMapper {
             .testCode(dto.getTestCode())
             .name(dto.getName())
             .category(dto.getCategory())
+            .culture(Boolean.TRUE.equals(dto.getCulture()))
+            .bloodGrouping(Boolean.TRUE.equals(dto.getBloodGrouping()))
             .description(dto.getDescription())
             .sampleType(dto.getSampleType())
             .unit(dto.getUnit())
@@ -51,10 +53,14 @@ public class LabTestDefinitionMapper {
         if (entity == null) return null;
         return LabTestDefinitionResponseDTO.builder()
                 .id(entity.getId())
+                // The proxy's id: naming the hospital reads no row (the portal resolves the name).
+                .hospitalId(entity.getHospital() != null ? entity.getHospital().getId() : null)
                 .testCode(entity.getTestCode())
                 .name(entity.getName())
                 .description(entity.getDescription())
                 .category(entity.getCategory())
+                .culture(entity.isCulture())
+                .bloodGrouping(entity.isBloodGrouping())
                 .unit(entity.getUnit())
                 .loincCode(entity.getLoincCode())
                 .loincDisplay(entity.getLoincDisplay())
@@ -102,6 +108,12 @@ public class LabTestDefinitionMapper {
         }
         if (dto.getTurnaroundTime() != null) {
             entity.setTurnaroundTimeMinutes(dto.getTurnaroundTime());
+        }
+        if (dto.getCulture() != null) {
+            entity.setCulture(dto.getCulture());
+        }
+        if (dto.getBloodGrouping() != null) {
+            entity.setBloodGrouping(dto.getBloodGrouping());
         }
         if (dto.getActive() != null) {
             entity.setActive(dto.getActive());

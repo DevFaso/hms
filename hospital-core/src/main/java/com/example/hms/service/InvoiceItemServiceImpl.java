@@ -77,6 +77,17 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
         this.lineRemovalRepository = repository;
     }
 
+    /** QA D3980: the price list a line typed at the till is picked from. Optional like the above (hand-built tests). */
+    private com.example.hms.repository.PriceListItemRepository priceListItemRepository;
+    private com.example.hms.service.billing.TariffResolver tariffResolver;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setPriceList(com.example.hms.repository.PriceListItemRepository priceListItemRepository,
+                      com.example.hms.service.billing.TariffResolver tariffResolver) {
+        this.priceListItemRepository = priceListItemRepository;
+        this.tariffResolver = tariffResolver;
+    }
+
     @Override
     @Transactional
     public InvoiceItemResponseDTO createInvoiceItem(InvoiceItemRequestDTO dto, Locale locale) {
@@ -92,9 +103,17 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
         InvoiceItem item = invoiceItemMapper.toInvoiceItem(dto, invoice, assignment, related);
         String reason = handAddedLineReason(invoice, dto.getOverrideReason());
         item.setOverrideReason(reason);
+        // QA D3980 (r77): a line typed at the till bills the price-list act the cashier picked, or no act at all
+        // (never claimed from an insurer: InvoiceCoverageService reads a line with no category as not covered).
+        PriceChange linked = dto.getPriceListItemId() == null ? PriceChange.NONE
+            : linkToPriceList(item, dto.getPriceListItemId(), dto.getOverrideReason(), invoice);
 
         InvoiceItem saved = invoiceItemRepository.save(item);
-        if (reason != null) {
+        if (linked == PriceChange.OVERRIDDEN) {
+            auditLineAfterCommit(AuditEventType.INVOICE_LINE_PRICE_OVERRIDDEN, "Tariff price version "
+                + saved.getPriceListPriceId() + " overridden on draft line " + saved.getId() + " of invoice "
+                + invoice.getId(), saved.getId(), invoice, saved.getOverrideReason());
+        } else if (reason != null) {
             auditLineAfterCommit(AuditEventType.INVOICE_LINE_PRICED_MANUALLY,
                 pricedByHand(saved.getId(), invoice.getId()), saved.getId(), invoice, reason);
         }
@@ -103,6 +122,94 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
         billingInvoiceService.recomputeAndPersistTotals(invoice.getId());
 
         return invoiceItemMapper.toInvoiceItemResponseDTO(saved);
+    }
+
+    /**
+     * QA D3980 (r77): a line typed at the till that bills an item of the hospital's price list. The line names the
+     * item (its act: an item rule of the patient's plan, an exclusion included, applies to it) and the item's
+     * category, and is worded with the item's label as the hospital typed it. Priced at the version in force on the
+     * invoice's service date it is a TARIFF line; at another price it is an override, as on a posted line (D-2): a
+     * reason, and a billing specialist or a hospital admin of the hospital. An item with no price that day keeps the
+     * price typed (MANUAL) and still bills its act. Another hospital's item, or a withdrawn one, is refused.
+     */
+    private PriceChange linkToPriceList(InvoiceItem item, UUID priceListItemId, String rawReason,
+                                        BillingInvoice invoice) {
+        UUID hospitalId = invoice.getHospital().getId();
+        com.example.hms.model.PriceListItem picked = priceListItemRepository == null ? null
+            : priceListItemRepository.findActiveByIdForCharge(priceListItemId, hospitalId)
+                .filter(found -> hospitalId.equals(found.getHospitalId()))
+                .orElse(null);
+        if (picked == null) {
+            throw new FieldBusinessException(FIELD_PRICE_LIST_ITEM, "billing.item.priceListItemUnknown");
+        }
+        item.setPriceListItemId(picked.getId());
+        item.setCoverageCategory(picked.getCategory());
+        String label = picked.getLabel() == null ? "" : picked.getLabel().strip();
+        if (!label.isEmpty()) {
+            item.setItemDescription(label.length() > 255 ? label.substring(0, 255) : label);
+            item.setTextCode(null);
+            item.setTextArgs(null);
+        }
+        item.setItemCategory(picked.getCategory() == com.example.hms.enums.PriceListCategory.LAB_TEST
+            ? com.example.hms.enums.ItemCategory.LAB_TEST : com.example.hms.enums.ItemCategory.SERVICE);
+        java.time.LocalDate day = serviceDayOf(invoice);
+        java.util.Optional<com.example.hms.service.billing.TariffResolver.Tariff> tariff = tariffResolver == null
+            ? java.util.Optional.empty() : tariffResolver.resolveItem(hospitalId, picked.getId(), day);
+        if (tariff.isEmpty()) {
+            item.setPriceSource(InvoiceLinePriceSource.MANUAL);
+            return PriceChange.NONE;
+        }
+        java.math.BigDecimal gridPrice = tariff.get().unitPrice();
+        item.setPriceListPriceId(tariff.get().priceId());
+        if (item.getUnitPrice() != null && gridPrice != null && item.getUnitPrice().compareTo(gridPrice) == 0) {
+            item.setPriceSource(InvoiceLinePriceSource.TARIFF);
+            return PriceChange.NONE;
+        }
+        String reason = requireOverrideReason(rawReason);
+        if (!isTariffWriter(invoice)) {
+            throw new ClientSafeAccessDeniedException(
+                com.example.hms.utility.MessageUtil.resolve("billing.item.overrideNotAllowed"));
+        }
+        item.setPriceSource(InvoiceLinePriceSource.MANUAL);
+        item.setTariffUnitPrice(gridPrice);
+        item.setOverrideReason(reason);
+        return PriceChange.OVERRIDDEN;
+    }
+
+    private static final String FIELD_PRICE_LIST_ITEM = "priceListItemId";
+
+    /**
+     * The day a typed line is priced on: the invoice's date (its service date, as the checkout and the coverage read
+     * it), else today in the hospital's business zone. One rule for the picker's price and the create's check.
+     */
+    private java.time.LocalDate serviceDayOf(BillingInvoice invoice) {
+        if (invoice.getInvoiceDate() != null) {
+            return invoice.getInvoiceDate();
+        }
+        return tariffResolver != null ? tariffResolver.today() : java.time.LocalDate.now();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public com.example.hms.payload.dto.billing.InvoiceLineGridPriceDTO gridPrice(UUID invoiceId,
+                                                                               UUID priceListItemId) {
+        if (priceListItemId == null) {
+            throw new FieldBusinessException(FIELD_PRICE_LIST_ITEM, "billing.item.priceListItemUnknown");
+        }
+        BillingInvoice invoice = writableInvoice(invoiceId);
+        UUID hospitalId = invoice.getHospital().getId();
+        boolean offered = priceListItemRepository != null && priceListItemRepository
+            .findByIdAndHospitalId(priceListItemId, hospitalId)
+            .filter(found -> found.isActive() && hospitalId.equals(found.getHospitalId()))
+            .isPresent();
+        if (!offered) {
+            throw new FieldBusinessException(FIELD_PRICE_LIST_ITEM, "billing.item.priceListItemUnknown");
+        }
+        java.time.LocalDate day = serviceDayOf(invoice);
+        java.math.BigDecimal price = tariffResolver == null ? null
+            : tariffResolver.peekItem(hospitalId, priceListItemId, day)
+                .map(com.example.hms.service.billing.TariffResolver.Tariff::unitPrice).orElse(null);
+        return new com.example.hms.payload.dto.billing.InvoiceLineGridPriceDTO(priceListItemId, day, price);
     }
 
     /**
@@ -185,16 +292,38 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
             ? item.getRelatedService()
             : resolveRelatedService(dto.getRelatedServiceId(), invoice);
 
+        // QA D4857 (r82): an unpriced line given its price-list item is linked as a line typed with one is: at the
+        // grid price it is a TARIFF line of that act (no reason), at another price an override.
+        boolean linking = dto.getPriceListItemId() != null && item.getPriceListItemId() == null;
         // Billing-money plan PR 3: the price first, so a refused override changes nothing on the line.
-        PriceChange priceChange = applyPrice(item, dto.getUnitPrice(), dto.getOverrideReason(), invoice);
+        PriceChange priceChange;
+        if (linking) {
+            java.math.BigDecimal before = item.getUnitPrice();
+            item.setUnitPrice(dto.getUnitPrice());
+            priceChange = linkToPriceList(item, dto.getPriceListItemId(), dto.getOverrideReason(), invoice);
+            // Review of #1421 (F1): an item with no price on the invoice's day prices the line by hand, so the
+            // by-hand rule applies (QA D2703): priced from 0 F, or set to 0 F, it needs a reason, is audited and is
+            // listed on the day report.
+            boolean noGridPrice = item.getPriceSource() == InvoiceLinePriceSource.MANUAL
+                && item.getTariffUnitPrice() == null;
+            boolean changed = before == null || dto.getUnitPrice().compareTo(before) != 0;
+            boolean fromZero = before == null || before.signum() == 0;
+            if (noGridPrice && changed && (fromZero || dto.getUnitPrice().signum() == 0)) {
+                item.setOverrideReason(requireOverrideReason(dto.getOverrideReason()));
+                priceChange = PriceChange.PRICED_BY_HAND;
+            }
+        } else {
+            priceChange = applyPrice(item, dto.getUnitPrice(), dto.getOverrideReason(), invoice);
+        }
 
         // apply updates
         item.setBillingInvoice(invoice);
         // QA D1901: pricing a line in place echoes its description in the
         // reader's language; an echo keeps the server's code, anything else
         // is the person's own text, shown as typed.
-        boolean rewritten = !com.example.hms.service.billing.BillingTextRenderer.isShownText(dto.getItemDescription(),
-            item.getTextCode(), item.getTextArgs(), item.getItemDescription());
+        // A line just linked takes the item's label and category (linkToPriceList), not the typed ones.
+        boolean rewritten = !linking && !com.example.hms.service.billing.BillingTextRenderer.isShownText(
+            dto.getItemDescription(), item.getTextCode(), item.getTextArgs(), item.getItemDescription());
         if (rewritten) {
             item.setItemDescription(dto.getItemDescription());
             item.setTextCode(null);
@@ -202,13 +331,15 @@ public class InvoiceItemServiceImpl implements InvoiceItemService {
         }
         // QA D3603 / review of #1301 (L2): the category a plan rule sees is what the line was posted for, kept through
         // a price edit (the till echoes the label and category). A line rewritten as something else - its label or
-        // its item category changed - is the cashier's own line: no posted category, the plan reads it like any typed
-        // line (a lab category still counts as a lab test).
-        if (rewritten || dto.getItemCategory() != item.getItemCategory()) {
+        // its item category changed - is the cashier's own line: no posted category. QA D3980: like any typed line it
+        // is then covered only through its price-list item (the act it bills), and with none it is not claimed.
+        if (!linking && (rewritten || dto.getItemCategory() != item.getItemCategory())) {
             item.setCoverageCategory(null);
         }
         item.setQuantity(dto.getQuantity());
-        item.setItemCategory(dto.getItemCategory());
+        if (!linking) {
+            item.setItemCategory(dto.getItemCategory());
+        }
         item.setAssignment(assignment);
         item.setRelatedService(related);
         // totalPrice recalculated by @PreUpdate

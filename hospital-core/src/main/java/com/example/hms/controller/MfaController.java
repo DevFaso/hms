@@ -81,6 +81,8 @@ public class MfaController {
     private final org.springframework.beans.factory.ObjectProvider<com.example.hms.security.provider.ProviderMfaGate> providerMfaGate;
     /** The session lifetimes, for the sign-in answer's sessionEndsAt; a provider so a slice need not build it. */
     private final org.springframework.beans.factory.ObjectProvider<com.example.hms.controller.support.AuthControllerProperties> authProps;
+    /** Ends a super admin's tracked impersonation on a new sign-in; a provider so a slice need not build it. */
+    private final org.springframework.beans.factory.ObjectProvider<com.example.hms.service.SupportImpersonationService> supportImpersonation;
 
     /**
      * Why {@link #honouredPick} refused, told apart: a challenge that no longer
@@ -410,6 +412,10 @@ public class MfaController {
         String refreshToken = jwtTokenProvider.generateRefreshToken(descriptor, verifiedAt, sessionId);
 
         userCredentialLifecycleService.recordSuccessfulLogin(user.getId());
+        // A super admin signing in again leaves any impersonation of the
+        // previous session behind: end it (audited) so the new session works.
+        supportImpersonation.ifAvailable(
+                service -> service.endForImpersonator(user.getId(), "the super admin signed in again"));
         // The sign-in is complete only now: clear the password-failure count
         // here, as the password-only sign-in does, or a challenged user stays
         // one typo from the lockout.
@@ -423,6 +429,8 @@ public class MfaController {
                 .status(AuditStatus.SUCCESS)
                 .eventDescription(usedBackup ? "MFA verified via backup code" : "MFA verified via TOTP")
                 .build());
+
+        auditEventLogService.logEvent(com.example.hms.security.audit.SignInAuditRows.signedIn(user, true));
 
         log.info("[MFA] Login MFA verified for user='{}' usedBackup={}", username, usedBackup);
 
@@ -494,8 +502,9 @@ public class MfaController {
 
     // DTO for MFA login verification (unauthenticated)
     public record MfaLoginVerifyRequest(
-            @jakarta.validation.constraints.NotBlank String mfaToken,
-            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(min = 6, max = 8) String code
+            @jakarta.validation.constraints.NotBlank(message = "{mfa.token.invalid}") String mfaToken,
+            @jakarta.validation.constraints.NotBlank(message = "{mfa.login.codeRequired}")
+            @jakarta.validation.constraints.Size(min = 6, max = 8, message = "{mfa.login.codeLength}") String code
     ) {}
 
     /** A bundle message in the reader's language (the request's Accept-Language). */

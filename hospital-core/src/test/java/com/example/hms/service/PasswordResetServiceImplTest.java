@@ -293,6 +293,34 @@ class PasswordResetServiceImplTest {
     }
 
     @Test
+    void qaD4802_aFewLinksPerAccountThenNothing_whoeverAsks() {
+        when(userRepository.findByUsernameIgnoreCase("testuser")).thenReturn(Optional.of(user));
+        when(tokenRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        for (int i = 0; i < 6; i++) {
+            service.requestResetByIdentifier("testuser", Locale.FRENCH, "41.203.10." + i);
+        }
+
+        verify(tokenRepository, org.mockito.Mockito.times(PasswordResetServiceImpl.ResetLinkLimiter.MAX_LINKS))
+            .save(any(PasswordResetToken.class));
+        verify(emailService, org.mockito.Mockito.times(PasswordResetServiceImpl.ResetLinkLimiter.MAX_LINKS))
+            .sendPasswordResetEmail(eq("test@test.com"), anyString());
+    }
+
+    @Test
+    void qaD4802_theLinkLimitLiftsAfterItsWindow() {
+        PasswordResetServiceImpl.ResetLinkLimiter limiter = new PasswordResetServiceImpl.ResetLinkLimiter();
+        UUID account = UUID.randomUUID();
+        for (int i = 0; i < PasswordResetServiceImpl.ResetLinkLimiter.MAX_LINKS; i++) {
+            org.assertj.core.api.Assertions.assertThat(limiter.tryIssue(account, 1_000L + i)).isTrue();
+        }
+        org.assertj.core.api.Assertions.assertThat(limiter.tryIssue(account, 2_000L)).isFalse();
+        org.assertj.core.api.Assertions.assertThat(limiter.tryIssue(UUID.randomUUID(), 2_000L)).isTrue();
+        org.assertj.core.api.Assertions.assertThat(
+            limiter.tryIssue(account, 1_000L + PasswordResetServiceImpl.ResetLinkLimiter.WINDOW_MS)).isTrue();
+    }
+
+    @Test
     void qaD787_aUsernameReachesAnAccountWithAnAddressByEmail() {
         when(userRepository.findByUsernameIgnoreCase("testuser")).thenReturn(Optional.of(user));
         when(tokenRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -441,6 +469,7 @@ class PasswordResetServiceImplTest {
 
         service.confirmReset(rawToken, "newPassword");
 
+        verify(userRepository).purgeMobileDevices(userId);
         // D18: no transaction in a unit test, so the after-commit callback runs inline.
         verify(loginAttemptService).resetAttempts(userId);
         ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> audit =

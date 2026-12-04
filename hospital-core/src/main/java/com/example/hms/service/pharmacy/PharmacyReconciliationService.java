@@ -106,7 +106,9 @@ public class PharmacyReconciliationService {
     @Transactional(readOnly = true)
     public List<PharmacyReconciliationDTO> pharmacies() {
         UUID hospitalId = requireReader();
+        // QA D4182 (r81): a partner pharmacy has no till of the hospital to reconcile.
         return pharmacyRepository.findByHospitalIdAndActiveTrueOrderByNameAsc(hospitalId).stream()
+                .filter(PharmacyStores::isOwnStore)
                 .map(p -> PharmacyReconciliationDTO.builder().pharmacyId(p.getId()).pharmacyName(p.getName()).build())
                 .toList();
     }
@@ -427,6 +429,8 @@ public class PharmacyReconciliationService {
             case TRANSFER -> b.transferred = b.transferred.add(q);
             // QA D3415 (r70): set aside off the saleable stock (counted as an adjustment out), then destroyed.
             case QUARANTINE -> b.adjusted = b.adjusted.subtract(q);
+            // QA D2681 (r82): a nurse's draw from a ward store leaves the store's stock (an adjustment out here).
+            case WARD_DRAW -> b.adjusted = b.adjusted.subtract(q);
             case DESTRUCTION -> {
                 // Out of the quarantine only: the saleable stock already lost these units.
             }

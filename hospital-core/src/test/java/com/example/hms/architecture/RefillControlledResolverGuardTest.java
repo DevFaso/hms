@@ -61,7 +61,7 @@ class RefillControlledResolverGuardTest {
             p.load(new InputStreamReader(in, StandardCharsets.UTF_8));
         }
         for (String k : List.of("notRefillable", "controlled", "onHold", "alreadyPending",
-                "approveNotRefillable")) {
+                "approveNotRefillable", "notFilledYet")) {
             assertThat(p.getProperty("patient.refill." + k)).as(bundle + " " + k).isNotBlank();
         }
         if (bundle.contains("_fr")) {

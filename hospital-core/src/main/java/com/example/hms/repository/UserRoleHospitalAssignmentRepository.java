@@ -116,6 +116,20 @@ public interface UserRoleHospitalAssignmentRepository extends JpaRepository<User
     List<UserRoleHospitalAssignment> findByUser_IdAndActiveTrue(UUID userId);
 
     /**
+     * QA D4801: the names and codes of the establishments an account is active
+     * in, and of their organisations (one row per assignment: hospital name,
+     * hospital code, organisation name, organisation code; any may be null).
+     * Read by the password rule only; nothing of it is returned to a caller.
+     */
+    @Query("SELECT h.name, h.code, o.name, o.code FROM UserRoleHospitalAssignment a JOIN a.hospital h "
+        + "LEFT JOIN h.organization o WHERE a.user.id = :userId AND a.active = true")
+    List<Object[]> findPlaceNamesOfUser(@Param("userId") UUID userId);
+
+    /** QA D4801: the same four names for one establishment (an account being created there). */
+    @Query("SELECT h.name, h.code, o.name, o.code FROM Hospital h LEFT JOIN h.organization o WHERE h.id = :hospitalId")
+    List<Object[]> findPlaceNamesOfHospital(@Param("hospitalId") UUID hospitalId);
+
+    /**
      * Platform admin rules 2026-11-20, rule 1a: every CLINICAL hospital that
      * shares an organisation with one of these hospitals. The organisation
      * admin's scope ({@code UserAccountAccess.organisationHospitalIds}) is
@@ -184,6 +198,25 @@ public interface UserRoleHospitalAssignmentRepository extends JpaRepository<User
     boolean existsByUserIdAndHospitalIdAndRole_CodeIgnoreCaseAndActiveTrue(UUID userId, UUID hospitalId, String roleCode);
 
     boolean existsByUserIdAndHospitalIdAndRole_NameIgnoreCaseAndActiveTrue(UUID userId, UUID hospitalId, String roleName);
+
+    /** QA D4087: one hospital a user holds a role at, by id and name. */
+    interface HeldHospital {
+        UUID getHospitalId();
+
+        String getHospitalName();
+    }
+
+    /** QA D4087: the hospitals where the user holds an active assignment with one of these role codes. */
+    @Query("""
+        SELECT DISTINCT a.hospital.id AS hospitalId, a.hospital.name AS hospitalName
+        FROM UserRoleHospitalAssignment a
+        WHERE a.active = TRUE
+          AND a.user.id = :userId
+          AND a.hospital IS NOT NULL
+          AND UPPER(a.role.code) IN (:roleCodes)
+    """)
+    List<HeldHospital> findActiveHospitalsByUserAndAnyRoleCode(@Param("userId") UUID userId,
+                                                               @Param("roleCodes") Set<String> roleCodes);
 
     /* ------------ JPQL: any-of role codes ------------ */
     @Query("""
@@ -292,6 +325,23 @@ public interface UserRoleHospitalAssignmentRepository extends JpaRepository<User
     """)
     List<com.example.hms.model.User> findLiveStaffUsersPlatformWide();
 
+    /**
+     * QA D4320: whether two accounts are colleagues - each holds an active,
+     * non-patient role at one same hospital.
+     */
+    @Query("""
+        SELECT COUNT(a) > 0
+        FROM UserRoleHospitalAssignment a, UserRoleHospitalAssignment b
+        WHERE a.user.id = :firstUserId
+          AND b.user.id = :secondUserId
+          AND a.hospital.id = b.hospital.id
+          AND a.active = TRUE
+          AND b.active = TRUE
+          AND UPPER(a.role.code) NOT IN ('ROLE_PATIENT', 'PATIENT')
+          AND UPPER(b.role.code) NOT IN ('ROLE_PATIENT', 'PATIENT')
+    """)
+    boolean sharesActiveHospital(@Param("firstUserId") UUID firstUserId, @Param("secondUserId") UUID secondUserId);
+
     /* ------------ Fetch graphs for DTO mapping ------------ */
 
     /** Deep enough for most response DTOs (user/hospital/role/registeredBy). */
@@ -367,6 +417,13 @@ public interface UserRoleHospitalAssignmentRepository extends JpaRepository<User
     @EntityGraph(attributePaths = {"user", "role"})
     @Query("SELECT a FROM UserRoleHospitalAssignment a WHERE a.hospital.id = :hospitalId")
     List<UserRoleHospitalAssignment> findStaffRowsByHospitalId(@Param("hospitalId") UUID hospitalId);
+
+    /** D4021: assignment state for one directory page, constrained to its authorised hospital scope. */
+    @EntityGraph(attributePaths = {"role", "hospital"})
+    @Query("SELECT a FROM UserRoleHospitalAssignment a LEFT JOIN a.hospital h "
+         + "WHERE a.user.id IN :userIds AND (:allHospitals = true OR h.id IN :hospitalIds)")
+    List<UserRoleHospitalAssignment> findDirectoryAssignments(@Param("userIds") Set<UUID> userIds,
+        @Param("allHospitals") boolean allHospitals, @Param("hospitalIds") Collection<UUID> hospitalIds);
 
     /** Batch-fetch assignments for multiple users (avoids N+1 on paged endpoints). */
     @EntityGraph(attributePaths = {"role"})

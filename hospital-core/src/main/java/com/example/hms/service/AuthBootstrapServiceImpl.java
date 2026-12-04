@@ -65,14 +65,28 @@ public class AuthBootstrapServiceImpl implements AuthBootstrapService {
         boolean isHospitalAdmin = roles.stream()
                 .anyMatch(r -> r.equalsIgnoreCase("ROLE_HOSPITAL_ADMIN"));
 
+        // r81: a user who works somewhere is offered the hospitals where they work; one where they
+        // are only registered as a patient is theirs through the patient portal, which reads no
+        // hospital list. A patient-only user keeps every hospital that registered them.
+        boolean worksSomewhere = assignments.stream()
+                .anyMatch(a -> a.active() && a.roleCode() != null && !a.roleCode().isBlank()
+                        && !isPatientRole(a.roleCode()));
         List<UUID> permittedHospitalIds = assignments.stream()
                 .filter(TenantRoleAssignment::active)
+                .filter(a -> !worksSomewhere || !isPatientRole(a.roleCode()))
                 .map(TenantRoleAssignment::hospitalId)
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();
 
-        UUID primaryHospitalId = permittedHospitalIds.isEmpty() ? null : permittedHospitalIds.get(0);
+        // r81: the primary hospital is one where the user works when they work somewhere; a
+        // hospital where they are only registered as a patient comes after it.
+        UUID primaryHospitalId = assignments.stream()
+                .filter(TenantRoleAssignment::active)
+                .filter(a -> a.hospitalId() != null && !isPatientRole(a.roleCode()))
+                .map(TenantRoleAssignment::hospitalId)
+                .findFirst()
+                .orElse(permittedHospitalIds.isEmpty() ? null : permittedHospitalIds.get(0));
 
         String primaryHospitalName = null;
         if (primaryHospitalId != null) {
@@ -148,5 +162,14 @@ public class AuthBootstrapServiceImpl implements AuthBootstrapService {
                 .patientId(patientId)
                 .lastOidcLoginAt(lastOidcLoginAt)
                 .build();
+    }
+
+    /** PATIENT, with or without the ROLE_ prefix. */
+    private static boolean isPatientRole(String roleCode) {
+        if (roleCode == null) {
+            return false;
+        }
+        String code = roleCode.trim().toUpperCase(java.util.Locale.ROOT);
+        return "ROLE_PATIENT".equals(code) || "PATIENT".equals(code);
     }
 }

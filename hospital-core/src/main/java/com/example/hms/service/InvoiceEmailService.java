@@ -12,6 +12,7 @@ import com.example.hms.utility.RoleValidator;
 import com.example.hms.enums.PatientNotificationEvent;
 import com.example.hms.service.i18n.NotificationLocales;
 import com.example.hms.service.i18n.PatientLocaleResolver;
+import com.example.hms.service.billing.InvoiceMailRecipients;
 import com.example.hms.service.notification.PatientMessageGate;
 import com.example.hms.utility.DisplayDates;
 import com.example.hms.utility.InvoiceBalance;
@@ -42,6 +43,9 @@ public class InvoiceEmailService {
     /** QA D974: the adjustments go on the mailed paper too, so lines and total agree. */
     private final com.example.hms.repository.InvoiceAdjustmentRepository adjustmentRepository;
 
+    /** Scorecard K4: who the invoice may be mailed to (the patient, a guarantor on file, or a reasoned exception). */
+    private final InvoiceMailRecipients recipientPolicy;
+
     /** Billing-money plan PR 7: the payers' shares on the mailed paper. Optional so hand-built tests keep working. */
     private com.example.hms.service.billing.InvoiceCoverageService coverageService;
 
@@ -52,16 +56,7 @@ public class InvoiceEmailService {
 
     @Transactional(readOnly = true)
     public void emailInvoice(UUID invoiceId, EmailInvoiceRequest req) {
-        // Load invoice with patient & hospital to avoid LazyInitialization issues
-        var invoice = billingInvoiceRepository.findByIdWithRefs(invoiceId)
-            .orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND, invoiceId));
-        // QA D755: the invoice id is a claim. Another hospital's invoice is
-        // "not found" (404, as GET answers), never mailed to an outside address.
-        UUID activeHospitalId = roleValidator.requireActiveHospitalId();
-        if (activeHospitalId != null && (invoice.getHospital() == null
-                || !activeHospitalId.equals(invoice.getHospital().getId()))) {
-            throw new ResourceNotFoundException(NOT_FOUND, invoiceId);
-        }
+        var invoice = invoiceOfTheActingHospital(invoiceId);
         // QA D758: mailing is not issuing. A draft is issued on purpose
         // (status SENT) before it leaves the hospital; it never flips here.
         if (invoice.getStatus() == null || invoice.getStatus() == InvoiceStatus.DRAFT) {
@@ -70,6 +65,10 @@ public class InvoiceEmailService {
         if (invoice.getStatus() == InvoiceStatus.CANCELLED) {
             throw new BusinessException("billing.invoice.cancelledLocked");
         }
+
+        // Scorecard K4: the patient's own address, a guarantor's on file, or another address with a reason;
+        // a small number of them. Decided before anything is composed.
+        List<InvoiceMailRecipients.Recipient> recipients = recipientPolicy.classify(invoice, req);
 
         List<InvoiceItem> items = invoiceItemRepository.findByBillingInvoiceId(invoiceId);
 
@@ -94,14 +93,103 @@ public class InvoiceEmailService {
 
         // QA D2201 class: the patient's BILLING e-mail choice applies when the patient is among
         // the recipients; a refused mail is not sent to anyone, and staff see why.
-        boolean sent = patientMessageGate.emailWithAttachment(invoice.getPatient(),
-            new PatientMessageGate.Notice(PatientNotificationEvent.INVOICE,
-                invoice.getHospital() != null ? invoice.getHospital().getId() : null, invoice.getId()),
+        // QA D4222 (round 81): the clerk is told the reason the trace row records, not always « opted out ».
+        java.util.Optional<PatientMessageGate.AttachmentMailRefusal> refused = patientMessageGate.emailWithAttachment(
+            invoice.getPatient(), noticeOf(invoice),
             new PatientMessageGate.OutgoingMail(req.to(), req.cc(), req.bcc(), subject, body),
             pdf, "invoice-" + invoice.getInvoiceNumber() + ".pdf", "application/pdf");
-        if (!sent) {
-            throw new BusinessException("billing.invoice.emailOptedOut");
+        if (refused.isPresent()) {
+            throw new BusinessException(refusalKey(refused.get()));
         }
+        auditRecipients(invoice, recipients, req);
+    }
+
+    /**
+     * QA D4222: the refusal the clerk reads for each reason the message gate gives, one text per reason. A switch
+     * with no default: a reason added to the gate does not compile until it has its own text here
+     * ({@code InvoiceMailRefusalReasonsTest} holds each text to its ledger code).
+     */
+    public static String refusalKey(PatientMessageGate.AttachmentMailRefusal refusal) {
+        return switch (refusal) {
+            case OPTED_OUT -> "billing.invoice.emailOptedOut";
+            case RECIPIENT_UNVERIFIED -> "billing.invoice.emailUnverified";
+        };
+    }
+
+    private static PatientMessageGate.Notice noticeOf(BillingInvoice invoice) {
+        return new PatientMessageGate.Notice(PatientNotificationEvent.INVOICE,
+            invoice.getHospital() != null ? invoice.getHospital().getId() : null, invoice.getId());
+    }
+
+    /** The invoice with its patient and hospital, when it is the acting hospital's; else « not found » (QA D755). */
+    private BillingInvoice invoiceOfTheActingHospital(UUID invoiceId) {
+        // Load invoice with patient & hospital to avoid LazyInitialization issues
+        var invoice = billingInvoiceRepository.findByIdWithRefs(invoiceId)
+            .orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND, invoiceId));
+        // QA D755: the invoice id is a claim. Another hospital's invoice is
+        // "not found" (404, as GET answers), never mailed to an outside address.
+        UUID activeHospitalId = roleValidator.requireActiveHospitalId();
+        if (activeHospitalId != null && (invoice.getHospital() == null
+                || !activeHospitalId.equals(invoice.getHospital().getId()))) {
+            throw new ResourceNotFoundException(NOT_FOUND, invoiceId);
+        }
+        return invoice;
+    }
+
+    /**
+     * QA D4222 / D4223 (round 81): what the send dialog offers. The addresses the hospital holds for this invoice
+     * (the patient's own, the active guarantors' at this hospital), whether a send to the patient's would be
+     * refused and why, and the limits of the form. The dialog pre-filled the patient's address even when the
+     * send was sure to be refused, and a guarantor's address had to be known by heart. Read-only: nothing is
+     * sent and no trace row is written.
+     */
+    @Transactional(readOnly = true)
+    public com.example.hms.payload.dto.billing.InvoiceMailRecipientOptionsDTO recipientOptions(UUID invoiceId) {
+        BillingInvoice invoice = invoiceOfTheActingHospital(invoiceId);
+        com.example.hms.model.Patient patient = invoice.getPatient();
+        com.example.hms.payload.dto.billing.InvoiceMailRecipientOptionsDTO.PatientAddress own = null;
+        String address = patient == null ? null : patient.getEmail();
+        if (address != null && !address.isBlank()) {
+            java.util.Optional<PatientMessageGate.AttachmentMailRefusal> refusal =
+                patientMessageGate.ownAddressRefusal(patient, noticeOf(invoice), address);
+            own = new com.example.hms.payload.dto.billing.InvoiceMailRecipientOptionsDTO.PatientAddress(
+                address.trim(), refusal.isEmpty(),
+                refusal.map(r -> r.ledgerCode().name()).orElse(null),
+                refusal.map(r -> com.example.hms.utility.MessageUtil.resolve(refusalKey(r))).orElse(null));
+        }
+        return new com.example.hms.payload.dto.billing.InvoiceMailRecipientOptionsDTO(own,
+            recipientPolicy.guarantorsOnFile(invoice), EmailInvoiceRequest.MAX_RECIPIENTS,
+            EmailInvoiceRequest.MAX_REASON_LENGTH, EmailInvoiceRequest.MAX_MESSAGE_LENGTH);
+    }
+
+    /**
+     * The trace of a sent invoice, on the request's own audit row ({@code WriteAuditInterceptor}: who, where,
+     * when, which route): a release of a copy ({@code DATA_EXPORT}) of this invoice, for this patient, to these
+     * recipients. Each address is masked; the invoice, the patient and a guarantor are ids; the clerk's reason
+     * is kept when an address was on no file. Never the subject, the note or a name.
+     */
+    private void auditRecipients(BillingInvoice invoice, List<InvoiceMailRecipients.Recipient> recipients,
+                                 EmailInvoiceRequest req) {
+        List<java.util.Map<String, Object>> sentTo = new java.util.ArrayList<>();
+        boolean reasoned = false;
+        for (InvoiceMailRecipients.Recipient recipient : recipients) {
+            java.util.Map<String, Object> one = new java.util.LinkedHashMap<>();
+            one.put("recipient", recipient.masked());
+            one.put("recipientKind", recipient.kind().name());
+            if (recipient.guarantorId() != null) {
+                one.put("guarantorId", recipient.guarantorId().toString());
+            }
+            sentTo.add(one);
+            reasoned = reasoned || recipient.kind() == InvoiceMailRecipients.Kind.OTHER;
+        }
+        java.util.Map<String, Object> details = new java.util.LinkedHashMap<>();
+        details.put("invoiceEmailRecipients", sentTo);
+        details.put("attachment", req.attachPdf());
+        if (reasoned) {
+            details.put("reason", req.reason().strip());
+        }
+        com.example.hms.security.audit.WriteAuditDetail.describe(com.example.hms.enums.AuditEventType.DATA_EXPORT,
+            invoice.getId(), invoice.getPatient() != null ? invoice.getPatient().getId() : null, details);
     }
 
     /**

@@ -138,8 +138,15 @@ class CashSessionReportsTest {
         CashSessionDTO.Movement reversed = movement("PAYMENT", "IN", "CASH", "200", "TWP-2026-000031");
         reversed.setStatus("REVERSED");
         pharmacy.setMovements(List.of(voided, reversed));
+        com.example.hms.utility.MessageUtil.setMessageSource(TestMessageSources.bundles());
+        org.springframework.context.i18n.LocaleContextHolder.setLocale(Locale.FRENCH);
 
-        List<String> rows = new String(reports.journalCsv(DAY).content(), StandardCharsets.UTF_8).lines().toList();
+        List<String> rows;
+        try {
+            rows = new String(reports.journalCsv(DAY).content(), StandardCharsets.UTF_8).lines().toList();
+        } finally {
+            org.springframework.context.i18n.LocaleContextHolder.resetLocaleContext();
+        }
 
         String[] header = rows.get(0).split(";", -1);
         assertThat(header).hasSize(12);
@@ -147,11 +154,54 @@ class CashSessionReportsTest {
         assertThat(rows)
             .anySatisfy(row -> {
                 String[] cells = row.split(";", -1);
-                assertThat(cells[5]).isEqualTo("\"PHARMACY_PAYMENT\"");
-                assertThat(cells[6]).isEqualTo("\"VOIDED\"");
+                // QA D4231 (r81): written in the reader's language, never the code.
+                assertThat(cells[1]).isEqualTo("\"Pharmacie\"");
+                assertThat(cells[5]).isEqualTo("\"Paiement pharmacie\"");
+                assertThat(cells[6]).isEqualTo("\"Annulé\"");
+                assertThat(cells[7]).isEqualTo("\"Espèces\"");
                 assertThat(cells[10]).isEqualTo("400");
             })
-            .anySatisfy(row -> assertThat(row.split(";", -1)[6]).isEqualTo("\"REVERSED\""));
+            .anySatisfy(row -> assertThat(row.split(";", -1)[6]).isEqualTo("\"Annulé (contre-passé)\""));
+    }
+
+    @Test
+    @DisplayName("QA D4231 (r81): every code the journal can write has its label in English, French and Spanish")
+    void everyJournalCodeHasALabel() {
+        com.example.hms.utility.MessageUtil.setMessageSource(TestMessageSources.bundles());
+        List<String> codes = new ArrayList<>();
+        for (Enum<?> till : com.example.hms.enums.CashTill.values()) {
+            codes.add("pdf.cash.till." + till.name());
+        }
+        for (Enum<?> status : com.example.hms.enums.CashSessionStatus.values()) {
+            codes.add("pdf.cash.status." + status.name());
+        }
+        for (String kind : List.of("PAYMENT", "COPAY", "PHARMACY_PAYMENT", "COUNTER_SALE", "REVERSAL", "REFUND",
+                "PHARMACY_REFUND")) {
+            codes.add("pdf.cash.kind." + kind);
+        }
+        List<Enum<?>[]> statuses = List.of(com.example.hms.enums.PaymentStatus.values(),
+            com.example.hms.enums.PharmacyPaymentStatus.values(), com.example.hms.enums.PharmacySaleStatus.values(),
+            com.example.hms.enums.InvoiceRefundStatus.values(), com.example.hms.enums.PharmacyRefundStatus.values());
+        for (Enum<?>[] values : statuses) {
+            for (Enum<?> status : values) {
+                codes.add("pdf.cash.movementStatus." + status.name());
+            }
+        }
+        for (Enum<?> method : com.example.hms.enums.PaymentMethod.values()) {
+            codes.add("pdf.payment.method." + method.name());
+        }
+        for (Enum<?> operator : com.example.hms.enums.MobileMoneyOperator.values()) {
+            codes.add("pdf.payment.operator." + operator.name());
+        }
+        List<String> missing = new ArrayList<>();
+        for (Locale locale : List.of(Locale.ENGLISH, Locale.FRENCH, Locale.forLanguageTag("es"))) {
+            for (String key : codes) {
+                if (com.example.hms.utility.MessageUtil.resolveOrNull(locale, key) == null) {
+                    missing.add(locale + ":" + key);
+                }
+            }
+        }
+        assertThat(missing).isEmpty();
     }
 
     @Test
@@ -180,10 +230,46 @@ class CashSessionReportsTest {
 
         assertThat(text)
             .contains("Écart espèces : -500")
-            .contains("ÉCART sur 2 ligne(s)")
-            .contains("1 caisse(s) avec un écart")
+            .contains("ÉCART sur 2 lignes")
+            .contains("1 caisse avec un écart")
             .contains("Lignes retirées des factures")
             .contains("TWP-2026-000040").contains("Radiographie thorax").contains("Acte non realise");
+    }
+
+    @Test
+    @DisplayName("QA D3982 (r77): a reopened till's sheet prints no old count beside the new expected amount; the "
+        + "earlier close is history")
+    void d3982_aReopenedTillSheetPrintsTheEarlierCloseAsHistory() throws java.io.IOException {
+        // Closed at expected 7 600, counted 7 500; reopened; a 1 000 F payment brings the expected cash to 8 600.
+        CashSessionDTO reopened = session("BILLING", "OPEN", List.of(
+            movement("PAYMENT", "IN", "CASH", "8600", "TWP-2026-000050")));
+        reopened.setCloseRound(1);
+        reopened.setCountedRound(0);
+        reopened.setReopenedAt(LocalDateTime.of(2026, 11, 20, 18, 30));
+        reopened.setReopenedByName("Test Admin A");
+        reopened.setCounts(List.of(CashSessionDTO.Count.builder().closeRound(1).method("CASH")
+            .expected(new BigDecimal("7600")).counted(new BigDecimal("7500")).difference(new BigDecimal("-100"))
+            .explanation("Billet de 100 manquant").build()));
+        reopened.setHistory(List.of(CashSessionDTO.CloseRound.builder().closeRound(1)
+            .closedAt(LocalDateTime.of(2026, 11, 20, 18, 0)).cashExpected(new BigDecimal("7600"))
+            .cashCounted(new BigDecimal("7500")).cashDifference(new BigDecimal("-100")).totalDifference(
+                new BigDecimal("-100")).differenceLines(1).build()));
+        when(sessions.get(reopened.getId())).thenReturn(reopened);
+
+        String text;
+        try (var doc = org.apache.pdfbox.pdmodel.PDDocument.load(reports.sessionPdf(reopened.getId(), Locale.FRENCH))) {
+            text = new org.apache.pdfbox.text.PDFTextStripper().getText(doc);
+        }
+
+        String current = text.substring(0, text.indexOf("Clôtures précédentes"));
+        String digits = current.replaceAll("[\\s\u00a0\u202f]", "");
+        assertThat(current).as("the current figures: expected 8 600, nothing counted yet")
+            .contains("Pas encore clôturée")
+            .doesNotContain("Écart espèces").doesNotContain("Billet de 100 manquant");
+        assertThat(com.example.hms.testsupport.RandomIds.withoutRandomIds(digits))
+            .contains("8600").doesNotContain("7500").doesNotContain("-100");
+        assertThat(text.substring(text.indexOf("Clôtures précédentes")))
+            .contains("Clôture 1 du").contains("comptées").contains("écart");
     }
 
     @Test

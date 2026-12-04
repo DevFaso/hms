@@ -15,21 +15,10 @@ import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { refusalReason } from '../shared/refusal-reason';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
+import { FEATURE_KEY_CATALOG } from '../shared/feature-key-labels';
+import { PluralPipe } from '../shared/i18n/plural';
 
-const FLAG_CATALOG: Readonly<Record<string, { title: string; description: string }>> = {
-  'ff.platform.billing': {
-    title: 'FLAGS.CATALOG.BILLING_TITLE',
-    description: 'FLAGS.CATALOG.BILLING_DESCRIPTION',
-  },
-  'ff.platform.ehr': {
-    title: 'FLAGS.CATALOG.EHR_TITLE',
-    description: 'FLAGS.CATALOG.EHR_DESCRIPTION',
-  },
-  'ff.platform.inventory': {
-    title: 'FLAGS.CATALOG.INVENTORY_TITLE',
-    description: 'FLAGS.CATALOG.INVENTORY_DESCRIPTION',
-  },
-};
+const FLAG_CATALOG = FEATURE_KEY_CATALOG;
 
 interface FeatureFlag {
   key: string;
@@ -51,7 +40,7 @@ interface FlagOverride {
 @Component({
   selector: 'app-feature-flags',
   standalone: true,
-  imports: [ModalDialogDirective, FormsModule, TranslateModule, SubmitGuardDirective],
+  imports: [PluralPipe, ModalDialogDirective, FormsModule, TranslateModule, SubmitGuardDirective],
   templateUrl: './feature-flags.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './feature-flags.scss',
@@ -92,12 +81,22 @@ export class FeatureFlagsComponent implements OnInit {
     return this.searchableDescription(flag) || this.translate.instant('FLAGS.NO_DESCRIPTION');
   }
 
-  /** These controls write global overrides; tenant text cannot describe them. */
+  /**
+   * These controls write global overrides; tenant text cannot describe them.
+   * A description a person wrote stays authoritative (D2769). QA D4318 (r82): text that
+   * only echoes the switch - it names the raw key, like « Toggled ff.platform.billing »
+   * written by an older client, or repeats the flag's own name, which the toggle saves
+   * when it has nothing else - is not a description: the catalogue's words are shown.
+   */
   private searchableDescription(flag: FeatureFlag): string {
     const supplied = this.overrides().find(
       (override) => override.flagKey === flag.key && override.organizationId == null,
     )?.description;
-    if (supplied?.trim()) return supplied;
+    const text = supplied?.trim() ?? '';
+    const echo =
+      text.toLowerCase().includes(flag.key.toLowerCase()) ||
+      text.toLowerCase() === this.flagTitle(flag).toLowerCase();
+    if (text && !echo) return text;
     const entry = FLAG_CATALOG[flag.key];
     return entry ? this.translate.instant(entry.description) : '';
   }
@@ -145,7 +144,7 @@ export class FeatureFlagsComponent implements OnInit {
     this.http
       .put<Record<string, boolean>>(`/feature-flags/${encodeURIComponent(flag.key)}`, {
         enabled: newEnabled,
-        description: flag.description || `Toggled ${flag.key}`,
+        description: flag.description || this.flagTitle(flag),
       })
       .subscribe({
         next: () => {
@@ -154,13 +153,14 @@ export class FeatureFlagsComponent implements OnInit {
           );
           this.toast.success(
             this.translate.instant(newEnabled ? 'FLAGS.FLAG_ENABLED' : 'FLAGS.FLAG_DISABLED', {
-              key: flag.key,
+              key: this.flagTitle(flag),
             }),
           );
         },
         error: (err: unknown) =>
           this.toast.error(
-            refusalReason(err) ?? this.translate.instant('FLAGS.TOGGLE_FAILED', { key: flag.key }),
+            refusalReason(err) ??
+              this.translate.instant('FLAGS.TOGGLE_FAILED', { key: this.flagTitle(flag) }),
           ),
       });
   }
@@ -169,7 +169,7 @@ export class FeatureFlagsComponent implements OnInit {
     // A one-click delete on a platform-wide switch (D126): ask first, in the app (QA D1229).
     const confirmed = await this.confirmService.ask({
       titleKey: 'FLAGS.REMOVE_OVERRIDE_CONFIRM',
-      params: { key: flag.key },
+      params: { key: this.flagTitle(flag) },
     });
     if (!confirmed) return;
     this.http
@@ -177,12 +177,14 @@ export class FeatureFlagsComponent implements OnInit {
       .subscribe({
         next: () => {
           this.loadFlags();
-          this.toast.success(this.translate.instant('FLAGS.OVERRIDE_REMOVED', { key: flag.key }));
+          this.toast.success(
+            this.translate.instant('FLAGS.OVERRIDE_REMOVED', { key: this.flagTitle(flag) }),
+          );
         },
         error: (err: unknown) =>
           this.toast.error(
             refusalReason(err) ??
-              this.translate.instant('FLAGS.OVERRIDE_REMOVE_FAILED', { key: flag.key }),
+              this.translate.instant('FLAGS.OVERRIDE_REMOVE_FAILED', { key: this.flagTitle(flag) }),
           ),
       });
   }

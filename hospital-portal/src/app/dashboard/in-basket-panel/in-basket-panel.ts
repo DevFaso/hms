@@ -14,6 +14,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Router } from '@angular/router';
 import { InBasketService, InBasketItem, InBasketSummary } from '../../services/in-basket.service';
 import { ToastService } from '../../core/toast.service';
+import { UrgentAlertsService } from '../../services/urgent-alerts.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { RovingFocusDirective } from '../../shared/a11y/roving-focus.directive';
 import { currentLocale } from '../../shared/i18n/app-locale';
@@ -21,6 +22,8 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { actionRoles } from '../../core/action-permissions';
 import { AllergyReviewDialogComponent } from '../../shared/allergy-acknowledgement/allergy-review-dialog.component';
 import { refusalReason } from '../../shared/refusal-reason';
+import { ImagingPreAuthEntryComponent } from '../../billing/line-pre-authorisation/imaging-pre-auth-entry.component';
+import { PluralPipe } from '../../shared/i18n/plural';
 
 /** Policy 4: the notice of an allergy conflict awaiting the prescriber's review (its reference is the order). */
 export const ALLERGY_REVIEW_REFERENCE = 'PRESCRIPTION_ALLERGY_REVIEW';
@@ -31,12 +34,37 @@ export const ALLERGY_REVIEW_REFERENCE = 'PRESCRIPTION_ALLERGY_REVIEW';
  */
 export const NOTE_TO_SIGN_REFERENCE = 'ENCOUNTER_NOTE_SIGNATURE';
 
+/**
+ * Insurer claims PR 1 (QA D3984): billing's follow-up of an urgent study done without its pre-authorisation number
+ * (ImagingPreAuthorisationFollowUp.REFERENCE_TYPE; its reference is the imaging order). Answered in place.
+ */
+export const IMAGING_PREAUTH_REFERENCE = 'IMAGING_PREAUTH';
+
+/**
+ * QA D4953 (r82): a physician's task to authorise a nurse's or a midwife's imaging request
+ * (ImagingAuthorisationRequestFollowUp.REFERENCE_TYPE; its reference is the imaging order). It opens the request.
+ */
+export const IMAGING_AWAITING_PHYSICIAN_REFERENCE = 'IMAGING_AWAITING_PHYSICIAN';
+
+/** QA D4953 / D4167: the blood bank's tasks (requests, bags to recover, releases), opened on the blood bank. */
+const BLOOD_BANK_REFERENCE_PREFIXES = ['TRANSFUSION_', 'BLOOD_UNIT_'];
+
+/** QA D4100 (r81): the filter of the urgent items, beside the type filters. */
+export const CRITICAL_FILTER = 'CRITICAL';
+
 const SERVER_TIME = new ServerTimePipe();
 
 @Component({
   selector: 'app-in-basket-panel',
   standalone: true,
-  imports: [CommonModule, TranslateModule, RovingFocusDirective, AllergyReviewDialogComponent],
+  imports: [
+    PluralPipe,
+    CommonModule,
+    TranslateModule,
+    RovingFocusDirective,
+    AllergyReviewDialogComponent,
+    ImagingPreAuthEntryComponent,
+  ],
   templateUrl: './in-basket-panel.html',
   styleUrl: './in-basket-panel.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -47,6 +75,7 @@ export class InBasketPanelComponent {
   private readonly translate = inject(TranslateService);
   private readonly roleContext = inject(RoleContextService);
   private readonly router = inject(Router);
+  private readonly urgentAlerts = inject(UrgentAlertsService);
 
   /** Only the latest load may write: a response issued under the previous scope is dropped. */
   private loadRequest = 0;
@@ -72,8 +101,16 @@ export class InBasketPanelComponent {
     const filter = this.activeFilter();
     const all = this.items();
     if (!filter) return all;
+    // QA D4100: « Critique » is a priority, across every type; the other tabs are types.
+    if (filter === CRITICAL_FILTER) return all.filter((i) => i.priority === 'CRITICAL');
     return all.filter((i) => i.itemType === filter);
   });
+
+  /** QA D4100 (r81): the urgent items nobody has acknowledged yet, whatever their type. */
+  criticalOpen = computed(
+    () =>
+      this.items().filter((i) => i.priority === 'CRITICAL' && i.status !== 'ACKNOWLEDGED').length,
+  );
 
   badgeCount = computed(() => this.summary().totalUnread);
 
@@ -92,6 +129,84 @@ export class InBasketPanelComponent {
       !!item.referenceId &&
       this.canReviewAllergy()
     );
+  }
+
+  /** The roles that record a pre-authorisation number (RoleValidator#canRecordPreAuthorisation). */
+  private readonly canRecordPreAuth = computed(() =>
+    this.roleContext.hasAnyActiveRole([
+      'ROLE_HOSPITAL_ADMIN',
+      'ROLE_ACCOUNTANT',
+      'ROLE_BILLING_SPECIALIST',
+      'ROLE_CLAIMS_REVIEWER',
+      'ROLE_RECEPTIONIST',
+    ]),
+  );
+
+  isImagingPreAuth(item: InBasketItem): boolean {
+    return (
+      item.referenceType === IMAGING_PREAUTH_REFERENCE &&
+      !!item.referenceId &&
+      this.canRecordPreAuth()
+    );
+  }
+
+  /** The server closed the follow-up task with the number: the list is read again. */
+  onPreAuthRecorded(): void {
+    this.loadData();
+  }
+
+  /**
+   * QA D4308: a platform item (addressed to the platform administrators) opens
+   * the page where it is handled. Null for an item that has no such page.
+   */
+  platformLink(item: InBasketItem): string[] | null {
+    if (item.referenceType === 'PROVIDER_VERIFICATION' && item.referenceId) {
+      return ['/super-admin/providers', item.referenceId];
+    }
+    return item.referenceType === 'INTEGRATION_FAILING' ? ['/super-admin/integrations'] : null;
+  }
+
+  openPlatformItem(item: InBasketItem): void {
+    const link = this.platformLink(item);
+    if (link) this.router.navigate(link);
+  }
+
+  /**
+   * QA D4953 (r82): the page where a clinical task is done — the imaging request to authorise, or the blood bank.
+   * Null for an item handled in place or that has no page.
+   */
+  workLink(
+    item: InBasketItem,
+  ): { path: string[]; query?: Record<string, string>; labelKey: string } | null {
+    if (item.referenceType === IMAGING_AWAITING_PHYSICIAN_REFERENCE && item.referenceId) {
+      return {
+        path: ['/imaging'],
+        query: { order: item.referenceId },
+        labelKey: 'inBasket.openImagingRequest',
+      };
+    }
+    const type = item.referenceType ?? '';
+    if (BLOOD_BANK_REFERENCE_PREFIXES.some((prefix) => type.startsWith(prefix))) {
+      return { path: ['/transfusions'], labelKey: 'inBasket.openBloodBank' };
+    }
+    return null;
+  }
+
+  openWork(item: InBasketItem): void {
+    const link = this.workLink(item);
+    if (link) this.router.navigate(link.path, link.query ? { queryParams: link.query } : undefined);
+  }
+
+  /**
+   * QA D4086: a chat message filed in the inbox (one item per conversation). It opens that
+   * conversation; reading it there removes the item.
+   */
+  isChatConversation(item: InBasketItem): boolean {
+    return item.referenceType === 'CHAT_CONVERSATION' && !!item.referenceId;
+  }
+
+  openChat(item: InBasketItem): void {
+    this.router.navigate(['/chat'], { queryParams: { with: item.referenceId } });
   }
 
   isNoteToSign(item: InBasketItem): boolean {
@@ -158,6 +273,9 @@ export class InBasketPanelComponent {
       next: (updated) => {
         this.patchItem(updated);
         this.loadSummary();
+        // QA D4101: the dashboards' count and the patients' marks follow the acknowledgement.
+        this.urgentAlerts.refreshMine();
+        this.urgentAlerts.refreshMarks();
         this.toast.success(this.translate.instant('inBasket.acknowledged') || 'Item acknowledged');
       },
       // K4: the server says why an acknowledgement is refused (a critical result needs its
@@ -206,9 +324,11 @@ export class InBasketPanelComponent {
     // clock; forcing 12-hour produced "15 juil., 10:00 AM" — French date,
     // American time.
     return d.toLocaleString(currentLocale(), {
+      // QA D4161 (r81, r82): the lane screens' date and time — « 28 nov. 2026, 05:34 », with the year.
+      year: 'numeric',
       month: 'short',
       day: 'numeric',
-      hour: 'numeric',
+      hour: '2-digit',
       minute: '2-digit',
     });
   }

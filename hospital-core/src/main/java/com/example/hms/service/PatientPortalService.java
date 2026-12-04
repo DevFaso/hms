@@ -64,8 +64,18 @@ public interface PatientPortalService {
     PatientProfileDTO updateMyProfile(Authentication auth, PatientProfileUpdateDTO dto);
 
     /** File a release-of-information request as the patient (Tier 2 item 39b). */
+    /**
+     * QA D4025: the message key a patient's own request is refused with on its hospital ({@code null} when the
+     * hospital resolves): not registered at the one named, none at all, or several and none named.
+     */
+    String selfRequestHospitalRefusal(org.springframework.security.core.Authentication auth,
+                                      java.util.UUID requestedHospitalId);
+
     com.example.hms.payload.dto.roi.RoiRequestResponseDTO createRoiRequest(
             Authentication auth, com.example.hms.payload.dto.roi.RoiSelfRequestCreateDTO dto);
+
+    /** QA D4270: the caller's own approved record copy, resolved for the release renderer. */
+    com.example.hms.service.roi.RoiRequestService.ApprovedCopy myApprovedRoiCopy(Authentication auth, UUID requestId);
 
     /** The patient's own ROI requests across hospitals, newest first. */
     java.util.List<com.example.hms.payload.dto.roi.RoiRequestResponseDTO> myRoiRequests(

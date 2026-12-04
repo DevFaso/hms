@@ -123,6 +123,41 @@ public class UserServiceImpl implements UserService {
     @Value("${app.frontend.base-url}")
     private String frontendBaseUrl;
 
+    /** QA D4269: no own portal account switched on for a child under 13; null only in a hand-built test. */
+    private com.example.hms.service.recordaccess.MinorPortalRightsGuard minorPortalRights;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setMinorPortalRights(com.example.hms.service.recordaccess.MinorPortalRightsGuard minorPortalRights) {
+        this.minorPortalRights = minorPortalRights;
+    }
+
+    /**
+     * QA D4269 review: every path that switches an account on asks first. Each patient row linked to the account is
+     * read (a tenant carrying duplicate rows, V113, is checked row by row rather than skipped), and a child under 13
+     * is refused: a parent or the legal guardian acts for them at the desk. Nothing is switched on when it refuses.
+     */
+    /** QA D4269 review: every patient row linked to the account may have an own account (no refusal audited). */
+    private boolean mayHaveOwnAccount(UUID userId) {
+        if (minorPortalRights == null || userId == null) {
+            return true;
+        }
+        for (UUID patientId : patientRepository.findIdsByUserId(userId)) {
+            if (!patientRepository.findByIdUnscoped(patientId).map(minorPortalRights::mayHaveOwnAccount).orElse(true)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void requireOwnAccountAge(UUID userId) {
+        if (minorPortalRights == null || userId == null) {
+            return;
+        }
+        for (UUID patientId : patientRepository.findIdsByUserId(userId)) {
+            patientRepository.findByIdUnscoped(patientId).ifPresent(minorPortalRights::requireActivatable);
+        }
+    }
+
     /**
      * Sends a set-password link to the holder of an account activated by its
      * e-mail link (no activation page, so no first password shown). Setter-
@@ -159,9 +194,13 @@ public class UserServiceImpl implements UserService {
     public UserResponseDTO createUser(UserRequestDTO dto) {
         long existingUsers = userRepository.count();
 
+        com.example.hms.security.PasswordPolicy.require("password", dto.getPassword(), new com.example.hms.security.PasswordPolicy.Identity(
+                dto.getUsername(), dto.getFirstName(), dto.getLastName(), dto.getEmail(), dto.getPhoneNumber()));
         String encodedPwd = passwordEncoder.encode(dto.getPassword());
         User user = userMapper.toEntity(dto, encodedPwd);
-        user.setActivationToken(UUID.randomUUID().toString());
+        final com.example.hms.utility.ActivationTokens.Issued activation =
+            com.example.hms.utility.ActivationTokens.issue();
+        user.setActivationToken(activation.stored());
         user.setActivationTokenExpiresAt(LocalDateTime.now().plusDays(1));
         user.setActive(false);
 
@@ -191,8 +230,8 @@ public class UserServiceImpl implements UserService {
             createAssignmentIfAbsent(saved.getId(), patient.getId(), targetHospitalId);
         }
 
-        final String activationLink = com.example.hms.utility.ActivationLinks.build(
-                frontendBaseUrl, saved.getEmail(), saved.getActivationToken());
+        final String activationLink = com.example.hms.utility.ActivationLinks.activation(
+                frontendBaseUrl, activation.raw());
         try {
             emailService.sendActivationEmail(saved.getEmail(), activationLink);
         } catch (Exception e) {
@@ -236,6 +275,9 @@ public class UserServiceImpl implements UserService {
         User user = new User();
         user.setUsername(request.getUsername());
         user.setEmail(request.getEmail().toLowerCase(Locale.ROOT));
+        com.example.hms.security.PasswordPolicy.require("password", request.getPassword(), new com.example.hms.security.PasswordPolicy.Identity(
+                request.getUsername(), request.getFirstName(), request.getLastName(), request.getEmail(),
+                request.getPhoneNumber()));
         String encodedPassword = passwordEncoder.encode(request.getPassword());
         LocalDateTime passwordSetAt = LocalDateTime.now();
         user.setPasswordHash(encodedPassword);
@@ -269,19 +311,22 @@ public class UserServiceImpl implements UserService {
 
         // Send welcome email (fire-and-forget — don't block bootstrap on mail failure)
         try {
-            String htmlBody = "<h2>Welcome to HMS, " + user.getFirstName() + "!</h2>"
-                    + "<p>Your <strong>Super Admin</strong> account has been created and is <strong>active immediately</strong>.</p>"
-                    + "<table style='border-collapse:collapse'>"
-                    + "<tr><td style='padding:4px 12px;font-weight:bold'>Username:</td><td>" + user.getUsername() + "</td></tr>"
-                    + "<tr><td style='padding:4px 12px;font-weight:bold'>Email:</td><td>" + user.getEmail() + "</td></tr>"
-                    + "<tr><td style='padding:4px 12px;font-weight:bold'>Role:</td><td>Super Admin</td></tr>"
-                    + "</table>"
-                    + "<p style='margin-top:16px'>You can sign in now and begin configuring the system.</p>"
-                    + "<p style='color:#888;font-size:12px'>This is an automated message from HMS.</p>";
+            // From the bundle, in the language of the request, every value escaped: the account's
+            // username and nothing else (the address it is sent to is not repeated in it).
+            String htmlBody = "<h2>" + com.example.hms.utility.MessageUtil.resolve("email.bootstrap.welcome.heading",
+                    org.springframework.web.util.HtmlUtils.htmlEscape(user.getFirstName() == null ? "" : user.getFirstName()))
+                    + "</h2>"
+                    + "<p>" + com.example.hms.utility.MessageUtil.resolve("email.bootstrap.welcome.body") + "</p>"
+                    + "<p>" + com.example.hms.utility.MessageUtil.resolve("email.bootstrap.welcome.username",
+                        org.springframework.web.util.HtmlUtils.htmlEscape(user.getUsername())) + "</p>"
+                    + "<p style='margin-top:16px'>"
+                    + com.example.hms.utility.MessageUtil.resolve("email.bootstrap.welcome.signin") + "</p>"
+                    + "<p style='color:#888;font-size:12px'>"
+                    + com.example.hms.utility.MessageUtil.resolve("email.common.footer.automated") + "</p>";
             emailService.sendHtml(
                     java.util.List.of(user.getEmail()),
                     java.util.List.of(), java.util.List.of(),
-                    "HMS — Your Super Admin Account Is Ready",
+                    com.example.hms.utility.MessageUtil.resolve("email.bootstrap.welcome.subject"),
                     htmlBody);
             log.info("[BOOTSTRAP] Welcome email queued for {}",
                 com.example.hms.utility.ActivationDeliveryTracker.maskEmail(user.getEmail()));
@@ -953,6 +998,9 @@ public class UserServiceImpl implements UserService {
         if (!passwordChosenByAdmin) {
             rawPassword = generateTempPassword();
             request.setForcePasswordChange(true);
+        } else {
+            com.example.hms.security.PasswordPolicy.require("password", rawPassword, new com.example.hms.security.PasswordPolicy.Identity(
+                    u.getUsername(), request.getFirstName(), request.getLastName(), email, phone));
         }
         // Back onto the request so createUserWithRolesAndHospital can hand a
         // generated one to the registrar when no channel reaches the holder
@@ -986,7 +1034,7 @@ public class UserServiceImpl implements UserService {
         u.setActive(false);
         if (isPatient) {
             // Patients additionally keep the legacy email-link token.
-            u.setActivationToken(UUID.randomUUID().toString());
+            u.setActivationToken(com.example.hms.utility.ActivationTokens.issue().stored());
             u.setActivationTokenExpiresAt(LocalDateTime.now().plusDays(1));
         }
 
@@ -1107,9 +1155,12 @@ public class UserServiceImpl implements UserService {
         String rawPassword = request.getPassword();
         if (rawPassword == null || rawPassword.isBlank()) {
             rawPassword = generateTempPassword();
+        } else {
+            com.example.hms.security.PasswordPolicy.require("password", rawPassword, user);
         }
         request.setPassword(rawPassword);
         LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
+        userRepository.purgeMobileDevices(user.getId());
         com.example.hms.utility.TemporaryPasswords.assign(user, passwordEncoder.encode(rawPassword), now);
         user.setForceUsernameChange(true);
         user.setActive(false);
@@ -1582,7 +1633,7 @@ public class UserServiceImpl implements UserService {
             : userRepository.findStaffDirectoryPaged(
                 scoped, directoryHospitals(scope), !scoped && includeDeleted, !scoped && onlyDeleted, pageable);
         Set<UUID> manageable = accountAccess.manageableAmong(users.getContent());
-        return users.map(u -> directoryRow(u, scope, manageable));
+        return directoryPage(users, scope, manageable);
     }
 
     @Override
@@ -1600,7 +1651,7 @@ public class UserServiceImpl implements UserService {
             ? userRepository.findAllPaged(false, false, true, one, pageable)
             : userRepository.findStaffDirectoryPaged(true, one, false, false, pageable);
         Set<UUID> manageable = accountAccess.manageableAmong(users.getContent());
-        return users.map(u -> directoryRow(u, scope, manageable));
+        return directoryPage(users, new DirectoryScope(false, one, scope.seesPatientContacts()), manageable);
     }
 
     @Override
@@ -1626,7 +1677,7 @@ public class UserServiceImpl implements UserService {
             : userRepository.searchStaffDirectory(name, phoneDigits(name), role, email, false,
                 !scoped && includeDeleted, !scoped && onlyDeleted, scoped, directoryHospitals(scope), pageable);
         Set<UUID> manageable = accountAccess.manageableAmong(users.getContent());
-        return users.map(u -> directoryRow(u, scope, manageable));
+        return directoryPage(users, scope, manageable);
     }
 
     @Override
@@ -1638,18 +1689,20 @@ public class UserServiceImpl implements UserService {
         }
         int bounded = Math.clamp(size, 1, MAX_CHAT_RECIPIENTS);
         Pageable pageable = PageRequest.of(0, bounded, Sort.by("lastName", "firstName"));
-        return userRepository.findStaffDirectoryPaged(
-                !scope.everyone(), directoryHospitals(scope), false, false, pageable)
-            .stream()
+        List<User> colleagues = userRepository.findLiveChatRecipients(
+                !scope.everyone(), directoryHospitals(scope), false, false, pageable).getContent();
+        Map<UUID, List<UserRoleHospitalAssignment>> assignments = directoryAssignments(colleagues, scope);
+        Map<UUID, String> profiles = directoryProfiles(colleagues);
+        return colleagues.stream()
             .filter(User::isActive)
             .map(u -> {
-                UserSummaryDTO row = userMapper.toSummaryDTO(u);
+                UserSummaryDTO row = userMapper.toSummaryDTO(u, assignments.getOrDefault(u.getId(), List.of()));
                 return com.example.hms.payload.dto.ChatRecipientDTO.builder()
                     .id(u.getId())
                     .firstName(u.getFirstName())
                     .lastName(u.getLastName())
                     .roleName(row != null ? row.getRoleName() : null)
-                    .profileType(row != null ? row.getProfileType() : null)
+                    .profileType(profiles.get(u.getId()))
                     .build();
             })
             .toList();
@@ -1662,8 +1715,52 @@ public class UserServiceImpl implements UserService {
      * account without a loaded profile slipped past, and staff addresses are no
      * business of a nurse's directory either. Administrators keep the full row.
      */
-    private UserSummaryDTO directoryRow(User user, DirectoryScope scope, Set<UUID> manageable) {
-        UserSummaryDTO dto = userMapper.toSummaryDTO(user);
+    private Page<UserSummaryDTO> directoryPage(Page<User> users, DirectoryScope scope, Set<UUID> manageable) {
+        Map<UUID, List<UserRoleHospitalAssignment>> assignments = directoryAssignments(users.getContent(), scope);
+        Set<UUID> privileged = users.isEmpty() ? Set.of() : userRepository.findPrivilegedDirectoryIds(
+            users.getContent().stream().map(User::getId).toList());
+        Map<UUID, String> profiles = directoryProfiles(users.getContent());
+        UserAccountAccess.AssignmentScope recoveryScope = accountAccess.assignmentScope();
+        return users.map(user -> {
+            UserSummaryDTO row = directoryRow(user, scope, manageable, assignments.getOrDefault(user.getId(), List.of()));
+            if (row != null) {
+                row.setProfileType(profiles.get(user.getId()));
+                row.setImpersonationEligible(user.isActive() && !user.isDeleted() && !privileged.contains(user.getId()));
+                var options = row.getReactivationOptions();
+                if (options != null) {
+                    Set<UUID> changeable = recoveryScope == null ? Set.of() : assignments.getOrDefault(user.getId(), List.of())
+                        .stream().filter(recoveryScope::mayChange).map(UserRoleHospitalAssignment::getId)
+                        .collect(java.util.stream.Collectors.toSet());
+                    options = options.stream().filter(option -> changeable.contains(option.assignmentId())).toList();
+                    row.setReactivationOptions(options);
+                    row.setReactivationAssignmentId(options.size() == 1 ? options.getFirst().assignmentId() : null);
+                }
+            }
+            return row;
+        });
+    }
+
+    private Map<UUID, String> directoryProfiles(List<User> users) {
+        Map<UUID, String> profiles = new java.util.HashMap<>();
+        if (!users.isEmpty()) {
+            userRepository.findDirectoryProfiles(users.stream().map(User::getId).toList())
+                .forEach(profile -> profiles.put(profile.getId(), profile.getProfileType()));
+        }
+        return profiles;
+    }
+
+    private Map<UUID, List<UserRoleHospitalAssignment>> directoryAssignments(List<User> users, DirectoryScope scope) {
+        if (users.isEmpty()) {
+            return Map.of();
+        }
+        Set<UUID> ids = users.stream().map(User::getId).collect(java.util.stream.Collectors.toSet());
+        return assignmentRepository.findDirectoryAssignments(ids, scope.everyone(), directoryHospitals(scope)).stream()
+            .collect(java.util.stream.Collectors.groupingBy(row -> row.getUser().getId()));
+    }
+
+    private UserSummaryDTO directoryRow(User user, DirectoryScope scope, Set<UUID> manageable,
+                                        List<UserRoleHospitalAssignment> assignments) {
+        UserSummaryDTO dto = userMapper.toSummaryDTO(user, assignments);
         if (dto == null) {
             return null;
         }
@@ -1738,6 +1835,7 @@ public class UserServiceImpl implements UserService {
         // A repeat delete is refused above (QA D327), so the first answer is
         // never overwritten by an already switched-off account.
         user.setActivatedBeforeDelete(user.isActive() || hasSignedInOrConfirmed(user));
+        userRepository.purgeMobileDevices(user.getId());
         user.setDeleted(true);
         user.setActive(false);
         // An administrator's disable: no invitation code or provider re-invite undoes it.
@@ -1797,6 +1895,11 @@ public class UserServiceImpl implements UserService {
         // account without the marker is simply not activated yet).
         Boolean recorded = user.getActivatedBeforeDelete();
         boolean previouslyActivated = recorded != null ? recorded : wasEverActivated(user);
+        // QA D4269 review: a restore puts the record back; a child under 13's own account stays off. Asked without a
+        // refusal: the restore itself is allowed, so no refused action is audited.
+        if (previouslyActivated && !mayHaveOwnAccount(user.getId())) {
+            previouslyActivated = false;
+        }
         user.setActivatedBeforeDelete(null);
         user.setDeleted(false);
         user.setActive(previouslyActivated);
@@ -1940,6 +2043,11 @@ public class UserServiceImpl implements UserService {
             if (Boolean.FALSE.equals(dto.getActive()) && user.isActive()) {
                 assignmentService.requireSuperAdminRemainsWithoutUser(user.getId());
             }
+            // QA D4269 review: an administrator's re-enable is an activation too.
+            if (Boolean.TRUE.equals(dto.getActive()) && !user.isActive()) {
+                requireOwnAccountAge(user.getId());
+            }
+            if (Boolean.FALSE.equals(dto.getActive())) userRepository.purgeMobileDevices(user.getId());
             reactivated = applyActive(user, dto.getActive());
         }
 
@@ -1964,11 +2072,13 @@ public class UserServiceImpl implements UserService {
         // and it differs from the current hash.
         if (hasText(dto.getPassword())
                 && !passwordEncoder.matches(dto.getPassword(), user.getPasswordHash())) {
+            com.example.hms.security.PasswordPolicy.require("password", dto.getPassword(), user);
             String encoded = passwordEncoder.encode(dto.getPassword());
             LocalDateTime passwordSetAt = LocalDateTime.now();
             // Only an administrator reaches here (a self-edit cannot carry a
             // password), and a password someone else chose is a shared secret:
             // a temporary one, replaced at the next sign-in (D38), that expires.
+            userRepository.purgeMobileDevices(user.getId());
             com.example.hms.utility.TemporaryPasswords.assign(user, encoded, passwordSetAt);
             user.setPasswordRotationWarningAt(null);
             user.setPasswordRotationForcedAt(null);
@@ -2238,14 +2348,31 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public boolean verifyEmail(String email, String token) {
-        User user = userRepository.findByEmail(email).orElse(null);
+        return activateByLink(userRepository.findByEmail(email).orElse(null), token);
+    }
+
+    /**
+     * The mailed link: the token alone finds the account (it is stored hashed; see
+     * {@code ActivationTokens}). Same activation, same answers as {@link #verifyEmail}.
+     */
+    @Override
+    @Transactional
+    public boolean verifyEmailByToken(String token) {
+        for (String stored : com.example.hms.utility.ActivationTokens.storedForms(token)) {
+            User user = userRepository.findByActivationToken(stored).orElse(null);
+            if (user != null) {
+                return activateByLink(user, token);
+            }
+        }
+        return false;
+    }
+
+    private boolean activateByLink(User user, String token) {
         if (user == null) {
             return false;
         }
 
-        if (user.getActivationToken() == null
-                || token == null
-                || !token.equals(user.getActivationToken())
+        if (!com.example.hms.utility.ActivationTokens.matches(user.getActivationToken(), token)
                 || user.getActivationTokenExpiresAt() == null
                 || user.getActivationTokenExpiresAt().isBefore(LocalDateTime.now())) {
             log.warn("⚠️ Invalid or expired activation token for user {}", user.getId());
@@ -2263,6 +2390,10 @@ public class UserServiceImpl implements UserService {
         // account gets a set-password link at that address. Read before the
         // activation switches it on.
         final boolean firstPasswordOwed = com.example.hms.utility.TemporaryPasswords.owedAtActivation(user);
+
+        // QA D4269 review: the link activates no own account for a child under 13. Refused before anything is
+        // switched on, so the account and its patient assignments stay off.
+        requireOwnAccountAge(user.getId());
 
         user.setActive(true);
         user.setActivationToken(null);
@@ -2388,7 +2519,9 @@ public class UserServiceImpl implements UserService {
     public void changeOwnPassword(UUID userId, String newPassword) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException(USER_NOT_FOUND_KEY, userId));
+        com.example.hms.security.PasswordPolicy.require("newPassword", newPassword, user);
         String encodedPassword = passwordEncoder.encode(newPassword);
+        userRepository.purgeMobileDevices(user.getId());
         user.setPasswordHash(encodedPassword);
         user.setPasswordChangedAt(LocalDateTime.now());
         user.setForcePasswordChange(false);
@@ -2436,7 +2569,10 @@ public class UserServiceImpl implements UserService {
         }
         String encodedPassword = null;
         if (newPassword != null) {
+            // Against the username the holder is taking, not the one being replaced.
+            com.example.hms.security.PasswordPolicy.require("newPassword", newPassword, com.example.hms.security.PasswordPolicy.Identity.of(user));
             encodedPassword = passwordEncoder.encode(newPassword);
+            userRepository.purgeMobileDevices(user.getId());
             user.setPasswordHash(encodedPassword);
             user.setPasswordChangedAt(LocalDateTime.now());
             user.setForcePasswordChange(false);

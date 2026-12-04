@@ -328,9 +328,16 @@ enum ChatAttachmentKind: Equatable {
 }
 
 /// Mirrors the backend `ChatMessageRequestDTO` / Android `SendChatMessageRequest`.
+struct UploadedChatAttachment: Codable, Equatable {
+    let storageKey: String
+    let kind: String
+    var durationSeconds: Int?
+}
+
 struct SendChatMessageRequest: Encodable {
     let recipientId: String
     let content: String
+    var attachments: [UploadedChatAttachment]?
 }
 
 // MARK: - Referral Models

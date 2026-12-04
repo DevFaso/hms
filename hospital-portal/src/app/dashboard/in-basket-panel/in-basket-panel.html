@@ -6,7 +6,7 @@
       }
       @if (badgeCount() > 0) {
         <span class="unread-summary">
-          {{ 'inBasket.unread' | translate: { count: badgeCount() } }}
+          {{ 'inBasket.unread' | plural: badgeCount() }}
         </span>
       }
       @if (lastUpdated()) {
@@ -38,6 +38,18 @@
     >
       {{ 'inBasket.all' | translate }}
       <span class="tab-count">{{ summary().totalUnread }}</span>
+    </button>
+    <!-- QA D4100 (r81): the urgent items still to acknowledge, one tap away, with their count. -->
+    <button
+      class="filter-tab filter-tab-critical"
+      data-testid="in-basket-critical-filter"
+      [class.active]="activeFilter() === 'CRITICAL'"
+      [attr.aria-pressed]="activeFilter() === 'CRITICAL'"
+      (click)="setFilter('CRITICAL')"
+    >
+      <span class="material-symbols-outlined" aria-hidden="true">emergency</span>
+      {{ 'inBasket.critical' | translate }}
+      <span class="tab-count" data-testid="in-basket-critical-count">{{ criticalOpen() }}</span>
     </button>
     <button
       class="filter-tab"
@@ -151,6 +163,20 @@
               @if (item.body) {
                 <span class="item-body">{{ item.body }}</span>
               }
+              @if (item.status === 'ACKNOWLEDGED' && item.acknowledgedByOther) {
+                <!-- QA D4104 (r81): one acknowledgement answers the alert for every recipient. -->
+                <span class="item-acknowledged-by" data-testid="in-basket-acknowledged-by">{{
+                  (item.acknowledgedByName
+                    ? 'inBasket.acknowledgedBy'
+                    : 'inBasket.acknowledgedBySomebody'
+                  )
+                    | translate
+                      : {
+                          name: item.acknowledgedByName ?? '',
+                          time: formatDate(item.acknowledgedAt),
+                        }
+                }}</span>
+              }
               {{ ' '
               }}<span class="item-meta">
                 @if (item.patientName) {
@@ -167,17 +193,53 @@
             @if (isAllergyReview(item)) {
               <button
                 type="button"
-                class="btn-review"
+                class="btn-secondary btn-sm btn-review"
                 data-testid="in-basket-allergy-review"
                 (click)="allergyReviewFor.set(item.referenceId)"
               >
                 {{ 'ALLERGY_REVIEW.OPEN' | translate }}
               </button>
             }
+            @if (isImagingPreAuth(item)) {
+              <app-imaging-pre-auth-entry
+                [orderId]="item.referenceId"
+                (saved)="onPreAuthRecorded()"
+              />
+            }
+            @if (platformLink(item)) {
+              <button
+                type="button"
+                class="btn-secondary btn-sm btn-review"
+                data-testid="in-basket-open-platform-item"
+                (click)="openPlatformItem(item)"
+              >
+                {{ 'inBasket.openPlatformItem' | translate }}
+              </button>
+            }
+            @if (workLink(item); as link) {
+              <button
+                type="button"
+                class="btn-secondary btn-sm btn-review"
+                data-testid="in-basket-open-work"
+                (click)="openWork(item)"
+              >
+                {{ link.labelKey | translate }}
+              </button>
+            }
+            @if (isChatConversation(item)) {
+              <button
+                type="button"
+                class="btn-secondary btn-sm btn-review"
+                data-testid="in-basket-open-chat"
+                (click)="openChat(item)"
+              >
+                {{ 'inBasket.openChat' | translate }}
+              </button>
+            }
             @if (isNoteToSign(item)) {
               <button
                 type="button"
-                class="btn-review"
+                class="btn-secondary btn-sm btn-review"
                 data-testid="in-basket-open-visit"
                 (click)="openVisit(item)"
               >

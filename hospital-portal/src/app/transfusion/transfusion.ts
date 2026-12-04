@@ -22,9 +22,12 @@ import {
   AntibodyWorkupStatus,
   BloodProductType,
   BloodUnitResponse,
+  BloodUnitReturnOutcome,
   BloodUnitStatus,
   EmergencyReleaseOptions,
+  OPositiveRule,
   PatientBloodGroupResponse,
+  PatientInformedStatus,
   RhFactor,
   TransfusionAdministrationResponse,
   TransfusionReactionSeverity,
@@ -36,13 +39,15 @@ import {
   VerifierCandidate,
   VitalUrgencyLevel,
 } from '../services/transfusion.service';
-import { PatientResponse } from '../services/patient.service';
+import { PatientResponse, PatientService } from '../services/patient.service';
+import { takeBloodRequestPatient } from '../shared/blood-request-handoff';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { finalize } from 'rxjs';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { localDateString, nowLocalDatetime, toServerDateTime } from '../shared/date-utils';
 import { refusalReason } from '../shared/refusal-reason';
 import { BackdropCloseDirective } from '../shared/a11y/backdrop-close.directive';
@@ -54,7 +59,9 @@ import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.com
 import { ConfirmDialogComponent } from '../shared/confirm-dialog/confirm-dialog.component';
 import { focusWhenRendered } from '../shared/a11y/focus-when-rendered';
 import { FocusOnRenderDirective } from '../shared/a11y/focus-on-render.directive';
-type Tab = 'requests' | 'units';
+import { OPositiveReleasesComponent } from './o-positive-releases/o-positive-releases.component';
+import { IncompatibleReleasesComponent } from './incompatible-releases/incompatible-releases.component';
+type Tab = 'requests' | 'units' | 'opositive' | 'incompatible';
 
 /**
  * Blood bank workbench (Tier 2 item 28) — the first and only caller of every
@@ -76,11 +83,14 @@ type Tab = 'requests' | 'units';
     ModalDialogDirective,
     BackdropCloseDirective,
     ServerTimePipe,
+    DateTimePipe,
     CommonModule,
     FormsModule,
     TranslateModule,
     EnumLabelPipe,
     PatientPickerComponent,
+    OPositiveReleasesComponent,
+    IncompatibleReleasesComponent,
   ],
   templateUrl: './transfusion.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -90,6 +100,7 @@ export class TransfusionComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly authorship = inject(AuthorshipService);
   private readonly transfusion = inject(TransfusionService);
+  private readonly patients = inject(PatientService);
   private readonly toast = inject(ToastService);
   private readonly roleContext = inject(RoleContextService);
 
@@ -125,6 +136,10 @@ export class TransfusionComponent implements OnInit {
    * the flag follows the patient, so it is read on its own, with or without a blood group on record here.
    */
   requestAntibody = signal<AntibodyStatusResponse | null>(null);
+  /** QA D4151: the i18n key of a severe reaction's type on record (never the raw enum). */
+  severeReactionTypeKey(known: AntibodyStatusResponse): string {
+    return `TRANSFUSION.REACTION_${known.severeTransfusionReactionType ?? 'OTHER'}`;
+  }
 
   /** The patient of the request being written is allo-immunised, by the group read here or by the patient's flag. */
   get requestPatientAlloImmunised(): boolean {
@@ -292,6 +307,8 @@ export class TransfusionComponent implements OnInit {
     'RETURNED',
     'DISCARDED',
     'EXPIRED',
+    // QA D4160: a reaction's bag, kept as evidence.
+    'QUARANTINED',
   ];
   readonly reactionTypes: TransfusionReactionType[] = [
     'FEBRILE_NON_HEMOLYTIC',
@@ -343,7 +360,12 @@ export class TransfusionComponent implements OnInit {
   /* ── Bedside modals ── */
   showHangModal = signal(false);
   hangSubmitting = signal(false);
-  hangForm = { bloodUnitId: '', verifiedByUserId: '', verificationMethod: 'Wristband scan' };
+  hangForm = {
+    bloodUnitId: '',
+    verifiedByUserId: '',
+    verifierSecret: '',
+    verificationMethod: '',
+  };
   /** QA CX-008: colleagues the server accepts as the second check; a staff id was typed by hand. */
   verifierCandidates = signal<VerifierCandidate[]>([]);
   verifierCandidatesFailed = signal(false);
@@ -358,6 +380,23 @@ export class TransfusionComponent implements OnInit {
   /** Until 'loaded' nothing says a bag is not already hung, so "hang" is not offered. */
   administrationsState = signal<'loading' | 'loaded' | 'failed'>('loading');
 
+  /**
+   * QA D3906: the server refused a bag beyond the units requested. The « ajouter une unité » step asks, with
+   * the server's reason, and sends the same issue again with the step taken; it never blocks the bag.
+   */
+  addUnitPrompt = signal<{ message: string | null; retry: () => void } | null>(null);
+
+  /** Whether a refusal is the « units requested » check, which the « ajouter une unité » step answers. */
+  private beyondRequested(err: unknown): boolean {
+    return (err as { error?: { field?: string } } | null)?.error?.field === 'additionalUnit';
+  }
+
+  confirmAddUnit(): void {
+    const prompt = this.addUnitPrompt();
+    this.addUnitPrompt.set(null);
+    prompt?.retry();
+  }
+
   completingAdministration = signal<TransfusionAdministrationResponse | null>(null);
   completeBusy = signal(false);
   completeVolumeMl: number | null = null;
@@ -367,6 +406,31 @@ export class TransfusionComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadRequests();
+    this.openRequestHandedOver();
+  }
+
+  /**
+   * QA D3220: « Demander du sang » on the labour card, the post-partum watch or the prescription dialog
+   * lands here with its patient in the navigation state. The request form opens with that patient picked
+   * (their group, type and screen and antibody flag read as for a patient picked by hand); a patient that
+   * cannot be read leaves the form open for the picker, never a silent nothing.
+   */
+  private openRequestHandedOver(): void {
+    const patientId = takeBloodRequestPatient();
+    if (!patientId || !this.canRequest) return;
+    this.openNewRequest();
+    this.patients
+      .getById(patientId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (patient) => {
+          if (this.showRequestModal() && !this.requestForm.patientId) this.onPatientPicked(patient);
+        },
+        error: (err: unknown) =>
+          this.toast.error(
+            refusalReason(err) ?? this.translate.instant('TRANSFUSION.HANDOVER_PATIENT_FAILED'),
+          ),
+      });
   }
 
   setTab(tab: Tab): void {
@@ -568,6 +632,16 @@ export class TransfusionComponent implements OnInit {
     this.transfusion.cancelRequest(request.id, reason).subscribe({
       next: (updated) => {
         this.toast.success(this.translate.instant('TRANSFUSION.REQUEST_CANCELLED'));
+        // QA D4178: a bag that had been issued stays out of stock; the laboratory is asked for it.
+        const out = (updated?.units ?? []).filter((u) => u.awaitingReturn).length;
+        if (out > 0) {
+          this.toast.warning(
+            this.translate.instant(
+              out === 1 ? 'TRANSFUSION.RETURN.BAGS_OUT_ONE' : 'TRANSFUSION.RETURN.BAGS_OUT_MANY',
+              { count: out },
+            ),
+          );
+        }
         this.cancelRequestBusy.set(false);
         this.cancellingRequest.set(null);
         this.showRequest(updated);
@@ -759,6 +833,105 @@ export class TransfusionComponent implements OnInit {
     this.discardingUnit.set(unit);
   }
 
+  /**
+   * QA D4178: a bag that was issued has left the laboratory. It is neither written off from this list
+   * nor put back by a cancelled request: the laboratory records its return, and what it found.
+   */
+  isOutOfTheLab(unit: BloodUnitResponse): boolean {
+    return unit.status === 'ISSUED';
+  }
+
+  /** The laboratory records the return of a bag that is out. */
+  canRecordReturn(unit: BloodUnitResponse): boolean {
+    return this.canLab && this.isOutOfTheLab(unit);
+  }
+
+  /** A bag still in the laboratory's stock can be written off; one that is out cannot. */
+  canDiscard(unit: BloodUnitResponse): boolean {
+    return (
+      this.canStock &&
+      unit.status !== 'TRANSFUSED' &&
+      unit.status !== 'DISCARDED' &&
+      !this.isOutOfTheLab(unit)
+    );
+  }
+
+  returningUnit = signal<BloodUnitResponse | null>(null);
+  returnBusy = signal(false);
+  returnForm: {
+    outcome: BloodUnitReturnOutcome | '';
+    coldChainKept: boolean;
+    bagIntact: boolean;
+    note: string;
+  } = { outcome: '', coldChainKept: false, bagIntact: false, note: '' };
+  readonly returnOutcomes: readonly BloodUnitReturnOutcome[] = [
+    'FIT_FOR_STOCK',
+    'UNFIT_DESTROYED',
+    'NOT_RECOVERED',
+  ];
+
+  openReturn(unit: BloodUnitResponse): void {
+    this.returnForm = { outcome: '', coldChainKept: false, bagIntact: false, note: '' };
+    this.returningUnit.set(unit);
+  }
+
+  closeReturn(): void {
+    this.returningUnit.set(null);
+  }
+
+  /** Back in stock takes the two statements; out of stock takes what was found. */
+  returnIncomplete(): boolean {
+    const form = this.returnForm;
+    if (!form.outcome) return true;
+    if (form.outcome === 'FIT_FOR_STOCK') return !form.coldChainKept || !form.bagIntact;
+    return !form.note.trim();
+  }
+
+  /** The fields the guard marks when the return is sent incomplete. */
+  returnMissingFields(): string[] {
+    const form = this.returnForm;
+    if (!form.outcome) return ['return-outcome-FIT_FOR_STOCK'];
+    if (form.outcome === 'FIT_FOR_STOCK') {
+      return [
+        ...(form.coldChainKept ? [] : ['return-cold-chain']),
+        ...(form.bagIntact ? [] : ['return-intact']),
+      ];
+    }
+    return ['return-note'];
+  }
+
+  submitReturn(): void {
+    const unit = this.returningUnit();
+    if (!unit || this.returnBusy() || this.returnIncomplete() || !this.returnForm.outcome) return;
+    const fit = this.returnForm.outcome === 'FIT_FOR_STOCK';
+    this.returnBusy.set(true);
+    this.transfusion
+      .recordUnitReturn(unit.id, {
+        outcome: this.returnForm.outcome,
+        coldChainKept: fit ? this.returnForm.coldChainKept : undefined,
+        bagIntact: fit ? this.returnForm.bagIntact : undefined,
+        note: this.returnForm.note.trim() || undefined,
+      })
+      .subscribe({
+        next: () => {
+          this.toast.success(
+            this.translate.instant(
+              fit ? 'TRANSFUSION.RETURN.DONE_RESTOCKED' : 'TRANSFUSION.RETURN.DONE_OUT',
+            ),
+          );
+          this.returnBusy.set(false);
+          this.returningUnit.set(null);
+          this.loadUnits();
+        },
+        error: (err: unknown) => {
+          this.returnBusy.set(false);
+          this.toast.error(
+            refusalReason(err) ?? this.translate.instant('TRANSFUSION.RETURN.ERROR'),
+          );
+        },
+      });
+  }
+
   confirmDiscardUnit(unit: BloodUnitResponse, reason: string): void {
     if (this.discardBusy()) return;
     this.discardBusy.set(true);
@@ -789,7 +962,7 @@ export class TransfusionComponent implements OnInit {
       (u) => u.status === 'CROSSMATCHED' || u.status === 'ISSUED',
     );
     this.assignableUnits.set(held);
-    this.transfusion.listAssignableUnits().subscribe({
+    this.transfusion.listAssignableUnits(this.selectedRequest()?.id).subscribe({
       next: (list) =>
         this.assignableUnits.set([
           ...held,
@@ -879,6 +1052,76 @@ export class TransfusionComponent implements OnInit {
   emergencyReason = '';
   emergencyAuthoriserId = '';
   emergencyNegativeStated = false;
+  /** V380: no physician can be reached: the bag still goes out, the laboratory director is alerted. */
+  emergencyUnreachable = false;
+  /** V380: the physician's order was verbal (the default): it is countersigned. */
+  emergencyVerbalOrder = true;
+  /** V380: the biologist deciding with the physician, for a patient with a known antibody. */
+  emergencyBiologistId = '';
+  /** Incompatible O positive release: the physician who ordered O positive, when not the authoriser. */
+  emergencyOrderingId = '';
+  /** V381, every incompatible release: why this bag, and whether the patient was told. */
+  incompatibleChoiceReason = '';
+  incompatiblePatientInformed: PatientInformedStatus | '' = '';
+  /** V381, the hospital's fallback: no physician can be reached, and who was called. */
+  incompatibleUnreachable = false;
+  incompatibleUnreachableReason = '';
+  readonly patientInformedStatuses: PatientInformedStatus[] = [
+    'PATIENT_INFORMED',
+    'FAMILY_INFORMED',
+    'NOT_POSSIBLE',
+  ];
+
+  /** V380: what the O positive authority rule says for the open request; the server still decides. */
+  positiveRule() {
+    return this.emergencyOptions()?.positiveRule ?? null;
+  }
+
+  /** The O positive decision belongs to a named physician who is not the person issuing. */
+  emergencyPhysicianTier(): boolean {
+    const rule = this.positiveRule();
+    return this.emergencyDecisionRequired() && !!rule && !rule.issuerMayDecide;
+  }
+
+  /** Who the form offers as deciding: physicians only outside the low-risk tier, never the caller. */
+  emergencyDeciders(): VerifierCandidate[] {
+    const options = this.emergencyOptions();
+    if (!options) return [];
+    const rule = options.positiveRule;
+    return rule && !rule.issuerMayDecide ? rule.physicians : options.deciders;
+  }
+
+  /** A name is needed unless no physician can be reached: that statement releases the bag too. */
+  emergencyNameMissing(): boolean {
+    if (this.emergencyPhysicianTier() && this.emergencyUnreachable) return false;
+    return !this.emergencyAuthoriserId;
+  }
+
+  /** What the submit button waits for. Nothing here waits for a person who cannot be reached. */
+  emergencyFormIncomplete(): boolean {
+    return (
+      !this.emergencyUnitId ||
+      (this.emergencyDecisionRequired() &&
+        (this.emergencyNameMissing() || !this.emergencyReason.trim())) ||
+      (this.emergencyStatementRequired() && !this.emergencyNegativeStated)
+    );
+  }
+
+  /**
+   * V380: the bag picked on the incompatible form is O positive and the patient is outside the low-risk tier:
+   * the form also asks how the order was given and, for a known antibody, the biologist. Null otherwise.
+   */
+  incompatiblePositiveTier(): OPositiveRule | null {
+    const options = this.emergencyOptions();
+    const rule = options?.positiveRule;
+    const bag = options?.incompatibleUnits.find((u) => u.id === this.emergencyUnitId);
+    const positive = bag?.aboGroup === 'O' && bag.rhFactor === 'POSITIVE';
+    return positive && rule && !rule.issuerMayDecide ? rule : null;
+  }
+
+  onEmergencyUnreachableChanged(): void {
+    if (this.emergencyUnreachable) this.emergencyAuthoriserId = '';
+  }
 
   /** The server's uncrossmatched release had no way in: a bag only reached the row by a crossmatch. */
   canReleaseInEmergency(request: TransfusionRequestResponse): boolean {
@@ -940,6 +1183,14 @@ export class TransfusionComponent implements OnInit {
     this.emergencyUnitId = '';
     this.emergencyReason = '';
     this.emergencyAuthoriserId = '';
+    this.emergencyUnreachable = false;
+    this.emergencyVerbalOrder = true;
+    this.emergencyBiologistId = '';
+    this.emergencyOrderingId = '';
+    this.incompatibleChoiceReason = '';
+    this.incompatiblePatientInformed = '';
+    this.incompatibleUnreachable = false;
+    this.incompatibleUnreachableReason = '';
     this.emergencyOptions.set(null);
     this.transfusion.emergencyReleaseOptions(request.id).subscribe({
       // A late answer for a request the panel has left is dropped.
@@ -959,23 +1210,33 @@ export class TransfusionComponent implements OnInit {
     this.showEmergencyModal.set(false);
   }
 
-  submitEmergencyRelease(): void {
+  submitEmergencyRelease(additionalUnit = false): void {
     const request = this.selectedRequest();
     if (!request || !this.emergencyUnitId || this.emergencySubmitting()) return;
     const documented = this.emergencyDecisionRequired();
-    if (documented && (!this.emergencyReason.trim() || !this.emergencyAuthoriserId)) return;
+    if (documented && (!this.emergencyReason.trim() || this.emergencyNameMissing())) return;
     const stating = this.emergencyStatementRequired();
     if (stating && !this.emergencyNegativeStated) return;
+    const physicianTier = this.emergencyPhysicianTier();
     this.emergencySubmitting.set(true);
     const release = documented
       ? this.transfusion.emergencyRelease(request.id, {
           bloodUnitId: this.emergencyUnitId,
           releaseType: 'O_POSITIVE_DECISION',
           reason: this.emergencyReason.trim(),
-          authoriserUserId: this.emergencyAuthoriserId,
+          ...(this.emergencyAuthoriserId ? { authoriserUserId: this.emergencyAuthoriserId } : {}),
           ...(stating ? { negativeUnobtainable: true } : {}),
+          // V380: outside the low-risk tier the order is a physician's, or nobody could be reached.
+          ...(physicianTier && !this.emergencyAuthoriserId ? { physicianUnreachable: true } : {}),
+          ...(physicianTier && this.emergencyAuthoriserId
+            ? { verbalOrder: this.emergencyVerbalOrder }
+            : {}),
+          ...(physicianTier && this.emergencyBiologistId
+            ? { biologistUserId: this.emergencyBiologistId }
+            : {}),
+          ...(additionalUnit ? { additionalUnit: true } : {}),
         })
-      : this.transfusion.issueUnit(request.id, this.emergencyUnitId);
+      : this.transfusion.issueUnit(request.id, this.emergencyUnitId, additionalUnit);
     release.subscribe({
       next: () => {
         this.toast.success(this.translate.instant('TRANSFUSION.UNIT_ISSUED'));
@@ -985,6 +1246,13 @@ export class TransfusionComponent implements OnInit {
       },
       error: (err: unknown) => {
         this.emergencySubmitting.set(false);
+        if (!additionalUnit && this.beyondRequested(err)) {
+          this.addUnitPrompt.set({
+            message: refusalReason(err),
+            retry: () => this.submitEmergencyRelease(true),
+          });
+          return;
+        }
         this.toast.error(refusalReason(err) ?? this.translate.instant('TRANSFUSION.ISSUE_ERROR'));
         this.refreshEmergencyOptions(request);
       },
@@ -1013,27 +1281,86 @@ export class TransfusionComponent implements OnInit {
     this.showIncompatibleModal.set(false);
   }
 
-  submitIncompatibleRelease(): void {
-    const request = this.selectedRequest();
-    if (
-      !request ||
+  /**
+   * V381: the hospital switched on « Libération incompatible sans médecin joignable » and the caller holds a role
+   * it allows to declare it. Otherwise a named physician is required, as before; the server decides either way.
+   */
+  incompatibleFallbackOffered(): boolean {
+    const rule = this.emergencyOptions()?.incompatibleRule;
+    return !!rule && rule.fallbackEnabled && rule.callerMayDeclare;
+  }
+
+  /** The fallback is in use on this form: nobody is named, the declaration and its reason stand in. */
+  incompatibleDeclaring(): boolean {
+    return this.incompatibleFallbackOffered() && this.incompatibleUnreachable;
+  }
+
+  onIncompatibleUnreachableChanged(): void {
+    if (this.incompatibleUnreachable) this.emergencyAuthoriserId = '';
+  }
+
+  /** The bag picked on the incompatible form, with what the server says of it. */
+  incompatibleUnitPicked() {
+    return (
+      this.emergencyOptions()?.incompatibleUnits.find((u) => u.id === this.emergencyUnitId) ?? null
+    );
+  }
+
+  /** With no physician reachable only the least incompatible bag goes out: the form says so before the server does. */
+  incompatibleNotLeast(): boolean {
+    const bag = this.incompatibleUnitPicked();
+    return this.incompatibleDeclaring() && !!bag && bag.leastIncompatible === false;
+  }
+
+  /** What the submit button waits for. On the fallback it waits for no person. */
+  incompatibleFormIncomplete(): boolean {
+    const declaring = this.incompatibleDeclaring();
+    return (
       !this.emergencyUnitId ||
       !this.emergencyReason.trim() ||
-      !this.emergencyAuthoriserId ||
-      this.incompatibleSubmitting()
-    ) {
+      !this.incompatibleChoiceReason.trim() ||
+      !this.incompatiblePatientInformed ||
+      (declaring ? !this.incompatibleUnreachableReason.trim() : !this.emergencyAuthoriserId) ||
+      (this.emergencyStatementRequired() && !this.emergencyNegativeStated)
+    );
+  }
+
+  submitIncompatibleRelease(additionalUnit = false): void {
+    const request = this.selectedRequest();
+    if (!request || this.incompatibleFormIncomplete() || this.incompatibleSubmitting()) {
       return;
     }
     const stating = this.emergencyStatementRequired();
-    if (stating && !this.emergencyNegativeStated) return;
+    const declaring = this.incompatibleDeclaring();
+    const positiveTier = this.incompatiblePositiveTier();
     this.incompatibleSubmitting.set(true);
     this.transfusion
       .emergencyRelease(request.id, {
         bloodUnitId: this.emergencyUnitId,
         releaseType: 'SEROLOGICALLY_INCOMPATIBLE',
         reason: this.emergencyReason.trim(),
-        authoriserUserId: this.emergencyAuthoriserId,
+        unitChoiceReason: this.incompatibleChoiceReason.trim(),
+        patientInformation: this.incompatiblePatientInformed as PatientInformedStatus,
+        // V381: a named physician, or (where the hospital enabled it) the declaration that none can be reached.
+        ...(declaring
+          ? {
+              physicianUnreachable: true,
+              unreachableReason: this.incompatibleUnreachableReason.trim(),
+            }
+          : { authoriserUserId: this.emergencyAuthoriserId }),
         ...(stating ? { negativeUnobtainable: true } : {}),
+        // V380: an O positive bag for a patient at risk records how the order was given, and the biologist.
+        ...(positiveTier ? { verbalOrder: this.emergencyVerbalOrder } : {}),
+        ...(positiveTier && this.emergencyBiologistId
+          ? { biologistUserId: this.emergencyBiologistId }
+          : {}),
+        // Who authorises the incompatible release and who ordered O positive are two names, each kept.
+        ...(positiveTier &&
+        this.emergencyOrderingId &&
+        this.emergencyOrderingId !== this.emergencyAuthoriserId
+          ? { orderingPhysicianUserId: this.emergencyOrderingId }
+          : {}),
+        ...(additionalUnit ? { additionalUnit: true } : {}),
       })
       .subscribe({
         next: () => {
@@ -1044,22 +1371,37 @@ export class TransfusionComponent implements OnInit {
         },
         error: (err: unknown) => {
           this.incompatibleSubmitting.set(false);
+          if (!additionalUnit && this.beyondRequested(err)) {
+            this.addUnitPrompt.set({
+              message: refusalReason(err),
+              retry: () => this.submitIncompatibleRelease(true),
+            });
+            return;
+          }
           this.toast.error(refusalReason(err) ?? this.translate.instant('TRANSFUSION.ISSUE_ERROR'));
           this.refreshEmergencyOptions(request);
         },
       });
   }
 
-  issueUnit(unit: BloodUnitResponse): void {
+  issueUnit(unit: BloodUnitResponse, additionalUnit = false): void {
     const request = this.selectedRequest();
     if (!request) return;
-    this.transfusion.issueUnit(request.id, unit.id).subscribe({
+    this.transfusion.issueUnit(request.id, unit.id, additionalUnit).subscribe({
       next: () => {
         this.toast.success(this.translate.instant('TRANSFUSION.UNIT_ISSUED'));
         this.refreshSelected();
       },
-      error: (err: unknown) =>
-        this.toast.error(refusalReason(err) ?? this.translate.instant('TRANSFUSION.ISSUE_ERROR')),
+      error: (err: unknown) => {
+        if (!additionalUnit && this.beyondRequested(err)) {
+          this.addUnitPrompt.set({
+            message: refusalReason(err),
+            retry: () => this.issueUnit(unit, true),
+          });
+          return;
+        }
+        this.toast.error(refusalReason(err) ?? this.translate.instant('TRANSFUSION.ISSUE_ERROR'));
+      },
     });
   }
 
@@ -1069,7 +1411,8 @@ export class TransfusionComponent implements OnInit {
     this.hangForm = {
       bloodUnitId: unit.id,
       verifiedByUserId: '',
-      verificationMethod: 'Wristband scan',
+      verifierSecret: '',
+      verificationMethod: this.translate.instant('TRANSFUSION.VERIFICATION_METHOD_DEFAULT'),
     };
     this.verifierCandidatesFailed.set(false);
     this.transfusion
@@ -1087,17 +1430,48 @@ export class TransfusionComponent implements OnInit {
 
   closeHang(): void {
     this.showHangModal.set(false);
+    // QA D4141: a colleague's code or password never outlives the dialog it was typed in.
+    this.hangForm.verifierSecret = '';
+  }
+
+  /**
+   * QA D4141: the second check is confirmed by the second checker, with their own factor. What
+   * the chosen colleague types: the code of their authenticator, or their password; a colleague
+   * with neither cannot confirm, and another one is chosen.
+   */
+  hangVerifierMethod(): 'TOTP' | 'PASSWORD' | 'UNAVAILABLE' | null {
+    const chosen = this.verifierCandidates().find(
+      (c) => c.userId === this.hangForm.verifiedByUserId,
+    );
+    return chosen ? (chosen.confirmationMethod ?? 'PASSWORD') : null;
+  }
+
+  /** The chosen colleague changed: what the previous one typed is not theirs. */
+  onHangVerifierChange(): void {
+    this.hangForm.verifierSecret = '';
+  }
+
+  hangIncomplete(): boolean {
+    return (
+      !this.hangForm.verifiedByUserId ||
+      this.hangVerifierMethod() === 'UNAVAILABLE' ||
+      !this.hangForm.verifierSecret
+    );
   }
 
   submitHang(): void {
     const request = this.selectedRequest();
-    if (!request || !this.hangForm.verifiedByUserId.trim()) return;
+    if (!request || this.hangIncomplete()) return;
     this.hangSubmitting.set(true);
+    const verifierSecret = this.hangForm.verifierSecret;
+    // Sent once: whatever the answer, the field is emptied (a code is spent, a password is not kept).
+    this.hangForm.verifierSecret = '';
     this.transfusion
       .startAdministration({
         requestId: request.id,
         bloodUnitId: this.hangForm.bloodUnitId,
         verifiedByUserId: this.hangForm.verifiedByUserId.trim(),
+        verifierSecret,
         verificationMethod: this.hangForm.verificationMethod.trim() || undefined,
       })
       .subscribe({
@@ -1268,6 +1642,7 @@ export class TransfusionComponent implements OnInit {
         return 'status-preliminary';
       case 'CROSSMATCHED':
       case 'ISSUED':
+      case 'QUARANTINED':
         return 'status-progress';
       case 'CANCELLED':
       case 'DISCARDED':

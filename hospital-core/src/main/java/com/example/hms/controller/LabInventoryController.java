@@ -37,7 +37,7 @@ public class LabInventoryController {
 
     @Operation(summary = "List inventory items for a hospital")
     @GetMapping("/hospital/{hospitalId}")
-    @PreAuthorize("hasAnyAuthority('ROLE_LAB_DIRECTOR','ROLE_LAB_MANAGER','ROLE_LAB_TECHNICIAN','ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('ROLE_LAB_DIRECTOR','ROLE_LAB_MANAGER','ROLE_LAB_TECHNICIAN','ROLE_LAB_SCIENTIST','ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')")
     public ResponseEntity<Page<LabInventoryItemResponseDTO>> list(
             @PathVariable UUID hospitalId,
             @ParameterObject Pageable pageable,
@@ -46,9 +46,25 @@ public class LabInventoryController {
         return ResponseEntity.ok(inventoryService.getByHospital(hospitalId, pageable, locale));
     }
 
+    @com.example.hms.validation.RejectsUnknownFields(com.example.hms.validation.RejectsUnknownFields.Kind.SEARCH)
+    public record InventorySearchRequest(
+        @jakarta.validation.constraints.NotBlank
+        @jakarta.validation.constraints.Size(max = 255) String query) {}
+
+    @Operation(summary = "Search inventory items for a hospital")
+    @PostMapping("/hospital/{hospitalId}/search")
+    @com.example.hms.security.ReadsOnly("a search: the term travels in the body so it stays out of URLs and logs")
+    @PreAuthorize("hasAnyAuthority('ROLE_LAB_DIRECTOR','ROLE_LAB_MANAGER','ROLE_LAB_TECHNICIAN','ROLE_LAB_SCIENTIST','ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')")
+    public ResponseEntity<Page<LabInventoryItemResponseDTO>> search(
+            @PathVariable UUID hospitalId, @ParameterObject Pageable pageable,
+            @Valid @RequestBody InventorySearchRequest request,
+            @RequestHeader(name = "Accept-Language", required = false) String lang) {
+        return ResponseEntity.ok(inventoryService.searchByHospital(hospitalId, request.query(), pageable, parseLocale(lang)));
+    }
+
     @Operation(summary = "Get inventory item by ID")
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('ROLE_LAB_DIRECTOR','ROLE_LAB_MANAGER','ROLE_LAB_TECHNICIAN','ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('ROLE_LAB_DIRECTOR','ROLE_LAB_MANAGER','ROLE_LAB_TECHNICIAN','ROLE_LAB_SCIENTIST','ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')")
     public ResponseEntity<LabInventoryItemResponseDTO> getById(
             @PathVariable UUID id,
             @RequestHeader(name = "Accept-Language", required = false) String lang) {
@@ -89,6 +105,39 @@ public class LabInventoryController {
         inventoryService.deactivate(id, locale);
         return ResponseEntity.noContent().build();
     }
+
+    // ── QA D4146 (r81, r82): the lots of an item ─────────────────────────
+
+    @Operation(summary = "Add a lot to an inventory item",
+        description = "A new lot of the item (lot number, expiry, quantity). The item's quantity is the sum of its lots.")
+    @PostMapping("/{id}/lots")
+    @PreAuthorize(LOT_WRITERS)
+    public ResponseEntity<LabInventoryItemResponseDTO> addLot(
+            @PathVariable UUID id,
+            @Valid @RequestBody com.example.hms.payload.dto.LabInventoryLotRequestDTO lot) {
+        return ResponseEntity.ok(inventoryService.addLot(id, lot));
+    }
+
+    @Operation(summary = "Change a lot of an inventory item")
+    @PutMapping("/{id}/lots/{lotId}")
+    @PreAuthorize(LOT_WRITERS)
+    public ResponseEntity<LabInventoryItemResponseDTO> updateLot(
+            @PathVariable UUID id,
+            @PathVariable UUID lotId,
+            @Valid @RequestBody com.example.hms.payload.dto.LabInventoryLotRequestDTO lot) {
+        return ResponseEntity.ok(inventoryService.updateLot(id, lotId, lot));
+    }
+
+    @Operation(summary = "Remove a used-up or withdrawn lot from an inventory item")
+    @DeleteMapping("/{id}/lots/{lotId}")
+    @PreAuthorize(LOT_WRITERS)
+    public ResponseEntity<LabInventoryItemResponseDTO> removeLot(@PathVariable UUID id, @PathVariable UUID lotId) {
+        return ResponseEntity.ok(inventoryService.removeLot(id, lotId));
+    }
+
+    /** The roles that write the inventory (create, update, deactivate). */
+    private static final String LOT_WRITERS =
+        "hasAnyAuthority('ROLE_LAB_DIRECTOR','ROLE_LAB_MANAGER','ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')";
 
     @Operation(summary = "Get low-stock items for a hospital")
     @GetMapping("/hospital/{hospitalId}/low-stock")

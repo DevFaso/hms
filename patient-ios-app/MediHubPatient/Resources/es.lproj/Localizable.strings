@@ -917,3 +917,41 @@
 /* G15: a fill waiting at the pharmacy counter */
 "medication_ready_for_collection" = "Lista para recoger en %@";
 "medication_ready_since" = "Desde el %@";
+
+"push_new_message_title" = "Nuevo mensaje";
+"push_new_message_body" = "Tienes un nuevo mensaje de tu equipo de atención.";
+"chat_attach_photo" = "Adjuntar una foto";
+
+"chat_remove_attachment" = "Quitar el archivo adjunto %d";
+
+"chat_attachment_failed" = "No se pudo enviar. Revisa el archivo adjunto y vuelve a intentarlo.";
+"chat_record_memo" = "Grabar un mensaje de voz";
+"chat_stop_memo" = "Finalizar el mensaje de voz";
+"chat_add_attachments" = "Adjuntar una foto o un mensaje de voz";
+"account_email_title" = "Cambiar el correo de la cuenta";
+"account_email_new" = "Nuevo correo de la cuenta";
+"account_email_request" = "Solicitar un código";
+"account_email_code" = "Código de verificación";
+"account_email_confirm" = "Confirmar el cambio";
+"account_email_sent" = "Revise el nuevo correo para obtener el código.";
+"account_email_undelivered" = "No se pudo confirmar el envío del código.";
+"account_email_restart" = "Volver a empezar";
+"account_email_done" = "Se cambió el correo de su cuenta.";
+"account_email_expired" = "La solicitud caducó. Solicite un nuevo código.";
+"account_email_failed" = "Falló la solicitud. Revise los datos y vuelva a intentarlo.";
+"recovery_contacts_title" = "Contactos de recuperación";
+"recovery_mfa" = "Autenticadores verificados";
+"recovery_verified" = "Verificado";
+"recovery_unverified" = "Sin verificar";
+"recovery_primary" = "Contacto principal";
+"recovery_send" = "Enviar un código a este contacto";
+"recovery_remove" = "Eliminar este contacto";
+"recovery_code" = "Código de verificación";
+"recovery_confirm" = "Confirmar";
+"recovery_phone" = "Teléfono de recuperación";
+"recovery_email" = "Correo de recuperación";
+"recovery_add" = "Añadir contacto";
+"recovery_failed" = "No se pudo completar la solicitud. Revise el contacto o el código y vuelva a intentarlo.";
+"recovery_cancel" = "Cancelar";
+
+"account_phone_title" = "Teléfono de la cuenta y del expediente";

@@ -598,55 +598,57 @@
                         <app-mar-dose-history [doses]="m.doseHistory ?? []" />
                       </td>
                       <td class="action-cell">
-                        @if (canRecordDose(m)) {
-                          @if (canDocumentCare()) {
-                            <button
-                              class="action-btn action-give"
-                              (click)="administerMedication(m.id)"
-                              [disabled]="actionInProgress() === m.id"
-                              [title]="'NURSE.ADMINISTER' | translate"
-                            >
-                              <span class="material-symbols-outlined">check_circle</span>
-                              {{ 'NURSE.GIVE' | translate }}
-                            </button>
+                        <div class="cell-box row-actions">
+                          @if (canRecordDose(m)) {
+                            @if (canDocumentCare()) {
+                              <button
+                                class="action-btn action-give"
+                                (click)="administerMedication(m.id)"
+                                [disabled]="actionInProgress() === m.id"
+                                [title]="'NURSE.ADMINISTER' | translate"
+                              >
+                                <span class="material-symbols-outlined">check_circle</span>
+                                {{ 'NURSE.GIVE' | translate }}
+                              </button>
+                            }
+                            @if (canDocumentCare()) {
+                              <button
+                                class="action-btn action-hold"
+                                (click)="promptHoldRefuse(m.id, 'HELD')"
+                                [disabled]="actionInProgress() === m.id"
+                                [title]="'NURSE.HOLD' | translate"
+                              >
+                                <span class="material-symbols-outlined">pause_circle</span>
+                                {{ 'NURSE.HOLD' | translate }}
+                              </button>
+                            }
+                            @if (canDocumentCare()) {
+                              <button
+                                class="action-btn action-refuse"
+                                (click)="promptHoldRefuse(m.id, 'REFUSED')"
+                                [disabled]="actionInProgress() === m.id"
+                                [title]="'NURSE.REFUSE' | translate"
+                              >
+                                <span class="material-symbols-outlined">cancel</span>
+                                {{ 'NURSE.REFUSE' | translate }}
+                              </button>
+                            }
+                          } @else if (m.status === 'UPCOMING') {
+                            <span class="action-upcoming">
+                              <span class="material-symbols-outlined" aria-hidden="true"
+                                >schedule</span
+                              >
+                              {{ 'NURSE.NOT_YET_DUE' | translate }}
+                            </span>
+                          } @else {
+                            <span class="action-done">
+                              <span class="material-symbols-outlined" aria-hidden="true"
+                                >task_alt</span
+                              >
+                              {{ 'NURSE.COURSE_ENDED' | translate }}
+                            </span>
                           }
-                          @if (canDocumentCare()) {
-                            <button
-                              class="action-btn action-hold"
-                              (click)="promptHoldRefuse(m.id, 'HELD')"
-                              [disabled]="actionInProgress() === m.id"
-                              [title]="'NURSE.HOLD' | translate"
-                            >
-                              <span class="material-symbols-outlined">pause_circle</span>
-                              {{ 'NURSE.HOLD' | translate }}
-                            </button>
-                          }
-                          @if (canDocumentCare()) {
-                            <button
-                              class="action-btn action-refuse"
-                              (click)="promptHoldRefuse(m.id, 'REFUSED')"
-                              [disabled]="actionInProgress() === m.id"
-                              [title]="'NURSE.REFUSE' | translate"
-                            >
-                              <span class="material-symbols-outlined">cancel</span>
-                              {{ 'NURSE.REFUSE' | translate }}
-                            </button>
-                          }
-                        } @else if (m.status === 'UPCOMING') {
-                          <span class="action-upcoming">
-                            <span class="material-symbols-outlined" aria-hidden="true"
-                              >schedule</span
-                            >
-                            {{ 'NURSE.NOT_YET_DUE' | translate }}
-                          </span>
-                        } @else {
-                          <span class="action-done">
-                            <span class="material-symbols-outlined" aria-hidden="true"
-                              >task_alt</span
-                            >
-                            {{ 'NURSE.COURSE_ENDED' | translate }}
-                          </span>
-                        }
+                        </div>
                       </td>
                     </tr>
                   }
@@ -1594,9 +1596,12 @@
       <!-- QA D1304 (D1272 NOT_FIXED in round 28): the label is visible and
            starred, like the witness below it; an sr-only label showed the
            reader no marker. -->
-      <label class="mar-reason-label" for="mar-reason-input"
-        >{{ 'NURSE.MAR_REASON_LABEL' | translate }} *</label
-      >
+      <label class="mar-reason-label" for="mar-reason-input">
+        {{ 'NURSE.MAR_REASON_LABEL' | translate }} *
+        @if (reasonPrompt()?.action === 'GIVEN') {
+          <small>{{ 'CLINICAL_OVERRIDE.MIN_REASON_HINT' | translate }}</small>
+        }
+      </label>
       <textarea
         id="mar-reason-input"
         class="reason-input"
@@ -1641,8 +1646,9 @@
     [confirmKey]="earlyDoseKeys().confirm"
     dismissKey="COMMON.BACK"
     [busy]="!!actionInProgress()"
+    [error]="earlyDoseError()"
     (confirmed)="confirmEarlyDose($event)"
-    (cancelled)="earlyDose.set(null)"
+    (cancelled)="earlyDose.set(null); earlyDoseError.set(null)"
   >
     <p class="form-error" role="alert" data-testid="early-dose-why">{{ early.why }}</p>
   </app-reason-dialog>
@@ -1659,8 +1665,9 @@
     confirmKey="ORDER_REVIEW.GIVEN_BEFORE_CONFIRM"
     dismissKey="COMMON.BACK"
     [busy]="!!actionInProgress()"
+    [error]="givenBeforeError()"
     (confirmed)="confirmGivenBeforeHold($event)"
-    (cancelled)="givenBeforeHold.set(null)"
+    (cancelled)="givenBeforeHold.set(null); givenBeforeError.set(null)"
   >
     <p class="form-error" role="alert" data-testid="given-before-why">{{ prior.why }}</p>
     <div class="field">
@@ -1729,7 +1736,7 @@
           />
         </div>
         <div class="vitals-field">
-          <label for="vf-rr">{{ 'NURSE.RESP_RATE' | translate }} (bpm)</label>
+          <label for="vf-rr">{{ 'NURSE.RESP_RATE' | translate }} (/min)</label>
           <input
             id="vf-rr"
             type="number"
@@ -1879,12 +1886,14 @@
           />
         </div>
         <!-- Policy 2026-11-20 (provisional): optional additional concerns, read by the server's maternal early warning. -->
-        <div class="vitals-field vitals-field-full">
-          <app-maternal-concerns
-            [selected]="vitalsForm().maternalConcerns ?? []"
-            (selectedChange)="updateVitalsMaternalConcerns($event)"
-          />
-        </div>
+        @if (showVitalsMaternalConcerns()) {
+          <div class="vitals-field vitals-field-full">
+            <app-maternal-concerns
+              [selected]="vitalsForm().maternalConcerns ?? []"
+              (selectedChange)="updateVitalsMaternalConcerns($event)"
+            />
+          </div>
+        }
         <div class="vitals-field vitals-field-full">
           <label for="vf-notes">{{ 'NURSE.NOTES' | translate }}</label>
           <textarea

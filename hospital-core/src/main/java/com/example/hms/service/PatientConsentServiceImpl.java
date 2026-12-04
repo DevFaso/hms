@@ -27,26 +27,48 @@ public class PatientConsentServiceImpl implements PatientConsentService {
     private final PatientConsentMapper consentMapper;
     private final PatientMapper patientMapper;
     private final HospitalMapper hospitalMapper;
+    private final com.example.hms.utility.RoleValidator roleValidator;
 
     @Override
     @Transactional(readOnly = true)
     public Page<PatientConsentResponseDTO> getAllConsents(Pageable pageable) {
-        return consentRepository.findAll(pageable).map(this::mapWithDetails);
+        UUID scope = roleValidator.requireActiveHospitalId();
+        return mapPage(scope == null ? consentRepository.findAll(pageable)
+            : consentRepository.findVisibleInHospital(scope, null, pageable), scope);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Page<PatientConsentResponseDTO> getConsentsByPatient(UUID patientId, Pageable pageable) {
-        return consentRepository.findAllByPatientId(patientId, pageable).map(this::mapWithDetails);
+        UUID scope = roleValidator.requireActiveHospitalId();
+        return mapPage(scope == null ? consentRepository.findAllByPatientId(patientId, pageable)
+            : consentRepository.findVisibleInHospital(scope, patientId, pageable), scope);
     }
 
-    private PatientConsentResponseDTO mapWithDetails(PatientConsent consent) {
-        PatientResponseDTO patientDTO = patientMapper.toPatientDTO(
-            consent.getPatient(),
-            consent.getFromHospital().getId(),
-            true,
-            true
-        );
+    @Override
+    @Transactional(readOnly = true)
+    public Page<PatientConsentResponseDTO> getOwnConsents(UUID patientId, Pageable pageable) {
+        if (patientId == null) {
+            return Page.empty(pageable);
+        }
+        return mapPage(consentRepository.findAllByPatientId(patientId, pageable), null);
+    }
+
+    private Page<PatientConsentResponseDTO> mapPage(Page<PatientConsent> page, UUID scope) {
+        java.util.Map<UUID, java.util.List<PatientConsent>> byHospital = page.getContent().stream()
+            .collect(java.util.stream.Collectors.groupingBy(consent -> scope != null ? scope : consent.getFromHospital().getId()));
+        java.util.Map<PatientConsent, PatientResponseDTO> patients = new java.util.IdentityHashMap<>();
+        byHospital.forEach((hospitalId, consents) -> {
+            java.util.List<PatientResponseDTO> mapped = patientMapper.toPatientDTOs(
+                consents.stream().map(PatientConsent::getPatient).toList(), hospitalId);
+            for (int index = 0; index < consents.size(); index++) {
+                patients.put(consents.get(index), mapped.get(index));
+            }
+        });
+        return page.map(consent -> mapWithDetails(consent, patients.get(consent)));
+    }
+
+    private PatientConsentResponseDTO mapWithDetails(PatientConsent consent, PatientResponseDTO patientDTO) {
         HospitalResponseDTO fromHospitalDTO = hospitalMapper.toHospitalDTO(consent.getFromHospital());
         HospitalResponseDTO toHospitalDTO = hospitalMapper.toHospitalDTO(consent.getToHospital());
         return consentMapper.toDto(consent, patientDTO, fromHospitalDTO, toHospitalDTO);

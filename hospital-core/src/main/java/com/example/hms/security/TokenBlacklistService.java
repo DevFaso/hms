@@ -76,4 +76,34 @@ public interface TokenBlacklistService {
     default boolean isSessionRevoked(String sessionId) {
         return sessionId != null && !sessionId.isBlank() && isBlacklisted(SESSION_KEY_PREFIX + sessionId);
     }
+
+    /**
+     * Marks the sign-in session {@code sessionId} as locked (the idle lock
+     * screen is up) since {@code lockedAtMs}, until {@link #unlockSession} or
+     * {@code expirationMs}. While it is locked the filters admit only the
+     * requests of {@link SessionLockGate}. A blank id is ignored.
+     */
+    void lockSession(String sessionId, long lockedAtMs, long expirationMs);
+
+    /** Whether the session's screen is locked ({@link #lockSession}); {@code false} for a blank id. */
+    boolean isSessionLocked(String sessionId);
+
+    /** When the session was locked, in epoch milliseconds, or {@code null} when it is not locked. */
+    Long sessionLockedAt(String sessionId);
+
+    /**
+     * Lifts the lock of {@code sessionId}: its holder authenticated again. The
+     * time of the unlock is kept ({@link #sessionUnlockedAt}) for as long as a
+     * token of the session can live, so another tab of the session that still
+     * remembers the lock can tell it was lifted after it (QA D4805).
+     */
+    void unlockSession(String sessionId);
+
+    /** How long an unlock is remembered: the refresh token's longest life. */
+    long UNLOCK_REMEMBERED_MS = 7L * 24 * 60 * 60 * 1000;
+
+    /** When the session's lock was last lifted, in epoch milliseconds, or {@code null}. */
+    default Long sessionUnlockedAt(String sessionId) {
+        return null;
+    }
 }

@@ -26,7 +26,6 @@ import com.example.hms.repository.pharmacy.PharmacyRepository;
 import com.example.hms.repository.pharmacy.StockLotRepository;
 import com.example.hms.repository.pharmacy.StockTransactionRepository;
 import com.example.hms.service.AuditEventLogService;
-import com.example.hms.service.NotificationService;
 import com.example.hms.utility.RoleValidator;
 import jakarta.persistence.EntityManager;
 import com.example.hms.validation.PickedDayNotInFutureValidator;
@@ -68,7 +67,7 @@ public class InventoryServiceImpl implements InventoryService {
     private final StockTransactionMapper stockTransactionMapper;
     private final RoleValidator roleValidator;
     private final AuditEventLogService auditEventLogService;
-    private final NotificationService notificationService;
+    private final LowStockAlertDelivery lowStockAlertDelivery;
     private final MessageSource messageSource;
     /** QA D655: a controlled substance is received in front of a witness. */
     private final ControlledStockWitness controlledStockWitness;
@@ -86,6 +85,11 @@ public class InventoryServiceImpl implements InventoryService {
     public InventoryItemResponseDTO createInventoryItem(InventoryItemRequestDTO dto) {
         Pharmacy pharmacy = resolvePharmacy(dto.getPharmacyId());
         enforceHospitalScope(pharmacy);
+        // QA D4182 (r81): only one of the hospital's own stores holds its stock.
+        PharmacyStores.requireOwnStore(pharmacy, "pharmacyId");
+        // D3943: transfer-created items and manually created items share this store lock.
+        pharmacyRepository.findLockedByIdAndHospitalId(pharmacy.getId(), pharmacy.getHospital().getId())
+            .orElseThrow(() -> new ResourceNotFoundException("pharmacy.notFound", pharmacy.getId()));
 
         MedicationCatalogItem medication = resolveMedication(dto.getMedicationCatalogItemId());
 
@@ -114,10 +118,13 @@ public class InventoryServiceImpl implements InventoryService {
 
         // Review of #1239: a price is set by the store manager or a hospital admin, and kept in the history.
         PriceChange priceChange = priceChangeOf(null, dto, pharmacy);
+        FreeOfChargeChange freeChange = freeOfChargeChangeOf(null, dto, pharmacy);
         InventoryItem entity = inventoryItemMapper.toEntity(dto, pharmacy, medication);
         entity.setQuantityOnHand(java.math.BigDecimal.ZERO);
+        applyFreeOfCharge(entity, freeChange);
         InventoryItem saved = inventoryItemRepository.save(entity);
         keepPriceChange(saved, priceChange);
+        keepFreeOfChargeChange(saved, freeChange);
         return inventoryItemMapper.toResponseDTO(saved);
     }
 
@@ -138,6 +145,13 @@ public class InventoryServiceImpl implements InventoryService {
      */
     private PriceChange priceChangeOf(InventoryItem existing, InventoryItemRequestDTO dto, Pharmacy pharmacy) {
         BigDecimal current = existing != null ? existing.getUnitPrice() : null;
+        // Review of #1380 (F1): 0 is never a new selling price. "Free" is said with the free-of-charge reason, which
+        // is kept in the history; a price of 0 read as "no price" was overwritten by a transfer. An item that
+        // already carries 0 (set before this rule) is still saved with its 0 unchanged.
+        if (dto.getUnitPrice() != null && dto.getUnitPrice().signum() == 0
+                && (current == null || current.signum() != 0)) {
+            throw new com.example.hms.exception.FieldBusinessException("unitPrice", "pharmacy.price.zeroRefused");
+        }
         if (dto.getUnitPrice() == null || PharmacyPriceHistory.samePrice(current, dto.getUnitPrice())) {
             return null;
         }
@@ -160,6 +174,84 @@ public class InventoryServiceImpl implements InventoryService {
         }
         com.example.hms.utility.CardNumbers.requireNone(reason, FIELD_PRICE_REASON);
         return new PriceChange(current, dto.getUnitPrice(), reason, userId);
+    }
+
+    /** QA D4181 (r81): a change of the free-of-charge standing asked for on the item form, checked. */
+    private record FreeOfChargeChange(boolean free, String reason, UUID changedBy) {
+    }
+
+    private static final String FIELD_FREE_REASON = "freeOfChargeReason";
+    /** How the price history words an item documented as free; the reason typed follows. */
+    static final String FREE_OF_CHARGE_PREFIX = "Gratuit : ";
+
+    /**
+     * QA D4181 (r81): an item with no selling price can no longer be handed over, so "free" is said out loud: the
+     * store manager or a hospital administrator documents it with a reason, and the same people withdraw it with
+     * one. Null when the request leaves the standing as it is (a pharmacist still edits thresholds and the unit).
+     */
+    private FreeOfChargeChange freeOfChargeChangeOf(InventoryItem existing, InventoryItemRequestDTO dto,
+                                                    Pharmacy pharmacy) {
+        boolean current = PharmacyListPrice.isFree(existing);
+        if (dto.getFreeOfCharge() == null) {
+            return null;
+        }
+        boolean wanted = dto.getFreeOfCharge();
+        String reason = trimmedOrEmpty(wanted ? dto.getFreeOfChargeReason() : dto.getPriceChangeReason());
+        if (wanted == current && (!wanted || reason.isEmpty() || reason.equals(existing.getFreeOfChargeReason()))) {
+            return null;
+        }
+        UUID hospitalId = pharmacy != null && pharmacy.getHospital() != null ? pharmacy.getHospital().getId() : null;
+        UUID userId = roleValidator.getCurrentUserId();
+        if (hospitalId == null || userId == null || !roleValidator.canSetPharmacyPrice(userId, hospitalId)) {
+            throw new com.example.hms.exception.FieldBusinessException("freeOfCharge", "pharmacy.price.roleRequired");
+        }
+        String field = wanted ? FIELD_FREE_REASON : FIELD_PRICE_REASON;
+        if (reason.isEmpty()) {
+            throw new com.example.hms.exception.FieldBusinessException(field,
+                    wanted ? "pharmacy.price.freeReasonRequired" : "pharmacy.price.reasonRequired");
+        }
+        if (reason.length() > 500 - FREE_OF_CHARGE_PREFIX.length()) {
+            throw new com.example.hms.exception.FieldBusinessException(field, "pharmacy.price.reasonTooLong");
+        }
+        com.example.hms.utility.CardNumbers.requireNone(reason, field);
+        return new FreeOfChargeChange(wanted, reason, userId);
+    }
+
+    private static void applyFreeOfCharge(InventoryItem item, FreeOfChargeChange change) {
+        if (change != null) {
+            item.setFreeOfChargeReason(change.free() ? change.reason() : null);
+        }
+    }
+
+    /** The history row and the audit event of a free-of-charge change: free reads as "no price" from then on. */
+    private void keepFreeOfChargeChange(InventoryItem item, FreeOfChargeChange change) {
+        if (change == null) {
+            return;
+        }
+        BigDecimal listed = item.getUnitPrice() != null && item.getUnitPrice().signum() > 0 ? item.getUnitPrice() : null;
+        priceHistory.keep(item, change.free() ? listed : null, change.free() ? null : listed,
+                change.free() ? FREE_OF_CHARGE_PREFIX + change.reason() : change.reason(), change.changedBy(),
+                java.time.LocalDateTime.now(clock));
+        // The same event and wording as a price change: free of charge is a change of what the item costs.
+        logAudit(AuditEventType.PHARMACY_PRICE_CHANGED, "Pharmacy selling price changed", item.getId().toString());
+        if (change.free()) {
+            closePricingTask(item);
+        }
+    }
+
+    /** Review of #1380 (F3): the pricing task an unpriced fill raised. A unit test built by hand may omit it. */
+    private UnpricedFillRelease unpricedFillRelease;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setUnpricedFillRelease(UnpricedFillRelease unpricedFillRelease) {
+        this.unpricedFillRelease = unpricedFillRelease;
+    }
+
+    /** Review of #1380 (F3): the item is priced or documented as free; the task to price it is done. */
+    private void closePricingTask(InventoryItem item) {
+        if (unpricedFillRelease != null && item.getPharmacy() != null && item.getMedicationCatalogItem() != null) {
+            unpricedFillRelease.priced(item.getPharmacy().getId(), item.getMedicationCatalogItem().getId());
+        }
     }
 
     @Override
@@ -193,13 +285,16 @@ public class InventoryServiceImpl implements InventoryService {
                 java.time.LocalDateTime.now(clock));
         // Ids only: the prices and the reason stay on the history row.
         logAudit(AuditEventType.PHARMACY_PRICE_CHANGED, "Pharmacy selling price changed", item.getId().toString());
+        if (change.newPrice() != null && change.newPrice().signum() > 0) {
+            closePricingTask(item);
+        }
     }
 
     /**
      * QA D208: molecule + strength + form, accent- and case-insensitive, or
      * null when the catalogue row does not name its molecule.
      */
-    private static String sameDrugKey(MedicationCatalogItem medication) {
+    static String sameDrugKey(MedicationCatalogItem medication) {
         if (medication == null) {
             return null;
         }
@@ -245,7 +340,8 @@ public class InventoryServiceImpl implements InventoryService {
             return inventoryItemRepository.findAll(pageable)
                     .map(inventoryItemMapper::toResponseDTO);
         }
-        return inventoryItemRepository.findByPharmacyHospitalIdAndActiveTrue(hospitalId, pageable)
+        return inventoryItemRepository.findByPharmacyHospitalIdAndPharmacyPharmacyTypeAndActiveTrue(hospitalId,
+                        com.example.hms.enums.PharmacyType.HOSPITAL_DISPENSARY, pageable)
                 .map(inventoryItemMapper::toResponseDTO);
     }
 
@@ -263,19 +359,39 @@ public class InventoryServiceImpl implements InventoryService {
         }
         // Review of #1239: checked against the price the item has now, before the mapper overwrites it.
         PriceChange priceChange = priceChangeOf(item, dto, item.getPharmacy());
+        FreeOfChargeChange freeChange = freeOfChargeChangeOf(item, dto, item.getPharmacy());
         inventoryItemMapper.updateEntity(item, dto);
+        applyFreeOfCharge(item, freeChange);
         InventoryItem saved = inventoryItemRepository.save(item);
         keepPriceChange(saved, priceChange);
+        keepFreeOfChargeChange(saved, freeChange);
         return inventoryItemMapper.toResponseDTO(saved);
     }
 
     @Override
     @Transactional
-    public void deactivateInventoryItem(UUID id) {
+    public void deactivateInventoryItem(UUID id, String reason) {
         InventoryItem item = resolveInventoryItem(id);
         enforceHospitalScope(item.getPharmacy());
+        // QA D4197 (r81): 40 units on the shelf left the active inventory in one call, with no reason and no trace.
+        // An item that still holds stock is deactivated only with its reason, and the refusal says what it holds.
+        String why = reason == null ? "" : reason.trim();
+        BigDecimal onHand = item.getQuantityOnHand() == null ? BigDecimal.ZERO : item.getQuantityOnHand();
+        if (onHand.signum() > 0 && why.isEmpty()) {
+            throw new com.example.hms.exception.FieldBusinessException("reason", "inventoryItem.deactivate.reasonRequired",
+                com.example.hms.utility.DisplayNumbers.countedUnit(onHand, item.getUnit(),
+                    com.example.hms.utility.DisplayNumbers.requestLocale()));
+        }
+        if (why.length() > 300) {
+            throw new com.example.hms.exception.FieldBusinessException("reason", "inventoryItem.deactivate.reasonTooLong");
+        }
+        boolean wasActive = item.isActive();
         item.setActive(false);
         inventoryItemRepository.save(item);
+        if (wasActive) {
+            // Ids and the quantity only: the reason is the user's own text, kept as they wrote it.
+            logDeactivation(item, onHand, why);
+        }
     }
 
     /**
@@ -521,6 +637,11 @@ public class InventoryServiceImpl implements InventoryService {
     public StockLotResponseDTO receiveStock(StockLotRequestDTO dto) {
         InventoryItem item = resolveInventoryItem(dto.getInventoryItemId());
         enforceHospitalScope(item.getPharmacy());
+        // QA D4182 (r81): goods are received into the hospital's own stores, never a partner's.
+        PharmacyStores.requireOwnStore(item.getPharmacy(), "inventoryItemId");
+        // Validate stock and pack metadata from the locked row, including legacy items not yet tracked by lot.
+        inventoryItemRepository.lockById(item.getId());
+        refreshIfManaged(item);
         receiveInUnits(item, dto);
 
         validateReceiptQuantitiesAndDates(dto);
@@ -533,7 +654,27 @@ public class InventoryServiceImpl implements InventoryService {
         if (dto.getUnitCost() != null && dto.getUnitCost().signum() < 0) {
             throw new com.example.hms.exception.FieldBusinessException("unitCost", "stockTransaction.unitCost.min");
         }
+        // D3946: serialise validation with goods-in for this item; a concurrent receipt sees the committed batch.
+        StockLotBalance.requireReconciled(item, stockLotRepository.sumRemainingForItem(item.getId()));
+        if (dto.getLotNumber() != null) {
+            dto.setLotNumber(dto.getLotNumber().trim());
+        }
         requireConsistentLotExpiry(item, dto);
+        List<StockLot> matching = stockLotRepository.findSameLot(item.getId(), dto.getLotNumber(), dto.getExpiryDate());
+        if (matching.size() > 1) {
+            throw new com.example.hms.exception.FieldBusinessException("lotNumber", "pharmacy.inventory.lot.duplicate");
+        }
+
+        if (!matching.isEmpty()) {
+            StockLot existing = matching.getFirst();
+            if (dto.getUnitCost() != null && (existing.getUnitCost() == null
+                || dto.getUnitCost().compareTo(existing.getUnitCost()) != 0)) {
+                throw new com.example.hms.exception.FieldBusinessException("unitCost", "pharmacy.inventory.lot.costMismatch");
+            }
+            if (dto.getRemainingQuantity() != null && dto.getRemainingQuantity().compareTo(dto.getInitialQuantity()) != 0) {
+                throw new com.example.hms.exception.FieldBusinessException("remainingQuantity", "pharmacy.inventory.lot.partialTopUp");
+            }
+        }
 
         // The receipt is recorded against the signed-in user (D82): a
         // caller-supplied receiver let one user book a delivery in a
@@ -549,28 +690,18 @@ public class InventoryServiceImpl implements InventoryService {
         User witness = ControlledStockWitness.isControlled(item)
             ? controlledStockWitness.resolve(dto.getWitnessedBy(), item, receivedByUser) : null;
 
-        // QA D733: the same lot received twice made two rows, so the FEFO
-        // pick, the counts and the expiry report saw two batches. A further
-        // delivery of a batch adds to its row; the item row is locked so two
-        // receipts of a new lot at once still make one row.
-        BigDecimal received = dto.getRemainingQuantity() != null
+        // A further delivery of the same unambiguous batch tops up its existing row (D733).
+        BigDecimal received = matching.isEmpty() && dto.getRemainingQuantity() != null
             ? dto.getRemainingQuantity() : dto.getInitialQuantity();
-        StockLot savedLot = null;
-        if (dto.getLotNumber() != null && dto.getExpiryDate() != null) {
-            inventoryItemRepository.lockById(item.getId());
-            List<StockLot> same = stockLotRepository.findSameLot(item.getId(), dto.getLotNumber().trim(),
-                dto.getExpiryDate());
-            if (!same.isEmpty()) {
-                savedLot = same.get(0);
-                stockLotRepository.addReceipt(savedLot.getId(), dto.getInitialQuantity(),
-                    LocalDateTime.now(ZoneId.systemDefault()));
-                received = dto.getInitialQuantity();
-                refreshIfManaged(savedLot);
+        StockLot savedLot;
+        if (matching.isEmpty()) {
+            savedLot = stockLotRepository.saveAndFlush(stockLotMapper.toEntity(dto, item, receivedByUser));
+        } else {
+            savedLot = matching.getFirst();
+            if (stockLotRepository.addReceipt(savedLot.getId(), received, LocalDateTime.now(ZoneId.systemDefault())) != 1) {
+                throw new com.example.hms.exception.FieldBusinessException("lotNumber", "pharmacy.inventory.lot.duplicate");
             }
-        }
-        if (savedLot == null) {
-            StockLot lot = stockLotMapper.toEntity(dto, item, receivedByUser);
-            savedLot = stockLotRepository.save(lot);
+            refreshIfManaged(savedLot);
         }
 
         // Update quantity on hand: atomically, so a fill or a return of the
@@ -580,7 +711,7 @@ public class InventoryServiceImpl implements InventoryService {
 
         // Record stock transaction
         recordStockTransaction(item, savedLot, StockTransactionType.RECEIPT,
-                received, "Stock receipt: lot " + savedLot.getLotNumber(), witness);
+                received, "Stock receipt: lot " + savedLot.getLotNumber(), witness, dto);
 
         // Audit
         logAudit(AuditEventType.STOCK_RECEIPT,
@@ -691,28 +822,21 @@ public class InventoryServiceImpl implements InventoryService {
             return;
         }
         List<InventoryItem> lowStock = inventoryItemRepository.findBelowReorderThresholdByHospital(hospitalId);
-        // The alert is pushed to the user who triggered the sweep, so the
-        // recipient IS the caller and the request locale is the right one.
+        // Delivery resolves the pharmacy team's live hospital assignments, independently of the caller.
         // The audit row is read by everyone, each in their own language
         // (QA D894): it is written in English, the shape the portal's
         // pattern reads, whatever the caller's language.
         Locale locale = LocaleContextHolder.getLocale();
-        String unknown = messageSource.getMessage("inventory.lowStock.unknown", null, locale);
         String unknownForAudit = messageSource.getMessage("inventory.lowStock.unknown", null, Locale.ENGLISH);
         for (InventoryItem item : lowStock) {
             boolean hasMedication = item.getMedicationCatalogItem() != null;
             boolean hasPharmacy = item.getPharmacy() != null;
             String onHand = String.valueOf(item.getQuantityOnHand());
             String threshold = String.valueOf(item.getReorderThreshold());
-            // QA D1235 class: the alert reader sees the drug in their own language.
-            String drugName = hasMedication
-                ? com.example.hms.utility.DrugDisplayNames.forReader(item.getMedicationCatalogItem(), locale) : null;
-            Object[] alertArgs = {drugName != null ? drugName : unknown,
-                hasPharmacy ? item.getPharmacy().getName() : unknown, onHand, threshold};
             Object[] auditArgs = {hasMedication ? item.getMedicationCatalogItem().getNameFr() : unknownForAudit,
                 hasPharmacy ? item.getPharmacy().getName() : unknownForAudit, onHand, threshold};
 
-            pushReorderAlert(item, alertArgs);
+            pushReorderAlert(item);
 
             logAudit(AuditEventType.STOCK_REORDER_ALERT,
                 messageSource.getMessage("inventory.lowStock.notification", auditArgs, Locale.ENGLISH),
@@ -722,16 +846,10 @@ public class InventoryServiceImpl implements InventoryService {
 
     // ── Private helpers ──────────────────────────────────────────────────
 
-    /** Pushes the low-stock alert to the caller who triggered the sweep; a failure never stops the sweep. */
-    private void pushReorderAlert(InventoryItem item, Object[] alertArgs) {
+    /** One item's failed delivery must not stop the remaining items. */
+    private void pushReorderAlert(InventoryItem item) {
         try {
-            UUID currentUserId = roleValidator.getCurrentUserId();
-            if (currentUserId == null) {
-                return;
-            }
-            userRepository.findById(currentUserId).ifPresent(user ->
-                notificationService.createNotification("inventory.lowStock.notification", alertArgs,
-                    user.getUsername(), "REORDER_ALERT"));
+            lowStockAlertDelivery.deliver(item.getId());
         } catch (Exception e) {
             log.warn("Failed to send reorder alert for item {}: {}", item.getId(), e.getMessage());
         }
@@ -777,6 +895,12 @@ public class InventoryServiceImpl implements InventoryService {
     private void recordStockTransaction(InventoryItem item, StockLot lot,
                                         StockTransactionType type, BigDecimal quantity, String reason,
                                         User witness) {
+        recordStockTransaction(item, lot, type, quantity, reason, witness, null);
+    }
+
+    private void recordStockTransaction(InventoryItem item, StockLot lot,
+                                        StockTransactionType type, BigDecimal quantity, String reason,
+                                        User witness, StockLotRequestDTO receipt) {
         User performer = resolveCurrentUser();
         StockTransaction tx = StockTransaction.builder()
                 .inventoryItem(item)
@@ -787,7 +911,24 @@ public class InventoryServiceImpl implements InventoryService {
                 .performedByUser(performer)
                 .witnessedByUser(witness)
                 .build();
+        if (receipt != null) {
+            tx.setLotNumber(receipt.getLotNumber());
+            tx.setExpiryDate(receipt.getExpiryDate());
+            tx.setSupplier(receipt.getSupplier());
+            tx.setUnitCost(receipt.getUnitCost());
+            tx.setReceiptDate(receipt.getReceivedDate());
+            tx.setReceiptNotes(receipt.getNotes());
+        }
         stockTransactionRepository.save(tx);
+    }
+
+    /** QA D4197: who deactivated an item, what it still held, and why, on the audit trail. */
+    private void logDeactivation(InventoryItem item, BigDecimal onHand, String reason) {
+        logAudit(AuditEventType.CONFIGURATION_CHANGED,
+            "Inventory item deactivated with "
+                + com.example.hms.utility.DisplayNumbers.quantity(onHand, java.util.Locale.ENGLISH) + " on hand"
+                + (reason.isEmpty() ? "" : "; reason: " + reason),
+            item.getId() == null ? null : item.getId().toString());
     }
 
     private void logAudit(AuditEventType eventType, String description, String resourceId) {

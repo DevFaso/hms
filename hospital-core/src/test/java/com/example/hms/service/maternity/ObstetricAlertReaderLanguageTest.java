@@ -121,6 +121,9 @@ class ObstetricAlertReaderLanguageTest {
             .typeLabel("hémorragie")
             .alertMessage("Pertes sanguines estimées 1200 ml : seuil d'hémorragie du post-partum atteint.")
             .alertMessageKey("labor.alert.msg.labor-pph").alertMessageArgs(List.of(1200))
+            // Its first notice went out long ago: the first step of the ladder is due.
+            .firstNoticeFiledAt(java.time.LocalDateTime.of(2000, 1, 1, 0, 0))
+            .lastEscalationAt(java.time.LocalDateTime.of(2000, 1, 1, 0, 0))
             .escalationLevel((short) 0).build();
         row.setId(UUID.randomUUID());
         when(escalationRepository.findById(row.getId())).thenReturn(Optional.of(row));
@@ -131,14 +134,16 @@ class ObstetricAlertReaderLanguageTest {
         when(patientRepository.findByIdUnscoped(PATIENT)).thenReturn(Optional.of(p));
 
         assertThat(worker.escalateOne(row.getId())).isTrue();
-        Object[] args = sentArgs(ObstetricAlertEscalationWorker.REMINDER_KEY);
+        Object[] args = sentArgs(ObstetricAlertEscalationWorker.COVER_STEP_KEY);
 
-        assertThat(read(ObstetricAlertEscalationWorker.REMINDER_KEY, args, Locale.FRENCH))
-            .contains("rappel 1").contains("Pertes sanguines estimées 1200 ml");
-        String es = read(ObstetricAlertEscalationWorker.REMINDER_KEY, args, Locale.of("es"));
-        String en = read(ObstetricAlertEscalationWorker.REMINDER_KEY, args, Locale.ENGLISH);
-        assertThat(es).contains("recordatorio 1").contains("Pérdida de sangre estimada 1200 ml");
-        assertThat(en).contains("reminder 1").contains("Estimated blood loss 1200 ml");
+        // QA D4106 (r81): the first step says the alert was passed to the covering clinician.
+        assertThat(read(ObstetricAlertEscalationWorker.COVER_STEP_KEY, args, Locale.FRENCH))
+            .contains("clinicien de couverture").doesNotContain("rappel")
+            .contains("Pertes sanguines estimées 1200 ml");
+        String es = read(ObstetricAlertEscalationWorker.COVER_STEP_KEY, args, Locale.of("es"));
+        String en = read(ObstetricAlertEscalationWorker.COVER_STEP_KEY, args, Locale.ENGLISH);
+        assertThat(es).contains("clínico de guardia").contains("Pérdida de sangre estimada 1200 ml");
+        assertThat(en).contains("covering clinician").contains("Estimated blood loss 1200 ml");
         assertNoFrench(es);
         assertNoFrench(en);
     }

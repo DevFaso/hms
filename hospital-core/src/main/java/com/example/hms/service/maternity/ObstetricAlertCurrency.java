@@ -39,6 +39,11 @@ import java.util.Optional;
  *       alert a corrected outcome took off the record (provisional, 2026-11-14).</li>
  *   <li>A newborn's Apgar alert stops once that baby is a confirmed stillbirth
  *       (provisional, 2026-11-14).</li>
+ *   <li>An adult HIGH NEWS2 (QA D3862): a later complete vital set of the
+ *       patient at the hospital scored below HIGH.</li>
+ *   <li>A newborn's finding on a vital set, an adult's urgent hypertension and a maternal early warning
+ *       (QA D4103): a later vital set that re-measured the values and that the raising rule no longer judges
+ *       urgent ({@link com.example.hms.service.vitals.VitalSetAlertCurrency}).</li>
  * </ul>
  * QA D658 (High, patient safety): a later record that did not measure a
  * value says nothing about it. Only the newest later record that re-measured
@@ -75,8 +80,132 @@ public class ObstetricAlertCurrency {
             case ObstetricAlertEscalationService.SOURCE_NEWBORN -> newbornResolved(row);
             case ObstetricAlertEscalationService.SOURCE_POSTPARTUM -> postpartumResolved(row);
             case ObstetricAlertEscalationService.SOURCE_DELIVERY -> deliveryResolved(row);
+            case ObstetricAlertEscalationService.SOURCE_NEWS2 -> news2Resolved(row);
+            case ObstetricAlertEscalationService.SOURCE_NEWBORN_VITAL_SIGN -> vitalSets != null
+                && vitalSets.newbornFindingResolved(row.getSourceId(), row.getPatientId(), row.getHospitalId(),
+                    row.getAlertType());
+            case ObstetricAlertEscalationService.SOURCE_URGENT_HYPERTENSION -> vitalSets != null
+                && vitalSets.urgentHypertensionResolved(row.getSourceId(), row.getPatientId(), row.getHospitalId());
+            case ObstetricAlertEscalationService.SOURCE_VITAL_SIGN -> vitalSets != null
+                && vitalSets.maternalWarningResolved(row.getSourceId(), row.getPatientId(), row.getHospitalId());
+            case ObstetricAlertEscalationService.SOURCE_POSITIVE_CULTURE -> cultureNoLongerPositive(row);
+            case ObstetricAlertEscalationService.SOURCE_O_POSITIVE_COUNTERSIGN -> oPositiveCountersigned(row);
+            case ObstetricAlertEscalationService.SOURCE_INCOMPATIBLE_COUNTERSIGN -> incompatibleCountersigned(row);
+            // CLOSED_BY_A_PERSON_ONLY, and a source this class has never heard of: the alert stands.
             default -> false;
         };
+    }
+
+    /**
+     * QA D4103 (r81): the sources with no record that could say the alert is over. A labour transfer's notice and
+     * a severe transfusion reaction rest on an event, not on a value somebody can measure again: only a person
+     * closes them. Every other source of the ladder has its rule in {@link #noLongerUrgent}
+     * ({@code UrgentAlertClosingRuleGuardTest}: a new source must be given a rule, or be listed here with its
+     * reason).
+     */
+    public static final java.util.Set<String> CLOSED_BY_A_PERSON_ONLY = java.util.Set.of(
+        ObstetricAlertEscalationService.SOURCE_TRANSFER, ObstetricAlertEscalationService.SOURCE_TRANSFUSION_REACTION);
+
+    /** QA D4103: the alerts raised from a vital set (setter-injected; absent, such an alert stands). */
+    private com.example.hms.service.vitals.VitalSetAlertCurrency vitalSets;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setVitalSets(com.example.hms.service.vitals.VitalSetAlertCurrency vitalSets) {
+        this.vitalSets = vitalSets;
+    }
+
+    /**
+     * Scorecard K4: the records behind the alerts that are not obstetric (setter-injected; absent, the alert
+     * stands).
+     */
+    private com.example.hms.repository.MicroCultureResultRepository cultureRepository;
+    private com.example.hms.repository.OPositiveReleaseDecisionRepository oPositiveDecisions;
+    private com.example.hms.repository.IncompatibleReleaseDecisionRepository incompatibleDecisions;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setUrgentAlertRecords(com.example.hms.repository.MicroCultureResultRepository cultureRepository,
+                               com.example.hms.repository.OPositiveReleaseDecisionRepository oPositiveDecisions,
+                               com.example.hms.repository.IncompatibleReleaseDecisionRepository incompatibleDecisions) {
+        this.cultureRepository = cultureRepository;
+        this.oPositiveDecisions = oPositiveDecisions;
+        this.incompatibleDecisions = incompatibleDecisions;
+    }
+
+    /** A culture corrected to something other than growth no longer has a positive to acknowledge. */
+    private boolean cultureNoLongerPositive(ObstetricAlertEscalation row) {
+        return cultureRepository != null && cultureRepository.findById(row.getSourceId())
+            .map(culture -> culture.getGrowthResult() != com.example.hms.enums.MicroGrowthResult.GROWTH)
+            .orElse(false);
+    }
+
+    /** An overdue countersignature stands until the release is countersigned, and not a moment longer. */
+    private boolean oPositiveCountersigned(ObstetricAlertEscalation row) {
+        return oPositiveDecisions != null && oPositiveDecisions.findById(row.getSourceId())
+            .map(decision -> !decision.countersignOwed()).orElse(false);
+    }
+
+    private boolean incompatibleCountersigned(ObstetricAlertEscalation row) {
+        return incompatibleDecisions != null && incompatibleDecisions.findById(row.getSourceId())
+            .map(decision -> !decision.countersignOwed()).orElse(false);
+    }
+
+    /** QA D3862: the vital sets, read for a HIGH NEWS2 (setter-injected; absent, the alert stands). */
+    private com.example.hms.repository.PatientVitalSignRepository vitalSignRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setVitalSignRepository(com.example.hms.repository.PatientVitalSignRepository vitalSignRepository) {
+        this.vitalSignRepository = vitalSignRepository;
+    }
+
+    /**
+     * QA D3862: a HIGH NEWS2 no longer stands once a later vital set of the patient at the same hospital measured
+     * every NEWS2 parameter (a complete score: D658, a set that left one out says nothing) and scored below HIGH,
+     * and no reading at or after that one scored HIGH.
+     *
+     * <p>Review of #1339 (Rex P1, twice): HIGH, then a complete LOW, then an incomplete HIGH (its repeat alert held
+     * back by the open one) closed the alert on the LOW; and a complete LOW with the SAME recorded time as a HIGH
+     * (the vitals API keeps the time it is given, so duplicates and back-dated sets exist) could win the tie. The rule
+     * reads recorded times only, never the order rows arrived in, and fails safe: a complete reading below HIGH closes
+     * the alert only when it is strictly later than every HIGH reading since the alert, complete or not (a partial
+     * total already at 7 is HIGH whatever the missing values). A tie goes to HIGH. A partial reading below HIGH says
+     * nothing.
+     */
+    private boolean news2Resolved(ObstetricAlertEscalation row) {
+        if (vitalSignRepository == null) {
+            return false;
+        }
+        Optional<com.example.hms.model.PatientVitalSign> found = vitalSignRepository.findById(row.getSourceId());
+        if (found.isEmpty() || found.get().getRecordedAt() == null) {
+            return false;
+        }
+        com.example.hms.model.PatientVitalSign source = found.get();
+        List<com.example.hms.model.PatientVitalSign> since = vitalSignRepository.findWithinRange(row.getPatientId(),
+                row.getHospitalId(), source.getRecordedAt(), null, org.springframework.data.domain.PageRequest.of(0, 200))
+            .stream()
+            .filter(later -> !Objects.equals(later.getId(), source.getId()))
+            .filter(later -> later.getRecordedAt() != null && !later.getRecordedAt().isBefore(source.getRecordedAt()))
+            .toList();
+        return closedBy(source.getRecordedAt(), since);
+    }
+
+    /**
+     * Whether a complete reading below HIGH is strictly later than the alert and than every HIGH reading in
+     * {@code since} (complete or not). Order-free: only recorded times are compared, and a tie goes to HIGH.
+     */
+    static boolean closedBy(java.time.LocalDateTime alertAt, List<com.example.hms.model.PatientVitalSign> since) {
+        java.time.LocalDateTime latestHigh = alertAt;
+        java.time.LocalDateTime latestCompleteLow = null;
+        for (com.example.hms.model.PatientVitalSign reading : since) {
+            com.example.hms.utility.NewsScoreCalculator.NewsScoreResult score =
+                com.example.hms.utility.NewsScoreCalculator.score(reading);
+            java.time.LocalDateTime at = reading.getRecordedAt();
+            if (score.riskBand() == com.example.hms.utility.NewsScoreCalculator.RiskBand.HIGH) {
+                latestHigh = at.isAfter(latestHigh) ? at : latestHigh;
+            } else if (score.complete() && (latestCompleteLow == null || at.isAfter(latestCompleteLow))) {
+                latestCompleteLow = at;
+            }
+        }
+        return latestCompleteLow != null && latestCompleteLow.isAfter(latestHigh);
     }
 
     private boolean partographResolved(ObstetricAlertEscalation row) {
@@ -150,6 +279,12 @@ public class ObstetricAlertCurrency {
         // order is stillborn on the delivery, and nothing recorded for it shows a sign of life). Per baby: a twin's
         // outcome says nothing about this one.
         if ("APGAR".equals(row.getAlertType()) && stillbornNeonatalAlerts.confirmedStillborn(source.getPatient().getId())) {
+            return true;
+        }
+        // QA D4910 (r82): a later complete vital set of the baby, on its own chart, that the newborn rules no longer
+        // judge urgent for this type closes the assessment's alert, as it closes the same finding on a vital set.
+        if (vitalSets != null && vitalSets.newbornAssessmentFindingResolved(source.getPatient(), row.getHospitalId(),
+                source.getAssessmentTime(), row.getAlertType())) {
             return true;
         }
         // Review of D1424: on the mother's chart a later reading of twin B said twin A had

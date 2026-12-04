@@ -15,6 +15,8 @@ import {
   TransfusionRequestResponse,
   TransfusionService,
   EmergencyReleaseOptions,
+  OPositiveReleaseDecision,
+  OPositiveRule,
   RhFactor,
 } from '../services/transfusion.service';
 import { PatientResponse } from '../services/patient.service';
@@ -840,6 +842,8 @@ describe('TransfusionComponent: a transfusion in progress (QA CX-008)', () => {
     expect(el('hang-verifier')!.textContent).toContain('Aminata Sawadogo');
 
     component.hangForm.verifiedByUserId = 'user-2';
+    // QA D4141: the colleague named confirms with their own factor (transfusion-r81.spec.ts).
+    component.hangForm.verifierSecret = 'Her-Own-Password-1';
     component.submitHang();
     expect(txSpy.startAdministration).toHaveBeenCalledWith(
       jasmine.objectContaining({ verifiedByUserId: 'user-2', bloodUnitId: 'u1' }),
@@ -914,6 +918,274 @@ describe('TransfusionComponent: a transfusion in progress (QA CX-008)', () => {
       txSpy.emergencyReleaseOptions = jasmine.createSpy().and.returnValue(of(options(over)));
     };
 
+    describe('V380: the O positive authority rule', () => {
+      const rule = (over: Partial<OPositiveRule> = {}): OPositiveRule => ({
+        riskTier: 'HIGH_RISK',
+        tierReason: 'FEMALE_AT_OR_BELOW_CUTOFF',
+        protocolActive: true,
+        femaleAgeCutoff: 50,
+        boysLowRisk: false,
+        reviewDeadlineHours: 24,
+        issuerMayDecide: false,
+        plainIssueAllowed: false,
+        physicians: [{ userId: 'phys', displayName: 'Dr Physician' }],
+        biologists: [],
+        ...over,
+      });
+      const openWith = async (positiveRule: OPositiveRule) => {
+        await open(['ROLE_LAB_TECHNICIAN']);
+        stubOptions({ units: [unitOption('opos', true)], positiveRule });
+        txSpy.emergencyRelease = jasmine
+          .createSpy()
+          .and.returnValue(of(mockUnit({ id: 'opos', status: 'ISSUED' })));
+        component.openEmergencyRelease(emergency);
+        component.emergencyUnitId = 'opos';
+        fixture.detectChanges();
+      };
+
+      it('a patient at risk: the form says who decides, offers physicians only, and sends the verbal order', async () => {
+        await openWith(rule());
+        expect(el('opos-form-tier')).not.toBeNull();
+        expect(component.emergencyDeciders().map((c) => c.userId)).toEqual(['phys']);
+        expect(el('physician-unreachable')).not.toBeNull();
+        expect(el('verbal-order')).not.toBeNull();
+
+        component.emergencyReason = 'O négatif épuisé';
+        expect(component.emergencyFormIncomplete()).toBeTrue();
+        component.emergencyAuthoriserId = 'phys';
+        expect(component.emergencyFormIncomplete()).toBeFalse();
+        component.submitEmergencyRelease();
+        expect(txSpy.emergencyRelease).toHaveBeenCalledWith('req-1', {
+          bloodUnitId: 'opos',
+          releaseType: 'O_POSITIVE_DECISION',
+          reason: 'O négatif épuisé',
+          authoriserUserId: 'phys',
+          verbalOrder: true,
+        });
+      });
+
+      it('never blocks: with no physician reachable the issuer submits alone, and says so', async () => {
+        await openWith(rule());
+        component.emergencyReason = 'O négatif épuisé';
+        component.emergencyAuthoriserId = 'phys';
+        component.emergencyUnreachable = true;
+        component.onEmergencyUnreachableChanged();
+        fixture.detectChanges();
+        expect(component.emergencyAuthoriserId).toBe('');
+        expect(component.emergencyFormIncomplete()).toBeFalse();
+        expect(el('verbal-order')).toBeNull();
+
+        component.submitEmergencyRelease();
+        expect(txSpy.emergencyRelease).toHaveBeenCalledWith('req-1', {
+          bloodUnitId: 'opos',
+          releaseType: 'O_POSITIVE_DECISION',
+          reason: 'O négatif épuisé',
+          physicianUnreachable: true,
+        });
+      });
+
+      it('a known antibody: the biologist named goes with the physician', async () => {
+        await openWith(
+          rule({
+            riskTier: 'KNOWN_ANTIBODY',
+            tierReason: 'KNOWN_ANTIBODY',
+            biologists: [{ userId: 'bio', displayName: 'Dr Bio' }],
+          }),
+        );
+        expect(document.getElementById('em-biologist')).not.toBeNull();
+        component.emergencyReason = 'Hémorragie';
+        component.emergencyAuthoriserId = 'phys';
+        component.emergencyBiologistId = 'bio';
+        component.emergencyVerbalOrder = false;
+        component.submitEmergencyRelease();
+        expect(txSpy.emergencyRelease).toHaveBeenCalledWith('req-1', {
+          bloodUnitId: 'opos',
+          releaseType: 'O_POSITIVE_DECISION',
+          reason: 'Hémorragie',
+          authoriserUserId: 'phys',
+          verbalOrder: false,
+          biologistUserId: 'bio',
+        });
+      });
+
+      it('the low-risk tier keeps the form as it was: the issuer may be named, nothing more is sent', async () => {
+        await openWith(
+          rule({
+            riskTier: 'LOW_RISK',
+            tierReason: 'ADULT_MALE',
+            issuerMayDecide: true,
+            physicians: [],
+          }),
+        );
+        expect(component.emergencyPhysicianTier()).toBeFalse();
+        expect(el('physician-unreachable')).toBeNull();
+        expect(component.emergencyDeciders().map((c) => c.userId)).toEqual(['doc']);
+        component.emergencyReason = 'Hémorragie';
+        component.emergencyAuthoriserId = 'doc';
+        component.submitEmergencyRelease();
+        expect(txSpy.emergencyRelease).toHaveBeenCalledWith('req-1', {
+          bloodUnitId: 'opos',
+          releaseType: 'O_POSITIVE_DECISION',
+          reason: 'Hémorragie',
+          authoriserUserId: 'doc',
+        });
+      });
+
+      it('an incompatible O positive bag for a patient at risk records how the order was given, and the biologist', async () => {
+        await open(['ROLE_LAB_TECHNICIAN']);
+        stubOptions({
+          incompatibleUnits: [
+            {
+              id: 'opos',
+              unitNumber: 'OPOS',
+              aboGroup: 'O',
+              rhFactor: 'POSITIVE',
+              incompatibilityReason: 'Anti-K',
+              releasable: true,
+            },
+            {
+              id: 'apos',
+              unitNumber: 'APOS',
+              aboGroup: 'A',
+              rhFactor: 'POSITIVE',
+              incompatibilityReason: 'Anti-K',
+              releasable: true,
+            },
+          ],
+          positiveRule: rule({
+            riskTier: 'KNOWN_ANTIBODY',
+            tierReason: 'KNOWN_ANTIBODY',
+            biologists: [{ userId: 'bio', displayName: 'Dr Bio' }],
+            physicians: [{ userId: 'phys', displayName: 'Dr Physician' }],
+          }),
+        });
+        txSpy.emergencyRelease = jasmine
+          .createSpy()
+          .and.returnValue(of(mockUnit({ id: 'opos', status: 'ISSUED' })));
+        component.openIncompatibleRelease(emergency);
+
+        // A bag of another group is not an O positive release: nothing more is asked.
+        component.emergencyUnitId = 'apos';
+        fixture.detectChanges();
+        expect(component.incompatiblePositiveTier()).toBeNull();
+        expect(el('si-opos-tier')).toBeNull();
+
+        component.emergencyUnitId = 'opos';
+        fixture.detectChanges();
+        expect(el('si-opos-tier')).not.toBeNull();
+        expect(el('si-verbal-order')).not.toBeNull();
+        expect(document.getElementById('si-biologist')).not.toBeNull();
+
+        component.emergencyAuthoriserId = 'dir';
+        component.emergencyReason = 'Rien à temps';
+        // V381: every incompatible release says why this bag and whether the patient was told.
+        component.incompatibleChoiceReason = 'Seule poche testée';
+        component.incompatiblePatientInformed = 'NOT_POSSIBLE';
+        component.emergencyVerbalOrder = false;
+        component.emergencyBiologistId = 'bio';
+        component.submitIncompatibleRelease();
+        expect(txSpy.emergencyRelease).toHaveBeenCalledWith('req-1', {
+          bloodUnitId: 'opos',
+          releaseType: 'SEROLOGICALLY_INCOMPATIBLE',
+          reason: 'Rien à temps',
+          unitChoiceReason: 'Seule poche testée',
+          patientInformation: 'NOT_POSSIBLE',
+          authoriserUserId: 'dir',
+          verbalOrder: false,
+          biologistUserId: 'bio',
+        });
+
+        // pr1346: who authorises and who ordered O positive are two names, each sent in its own field.
+        expect(el('si-ordering')).not.toBeNull();
+        component.emergencyOrderingId = 'phys';
+        component.submitIncompatibleRelease();
+        expect(txSpy.emergencyRelease).toHaveBeenCalledWith('req-1', {
+          bloodUnitId: 'opos',
+          releaseType: 'SEROLOGICALLY_INCOMPATIBLE',
+          reason: 'Rien à temps',
+          unitChoiceReason: 'Seule poche testée',
+          patientInformation: 'NOT_POSSIBLE',
+          authoriserUserId: 'dir',
+          verbalOrder: false,
+          biologistUserId: 'bio',
+          orderingPhysicianUserId: 'phys',
+        });
+        // The same person named twice is one name.
+        component.emergencyOrderingId = 'dir';
+        component.submitIncompatibleRelease();
+        expect(
+          txSpy.emergencyRelease.calls.mostRecent().args[1].orderingPhysicianUserId,
+        ).toBeUndefined();
+      });
+
+      it('a bag still out is shown as issued, administration not confirmed; once given, as an exposure', async () => {
+        await start(['ROLE_DOCTOR']);
+        const out = mockRequest({
+          id: 'req-1',
+          urgency: 'EMERGENCY',
+          status: 'ISSUED',
+          rhdPositiveExposed: true,
+          rhdPositiveExposureConfirmed: false,
+          rhdPositiveExposedAt: '2026-11-25T22:00:00',
+          rhdPositiveExposedHospitalName: 'Clinique A',
+        });
+        txSpy.getRequest.and.returnValue(of(out));
+        component.openRequest(out);
+        fixture.detectChanges();
+        expect(el('rhd-exposed')!.textContent).toContain(
+          'TRANSFUSION.OPOS.EXPOSED_BANNER_UNCONFIRMED',
+        );
+
+        const given = { ...out, rhdPositiveExposureConfirmed: true };
+        txSpy.getRequest.and.returnValue(of(given));
+        component.openRequest(given);
+        fixture.detectChanges();
+        expect(el('rhd-exposed')!.textContent).toContain('TRANSFUSION.OPOS.EXPOSED_BANNER');
+        expect(el('rhd-exposed')!.textContent).not.toContain('UNCONFIRMED');
+      });
+
+      it('the request shows the permanent RhD exposure flag and what is owed on each O positive release', async () => {
+        await start(['ROLE_DOCTOR']);
+        const exposed = mockRequest({
+          id: 'req-1',
+          urgency: 'EMERGENCY',
+          status: 'ISSUED',
+          rhdPositiveExposed: true,
+          rhdPositiveExposureConfirmed: true,
+          rhdPositiveExposedAt: '2026-11-25T22:00:00',
+          rhdPositiveExposedHospitalName: 'Clinique A',
+          emergencyReleases: [
+            {
+              id: 'rel-1',
+              bloodUnitId: 'opos',
+              unitNumber: 'U-OPOS',
+              releaseType: 'O_POSITIVE_DECISION',
+              reason: 'Hémorragie',
+              authoriserName: 'Dr Physician',
+              issuedByName: 'Tech',
+              issuedAt: '2026-11-25T22:00:00',
+              antibodyWarning: false,
+              positiveDecision: {
+                riskTier: 'HIGH_RISK',
+                decisionBasis: 'PHYSICIAN_ORDER',
+                countersignDueAt: '2026-11-26T22:00:00',
+                countersignedAt: null,
+                reviewedAt: null,
+              } as OPositiveReleaseDecision,
+            },
+          ],
+        });
+        txSpy.getRequest.and.returnValue(of(exposed));
+        component.openRequest(exposed);
+        fixture.detectChanges();
+        expect(el('rhd-exposed')).not.toBeNull();
+        const line = el('release-opos-decision')!.textContent ?? '';
+        expect(line).toContain('TRANSFUSION.OPOS.TIER_HIGH_RISK');
+        expect(line).toContain('TRANSFUSION.OPOS.COUNTERSIGN_OWED');
+        expect(line).toContain('TRANSFUSION.OPOS.REVIEW_OWED');
+      });
+    });
+
     it('the lab can release from an emergency request with no bag on it, on what the server lists', async () => {
       await open(['ROLE_LAB_TECHNICIAN']);
       stubOptions({ units: [unitOption('oneg')] });
@@ -925,7 +1197,7 @@ describe('TransfusionComponent: a transfusion in progress (QA CX-008)', () => {
 
       component.emergencyUnitId = 'oneg';
       component.submitEmergencyRelease();
-      expect(txSpy.issueUnit).toHaveBeenCalledWith('req-1', 'oneg');
+      expect(txSpy.issueUnit).toHaveBeenCalledWith('req-1', 'oneg', false);
       expect(toastSpy.success).toHaveBeenCalled();
       expect(component.showEmergencyModal()).toBeFalse();
     });
@@ -1084,6 +1356,8 @@ describe('TransfusionComponent: a transfusion in progress (QA CX-008)', () => {
       component.emergencyUnitId = 'opos';
       component.emergencyAuthoriserId = 'dir';
       component.emergencyReason = 'Rien à temps';
+      component.incompatibleChoiceReason = 'Seule poche testée';
+      component.incompatiblePatientInformed = 'FAMILY_INFORMED';
       fixture.detectChanges();
       expect(el('si-o-negative-first')).not.toBeNull();
       expect(fixture.nativeElement.querySelector('#si-statement')).not.toBeNull();
@@ -1097,6 +1371,8 @@ describe('TransfusionComponent: a transfusion in progress (QA CX-008)', () => {
         bloodUnitId: 'opos',
         releaseType: 'SEROLOGICALLY_INCOMPATIBLE',
         reason: 'Rien à temps',
+        unitChoiceReason: 'Seule poche testée',
+        patientInformation: 'FAMILY_INFORMED',
         authoriserUserId: 'dir',
         negativeUnobtainable: true,
       });
@@ -1262,6 +1538,8 @@ describe('TransfusionComponent: a transfusion in progress (QA CX-008)', () => {
           await pick('#si-unit', 'bag');
           await pick('#si-authoriser', 'dir');
           await type('#si-reason', 'Rien de compatible à temps');
+          await type('#si-choice', 'Seule poche testée');
+          await pick('#si-informed', 'PATIENT_INFORMED');
           await expectToggles('#si-statement');
 
           el('submit-incompatible-release')!.click();
@@ -1269,6 +1547,8 @@ describe('TransfusionComponent: a transfusion in progress (QA CX-008)', () => {
             bloodUnitId: 'bag',
             releaseType: 'SEROLOGICALLY_INCOMPATIBLE',
             reason: 'Rien de compatible à temps',
+            unitChoiceReason: 'Seule poche testée',
+            patientInformation: 'PATIENT_INFORMED',
             authoriserUserId: 'dir',
             negativeUnobtainable: true,
           });
@@ -1345,13 +1625,110 @@ describe('TransfusionComponent: a transfusion in progress (QA CX-008)', () => {
         component.emergencyAuthoriserId = 'dir';
         component.emergencyReason = 'Rien de compatible à temps';
         component.submitIncompatibleRelease();
+        expect(txSpy.emergencyRelease).not.toHaveBeenCalled();
+
+        // V381: every incompatible release says why this bag and whether the patient was told.
+        component.incompatibleChoiceReason = '  Seule poche compatible ABO testée  ';
+        component.submitIncompatibleRelease();
+        expect(txSpy.emergencyRelease).not.toHaveBeenCalled();
+        component.incompatiblePatientInformed = 'NOT_POSSIBLE';
+        // With the hospital's fallback off, nothing offers to release without a physician.
+        fixture.detectChanges();
+        expect(el('si-unreachable')).toBeNull();
+        component.submitIncompatibleRelease();
         expect(txSpy.emergencyRelease).toHaveBeenCalledWith('req-1', {
           bloodUnitId: 'bag',
           releaseType: 'SEROLOGICALLY_INCOMPATIBLE',
           reason: 'Rien de compatible à temps',
+          unitChoiceReason: 'Seule poche compatible ABO testée',
+          patientInformation: 'NOT_POSSIBLE',
           authoriserUserId: 'dir',
         });
         expect(component.showIncompatibleModal()).toBeFalse();
+      });
+
+      it('V381: where the hospital enabled it, « aucun médecin joignable » replaces the name and sends its reason', async () => {
+        await openWithResult(['ROLE_LAB_TECHNICIAN']);
+        const bag = (id: string, leastIncompatible: boolean) => ({
+          id,
+          unitNumber: id.toUpperCase(),
+          aboGroup: 'A' as const,
+          rhFactor: 'POSITIVE' as RhFactor,
+          incompatibilityReason: 'Anti-K',
+          releasable: true,
+          rhdMatched: true,
+          rhKellMatched: leastIncompatible,
+          antigenNegative: null,
+          leastIncompatible,
+        });
+        stubOptions({
+          incompatibleUnits: [bag('bag', true), bag('worse', false)],
+          incompatibleRule: {
+            fallbackEnabled: true,
+            callerMayDeclare: true,
+            countersignDeadlineHours: 6,
+          },
+        });
+        txSpy.emergencyRelease = jasmine
+          .createSpy()
+          .and.returnValue(of(mockUnit({ id: 'bag', status: 'ISSUED' })));
+        el('incompatible-release')!.click();
+        fixture.detectChanges();
+        expect(el('si-unreachable')).not.toBeNull();
+        expect(el('si-fallback-off')).toBeNull();
+        expect(document.getElementById('si-authoriser')).not.toBeNull();
+
+        component.emergencyUnitId = 'worse';
+        component.emergencyAuthoriserId = 'dir';
+        component.emergencyReason = 'Hémorragie massive';
+        component.incompatibleChoiceReason = 'Seule poche testée';
+        component.incompatiblePatientInformed = 'NOT_POSSIBLE';
+        component.incompatibleUnreachable = true;
+        component.onIncompatibleUnreachableChanged();
+        fixture.detectChanges();
+        // The declaration stands in for the name: nobody is named, and nobody is waited for.
+        expect(component.emergencyAuthoriserId).toBe('');
+        expect(document.getElementById('si-authoriser')).toBeNull();
+        expect(el('si-fallback-hint')!.textContent).toContain('TRANSFUSION.INCOMPAT.FALLBACK_HINT');
+        expect(el('si-not-least')).not.toBeNull();
+        expect(el('si-unit-facts')).not.toBeNull();
+
+        component.emergencyUnitId = 'bag';
+        fixture.detectChanges();
+        expect(el('si-not-least')).toBeNull();
+        component.submitIncompatibleRelease();
+        expect(txSpy.emergencyRelease).not.toHaveBeenCalled();
+
+        component.incompatibleUnreachableReason = ' Dr de garde appelé à 01 h 40, sans réponse ';
+        component.submitIncompatibleRelease();
+        expect(txSpy.emergencyRelease).toHaveBeenCalledWith('req-1', {
+          bloodUnitId: 'bag',
+          releaseType: 'SEROLOGICALLY_INCOMPATIBLE',
+          reason: 'Hémorragie massive',
+          unitChoiceReason: 'Seule poche testée',
+          patientInformation: 'NOT_POSSIBLE',
+          physicianUnreachable: true,
+          unreachableReason: 'Dr de garde appelé à 01 h 40, sans réponse',
+        });
+      });
+
+      it('V381: the fallback is not offered when the hospital left it off, or the caller may not declare it', async () => {
+        await openWithResult(['ROLE_LAB_TECHNICIAN']);
+        for (const rule of [
+          { fallbackEnabled: false, callerMayDeclare: false, countersignDeadlineHours: 24 },
+          { fallbackEnabled: true, callerMayDeclare: false, countersignDeadlineHours: 24 },
+        ]) {
+          stubOptions({ incompatibleRule: rule });
+          component.openIncompatibleRelease(withResult);
+          // A stale tick from another form changes nothing: the server's rule decides what is asked.
+          component.incompatibleUnreachable = true;
+          fixture.detectChanges();
+          expect(component.incompatibleFallbackOffered()).toBeFalse();
+          expect(component.incompatibleDeclaring()).toBeFalse();
+          expect(el('si-unreachable')).toBeNull();
+          expect(el('si-fallback-off')).not.toBeNull();
+          expect(document.getElementById('si-authoriser')).not.toBeNull();
+        }
       });
 
       it('releasing with nothing filled in is refused on its fields', async () => {
@@ -1362,7 +1739,13 @@ describe('TransfusionComponent: a transfusion in progress (QA CX-008)', () => {
         const marked = expectEmptySubmitRefusal(fixture, {
           button: '[data-testid="submit-incompatible-release"]',
         });
-        expect(marked).toEqual(['si-unit', 'si-authoriser', 'si-reason']);
+        expect(marked).toEqual([
+          'si-unit',
+          'si-choice',
+          'si-authoriser',
+          'si-informed',
+          'si-reason',
+        ]);
       });
 
       it('a refusal shows the server reason and keeps the form', async () => {
@@ -1375,6 +1758,8 @@ describe('TransfusionComponent: a transfusion in progress (QA CX-008)', () => {
         component.emergencyUnitId = 'bag';
         component.emergencyAuthoriserId = 'dir';
         component.emergencyReason = 'x';
+        component.incompatibleChoiceReason = 'y';
+        component.incompatiblePatientInformed = 'NOT_POSSIBLE';
         component.submitIncompatibleRelease();
         expect(toastSpy.error).toHaveBeenCalledWith('Groupe exclu');
         expect(component.showIncompatibleModal()).toBeTrue();

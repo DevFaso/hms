@@ -75,7 +75,7 @@ describe('MfaChallengeComponent', () => {
     translate.setTranslation('fr', {
       MFA: {
         CHALLENGE_TITLE: 'Vérification en deux étapes',
-        CHALLENGE_SIGNED_IN_AS: 'Connecté en tant que {{username}}',
+        CHALLENGE_ACCOUNT: 'Compte : {{username}}',
         CHALLENGE_NOT_ENROLLED: 'La double authentification n’est pas configurée.',
         CHALLENGE_INVALID_CODE: 'Saisissez un code à 6 chiffres.',
         CHALLENGE_WRONG_CODE: 'Code incorrect.',
@@ -92,7 +92,10 @@ describe('MfaChallengeComponent', () => {
     create({ mfaToken: 'mfa-1', mfaEnrolled: true, username: 'awa' });
     expect(router.navigateByUrl).not.toHaveBeenCalled();
     expect(text('h1')).toBe('Vérification en deux étapes');
-    expect(text('.subtitle')).toBe('Connecté en tant que awa');
+    // QA D4277: not signed in yet, so not « Connecté en tant que »; the sign-in page's brand.
+    expect(text('.subtitle')).toBe('Compte : awa');
+    expect(host().querySelector('.brand-logo app-brand-mark')).not.toBeNull();
+    expect(host().querySelector('.mfa-back-link')?.getAttribute('type')).toBe('button');
     expect(host().querySelector('input[name="mfaCode"]')).not.toBeNull();
   });
 
@@ -118,6 +121,31 @@ describe('MfaChallengeComponent', () => {
     expect(fixture.componentInstance.loading()).toBeFalse();
   });
 
+  it('keeps a wrong code on the challenge: the reason, an empty field, the focus on it (QA D2401)', async () => {
+    mfa.verifyLogin.and.returnValue(
+      throwError(() => ({ status: 401, error: { message: 'Ce code n’a pas été accepté.' } })),
+    );
+    create({ mfaToken: 'mfa-1', mfaEnrolled: true });
+    document.body.appendChild(host());
+    submit('654321');
+    await fixture.whenStable();
+
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
+    expect(auth.setToken).not.toHaveBeenCalled();
+    // r81 D4276: the reason is said once, under the field, not in a banner as well.
+    expect(text('#mfa-challenge-code-invalid-msg')).toBe('Ce code n’a pas été accepté.');
+    expect(host().querySelector('.error-banner')).toBeNull();
+    const field = host().querySelector<HTMLInputElement>('#mfa-challenge-code')!;
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(fixture.componentInstance.code).toBe('');
+    expect(document.activeElement).toBe(field);
+    // The same challenge takes the next code: nothing was signed out.
+    mfa.verifyLogin.calls.reset();
+    submit('123456');
+    expect(mfa.verifyLogin).toHaveBeenCalledWith('mfa-1', '123456');
+    host().remove();
+  });
+
   it('completes the sign-in on a good code and lands on the role home', () => {
     const res: MfaVerifyLoginResponse = { accessToken: 'jwt', refreshToken: 'r' };
     mfa.verifyLogin.and.returnValue(of(res));
@@ -125,8 +153,8 @@ describe('MfaChallengeComponent', () => {
     create({ mfaToken: 'mfa-1', mfaEnrolled: true });
     submit('123456');
 
-    expect(auth.setToken).toHaveBeenCalledWith('jwt', true);
-    expect(auth.setRefreshToken).toHaveBeenCalledWith('r', true);
+    expect(auth.setToken).toHaveBeenCalledWith('jwt');
+    expect(auth.setRefreshToken).toHaveBeenCalledWith('r');
     expect(roleContext.setRoles).toHaveBeenCalledWith(['ROLE_DOCTOR']);
     expect(router.navigateByUrl).toHaveBeenCalledWith('/dashboard');
     expect(host().querySelector('[role="alert"]')).toBeNull();

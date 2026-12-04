@@ -2,6 +2,7 @@ import { allRows } from '../shared/all-pages';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
+import { GovernanceNamePipe, isPlatformWritten } from './default-names';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -28,7 +29,14 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 @Component({
   selector: 'app-gov-policies-tab',
   standalone: true,
-  imports: [SubmitGuardDirective, ModalDialogDirective, FormsModule, TranslateModule, OrgTextPipe],
+  imports: [
+    GovernanceNamePipe,
+    SubmitGuardDirective,
+    ModalDialogDirective,
+    FormsModule,
+    TranslateModule,
+    OrgTextPipe,
+  ],
   templateUrl: './policies-tab.html',
   styleUrl: './admin-governance.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -40,6 +48,8 @@ export class PoliciesTabComponent implements OnInit {
   private readonly translate = inject(TranslateService);
   /** QA D1229: the in-app confirmation, never the browser's. */
   private readonly confirmService = inject(ConfirmService);
+  /** A policy or rule the platform created (its name is translated, its code hidden). */
+  protected readonly platformWritten = isPlatformWritten;
 
   readonly policyTypes = SECURITY_POLICY_TYPES;
   readonly ruleTypes = SECURITY_RULE_TYPES;

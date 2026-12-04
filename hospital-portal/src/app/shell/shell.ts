@@ -22,6 +22,7 @@ import { HttpClient } from '@angular/common/http';
 import { Subscription, filter, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { PluralPipe } from '../shared/i18n/plural';
 import { AuthService, LoginUserProfile } from '../auth/auth.service';
 import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
@@ -31,6 +32,7 @@ import { IdleService } from '../core/idle.service';
 import { isCriticalNotification, notificationIcon } from '../core/notification-icon';
 import { NotificationService, Notification } from '../services/notification.service';
 import { LockScreenComponent } from '../lock-screen/lock-screen';
+import { OutOfDocumentDirective } from '../shared/a11y/out-of-document.directive';
 import { ImpersonationBannerComponent } from '../impersonation/impersonation-banner';
 import { ImpersonationService } from '../services/impersonation.service';
 import { EmergencyBroadcastBannerComponent } from '../emergency/emergency-broadcast-banner';
@@ -88,6 +90,7 @@ function isMobileViewport(): boolean {
     RouterLink,
     RouterLinkActive,
     LockScreenComponent,
+    OutOfDocumentDirective,
     ImpersonationBannerComponent,
     EmergencyBroadcastBannerComponent,
     DowntimeBannerComponent,
@@ -95,6 +98,7 @@ function isMobileViewport(): boolean {
     HospitalScopeHintComponent,
     HospitalNetworkWorkspaceComponent,
     TranslateModule,
+    PluralPipe,
     SkipLinkComponent,
     BrandMarkComponent,
     RoleLabelPipe,
@@ -790,6 +794,14 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
         roles: ['ROLE_NURSE', 'ROLE_MIDWIFE', 'ROLE_DOCTOR', 'ROLE_SUPER_ADMIN'],
       },
       {
+        icon: 'inventory_2',
+        label: 'Ward stock',
+        translationKey: 'NAV.WARD_STOCK',
+        route: '/ward-stock',
+        // QA D2681: mirrors the /ward-stock RoleGuard and the server's nurse-only rule.
+        roles: ['ROLE_NURSE'],
+      },
+      {
         icon: 'view_kanban',
         label: 'Patient Tracker',
         translationKey: 'NAV.PATIENT_TRACKER',
@@ -938,6 +950,22 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
         route: '/billing/parts-assureurs',
         permission: 'View Billing',
         // QA D2706 (r70): mirrors the /billing/parts-assureurs RoleGuard.
+        roles: [
+          'ROLE_SUPER_ADMIN',
+          'ROLE_HOSPITAL_ADMIN',
+          'ROLE_ACCOUNTANT',
+          'ROLE_BILLING_SPECIALIST',
+          'ROLE_CLAIMS_REVIEWER',
+        ],
+      },
+      {
+        icon: 'outbox',
+        label: 'Claim sheets',
+        translationKey: 'NAV.CLAIM_BATCHES',
+        route: '/billing/bordereaux',
+        permission: 'View Billing',
+        // Insurer claims PR 2 (QA D3983): mirrors the /billing/bordereaux RoleGuard; its tabs lead to the
+        // insurer payments and the receivables.
         roles: [
           'ROLE_SUPER_ADMIN',
           'ROLE_HOSPITAL_ADMIN',
@@ -1146,6 +1174,16 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
         roles: ['ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN'],
       });
     }
+    // QA D4102 (r81): the register of unresolved urgent alerts. Mirrors the /urgent-alerts/incidents RoleGuard.
+    if (this.hasAnyRole(['ROLE_HOSPITAL_ADMIN', 'ROLE_DOCTOR', 'ROLE_PHYSICIAN', 'ROLE_SURGEON'])) {
+      items.push({
+        icon: 'emergency',
+        label: 'Unresolved urgent alerts',
+        translationKey: 'NAV.URGENT_INCIDENTS',
+        route: '/urgent-alerts/incidents',
+        roles: ['ROLE_HOSPITAL_ADMIN', 'ROLE_DOCTOR', 'ROLE_PHYSICIAN', 'ROLE_SURGEON'],
+      });
+    }
     // Break-the-glass review (E8 #54) — mirrors the /break-glass-review RoleGuard.
     if (this.hasAnyRole(['ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN'])) {
       items.push({
@@ -1334,6 +1372,34 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
           label: 'Controlled-Drug Register',
           translationKey: 'NAV.CONTROLLED_REGISTER',
           route: '/pharmacy/controlled-register',
+        },
+      );
+    }
+    // QA D4183 (r81): the physical inventory and the consumption report had no entry for anyone. Their
+    // gate is their own, the same list as their route guards: the accountant reads both and is not
+    // admitted by the stock block above.
+    if (
+      this.hasAnyRole([
+        'ROLE_PHARMACIST',
+        'ROLE_INVENTORY_CLERK',
+        'ROLE_STORE_MANAGER',
+        'ROLE_HOSPITAL_ADMIN',
+        'ROLE_ACCOUNTANT',
+        'ROLE_SUPER_ADMIN',
+      ])
+    ) {
+      items.push(
+        {
+          icon: 'fact_check',
+          label: 'Stock count',
+          translationKey: 'NAV.STOCK_COUNT',
+          route: '/pharmacy/stock-count',
+        },
+        {
+          icon: 'query_stats',
+          label: 'Consumption report',
+          translationKey: 'NAV.STOCK_CONSUMPTION',
+          route: '/pharmacy/consumption',
         },
       );
     }
@@ -1583,6 +1649,7 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
         'ROLE_LAB_DIRECTOR',
         'ROLE_LAB_MANAGER',
         'ROLE_LAB_TECHNICIAN',
+        'ROLE_LAB_SCIENTIST',
         'ROLE_HOSPITAL_ADMIN',
         'ROLE_SUPER_ADMIN',
       ])
@@ -1846,6 +1913,13 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
   private broadcastOpened = false;
 
   constructor() {
+    // A support session does not sit behind a lock screen: when the screen
+    // locks while one is open, it is ended and the super-admin signs in again.
+    effect(() => {
+      if (this.idle.locked() && this.impersonation.active()?.impersonating) {
+        untracked(() => this.endSupportSessionAtLock());
+      }
+    });
     // Ask whether this session acts at a provider facility, again whenever
     // the scope changes or the session bootstrap resolves: the server answers
     // for the facility the request acts at. The nav switches to the provider
@@ -2306,12 +2380,37 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
     this.tearDownAndRedirect({ reason: 'locked' });
   }
 
+  /**
+   * Another account signed in from this browser while the screen was locked:
+   * this tab's session ends locally; the server session is the other tab's.
+   */
+  onLockScreenAccountChanged(): void {
+    this.tearDownAndRedirect(undefined, true);
+  }
+
+  private endingSupportSession = false;
+
+  private endSupportSessionAtLock(): void {
+    if (this.endingSupportSession) return;
+    this.endingSupportSession = true;
+    this.impersonation.stop().subscribe({
+      next: () => this.tearDownAndRedirect(),
+      error: () => {
+        this.impersonation.forceStop();
+        this.tearDownAndRedirect();
+      },
+    });
+  }
+
   /** Shared tear-down: stop idle, log out, redirect to login */
-  private tearDownAndRedirect(queryParams?: { reason: string }): void {
+  private tearDownAndRedirect(queryParams?: { reason: string }, localOnly = false): void {
+    // The lock is forgotten; the page behind it stays out of the document.
+    this.idle.release();
     this.idle.stop();
     this.permissions.clear();
     clearReportedSilent403s();
-    this.auth.logout();
+    if (localOnly) this.auth.endLocalSession();
+    else this.auth.logout();
     if (queryParams) {
       void this.router.navigate(['/login'], { queryParams });
     } else {

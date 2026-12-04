@@ -2,7 +2,6 @@ package com.example.hms.service.billing;
 
 import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.AuditStatus;
-import com.example.hms.enums.ItemCategory;
 import com.example.hms.enums.PayerShareStatus;
 import com.example.hms.enums.PriceListCategory;
 import com.example.hms.exception.ClientSafeAccessDeniedException;
@@ -74,7 +73,7 @@ import java.util.stream.Collectors;
  *       refused instead.</li>
  *   <li><b>When the invoice is cancelled</b> ({@link #cancelWithInvoice}), its open share is cancelled, which frees
  *       the annual ceiling. A share already claimed or paid keeps the invoice from being cancelled.</li>
- *   <li><b>The payer's decision</b> ({@link #claim}, {@link #markPaid}, {@link #reject}): a REJECTED share, with the
+ *   <li><b>The payer's refusal before any claim</b> ({@link #reject}): a REJECTED share, with the
  *       payer's reason, moves back to the patient: the balance rises and the history keeps the original share.</li>
  * </ul>
  *
@@ -90,8 +89,8 @@ public class InvoiceCoverageService {
     private static final String AUDIT_ENTITY = "BILLING_INVOICE";
     private static final String FIELD_REASON = "reason";
     private static final int REASON_MAX = 500;
-    private static final Set<PayerShareStatus> LIVE =
-        EnumSet.of(PayerShareStatus.OPEN, PayerShareStatus.CLAIMED, PayerShareStatus.PAID);
+    private static final Set<PayerShareStatus> LIVE = EnumSet.of(PayerShareStatus.OPEN, PayerShareStatus.CLAIMED,
+        PayerShareStatus.PARTIALLY_PAID, PayerShareStatus.PAID, PayerShareStatus.WRITTEN_OFF);
 
     private final InvoicePayerShareRepository shareRepository;
     private final BillingInvoiceRepository invoiceRepository;
@@ -178,6 +177,7 @@ public class InvoiceCoverageService {
         }
         InvoicePayerShare share = writeShare(invoice, hospitalId, applied.insurance().getId(), applied.plan().getId(),
             result.total(), day, actorId);
+        writeShareLines(share, result);
         applyToLines(lines, result);
         invoice.setPayerShareTotal(result.total());
         audit(AuditEventType.PAYER_SHARE_APPLIED, actorId, invoice, share.getId(), "Payer share applied");
@@ -226,6 +226,7 @@ public class InvoiceCoverageService {
         if (live.isEmpty()) {
             return InvoiceBalance.payerShareOf(invoice);
         }
+        lockForChange(live, hospitalId);
         InvoicePayerShare current = live.get(0);
         LocalDate day = serviceDay(invoice);
         insuranceRepository.lockById(current.getPatientInsuranceId());
@@ -234,12 +235,23 @@ public class InvoiceCoverageService {
         CoverageCalculator.Result result = coverage == null
             ? new CoverageCalculator.Result(List.of(), BigDecimal.ZERO.setScale(2))
             : compute(invoice, hospitalId, lines, coverage, day);
+        if (current.getStatus() != PayerShareStatus.OPEN) {
+            // Insurer claims plan PR 2: a share on a bordereau already sent is frozen with it, line by line. A
+            // credit note that leaves each line's payer part as it is goes through; one that would move the total
+            // or the split is refused.
+            if (result.total().compareTo(current.getAmount()) == 0 && sameSplit(current, result)) {
+                return InvoiceBalance.payerShareOf(invoice);
+            }
+            throw new ConflictException(MessageUtil.resolve("billing.payerShare.lockedOnceClaimed"));
+        }
         if (result.total().compareTo(current.getAmount()) == 0) {
+            // Review of #1353 (F1): the total can stand while the split moves (a ceiling filled in line order), so
+            // the share's own rows follow the lines; a draft bordereau holding the share follows them too.
+            if (resplitShareLines(current, result)) {
+                followOnDrafts(current.getId(), current, hospitalId);
+            }
             applyToLines(lines, result);
             return InvoiceBalance.payerShareOf(invoice);
-        }
-        if (current.getStatus() != PayerShareStatus.OPEN) {
-            throw new ConflictException(MessageUtil.resolve("billing.payerShare.lockedOnceClaimed"));
         }
         LocalDateTime at = LocalDateTime.now(clock);
         claimed(shareRepository.decide(current.getId(), hospitalId, EnumSet.of(PayerShareStatus.OPEN),
@@ -247,12 +259,16 @@ public class InvoiceCoverageService {
         current.setStatus(PayerShareStatus.CANCELLED);
         audit(AuditEventType.PAYER_SHARE_CANCELLED, actorId, invoice, current.getId(),
             "Payer share replaced after a credit note");
+        InvoicePayerShare replacement = null;
         if (result.total().signum() > 0) {
-            InvoicePayerShare replacement = writeShare(invoice, hospitalId, current.getPatientInsuranceId(),
+            replacement = writeShare(invoice, hospitalId, current.getPatientInsuranceId(),
                 current.getPayerPlanId(), result.total(), day, actorId);
+            writeShareLines(replacement, result);
             audit(AuditEventType.PAYER_SHARE_APPLIED, actorId, invoice, replacement.getId(),
                 "Payer share applied after a credit note");
         }
+        // Insurer claims plan PR 2: a draft bordereau holding the old share now holds the new one, or drops it.
+        followOnDrafts(current.getId(), replacement, hospitalId);
         applyToLines(lines, result);
         invoice.setPayerShareTotal(result.total());
         return result.total();
@@ -273,6 +289,7 @@ public class InvoiceCoverageService {
         UUID hospitalId = invoice.getHospital().getId();
         List<InvoicePayerShare> live = shareRepository.findByInvoiceIdAndHospitalIdAndStatusIn(invoice.getId(),
             hospitalId, LIVE);
+        lockForChange(live, hospitalId);
         if (live.stream().anyMatch(share -> share.getStatus() != PayerShareStatus.OPEN)) {
             throw new ConflictException(MessageUtil.resolve("billing.payerShare.cancelOnceClaimed"));
         }
@@ -281,6 +298,7 @@ public class InvoiceCoverageService {
             claimed(shareRepository.decide(share.getId(), hospitalId, EnumSet.of(PayerShareStatus.OPEN),
                 PayerShareStatus.CANCELLED, actorId, at, null));
             share.setStatus(PayerShareStatus.CANCELLED);
+            followOnDrafts(share.getId(), null, hospitalId);
             audit(AuditEventType.PAYER_SHARE_CANCELLED, actorId, invoice, share.getId(),
                 "Payer share cancelled with its invoice");
         }
@@ -292,22 +310,12 @@ public class InvoiceCoverageService {
 
     /* ------------------------------------------------------- decisions */
 
-    /** The share was sent to the payer on a bordereau: OPEN to CLAIMED. */
-    @Transactional
-    public List<InvoicePayerShareDTO> claim(UUID invoiceId, UUID shareId) {
-        return decide(invoiceId, shareId, EnumSet.of(PayerShareStatus.OPEN), PayerShareStatus.CLAIMED, null);
-    }
-
-    /** The payer settled the share: OPEN or CLAIMED to PAID. */
-    @Transactional
-    public List<InvoicePayerShareDTO> markPaid(UUID invoiceId, UUID shareId) {
-        return decide(invoiceId, shareId, EnumSet.of(PayerShareStatus.OPEN, PayerShareStatus.CLAIMED),
-            PayerShareStatus.PAID, null);
-    }
-
     /**
-     * The payer refused the share, with its reason: OPEN or CLAIMED to REJECTED. The amount moves back to the
-     * patient (the invoice's balance rises by it); the row keeps the original amount.
+     * The payer refused the whole share before any claim was sent (the cover was wrong, the rights not valid): OPEN
+     * to REJECTED, with its reason. The amount moves back to the patient (the invoice's balance rises by it); the
+     * row keeps the original amount. Insurer claims plan PR 3: a share is claimed by sending its bordereau and paid
+     * by an insurer payment with an amount, a date and a reference, so the "claimed" and "paid" buttons are gone;
+     * a share already on a sent bordereau is refused line by line there, with the class of the payer's reason.
      */
     @Transactional
     public List<InvoicePayerShareDTO> reject(UUID invoiceId, UUID shareId, String reason) {
@@ -319,52 +327,42 @@ public class InvoiceCoverageService {
             throw new FieldBusinessException(FIELD_REASON, "billing.payerShare.reasonTooLong");
         }
         CardNumbers.requireNone(why, FIELD_REASON);
-        return decide(invoiceId, shareId, EnumSet.of(PayerShareStatus.OPEN, PayerShareStatus.CLAIMED),
-            PayerShareStatus.REJECTED, why);
-    }
-
-    private List<InvoicePayerShareDTO> decide(UUID invoiceId, UUID shareId, Set<PayerShareStatus> from,
-                                              PayerShareStatus to, String reason) {
         ImpersonationLimits.refuseMoneyWrite(() -> auditEventLogService, "payer share");
         UUID hospitalId = actingScopeResolver.requirePinned();
         UUID userId = roleValidator.getCurrentUserId();
-        if (userId == null || !roleValidator.canDecidePayerShare(userId, hospitalId)) {
-            throw new ClientSafeAccessDeniedException(MessageUtil.resolve("billing.payerShare.decidersOnly"));
+        // Review of #1394 (F2): the patient then owes the whole share, a money decision of the hospital admin or
+        // the accountant, never of the billing specialist or the claims reviewer.
+        if (userId == null || !roleValidator.canSettleInsurerClaims(userId, hospitalId)) {
+            throw new ClientSafeAccessDeniedException(MessageUtil.resolve("billing.claim.financeOnly"));
         }
         BillingInvoice invoice = invoiceRepository.findLockedById(invoiceId)
             .filter(found -> found.getHospital() != null && hospitalId.equals(found.getHospital().getId()))
             .orElseThrow(() -> new ResourceNotFoundException(INVOICE_NOT_FOUND, invoiceId));
         InvoicePayerShare share = shareRepository.findByIdAndInvoiceIdAndHospitalId(shareId, invoiceId, hospitalId)
             .orElseThrow(() -> new ResourceNotFoundException(SHARE_NOT_FOUND));
-        if (!from.contains(share.getStatus())) {
+        lockForChange(List.of(share), hospitalId);
+        if (share.getStatus() != PayerShareStatus.OPEN) {
             throw new ConflictException(MessageUtil.resolve("billing.payerShare.notDecidable",
                 MessageUtil.resolve("billing.payerShare.status." + share.getStatus().name())));
         }
         LocalDateTime at = LocalDateTime.now(clock);
-        claimed(shareRepository.decide(share.getId(), hospitalId, from, to, userId, at, reason));
-        share.setStatus(to);
+        claimed(shareRepository.rejectWhole(share.getId(), hospitalId, userId, at, why));
+        share.setStatus(PayerShareStatus.REJECTED);
+        share.setRejectedAmount(share.getAmount());
         share.setDecidedBy(userId);
         share.setDecidedAt(at);
-        share.setRejectionReason(reason);
-        if (to == PayerShareStatus.REJECTED) {
-            BigDecimal left = InvoiceBalance.payerShareOf(invoice).subtract(share.getAmount()).max(BigDecimal.ZERO);
-            invoice.setPayerShareTotal(left);
-            if (left.signum() == 0) {
-                linesOf(invoice).forEach(line -> line.setPayerShareAmount(BigDecimal.ZERO));
-            }
-            // The share is the patient's again: the invoice is no longer settled by what the patient paid.
-            invoice.setStatus(InvoiceBalance.settledStatusOf(invoice));
-            invoiceRepository.save(invoice);
+        share.setRejectionReason(why);
+        // A draft bordereau no longer claims a share the payer will not pay.
+        followOnDrafts(share.getId(), null, hospitalId);
+        BigDecimal left = InvoiceBalance.payerShareOf(invoice).subtract(share.getAmount()).max(BigDecimal.ZERO);
+        invoice.setPayerShareTotal(left);
+        if (left.signum() == 0) {
+            linesOf(invoice).forEach(line -> line.setPayerShareAmount(BigDecimal.ZERO));
         }
-        // The audit row's words for the decision (the portal reads each in the reader's language).
-        switch (to) {
-            case CLAIMED -> audit(AuditEventType.PAYER_SHARE_DECIDED, userId, invoice, share.getId(),
-                "Payer share claimed");
-            case PAID -> audit(AuditEventType.PAYER_SHARE_DECIDED, userId, invoice, share.getId(),
-                "Payer share paid");
-            default -> audit(AuditEventType.PAYER_SHARE_DECIDED, userId, invoice, share.getId(),
-                "Payer share rejected");
-        }
+        // The share is the patient's again: the invoice is no longer settled by what the patient paid.
+        invoice.setStatus(InvoiceBalance.settledStatusOf(invoice));
+        invoiceRepository.save(invoice);
+        audit(AuditEventType.PAYER_SHARE_DECIDED, userId, invoice, share.getId(), "Payer share rejected");
         return readShares(invoice);
     }
 
@@ -389,28 +387,52 @@ public class InvoiceCoverageService {
         }
         Map<UUID, PayerPlan> plans = new HashMap<>();
         Map<UUID, String> payerNames = new HashMap<>();
+        Map<UUID, Optional<PatientInsurance>> coverages = new HashMap<>();
         List<InvoicePayerShareDTO> out = new ArrayList<>();
         for (InvoicePayerShare share : shares) {
             PayerPlan plan = plans.computeIfAbsent(share.getPayerPlanId(),
                 id -> planRepository.findByIdAndHospitalId(id, hospitalId).orElse(null));
             String payerName = plan == null ? null : payerNames.computeIfAbsent(plan.getPayerId(),
                 id -> payerRepository.findByIdAndHospitalId(id, hospitalId).map(Payer::getName).orElse(null));
+            // Insurer claims plan PR 1 (QA D2712): the policy and subscriber of the coverage the share was computed
+            // under, read at the invoice's own hospital only.
+            Optional<PatientInsurance> coverage = coverages.computeIfAbsent(share.getPatientInsuranceId(),
+                id -> insuranceRepository.findByIdAndAssignment_Hospital_Id(id, hospitalId));
             out.add(new InvoicePayerShareDTO(share.getId(), payerName, plan != null ? plan.getName() : null,
                 share.getAmount(), share.getCoverageYear() != null ? share.getCoverageYear() : 0,
-                share.getStatus().name(), share.getRejectionReason(), share.getDecidedAt(), share.getCreatedAt()));
+                share.getStatus().name(), share.getRejectionReason(), share.getDecidedAt(), share.getCreatedAt(),
+                coverage.map(PatientInsurance::getPolicyNumber).orElse(null),
+                coverage.map(PatientInsurance::getSubscriberName).orElse(null),
+                coverage.map(PatientInsurance::getSubscriberRelationship).orElse(null),
+                share.getPaidAmount(), share.getRejectedAmount(), share.getWrittenOffAmount()));
         }
         return List.copyOf(out);
     }
 
+    /** Insurer claims plan PR 1 (G2): the largest page of the « Parts assureurs » list. */
+    public static final int SHARE_PAGE_MAX = 100;
+    private static final int SHARE_PAGE_DEFAULT = 25;
+    private static final LocalDate EARLIEST_SERVICE_DAY = LocalDate.of(1900, 1, 1);
+    private static final LocalDate LATEST_SERVICE_DAY = LocalDate.of(9999, 12, 31);
+    /** Stands for a filter left out: never compared, since the matching {@code any…} flag is then true. */
+    private static final UUID NO_ID = new UUID(0L, 0L);
+
+    /** The filters of the « Parts assureurs » list; each null one is left out. Page is zero-based. */
+    public record ShareFilter(Collection<PayerShareStatus> statuses, UUID payerId, UUID planId, UUID patientId,
+                              LocalDate from, LocalDate to, Integer page, Integer size) {
+    }
+
     /**
-     * QA D2706 (r70): the « Parts assureurs » list of the acting hospital: every share OPEN or CLAIMED (or the
-     * statuses asked for), oldest first, with its invoice and patient. Read by the roles that decide a share
-     * (hospital admin, accountant, billing, claims reviewer) at that hospital; a verified super-admin pinned to it
-     * reads too. Another hospital's share is never read.
+     * QA D2706 (r70), insurer claims plan PR 1 (G1, G2): one page of the « Parts assureurs » list of the acting
+     * hospital: the shares OPEN or CLAIMED (or the statuses asked for), filtered by payer, plan, patient and service
+     * date (the invoice date, D-4), oldest service date first, with the total of every page. Each row carries what a
+     * claim needs: the payer and its kind, the plan, the policy number and subscriber of the coverage, and the acts
+     * the payer pays part of, each with its act code and pre-authorisation number. Read by the roles that decide a
+     * share (hospital admin, accountant, billing, claims reviewer) at that hospital; a verified super-admin pinned to
+     * it reads too. Another hospital's share, invoice, plan, coverage or line is never read.
      */
     @Transactional(readOnly = true)
-    public List<com.example.hms.payload.dto.billing.OpenPayerShareDTO> listAtHospital(
-            java.util.Collection<PayerShareStatus> statuses) {
+    public com.example.hms.payload.dto.billing.PayerSharePageDTO searchAtHospital(ShareFilter filter) {
         UUID hospitalId = actingScopeResolver.requirePinned();
         UUID userId = roleValidator.getCurrentUserId();
         boolean reader = actingScopeResolver.isVerifiedSuperAdmin()
@@ -418,26 +440,92 @@ public class InvoiceCoverageService {
         if (!reader) {
             throw new ClientSafeAccessDeniedException(MessageUtil.resolve("billing.payerShare.decidersOnly"));
         }
-        java.util.Collection<PayerShareStatus> wanted = statuses == null || statuses.isEmpty()
-            ? EnumSet.of(PayerShareStatus.OPEN, PayerShareStatus.CLAIMED) : statuses;
-        ShareNames names = new ShareNames(hospitalId);
-        List<com.example.hms.payload.dto.billing.OpenPayerShareDTO> out = new ArrayList<>();
-        for (InvoicePayerShare share : shareRepository.findByHospitalIdAndStatusInOrderByCreatedAtAsc(hospitalId,
-                wanted)) {
-            names.invoice(share.getInvoiceId()).ifPresent(invoice -> out.add(openShare(share, invoice, names)));
+        ShareFilter f = filter != null ? filter : new ShareFilter(null, null, null, null, null, null, null, null);
+        Collection<PayerShareStatus> wanted = f.statuses() == null || f.statuses().isEmpty()
+            ? EnumSet.of(PayerShareStatus.OPEN, PayerShareStatus.CLAIMED) : f.statuses();
+        LocalDate from = f.from() != null ? f.from() : EARLIEST_SERVICE_DAY;
+        LocalDate to = f.to() != null ? f.to() : LATEST_SERVICE_DAY;
+        if (to.isBefore(from)) {
+            throw new FieldBusinessException("toDate", "billing.payerShare.periodReversed");
         }
-        return List.copyOf(out);
+        int size = f.size() == null || f.size() <= 0 ? SHARE_PAGE_DEFAULT : Math.min(f.size(), SHARE_PAGE_MAX);
+        int page = f.page() == null || f.page() < 0 ? 0 : f.page();
+        UUID payerId = f.payerId() != null ? f.payerId() : NO_ID;
+        UUID planId = f.planId() != null ? f.planId() : NO_ID;
+        UUID patientId = f.patientId() != null ? f.patientId() : NO_ID;
+        org.springframework.data.domain.Page<InvoicePayerShare> found = shareRepository.searchAtHospital(hospitalId,
+            wanted, from, to, f.payerId() == null, payerId, f.planId() == null, planId, f.patientId() == null,
+            patientId, org.springframework.data.domain.PageRequest.of(page, size));
+        BigDecimal total = nonNull(shareRepository.sumSearchAtHospital(hospitalId, wanted, from, to,
+            f.payerId() == null, payerId, f.planId() == null, planId, f.patientId() == null, patientId));
+        ShareNames names = new ShareNames(hospitalId, found.getContent());
+        List<com.example.hms.payload.dto.billing.OpenPayerShareDTO> rows = new ArrayList<>();
+        for (InvoicePayerShare share : found.getContent()) {
+            names.invoice(share.getInvoiceId()).ifPresent(invoice -> rows.add(openShare(share, invoice, names)));
+        }
+        return new com.example.hms.payload.dto.billing.PayerSharePageDTO(List.copyOf(rows), page, size,
+            found.getTotalElements(), found.getTotalPages(), total);
     }
 
-    /** The invoices, plans and payer names one « Parts assureurs » list reads, each read once, at one hospital. */
+    /**
+     * The invoices, plans, payers, coverages, lines and act codes one page of « Parts assureurs » reads: each read
+     * once, the page's lines in one query, everything at one hospital.
+     */
     private final class ShareNames {
         private final UUID hospitalId;
         private final Map<UUID, Optional<BillingInvoice>> invoices = new HashMap<>();
         private final Map<UUID, Optional<PayerPlan>> plans = new HashMap<>();
-        private final Map<UUID, Optional<String>> payers = new HashMap<>();
+        private final Map<UUID, Optional<Payer>> payers = new HashMap<>();
+        private final Map<UUID, Optional<PatientInsurance>> coverages = new HashMap<>();
+        private final Map<UUID, List<InvoiceItem>> linesByInvoice;
+        private final Map<UUID, String> actCodes;
+        /** Per share, what it claimed of each line (V383); empty for a share written before V383. */
+        private final Map<UUID, Map<UUID, BigDecimal>> claimedByShare;
+        /** Insurer claims plan PR 2: per share, the bordereau (not cancelled) it is on, and that bordereau's number. */
+        private final Map<UUID, UUID> batchByShare = new HashMap<>();
+        private final Map<UUID, String> batchNumbers = new HashMap<>();
 
-        ShareNames(UUID hospitalId) {
+        ShareNames(UUID hospitalId, List<InvoicePayerShare> shares) {
             this.hospitalId = hospitalId;
+            Set<UUID> shareIds = shares.stream().map(InvoicePayerShare::getId).filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+            List<com.example.hms.model.InvoicePayerShareLine> claimed = shareLineRepository == null || shareIds.isEmpty()
+                ? List.of() : shareLineRepository.findByShareIdInAndHospitalId(shareIds, hospitalId);
+            this.claimedByShare = (claimed == null ? List.<com.example.hms.model.InvoicePayerShareLine>of() : claimed)
+                .stream()
+                .collect(Collectors.groupingBy(com.example.hms.model.InvoicePayerShareLine::getShareId,
+                    Collectors.toMap(com.example.hms.model.InvoicePayerShareLine::getInvoiceItemId,
+                        com.example.hms.model.InvoicePayerShareLine::getAmount, (a, b) -> a)));
+            if (claimLineRepository != null && claimBatchRepository != null && !shareIds.isEmpty()) {
+                claimLineRepository.findByShareIdInAndHospitalIdAndReleasedFalse(shareIds, hospitalId)
+                    .forEach(line -> batchByShare.put(line.getShareId(), line.getBatchId()));
+                Set<UUID> batchIds = new java.util.HashSet<>(batchByShare.values());
+                if (!batchIds.isEmpty()) {
+                    claimBatchRepository.findByIdInAndHospitalId(batchIds, hospitalId).stream()
+                        .filter(batch -> batch.getNumber() != null)
+                        .forEach(batch -> batchNumbers.put(batch.getId(), batch.getNumber()));
+                }
+            }
+            Set<UUID> invoiceIds = shares.stream().map(InvoicePayerShare::getInvoiceId).collect(Collectors.toSet());
+            List<InvoiceItem> lines = invoiceIds.isEmpty() ? List.of()
+                : itemRepository.findByBillingInvoice_IdInAndBillingInvoice_Hospital_Id(invoiceIds, hospitalId);
+            this.linesByInvoice = (lines == null ? List.<InvoiceItem>of() : lines).stream()
+                .filter(line -> line.getBillingInvoice() != null)
+                .collect(Collectors.groupingBy(line -> line.getBillingInvoice().getId()));
+            Set<UUID> itemIds = linesByInvoice.values().stream().flatMap(List::stream)
+                .map(InvoiceItem::getPriceListItemId).filter(Objects::nonNull).collect(Collectors.toSet());
+            this.actCodes = itemIds.isEmpty() ? Map.of() : priceListItemRepository.findAllById(itemIds).stream()
+                .filter(item -> hospitalId.equals(item.getHospitalId()) && item.getCode() != null)
+                .collect(Collectors.toMap(PriceListItem::getId, PriceListItem::getCode, (a, b) -> a));
+        }
+
+        UUID batchId(UUID shareId) {
+            return batchByShare.get(shareId);
+        }
+
+        String batchNumber(UUID shareId) {
+            UUID batchId = batchByShare.get(shareId);
+            return batchId != null ? batchNumbers.get(batchId) : null;
         }
 
         Optional<BillingInvoice> invoice(UUID id) {
@@ -449,9 +537,59 @@ public class InvoiceCoverageService {
             return plans.computeIfAbsent(id, key -> planRepository.findByIdAndHospitalId(key, hospitalId));
         }
 
-        Optional<String> payer(PayerPlan plan) {
+        Optional<Payer> payer(PayerPlan plan) {
             return payers.computeIfAbsent(plan.getPayerId(),
-                key -> payerRepository.findByIdAndHospitalId(key, hospitalId).map(Payer::getName));
+                key -> payerRepository.findByIdAndHospitalId(key, hospitalId));
+        }
+
+        Optional<PatientInsurance> coverage(UUID id) {
+            return coverages.computeIfAbsent(id,
+                key -> insuranceRepository.findByIdAndAssignment_Hospital_Id(key, hospitalId));
+        }
+
+        /**
+         * The lines the share claimed, in posting order, each with what this share claimed of it. Review of #1353:
+         * read from the share's own rows (V383), so a share rejected or cancelled since (its lines' live amounts
+         * cleared) still lists its acts; a share written before V383 has none and falls back to the live split.
+         */
+        List<com.example.hms.payload.dto.billing.PayerShareLineDTO> claimedLines(InvoicePayerShare share) {
+            Map<UUID, BigDecimal> own = claimedByShare.get(share.getId());
+            return linesByInvoice.getOrDefault(share.getInvoiceId(), List.of()).stream()
+                .filter(line -> claimedOf(line, own).signum() > 0)
+                .sorted(Comparator.comparing(InvoiceItem::getCreatedAt,
+                        Comparator.nullsFirst(Comparator.naturalOrder()))
+                    .thenComparing(line -> String.valueOf(line.getId())))
+                .map(line -> claimedLine(line, claimedOf(line, own)))
+                .toList();
+        }
+
+        private static BigDecimal claimedOf(InvoiceItem line, Map<UUID, BigDecimal> own) {
+            if (own != null) {
+                return own.getOrDefault(line.getId(), BigDecimal.ZERO);
+            }
+            return line.getPayerShareAmount() != null ? line.getPayerShareAmount() : BigDecimal.ZERO;
+        }
+
+        private com.example.hms.payload.dto.billing.PayerShareLineDTO claimedLine(InvoiceItem line, BigDecimal payer) {
+            BigDecimal gross = line.getTotalPrice() != null ? line.getTotalPrice() : BigDecimal.ZERO;
+            String category;
+            if (line.getCoverageCategory() != null) {
+                category = line.getCoverageCategory().name();
+            } else {
+                category = line.getItemCategory() != null ? line.getItemCategory().name() : null;
+            }
+            return com.example.hms.payload.dto.billing.PayerShareLineDTO.builder()
+                .itemId(line.getId())
+                .description(BillingTextRenderer.render(line.getTextCode(), line.getTextArgs(),
+                    line.getItemDescription()))
+                .actCode(line.getPriceListItemId() != null ? actCodes.get(line.getPriceListItemId()) : null)
+                .category(category)
+                .quantity(line.getQuantity())
+                .grossAmount(gross)
+                .payerShare(payer)
+                .patientShare(gross.subtract(payer).max(BigDecimal.ZERO))
+                .preAuthorisationNumber(line.getPreAuthorisationNumber())
+                .build();
         }
     }
 
@@ -459,6 +597,8 @@ public class InvoiceCoverageService {
                                                                                   BillingInvoice invoice,
                                                                                   ShareNames names) {
         Optional<PayerPlan> plan = names.plan(share.getPayerPlanId());
+        Optional<Payer> payer = plan.flatMap(names::payer);
+        Optional<PatientInsurance> coverage = names.coverage(share.getPatientInsuranceId());
         com.example.hms.model.Patient patient = invoice.getPatient();
         return com.example.hms.payload.dto.billing.OpenPayerShareDTO.builder()
             .id(share.getId())
@@ -467,11 +607,27 @@ public class InvoiceCoverageService {
             .invoiceDate(invoice.getInvoiceDate())
             .patientName(patient != null ? patient.getFullName() : null)
             .patientMrn(patient != null ? patient.getMrnForHospital(names.hospitalId) : null)
-            .payerName(plan.flatMap(names::payer).orElse(null))
+            .payerId(payer.map(Payer::getId).orElse(null))
+            .payerName(payer.map(Payer::getName).orElse(null))
+            .payerType(payer.map(Payer::getPayerType).map(Enum::name).orElse(null))
+            .planId(plan.map(PayerPlan::getId).orElse(null))
             .planName(plan.map(PayerPlan::getName).orElse(null))
+            .policyNumber(coverage.map(PatientInsurance::getPolicyNumber).orElse(null))
+            .subscriberName(coverage.map(PatientInsurance::getSubscriberName).orElse(null))
+            .subscriberRelationship(coverage.map(PatientInsurance::getSubscriberRelationship).orElse(null))
+            .coverageVerifiedAt(coverage.map(PatientInsurance::getVerifiedAt).orElse(null))
             .amount(share.getAmount())
             .status(share.getStatus().name())
             .createdAt(share.getCreatedAt())
+            .paidAmount(share.getPaidAmount())
+            .rejectedAmount(share.getRejectedAmount())
+            .writtenOffAmount(share.getWrittenOffAmount())
+            .openAmount(share.getStatus().isLive() ? share.openAmount() : BigDecimal.ZERO)
+            .rejectionReason(share.getRejectionReason())
+            .decidedAt(share.getDecidedAt())
+            .claimBatchId(names.batchId(share.getId()))
+            .claimBatchNumber(names.batchNumber(share.getId()))
+            .lines(names.claimedLines(share))
             .build();
     }
 
@@ -501,10 +657,32 @@ public class InvoiceCoverageService {
             boolean endedBefore = !share.getStatus().isLive() && share.getDecidedAt() != null
                 && !share.getDecidedAt().isAfter(at);
             if (writtenBy && !endedBefore) {
-                sum = sum.add(share.getAmount());
+                sum = sum.add(share.getAmount()).subtract(rebilledBy(share, at));
             }
         }
         return sum;
+    }
+
+    /**
+     * Insurer claims plan PR 1 (QA D2712): the payers' shares standing when a payment was received (as
+     * {@link #shareAt}), with their payer, plan and policy, so the receipt names who covered what at its moment.
+     */
+    @Transactional(readOnly = true)
+    public List<InvoicePayerShareDTO> sharesStandingAt(BillingInvoice invoice, LocalDateTime at) {
+        if (invoice == null || invoice.getId() == null || invoice.getHospital() == null) {
+            return List.of();
+        }
+        Set<UUID> standing = new java.util.HashSet<>();
+        for (InvoicePayerShare share : shareRepository.findByInvoiceIdAndHospitalIdOrderByCreatedAtAsc(
+                invoice.getId(), invoice.getHospital().getId())) {
+            boolean writtenBy = at == null || share.getCreatedAt() == null || !share.getCreatedAt().isAfter(at);
+            boolean endedBefore = !share.getStatus().isLive()
+                && (at == null || (share.getDecidedAt() != null && !share.getDecidedAt().isAfter(at)));
+            if (writtenBy && !endedBefore) {
+                standing.add(share.getId());
+            }
+        }
+        return readShares(invoice).stream().filter(share -> standing.contains(share.getId())).toList();
     }
 
     /* -------------------------------------------------------- internals */
@@ -540,7 +718,46 @@ public class InvoiceCoverageService {
         List<PatientInsurance> ordered = CoverageOrder.ordered(candidates, day).stream()
             .filter(insurance -> insurance.getPayerPlanId() != null)
             .toList();
+        List<com.example.hms.model.Payer> payers = null;
         for (PatientInsurance insurance : ordered) {
+            Optional<Coverage> coverage = planOn(insurance, hospitalId, day);
+            if (coverage.isEmpty()) {
+                continue;
+            }
+            // QA D4228: a NEW share never goes to a plan of another payer than the insurer the coverage names; the
+            // desk links the right plan. A share already written (and its replacement after a credit note) keeps
+            // its own coverage and plan ({@link #sameCoverage}), so issued invoices are not touched.
+            if (payers == null) {
+                payers = payerRepository.findByHospitalIdOrderByCodeAsc(hospitalId);
+            }
+            UUID planPayerId = coverage.get().plan().getPayerId();
+            // Review of #1421 (F2): a deactivated payer takes no new share; what it already owes is still claimed.
+            boolean payerActive = planPayerId == null || payerRepository.findByIdAndHospitalId(planPayerId, hospitalId)
+                .map(com.example.hms.model.Payer::isActive).orElse(true);
+            if (payerActive && CoverageInsurer.conflictWith(payers, planPayerId, insurance.getPayerCode(),
+                    insurance.getProviderName()).isEmpty()) {
+                return coverage;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Review of #1418 (F4): the coverage a share ALREADY recorded is measured against (a pharmacy cover approved, a
+     * fill handed over): the patient's coverage on {@code day} by the desk's order, with none of the checks that
+     * choose a NEW share ({@link #coverageOn}), so a link made before D4228, or a payer deactivated since, never
+     * takes back what the insurer already owes.
+     */
+    Optional<Coverage> recordedCoverageOn(UUID patientId, UUID hospitalId, LocalDate day) {
+        List<PatientInsurance> candidates = insuranceRepository.findByPatient_IdAndAssignment_Hospital_Id(patientId,
+            hospitalId);
+        if (candidates == null) {
+            return Optional.empty();
+        }
+        for (PatientInsurance insurance : CoverageOrder.ordered(candidates, day)) {
+            if (insurance.getPayerPlanId() == null) {
+                continue;
+            }
             Optional<Coverage> coverage = planOn(insurance, hospitalId, day);
             if (coverage.isPresent()) {
                 return coverage;
@@ -570,7 +787,7 @@ public class InvoiceCoverageService {
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Optional<CoverageQuote> quote(UUID patientId, UUID hospitalId, LocalDate day, BigDecimal amount,
                                          PriceListCategory category, UUID priceListItemId) {
-        return quoteExcluding(patientId, hospitalId, day, amount, category, priceListItemId, null);
+        return quoteExcluding(patientId, hospitalId, day, amount, category, priceListItemId, null, true);
     }
 
     /**
@@ -580,17 +797,28 @@ public class InvoiceCoverageService {
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Optional<CoverageQuote> quoteForPrescription(UUID patientId, UUID hospitalId, LocalDate day,
                                                         BigDecimal amount, UUID excludedPrescriptionId) {
-        return quoteExcluding(patientId, hospitalId, day, amount, null, null, excludedPrescriptionId);
+        return quoteExcluding(patientId, hospitalId, day, amount, null, null, excludedPrescriptionId, true);
+    }
+
+    /**
+     * Review of #1418 (F4): {@link #quoteForPrescription} for a share already recorded (a cover approved, a fill handed
+     * over): measured on the patient's coverage without the checks that choose a new share.
+     */
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public Optional<CoverageQuote> quoteForRecordedPrescription(UUID patientId, UUID hospitalId, LocalDate day,
+                                                                BigDecimal amount, UUID excludedPrescriptionId) {
+        return quoteExcluding(patientId, hospitalId, day, amount, null, null, excludedPrescriptionId, false);
     }
 
     @SuppressWarnings("java:S107") // the quote's own inputs; a parameter object would only rename them
     private Optional<CoverageQuote> quoteExcluding(UUID patientId, UUID hospitalId, LocalDate day, BigDecimal amount,
                                                    PriceListCategory category, UUID priceListItemId,
-                                                   UUID excludedPrescriptionId) {
+                                                   UUID excludedPrescriptionId, boolean newShare) {
         if (patientId == null || hospitalId == null || day == null) {
             return Optional.empty();
         }
-        Optional<Coverage> found = coverageOn(patientId, hospitalId, day);
+        Optional<Coverage> found = newShare ? coverageOn(patientId, hospitalId, day)
+            : recordedCoverageOn(patientId, hospitalId, day);
         if (found.isEmpty()) {
             return Optional.empty();
         }
@@ -662,9 +890,11 @@ public class InvoiceCoverageService {
                                               Coverage coverage, LocalDate day) {
         Map<UUID, PriceListCategory> categories = categoriesOf(lines, hospitalId);
         List<CoverageCalculator.Line> input = lines.stream()
-            .map(line -> new CoverageCalculator.Line(line.getId(), netOf(line),
-                line.getQuantity() != null ? line.getQuantity() : 1,
-                categoryOf(line, categories), line.getPriceListItemId()))
+            .map(line -> {
+                PriceListCategory category = categoryOf(line, categories);
+                return new CoverageCalculator.Line(line.getId(), coveredNet(category, netOf(line)),
+                    line.getQuantity() != null ? line.getQuantity() : 1, category, line.getPriceListItemId());
+            })
             .toList();
         BigDecimal used = nonNull(shareRepository.sumUsedInYear(coverage.insurance().getId(), hospitalId,
             day.getYear(), invoice.getId()))
@@ -686,6 +916,135 @@ public class InvoiceCoverageService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setPharmacyCoverUsage(com.example.hms.service.pharmacy.PharmacyCoverUsage pharmacyCoverUsage) {
         this.pharmacyCoverUsage = pharmacyCoverUsage;
+    }
+
+    /**
+     * Insurer claims PR 1 (review of #1353): what each share claimed of each line, kept with the share. Setter
+     * injected; a service built by hand in a unit test keeps none (the list then reads the live split).
+     */
+    private com.example.hms.repository.InvoicePayerShareLineRepository shareLineRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setShareLineRepository(com.example.hms.repository.InvoicePayerShareLineRepository shareLineRepository) {
+        this.shareLineRepository = shareLineRepository;
+    }
+
+    /** The share's own per-line rows, from the computation that wrote it (whole francs, more than 0 only). */
+    private void writeShareLines(InvoicePayerShare share, CoverageCalculator.Result result) {
+        if (shareLineRepository == null || share.getId() == null) {
+            return;
+        }
+        List<com.example.hms.model.InvoicePayerShareLine> rows = result.lines().stream()
+            .filter(line -> line.id() != null && line.share() != null && line.share().signum() > 0)
+            .map(line -> com.example.hms.model.InvoicePayerShareLine.builder()
+                .hospitalId(share.getHospitalId())
+                .shareId(share.getId())
+                .invoiceItemId(line.id())
+                .amount(line.share())
+                .build())
+            .toList();
+        if (!rows.isEmpty()) {
+            shareLineRepository.saveAll(rows);
+        }
+    }
+
+    /**
+     * Review of #1353 (F1): a credit note left the share's total as it was but moved what it pays of each line (under
+     * a per-invoice or annual ceiling the lines are filled in order). The share's rows are replaced by the new split
+     * so « Parts assureurs » lists what the invoice lines now say; nothing is written when the split is unchanged.
+     */
+    private boolean resplitShareLines(InvoicePayerShare share, CoverageCalculator.Result result) {
+        if (shareLineRepository == null || share.getId() == null || sameSplit(share, result)) {
+            return false;
+        }
+        shareLineRepository.deleteByShareAndHospital(share.getId(), share.getHospitalId());
+        writeShareLines(share, result);
+        return true;
+    }
+
+    /** Whether the share's own rows already say what {@code result} gives each line. True when no rows are kept. */
+    private boolean sameSplit(InvoicePayerShare share, CoverageCalculator.Result result) {
+        if (shareLineRepository == null || share.getId() == null) {
+            return true;
+        }
+        Map<UUID, BigDecimal> stored = new HashMap<>();
+        for (com.example.hms.model.InvoicePayerShareLine row
+                : shareLineRepository.findByShareIdAndHospitalId(share.getId(), share.getHospitalId())) {
+            stored.put(row.getInvoiceItemId(), row.getAmount());
+        }
+        Map<UUID, BigDecimal> now = new HashMap<>();
+        for (CoverageCalculator.LineShare line : result.lines()) {
+            if (line.id() != null && line.share() != null && line.share().signum() > 0) {
+                now.put(line.id(), line.share());
+            }
+        }
+        return stored.size() == now.size() && now.entrySet().stream()
+            .allMatch(entry -> stored.containsKey(entry.getKey())
+                && stored.get(entry.getKey()).compareTo(entry.getValue()) == 0);
+    }
+
+    /* ------------------------------------------------- insurer claims (V455) */
+
+    private com.example.hms.service.billing.claim.InsurerClaimDraftSync claimDraftSync;
+    private com.example.hms.repository.InsurerClaimLineRepository claimLineRepository;
+    private com.example.hms.repository.InsurerClaimBatchRepository claimBatchRepository;
+    private com.example.hms.repository.InsurerClaimRefusalRepository claimRefusalRepository;
+
+    /**
+     * Insurer claims plan PRs 2 and 3: the bordereaux a share is on, and what was re-billed of it. Setter injected;
+     * a service built by hand in a unit test knows no bordereau.
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setInsurerClaims(com.example.hms.service.billing.claim.InsurerClaimDraftSync claimDraftSync,
+                                 com.example.hms.repository.InsurerClaimLineRepository claimLineRepository,
+                                 com.example.hms.repository.InsurerClaimBatchRepository claimBatchRepository,
+                                 com.example.hms.repository.InsurerClaimRefusalRepository claimRefusalRepository) {
+        this.claimDraftSync = claimDraftSync;
+        this.claimLineRepository = claimLineRepository;
+        this.claimBatchRepository = claimBatchRepository;
+        this.claimRefusalRepository = claimRefusalRepository;
+    }
+
+    /**
+     * Review of #1394 (F1): before a share of this invoice is decided on or written, the bordereaux holding it and
+     * then the share itself are locked, in the order a bordereau is sent and settled (invoice, bordereau, share),
+     * and its status is read again under those locks. A bordereau sent in the meantime has made the share CLAIMED:
+     * the change is then refused and the reader reloads, never decided on the OPEN status read before the locks.
+     */
+    private void lockForChange(List<InvoicePayerShare> shares, UUID hospitalId) {
+        if (shares.isEmpty()) {
+            return;
+        }
+        Set<UUID> ids = shares.stream().map(InvoicePayerShare::getId)
+            .collect(Collectors.toCollection(java.util.TreeSet::new));
+        if (claimDraftSync != null) {
+            claimDraftSync.lockBatchesOf(ids, hospitalId);
+        }
+        shareRepository.lockAllByIdInAndHospitalId(ids, hospitalId);
+        for (InvoicePayerShare share : shares) {
+            PayerShareStatus now = shareRepository.statusOf(share.getId(), hospitalId).orElse(null);
+            if (now != share.getStatus()) {
+                throw new ConflictException(MessageUtil.resolve("billing.payerShare.alreadyDecided"));
+            }
+        }
+    }
+
+    private void followOnDrafts(UUID previousShareId, InvoicePayerShare current, UUID hospitalId) {
+        if (claimDraftSync != null) {
+            claimDraftSync.follow(previousShareId, current, hospitalId);
+        }
+    }
+
+    /**
+     * What had been re-billed to the patient of a live share by {@code at} (a refused bordereau line): that part had
+     * already left the payers' share at that moment. Zero for a share nothing was re-billed of.
+     */
+    private BigDecimal rebilledBy(InvoicePayerShare share, LocalDateTime at) {
+        if (claimRefusalRepository == null || !share.getStatus().isLive() || share.getRejectedAmount() == null
+                || share.getRejectedAmount().signum() == 0) {
+            return BigDecimal.ZERO;
+        }
+        return nonNull(claimRefusalRepository.sumRebilledOfShareBy(share.getId(), share.getHospitalId(), at));
     }
 
     private BigDecimal pharmacyUsed(UUID patientId, UUID hospitalId, int year, UUID excludedPrescriptionId) {
@@ -714,10 +1073,12 @@ public class InvoiceCoverageService {
     }
 
     /**
-     * The line's price-list category: its item's when it was priced from the price list; otherwise what the line
-     * was posted for (QA D3603, r71: an imaging order priced by hand is still IMAGING, whatever its price source);
-     * a lab line otherwise counts as a lab test (a rule on LAB_TEST covers it however it was priced); any other
-     * line has none and takes the plan's default rate unless an item rule names it.
+     * The line's price-list category: its item's when it was priced from (or, QA D3980, picked from) the hospital's
+     * price list; otherwise what the line was posted for (QA D3603, r71: an imaging order priced by hand is still
+     * IMAGING, whatever its price source). Null for a line that bills no act of the price list and was posted for
+     * nothing a plan names: a line typed at the till with no item, whatever its label or item category (QA D3980,
+     * r77: « Sérodiagnostic de Widal » typed by hand as a LAB_TEST line escaped the plan's exclusion of that act and
+     * was claimed at the default rate). Such a line is never covered ({@link #coveredNet}).
      */
     static PriceListCategory categoryOf(InvoiceItem line, Map<UUID, PriceListCategory> categories) {
         PriceListCategory fromItem = line.getPriceListItemId() != null ? categories.get(line.getPriceListItemId())
@@ -725,10 +1086,17 @@ public class InvoiceCoverageService {
         if (fromItem != null) {
             return fromItem;
         }
-        if (line.getCoverageCategory() != null) {
-            return line.getCoverageCategory();
-        }
-        return line.getItemCategory() == ItemCategory.LAB_TEST ? PriceListCategory.LAB_TEST : null;
+        return line.getCoverageCategory();
+    }
+
+    /**
+     * QA D3980 (r77): fail closed. What a plan may cover of a line: its net when the line resolves to a category
+     * ({@link #categoryOf}), nothing otherwise. A line no plan rule can read (no act, no category) took the plan's
+     * default rate, so an act the plan excludes, typed at the till, was claimed from the insurer; it is now the
+     * patient's to pay, and the cashier bills an act by picking it from the price list.
+     */
+    static BigDecimal coveredNet(PriceListCategory category, BigDecimal net) {
+        return category == null ? BigDecimal.ZERO : net;
     }
 
     private static void applyToLines(List<InvoiceItem> lines, CoverageCalculator.Result result) {

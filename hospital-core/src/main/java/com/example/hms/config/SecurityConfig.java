@@ -581,6 +581,9 @@ public class SecurityConfig {
                     PathPatternRequestMatcher.withDefaults().matcher("/appointments/**"),
                     // Partner pharmacy SMS webhook (T-55) — shared-secret header auth, no cookies
                     PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/webhooks/partner-sms"),
+                    // Orange SMS delivery receipts (QA D4712) — a token in the registered URL, no cookies
+                    PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST,
+                        "/webhooks/orange-sms/delivery-receipts/*"),
                     // FHIR R4 endpoints — server-to-server clients (OpenMRS/DHIS2/HIE)
                     // authenticate via Bearer JWT, not browser cookies.
                     PathPatternRequestMatcher.withDefaults().matcher("/fhir/**"),
@@ -615,6 +618,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, API_AUTH_LOGOUT).permitAll()
                 .requestMatchers(API_AUTH_LOGOUT).authenticated()
                 .requestMatchers("/auth/verify-password").authenticated()
+                .requestMatchers("/auth/session/lock", "/auth/session/unlock").authenticated()
                 .requestMatchers("/auth/me/**").authenticated()
                 .requestMatchers("/auth/session/bootstrap").authenticated()
 
@@ -662,6 +666,9 @@ public class SecurityConfig {
                 // Partner pharmacy SMS webhook — authenticated inside the controller
                 // via the X-HMS-Partner-Signature shared-secret header (T-55).
                 .requestMatchers(HttpMethod.POST, "/webhooks/partner-sms").permitAll()
+                // Orange SMS delivery receipts (QA D4712) — authenticated inside the
+                // controller by the token in the URL registered with Orange.
+                .requestMatchers(HttpMethod.POST, "/webhooks/orange-sms/delivery-receipts/*").permitAll()
 
                 // Third-party partner surface (Tier 2 item 45): authenticated by
                 // ApiKeyAuthenticationFilter from the X-API-Key header. The
@@ -758,6 +765,12 @@ public class SecurityConfig {
                         ROLE_LAB_DIRECTOR, ROLE_QUALITY_MANAGER, ROLE_PHARMACIST,
                         ROLE_RADIOLOGIST, ROLE_ANESTHESIOLOGIST, ROLE_PHYSIOTHERAPIST, ROLE_SUPER_ADMIN,
                         ROLE_BILLING_SPECIALIST, ROLE_ACCOUNTANT)
+                // QA D4223 (round 81): who pays for a patient is read by the cashier and the accountant too (who
+                // to bill, who an invoice may be mailed to), in their own hospital; the rest of GET /patients/**
+                // stays closed to them. Mirrors PatientGuarantorController.READ_ROLES; the writes keep their gate.
+                .requestMatchers(HttpMethod.GET, API_PATIENTS + "/*/guarantors")
+                .hasAnyAuthority(ROLE_HOSPITAL_ADMIN, ROLE_RECEPTIONIST, ROLE_NURSE, ROLE_DOCTOR, ROLE_MIDWIFE,
+                    ROLE_BILLING_SPECIALIST, ROLE_ACCOUNTANT)
                 .requestMatchers(HttpMethod.GET, API_PATIENTS, API_PATIENTS_PATTERN)
                 .hasAnyAuthority(ROLE_HOSPITAL_ADMIN, ROLE_RECEPTIONIST, ROLE_DOCTOR, ROLE_NURSE, ROLE_MIDWIFE,
                         ROLE_LAB_SCIENTIST, ROLE_LAB_TECHNICIAN, ROLE_LAB_MANAGER,
@@ -791,6 +804,11 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, API_PATIENT_VITALS, API_PATIENT_VITALS_PATTERN)
                 .hasAnyAuthority(ROLE_NURSE, ROLE_MIDWIFE, ROLE_DOCTOR, ROLE_PHARMACIST, ROLE_RADIOLOGIST,
                         ROLE_ANESTHESIOLOGIST, ROLE_PHYSIOTHERAPIST, ROLE_SUPER_ADMIN)
+
+                // QA D4282: the desk's channel preferences, refused to other roles
+                // before the body is read (the handler admits these two only).
+                .requestMatchers(HttpMethod.PUT, "/patients/*/channel-preferences")
+                .hasAnyAuthority(ROLE_HOSPITAL_ADMIN, ROLE_RECEPTIONIST)
 
                 .requestMatchers(HttpMethod.PUT, API_PATIENTS_PATTERN)
                 .hasAnyAuthority(ROLE_HOSPITAL_ADMIN, ROLE_RECEPTIONIST, ROLE_DOCTOR, ROLE_NURSE, ROLE_MIDWIFE)
@@ -901,7 +919,14 @@ public class SecurityConfig {
                 // here would answer a hospital user 403, telling them it exists.
                 .requestMatchers("/provider/**").authenticated()
 
-                // Organizations and security management
+                // Organizations and security management. QA D4282: every write
+                // under /organizations is the super-admin's alone; refused here,
+                // before the body is read, so a hospital admin gets 403 and not
+                // the request's field list.
+                .requestMatchers(HttpMethod.POST, "/organizations/**").hasAuthority(ROLE_SUPER_ADMIN)
+                .requestMatchers(HttpMethod.PUT, "/organizations/**").hasAuthority(ROLE_SUPER_ADMIN)
+                .requestMatchers(HttpMethod.PATCH, "/organizations/**").hasAuthority(ROLE_SUPER_ADMIN)
+                .requestMatchers(HttpMethod.DELETE, "/organizations/**").hasAuthority(ROLE_SUPER_ADMIN)
                 .requestMatchers("/organizations/**")
                 .hasAnyAuthority(ROLE_SUPER_ADMIN, ROLE_HOSPITAL_ADMIN)
 
@@ -927,6 +952,15 @@ public class SecurityConfig {
                 .hasAnyAuthority(ROLE_SUPER_ADMIN, ROLE_HOSPITAL_ADMIN, ROLE_DOCTOR, ROLE_NURSE, ROLE_MIDWIFE,
                         ROLE_RECEPTIONIST, ROLE_STAFF, ROLE_PHARMACIST, ROLE_RADIOLOGIST,
                         ROLE_LAB_DIRECTOR, ROLE_LAB_MANAGER, ROLE_LAB_SCIENTIST, ROLE_LAB_TECHNICIAN, ROLE_QUALITY_MANAGER)
+
+                // QA D5003/D5004 (r82): the booking desk (ROLE_STAFF) chooses the clinician of an
+                // appointment and the physiotherapist is the author of his own treatment plan, so both
+                // list the hospital's staff. Narrow matcher FIRST; StaffController answers them with the
+                // directory fields only (no contact, no licence).
+                .requestMatchers(HttpMethod.GET, API_STAFF, API_STAFF + "/hospital/*/active")
+                .hasAnyAuthority(ROLE_SUPER_ADMIN, ROLE_HOSPITAL_ADMIN, ROLE_RECEPTIONIST, ROLE_DOCTOR, ROLE_NURSE, ROLE_MIDWIFE,
+                        ROLE_LAB_DIRECTOR, ROLE_LAB_MANAGER, ROLE_LAB_SCIENTIST, ROLE_LAB_TECHNICIAN, ROLE_QUALITY_MANAGER,
+                        ROLE_STAFF, ROLE_PHYSIOTHERAPIST)
 
                 .requestMatchers(HttpMethod.GET, API_STAFF, API_STAFF_PATTERN)
                 .hasAnyAuthority(ROLE_SUPER_ADMIN, ROLE_HOSPITAL_ADMIN, ROLE_RECEPTIONIST, ROLE_DOCTOR, ROLE_NURSE, ROLE_MIDWIFE,
@@ -1002,6 +1036,20 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, API_BILLING_INVOICES + "/*/payer-shares/*/*")
                 .hasAnyAuthority(ROLE_HOSPITAL_ADMIN, ROLE_ACCOUNTANT, ROLE_BILLING_SPECIALIST, ROLE_CLAIMS_REVIEWER)
 
+                // Insurer claims plan PRs 2-4 (QA D3983): bordereaux, insurer payments, refusals, write-offs and the
+                // receivable reports; mirrors InsurerClaimController (which narrows payments, cancellations and
+                // write-off decisions to the hospital admin and the accountant). Before the broader patterns: the
+                // claims reviewer reads and builds here, reception and clinicians never do.
+                .requestMatchers(HttpMethod.GET, API_BILLING_INVOICES + "/insurer-claims/**")
+                .hasAnyAuthority(ROLE_SUPER_ADMIN, ROLE_HOSPITAL_ADMIN, ROLE_ACCOUNTANT, ROLE_BILLING_SPECIALIST,
+                    ROLE_CLAIMS_REVIEWER)
+                .requestMatchers(API_BILLING_INVOICES + "/insurer-claims/**")
+                .hasAnyAuthority(ROLE_HOSPITAL_ADMIN, ROLE_ACCOUNTANT, ROLE_BILLING_SPECIALIST, ROLE_CLAIMS_REVIEWER)
+
+                // QA D4222 / D4223 (round 81): the addresses an invoice may be mailed to, for those who may mail
+                // it (the POST below), not for every reader of invoices. Before the broader GET pattern.
+                .requestMatchers(HttpMethod.GET, API_BILLING_INVOICES + "/*/email-recipients")
+                .hasAnyAuthority(ROLE_SUPER_ADMIN, ROLE_HOSPITAL_ADMIN, ROLE_BILLING_SPECIALIST)
                 .requestMatchers(HttpMethod.GET, API_BILLING_INVOICES_PATTERN)
                 .hasAnyAuthority(ROLE_SUPER_ADMIN, ROLE_HOSPITAL_ADMIN, ROLE_BILLING_SPECIALIST, ROLE_ACCOUNTANT, ROLE_RECEPTIONIST, ROLE_DOCTOR)
 
@@ -1017,6 +1065,13 @@ public class SecurityConfig {
                 // annotation, which remains the precise per-endpoint gate.
                 .requestMatchers(HttpMethod.POST, API_BILLING_INVOICES_PATTERN)
                 .hasAnyAuthority(ROLE_SUPER_ADMIN, ROLE_HOSPITAL_ADMIN, ROLE_BILLING_SPECIALIST, ROLE_ACCOUNTANT, ROLE_RECEPTIONIST)
+
+                // Insurer claims PR 1 (QA D3984): the insurer's pre-authorisation number of an act, recorded by the
+                // desk and billing (InvoicePayerShareController.PRE_AUTHORISATION_RECORDERS; never the super-admin).
+                .requestMatchers(HttpMethod.PUT, API_BILLING_INVOICES + "/*/items/*/pre-authorisation",
+                    API_BILLING_INVOICES + "/imaging-orders/*/pre-authorisation")
+                .hasAnyAuthority(ROLE_HOSPITAL_ADMIN, ROLE_ACCOUNTANT, ROLE_BILLING_SPECIALIST, ROLE_CLAIMS_REVIEWER,
+                    ROLE_RECEPTIONIST)
 
                 .requestMatchers(HttpMethod.PUT, API_BILLING_INVOICES_PATTERN)
                 .hasAnyAuthority(ROLE_SUPER_ADMIN, ROLE_HOSPITAL_ADMIN, ROLE_BILLING_SPECIALIST)
@@ -1250,7 +1305,7 @@ public class SecurityConfig {
                         var principal = (auth != null ? auth.getName() : "anonymous");
                         var roles = (auth != null ? auth.getAuthorities() : List.of());
                         SEC_LOG.debug("[SEC API] {} {} -> status={} principal={} roles={}",
-                            req.getMethod(), req.getRequestURI(), status, principal, roles);
+                            req.getMethod(), com.example.hms.security.SensitivePaths.redact(req.getRequestURI()), status, principal, roles);
                     }
                 }
             }, UsernamePasswordAuthenticationFilter.class);

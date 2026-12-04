@@ -4,7 +4,7 @@ import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Router } from '@angular/router';
-import { DispensingComponent, sameDispenseUnit } from './dispensing';
+import { DispensingComponent, lotFitsOrderUnit } from './dispensing';
 import { PharmacyService } from '../services/pharmacy.service';
 import { AuthService } from '../auth/auth.service';
 import { ToastService } from '../core/toast.service';
@@ -75,7 +75,15 @@ describe('DispensingComponent', () => {
 
   const mockInventory = {
     data: {
-      content: [{ id: 'inv-1', medicationName: 'Amoxicillin', quantityOnHand: 100 }],
+      // Review of #1380 (F3): documented free, so a fill needs no price (an unpriced item asks for an urgency reason).
+      content: [
+        {
+          id: 'inv-1',
+          medicationName: 'Amoxicillin',
+          quantityOnHand: 100,
+          freeOfChargeReason: 'Programme national (fixture)',
+        },
+      ],
       totalElements: 1,
       totalPages: 1,
       size: 200,
@@ -134,7 +142,7 @@ describe('DispensingComponent', () => {
 
   beforeEach(async () => {
     pharmacySvc = jasmine.createSpyObj('PharmacyService', [
-      'listPharmacies',
+      'listStores',
       'getDispenseWorkQueue',
       'listDispensesByPharmacy',
       'listInventoryByPharmacy',
@@ -155,7 +163,7 @@ describe('DispensingComponent', () => {
     deferralSvc = jasmine.createSpyObj('BillingDeferralService', ['counter', 'request', 'list']);
     deferralSvc.counter.and.returnValue(of({ data: { onOpenStay: false, open: [] } }) as never);
 
-    pharmacySvc.listPharmacies.and.returnValue(of(mockPharmacies as any));
+    pharmacySvc.listStores.and.returnValue(of(mockPharmacies as any));
     pharmacySvc.getDispenseWorkQueue.and.returnValue(of(mockWorkQueue as any));
     pharmacySvc.listDispensesByPharmacy.and.returnValue(of(mockDispenses as any));
     pharmacySvc.listInventoryByPharmacy.and.returnValue(of(mockInventory as any));
@@ -222,13 +230,55 @@ describe('DispensingComponent', () => {
   });
 
   it('should load pharmacies on init', () => {
-    expect(pharmacySvc.listPharmacies).toHaveBeenCalled();
+    expect(pharmacySvc.listStores).toHaveBeenCalled();
     expect(component.pharmacies().length).toBe(1);
   });
 
   it('should load work queue after pharmacies', () => {
     expect(pharmacySvc.getDispenseWorkQueue).toHaveBeenCalled();
     expect(component.workQueue().length).toBe(1);
+  });
+
+  it('QA D2319: the queue search reads the whole queue for the term, from the first page', () => {
+    const box = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      '#queueSearch',
+    )!;
+    expect(box).withContext('the queue has a search box').not.toBeNull();
+    component.queuePage = 1;
+    pharmacySvc.getDispenseWorkQueue.calls.reset();
+    component.queueSearch = '  Kaboré ';
+
+    component.runQueueSearch();
+
+    expect(component.queuePage).toBe(0);
+    expect(pharmacySvc.getDispenseWorkQueue.calls.mostRecent().args).toEqual([
+      0,
+      20,
+      'ALL',
+      undefined,
+      'Kaboré',
+    ]);
+    expect(component.queueSearchApplied()).toBe('Kaboré');
+  });
+
+  it('QA D2319: a search with no match says so, with the term, not « nothing to dispense »', () => {
+    pharmacySvc.getDispenseWorkQueue.and.returnValue(
+      of({ data: { content: [], totalPages: 0 } }) as never,
+    );
+    component.queueSearch = 'zzz';
+    component.runQueueSearch();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="queue-search-empty"]')!.textContent).toContain(
+      'PHARMACY.QUEUE_SEARCH_EMPTY',
+    );
+
+    // Clearing the box reads the queue itself again.
+    pharmacySvc.getDispenseWorkQueue.calls.reset();
+    component.clearQueueSearch();
+    expect(pharmacySvc.getDispenseWorkQueue.calls.mostRecent().args).toEqual([0, 20, 'ALL']);
+    expect(component.queueSearchApplied()).toBe('');
   });
 
   it('should open dispense form when prescription selected', () => {
@@ -538,6 +588,7 @@ describe('DispensingComponent', () => {
         medicationName: 'Morphine',
         quantityOnHand: 100,
         controlled: true,
+        freeOfChargeReason: 'Programme national (fixture)',
       } as any,
     ]);
   }
@@ -727,7 +778,18 @@ describe('DispensingComponent', () => {
     expect('billingUrgencyReason' in sent).toBeFalse();
   });
 
-  it('review of #1239: an unpriced one-step fill shows no deferral choice, until the server refuses it as unpaid', () => {
+  it('review of #1239: a free one-step fill shows no deferral choice, until the server refuses it as unpaid', () => {
+    // Review of #1380 (F3): the item is documented as free here (an unpriced one asks for an urgency reason).
+    component.inventoryItems.set([
+      {
+        id: 'inv-1',
+        medicationCatalogItemId: 'cat-1',
+        medicationName: 'Amoxicilline',
+        quantityOnHand: 100,
+        unitPrice: null,
+        freeOfChargeReason: 'Programme national',
+      } as any,
+    ]);
     component.selectPrescription(mockWorkQueue.data.content[0]);
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
@@ -1095,6 +1157,83 @@ describe('DispensingComponent', () => {
     });
   });
 
+  it('review of #1380 (F3): an unpriced fill leaves only on an urgency reason, sent with the hand-over', () => {
+    pharmacySvc.handOver.and.returnValue(of({ data: {} } as any));
+    component.openHandOver(preparedRow as any);
+    TestBed.inject(HttpTestingController)
+      .expectOne('/pharmacy/dispense/d-ready/payment-status')
+      .flush({
+        data: {
+          dispenseId: 'd-ready',
+          quantity: 10,
+          charge: 0,
+          paid: 0,
+          claimed: 0,
+          due: 0,
+          status: 'NOT_PRICED',
+          priceStanding: 'UNPRICED',
+        },
+      });
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('[data-testid="deferral-unpriced"]')).not.toBeNull();
+    // Never on an approved deferral or a request: those are granted on an amount.
+    expect(el.querySelector('[data-testid="deferral-use-urgency"]')).toBeNull();
+    expect(el.querySelector('[data-testid="deferral-request"]')).toBeNull();
+
+    component.confirmHandOver();
+    expect(pharmacySvc.handOver).not.toHaveBeenCalled();
+    expect(toastSvc.error).toHaveBeenCalledWith('PHARMACY_MONEY.DEFERRAL.URGENCY_REASON_REQUIRED');
+
+    const reason = el.querySelector<HTMLTextAreaElement>(
+      '[data-testid="deferral-urgency-reason"]',
+    )!;
+    reason.value = 'Crise d’asthme, nuit';
+    reason.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    component.confirmHandOver();
+    expect(pharmacySvc.handOver).toHaveBeenCalledWith('d-ready', {
+      billingUrgencyReason: 'Crise d’asthme, nuit',
+    });
+  });
+
+  it('review of #1380 (F3): an unpriced one-step fill asks for the urgency reason', () => {
+    component.inventoryItems.set([
+      {
+        id: 'inv-1',
+        medicationCatalogItemId: 'cat-1',
+        medicationName: 'Amoxicilline',
+        quantityOnHand: 100,
+        unitPrice: null,
+      } as any,
+    ]);
+    component.selectPrescription(mockWorkQueue.data.content[0]);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(component.oneStepUnpriced()).toBeTrue();
+    expect(
+      el.querySelector('[data-testid="dispense-defer"] [data-testid="deferral-unpriced"]'),
+    ).not.toBeNull();
+  });
+
+  it('review of #1380 (F3): a fill the server refuses as unpriced (an item not loaded here) asks for the urgency reason', () => {
+    component.inventoryItems.set([]);
+    component.selectPrescription(mockWorkQueue.data.content[0]);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(component.oneStepUnpriced()).toBeFalse();
+    pharmacySvc.createDispense.and.returnValue(
+      throwError(() => ({
+        status: 400,
+        error: { message: 'Pas de prix', fieldErrors: { pharmacyId: 'Pas de prix' } },
+      })),
+    );
+    component.submitDispense();
+    fixture.detectChanges();
+    expect(component.unpricedAsked()).toBeTrue();
+    expect(el.querySelector('[data-testid="deferral-unpriced"]')).not.toBeNull();
+  });
+
   function readPaymentStatus(data: Record<string, unknown>): HTMLElement {
     component.openHandOver(preparedRow as any);
     TestBed.inject(HttpTestingController)
@@ -1444,7 +1583,7 @@ describe('DispensingComponent — refill context on the work queue', () => {
 
   async function render(refill: Record<string, unknown> | undefined) {
     pharmacySvc = jasmine.createSpyObj('PharmacyService', [
-      'listPharmacies',
+      'listStores',
       'getDispenseWorkQueue',
       'listDispensesByPharmacy',
       'listInventoryByPharmacy',
@@ -1461,7 +1600,7 @@ describe('DispensingComponent — refill context on the work queue', () => {
     pharmacySvc.listWitnessCandidates.and.returnValue(of({ data: [] }) as never);
     // The component only loads the work queue once a pharmacy is selected,
     // so an empty pharmacy list would leave the queue permanently unrendered.
-    pharmacySvc.listPharmacies.and.returnValue(
+    pharmacySvc.listStores.and.returnValue(
       of({
         content: [{ id: 'ph-1', name: 'Main Pharmacy' }],
         totalElements: 1,
@@ -1612,7 +1751,7 @@ describe('DispensingComponent — clarification control on the work queue', () =
 
   async function render(roles: string[], overrides: Record<string, unknown> = {}) {
     pharmacySvc = jasmine.createSpyObj('PharmacyService', [
-      'listPharmacies',
+      'listStores',
       'getDispenseWorkQueue',
       'listDispensesByPharmacy',
       'listInventoryByPharmacy',
@@ -1627,7 +1766,7 @@ describe('DispensingComponent — clarification control on the work queue', () =
       of({ data: { readyForCollectionEnabled: false } }) as never,
     );
     pharmacySvc.listWitnessCandidates.and.returnValue(of({ data: [] }) as never);
-    pharmacySvc.listPharmacies.and.returnValue(
+    pharmacySvc.listStores.and.returnValue(
       of({
         content: [{ id: 'ph-1', name: 'Main Pharmacy' }],
         totalElements: 1,
@@ -1856,7 +1995,7 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
 
   async function render(rowOverrides: Record<string, unknown> = {}, claimsOn = true) {
     pharmacySvc = jasmine.createSpyObj('PharmacyService', [
-      'listPharmacies',
+      'listStores',
       'getDispenseWorkQueue',
       'listDispensesByPharmacy',
       'listInventoryByPharmacy',
@@ -1882,7 +2021,7 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
       }) as never,
     );
     pharmacySvc.listWitnessCandidates.and.returnValue(of({ data: [] }) as never);
-    pharmacySvc.listPharmacies.and.returnValue(
+    pharmacySvc.listStores.and.returnValue(
       of({
         content: [
           { id: 'ph-1', name: 'Main Pharmacy' },
@@ -2400,9 +2539,10 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
     it('QA D1163: a "flacon" order is not offered tablet lots, and says why', async () => {
       await openWithLots();
       component.orderUnit.set('flacon');
+      // QA D3949: the server says which lots fit the order's unit; the panel follows it.
       component.stockLots.set([
-        { ...lot('cp', '2098-01-31', 100), unit: 'comprimé' },
-        { ...lot('fl', '2099-01-31', 10), unit: 'Flacons' },
+        { ...lot('cp', '2098-01-31', 100), unit: 'comprimé', unitFits: false },
+        { ...lot('fl', '2099-01-31', 10), unit: 'Flacons', unitFits: true },
       ]);
       fixture.detectChanges();
       const options = Array.from(
@@ -2412,10 +2552,39 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
       ).map((o) => o.value);
       expect(options).toEqual(['', 'fl']);
       expect(exists('other-form-lots')).toBeTrue();
-      // A lot whose unit the server does not send is still offered (the server checks).
-      expect(sameDispenseUnit(undefined, 'flacon')).toBeTrue();
-      expect(sameDispenseUnit('Comprimés', 'comprimé')).toBeTrue();
-      expect(sameDispenseUnit('comprimé', 'flacon')).toBeFalse();
+      // A lot the server sends no answer for is still offered (the fill checks).
+      expect(lotFitsOrderUnit({})).toBeTrue();
+      expect(lotFitsOrderUnit({ unitFits: null })).toBeTrue();
+      expect(lotFitsOrderUnit({ unitFits: false })).toBeFalse();
+    });
+
+    it('QA D3949: a « plaquette » order is offered the lot the server accepts, counted in « plaquette de 10 comprimés »', async () => {
+      await openWithLots();
+      component.orderUnit.set('plaquette');
+      component.stockLots.set([
+        { ...lot('pq', '2099-01-31', 30), unit: 'plaquette de 10 comprimés', unitFits: true },
+      ]);
+      fixture.detectChanges();
+      const options = Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLOptionElement>(
+          '#stockLot option',
+        ),
+      ).map((o) => o.value);
+      // The panel used to compare « plaquette » with « plaquette de 10 comprimés » itself: « Aucun lot ».
+      expect(options).toEqual(['', 'pq']);
+      expect(exists('other-form-lots')).toBeFalse();
+    });
+
+    it('QA D3949: the panel never compares units itself (a lot refused by the server is kept off the list)', async () => {
+      await openWithLots();
+      component.orderUnit.set('comprimé');
+      // Same words, but the server decided against it: the server's answer wins.
+      component.stockLots.set([
+        { ...lot('same', '2099-01-31', 30), unit: 'comprimé', unitFits: false },
+      ]);
+      fixture.detectChanges();
+      expect(component.dispensableLots().map((l) => l.id)).toEqual([]);
+      expect(component.otherFormLots()).toBe(1);
     });
 
     it('QA D3940: a substitute lot is never preselected, is labelled, and ticks the substitution', async () => {

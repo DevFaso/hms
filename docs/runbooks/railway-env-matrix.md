@@ -47,9 +47,10 @@ MediHub (project)
 > and [keycloak-admin-recovery-2026-05-09.md §3](keycloak-admin-recovery-2026-05-09.md#3-verify-uat-admin-login)
 > for the same naming.
 
-The single `railway.toml` per Dockerfile is shared across all
-services of the same kind (one `keycloak/prod/railway.toml` referenced
-by `hms-keycloak-{dev,prod}` etc.). Env vars are per-service
+Build and deploy settings are declared once per kind of service in
+`.railway/railway.ts` (one `KEYCLOAK_BUILD` block used by
+`hms-keycloak-{dev,prod}` etc.; see
+[railway-config-as-code.md](railway-config-as-code.md)). Env vars are per-service
 per-environment via Railway's variables UI. That's the intended
 split: code in the repo, secrets and per-env hostnames in Railway.
 
@@ -115,6 +116,12 @@ app.auth.oidc.required=${OIDC_REQUIRED:false}
 | `AUTH_SESSION_MAX_LIFETIME` | public | unset (`PT12H`) | unset (`PT12H`) | **MAY.** `app.auth.session-max-lifetime`, an ISO-8601 duration (`PT12H` = 12 hours; `PT8H`, `PT10H30M` also valid; not `12h`). A session ends this long after its sign-in, however often it is refreshed: the refresh then answers 401 and the portal returns to the sign-in page with a message. A refresh token minted before the sign-in time was carried counts from its own issue time. Must be positive, or the backend does not start. Keep it equal to the Keycloak realm's `ssoSessionMaxLifespan` (43200 s). Applies to every session except a patient-only one. |
 | `AUTH_PATIENT_SESSION_MAX_LIFETIME` | public | unset (`P30D`) | unset (`P30D`) | **MAY.** `app.auth.patient-session-max-lifetime`, an ISO-8601 duration (`P30D` = 30 days; `P14D`, `PT720H` also valid). Used instead of the one above only when the session's role set is exactly `ROLE_PATIENT` (the patient apps); a patient who also holds a staff role keeps the staff lifetime. Must be positive, or the backend does not start. The refresh token itself still expires after `JWT_REFRESH_MS` (48 h) without use. |
 | `AUTH_REFRESH_NOT_BEFORE` | public | unset | unset | **MAY.** `app.auth.refresh-not-before`, an ISO-8601 instant such as `2026-11-24T18:00:00Z`. Every refresh token issued before it mints nothing, so each session signs in once more. A value that does not parse stops the start-up. Set it when every session must sign in again; leaving it set afterwards is harmless. |
+| `REDIS_TOKEN_BLACKLIST_ENABLED` | public | unset (in-memory) | `true` | **MUST be `true` on prod.** `app.redis.token-blacklist.enabled`. Keeps sign-out revocations and login-lockout counters in the shared Redis, so they survive a restart and hold across instances. Prod refuses to start unless it is `true`. In every environment the value must be `true` or `false` (any case): anything else (`enable`, `yes`, `1`, blank) stops the start. |
+| `AUTH_IDLE_TRACKING_ENABLED` | public | unset (in-memory) | `true` | **MUST be `true` on prod.** `app.auth.idle-tracking.enabled`. Keeps the idle-session timeout in Redis. Same rules as the row above: prod refuses to start unless `true`; any value other than `true` / `false` stops the start everywhere. |
+| `REDIS_HOST` | derived | unset (`localhost`, unused) | reference to the Redis service's `REDISHOST` | **MUST on prod.** `spring.data.redis.host`. Prod refuses to start when it is empty or a loopback address (`localhost`, `127.0.0.1`, `::1`). If `SPRING_DATA_REDIS_URL` is set instead, it takes precedence and its host is checked the same way. |
+| `REDIS_PORT` | derived | unset (`6379`, unused) | reference to the Redis service's `REDISPORT` | **MUST on prod.** `spring.data.redis.port`. Prod refuses to start unless it is a number from 1 to 65535. |
+| `REDIS_PASSWORD` | secret (derived) | unset | reference to the Redis service's `REDISPASSWORD` | **MUST on prod.** `spring.data.redis.password`. Not checked at start (a blank password is legal Redis), but a wrong one fails the ping and the health check below. |
+| `REDIS_HEALTH_ENABLED` | public | unset (`false`) | unset (`true` on the prod profile) | **MAY.** `management.health.redis.enabled`. On the prod profile Redis counts in `/api/actuator/health` by default, so a deploy whose Redis cannot be reached fails Railway's healthcheck and the previous deployment keeps serving. Once ready, the backend also pings Redis once and logs an ERROR naming these variables if it does not answer (it never stops a running start for that). Set `false` only to deploy deliberately without Redis health. |
 | `DATABASE_URL` (or `SPRING_DATASOURCE_URL` + USERNAME / PASSWORD) | derived | `${{hms-db-dev.DATABASE_URL}}` | same, `-prod` | **MUST.** Application Postgres — separate DB from `hms-keycloak-<env>-db`. |
 | Encryption keys (AES) | secret | (env-specific) | (env-specific) | **MUST.** Per memory `hms-prod-secrets-exposed-2026-05-09.md`, prod set is currently unrotated post-exposure; tier-4 rotation is a separate ticket. Refer to that runbook before touching. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | public | `https://otlp-gateway-prod-us-east-2.grafana.net/otlp` | same | **SHOULD.** The single switch that activates observability: the Dockerfile entrypoint attaches `-javaagent` only when this is non-empty, so leaving it unset means no traces, metrics or logs reach Grafana Cloud. Don't hand-set — run [`scripts/grafana-cloud-setup.sh`](../../scripts/grafana-cloud-setup.sh). |
@@ -137,6 +144,9 @@ app.auth.oidc.required=${OIDC_REQUIRED:false}
 | `ORANGE_SMS_SENDER_ADDRESS` | public | unset (`tel:+2260000`) | unset (`tel:+2260000`) | **MAY.** The country's generic sender address (Burkina Faso: `tel:+2260000`). An invalid value disables Orange SMS and logs an error at startup. |
 | `ORANGE_SMS_SENDER_NAME` | public | approved name, or unset | approved name | **SHOULD** in prod: some countries no longer accept the generated default name. It must be approved and whitelisted by Orange first; at most 11 letters, digits or spaces, else Orange SMS is disabled at startup. |
 | `ORANGE_SMS_ON_NET` | public | unset (`false`) | unset (`false`) | **MAY.** `true` only with an Orange-only (`SMS_OCB2`) contract and bundle. |
+| `ORANGE_SMS_DLR_TOKEN` | secret | unset (no public callback) | **a random value of at least 32 characters** (`openssl rand -hex 32`) | **SHOULD** in prod (QA D4712). Turns on Orange's delivery receipts at `POST /api/webhooks/orange-sms/delivery-receipts/<token>`. Orange sends no credential of its own, so the token in that URL is what authenticates a receipt: register the full https URL (port 443, a CA-signed certificate) with Orange through the SMS API support form, and treat the URL as the secret. Unset or shorter than 32 characters = the endpoint answers 404 to everything; messages stay `ACCEPTED` until marked `NO_RECEIPT`, and the desk's « Accès au portail patient » card says the SMS is not confirmed. To rotate: set the new value, register the new URL with Orange, then drop the old one. Never paste it in a ticket or a PR. |
+| `SMS_DLR_CONFIRM_WITHIN_SECONDS` | public | unset (`120`) | unset (`120`) | **MAY.** How long the desk waits for "received on the phone" before it is told plainly to show the code. |
+| `SMS_DLR_NO_RECEIPT_AFTER_MINUTES` | public | unset (`30`) | unset (`30`) | **MAY.** A message with no receipt at all after this long is stored as `NO_RECEIPT`. A later receipt still replaces it. |
 | `IKODDI_ENABLED` (+ `IKODDI_API_KEY` / `_ORGANIZATION_ID` / `_OTP_APP_ID`) | secret | keep for the migration window | keep for the migration window | Legacy provider. With `SMS_PROVIDER=orange` these only verify codes IKODDI issued before the switch (they expire after `IKODDI_OTP_TTL_SECONDS`, 5 min); remove them once that window has passed. Required again only for `SMS_PROVIDER=ikoddi`. `IKODDI_COUNTRY_NUMBER_CODE` and `IKODDI_OTP_TTL_SECONDS` keep their names and also apply to Orange and the local codes. |
 
 **Orange SMS pacing is per process, not per account.** Each backend
@@ -146,6 +156,10 @@ exceed it; scale out only with a shared limiter. A send that times out
 or answers 5xx is not retried, since Orange may already have accepted
 (and charged) it; "accepted" means Orange answered 201, not that the
 handset received the message.
+Since QA D4712 the activation SMS is tracked per message
+(`platform.sms_delivery_receipts`, V474) and Orange's delivery receipts
+update it once `ORANGE_SMS_DLR_TOKEN` is set and the callback URL is
+registered with Orange.
 
 > **Observability (Grafana Cloud).** These were absent from this matrix and unset on
 > both backends until 2026-11-01, so the entire pipeline — agent, dashboards, alert
@@ -200,7 +214,7 @@ No `ExitOnOutOfMemoryError`, by decision: it would turn one oversized request
 into a kill of the whole process. A request-scoped OOM fails that request and
 the heap recovers. An OOM can also land in a background thread (scheduler,
 pool housekeeper, exporter) and stop it while health stays UP; the
-`HmsHeapHigh` alert is the signal for that, not a process exit; `railway.toml` keeps `on_failure` with 3 restarts. A limit
+`HmsHeapHigh` alert is the signal for that, not a process exit; `.railway/railway.ts` keeps on-failure with 3 restarts. A limit
 that is too small for the whole process (heap plus metaspace, threads and the
 OpenTelemetry agent) shows up as a kernel kill, exit 137, and a **CRASHED**
 deployment once the 3 restarts are spent (FAILED is for builds and deploy-time

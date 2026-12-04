@@ -141,7 +141,15 @@ class TransfusionServiceImplTest {
         second = new Staff();
         second.setId(UUID.randomUUID());
         second.setHospital(hospital);
+        // QA D4141: the second checker is a nurse of this hospital, with an account of their own.
+        bedside(second, "ROLE_NURSE");
+        // ...and confirms the check themselves; the confirmation itself is BedsideVerifierConfirmationTest's.
+        when(bedsideVerifier.confirm(any(), any(), any(), any())).thenReturn("PASSWORD");
+        service.setBedsideVerifier(bedsideVerifier);
 
+        // V380: the O positive decision service, real, with the hospital protocol active (the defaults).
+        service.setPositiveAuthority(new com.example.hms.service.transfusion.OPositiveAuthorityFixture(
+            assignmentRepository, userRepository, roleValidator, clock).activeProtocol().service);
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
         when(roleValidator.getCurrentUserId()).thenReturn(callerUserId);
         when(staffRepository.findByUserIdAndHospitalId(callerUserId, hospitalId)).thenReturn(Optional.of(caller));
@@ -157,6 +165,22 @@ class TransfusionServiceImplTest {
         when(unitRepository.findByRequest_IdOrderByUnitNumberAsc(any())).thenReturn(List.of());
         when(crossmatchRepository.findByRequest_IdOrderByPerformedAtDesc(any())).thenReturn(List.of());
         when(reactionRepository.findByAdministration_IdOrderByOnsetAtDesc(any())).thenReturn(List.of());
+    }
+
+    private final com.example.hms.service.transfusion.BedsideVerifierConfirmation bedsideVerifier =
+        mock(com.example.hms.service.transfusion.BedsideVerifierConfirmation.class);
+
+    /** A staff record with an account and the role of its assignment at the hospital. */
+    private static Staff bedside(Staff staff, String roleCode) {
+        com.example.hms.model.User user = new com.example.hms.model.User();
+        user.setId(UUID.randomUUID());
+        staff.setUser(user);
+        com.example.hms.model.Role role = new com.example.hms.model.Role();
+        role.setCode(roleCode);
+        com.example.hms.model.UserRoleHospitalAssignment assignment = new com.example.hms.model.UserRoleHospitalAssignment();
+        assignment.setRole(role);
+        staff.setAssignment(assignment);
+        return staff;
     }
 
     private PatientBloodGroup group(AboGroup abo, RhFactor rh, AntibodyScreenResult screen) {
@@ -685,6 +709,27 @@ class TransfusionServiceImplTest {
         return admin;
     }
 
+    /** QA r81 D4159: the stored stop and discard reasons name the reaction in French, never the enum constant. */
+    @Test
+    void aReactionsStoredReasonsAreStaffReadableFrench() {
+        Object previous = org.springframework.test.util.ReflectionTestUtils.getField(
+            com.example.hms.utility.MessageUtil.class, "messageSource");
+        com.example.hms.utility.MessageUtil.setMessageSource(com.example.hms.i18n.TestMessageSources.bundles());
+        try {
+            TransfusionAdministration admin = inProgress();
+            service.recordReaction(admin.getId(), TransfusionReactionRequestDTO.builder()
+                .reactionType(TransfusionReactionType.ACUTE_HEMOLYTIC)
+                .severity(TransfusionReactionSeverity.LIFE_THREATENING)
+                .onsetAt(LocalDateTime.now())
+                .signsSymptoms("Fièvre")
+                .build());
+            assertThat(admin.getStopReason()).isEqualTo("Réaction transfusionnelle : Hémolytique aiguë");
+            assertThat(admin.getBloodUnit().getDiscardReason()).isEqualTo("Réaction transfusionnelle (Hémolytique aiguë)");
+        } finally {
+            com.example.hms.utility.MessageUtil.setMessageSource((org.springframework.context.MessageSource) previous);
+        }
+    }
+
     @Test
     void recordingAReactionStopsTheTransfusionAndQuarantinesTheUnit() {
         TransfusionAdministration admin = inProgress();
@@ -699,10 +744,57 @@ class TransfusionServiceImplTest {
         // Stopping the infusion is the first step of every reaction protocol —
         // the record must not show it still running.
         assertThat(admin.getStatus()).isEqualTo(TransfusionAdministrationStatus.STOPPED);
-        assertThat(admin.getStopReason()).contains("ACUTE_HEMOLYTIC");
-        // The implicated bag is evidence for the workup, not stock.
-        assertThat(admin.getBloodUnit().getStatus()).isEqualTo(BloodUnitStatus.DISCARDED);
+        assertThat(admin.getStopReason()).isNotBlank().doesNotContain("Transfusion reaction: ACUTE");
+        // The implicated bag is evidence for the workup, not stock (QA D4160: quarantined, not destroyed).
+        assertThat(admin.getBloodUnit().getStatus()).isEqualTo(BloodUnitStatus.QUARANTINED);
         verify(reactionRepository).save(any(TransfusionReaction.class));
+    }
+
+    @Test
+    void aSevereReactionIsFiledAsAnUrgentAlertWithTheReactionAndAMildOneIsNot() {
+        com.example.hms.service.maternity.ObstetricAlertEscalationService urgentAlerts = org.mockito.Mockito.mock(com.example.hms.service.maternity.ObstetricAlertEscalationService.class);
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(service, "setUrgentAlerts", urgentAlerts);
+        when(reactionRepository.save(any())).thenAnswer(i -> {
+            TransfusionReaction reaction = i.getArgument(0);
+            reaction.setId(UUID.randomUUID());
+            return reaction;
+        });
+        TransfusionAdministration admin = inProgress();
+
+        service.recordReaction(admin.getId(), TransfusionReactionRequestDTO.builder()
+            .reactionType(TransfusionReactionType.ACUTE_HEMOLYTIC)
+            .severity(TransfusionReactionSeverity.LIFE_THREATENING)
+            .onsetAt(LocalDateTime.now())
+            .build());
+
+        // Scorecard K4: a row on the escalation ladder, written with the reaction.
+        org.mockito.ArgumentCaptor<com.example.hms.service.maternity.ObstetricAlertEscalationService.UrgentAlert> filed =
+            org.mockito.ArgumentCaptor.forClass(com.example.hms.service.maternity.ObstetricAlertEscalationService.UrgentAlert.class);
+        verify(urgentAlerts).raiseAfterCommit(filed.capture());
+        com.example.hms.service.maternity.ObstetricAlertEscalationService.UrgentAlert alert = filed.getValue();
+        assertThat(alert.sourceType()).isEqualTo(com.example.hms.service.maternity.ObstetricAlertEscalationService.SOURCE_TRANSFUSION_REACTION);
+        assertThat(alert.alertType())
+            .isEqualTo(com.example.hms.service.escalation.UrgentAlerts.TYPE_SEVERE_TRANSFUSION_REACTION);
+        assertThat(alert.sourceId()).isNotNull();
+        assertThat(alert.patientId()).isEqualTo(admin.getPatient().getId());
+        assertThat(alert.hospitalId()).isEqualTo(admin.getHospital().getId());
+        assertThat(alert.alertMessageKey()).isEqualTo("urgentAlert.msg.SEVERE_TRANSFUSION_REACTION");
+        // The clinician who asked for the blood is named when the request has one.
+        com.example.hms.model.Staff requester = admin.getRequest().getRequestedBy();
+        if (requester != null && requester.getUser() != null && requester.getUser().getUsername() != null) {
+            assertThat(alert.namedRecipients()).containsExactly(requester.getUser().getUsername());
+        } else {
+            assertThat(alert.namedRecipients()).isEmpty();
+        }
+
+        org.mockito.Mockito.clearInvocations(urgentAlerts);
+        TransfusionAdministration second = inProgress();
+        service.recordReaction(second.getId(), TransfusionReactionRequestDTO.builder()
+            .reactionType(TransfusionReactionType.FEBRILE_NON_HEMOLYTIC)
+            .severity(TransfusionReactionSeverity.MILD)
+            .onsetAt(LocalDateTime.now())
+            .build());
+        verify(urgentAlerts, org.mockito.Mockito.never()).raiseAfterCommit(any());
     }
 
     @Test
@@ -1164,6 +1256,29 @@ class TransfusionServiceImplTest {
         assertThat(service.listAssignableUnits()).hasSize(1);
     }
 
+    /** QA D4955 (r82): for a plasma request of an A+ man the picker listed red cells, platelets, cryo and O plasma. */
+    @Test
+    void d4955_theUnitsForARequestAreItsProductAndCompatibleWithThePatient() {
+        TransfusionRequest plasma = request(group(AboGroup.A, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE),
+            TransfusionUrgency.ROUTINE);
+        plasma.setProductType(BloodProductType.FRESH_FROZEN_PLASMA);
+        BloodUnit redCells = unit(AboGroup.A, RhFactor.POSITIVE, BloodProductType.PACKED_RED_CELLS, BloodUnitStatus.AVAILABLE);
+        BloodUnit platelets = unit(AboGroup.A, RhFactor.POSITIVE, BloodProductType.PLATELETS, BloodUnitStatus.AVAILABLE);
+        BloodUnit oPlasma = unit(AboGroup.O, RhFactor.POSITIVE, BloodProductType.FRESH_FROZEN_PLASMA, BloodUnitStatus.AVAILABLE);
+        BloodUnit aPlasma = unit(AboGroup.A, RhFactor.NEGATIVE, BloodProductType.FRESH_FROZEN_PLASMA, BloodUnitStatus.AVAILABLE);
+        BloodUnit abPlasma = unit(AboGroup.AB, RhFactor.POSITIVE, BloodProductType.FRESH_FROZEN_PLASMA, BloodUnitStatus.AVAILABLE);
+        when(unitRepository.findAssignable(eq(hospitalId), any()))
+            .thenReturn(List.of(redCells, platelets, oPlasma, aPlasma, abPlasma));
+
+        assertThat(service.listAssignableUnits(plasma.getId())).extracting(BloodUnitResponseDTO::getId)
+            .containsExactly(aPlasma.getId(), abPlasma.getId());
+        assertThat(service.listAssignableUnits()).hasSize(5);
+        assertThat(service.listAssignableUnits((UUID) null)).hasSize(5);
+        // A patient with no group on file: the request's product only.
+        plasma.setBloodGroup(null);
+        assertThat(service.listAssignableUnits(plasma.getId())).hasSize(3);
+    }
+
     @Test
     void anUnknownStatusFilterIsRefusedRatherThanSilentlyIgnored() {
         assertThatThrownBy(() -> service.listUnits("NOT_A_STATUS"))
@@ -1608,6 +1723,24 @@ class TransfusionServiceImplTest {
     }
 
     @Test
+    void aShortReasonDoesNotCarryThePlateletRhRestriction() {
+        // QA r81 D4108 class: « ok » is not an override reason.
+        patient.setGender("F");
+        patient.setDateOfBirth(java.time.LocalDate.of(1995, 6, 1));
+        TransfusionRequest req = plateletRequest(
+            group(AboGroup.A, RhFactor.NEGATIVE, AntibodyScreenResult.NEGATIVE));
+        BloodUnit donor = unit(AboGroup.A, RhFactor.POSITIVE, BloodProductType.PLATELETS,
+            BloodUnitStatus.AVAILABLE);
+        UUID requestId = req.getId();
+        CrossmatchRequestDTO verdict = crossmatchWithReason(donor, "ok");
+
+        assertThatThrownBy(() -> service.recordCrossmatch(requestId, verdict))
+            .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class,
+                e -> assertThat(e.getMessageKey()).isEqualTo("clinical.override.reasonMin"));
+        verify(crossmatchRepository, never()).save(any());
+    }
+
+    @Test
     void anUnrecordedGenderIsProtectedRatherThanPermitted() {
         // gender is free text with no canonical vocabulary, so this is the
         // common case, not the exotic one.
@@ -1775,8 +1908,36 @@ class TransfusionServiceImplTest {
         service.recordReaction(running.getId(), reactionNow());
 
         assertThat(running.getStatus()).isEqualTo(TransfusionAdministrationStatus.STOPPED);
-        assertThat(running.getBloodUnit().getStatus()).isEqualTo(BloodUnitStatus.DISCARDED);
+        assertThat(running.getBloodUnit().getStatus()).isEqualTo(BloodUnitStatus.QUARANTINED);
         assertThat(running.getRequest().getStatus()).isEqualTo(TransfusionRequestStatus.COMPLETED);
+    }
+
+    /** QA D4160 (r81, r82): the nurse stops the bag first, then writes the reaction: the bag is quarantined. */
+    @Test
+    void d4160_aBagStoppedAtTheBedsideThenReportedForAReactionIsQuarantined() {
+        TransfusionAdministration running = running();
+        when(reactionRepository.save(any(TransfusionReaction.class))).thenAnswer(call -> call.getArgument(0));
+        service.stopAdministration(running.getId(), "Frissons, arrêt de la poche");
+        assertThat(running.getBloodUnit().getStatus()).isEqualTo(BloodUnitStatus.DISCARDED);
+
+        service.recordReaction(running.getId(), reactionNow());
+
+        assertThat(running.getBloodUnit().getStatus()).isEqualTo(BloodUnitStatus.QUARANTINED);
+        assertThat(running.getBloodUnit().isAssignable()).isFalse();
+        assertThat(running.getBloodUnit().isTerminal()).isTrue();
+    }
+
+    @Test
+    void d4160_aBagTheLaboratoryAlreadyDestroyedStaysDestroyed() {
+        TransfusionAdministration running = running();
+        when(reactionRepository.save(any(TransfusionReaction.class))).thenAnswer(call -> call.getArgument(0));
+        service.stopAdministration(running.getId(), "Voie veineuse perdue");
+        running.getBloodUnit().setDiscardReason("Détruite après enquête");
+
+        service.recordReaction(running.getId(), reactionNow());
+
+        assertThat(running.getBloodUnit().getStatus()).isEqualTo(BloodUnitStatus.DISCARDED);
+        assertThat(running.getBloodUnit().getDiscardReason()).isEqualTo("Détruite après enquête");
     }
 
     @Test
@@ -2014,7 +2175,7 @@ class TransfusionServiceImplTest {
         service.recordCrossmatch(request.getId(), CrossmatchRequestDTO.builder()
             .bloodUnitId(bag.getId()).compatible(Boolean.FALSE).incompatibilityReason("Anti-K").build());
 
-        assertThat(bag.getStatus()).as("back to the lab").isEqualTo(BloodUnitStatus.RETURNED);
+        assertThat(bag.getStatus()).as("out until the laboratory records its return (QA D4178)").isEqualTo(BloodUnitStatus.ISSUED);
         TransfusionAdministrationRequestDTO hang = TransfusionAdministrationRequestDTO.builder()
             .requestId(request.getId()).bloodUnitId(bag.getId()).verifiedByStaffId(second.getId()).build();
         assertThatThrownBy(() -> service.startAdministration(hang)).isInstanceOf(FieldBusinessException.class);
@@ -2106,7 +2267,7 @@ class TransfusionServiceImplTest {
     }
 
     @Test
-    void aBagOutAndNotHungGoesBackAndTheRequesterIsTold() {
+    void aBagOutAndNotHungStaysOutAndTheRequesterIsTold() {
         TransfusionRequest request = request(group(AboGroup.O, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE), TransfusionUrgency.ROUTINE);
         UUID doctor = UUID.randomUUID();
         request.setRequestedBy(requester(doctor));
@@ -2115,7 +2276,8 @@ class TransfusionServiceImplTest {
 
         service.recordCrossmatch(request.getId(), incompatible(bag));
 
-        assertThat(bag.getStatus()).isEqualTo(BloodUnitStatus.RETURNED);
+        // QA D4178 review: the bag is out; it comes back only through the laboratory's recorded return.
+        assertThat(bag.getStatus()).isEqualTo(BloodUnitStatus.ISSUED);
         var items = filedItems(1);
         assertThat(items.get(0).getRecipientUserId()).isEqualTo(doctor);
         assertThat(items.get(0).getBodyKey()).isEqualTo(TransfusionServiceImpl.INCOMPATIBLE_ISSUED_BODY_KEY);
@@ -2210,7 +2372,8 @@ class TransfusionServiceImplTest {
 
         service.recordCrossmatch(req.getId(), incompatible(bag));
 
-        assertThat(bag.getStatus()).as("the fact outlives the bag's status").isEqualTo(BloodUnitStatus.RETURNED);
+        // QA D4178 review: the bag is out; it comes back only through the laboratory's recorded return.
+        assertThat(bag.getStatus()).as("the fact outlives the bag's status").isEqualTo(BloodUnitStatus.ISSUED);
         assertTheResultStands(req, bag);
     }
 
@@ -2445,8 +2608,8 @@ class TransfusionServiceImplTest {
         service.recordCrossmatch(untyped.getId(), CrossmatchRequestDTO.builder()
             .bloodUnitId(other.getId()).compatible(Boolean.FALSE).incompatibilityReason("Agglutination").build());
 
-        assertThat(bag.getStatus()).isEqualTo(BloodUnitStatus.RETURNED);
-        assertThat(other.getStatus()).isEqualTo(BloodUnitStatus.RETURNED);
+        assertThat(bag.getStatus()).isEqualTo(BloodUnitStatus.ISSUED);
+        assertThat(other.getStatus()).isEqualTo(BloodUnitStatus.ISSUED);
     }
 
     @Test
@@ -2681,5 +2844,310 @@ class TransfusionServiceImplTest {
 
         assertThat(bag.getStatus()).isEqualTo(BloodUnitStatus.ISSUED);
         verify(rule, never()).askRetrospectiveCrossmatch(any(), any());
+    }
+
+    /** QA D4151 review: a severe reaction recorded at another hospital warns this hospital's blood request. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void d4151_aSevereReactionRecordedElsewhereWarnsTheBloodRequestHere() {
+        com.example.hms.service.transfusion.PositiveAntibodyScreenService screens =
+            org.mockito.Mockito.mock(com.example.hms.service.transfusion.PositiveAntibodyScreenService.class);
+        when(screens.status(any(), any(), any()))
+            .thenReturn(com.example.hms.payload.dto.transfusion.AntibodyStatusResponseDTO.builder().build());
+        service.setAntibodyScreen(screens);
+        com.example.hms.repository.TransfusionReactionRepository reactions =
+            org.mockito.Mockito.mock(com.example.hms.repository.TransfusionReactionRepository.class);
+        com.example.hms.service.recordaccess.CrossHospitalReachRecorder recorder =
+            org.mockito.Mockito.mock(com.example.hms.service.recordaccess.CrossHospitalReachRecorder.class);
+        org.springframework.beans.factory.ObjectProvider<com.example.hms.service.recordaccess.CrossHospitalReachRecorder> recorders =
+            org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class);
+        when(recorders.getIfAvailable()).thenReturn(recorder);
+        service.setSevereReactions(new com.example.hms.service.transfusion.SevereTransfusionReactionLookup(reactions,
+            recorders, org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class)));
+        Hospital elsewhere = new Hospital();
+        elsewhere.setId(UUID.randomUUID());
+        elsewhere.setName("Centre Test A");
+        com.example.hms.model.TransfusionReaction reaction = new com.example.hms.model.TransfusionReaction();
+        reaction.setHospital(elsewhere);
+        reaction.setReactionType(com.example.hms.enums.TransfusionReactionType.ACUTE_HEMOLYTIC);
+        reaction.setSeverity(com.example.hms.enums.TransfusionReactionSeverity.LIFE_THREATENING);
+        reaction.setOnsetAt(java.time.LocalDateTime.of(2026, 11, 27, 5, 37));
+        when(reactions.findFirstByPatient_IdAndSeverityInOrderByOnsetAtDesc(eq(patient.getId()), any()))
+            .thenReturn(Optional.of(reaction));
+
+        var status = service.getAntibodyStatus(patient.getId());
+
+        assertThat(status.isSevereTransfusionReaction()).isTrue();
+        assertThat(status.getSevereTransfusionReactionType())
+            .isEqualTo(com.example.hms.enums.TransfusionReactionType.ACUTE_HEMOLYTIC);
+        assertThat(status.getSevereTransfusionReactionHospitalName()).isEqualTo("Centre Test A");
+        verify(recorder).recordReach(eq(patient.getId()), eq(hospitalId), any(), any(), any(), any());
+    }
+
+    // ═══ QA D4141 (r81): the second bedside check is a clinician's, and they confirm it themselves ═══
+
+    private TransfusionAdministrationRequestDTO hangOfAnIssuedBag(Staff verifier, String secret) {
+        TransfusionRequest request = request(group(AboGroup.O, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE),
+            TransfusionUrgency.EMERGENCY);
+        BloodUnit bag = unit(AboGroup.O, RhFactor.NEGATIVE, BloodProductType.PACKED_RED_CELLS, BloodUnitStatus.ISSUED);
+        bag.setRequest(request);
+        when(staffRepository.findById(verifier.getId())).thenReturn(Optional.of(verifier));
+        return TransfusionAdministrationRequestDTO.builder().requestId(request.getId()).bloodUnitId(bag.getId())
+            .verifiedByStaffId(verifier.getId()).verifierSecret(secret).build();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"ROLE_RECEPTIONIST", "ROLE_BILLING_SPECIALIST",
+        "ROLE_LAB_SCIENTIST", "ROLE_PHARMACIST", "ROLE_HOSPITAL_ADMIN"})
+    void d4141_theSecondCheckerIsOfTheBedsideTeam_whateverTheClientSends(String roleCode) {
+        Staff notAClinician = new Staff();
+        notAClinician.setId(UUID.randomUUID());
+        notAClinician.setHospital(hospital);
+        bedside(notAClinician, roleCode);
+        TransfusionAdministrationRequestDTO hang = hangOfAnIssuedBag(notAClinician, "whatever");
+
+        assertThatThrownBy(() -> service.startAdministration(hang))
+            .isInstanceOf(FieldBusinessException.class)
+            .satisfies(refused -> assertThat(((FieldBusinessException) refused).getField()).isEqualTo("verifiedByStaffId"))
+            .extracting("messageKey").isEqualTo("transfusion.administration.verifierNotBedside");
+        verify(administrationRepository, never()).save(any());
+        // Nobody's password or code is tried for a person who could not be the checker.
+        verify(bedsideVerifier, never()).confirm(any(), any(), any(), any());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"ROLE_NURSE", "ROLE_MIDWIFE", "ROLE_DOCTOR"})
+    void d4141_aNurseAMidwifeOrADoctorOfTheHospitalIsTheSecondChecker(String roleCode) {
+        Staff clinician = new Staff();
+        clinician.setId(UUID.randomUUID());
+        clinician.setHospital(hospital);
+        bedside(clinician, roleCode);
+
+        service.startAdministration(hangOfAnIssuedBag(clinician, "their-own-factor"));
+
+        verify(administrationRepository).save(any(TransfusionAdministration.class));
+    }
+
+    @Test
+    void d4141_aStaffRecordWithNoAccountCannotBeTheSecondChecker() {
+        Staff noAccount = new Staff();
+        noAccount.setId(UUID.randomUUID());
+        noAccount.setHospital(hospital);
+        bedside(noAccount, "ROLE_NURSE");
+        noAccount.setUser(null);
+        TransfusionAdministrationRequestDTO hang = hangOfAnIssuedBag(noAccount, "whatever");
+
+        assertThatThrownBy(() -> service.startAdministration(hang))
+            .isInstanceOf(FieldBusinessException.class)
+            .extracting("messageKey").isEqualTo("transfusion.administration.verifierNotBedside");
+        verify(administrationRepository, never()).save(any());
+    }
+
+    @Test
+    void d4141_theCheckersOwnFactorIsAskedForThisHang_andWhatConfirmedIsKept() {
+        caller.setUser(new com.example.hms.model.User());
+        caller.getUser().setId(callerUserId);
+        when(bedsideVerifier.confirm(second.getUser(), callerUserId, hospitalId, "123456")).thenReturn("TOTP");
+
+        service.startAdministration(hangOfAnIssuedBag(second, "123456"));
+
+        org.mockito.ArgumentCaptor<TransfusionAdministration> saved =
+            org.mockito.ArgumentCaptor.forClass(TransfusionAdministration.class);
+        verify(administrationRepository).save(saved.capture());
+        assertThat(saved.getValue().getVerifiedBy()).isSameAs(second);
+        assertThat(saved.getValue().getVerifierConfirmationMethod()).isEqualTo("TOTP");
+        assertThat(saved.getValue().getVerifierConfirmedAt()).isNotNull();
+    }
+
+    @Test
+    void d4141_withoutTheCheckersConfirmationNothingIsHung() {
+        TransfusionAdministrationRequestDTO hang = hangOfAnIssuedBag(second, null);
+        when(bedsideVerifier.confirm(any(), any(), any(), any())).thenThrow(new FieldBusinessException(
+            com.example.hms.service.transfusion.BedsideVerifierConfirmation.FIELD_SECRET, "transfusion.verifier.required"));
+
+        assertThatThrownBy(() -> service.startAdministration(hang))
+            .isInstanceOf(FieldBusinessException.class)
+            .satisfies(refused -> assertThat(((FieldBusinessException) refused).getField()).isEqualTo("verifierSecret"));
+        verify(administrationRepository, never()).save(any());
+    }
+
+    @Test
+    void d4141_theRequestNeverPrintsTheCheckersFactor() {
+        assertThat(TransfusionAdministrationRequestDTO.builder().verifierSecret("s3cret-factor").build().toString())
+            .doesNotContain("s3cret-factor");
+    }
+
+    @Test
+    void d4141_thePickerListsExactlyThePeopleTheHangAccepts() {
+        Staff receptionist = new Staff();
+        receptionist.setId(UUID.randomUUID());
+        receptionist.setHospital(hospital);
+        bedside(receptionist, "ROLE_RECEPTIONIST");
+        receptionist.getUser().setActive(true);
+        second.getUser().setActive(true);
+        second.getUser().setFirstName("Awa");
+        when(staffRepository.findByHospital_IdIn(List.of(hospitalId))).thenReturn(List.of(second, receptionist));
+        when(bedsideVerifier.methodFor(second.getUser())).thenReturn("TOTP");
+
+        assertThat(service.listVerifierCandidates()).singleElement().satisfies(candidate -> {
+            assertThat(candidate.userId()).isEqualTo(second.getUser().getId());
+            assertThat(candidate.confirmationMethod()).isEqualTo("TOTP");
+        });
+    }
+
+    // ═══ QA D4178 (r81): an issued bag comes back through the laboratory, never through a cancellation ═══
+
+    @Test
+    void d4178_cancellingARequestLeavesItsIssuedBagOutOfStock_andFreesTheReservedOne() {
+        TransfusionRequest req = request(group(AboGroup.O, RhFactor.NEGATIVE, AntibodyScreenResult.NEGATIVE),
+            TransfusionUrgency.EMERGENCY);
+        BloodUnit issued = unit(AboGroup.O, RhFactor.POSITIVE, BloodProductType.PACKED_RED_CELLS, BloodUnitStatus.ISSUED);
+        issued.setRequest(req);
+        BloodUnit reserved = unit(AboGroup.O, RhFactor.NEGATIVE, BloodProductType.PACKED_RED_CELLS, BloodUnitStatus.CROSSMATCHED);
+        reserved.setRequest(req);
+        when(unitRepository.findByRequest_IdOrderByUnitNumberAsc(req.getId())).thenReturn(List.of(issued, reserved));
+
+        com.example.hms.payload.dto.transfusion.TransfusionRequestResponseDTO cancelled = service.cancelRequest(req.getId(), "Saignement maîtrisé");
+
+        assertThat(req.getStatus()).isEqualTo(TransfusionRequestStatus.CANCELLED);
+        assertThat(issued.getStatus()).as("still out of the laboratory").isEqualTo(BloodUnitStatus.ISSUED);
+        assertThat(issued.isAssignable()).isFalse();
+        assertThat(reserved.getStatus()).as("never left the fridge").isEqualTo(BloodUnitStatus.RETURNED);
+        assertThat(cancelled.getUnits()).filteredOn(BloodUnitResponseDTO::isAwaitingReturn)
+            .extracting(BloodUnitResponseDTO::getId).containsExactly(issued.getId());
+    }
+
+    private BloodUnit issuedBagOfACancelledRequest() {
+        TransfusionRequest req = request(group(AboGroup.O, RhFactor.NEGATIVE, AntibodyScreenResult.NEGATIVE),
+            TransfusionUrgency.EMERGENCY);
+        req.setStatus(TransfusionRequestStatus.CANCELLED);
+        BloodUnit bag = unit(AboGroup.O, RhFactor.NEGATIVE, BloodProductType.PACKED_RED_CELLS, BloodUnitStatus.ISSUED);
+        bag.setRequest(req);
+        when(administrationRepository.findByBloodUnit_Id(bag.getId())).thenReturn(Optional.empty());
+        return bag;
+    }
+
+    private static com.example.hms.payload.dto.transfusion.BloodUnitReturnRequestDTO returned(
+            com.example.hms.enums.BloodUnitReturnOutcome outcome, Boolean coldChain, Boolean intact, String note) {
+        return com.example.hms.payload.dto.transfusion.BloodUnitReturnRequestDTO.builder()
+            .outcome(outcome).coldChainKept(coldChain).bagIntact(intact).note(note).build();
+    }
+
+    @Test
+    void d4178_aBagReEntersStockOnlyOnTheLaboratorysTwoStatements() {
+        BloodUnit bag = issuedBagOfACancelledRequest();
+        UUID bagId = bag.getId();
+        var fit = com.example.hms.enums.BloodUnitReturnOutcome.FIT_FOR_STOCK;
+
+        assertThatThrownBy(() -> service.recordUnitReturn(bagId, returned(fit, null, true, null)))
+            .isInstanceOf(FieldBusinessException.class).extracting("messageKey").isEqualTo("transfusion.unit.return.coldChainRequired");
+        assertThatThrownBy(() -> service.recordUnitReturn(bagId, returned(fit, true, false, null)))
+            .isInstanceOf(FieldBusinessException.class).extracting("messageKey").isEqualTo("transfusion.unit.return.intactRequired");
+        assertThat(bag.getStatus()).isEqualTo(BloodUnitStatus.ISSUED);
+
+        BloodUnitResponseDTO back = service.recordUnitReturn(bagId, returned(fit, true, true, " 20 min hors du laboratoire "));
+
+        assertThat(bag.getStatus()).isEqualTo(BloodUnitStatus.RETURNED);
+        assertThat(bag.isAssignable()).isTrue();
+        assertThat(back.getReturnOutcome()).isEqualTo(fit);
+        assertThat(back.getReturnNote()).isEqualTo("20 min hors du laboratoire");
+        assertThat(back.getReturnRecordedAt()).isNotNull();
+        assertThat(back.isAwaitingReturn()).isFalse();
+        assertThat(bag.getReturnRecordedByUserId()).isEqualTo(callerUserId);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = com.example.hms.enums.BloodUnitReturnOutcome.class,
+        names = {"UNFIT_DESTROYED", "NOT_RECOVERED"})
+    void d4178_aBagThatIsNotFitOrNeverCameBackLeavesStockForGood_withWhatWasFound(
+            com.example.hms.enums.BloodUnitReturnOutcome outcome) {
+        BloodUnit bag = issuedBagOfACancelledRequest();
+        UUID bagId = bag.getId();
+
+        assertThatThrownBy(() -> service.recordUnitReturn(bagId, returned(outcome, null, null, "  ")))
+            .isInstanceOf(FieldBusinessException.class).extracting("messageKey").isEqualTo("transfusion.unit.return.noteRequired");
+
+        service.recordUnitReturn(bagId, returned(outcome, null, null, "Poche restée 3 h sur la paillasse"));
+
+        assertThat(bag.getStatus()).isEqualTo(BloodUnitStatus.DISCARDED);
+        assertThat(bag.getDiscardReason()).isEqualTo("Poche restée 3 h sur la paillasse");
+        assertThat(bag.getReturnOutcome()).isEqualTo(outcome);
+        assertThat(bag.isAssignable()).isFalse();
+    }
+
+    @Test
+    void d4178_onlyABagThatIsOutAndWasNeverHungIsReturned() {
+        BloodUnit inStock = unit(AboGroup.A, RhFactor.POSITIVE, BloodProductType.PACKED_RED_CELLS, BloodUnitStatus.AVAILABLE);
+        UUID inStockId = inStock.getId();
+        var fit = returned(com.example.hms.enums.BloodUnitReturnOutcome.FIT_FOR_STOCK, true, true, null);
+        assertThatThrownBy(() -> service.recordUnitReturn(inStockId, fit))
+            .isInstanceOf(BusinessException.class).extracting("messageKey").isEqualTo("transfusion.unit.return.notIssued");
+
+        TransfusionAdministration running = running();
+        UUID hungId = running.getBloodUnit().getId();
+        assertThatThrownBy(() -> service.recordUnitReturn(hungId, fit)).isInstanceOf(BusinessException.class);
+        assertThat(running.getBloodUnit().getStatus()).isEqualTo(BloodUnitStatus.ISSUED);
+    }
+
+    @Test
+    void d4178_anIssuedBagIsNotWrittenOffFromTheStockList() {
+        BloodUnit bag = issuedBagOfACancelledRequest();
+        UUID bagId = bag.getId();
+
+        assertThatThrownBy(() -> service.discardUnit(bagId, "Sceau rompu"))
+            .isInstanceOf(BusinessException.class).extracting("messageKey").isEqualTo("transfusion.unit.discardIssued");
+        assertThat(bag.getStatus()).isEqualTo(BloodUnitStatus.ISSUED);
+    }
+
+    @Test
+    void d4178_recordingTheReturnClosesTheTaskToRecoverTheBag() {
+        BloodUnit bag = issuedBagOfACancelledRequest();
+
+        service.recordUnitReturn(bag.getId(), returned(com.example.hms.enums.BloodUnitReturnOutcome.UNFIT_DESTROYED,
+            null, null, "Poche percée"));
+
+        verify(inBasketService).removeOpenItemsForReference(bag.getId(), TransfusionServiceImpl.UNIT_REFERENCE_TYPE);
+    }
+
+    @Test
+    void d4178_withNoLabDirectorTheLabManagersAreAskedToRecoverTheBag() {
+        TransfusionRequest req = request(group(AboGroup.O, RhFactor.NEGATIVE, AntibodyScreenResult.NEGATIVE),
+            TransfusionUrgency.EMERGENCY);
+        BloodUnit issued = unit(AboGroup.O, RhFactor.POSITIVE, BloodProductType.PACKED_RED_CELLS, BloodUnitStatus.ISSUED);
+        issued.setRequest(req);
+        when(unitRepository.findByRequest_IdOrderByUnitNumberAsc(req.getId())).thenReturn(List.of(issued));
+        com.example.hms.model.User manager = new com.example.hms.model.User();
+        manager.setId(UUID.randomUUID());
+        when(assignmentRepository.findLiveUsersAtHospitalWithRoleCodes(hospitalId, java.util.Set.of("ROLE_LAB_DIRECTOR")))
+            .thenReturn(List.of());
+        when(assignmentRepository.findLiveUsersAtHospitalWithRoleCodes(hospitalId, java.util.Set.of("ROLE_LAB_MANAGER")))
+            .thenReturn(List.of(manager));
+
+        service.cancelRequest(req.getId(), "Saignement maîtrisé");
+
+        assertThat(filedItems(1).get(0).getRecipientUserId()).isEqualTo(manager.getId());
+    }
+
+    /** Review round 2 of QA D4178: an issued bag found incompatible gets an owner who brings it back. */
+    @Test
+    void d4178_anIncompatibleIssuedBagIsALabTaskToRecover() {
+        TransfusionRequest request = request(group(AboGroup.O, RhFactor.POSITIVE, AntibodyScreenResult.NEGATIVE), TransfusionUrgency.ROUTINE);
+        request.setRequestedBy(requester(UUID.randomUUID()));
+        BloodUnit bag = unit(AboGroup.O, RhFactor.POSITIVE, BloodProductType.PACKED_RED_CELLS, BloodUnitStatus.ISSUED);
+        bag.setRequest(request);
+        com.example.hms.model.User director = new com.example.hms.model.User();
+        director.setId(UUID.randomUUID());
+        when(assignmentRepository.findLiveUsersAtHospitalWithRoleCodes(hospitalId, java.util.Set.of("ROLE_LAB_DIRECTOR")))
+            .thenReturn(List.of(director));
+
+        service.recordCrossmatch(request.getId(), incompatible(bag));
+
+        assertThat(bag.getStatus()).isEqualTo(BloodUnitStatus.ISSUED);
+        assertThat(filedItems(2)).filteredOn(item -> TransfusionServiceImpl.UNIT_REFERENCE_TYPE.equals(item.getReferenceType()))
+            .singleElement().satisfies(item -> {
+                assertThat(item.getRecipientUserId()).isEqualTo(director.getId());
+                assertThat(item.getReferenceId()).isEqualTo(bag.getId());
+                assertThat(item.getBodyKey()).isEqualTo(TransfusionServiceImpl.RECOVER_INCOMPATIBLE_BODY_KEY);
+            });
     }
 }

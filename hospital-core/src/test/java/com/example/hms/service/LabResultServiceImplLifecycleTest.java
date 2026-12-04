@@ -301,6 +301,7 @@ class LabResultServiceImplLifecycleTest {
         when(labResultRepository.findById(released.getId())).thenReturn(Optional.of(released));
         LabResultRequestDTO request = entryRequest();
         request.setSupersedesResultId(released.getId());
+        request.setCorrectionReason("Recontrôle sur un second automate");
 
         service.createLabResult(request, Locale.ENGLISH);
 
@@ -313,6 +314,50 @@ class LabResultServiceImplLifecycleTest {
         // the released row keeps its value and its release
         assertThat(released.getResultValue()).isEqualTo("4.1");
         assertThat(released.isReleased()).isTrue();
+    }
+
+    @Test
+    @DisplayName("QA D4143 — a correction says why: no reason, nothing saved; the reason is kept on the correction")
+    void aCorrectionStatesItsReason() {
+        order.setStatus(LabOrderStatus.COMPLETED);
+        stubEntryPath();
+        LabResult released = resultOn(order, true);
+        when(labResultRepository.findById(released.getId())).thenReturn(Optional.of(released));
+        for (String blank : new String[] {null, "", "   "}) {
+            LabResultRequestDTO silent = entryRequest();
+            silent.setSupersedesResultId(released.getId());
+            silent.setCorrectionReason(blank);
+            assertThatThrownBy(() -> service.createLabResult(silent, Locale.ENGLISH))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                .satisfies(refused -> assertThat(((com.example.hms.exception.FieldBusinessException) refused).getField())
+                    .isEqualTo("correctionReason"))
+                .extracting("messageKey").isEqualTo("labresult.correction.reasonRequired");
+        }
+        verify(labResultRepository, never()).save(any(LabResult.class));
+
+        LabResultRequestDTO request = entryRequest();
+        request.setSupersedesResultId(released.getId());
+        request.setCorrectionReason("  Erreur de dilution  ");
+        service.createLabResult(request, Locale.ENGLISH);
+
+        ArgumentCaptor<LabResult> saved = ArgumentCaptor.forClass(LabResult.class);
+        verify(labResultRepository, atLeastOnce()).save(saved.capture());
+        assertThat(saved.getAllValues().stream().filter(r -> r != released).findFirst().orElseThrow()
+            .getCorrectionReason()).isEqualTo("Erreur de dilution");
+    }
+
+    @Test
+    @DisplayName("QA D4143 — a result that corrects nothing keeps no reason, whatever the client sent")
+    void aPlainResultCarriesNoCorrectionReason() {
+        stubEntryPath();
+        LabResultRequestDTO request = entryRequest();
+        request.setCorrectionReason("not a correction");
+
+        service.createLabResult(request, Locale.ENGLISH);
+
+        ArgumentCaptor<LabResult> saved = ArgumentCaptor.forClass(LabResult.class);
+        verify(labResultRepository, atLeastOnce()).save(saved.capture());
+        assertThat(saved.getAllValues()).allSatisfy(result -> assertThat(result.getCorrectionReason()).isNull());
     }
 
     @Test
@@ -473,6 +518,7 @@ class LabResultServiceImplLifecycleTest {
 
         LabResultRequestDTO request = entryRequest();
         request.setSupersedesResultId(released.getId());
+        request.setCorrectionReason("Recontrôle sur un second automate");
         service.createLabResult(request, Locale.ENGLISH);
     }
 
@@ -486,6 +532,7 @@ class LabResultServiceImplLifecycleTest {
         when(labResultRepository.findById(released.getId())).thenReturn(Optional.of(released));
         LabResultRequestDTO request = entryRequest();
         request.setSupersedesResultId(released.getId());
+        request.setCorrectionReason("Recontrôle sur un second automate");
 
         service.createLabResult(request, Locale.ENGLISH);
 
@@ -663,6 +710,37 @@ class LabResultServiceImplLifecycleTest {
         assertThat(last.isReleased()).isTrue();
         assertThat(order.getStatus()).isEqualTo(LabOrderStatus.COMPLETED);
         verify(labOrderRepository).updateStatusFrom(
+            order.getId(), LabOrderStatus.RESULTED, LabOrderStatus.COMPLETED);
+        verify(labOrderRepository, never()).save(any(LabOrder.class));
+    }
+
+    @Test
+    @DisplayName("A pending culture keeps a released ordinary result on the worklist")
+    void ordinaryReleaseWaitsForTheCultureReport() {
+        order.setStatus(LabOrderStatus.RESULTED);
+        LabResult first = resultOn(order, true);
+        LabResult last = resultOn(order, false);
+        when(labResultRepository.findById(last.getId())).thenReturn(Optional.of(last));
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(authService.getCurrentUserId()).thenReturn(actorId);
+        when(roleValidator.isLabScientist(actorId, hospitalId)).thenReturn(true);
+        when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(labOrderRepository.findStatusById(order.getId())).thenReturn(LabOrderStatus.RESULTED);
+        org.mockito.Mockito.lenient().when(labOrderRepository.updateStatusFrom(
+                org.mockito.ArgumentMatchers.eq(order.getId()), any(), any()))
+            .thenAnswer(inv -> {
+                order.setStatus(inv.getArgument(2));
+                return 1;
+            });
+        when(labResultRepository.findByLabOrder_Id(order.getId())).thenReturn(List.of(first, last));
+        when(labResultMapper.toResponseDTO(last)).thenReturn(LabResultResponseDTO.builder().build());
+
+        when(labResultRepository.countPendingCulturesForOrder(order.getId())).thenReturn(1L);
+        service.releaseLabResult(last.getId(), true, Locale.ENGLISH);
+
+        assertThat(last.isReleased()).isTrue();
+        assertThat(order.getStatus()).isEqualTo(LabOrderStatus.RESULTED);
+        verify(labOrderRepository, never()).updateStatusFrom(
             order.getId(), LabOrderStatus.RESULTED, LabOrderStatus.COMPLETED);
         verify(labOrderRepository, never()).save(any(LabOrder.class));
     }
@@ -1109,7 +1187,7 @@ class LabResultServiceImplLifecycleTest {
         assertThat(order.getStatus()).isEqualTo(LabOrderStatus.RESULTED);
         verify(labResultRepository).save(any(LabResult.class));
         // the per-hospital role checks are never consulted for a super-admin
-        verify(roleValidator, never()).isDoctor(any(), any());
+        verify(roleValidator, never()).isSigningPhysician(any(), any());
     }
 
     @Test
@@ -1185,7 +1263,7 @@ class LabResultServiceImplLifecycleTest {
         when(roleValidator.isLabManager(actorId, hospitalId)).thenReturn(false);
         when(roleValidator.hasRole(actorId, hospitalId, "ROLE_LAB_DIRECTOR")).thenReturn(false);
         // The old gate consulted these; they must no longer be enough.
-        org.mockito.Mockito.lenient().when(roleValidator.isDoctor(actorId, hospitalId)).thenReturn(true);
+        org.mockito.Mockito.lenient().when(roleValidator.isSigningPhysician(actorId, hospitalId)).thenReturn(true);
         org.mockito.Mockito.lenient().when(roleValidator.isNurse(actorId, hospitalId)).thenReturn(true);
         org.mockito.Mockito.lenient().when(roleValidator.isHospitalAdmin(actorId, hospitalId)).thenReturn(true);
 
@@ -1951,6 +2029,20 @@ class LabResultServiceImplLifecycleTest {
         verify(labResultRepository).save(any(LabResult.class));
     }
 
+    @Test
+    void aReflexRuleCannotBindAnUnapprovedCultureDefinitionToANewOrder() {
+        LabTestDefinition draft = new LabTestDefinition();
+        draft.setId(UUID.randomUUID()); draft.setTestCode("CULTURE-DRAFT"); draft.setCulture(true);
+        LabReflexRule rule = new LabReflexRule(); rule.setId(UUID.randomUUID()); rule.setReflexTestDefinition(draft);
+        rule.setCondition("{\"severityFlag\":\"NORMAL\"}");
+        stubEntryPath();
+        when(labReflexRuleRepository.findByTriggerTestDefinition_IdAndActiveTrue(testDefinition.getId())).thenReturn(List.of(rule));
+        when(labTestDefinitionRepository.findById(draft.getId())).thenReturn(Optional.of(draft));
+        service.createLabResult(entryRequest(), Locale.ENGLISH);
+        verify(labOrderRepository, never()).save(any(LabOrder.class));
+        verify(labResultRepository).save(any(LabResult.class));
+    }
+
     // ── B12: reflex children carry the parent's provenance ─────────────────
 
     @Test
@@ -1969,6 +2061,7 @@ class LabResultServiceImplLifecycleTest {
         LabTestDefinition reflexDef = new LabTestDefinition();
         reflexDef.setId(UUID.randomUUID());
         reflexDef.setTestCode("MG");
+        reflexDef.setApprovalStatus(com.example.hms.enums.LabTestDefinitionApprovalStatus.ACTIVE);
         LabReflexRule rule = new LabReflexRule();
         rule.setId(UUID.randomUUID());
         rule.setReflexTestDefinition(reflexDef);

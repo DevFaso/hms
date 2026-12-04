@@ -115,6 +115,12 @@
         margin-top: 0.5rem;
         font-size: 0.85rem;
       }
+
+      // QA D2310: the pharmacy's name, address and phone above the title.
+      .receipt-pharmacy {
+        margin: 0 0 0.5rem;
+        font-size: 0.85rem;
+      }
     }
 
     .total-row {
@@ -152,6 +158,34 @@
 /* ─── Print rules (T-44) ─── */
 @include operations.workspace;
 
+// Review of #1408: at phone width the payment rows stack (label above field), so the top-up form fits at 390 px.
+@media (max-width: 600px) {
+  .pharmacy-checkout {
+    padding: 1rem;
+
+    .card {
+      padding: 1rem;
+    }
+
+    .form-row {
+      grid-template-columns: minmax(0, 1fr);
+
+      input,
+      textarea,
+      select,
+      button,
+      .radio-group {
+        grid-column: 1;
+        min-width: 0;
+      }
+    }
+
+    .radio-group {
+      flex-wrap: wrap;
+    }
+  }
+}
+
 @media print {
   .no-print {
     display: none !important;
@@ -167,4 +201,45 @@
     margin: 0 !important;
     padding: 0.5rem !important;
   }
+}
+
+// QA D4186 (r81): the receipt history, and the mark of a reprinted receipt.
+.receipt-history {
+  .history-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .table-responsive {
+    overflow-x: auto;
+  }
+  .history-table {
+    width: 100%;
+  }
+  .num {
+    text-align: right;
+    white-space: nowrap;
+  }
+  .history-voided td {
+    color: var(--text-secondary, inherit);
+  }
+}
+
+.receipt-duplicate {
+  margin: 0.25rem 0;
+  padding: 0.25rem 0.75rem;
+  display: inline-block;
+  border: 2px solid currentColor;
+  border-radius: 4px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.receipt-voided {
+  display: block;
+  letter-spacing: 0;
+  text-transform: none;
 }

@@ -10,11 +10,9 @@
     </div>
     <div class="header-actions">
       <div class="stat-pills">
-        <span class="pill enabled">{{ enabledCount() }} {{ 'FLAGS.ENABLED' | translate }}</span>
+        <span class="pill enabled">{{ 'FLAGS.ENABLED_COUNT' | plural: enabledCount() }}</span>
         {{ ' '
-        }}<span class="pill disabled"
-          >{{ disabledCount() }} {{ 'FLAGS.DISABLED' | translate }}</span
-        >
+        }}<span class="pill disabled">{{ 'FLAGS.DISABLED_COUNT' | plural: disabledCount() }}</span>
       </div>
       <button class="btn-primary" (click)="openCreate()">
         <span class="material-icons">add</span> {{ 'FLAGS.NEW_FLAG' | translate }}

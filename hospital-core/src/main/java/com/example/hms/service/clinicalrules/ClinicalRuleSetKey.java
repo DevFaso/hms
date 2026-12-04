@@ -18,6 +18,7 @@ public enum ClinicalRuleSetKey {
     ORDER_REVIEW_HOLD(ClinicalRuleArea.PRESCRIBING),
     MIDWIFE_LABOUR_ADMISSION(ClinicalRuleArea.MATERNITY),
     ALLERGY_OVERRIDE_REASON(ClinicalRuleArea.PRESCRIBING),
+    CLINICAL_OVERRIDE_REASON_MINIMUM(ClinicalRuleArea.PRESCRIBING),
     ALLERGY_CONFLICT_REVIEW(ClinicalRuleArea.PRESCRIBING),
     LABOUR_TRANSFER(ClinicalRuleArea.MATERNITY),
     UNSIGNED_NOTE_WORKFLOW(ClinicalRuleArea.RECORDS),
@@ -51,8 +52,28 @@ public enum ClinicalRuleSetKey {
     SAME_DAY_PRICE_CORRECTION(ClinicalRuleArea.BILLING),
     TRANSFUSION_POSITIVE_ANTIBODY_SCREEN(ClinicalRuleArea.LAB),
     CRITICAL_RESULT_ESCALATION(ClinicalRuleArea.LAB),
+    /** QA D4147 (r81): a control more than 3 SD from its target is rejected, never accepted by the operator. */
+    LAB_QC_REJECTION(ClinicalRuleArea.LAB),
     /** QA D3940 (r77): the product dispensed is the prescribed one, or a substitute of the same ingredient and strength. */
-    DISPENSED_PRODUCT_SUBSTITUTION(ClinicalRuleArea.PRESCRIBING);
+    DISPENSED_PRODUCT_SUBSTITUTION(ClinicalRuleArea.PRESCRIBING),
+    /** Owner decision 2026-11-25 (V380): who decides an emergency O RhD positive release, by patient tier. */
+    EMERGENCY_O_POSITIVE_AUTHORITY(ClinicalRuleArea.LAB),
+    /** Owner decision 2026-11-26 (V381): who authorises a release despite an incompatible crossmatch, and the fallback. */
+    INCOMPATIBLE_RELEASE_AUTHORITY(ClinicalRuleArea.LAB),
+    /** QA D3862 (r77): who acknowledges an adult HIGH NEWS2, and who the reminders reach. */
+    NEWS2_ESCALATION(ClinicalRuleArea.VITALS),
+    /** Go-live D2 (V385): who approves a formulary entry and a dose limit, and that nobody approves their own. */
+    CATALOGUE_CHANGE_APPROVAL(ClinicalRuleArea.PRESCRIBING),
+    /** Scorecard K4 (V386): the one escalation ladder of every urgent clinical alert that is not a laboratory value. */
+    URGENT_ALERT_ESCALATION(ClinicalRuleArea.VITALS),
+    /** QA D4269 (r81), owner decision 2026-11-27: what a minor may do alone on their own portal account, by age. */
+    MINOR_PORTAL_RIGHTS(ClinicalRuleArea.RECORDS),
+    /** QA D4087 (r82): which diagnoses the surveillance page counts as one disease, and which are reported at once. */
+    SURVEILLANCE_DISEASES(ClinicalRuleArea.RECORDS),
+    /** QA D4140 (r81, V465): an imaging request placed by a nurse or a midwife waits for a physician's authorisation. */
+    IMAGING_ORDER_PHYSICIAN_AUTHORISATION(ClinicalRuleArea.IMAGING),
+    /** Review of #1380 (QA r81 D4181): an unpriced fill leaves only on an urgency override or an open stay. */
+    UNPRICED_FILL_RELEASE(ClinicalRuleArea.BILLING);
 
     private final ClinicalRuleArea area;
 

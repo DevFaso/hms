@@ -1,4 +1,5 @@
 import { PersonNamePipe } from '../shared/pipes/person-name.pipe';
+import { MicroCultureResponse, MicroService } from '../services/micro.service';
 import { textMatches, rankPeopleByName } from '../shared/person-search';
 import {
   Component,
@@ -63,6 +64,7 @@ import { serverDateOrInstant, serverInstant } from '../shared/date-utils';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { refusalReason } from '../shared/refusal-reason';
+import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.component';
 import { ListEscapeDirective } from '../shared/a11y/list-escape.directive';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
@@ -91,6 +93,11 @@ class DialogSession {
   }
 }
 
+/** QA D4148: nothing collected yet: the prescriber's own order is theirs to cancel. */
+const CANCELLABLE_BY_PRESCRIBER = new Set(['ORDERED', 'PENDING']);
+/** QA D4148: no result yet: the laboratory manager or director cancels. */
+const CANCELLABLE_BY_LAB = new Set(['ORDERED', 'PENDING', 'COLLECTED', 'RECEIVED', 'IN_PROGRESS']);
+
 @Component({
   selector: 'app-lab',
   standalone: true,
@@ -110,6 +117,7 @@ class DialogSession {
     LabValuePipe,
     ResultRangeComponent,
     LabCorrectionBadgeComponent,
+    ReasonDialogComponent,
     RouterLink,
   ],
   templateUrl: './lab.html',
@@ -120,6 +128,7 @@ export class LabComponent implements OnInit {
   /** QA D227: a readable order code, not the raw id. */
   readonly shortOrderCode = shortOrderCode;
   private readonly labService = inject(LabService);
+  private readonly microService = inject(MicroService);
   /** Rex on #1150: the order flow's requests end with the page (no order placed after leaving it). */
   private readonly destroyRef = inject(DestroyRef);
   private readonly hospitalService = inject(HospitalService);
@@ -250,6 +259,8 @@ export class LabComponent implements OnInit {
 
   /** Lab requests drawer: the open order's results, as the server graded them. */
   detailResults = signal<LabResultResponse[]>([]);
+  /** QA D4145 (r81, r82): the culture reports of a culture order, null while they are read or for another test. */
+  detailCultures = signal<MicroCultureResponse[] | null>(null);
   detailResultsLoading = signal(false);
   /**
    * The results the drawer shows a value for: released (validated) and not
@@ -961,6 +972,41 @@ export class LabComponent implements OnInit {
     );
   }
 
+  /**
+   * QA D4148 (r81): the prescriber could not cancel their own order, and no screen offered a
+   * cancellation at all. Offered to the prescriber while nothing was collected (the server's rule),
+   * and to the laboratory manager or director until a result exists.
+   */
+  canCancelOrder(o: LabOrderResponse): boolean {
+    if (this.isIncomingExternal(o)) return false;
+    const me = this.auth.getUserProfile()?.id;
+    if (!!me && o.orderingStaffUserId === me && CANCELLABLE_BY_PRESCRIBER.has(o.status)) {
+      return true;
+    }
+    return this.canVoidOrder() && CANCELLABLE_BY_LAB.has(o.status);
+  }
+
+  readonly cancellingOrder = signal<LabOrderResponse | null>(null);
+  readonly cancelBusy = signal(false);
+
+  confirmCancelOrder(order: LabOrderResponse, reason: string): void {
+    if (this.cancelBusy()) return;
+    this.cancelBusy.set(true);
+    this.labService.cancelOrder(order.id, reason).subscribe({
+      next: () => {
+        this.cancelBusy.set(false);
+        this.cancellingOrder.set(null);
+        this.toast.success(this.translate.instant('LAB.CANCEL.DONE'));
+        this.loadOrders();
+      },
+      error: (err: unknown) => {
+        this.cancelBusy.set(false);
+        // The server's refusal names who may cancel at this stage.
+        this.toast.error(refusalReason(err) ?? this.translate.instant('LAB.CANCEL.FAILED'));
+      },
+    });
+  }
+
   openVoid(o: LabOrderResponse): void {
     this.voidSession.renew();
     this.voidReason.set('');
@@ -1134,6 +1180,20 @@ export class LabComponent implements OnInit {
         },
       });
     }
+    // QA D4145 (r81, r82): a culture is resulted in Microbiologie, not as a lab result, and its order showed
+    // nothing once « Terminée ». The order shows its culture reports (outcome, organisms) and opens them.
+    this.detailCultures.set(null);
+    if (order.labTestCulture && order.patientId) {
+      this.microService.listForPatient(order.patientId).subscribe({
+        next: (list) => {
+          if (generation !== this.detailGeneration) return;
+          this.detailCultures.set((list ?? []).filter((c) => c.labOrderId === order.id));
+        },
+        error: () => {
+          if (generation === this.detailGeneration) this.detailCultures.set([]);
+        },
+      });
+    }
     // QA D962: a rejected specimen and its reason show on the order, so the
     // ordering doctor sees why a new sample is needed.
     this.detailSpecimens.set([]);
@@ -1147,8 +1207,17 @@ export class LabComponent implements OnInit {
     });
   }
 
+  /** QA D4145: the organisms a culture grew, named. */
+  cultureOrganisms(culture: MicroCultureResponse): string {
+    return (culture.isolates ?? [])
+      .map((isolate) => isolate.organismName)
+      .filter((name) => !!name)
+      .join(', ');
+  }
+
   closeDetail(): void {
     ++this.detailGeneration;
+    this.detailCultures.set(null);
     this.selectedOrder.set(null);
     this.detailSpecimens.set([]);
     this.detailResults.set([]);

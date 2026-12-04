@@ -809,7 +809,7 @@
                       @for (d of dispenseHistory(); track d.id) {
                         <tr>
                           <td>
-                            {{ d.dispensedAt ? (d.dispensedAt | serverTime | date: 'short') : '—' }}
+                            {{ d.dispensedAt ? (d.dispensedAt | serverTime | dateTime) : '—' }}
                           </td>
                           <td>{{ d.medicationName || '—' }}</td>
                           <td>
@@ -849,7 +849,7 @@
                       @for (r of routingHistory(); track r.id) {
                         <tr>
                           <td>
-                            {{ r.decidedAt ? (r.decidedAt | serverTime | date: 'short') : '—' }}
+                            {{ r.decidedAt ? (r.decidedAt | serverTime | dateTime) : '—' }}
                           </td>
                           <td>{{ r.routingType | enumLabel: 'routingType' }}</td>
                           <td>{{ r.targetPharmacyName || '—' }}</td>
@@ -886,7 +886,9 @@
                                   | translate
                                     : {
                                         date:
-                                          (r.estimatedRestockDate | serverTime | date: 'shortDate'),
+                                          (r.estimatedRestockDate
+                                          | serverTime
+                                          | date: 'mediumDate'),
                                       }
                               }}</span>
                             }
@@ -1075,6 +1077,13 @@
               }
             </div>
           </div>
+          <!-- QA D3867: the allergies (with severity) and the latest weight (dated) before the order is written,
+               not only in the server's refusal after « Créer ». -->
+          <app-patient-safety-header
+            [patientId]="form.patientId || null"
+            [showName]="false"
+            [bloodRequest]="true"
+          />
           <div class="field">
             <label for="rx-medName">{{ 'PRESCRIPTIONS.MEDICATION_NAME' | translate }} *</label>
             <!-- QA D922/D935: picking a catalogue item sends its id, so the
@@ -1402,6 +1411,7 @@
                   </label>
                   <textarea
                     id="cds-override-reason"
+                    aria-describedby="cds-override-reason-hint"
                     name="cds-override-reason"
                     rows="2"
                     maxlength="1024"
@@ -1409,6 +1419,9 @@
                     [(ngModel)]="form.overrideReason"
                     data-testid="cds-override-reason"
                   ></textarea>
+                  <small id="cds-override-reason-hint">{{
+                    'CLINICAL_OVERRIDE.MIN_REASON_HINT' | translate
+                  }}</small>
                 }
               </div>
             } @else if (!createdWithAdvisories()) {
@@ -1844,6 +1857,7 @@
               >
               <textarea
                 id="rx-sign-allergy-reason"
+                aria-describedby="rx-sign-allergy-reason-hint"
                 name="signAllergyReason"
                 rows="3"
                 maxlength="1024"
@@ -1852,6 +1866,9 @@
                 data-testid="rx-sign-allergy-reason"
                 [(ngModel)]="signAllergyReason"
               ></textarea>
+              <small id="rx-sign-allergy-reason-hint">{{
+                'CLINICAL_OVERRIDE.MIN_REASON_HINT' | translate
+              }}</small>
             </div>
             @if (signAlertIsAboveLimit()) {
               <label class="checkbox-label">

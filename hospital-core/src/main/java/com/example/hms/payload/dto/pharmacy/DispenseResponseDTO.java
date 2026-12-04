@@ -25,6 +25,9 @@ public class DispenseResponseDTO {
     private UUID patientId;
     /** The patient as a person reads them (QA D102: the receipt showed the raw id). */
     private String patientName;
+    /** QA D4185 (r81): the record number at the dispensing hospital, and the date of birth, beside the name. */
+    private String patientMrn;
+    private java.time.LocalDate patientDateOfBirth;
     private UUID pharmacyId;
     /** The pharmacy's name (QA D102). */
     private String pharmacyName;
@@ -57,6 +60,13 @@ public class DispenseResponseDTO {
      * the reads that do not compute it.
      */
     private Boolean paid;
+    /**
+     * Review of #1408: on a fill already paid once, what the patient still owes because the insurer's share fell
+     * after they paid (the claim was rejected, the plan lapsed or its rate dropped, a ceiling was used up): the
+     * patient's share now less what was paid. The checkout takes exactly this as a top-up. Null when nothing more
+     * is owed, and on the reads that do not compute it.
+     */
+    private BigDecimal patientDueAmount;
     private String unit;
     private boolean substitution;
     private String substitutionReason;

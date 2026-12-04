@@ -19,6 +19,7 @@ import {
   BillingInvoiceRequest,
   InvoiceItemCategory,
   InvoiceItemResponse,
+  InvoiceMailRecipientOptions,
   InvoiceStatus,
   INVOICE_ITEM_CATEGORIES,
   INVOICE_ADJUSTMENT_TYPES,
@@ -43,6 +44,7 @@ import { RefundQueueComponent } from './refunds/refund-queue.component';
 import { formatCfa } from '../shared/i18n/app-locale';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { DialogA11yDirective } from '../shared/a11y/dialog-a11y.directive';
 import { saveResponse } from '../shared/download-file';
 import {
@@ -58,6 +60,7 @@ import { emailAddresses, invalidEmailAddresses } from '../shared/forms/email-add
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { InlineSubFormDirective } from '../shared/a11y/inline-sub-form.directive';
 import { InlineDiscardAskComponent } from '../shared/a11y/inline-discard-ask.component';
+import { LinePreAuthorisationComponent } from './line-pre-authorisation/line-pre-authorisation.component';
 import { focusWhenRendered } from '../shared/a11y/focus-when-rendered';
 import { amountStillDue, pendingDeclared } from '../shared/payment-prefill';
 import { refusalReason } from '../shared/refusal-reason';
@@ -71,6 +74,7 @@ import { joinReasons } from '../shared/required-fields';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { serverFieldErrors } from '../shared/forms/server-field-errors';
 import { KeyLabelPipe } from '../shared/pipes/key-label.pipe';
+import { PriceListService, type PriceListItem } from '../services/price-list.service';
 import {
   MOBILE_MONEY_OPERATORS,
   MobileMoneyOperator,
@@ -80,12 +84,19 @@ import {
 } from '../shared/mobile-money-operator';
 type BillingTab = 'all' | 'outstanding' | 'paid' | 'overdue';
 
+/** QA D4223: an address as the server compares it (case and outer spaces ignored). */
+function normalisedEmail(address: string): string {
+  return address.trim().toLowerCase();
+}
+
 /** The cancellation reason's field (QA D1069), marked when it is refused (QA D1072). */
 const CANCEL_REASON_ID = 'bill-cancel-reason';
 /** The invoice e-mail's address fields (QA D1179), marked when an address is refused. */
 const EMAIL_TO_ID = 'email-to';
 const EMAIL_CC_ID = 'email-cc';
-const EMAIL_FIELD_IDS = [EMAIL_TO_ID, EMAIL_CC_ID];
+/** QA D4223 (round 81): why the invoice goes to an address that is on no file. */
+const EMAIL_REASON_ID = 'email-reason';
+const EMAIL_FIELD_IDS = [EMAIL_TO_ID, EMAIL_CC_ID, EMAIL_REASON_ID];
 /** QA D1306 class: the payment form's fields a refusal marks or clears. */
 const PAYMENT_FIELD_IDS = ['payment-amount', 'payment-operator', 'payment-reference'];
 
@@ -131,6 +142,8 @@ export function lineQuantityMessageKey(qty: number | string | null | undefined):
     InvoicePayerSharesComponent,
     RefundQueueComponent,
     RouterLink,
+    LinePreAuthorisationComponent,
+    DateTimePipe,
   ],
   templateUrl: './billing.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -138,6 +151,8 @@ export function lineQuantityMessageKey(qty: number | string | null | undefined):
 })
 export class BillingComponent implements OnInit {
   private readonly billingService = inject(BillingService);
+  /** QA D3980: the price list a line typed at the till is picked from. */
+  private readonly priceListService = inject(PriceListService);
   private readonly toast = inject(ToastService);
   private readonly permissions = inject(PermissionService);
   private readonly roleContext = inject(RoleContextService);
@@ -251,7 +266,17 @@ export class BillingComponent implements OnInit {
   filterFromDate = signal('');
   filterToDate = signal('');
 
-  stats = signal({ total: 0, paid: 0, outstanding: 0, overdue: 0, totalRevenue: 0, balance: 0 });
+  stats = signal<{
+    total: number;
+    paid: number;
+    outstanding: number;
+    overdue: number;
+    totalRevenue: number;
+    balance: number;
+    /** QA D3981 (r77): what the net revenue nets (received before refunds, and the refunds paid out). */
+    grossReceived?: number;
+    refunded?: number;
+  }>({ total: 0, paid: 0, outstanding: 0, overdue: 0, totalRevenue: 0, balance: 0 });
 
   /* ── CRUD signals ── */
   showModal = signal(false);
@@ -295,6 +320,91 @@ export class BillingComponent implements OnInit {
   newItemUnitPrice = signal<number | null>(null);
   readonly itemCategories: InvoiceItemCategory[] = INVOICE_ITEM_CATEGORIES;
 
+  /**
+   * QA D3980 (r77): the act of the hospital's price list a line typed at the till bills. Picked, the line is named
+   * and priced from the grid and the patient's plan applies its rules (an excluded act is never claimed); left
+   * empty, the line is the patient's to pay, never claimed from the insurer.
+   */
+  newItemPriceListItemId = signal('');
+  /** The active price-list items with a price in force, read once when a draft's lines can be edited. */
+  priceListItems = signal<PriceListItem[]>([]);
+  private priceListRequested = false;
+
+  /** The item picked for the new line, if any. */
+  readonly pickedPriceListItem = computed(
+    () => this.priceListItems().find((item) => item.id === this.newItemPriceListItemId()) ?? null,
+  );
+
+  /** Reads the price list once (only for those who may read it); a failure leaves the free-text line. */
+  private ensurePriceList(): void {
+    if (this.priceListRequested || !this.canReadPriceList) return;
+    this.priceListRequested = true;
+    this.priceListService.list(null, false).subscribe({
+      next: (rows) =>
+        this.priceListItems.set(
+          (rows ?? []).filter((item) => item.active).sort((a, b) => a.label.localeCompare(b.label)),
+        ),
+      error: () => {
+        this.priceListRequested = false;
+      },
+    });
+  }
+
+  /**
+   * Review of #1338: the picked act's grid price on the invoice's own date (undefined while it is read, null when
+   * none is in force that day). A backdated draft takes the price of its date, never today's.
+   */
+  pickedGridPrice = signal<number | null | undefined>(undefined);
+
+  /** Picking an act fills the line from the grid: its label, a lab test or a service, its price on the invoice's date. */
+  pickPriceListItem(id: string): void {
+    this.newItemPriceListItemId.set(id ?? '');
+    this.pickedGridPrice.set(undefined);
+    const item = this.pickedPriceListItem();
+    const inv = this.selectedInvoice();
+    if (!item || !inv) return;
+    this.newItemDescription.set(item.label);
+    this.newItemCategory.set(item.category === 'LAB_TEST' ? 'LAB_TEST' : 'SERVICE');
+    this.newItemUnitPrice.set(null);
+    this.billingService.getGridPrice(inv.id, item.id).subscribe({
+      next: (grid) => {
+        // A later pick wins: an earlier answer arriving late changes nothing.
+        if (this.newItemPriceListItemId() !== item.id) return;
+        const price = grid?.unitPrice;
+        const known = price !== null && price !== undefined ? Number(price) : null;
+        this.pickedGridPrice.set(known);
+        this.newItemUnitPrice.set(known);
+      },
+      error: () => {
+        if (this.newItemPriceListItemId() !== item.id) return;
+        this.pickedGridPrice.set(null);
+      },
+    });
+  }
+
+  /**
+   * The one reason field of a new line says why it is asked: a line added to a visit's invoice, or (QA D3980) a
+   * picked act priced away from the grid.
+   */
+  newItemReasonRequiredKey(inv: BillingInvoiceResponse): string {
+    return this.addedLineNeedsReason(inv)
+      ? 'BILLING.ADDED_LINE_REASON_REQUIRED'
+      : 'BILLING.OVERRIDE_REASON_REQUIRED';
+  }
+
+  /** Whether the price typed differs from the act's grid price on the invoice's date (an override: a reason is asked). */
+  newItemOverridesGrid(): boolean {
+    const grid = this.pickedGridPrice();
+    const price = this.newItemUnitPrice();
+    return (
+      !!this.pickedPriceListItem() &&
+      grid !== null &&
+      grid !== undefined &&
+      price !== null &&
+      Number(price) !== Number(grid)
+    );
+  }
+
   showDeleteConfirm = signal(false);
   deletingInv = signal<BillingInvoiceResponse | null>(null);
   deleting = signal(false);
@@ -307,6 +417,35 @@ export class BillingComponent implements OnInit {
   emailMessage = signal('');
   emailAttachPdf = signal(true);
   emailSending = signal(false);
+  /** QA D4223 (round 81): the reason for an address that is on no file. */
+  emailReason = signal('');
+  /**
+   * QA D4222 / D4223: the addresses the hospital holds for the invoice; null
+   * while they load, and when they could not be read (the server then judges
+   * the addresses typed, as before).
+   */
+  emailOptions = signal<InvoiceMailRecipientOptions | null>(null);
+  emailOptionsLoading = signal(false);
+  /** The typed addresses (To and Cc) that are on no file: they need the reason. */
+  readonly emailOffFile = computed(() => {
+    const options = this.emailOptions();
+    if (!options) return [];
+    const onFile = new Set(
+      [options.patient?.address, ...options.guarantors.map((g) => g.address)]
+        .filter((a): a is string => !!a)
+        .map(normalisedEmail),
+    );
+    return [...emailAddresses(this.emailTo()), ...emailAddresses(this.emailCc())].filter(
+      (a) => !onFile.has(normalisedEmail(a)),
+    );
+  });
+  /** How many distinct addresses the send would reach, To and Cc together. */
+  readonly emailRecipientCount = computed(
+    () =>
+      new Set(
+        [...emailAddresses(this.emailTo()), ...emailAddresses(this.emailCc())].map(normalisedEmail),
+      ).size,
+  );
 
   /* ── Payment modal ── */
   showPaymentModal = signal(false);
@@ -840,6 +979,9 @@ export class BillingComponent implements OnInit {
           overdue: Number(summary?.overdue ?? 0),
           totalRevenue: Number(summary?.totalRevenue ?? 0),
           balance: Number(summary?.balance ?? 0),
+          // QA D3981 (r77): the net figure is shown with what it nets (received − refunded).
+          grossReceived: Number(summary?.grossReceived ?? summary?.totalRevenue ?? 0),
+          refunded: Number(summary?.refunded ?? 0),
         });
       },
       error: () => {
@@ -917,6 +1059,7 @@ export class BillingComponent implements OnInit {
   viewInvoice(inv: BillingInvoiceResponse): void {
     this.selectedInvoice.set(inv);
     this.resetNewItem();
+    if (this.canEditLines(inv)) this.ensurePriceList();
     this.loadItems(inv.id);
     this.loadPayments(inv.id);
     this.resetAdjustment();
@@ -931,6 +1074,39 @@ export class BillingComponent implements OnInit {
   }
 
   /* ── Invoice lines ── */
+
+  /**
+   * QA D4233 (r81): a pre-authorisation is offered only where an insurer is asked to pay the line and has not been
+   * claimed: on a draft, when the coverage would pay part of it; once issued, when the line has an insurer share
+   * and every share of the invoice is still open.
+   */
+  preAuthorisationExpected(
+    inv: BillingInvoiceResponse,
+    line: { payerShareAmount?: number | null },
+  ): boolean {
+    if (inv.status === 'DRAFT') {
+      // The estimate is read on the draft's detail; before it is known the server decides.
+      const estimate = inv.estimatedInsuranceCoverageAmount;
+      return estimate == null || estimate > 0;
+    }
+    if (!inv.payerShares) {
+      // A row opened from the list carries no shares: the line's insurer part decides, the server the rest.
+      return (line.payerShareAmount ?? 0) > 0;
+    }
+    const shares = inv.payerShares.filter(
+      (share) => share.status !== 'REJECTED' && share.status !== 'CANCELLED',
+    );
+    return (
+      (line.payerShareAmount ?? 0) > 0 &&
+      shares.length > 0 &&
+      shares.every((share) => share.status === 'OPEN')
+    );
+  }
+
+  /** Insurer claims PR 1 (QA D3984): a line's pre-authorisation number was recorded; its lines are read again. */
+  preAuthorisationSaved(invoiceId: string): void {
+    this.loadItems(invoiceId);
+  }
 
   private loadItems(invoiceId: string, focusLineId?: string): void {
     this.itemsLoading.set(true);
@@ -962,6 +1138,8 @@ export class BillingComponent implements OnInit {
   }
 
   private resetNewItem(): void {
+    this.newItemPriceListItemId.set('');
+    this.pickedGridPrice.set(undefined);
     this.newItemReason.set('');
     this.newItemDescription.set('');
     this.newItemCategory.set('SERVICE');
@@ -998,10 +1176,10 @@ export class BillingComponent implements OnInit {
       });
     }
     const reason = this.newItemReason().trim();
-    if (this.addedLineNeedsReason(inv) && !reason) {
+    if ((this.addedLineNeedsReason(inv) || this.newItemOverridesGrid()) && !reason) {
       refusals.push({
         id: 'line-reason',
-        message: this.translate.instant('BILLING.ADDED_LINE_REASON_REQUIRED'),
+        message: this.translate.instant(this.newItemReasonRequiredKey(inv)),
       });
     }
     if (refusals.length > 0) {
@@ -1022,6 +1200,9 @@ export class BillingComponent implements OnInit {
         quantity: this.newItemQuantity() ?? 1,
         unitPrice: this.newItemUnitPrice() ?? 0,
         ...(reason ? { overrideReason: reason } : {}),
+        ...(this.newItemPriceListItemId()
+          ? { priceListItemId: this.newItemPriceListItemId() }
+          : {}),
       })
       .subscribe({
         next: () => {
@@ -1370,11 +1551,55 @@ export class BillingComponent implements OnInit {
 
   openEmail(inv: BillingInvoiceResponse): void {
     this.emailInv.set(inv);
-    this.emailTo.set(inv.patientEmail ?? '');
+    // QA D4222 (round 81): the patient's address is not typed in before the
+    // server says a send to it would go through. It used to be pre-filled
+    // even when it was unverified, so the default action always failed.
+    this.emailTo.set('');
     this.emailCc.set('');
     this.emailMessage.set('');
+    this.emailReason.set('');
     this.emailAttachPdf.set(true);
+    this.emailOptions.set(null);
+    this.emailOptionsLoading.set(true);
     this.showEmailModal.set(true);
+    this.billingService.emailRecipients(inv.id).subscribe({
+      next: (options) => {
+        if (this.emailInv()?.id !== inv.id) return;
+        this.emailOptions.set(options);
+        this.emailOptionsLoading.set(false);
+        if (options.patient?.usable && !this.emailTo().trim()) {
+          this.emailTo.set(options.patient.address);
+        }
+      },
+      error: () => {
+        if (this.emailInv()?.id !== inv.id) return;
+        this.emailOptionsLoading.set(false);
+      },
+    });
+  }
+
+  /** QA D4223: whether an address on file is already among the recipients. */
+  emailHasRecipient(address: string): boolean {
+    const wanted = normalisedEmail(address);
+    return [...emailAddresses(this.emailTo()), ...emailAddresses(this.emailCc())].some(
+      (a) => normalisedEmail(a) === wanted,
+    );
+  }
+
+  /** QA D4223: adds an address on file to « À », or takes it back out of « À » and « Cc ». */
+  toggleEmailRecipient(address: string): void {
+    const wanted = normalisedEmail(address);
+    if (this.emailHasRecipient(address)) {
+      const without = (value: string) =>
+        emailAddresses(value)
+          .filter((a) => normalisedEmail(a) !== wanted)
+          .join(', ');
+      this.emailTo.set(without(this.emailTo()));
+      this.emailCc.set(without(this.emailCc()));
+      return;
+    }
+    const to = emailAddresses(this.emailTo());
+    this.emailTo.set([...to, address].join(', '));
   }
 
   closeEmail(): void {
@@ -1387,20 +1612,60 @@ export class BillingComponent implements OnInit {
     if (!inv) return;
     const to = emailAddresses(this.emailTo());
     const cc = emailAddresses(this.emailCc());
+    const badTo = invalidEmailAddresses(to);
+    const badCc = invalidEmailAddresses(cc);
+    const malformed = badTo.length > 0 || badCc.length > 0;
+    // QA D4223 (round 81): the blank fields of one press are named together:
+    // no recipient, and no reason for an address that is on no file. The
+    // reason is asked once the addresses are well formed: a mistyped address
+    // is corrected first (below), not explained.
+    const reason = this.emailReason().trim();
+    const blank: { id: string; message: string }[] = [];
     if (to.length === 0) {
-      this.refuseEmail([EMAIL_TO_ID], this.translate.instant('BILLING.EMAIL_TO_REQUIRED'));
+      blank.push({ id: EMAIL_TO_ID, message: this.translate.instant('BILLING.EMAIL_TO_REQUIRED') });
+    }
+    if (!malformed && this.emailOffFile().length > 0 && !reason) {
+      blank.push({
+        id: EMAIL_REASON_ID,
+        message: this.translate.instant('BILLING.EMAIL_REASON_REQUIRED', {
+          addresses: this.emailOffFile().join(', '),
+        }),
+      });
+    }
+    if (blank.length > 0) {
+      this.refuseEmail(
+        blank.map((b) => b.id),
+        joinReasons(blank.map((b) => b.message)) ?? '',
+      );
       return;
     }
     // QA D1179: a malformed address is refused on its field, in the reader's
     // language, before anything is sent (the server answered in raw Jakarta text).
-    const badTo = invalidEmailAddresses(to);
-    const badCc = invalidEmailAddresses(cc);
-    if (badTo.length > 0 || badCc.length > 0) {
+    if (malformed) {
       this.refuseEmail(
         [...(badTo.length > 0 ? [EMAIL_TO_ID] : []), ...(badCc.length > 0 ? [EMAIL_CC_ID] : [])],
         this.translate.instant('BILLING.EMAIL_ADDRESS_INVALID', {
           addresses: [...badTo, ...badCc].join(', '),
         }),
+      );
+      return;
+    }
+    const options = this.emailOptions();
+    // QA D4222: the patient's own address, when a send to it is sure to be
+    // refused, is refused here with the server's reason (unverified, or
+    // e-mails turned off), before anything is sent.
+    const own = options?.patient;
+    if (own && !own.usable && this.emailHasRecipient(own.address)) {
+      this.refuseEmail(
+        [EMAIL_TO_ID],
+        own.refusalMessage ?? this.translate.instant('BILLING.EMAIL_PATIENT_REFUSED'),
+      );
+      return;
+    }
+    if (options && this.emailRecipientCount() > options.maxRecipients) {
+      this.refuseEmail(
+        [EMAIL_TO_ID],
+        this.translate.instant('BILLING.EMAIL_TOO_MANY', { max: options.maxRecipients }),
       );
       return;
     }
@@ -1413,6 +1678,9 @@ export class BillingComponent implements OnInit {
         message: this.emailMessage().trim() || undefined,
         locale: this.translate.currentLang || 'fr',
         attachPdf: this.emailAttachPdf(),
+        // Sent only for an address on no file (or when the list on file could
+        // not be read and the clerk typed one): the server ignores it otherwise.
+        reason: reason && (this.emailOffFile().length > 0 || !options) ? reason : undefined,
       })
       .subscribe({
         next: () => {

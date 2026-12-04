@@ -145,6 +145,7 @@ class DeceasedPatientCareGuardTest {
         BirthPlan#updateBirthPlan,providerReview,deleteBirthPlan | an existing record, late documentation
         Consultation#acknowledgeConsultation,updateConsultation,completeConsultation,declineConsultation,cancelConsultation,assignConsultation,reassignConsultation | closes or documents a request made before the death
         Dispense#claimQueueRow,takeOverQueueRow,releaseQueueRow | the work queue: nothing leaves the pharmacy
+        Dispense#searchWorkQueue | a read over POST: the queue's typed search term travels in the body (QA D2319)
         Dispense#cancelReady,cancelDispense | hands stock back
         Encounter#update,delete,completeExamination,markReadyForDischarge,checkOut,closeUnseen | late documentation and visit close-out
         Encounter#upsertEncounterNote,addEncounterNoteAddendum,signEncounterNote,cosignEncounterNote | notes about care before the death, with their real time
@@ -155,6 +156,7 @@ class DeceasedPatientCareGuardTest {
         ImagingStudyImage#upload,delete,withdraw | V316: key images of a study already done document it, as its report does; r64 D2464: withdrawing a wrong image corrects that record
         ImagingOrder#recordAuthorization | administrative: the insurer's pre-authorisation number of a study already done (provisional rule 1)
         ImagingOrder#checkIn,recordExam | policy rule 3: the arrival and the exam record document a study ordered before the death, as its status write does
+        ImagingOrder#withdrawPendingRequest | QA D4140: calls off a request that never became an order; it gives no care
         Isolation#discontinuePrecaution | lifting a precaution
         LabOrder#updateLabOrder,deleteLabOrder,transitionLabOrderStatus,voidLabOrder | closes or corrects an order made before the death; results of its samples stay open
         LabSpecimen#receiveSpecimen,rejectSpecimen | a sample collected before the death
@@ -180,11 +182,13 @@ class DeceasedPatientCareGuardTest {
         Prescription#search | a read over POST: the typed term travels in the body (QA D3750)
         SuperAdminAuditSearch#search,exportCsv | reads over POST: the audit filters travel in the body
         Patient#createPatientAllergy,updatePatientAllergy,deactivatePatientAllergy,createPatientDiagnosis,updatePatientDiagnosis,deletePatientDiagnosis,createPatientChartUpdate | late documentation: a final diagnosis is routinely written after a death
+        MobilePushDevice#register,unregister | installation settings for the authenticated account, no clinical care
         PatientPanel#end | closes a panel assignment
         PatientChannelPreference#update | QA D2203: the family can still ask the desk to stop messages; never care
         PatientRecipientVerification#request,confirm | security-only proof of the contact already on file; no care or clinical message is created (PatientRecipientChallengeServiceTest and PatientRecipientVerificationGuardTest)
         PatientSelfRecipientVerification#request,confirm | own-account security-only contact proof, like account housekeeping; no care or clinical message is created
         PatientPortal#updateMyProfile,updateNotificationPreferences,markNotificationRead,markAllNotificationsRead | account housekeeping
+        OwnAccountPhone#update | account contact maintenance, like the patient portal profile update
         PatientPortal#payMyInvoice | billing and payments
         PatientPortal#cancelMyAppointment,cancelMyRefill | cancels
         PatientPortal#createRoiRequest,grantProxy,revokeProxy,uploadDocument,deleteDocument | records access and documents, not care
@@ -210,7 +214,11 @@ class DeceasedPatientCareGuardTest {
         Transfusion#recordCrossmatch,recordBloodGroup | a laboratory result on a sample collected before the death
         Transfusion#recordAntibodyWorkup | the biologist's finding on a sample collected before the death (QA D3351); it gives no care
         HospitalCriticalResultEscalation#set | a hospital's escalation settings, no patient
-        Transfusion#receiveUnit,discardUnit | blood bank stock, no patient
+        Transfusion#receiveUnit,discardUnit,recordUnitReturn | blood bank stock, no patient (recordUnitReturn: QA D4178, an issued bag coming back to the laboratory)
+        Transfusion#countersignPositiveRelease,reviewPositiveRelease,recordPositiveFollowUp | V380: the signature, the review and the follow-up record of an O positive bag that already went out; none gives care, and a death does not end the duty to sign or review
+        Transfusion#setPositiveProtocol | V380: a hospital's emergency O positive protocol, no patient
+        Transfusion#countersignIncompatibleRelease,recordIncompatibleMonitoring | V381: the countersignature and the monitoring record of an incompatible release already made; neither gives care, and a death does not end the duty to sign or to report what was seen
+        Transfusion#setIncompatibleProtocol | V381: a hospital's fallback setting for an incompatible release, no patient
         TreatmentConsent#revoke | closes a consent
         TreatmentPlan#update,addFollowUp,updateFollowUp,addReview | an existing plan, late documentation
         Ultrasound#updateOrder,cancelOrder,createOrUpdateReport,markReportReviewed,markPatientNotified | closes or reports an order made before the death
@@ -225,10 +233,13 @@ class DeceasedPatientCareGuardTest {
     /** Controller -> why none of its writes is new care. */
     private static final Map<String, String> WHOLE_CONTROLLER = Map.ofEntries(
         Map.entry("BillingInvoice", BILLING), Map.entry("Eligibility", BILLING), Map.entry("InvoiceEmail", BILLING),
-        Map.entry("InvoiceItem", BILLING), Map.entry("InvoiceRefund", BILLING), Map.entry("InvoicePayerShare", BILLING), Map.entry("PriceList", BILLING), Map.entry("Payer", BILLING), Map.entry("PatientGuarantor", BILLING), Map.entry("PatientInsurance", BILLING),
+        Map.entry("InvoiceItem", BILLING), Map.entry("InvoiceRefund", BILLING), Map.entry("InvoicePayerShare", BILLING), Map.entry("InsurerClaim", BILLING), Map.entry("PriceList", BILLING), Map.entry("Payer", BILLING), Map.entry("PatientGuarantor", BILLING), Map.entry("PatientInsurance", BILLING),
         Map.entry("PharmacyClaim", BILLING), Map.entry("PharmacyPayment", BILLING), Map.entry("PharmacyRefund", BILLING),
         Map.entry("DispenseBillingDeferral", BILLING), Map.entry("HospitalBillingPolicy", BILLING),
         Map.entry("CashSession", BILLING),
+        Map.entry("StockCount", "physical pharmacy stock observations and reconciliations, no patient or care"),
+        // QA D2681 (r82): a nurse's draw from the ward store names no patient; it is the ward's stock.
+        Map.entry("WardStock", "a ward store's stock taken for the ward, names no patient"),
         Map.entry("DischargeApproval", "discharge and stay close-out"),
         Map.entry("DischargeSummary", "discharge and stay close-out"),
         Map.entry("Mortality", "the death record, and its dispute, which is what lifts the block"),
@@ -241,7 +252,12 @@ class DeceasedPatientCareGuardTest {
         Map.entry("RecordAccess", RECORDS), Map.entry("RoiWorklist", RECORDS), Map.entry("SensitivityTagging", RECORDS),
         // Policy 2026-11-20: releasing an existing result to a parent is a disclosure, not new care.
         Map.entry("MinorResultRelease", RECORDS), Map.entry("HospitalAdolescentConfidentialityAge", NOT_CARE),
+        // QA D4803 / D4806 (r82): a minor's family access and sharing at the desk, and a patient record registered on
+        // an existing account: access and registration, no care.
+        Map.entry("GuardianAccess", RECORDS), Map.entry("ExistingAccountPatient", RECORDS),
         Map.entry("Hl7Inbound", INBOUND), Map.entry("InstrumentOutbox", INBOUND), Map.entry("PartnerSmsWebhook", INBOUND),
+        // QA D4712: Orange says whether an SMS reached a phone; no care is given.
+        Map.entry("OrangeSmsDeliveryReceipt", INBOUND),
         Map.entry("SuperAdminIntegrationMessage", INBOUND),
         Map.entry("AdtIntakeProviderConfig", NOT_CARE), Map.entry("Announcement", NOT_CARE), Map.entry("ApiKey", NOT_CARE),
         Map.entry("Auth", NOT_CARE), Map.entry("BedManagement", NOT_CARE), Map.entry("Chat", NOT_CARE),
@@ -277,7 +293,8 @@ class DeceasedPatientCareGuardTest {
         Map.entry("SuperAdminUserGovernance", NOT_CARE), Map.entry("TenantProvisioning", NOT_CARE),
         Map.entry("TenantSchemaCache", NOT_CARE), Map.entry("Treatment", NOT_CARE), Map.entry("User", NOT_CARE),
         Map.entry("UserRoleHospitalAssignment", NOT_CARE), Map.entry("UsernameReminder", NOT_CARE),
-        Map.entry("VisitType", NOT_CARE), Map.entry("WebhookEndpoint", NOT_CARE));
+        Map.entry("VisitType", NOT_CARE), Map.entry("WebhookEndpoint", NOT_CARE),
+        Map.entry("PlatformRequest", NOT_CARE));
 
     @Test
     @DisplayName("every write endpoint is refused, or stays open and says why")

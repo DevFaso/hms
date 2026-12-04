@@ -980,8 +980,11 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             throw new com.example.hms.exception.FieldBusinessException("overrideReason", "nurse.mar.fiveRightsFailedOverrideRequired",
                 check.failedChecks().stream().map(Enum::name).toList().toString());
         }
+        if (!com.example.hms.service.clinicalrules.ClinicalOverrideReason.isSufficient(overrideReason)) {
+            throw new com.example.hms.exception.FieldBusinessException("overrideReason", "clinical.override.reasonMin");
+        }
         mar.setFiveRightsStatus(FiveRightsStatus.OVERRIDDEN);
-        mar.setOverrideReason(overrideReason);
+        mar.setOverrideReason(com.example.hms.service.clinicalrules.ClinicalOverrideReason.trim(overrideReason));
         mar.setFiveRightsOverrides(serializeOverrides(check.failedChecks()));
     }
 
@@ -1318,9 +1321,8 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         int effectiveLimit = clampLimit(limit);
         Pageable page = PageRequest.of(0, effectiveLimit);
 
-        List<Announcement> dbAnnouncements = announcementRepository
-            .findByHospital_IdOrderByDateDesc(hospitalId, page)
-            .getContent();
+        // QA D4309: the hospital's announcements and the platform's.
+        List<Announcement> dbAnnouncements = announcementRepository.findVisibleAtHospital(hospitalId, page);
 
         if (!dbAnnouncements.isEmpty()) {
             return dbAnnouncements.stream()
@@ -1357,7 +1359,7 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         long handoffsPending = countPendingHandoffs(nurseUserId, hospitalId);
 
         // Announcement count
-        long announcementCount = hospitalId != null ? announcementRepository.countByHospital_Id(hospitalId) : 0L;
+        long announcementCount = hospitalId != null ? announcementRepository.countVisibleAtHospital(hospitalId) : 0L;
 
         return NurseDashboardSummaryDTO.builder()
             .assignedPatients(assignedPatients)
@@ -1924,8 +1926,11 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             if (overrideReason == null || overrideReason.isBlank()) {
                 throw new BusinessException("nurse.mar.overrideRequired");
             }
+            if (!com.example.hms.service.clinicalrules.ClinicalOverrideReason.isSufficient(overrideReason)) {
+                throw new com.example.hms.exception.FieldBusinessException("overrideReason", "clinical.override.reasonMin");
+            }
             marRecord.setFiveRightsStatus(FiveRightsStatus.OVERRIDDEN);
-            marRecord.setOverrideReason(overrideReason);
+            marRecord.setOverrideReason(com.example.hms.service.clinicalrules.ClinicalOverrideReason.trim(overrideReason));
             marRecord.setFiveRightsOverrides(serializeOverrides(EnumSet.allOf(FiveRightsCheck.class)));
             marRecord.setScanVerifiedAt(LocalDateTime.now());
         }
@@ -2103,6 +2108,10 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         }
         if (noReason) {
             throw new com.example.hms.exception.FieldBusinessException("givenBeforeHoldReason", "order.review.given.reasonRequired");
+        }
+        // QA D4903 (r82, the D4108 class): charting a dose given before a review hold justifies it clinically.
+        if (!com.example.hms.service.clinicalrules.ClinicalOverrideReason.isSufficient(why)) {
+            throw new com.example.hms.exception.FieldBusinessException("givenBeforeHoldReason", "clinical.override.reasonMin");
         }
         if (at == null || !at.isBefore(since) || at.isAfter(LocalDateTime.now())
                 || (rx.getCreatedAt() != null && at.isBefore(rx.getCreatedAt()))) {

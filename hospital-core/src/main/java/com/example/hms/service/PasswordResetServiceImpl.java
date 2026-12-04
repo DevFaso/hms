@@ -62,11 +62,47 @@ public class PasswordResetServiceImpl implements PasswordResetService {
     private static final int TOKEN_BYTES = 32; // 256-bit entropy
     /** QA D2051: one message for an unknown, expired or already used reset link. */
     public static final String TOKEN_INVALID = "passwordReset.token.invalid";
-    /** The change-password minimum ({@code auth.password.tooShort}), which the reset page also enforces. */
-    private static final int MIN_PASSWORD_LENGTH = 8;
     /** QA D787: a phone number as typed: digits, an optional leading +, spaces, dots, dashes, brackets. */
     private static final Pattern PHONE_SHAPED = Pattern.compile("[+\\d][\\d\\s().-]*");
     private static final SecureRandom FALLBACK_RANDOM = new SecureRandom();
+
+    /** Reset links asked for anonymously, per account (this instance's memory). */
+    private final ResetLinkLimiter linkLimiter = new ResetLinkLimiter();
+
+    /**
+     * QA D4802: at most {@link #MAX_LINKS} reset links per account every
+     * {@link #WINDOW_MS}, so a stranger cannot flood one person's inbox or phone
+     * (or spend the platform's SMS) by asking again and again.
+     */
+    static final class ResetLinkLimiter {
+        static final int MAX_LINKS = 3;
+        static final long WINDOW_MS = 15 * 60 * 1000L;
+        static final int MAX_TRACKED = 10_000;
+        private final java.util.Map<UUID, java.util.Deque<Long>> issued = new java.util.concurrent.ConcurrentHashMap<>();
+
+        boolean tryIssue(UUID accountId, long now) {
+            if (accountId == null) {
+                return true;
+            }
+            if (issued.size() > MAX_TRACKED) {
+                issued.entrySet().removeIf(entry -> {
+                    Long last = entry.getValue().peekLast();
+                    return last == null || now - last >= WINDOW_MS;
+                });
+            }
+            java.util.Deque<Long> times = issued.computeIfAbsent(accountId, id -> new java.util.ArrayDeque<>());
+            synchronized (times) {
+                while (!times.isEmpty() && now - times.peekFirst() >= WINDOW_MS) {
+                    times.pollFirst();
+                }
+                if (times.size() >= MAX_LINKS) {
+                    return false;
+                }
+                times.addLast(now);
+                return true;
+            }
+        }
+    }
 
     /* ===================== ISSUE ===================== */
 
@@ -102,6 +138,13 @@ public class PasswordResetServiceImpl implements PasswordResetService {
         boolean typedPhone = !typed.contains("@") && looksLikePhone(typed);
         User user = resolveAccount(typed, typedPhone);
         if (user == null || user.isDeleted()) {
+            return;
+        }
+        // QA D4802: a few links per account per window, whoever asks and from
+        // wherever; the anonymous caller's answer is the same either way.
+        if (!linkLimiter.tryIssue(user.getId(), clock.millis())) {
+            log.warn("🔑 Password reset not sent for user {}: too many links asked for this account recently",
+                user.getId());
             return;
         }
         boolean hasEmail = user.getEmail() != null && !user.getEmail().isBlank();
@@ -177,7 +220,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
             .expiration(LocalDateTime.now(clock).plusHours(2))
             .ipAddress(requestIp)
             .build());
-        String resetLink = frontendBaseUrl + "/reset-password?token=" + rawToken;
+        String resetLink = com.example.hms.utility.ActivationLinks.passwordReset(frontendBaseUrl, rawToken);
         String body = messageSource.getMessage("sms.passwordReset.link", new Object[]{resetLink},
             locale == null ? Locale.FRENCH : locale);
         final UUID requesterId = user.getId();
@@ -247,7 +290,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
 
         tokenRepository.save(resetToken);
 
-        String resetLink = frontendBaseUrl + "/reset-password?token=" + rawToken;
+        String resetLink = com.example.hms.utility.ActivationLinks.passwordReset(frontendBaseUrl, rawToken);
         try {
             emailService.sendPasswordResetEmail(user.getEmail(), resetLink);
         } catch (RuntimeException ex) {
@@ -284,11 +327,9 @@ public class PasswordResetServiceImpl implements PasswordResetService {
             .orElseThrow(() -> new BusinessException(TOKEN_INVALID));
 
         // Only a holder of a live link learns the policy; their link stays unspent.
-        if (newPassword == null || newPassword.length() < MIN_PASSWORD_LENGTH) {
-            throw new FieldBusinessException("newPassword", "auth.password.tooShort");
-        }
-
         User user = resetToken.getUser();
+        com.example.hms.security.PasswordPolicy.require("newPassword", newPassword, user);
+        userRepository.purgeMobileDevices(user.getId());
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         user.setForcePasswordChange(false);
         com.example.hms.utility.TemporaryPasswords.retire(user);

@@ -44,6 +44,14 @@ import java.math.BigDecimal;
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
 public class InventoryItem extends BaseEntity {
 
+    /** Database-maintained revision: includes native stock updates and committed unit changes. */
+    @org.hibernate.annotations.ColumnDefault("0")
+    @org.hibernate.annotations.Generated(event = {org.hibernate.generator.EventType.INSERT, org.hibernate.generator.EventType.UPDATE})
+    @Column(name = "stock_revision", nullable = false, insertable = false, updatable = false)
+    @Builder.Default
+    private Long stockRevision = 0L;
+
+
     @NotNull
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "pharmacy_id", nullable = false,
@@ -82,6 +90,15 @@ public class InventoryItem extends BaseEntity {
     /** QA D264: the selling price of one unit, in XOF; null until the pharmacy sets it. */
     @Column(name = "unit_price", precision = 12, scale = 2)
     private BigDecimal unitPrice;
+
+    /**
+     * QA D4181 (r81, V420): why this item is handed over at no charge at this pharmacy (a free national programme,
+     * a donation). Null on every item that is sold: a fill of an item with neither a selling price nor this reason
+     * is refused ({@code FillPriceGate}). Set, like the price, by the store manager or a hospital administrator.
+     */
+    @Size(max = 500)
+    @Column(name = "free_of_charge_reason", length = 500)
+    private String freeOfChargeReason;
 
     /**
      * QA D2674 (r65, V311): how many of {@link #unit} one pack holds (a "plaquette de 10 comprimés" is 10), set when

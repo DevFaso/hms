@@ -540,6 +540,10 @@ class RequiredRequestIdGuardTest {
             "only when « Commander quand même » is claimed over a duplicate warning (provisional rule 2)"),
         Map.entry("OrderReviewDecisionDTO.orderVersion", "only to continue an order, not to stop it or assess a treatment"),
         Map.entry("CrossmatchRequestDTO.incompatibilityReason", "only when the verdict is incompatible (QA D1507)"),
+        Map.entry("EmergencyReleaseRequestDTO.unitChoiceReason",
+            "only for a serologically incompatible release (V381); the body names it at the edge for that type"),
+        Map.entry("EmergencyReleaseRequestDTO.patientInformation",
+            "only for a serologically incompatible release (V381); the body names it at the edge for that type"),
         Map.entry("AntibodyWorkupRequestDTO.antibodySpecificities", "only when the antibody is identified (QA D3351)"),
         Map.entry("AntibodyWorkupRequestDTO.referralCentre", "only for a referral decision (QA D3351)"),
         Map.entry("AntibodyWorkupRequestDTO.decisionReason", "only for a referral decision (QA D3351)"),
@@ -1478,6 +1482,10 @@ class RequiredRequestIdGuardTest {
         Map.entry("PatientRequestDTO#insurance",
             "insurance given at registration: its @NotNull patientId is the patient this request creates, so"
                 + " cascading would refuse every registration that carries one"),
+        Map.entry("ExistingAccountPatientRequestDTO#patient",
+            "QA D4806: the registration form on an existing account: its @NotNull userId is the account the server"
+                + " resolves from the code-confirmed identifier, so cascading would refuse every request; the service"
+                + " sets it and validates the patient with the validator before anything is written"),
         Map.entry("EncounterRequestDTO#note",
             "the note nested in an encounter: its @NotNull template is for the note endpoint; here a missing"
                 + " template defaults to SOAP (EncounterServiceImpl#applyTemplateSelection)"),

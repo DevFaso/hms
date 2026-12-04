@@ -1,5 +1,6 @@
 import { map } from 'rxjs';
 import { allRows } from '../shared/all-pages';
+import { PluralKeyPipe } from '../shared/i18n/plural-key';
 import { CommonModule, DatePipe } from '@angular/common';
 import {
   Component,
@@ -19,6 +20,7 @@ import {
 import { ToastService } from '../core/toast.service';
 import { CfaPipe } from '../shared/pipes/cfa.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
+import { PatientIdLineComponent } from '../shared/patient-id-line/patient-id-line.component';
 import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.component';
 import { refusalReason } from '../shared/refusal-reason';
 
@@ -44,6 +46,8 @@ interface StatusOption {
     TranslateModule,
     DatePipe,
     CfaPipe,
+    PatientIdLineComponent,
+    PluralKeyPipe,
   ],
   templateUrl: './pharmacy-claims.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -162,8 +166,23 @@ export class PharmacyClaimsComponent implements OnInit {
     });
   }
 
+  /**
+   * QA D4757 (r82): the export follows the status shown (« Tous » is every status), and an empty
+   * selection says so instead of downloading an empty file.
+   */
+  exportStatuses(): PharmacyClaimStatus[] | null {
+    if (this.filtered().length === 0) {
+      this.toast.info(this.translate.instant('R82_PHARMACY_LANE.CLAIMS.EXPORT_UNAVAILABLE_EMPTY'));
+      return null;
+    }
+    const f = this.filter();
+    return f === 'ALL' ? this.statusOptions.map((o) => o.value) : [f];
+  }
+
   exportCsv(): void {
-    this.pharmacy.exportClaimsCsv(['SUBMITTED', 'ACCEPTED']).subscribe({
+    const statuses = this.exportStatuses();
+    if (!statuses) return;
+    this.pharmacy.exportClaimsCsv(statuses).subscribe({
       next: (blob) => this.download(blob, 'pharmacy-claims.csv'),
       error: (err: unknown) =>
         this.toast.error(
@@ -173,7 +192,9 @@ export class PharmacyClaimsComponent implements OnInit {
   }
 
   exportFhir(): void {
-    this.pharmacy.exportClaimsFhir(['SUBMITTED', 'ACCEPTED']).subscribe({
+    const statuses = this.exportStatuses();
+    if (!statuses) return;
+    this.pharmacy.exportClaimsFhir(statuses).subscribe({
       next: (blob) => this.download(blob, 'pharmacy-claims.fhir.json'),
       error: (err: unknown) =>
         this.toast.error(

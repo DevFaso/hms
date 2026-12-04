@@ -23,6 +23,10 @@ export type AuditParamDomain =
   | 'labApprovalStatus'
   | 'scopeRefusal'
   | 'enum'
+  // QA D4318 (r82): a feature key read by its name (« Module de facturation »), and a
+  // switch's state read as « activé » / « désactivé », not `ff.platform.billing enabled=true`.
+  | 'featureKey'
+  | 'flagState'
   | `phrase:${string}`;
 
 export interface AuditDescriptionPattern {
@@ -175,6 +179,19 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Lab test definition approval step (\S+) -> (\S+)$/,
     params: ['step', 'status'],
     localise: { step: 'labDefinitionAction', status: 'labApprovalStatus' },
+  },
+  // r81: a session opened or closed (the row carries the address and the device).
+  {
+    key: 'AUDIT.DESC.SIGNED_IN_PASSWORD',
+    re: /^Signed in with the password$/,
+  },
+  {
+    key: 'AUDIT.DESC.SIGNED_IN_SECOND_FACTOR',
+    re: /^Signed in with the password and a second factor$/,
+  },
+  {
+    key: 'AUDIT.DESC.SIGNED_OUT',
+    re: /^Signed out$/,
   },
   {
     key: 'AUDIT.DESC.LOGIN_FAILED_BAD_CREDENTIALS',
@@ -428,7 +445,7 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     key: 'AUDIT.DESC.EMERGENCY_FLAG_KILLED',
     re: /^(EMERGENCY_[A-Z_]+) — Killed feature flag '([^']*)': (.*)$/,
     params: ['action', 'flag', 'reason'],
-    localise: { action: 'enum' },
+    localise: { action: 'enum', flag: 'featureKey' },
   },
   {
     key: 'AUDIT.DESC.EMERGENCY_ACTION',
@@ -458,17 +475,24 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     key: 'AUDIT.DESC.FLAG_OVERRIDE_DELETED',
     re: /^Feature flag override deleted key=(\S*)(.*) previousEnabled=(\S*)$/,
     params: ['key', 'scope', 'previous'],
+    localise: { key: 'featureKey', previous: 'flagState' },
   },
   {
     key: 'AUDIT.DESC.FLAG_OVERRIDE',
     re: /^Feature flag override (\S+) key=(\S*) enabled=(\S*)(.*) previousEnabled=(\S*)$/,
     params: ['verb', 'key', 'enabled', 'scope', 'previous'],
-    localise: { verb: 'phrase:FLAG_VERB' },
+    localise: {
+      verb: 'phrase:FLAG_VERB',
+      key: 'featureKey',
+      enabled: 'flagState',
+      previous: 'flagState',
+    },
   },
   {
     key: 'AUDIT.DESC.PLAN_TIER_BLOCKED',
     re: /^Plan-tier gate blocked flag '([^']*)' for organization (\S+)$/,
     params: ['flag', 'org'],
+    localise: { flag: 'featureKey' },
   },
   {
     key: 'AUDIT.DESC.API_KEY_EVENT',
@@ -479,6 +503,16 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
   {
     key: 'AUDIT.DESC.RELEASE_WINDOW',
     re: /^Release window scheduled (.*)$/,
+    params: ['details'],
+  },
+  {
+    key: 'AUDIT.DESC.RELEASE_WINDOW_UPDATED',
+    re: /^Release window updated (.*)$/,
+    params: ['details'],
+  },
+  {
+    key: 'AUDIT.DESC.RELEASE_WINDOW_CANCELLED',
+    re: /^Release window cancelled (.*)$/,
     params: ['details'],
   },
   {
@@ -617,6 +651,73 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     // QA D3351 (owner decision 2026-11-22): the allo-immunisation flag follows the patient across hospitals.
     key: 'AUDIT.DESC.CROSS_HOSPITAL_ANTIBODY_FLAG',
     re: /^Cross-hospital allo-immunisation flag read \(transfusion safety, shown whatever the sharing choice\)$/,
+  },
+  {
+    // V380 (owner decision 2026-11-25): the RhD positive exposure flag follows the patient across hospitals.
+    key: 'AUDIT.DESC.CROSS_HOSPITAL_RHD_EXPOSURE_FLAG',
+    re: /^Cross-hospital RhD positive exposure flag read \(transfusion safety, shown whatever the sharing choice\)$/,
+  },
+  {
+    // QA D4151 review: a severe transfusion reaction follows the patient across hospitals.
+    key: 'AUDIT.DESC.CROSS_HOSPITAL_SEVERE_REACTION',
+    re: /^Cross-hospital severe transfusion reaction read \(transfusion safety, shown whatever the sharing choice\)$/,
+  },
+  {
+    // V380: the decision behind an emergency O positive release; the tier and the basis are in the details.
+    key: 'AUDIT.DESC.O_POSITIVE_RELEASE_DECIDED',
+    re: /^Emergency O positive release decision recorded for blood unit (\S+) against transfusion request (\S+)$/,
+    params: ['unit', 'request'],
+  },
+  {
+    key: 'AUDIT.DESC.O_POSITIVE_RELEASE_COUNTERSIGNED',
+    re: /^Emergency O positive release countersigned: decision (\S+)$/,
+    params: ['decision'],
+  },
+  {
+    key: 'AUDIT.DESC.O_POSITIVE_RELEASE_REVIEWED',
+    re: /^Emergency O positive release reviewed by the biologist: decision (\S+)$/,
+    params: ['decision'],
+  },
+  {
+    key: 'AUDIT.DESC.O_POSITIVE_FOLLOW_UP_RECORDED',
+    re: /^RhD positive exposure follow-up recorded: decision (\S+)$/,
+    params: ['decision'],
+  },
+  {
+    key: 'AUDIT.DESC.O_POSITIVE_COUNTERSIGN_OVERDUE',
+    re: /^Emergency O positive release countersignature overdue, escalated to the laboratory director: decision (\S+)$/,
+    params: ['decision'],
+  },
+  {
+    // V380: a hospital's emergency O positive protocol changed (the values are in the details).
+    key: 'AUDIT.DESC.O_POSITIVE_PROTOCOL_CHANGED',
+    re: /^Emergency O positive release protocol changed$/,
+  },
+  {
+    // V381: the decision behind a release despite an incompatible crossmatch; the basis is in the details.
+    key: 'AUDIT.DESC.INCOMPATIBLE_RELEASE_DECIDED',
+    re: /^Incompatible release decision recorded for blood unit (\S+) against transfusion request (\S+)$/,
+    params: ['unit', 'request'],
+  },
+  {
+    key: 'AUDIT.DESC.INCOMPATIBLE_RELEASE_COUNTERSIGNED',
+    re: /^Incompatible release countersigned: decision (\S+)$/,
+    params: ['decision'],
+  },
+  {
+    key: 'AUDIT.DESC.INCOMPATIBLE_RELEASE_MONITORING_RECORDED',
+    re: /^Incompatible release monitoring recorded: decision (\S+)$/,
+    params: ['decision'],
+  },
+  {
+    key: 'AUDIT.DESC.INCOMPATIBLE_COUNTERSIGN_OVERDUE',
+    re: /^Incompatible release countersignature overdue, escalated to the laboratory director: decision (\S+)$/,
+    params: ['decision'],
+  },
+  {
+    // V381: a hospital's fallback for an incompatible release changed (the values are in the details).
+    key: 'AUDIT.DESC.INCOMPATIBLE_PROTOCOL_CHANGED',
+    re: /^Incompatible release fallback setting changed$/,
   },
   {
     key: 'AUDIT.DESC.CROSS_HOSPITAL_READ',
@@ -1020,6 +1121,17 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     params: ['order', 'earlier'],
   },
   {
+    // QA r81 D4165: the earlier order may be active or already resulted.
+    key: 'AUDIT.DESC.LAB_DUPLICATE_ACKNOWLEDGED',
+    re: /^Duplicate warning acknowledged \(order anyway\): lab order (\S+) placed while recent order (\S+) of the same test exists$/,
+    params: ['order', 'earlier'],
+  },
+  {
+    key: 'AUDIT.DESC.LAB_DUPLICATE_UNACKNOWLEDGED',
+    re: /^Duplicate warning not acknowledged: lab order (\S+) placed while recent order (\S+) of the same test exists$/,
+    params: ['order', 'earlier'],
+  },
+  {
     key: 'AUDIT.DESC.IMAGING_DUPLICATE_OVERRIDDEN',
     re: /^Duplicate warning overridden \((\S+)\): imaging order (\S+) placed while recent order (\S+) of the same study exists$/,
     params: ['reason', 'order', 'earlier'],
@@ -1181,6 +1293,49 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Paediatric dose limits set as a default pending approval on catalog item '(.*)'$/,
     params: ['item'],
   },
+  // Go-live D2 (V385): each step of the medication catalogue approval circuit; the kind of version is a code.
+  {
+    key: 'AUDIT.DESC.CATALOG_VERSION_PROPOSED',
+    re: /^Medication catalogue (\S+) version (\S+) PROPOSED \(\S+\) for '(.*)'$/,
+    params: ['kind', 'n', 'item'],
+    localise: { kind: 'phrase:CATALOG_VERSION_KIND' },
+  },
+  {
+    key: 'AUDIT.DESC.CATALOG_VERSION_APPROVED',
+    re: /^Medication catalogue (\S+) version (\S+) APPROVED \(\S+\) for '(.*)'$/,
+    params: ['kind', 'n', 'item'],
+    localise: { kind: 'phrase:CATALOG_VERSION_KIND' },
+  },
+  {
+    key: 'AUDIT.DESC.CATALOG_VERSION_REJECTED',
+    re: /^Medication catalogue (\S+) version (\S+) REJECTED \(\S+\) for '(.*)'$/,
+    params: ['kind', 'n', 'item'],
+    localise: { kind: 'phrase:CATALOG_VERSION_KIND' },
+  },
+  {
+    key: 'AUDIT.DESC.CATALOG_VERSION_WITHDRAWN',
+    re: /^Medication catalogue (\S+) version (\S+) WITHDRAWN \(\S+\) for '(.*)'$/,
+    params: ['kind', 'n', 'item'],
+    localise: { kind: 'phrase:CATALOG_VERSION_KIND' },
+  },
+  // QA D4190 (r81): an entry taken out of the catalogue, a line of its history.
+  {
+    key: 'AUDIT.DESC.CATALOG_ENTRY_WITHDRAWN',
+    re: /^Medication catalogue (\S+) version (\S+) WITHDRAWN_FROM_CATALOGUE \(\S+\) for '(.*)'$/,
+    params: ['kind', 'n', 'item'],
+    localise: { kind: 'phrase:CATALOG_VERSION_KIND' },
+  },
+  // QA D4197 (r81): a stock item deactivated, with what it still held and the reason given.
+  {
+    key: 'AUDIT.DESC.INVENTORY_ITEM_DEACTIVATED_REASON',
+    re: /^Inventory item deactivated with (\S+) on hand; reason: ([\s\S]*)$/,
+    params: ['quantity', 'reason'],
+  },
+  {
+    key: 'AUDIT.DESC.INVENTORY_ITEM_DEACTIVATED',
+    re: /^Inventory item deactivated with (\S+) on hand$/,
+    params: ['quantity'],
+  },
   {
     key: 'AUDIT.DESC.RX_SIGN_REAUTH_VERIFIED',
     re: /^Re-authentication to sign a controlled-drug prescription verified by (\S+)$/,
@@ -1190,6 +1345,32 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
   {
     key: 'AUDIT.DESC.RX_SIGN_REAUTH_REFUSED',
     re: /^Re-authentication to sign a controlled-drug prescription refused \((\S+)\)$/,
+    params: ['reason'],
+    localise: { reason: 'phrase:RX_SIGN_REAUTH' },
+  },
+  // QA D2679: the witness of a controlled-drug movement confirmed with their own factor, or was refused.
+  {
+    key: 'AUDIT.DESC.WITNESS_CONFIRMED',
+    re: /^Controlled-drug movement witness confirmed by (\S+)$/,
+    params: ['method'],
+    localise: { method: 'phrase:RX_SIGN_REAUTH' },
+  },
+  {
+    key: 'AUDIT.DESC.WITNESS_CONFIRMATION_REFUSED',
+    re: /^Controlled-drug movement witness confirmation refused \((\S+)\)$/,
+    params: ['reason'],
+    localise: { reason: 'phrase:RX_SIGN_REAUTH' },
+  },
+  // QA D4141: the second bedside checker of a transfusion confirmed with their own factor, or was refused.
+  {
+    key: 'AUDIT.DESC.BEDSIDE_CHECK_CONFIRMED',
+    re: /^Transfusion bedside second check confirmed by (\S+)$/,
+    params: ['method'],
+    localise: { method: 'phrase:RX_SIGN_REAUTH' },
+  },
+  {
+    key: 'AUDIT.DESC.BEDSIDE_CHECK_CONFIRMATION_REFUSED',
+    re: /^Transfusion bedside second check confirmation refused \((\S+)\)$/,
     params: ['reason'],
     localise: { reason: 'phrase:RX_SIGN_REAUTH' },
   },
@@ -1601,6 +1782,24 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     localise: { what: 'phrase:PAYER_SHARE_EVENT' },
   },
   {
+    // Insurer claims PRs 2-4 (QA D3983): a bordereau, an insurer payment, a refusal or a write-off (ids only).
+    key: 'AUDIT.DESC.INSURER_CLAIM_EVENT',
+    re: /^(Insurer claim draft created|Insurer claim draft changed|Insurer claim draft deleted|Insurer claim submitted|Insurer claim receipt by the payer recorded|Insurer claim cancelled|Insurer claim send date corrected|Insurer claim exported|Insurer payment recorded|Insurer payment allocated|Insurer payment reversed|Insurer claim line refused by the payer|Refused amount re-billed to the patient|Insurer claim write-off requested|Insurer claim write-off approved|Insurer claim write-off refused|Insurer claim write-off cancelled): (?:batch|payment|line|write-off) (\S+)$/,
+    params: ['what', 'id'],
+    localise: { what: 'phrase:INSURER_CLAIM_EVENT' },
+  },
+  {
+    // Insurer claims PR 1 (QA D3984): a pre-authorisation number recorded on a line, or copied from its order.
+    key: 'AUDIT.DESC.PRE_AUTHORISATION_ON_LINE',
+    re: /^Pre-authorisation recorded on line (\S+) of invoice (\S+)$/,
+    params: ['line', 'invoice'],
+  },
+  {
+    key: 'AUDIT.DESC.PRE_AUTHORISATION_COPIED',
+    re: /^Pre-authorisation copied from order (\S+) to (\d+) invoice line\(s\)$/,
+    params: ['order', 'count'],
+  },
+  {
     // Billing-money plan PR 2: the price list (ids only; the label, price and reason stay on the rows).
     key: 'AUDIT.DESC.PRICE_LIST_ITEM_CREATED',
     re: /^Price list item (\S+) created with price version (\S+)$/,
@@ -1728,6 +1927,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     key: 'AUDIT.DESC.EMERGENCY_BLOOD_RELEASED',
     re: /^Emergency uncrossmatched release of blood unit (\S+) against transfusion request (\S+)$/,
     params: ['unit', 'request'],
+  },
+  {
+    // QA D3906: the « ajouter une unité » step; ids and counts only.
+    key: 'AUDIT.DESC.BLOOD_UNIT_ADDED_BEYOND_REQUEST',
+    re: /^Blood unit (\S+) added beyond the units requested on transfusion request (\S+): unit (\d+) of (\d+) requested$/,
+    params: ['unit', 'request', 'number', 'requested'],
   },
   {
     key: 'AUDIT.DESC.EMERGENCY_BLOOD_RELEASED_O_POSITIVE_STATED',
@@ -1990,6 +2195,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     params: ['category'],
     localise: { category: 'enum' },
   },
+  // QA D3451 (r77): a read of part of the record through a family-access grant (the section only).
+  {
+    key: 'AUDIT.DESC.FAMILY_ACCESS_READ',
+    re: /^Record read through family access \((\S*)\)$/,
+    params: ['section'],
+  },
   // Policy 2026-11-20: staff verified that the holder of a family-access grant is the parent or guardian.
   {
     key: 'AUDIT.DESC.PROXY_RELATIONSHIP_VERIFIED',
@@ -2076,6 +2287,11 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     params: [],
   },
   {
+    key: 'AUDIT.DESC.DISPENSE_RELEASED_UNPRICED',
+    re: /^Fill handed over with no selling price; price roles notified$/,
+    params: [],
+  },
+  {
     key: 'AUDIT.DESC.DISPENSE_BILLING_OVERRIDE_REVIEWED',
     re: /^Urgency override of a fill's billing reviewed$/,
     params: [],
@@ -2127,6 +2343,49 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     key: 'AUDIT.DESC.CLINICAL_RULE_SIGNOFF_REVOKED',
     re: /^Clinical rule set (\S+) sign-off revoked \(version (\S+)\)$/,
     params: ['rule', 'version'],
+  },
+  // QA D4269: an action on a minor's own portal account refused by the age rule (action and band in details).
+  {
+    key: 'AUDIT.DESC.MINOR_PORTAL_ACTION_REFUSED',
+    re: /^Portal action refused by the minors' rights rule$/,
+    params: [],
+  },
+  // QA D4803 / D4806 (r82): a minor's family access and sharing at the desk; a record on an existing staff account.
+  {
+    key: 'AUDIT.DESC.GUARDIAN_ACCESS_GRANTED',
+    re: /^Family access to a minor's record given at the desk to a verified parent or guardian$/,
+    params: [],
+  },
+  {
+    key: 'AUDIT.DESC.GUARDIAN_ACCESS_REFUSED',
+    re: /^Family access to a minor's record refused at the desk after the in-person check$/,
+    params: [],
+  },
+  {
+    key: 'AUDIT.DESC.DESK_CODE_REFUSED',
+    re: /^Verification code refused at the desk$/,
+    params: [],
+  },
+  {
+    key: 'AUDIT.DESC.GUARDIAN_ACCESS_REVOKED',
+    re: /^Family access to a minor's record withdrawn at the desk$/,
+    params: [],
+  },
+  {
+    key: 'AUDIT.DESC.RECORD_SHARING_REOPENED_WITH_GUARDIAN',
+    re: /^Minor's cross-hospital record sharing re-opened at the desk with a parent or guardian$/,
+    params: [],
+  },
+  {
+    key: 'AUDIT.DESC.EXISTING_ACCOUNT_LINKED_TO_PATIENT',
+    re: /^Patient record registered on an existing staff account of another hospital$/,
+    params: [],
+  },
+  // V382: the retention purge of the audit tables records itself (counts and cutoff in details).
+  {
+    key: 'AUDIT.DESC.AUDIT_RETENTION_PURGED',
+    re: /^Audit rows past the retention period removed$/,
+    params: [],
   },
   // QA r70 D3206: the desk showed or re-sent a patient's portal activation (never the code).
   {

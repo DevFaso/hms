@@ -3,6 +3,7 @@ plugins {
 }
 
 dependencies {
+    runtimeOnly "com.twelvemonkeys.imageio:imageio-webp:3.12.0"
     // --- Spring Boot starters ---
     implementation 'org.springframework.boot:spring-boot-starter-web'
     // Boot 4: RestTemplateBuilder / RestClient live in their own module.
@@ -19,6 +20,7 @@ dependencies {
     // OtlpMeterRegistry is ever built (see application.properties, OtlpMetricsExportTest).
     implementation 'org.springframework.boot:spring-boot-opentelemetry'
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
+    implementation 'com.google.auth:google-auth-library-oauth2-http:1.43.0'
     implementation 'org.springframework.boot:spring-boot-starter-websocket'
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
 
@@ -44,7 +46,7 @@ dependencies {
     implementation 'com.bucket4j:bucket4j-core:8.10.1'
 
     // OpenAPI / Swagger
-    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.0'
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1'
     // swagger-annotations-jakarta is provided transitively by springdoc — do NOT add swagger-annotations separately
 
     // Jackson Hibernate module
@@ -71,9 +73,9 @@ dependencies {
     implementation 'com.twilio.sdk:twilio:13.2.1'
 
     // HAPI FHIR (R4) — interoperability layer (mounted at /fhir/*)
-    implementation 'ca.uhn.hapi.fhir:hapi-fhir-base:8.12.1'
+    implementation 'ca.uhn.hapi.fhir:hapi-fhir-base:9.0.0'
     implementation 'ca.uhn.hapi.fhir:hapi-fhir-server:8.12.1'
-    implementation 'ca.uhn.hapi.fhir:hapi-fhir-structures-r4:8.12.1'
+    implementation 'ca.uhn.hapi.fhir:hapi-fhir-structures-r4:9.0.0'
 
     // Apache Commons
     implementation 'commons-io:commons-io:2.22.0'

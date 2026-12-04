@@ -23,8 +23,12 @@ public class LabInventoryItemResponseDTO {
     private int reorderThreshold;
     private boolean lowStock;
     private String supplier;
+    /** QA D4146: the lot that expires first, when the item has lots. */
     private String lotNumber;
     private LocalDate expirationDate;
+    /** QA D4146 (V495): the item's active lots, first to expire first. Empty for an item with no lot. */
+    @Builder.Default
+    private java.util.List<LabInventoryLotDTO> lots = java.util.List.of();
     private boolean expired;
     private String notes;
     private boolean active;

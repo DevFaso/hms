@@ -1,3 +1,4 @@
+import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
 import { allRows } from '../shared/all-pages';
 import { refusalReason } from '../shared/refusal-reason';
 import { InlineSubFormDirective } from '../shared/a11y/inline-sub-form.directive';
@@ -58,10 +59,13 @@ import {
 } from '../shared/allergy-acknowledgement/allergy-acknowledgement';
 import { AllergyHoldDialogComponent } from '../shared/allergy-acknowledgement/allergy-hold-dialog.component';
 import { AllergyReviewStateComponent } from '../shared/allergy-acknowledgement/allergy-review-state.component';
+import { PatientIdLineComponent } from '../shared/patient-id-line/patient-id-line.component';
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { CdsCardListComponent } from '../shared/cds-card/cds-card.component';
 import { RoleContextService } from '../core/role-context.service';
 import { CfaPipe } from '../shared/pipes/cfa.pipe';
 import { KeyLabelPipe } from '../shared/pipes/key-label.pipe';
+import { PluralKeyPipe, pluralKey } from '../shared/i18n/plural-key';
 import { BillingDeferralChoiceComponent } from './billing-deferral-choice';
 import { BillingDeferralChoice } from '../services/billing-deferral.service';
 import { DispensePaymentStatus, PharmacyMoneyService } from '../services/pharmacy-money.service';
@@ -101,6 +105,9 @@ export const QUEUE_ATTENTION_REASONS: readonly { reason: string; labelKey: strin
 ];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** QA D2319: the pause after the last keystroke before the queue is searched. */
+const QUEUE_SEARCH_DELAY_MS = 300;
 
 /** G13: how often the queue refreshes while the tab is visible (claims change under us). */
 export const QUEUE_POLL_MS = 60_000;
@@ -158,40 +165,32 @@ export const UNRECOGNISED_ATTENTION = {
   labelKey: 'PHARMACY.ATTENTION.UNRECOGNISED',
 };
 
-/** A unit read for comparison: case, accents and a plural "s" do not matter. */
-function unitKey(unit: string | null | undefined): string {
-  return (unit ?? '')
-    .normalize('NFD')
-    .replaceAll(/[\u0300-\u036f]/g, '')
-    .trim()
-    .toLowerCase()
-    .replace(/s$/, '');
-}
-
 /**
- * QA D1163: whether a lot can fill an order written in `orderUnit`. An infant
- * "1 flacon" order was filled from a tablet lot. Either side unknown (an old
- * order, a server that does not send the lot's unit) leaves the lot offered:
- * the server's check is the control.
+ * QA D1163: whether a lot can fill the open order (an infant "1 flacon" order
+ * was filled from a tablet lot). QA D3949 (r77): the panel compared the units
+ * itself and refused « plaquette » against « plaquette de 10 comprimés », a lot
+ * the server accepts. The server now decides each lot of the dispensable-lots
+ * read by the fill's own rule (`unitFits`); the panel compares no unit. A lot
+ * the server sends no answer for stays offered: the fill's check is the control.
  */
-export function sameDispenseUnit(
-  lotUnit: string | null | undefined,
-  orderUnit: string | null | undefined,
-): boolean {
-  const lot = unitKey(lotUnit);
-  const order = unitKey(orderUnit);
-  return lot === '' || order === '' || lot === order;
+export function lotFitsOrderUnit(lot: Pick<StockLotResponse, 'unitFits'>): boolean {
+  return lot.unitFits !== false;
 }
 
+import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.component';
 @Component({
   selector: 'app-dispensing',
   standalone: true,
   imports: [
+    HospitalOfPipe,
+    WitnessConfirmComponent,
     CountUnitPipe,
     PatientSafetyHeaderComponent,
     SubmitGuardDirective,
     ServerTimePipe,
     PersonNamePipe,
+    PatientIdLineComponent,
+    DateTimePipe,
     CommonModule,
     FormsModule,
     TranslateModule,
@@ -206,6 +205,7 @@ export function sameDispenseUnit(
     CfaPipe,
     KeyLabelPipe,
     BillingDeferralChoiceComponent,
+    PluralKeyPipe,
   ],
   templateUrl: './dispensing.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -241,6 +241,14 @@ export class DispensingComponent implements OnInit, OnDestroy {
   queueLoading = signal(false);
   queuePage = 0;
   queueTotalPages = 0;
+  /**
+   * QA D2319: the queue's search box (patient name, record number or medication). The server narrows the
+   * hospital's whole queue, so a prescription on a later page is found.
+   */
+  queueSearch = '';
+  /** The term the rows on screen answer; the empty-state wording depends on it. */
+  readonly queueSearchApplied = signal('');
+  private queueSearchDelay: ReturnType<typeof setTimeout> | undefined;
 
   // Roadmap row 4 / T-68 — offline-queue UI state. `pendingQueued` mirrors
   // OfflineDispenseQueueService.pending$ so the offline banner re-renders
@@ -435,18 +443,22 @@ export class DispensingComponent implements OnInit, OnDestroy {
         // language.
         this.toast.success(
           result.failed > 0
-            ? this.translate.instant('PHARMACY.OFFLINE_SYNCED_WITH_PENDING', {
+            ? this.translate.instant(
+                pluralKey('PHARMACY.OFFLINE_SYNCED_WITH_PENDING', result.succeeded),
+                { count: result.succeeded, failed: result.failed },
+              )
+            : this.translate.instant(pluralKey('PHARMACY.OFFLINE_SYNCED', result.succeeded), {
                 count: result.succeeded,
-                failed: result.failed,
-              })
-            : this.translate.instant('PHARMACY.OFFLINE_SYNCED', { count: result.succeeded }),
+              }),
         );
         // Refresh the on-screen queue so the just-synced rows appear.
         this.loadRecentDispenses();
         this.loadWorkQueue();
       } else if (result.failed > 0) {
         this.toast.error(
-          this.translate.instant('PHARMACY.OFFLINE_SYNC_FAILED', { count: result.failed }),
+          this.translate.instant(pluralKey('PHARMACY.OFFLINE_SYNC_FAILED', result.failed), {
+            count: result.failed,
+          }),
         );
       }
     } finally {
@@ -476,7 +488,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
 
   private loadPharmacies(): void {
     // QA D1347: every pharmacy (all pages), not the first 100.
-    allRows((page, size) => this.svc.listPharmacies(page, size)).subscribe({
+    allRows((page, size) => this.svc.listStores(page, size)).subscribe({
       next: (list) => {
         this.pharmacies.set(list);
         this.pharmaciesLoaded.set(true);
@@ -500,18 +512,30 @@ export class DispensingComponent implements OnInit, OnDestroy {
     if (!quiet) this.queueLoading.set(true);
     const filter = this.currentQueueFilter();
     const pageNumber = this.queuePage;
+    const search = this.queueSearch.trim();
     // The poll, the visibility refresh, the post-claim reload, the settings
-    // reload and the filter change all land here: only the latest request's
+    // reload, the filter change and the search box all land here: only the latest request's
     // answer may be applied, never an older one that happens to arrive last.
     this.queueRequest?.unsubscribe();
-    this.queueRequest = this.svc.getDispenseWorkQueue(pageNumber, 20, filter).subscribe({
+    this.queueRequest = (
+      search
+        ? this.svc.getDispenseWorkQueue(pageNumber, 20, filter, undefined, search)
+        : this.svc.getDispenseWorkQueue(pageNumber, 20, filter)
+    ).subscribe({
       next: (res) => {
         this.queueLoading.set(false);
-        // Belt and braces: an answer for a filter or page no longer shown is dropped.
-        if (filter !== this.currentQueueFilter() || pageNumber !== this.queuePage) return;
+        // Belt and braces: an answer for a filter, page or term no longer shown is dropped.
+        if (
+          filter !== this.currentQueueFilter() ||
+          pageNumber !== this.queuePage ||
+          search !== this.queueSearch.trim()
+        ) {
+          return;
+        }
         const page = res?.data;
         this.workQueue.set(page?.content ?? []);
         this.queueTotalPages = page?.totalPages ?? 0;
+        this.queueSearchApplied.set(search);
         onLoaded?.();
       },
       error: () => {
@@ -520,6 +544,25 @@ export class DispensingComponent implements OnInit, OnDestroy {
         onFailed?.();
       },
     });
+  }
+
+  /** QA D2319: a typed term searches from the first page, once the typing pauses. */
+  onQueueSearchInput(): void {
+    clearTimeout(this.queueSearchDelay);
+    this.queueSearchDelay = setTimeout(() => this.runQueueSearch(), QUEUE_SEARCH_DELAY_MS);
+  }
+
+  /** Enter in the box, or the pause after typing: the queue is read again for the term, from page 1. */
+  runQueueSearch(): void {
+    clearTimeout(this.queueSearchDelay);
+    this.queuePage = 0;
+    this.loadWorkQueue();
+  }
+
+  clearQueueSearch(): void {
+    if (!this.queueSearch) return;
+    this.queueSearch = '';
+    this.runQueueSearch();
   }
 
   /** The filter the queue is listed by: the chosen one when claims are on, else ALL. */
@@ -707,7 +750,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
   readonly dispensableLots = computed(() =>
     this.stockLots()
       .filter((lot) => lot.remainingQuantity > 0 && !this.isExpired(lot))
-      .filter((lot) => sameDispenseUnit(lot.unit, this.orderUnit()))
+      .filter((lot) => lotFitsOrderUnit(lot))
       .sort((a, b) => a.expiryDate.localeCompare(b.expiryDate)),
   );
 
@@ -737,9 +780,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
   /** QA D1163: lots of the drug in another form than the order, kept off the list. */
   readonly otherFormLots = computed(
     () =>
-      this.stockLots().filter(
-        (lot) => lot.remainingQuantity > 0 && !sameDispenseUnit(lot.unit, this.orderUnit()),
-      ).length,
+      this.stockLots().filter((lot) => lot.remainingQuantity > 0 && !lotFitsOrderUnit(lot)).length,
   );
 
   /**
@@ -827,9 +868,30 @@ export class DispensingComponent implements OnInit, OnDestroy {
   /** The server refused a one-step fill as unpaid (a price it knows and this page does not). */
   readonly deferReasonAsked = signal(false);
 
-  /** The deferral choice is shown: the fill has a price here, or the server refused it as unpaid. */
+  /**
+   * Review of #1380 (F3): the medication of this one-step fill has no selling price at this pharmacy
+   * and is not documented as free. It leaves only on a logged urgency override or an open stay.
+   */
+  oneStepUnpriced(): boolean {
+    if (!this.form.pharmacyId) return false;
+    const lot = this.selectedLot();
+    if (!lot && !this.form.medicationCatalogItemId) return false;
+    const item = lot
+      ? this.inventoryItems().find((i) => i.id === lot.inventoryItemId)
+      : this.inventoryItems().find(
+          (i) => i.medicationCatalogItemId === this.form.medicationCatalogItemId,
+        );
+    // An item this page has not loaded is not judged here: the server's refusal says so (unpricedAsked).
+    if (!item) return this.unpricedAsked();
+    return !(Number(item.unitPrice ?? 0) > 0) && !item.freeOfChargeReason;
+  }
+
+  /** Review of #1380 (F3): the server refused the fill as unpriced (an item this page has not loaded). */
+  readonly unpricedAsked = signal(false);
+
+  /** The deferral choice is shown: the fill has a price here, or none, or the server refused it as unpaid. */
   oneStepNeedsDeferral(): boolean {
-    return this.oneStepCharge() > 0 || this.deferReasonAsked();
+    return this.oneStepCharge() > 0 || this.deferReasonAsked() || this.oneStepUnpriced();
   }
 
   /** QA D654: the chosen lot is of a controlled substance, so the fill is witnessed. */
@@ -1089,6 +1151,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
     this.verifyAttested.set(false);
     this.cdsAlerts.set([]);
     this.deferReasonAsked.set(false);
+    this.unpricedAsked.set(false);
     this.allergyHold.set(null);
     this.showForm.set(true);
     this.loadStockLots();
@@ -1143,6 +1206,10 @@ export class DispensingComponent implements OnInit, OnDestroy {
       ?.fieldErrors;
     if (fields && ('billingDeferralId' in fields || 'billingUrgencyReason' in fields)) {
       this.deferReasonAsked.set(true);
+    }
+    // Review of #1380 (F3): the pharmacy refused the fill as unpriced; it may leave on an urgency reason.
+    if (fields && 'pharmacyId' in fields && this.oneStepCharge() === 0) {
+      this.unpricedAsked.set(true);
     }
   }
 
@@ -1337,7 +1404,9 @@ export class DispensingComponent implements OnInit, OnDestroy {
    * somebody else approved, or on a logged urgency override; the choice is shown then.
    */
   handOverNeedsDeferral(): boolean {
-    return this.handOverPayment()?.status === 'UNPAID' || this.handOverDeferralAsked();
+    const status = this.handOverPayment()?.status;
+    // Review of #1380 (F3): an unpriced fill leaves only on an urgency override or an open stay.
+    return status === 'UNPAID' || status === 'NOT_PRICED' || this.handOverDeferralAsked();
   }
 
   /** The server refused the hand-over as unpaid although the payment status was not (or could not be) read. */

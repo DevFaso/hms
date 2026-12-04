@@ -269,6 +269,22 @@ public class PatientPortalServiceImpl implements PatientPortalService {
     /** Policy 2026-11-20: carries the verified grant of a proxy read to the filter. */
     private final com.example.hms.service.recordaccess.ProxyReadScope proxyReadScope;
 
+    /** QA D3451 (proxy-read part): the audit row of a read through family access; null in a hand-built test. */
+    private com.example.hms.service.recordaccess.ProxyReadAudit proxyReadAudit;
+
+    /** QA D4269: what a minor may do alone on their own account; null only in a hand-built test. */
+    private com.example.hms.service.recordaccess.MinorPortalRightsGuard minorPortalRights;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setMinorPortalRights(com.example.hms.service.recordaccess.MinorPortalRightsGuard minorPortalRights) {
+        this.minorPortalRights = minorPortalRights;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProxyReadAudit(com.example.hms.service.recordaccess.ProxyReadAudit proxyReadAudit) {
+        this.proxyReadAudit = proxyReadAudit;
+    }
+
     /**
      * QA D985: booking or cancelling the visit a recall asks for moves the
      * recall. Setter-injected (null in constructor-built unit tests).
@@ -278,6 +294,14 @@ public class PatientPortalServiceImpl implements PatientPortalService {
     @org.springframework.beans.factory.annotation.Autowired
     void setRecallService(com.example.hms.service.scheduling.PatientRecallService recallService) {
         this.recallService = recallService;
+    }
+
+    /** QA D4198 (r82): which orders had their first fill. Setter-injected; null in hand-built unit tests. */
+    private com.example.hms.service.pharmacy.PrescriptionFirstFill firstFill;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setFirstFill(com.example.hms.service.pharmacy.PrescriptionFirstFill firstFill) {
+        this.firstFill = firstFill;
     }
 
     @org.springframework.beans.factory.annotation.Value("${app.frontend.base-url}")
@@ -306,7 +330,15 @@ public class PatientPortalServiceImpl implements PatientPortalService {
     @Transactional(readOnly = true)
     public PatientProfileDTO getMyProfile(Authentication auth) {
         Patient patient = findPatient(auth);
-        return toProfileDTO(patient);
+        return withPortalRights(toProfileDTO(patient), patient);
+    }
+
+    /** QA D4269: what this account may do alone, so the screens hide or explain the rest. Own profile only. */
+    private PatientProfileDTO withPortalRights(PatientProfileDTO profile, Patient patient) {
+        if (minorPortalRights != null && profile != null) {
+            profile.setPortalRights(minorPortalRights.rightsOf(patient));
+        }
+        return profile;
     }
 
     @Override
@@ -346,7 +378,7 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         addressHistoryRecorder.recordIfMoved(patient, before);
         patient = patientRepository.save(patient);
         log.info("Patient {} updated their profile", patient.getId());
-        return toProfileDTO(patient);
+        return withPortalRights(toProfileDTO(patient), patient);
     }
 
     /** The phones and e-mail of a self-service edit: normalised, checked, never stored as typed. */
@@ -360,7 +392,9 @@ public class PatientPortalServiceImpl implements PatientPortalService {
             // Never single-result: two records may already share the number,
             // and keeping one's own (unchanged) number is never a conflict.
             if (!primary.equals(patient.getPhoneNumberPrimary())
-                    && patientRepository.existsByPhoneNumberPrimaryAndIdNot(primary, selfId)) {
+                    && (patientRepository.existsByPhoneNumberPrimaryAndIdNot(primary, selfId)
+                        || (patient.getUser() != null && userRepository.existsByPhoneNumberInAndIdNot(
+                                com.example.hms.utility.PhoneNumbers.accountLookupForms(primary), patient.getUser().getId())))) {
                 throw new com.example.hms.exception.FieldBusinessException("phoneNumberPrimary", "patient.profile.phone.taken");
             }
             patient.setPhoneNumberPrimary(primary);
@@ -427,6 +461,13 @@ public class PatientPortalServiceImpl implements PatientPortalService {
     public java.util.List<com.example.hms.payload.dto.roi.RoiRequestResponseDTO> myRoiRequests(
             Authentication auth) {
         return roiRequestService.requestsForSelf(findPatient(auth));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public com.example.hms.service.roi.RoiRequestService.ApprovedCopy myApprovedRoiCopy(
+            Authentication auth, UUID requestId) {
+        return roiRequestService.copyForSelf(findPatient(auth), requestId);
     }
 
     // ── Standardized PRO screenings (Tier 2 item 47) ─────────────────────
@@ -695,7 +736,8 @@ public class PatientPortalServiceImpl implements PatientPortalService {
     public Page<PatientConsentResponseDTO> getMyConsents(Authentication auth, Pageable pageable) {
         UUID patientId = resolvePatientId(auth);
         // QA D1960: the embedded chart without the care team's notes or why it is restricted.
-        return consentService.getConsentsByPatient(patientId, pageable)
+        // QA D4281: the patient's own consents, at no hospital (a patient has no hospital scope).
+        return consentService.getOwnConsents(patientId, pageable)
                 .map(com.example.hms.service.support.PatientSafeView::consent);
     }
 
@@ -1282,6 +1324,10 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         if (!prescription.allowsRefill()) {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_PRESCRIPTION_ID, "patient.refill.notRefillable");
         }
+        // QA D4198 (r82): a renewal renews a fill; an order with no fill yet is filled, not renewed.
+        if (firstFill != null && !firstFill.filled(prescription)) {
+            throw new com.example.hms.exception.FieldBusinessException(FIELD_PRESCRIPTION_ID, "patient.refill.notFilledYet");
+        }
 
         // One open request per prescription. There was no guard at all, so a
         // patient tapping twice fired a second care-team email and a second row
@@ -1436,6 +1482,40 @@ public class PatientPortalServiceImpl implements PatientPortalService {
                 .orElseThrow(() -> new ResourceNotFoundException("patient.portal.noRecord"));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public String selfRequestHospitalRefusal(Authentication auth, UUID requestedHospitalId) {
+        UUID userId = authUtils.resolveUserId(auth).orElse(null);
+        Patient patient = userId == null ? null
+                : LinkedPatientLookup.linkedPatient(patientRepository, userId).orElse(null);
+        // No patient: the request is refused for that reason by the service, not here.
+        return patient == null ? null : writeHospitalRefusal(patient, requestedHospitalId);
+    }
+
+    /**
+     * QA D4025: the message key {@link #writeHospitalFor} would refuse with, or {@code null} when it resolves a
+     * hospital, so the body's validation can name the hospital with its other refusals.
+     */
+    private String writeHospitalRefusal(Patient patient, UUID requestedHospitalId) {
+        if (requestedHospitalId != null) {
+            return isRegisteredAt(patient.getId(), requestedHospitalId)
+                    ? null : "patientPortal.request.hospitalNotRegistered";
+        }
+        List<UUID> active = activeRegistrationHospitals(patient);
+        if (active.size() == 1 || (patient.getHospitalId() != null && active.contains(patient.getHospitalId()))) {
+            return null;
+        }
+        return active.isEmpty() ? "patientPortal.request.noHospitalRegistration" : "patientPortal.request.chooseHospital";
+    }
+
+    private List<UUID> activeRegistrationHospitals(Patient patient) {
+        return registrationRepository.findByPatientId(patient.getId()).stream()
+                .filter(reg -> reg.isActive() && reg.getHospital() != null)
+                .map(reg -> reg.getHospital().getId())
+                .distinct()
+                .toList();
+    }
+
     /**
      * The hospital a patient-initiated write is filed at, when the record it
      * acts on does not carry one: the hospital the request names, checked
@@ -1452,11 +1532,7 @@ public class PatientPortalServiceImpl implements PatientPortalService {
             }
             return requestedHospitalId;
         }
-        List<UUID> active = registrationRepository.findByPatientId(patient.getId()).stream()
-                .filter(reg -> reg.isActive() && reg.getHospital() != null)
-                .map(reg -> reg.getHospital().getId())
-                .distinct()
-                .toList();
+        List<UUID> active = activeRegistrationHospitals(patient);
         if (active.size() == 1) {
             return active.get(0);
         }
@@ -1883,7 +1959,7 @@ public class PatientPortalServiceImpl implements PatientPortalService {
     public List<ProxyResponseDTO> getMyProxies(Authentication auth) {
         UUID patientId = resolvePatientId(auth);
         return patientProxyRepository.findByGrantorPatient_IdAndStatus(patientId, ProxyStatus.ACTIVE)
-                .stream().map(this::toProxyResponseDTO).toList();
+                .stream().map(this::toProxyResponseDTO).map(PatientPortalServiceImpl::asTheGrantorReadsIt).toList();
         // Expired-but-ACTIVE rows still list for the grantor (with EXPIRED shown
         // as the effective status in the DTO) so they can see and clean them up.
     }
@@ -1892,24 +1968,43 @@ public class PatientPortalServiceImpl implements PatientPortalService {
     @Transactional
     public ProxyResponseDTO grantProxy(Authentication auth, ProxyGrantRequestDTO dto) {
         Patient patient = findPatient(auth);
+        // QA D4269: before anything about the other account is looked up or said.
+        requireMinorMay(patient, com.example.hms.service.recordaccess.MinorPortalRights.Action.GRANT_FAMILY_ACCESS);
 
-        // QA D893: an unknown username said "User not found with ID: <username>."
-        // (the by-id key) and the portal showed only a generic failure. Each
-        // refusal now names what the patient can fix, in their language.
+        // One answer for an identifier that names nobody and for one that
+        // names an account that cannot use family access (it holds no patient
+        // or caregiver role, is not active, or was removed): the grantor
+        // learns only that this identifier cannot receive the access. The
+        // refusals are counted per grantor, and too many in an hour stop the
+        // form for the rest of it.
+        UUID grantorKey = patient.getId();
+        if (grantThrottle.blocked(grantorKey)) {
+            throw new BusinessException("portal.proxy.tooManyAttempts");
+        }
         String proxyUsername = dto.getProxyUsername() == null ? null : dto.getProxyUsername().trim();
-        User proxyUser = userRepository.findByUsername(proxyUsername)
-                .orElseThrow(() -> new ResourceNotFoundException("portal.proxy.userNotFound", proxyUsername));
+        User proxyUser = proxyUsername == null || proxyUsername.isEmpty() ? null
+                : userRepository.findByUsername(proxyUsername).filter(this::canUseFamilyAccess).orElse(null);
+        if (proxyUser == null) {
+            grantThrottle.refused(grantorKey);
+            throw new ResourceNotFoundException("portal.proxy.notGrantable");
+        }
 
         // Prevent granting proxy to yourself
         if (patient.getUser() != null && patient.getUser().getId().equals(proxyUser.getId())) {
             throw new BusinessException("portal.proxy.self");
         }
 
-        // Prevent duplicate active proxy
+        // Prevent duplicate active proxy. QA D4269 review: a grant that has ended (its date passed, or given during
+        // minority and lapsed at 18) opens nothing and does not block a new one: it is closed as expired here.
         patientProxyRepository.findByGrantorPatient_IdAndProxyUser_IdAndStatus(
                 patient.getId(), proxyUser.getId(), ProxyStatus.ACTIVE
         ).ifPresent(existing -> {
-            throw new com.example.hms.exception.FieldBusinessException("proxyUsername", "portal.proxy.duplicate");
+            if (!isProxyExpired(existing)) {
+                throw new com.example.hms.exception.FieldBusinessException("proxyUsername", "portal.proxy.duplicate");
+            }
+            existing.setStatus(ProxyStatus.EXPIRED);
+            // Flushed now: V483's one-active-grant index sees it released before the new grant is inserted.
+            patientProxyRepository.saveAndFlush(existing);
         });
 
         // QA D1464: told "access granted" while the row was born EXPIRED and the grantee had nothing.
@@ -1926,7 +2021,34 @@ public class PatientPortalServiceImpl implements PatientPortalService {
                 .notes(dto.getNotes())
                 .build();
 
-        return toProxyResponseDTO(patientProxyRepository.save(proxy));
+        return asTheGrantorReadsIt(toProxyResponseDTO(patientProxyRepository.save(proxy)));
+    }
+
+    /** Refused family-access grants, per grantor (this instance's memory). */
+    private final com.example.hms.service.recordaccess.FamilyGrantThrottle grantThrottle =
+            new com.example.hms.service.recordaccess.FamilyGrantThrottle();
+
+    /**
+     * Whether the account can open « Accès reçus »: active, not removed, and
+     * holding the patient role (a caregiver's account is a patient account).
+     */
+    private boolean canUseFamilyAccess(User account) {
+        if (!account.isActive() || account.isDeleted()) {
+            return false;
+        }
+        return com.example.hms.security.EffectiveRoles
+                .codes(account, assignmentRepository.findByUser(account))
+                .contains(com.example.hms.security.EffectiveRoles.ROLE_PATIENT);
+    }
+
+    /**
+     * A grant as its grantor reads it: the identifier they typed and what
+     * they chose. The holder's name and account id are not part of it.
+     */
+    private static ProxyResponseDTO asTheGrantorReadsIt(ProxyResponseDTO dto) {
+        dto.setProxyUserId(null);
+        dto.setProxyDisplayName(dto.getProxyUsername());
+        return dto;
     }
 
     @Override
@@ -1945,6 +2067,10 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         if (proxy.getStatus() == ProxyStatus.REVOKED) {
             throw new BusinessException("proxyGrant.alreadyRevoked");
         }
+        // QA D4269: a minor's own grant, once it is known to be theirs and still open.
+        requireMinorMay(proxy.getGrantorPatient(), proxy.isVerifiedParentOrGuardian()
+            ? com.example.hms.service.recordaccess.MinorPortalRights.Action.REVOKE_VERIFIED_GUARDIAN_ACCESS
+            : com.example.hms.service.recordaccess.MinorPortalRights.Action.REVOKE_FAMILY_ACCESS);
 
         proxy.setStatus(ProxyStatus.REVOKED);
         proxy.setRevokedAt(java.time.LocalDateTime.now());
@@ -1980,6 +2106,7 @@ public class PatientPortalServiceImpl implements PatientPortalService {
                 .revokedAt(p.getRevokedAt())
                 .notes(p.getNotes())
                 .createdAt(p.getCreatedAt())
+                .verifiedParentOrGuardian(p.isVerifiedParentOrGuardian())
                 .build();
     }
 
@@ -2011,6 +2138,12 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         proxyReadScope.enter(new com.example.hms.service.recordaccess.ProxyReadContext(proxy.getId(), patientId,
             proxy.getRelationship(), proxy.getRelationshipVerifiedAt() != null, perms));
 
+        // QA D3451 (proxy-read part): every read a grant allows is on the patient's « Qui a consulté mon
+        // dossier ». Here, the one gate of every proxy read, so no proxy endpoint can read unrecorded.
+        if (proxyReadAudit != null) {
+            proxyReadAudit.record(proxy.getId(), proxy.getRelationship(), patientId, userId, requiredPermission);
+        }
+
         // QA D1212 (round 23): the grant is the patient's, not a hospital's. A
         // grantor registered only at another hospital than the proxy's was
         // looked up under the PROXY's hospital scope and answered 404. The
@@ -2021,7 +2154,21 @@ public class PatientPortalServiceImpl implements PatientPortalService {
     }
 
     private static boolean isProxyExpired(PatientProxy proxy) {
-        return proxy.getExpiresAt() != null && proxy.getExpiresAt().isBefore(java.time.LocalDateTime.now());
+        return (proxy.getExpiresAt() != null && proxy.getExpiresAt().isBefore(java.time.LocalDateTime.now()))
+            || lapsedAtMajority(proxy);
+    }
+
+    /** QA D4269: an access given while the patient was a minor no longer opens the record once they are 18. */
+    private static boolean lapsedAtMajority(PatientProxy proxy) {
+        Patient grantor = proxy.getGrantorPatient();
+        return grantor != null && com.example.hms.service.recordaccess.MinorPortalRights.lapsedAtMajority(
+            grantor.getDateOfBirth(), proxy.getCreatedAt(), java.time.LocalDate.now());
+    }
+
+    private void requireMinorMay(Patient patient, com.example.hms.service.recordaccess.MinorPortalRights.Action action) {
+        if (minorPortalRights != null) {
+            minorPortalRights.require(patient, action);
+        }
     }
 
     /**

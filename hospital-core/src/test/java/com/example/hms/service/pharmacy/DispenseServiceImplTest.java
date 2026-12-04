@@ -226,6 +226,14 @@ class DispenseServiceImplTest {
                 .barcodeValue(LotBarcode.mint())
                 .build();
         stockLot.setId(stockLotId);
+        // QA D4181 (r81): a fill leaves only from an item that is priced or documented as free. The fixture's
+        // item is documented free (no charge, as these tests assumed of an unpriced item); a test about money
+        // prices it and withdraws the reason.
+        inventoryItem.setFreeOfChargeReason("Programme national (fixture)");
+        org.mockito.Mockito.lenient().when(inventoryItemRepository
+                .findByPharmacyIdAndMedicationCatalogItemId(any(), any())).thenReturn(Optional.of(inventoryItem));
+        org.mockito.Mockito.lenient().when(medicationCatalogItemRepository.findById(catalogItem.getId()))
+                .thenReturn(Optional.of(inventoryItem.getMedicationCatalogItem()));
         stockMovesLikeTheDatabase();
     }
 
@@ -270,6 +278,8 @@ class DispenseServiceImplTest {
                 .patientId(patientId)
                 .pharmacyId(pharmacyId)
                 .dispensedBy(userId)
+                // QA D4181 (r81): the product the fill is priced on (the lot's, when a lot is named).
+                .medicationCatalogItemId(catalogItem.getId())
                 .medicationName("Amoxicillin")
                 .quantityRequested(BigDecimal.TEN)
                 .quantityDispensed(BigDecimal.TEN)
@@ -388,6 +398,46 @@ class DispenseServiceImplTest {
             assertThat(rows.get(0).getQuantity()).isEqualByComparingTo("20");
             assertThat(rows.get(0).getRemainingQuantity()).isEqualByComparingTo("10");
             assertThat(rows.get(1).getRemainingQuantity()).isEqualByComparingTo("40");
+        }
+
+        @Test
+        @DisplayName("QA D2319: a typed term searches the caller's hospital queue, accents folded, and the rows carry their claims")
+        void searchNarrowsTheSameQueue() {
+            Pageable pageable = PageRequest.of(0, 20);
+            when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+            when(prescriptionRepository.searchWorkQueue(eq(hospitalId), any(), eq("%kabore%"), eq(pageable)))
+                    .thenReturn(new PageImpl<>(List.of(prescription)));
+            when(queueClaimService.activeClaimsFor(List.of(prescription)))
+                    .thenReturn(java.util.Map.of(prescriptionId, claimDto(true)));
+
+            List<com.example.hms.payload.dto.pharmacy.WorkQueuePrescriptionDTO> rows = service
+                    .searchWorkQueue("  Kaboré ", pageable, com.example.hms.enums.QueueClaimFilter.ALL).getContent();
+
+            assertThat(rows).hasSize(1);
+            assertThat(rows.get(0).getClaim().isMine()).isTrue();
+            verify(prescriptionRepository, never()).findWorkQueue(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("QA D2319: the search keeps the MINE filter, and a blank term is the queue itself")
+        void searchKeepsTheClaimFilter() {
+            Pageable pageable = PageRequest.of(0, 20);
+            java.time.LocalDateTime activeAfter = java.time.LocalDateTime.now(FIXED_CLOCK).minusMinutes(15);
+            when(queueClaimService.isEnabled()).thenReturn(true);
+            when(queueClaimService.activeAfter()).thenReturn(activeAfter);
+            when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+            when(roleValidator.getCurrentUserId()).thenReturn(userId);
+            when(prescriptionRepository.searchWorkQueueClaimedBy(eq(hospitalId), any(), eq("%chw-000123%"), eq(userId),
+                    eq(activeAfter), eq(pageable))).thenReturn(new PageImpl<>(List.of(prescription)));
+            when(prescriptionRepository.findWorkQueueClaimedBy(eq(hospitalId), any(), eq(userId), eq(activeAfter),
+                    eq(pageable))).thenReturn(new PageImpl<>(List.of()));
+
+            assertThat(service.searchWorkQueue("CHW-000123", pageable, com.example.hms.enums.QueueClaimFilter.MINE)
+                    .getContent()).hasSize(1);
+            assertThat(service.searchWorkQueue("   ", pageable, com.example.hms.enums.QueueClaimFilter.MINE)
+                    .getContent()).isEmpty();
+            verify(prescriptionRepository).findWorkQueueClaimedBy(eq(hospitalId), any(), eq(userId), eq(activeAfter),
+                    eq(pageable));
         }
 
         @Test
@@ -538,6 +588,7 @@ class DispenseServiceImplTest {
             Dispense entity = buildDispense(DispenseStatus.COMPLETED);
             entity.setMedicationCatalogItem(catalogItem);
             inventoryItem.setUnitPrice(new BigDecimal("100"));
+            inventoryItem.setFreeOfChargeReason(null);
             when(prescriptionRepository.findByIdAndHospitalIdForUpdate(eq(prescriptionId), any())).thenReturn(Optional.of(prescription));
             when(patientRepository.findById(patientId)).thenReturn(Optional.of(patient));
             when(pharmacyRepository.findById(pharmacyId)).thenReturn(Optional.of(pharmacy));
@@ -619,6 +670,126 @@ class DispenseServiceImplTest {
             assertThat(entity.getBillingDeferredAt()).isNotNull().isEqualTo(entity.getDispensedAt());
             verify(support).logAudit(eq(AuditEventType.DISPENSE_BILLING_URGENCY_OVERRIDE), any(),
                     eq(dispenseId.toString()), any(), any());
+        }
+
+        @Test
+        @DisplayName("review of #1380 (F2): a dispensary that only priced the item (no lot of it) fills it without a lot, "
+                + "although it holds an active item")
+        void aPriceOnlyItemFillsWithoutALot() {
+            DispenseRequestDTO dto = buildRequest();
+            dto.setBillingUrgencyReason("Crise, caisse fermée");
+            Dispense entity = stubThePricedOneStepFill(dto);
+            wireTheDeferralGate();
+            when(roleValidator.canOverrideDispenseBillingForUrgency(userId, hospitalId)).thenReturn(true);
+            // The old rule: any active item at the pharmacy switched the lot rule on for every fill there.
+            lenient().when(inventoryItemRepository.existsByPharmacyIdAndActiveTrue(pharmacyId)).thenReturn(true);
+            when(stockLotRepository.existsByInventoryItemId(inventoryItem.getId())).thenReturn(false);
+            when(dispenseRepository.save(any(Dispense.class))).thenReturn(entity);
+            when(dispenseRepository.sumQuantityDispensedForPrescription(prescriptionId, DispenseRepository.NOT_A_FILL))
+                    .thenReturn(BigDecimal.TEN);
+            when(prescriptionRepository.save(any(Prescription.class))).thenReturn(prescription);
+
+            service.createDispense(dto);
+
+            verify(dispenseRepository).save(any(Dispense.class));
+        }
+
+        /** Review of #1380 (F3): the order's item at this pharmacy has no price and no free-of-charge reason. */
+        private Dispense stubTheUnpricedOneStepFill(DispenseRequestDTO dto) {
+            Dispense entity = stubThePricedOneStepFill(dto);
+            inventoryItem.setUnitPrice(null);
+            inventoryItem.setFreeOfChargeReason(null);
+            return entity;
+        }
+
+        @Test
+        @DisplayName("review of #1380 (F3): an unpriced one-step fill on a logged urgency override leaves NOT_PRICED, "
+                + "is audited and raises a pricing task")
+        void anUnpricedOneStepFillLeavesOnAnUrgencyOverride() {
+            DispenseRequestDTO dto = buildRequest();
+            dto.setBillingUrgencyReason("Crise d'asthme, nuit");
+            Dispense entity = stubTheUnpricedOneStepFill(dto);
+            com.example.hms.repository.pharmacy.DispenseBillingDeferralRepository deferrals = wireTheDeferralGate();
+            UnpricedFillRelease pricingTask = mock(UnpricedFillRelease.class);
+            service.setUnpricedFillRelease(pricingTask);
+            when(roleValidator.canOverrideDispenseBillingForUrgency(userId, hospitalId)).thenReturn(true);
+            when(dispenseRepository.save(any(Dispense.class))).thenReturn(entity);
+            when(dispenseRepository.sumQuantityDispensedForPrescription(prescriptionId, DispenseRepository.NOT_A_FILL))
+                    .thenReturn(BigDecimal.TEN);
+            when(prescriptionRepository.save(any(Prescription.class))).thenReturn(prescription);
+
+            service.createDispense(dto);
+
+            org.mockito.ArgumentCaptor<com.example.hms.model.pharmacy.DispenseBillingDeferral> row =
+                    org.mockito.ArgumentCaptor.forClass(com.example.hms.model.pharmacy.DispenseBillingDeferral.class);
+            verify(deferrals).save(row.capture());
+            assertThat(row.getValue().getKind()).isEqualTo(com.example.hms.enums.DispenseBillingDeferralKind.URGENCY_OVERRIDE);
+            assertThat(row.getValue().getAmountDue()).isEqualByComparingTo("0");
+            assertThat(entity.getBillingDeferredReason()).isEqualTo("Crise d'asthme, nuit");
+            verify(support).logAudit(eq(AuditEventType.DISPENSE_RELEASED_UNPRICED), org.mockito.ArgumentMatchers.anyString(),
+                    eq(dispenseId.toString()), eq("DISPENSE"));
+            verify(pricingTask).priceNeeded(eq(pharmacy), eq(catalogItem), any(), eq(userId));
+        }
+
+        @Test
+        @DisplayName("review of #1380 (F3): an ordinary outpatient unpriced one-step fill stays refused; nothing is logged")
+        void anOrdinaryUnpricedOneStepFillStaysRefused() {
+            DispenseRequestDTO dto = buildRequest();
+            inventoryItem.setUnitPrice(null);
+            inventoryItem.setFreeOfChargeReason(null);
+            // Lenient: the refusal comes before the fill is mapped or the actors are read.
+            lenient().when(prescriptionRepository.findByIdAndHospitalIdForUpdate(eq(prescriptionId), any())).thenReturn(Optional.of(prescription));
+            lenient().when(patientRepository.findById(patientId)).thenReturn(Optional.of(patient));
+            lenient().when(pharmacyRepository.findById(pharmacyId)).thenReturn(Optional.of(pharmacy));
+            lenient().when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+            lenient().when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            lenient().when(roleValidator.getCurrentUserId()).thenReturn(userId);
+            com.example.hms.repository.pharmacy.DispenseBillingDeferralRepository deferrals = wireTheDeferralGate();
+            UnpricedFillRelease pricingTask = mock(UnpricedFillRelease.class);
+            service.setUnpricedFillRelease(pricingTask);
+
+            assertThatThrownBy(() -> service.createDispense(dto))
+                    .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                    .extracting("messageKey").isEqualTo(FillPriceGate.NO_PRICE_KEY);
+            verify(dispenseRepository, never()).save(any());
+            verify(deferrals, never()).save(any());
+            org.mockito.Mockito.verifyNoInteractions(pricingTask);
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+        @DisplayName("review of #1380 (F5): an unlinked order filled with no lot and no product, on an urgency reason "
+                + "or an open stay, is refused: the pharmacist names the product; nothing moves or is logged")
+        void anUnlinkedOrderIsNeverReleasedUnpriced(boolean onOpenStay) {
+            DispenseRequestDTO dto = buildRequest();
+            dto.setMedicationCatalogItemId(null);
+            prescription.setMedicationCatalogItemId(null);
+            if (!onOpenStay) {
+                dto.setBillingUrgencyReason("Crise d'asthme, nuit");
+            }
+            lenient().when(prescriptionRepository.findByIdAndHospitalIdForUpdate(eq(prescriptionId), any())).thenReturn(Optional.of(prescription));
+            lenient().when(patientRepository.findById(patientId)).thenReturn(Optional.of(patient));
+            lenient().when(pharmacyRepository.findById(pharmacyId)).thenReturn(Optional.of(pharmacy));
+            lenient().when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+            lenient().when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            lenient().when(roleValidator.getCurrentUserId()).thenReturn(userId);
+            lenient().when(roleValidator.canOverrideDispenseBillingForUrgency(userId, hospitalId)).thenReturn(true);
+            // The dispensary keeps lots of the drug (D138); the order names no catalogue item to find them by.
+            lenient().when(inventoryItemRepository.existsByPharmacyIdAndActiveTrue(pharmacyId)).thenReturn(true);
+            lenient().when(stockLotRepository.existsByInventoryItemId(any())).thenReturn(true);
+            DispenseBillingDeferralService gate = mock(DispenseBillingDeferralService.class);
+            lenient().when(gate.chargedToOpenStay(any(), any())).thenReturn(onOpenStay);
+            service.setBillingDeferrals(gate);
+            UnpricedFillRelease pricingTask = mock(UnpricedFillRelease.class);
+            service.setUnpricedFillRelease(pricingTask);
+
+            assertThatThrownBy(() -> service.createDispense(dto))
+                    .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                    .extracting("field", "messageKey")
+                    .containsExactly("medicationCatalogItemId", "dispense.productRequired");
+            verify(dispenseRepository, never()).save(any());
+            verify(gate, never()).admit(any(), any(), any(), any(), any(), any(), any());
+            org.mockito.Mockito.verifyNoInteractions(pricingTask);
         }
 
         /** QA D1555: the patient's allergies, read by the real re-check (no catalogue, no audit). */
@@ -763,7 +934,7 @@ class DispenseServiceImplTest {
         }
 
         @Test
-        @DisplayName("QA D138: a pharmacy that keeps lots refuses a fill that names none, and nothing moves")
+        @DisplayName("QA D138: a medication the pharmacy keeps in lots refuses a fill that names none, and nothing moves")
         void aFillWithNoLotIsRefusedWhereThePharmacyKeepsLots() {
             DispenseRequestDTO dto = buildRequest();
             when(prescriptionRepository.findByIdAndHospitalIdForUpdate(eq(prescriptionId), any())).thenReturn(Optional.of(prescription));
@@ -772,11 +943,12 @@ class DispenseServiceImplTest {
             when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
             when(userRepository.findById(userId)).thenReturn(Optional.of(user));
             when(roleValidator.getCurrentUserId()).thenReturn(userId);
-            when(inventoryItemRepository.existsByPharmacyIdAndActiveTrue(pharmacyId)).thenReturn(true);
+            // Review of #1380 (F2): the rule is the item's: this item has lots at this pharmacy.
+            when(stockLotRepository.existsByInventoryItemId(inventoryItem.getId())).thenReturn(true);
 
             assertThatThrownBy(() -> service.createDispense(dto))
                     .isInstanceOf(BusinessException.class)
-                    .matches(e -> e.getMessage().contains("dispense.lot.required") || e.getMessage().contains("keeps stock in lots"));
+                    .matches(e -> e.getMessage().contains("dispense.lot.required") || e.getMessage().contains("in lots"));
             verify(dispenseRepository, never()).save(any(Dispense.class));
             verify(stockLotRepository, never()).decrementRemaining(any(), any(), any());
         }
@@ -1842,6 +2014,26 @@ class DispenseServiceImplTest {
         }
 
         @Test
+        @DisplayName("QA r81 D4108: a CRITICAL CDS override reason shorter than 10 characters blocks the dispense")
+        void shouldBlockOnCriticalCdsWithAShortOverrideReason() {
+            DispenseRequestDTO dto = buildRequest();
+            dto.setCdsOverrideReason("  ok  ");
+
+            when(prescriptionRepository.findByIdAndHospitalIdForUpdate(eq(prescriptionId), any())).thenReturn(Optional.of(prescription));
+            when(patientRepository.findById(patientId)).thenReturn(Optional.of(patient));
+            when(pharmacyRepository.findById(pharmacyId)).thenReturn(Optional.of(pharmacy));
+            when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+            when(cdsCheckService.checkAtDispense(prescription, patientId)).thenReturn(
+                    new CdsAlertResult(CdsAlertSeverity.CRITICAL,
+                            java.util.List.of("[CONTRAINDICATED] Drug A ↔ Drug B"), true));
+
+            assertThatThrownBy(() -> service.createDispense(dto))
+                    .isInstanceOf(com.example.hms.cdshooks.CdsCriticalBlockException.class)
+                    .hasMessageContaining("10");
+            verify(dispenseRepository, never()).save(any(Dispense.class));
+        }
+
+        @Test
         @DisplayName("P-08: should proceed when CRITICAL CDS alert is overridden with a reason")
         void shouldProceedOnCriticalCdsWithOverride() {
             DispenseRequestDTO dto = buildRequest();
@@ -2175,6 +2367,36 @@ class DispenseServiceImplTest {
                     dispense.getId(), com.example.hms.enums.PharmacyPaymentStatus.POSTED)).thenReturn(true);
 
             assertThat(service.getDispense(dispenseId).getPaid()).isTrue();
+        }
+
+        /** Review of #1408: 10 x 100 = 1 000; the patient paid 250 of it; the insurer's share now is 500. */
+        @Test
+        @DisplayName("review of #1408: a paid fill whose patient share grew says what is still due, a top-up")
+        void reviewOf1408_aPaidFillSaysWhatIsStillDue() {
+            Dispense dispense = buildDispense(DispenseStatus.COMPLETED);
+            dispense.setMedicationCatalogItem(catalogItem);
+            inventoryItem.setUnitPrice(new BigDecimal("100"));
+            inventoryItem.setFreeOfChargeReason(null);
+            when(inventoryItemRepository.findByPharmacyIdAndMedicationCatalogItemId(pharmacyId, catalogItem.getId()))
+                    .thenReturn(Optional.of(inventoryItem));
+            FillCoverShare cover = mock(FillCoverShare.class);
+            service.setFillCoverShare(cover);
+            when(cover.insurerShare(dispense, hospitalId)).thenReturn(new BigDecimal("500"));
+            when(dispenseRepository.findById(dispenseId)).thenReturn(Optional.of(dispense));
+            when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+            when(dispenseMapper.toResponseDTO(dispense)).thenReturn(DispenseResponseDTO.builder().id(dispenseId).build());
+            when(paymentRepository.existsByDispense_IdAndStatus(
+                    dispense.getId(), com.example.hms.enums.PharmacyPaymentStatus.POSTED)).thenReturn(true);
+            when(paymentRepository.sumPostedForDispense(dispenseId)).thenReturn(new BigDecimal("250"));
+
+            DispenseResponseDTO read = service.getDispense(dispenseId);
+
+            assertThat(read.getPaid()).isTrue();
+            assertThat(read.getPatientDueAmount()).isEqualByComparingTo("250");
+
+            // Paid in full for the share it owes now: nothing more is due.
+            when(paymentRepository.sumPostedForDispense(dispenseId)).thenReturn(new BigDecimal("500"));
+            assertThat(service.getDispense(dispenseId).getPatientDueAmount()).isNull();
         }
 
         @Test
@@ -2952,6 +3174,46 @@ class DispenseServiceImplTest {
         }
 
         @Test
+        @DisplayName("review of #1408: the checkout's list offers a paid fill a top-up only while its patient owes more")
+        void reviewOf1408_listOffersATopUp() {
+            Pageable pageable = PageRequest.of(0, 50);
+            Dispense shortFill = buildDispense(DispenseStatus.COMPLETED);
+            shortFill.setMedicationCatalogItem(catalogItem);
+            Dispense wholeFill = buildDispense(DispenseStatus.COMPLETED);
+            wholeFill.setId(UUID.randomUUID());
+            wholeFill.setMedicationCatalogItem(catalogItem);
+            inventoryItem.setUnitPrice(new BigDecimal("100"));
+            inventoryItem.setFreeOfChargeReason(null);
+            when(inventoryItemRepository.findByPharmacyIdAndMedicationCatalogItemId(pharmacyId, catalogItem.getId()))
+                    .thenReturn(Optional.of(inventoryItem));
+            FillCoverShare cover = mock(FillCoverShare.class);
+            service.setFillCoverShare(cover);
+            // The claim was rejected: the insurer pays nothing of the 1 000 now; 250 was paid.
+            when(cover.insurerShare(shortFill, hospitalId)).thenReturn(BigDecimal.ZERO);
+            DispenseResponseDTO shortDto = DispenseResponseDTO.builder().id(shortFill.getId()).build();
+            DispenseResponseDTO wholeDto = DispenseResponseDTO.builder().id(wholeFill.getId()).build();
+            when(pharmacyRepository.findById(pharmacyId)).thenReturn(Optional.of(pharmacy));
+            when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+            when(dispenseRepository.findByPharmacyId(pharmacyId, pageable))
+                    .thenReturn(new PageImpl<>(List.of(shortFill, wholeFill)));
+            when(dispenseMapper.toResponseDTO(shortFill)).thenReturn(shortDto);
+            when(dispenseMapper.toResponseDTO(wholeFill)).thenReturn(wholeDto);
+            when(paymentRepository.findPaidDispenseIds(List.of(shortFill.getId(), wholeFill.getId())))
+                    .thenReturn(List.of(shortFill.getId(), wholeFill.getId()));
+            when(paymentRepository.sumPostedByDispense(any())).thenReturn(List.of(
+                    new Object[] {shortFill.getId(), new BigDecimal("250")},
+                    new Object[] {wholeFill.getId(), new BigDecimal("1000")}));
+
+            List<DispenseResponseDTO> rows = service.listByPharmacy(pharmacyId, pageable).getContent();
+
+            assertThat(rows.get(0).getPatientDueAmount()).isEqualByComparingTo("750");
+            assertThat(rows.get(0).getChargeAmount()).isEqualByComparingTo("1000");
+            // A fill paid whole is never priced again: no share is read for it.
+            assertThat(rows.get(1).getPatientDueAmount()).isNull();
+            verify(cover, never()).insurerShare(eq(wholeFill), any());
+        }
+
+        @Test
         @DisplayName("getWorkQueue should return mapped DTOs")
         void getWorkQueueShouldMap() {
             Pageable pageable = PageRequest.of(0, 20);
@@ -3666,6 +3928,8 @@ class DispenseServiceImplTest {
         @DisplayName("QA D3940: a substitution names the product dispensed (a lot, or the item when stock is not in lots)")
         void aSubstitutionWithNoProductIsRefused() {
             DispenseRequestDTO dto = buildRequest();
+            // The fixture's request names its product (QA D4181); this one is about a fill that names none.
+            dto.setMedicationCatalogItemId(null);
             dto.setSubstitution(true);
             dto.setSubstitutionReason("Rupture");
             when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
@@ -3935,6 +4199,55 @@ class DispenseServiceImplTest {
             assertThat(lots.get(0).getProductName()).isEqualTo("Amoxicilline 500 mg");
             assertThat(lots.get(0).getStrength()).isEqualTo("500 mg");
             assertThat(lots.get(0).getProductMatch()).isEqualTo("PRESCRIBED");
+        }
+
+        /**
+         * QA D3949 (r77): each lot says whether the fill's unit rule accepts it for the order's unit, so the panel
+         * offers exactly what the fill accepts. Review F1/F2: a pack with contents fits only the same pack with the
+         * same contents; a bare pack never fits it, whatever the item's units per pack.
+         */
+        @Test
+        void eachLotSaysWhetherTheOrdersUnitFitsByTheFillsRule() {
+            prescription.setMedicationName("Paracétamol 500 mg comprimé");
+            prescription.setQuantityUnit("Plaquettes de 10 comprimés");
+            StockLot same = lot("paracetamol", "PCM-PQ10", BigDecimal.valueOf(30));
+            same.getInventoryItem().setUnit("plaquette de 10 comprimés");
+            StockLot tablets = lot("paracetamol", "PCM-CP", BigDecimal.valueOf(300));
+            tablets.getInventoryItem().setUnit("comprimé");
+            tablets.setExpiryDate(same.getExpiryDate().plusMonths(1));
+            StockLot noUnit = lot("paracetamol", "PCM-NU", BigDecimal.valueOf(5));
+            noUnit.setExpiryDate(same.getExpiryDate().plusMonths(2));
+            StockLot otherSize = lot("paracetamol", "PCM-PQ20", BigDecimal.valueOf(30));
+            otherSize.getInventoryItem().setUnit("plaquette de 20 comprimés");
+            otherSize.setExpiryDate(same.getExpiryDate().plusMonths(3));
+            // Review F2: an item counted in bare plaquettes, 10 of them per carton, is not « plaquette de 10 ».
+            StockLot bare = lot("paracetamol", "PCM-PQ", BigDecimal.valueOf(30));
+            bare.getInventoryItem().setUnit("plaquette");
+            bare.getInventoryItem().setUnitsPerPack(10);
+            bare.setExpiryDate(same.getExpiryDate().plusMonths(4));
+            List<StockLot> all = List.of(same, tablets, noUnit, otherSize, bare);
+            when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+            when(prescriptionRepository.findById(prescriptionId)).thenReturn(Optional.of(prescription));
+            when(pharmacyRepository.findById(pharmacyId)).thenReturn(Optional.of(pharmacy));
+            when(stockLotRepository.findByInventoryItemPharmacyId(eq(pharmacyId), any()))
+                    .thenReturn(new PageImpl<>(all));
+
+            List<com.example.hms.payload.dto.pharmacy.StockLotResponseDTO> lots =
+                    service.listDispensableLots(prescriptionId, pharmacyId);
+
+            assertThat(lots).extracting(com.example.hms.payload.dto.pharmacy.StockLotResponseDTO::getLotNumber,
+                            com.example.hms.payload.dto.pharmacy.StockLotResponseDTO::getUnitFits)
+                    .containsExactly(org.assertj.core.groups.Tuple.tuple("PCM-PQ10", true),
+                            org.assertj.core.groups.Tuple.tuple("PCM-CP", false),
+                            org.assertj.core.groups.Tuple.tuple("PCM-NU", true),
+                            org.assertj.core.groups.Tuple.tuple("PCM-PQ20", false),
+                            org.assertj.core.groups.Tuple.tuple("PCM-PQ", false));
+            // The same answer as the fill's own check.
+            for (StockLot each : all) {
+                assertThat(DispenseUnitForms.fits("Plaquettes de 10 comprimés", each.getInventoryItem().getUnit()))
+                        .isEqualTo(lots.stream().filter(l -> l.getLotNumber().equals(each.getLotNumber()))
+                                .findFirst().orElseThrow().getUnitFits());
+            }
         }
 
         @Test

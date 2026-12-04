@@ -58,17 +58,37 @@ class InBasketRecipientGuardTest {
             rolesOf(constant(TransfusionController.class, "PRESCRIBER")),
             rolesOf(constant(TransfusionController.class, "BEDSIDE")),
             codes(setConstant(TransfusionServiceImpl.class, "LAB_DIRECTOR_ROLE_CODES")),
+            // QA D4178: the lab managers recover an issued bag when the hospital has no lab director.
+            codes(setConstant(TransfusionServiceImpl.class, "LAB_MANAGER_ROLE_CODES")),
             codes(EmergencyReleasePolicy.INCOMPATIBLE_AUTHORISER_ROLE_CODES))),
         // QA D3351: the hospital's biologists, for a positive antibody screen and a crossmatch afterwards.
         Map.entry("PositiveAntibodyScreenService.java",
             codes(com.example.hms.service.support.PositiveAntibodyScreenPolicy.BIOLOGIST_ROLE_CODES)),
+        // V380: an emergency O positive release, for the hospital's biologists (the review, the overdue
+        // countersignature), the physician named and the clinician who asked for the blood (the
+        // countersignature, the follow-up of the exposure).
+        // V381: a release despite an incompatible crossmatch, for whoever may countersign it (a physician, the
+        // laboratory director), whoever watches the patient afterwards, and the laboratory directors.
+        Map.entry("IncompatibleReleaseNotices.java", union(
+            codes(com.example.hms.service.support.IncompatibleReleaseAuthority.AUTHORISER_ROLE_CODES),
+            codes(com.example.hms.service.transfusion.IncompatibleReleaseNotices.MONITOR_ROLE_CODES),
+            codes(com.example.hms.service.transfusion.IncompatibleReleaseNotices.DIRECTOR_ROLE_CODES))),
+        Map.entry("OPositiveReleaseNotices.java", union(
+            rolesOf(constant(TransfusionController.class, "PRESCRIBER")),
+            codes(com.example.hms.service.support.OPositiveReleaseAuthority.BIOLOGIST_ROLE_CODES),
+            codes(com.example.hms.service.support.OPositiveReleaseAuthority.HIGH_RISK_DECIDER_ROLE_CODES))),
+        // QA D4308: platform items (a provider to verify, an integration failing, a webhook switched off, a
+        // hospital administrator's request), for the platform administrators.
+        Map.entry("PlatformInbox.java", Set.of("SUPER_ADMIN")),
         // The clinician who ordered the test.
         Map.entry("LabResultServiceImpl.java", labOrderers()),
         Map.entry("LabSpecimenRejectionNotifier.java", labOrderers()),
         // The obstetric team, then the ward.
         Map.entry("ObstetricAlertEscalationWorker.java", union(
             codes(setConstant(ObstetricAlertEscalationWorker.class, "FIRST_NOTICE_ROLES")),
-            codes(setConstant(ObstetricAlertEscalationWorker.class, "REMINDER_ROLES")))),
+            codes(setConstant(ObstetricAlertEscalationWorker.class, "REMINDER_ROLES")),
+            // K4: the covering clinician, the médecin-chef, the laboratory director of a transfusion alert.
+            codes(setConstant(ObstetricAlertEscalationWorker.class, "LADDER_ROLES")))),
         // The urgent dispute of a death: the administrators of both hospitals, who decide it.
         Map.entry("DeathDisputeServiceImpl.java", codes(setConstant(com.example.hms.service.impl.DeathDisputeServiceImpl.class, "ADMIN_ROLE_CODES"))),
         // The treating clinicians of a running treatment, who assess it.
@@ -105,6 +125,9 @@ class InBasketRecipientGuardTest {
         // for the hospital's billing staff, who obtain the authorisation afterwards.
         Map.entry("ImagingPreAuthorisationFollowUp.java", codes(setConstant(
             com.example.hms.service.imaging.ImagingPreAuthorisationFollowUp.class, "BILLING_ROLE_CODES"))),
+        // QA D4140 (provisional): a nurse's or a midwife's imaging request waits for the hospital's physicians.
+        Map.entry("ImagingAuthorisationRequestFollowUp.java", codes(setConstant(
+            com.example.hms.service.imaging.ImagingAuthorisationRequestFollowUp.class, "PHYSICIAN_ROLE_CODES"))),
         // Policy rule 2 (2026-11-20, provisional): a newborn a midwife placed in a NICU cot, for the hospital's
         // physicians, who review it.
         Map.entry("MidwifeNewbornCare.java", codes(setConstant(
@@ -113,8 +136,29 @@ class InBasketRecipientGuardTest {
         // check, for the hospital's billing staff.
         Map.entry("DispenseBillingDeferralFollowUp.java", codes(setConstant(
             com.example.hms.service.pharmacy.DispenseBillingDeferralFollowUp.class, "BILLING_ROLE_CODES"))),
+        // QA D4086 (r82): a staff chat message, for its recipient when they hold a role that reads the
+        // whole in-basket.
+        Map.entry("ChatInBasketNotifier.java", codes(setConstant(
+            com.example.hms.service.ChatInBasketNotifier.class, "INBOX_READER_ROLE_CODES"))),
         // The store itself: every sender above reaches it through createItem.
         Map.entry("InBasketServiceImpl.java", Set.of()));
+
+    /**
+     * QA D4086 (r82): a chat message reaches the inbox of everybody who reads the whole in-basket. The
+     * notifier's list holds every reader role of the controller except the hospital administrator (who,
+     * with no other role, reads only the dispute reviews) and the super-admin (not a chat recipient).
+     */
+    @Test
+    void theChatNotifierFilesForEveryRoleThatReadsTheWholeInBasket() {
+        Set<String> readers = new TreeSet<>(rolesOf(constant(InBasketController.class, "READERS")));
+        readers.removeAll(Set.of("HOSPITAL_ADMIN", "SUPER_ADMIN"));
+        Set<String> chat = codes(setConstant(com.example.hms.service.ChatInBasketNotifier.class,
+            "INBOX_READER_ROLE_CODES"));
+        assertThat(chat)
+            .as("a role that reads the whole in-basket is missing from ChatInBasketNotifier.INBOX_READER_ROLE_CODES"
+                + SourceScan.MANDATE)
+            .containsExactlyInAnyOrderElementsOf(readers);
+    }
 
     /** The exception to E9 #67 stays one exception: no other sender files an item for a hospital administrator. */
     @Test

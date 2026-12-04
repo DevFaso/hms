@@ -1,5 +1,6 @@
 package com.example.hms.service;
 
+import com.example.hms.service.recordaccess.RestrictedVisitScope;
 import com.example.hms.service.recordaccess.NeverSentRule;
 import com.example.hms.service.support.PrescriptionIssuance;
 import com.example.hms.service.recordaccess.CrossHospitalRows;
@@ -306,9 +307,7 @@ public class PatientServiceImpl implements PatientService {
             ? patientRepository.findByHospitalId(hospitalId)
             : patientRepository.findAll();
 
-        return patients.stream()
-            .map(patient -> buildPatientDto(patient, hospitalId))
-            .toList();
+        return buildPatientDtos(patients, hospitalId);
     }
 
     @Override
@@ -386,7 +385,8 @@ public class PatientServiceImpl implements PatientService {
 
         // QA D819: a staff account, or one that already logs in to another
         // record, is refused (409) instead of becoming this patient's login.
-        accountLinkGuard.requireLinkable(user, null);
+        // r81: and the account holds a role at the record's hospital.
+        accountLinkGuard.requireLinkable(user, null, hospital.getId());
         Patient mapped = patientMapper.toPatient(dto, user);
         normalizePhones(mapped, hospital);
         var identityChange = prepareNationalUniqueId(mapped, dto.getNationalUniqueId(),
@@ -469,7 +469,8 @@ public class PatientServiceImpl implements PatientService {
         // create's; keeping the account it already has is not re-checked.
         UUID currentUserId = patient.getUser() != null ? patient.getUser().getId() : null;
         if (!Objects.equals(currentUserId, user.getId())) {
-            accountLinkGuard.requireLinkable(user, patient.getId());
+            // r81: the new account holds a role at the hospital the edit is made at.
+            accountLinkGuard.requireLinkable(user, patient.getId(), dto.getHospitalId());
         }
 
         PatientAddressHistoryRecorder.AddressSnapshot before = addressHistoryRecorder.snapshot(patient);
@@ -913,9 +914,7 @@ public class PatientServiceImpl implements PatientService {
                 .limit((long) size - found.size())
                 .forEach(found::add);
         }
-        return found.stream()
-            .map(patient -> buildPatientDto(patient, hospitalId))
-            .toList();
+        return buildPatientDtos(found, hospitalId);
     }
 
     /** QA D2521: the patients whose IU is {@code term}, first, within the search's hospital and status filters. */
@@ -973,16 +972,15 @@ public class PatientServiceImpl implements PatientService {
     @Transactional(readOnly = true)
     public List<PatientResponseDTO> getPatientsByHospital(UUID hospitalId, Locale locale) {
         List<Patient> patients = patientRepository.findByHospitalId(hospitalId);
-        return patients.stream()
-            .map(patient -> buildPatientDto(patient, hospitalId))
-            .toList();
+        return buildPatientDtos(patients, hospitalId);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Page<PatientResponseDTO> getPatientPageByHospital(UUID hospitalId, Boolean activeOnly, Pageable pageable) {
         Page<Patient> patientPage = patientRepository.findPageByHospitalIdAndActive(hospitalId, activeOnly, pageable);
-        return patientPage.map(patient -> buildPatientDto(patient, hospitalId));
+        List<PatientResponseDTO> mapped = buildPatientDtos(patientPage.getContent(), hospitalId);
+        return new org.springframework.data.domain.PageImpl<>(mapped, patientPage.getPageable(), patientPage.getTotalElements());
     }
 
     /**
@@ -1045,6 +1043,24 @@ public class PatientServiceImpl implements PatientService {
     @Transactional
     @PreAuthorize("hasAnyRole('RECEPTIONIST','HOSPITAL_ADMIN')")
     public PatientResponseDTO createPatientByStaff(PatientRequestDTO dto, Locale locale) {
+        // The clinical fields are written by a clinician only.
+        return createByStaff(dto, locale, false, writesClinicalFields());
+    }
+
+    /**
+     * QA D4806 (r82): the desk's registration of a person whose existing account holds staff roles at another
+     * hospital. Called by {@code ExistingAccountPatientRegistrationService} only, once the person was identified at
+     * the desk and read back the code sent to the account's phone (ExistingAccountLinkGuardTest).
+     */
+    @Override
+    @Transactional
+    @PreAuthorize("hasAnyRole('RECEPTIONIST','HOSPITAL_ADMIN')")
+    public PatientResponseDTO createPatientOnConfirmedStaffAccount(PatientRequestDTO dto, Locale locale) {
+        return createByStaff(dto, locale, true, writesClinicalFields());
+    }
+
+    private PatientResponseDTO createByStaff(PatientRequestDTO dto, Locale locale, boolean confirmedStaffAccount,
+                                             boolean clinicianWrites) {
         requirePossibleIdentity(dto, null);
         UUID hospitalId = dto.getHospitalId();
         if (hospitalId == null) {
@@ -1061,11 +1077,16 @@ public class PatientServiceImpl implements PatientService {
         // account became a patient's login. A staff account, or one already
         // linked to another record (which used to be re-used silently, the
         // typed fields thrown away: QA D725), is a 409. A second hospital links
-        // the existing record through POST /registrations.
-        accountLinkGuard.requireLinkable(user, null);
+        // the existing record through POST /registrations. r81: the account holds a
+        // role at this hospital (the registration gave it its PATIENT role here).
+        if (confirmedStaffAccount) {
+            accountLinkGuard.requireLinkableExistingStaffAccount(user, hospitalId);
+        } else {
+            accountLinkGuard.requireLinkable(user, null, hospitalId);
+        }
         var duplicateDecision = duplicateReview.prepare(dto, hospitalId);
         Patient mapped = patientMapper.toPatient(dto, user);
-        if (!writesClinicalFields()) {
+        if (!clinicianWrites) {
             dropClinicalFields(mapped);
         }
         // The SMS challenge was normalised from the number as typed; compare
@@ -1228,15 +1249,15 @@ public class PatientServiceImpl implements PatientService {
         // (requireActiveHospitalId throws) for a caller with no hospital at all.
         UUID scopeHospitalId = hospitalId != null ? hospitalId : roleValidator.requireActiveHospitalId();
         if (scopeHospitalId == null) {
-            return results.stream().map(p -> buildPatientDto(p, null)).toList();
+            return buildPatientDtos(results, null);
         }
-        return results.stream()
+        List<Patient> scopedResults = results.stream()
             .filter(p -> registrationRepository.existsByPatientIdAndHospitalId(p.getId(), scopeHospitalId))
             // QA D903: map at the hospital the filter used, so the MRN is THIS hospital's (the
             // mapper falls back to any hospital's MRN when given no scope) and the D504
             // sharing opt-out is applied — never the unscoped view of a scoped read.
-            .map(p -> buildPatientDto(p, scopeHospitalId))
             .toList();
+        return buildPatientDtos(scopedResults, scopeHospitalId);
     }
 
     @Override
@@ -1575,6 +1596,9 @@ public class PatientServiceImpl implements PatientService {
         // E9 #62 — a live break-the-glass session unlocks the foreign sensitive
         // rows every collector below withholds (D3); the ledger names the session.
         boolean unlocked = breakGlassGate.isUnlocked(requesterUserId, patientId, resolvedHospitalId);
+        // What a visit produced follows the visit: withheld with it, unlocked with it.
+        RestrictedVisitScope restricted = RestrictedVisitScope.of(
+            recordAccessPolicy.withheldVisits(requesterUserId, patientId, resolvedHospitalId));
         List<PrescriptionResponseDTO> medications = collectDoctorRecordMedications(
             patientId,
             resolvedHospitalId,
@@ -1582,7 +1606,8 @@ public class PatientServiceImpl implements PatientService {
             unlocked,
             includeSensitive,
             maxItems,
-            sensitiveSections
+            sensitiveSections,
+            restricted
         );
         // #751 - the lab section's only foreign rows are the ones this
         // hospital's laboratory performed; they are accounted on their own.
@@ -1593,7 +1618,8 @@ public class PatientServiceImpl implements PatientService {
             includeSensitive,
             maxItems,
             sensitiveSections,
-            performedHereLabReach
+            performedHereLabReach,
+            restricted
         );
         ImagingBundle imagingBundle = collectDoctorRecordImaging(
             patientId,
@@ -2893,7 +2919,8 @@ public class PatientServiceImpl implements PatientService {
         boolean unlocked,
         boolean includeSensitive,
         int limit,
-        Set<String> sensitiveSections
+        Set<String> sensitiveSections,
+        RestrictedVisitScope restricted
     ) {
         // E9 #59c — medications follow the patient. A FOREIGN prescription the
         // keyword heuristic marks sensitive is withheld whatever the caller
@@ -2902,8 +2929,10 @@ public class PatientServiceImpl implements PatientService {
         // exists. A local one keeps the includeSensitive behaviour.
         // QA D652: less another hospital's never-sent prescriptions (NeverSentRule).
         // QA D1537 review: and less a draft withdrawn before anyone signed it, never an order.
+        // And a prescription written in a withheld visit follows the visit.
         List<Prescription> prescriptions = PrescriptionIssuance.withoutDiscardedProposals(NeverSentRule.prescriptionsReadableHere(
-            prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, readableHospitalIds), hospitalId));
+            prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, readableHospitalIds), hospitalId))
+            .stream().filter(restricted::admits).toList();
         Comparator<Prescription> comparator = Comparator
             .comparing((Prescription p) -> coalesce(p.getUpdatedAt(), p.getCreatedAt()),
                 Comparator.nullsLast(Comparator.reverseOrder()));
@@ -2928,7 +2957,8 @@ public class PatientServiceImpl implements PatientService {
         boolean includeSensitive,
         int limit,
         Set<String> sensitiveSections,
-        Map<String, Long> performedHereReach
+        Map<String, Long> performedHereReach,
+        RestrictedVisitScope restricted
     ) {
         // Handled by the acting hospital (#751), read at the database: ordered
         // here, or performed by this hospital's own laboratory for another
@@ -2938,6 +2968,8 @@ public class PatientServiceImpl implements PatientService {
         // QA D740/D741: the record carries values, so released, current results only.
         List<LabResult> results = ClinicalLabResultView.releasedAndCurrent(labResultRepository.findPatientResultsReadableAt(
                 patientId, Set.of(hospitalId), hospitalId, false, Pageable.unpaged())).stream()
+            // A result this laboratory performed for another hospital follows its order's visit.
+            .filter(restricted::admits)
             .sorted(Comparator.comparing(LabResult::getResultDate, Comparator.nullsLast(Comparator.reverseOrder())))
             .toList();
         boolean sectionSensitive = results.stream().anyMatch(this::isSensitiveLabResult);
@@ -3516,8 +3548,19 @@ public class PatientServiceImpl implements PatientService {
         return dto;
     }
 
+    private List<PatientResponseDTO> buildPatientDtos(List<Patient> patients, UUID hospitalId) {
+        List<PatientResponseDTO> mapped = patientMapper.toPatientDTOs(patients, hospitalId);
+        for (int index = 0; index < patients.size(); index++) {
+            shapePatientDto(patients.get(index), hospitalId, mapped.get(index));
+        }
+        return mapped;
+    }
+
     private PatientResponseDTO buildPatientDto(Patient patient, UUID hospitalId) {
-        PatientResponseDTO dto = patientMapper.toPatientDTO(patient, hospitalId);
+        return shapePatientDto(patient, hospitalId, patientMapper.toPatientDTO(patient, hospitalId));
+    }
+
+    private PatientResponseDTO shapePatientDto(Patient patient, UUID hospitalId, PatientResponseDTO dto) {
         if (patient == null || dto == null || patient.getId() == null) {
             return dto;
         }

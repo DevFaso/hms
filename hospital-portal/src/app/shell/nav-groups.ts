@@ -93,6 +93,7 @@ export const NAV_GROUP_BY_ROUTE: Readonly<Record<string, NavGroupId>> = {
   '/maternity': 'CARE',
   '/nurse-station': 'CARE',
   '/emar': 'CARE',
+  '/ward-stock': 'CARE',
   '/patient-education': 'CARE',
   '/registries': 'CARE',
   '/panels': 'CARE',
@@ -108,6 +109,8 @@ export const NAV_GROUP_BY_ROUTE: Readonly<Record<string, NavGroupId>> = {
   '/pharmacy/inventory': 'PHARMACY',
   '/pharmacy/goods-receipt': 'PHARMACY',
   '/pharmacy/stock-adjustment': 'PHARMACY',
+  '/pharmacy/stock-count': 'PHARMACY',
+  '/pharmacy/consumption': 'PHARMACY',
   '/pharmacy/controlled-register': 'PHARMACY',
   '/pharmacy/dispensing': 'PHARMACY',
   '/pharmacy/stock-routing': 'PHARMACY',
@@ -141,6 +144,9 @@ export const NAV_GROUP_BY_ROUTE: Readonly<Record<string, NavGroupId>> = {
   '/billing/tarifs': 'BILLING',
   '/billing/organismes': 'BILLING',
   '/billing/parts-assureurs': 'BILLING',
+  '/billing/bordereaux': 'BILLING',
+  '/billing/reglements-assureurs': 'BILLING',
+  '/billing/creances-assureurs': 'BILLING',
 
   // ── INSIGHTS ─────────────────────────────────────────────────────────
   '/analytics': 'INSIGHTS',
@@ -163,6 +169,8 @@ export const NAV_GROUP_BY_ROUTE: Readonly<Record<string, NavGroupId>> = {
   '/admin/integrations/dhis2': 'ADMINISTRATION',
   '/admin-governance': 'ADMINISTRATION',
   '/break-glass-review': 'ADMINISTRATION',
+  // QA D4102 (r81): the register of unresolved urgent alerts.
+  '/urgent-alerts/incidents': 'ADMINISTRATION',
   '/feature-flags': 'ADMINISTRATION',
   // The same entry resolves to one path or the other depending on whether the
   // active role is super admin, so both spellings need a home.

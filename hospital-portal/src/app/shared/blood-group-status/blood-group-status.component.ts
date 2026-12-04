@@ -47,4 +47,21 @@ export class BloodGroupStatusComponent {
   protected readonly alloImmunised = computed(
     () => this.showAntibodies() && this.status()?.alloImmunised === true,
   );
+  /** V380: the permanent RhD positive exposure flag, shown where the antibody flag is. */
+  protected readonly rhdExposed = computed(
+    () => this.showAntibodies() && this.status()?.rhdPositiveExposed === true,
+  );
+  /** QA D4151: a severe transfusion reaction on record, shown where the antibody flag is. */
+  protected readonly severeReaction = computed(
+    () => this.showAntibodies() && this.status()?.severeTransfusionReaction === true,
+  );
+  /** The i18n key of the reaction's type (the enum never reaches the screen raw). */
+  protected readonly severeReactionTypeKey = computed(() => {
+    const type = this.status()?.severeTransfusionReactionType;
+    return type ? `TRANSFUSION.REACTION_${type}` : null;
+  });
+  /** The bag was hung: an issued bag nobody recorded giving is shown as unconfirmed. */
+  protected readonly rhdExposureConfirmed = computed(
+    () => this.status()?.rhdPositiveExposureConfirmed === true,
+  );
 }

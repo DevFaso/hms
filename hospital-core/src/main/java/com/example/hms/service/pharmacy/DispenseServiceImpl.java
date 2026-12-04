@@ -444,9 +444,11 @@ public class DispenseServiceImpl implements DispenseService {
         // on a row that does not exist yet. With a charge it passes the gate of a hand-over (policy rule 6): the
         // account of an open stay, a deferral somebody else approved, or a logged urgency override. The refusal
         // rolls the stock movement back.
-        com.example.hms.model.pharmacy.DispenseBillingDeferral deferral = requireFreeOrDeferred(dispense, prescription,
-                new DispenseBillingDeferralService.Choice(dto.getBillingDeferralId(), dto.getBillingUrgencyReason()),
-                fill.actors().dispensedBy());
+        com.example.hms.model.pharmacy.DispenseBillingDeferral deferral = fill.unpricedRelease()
+                ? releaseUnpriced(dispense, prescription, dto.getBillingUrgencyReason(), fill.actors().dispensedBy())
+                : requireFreeOrDeferred(dispense, prescription,
+                        new DispenseBillingDeferralService.Choice(dto.getBillingDeferralId(), dto.getBillingUrgencyReason()),
+                        fill.actors().dispensedBy());
         if (deferral != null) {
             billingDeferrals.stamp(dispense, deferral, fill.actors().dispensedBy().getId(), dispense.getDispensedAt(),
                     DispenseCharge.of(dispense, inventoryItemRepository).orElse(BigDecimal.ZERO));
@@ -457,6 +459,9 @@ public class DispenseServiceImpl implements DispenseService {
         auditAllergyAcknowledged(fill.allergyAck(), prescription, saved.getId());
         if (deferral != null) {
             billingDeferrals.executed(deferral, saved, prescription);
+        }
+        if (fill.unpricedRelease()) {
+            afterUnpricedRelease(saved, fill.actors().dispensedBy());
         }
 
         // Update prescription status based on cumulative dispensed quantity (supports partial fills)
@@ -615,9 +620,23 @@ public class DispenseServiceImpl implements DispenseService {
         User handedOverBy = resolveCurrentUser();
         // QA D2675 (r65), policy rule 6: a fill leaves the counter paid, covered by a claim, free, on the account of
         // an open stay, on a deferral somebody else approved, or on a logged urgency override.
+        // QA D4181 (r81): "nothing owed" is only true of a fill that has a price or a documented free reason;
+        // one prepared before its pharmacy priced the item waits for that price.
+        // Review of #1380 (F3): a missing price never blocks care. On a logged urgency override or an open stay the
+        // fill leaves NOT_PRICED, and the price roles are asked to price it; otherwise it waits for the price.
+        String urgencyReason = request != null ? request.getBillingUrgencyReason() : null;
+        // Review of #1380 (F5): a fill with no catalogue item is never released unpriced (it could never be charged).
+        boolean unpricedRelease = dispense.getMedicationCatalogItem() != null
+                && FillPriceGate.standingOf(dispense.getPharmacy(), dispense.getMedicationCatalogItem(),
+                inventoryItemRepository) == FillPriceGate.Standing.UNPRICED
+                && unpricedFillReleasable(prescription, dispense.getPharmacy(), urgencyReason);
+        if (!unpricedRelease) {
+            FillPriceGate.require(dispense, inventoryItemRepository);
+        }
         FillSettlement settlement = settlementOf(dispense, handedOverBy.getId());
-        com.example.hms.model.pharmacy.DispenseBillingDeferral deferral =
-                requirePaidCoveredOrDeferred(settlement, dispense, prescription, request, handedOverBy);
+        com.example.hms.model.pharmacy.DispenseBillingDeferral deferral = unpricedRelease
+                ? releaseUnpriced(dispense, prescription, urgencyReason, handedOverBy)
+                : requirePaidCoveredOrDeferred(settlement, dispense, prescription, request, handedOverBy);
         int changed = dispenseRepository.completePreparedFill(dispense.getId(), now, handedOverBy,
                 mergedVerificationStatus(dispense, patientScan),
                 patientScan != null ? patientScan : dispense.getPatientScanValue(),
@@ -654,6 +673,9 @@ public class DispenseServiceImpl implements DispenseService {
         logAudit(AuditEventType.DISPENSE_HANDED_OVER,
                 "Prepared fill handed over, prescription " + prescription.getId(),
                 dispense.getId().toString());
+        if (unpricedRelease) {
+            afterUnpricedRelease(dispense, handedOverBy);
+        }
         return dispenseMapper.toResponseDTO(dispense);
     }
 
@@ -896,9 +918,12 @@ public class DispenseServiceImpl implements DispenseService {
         }
         // For the caller: the dialog shows what the gate will ask of the person about to hand the fill over.
         FillSettlement settlement = settlementOf(dispense, roleValidator.getCurrentUserId());
+        // QA D4181 (r81): a fill with no charge says why: documented free, or not priced (and then it cannot leave).
+        FillPriceGate.Standing standing = FillPriceGate.standingOf(dispense.getPharmacy(),
+                dispense.getMedicationCatalogItem(), inventoryItemRepository);
         String status;
         if (settlement.charge().signum() <= 0) {
-            status = "NO_CHARGE";
+            status = standing == FillPriceGate.Standing.FREE ? "NO_CHARGE" : "NOT_PRICED";
         } else if (settlement.paid().compareTo(settlement.charge()) >= 0) {
             status = "PAID";
         } else if (settlement.due().signum() <= 0) {
@@ -908,8 +933,16 @@ public class DispenseServiceImpl implements DispenseService {
         } else {
             status = "UNPAID";
         }
+        // QA D4753 (r82): the insurer's share by the claim's rule, read before any claim exists, and the patient's.
+        BigDecimal insurer = fillCoverShare == null ? BigDecimal.ZERO
+                : java.util.Objects.requireNonNullElse(fillCoverShare.insurerShare(dispense, hospitalId),
+                        BigDecimal.ZERO);
+        BigDecimal patientShare = settlement.charge().subtract(insurer).max(BigDecimal.ZERO);
         return com.example.hms.payload.dto.pharmacy.DispensePaymentStatusDTO.builder()
                 .dispenseId(dispense.getId())
+                .insurerShare(insurer)
+                .patientShare(patientShare)
+                .patientDue(patientShare.subtract(settlement.paid()).max(BigDecimal.ZERO))
                 .quantity(dispense.getQuantityDispensed())
                 .unit(dispense.getUnit())
                 .charge(settlement.charge())
@@ -919,10 +952,20 @@ public class DispenseServiceImpl implements DispenseService {
                 .status(status)
                 .billingDeferredReason(dispense.getBillingDeferredReason())
                 .billingDeferredAt(dispense.getBillingDeferredAt())
+                .priceStanding(standing.name())
+                .freeOfChargeReason(freeOfChargeReasonOf(dispense, standing))
                 .claimCoverGap(claimCoverGapOf(dispense, settlement))
                 .onOpenStay(billingDeferrals != null && dispense.getPrescription() != null
                         && billingDeferrals.chargedToOpenStay(dispense.getPrescription(), hospitalId))
                 .build();
+    }
+
+    private String freeOfChargeReasonOf(Dispense dispense, FillPriceGate.Standing standing) {
+        if (standing != FillPriceGate.Standing.FREE) {
+            return null;
+        }
+        return inventoryItemRepository.findByPharmacyIdAndMedicationCatalogItemId(dispense.getPharmacy().getId(),
+                dispense.getMedicationCatalogItem().getId()).map(InventoryItem::getFreeOfChargeReason).orElse(null);
     }
 
     /** QA D2931 (r66): why a claim sent for a fill with money due does not cover it for the caller, or null. */
@@ -1211,6 +1254,13 @@ public class DispenseServiceImpl implements DispenseService {
                             String.join(" | ", cdsResult.alerts())),
                     DispenseAlertCards.of(cdsResult));
         }
+        if (cdsResult.requiresOverride()
+                && !com.example.hms.service.clinicalrules.ClinicalOverrideReason.isSufficient(dto.getCdsOverrideReason())) {
+            // QA r81 D4108 class: the override reason is at least 10 non-whitespace characters.
+            throw new com.example.hms.cdshooks.CdsCriticalBlockException(
+                    MessageUtil.resolveOrRaw("clinical.override.reasonMin"), DispenseAlertCards.of(cdsResult),
+                    "cdsOverrideReason");
+        }
         // QA D1555: the order's drug against the patient's CURRENT allergies, every fill (a refill's included).
         com.example.hms.service.allergy.CurrentAllergyRecheck.Acknowledgement allergyAck = requireAllergyAcknowledged(com.example.hms.service.allergy.CurrentAllergyRecheck.Gate.DISPENSE, prescription);
 
@@ -1237,15 +1287,86 @@ public class DispenseServiceImpl implements DispenseService {
             DispenseUnitForms.requireCompatible(dto.getUnit(), stockLot.getInventoryItem().getUnit());
         }
         requireWholeUnitsOfFill(dto, stockLot, prescription);
-        // QA D138: a pharmacy that keeps stock in lots fills from a lot. A
-        // fill with no lot used to be accepted as DISPENSED with no stock
-        // movement at all, so the shelf and the ledger drifted apart.
-        if (stockLot == null && inventoryItemRepository.existsByPharmacyIdAndActiveTrue(pharmacy.getId())) {
+        // QA D4181 (r81): a fill that names no product is the order's own item (a dispensary that keeps no lots).
+        // It is priced on that item and saved with it: with none, it had no charge at all.
+        if (catalogItem == null && prescription.getMedicationCatalogItemId() != null) {
+            catalogItem = medicationCatalogItemRepository.findById(prescription.getMedicationCatalogItemId())
+                    .orElse(null);
+        }
+        // Review of #1380 (F5): a fill with no lot, no product named and an order linked to no catalogue item has
+        // nothing to take stock from, price or ever charge. It is never released unpriced: the pharmacist names the
+        // product (or its lot), which brings back the item's lot rule. Develop refused it as dispense.lot.required.
+        if (stockLot == null && catalogItem == null) {
+            throw new com.example.hms.exception.FieldBusinessException("medicationCatalogItemId",
+                    "dispense.productRequired");
+        }
+        // QA D138: stock kept in lots is filled from a lot. A fill with no lot used to be accepted as DISPENSED with
+        // no stock movement at all, so the shelf and the ledger drifted apart. Review of #1380 (F2): the rule is the
+        // item's, not the pharmacy's: a dispensary that only priced an item (it keeps no lots of it) still fills it
+        // without a lot.
+        if (stockLot == null && keepsLots(pharmacy, catalogItem)) {
             throw new com.example.hms.exception.FieldBusinessException("stockLotId", "dispense.lot.required");
         }
         recordFefoOverride(dto, stockLot);
+        // Sold at this pharmacy's price or documented there as free, before any stock moves. Review of #1380 (F3):
+        // an unpriced fill passes only on a logged urgency override or an open stay (UnpricedFillRelease).
+        boolean unpricedRelease = FillPriceGate.standingOf(pharmacy, catalogItem, inventoryItemRepository)
+                == FillPriceGate.Standing.UNPRICED
+                && unpricedFillReleasable(prescription, pharmacy, dto.getBillingUrgencyReason());
+        if (!unpricedRelease) {
+            FillPriceGate.require(pharmacy, catalogItem, dto.getMedicationName(), inventoryItemRepository);
+        }
 
-        return new FillContext(prescription, patient, pharmacy, actors, catalogItem, stockLot, verification, allergyAck);
+        return new FillContext(prescription, patient, pharmacy, actors, catalogItem, stockLot, verification, allergyAck,
+                unpricedRelease);
+    }
+
+    /** Review of #1380 (F2): whether this pharmacy keeps {@code medication} in lots (any lot of its item). */
+    private boolean keepsLots(Pharmacy pharmacy, MedicationCatalogItem medication) {
+        if (pharmacy == null || pharmacy.getId() == null || medication == null || medication.getId() == null) {
+            return false;
+        }
+        return inventoryItemRepository.findByPharmacyIdAndMedicationCatalogItemId(pharmacy.getId(), medication.getId())
+                .map(item -> item.getId() != null && stockLotRepository.existsByInventoryItemId(item.getId()))
+                .orElse(false);
+    }
+
+    /** Review of #1380 (F3): an unpriced fill may leave on a logged urgency override, or on an open stay. */
+    private boolean unpricedFillReleasable(Prescription prescription, Pharmacy pharmacy, String urgencyReason) {
+        UUID hospitalId = pharmacy != null && pharmacy.getHospital() != null ? pharmacy.getHospital().getId() : null;
+        boolean onStay = billingDeferrals != null && prescription != null && hospitalId != null
+                && billingDeferrals.chargedToOpenStay(prescription, hospitalId);
+        return UnpricedFillRelease.releasable(urgencyReason, onStay);
+    }
+
+    /**
+     * Review of #1380 (F3): logs how an unpriced fill leaves: on the account of the open stay, or on the urgency
+     * override, through the same gate as an unpaid fill, with nothing due (the item has no price). Never on an
+     * approved deferral: those are granted on an amount.
+     */
+    private com.example.hms.model.pharmacy.DispenseBillingDeferral releaseUnpriced(Dispense fill,
+            Prescription prescription, String urgencyReason, User actor) {
+        return requireDeferral(fill, prescription, new DispenseBillingDeferralService.Choice(null, urgencyReason),
+                BigDecimal.ZERO, actor, FillClaimCover.Gap.NONE,
+                new DispenseBillingDeferralService.FillMoney(BigDecimal.ZERO, BigDecimal.ZERO));
+    }
+
+    /** Review of #1380 (F3): the unpriced fill left; it is audited and the price roles get a task to price it. */
+    private void afterUnpricedRelease(Dispense fill, User actor) {
+        logAudit(AuditEventType.DISPENSE_RELEASED_UNPRICED,
+                "Fill handed over with no selling price; price roles notified", fill.getId().toString());
+        if (unpricedFillRelease != null) {
+            unpricedFillRelease.priceNeeded(fill.getPharmacy(), fill.getMedicationCatalogItem(),
+                    fill.getMedicationName(), actor != null ? actor.getId() : null);
+        }
+    }
+
+    /** Review of #1380 (F3): the pricing task of an unpriced fill. A unit test built by hand may omit it. */
+    private UnpricedFillRelease unpricedFillRelease;
+
+    @Autowired(required = false)
+    public void setUnpricedFillRelease(UnpricedFillRelease unpricedFillRelease) {
+        this.unpricedFillRelease = unpricedFillRelease;
     }
 
     /**
@@ -1315,7 +1436,8 @@ public class DispenseServiceImpl implements DispenseService {
     private record FillContext(Prescription prescription, Patient patient, Pharmacy pharmacy,
                                ActorPair actors, MedicationCatalogItem catalogItem, StockLot stockLot,
                                DispenseVerificationResult verification,
-                               com.example.hms.service.allergy.CurrentAllergyRecheck.Acknowledgement allergyAck) {
+                               com.example.hms.service.allergy.CurrentAllergyRecheck.Acknowledgement allergyAck,
+                               boolean unpricedRelease) {
         DispenseMapper.DispenseContext mapperContext() {
             return new DispenseMapper.DispenseContext(prescription, patient, pharmacy, stockLot,
                     actors.dispensedBy(), actors.verifiedBy(), catalogItem);
@@ -1784,18 +1906,91 @@ public class DispenseServiceImpl implements DispenseService {
         // QA D264: the checkout takes the amount from here, not from a typed figure.
         dto.setChargeAmount(DispenseCharge.of(dispense, inventoryItemRepository).orElse(null));
         // QA D3408 (r70): with an insurer share, the checkout takes the patient share, not the whole charge.
-        if (fillCoverShare != null && dto.getChargeAmount() != null && dispense.getPharmacy() != null
-                && dispense.getPharmacy().getHospital() != null) {
-            BigDecimal insurer = fillCoverShare.insurerShare(dispense, dispense.getPharmacy().getHospital().getId());
-            if (insurer.signum() > 0) {
-                dto.setInsurerShareAmount(insurer);
-                dto.setPatientShareAmount(dto.getChargeAmount().subtract(insurer).max(BigDecimal.ZERO));
-            }
-        }
+        withShares(dto, dispense);
         // QA D843: a paid fill was offered at the checkout with nothing saying so.
         dto.setPaid(paymentRepository.existsByDispense_IdAndStatus(
                 dispense.getId(), com.example.hms.enums.PharmacyPaymentStatus.POSTED));
+        if (Boolean.TRUE.equals(dto.getPaid()) && dispense.getStatus() != DispenseStatus.CANCELLED) {
+            withPatientDue(dto, java.util.Objects.requireNonNullElse(
+                    paymentRepository.sumPostedForDispense(dispense.getId()), BigDecimal.ZERO));
+        }
         return dto;
+    }
+
+    /**
+     * Review of #1408: on a paid fill, what the patient still owes when the insurer's share fell after they paid
+     * (the patient's share now, {@link #withShares}, less what was paid), so the checkout offers exactly that as a
+     * top-up. The server takes the same figure ({@code PharmacyPaymentServiceImpl}); nothing is set when nothing
+     * more is owed. Expects {@code chargeAmount} and the shares already set.
+     */
+    private static void withPatientDue(DispenseResponseDTO dto, BigDecimal paid) {
+        if (dto.getChargeAmount() == null) {
+            return;
+        }
+        BigDecimal patientShare = dto.getPatientShareAmount() != null ? dto.getPatientShareAmount()
+                : dto.getChargeAmount();
+        BigDecimal due = patientShare.subtract(paid);
+        dto.setPatientDueAmount(due.signum() > 0 ? due : null);
+    }
+
+    /**
+     * Review of #1408: a paid fill of the checkout's list, priced and offered a top-up only when what was paid is
+     * below its charge (an insured fill: only its patient's share was taken); a fill paid whole owes nothing more.
+     */
+    private void withTopUpIfShort(DispenseResponseDTO dto, Dispense fill, BigDecimal paid) {
+        BigDecimal charge = DispenseCharge.of(fill, inventoryItemRepository).orElse(null);
+        if (charge == null || paid.compareTo(charge) >= 0) {
+            return;
+        }
+        DispenseResponseDTO priced = new DispenseResponseDTO();
+        priced.setChargeAmount(charge);
+        withShares(priced, fill);
+        withPatientDue(priced, paid);
+        if (priced.getPatientDueAmount() != null) {
+            dto.setChargeAmount(charge);
+            dto.setInsurerShareAmount(priced.getInsurerShareAmount());
+            dto.setPatientShareAmount(priced.getPatientShareAmount());
+            dto.setPatientDueAmount(priced.getPatientDueAmount());
+        }
+    }
+
+    /** Review of #1408: what was paid on each of these fills, in one read; a fill with no payment is absent. */
+    private java.util.Map<UUID, BigDecimal> paidOn(java.util.Collection<UUID> dispenseIds) {
+        if (dispenseIds.isEmpty()) {
+            return java.util.Map.of();
+        }
+        java.util.Map<UUID, BigDecimal> paid = new java.util.HashMap<>();
+        java.util.List<Object[]> rows = paymentRepository.sumPostedByDispense(dispenseIds);
+        if (rows != null) {
+            for (Object[] row : rows) {
+                if (row[0] instanceof UUID id && row[1] instanceof BigDecimal sum) {
+                    paid.put(id, sum);
+                }
+            }
+        }
+        return paid;
+    }
+
+    /**
+     * QA D3408 / D4753 (r82): the insurer and patient shares of a priced fill ({@link FillCoverShare#insurerShare},
+     * the claim's rule), so the checkout's list, its amount and the hand-over show the patient's share before any
+     * claim exists. Nothing is set when the insurer pays nothing of it.
+     */
+    private void withShares(DispenseResponseDTO dto, Dispense dispense) {
+        if (fillCoverShare == null || dto.getChargeAmount() == null) {
+            return;
+        }
+        BigDecimal insurer = fillCoverShare.insurerShare(dispense, hospitalIdOf(dispense));
+        if (insurer != null && insurer.signum() > 0) {
+            dto.setInsurerShareAmount(insurer);
+            dto.setPatientShareAmount(dto.getChargeAmount().subtract(insurer).max(BigDecimal.ZERO));
+        }
+    }
+
+    /** The hospital of the fill's pharmacy, or null. */
+    private static UUID hospitalIdOf(Dispense dispense) {
+        return dispense.getPharmacy() != null && dispense.getPharmacy().getHospital() != null
+                ? dispense.getPharmacy().getHospital().getId() : null;
     }
 
     @Override
@@ -1838,15 +2033,18 @@ public class DispenseServiceImpl implements DispenseService {
                         .thenComparing(e -> e.getKey().getExpiryDate())
                         .thenComparing(e -> e.getKey().getLotNumber(), java.util.Comparator.nullsLast(String::compareTo)))
                 .map(e -> withProduct(stockLotMapper.toResponseDTO(e.getKey()),
-                        e.getKey().getInventoryItem().getMedicationCatalogItem(), e.getValue()))
+                        e.getKey().getInventoryItem().getMedicationCatalogItem(), e.getValue(),
+                        // QA D3949: the fill's unit rule, decided here for the order's unit (the panel's default).
+                        DispenseUnitForms.fits(prescription.getQuantityUnit(), e.getKey().getInventoryItem().getUnit())))
                 .toList();
     }
 
     /** QA D3940: the lot's product, strength, form and match, so the picker shows what it offers. */
     private static com.example.hms.payload.dto.pharmacy.StockLotResponseDTO withProduct(
             com.example.hms.payload.dto.pharmacy.StockLotResponseDTO dto, MedicationCatalogItem item,
-            DispensedProductMatch match) {
+            DispensedProductMatch match, boolean unitFits) {
         dto.setProductName(DispenseVerificationService.describeProduct(item));
+        dto.setUnitFits(unitFits);
         dto.setStrength(ProductStrength.labelOf(item).orElse(null));
         dto.setForm(item.getForm());
         dto.setProductMatch(match.name());
@@ -1907,9 +2105,19 @@ public class DispenseServiceImpl implements DispenseService {
                 ? java.util.Set.of()
                 : new java.util.HashSet<>(paymentRepository.findPaidDispenseIds(
                         page.getContent().stream().map(Dispense::getId).toList()));
+        // Review of #1408: what was paid on the paid rows, so a fill whose patient share grew is offered a top-up.
+        java.util.Map<UUID, BigDecimal> paidAmounts = paidOn(paid);
         return page.map(d -> {
             DispenseResponseDTO dto = dispenseMapper.toResponseDTO(d);
             dto.setPaid(paid.contains(d.getId()));
+            // QA D4186 (r81): the checkout's picker shows what each fill still to pay costs.
+            if (!paid.contains(d.getId()) && d.getStatus() != DispenseStatus.CANCELLED) {
+                dto.setChargeAmount(DispenseCharge.of(d, inventoryItemRepository).orElse(null));
+                // QA D4753 (r82): and the patient's share of it when a plan covers it.
+                withShares(dto, d);
+            } else if (d.getStatus() != DispenseStatus.CANCELLED) {
+                withTopUpIfShort(dto, d, paidAmounts.getOrDefault(d.getId(), BigDecimal.ZERO));
+            }
             return dto;
         });
     }
@@ -2047,7 +2255,24 @@ public class DispenseServiceImpl implements DispenseService {
     @Transactional(readOnly = true)
     public Page<WorkQueuePrescriptionDTO> getWorkQueue(Pageable pageable, QueueClaimFilter claimFilter) {
         UUID hospitalId = roleValidator.requireActiveHospitalId();
-        Page<Prescription> page = workQueuePage(hospitalId, claimFilter, pageable);
+        return toWorkQueueRows(workQueuePage(hospitalId, claimFilter, null, pageable), hospitalId);
+    }
+
+    /**
+     * QA D2319: the queue held 34 rows in pages of 20, oldest first, with no way to find a patient: today's
+     * prescription was on page 2. The search reads the SAME queue (hospital, statuses, ended-stay rule, claim
+     * filter) narrowed in the database, so a match on any page is found and the rows carry the same claims,
+     * allergy alerts and attention reasons as the list.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public Page<WorkQueuePrescriptionDTO> searchWorkQueue(String term, Pageable pageable, QueueClaimFilter claimFilter) {
+        UUID hospitalId = roleValidator.requireActiveHospitalId();
+        String pattern = com.example.hms.utility.PatientMatchKeys.nameContainsPattern(term);
+        return toWorkQueueRows(workQueuePage(hospitalId, claimFilter, pattern, pageable), hospitalId);
+    }
+
+    private Page<WorkQueuePrescriptionDTO> toWorkQueueRows(Page<Prescription> page, UUID hospitalId) {
         List<Prescription> rows = page.getContent();
         Map<UUID, WorkQueueClaimDTO> claims = queueClaimService.activeClaimsFor(rows);
         Map<UUID, RefillRequest> latestRefills = latestRefillsFor(rows);
@@ -2089,7 +2314,8 @@ public class DispenseServiceImpl implements DispenseService {
      * own page and count queries; ALL (or claims switched off, or no caller
      * id for MINE) is today's list.
      */
-    private Page<Prescription> workQueuePage(UUID hospitalId, QueueClaimFilter claimFilter, Pageable pageable) {
+    private Page<Prescription> workQueuePage(UUID hospitalId, QueueClaimFilter claimFilter, String searchPattern,
+                                             Pageable pageable) {
         List<PrescriptionStatus> statuses = List.copyOf(WORK_QUEUE_STATUSES);
         QueueClaimFilter filter = claimFilter != null && queueClaimService.isEnabled()
                 ? claimFilter : QueueClaimFilter.ALL;
@@ -2099,12 +2325,20 @@ public class DispenseServiceImpl implements DispenseService {
                 if (callerId == null) {
                     throw new BusinessException("pharmacy.currentUserUnknown");
                 }
-                yield prescriptionRepository.findWorkQueueClaimedBy(hospitalId, statuses, callerId,
-                        queueClaimService.activeAfter(), pageable);
+                yield searchPattern == null
+                        ? prescriptionRepository.findWorkQueueClaimedBy(hospitalId, statuses, callerId,
+                                queueClaimService.activeAfter(), pageable)
+                        : prescriptionRepository.searchWorkQueueClaimedBy(hospitalId, statuses, searchPattern, callerId,
+                                queueClaimService.activeAfter(), pageable);
             }
-            case UNCLAIMED -> prescriptionRepository.findWorkQueueUnclaimed(hospitalId, statuses,
-                    queueClaimService.activeAfter(), pageable);
-            case ALL -> prescriptionRepository.findWorkQueue(hospitalId, statuses, pageable);
+            case UNCLAIMED -> searchPattern == null
+                    ? prescriptionRepository.findWorkQueueUnclaimed(hospitalId, statuses,
+                            queueClaimService.activeAfter(), pageable)
+                    : prescriptionRepository.searchWorkQueueUnclaimed(hospitalId, statuses, searchPattern,
+                            queueClaimService.activeAfter(), pageable);
+            case ALL -> searchPattern == null
+                    ? prescriptionRepository.findWorkQueue(hospitalId, statuses, pageable)
+                    : prescriptionRepository.searchWorkQueue(hospitalId, statuses, searchPattern, pageable);
         };
     }
 
@@ -2464,6 +2698,10 @@ public class DispenseServiceImpl implements DispenseService {
                     .firstName(p.getPatient().getFirstName())
                     .middleName(p.getPatient().getMiddleName())
                     .lastName(p.getPatient().getLastName())
+                    // QA D4185 (r81): the record number at the order's hospital, and the date of birth.
+                    .mrn(com.example.hms.mapper.pharmacy.PatientIdentityLine.mrnOf(p.getPatient(),
+                            p.getHospital() != null ? p.getHospital().getId() : null))
+                    .dateOfBirth(com.example.hms.mapper.pharmacy.PatientIdentityLine.dateOfBirthOf(p.getPatient()))
                     .build();
         }
         WorkQueuePrescriptionDTO.Staff staff = null;

@@ -719,6 +719,36 @@ class UserRoleHospitalAssignmentServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("K4: the registrar's and the hospital's copies say where the code went (masked), never the code")
+    void k4_theRegistrarsAndTheHospitalsCopiesCarryNoCode() {
+        role.setName("ROLE_PATIENT");
+        role.setCode("ROLE_PATIENT");
+        assignee.setPhoneNumber("+22670123456");
+        hospital.setPhoneNumber("+22625300000");
+        User registrar = new User();
+        registrar.setId(UUID.randomUUID());
+        registrar.setPhoneNumber("+22699999999");
+        assignment.setRegisteredBy(registrar);
+        when(assignmentRepository.findById(assignment.getId())).thenReturn(Optional.of(assignment));
+
+        service.sendNotifications(assignment.getId());
+
+        // The person activated gets the code; the two copies get the masked number it went to.
+        org.mockito.ArgumentCaptor<Object[]> own = org.mockito.ArgumentCaptor.forClass(Object[].class);
+        verify(messageSource).getMessage(eq("sms.activation.patient"), own.capture(), anyString(), any());
+        assertThat(own.getValue()).contains(VALID_PIN);
+        for (String copy : java.util.List.of("sms.activation.registrar", "sms.activation.hospital")) {
+            org.mockito.ArgumentCaptor<Object[]> args = org.mockito.ArgumentCaptor.forClass(Object[].class);
+            verify(messageSource).getMessage(eq(copy), args.capture(), anyString(), any());
+            assertThat(args.getValue()).as(copy).doesNotContain(VALID_PIN).contains("+226*****56");
+            assertThat(java.util.Arrays.toString(args.getValue())).as(copy)
+                .doesNotContain(VALID_PIN, "+22670123456", "Doe");
+        }
+        verify(smsService).send("+22699999999", "sms.activation.registrar");
+        verify(smsService).send("+22625300000", "sms.activation.hospital");
+    }
+
+    @Test
     void qaD1840_aPlatformWideAssignmentIsWordedAsSuchNeverAsTheScopeCode() {
         // A super-admin's assignment has no hospital: the mail and both SMS name
         // the platform, and no message is composed with the scope code GLOBAL.
@@ -733,7 +763,7 @@ class UserRoleHospitalAssignmentServiceImplTest {
         service.sendNotifications(assignment.getId());
 
         // The mocked bundle answers each lookup with its key (the default).
-        verify(smsService).send("+22670123456", "sms.activation.staff.platform");
+        verify(smsService).sendTracked("+22670123456", "sms.activation.staff.platform");
         verify(smsService).send("+22699999999", "sms.activation.registrar.platform");
         verify(emailService).sendRoleAssignmentConfirmationEmail(eq("jdoe@hospital.com"), anyString(), anyString(),
             org.mockito.ArgumentMatchers.isNull(), anyString(), anyString(), any(),
@@ -749,7 +779,7 @@ class UserRoleHospitalAssignmentServiceImplTest {
         assignee.setPhoneNumber("+22670123456");
         when(assignmentRepository.findById(assignment.getId())).thenReturn(Optional.of(assignment));
         doThrow(new com.example.hms.service.integration.SmsRecipientNotAllowedException())
-            .when(smsService).send(eq("+22670123456"), anyString());
+            .when(smsService).sendTracked(eq("+22670123456"), anyString());
 
         com.example.hms.utility.ActivationDeliveryTracker.open();
         try {
@@ -2254,8 +2284,85 @@ class UserRoleHospitalAssignmentServiceImplTest {
             // The cooldown: the claim refuses a code sent less than five minutes before now.
             assertThat(cutoff.getValue().plusMinutes(5)).isEqualTo(now.getValue());
             org.mockito.ArgumentCaptor<String> to = org.mockito.ArgumentCaptor.forClass(String.class);
-            verify(smsService, org.mockito.Mockito.atLeastOnce()).send(to.capture(), anyString());
-            assertThat(to.getAllValues()).contains("+22670000003").doesNotContain("+22670000001", "+22670000002");
+            verify(smsService).sendTracked(to.capture(), anyString());
+            assertThat(to.getAllValues()).containsExactly("+22670000003");
+            verify(smsService, never()).send(anyString(), anyString());
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA D4712: an accepted activation SMS is tracked by ids, with the number masked")
+    void qaD4712_anAcceptedActivationSmsIsTracked() {
+        com.example.hms.service.sms.SmsDeliveryReceiptService receipts =
+            org.mockito.Mockito.mock(com.example.hms.service.sms.SmsDeliveryReceiptService.class);
+        service.setSmsDeliveryReceipts(receipts);
+        assignee.setPhoneNumber("+22670123456");
+        when(assignmentRepository.findById(assignment.getId())).thenReturn(Optional.of(assignment));
+        when(smsService.deliversRealSms()).thenReturn(true);
+        when(smsService.sendTracked(eq("+22670123456"), anyString()))
+            .thenReturn(new SmsService.SmsSendReceipt("orange", "abc-1"));
+
+        service.sendNotifications(assignment.getId());
+
+        verify(receipts).recordAccepted("orange", "abc-1", "ACTIVATION", hospital.getId(), assignment.getId(),
+            "+226*****56");
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA D4712: the mock transport tracks nothing, and a tracking failure never fails the send")
+    void qaD4712_noTrackingOverTheMock_andTrackingNeverBreaksTheSend() {
+        com.example.hms.service.sms.SmsDeliveryReceiptService receipts =
+            org.mockito.Mockito.mock(com.example.hms.service.sms.SmsDeliveryReceiptService.class);
+        service.setSmsDeliveryReceipts(receipts);
+        assignee.setPhoneNumber("+22670123456");
+        when(assignmentRepository.findById(assignment.getId())).thenReturn(Optional.of(assignment));
+        when(smsService.sendTracked(eq("+22670123456"), anyString()))
+            .thenReturn(new SmsService.SmsSendReceipt("orange", "abc-1"));
+
+        // The mock: nothing real went out, so nothing is tracked.
+        when(smsService.deliversRealSms()).thenReturn(false);
+        service.sendNotifications(assignment.getId());
+        org.mockito.Mockito.verifyNoInteractions(receipts);
+
+        // A real send whose tracking fails is still reported SENT.
+        when(smsService.deliversRealSms()).thenReturn(true);
+        doThrow(new IllegalStateException("db down")).when(receipts)
+            .recordAccepted(any(), any(), any(), any(), any(), any());
+        com.example.hms.utility.ActivationDeliveryTracker.open();
+        try {
+            service.sendNotifications(assignment.getId());
+            assertThat(com.example.hms.utility.ActivationDeliveryTracker.close())
+                .filteredOn(r -> "SMS".equals(r.getChannel()) && "ACTIVATION".equals(r.getPurpose()))
+                .singleElement()
+                .satisfies(r -> assertThat(r.getOutcome()).isEqualTo("SENT"));
+        } finally {
+            com.example.hms.utility.ActivationDeliveryTracker.close();
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA D4712: the desk reads the SMS state of its own hospital's invitation only")
+    void qaD4712_theDeskReadsTheSmsStateOfItsOwnInvitation() {
+        com.example.hms.service.sms.SmsDeliveryReceiptService receipts =
+            org.mockito.Mockito.mock(com.example.hms.service.sms.SmsDeliveryReceiptService.class);
+        service.setSmsDeliveryReceipts(receipts);
+        try {
+            deskCaller("ROLE_RECEPTIONIST");
+            UUID patientId = pendingPatientInvitation();
+            com.example.hms.payload.dto.PortalActivationSmsStatusDTO status =
+                new com.example.hms.payload.dto.PortalActivationSmsStatusDTO("NO_RECEIPT", LocalDateTime.now(),
+                    "+226*****56", false, true, false);
+            when(receipts.latestActivationSms(assignment.getId(), hospital.getId())).thenReturn(Optional.of(status));
+
+            assertThat(service.patientActivationSmsStatus(patientId, hospital.getId())).contains(status);
+            // Another hospital finds no invitation: refused as missing, nothing read.
+            UUID elsewhere = UUID.randomUUID();
+            org.assertj.core.api.Assertions.assertThatThrownBy(
+                    () -> service.patientActivationSmsStatus(patientId, elsewhere))
+                .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+            verify(receipts, never()).latestActivationSms(any(), eq(elsewhere));
         } finally {
             org.springframework.security.core.context.SecurityContextHolder.clearContext();
         }
@@ -2330,5 +2437,90 @@ class UserRoleHospitalAssignmentServiceImplTest {
         assertThat(real.isConfirmationVerified()).isFalse();
         assertThat(unknown).usingRecursiveComparison().ignoringFields("assignmentCode").isEqualTo(real);
         verify(assignmentRepository, never()).findByAssignmentCode(any());
+    }
+
+    // ---- QA D4269: no portal account of their own for a child under 13
+
+    private com.example.hms.model.Patient patientInvitationBorn(java.time.LocalDate dateOfBirth) {
+        UUID patientId = pendingPatientInvitation();
+        com.example.hms.model.Patient patient = patientRepository.findByIdUnscoped(patientId).orElseThrow();
+        patient.setDateOfBirth(dateOfBirth);
+        lenient().when(patientRepository.findIdsByUserId(assignee.getId())).thenReturn(List.of(patientId));
+        service.setMinorPortalRights(new com.example.hms.service.recordaccess.MinorPortalRightsGuard(
+            auditEventLogService, java.time.Clock.systemDefaultZone()));
+        return patient;
+    }
+
+    @Test
+    void verifyAssignmentByCode_doesNotActivateAChildUnder13sOwnAccount_D4269() {
+        patientInvitationBorn(java.time.LocalDate.now().minusYears(9));
+        assignment.setActive(false);
+        when(assignmentRepository.findByAssignmentCode(VALID_CODE)).thenReturn(Optional.of(assignment));
+
+        assertThatThrownBy(() -> service.verifyAssignmentByCode(VALID_CODE, VALID_PIN))
+            .isInstanceOf(com.example.hms.exception.BusinessException.class)
+            .extracting("messageKey").isEqualTo("portal.minor.noAccountUnder13");
+
+        assertThat(assignment.getActive()).isFalse();
+        assertThat(assignment.getConfirmationVerifiedAt()).isNull();
+        verify(assignmentRepository, never()).save(any());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void verifyAssignmentByCode_activatesFrom13_D4269() {
+        patientInvitationBorn(java.time.LocalDate.now().minusYears(13));
+        when(assignmentRepository.findByAssignmentCode(VALID_CODE)).thenReturn(Optional.of(assignment));
+        when(assignmentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(service.verifyAssignmentByCode(VALID_CODE, VALID_PIN).isConfirmationVerified()).isTrue();
+    }
+
+    @Test
+    void theDeskIsShownNoCodeAndResendsNoneForAChildUnder13_D4269() {
+        try {
+            deskCaller("ROLE_RECEPTIONIST");
+            com.example.hms.model.Patient child = patientInvitationBorn(java.time.LocalDate.now().minusYears(9));
+            UUID childId = child.getId();
+
+            assertThatThrownBy(() -> service.revealPatientActivationCode(childId, hospital.getId()))
+                .isInstanceOf(com.example.hms.exception.BusinessException.class)
+                .extracting("messageKey").isEqualTo("portal.minor.noAccountUnder13");
+            assertThatThrownBy(() -> service.resendPatientActivation(childId, hospital.getId()))
+                .isInstanceOf(com.example.hms.exception.BusinessException.class)
+                .extracting("messageKey").isEqualTo("portal.minor.noAccountUnder13");
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    void theGenericAssignmentPathsShowRegenerateAndResendNoCodeForAChildUnder13_D4804() {
+        patientInvitationBorn(java.time.LocalDate.now().minusYears(8));
+        actAsRegistrar(true);
+        UUID id = assignment.getId();
+
+        assertThatThrownBy(() -> service.revealActivationCode(id))
+            .isInstanceOf(com.example.hms.exception.BusinessException.class)
+            .hasMessageNotContaining(VALID_PIN)
+            .extracting("messageKey").isEqualTo("portal.minor.noAccountUnder13");
+        assertThatThrownBy(() -> service.regenerateAssignmentCode(id, true))
+            .isInstanceOf(com.example.hms.exception.BusinessException.class)
+            .extracting("messageKey").isEqualTo("portal.minor.noAccountUnder13");
+        assertThatThrownBy(() -> service.resendNotifications(id))
+            .isInstanceOf(com.example.hms.exception.BusinessException.class)
+            .extracting("messageKey").isEqualTo("portal.minor.noAccountUnder13");
+
+        assertThat(assignment.getConfirmationCode()).isEqualTo(VALID_PIN);
+        verify(assignmentRepository, never()).save(any());
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
+    void theGenericRevealStillShowsTheRegistrarACodeFrom13_D4804() {
+        patientInvitationBorn(java.time.LocalDate.now().minusYears(13));
+        actAsRegistrar(true);
+
+        assertThat(service.revealActivationCode(assignment.getId()).confirmationCode()).isEqualTo(VALID_PIN);
     }
 }

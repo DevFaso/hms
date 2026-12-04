@@ -1,6 +1,7 @@
 package com.example.hms.service.impl;
 
 import com.example.hms.exception.BusinessException;
+import com.example.hms.exception.FieldBusinessException;
 import com.example.hms.exception.ResourceNotFoundException;
 import com.example.hms.model.Hospital;
 import com.example.hms.model.Patient;
@@ -52,6 +53,8 @@ public class PatientGuarantorServiceImpl implements PatientGuarantorService {
             throw new ResourceNotFoundException("patient.notFound", patientId);
         }
 
+        // QA D4227 (r81): the same person is not added twice to the same patient here.
+        requireNotDuplicate(patientId, hospitalId, null, request);
         boolean primary = Boolean.TRUE.equals(request.getPrimary());
         if (primary) {
             demoteExistingPrimary(patientId, hospitalId);
@@ -67,13 +70,16 @@ public class PatientGuarantorServiceImpl implements PatientGuarantorService {
             .primary(primary)
             .notes(request.getNotes())
             .build();
-        return toDto(guarantorRepository.save(guarantor));
+        PatientGuarantor saved = guarantorRepository.save(guarantor);
+        keepOnePrimary(patientId, hospitalId, saved);
+        return toDto(saved);
     }
 
     @Override
     public GuarantorResponseDTO update(UUID patientId, UUID guarantorId, UUID hospitalId,
                                        GuarantorRequestDTO request) {
         PatientGuarantor guarantor = loadScoped(patientId, guarantorId, hospitalId);
+        requireNotDuplicate(patientId, guarantor.getHospital().getId(), guarantor.getId(), request);
         boolean wantsPrimary = Boolean.TRUE.equals(request.getPrimary());
         if (wantsPrimary && !guarantor.isPrimary()) {
             demoteExistingPrimary(patientId, guarantor.getHospital().getId());
@@ -87,7 +93,9 @@ public class PatientGuarantorServiceImpl implements PatientGuarantorService {
             guarantor.setPrimary(wantsPrimary);
         }
         guarantor.setNotes(request.getNotes());
-        return toDto(guarantorRepository.save(guarantor));
+        PatientGuarantor saved = guarantorRepository.save(guarantor);
+        keepOnePrimary(patientId, guarantor.getHospital().getId(), saved);
+        return toDto(saved);
     }
 
     @Override
@@ -116,7 +124,11 @@ public class PatientGuarantorServiceImpl implements PatientGuarantorService {
         guarantor.setDeactivationReason(kept.length() > 500 ? kept.substring(0, 500) : kept);
         guarantor.setDeactivatedAt(java.time.LocalDateTime.now(java.time.ZoneId.systemDefault()));
         guarantor.setDeactivatedByUserId(actorUserId);
-        return toDto(guarantorRepository.save(guarantor));
+        PatientGuarantor saved = guarantorRepository.save(guarantor);
+        // QA D4227: the primary switched off, another active guarantor takes its place.
+        keepOnePrimary(patientId, guarantor.getHospital() != null ? guarantor.getHospital().getId() : hospitalId,
+            saved);
+        return toDto(saved);
     }
 
     @Override
@@ -125,11 +137,18 @@ public class PatientGuarantorServiceImpl implements PatientGuarantorService {
         if (guarantor.isActive()) {
             throw new BusinessException("guarantor.alreadyActive");
         }
+        // Review of #1421 (F3): switched back on, it must not be the same person as a guarantor active meanwhile.
+        requireNotDuplicate(patientId, guarantor.getHospital() != null ? guarantor.getHospital().getId() : hospitalId,
+            guarantor.getId(), GuarantorRequestDTO.builder().fullName(guarantor.getFullName())
+                .phone(guarantor.getPhone()).email(guarantor.getEmail()).build());
         guarantor.setActive(true);
         guarantor.setDeactivationReason(null);
         guarantor.setDeactivatedAt(null);
         guarantor.setDeactivatedByUserId(null);
-        return toDto(guarantorRepository.save(guarantor));
+        PatientGuarantor saved = guarantorRepository.save(guarantor);
+        keepOnePrimary(patientId, guarantor.getHospital() != null ? guarantor.getHospital().getId() : hospitalId,
+            saved);
+        return toDto(saved);
     }
 
     private PatientGuarantor loadScoped(UUID patientId, UUID guarantorId, UUID hospitalId) {
@@ -142,6 +161,61 @@ public class PatientGuarantorServiceImpl implements PatientGuarantorService {
             throw new ResourceNotFoundException("guarantor.notFound", guarantorId);
         }
         return guarantor;
+    }
+
+    /**
+     * QA D4227 (r81): an active guarantor of the same patient here with the same name (case and
+     * spacing ignored) and the same phone or e-mail, or with neither on both rows, is the same person: refused.
+     */
+    private void requireNotDuplicate(UUID patientId, UUID hospitalId, UUID self, GuarantorRequestDTO request) {
+        String name = normalised(request.getFullName());
+        String phone = digits(request.getPhone());
+        String email = normalised(request.getEmail());
+        for (PatientGuarantor other : guarantorRepository.findByPatient_IdAndHospital_IdAndActiveTrue(patientId,
+                hospitalId)) {
+            if (Objects.equals(other.getId(), self) || !name.equals(normalised(other.getFullName()))) {
+                continue;
+            }
+            String otherPhone = digits(other.getPhone());
+            String otherEmail = normalised(other.getEmail());
+            boolean samePhone = !phone.isEmpty() && phone.equals(otherPhone);
+            boolean sameEmail = !email.isEmpty() && email.equals(otherEmail);
+            boolean noContact = phone.isEmpty() && email.isEmpty() && otherPhone.isEmpty() && otherEmail.isEmpty();
+            if (samePhone || sameEmail || noContact) {
+                throw new FieldBusinessException("fullName", "guarantor.duplicate", other.getFullName());
+            }
+        }
+    }
+
+    private static String normalised(String text) {
+        return text == null ? "" : text.trim().replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private static String digits(String phone) {
+        return phone == null ? "" : phone.replaceAll("\\D", "");
+    }
+
+    /**
+     * QA D4227 (r81): while a patient has an active guarantor here, exactly one is primary. When none is (the
+     * primary was switched off, or the first one was added without the box ticked), the oldest active one becomes
+     * primary.
+     */
+    private void keepOnePrimary(UUID patientId, UUID hospitalId, PatientGuarantor justSaved) {
+        if (hospitalId == null || (justSaved.isActive() && justSaved.isPrimary())) {
+            return;
+        }
+        List<PatientGuarantor> active = guarantorRepository.findByPatient_IdAndHospital_IdAndActiveTrue(patientId,
+            hospitalId);
+        if (active.isEmpty() || active.stream().anyMatch(PatientGuarantor::isPrimary)) {
+            return;
+        }
+        PatientGuarantor oldest = active.stream()
+            .min(java.util.Comparator.comparing(PatientGuarantor::getCreatedAt,
+                    java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()))
+                .thenComparing(guarantor -> String.valueOf(guarantor.getId())))
+            .orElseThrow();
+        oldest.setPrimary(true);
+        guarantorRepository.save(oldest);
     }
 
     private void demoteExistingPrimary(UUID patientId, UUID hospitalId) {

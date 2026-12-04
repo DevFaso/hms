@@ -100,7 +100,7 @@ describe('ShellComponent — MVP-5 nav role filter', () => {
     ]);
     impersonationStub.refreshActive.and.returnValue(of(null) as never);
 
-    const idleStub = jasmine.createSpyObj<IdleService>('IdleService', ['start', 'stop']);
+    const idleStub = jasmine.createSpyObj<IdleService>('IdleService', ['start', 'stop', 'release']);
 
     TestBed.configureTestingModule({
       imports: [ShellComponent, TranslateModule.forRoot()],
@@ -142,6 +142,29 @@ describe('ShellComponent — MVP-5 nav role filter', () => {
   }
 
   afterEach(() => TestBed.resetTestingModule());
+
+  it('allows laboratory scientists to open the scoped inventory and instrument views', () => {
+    const shell = routes.find((route) =>
+      route.children?.some((child) => child.path === 'lab-inventory'),
+    );
+    expect(shell).toBeDefined();
+    for (const path of ['lab-inventory', 'lab-instruments']) {
+      const route = shell!.children!.find((child) => child.path === path);
+      expect(route?.data?.['requiresHospitalScope']).toBeTrue();
+      expect(route?.data?.['roles']).toContain('ROLE_LAB_SCIENTIST');
+    }
+  });
+
+  it('lists Instruments and Inventaire in the nav of a laboratory scientist (r81 D4171)', () => {
+    const { items } = createComponent({
+      activeRole: 'ROLE_LAB_SCIENTIST',
+      roles: ['ROLE_LAB_SCIENTIST'],
+      wildcardPermission: false,
+    });
+    const routes = items.map((item) => item.route);
+    expect(routes).toContain('/lab-instruments');
+    expect(routes).toContain('/lab-inventory');
+  });
 
   it('names every facility-only network workspace, including routes absent from navigation', () => {
     const { items, component } = createComponent({
@@ -1202,7 +1225,7 @@ describe('ShellComponent — onNavKeydown (row 11 keyboard reorder)', () => {
       'refreshActive',
     ]);
     impersonationStub.refreshActive.and.returnValue(of(null) as never);
-    const idleStub = jasmine.createSpyObj<IdleService>('IdleService', ['start', 'stop']);
+    const idleStub = jasmine.createSpyObj<IdleService>('IdleService', ['start', 'stop', 'release']);
 
     TestBed.configureTestingModule({
       imports: [ShellComponent, TranslateModule.forRoot()],
@@ -1404,9 +1427,15 @@ describe('ShellComponent — inbox surfaces live in the topbar', () => {
     Object.defineProperty(impersonationStub, 'nearingExpiry', { value: () => false });
     Object.defineProperty(impersonationStub, 'remainingMs', { value: () => 0 });
 
-    const idleStub = jasmine.createSpyObj<IdleService>('IdleService', ['start', 'stop']);
+    const idleStub = jasmine.createSpyObj<IdleService>('IdleService', [
+      'start',
+      'stop',
+      'release',
+      'ensureServerLock',
+    ]);
     // idle.locked() decides whether the lock screen paints over the shell.
-    Object.defineProperty(idleStub, 'locked', { value: () => false });
+    Object.defineProperty(idleStub, 'locked', { value: () => screenLocked() });
+    Object.defineProperty(idleStub, 'contentHidden', { value: () => screenLocked() });
 
     const broadcastStub = jasmine.createSpyObj<EmergencyBroadcastService>(
       'EmergencyBroadcastService',
@@ -1443,6 +1472,10 @@ describe('ShellComponent — inbox surfaces live in the topbar', () => {
     return TestBed.createComponent(ShellComponent);
   }
 
+  /** What the idle stub reports: the screen is locked and the page behind it hidden. */
+  const screenLocked = signal(false);
+  afterEach(() => screenLocked.set(false));
+
   function broadcastSpy(): jasmine.SpyObj<EmergencyBroadcastService> {
     return TestBed.inject(EmergencyBroadcastService) as jasmine.SpyObj<EmergencyBroadcastService>;
   }
@@ -1452,6 +1485,33 @@ describe('ShellComponent — inbox surfaces live in the topbar', () => {
     TestBed.inject(RoleContextService).markSessionResolved();
     fixture.detectChanges();
     expect(broadcastSpy().connect).toHaveBeenCalledTimes(1);
+  });
+
+  // r81 D4262: while the screen is locked, the shell's page is not in the document.
+  it('takes the whole page out of the document while the screen is locked, and puts it back', () => {
+    const fixture = build(['ROLE_DOCTOR'], 'ROLE_DOCTOR');
+    const host = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(host);
+    fixture.detectChanges();
+    const main = host.querySelector('#main-content');
+    expect(main).not.toBeNull();
+    expect(host.querySelector('app-lock-screen')).toBeNull();
+
+    screenLocked.set(true);
+    fixture.detectChanges();
+
+    expect(host.querySelector('#main-content')).toBeNull();
+    expect(host.querySelector('.sidebar')).toBeNull();
+    expect(host.querySelector('.toast-container')).toBeNull();
+    expect(host.querySelector('app-lock-screen')).not.toBeNull();
+    // Nothing but the lock screen is left to read.
+    const lockText = host.querySelector<HTMLElement>('app-lock-screen')!.innerText.trim();
+    expect(host.innerText.trim()).toBe(lockText);
+
+    screenLocked.set(false);
+    fixture.detectChanges();
+    expect(host.querySelector('#main-content')).toBe(main);
+    fixture.destroy();
   });
 
   // QA D1125 (D1004 class, round 20): the bell panel and the profile menu
@@ -1871,6 +1931,17 @@ describe('ShellComponent — route-level hospital scope gate', () => {
         'bed-management',
         // QA r65 D2767: the break-glass register is one hospital's.
         'break-glass-review',
+        // QA D5001 (r82): the insurer claims, the day's tills and the pharmacy
+        // stock count, consumption and checkout read one pinned hospital.
+        'billing/bordereaux',
+        'billing/bordereaux/:id',
+        'billing/reglements-assureurs',
+        'billing/creances-assureurs',
+        'billing/parts-assureurs',
+        'billing/caisses',
+        'pharmacy/stock-count',
+        'pharmacy/consumption',
+        'pharmacy/checkout',
       ].sort(),
     );
   });

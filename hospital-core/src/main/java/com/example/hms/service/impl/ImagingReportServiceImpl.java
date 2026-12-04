@@ -138,6 +138,8 @@ public class ImagingReportServiceImpl implements ImagingReportService {
         // QA D1098 (round 19): reports were written and signed FINAL on
         // cancelled orders. A cancelled order takes no result: place a new one.
         requireOrderNotCancelled(imagingOrder);
+        // QA D4140, D4142: a report is written on an exam that took place, on an order a physician stands behind.
+        new com.example.hms.service.imaging.ImagingOrderAuthorisation(roleValidator).requireExamTookPlace(imagingOrder);
         Hospital hospital = imagingOrder.getHospital();
         if (hospital == null) {
             throw new BusinessException("imaging.report.orderWithoutHospital");
@@ -227,6 +229,8 @@ public class ImagingReportServiceImpl implements ImagingReportService {
             throw new BusinessException("imaging.report.orderMustRemain");
         }
         requireOrderNotCancelled(imagingOrder);
+        // QA D4142: nor is a draft revised on an exam that never started.
+        new com.example.hms.service.imaging.ImagingOrderAuthorisation(roleValidator).requireExamTookPlace(imagingOrder);
         if (request.getImagingOrderId() != null
             && !Objects.equals(imagingOrder.getId(), request.getImagingOrderId())) {
             // Re-pointing a report at a different order would move it between
@@ -264,6 +268,9 @@ public class ImagingReportServiceImpl implements ImagingReportService {
         // QA D930 class: a colleague does not sign another clinician's read.
         requireReportAuthor(report);
         requireOrderNotCancelled(report.getImagingOrder());
+        // QA D4140, D4142: nor is a report signed on an exam that never started.
+        new com.example.hms.service.imaging.ImagingOrderAuthorisation(roleValidator)
+            .requireExamTookPlace(report.getImagingOrder());
 
         if (report.isSigned()) {
             throw new BusinessException("imaging.report.alreadySigned");
@@ -341,12 +348,20 @@ public class ImagingReportServiceImpl implements ImagingReportService {
             throw new AccessDeniedException(
                 "Only a clinician with a staff profile at this hospital can acknowledge a critical finding.");
         }
+        boolean selfAcknowledged = requireNotReportAuthor(report);
 
         report.setCriticalResultAcknowledgedBy(acknowledger);
         report.setCriticalResultAcknowledgedAt(LocalDateTime.now());
         report.setUpdatedBy(roleValidator.getCurrentUserId());
 
-        appendStatusHistory(report, report.getReportStatus(), ImagingReportHistoryEvent.CRITICAL_ACKNOWLEDGED.storedText(), acknowledger, null);
+        appendStatusHistory(report, report.getReportStatus(), ImagingReportHistoryEvent.CRITICAL_ACKNOWLEDGED.storedText(), acknowledger,
+            selfAcknowledged ? SELF_ACKNOWLEDGED_NOTE : null);
+        // The audit row of the acknowledgement says when its author, the ordering provider himself, gave it.
+        ImagingOrder ordered = report.getImagingOrder();
+        com.example.hms.security.audit.WriteAuditDetail.describe(
+            com.example.hms.enums.AuditEventType.IMAGING_RESULT_UPDATED, report.getId(),
+            ordered != null && ordered.getPatient() != null ? ordered.getPatient().getId() : null,
+            java.util.Map.of("criticalAcknowledgement", true, "selfAcknowledged", selfAcknowledged));
 
         return imagingReportMapper.toResponseDTO(imagingReportRepository.save(report));
     }
@@ -869,6 +884,36 @@ public class ImagingReportServiceImpl implements ImagingReportService {
         }
         throw new com.example.hms.exception.ClientSafeAccessDeniedException(
             com.example.hms.utility.MessageUtil.resolveOrRaw("imaging.report.authorOnly"));
+    }
+
+    /**
+     * QA D4951 (r82): the acknowledgement of a critical finding is the treating clinicians' receipt of it. The
+     * radiologist (or doctor) who interpreted or signed the report is its sender: his own acknowledgement ended the
+     * escalation and then refused the prescriber's, though no treating clinician had taken the call. The lab rule is
+     * the same (the laboratory never reads back its own critical value). Another radiologist may still acknowledge.
+     */
+    private boolean requireNotReportAuthor(ImagingReport report) {
+        UUID caller = roleValidator.getCurrentUserId();
+        if (caller == null) {
+            return false;
+        }
+        if (!caller.equals(userIdOf(report.getSignedBy())) && !caller.equals(userIdOf(report.getInterpretingProvider()))) {
+            return false;
+        }
+        // Owner decision 2026-11-28 (review of #1411): in a clinic with one doctor, the author of the report is also
+        // the doctor who ordered it and treats the patient; his acknowledgement stands, and is recorded as his own.
+        ImagingOrder order = report.getImagingOrder();
+        if (order != null && caller.equals(order.getOrderingProviderUserId())) {
+            return true;
+        }
+        throw new com.example.hms.exception.BusinessException("imaging.report.criticalAckByAuthor");
+    }
+
+    /** The history line of a critical finding acknowledged by its author, who also ordered the study. */
+    static final String SELF_ACKNOWLEDGED_NOTE = "SELF_ACKNOWLEDGED: author is the ordering provider";
+
+    private static UUID userIdOf(Staff staff) {
+        return staff != null && staff.getUser() != null ? staff.getUser().getId() : null;
     }
 
     /** The authenticated caller's staff profile AT THIS HOSPITAL, or null. */

@@ -1,5 +1,5 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateModule } from '@ngx-translate/core';
@@ -256,6 +256,55 @@ describe('MicrobiologyComponent', () => {
     expect(microServiceSpy.create).toHaveBeenCalledTimes(1);
   });
 
+  it('QA D4176: the culture form offers only open orders of a culture test, with code and date', () => {
+    const order = (over: Record<string, unknown>) =>
+      ({
+        id: 'o',
+        labOrderCode: 'LAB-000025',
+        patientFullName: 'Boukary BTest',
+        labTestName: 'ECBU',
+        orderDatetime: '2026-11-27T05:20:00',
+        status: 'RECEIVED',
+        labTestCulture: true,
+        ...over,
+      }) as never;
+    labServiceSpy.listOrders.and.returnValue(
+      of([
+        order({ id: 'culture-open' }),
+        order({ id: 'culture-done', status: 'COMPLETED' }),
+        order({ id: 'culture-void', status: 'ENTERED_IN_ERROR' }),
+        order({ id: 'glycaemia', labTestName: 'Glycémie à jeun', labTestCulture: false }),
+        order({ id: 'old-server', labTestName: 'Kaliémie', labTestCulture: undefined }),
+      ]),
+    );
+    fixture.detectChanges();
+    component.openCreateModal();
+    fixture.detectChanges();
+
+    expect(component.orders().map((o) => o.id)).toEqual(['culture-open']);
+    const el: HTMLElement = fixture.nativeElement;
+    const options = Array.from(el.querySelectorAll('#create-order option')).slice(1);
+    expect(options.length).toBe(1);
+    expect(options[0].textContent).toContain('LAB-000025');
+    expect(options[0].textContent).toContain('2026');
+    expect(options[0].textContent).toContain('Boukary BTest — ECBU');
+    expect(el.querySelector('[data-testid="create-order-hint"]')?.textContent).toContain(
+      'MICRO.ORDERS_CULTURE_ONLY',
+    );
+  });
+
+  it('QA D4176: with no open culture order the form says so', () => {
+    labServiceSpy.listOrders.and.returnValue(of([]));
+    fixture.detectChanges();
+    component.openCreateModal();
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('[data-testid="create-order-hint"]')?.textContent).toContain(
+      'MICRO.ORDERS_NONE_OPEN',
+    );
+  });
+
   it('adds a susceptibility row with the chosen interpretation', () => {
     microServiceSpy.list.and.returnValue(
       of(
@@ -454,5 +503,69 @@ describe('MicrobiologyComponent', () => {
       expect(history).toBeTruthy();
       expect(history.textContent).toContain('Escherichia coli');
     });
+  });
+});
+
+// QA D4145 (r81, r82): the list names the order and the organisms; a link from the lab order opens the report.
+describe('MicrobiologyComponent — QA D4145', () => {
+  it('lists the order code and the organisms, and opens the report a link names', async () => {
+    const micro = jasmine.createSpyObj<MicroService>('MicroService', ['list', 'get']);
+    const report = {
+      id: 'c9',
+      labOrderId: 'o9',
+      labOrderCode: 'LAB-000062',
+      labTestName: 'ECBU',
+      patientId: 'p1',
+      patientName: 'Salimata Test',
+      status: 'FINAL',
+      growthResult: 'GROWTH',
+      createdAt: '2026-11-28T10:00:00',
+      isolates: [{ id: 'i1', organismName: 'Proteus mirabilis', susceptibilities: [] }],
+      corrections: [],
+    } as unknown as MicroCultureResponse;
+    micro.list.and.returnValue(
+      of({ content: [report], totalElements: 1, totalPages: 1, number: 0 }),
+    );
+    micro.get.and.returnValue(of(report));
+    const lab = jasmine.createSpyObj<LabService>('LabService', ['listOrders']);
+    lab.listOrders.and.returnValue(of([]));
+    await TestBed.configureTestingModule({
+      imports: [MicrobiologyComponent, TranslateModule.forRoot()],
+      providers: [
+        provideHttpClient(withXhr()),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: MicroService, useValue: micro },
+        { provide: LabService, useValue: lab },
+        {
+          provide: ToastService,
+          useValue: jasmine.createSpyObj('ToastService', ['success', 'error', 'info']),
+        },
+        {
+          provide: RoleContextService,
+          useValue: roleContextStub({
+            superAdmin: false,
+            hospitalId: 'h1',
+            roles: ['ROLE_DOCTOR'],
+          }),
+        },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap: convertToParamMap({ culture: 'c9' }) } },
+        },
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(MicrobiologyComponent);
+    fixture.detectChanges();
+
+    const row = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="cultures-table"] tbody tr',
+    );
+    expect(row?.textContent).toContain('LAB-000062');
+    expect(row?.querySelector('[data-testid="culture-organisms"]')?.textContent).toContain(
+      'Proteus mirabilis',
+    );
+    expect(micro.get).toHaveBeenCalledWith('c9');
+    expect(fixture.componentInstance.selected()?.id).toBe('c9');
   });
 });

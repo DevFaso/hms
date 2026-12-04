@@ -126,6 +126,8 @@ class InvoiceCoverageServiceTest {
         when(roles.requireActiveHospitalId()).thenReturn(HOSPITAL_A);
         when(roles.getCurrentUserId()).thenReturn(BILLING_A);
         when(roles.canDecidePayerShare(BILLING_A, HOSPITAL_A)).thenReturn(true);
+        // Review of #1394 (F2): the user who refuses a whole share is a hospital admin or an accountant.
+        when(roles.canSettleInsurerClaims(BILLING_A, HOSPITAL_A)).thenReturn(true);
 
         invoice = invoice(HOSPITAL_A);
         // RAMU, Formule Base 80 %, laboratoire exclu, plafond annuel 150 000 F.
@@ -159,9 +161,12 @@ class InvoiceCoverageServiceTest {
             .build();
         tdrItem.setId(UUID.randomUUID());
         when(priceItems.findAllById(any())).thenReturn(List.of(tdrItem));
+        // QA D3980: the checkout stamps what each line bills (a line with no category is never covered).
         consultation = line("2000", ItemCategory.SERVICE, null, 1);
+        consultation.setCoverageCategory(PriceListCategory.CONSULTATION);
         tdr = line("1500", ItemCategory.GENERAL, tdrItem.getId(), 2);
         xray = line("5000", ItemCategory.SERVICE, null, 3);
+        xray.setCoverageCategory(PriceListCategory.IMAGING);
         lines = new ArrayList<>(List.of(consultation, tdr, xray));
         when(items.findByBillingInvoiceId(invoice.getId())).thenAnswer(call -> lines);
         invoice.setTotalAmount(new BigDecimal("8500"));
@@ -188,6 +193,11 @@ class InvoiceCoverageServiceTest {
             Optional.ofNullable(ledger.get(call.<UUID>getArgument(0)))
                 .filter(s -> s.getInvoiceId().equals(call.getArgument(1)) && s.getHospitalId().equals(call.getArgument(2))));
         when(shares.sumUsedInYear(any(), any(), anyInt(), any())).thenReturn(BigDecimal.ZERO);
+        // Review of #1394 (F1): the status as the database holds it, read again under the share's lock.
+        when(shares.statusOf(any(), any())).thenAnswer(call ->
+            Optional.ofNullable(ledger.get(call.<UUID>getArgument(0)))
+                .filter(s -> s.getHospitalId().equals(call.getArgument(1)))
+                .map(InvoicePayerShare::getStatus));
         when(shares.decide(any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
             InvoicePayerShare share = ledger.get(call.<UUID>getArgument(0));
             if (share == null || !share.getHospitalId().equals(call.getArgument(1))
@@ -200,6 +210,21 @@ class InvoiceCoverageServiceTest {
             share.setRejectionReason(call.getArgument(6));
             return 1;
         });
+        when(shares.rejectWhole(any(), any(), any(), any(), any())).thenAnswer(call -> {
+            InvoicePayerShare share = ledger.get(call.<UUID>getArgument(0));
+            if (share == null || !share.getHospitalId().equals(call.getArgument(1))
+                    || share.getStatus() != PayerShareStatus.OPEN) {
+                return 0;
+            }
+            share.setStatus(PayerShareStatus.REJECTED);
+            share.setRejectedAmount(share.getAmount());
+            return 1;
+        });
+    }
+
+    /** The share as it stands once its bordereau was sent (insurer claims plan PR 2). */
+    private static void sentOnABordereau(InvoicePayerShare share) {
+        share.setStatus(PayerShareStatus.CLAIMED);
     }
 
     private BillingInvoice invoice(UUID hospitalId) {
@@ -250,37 +275,163 @@ class InvoiceCoverageServiceTest {
     }
 
     @Test
-    @DisplayName("QA D2706 (r70): « Parts assureurs » lists the hospital's open shares with invoice, patient and payer")
+    @DisplayName("QA D2706, claims PR 1 (G1): « Parts assureurs » rows carry the payer, policy and claimed acts")
     void d2706_theHospitalWideListOfInsurerShares() {
         InvoicePayerShare open = InvoicePayerShare.builder().invoiceId(invoice.getId()).hospitalId(HOSPITAL_A)
-            .payerPlanId(plan.getId()).amount(new BigDecimal("8500")).status(PayerShareStatus.OPEN).build();
+            .patientInsuranceId(coverage.getId()).payerPlanId(plan.getId()).amount(new BigDecimal("5600"))
+            .status(PayerShareStatus.OPEN).build();
         open.setId(UUID.randomUUID());
         BillingInvoice elsewhere = invoice(HOSPITAL_B);
         InvoicePayerShare stray = InvoicePayerShare.builder().invoiceId(elsewhere.getId()).hospitalId(HOSPITAL_A)
             .payerPlanId(plan.getId()).amount(BigDecimal.TEN).status(PayerShareStatus.OPEN).build();
         stray.setId(UUID.randomUUID());
-        when(shares.findByHospitalIdAndStatusInOrderByCreatedAtAsc(eq(HOSPITAL_A), any()))
-            .thenReturn(List.of(open, stray));
+        coverage.setSubscriberName("Awa Ouédraogo");
+        coverage.setSubscriberRelationship("SPOUSE");
+        // The covered lines as fixed at issue: the consultation (1 600) and the X-ray (4 000), with its « bon ».
+        consultation.setPayerShareAmount(new BigDecimal("1600"));
+        xray.setPayerShareAmount(new BigDecimal("4000"));
+        xray.setPreAuthorisationNumber("BON-2026-117");
+        consultation.setBillingInvoice(invoice);
+        tdr.setBillingInvoice(invoice);
+        xray.setBillingInvoice(invoice);
+        when(items.findByBillingInvoice_IdInAndBillingInvoice_Hospital_Id(any(), eq(HOSPITAL_A))).thenReturn(lines);
+        when(shares.searchAtHospital(eq(HOSPITAL_A), any(), any(), any(), eq(true), any(), eq(true), any(), eq(true),
+                any(), any()))
+            .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(open, stray),
+                org.springframework.data.domain.PageRequest.of(0, 25), 2));
+        when(shares.sumSearchAtHospital(eq(HOSPITAL_A), any(), any(), any(), eq(true), any(), eq(true), any(),
+                eq(true), any())).thenReturn(new BigDecimal("5610"));
 
-        List<com.example.hms.payload.dto.billing.OpenPayerShareDTO> rows = service.listAtHospital(null);
+        com.example.hms.payload.dto.billing.PayerSharePageDTO page = service.searchAtHospital(null);
 
-        assertThat(rows).singleElement().satisfies(row -> {
+        assertThat(page.getTotalElements()).isEqualTo(2);
+        assertThat(page.getTotalAmount()).isEqualByComparingTo("5610");
+        assertThat(page.getSize()).isEqualTo(25);
+        // The share whose invoice is of another hospital is never shown.
+        assertThat(page.getContent()).singleElement().satisfies(row -> {
             assertThat(row.getInvoiceNumber()).isEqualTo("CHWF-2026-000042");
             assertThat(row.getPayerName()).isEqualTo("RAMU");
             assertThat(row.getPlanName()).isEqualTo("Formule Base");
-            assertThat(row.getAmount()).isEqualByComparingTo("8500");
+            assertThat(row.getPolicyNumber()).isEqualTo("BC2-001");
+            assertThat(row.getSubscriberName()).isEqualTo("Awa Ouédraogo");
+            assertThat(row.getSubscriberRelationship()).isEqualTo("SPOUSE");
+            assertThat(row.getAmount()).isEqualByComparingTo("5600");
             assertThat(row.getStatus()).isEqualTo("OPEN");
+            // The acts the payer pays part of: the lab test it excludes is not claimed.
+            assertThat(row.getLines()).extracting(com.example.hms.payload.dto.billing.PayerShareLineDTO::getItemId)
+                .containsExactly(consultation.getId(), xray.getId());
+            assertThat(row.getLines().get(1).getCategory()).isEqualTo("IMAGING");
+            assertThat(row.getLines().get(1).getPreAuthorisationNumber()).isEqualTo("BON-2026-117");
+            assertThat(row.getLines().get(1).getPayerShare()).isEqualByComparingTo("4000");
+            assertThat(row.getLines().get(1).getPatientShare()).isEqualByComparingTo("1000");
         });
+    }
+
+    @Test
+    @DisplayName("review of #1353: a share keeps what it claimed of each line, so a rejected one still lists its acts")
+    void aRejectedShareStillListsItsActs() {
+        com.example.hms.repository.InvoicePayerShareLineRepository shareLines =
+            mock(com.example.hms.repository.InvoicePayerShareLineRepository.class);
+        service.setShareLineRepository(shareLines);
+        List<com.example.hms.model.InvoicePayerShareLine> written = new ArrayList<>();
+        when(shareLines.saveAll(any())).thenAnswer(call -> {
+            call.<Iterable<com.example.hms.model.InvoicePayerShareLine>>getArgument(0).forEach(written::add);
+            return written;
+        });
+        when(shareLines.findByShareIdInAndHospitalId(any(), eq(HOSPITAL_A))).thenAnswer(call -> written);
+
+        service.applyAtIssue(invoice, BILLING_A);
+        InvoicePayerShare share = onlyShare();
+        // The consultation (1 600) and the X-ray (4 000); the excluded lab test is not a row.
+        assertThat(written).extracting(com.example.hms.model.InvoicePayerShareLine::getInvoiceItemId)
+            .containsExactlyInAnyOrder(consultation.getId(), xray.getId());
+        assertThat(written).allSatisfy(row -> {
+            assertThat(row.getShareId()).isEqualTo(share.getId());
+            assertThat(row.getHospitalId()).isEqualTo(HOSPITAL_A);
+        });
+
+        service.reject(invoice.getId(), share.getId(), "Hors délai");
+        assertThat(consultation.getPayerShareAmount()).isEqualByComparingTo("0");
+        consultation.setBillingInvoice(invoice);
+        tdr.setBillingInvoice(invoice);
+        xray.setBillingInvoice(invoice);
+        when(items.findByBillingInvoice_IdInAndBillingInvoice_Hospital_Id(any(), eq(HOSPITAL_A))).thenReturn(lines);
+        when(shares.searchAtHospital(eq(HOSPITAL_A), any(), any(), any(), eq(true), any(), eq(true), any(), eq(true),
+                any(), any()))
+            .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(share),
+                org.springframework.data.domain.PageRequest.of(0, 25), 1));
+
+        com.example.hms.payload.dto.billing.PayerSharePageDTO page = service.searchAtHospital(
+            new InvoiceCoverageService.ShareFilter(List.of(PayerShareStatus.REJECTED), null, null, null, null, null,
+                null, null));
+
+        assertThat(page.getContent()).singleElement().satisfies(row -> {
+            assertThat(row.getStatus()).isEqualTo("REJECTED");
+            assertThat(row.getLines()).extracting(com.example.hms.payload.dto.billing.PayerShareLineDTO::getItemId)
+                .containsExactly(consultation.getId(), xray.getId());
+            assertThat(row.getLines().get(0).getPayerShare()).isEqualByComparingTo("1600");
+            assertThat(row.getLines().get(1).getPayerShare()).isEqualByComparingTo("4000");
+        });
+    }
+
+    @Test
+    @DisplayName("claims PR 1 (G2): the filters reach the query, the page is capped, defaults are OPEN and CLAIMED")
+    void searchPassesItsFiltersAndCapsThePage() {
+        UUID payerId = UUID.randomUUID();
+        when(shares.searchAtHospital(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any(),
+                org.mockito.ArgumentMatchers.anyBoolean(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any(),
+                any()))
+            .thenReturn(org.springframework.data.domain.Page.empty());
+        LocalDate from = LocalDate.of(2026, 11, 1);
+        LocalDate to = LocalDate.of(2026, 11, 30);
+
+        service.searchAtHospital(new InvoiceCoverageService.ShareFilter(null, payerId, null, null, from, to, 2,
+            500));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Collection<PayerShareStatus>> statuses = ArgumentCaptor.forClass(Collection.class);
+        ArgumentCaptor<org.springframework.data.domain.Pageable> paging =
+            ArgumentCaptor.forClass(org.springframework.data.domain.Pageable.class);
+        verify(shares).searchAtHospital(eq(HOSPITAL_A), statuses.capture(), eq(from), eq(to), eq(false), eq(payerId),
+            eq(true), any(), eq(true), any(), paging.capture());
+        assertThat(statuses.getValue()).containsExactlyInAnyOrder(PayerShareStatus.OPEN, PayerShareStatus.CLAIMED);
+        assertThat(paging.getValue().getPageNumber()).isEqualTo(2);
+        assertThat(paging.getValue().getPageSize()).isEqualTo(InvoiceCoverageService.SHARE_PAGE_MAX);
+    }
+
+    @Test
+    @DisplayName("claims PR 1 (G2): a period ending before it starts is refused")
+    void aReversedPeriodIsRefused() {
+        InvoiceCoverageService.ShareFilter reversed = new InvoiceCoverageService.ShareFilter(null, null, null, null,
+            LocalDate.of(2026, 11, 30), LocalDate.of(2026, 11, 1), null, null);
+
+        assertThatThrownBy(() -> service.searchAtHospital(reversed)).isInstanceOf(FieldBusinessException.class);
     }
 
     @Test
     @DisplayName("QA D2706 (r70): a role that decides no share reads no list")
     void d2706_onlyTheDecidersReadTheList() {
         when(roles.canDecidePayerShare(BILLING_A, HOSPITAL_A)).thenReturn(false);
-        List<PayerShareStatus> paid = List.of(PayerShareStatus.PAID);
+        InvoiceCoverageService.ShareFilter paid = new InvoiceCoverageService.ShareFilter(
+            List.of(PayerShareStatus.PAID), null, null, null, null, null, null, null);
 
-        assertThatThrownBy(() -> service.listAtHospital(paid))
+        assertThatThrownBy(() -> service.searchAtHospital(paid))
             .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+    }
+
+    @Test
+    @DisplayName("claims PR 1 (QA D2712): the invoice's shares name the policy and subscriber of their coverage")
+    void sharesNameTheirPolicy() {
+        service.applyAtIssue(invoice, BILLING_A);
+
+        assertThat(service.sharesOf(invoice)).singleElement().satisfies(share -> {
+            assertThat(share.getPolicyNumber()).isEqualTo("BC2-001");
+            assertThat(share.getPayerName()).isEqualTo("RAMU");
+        });
+        // The receipt of money received after issue names the same share.
+        assertThat(service.sharesStandingAt(invoice, LocalDateTime.now(clock).plusHours(1))).hasSize(1);
+        // Money received before the share existed names none.
+        assertThat(service.sharesStandingAt(invoice, LocalDateTime.now(clock).minusDays(1))).isEmpty();
     }
 
     @Test
@@ -308,6 +459,34 @@ class InvoiceCoverageServiceTest {
         assertThat(service.billedCoverage(patientId, HOSPITAL_A, LocalDate.of(2026, 11, 22))).contains(coverage);
         assertThat(service.quote(patientId, HOSPITAL_B, LocalDate.of(2026, 11, 22), BigDecimal.TEN, null, null))
             .as("another hospital never quotes this coverage").isEmpty();
+    }
+
+    @Test
+    @DisplayName("QA D4228: a coverage of RAMU linked to a plan of another payer bills no payer share at all, never "
+        + "the other payer; linked to RAMU's own plan it bills RAMU")
+    void aPlanOfAnotherPayerIsNeverBilled() {
+        Payer ramu = payers.findByIdAndHospitalId(plan.getPayerId(), HOSPITAL_A).orElseThrow();
+        Payer other = Payer.builder().hospitalId(HOSPITAL_A).code("MUT-TEST-A").name("Mutuelle Test A").build();
+        other.setId(UUID.randomUUID());
+        when(payers.findByHospitalIdOrderByCodeAsc(HOSPITAL_A)).thenReturn(List.of(other, ramu));
+        coverage.setPayerCode("MUT-TEST-A");
+        coverage.setProviderName("Mutuelle Test A");
+        UUID patientId = invoice.getPatient().getId();
+        LocalDate day = LocalDate.of(2026, 11, 22);
+
+        assertThat(service.billedCoverage(patientId, HOSPITAL_A, day)).isEmpty();
+        assertThat(service.quote(patientId, HOSPITAL_A, day, new BigDecimal("2000"), null, null)).isEmpty();
+        assertThat(service.applyAtIssue(invoice, BILLING_A)).isEqualByComparingTo("0");
+        assertThat(ledger).isEmpty();
+
+        // Review of #1418 (F4): a share already recorded (a pharmacy cover, a fill handed over) is still priced.
+        assertThat(service.quoteForPrescription(patientId, HOSPITAL_A, day, new BigDecimal("2000"), null)).isEmpty();
+        assertThat(service.quoteForRecordedPrescription(patientId, HOSPITAL_A, day, new BigDecimal("2000"), null))
+            .hasValueSatisfying(quote -> assertThat(quote.payerShare()).isEqualByComparingTo("1600"));
+
+        coverage.setPayerCode("RAMU");
+        coverage.setProviderName("RAMU");
+        assertThat(service.billedCoverage(patientId, HOSPITAL_A, day)).contains(coverage);
     }
 
     @Test
@@ -441,21 +620,63 @@ class InvoiceCoverageServiceTest {
         assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PARTIALLY_PAID);
         assertThat(xray.getPayerShareAmount()).isEqualByComparingTo("0");
 
-        // Decided once: a second decision is refused with the share's status named.
-        assertThatThrownBy(() -> service.markPaid(invoiceId, shareId)).isInstanceOf(ConflictException.class);
+        assertThat(ledger.get(shareId).getRejectedAmount()).as("the whole share is recorded as re-billed")
+            .isEqualByComparingTo("5600");
+        // Decided once: a second refusal is refused with the share's status named.
+        assertThatThrownBy(() -> service.reject(invoiceId, shareId, "Encore")).isInstanceOf(ConflictException.class);
     }
 
     @Test
-    @DisplayName("claim, then paid: the patient's balance does not move")
-    void claimThenPaid() {
+    @DisplayName("insurer claims PR 3: a share on a sent bordereau is refused line by line there, never whole here")
+    void aClaimedShareIsNotRejectedWhole() {
         service.applyAtIssue(invoice, BILLING_A);
-        UUID shareId = onlyShare().getId();
-        assertThat(service.claim(invoice.getId(), shareId)).singleElement()
-            .extracting(InvoicePayerShareDTO::getStatus).isEqualTo("CLAIMED");
-        assertThat(service.markPaid(invoice.getId(), shareId)).singleElement()
-            .extracting(InvoicePayerShareDTO::getStatus).isEqualTo("PAID");
-        assertThat(InvoiceBalance.dueOf(invoice)).isEqualByComparingTo("2900");
-        verify(audit, atLeastOnce()).logEvent(any());
+        InvoicePayerShare share = onlyShare();
+        sentOnABordereau(share);
+        UUID invoiceId = invoice.getId();
+        UUID shareId = share.getId();
+        assertThatThrownBy(() -> service.reject(invoiceId, shareId, "Hors délai"))
+            .isInstanceOf(ConflictException.class);
+        assertThat(share.getStatus()).isEqualTo(PayerShareStatus.CLAIMED);
+        assertThat(InvoiceBalance.dueOf(invoice)).as("the patient's balance does not move").isEqualByComparingTo("2900");
+    }
+
+    @Test
+    @DisplayName("review of #1394 (F2): the billing specialist and the claims reviewer never move a whole share to "
+        + "the patient; only the hospital admin or the accountant refuses it")
+    void aWholeRefusalIsAFinanceDecision() {
+        service.applyAtIssue(invoice, BILLING_A);
+        UUID invoiceId = invoice.getId();
+        InvoicePayerShare share = onlyShare();
+        UUID shareId = share.getId();
+        // A role that decides shares (it reads the list) but settles no claim.
+        when(roles.canSettleInsurerClaims(BILLING_A, HOSPITAL_A)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.reject(invoiceId, shareId, "Hors délai"))
+            .isInstanceOf(ClientSafeAccessDeniedException.class);
+        assertThat(share.getStatus()).isEqualTo(PayerShareStatus.OPEN);
+        assertThat(InvoiceBalance.dueOf(invoice)).as("the patient's balance does not move").isEqualByComparingTo("2900");
+
+        when(roles.canSettleInsurerClaims(BILLING_A, HOSPITAL_A)).thenReturn(true);
+        service.reject(invoiceId, shareId, "Hors délai");
+        assertThat(share.getStatus()).isEqualTo(PayerShareStatus.REJECTED);
+    }
+
+    @Test
+    @DisplayName("review of #1394 (F1): a share read OPEN but sent on a bordereau before its lock is taken is not "
+        + "refused from the stale read")
+    void aShareSentBeforeItsLockIsReadAgain() {
+        service.applyAtIssue(invoice, BILLING_A);
+        UUID invoiceId = invoice.getId();
+        InvoicePayerShare share = onlyShare();
+        UUID shareId = share.getId();
+        // The entity still says OPEN; the database, read under the lock, says a bordereau claimed it meanwhile.
+        when(shares.statusOf(shareId, HOSPITAL_A)).thenReturn(Optional.of(PayerShareStatus.CLAIMED));
+
+        assertThatThrownBy(() -> service.reject(invoiceId, shareId, "Hors délai"))
+            .isInstanceOf(ConflictException.class);
+        assertThat(share.getStatus()).isEqualTo(PayerShareStatus.OPEN);
+        assertThat(InvoiceBalance.dueOf(invoice)).as("the patient's balance does not move").isEqualByComparingTo("2900");
+        org.mockito.Mockito.verify(shares).lockAllByIdInAndHospitalId(java.util.Set.of(shareId), HOSPITAL_A);
     }
 
     @Test
@@ -466,13 +687,16 @@ class InvoiceCoverageServiceTest {
         UUID shareId = onlyShare().getId();
 
         when(roles.getCurrentUserId()).thenReturn(DOCTOR_A);
-        assertThatThrownBy(() -> service.claim(invoiceId, shareId)).isInstanceOf(ClientSafeAccessDeniedException.class);
+        assertThatThrownBy(() -> service.reject(invoiceId, shareId, "Hors délai"))
+            .isInstanceOf(ClientSafeAccessDeniedException.class);
 
         when(roles.getCurrentUserId()).thenReturn(BILLING_A);
         when(scope.requirePinned()).thenReturn(HOSPITAL_B);
         when(roles.canDecidePayerShare(BILLING_A, HOSPITAL_B)).thenReturn(true);
+        when(roles.canSettleInsurerClaims(BILLING_A, HOSPITAL_B)).thenReturn(true);
         when(roles.requireActiveHospitalId()).thenReturn(HOSPITAL_B);
-        assertThatThrownBy(() -> service.claim(invoiceId, shareId)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.reject(invoiceId, shareId, "Hors délai"))
+            .isInstanceOf(ResourceNotFoundException.class);
         assertThatThrownBy(() -> service.list(invoiceId)).isInstanceOf(ResourceNotFoundException.class);
         assertThat(onlyShare().getStatus()).isEqualTo(PayerShareStatus.OPEN);
     }
@@ -494,11 +718,144 @@ class InvoiceCoverageServiceTest {
         assertThat(xray.getPayerShareAmount()).isEqualByComparingTo("3200");
         assertThat(InvoiceBalance.patientShareOf(invoice)).isEqualByComparingTo("2700");
 
-        service.claim(invoice.getId(), second.getId());
+        sentOnABordereau(second);
         creditNotes.put(xray.getId(), new BigDecimal("2000"));
         invoice.setTotalAmount(new BigDecimal("6500"));
         assertThatThrownBy(() -> service.recomputeAfterLineChange(invoice, BILLING_A))
             .isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    @DisplayName("review of #1421 (F2): a deactivated payer takes no new share, and a share it already holds is "
+        + "still recomputed by a credit note")
+    void aDeactivatedPayerTakesNoNewShare() {
+        service.applyAtIssue(invoice, BILLING_A);
+        InvoicePayerShare first = onlyShare();
+        Payer ramu = payers.findByIdAndHospitalId(plan.getPayerId(), HOSPITAL_A).orElseThrow();
+        ramu.setActive(false);
+        UUID patientId = invoice.getPatient().getId();
+        LocalDate day = LocalDate.of(2026, 11, 22);
+
+        assertThat(service.billedCoverage(patientId, HOSPITAL_A, day)).isEmpty();
+        assertThat(service.quote(patientId, HOSPITAL_A, day, new BigDecimal("2000"), null, null)).isEmpty();
+        creditNotes.put(xray.getId(), new BigDecimal("1000"));
+        invoice.setTotalAmount(new BigDecimal("7500"));
+        assertThat(service.recomputeAfterLineChange(invoice, BILLING_A)).isEqualByComparingTo("4800");
+        assertThat(first.getStatus()).isEqualTo(PayerShareStatus.CANCELLED);
+    }
+
+    @Test
+    @DisplayName("review of #1418 (F1): a coverage linked to another payer's plan before D4228 keeps the share it "
+        + "already bills: a credit note recomputes it, open or claimed, and never cancels it for the mislink")
+    void aLegacyMislinkedCoverageKeepsItsShareThroughACreditNote() {
+        service.applyAtIssue(invoice, BILLING_A);
+        InvoicePayerShare first = onlyShare();
+        // The link is now one D4228 refuses: the coverage names Mutuelle Test A, its plan is RAMU's.
+        Payer ramu = payers.findByIdAndHospitalId(plan.getPayerId(), HOSPITAL_A).orElseThrow();
+        Payer other = Payer.builder().hospitalId(HOSPITAL_A).code("MUT-TEST-A").name("Mutuelle Test A").build();
+        other.setId(UUID.randomUUID());
+        when(payers.findByHospitalIdOrderByCodeAsc(HOSPITAL_A)).thenReturn(List.of(other, ramu));
+        coverage.setPayerCode("MUT-TEST-A");
+        coverage.setProviderName("Mutuelle Test A");
+        creditNotes.put(xray.getId(), new BigDecimal("1000"));
+        invoice.setTotalAmount(new BigDecimal("7500"));
+
+        assertThat(service.recomputeAfterLineChange(invoice, BILLING_A)).isEqualByComparingTo("4800");
+        assertThat(first.getStatus()).isEqualTo(PayerShareStatus.CANCELLED);
+        InvoicePayerShare second = onlyShare();
+        assertThat(second.getAmount()).isEqualByComparingTo("4800");
+
+        // Claimed, a credit note that leaves the insurer's split as it is still goes through.
+        sentOnABordereau(second);
+        creditNotes.put(tdr.getId(), new BigDecimal("500"));
+        invoice.setTotalAmount(new BigDecimal("7000"));
+        assertThat(service.recomputeAfterLineChange(invoice, BILLING_A)).isEqualByComparingTo("4800");
+        assertThat(second.getStatus()).isEqualTo(PayerShareStatus.CLAIMED);
+    }
+
+    @Test
+    @DisplayName("review of #1353 (F1): a credit note that keeps the total under a ceiling re-splits an open share; "
+        + "once the share is on a sent bordereau its split is frozen and the credit note is refused")
+    void aCreditNoteThatKeepsTheTotalMovesTheClaimedActs() {
+        // 80 %, per-invoice ceiling 10 000 F: A 5 000 (posted first) and B 20 000 give A 4 000 + B 6 000 = 10 000.
+        PayerPlanTerms capped = PayerPlanTerms.builder().hospitalId(HOSPITAL_A).planId(plan.getId())
+            .defaultCoveragePercent(80).perInvoiceCeiling(new BigDecimal("10000"))
+            .effectiveFrom(LocalDate.of(2026, 1, 1)).build();
+        when(terms.findByPlanIdAndHospitalIdOrderByEffectiveFromAscCreatedAtAsc(plan.getId(), HOSPITAL_A))
+            .thenReturn(List.of(capped));
+        InvoiceItem first = line("5000", ItemCategory.SERVICE, null, 1);
+        first.setCoverageCategory(PriceListCategory.IMAGING);
+        InvoiceItem second = line("20000", ItemCategory.SERVICE, null, 2);
+        second.setCoverageCategory(PriceListCategory.IMAGING);
+        lines = new ArrayList<>(List.of(first, second));
+        invoice.setTotalAmount(new BigDecimal("25000"));
+        com.example.hms.repository.InvoicePayerShareLineRepository shareLines =
+            mock(com.example.hms.repository.InvoicePayerShareLineRepository.class);
+        service.setShareLineRepository(shareLines);
+        List<com.example.hms.model.InvoicePayerShareLine> stored = new ArrayList<>();
+        when(shareLines.saveAll(any())).thenAnswer(call -> {
+            call.<Iterable<com.example.hms.model.InvoicePayerShareLine>>getArgument(0).forEach(stored::add);
+            return stored;
+        });
+        when(shareLines.findByShareIdInAndHospitalId(any(), eq(HOSPITAL_A))).thenAnswer(call -> List.copyOf(stored));
+        when(shareLines.findByShareIdAndHospitalId(any(), eq(HOSPITAL_A))).thenAnswer(call -> stored.stream()
+            .filter(row -> row.getShareId().equals(call.getArgument(0))).toList());
+        when(shareLines.deleteByShareAndHospital(any(), eq(HOSPITAL_A))).thenAnswer(call -> {
+            int before = stored.size();
+            stored.removeIf(row -> row.getShareId().equals(call.getArgument(0)));
+            return before - stored.size();
+        });
+
+        assertThat(service.applyAtIssue(invoice, BILLING_A)).isEqualByComparingTo("10000");
+        InvoicePayerShare share = onlyShare();
+        assertThat(first.getPayerShareAmount()).isEqualByComparingTo("4000");
+        assertThat(second.getPayerShareAmount()).isEqualByComparingTo("6000");
+        // A is credited in full: A 0, B 16 000 capped at 10 000; the total is still 10 000.
+        creditNotes.put(first.getId(), new BigDecimal("5000"));
+        invoice.setTotalAmount(new BigDecimal("20000"));
+        assertThat(service.recomputeAfterLineChange(invoice, BILLING_A)).isEqualByComparingTo("10000");
+
+        assertThat(onlyShare().getId()).isEqualTo(share.getId());
+        assertThat(share.getStatus()).isEqualTo(PayerShareStatus.OPEN);
+        assertThat(first.getPayerShareAmount()).isEqualByComparingTo("0");
+        assertThat(second.getPayerShareAmount()).isEqualByComparingTo("10000");
+        assertThat(stored).singleElement().satisfies(row -> {
+            assertThat(row.getShareId()).isEqualTo(share.getId());
+            assertThat(row.getInvoiceItemId()).isEqualTo(second.getId());
+            assertThat(row.getAmount()).isEqualByComparingTo("10000");
+        });
+
+        // « Parts assureurs » lists what the invoice lines now say.
+        first.setBillingInvoice(invoice);
+        second.setBillingInvoice(invoice);
+        when(items.findByBillingInvoice_IdInAndBillingInvoice_Hospital_Id(any(), eq(HOSPITAL_A))).thenReturn(lines);
+        when(shares.searchAtHospital(eq(HOSPITAL_A), any(), any(), any(), eq(true), any(), eq(true), any(), eq(true),
+                any(), any()))
+            .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(share),
+                org.springframework.data.domain.PageRequest.of(0, 25), 1));
+        com.example.hms.payload.dto.billing.PayerSharePageDTO page = service.searchAtHospital(null);
+        assertThat(page.getContent()).singleElement().satisfies(row -> {
+            assertThat(row.getLines()).extracting(com.example.hms.payload.dto.billing.PayerShareLineDTO::getItemId)
+                .containsExactly(second.getId());
+            assertThat(row.getLines().get(0).getPayerShare()).isEqualByComparingTo("10000");
+        });
+
+        // Recomputed again with nothing changed: the rows are not rewritten.
+        org.mockito.Mockito.clearInvocations(shareLines);
+        service.recomputeAfterLineChange(invoice, BILLING_A);
+        org.mockito.Mockito.verify(shareLines, org.mockito.Mockito.never()).deleteByShareAndHospital(any(), any());
+        org.mockito.Mockito.verify(shareLines, org.mockito.Mockito.never()).saveAll(any());
+
+        // Insurer claims plan PR 2: sent on a bordereau, the split is frozen. A credit note that leaves it alone
+        // passes; one that would move it (the total still 10 000) is refused, and nothing is rewritten.
+        sentOnABordereau(share);
+        assertThat(service.recomputeAfterLineChange(invoice, BILLING_A)).isEqualByComparingTo("10000");
+        creditNotes.put(first.getId(), BigDecimal.ZERO);
+        invoice.setTotalAmount(new BigDecimal("25000"));
+        assertThatThrownBy(() -> service.recomputeAfterLineChange(invoice, BILLING_A))
+            .isInstanceOf(ConflictException.class);
+        org.mockito.Mockito.verify(shareLines, org.mockito.Mockito.never()).deleteByShareAndHospital(any(), any());
+        assertThat(second.getPayerShareAmount()).isEqualByComparingTo("10000");
     }
 
     @Test
@@ -517,7 +874,7 @@ class InvoiceCoverageServiceTest {
         service.applyAtIssue(other, BILLING_A);
         UUID shareId = ledger.values().stream().filter(s -> s.getInvoiceId().equals(other.getId())).findFirst()
             .orElseThrow().getId();
-        service.claim(other.getId(), shareId);
+        sentOnABordereau(ledger.get(shareId));
         assertThatThrownBy(() -> service.cancelWithInvoice(other, BILLING_A)).isInstanceOf(ConflictException.class);
     }
 
@@ -536,12 +893,70 @@ class InvoiceCoverageServiceTest {
     }
 
     @Test
-    @DisplayName("a lab line that was not priced from the price list still falls under a lab rule")
-    void aLabLineIsALabTestHoweverPriced() {
+    @DisplayName("QA D3980: a line typed at the till with no act has no category, whatever its label or item category")
+    void aTypedLineWithNoActHasNoCategory() {
         assertThat(InvoiceCoverageService.categoryOf(
-            InvoiceItem.builder().itemCategory(ItemCategory.LAB_TEST).build(), Map.of()))
-            .isEqualTo(PriceListCategory.LAB_TEST);
+            InvoiceItem.builder().itemCategory(ItemCategory.LAB_TEST).build(), Map.of())).isNull();
         assertThat(InvoiceCoverageService.categoryOf(
             InvoiceItem.builder().itemCategory(ItemCategory.SERVICE).build(), Map.of())).isNull();
+        assertThat(InvoiceCoverageService.coveredNet(null, new BigDecimal("3500"))).isEqualByComparingTo("0");
+        assertThat(InvoiceCoverageService.coveredNet(PriceListCategory.LAB_TEST, new BigDecimal("3500")))
+            .isEqualByComparingTo("3500");
+    }
+
+    @Test
+    @DisplayName("QA D3980 (r77, invoice 000016): typed lines with no act are the patient's; a picked act takes its rules")
+    void d3980_typedLinesAreNeverClaimedAndPickedActsTakeTheirRules() {
+        // MUT-TEST-A 75 %: the Widal act excluded by an item rule, the other services excluded as a category.
+        PayerPlanTerms mut = PayerPlanTerms.builder().hospitalId(HOSPITAL_A).planId(plan.getId())
+            .defaultCoveragePercent(75).effectiveFrom(LocalDate.of(2026, 1, 1)).build();
+        PriceListItem widal = PriceListItem.builder().hospitalId(HOSPITAL_A).code("LAB-WIDAL")
+            .category(PriceListCategory.LAB_TEST).build();
+        widal.setId(UUID.randomUUID());
+        PriceListItem nfs = PriceListItem.builder().hospitalId(HOSPITAL_A).code("LAB-NFS")
+            .category(PriceListCategory.LAB_TEST).build();
+        nfs.setId(UUID.randomUUID());
+        PayerPlanRule widalExcluded = PayerPlanRule.builder().hospitalId(HOSPITAL_A).planId(plan.getId())
+            .priceListItemId(widal.getId()).excluded(true).effectiveFrom(LocalDate.of(2026, 1, 1)).build();
+        PayerPlanRule otherExcluded = PayerPlanRule.builder().hospitalId(HOSPITAL_A).planId(plan.getId())
+            .category(PriceListCategory.OTHER_SERVICE).excluded(true).effectiveFrom(LocalDate.of(2026, 1, 1))
+            .build();
+        when(terms.findByPlanIdAndHospitalIdOrderByEffectiveFromAscCreatedAtAsc(plan.getId(), HOSPITAL_A))
+            .thenReturn(List.of(mut));
+        when(rules.findByPlanIdAndHospitalIdOrderByEffectiveFromAscCreatedAtAsc(plan.getId(), HOSPITAL_A))
+            .thenReturn(List.of(widalExcluded, otherExcluded));
+        when(priceItems.findAllById(any())).thenReturn(List.of(widal, nfs));
+
+        // CS 2 000 + Widal 3 500, health booklet 500, syringes 2 x 100, all typed by hand (no act).
+        InvoiceItem cs = line("2000", ItemCategory.SERVICE, null, 1);
+        cs.setCoverageCategory(PriceListCategory.CONSULTATION);
+        InvoiceItem typedWidal = line("3500", ItemCategory.LAB_TEST, null, 2);
+        InvoiceItem booklet = line("500", ItemCategory.GENERAL, null, 3);
+        InvoiceItem syringes = line("200", ItemCategory.MEDICATION, null, 4);
+        syringes.setQuantity(2);
+        syringes.setUnitPrice(new BigDecimal("100"));
+        lines = new ArrayList<>(List.of(cs, typedWidal, booklet, syringes));
+        invoice.setTotalAmount(new BigDecimal("6200"));
+
+        // The insurer pays 75 % of the consultation only: 1 500, not 4 650 (3 150 F overstated before).
+        assertThat(service.applyAtIssue(invoice, BILLING_A)).isEqualByComparingTo("1500");
+        assertThat(typedWidal.getPayerShareAmount()).isEqualByComparingTo("0");
+        assertThat(booklet.getPayerShareAmount()).isEqualByComparingTo("0");
+        assertThat(syringes.getPayerShareAmount()).isEqualByComparingTo("0");
+        assertThat(InvoiceBalance.dueOf(invoice)).isEqualByComparingTo("4700");
+
+        // Picked from the price list instead: the Widal act stays excluded, a covered act takes the default 75 %.
+        ledger.clear();
+        invoice.setPayerShareTotal(BigDecimal.ZERO);
+        typedWidal.setPriceListItemId(widal.getId());
+        typedWidal.setCoverageCategory(PriceListCategory.LAB_TEST);
+        InvoiceItem pickedNfs = line("4000", ItemCategory.LAB_TEST, nfs.getId(), 5);
+        pickedNfs.setCoverageCategory(PriceListCategory.LAB_TEST);
+        lines.add(pickedNfs);
+        invoice.setTotalAmount(new BigDecimal("10200"));
+
+        assertThat(service.applyAtIssue(invoice, BILLING_A)).isEqualByComparingTo("4500");
+        assertThat(typedWidal.getPayerShareAmount()).isEqualByComparingTo("0");
+        assertThat(pickedNfs.getPayerShareAmount()).isEqualByComparingTo("3000");
     }
 }

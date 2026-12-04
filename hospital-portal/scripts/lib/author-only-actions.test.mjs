@@ -32,6 +32,8 @@ const ENDING_CLICK =
 
 /** Sites whose decision is not the author's, and why (file :: handler). */
 const NOT_AUTHOR_OWNED = {
+  'pharmacy/medication-catalog-approvals.html :: withdraw(version)':
+    'already per row on the author: offered only where the server answers ownProposal (go-live D2, MedicationCatalogVersionService.withdraw refuses anyone else)',
   'lab/lab.html :: openVoid(order)':
     'supervisor path: entered-in-error is a lab manager’s or director’s decision (ClinicalDocumentAuthorGuardTest TEAM_OWNED LabOrderServiceImpl.voidLabOrder)',
   'referrals/referrals.html :: confirmCancel(r)':
@@ -44,6 +46,8 @@ const NOT_AUTHOR_OWNED = {
     'the patient cancels her own appointment (the server scopes it to her)',
   'pharmacy/dispensing.html :: openCancelReady(rx)':
     'a ready-for-pickup fill is the pharmacy’s to release, not a clinician’s order (pharmacist workflow)',
+  'billing/insurer-claims/insurer-receivables.component.html :: withdraw(row)':
+    'a write-off request on an insurer claim, not a clinical record: withdrawn by its requester or by finance (canWithdraw reads requestedByMe from the server)',
 };
 
 /** The `@if` conditions that enclose `index` in a prettier-formatted template. */
@@ -165,6 +169,8 @@ test('QA D1081: an action that ends a clinical record is offered per row on the 
  * are not orders are listed with their reason.
  */
 const NOT_AN_ORDER = {
+  'pharmacy/medication-catalog-approvals.html :: withdraw(version)':
+    'a proposed version of the medication catalogue awaiting approval, not an order (offered only while PENDING_APPROVAL)',
   'appointments/appointment-detail.html :: openCancelConfirm':
     'an appointment, not an order (appointment policy)',
   'patient-portal/my-appointments/my-appointments.component.html :: openCancel':
@@ -175,6 +181,8 @@ const NOT_AN_ORDER = {
     'the void as entered in error IS the correction path of a resulted lab order (isVoidable decides)',
   'discharge/discharge.html :: openCancel(a)':
     'a pending discharge approval request, not an order (canCancelApproval admits only PENDING)',
+  'billing/insurer-claims/insurer-receivables.component.html :: withdraw(row)':
+    'a write-off request on an insurer claim line, not an order (offered only while REQUESTED)',
 };
 
 /** True when the condition (or a predicate it calls, one level down) asks `isOrderCancellable`. */

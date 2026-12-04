@@ -73,4 +73,8 @@ public class PhoneOtpChallenge extends BaseEntity {
 
     @Column(name = "hospital_id")
     private UUID hospitalId;
+
+    /** QA D4803 (r82, V483): what a bound code is for (the minor a guardian's code is sent about); null otherwise. */
+    @Column(name = "subject_id")
+    private UUID subjectId;
 }

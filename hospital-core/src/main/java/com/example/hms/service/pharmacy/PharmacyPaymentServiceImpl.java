@@ -93,19 +93,59 @@ public class PharmacyPaymentServiceImpl implements PharmacyPaymentService {
      * QA D204: a dispense is paid once. The same payment sent again (a retry,
      * a double click) answers with the one already recorded; a different
      * one is refused instead of being added on top.
+     *
+     * <p>Review of #1408 (QA D4753): one exception. When the insurer's share fell after the patient paid theirs (the
+     * claim was rejected, the plan lapsed or its rate dropped, another fill used up the ceiling), the patient's share
+     * grew past what was paid. A payment of exactly that difference is a top-up: it is recorded (the returned
+     * {@code Optional} is empty and {@code topUp} is set), so the fill can leave paid instead of on a deferral. Any
+     * other second payment is still refused. Called with the dispense row locked.
      */
-    private java.util.Optional<PharmacyPayment> findReplayedPayment(Dispense dispense, PharmacyPaymentRequestDTO dto) {
+    private java.util.Optional<PharmacyPayment> findReplayedPayment(Dispense dispense, PharmacyPaymentRequestDTO dto,
+                                                                    UUID hospitalId, boolean[] topUp) {
         java.util.Optional<PharmacyPayment> existing =
                 paymentRepository.findFirstByDispense_IdOrderByCreatedAtAsc(dispense.getId());
         if (existing.isEmpty()) {
             return existing;
         }
-        PharmacyPayment prior = existing.get();
-        if (prior.getAmount() != null && prior.getAmount().compareTo(dto.getAmount()) == 0
-                && prior.getPaymentMethod() == dto.getPaymentMethod()) {
+        BigDecimal due = topUpDue(dispense, hospitalId);
+        if (due.signum() > 0 && due.compareTo(dto.getAmount()) == 0) {
+            topUp[0] = true;
+            return java.util.Optional.empty();
+        }
+        if (samePayment(existing.get(), dto)) {
             return existing;
         }
+        // A top-up sent again answers with the top-up already recorded.
+        java.util.Optional<PharmacyPayment> laterSame = java.util.Objects.requireNonNullElse(
+                        paymentRepository.findByDispense_IdAndStatus(dispense.getId(),
+                                com.example.hms.enums.PharmacyPaymentStatus.POSTED), java.util.List.<PharmacyPayment>of())
+                .stream().filter(p -> samePayment(p, dto)).findFirst();
+        if (laterSame.isPresent()) {
+            return laterSame;
+        }
         throw new BusinessException("pharmacy.payment.alreadyPaid");
+    }
+
+    private static boolean samePayment(PharmacyPayment prior, PharmacyPaymentRequestDTO dto) {
+        return prior.getAmount() != null && prior.getAmount().compareTo(dto.getAmount()) == 0
+                && prior.getPaymentMethod() == dto.getPaymentMethod();
+    }
+
+    /**
+     * Review of #1408: what the patient still owes on a fill already paid once: the patient's share now (the charge
+     * less the insurer's share read now, {@link #insurerShareOf}) less what was paid (POSTED payments); zero when
+     * nothing more is owed or the fill has no price.
+     */
+    private BigDecimal topUpDue(Dispense dispense, UUID hospitalId) {
+        java.util.Optional<BigDecimal> charge = DispenseCharge.of(dispense, inventoryItemRepository);
+        if (charge.isEmpty()) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal insurer = java.util.Objects.requireNonNullElse(insurerShareOf(dispense, hospitalId), BigDecimal.ZERO);
+        BigDecimal patientShare = charge.get().subtract(insurer.max(BigDecimal.ZERO)).max(BigDecimal.ZERO);
+        BigDecimal paid = java.util.Objects.requireNonNullElse(
+                paymentRepository.sumPostedForDispense(dispense.getId()), BigDecimal.ZERO);
+        return patientShare.subtract(paid).max(BigDecimal.ZERO);
     }
 
     /**
@@ -161,14 +201,19 @@ public class PharmacyPaymentServiceImpl implements PharmacyPaymentService {
 
         // Billing plan PR 11 (QA D2430): the same checkout sent again after its answer was lost.
         PharmacyPayment keyed = findKeyedPayment(hospitalId, dispense, dto);
+        // A replay answers with a payment recorded earlier: its receipt prints the prices kept on that payment
+        // (QA D4186), never the list price read now.
         if (keyed != null) {
-            return toResponse(keyed);
+            return toReceiptResponse(keyed, false);
         }
-        java.util.Optional<PharmacyPayment> replay = findReplayedPayment(dispense, dto);
+        boolean[] topUp = {false};
+        java.util.Optional<PharmacyPayment> replay = findReplayedPayment(dispense, dto, hospitalId, topUp);
         if (replay.isPresent()) {
-            return toResponse(replay.get());
+            return toReceiptResponse(replay.get(), false);
         }
-        requireAmountIsPatientShare(dispense, dto.getAmount(), hospitalId);
+        if (!topUp[0]) {
+            requireAmountIsPatientShare(dispense, dto.getAmount(), hospitalId);
+        }
 
         Patient patient = patientRepository.findById(dto.getPatientId())
                 .orElseThrow(() -> new ResourceNotFoundException("patient.notfound", dto.getPatientId()));
@@ -212,15 +257,23 @@ public class PharmacyPaymentServiceImpl implements PharmacyPaymentService {
         entity.setReceiptNumber(allocateReceiptNumber(hospital));
         entity.setClientRequestId(dto.getClientRequestId());
         entity.setCashSessionId(cashSessionId);
+        // QA D4186 (r81): the price charged is kept on the payment, so its receipt reprints as first printed.
+        PharmacyReceiptDetails.Charged charged = PharmacyReceiptDetails.chargedOf(entity, inventoryItemRepository, true);
+        if (charged != null) {
+            entity.setChargedUnitPrice(charged.unitPrice());
+            entity.setChargedLineTotal(charged.lineTotal());
+        }
         PharmacyPayment saved = saveKeyed(entity);
 
         support.logAudit(AuditEventType.PAYMENT_POSTED,
-                "Pharmacy payment " + saved.getPaymentMethod() + " " + saved.getAmount() + " "
-                        + saved.getCurrency() + " for dispense " + dispense.getId(),
+                (topUp[0] ? "Pharmacy top-up payment " : "Pharmacy payment ")
+                        + saved.getPaymentMethod() + " " + saved.getAmount() + " "
+                        + saved.getCurrency() + " for dispense " + dispense.getId()
+                        + (topUp[0] ? " (the patient's share grew after an earlier payment)" : ""),
                 saved.getId().toString(),
                 AUDIT_ENTITY);
 
-        return toResponse(saved);
+        return toReceiptResponse(saved, true);
     }
 
     /**
@@ -281,6 +334,44 @@ public class PharmacyPaymentServiceImpl implements PharmacyPaymentService {
     }
 
     /**
+     * QA D2310: one payment read for its receipt (the answer to the checkout, a single payment read) also
+     * carries the receipt's lines: quantity, record number, cashier, pharmacy and, while the price read is the
+     * price charged, the unit price. Lists stay plain: a price lookup per row is not a list's job.
+     */
+    private PharmacyPaymentResponseDTO toReceiptResponse(PharmacyPayment payment, boolean withPrices) {
+        return toReceiptResponse(payment, withPrices, false);
+    }
+
+    /** QA D4186 (r81): {@code duplicate} marks a receipt opened again from the history (« Duplicata »). */
+    private PharmacyPaymentResponseDTO toReceiptResponse(PharmacyPayment payment, boolean withPrices,
+                                                         boolean duplicate) {
+        PharmacyPaymentResponseDTO dto = toResponse(payment);
+        if (dto != null) {
+            dto.setReceipt(PharmacyReceiptDetails.of(payment, inventoryItemRepository, withPrices, duplicate));
+        }
+        return dto;
+    }
+
+    /**
+     * QA D4186 (r81): the payments taken for fills of one of the hospital's pharmacies, newest first: the history
+     * a paid receipt is reopened and reprinted from. Each row carries its receipt (patient, record number,
+     * medication, the prices kept when it was taken), marked as a duplicate. The query is scoped to the acting
+     * hospital: a pharmacy of another hospital lists nothing.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public Page<PharmacyPaymentResponseDTO> listByPharmacy(UUID pharmacyId, Pageable pageable) {
+        UUID hospitalId = roleValidator.requireActiveHospitalId();
+        if (hospitalId == null) {
+            throw new BusinessException("pharmacy.payment.hospitalRequired");
+        }
+        Pageable newestFirst = org.springframework.data.domain.PageRequest.of(pageable.getPageNumber(),
+                Math.min(Math.max(pageable.getPageSize(), 1), 100));
+        return paymentRepository.findHistoryForPharmacy(hospitalId, pharmacyId, newestFirst)
+                .map(payment -> toReceiptResponse(payment, false, true));
+    }
+
+    /**
      * QA D1032: the payment's readable receipt number, allocated once; the
      * first allocation of a year can lose the counter-row insert race, and is
      * retried once (the invoice number's rule).
@@ -308,7 +399,8 @@ public class PharmacyPaymentServiceImpl implements PharmacyPaymentService {
                 && (entity.getHospital() == null || !hospitalId.equals(entity.getHospital().getId()))) {
             throw new ResourceNotFoundException("pharmacy.payment.notfound");
         }
-        return toResponse(entity);
+        // QA D4186 (r81): a payment read again is a reprint.
+        return toReceiptResponse(entity, false, true);
     }
 
     @Override

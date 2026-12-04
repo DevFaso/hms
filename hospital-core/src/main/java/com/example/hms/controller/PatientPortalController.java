@@ -676,6 +676,14 @@ public class PatientPortalController {
     public ResponseEntity<ApiResponseWrapper<ProxyResponseDTO>> grantProxy(
             Authentication auth, @Valid @RequestBody ProxyGrantRequestDTO dto) {
         ProxyResponseDTO result = portalService.grantProxy(auth, dto);
+        // QA D4283: the row says who received the access and to what, not only the route.
+        java.util.Map<String, Object> grant = new java.util.LinkedHashMap<>();
+        grant.put("beneficiary", result.getProxyUsername());
+        grant.put("relationship", result.getRelationship() == null ? null : result.getRelationship().name());
+        grant.put("sections", result.getPermissions());
+        grant.put("expiresAt", result.getExpiresAt() == null ? null : result.getExpiresAt().toString());
+        com.example.hms.security.audit.WriteAuditDetail.describe(
+            com.example.hms.enums.AuditEventType.CONSENT_GRANTED, result.getId(), result.getGrantorPatientId(), grant);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponseWrapper.success(result));
     }
 
@@ -686,6 +694,9 @@ public class PatientPortalController {
     public ResponseEntity<ApiResponseWrapper<Void>> revokeProxy(
             Authentication auth, @PathVariable UUID proxyId) {
         portalService.revokeProxy(auth, proxyId);
+        // QA D4283: the revoked grant (its row names the beneficiary and the sections).
+        com.example.hms.security.audit.WriteAuditDetail.describe(
+            com.example.hms.enums.AuditEventType.CONSENT_REVOKED, proxyId, null);
         return ResponseEntity.ok(ApiResponseWrapper.success(null));
     }
 
@@ -779,6 +790,7 @@ public class PatientPortalController {
     @Operation(summary = "Upload a personal document",
             description = "Accepts PDF, JPG, PNG, TIFF, DOC, DOCX — max 10 MB; notes up to 2048 characters")
     @PostMapping(value = "/documents", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @com.example.hms.upload.UploadPolicy(com.example.hms.upload.UploadKind.PATIENT_DOCUMENT)
     @PreAuthorize("hasAuthority('ROLE_PATIENT')")
     public ResponseEntity<ApiResponseWrapper<PatientDocumentResponseDTO>> uploadDocument(
             Authentication auth,
@@ -860,10 +872,8 @@ public class PatientPortalController {
     public ResponseEntity<org.springframework.core.io.Resource> downloadDocument(
             Authentication auth, @PathVariable UUID documentId) {
         PatientDocumentService.DocumentPayload payload = documentService.downloadDocument(auth, documentId);
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(payload.contentType()))
-                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
-                        "attachment; filename=\"" + payload.displayName().replace("\"", "'") + "\"")
+        return com.example.hms.upload.UploadResponses.attachment(payload.contentType(), payload.displayName())
+                .cacheControl(org.springframework.http.CacheControl.noStore())
                 .body(payload.resource());
     }
 

@@ -1,3 +1,4 @@
+import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
 import { map } from 'rxjs';
 import { allRows } from '../shared/all-pages';
 import { refusalReason } from '../shared/refusal-reason';
@@ -37,10 +38,13 @@ const RECENT_LOTS_SORT = ['receivedDate,desc', 'createdAt,desc'] as const;
 /** Every field the receipt form may refuse (QA D1306). */
 const GR_FIELD_IDS = ['grItem', 'grLot', 'grExpiry', 'grQty', 'grQtyIn', 'grWitness', 'grCost'];
 
+import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.component';
 @Component({
   selector: 'app-goods-receipt',
   standalone: true,
   imports: [
+    HospitalOfPipe,
+    WitnessConfirmComponent,
     DashPipe,
     SubmitGuardDirective,
     ServerTimePipe,
@@ -133,7 +137,7 @@ export class GoodsReceiptComponent implements OnInit {
   /** The unit the quantity field counts in, shown next to it. */
   quantityUnit(): string {
     const item = this.selectedItem();
-    if (!item) return '';
+    if (!item || (this.hasPackSize() && !this.receivedIn)) return '';
     if (this.hasPackSize() && this.receivedIn === 'PACKS') return item.packUnit ?? '';
     return item.unit && item.unit !== 'UNIT' ? item.unit : '';
   }
@@ -156,7 +160,7 @@ export class GoodsReceiptComponent implements OnInit {
   loadPharmacies(): void {
     this.pharmacyFailed.set(false);
     // Keep the upstream complete pharmacy selector (QA D1347).
-    allRows((page, size) => this.svc.listPharmacies(page, size)).subscribe({
+    allRows((page, size) => this.svc.listStores(page, size)).subscribe({
       next: (list) => {
         this.pharmacies.set(list);
         this.pharmaciesLoaded.set(true);

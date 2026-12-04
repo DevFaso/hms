@@ -114,6 +114,7 @@ class AuthControllerTest {
     @MockitoBean private RefreshTokenCookieService refreshTokenCookieService;
     @MockitoBean private AuthBootstrapService authBootstrapService;
     @MockitoBean private com.example.hms.security.provider.ProviderMfaGate providerMfaGate;
+    @MockitoBean private com.example.hms.service.SupportImpersonationService supportImpersonationService;
 
     /**
      * Spring Security 7's DaoAuthenticationProvider adds a
@@ -159,6 +160,38 @@ class AuthControllerTest {
                 // One ROLE_ authority means one role: straight in, no picker.
                 .andExpect(jsonPath("$.roleSelectionRequired").value(false))
                 .andExpect(jsonPath("$.accessToken").value("mock.access.token"));
+    }
+
+    /** A super admin signing in again ends the impersonation the previous session left tracked (audited by the service). */
+    @Test
+    void login_endsAnImpersonationTheUserLeftTracked() throws Exception {
+        givenAuthenticatedWith("ROLE_SUPER_ADMIN");
+        java.util.UUID userId = java.util.UUID.randomUUID();
+        com.example.hms.model.User user = com.example.hms.model.User.builder()
+                .username("admin1")
+                .email("admin1@example.com")
+                .build();
+        org.springframework.test.util.ReflectionTestUtils.setField(user, "id", userId);
+        when(userRepository.findByUsername("admin1")).thenReturn(java.util.Optional.of(user));
+        when(jwtTokenProvider.generateAccessToken(any(
+                        com.example.hms.security.TokenUserDescriptor.class), any(), any()))
+                .thenReturn("mock.access.token");
+        when(jwtTokenProvider.generateRefreshToken(any(
+                        com.example.hms.security.TokenUserDescriptor.class), any(), any()))
+                .thenReturn("mock.refresh.token");
+        when(impersonationSessionTracker.hasActive(userId)).thenReturn(true);
+        when(supportImpersonationService.endForImpersonator(eq(userId), any())).thenReturn(true);
+
+        LoginRequest login = new LoginRequest();
+        login.setUsername("admin1");
+        login.setPassword("password123");
+
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(login)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").value("mock.access.token"));
+        verify(supportImpersonationService).endForImpersonator(userId, "the super admin signed in again");
     }
 
     @Test
@@ -490,6 +523,23 @@ class AuthControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(login)))
                 .andExpect(status().isBadRequest());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {
+        "fr|Saisissez votre nom d’utilisateur.|Saisissez votre mot de passe.",
+        "en|Enter your username.|Enter your password."})
+    void login_empty_namesWhatToType_notTheValidatorsFieldList_D4274(String language, String username,
+                                                                      String password) throws Exception {
+        mockMvc.perform(post("/auth/login").header("Accept-Language", language)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"\",\"password\":\"\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.allOf(
+                        org.hamcrest.Matchers.containsString(username),
+                        org.hamcrest.Matchers.containsString(password),
+                        org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("veuillez renseigner")),
+                        org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(" : ")))));
     }
 
     @Test
@@ -1255,6 +1305,8 @@ class AuthControllerTest {
                 .thenReturn(new java.util.Date(accessExp));
         when(jwtTokenProvider.getExpiration("new.refresh.token"))
                 .thenReturn(new java.util.Date(refreshExp));
+        // A session never unlocked (the store answers null).
+        when(tokenBlacklistService.sessionUnlockedAt(any())).thenReturn(null);
 
         mockMvc.perform(post("/auth/token/refresh").header("Accept-Language", "en")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -1263,7 +1315,19 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.accessToken").value("new.access.token"))
                 .andExpect(jsonPath("$.refreshToken").value("new.refresh.token"))
                 .andExpect(jsonPath("$.accessTokenExpiresAt").value(accessExp))
-                .andExpect(jsonPath("$.refreshTokenExpiresAt").value(refreshExp));
+                .andExpect(jsonPath("$.refreshTokenExpiresAt").value(refreshExp))
+                // QA D4805: a session never unlocked says nothing about an unlock.
+                .andExpect(jsonPath("$.sessionUnlockedAt").doesNotExist());
+
+        // QA D4805: once another tab unlocked the session, the refresh says when.
+        when(tokenBlacklistService.sessionUnlockedAt(any())).thenReturn(1_234L);
+        claimableRefresh("old.refresh.token");
+        mockMvc.perform(post("/auth/token/refresh").header("Accept-Language", "en")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"old.refresh.token\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sessionLocked").doesNotExist())
+                .andExpect(jsonPath("$.sessionUnlockedAt").value(1_234L));
     }
 
     /** The refresh token has a jti, and this refresh is the one that claims it. */
@@ -1635,6 +1699,35 @@ class AuthControllerTest {
         verify(userService).verifyEmail("apatient@example.com", "tok-1");
         verify(assignmentRepository, never()).findByUserId(any());
         verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void verifyEmail_theLinksTokenAloneIsExchangedByPost() throws Exception {
+        when(userService.verifyEmailByToken("tok-1")).thenReturn(true);
+
+        mockMvc.perform(post("/auth/verify-email")
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"tok-1\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.verified").value(true));
+
+        verify(userService).verifyEmailByToken("tok-1");
+        verify(userService, never()).verifyEmail(any(), any());
+    }
+
+    @Test
+    void verifyEmail_aRefusedTokenIsA400AndABodyWithoutOneIsRefused() throws Exception {
+        when(userService.verifyEmailByToken("spent")).thenReturn(false);
+
+        mockMvc.perform(post("/auth/verify-email")
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"spent\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.verified").value(false));
+        mockMvc.perform(post("/auth/verify-email")
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -2187,7 +2280,7 @@ class AuthControllerTest {
                         .content(objectMapper.writeValueAsString(login)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message").value(
-                        "Your account has no active role yet. Ask your administrator to assign or activate one, then sign in again."));
+                        "Your account has no active role. Contact the administrator of your facility."));
 
         verify(jwtTokenProvider, never()).generateAccessToken(any(com.example.hms.security.TokenUserDescriptor.class), any(), any());
         verify(jwtTokenProvider, never()).generateRefreshToken(any(com.example.hms.security.TokenUserDescriptor.class), any(), any());
@@ -2445,5 +2538,301 @@ class AuthControllerTest {
                 .andExpect(status().isBadRequest());
 
         verify(resets, never()).dispatch(any(), any(), any());
+    }
+
+    // =====================================================================
+    // r81: the screen lock is kept on the server; sign-ins are in the audit trail
+    // =====================================================================
+
+    @Test
+    void lockSession_marksTheSessionOfTheBearer() throws Exception {
+        authenticateAs("drjones");
+        when(jwtTokenProvider.getSessionId("access.jwt")).thenReturn("session-9");
+        when(jwtTokenProvider.getRefreshTokenExpirationMs()).thenReturn(172_800_000L);
+
+        mockMvc.perform(post("/auth/session/lock").header("Authorization", "Bearer access.jwt"))
+                .andExpect(status().isNoContent());
+
+        verify(tokenBlacklistService).lockSession(eq("session-9"),
+                org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyLong());
+    }
+
+    @Test
+    void verifyPassword_correctPassword_liftsTheLockOfThatSession() throws Exception {
+        authenticateAs("drjones");
+        lockScreenAccount("drjones");
+        when(jwtTokenProvider.getSessionId("access.jwt")).thenReturn("session-9");
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
+                .thenReturn(new UsernamePasswordAuthenticationToken("drjones", null));
+
+        mockMvc.perform(post("/auth/verify-password").header("Authorization", "Bearer access.jwt")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest("drjones", "CorrectPass1!", null))))
+                .andExpect(status().isOk());
+
+        verify(tokenBlacklistService).unlockSession("session-9");
+    }
+
+    @Test
+    void verifyPassword_wrongPassword_leavesTheSessionLocked() throws Exception {
+        authenticateAs("drjones");
+        lockScreenAccount("drjones");
+        when(jwtTokenProvider.getSessionId("access.jwt")).thenReturn("session-9");
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
+                .thenThrow(new BadCredentialsException("Bad credentials"));
+
+        mockMvc.perform(post("/auth/verify-password").header("Authorization", "Bearer access.jwt")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest("drjones", "WrongPassword!", null))))
+                .andExpect(status().isUnauthorized());
+
+        verify(tokenBlacklistService, never()).unlockSession(any());
+    }
+
+    @Test
+    void unlockSession_ofAPasswordSession_isAlwaysRefused_lockedOrNot() throws Exception {
+        authenticateAs("drjones");
+        when(jwtTokenProvider.getSessionId("access.jwt")).thenReturn("session-9");
+        for (boolean locked : new boolean[] {false, true}) {
+            when(tokenBlacklistService.isSessionLocked("session-9")).thenReturn(locked);
+            when(tokenBlacklistService.sessionLockedAt("session-9")).thenReturn(locked ? 1_000L : null);
+
+            mockMvc.perform(post("/auth/session/unlock").header("Authorization", "Bearer access.jwt"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("session_locked"));
+        }
+        // No bearer at all names no session either.
+        mockMvc.perform(post("/auth/session/unlock"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("session_locked"));
+
+        verify(tokenBlacklistService, never()).unlockSession(any());
+    }
+
+    /**
+     * Signs the request in as an identity-provider token of {@code subject} in
+     * provider session {@code sid}, signed in there at {@code authTime}; any
+     * may be {@code null}.
+     */
+    private void authenticateWithProvider(String subject, String sid, java.time.Instant authTime) {
+        java.util.Map<String, Object> claims = new java.util.HashMap<>();
+        claims.put("preferred_username", "dr.alice");
+        if (subject != null) {
+            claims.put("sub", subject);
+        }
+        if (sid != null) {
+            claims.put("sid", sid);
+        }
+        if (authTime != null) {
+            claims.put("auth_time", authTime);
+        }
+        java.time.Instant now = java.time.Instant.now();
+        var jwt = new org.springframework.security.oauth2.jwt.Jwt(
+                "provider-token", now, now.plusSeconds(60), java.util.Map.of("alg", "RS256"), claims);
+        SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(
+                        jwt, AuthorityUtils.createAuthorityList("ROLE_DOCTOR"), "dr.alice"));
+    }
+
+    private static final String SID_KEY = "oidc:sid:kc-session-1";
+    private static final String PERSON_KEY = "oidc:sub:kc-user-1";
+
+    /** A lock on record under {@code key} since {@code lockedAt}. */
+    private void lockOnRecord(String key, Long lockedAt) {
+        when(tokenBlacklistService.isSessionLocked(key)).thenReturn(true);
+        when(tokenBlacklistService.sessionLockedAt(key)).thenReturn(lockedAt);
+    }
+
+    private void expectUnlockRefused() throws Exception {
+        mockMvc.perform(post("/auth/session/unlock"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("session_locked"));
+    }
+
+    @Test
+    void unlockSession_provider_withNoLockOnRecord_isRefused() throws Exception {
+        authenticateWithProvider("kc-user-1", "kc-session-1", java.time.Instant.now());
+
+        expectUnlockRefused();
+    }
+
+    @Test
+    void unlockSession_provider_signedInBeforeTheLock_isRefused() throws Exception {
+        long lockedAt = System.currentTimeMillis();
+        authenticateWithProvider("kc-user-1", "kc-session-1", java.time.Instant.ofEpochMilli(lockedAt - 60_000));
+        lockOnRecord(SID_KEY, lockedAt);
+        lockOnRecord(PERSON_KEY, lockedAt);
+
+        expectUnlockRefused();
+    }
+
+    @Test
+    void unlockSession_provider_withNoSignInTime_orNoSessionNorSubject_orAnUnreadableLock_isRefused() throws Exception {
+        lockOnRecord(SID_KEY, System.currentTimeMillis() - 60_000);
+
+        authenticateWithProvider("kc-user-1", "kc-session-1", null);
+        expectUnlockRefused();
+
+        authenticateWithProvider(null, null, java.time.Instant.now());
+        expectUnlockRefused();
+
+        lockOnRecord(SID_KEY, null);
+        authenticateWithProvider("kc-user-1", "kc-session-1", java.time.Instant.now());
+        expectUnlockRefused();
+    }
+
+    @Test
+    void unlockSession_provider_theSessionsOwnLockWins_overAnOlderLockOfThePerson() throws Exception {
+        long sessionLockedAt = System.currentTimeMillis();
+        authenticateWithProvider("kc-user-1", "kc-session-1", java.time.Instant.ofEpochMilli(sessionLockedAt - 30_000));
+        lockOnRecord(SID_KEY, sessionLockedAt);
+        lockOnRecord(PERSON_KEY, sessionLockedAt - 120_000);
+
+        expectUnlockRefused();
+    }
+
+    @Test
+    void unlockSession_provider_signedInAfterTheLock_isConfirmed_andTheLockStaysForOlderTokens() throws Exception {
+        long lockedAt = System.currentTimeMillis() - 60_000;
+        authenticateWithProvider("kc-user-1", "kc-session-1", java.time.Instant.ofEpochMilli(lockedAt + 5_000));
+        lockOnRecord(SID_KEY, lockedAt);
+
+        mockMvc.perform(post("/auth/session/unlock")).andExpect(status().isNoContent());
+
+        verify(tokenBlacklistService, never()).unlockSession(any());
+    }
+
+    @Test
+    void unlockSession_provider_aNewProviderSession_isProvedAgainstThePersonsLock() throws Exception {
+        long lockedAt = System.currentTimeMillis() - 60_000;
+        lockOnRecord(PERSON_KEY, lockedAt);
+
+        // The sign-in opened a new provider session: the person's lock decides.
+        authenticateWithProvider("kc-user-1", "kc-session-2", java.time.Instant.ofEpochMilli(lockedAt + 5_000));
+        mockMvc.perform(post("/auth/session/unlock")).andExpect(status().isNoContent());
+
+        authenticateWithProvider("kc-user-1", "kc-session-2", java.time.Instant.ofEpochMilli(lockedAt - 5_000));
+        expectUnlockRefused();
+    }
+
+    @Test
+    void lockSession_provider_locksTheProviderSessionAndThePerson_atEveryCall() throws Exception {
+        authenticateWithProvider("kc-user-1", "kc-session-1", java.time.Instant.now());
+        when(jwtTokenProvider.getRefreshTokenExpirationMs()).thenReturn(172_800_000L);
+        lockOnRecord(SID_KEY, 1_000L);
+
+        mockMvc.perform(post("/auth/session/lock")).andExpect(status().isNoContent());
+
+        verify(tokenBlacklistService).lockSession(eq(SID_KEY),
+                org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyLong());
+        verify(tokenBlacklistService).lockSession(eq(PERSON_KEY),
+                org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyLong());
+    }
+
+    @Test
+    void lockSession_provider_withNoSession_locksThePersonOnce() throws Exception {
+        authenticateWithProvider("kc-user-1", null, java.time.Instant.now());
+        when(jwtTokenProvider.getRefreshTokenExpirationMs()).thenReturn(172_800_000L);
+
+        mockMvc.perform(post("/auth/session/lock")).andExpect(status().isNoContent());
+
+        verify(tokenBlacklistService, times(1)).lockSession(eq(PERSON_KEY),
+                org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyLong());
+    }
+
+    @Test
+    void login_success_isAuditedWithTheAddressAndTheDevice() throws Exception {
+        givenAuthenticatedWith("ROLE_NURSE");
+        com.example.hms.model.User user = com.example.hms.model.User.builder()
+                .username("nurse1").email("nurse1@example.com").build();
+        java.util.UUID id = java.util.UUID.randomUUID();
+        org.springframework.test.util.ReflectionTestUtils.setField(user, "id", id);
+        when(userRepository.findByUsername("nurse1")).thenReturn(java.util.Optional.of(user));
+
+        mockMvc.perform(post("/auth/login")
+                        .header("X-Forwarded-For", "41.203.10.7, 10.0.0.3")
+                        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0 Safari/537.36")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest("nurse1", "S3cret-typed-here", null))))
+                .andExpect(status().isOk());
+
+        var rows = org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(auditEventLogService, org.mockito.Mockito.atLeastOnce()).logEvent(rows.capture());
+        var signIn = rows.getAllValues().stream()
+                .filter(row -> row.getEventType() == com.example.hms.enums.AuditEventType.LOGIN).toList();
+        assertThat(signIn).hasSize(1);
+        assertThat(signIn.get(0).getUserId()).isEqualTo(id);
+        assertThat(signIn.get(0).getIpAddress()).isEqualTo("41.203.10.7");
+        assertThat(signIn.get(0).getDetails()).isEqualTo("device=Chrome, Windows");
+        assertThat(signIn.get(0).getStatus()).isEqualTo(com.example.hms.enums.AuditStatus.SUCCESS);
+        assertThat(String.valueOf(rows.getAllValues())).doesNotContain("S3cret-typed-here");
+    }
+
+    @Test
+    void login_refused_isAuditedWithTheAddress_andNeverWithWhatWasTyped() throws Exception {
+        java.util.UUID id = java.util.UUID.randomUUID();
+        when(userRepository.findIdsByUsernameIgnoreCase("nurse1")).thenReturn(java.util.List.of(id));
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
+                .thenThrow(new BadCredentialsException("Bad credentials"));
+
+        mockMvc.perform(post("/auth/login")
+                        .header("X-Forwarded-For", "41.203.10.7")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest("nurse1", "S3cret-typed-here", null))))
+                .andExpect(status().isUnauthorized());
+
+        var rows = org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(auditEventLogService).logEvent(rows.capture());
+        assertThat(rows.getValue().getEventType()).isEqualTo(com.example.hms.enums.AuditEventType.LOGIN_FAILURE);
+        assertThat(rows.getValue().getUserId()).isEqualTo(id);
+        assertThat(rows.getValue().getIpAddress()).isEqualTo("41.203.10.7");
+        assertThat(rows.getValue().getUserName()).isNull();
+        assertThat(String.valueOf(rows.getValue())).doesNotContain("S3cret-typed-here");
+    }
+
+    @Test
+    void login_locked_isAuditedWithTheNameAskedForAndTheAddress() throws Exception {
+        when(loginAttemptService.remainingLockMs("nurse1")).thenReturn(90_000L);
+
+        mockMvc.perform(post("/auth/login")
+                        .header("X-Forwarded-For", "41.203.10.7")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest("nurse1", "S3cret-typed-here", null))))
+                .andExpect(status().is(423));
+
+        var rows = org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(auditEventLogService).logEvent(rows.capture());
+        assertThat(rows.getValue().getEventType()).isEqualTo(com.example.hms.enums.AuditEventType.ACCOUNT_LOCKED);
+        assertThat(rows.getValue().getUserName()).isEqualTo("nurse1");
+        assertThat(rows.getValue().getIpAddress()).isEqualTo("41.203.10.7");
+        assertThat(String.valueOf(rows.getValue())).doesNotContain("S3cret-typed-here");
+    }
+
+    @Test
+    void logout_isAuditedWithTheAddress() throws Exception {
+        givenToken("access.jwt", "patient1", "jti-access");
+        lockScreenAccount("patient1");
+
+        mockMvc.perform(post("/auth/logout")
+                        .header("Authorization", "Bearer access.jwt")
+                        .header("X-Forwarded-For", "41.203.10.7"))
+                .andExpect(status().isOk());
+
+        UUID signedOutId = userRepository.findByUsername("patient1").orElseThrow().getId();
+        verify(userRepository).purgeMobileDevices(signedOutId);
+        var rows = org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(auditEventLogService, org.mockito.Mockito.atLeastOnce()).logEvent(rows.capture());
+        var signOut = rows.getAllValues().stream()
+                .filter(row -> row.getEventType() == com.example.hms.enums.AuditEventType.LOGOUT).toList();
+        assertThat(signOut).hasSize(1);
+        assertThat(signOut.get(0).getIpAddress()).isEqualTo("41.203.10.7");
+        assertThat(signOut.get(0).getEventDescription()).isEqualTo("Signed out");
+    }
+
+    @Test
+    void logout_withNoSessionPresented_writesNoSignOutRow() throws Exception {
+        mockMvc.perform(post("/auth/logout")).andExpect(status().isOk());
+
+        verify(auditEventLogService, never()).logEvent(any());
     }
 }

@@ -166,7 +166,7 @@ class UserServiceImplTest {
         BootstrapSignupRequest request = new BootstrapSignupRequest();
         request.setUsername("admin");
         request.setEmail("admin@test.com");
-        request.setPassword("password");
+        request.setPassword("Vq8#tR3!zL");
         request.setFirstName("Admin");
         request.setLastName("User");
 
@@ -194,7 +194,7 @@ class UserServiceImplTest {
         BootstrapSignupRequest request = new BootstrapSignupRequest();
         request.setUsername("admin");
         request.setEmail("admin@test.com");
-        request.setPassword("password");
+        request.setPassword("Vq8#tR3!zL");
         request.setFirstName("Admin");
         request.setLastName("User");
         request.setPhoneNumber("+1234567890");
@@ -227,7 +227,7 @@ class UserServiceImplTest {
         BootstrapSignupRequest request = new BootstrapSignupRequest();
         request.setUsername("admin");
         request.setEmail("admin@test.com");
-        request.setPassword("password");
+        request.setPassword("Vq8#tR3!zL");
         request.setFirstName("Admin");
         request.setLastName("User");
         request.setPhoneNumber("+1234567890");
@@ -258,7 +258,7 @@ class UserServiceImplTest {
         BootstrapSignupRequest request = new BootstrapSignupRequest();
         request.setUsername("admin");
         request.setEmail("admin@test.com");
-        request.setPassword("password");
+        request.setPassword("Vq8#tR3!zL");
         request.setFirstName("Admin");
         request.setLastName("User");
         request.setPhoneNumber("+1234567890");
@@ -284,10 +284,10 @@ class UserServiceImplTest {
         user.setForcePasswordChange(true);
         user.setTemporaryPasswordExpiresAt(java.time.LocalDateTime.now().plusHours(5));
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(passwordEncoder.encode("NewPass99!")).thenReturn("$2a$hashed");
+        when(passwordEncoder.encode("Zr4!kT9#bN")).thenReturn("$2a$hashed");
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        userService.changeOwnPassword(userId, "NewPass99!");
+        userService.changeOwnPassword(userId, "Zr4!kT9#bN");
 
         assertThat(user.isForcePasswordChange()).isFalse();
         assertThat(user.getTemporaryPasswordExpiresAt()).as("the holder's own password does not expire").isNull();
@@ -302,7 +302,7 @@ class UserServiceImplTest {
     void changeOwnPassword_userNotFound_throwsResourceNotFoundException() {
         when(userRepository.findById(userId)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> userService.changeOwnPassword(userId, "NewPass99!"))
+        assertThatThrownBy(() -> userService.changeOwnPassword(userId, "Zr4!kT9#bN"))
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 
@@ -333,7 +333,7 @@ class UserServiceImplTest {
             req.setPhoneNumber(phone);
             req.setFirstName("John");
             req.setLastName("Doe");
-            req.setPassword("Temp@1234");
+            req.setPassword("Tk7@vR2!mQ");
             req.setRoleNames(Set.of("ROLE_HOSPITAL_ADMIN"));
             return req;
         }
@@ -559,7 +559,7 @@ class UserServiceImplTest {
             req.setPhoneNumber("+1111111111");
             req.setFirstName("Jane");
             req.setLastName("Doe");
-            req.setPassword("Temp@1234");
+            req.setPassword("Tk7@vR2!mQ");
             req.setRoleNames(Set.of("ROLE_PATIENT"));
             req.setHospitalId(hospitalId);
 
@@ -591,7 +591,7 @@ class UserServiceImplTest {
             req.setPhoneNumber("+1111111111");
             req.setFirstName("Jane");
             req.setLastName("Doe");
-            req.setPassword("Temp@1234");
+            req.setPassword("Tk7@vR2!mQ");
             req.setRoleNames(Set.of("ROLE_PATIENT"));
             req.setHospitalId(hospitalId);
 
@@ -624,7 +624,7 @@ class UserServiceImplTest {
             req.setPhoneNumber("+22670707070");
             req.setFirstName("Awa");
             req.setLastName("Ouedraogo");
-            req.setPassword("Temp@1234");
+            req.setPassword("Tk7@vR2!mQ");
             req.setRoleNames(Set.of("ROLE_PATIENT"));
             req.setHospitalId(hospitalId);
 
@@ -662,7 +662,7 @@ class UserServiceImplTest {
             req.setPhoneNumber("+1111111111");
             req.setFirstName("Jane");
             req.setLastName("Doe");
-            req.setPassword("Temp@1234");
+            req.setPassword("Tk7@vR2!mQ");
             req.setRoleNames(Set.of("ROLE_PATIENT"));
             req.setHospitalId(hospitalId);
 
@@ -822,7 +822,7 @@ class UserServiceImplTest {
             req.setPhoneNumber("+2222222222");
             req.setFirstName("New");
             req.setLastName("Patient");
-            req.setPassword("Temp@1234");
+            req.setPassword("Tk7@vR2!mQ");
             req.setRoleNames(Set.of("ROLE_PATIENT"));
             req.setHospitalId(UUID.fromString("00000000-0000-0000-0000-000000000003"));
 
@@ -960,6 +960,7 @@ class UserServiceImplTest {
             assertThat(user.isActive()).isFalse();
             assertThat(user.getActivatedBeforeDelete()).isTrue();
             verify(userRepository).save(user);
+            verify(userRepository).purgeMobileDevices(userId);
         }
 
         @Test
@@ -1660,11 +1661,11 @@ class UserServiceImplTest {
         @DisplayName("new password that differs from current hash is encoded and saved")
         void newPasswordUpdatesHash() {
             stubHappyPath();
-            when(passwordEncoder.matches("NewPass123", "$2a$10$existingHash")).thenReturn(false);
-            when(passwordEncoder.encode("NewPass123")).thenReturn("$2a$10$newHash");
+            when(passwordEncoder.matches("Lm5#qW8!xD", "$2a$10$existingHash")).thenReturn(false);
+            when(passwordEncoder.encode("Lm5#qW8!xD")).thenReturn("$2a$10$newHash");
 
             UpdateUserRequestDTO dto = new UpdateUserRequestDTO();
-            dto.setPassword("NewPass123");
+            dto.setPassword("Lm5#qW8!xD");
 
             userService.updateUser(userId, dto);
 
@@ -1677,6 +1678,7 @@ class UserServiceImplTest {
             assertThat(saved.isForcePasswordChange()).as("D38: an admin-chosen password must be replaced at next sign-in").isTrue();
             assertThat(saved.getTemporaryPasswordExpiresAt()).as("and expires 72 hours after it was set")
                 .isEqualTo(saved.getPasswordChangedAt().plusHours(72));
+            verify(userRepository).purgeMobileDevices(userId);
         }
 
         @Test
@@ -1969,7 +1971,7 @@ class UserServiceImplTest {
             req.setPhoneNumber("+1234567899");
             req.setFirstName("John");
             req.setLastName("Doe");
-            req.setPassword("Temp@1234");
+            req.setPassword("Tk7@vR2!mQ");
             // SUPER_ADMIN: the one staff role registrable without a hospital
             // context, which keeps this fixture out of JWT-resolution stubs.
             req.setRoleNames(Set.of("ROLE_SUPER_ADMIN"));
@@ -2025,6 +2027,61 @@ class UserServiceImplTest {
             // By id: the lockout collected under the old name is the
             // account's own and is cleared with it; no other account's can be.
             verify(loginAttemptService).resetAttempts(userId);
+        }
+
+        /** QA D4269 review: the account's linked patient is a child of 9, and the age rule is wired. */
+        private void linkedToAChild() {
+            UUID patientId = UUID.randomUUID();
+            com.example.hms.model.Patient child = new com.example.hms.model.Patient();
+            child.setId(patientId);
+            child.setDateOfBirth(java.time.LocalDate.now().minusYears(9));
+            when(patientRepository.findIdsByUserId(userId)).thenReturn(List.of(patientId));
+            when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(child));
+            userService.setMinorPortalRights(new com.example.hms.service.recordaccess.MinorPortalRightsGuard(
+                auditEventLogService, java.time.Clock.systemDefaultZone()));
+        }
+
+        @Test
+        @DisplayName("QA D4269 review: an administrator's re-enable of a child under 13's account is refused")
+        void updateRefusesReEnablingAChildUnder13() {
+            User target = new User();
+            target.setId(userId);
+            target.setUsername("child");
+            target.setActive(false);
+            when(userRepository.findById(userId)).thenReturn(Optional.of(target));
+            linkedToAChild();
+
+            assertThatThrownBy(() -> userService.updateUser(userId, activeFlag(true)))
+                .isInstanceOf(com.example.hms.exception.BusinessException.class)
+                .extracting("messageKey").isEqualTo("portal.minor.noAccountUnder13");
+            assertThat(target.isActive()).isFalse();
+            verify(userRepository, never()).save(any(User.class));
+        }
+
+        @Test
+        @DisplayName("QA D4269 review: a restore puts a child under 13's account back switched off, refusing nothing")
+        void restoreKeepsAChildUnder13sAccountOff() {
+            User target = new User();
+            target.setId(userId);
+            target.setUsername("child");
+            target.setActive(false);
+            target.setDeleted(true);
+            target.setActivatedBeforeDelete(true);
+            when(userRepository.findById(userId)).thenReturn(Optional.of(target));
+            when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+            lenient().when(staffRepository.findByUserId(userId)).thenReturn(List.of());
+            when(accountAccess.callerSeesDeletedAccounts()).thenReturn(true);
+            linkedToAChild();
+
+            userService.restoreUser(userId);
+
+            assertThat(target.isDeleted()).isFalse();
+            assertThat(target.isActive()).isFalse();
+            // Nothing was refused, so no refusal row: only the restore's own audit.
+            ArgumentCaptor<AuditEventRequestDTO> rows = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+            verify(auditEventLogService, org.mockito.Mockito.atLeast(0)).logEvent(rows.capture());
+            assertThat(rows.getAllValues()).noneMatch(r -> r.getEventType()
+                == com.example.hms.enums.AuditEventType.MINOR_PORTAL_ACTION_REFUSED);
         }
 
         private User reactivationTarget(boolean alreadyActive) {
@@ -2477,9 +2534,9 @@ class UserServiceImplTest {
             User pending = new User();
             pending.setId(UUID.randomUUID());
             pending.setActive(false);
-            when(userRepository.findStaffDirectoryPaged(anyBoolean(), any(), anyBoolean(), anyBoolean(), any()))
+            when(userRepository.findLiveChatRecipients(anyBoolean(), any(), anyBoolean(), anyBoolean(), any()))
                     .thenReturn(new org.springframework.data.domain.PageImpl<>(java.util.List.of(live, pending)));
-            when(userMapper.toSummaryDTO(live)).thenReturn(com.example.hms.payload.dto.UserSummaryDTO.builder()
+            when(userMapper.toSummaryDTO(org.mockito.ArgumentMatchers.eq(live), org.mockito.ArgumentMatchers.anyCollection())).thenReturn(com.example.hms.payload.dto.UserSummaryDTO.builder()
                     .id(live.getId()).roleName("ROLE_NURSE").profileType("STAFF").email("awa@example.org").build());
 
             java.util.List<com.example.hms.payload.dto.ChatRecipientDTO> rows = userService.listChatRecipients(5000);
@@ -2491,7 +2548,7 @@ class UserServiceImplTest {
             });
             org.mockito.ArgumentCaptor<org.springframework.data.domain.Pageable> page =
                     org.mockito.ArgumentCaptor.forClass(org.springframework.data.domain.Pageable.class);
-            verify(userRepository).findStaffDirectoryPaged(eq(true), eq(hospitals), eq(false), eq(false), page.capture());
+            verify(userRepository).findLiveChatRecipients(eq(true), eq(hospitals), eq(false), eq(false), page.capture());
             assertThat(page.getValue().getPageSize()).isEqualTo(500);
             verify(accountAccess, never()).requireDirectoryAccess();
         }
@@ -2584,6 +2641,45 @@ class UserServiceImplTest {
         }
 
         @Test
+        void recoveryFollowsAssignmentRightsEvenWhenTheSharedAccountCannotBeManaged() {
+            UUID hospital = UUID.randomUUID();
+            User account = new User();
+            account.setId(UUID.randomUUID());
+            account.setActive(true);
+            var localHospital = new Hospital(); localHospital.setId(hospital);
+            var localRole = new Role(); localRole.setCode("ROLE_NURSE");
+            var grant = new UserRoleHospitalAssignment();
+            grant.setId(UUID.randomUUID()); grant.setUser(account); grant.setHospital(localHospital);
+            grant.setRole(localRole); grant.setActive(false);
+            when(accountAccess.requireDirectoryAccess()).thenReturn(new UserAccountAccess.DirectoryScope(false, Set.of(hospital), false));
+            when(accountAccess.assignmentScope()).thenReturn(new UserAccountAccess.AssignmentScope(false, Set.of(hospital)));
+            when(accountAccess.manageableAmong(any())).thenReturn(Set.of());
+            when(userRepository.findStaffDirectoryPaged(anyBoolean(), any(), anyBoolean(), anyBoolean(), any()))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(account)));
+            when(assignmentRepository.findDirectoryAssignments(any(), anyBoolean(), any())).thenReturn(List.of(grant));
+            when(userMapper.toSummaryDTO(eq(account), org.mockito.ArgumentMatchers.anyCollection())).thenReturn(com.example.hms.payload.dto.UserSummaryDTO.builder()
+                .id(account.getId()).reactivationOptions(List.of(new com.example.hms.payload.dto.UserSummaryDTO.ReactivationOption(
+                    grant.getId(), "Synthetic hospital", "ROLE_NURSE"))).build());
+            var row = userService.getAllUsers(0, 10, false, false).getContent().getFirst();
+            assertThat(row.getManageable()).isFalse();
+            assertThat(row.getReactivationAssignmentId()).isEqualTo(grant.getId());
+            assertThat(row.getEmail()).isNull();
+        }
+
+        @Test
+        void globalPrivilegeDisablesSupportSessionsRegardlessOfDisplayedRole() {
+            User account = new User(); account.setId(UUID.randomUUID()); account.setActive(true);
+            when(accountAccess.requireDirectoryAccess()).thenReturn(new UserAccountAccess.DirectoryScope(true, Set.of(), true));
+            when(accountAccess.manageableAmong(any())).thenReturn(Set.of());
+            when(userRepository.findAllPaged(anyBoolean(), anyBoolean(), anyBoolean(), any(), any()))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(account)));
+            when(userRepository.findPrivilegedDirectoryIds(any())).thenReturn(Set.of(account.getId()));
+            when(userMapper.toSummaryDTO(eq(account), org.mockito.ArgumentMatchers.anyCollection())).thenReturn(com.example.hms.payload.dto.UserSummaryDTO.builder()
+                .id(account.getId()).active(true).accessActive(true).roleName("ROLE_NURSE").build());
+            assertThat(userService.getAllUsers(0, 10, false, false).getContent().getFirst().getImpersonationEligible()).isFalse();
+        }
+
+        @Test
         @DisplayName("QA D125: a non-administrator never reads a patient account's e-mail or username")
         void nonAdministratorDoesNotSeePatientContacts() {
             Set<UUID> hospitals = Set.of(UUID.randomUUID());
@@ -2593,7 +2689,7 @@ class UserServiceImplTest {
                     .thenReturn(new UserAccountAccess.DirectoryScope(false, hospitals, false));
             when(userRepository.findStaffDirectoryPaged(anyBoolean(), any(), anyBoolean(), anyBoolean(), any()))
                     .thenReturn(new org.springframework.data.domain.PageImpl<>(java.util.List.of(patientAccount)));
-            when(userMapper.toSummaryDTO(patientAccount)).thenAnswer(inv -> com.example.hms.payload.dto.UserSummaryDTO
+            when(userMapper.toSummaryDTO(org.mockito.ArgumentMatchers.eq(patientAccount), org.mockito.ArgumentMatchers.anyCollection())).thenAnswer(inv -> com.example.hms.payload.dto.UserSummaryDTO
                     .builder().id(patientAccount.getId()).email("p@example.com").username("p@example.com")
                     .firstName("Pat").build());
 
@@ -2632,7 +2728,7 @@ class UserServiceImplTest {
                     .thenReturn(new UserAccountAccess.DirectoryScope(false, Set.of(UUID.randomUUID()), false));
             when(userRepository.findStaffDirectoryPaged(anyBoolean(), any(), anyBoolean(), anyBoolean(), any()))
                     .thenReturn(new org.springframework.data.domain.PageImpl<>(java.util.List.of(account)));
-            when(userMapper.toSummaryDTO(account)).thenAnswer(inv -> com.example.hms.payload.dto.UserSummaryDTO
+            when(userMapper.toSummaryDTO(org.mockito.ArgumentMatchers.eq(account), org.mockito.ArgumentMatchers.anyCollection())).thenAnswer(inv -> com.example.hms.payload.dto.UserSummaryDTO
                     .builder().email("p@example.com").username("p@example.com").build());
 
             var row = userService.getAllUsers(0, 10, false, false).getContent().get(0);
@@ -2649,7 +2745,7 @@ class UserServiceImplTest {
                     .thenReturn(new UserAccountAccess.DirectoryScope(false, Set.of(UUID.randomUUID()), false));
             when(userRepository.findStaffDirectoryPaged(anyBoolean(), any(), anyBoolean(), anyBoolean(), any()))
                     .thenReturn(new org.springframework.data.domain.PageImpl<>(java.util.List.of(staffAccount)));
-            when(userMapper.toSummaryDTO(staffAccount)).thenAnswer(inv -> com.example.hms.payload.dto.UserSummaryDTO
+            when(userMapper.toSummaryDTO(org.mockito.ArgumentMatchers.eq(staffAccount), org.mockito.ArgumentMatchers.anyCollection())).thenAnswer(inv -> com.example.hms.payload.dto.UserSummaryDTO
                     .builder().email("n@example.com").username("nurse.b").firstName("Nurse").roleName("ROLE_NURSE").build());
 
             var row = userService.getAllUsers(0, 10, false, false).getContent().get(0);
@@ -2687,7 +2783,7 @@ class UserServiceImplTest {
                     .thenReturn(new UserAccountAccess.DirectoryScope(false, Set.of(UUID.randomUUID()), true));
             when(userRepository.findAllPaged(anyBoolean(), anyBoolean(), anyBoolean(), any(), any()))
                     .thenReturn(new org.springframework.data.domain.PageImpl<>(java.util.List.of(patientAccount)));
-            when(userMapper.toSummaryDTO(patientAccount)).thenAnswer(inv -> com.example.hms.payload.dto.UserSummaryDTO
+            when(userMapper.toSummaryDTO(org.mockito.ArgumentMatchers.eq(patientAccount), org.mockito.ArgumentMatchers.anyCollection())).thenAnswer(inv -> com.example.hms.payload.dto.UserSummaryDTO
                     .builder().email("p@example.com").build());
 
             assertThat(userService.getAllUsers(0, 10, false, false).getContent().get(0).getEmail())
@@ -3236,10 +3332,96 @@ class UserServiceImplTest {
             u.setId(UUID.randomUUID());
             u.setEmail("apatient@example.com");
             u.setActive(false);
-            u.setActivationToken("tok-1");
+            u.setActivationToken(k4bStored("tok-1"));
             u.setActivationTokenExpiresAt(java.time.LocalDateTime.now().plusHours(1));
-            when(userRepository.findByEmail("apatient@example.com")).thenReturn(Optional.of(u));
+            lenient().when(userRepository.findByEmail("apatient@example.com")).thenReturn(Optional.of(u));
             return u;
+        }
+
+        /** What the account keeps of a token: its hash, never the token. */
+        private static String k4bStored(String token) {
+            return com.example.hms.utility.ActivationTokens.storedForms(token).get(0);
+        }
+
+        /** QA D4269 review: the mailed link is an activation like the code; under 13 it switches nothing on. */
+        @org.junit.jupiter.api.Test
+        void aChildUnder13sLinkActivatesNothing_D4269() {
+            User u = pending();
+            UUID patientId = UUID.randomUUID();
+            com.example.hms.model.Patient child = new com.example.hms.model.Patient();
+            child.setId(patientId);
+            child.setDateOfBirth(java.time.LocalDate.now().minusYears(9));
+            when(patientRepository.findIdsByUserId(u.getId())).thenReturn(List.of(patientId));
+            when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(child));
+            userService.setMinorPortalRights(new com.example.hms.service.recordaccess.MinorPortalRightsGuard(
+                auditEventLogService, java.time.Clock.systemDefaultZone()));
+            when(userRepository.findByActivationToken(k4bStored("tok-1"))).thenReturn(Optional.of(u));
+
+            assertThatThrownBy(() -> userService.verifyEmailByToken("tok-1"))
+                .isInstanceOf(com.example.hms.exception.BusinessException.class)
+                .extracting("messageKey").isEqualTo("portal.minor.noAccountUnder13");
+            assertThatThrownBy(() -> userService.verifyEmail("apatient@example.com", "tok-1"))
+                .isInstanceOf(com.example.hms.exception.BusinessException.class);
+            assertThat(u.isActive()).isFalse();
+            assertThat(u.getActivationToken()).isNotNull();
+            verify(userRepository, never()).save(any(User.class));
+            verify(assignmentRepository, never()).save(any());
+
+            // From 13 the same link activates.
+            child.setDateOfBirth(java.time.LocalDate.now().minusYears(13));
+            when(assignmentRepository.findByUserId(u.getId())).thenReturn(List.of());
+            assertThat(userService.verifyEmailByToken("tok-1")).isTrue();
+            assertThat(u.isActive()).isTrue();
+        }
+
+        @org.junit.jupiter.api.Test
+        @DisplayName("K4: the mailed link activates by its token alone, and the token is single use")
+        void theTokenAloneActivatesOnce() {
+            User u = pending();
+            when(userRepository.findByActivationToken(k4bStored("tok-1"))).thenReturn(Optional.of(u));
+            when(assignmentRepository.findByUserId(u.getId())).thenReturn(List.of());
+
+            assertThat(userService.verifyEmailByToken("tok-1")).isTrue();
+
+            assertThat(u.isActive()).isTrue();
+            assertThat(u.getActivationToken()).isNull();
+            // Spent: the account no longer holds it, so the lookup finds nothing.
+            when(userRepository.findByActivationToken(k4bStored("tok-1"))).thenReturn(Optional.empty());
+            assertThat(userService.verifyEmailByToken("tok-1")).isFalse();
+        }
+
+        @org.junit.jupiter.api.Test
+        @DisplayName("K4: an unknown, blank or expired token activates nothing; the stored hash is not a token")
+        void aTokenThatIsNotTheLinksActivatesNothing() {
+            User u = pending();
+            String stored = u.getActivationToken();
+            lenient().when(userRepository.findByActivationToken(stored)).thenReturn(Optional.of(u));
+
+            assertThat(userService.verifyEmailByToken("wrong")).isFalse();
+            assertThat(userService.verifyEmailByToken(" ")).isFalse();
+            assertThat(userService.verifyEmailByToken(null)).isFalse();
+            // Presenting what the database holds is presenting something else's hash.
+            assertThat(userService.verifyEmailByToken(stored)).isFalse();
+            assertThat(userService.verifyEmail("apatient@example.com", stored)).isFalse();
+
+            u.setActivationTokenExpiresAt(java.time.LocalDateTime.now().minusMinutes(1));
+            when(userRepository.findByActivationToken(k4bStored("tok-1"))).thenReturn(Optional.of(u));
+            assertThat(userService.verifyEmailByToken("tok-1")).isFalse();
+
+            assertThat(u.isActive()).isFalse();
+            verify(userRepository, never()).save(any(User.class));
+        }
+
+        @org.junit.jupiter.api.Test
+        @DisplayName("K4: a link mailed before (a UUID kept as sent) still activates until it expires")
+        void aLinkMailedBeforeStillWorks() {
+            User u = pending();
+            String old = "3f2b8c1e-6a4d-4e0b-9c57-1d2e3f4a5b6c";
+            u.setActivationToken(old);
+            when(assignmentRepository.findByUserId(u.getId())).thenReturn(List.of());
+
+            assertThat(userService.verifyEmail("apatient@example.com", old)).isTrue();
+            assertThat(u.getActivationToken()).isNull();
         }
 
         @org.junit.jupiter.api.Test
@@ -3277,7 +3459,7 @@ class UserServiceImplTest {
             selfRegistered.setId(UUID.randomUUID());
             selfRegistered.setEmail("own@example.com");
             selfRegistered.setActive(false);
-            selfRegistered.setActivationToken("tok-2");
+            selfRegistered.setActivationToken(k4bStored("tok-2"));
             selfRegistered.setActivationTokenExpiresAt(java.time.LocalDateTime.now().plusHours(1));
             when(userRepository.findByEmail("own@example.com")).thenReturn(Optional.of(selfRegistered));
             when(assignmentRepository.findByUserId(selfRegistered.getId())).thenReturn(List.of());
@@ -3295,7 +3477,7 @@ class UserServiceImplTest {
             assertThat(userService.verifyEmail("apatient@example.com", "wrong")).isFalse();
 
             assertThat(u.isActive()).isFalse();
-            assertThat(u.getActivationToken()).isEqualTo("tok-1");
+            assertThat(u.getActivationToken()).isEqualTo(k4bStored("tok-1"));
             verify(loginAttemptService, never()).resetAttempts(any());
             verify(assignmentRepository, never()).findByUserId(any());
             verify(userRepository, never()).save(any(User.class));

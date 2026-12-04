@@ -66,7 +66,8 @@
               {{ p.dateOfBirth | serverTime | date: 'mediumDate' }}</span
             >
           }
-          @if (p.bloodType || p.bloodGroup?.confirmed || p.bloodGroup?.alloImmunised) {
+          @if (hasBloodGroupContent(p.bloodGroup, p.bloodType)) {
+            <!-- QA D4950: a reaction, an antibody or an RhD exposure from another hospital shows here too. -->
             <!-- QA r70 D3222: the group is named, not only a drop icon. -->
             <!-- QA D3901: the laboratory's group, a typed one « non vérifié », a disagreement, the antibody. -->
             <span class="meta-tag" data-testid="header-blood-type"
@@ -300,6 +301,8 @@
     <!-- QA D2203: the patient's SMS / e-mail choices, seen and recorded by the desk. -->
     @if (activeTab() === 'administration') {
       <app-patient-channel-preferences [patientId]="p.id" />
+      <!-- QA D4803 (r82): a minor's family access and sharing, managed at the desk (no chart content). -->
+      <app-guardian-access [patientId]="p.id" />
     }
 
     @if (activeTab() === 'administration' && canManageRestriction()) {

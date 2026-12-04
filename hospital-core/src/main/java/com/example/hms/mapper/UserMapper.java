@@ -219,8 +219,15 @@ public class UserMapper {
 
         Set<Role> roles = safeRolesFromUserRoles(user);
         String roleName = pickPrimaryRole(roles, true);
-        String profileType = deriveProfileType(user);
+        UserSummaryDTO dto = accountSummary(user);
+        dto.setRoleName(roleName);
+        dto.setRoleCount(roles.size());
+        dto.setProfileType(deriveProfileType(user));
+        return dto;
+    }
 
+    private UserSummaryDTO accountSummary(User user) {
+        if (user == null) return null;
         return UserSummaryDTO.builder()
                 .id(user.getId())
                 .username(user.getUsername())
@@ -230,10 +237,34 @@ public class UserMapper {
                 .profileImageUrl(user.getProfileImageUrl())
                 .active(user.isActive())
                 .deleted(user.isDeleted())
-                .roleName(roleName)
-                .profileType(profileType)
-                .roleCount(roles.size())
                 .build();
+    }
+
+    /** D4021: directory roles describe live grants in the displayed scope, never retired global role names. */
+    public UserSummaryDTO toSummaryDTO(User user, java.util.Collection<UserRoleHospitalAssignment> visibleAssignments) {
+        UserSummaryDTO dto = accountSummary(user);
+        if (dto == null) {
+            return null;
+        }
+        Set<UserRoleHospitalAssignment> visible = visibleAssignments == null ? Set.of()
+            : new java.util.HashSet<>(visibleAssignments);
+        Set<Role> roles = safeRolesFromAssignments(activeOnly(visible));
+        dto.setRoleName(pickPrimaryRole(roles, true));
+        dto.setRoleCount(roles.size());
+        dto.setAccessActive(!roles.isEmpty());
+        var retired = roles.isEmpty() ? visible.stream()
+            .filter(a -> a != null && Boolean.FALSE.equals(a.getActive()) && a.getRole() != null)
+            .filter(a -> a.getRole().getCode() != null
+                && !"ROLE_PATIENT".equalsIgnoreCase(a.getRole().getCode())
+                && !"PATIENT".equalsIgnoreCase(a.getRole().getCode()))
+            .filter(a -> a.getId() != null && a.getHospital() != null)
+            .map(a -> new UserSummaryDTO.ReactivationOption(a.getId(), a.getHospital().getName(), a.getRole().getCode()))
+            .sorted(java.util.Comparator.comparing(UserSummaryDTO.ReactivationOption::assignmentId)).toList()
+            : java.util.List.<UserSummaryDTO.ReactivationOption>of();
+        // A retired role is not a default: ambiguous history needs an explicit hospital/role choice.
+        dto.setReactivationOptions(retired);
+        dto.setReactivationAssignmentId(retired.size() == 1 ? retired.getFirst().assignmentId() : null);
+        return dto;
     }
 
     private String deriveProfileType(User user) {

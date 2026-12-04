@@ -26,6 +26,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -160,9 +161,14 @@ public class TransfusionController {
     @GetMapping("/units/assignable")
     @PreAuthorize(READER)
     @Operation(summary = "Units that can still be committed to a patient",
-               description = "On hand, in date, not already reserved. Shortest-dated first.")
-    public ResponseEntity<List<BloodUnitResponseDTO>> listAssignableUnits() {
-        return ResponseEntity.ok(transfusionService.listAssignableUnits());
+               description = "On hand, in date, not already reserved. Shortest-dated first. With requestId: only "
+                   + "the request's product, ABO/Rh compatible with the patient's group on file (QA D4955).")
+    public ResponseEntity<List<BloodUnitResponseDTO>> listAssignableUnits(
+        @RequestParam(required = false) UUID requestId
+    ) {
+        return ResponseEntity.ok(requestId == null
+            ? transfusionService.listAssignableUnits()
+            : transfusionService.listAssignableUnits(requestId));
     }
 
     @PostMapping("/units/{unitId}/discard")
@@ -173,6 +179,19 @@ public class TransfusionController {
         @RequestParam String reason
     ) {
         return ResponseEntity.ok(transfusionService.discardUnit(unitId, reason));
+    }
+
+    @PostMapping("/units/{unitId}/return")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'LAB_SCIENTIST','LAB_TECHNICIAN','LAB_MANAGER','LAB_DIRECTOR')")
+    @Operation(summary = "Record the return of an issued unit",
+               description = "What became of a bag that was issued and never hung: back and fit for stock (the "
+                   + "laboratory states that the cold chain was kept and that the bag is intact), back and "
+                   + "destroyed, or not recovered. The only way an issued bag re-enters stock.")
+    public ResponseEntity<BloodUnitResponseDTO> recordUnitReturn(
+        @PathVariable UUID unitId,
+        @Valid @RequestBody com.example.hms.payload.dto.transfusion.BloodUnitReturnRequestDTO request
+    ) {
+        return ResponseEntity.ok(transfusionService.recordUnitReturn(unitId, request));
     }
 
     // ── Requests ────────────────────────────────────────────────────────
@@ -248,12 +267,14 @@ public class TransfusionController {
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'LAB_SCIENTIST','LAB_TECHNICIAN','LAB_MANAGER','LAB_DIRECTOR')")
     @Operation(summary = "Issue a unit from the lab to the ward",
                description = "Requires a compatible, unexpired crossmatch — except group O red cells on an "
-                   + "EMERGENCY request, as the emergency release rules allow.")
+                   + "EMERGENCY request, as the emergency release rules allow. A unit beyond the units requested "
+                   + "needs additionalUnit=true, the « ajouter une unité » step, and is audited.")
     public ResponseEntity<BloodUnitResponseDTO> issueUnit(
         @PathVariable UUID requestId,
-        @PathVariable UUID unitId
+        @PathVariable UUID unitId,
+        @RequestParam(name = "additionalUnit", defaultValue = "false") boolean additionalUnit
     ) {
-        return ResponseEntity.ok(transfusionService.issueUnit(requestId, unitId));
+        return ResponseEntity.ok(transfusionService.issueUnit(requestId, unitId, additionalUnit));
     }
 
     @GetMapping("/requests/{requestId}/emergency-release/options")
@@ -275,13 +296,134 @@ public class TransfusionController {
         return ResponseEntity.ok(transfusionService.emergencyRelease(requestId, release));
     }
 
+    // ── The O positive authority rule (V380) ────────────────────────────
+
+    /** Who may countersign or review an O positive release; the service checks the role at the acting hospital. */
+    private static final String PHYSICIAN_OR_BIOLOGIST =
+        "T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR','SURGEON','LAB_DIRECTOR')";
+
+    @GetMapping("/o-positive-protocol")
+    @PreAuthorize(READER)
+    @Operation(summary = "The hospital's emergency O RhD positive protocol",
+        description = "Whether a written protocol is active, the age cut-off for women, whether boys are in the "
+            + "low-risk tier, and the review deadline. With no active protocol every release is handled as high-risk.")
+    public ResponseEntity<com.example.hms.payload.dto.transfusion.OPositiveProtocolDTO> getPositiveProtocol() {
+        return ResponseEntity.ok(transfusionService.getPositiveProtocol());
+    }
+
+    @PutMapping("/o-positive-protocol")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'LAB_DIRECTOR')")
+    @com.example.hms.security.audit.WriteAudited(skip = true, reason = "service emits CONFIGURATION_CHANGED with the new values")
+    @Operation(summary = "Set the hospital's emergency O RhD positive protocol",
+        description = "The hospital's biologist only; a super-admin alone is refused.")
+    public ResponseEntity<com.example.hms.payload.dto.transfusion.OPositiveProtocolDTO> setPositiveProtocol(
+        @Valid @RequestBody com.example.hms.payload.dto.transfusion.OPositiveProtocolDTO update) {
+        return ResponseEntity.ok(transfusionService.setPositiveProtocol(update));
+    }
+
+    @GetMapping("/o-positive-releases")
+    @PreAuthorize(READER)
+    @Operation(summary = "The hospital's emergency O RhD positive releases",
+        description = "Each with its tier, who decided, and what is still owed: countersignature, review, follow-up.")
+    public ResponseEntity<List<com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO>> listPositiveReleases(
+        @RequestParam(defaultValue = "true") boolean openOnly) {
+        return ResponseEntity.ok(transfusionService.listPositiveReleases(openOnly));
+    }
+
+    @PostMapping("/o-positive-releases/{decisionId}/countersign")
+    @PreAuthorize(PHYSICIAN_OR_BIOLOGIST)
+    @Operation(summary = "Countersign the order an O positive bag went out on",
+        description = "A physician of the hospital who did not issue the bag; the laboratory director too outside "
+            + "the known-antibody tier.")
+    public ResponseEntity<com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO> countersignPositiveRelease(
+        @PathVariable UUID decisionId,
+        @RequestBody(required = false) com.example.hms.payload.dto.transfusion.OPositiveReviewRequestDTO body) {
+        return ResponseEntity.ok(transfusionService.countersignPositiveRelease(decisionId, waived(body)));
+    }
+
+    /** Known antibody: the caller states that nobody else can be reached for the second of the two steps. */
+    private static boolean waived(com.example.hms.payload.dto.transfusion.OPositiveReviewRequestDTO body) {
+        return body != null && Boolean.TRUE.equals(body.getNoOtherPersonReachable());
+    }
+
+    @PostMapping("/o-positive-releases/{decisionId}/review")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'LAB_DIRECTOR')")
+    @Operation(summary = "The biologist's review of an O positive release")
+    public ResponseEntity<com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO> reviewPositiveRelease(
+        @PathVariable UUID decisionId,
+        @RequestBody(required = false) com.example.hms.payload.dto.transfusion.OPositiveReviewRequestDTO review) {
+        return ResponseEntity.ok(transfusionService.reviewPositiveRelease(decisionId, review == null ? null : review.getNote(),
+            waived(review)));
+    }
+
+    @PostMapping("/o-positive-releases/{decisionId}/follow-up")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR','SURGEON')")
+    @Operation(summary = "Record the follow-up of an RhD positive exposure",
+        description = "The anti-D or exchange decision of a clinician, and that the patient was told.")
+    public ResponseEntity<com.example.hms.payload.dto.transfusion.OPositiveReleaseDecisionDTO> recordPositiveFollowUp(
+        @PathVariable UUID decisionId,
+        @Valid @RequestBody com.example.hms.payload.dto.transfusion.OPositiveFollowUpRequestDTO request) {
+        return ResponseEntity.ok(transfusionService.recordPositiveFollowUp(decisionId, request));
+    }
+
+    // ── Release despite an incompatible crossmatch (V381) ───────────────
+
+    @GetMapping("/incompatible-release-protocol")
+    @PreAuthorize(READER)
+    @Operation(summary = "The hospital's fallback for an incompatible release with no physician reachable",
+        description = "Whether the laboratory director switched it on, and which roles may declare that no physician "
+            + "can be reached. Off by default: a named physician is then always required.")
+    public ResponseEntity<com.example.hms.payload.dto.transfusion.IncompatibleReleaseProtocolDTO> getIncompatibleProtocol() {
+        return ResponseEntity.ok(transfusionService.getIncompatibleProtocol());
+    }
+
+    @PutMapping("/incompatible-release-protocol")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'LAB_DIRECTOR')")
+    @com.example.hms.security.audit.WriteAudited(skip = true, reason = "service emits CONFIGURATION_CHANGED with the new values")
+    @Operation(summary = "Set the hospital's fallback for an incompatible release with no physician reachable",
+        description = "The hospital's laboratory director only; a super-admin alone is refused.")
+    public ResponseEntity<com.example.hms.payload.dto.transfusion.IncompatibleReleaseProtocolDTO> setIncompatibleProtocol(
+        @Valid @RequestBody com.example.hms.payload.dto.transfusion.IncompatibleReleaseProtocolDTO update) {
+        return ResponseEntity.ok(transfusionService.setIncompatibleProtocol(update));
+    }
+
+    @GetMapping("/incompatible-releases")
+    @PreAuthorize(READER)
+    @Operation(summary = "The hospital's releases despite an incompatible crossmatch",
+        description = "Each with its authority, the bag chosen, and what is still owed: countersignature, monitoring.")
+    public ResponseEntity<List<com.example.hms.payload.dto.transfusion.IncompatibleReleaseDecisionDTO>> listIncompatibleReleases(
+        @RequestParam(defaultValue = "true") boolean openOnly) {
+        return ResponseEntity.ok(transfusionService.listIncompatibleReleases(openOnly));
+    }
+
+    @PostMapping("/incompatible-releases/{decisionId}/countersign")
+    @PreAuthorize(PHYSICIAN_OR_BIOLOGIST)
+    @Operation(summary = "Countersign an incompatible release that went out with no physician reachable",
+        description = "A physician or the laboratory director of the hospital, who did not issue the bag.")
+    public ResponseEntity<com.example.hms.payload.dto.transfusion.IncompatibleReleaseDecisionDTO> countersignIncompatibleRelease(
+        @PathVariable UUID decisionId) {
+        return ResponseEntity.ok(transfusionService.countersignIncompatibleRelease(decisionId));
+    }
+
+    @PostMapping("/incompatible-releases/{decisionId}/monitoring")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR','SURGEON','MIDWIFE','NURSE')")
+    @Operation(summary = "Record the monitoring after an incompatible release",
+        description = "The checks done, whether a reaction was seen (the haemovigilance prompt), and that the patient "
+            + "was told.")
+    public ResponseEntity<com.example.hms.payload.dto.transfusion.IncompatibleReleaseDecisionDTO> recordIncompatibleMonitoring(
+        @PathVariable UUID decisionId,
+        @Valid @RequestBody com.example.hms.payload.dto.transfusion.IncompatibleMonitoringRequestDTO request) {
+        return ResponseEntity.ok(transfusionService.recordIncompatibleMonitoring(decisionId, request));
+    }
+
     // ── Bedside ─────────────────────────────────────────────────────────
 
     @PostMapping("/administrations")
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR','SURGEON','MIDWIFE','NURSE')")
     @Operation(summary = "Hang an issued unit",
-               description = "Requires a second clinician who independently verified the unit against "
-                   + "the patient. The two cannot be the same person.")
+               description = "Requires a second clinician of the bedside team who independently verified the "
+                   + "unit against the patient and confirms it with their own authenticator code or password "
+                   + "(verifierSecret). The two cannot be the same person.")
     public ResponseEntity<TransfusionAdministrationResponseDTO> startAdministration(
         @Valid @RequestBody TransfusionAdministrationRequestDTO request
     ) {

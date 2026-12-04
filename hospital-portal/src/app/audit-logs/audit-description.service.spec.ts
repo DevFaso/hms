@@ -4,7 +4,11 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import en from '../../assets/i18n/en.json';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
-import { AuditDescriptionService } from './audit-description.service';
+import {
+  AuditDescriptionService,
+  WRITE_ROUTE_KEYS,
+  auditRowDetail,
+} from './audit-description.service';
 import { AUDIT_DESCRIPTION_PATTERNS } from './audit-description-patterns';
 
 /**
@@ -37,6 +41,35 @@ describe('AuditDescriptionService (QA D894)', () => {
     fr: ['ajouté', 'modifié', 'effacé', 'affiché en entier'],
     es: ['añadido', 'modificado', 'borrado', 'mostrado completo'],
   };
+  it('reads the lab duplicate audit in its old and its new wording (r81 D4165)', () => {
+    const recent =
+      'Duplicate warning not acknowledged: lab order o2 placed while recent order o1 of the same test exists';
+    const active =
+      'Duplicate warning not acknowledged: lab order o2 placed while active order o1 of the same test is open';
+    for (const text of [recent, active]) {
+      expect(describeIn('fr', text)).toContain('demande récente o1');
+    }
+  });
+
+  // QA D4318 (r82): a feature-flag change reads with the flag's name and its state in words.
+  it('reads a feature-flag change by the flag name, never the raw key or enabled=true', () => {
+    const text = describeIn(
+      'fr',
+      'Feature flag override updated key=ff.platform.billing enabled=true previousEnabled=false',
+    );
+    expect(text).toContain('Module de facturation');
+    expect(text).toContain('activé');
+    expect(text).not.toContain('ff.platform.billing');
+    expect(text).not.toContain('enabled=');
+    expect(text).not.toContain('true');
+    const removed = describeIn(
+      'fr',
+      'Feature flag override deleted key=ff.platform.ehr previousEnabled=true',
+    );
+    expect(removed).not.toContain('ff.platform.ehr');
+    expect(removed).toContain('activé');
+  });
+
   it('reads the duplicate decision audit in all three reader languages', () => {
     const expected = {
       en: 'Possible duplicate kept as a separate patient',
@@ -435,6 +468,40 @@ describe('AUDIT_DESCRIPTION_PATTERNS: emergency blood release', () => {
         'AUDIT.DESC.EMERGENCY_BLOOD_RELEASED',
       ],
       [
+        // QA D3906: the « ajouter une unité » step.
+        'Blood unit u added beyond the units requested on transfusion request r: unit 2 of 1 requested',
+        'AUDIT.DESC.BLOOD_UNIT_ADDED_BEYOND_REQUEST',
+      ],
+      [
+        'Emergency O positive release decision recorded for blood unit u against transfusion request r',
+        'AUDIT.DESC.O_POSITIVE_RELEASE_DECIDED',
+      ],
+      [
+        'Emergency O positive release countersigned: decision d',
+        'AUDIT.DESC.O_POSITIVE_RELEASE_COUNTERSIGNED',
+      ],
+      [
+        'Incompatible release decision recorded for blood unit u against transfusion request r',
+        'AUDIT.DESC.INCOMPATIBLE_RELEASE_DECIDED',
+      ],
+      [
+        'Incompatible release countersigned: decision d',
+        'AUDIT.DESC.INCOMPATIBLE_RELEASE_COUNTERSIGNED',
+      ],
+      [
+        'Incompatible release monitoring recorded: decision d',
+        'AUDIT.DESC.INCOMPATIBLE_RELEASE_MONITORING_RECORDED',
+      ],
+      [
+        'Incompatible release countersignature overdue, escalated to the laboratory director: decision d',
+        'AUDIT.DESC.INCOMPATIBLE_COUNTERSIGN_OVERDUE',
+      ],
+      ['Incompatible release fallback setting changed', 'AUDIT.DESC.INCOMPATIBLE_PROTOCOL_CHANGED'],
+      [
+        'Emergency O positive release countersignature overdue, escalated to the laboratory director: decision d',
+        'AUDIT.DESC.O_POSITIVE_COUNTERSIGN_OVERDUE',
+      ],
+      [
         'Emergency release on a documented O positive decision of blood unit u against transfusion request r',
         'AUDIT.DESC.EMERGENCY_BLOOD_RELEASED_O_POSITIVE',
       ],
@@ -456,6 +523,129 @@ describe('AUDIT_DESCRIPTION_PATTERNS: emergency blood release', () => {
     for (const [sentence, key] of samples) {
       expect(of(key).re.test(sentence)).withContext(key).toBeTrue();
       expect(AUDIT_DESCRIPTION_PATTERNS.find((p) => p.re.test(sentence))?.key).toBe(key);
+    }
+  });
+});
+
+describe('AuditDescriptionService: routes that name their own action (QA D4226, round 81)', () => {
+  let translate: TranslateService;
+  let service: AuditDescriptionService;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ imports: [TranslateModule.forRoot()] });
+    translate = TestBed.inject(TranslateService);
+    translate.setTranslation('en', en);
+    translate.setTranslation('fr', fr);
+    translate.setTranslation('es', es);
+    service = TestBed.inject(AuditDescriptionService);
+  });
+
+  it('a mailed invoice reads « Envoi de la facture par e-mail », not « Création : Facture »', () => {
+    translate.use('fr');
+    const row = { eventDescription: 'POST /billing-invoices/{id}/email', entityType: 'INVOICE' };
+    expect(service.describe(row)).toBe('Envoi de la facture par e-mail');
+    expect(
+      service.describe({ ...row, eventDescription: 'POST /api/billing-invoices/{id}/email' }),
+    ).toBe('Envoi de la facture par e-mail');
+    translate.use('en');
+    expect(service.describe(row)).toBe('Invoice sent by e-mail');
+  });
+
+  it('guard: every named route has its text in the three locales', () => {
+    const read = (bundle: unknown, key: string): unknown =>
+      key
+        .split('.')
+        .reduce<unknown>((node, part) => (node as Record<string, unknown>)?.[part], bundle);
+    for (const [route, key] of Object.entries(WRITE_ROUTE_KEYS)) {
+      expect(route)
+        .withContext(route)
+        .toMatch(/^(POST|PUT|PATCH|DELETE) \/\S+$/);
+      for (const bundle of [en, fr, es]) {
+        expect(typeof read(bundle, key))
+          .withContext(`${key}`)
+          .toBe('string');
+      }
+    }
+  });
+
+  it('another write on the invoice still reads as a generic write', () => {
+    translate.use('fr');
+    expect(
+      service.describe({ eventDescription: 'POST /billing-invoices/{id}/items', entityType: 'X' }),
+    ).not.toBe('Envoi de la facture par e-mail');
+  });
+
+  it('reads the masked recipients, their kind and the reason from the row details', () => {
+    const detail = auditRowDetail(
+      JSON.stringify({
+        invoiceEmailRecipients: [
+          { recipient: 'r***@wendpanga.test', recipientKind: 'GUARANTOR', guarantorId: 'g-1' },
+          { recipient: 'e***@autre-domaine.test', recipientKind: 'OTHER' },
+        ],
+        attachment: true,
+        reason: ' Employeur du patient ',
+      }),
+    );
+    expect(detail).toEqual({
+      recipients: [
+        { recipient: 'r***@wendpanga.test', recipientKind: 'GUARANTOR' },
+        { recipient: 'e***@autre-domaine.test', recipientKind: 'OTHER' },
+      ],
+      reason: 'Employeur du patient',
+      attachment: true,
+    });
+  });
+
+  // Review of #1411: an acknowledgement given by the author who also ordered the study says so in the journal.
+  it('reads whether a critical result was acknowledged by its sender, who also ordered it', () => {
+    expect(
+      auditRowDetail(JSON.stringify({ criticalAcknowledgement: true, selfAcknowledged: true })),
+    ).toEqual({ recipients: [], reason: null, attachment: null, selfAcknowledged: true });
+    expect(auditRowDetail(JSON.stringify({ criticalReadBack: true, selfAcknowledged: false })))
+      .withContext('a receiving clinician')
+      .toEqual({ recipients: [], reason: null, attachment: null, selfAcknowledged: false });
+  });
+
+  it('QA D4283: a family-access grant shows who received it and the sections shared', () => {
+    const detail = auditRowDetail(
+      JSON.stringify({
+        beneficiary: 'moussa.aidant',
+        relationship: 'PARENT',
+        sections: 'MEDICATIONS,LAB_RESULTS',
+        expiresAt: null,
+      }),
+    );
+    expect(detail).toEqual({
+      recipients: [],
+      reason: null,
+      attachment: null,
+      beneficiary: 'moussa.aidant',
+      relationship: 'PARENT',
+      sections: 'MEDICATIONS,LAB_RESULTS',
+    });
+    expect(WRITE_ROUTE_KEYS['POST /me/patient/proxies']).toBe(
+      'AUDIT.WRITE_ROUTE.FAMILY_ACCESS_GRANTED',
+    );
+    expect(WRITE_ROUTE_KEYS['DELETE /me/patient/proxies/{proxyId}']).toBe(
+      'AUDIT.WRITE_ROUTE.FAMILY_ACCESS_REVOKED',
+    );
+  });
+
+  it('a row with no details, broken details or nothing to show has no detail', () => {
+    expect(auditRowDetail(null)).toBeNull();
+    expect(auditRowDetail('')).toBeNull();
+    expect(auditRowDetail('not json')).toBeNull();
+    expect(auditRowDetail('{"count":3}')).toBeNull();
+    expect(auditRowDetail('[1,2]')).toBeNull();
+  });
+
+  it('every recipient kind the server writes has its label in the three locales', () => {
+    for (const kind of ['PATIENT', 'GUARANTOR', 'OTHER']) {
+      for (const bundle of [en, fr, es]) {
+        const kinds = (bundle as { AUDIT: { RECIPIENT_KIND: Record<string, string> } }).AUDIT
+          .RECIPIENT_KIND;
+        expect(kinds[kind]).withContext(kind).toBeTruthy();
+      }
     }
   });
 });

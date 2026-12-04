@@ -39,6 +39,10 @@ public class LabTestDefinitionRequestDTO {
     @Size(max = 100)
     private String category;
 
+    private Boolean culture;
+
+    private Boolean bloodGrouping;
+
     @Size(max = 2048)
     private String description;
 

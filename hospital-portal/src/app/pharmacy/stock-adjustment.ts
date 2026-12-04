@@ -1,9 +1,12 @@
-import { CountUnitPipe } from '../shared/pipes/count-unit.pipe';
+import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
+import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
+import { CountUnitPipe, countUnit } from '../shared/pipes/count-unit.pipe';
 import { allRows } from '../shared/all-pages';
 import { FocusOnRenderDirective } from '../shared/a11y/focus-on-render.directive';
 import { refusalReason } from '../shared/refusal-reason';
 import { blankFields, refuseFields } from '../shared/forms/invalid-fields';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
+import { PluralKeyPipe } from '../shared/i18n/plural-key';
 import {
   Component,
   ElementRef,
@@ -15,7 +18,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Observable, map } from 'rxjs';
+import { Observable, combineLatest, map } from 'rxjs';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { earlierLotWithStock, fefoFirstLot } from './fefo-lots';
 import { ToastService } from '../core/toast.service';
@@ -28,6 +31,7 @@ import {
   StockTransactionResponse,
   StockWitnessCandidate,
   ReturnableDispense,
+  ReturnableTransfer,
   RETURNED_STOCK_CONDITIONS,
   ReturnedStockCondition,
   QuarantineLine,
@@ -41,6 +45,13 @@ import { DashPipe } from '../shared/pipes/dash.pipe';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { missingRequiredMessage } from '../shared/required-fields';
 import { PharmacyMoneyService } from '../services/pharmacy-money.service';
+/** The calendar day of an instant in the reader's zone, as `YYYY-MM-DD` (what a date input holds). */
+function localDay(d: Date): string {
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
 /** QA D1051: a fill reference as stored: an optional lot (older rows: "lot X"), then the minute. */
 const RETURN_FILL_REF = /^(?:lot\s+)?(?:(\S+)\s+)?(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2})$/i;
 
@@ -56,7 +67,15 @@ const RETURN_FILL_REF = /^(?:lot\s+)?(?:(\S+)\s+)?(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d
  * (would require new StockTransactionRequest fields + a Liquibase migration).
  */
 type TxType =
-  'RECEIPT' | 'DISPENSE' | 'ADJUSTMENT' | 'TRANSFER' | 'RETURN' | 'QUARANTINE' | 'DESTRUCTION';
+  | 'RECEIPT'
+  | 'DISPENSE'
+  | 'ADJUSTMENT'
+  | 'TRANSFER'
+  | 'RETURN'
+  | 'QUARANTINE'
+  | 'DESTRUCTION'
+  // QA D2681 (r82): a nurse's draw from a ward store.
+  | 'WARD_DRAW';
 
 const ADJUSTMENT_REASON_CODES = [
   'DAMAGE',
@@ -96,6 +115,8 @@ const TX_FIELD_IDS = [
   'adjReason',
   'adjNotes',
   'retDispense',
+  'retTransfer',
+  'returnTransferFefo',
   'retRef',
 ];
 
@@ -108,6 +129,8 @@ const TYPED_REFUSAL_FIELD: Readonly<Record<string, string>> = {
   'PHARMACY.TRANSFER_DESTINATION_REQUIRED': 'trDest',
   'PHARMACY.FEFO_REASON_REQUIRED': 'trFefo',
   'PHARMACY.RETURN_DISPENSE_REQUIRED': 'retDispense',
+  'PHARMACY.RETURN_SOURCE_REQUIRED': 'retTransfer',
+  'PHARMACY.RETURN_EXCEEDS_TRANSFER': 'txQty',
   'PHARMACY.RETURN_REFERENCE_REQUIRED': 'retRef',
   'PHARMACY.RETURN_EXCEEDS_DISPENSE': 'txQty',
   'PHARMACY.RECEIPT_LOT_REQUIRED': 'rxLot',
@@ -117,10 +140,16 @@ const TYPED_REFUSAL_FIELD: Readonly<Record<string, string>> = {
   'PHARMACY.WITNESS_REQUIRED': 'txWitness',
 };
 
+import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.component';
+import { CatalogFormPipe } from './catalog-label';
 @Component({
   selector: 'app-stock-adjustment',
   standalone: true,
   imports: [
+    HospitalOfPipe,
+    CatalogFormPipe,
+    WitnessConfirmComponent,
+    FormControlStyleDirective,
     CountUnitPipe,
     FocusOnRenderDirective,
     DateTimePipe,
@@ -131,6 +160,7 @@ const TYPED_REFUSAL_FIELD: Readonly<Record<string, string>> = {
     FormsModule,
     TranslateModule,
     EnumLabelPipe,
+    PluralKeyPipe,
   ],
   templateUrl: './stock-adjustment.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -154,6 +184,10 @@ export class StockAdjustmentComponent implements OnInit {
 
   // Filter
   filterType = '';
+  /** QA D4184: the ledger narrowed to a medicine (or a lot number) and to a period. */
+  filterMedicine = '';
+  filterFrom = '';
+  filterTo = '';
   /** Every type, for the history filter (dispenses are listed, not entered here). */
   readonly transactionTypes: TxType[] = [
     'RECEIPT',
@@ -163,6 +197,7 @@ export class StockAdjustmentComponent implements OnInit {
     'RETURN',
     'QUARANTINE',
     'DESTRUCTION',
+    'WARD_DRAW',
   ];
   /**
    * D82: the types this form may record. A dispense leaves stock through the
@@ -200,6 +235,7 @@ export class StockAdjustmentComponent implements OnInit {
    * dispensed stock ("doit indiquer sa délivrance"), morphine included.
    */
   returnDispenseId = '';
+  returnTransferId = '';
   /**
    * QA D3415 (r70): the state of the returned units, said every time. Only « intact » goes back on
    * sale; a controlled drug that comes back is quarantined whatever its state.
@@ -207,6 +243,8 @@ export class StockAdjustmentComponent implements OnInit {
   returnCondition: ReturnedStockCondition | null = null;
   readonly returnedStockConditions = RETURNED_STOCK_CONDITIONS;
   readonly returnableDispenses = signal<ReturnableDispense[]>([]);
+  readonly returnableTransfers = signal<ReturnableTransfer[]>([]);
+  readonly returnableFailed = signal(false);
   readonly returnableLoading = signal(false);
   private returnableSeq = 0;
 
@@ -223,7 +261,7 @@ export class StockAdjustmentComponent implements OnInit {
 
   private loadPharmacies(): void {
     // QA D1347: every pharmacy (all pages), not the first 100.
-    allRows((page, size) => this.svc.listPharmacies(page, size)).subscribe({
+    allRows((page, size) => this.svc.listStores(page, size)).subscribe({
       next: (list) => {
         this.pharmacies.set(list);
         this.pharmaciesLoaded.set(true);
@@ -362,6 +400,60 @@ export class StockAdjustmentComponent implements OnInit {
     this.loadTransactions();
   }
 
+  /**
+   * QA D4184 (r81): the medicine a movement is about, from the server; a movement read from an
+   * older server falls back to the page's own list of the store's items. Lot numbers repeat
+   * across medicines, so a row without it could not be attributed.
+   */
+  productOf(tx: StockTransactionResponse): string {
+    if (tx.medicationName) return tx.medicationName;
+    const item = this.inventoryItems().find((i) => i.id === tx.inventoryItemId);
+    return item ? this.getItemName(item) : this.translate.instant('PHARMACY.UNKNOWN_ITEM');
+  }
+
+  /** The unit the movement was recorded in; none for the movements older than the unit snapshot. */
+  unitOf(tx: StockTransactionResponse): string | null {
+    return tx.unit && tx.unit !== 'UNIT' ? tx.unit : null;
+  }
+
+  /** « −20 comprimés »: the signed quantity with its unit, the unit in the plural when counted so. */
+  quantityLabel(tx: StockTransactionResponse): string {
+    const signed = this.signedQuantity(tx);
+    return `${signed[0]}${countUnit(signed.slice(1), this.unitOf(tx))}`;
+  }
+
+  /** The movements the filters keep: the medicine or lot typed, and the days chosen (the reader's days). */
+  visibleTransactions(): StockTransactionResponse[] {
+    const query = this.filterMedicine.trim().toLocaleLowerCase();
+    return this.transactions().filter((tx) => {
+      if (
+        query &&
+        !this.productOf(tx).toLocaleLowerCase().includes(query) &&
+        !(tx.stockLotNumber ?? tx.lotNumber ?? '').toLocaleLowerCase().includes(query)
+      ) {
+        return false;
+      }
+      if (!this.filterFrom && !this.filterTo) return true;
+      const day = localDay(serverInstant(tx.createdAt));
+      return (
+        (!this.filterFrom || day >= this.filterFrom) && (!this.filterTo || day <= this.filterTo)
+      );
+    });
+  }
+
+  hasLedgerFilter(): boolean {
+    return !!(this.filterType || this.filterMedicine.trim() || this.filterFrom || this.filterTo);
+  }
+
+  clearLedgerFilters(): void {
+    const reload = !!this.filterType;
+    this.filterType = '';
+    this.filterMedicine = '';
+    this.filterFrom = '';
+    this.filterTo = '';
+    if (reload) this.loadTransactions();
+  }
+
   openForm(): void {
     this.resetTypedForm();
     this.form = this.emptyForm();
@@ -414,17 +506,24 @@ export class StockAdjustmentComponent implements OnInit {
     this.returnReference = '';
     this.fefoReason = '';
     this.returnDispenseId = '';
+    this.returnTransferId = '';
     this.returnCondition = null;
     this.returnableDispenses.set([]);
+    this.returnableTransfers.set([]);
+    this.returnableFailed.set(false);
   }
 
   onItemChange(itemId: string): void {
+    ++this.returnableSeq;
     this.form.inventoryItemId = itemId;
     this.form.stockLotId = undefined;
     this.itemLots.set([]);
     // QA D932: another item's fills are not this return's; choose again.
     this.returnDispenseId = '';
+    this.returnTransferId = '';
     this.returnableDispenses.set([]);
+    this.returnableTransfers.set([]);
+    this.returnableFailed.set(false);
     if (!itemId) return;
     // QA D1347: every lot of the item (all pages), not the first 100.
     allRows((page, size) =>
@@ -441,10 +540,23 @@ export class StockAdjustmentComponent implements OnInit {
 
   /** QA D3409: choosing a fill first takes its lot, so the stock goes back where it came from. */
   onReturnDispenseChange(): void {
+    if (this.returnDispenseId) this.returnTransferId = '';
     const fill = this.selectedReturnDispense();
     if (fill?.stockLotId && this.form.stockLotId !== fill.stockLotId) {
       this.form.stockLotId = fill.stockLotId;
     }
+  }
+
+  onReturnTransferChange(): void {
+    if (this.returnTransferId) this.returnDispenseId = '';
+    const transfer = this.selectedReturnTransfer();
+    if (transfer?.stockLotId) this.form.stockLotId = transfer.stockLotId;
+  }
+
+  selectedReturnTransfer(): ReturnableTransfer | undefined {
+    return this.returnableTransfers().find(
+      (transfer) => transfer.transferId === this.returnTransferId,
+    );
   }
 
   /** QA D3415: units that come back go to quarantine (not intact, or a controlled drug). */
@@ -458,6 +570,7 @@ export class StockAdjustmentComponent implements OnInit {
   /** QA D932: a new lot names other fills; the return's dispense is chosen again. */
   onLotChange(): void {
     this.returnDispenseId = '';
+    this.returnTransferId = '';
     this.loadReturnableDispenses();
   }
 
@@ -469,6 +582,8 @@ export class StockAdjustmentComponent implements OnInit {
   loadReturnableDispenses(): void {
     const seq = ++this.returnableSeq;
     this.returnableDispenses.set([]);
+    this.returnableTransfers.set([]);
+    this.returnableFailed.set(false);
     const itemId = this.form.inventoryItemId;
     const lotId = this.form.stockLotId;
     // QA D3409 (r70): the item's fills are listed before a lot is chosen; choosing one takes its lot.
@@ -477,14 +592,19 @@ export class StockAdjustmentComponent implements OnInit {
       return;
     }
     this.returnableLoading.set(true);
-    this.svc.listReturnableDispenses(itemId, lotId || undefined).subscribe({
+    combineLatest({
+      dispenses: this.svc.listReturnableDispenses(itemId, lotId || undefined),
+      transfers: this.svc.listReturnableTransfers(itemId, lotId || undefined),
+    }).subscribe({
       next: (res) => {
         if (seq !== this.returnableSeq) return;
-        this.returnableDispenses.set(res?.data ?? []);
+        this.returnableDispenses.set(res.dispenses?.data ?? []);
+        this.returnableTransfers.set(res.transfers?.data ?? []);
         this.returnableLoading.set(false);
       },
       error: () => {
         if (seq !== this.returnableSeq) return;
+        this.returnableFailed.set(true);
         this.returnableLoading.set(false);
       },
     });
@@ -557,7 +677,11 @@ export class StockAdjustmentComponent implements OnInit {
 
   /** Pharmacies available as transfer destinations (excludes the source). */
   transferDestinationOptions(): PharmacyResponse[] {
-    return this.pharmacies().filter((p) => p.id !== this.selectedPharmacyId);
+    const source = this.pharmacies().find((p) => p.id === this.selectedPharmacyId);
+    if (!source) return [];
+    return this.pharmacies().filter(
+      (p) => p.id !== source.id && p.hospitalId === source.hospitalId && p.active,
+    );
   }
 
   /**
@@ -625,7 +749,8 @@ export class StockAdjustmentComponent implements OnInit {
           witnessedBy: this.form.witnessedBy,
         })
       : this.svc.recordTransaction(this.form);
-    const returnedRef = this.isReturn() ? this.form.referenceId : undefined;
+    const returnedRef =
+      this.isReturn() && !this.returnTransferId ? this.form.referenceId : undefined;
     request$.subscribe({
       next: (res) => {
         this.toast.success(this.translate.instant('PHARMACY.TX_RECORDED'));
@@ -708,7 +833,21 @@ export class StockAdjustmentComponent implements OnInit {
     }
     // QA D932: a return of dispensed stock names its dispense; without one it
     // can only give back a transfer, identified by its reference.
-    if (this.isReturn() && !this.returnDispenseId && !this.returnReference?.trim()) {
+    if (this.isReturn() && this.returnableFailed()) return 'PHARMACY.RETURN_SOURCES_FAILED';
+    if (
+      this.isReturn() &&
+      !this.returnDispenseId &&
+      !this.returnTransferId &&
+      this.returnableTransfers().length > 0
+    ) {
+      return 'PHARMACY.RETURN_SOURCE_REQUIRED';
+    }
+    if (
+      this.isReturn() &&
+      !this.returnDispenseId &&
+      !this.returnTransferId &&
+      !this.returnReference?.trim()
+    ) {
       return this.returnableDispenses().length > 0
         ? 'PHARMACY.RETURN_DISPENSE_REQUIRED'
         : 'PHARMACY.RETURN_REFERENCE_REQUIRED';
@@ -716,6 +855,9 @@ export class StockAdjustmentComponent implements OnInit {
     if (this.isReturn() && !this.returnCondition) {
       return 'PHARMACY.RETURN_CONDITION_REQUIRED';
     }
+    const transfer = this.isReturn() ? this.selectedReturnTransfer() : undefined;
+    if (transfer && Number(this.form.quantity) > transfer.returnableQuantity)
+      return 'PHARMACY.RETURN_EXCEEDS_TRANSFER';
     const returnDispense = this.isReturn() ? this.selectedReturnDispense() : undefined;
     if (returnDispense && Number(this.form.quantity) > returnDispense.returnableQuantity) {
       return 'PHARMACY.RETURN_EXCEEDS_DISPENSE';
@@ -753,7 +895,10 @@ export class StockAdjustmentComponent implements OnInit {
     this.form.expiryDate = undefined;
     this.form.unitCost = undefined;
     this.form.referenceId = undefined;
-    this.form.fefoOverrideReason = this.earlierTransferLot() ? this.fefoReason.trim() : undefined;
+    this.form.fefoOverrideReason =
+      this.earlierTransferLot() || (this.isReturn() && this.returnTransferId)
+        ? this.fefoReason.trim() || undefined
+        : undefined;
     if (!this.needsWitness()) {
       this.form.witnessedBy = undefined;
     }
@@ -777,8 +922,11 @@ export class StockAdjustmentComponent implements OnInit {
       // it and caps it at what that fill delivered and did not get back. The
       // ledger reason carries the typed reference, else the fill's lot and
       // time (never the patient's name, never a slice of the id: QA D992).
-      this.form.referenceId = this.returnDispenseId || undefined;
-      const ref = this.returnReference.trim() || this.returnFillReference();
+      this.form.referenceId = this.returnDispenseId || this.returnTransferId || undefined;
+      const transfer = this.selectedReturnTransfer();
+      const ref =
+        this.returnReference.trim() ||
+        (transfer ? transfer.destinationName : this.returnFillReference());
       this.form.reason = `RETURN ref ${ref}`;
       this.form.stockCondition = this.returnCondition ?? undefined;
     } else {
@@ -819,6 +967,11 @@ export class StockAdjustmentComponent implements OnInit {
     if (m) return t('LEDGER_REASON_RECEIPT_LOT', { lot: m[1] });
     if (/^RECEIPT$/i.test(reason)) return t('LEDGER_REASON_RECEIPT');
     if (/^Dispense for prescription\b/i.test(reason)) return t('LEDGER_REASON_DISPENSE');
+    // QA D2681 (r82): a nurse's draw from a ward store (WardStockService.REASON_PREFIX).
+    m = /^Ward draw: (.*)$/s.exec(reason);
+    if (m) {
+      return this.translate.instant('R82_PHARMACY_LANE.LEDGER_REASON_WARD_DRAW', { reason: m[1] });
+    }
     // QA D1000: the two reversal shapes the server writes (DispenseServiceImpl,
     // PreparedFillVoider), pinned by PharmacyUserFacingTextGuardTest.
     if (/^Dispense cancelled\b/i.test(reason)) return t('LEDGER_REASON_DISPENSE_CANCELLED');
@@ -862,7 +1015,7 @@ export class StockAdjustmentComponent implements OnInit {
    * QA D1051: a return booked against a fill stores its lot and the minute
    * it was given as data ("LOT-A-01b 2026-10-28T23:58", older rows "lot
    * LOT-A-01b 2026-10-28 23:58"). The words and the date are the reader's:
-   * "Retour, réf. lot LOT-A-01b du 28/10/2026 23:58" - never a raw ISO
+   * "Retour, réf. lot LOT-A-01b du 28 oct. 2026, 23:58" - never a raw ISO
    * timestamp or the English word "lot" on a French or Spanish screen.
    * Anything else (a reference the pharmacist typed) is shown as typed.
    */
@@ -872,10 +1025,9 @@ export class StockAdjustmentComponent implements OnInit {
     const [, lot, stamp] = fill;
     // The server's times are zone-less UTC wall times (QA D731): read as UTC
     // by serverInstant, shown in the reader's zone, as | serverTime does.
-    const date = new Intl.DateTimeFormat(currentLocale(), {
-      dateStyle: 'short',
-      timeStyle: 'short',
-    }).format(serverInstant(stamp.replace(' ', 'T')));
+    // QA D4195 (r82): the pharmacy screens' one format, "28 oct. 2026, 23:58" (the dateTime pipe's).
+    const at = serverInstant(stamp.replace(' ', 'T'));
+    const date = `${new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium' }).format(at)}, ${new Intl.DateTimeFormat(currentLocale(), { timeStyle: 'short' }).format(at)}`;
     return lot
       ? this.translate.instant('PHARMACY.LEDGER_REASON_RETURN_FILL', { lot, date })
       : this.translate.instant('PHARMACY.LEDGER_REASON_RETURN_FILL_DATE', { date });

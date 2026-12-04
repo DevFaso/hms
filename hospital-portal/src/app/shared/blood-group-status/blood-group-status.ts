@@ -15,6 +15,18 @@ export interface BloodGroupStatus {
   alloImmunised?: boolean | null;
   /** The antibody identified (« anti-E »); null while a positive screen is not yet identified. */
   antibodySpecificities?: string | null;
+  /** V380: received O RhD positive red cells in an emergency while at risk, at any hospital. Permanent. */
+  rhdPositiveExposed?: boolean | null;
+  rhdPositiveExposedAt?: string | null;
+  /** The bag was given (true), or is out with no administration on record (false). */
+  rhdPositiveExposureConfirmed?: boolean | null;
+  /** QA D4151: a severe or life-threatening transfusion reaction is on record at this hospital. Permanent. */
+  severeTransfusionReaction?: boolean | null;
+  /** The newest such reaction: its type (ACUTE_HEMOLYTIC, ...) and when it began. */
+  severeTransfusionReactionType?: string | null;
+  severeTransfusionReactionAt?: string | null;
+  /** QA D4151 review: the hospital that holds the reaction's record (it follows the patient). */
+  severeTransfusionReactionHospitalName?: string | null;
 }
 
 /** What a screen shows: the confirmed group when there is one, else the declared one (labelled so). */
@@ -23,4 +35,26 @@ export function shownBloodGroup(
   declared?: string | null,
 ): string | null {
   return status?.confirmed || status?.declared || declared || null;
+}
+
+/**
+ * QA D4950 (r82): a safety flag that follows the patient across hospitals — an antibody, a severe transfusion
+ * reaction, an emergency RhD positive exposure — is shown even where this hospital has no group on file. A screen
+ * that hides the blood-group line, or calls the chart « empty », when no group is typed or confirmed asks this
+ * first (`scripts/blood-group-status.test.mjs`).
+ */
+export function hasBloodSafetyFlag(status: BloodGroupStatus | null | undefined): boolean {
+  return (
+    status?.alloImmunised === true ||
+    status?.severeTransfusionReaction === true ||
+    status?.rhdPositiveExposed === true
+  );
+}
+
+/** The blood-group line has something to show: a group (typed or confirmed) or a safety flag. */
+export function hasBloodGroupContent(
+  status: BloodGroupStatus | null | undefined,
+  declared?: string | null,
+): boolean {
+  return !!shownBloodGroup(status, declared) || hasBloodSafetyFlag(status);
 }

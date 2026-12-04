@@ -10,7 +10,14 @@ export type BloodProductType =
   'WHOLE_BLOOD' | 'PACKED_RED_CELLS' | 'FRESH_FROZEN_PLASMA' | 'PLATELETS' | 'CRYOPRECIPITATE';
 
 export type BloodUnitStatus =
-  'AVAILABLE' | 'CROSSMATCHED' | 'ISSUED' | 'TRANSFUSED' | 'RETURNED' | 'DISCARDED' | 'EXPIRED';
+  | 'AVAILABLE'
+  | 'CROSSMATCHED'
+  | 'ISSUED'
+  | 'TRANSFUSED'
+  | 'RETURNED'
+  | 'DISCARDED'
+  | 'EXPIRED'
+  | 'QUARANTINED';
 
 export type TransfusionRequestStatus =
   'REQUESTED' | 'CROSSMATCHED' | 'ISSUED' | 'COMPLETED' | 'CANCELLED';
@@ -71,6 +78,18 @@ export interface AntibodyStatusResponse {
   /** The other hospitals this safety information comes from; empty when it is all on record here. */
   otherHospitalNames?: string[];
   workups: AntibodyWorkup[];
+  /** V380: O RhD positive red cells were released in an emergency for this patient while at risk, anywhere. */
+  rhdPositiveExposed?: boolean;
+  rhdPositiveExposedAt?: string | null;
+  rhdPositiveExposedHospitalName?: string | null;
+  /** The bag was given (true), or is out with no administration on record (false). */
+  rhdPositiveExposureConfirmed?: boolean | null;
+  /** QA D4151: a severe or life-threatening transfusion reaction is on record at this hospital. */
+  severeTransfusionReaction?: boolean;
+  severeTransfusionReactionType?: TransfusionReactionType | null;
+  severeTransfusionReactionAt?: string | null;
+  /** QA D4151 review: the hospital that holds the reaction's record (it follows the patient). */
+  severeTransfusionReactionHospitalName?: string | null;
 }
 
 export interface AntibodyWorkupRequest {
@@ -86,6 +105,12 @@ export interface AntibodyWorkupRequest {
 export interface PatientBloodGroupResponse {
   /** QA D3351: a positive antibody screen is on record here, this one or an earlier one: never cleared. */
   alloImmunised?: boolean;
+  /** V380: the patient received O RhD positive red cells in an emergency while at risk. Permanent, any hospital. */
+  rhdPositiveExposed?: boolean;
+  rhdPositiveExposedAt?: string | null;
+  rhdPositiveExposedHospitalName?: string | null;
+  /** The bag was given (true), or is out with no administration on record (false). */
+  rhdPositiveExposureConfirmed?: boolean | null;
   id: string;
   patientId: string;
   patientName: string;
@@ -132,6 +157,26 @@ export interface BloodUnitResponse {
   status: BloodUnitStatus;
   discardReason: string | null;
   notes: string | null;
+  /** QA D4178: issued, never hung, its request closed: out of the laboratory until its return is recorded. */
+  awaitingReturn?: boolean;
+  /** QA D4178: what the laboratory recorded when the bag came back from an issue (or did not). */
+  returnOutcome?: BloodUnitReturnOutcome | null;
+  returnRecordedAt?: string | null;
+  returnRecordedByName?: string | null;
+  returnNote?: string | null;
+}
+
+/** QA D4178: what became of a bag that was issued and never hung. */
+export type BloodUnitReturnOutcome = 'FIT_FOR_STOCK' | 'UNFIT_DESTROYED' | 'NOT_RECOVERED';
+
+export interface BloodUnitReturnRequest {
+  outcome: BloodUnitReturnOutcome;
+  /** The laboratory states the cold chain was kept while the bag was out. Required to restock it. */
+  coldChainKept?: boolean;
+  /** The laboratory states the bag came back intact and sealed. Required to restock it. */
+  bagIntact?: boolean;
+  /** What was found; required when the bag is destroyed or was not recovered. */
+  note?: string;
 }
 
 export interface BloodUnitRequest {
@@ -237,10 +282,219 @@ export interface TransfusionAdministrationResponse {
 export interface VerifierCandidate {
   userId: string;
   displayName: string;
+  /** QA D4141: what this colleague types to confirm a second check: a code, a password, or nothing they can give. */
+  confirmationMethod?: 'TOTP' | 'PASSWORD' | 'UNAVAILABLE';
 }
 
 export type EmergencyReleaseType =
   'UNCROSSMATCHED' | 'O_POSITIVE_DECISION' | 'SEROLOGICALLY_INCOMPATIBLE';
+
+/* ── Emergency O RhD positive release authority (V380, owner decision 2026-11-25) ── */
+
+export type OPositiveRiskTier = 'LOW_RISK' | 'HIGH_RISK' | 'KNOWN_ANTIBODY';
+export type OPositiveTierReason =
+  | 'ADULT_MALE'
+  | 'FEMALE_ABOVE_CUTOFF'
+  | 'BOY_LOW_RISK_BY_PROTOCOL'
+  | 'FEMALE_AT_OR_BELOW_CUTOFF'
+  | 'MALE_UNDER_18'
+  | 'UNKNOWN_SEX'
+  | 'UNKNOWN_AGE'
+  | 'NO_ACTIVE_PROTOCOL'
+  | 'KNOWN_ANTIBODY';
+export type OPositiveDecisionBasis =
+  | 'PROTOCOL'
+  | 'PHYSICIAN_ORDER'
+  | 'BIOLOGIST_AUTHORITY'
+  | 'PHYSICIAN_AND_BIOLOGIST'
+  | 'AUTHORITY_PENDING';
+/** What became of the bag: hung, out with no administration on record, or back unused (nobody exposed). */
+export type OPositiveExposureState = 'CONFIRMED' | 'UNCONFIRMED' | 'NOT_GIVEN';
+export type OPositiveReviewPriority = 'ROUTINE' | 'URGENT' | 'IMMEDIATE';
+export type ONegativeStatus = 'OUT_OF_STOCK' | 'STATED_UNOBTAINABLE' | 'PROTOCOL_FIRST_LINE';
+export type AntiDDecision = 'ANTI_D_IMMUNOGLOBULIN' | 'RED_CELL_EXCHANGE' | 'NOT_INDICATED';
+
+/** The hospital's emergency O RhD positive protocol. Inactive means every release is handled as high-risk. */
+export interface OPositiveProtocol {
+  hospitalId?: string | null;
+  active: boolean;
+  femaleAgeCutoff: number;
+  boysLowRisk: boolean;
+  reviewDeadlineHours: number;
+}
+
+/** What the O positive authority rule says for one request: the form asks for what the server will require. */
+export interface OPositiveRule {
+  riskTier: OPositiveRiskTier;
+  tierReason: OPositiveTierReason;
+  protocolActive: boolean;
+  femaleAgeCutoff: number;
+  boysLowRisk: boolean;
+  reviewDeadlineHours: number;
+  /** The low-risk tier: the issuer may be named as deciding. */
+  issuerMayDecide: boolean;
+  plainIssueAllowed: boolean;
+  /** Who can be named as the physician ordering it: never the caller. */
+  physicians: VerifierCandidate[];
+  /** Who can be named as the biologist, for a patient with a known antibody. */
+  biologists: VerifierCandidate[];
+}
+
+/** The decision behind one emergency O RhD positive release, and what is still owed on it. */
+export interface OPositiveReleaseDecision {
+  id: string;
+  releaseId: string | null;
+  requestId: string;
+  bloodUnitId: string;
+  unitNumber: string | null;
+  patientId: string;
+  patientName: string | null;
+  riskTier: OPositiveRiskTier;
+  tierReason: OPositiveTierReason;
+  protocolActive: boolean;
+  femaleAgeCutoff: number;
+  boysLowRisk: boolean;
+  reviewDeadlineHours: number;
+  patientSex: 'MALE' | 'FEMALE' | 'UNKNOWN';
+  patientAgeYears: number | null;
+  negativeStatus: ONegativeStatus;
+  decisionBasis: OPositiveDecisionBasis;
+  issuedByName: string | null;
+  decidedByName: string | null;
+  biologistName: string | null;
+  verbalOrder: boolean;
+  issuedAt: string;
+  countersignDueAt: string | null;
+  countersignedByName: string | null;
+  /** Signed by another physician than the one named as giving the order. */
+  countersignCovering?: boolean;
+  countersignedAt: string | null;
+  countersignOverdue: boolean;
+  countersignEscalatedAt: string | null;
+  reviewPriority: OPositiveReviewPriority;
+  reviewDueAt: string;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+  reviewNote: string | null;
+  rhdExposure: boolean;
+  /** Null when the release flags no exposure. */
+  exposureState?: OPositiveExposureState | null;
+  /** What became of the bag of THIS release, once written; a bag released again is a new release. */
+  disposition?: 'ADMINISTERED' | 'RETURNED_UNUSED' | 'SUPERSEDED' | null;
+  /** Known antibody: one person took two of its steps, stating that nobody else could be reached. */
+  fourEyesWaived?: boolean;
+  followUpRequired: boolean;
+  antibodyScreenDueFrom: string | null;
+  antibodyScreenDueBy: string | null;
+  antibodyScreenDoneAt: string | null;
+  antiDDecision: AntiDDecision | null;
+  antiDDecidedByName: string | null;
+  antiDDecidedAt: string | null;
+  patientInformedByName: string | null;
+  patientInformedAt: string | null;
+  followUpNote: string | null;
+}
+
+export interface OPositiveFollowUpRequest {
+  antiDDecision?: AntiDDecision;
+  patientInformed?: boolean;
+  /** Closes the follow-up of a bag that came back unused; the server decides whether it did. */
+  bagNotGiven?: boolean;
+  note?: string;
+}
+
+/* ── Release despite an incompatible crossmatch (V381, owner decision 2026-11-26) ── */
+
+export type IncompatibleReleaseBasis = 'NAMED_PHYSICIAN' | 'AUTHORITY_PENDING';
+export type PatientInformedStatus = 'PATIENT_INFORMED' | 'FAMILY_INFORMED' | 'NOT_POSSIBLE';
+export type IncompatibleMonitoringOutcome = 'NO_REACTION' | 'REACTION_REPORTED' | 'NOT_TRANSFUSED';
+export type IncompatibleAntibodyStatus = 'ANTIBODY_ON_RECORD' | 'NO_ANTIBODY_ON_RECORD';
+export type IncompatibleAuthorityTiming = 'BEFORE_ISSUE' | 'AFTER_ISSUE' | 'PENDING';
+export type IncompatibleMonitoringCheck =
+  | 'BEDSIDE_ABO_CHECK'
+  | 'SLOW_START'
+  | 'TUBING_KEPT'
+  | 'URINE_DIPSTICK'
+  | 'FULL_BLOOD_COUNT'
+  | 'RETICULOCYTES'
+  | 'BILIRUBIN'
+  | 'LDH'
+  | 'HAPTOGLOBIN'
+  | 'CREATININE'
+  | 'COAGULATION';
+
+/** The hospital's fallback for an incompatible release with no physician reachable. Off by default. */
+export interface IncompatibleReleaseProtocol {
+  hospitalId?: string;
+  fallbackEnabled: boolean;
+  /** The roles that may declare that no physician can be reached. */
+  declarerRoles: string[];
+  /** Read-only: the deadline of the hospital's emergency release protocol. */
+  countersignDeadlineHours?: number;
+  /** Read-only: the roles the setting may name. */
+  allowedDeclarerRoles?: string[];
+}
+
+/** What the incompatible release rule says at this hospital for the caller. The server still decides. */
+export interface IncompatibleRule {
+  fallbackEnabled: boolean;
+  callerMayDeclare: boolean;
+  countersignDeadlineHours: number;
+}
+
+/** One release despite an incompatible crossmatch, with what is still owed on it. */
+export interface IncompatibleReleaseDecision {
+  id: string;
+  releaseId: string;
+  requestId: string;
+  bloodUnitId: string;
+  unitNumber: string | null;
+  patientId: string;
+  patientName: string | null;
+  decisionBasis: IncompatibleReleaseBasis;
+  fallback: boolean;
+  countersignDeadlineHours: number;
+  issuedByName: string | null;
+  authoriserName: string | null;
+  declarerRole: string | null;
+  unreachableReason: string | null;
+  authorityTiming: IncompatibleAuthorityTiming;
+  antibodyStatus: IncompatibleAntibodyStatus;
+  antibodyDetail: string | null;
+  crossmatchFinding: string | null;
+  recipientAbo: string | null;
+  recipientRh: string | null;
+  unitAbo: string;
+  unitRh: string | null;
+  rhdMatched: boolean;
+  rhKellMatched: boolean | null;
+  antigenNegative: boolean | null;
+  leastIncompatible: boolean;
+  candidatesConsidered: number;
+  unitChoiceReason: string;
+  patientInformed: PatientInformedStatus;
+  patientInformedAt: string | null;
+  patientInformedByName: string | null;
+  issuedAt: string;
+  countersignDueAt: string | null;
+  countersignedByName: string | null;
+  countersignedAt: string | null;
+  countersignOverdue: boolean;
+  countersignEscalatedAt: string | null;
+  monitoringChecklist: IncompatibleMonitoringCheck[];
+  monitoringChecksDone: IncompatibleMonitoringCheck[];
+  monitoringOutcome: IncompatibleMonitoringOutcome | null;
+  monitoringNote: string | null;
+  monitoringRecordedByName: string | null;
+  monitoringRecordedAt: string | null;
+}
+
+export interface IncompatibleMonitoringRequest {
+  outcome?: IncompatibleMonitoringOutcome;
+  checksDone?: IncompatibleMonitoringCheck[];
+  patientInformed?: boolean;
+  note?: string;
+}
 
 /** One bag's emergency release, as the request detail shows it. */
 export interface EmergencyBloodRelease {
@@ -257,6 +511,10 @@ export interface EmergencyBloodRelease {
   negativeUnobtainableStated?: boolean;
   /** The O negative bags shown then, by the number on the bag. */
   negativeUnitsShown?: string | null;
+  /** O positive red cells: the tier, who decided and what is still owed (V380). */
+  positiveDecision?: OPositiveReleaseDecision | null;
+  /** A release despite an incompatible crossmatch: its authority, its bag and its monitoring (V381). */
+  incompatibleDecision?: IncompatibleReleaseDecision | null;
 }
 
 export interface EmergencyReleaseUnitOption {
@@ -279,6 +537,12 @@ export interface IncompatibleUnitOption {
   incompatibilityReason: string | null;
   /** False when the patient's group excludes the bag or it is held for another request. */
   releasable: boolean;
+  /** V381: what makes a bag more or less incompatible, as the laboratory recorded it. */
+  rhdMatched?: boolean;
+  rhKellMatched?: boolean | null;
+  antigenNegative?: boolean | null;
+  /** V381: no releasable bag ranks better. With no physician reachable only such a bag is released. */
+  leastIncompatible?: boolean;
   /** Releasing it needs the statement that the O negative shown cannot be obtained in time. */
   statementRequired?: boolean;
 }
@@ -293,15 +557,39 @@ export interface EmergencyReleaseOptions {
   incompatibleUnits: IncompatibleUnitOption[];
   deciders: VerifierCandidate[];
   authorisers: VerifierCandidate[];
+  /** What the O positive authority rule says for this patient (V380). */
+  positiveRule?: OPositiveRule | null;
+  /** What the incompatible release rule says at this hospital for the caller (V381). */
+  incompatibleRule?: IncompatibleRule | null;
 }
 
 export interface EmergencyReleaseRequest {
   bloodUnitId: string;
   releaseType: EmergencyReleaseType;
   reason: string;
-  authoriserUserId: string;
+  /** Absent only for O positive with {@link physicianUnreachable}. */
+  authoriserUserId?: string;
   /** The statement that the O negative shown cannot be obtained in time. */
   negativeUnobtainable?: boolean;
+  /**
+   * No physician can be reached. O positive outside the low-risk tier: the bag goes out, the director is alerted.
+   * An incompatible release (V381): accepted only where the hospital enabled it, with {@link unreachableReason}.
+   */
+  physicianUnreachable?: boolean;
+  /** V381, the fallback of an incompatible release: who was called and when. */
+  unreachableReason?: string;
+  /** V381, every incompatible release: why this bag was chosen. */
+  unitChoiceReason?: string;
+  /** V381, every incompatible release: whether the patient or the family was told of the risk. */
+  patientInformation?: PatientInformedStatus;
+  /** The physician's order was verbal (the default): it is countersigned. */
+  verbalOrder?: boolean;
+  /** A known antibody: the biologist deciding with the physician, when named. */
+  biologistUserId?: string;
+  /** An incompatible O positive release: the physician who ordered O positive, when not its authoriser. */
+  orderingPhysicianUserId?: string;
+  /** QA D3906: the « ajouter une unité » step, for a bag beyond the units requested. */
+  additionalUnit?: boolean;
 }
 
 export interface TransfusionAdministrationRequest {
@@ -309,6 +597,11 @@ export interface TransfusionAdministrationRequest {
   bloodUnitId: string;
   /** The independent second bedside check. Never the caller themselves. */
   verifiedByUserId: string;
+  /**
+   * QA D4141: typed by the second checker themselves: their authenticator code, or their password.
+   * Sent once, never kept by the page after the call.
+   */
+  verifierSecret: string;
   verificationMethod?: string;
   notes?: string;
 }
@@ -351,6 +644,12 @@ export interface TransfusionRequestResponse {
   crossmatches: CrossmatchResponse[];
   /** Every emergency release on this request, one per bag; absent on a list row. */
   emergencyReleases?: EmergencyBloodRelease[];
+  /** V380: the patient received O RhD positive red cells in an emergency while at risk. Permanent, any hospital. */
+  rhdPositiveExposed?: boolean;
+  rhdPositiveExposedAt?: string | null;
+  rhdPositiveExposedHospitalName?: string | null;
+  /** The bag was given (true), or is out with no administration on record (false). */
+  rhdPositiveExposureConfirmed?: boolean | null;
 }
 
 export interface TransfusionRequestRequest {
@@ -419,8 +718,15 @@ export class TransfusionService {
     return this.http.get<VerifierCandidate[]>(`${this.baseUrl}/verifier-candidates`);
   }
 
-  listAssignableUnits(): Observable<BloodUnitResponse[]> {
-    return this.http.get<BloodUnitResponse[]>(`${this.baseUrl}/units/assignable`);
+  /** QA D4955: with a request, only its product, ABO/Rh compatible with the patient's group on file. */
+  listAssignableUnits(requestId?: string | null): Observable<BloodUnitResponse[]> {
+    const params = requestId ? new HttpParams().set('requestId', requestId) : undefined;
+    return this.http.get<BloodUnitResponse[]>(`${this.baseUrl}/units/assignable`, { params });
+  }
+
+  /** QA D4178: the laboratory records what became of a bag it issued and that was never hung. */
+  recordUnitReturn(unitId: string, body: BloodUnitReturnRequest): Observable<BloodUnitResponse> {
+    return this.http.post<BloodUnitResponse>(`${this.baseUrl}/units/${unitId}/return`, body);
   }
 
   discardUnit(unitId: string, reason: string): Observable<BloodUnitResponse> {
@@ -486,10 +792,19 @@ export class TransfusionService {
     return this.http.get<CrossmatchResponse[]>(`${this.baseUrl}/requests/${requestId}/crossmatch`);
   }
 
-  issueUnit(requestId: string, unitId: string): Observable<BloodUnitResponse> {
+  /**
+   * QA D3906: {@link additionalUnit} is the deliberate « ajouter une unité » step, for a bag beyond the units
+   * the request asked for; the server refuses such a bag without it, on the field `additionalUnit`.
+   */
+  issueUnit(
+    requestId: string,
+    unitId: string,
+    additionalUnit = false,
+  ): Observable<BloodUnitResponse> {
     return this.http.post<BloodUnitResponse>(
       `${this.baseUrl}/requests/${requestId}/issue/${unitId}`,
       null,
+      additionalUnit ? { params: { additionalUnit: 'true' } } : {},
     );
   }
 
@@ -506,6 +821,96 @@ export class TransfusionService {
     return this.http.post<BloodUnitResponse>(
       `${this.baseUrl}/requests/${requestId}/emergency-release`,
       release,
+    );
+  }
+
+  /* ── Emergency O RhD positive release authority (V380) ── */
+
+  getPositiveProtocol(): Observable<OPositiveProtocol> {
+    return this.http.get<OPositiveProtocol>(`${this.baseUrl}/o-positive-protocol`);
+  }
+
+  setPositiveProtocol(protocol: OPositiveProtocol): Observable<OPositiveProtocol> {
+    return this.http.put<OPositiveProtocol>(`${this.baseUrl}/o-positive-protocol`, protocol);
+  }
+
+  listPositiveReleases(openOnly: boolean): Observable<OPositiveReleaseDecision[]> {
+    const params = new HttpParams().set('openOnly', String(openOnly));
+    return this.http.get<OPositiveReleaseDecision[]>(`${this.baseUrl}/o-positive-releases`, {
+      params,
+    });
+  }
+
+  /** `noOtherPersonReachable`: a known antibody's second step taken by the person who took the first. */
+  countersignPositiveRelease(
+    decisionId: string,
+    noOtherPersonReachable = false,
+  ): Observable<OPositiveReleaseDecision> {
+    return this.http.post<OPositiveReleaseDecision>(
+      `${this.baseUrl}/o-positive-releases/${decisionId}/countersign`,
+      noOtherPersonReachable ? { noOtherPersonReachable: true } : null,
+    );
+  }
+
+  reviewPositiveRelease(
+    decisionId: string,
+    note: string,
+    noOtherPersonReachable = false,
+  ): Observable<OPositiveReleaseDecision> {
+    return this.http.post<OPositiveReleaseDecision>(
+      `${this.baseUrl}/o-positive-releases/${decisionId}/review`,
+      { note, ...(noOtherPersonReachable ? { noOtherPersonReachable: true } : {}) },
+    );
+  }
+
+  recordPositiveFollowUp(
+    decisionId: string,
+    followUp: OPositiveFollowUpRequest,
+  ): Observable<OPositiveReleaseDecision> {
+    return this.http.post<OPositiveReleaseDecision>(
+      `${this.baseUrl}/o-positive-releases/${decisionId}/follow-up`,
+      followUp,
+    );
+  }
+
+  /* ── Release despite an incompatible crossmatch (V381) ── */
+
+  getIncompatibleProtocol(): Observable<IncompatibleReleaseProtocol> {
+    return this.http.get<IncompatibleReleaseProtocol>(
+      `${this.baseUrl}/incompatible-release-protocol`,
+    );
+  }
+
+  setIncompatibleProtocol(
+    protocol: Pick<IncompatibleReleaseProtocol, 'fallbackEnabled' | 'declarerRoles'>,
+  ): Observable<IncompatibleReleaseProtocol> {
+    return this.http.put<IncompatibleReleaseProtocol>(
+      `${this.baseUrl}/incompatible-release-protocol`,
+      protocol,
+    );
+  }
+
+  listIncompatibleReleases(openOnly: boolean): Observable<IncompatibleReleaseDecision[]> {
+    const params = new HttpParams().set('openOnly', String(openOnly));
+    return this.http.get<IncompatibleReleaseDecision[]>(`${this.baseUrl}/incompatible-releases`, {
+      params,
+    });
+  }
+
+  countersignIncompatibleRelease(decisionId: string): Observable<IncompatibleReleaseDecision> {
+    return this.http.post<IncompatibleReleaseDecision>(
+      `${this.baseUrl}/incompatible-releases/${decisionId}/countersign`,
+      null,
+    );
+  }
+
+  recordIncompatibleMonitoring(
+    decisionId: string,
+    monitoring: IncompatibleMonitoringRequest,
+  ): Observable<IncompatibleReleaseDecision> {
+    return this.http.post<IncompatibleReleaseDecision>(
+      `${this.baseUrl}/incompatible-releases/${decisionId}/monitoring`,
+      monitoring,
     );
   }
 

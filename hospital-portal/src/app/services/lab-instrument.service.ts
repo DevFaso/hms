@@ -38,6 +38,8 @@ export interface LabInstrumentResponse {
   nextMaintenanceDate?: string;
   maintenanceOverdue: boolean;
   calibrationOverdue: boolean;
+  /** False once deactivated (QA D4314). */
+  active?: boolean;
   notes?: string;
   createdAt: string;
   updatedAt?: string;
@@ -58,6 +60,15 @@ export interface LabInventoryItemRequest {
   notes?: string;
 }
 
+/** QA D4146 (r81, r82): one lot of an inventory item. */
+export interface LabInventoryLot {
+  id?: string;
+  lotNumber: string;
+  expirationDate?: string | null;
+  quantity: number;
+  expired?: boolean;
+}
+
 export interface LabInventoryItemResponse {
   id: string;
   name: string;
@@ -74,6 +85,8 @@ export interface LabInventoryItemResponse {
   lowStock: boolean;
   expired: boolean;
   notes?: string;
+  /** QA D4146: the item's active lots, first to expire first; its quantity is their sum. */
+  lots?: LabInventoryLot[];
   createdAt: string;
   updatedAt?: string;
 }
@@ -90,8 +103,11 @@ export class LabInstrumentService {
     hospitalId: string,
     page = 0,
     size = 20,
+    includeInactive = false,
   ): Observable<PagedResponse<LabInstrumentResponse>> {
-    const params = new HttpParams().set('page', page).set('size', size);
+    let params = new HttpParams().set('page', page).set('size', size);
+    // QA D4314: deactivated instruments are listed on request, so they can be reactivated.
+    if (includeInactive) params = params.set('includeInactive', 'true');
     return this.http.get<PagedResponse<LabInstrumentResponse>>(
       `/lab/instruments/hospital/${hospitalId}`,
       { params },
@@ -116,6 +132,11 @@ export class LabInstrumentService {
     return this.http.put<LabInstrumentResponse>(`/lab/instruments/${id}`, request);
   }
 
+  /** QA D4314: puts a deactivated instrument back in the list. */
+  reactivateInstrument(id: string): Observable<LabInstrumentResponse> {
+    return this.http.post<LabInstrumentResponse>(`/lab/instruments/${id}/reactivate`, {});
+  }
+
   deactivateInstrument(id: string): Observable<void> {
     return this.http.delete<void>(`/lab/instruments/${id}`);
   }
@@ -126,12 +147,18 @@ export class LabInstrumentService {
     hospitalId: string,
     page = 0,
     size = 20,
+    search = '',
   ): Observable<PagedResponse<LabInventoryItemResponse>> {
     const params = new HttpParams().set('page', page).set('size', size);
-    return this.http.get<PagedResponse<LabInventoryItemResponse>>(
-      `/lab/inventory/hospital/${hospitalId}`,
-      { params },
-    );
+    const url = `/lab/inventory/hospital/${hospitalId}`;
+    const query = search.trim();
+    return query
+      ? this.http.post<PagedResponse<LabInventoryItemResponse>>(
+          `${url}/search`,
+          { query },
+          { params },
+        )
+      : this.http.get<PagedResponse<LabInventoryItemResponse>>(url, { params });
   }
 
   getInventoryItem(id: string): Observable<LabInventoryItemResponse> {
@@ -153,6 +180,23 @@ export class LabInstrumentService {
     request: LabInventoryItemRequest,
   ): Observable<LabInventoryItemResponse> {
     return this.http.put<LabInventoryItemResponse>(`/lab/inventory/${id}`, request);
+  }
+
+  /** QA D4146: a new lot of an item (the item's quantity becomes the sum of its lots). */
+  addInventoryLot(itemId: string, lot: LabInventoryLot): Observable<LabInventoryItemResponse> {
+    return this.http.post<LabInventoryItemResponse>(`/lab/inventory/${itemId}/lots`, lot);
+  }
+
+  updateInventoryLot(
+    itemId: string,
+    lotId: string,
+    lot: LabInventoryLot,
+  ): Observable<LabInventoryItemResponse> {
+    return this.http.put<LabInventoryItemResponse>(`/lab/inventory/${itemId}/lots/${lotId}`, lot);
+  }
+
+  removeInventoryLot(itemId: string, lotId: string): Observable<LabInventoryItemResponse> {
+    return this.http.delete<LabInventoryItemResponse>(`/lab/inventory/${itemId}/lots/${lotId}`);
   }
 
   deactivateInventoryItem(id: string): Observable<void> {

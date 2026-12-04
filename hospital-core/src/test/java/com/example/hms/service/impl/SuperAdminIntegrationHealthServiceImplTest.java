@@ -90,19 +90,55 @@ class SuperAdminIntegrationHealthServiceImplTest {
     @Test
     @DisplayName("inventory rolls up to FAILING when any org snapshot is failing")
     void rolledUpStatusPicksWorst() {
-        snapshots.add(snapshot("eligibility", organizationA,
+        snapshots.add(snapshot("ehr", organizationA,
             IntegrationHealthStatus.HEALTHY, 5, 0));
-        snapshots.add(snapshot("eligibility", organizationB,
+        snapshots.add(snapshot("ehr", organizationB,
             IntegrationHealthStatus.FAILING, 1, 4));
+
+        IntegrationHealthSummaryDTO summary = service.getInventory();
+
+        IntegrationHealthRowDTO ehrRow = summary.getIntegrations().stream()
+            .filter(r -> "ehr".equals(r.getIntegrationId()))
+            .findFirst().orElseThrow();
+        assertThat(ehrRow.getRolledUpStatus()).isEqualTo(IntegrationHealthStatus.FAILING);
+        assertThat(ehrRow.getOrganizations()).hasSize(2);
+        assertThat(summary.getFailingCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("QA D4702 (r82): a connector with nothing behind it is neither failing nor healthy, whatever was stored")
+    void aStubConnectorHasNoHealthToReport() {
+        // The eligibility row runs on the built-in reference provider only: nothing is connected.
+        snapshots.add(snapshot("eligibility", organizationA, IntegrationHealthStatus.HEALTHY, 5, 0));
+        snapshots.add(snapshot("eligibility", organizationB, IntegrationHealthStatus.FAILING, 0, 3));
 
         IntegrationHealthSummaryDTO summary = service.getInventory();
 
         IntegrationHealthRowDTO eligibilityRow = summary.getIntegrations().stream()
             .filter(r -> "eligibility".equals(r.getIntegrationId()))
             .findFirst().orElseThrow();
-        assertThat(eligibilityRow.getRolledUpStatus()).isEqualTo(IntegrationHealthStatus.FAILING);
-        assertThat(eligibilityRow.getOrganizations()).hasSize(2);
-        assertThat(summary.getFailingCount()).isEqualTo(1);
+        assertThat(eligibilityRow.isStub()).isTrue();
+        assertThat(eligibilityRow.getRolledUpStatus()).isEqualTo(IntegrationHealthStatus.NO_HISTORY);
+        assertThat(summary.getFailingCount()).isZero();
+        assertThat(summary.getHealthyCount()).isZero();
+        assertThat(summary.getNoHistoryCount()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("QA D4702 (r82): a stored failure that only said « not configured » is not counted as failing")
+    void aStoredConfigurationStateFailureIsNotFailing() {
+        IntegrationHealthSnapshot stored = snapshot("ehr", organizationA, IntegrationHealthStatus.FAILING, 0, 4);
+        stored.setLastErrorMessage(com.example.hms.service.integration.health.IntegrationDiagnosticText.NOT_CONNECTED);
+        snapshots.add(stored);
+
+        IntegrationHealthSummaryDTO summary = service.getInventory();
+
+        IntegrationHealthRowDTO ehrRow = summary.getIntegrations().stream()
+            .filter(r -> "ehr".equals(r.getIntegrationId()))
+            .findFirst().orElseThrow();
+        assertThat(ehrRow.getRolledUpStatus()).isEqualTo(IntegrationHealthStatus.NO_HISTORY);
+        assertThat(ehrRow.getOrganizations().get(0).getStatus()).isEqualTo(IntegrationHealthStatus.NO_HISTORY);
+        assertThat(summary.getFailingCount()).isZero();
     }
 
     @Test
@@ -149,10 +185,10 @@ class SuperAdminIntegrationHealthServiceImplTest {
     }
 
     @Test
-    @DisplayName("QA D851: rows say whether a probe or a re-sync exists, so the console can hide the buttons")
+    @DisplayName("QA D4300: every listed integration can be tested; a re-sync only where one is registered")
     void rowsCarryActionSupport() {
         for (IntegrationHealthRowDTO row : service.getInventory().getIntegrations()) {
-            assertThat(row.isProbeSupported()).as(row.getIntegrationId()).isFalse();
+            assertThat(row.isProbeSupported()).as(row.getIntegrationId()).isTrue();
             assertThat(row.isResyncSupported()).as(row.getIntegrationId()).isFalse();
         }
     }

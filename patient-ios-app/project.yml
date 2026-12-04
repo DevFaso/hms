@@ -92,6 +92,7 @@ targets:
     info:
       path: MediHubPatient/Resources/Info.plist
       properties:
+        NSMicrophoneUsageDescription: Enregistrez un message vocal à joindre à cette conversation.
         # Every key here is declared in THIS block and not by hand in
         # Info.plist, because `xcodegen generate` rewrites that file from
         # here on every CI run and would silently drop a hand-added one.

@@ -132,6 +132,7 @@ public class PdfInvoiceService {
             w.text(BODY, 11, MARGIN, t.get("pdf.invoice.status", statusLabel(t, invoice)));
             w.qr(buildQrPng("hms://invoice/" + invoice.getId()));
             w.down(80);
+            coverageBlock(w, t, payerShares, mailed, true);
             cancellationBlock(w, t, invoice, mailed);
 
             w.rule();
@@ -148,11 +149,12 @@ public class PdfInvoiceService {
                 w.down(16);
                 w.row(BODY,
                     mailed ? mailedDesignation(t, it) : designation(t, it),
-                    categoryLabel(t, it.getItemCategory()),
+                    mailed ? mailedCategoryLabel(t, it) : lineCategoryLabel(t, it),
                     it.getQuantity() != null ? String.valueOf(it.getQuantity()) : "",
                     money(it.getUnitPrice(), t.locale()),
                     money(lineTotal(it), t.locale()));
                 lineShares(w, t, invoice, it);
+                linePreAuthorisation(w, t, it, mailed);
             }
 
             for (var adjustment : adjustments) {
@@ -228,7 +230,8 @@ public class PdfInvoiceService {
             w.right(BODY, 11, t.get(PATIENT_SHARE, money(com.example.hms.utility.InvoiceBalance.patientShareOf(invoice), t.locale())));
         }
         for (var share : shares == null ? List.<com.example.hms.payload.dto.billing.InvoicePayerShareDTO>of() : shares) {
-            if (!com.example.hms.enums.PayerShareStatus.REJECTED.name().equals(share.getStatus())) {
+            BigDecimal refused = refusedOf(share);
+            if (refused.signum() <= 0) {
                 continue;
             }
             w.ensureRoom(32);
@@ -237,8 +240,33 @@ public class PdfInvoiceService {
             if (mailed && com.example.hms.service.notification.SensitiveWording.reveals(reason)) {
                 reason = ""; // K4: the payer's words can name the condition; the desk explains it
             }
-            w.paragraph(BODY, 10, MARGIN, t.get("pdf.invoice.payerShareRejected", money(share.getAmount(), t.locale()), reason));
+            // QA D4232 (r81): the refusal names the insurer that refused (the coverage line no longer shows once the
+            // whole share is refused), unless the mailed copy must not name it.
+            String payer = share.getPayerName() == null ? "" : share.getPayerName().strip();
+            if (payer.isEmpty() || (mailed && revealing(payer))) {
+                w.paragraph(BODY, 10, MARGIN, t.get("pdf.invoice.payerShareRejected", money(refused, t.locale()),
+                    reason));
+            } else {
+                w.paragraph(BODY, 10, MARGIN, t.get("pdf.invoice.payerShareRejectedBy", money(refused, t.locale()),
+                    reason, payer));
+            }
         }
+    }
+
+    /**
+     * Insurer claims plan PR 3 (QA D3983): what the payer refused of a share and the patient now owes: the whole
+     * amount of a REJECTED share, or the part of a share still standing that was re-billed after the payer refused
+     * one of its acts. Zero for a cancelled share and for one nothing was refused of.
+     */
+    static BigDecimal refusedOf(com.example.hms.payload.dto.billing.InvoicePayerShareDTO share) {
+        if (share == null || com.example.hms.enums.PayerShareStatus.CANCELLED.name().equals(share.getStatus())) {
+            return BigDecimal.ZERO;
+        }
+        if (share.getRejectedAmount() != null && share.getRejectedAmount().signum() > 0) {
+            return share.getRejectedAmount();
+        }
+        return com.example.hms.enums.PayerShareStatus.REJECTED.name().equals(share.getStatus())
+            ? nz(share.getAmount()) : BigDecimal.ZERO;
     }
 
     /**
@@ -255,6 +283,139 @@ public class PdfInvoiceService {
         w.ensureRoom(16);
         w.down(13);
         w.paragraph(BODY, 9, MARGIN + 12, t.get("pdf.invoice.lineShares", money(payer, t.locale()), money(patient, t.locale())));
+    }
+
+    /**
+     * Insurer claims plan PR 1 (QA D3984): the insurer's pre-authorisation number of the act, under its line, so the
+     * claim can be matched to the insurer's « bon ». Printed on the mailed copy unless its words reveal a protected
+     * category (a « CPN-… » antenatal-care number).
+     */
+    private static void linePreAuthorisation(Writer w, PdfLabels t, InvoiceItem item, boolean mailed)
+            throws IOException {
+        String number = item.getPreAuthorisationNumber();
+        if (number == null || number.isBlank() || (mailed && revealing(number))) {
+            return;
+        }
+        w.ensureRoom(16);
+        w.down(13);
+        w.paragraph(BODY, 9, MARGIN + 12, t.get("pdf.invoice.linePreAuthorisation", number.strip()));
+    }
+
+    /**
+     * Insurer claims plan PR 1 (QA D2712): who covers the bill, under which plan and policy, under the patient. One
+     * line per share standing (not rejected, not cancelled): « Prise en charge : payer, plan · N° de police : … ·
+     * Assuré principal : … ». The mailed copy (K4) leaves out a payer or plan name that reveals a protected category
+     * (a programme named after a condition) and the subscriber, and prints the policy number's last four characters.
+     */
+    private static void coverageBlock(Writer w, PdfLabels t,
+                                      List<com.example.hms.payload.dto.billing.InvoicePayerShareDTO> shares,
+                                      boolean mailed, boolean standingOnly) throws IOException {
+        if (shares == null || shares.isEmpty()) {
+            return;
+        }
+        boolean printed = false;
+        for (var share : shares) {
+            String text = coverageText(t, share, mailed, standingOnly);
+            if (text == null) {
+                continue;
+            }
+            w.paragraph(BODY, 11, MARGIN, text);
+            w.down(15);
+            printed = true;
+        }
+        if (printed) {
+            w.down(4);
+        }
+    }
+
+    /**
+     * One share's coverage line, or null for a share that names nothing printable. {@code standingOnly}: the invoice
+     * prints the shares standing today (not rejected, not cancelled); a receipt is handed the shares that stood when
+     * its money was received (review of #1353: a share rejected since still covered that payment) and prints them
+     * whatever their status now.
+     */
+    static String coverageText(PdfLabels t, com.example.hms.payload.dto.billing.InvoicePayerShareDTO share,
+                               boolean mailed, boolean standingOnly) {
+        if (share == null || (standingOnly && !standing(share.getStatus()))) {
+            return null;
+        }
+        List<String> who = new java.util.ArrayList<>();
+        for (String name : new String[] {share.getPayerName(), share.getPlanName()}) {
+            if (name != null && !name.isBlank() && !(mailed && revealing(name))) {
+                who.add(name.strip());
+            }
+        }
+        List<String> parts = new java.util.ArrayList<>();
+        if (!who.isEmpty()) {
+            parts.add(t.get("pdf.invoice.coverage", String.join(", ", who)));
+        }
+        String policy = share.getPolicyNumber();
+        if (policy != null && !policy.isBlank() && !(mailed && revealing(policy))) {
+            parts.add(t.get("pdf.invoice.policyNumber", mailed ? maskedPolicy(policy) : policy.strip()));
+        }
+        String subscriber = share.getSubscriberName();
+        if (!mailed && subscriber != null && !subscriber.isBlank()) {
+            parts.add(t.get("pdf.invoice.subscriber", subscriber.strip()));
+        }
+        return parts.isEmpty() ? null : String.join(" · ", parts);
+    }
+
+    /** A share still standing: open, claimed or paid (a rejected or cancelled one covers nothing). */
+    private static boolean standing(String status) {
+        if (status == null) {
+            return false;
+        }
+        try {
+            return com.example.hms.enums.PayerShareStatus.valueOf(status).isLive();
+        } catch (IllegalArgumentException unknown) {
+            return false;
+        }
+    }
+
+    /** K4: whether the mailed copy withholds {@code text} (its words reveal a protected category). */
+    static boolean revealing(String text) {
+        return com.example.hms.service.notification.SensitiveWording.reveals(text);
+    }
+
+    /**
+     * Review of #1353 (K4): the category column of the mailed copy. What an order line bills can itself reveal a
+     * protected category (« Accouchement » for a delivery); such a label prints the line's generic category instead,
+     * as a revealing designation does.
+     */
+    static String mailedCategoryLabel(PdfLabels t, InvoiceItem it) {
+        // A delivery is withheld by its category, whatever the words of the label in the reader's language
+        // (« Delivery », « Parto » name no stem of the word list).
+        if (it.getCoverageCategory() == com.example.hms.enums.PriceListCategory.DELIVERY) {
+            return categoryLabel(t, it.getItemCategory());
+        }
+        String label = lineCategoryLabel(t, it);
+        return revealing(label) ? categoryLabel(t, it.getItemCategory()) : label;
+    }
+
+    /** K4: a policy number on the mailed copy, its last four characters only (« ****1234 »). */
+    static String maskedPolicy(String policy) {
+        String clean = policy.strip();
+        return clean.length() <= 4 ? "****" : "****" + clean.substring(clean.length() - 4);
+    }
+
+    /**
+     * QA D2712: the category column. A line posted for an order prints what it bills (« Imagerie », « Acte /
+     * procédure »: the category a plan rule reads), not the generic « Service » every order line was posted as.
+     */
+    static String lineCategoryLabel(PdfLabels t, InvoiceItem it) {
+        if (it.getCoverageCategory() == null) {
+            return categoryLabel(t, it.getItemCategory());
+        }
+        return switch (it.getCoverageCategory()) {
+            case CONSULTATION -> t.get("pdf.invoice.coverageCategory.CONSULTATION");
+            case LAB_TEST -> t.get("pdf.invoice.coverageCategory.LAB_TEST");
+            case IMAGING -> t.get("pdf.invoice.coverageCategory.IMAGING");
+            case PROCEDURE -> t.get("pdf.invoice.coverageCategory.PROCEDURE");
+            case BED_DAY -> t.get("pdf.invoice.coverageCategory.BED_DAY");
+            case TRANSFUSION -> t.get("pdf.invoice.coverageCategory.TRANSFUSION");
+            case DELIVERY -> t.get("pdf.invoice.coverageCategory.DELIVERY");
+            case OTHER_SERVICE -> t.get("pdf.invoice.coverageCategory.OTHER_SERVICE");
+        };
     }
 
     /**
@@ -357,6 +518,20 @@ public class PdfInvoiceService {
                                      BigDecimal paidAsOfPayment, BigDecimal totalOverride, BigDecimal payerShareThen,
                                      boolean carriedOver, String receivedByName, List<InvoiceItem> paidFor,
                                      Locale locale) {
+        return generateReceiptPdf(invoice, payment, receiptNumber, paidAsOfPayment, totalOverride, payerShareThen,
+            carriedOver, receivedByName, paidFor, List.of(), locale);
+    }
+
+    /**
+     * Insurer claims plan PR 1 (QA D2712): {@code sharesThen} are the payers' shares standing when the money was
+     * received; the receipt names their payer, plan and policy under the patient.
+     */
+    @SuppressWarnings("java:S107")
+    public byte[] generateReceiptPdf(BillingInvoice invoice, PaymentTransaction payment, String receiptNumber,
+                                     BigDecimal paidAsOfPayment, BigDecimal totalOverride, BigDecimal payerShareThen,
+                                     boolean carriedOver, String receivedByName, List<InvoiceItem> paidFor,
+                                     List<com.example.hms.payload.dto.billing.InvoicePayerShareDTO> sharesThen,
+                                     Locale locale) {
         PdfLabels t = PdfLabels.of(messageSource, locale);
         try (var doc = new PDDocument()) {
             var w = new Writer(doc);
@@ -372,6 +547,7 @@ public class PdfInvoiceService {
             w.down(15);
             w.text(BODY, 11, MARGIN, t.get(PATIENT, patientLine(invoice)));
             w.down(15);
+            coverageBlock(w, t, sharesThen, false, false);
             receiptMoment(w, t, payment, receivedByName);
             boolean hasReference = payment.getReferenceNumber() != null && !payment.getReferenceNumber().isBlank();
             if (hasReference && payment.getPaymentMethod() == com.example.hms.enums.PaymentMethod.MOBILE_MONEY) {
@@ -448,6 +624,17 @@ public class PdfInvoiceService {
     public byte[] generateRefundReceiptPdf(BillingInvoice invoice, com.example.hms.model.InvoiceRefund refund,
                                            String receiptNumber, String paidByName, ReversalDetails reversal,
                                            Locale locale) {
+        return generateRefundReceiptPdf(invoice, refund, receiptNumber, paidByName, reversal, null, locale);
+    }
+
+    /**
+     * QA D4232 (r81): a refund's receipt names who approved it, as a reversal's does ({@code approvedByName}; null
+     * prints nothing). The staff's typed reason stays off the patient's paper (PR 8 review).
+     */
+    @SuppressWarnings("java:S107") // the receipt's own inputs
+    public byte[] generateRefundReceiptPdf(BillingInvoice invoice, com.example.hms.model.InvoiceRefund refund,
+                                           String receiptNumber, String paidByName, ReversalDetails reversal,
+                                           String approvedByName, Locale locale) {
         PdfLabels t = PdfLabels.of(messageSource, locale);
         try (var doc = new PDDocument()) {
             var w = new Writer(doc);
@@ -476,6 +663,10 @@ public class PdfInvoiceService {
             if (reversal == null) {
                 // PR 8 review: the paper the patient keeps says what the money is, never the staff's typed reason.
                 w.paragraph(BODY, 11, MARGIN, t.get("pdf.refund.purpose"));
+                if (approvedByName != null && !approvedByName.isBlank()) {
+                    w.down(15);
+                    w.text(BODY, 11, MARGIN, t.get("pdf.reversal.approvedBy", approvedByName.strip()));
+                }
             } else {
                 // QA D3253: a reversal names the receipt it cancels, its reason and its approver.
                 w.paragraph(BODY, 11, MARGIN, t.get("pdf.reversal.purpose", safe(reversal.reversedReceiptNumber())));
@@ -835,7 +1026,8 @@ public class PdfInvoiceService {
         }
         cashRow(w, BOLD, t.get("pdf.cash.method"), t.get("pdf.cash.in"), t.get("pdf.cash.out"),
             t.get("pdf.cash.expected"), t.get("pdf.cash.counted"), t.get("pdf.cash.difference"));
-        int round = s.getCloseRound();
+        // QA D3982 (r77): the counts of the CURRENT close only; a reopened till shows none until it is closed again.
+        int round = cashCurrentRound(s);
         for (var line : s.getMethods()) {
             var count = s.getCounts().stream()
                 .filter(c -> c.getCloseRound() == round && java.util.Objects.equals(c.getMethod(), line.getMethod())
@@ -861,7 +1053,39 @@ public class PdfInvoiceService {
                 w.down(13);
             }
         }
+        cashHistory(w, t, s);
         w.down(6);
+    }
+
+    /** QA D3982: the round whose counts are the till's current figures: none while it is open, else the latest. */
+    static int cashCurrentRound(com.example.hms.payload.dto.billing.CashSessionDTO s) {
+        if ("OPEN".equals(s.getStatus())) {
+            return 0;
+        }
+        return s.getCountedRound() > 0 ? s.getCountedRound() : s.getCloseRound();
+    }
+
+    /**
+     * QA D3982 (r77): the earlier closes of a reopened till, printed apart as history (« Clôture 1 du … : espèces
+     * attendues 7 600, comptées 7 500, écart -100 »), never mixed into the current figures above.
+     */
+    private static void cashHistory(Writer w, PdfLabels t,
+                                    com.example.hms.payload.dto.billing.CashSessionDTO s) throws IOException {
+        if (s.getHistory() == null || s.getHistory().isEmpty()) {
+            return;
+        }
+        w.text(BOLD, 9, MARGIN, t.get("pdf.cash.historyTitle"));
+        w.down(13);
+        for (var h : s.getHistory()) {
+            String when = h.getClosedAt() != null ? t.fmt(h.getClosedAt()) : "-";
+            w.paragraph(BODY, 9, MARGIN, h.getCashCounted() == null
+                ? t.get("pdf.cash.historyRoundNoCash", h.getCloseRound(), when,
+                    money(cashAmount(h.getTotalDifference()), t.locale()), h.getDifferenceLines())
+                : t.get("pdf.cash.historyRound", h.getCloseRound(), when, money(h.getCashExpected(), t.locale()),
+                    money(h.getCashCounted(), t.locale()), money(cashAmount(h.getCashDifference()), t.locale()),
+                    h.getDifferenceLines()));
+            w.down(13);
+        }
     }
 
     /**
@@ -877,7 +1101,7 @@ public class PdfInvoiceService {
         if (s.getDifferenceLines() <= 0) {
             return;
         }
-        int round = s.getCloseRound();
+        int round = cashCurrentRound(s);
         String differing = s.getCounts().stream()
             .filter(c -> c.getCloseRound() == round && c.getDifference() != null && c.getDifference().signum() != 0)
             .map(c -> cashMethodLabel(t, c.getMethod(), c.getOperator()) + " " + money(c.getDifference(), t.locale()))

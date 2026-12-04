@@ -67,6 +67,11 @@ public class LabQcTargetService {
         LabTestDefinition definition = definitionRepository.findById(request.getTestDefinitionId())
             .orElseThrow(() -> new ResourceNotFoundException("labtestdef.notfound"));
         LabQcEventServiceImpl.requireDefinitionVisibleAt(definition, hospitalId);
+        // QA D4956 (r82): the target a run is measured against obeys the run's rule (QA D4173): a culture or a
+        // qualitative test carries no numeric target.
+        if (!definition.takesNumericQc()) {
+            throw new FieldBusinessException("testDefinitionId", "lab.qc.quantitativeOnly");
+        }
 
         LabQcTarget target = targetRepository
             .findByHospitalIdAndTestDefinition_IdAndQcLevel(hospitalId, definition.getId(), level)

@@ -108,9 +108,21 @@
     <div class="summary-card">
       <span class="material-symbols-outlined card-icon revenue">payments</span>
       <div class="card-info">
-        <span class="card-value">{{
+        <span class="card-value" data-testid="billing-net-revenue">{{
           statsUnknown() ? '—' : formatCurrency(stats().totalRevenue)
         }}</span><span class="card-label">{{ 'BILLING.REVENUE' | translate }}</span>
+        <!-- QA D3981 (r77): the net revenue says what it nets, as the till's day report does. -->
+        @if (!statsUnknown() && (stats().refunded ?? 0) > 0) {
+          {{ ' '
+          }}<span class="card-hint" data-testid="billing-revenue-breakdown">{{
+            'BILLING.REVENUE_BREAKDOWN'
+              | translate
+                : {
+                    received: formatCurrency(stats().grossReceived ?? 0),
+                    refunded: formatCurrency(stats().refunded ?? 0),
+                  }
+          }}</span>
+        }
       </div>
     </div>
     <div class="summary-card">
@@ -438,13 +450,13 @@
             <div class="detail-field">
               <span class="field-label">{{ 'BILLING.INVOICE_DATE' | translate }}</span><span
                 class="field-value"
-                >{{ inv.invoiceDate | serverTime | date: 'longDate' }}</span
+                >{{ inv.invoiceDate | serverTime | date: 'mediumDate' }}</span
               >
             </div>
             <div class="detail-field">
               <span class="field-label">{{ 'BILLING.DUE_DATE' | translate }}</span><span
                 class="field-value"
-                >{{ inv.dueDate | serverTime | date: 'longDate' }}</span
+                >{{ inv.dueDate | serverTime | date: 'mediumDate' }}</span
               >
             </div>
             <div class="detail-field">
@@ -498,7 +510,7 @@
                 {{ inv.cancelReason }}
                 @if (inv.cancelledAt) {
                   <span class="cell-secondary">
-                    · {{ inv.cancelledAt | serverTime | date: 'short' }}</span
+                    · {{ inv.cancelledAt | serverTime | dateTime }}</span
                   >
                 }
               </p>
@@ -632,23 +644,25 @@
                           }}
                         </td>
                         <td class="line-actions">
-                          <button
-                            type="button"
-                            class="btn-primary btn-sm"
-                            [disabled]="itemSaving()"
-                            [attr.data-testid]="'line-save-' + it.id"
-                            (click)="saveLine(it)"
-                          >
-                            {{ 'COMMON.SAVE' | translate }}
-                          </button>
-                          <button
-                            type="button"
-                            class="btn-secondary btn-sm"
-                            (click)="cancelEditLine()"
-                          >
-                            {{ 'COMMON.CANCEL' | translate }}
-                          </button>
-                          <app-inline-discard-ask [form]="lineForm" />
+                          <div class="cell-box row-actions">
+                            <button
+                              type="button"
+                              class="btn-primary btn-sm"
+                              [disabled]="itemSaving()"
+                              [attr.data-testid]="'line-save-' + it.id"
+                              (click)="saveLine(it)"
+                            >
+                              {{ 'COMMON.SAVE' | translate }}
+                            </button>
+                            <button
+                              type="button"
+                              class="btn-secondary btn-sm"
+                              (click)="cancelEditLine()"
+                            >
+                              {{ 'COMMON.CANCEL' | translate }}
+                            </button>
+                            <app-inline-discard-ask [form]="lineForm" />
+                          </div>
                         </td>
                       </tr>
                     } @else {
@@ -662,6 +676,14 @@
                                 : (it.itemCategory | enumLabel: 'invoiceItemCategory')
                             }}
                           </div>
+                          <!-- Insurer claims PR 1 (QA D3984): the act's insurer pre-authorisation number. -->
+                          <app-line-pre-authorisation
+                            [invoiceId]="inv.id"
+                            [invoiceStatus]="inv.status"
+                            [line]="it"
+                            [insurerExpects]="preAuthorisationExpected(inv, it)"
+                            (saved)="preAuthorisationSaved(inv.id)"
+                          />
                         </td>
                         <td>{{ it.quantity }}</td>
                         <td class="amount" [class.unpriced]="!(it.unitPrice > 0)">
@@ -723,32 +745,34 @@
                         </td>
                         @if (canDelete || canEditLines(inv)) {
                           <td class="line-actions">
-                            @if (canEditLines(inv)) {
-                              <button
-                                type="button"
-                                class="btn-secondary btn-sm"
-                                [disabled]="itemSaving()"
-                                [title]="'BILLING.EDIT_LINE' | translate"
-                                [attr.aria-label]="'BILLING.EDIT_LINE' | translate"
-                                [attr.data-testid]="'line-edit-' + it.id"
-                                (click)="startEditLine(it)"
-                              >
-                                <span class="material-symbols-outlined" aria-hidden="true"
-                                  >edit</span
+                            <div class="cell-box row-actions">
+                              @if (canEditLines(inv)) {
+                                <button
+                                  type="button"
+                                  class="btn-secondary btn-sm"
+                                  [disabled]="itemSaving()"
+                                  [title]="'BILLING.EDIT_LINE' | translate"
+                                  [attr.aria-label]="'BILLING.EDIT_LINE' | translate"
+                                  [attr.data-testid]="'line-edit-' + it.id"
+                                  (click)="startEditLine(it)"
                                 >
-                              </button>
-                              <button
-                                type="button"
-                                class="btn-secondary btn-sm"
-                                [disabled]="itemSaving()"
-                                [title]="'BILLING.REMOVE_LINE' | translate"
-                                [attr.aria-label]="'BILLING.REMOVE_LINE' | translate"
-                                [attr.data-testid]="'line-delete-' + it.id"
-                                (click)="removeItem(it)"
-                              >
-                                <span class="material-symbols-outlined">delete</span>
-                              </button>
-                            }
+                                  <span class="material-symbols-outlined" aria-hidden="true"
+                                    >edit</span
+                                  >
+                                </button>
+                                <button
+                                  type="button"
+                                  class="btn-secondary btn-sm"
+                                  [disabled]="itemSaving()"
+                                  [title]="'BILLING.REMOVE_LINE' | translate"
+                                  [attr.aria-label]="'BILLING.REMOVE_LINE' | translate"
+                                  [attr.data-testid]="'line-delete-' + it.id"
+                                  (click)="removeItem(it)"
+                                >
+                                  <span class="material-symbols-outlined">delete</span>
+                                </button>
+                              }
+                            </div>
                           </td>
                         }
                       </tr>
@@ -807,6 +831,50 @@
 
             @if (canEditLines(inv)) {
               <div class="line-form">
+                <!-- QA D3980 (r77): the act of the price list the line bills; without one it is never claimed. -->
+                @if (priceListItems().length > 0) {
+                  <div class="field line-act">
+                    <label for="line-act">{{ 'BILLING.LINE_PRICE_LIST_ITEM' | translate }}</label>
+                    <select
+                      id="line-act"
+                      data-server-field="priceListItemId"
+                      data-testid="line-add-act"
+                      [attr.aria-describedby]="'line-act-hint'"
+                      [ngModel]="newItemPriceListItemId()"
+                      (ngModelChange)="pickPriceListItem($event)"
+                    >
+                      <option value="">
+                        {{ 'BILLING.LINE_PRICE_LIST_ITEM_NONE' | translate }}
+                      </option>
+                      @for (act of priceListItems(); track act.id) {
+                        <option [value]="act.id">{{ act.code }} — {{ act.label }}</option>
+                      }
+                    </select>
+                    <!-- Review of #1338: the grid price of the invoice's own date (a backdated draft is not priced today). -->
+                    @if (pickedPriceListItem() && pickedGridPrice() !== undefined) {
+                      <p class="field-hint" data-testid="line-add-grid-price">
+                        {{
+                          pickedGridPrice() === null
+                            ? ('BILLING.LINE_GRID_PRICE_NONE' | translate)
+                            : ('BILLING.LINE_GRID_PRICE'
+                              | translate: { price: formatCurrency(pickedGridPrice() ?? 0) })
+                        }}
+                      </p>
+                    }
+                    <p class="field-hint" id="line-act-hint" data-testid="line-add-act-hint">
+                      {{
+                        (pickedPriceListItem()
+                          ? 'BILLING.LINE_PRICE_LIST_ITEM_HINT'
+                          : 'BILLING.LINE_NOT_COVERED_HINT'
+                        ) | translate
+                      }}
+                    </p>
+                  </div>
+                } @else {
+                  <p class="field-hint line-act" data-testid="line-add-act-hint">
+                    {{ 'BILLING.LINE_NOT_COVERED_HINT' | translate }}
+                  </p>
+                }
                 <div class="field">
                   <label for="line-desc">{{ 'BILLING.LINE_DESCRIPTION' | translate }} *</label>
                   <input
@@ -814,6 +882,7 @@
                     id="line-desc"
                     type="text"
                     maxlength="255"
+                    [readonly]="!!pickedPriceListItem()"
                     [ngModel]="newItemDescription()"
                     (ngModelChange)="newItemDescription.set($event)"
                   />
@@ -856,9 +925,17 @@
                   />
                 </div>
                 <!-- PR 10 review (QA D2703): a line typed on a visit's invoice says why; the day report lists it. -->
-                @if (addedLineNeedsReason(inv)) {
+                @if (addedLineNeedsReason(inv) || newItemOverridesGrid()) {
                   <div class="field">
-                    <label for="line-reason">{{ 'BILLING.ADDED_LINE_REASON' | translate }} *</label>
+                    <label for="line-reason"
+                      >{{
+                        (addedLineNeedsReason(inv)
+                          ? 'BILLING.ADDED_LINE_REASON'
+                          : 'BILLING.OVERRIDE_REASON'
+                        ) | translate
+                      }}
+                      *</label
+                    >
                     <input
                       required
                       id="line-reason"
@@ -907,7 +984,7 @@
                         [attr.data-testid]="'adjustment-reversed-' + a.id"
                       >
                         {{ 'BILLING.ADJUSTMENT_REVERSED_BADGE' | translate }}
-                        {{ a.reversedAt | serverTime | date: 'short' }}
+                        {{ a.reversedAt | serverTime | dateTime }}
                       </span>
                       @if (a.reversalReason) {
                         {{ ' '
@@ -1413,6 +1490,76 @@
         </button>
       </div>
       <div class="modal-body">
+        <!-- QA D4222 / D4223 (round 81): the addresses the hospital holds for
+             this invoice. One the server would refuse is shown with its
+             reason and cannot be picked. -->
+        @if (emailOptionsLoading()) {
+          <p class="muted-note" role="status">{{ 'BILLING.EMAIL_ON_FILE_LOADING' | translate }}</p>
+        }
+        @if (emailOptions(); as options) {
+          <fieldset class="email-on-file" data-testid="email-on-file">
+            <legend>{{ 'BILLING.EMAIL_ON_FILE' | translate }}</legend>
+            @if (!options.patient && options.guarantors.length === 0) {
+              <p class="muted-note">{{ 'BILLING.EMAIL_ON_FILE_NONE' | translate }}</p>
+            }
+            <ul class="email-on-file__list">
+              @if (options.patient; as own) {
+                <li class="email-on-file__row" [class.email-on-file__row--refused]="!own.usable">
+                  <span class="email-on-file__who">
+                    <strong>{{ 'BILLING.EMAIL_ON_FILE_PATIENT' | translate }}</strong>
+                    <span class="email-on-file__address">{{ own.address }}</span>
+                    @if (!own.usable) {
+                      <span class="email-on-file__refusal" data-testid="email-patient-refusal">{{
+                        own.refusalMessage || ('BILLING.EMAIL_PATIENT_REFUSED' | translate)
+                      }}</span>
+                    }
+                  </span>
+                  @if (own.usable) {
+                    <button
+                      type="button"
+                      class="btn-secondary btn-sm"
+                      [attr.aria-pressed]="emailHasRecipient(own.address)"
+                      (click)="toggleEmailRecipient(own.address)"
+                    >
+                      {{
+                        (emailHasRecipient(own.address)
+                          ? 'BILLING.EMAIL_ON_FILE_REMOVE'
+                          : 'BILLING.EMAIL_ON_FILE_ADD'
+                        ) | translate
+                      }}
+                    </button>
+                  }
+                </li>
+              }
+              @for (g of options.guarantors; track g.guarantorId) {
+                <li class="email-on-file__row">
+                  <span class="email-on-file__who">
+                    <strong>{{
+                      'BILLING.EMAIL_ON_FILE_GUARANTOR' | translate: { name: g.fullName }
+                    }}</strong>
+                    @if (g.relationship) {
+                      <span class="email-on-file__relationship">{{ g.relationship }}</span>
+                    }
+                    <span class="email-on-file__address">{{ g.address }}</span>
+                  </span>
+                  <button
+                    type="button"
+                    class="btn-secondary btn-sm"
+                    [attr.aria-pressed]="emailHasRecipient(g.address)"
+                    (click)="toggleEmailRecipient(g.address)"
+                  >
+                    {{
+                      (emailHasRecipient(g.address)
+                        ? 'BILLING.EMAIL_ON_FILE_REMOVE'
+                        : 'BILLING.EMAIL_ON_FILE_ADD'
+                      ) | translate
+                    }}
+                  </button>
+                </li>
+              }
+            </ul>
+          </fieldset>
+        }
         <div class="field">
           <label for="email-to">{{ 'BILLING.EMAIL_TO' | translate }} *</label>
           <input
@@ -1455,7 +1602,39 @@
           />
           <span>{{ 'BILLING.EMAIL_ATTACH_PDF' | translate }}</span>
         </label>
-        <p class="muted-note">{{ 'BILLING.EMAIL_SENT_NOTE' | translate }}</p>
+        <!-- QA D4223: the reason the server asks for an address on no file.
+             Shown as soon as one is typed (always, when the list on file
+             could not be read). -->
+        @if (emailOffFile().length > 0 || (!emailOptions() && !emailOptionsLoading())) {
+          <div class="field">
+            <label for="email-reason"
+              >{{ 'BILLING.EMAIL_REASON' | translate }}
+              @if (emailOffFile().length > 0) {
+                *
+              }
+            </label>
+            <textarea
+              id="email-reason"
+              rows="2"
+              [attr.maxlength]="emailOptions()?.reasonMaxLength ?? 500"
+              [required]="emailOffFile().length > 0"
+              aria-describedby="email-reason-hint"
+              [ngModel]="emailReason()"
+              (ngModelChange)="emailReason.set($event)"
+            ></textarea>
+            <p class="muted-note" id="email-reason-hint">
+              {{
+                emailOffFile().length > 0
+                  ? ('BILLING.EMAIL_REASON_HINT'
+                    | translate: { addresses: emailOffFile().join(', ') })
+                  : ('BILLING.EMAIL_REASON_HINT_UNKNOWN' | translate)
+              }}
+            </p>
+          </div>
+        }
+        <p class="muted-note">
+          {{ 'BILLING.EMAIL_LIMIT_NOTE' | translate: { max: emailOptions()?.maxRecipients ?? 3 } }}
+        </p>
       </div>
       <div class="modal-actions">
         <button class="btn-secondary" (click)="closeEmail()">

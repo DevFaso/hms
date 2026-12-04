@@ -6,6 +6,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 
 import { EncounterService, EncounterResponse } from '../services/encounter.service';
+import { MicroCultureResponse, MicroService } from '../services/micro.service';
 import { LabComponent } from './lab';
 import {
   EXPECTED_PICKER_SUBLINES,
@@ -96,6 +97,7 @@ describe('LabComponent — performing laboratory', () => {
       'updateOrder',
       'deleteOrder',
       'voidOrder',
+      'cancelOrder',
       'listSpecimens',
       'createSpecimen',
       'receiveSpecimen',
@@ -532,6 +534,39 @@ describe('LabComponent — performing laboratory', () => {
         )?.textContent,
       ).toContain('Tube inadapté');
     });
+  });
+
+  // QA D4145 (r81, r82): a completed culture order showed no result and no link to its report.
+  it('QA D4145 — a culture order shows its report, the organisms and a link to Microbiologie', async () => {
+    const o = order({ status: 'COMPLETED', labTestCulture: true, patientId: 'pat-1' });
+    await setup(['ROLE_DOCTOR'], [o]);
+    labService.listSpecimens.and.returnValue(of([]));
+    const micro = TestBed.inject(MicroService);
+    spyOn(micro, 'listForPatient').and.returnValue(
+      of([
+        {
+          id: 'cul-1',
+          labOrderId: o.id,
+          status: 'FINAL',
+          growthResult: 'GROWTH',
+          createdAt: '2026-11-28T10:00:00',
+          finalizedAt: '2026-11-28T16:00:00',
+          isolates: [{ id: 'i-1', organismName: 'Escherichia coli' }],
+        },
+        { id: 'cul-other', labOrderId: 'another-order', status: 'FINAL', isolates: [] },
+      ] as unknown as MicroCultureResponse[]),
+    );
+
+    component.viewOrder(o);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(micro.listForPatient).toHaveBeenCalledWith('pat-1');
+    expect(host.querySelector('[data-testid="detail-culture-cul-1"]')?.textContent).toContain(
+      'Escherichia coli',
+    );
+    expect(host.querySelector('[data-testid="detail-culture-link-cul-1"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="detail-culture-cul-other"]')).toBeNull();
   });
 
   it('QA D227: the specimens modal names the order by its short code, not the raw UUID', async () => {
@@ -1056,6 +1091,87 @@ describe('LabComponent — performing laboratory', () => {
       expect(toast.success).not.toHaveBeenCalled();
       expect(component.rejecting()).toBeFalse();
       expect(labService.listOrders).toHaveBeenCalled();
+    });
+  });
+
+  describe('QA D4148: an order is cancelled by its prescriber before collection, then by the lab', () => {
+    const cancelButton = (id: string) =>
+      fixture.nativeElement.querySelector(
+        `[data-testid="lab-cancel-${id}"]`,
+      ) as HTMLButtonElement | null;
+    const signedInAs = (id: string) =>
+      auth.getUserProfile.and.returnValue({
+        id,
+        staffId: 'staff-1',
+      } as unknown as ReturnType<AuthService['getUserProfile']>);
+
+    it('the prescriber is offered « annuler » on their own order while nothing was collected', async () => {
+      await setup(['ROLE_DOCTOR'], [order({ id: 'mine', orderingStaffUserId: 'dr-me' })]);
+      signedInAs('dr-me');
+
+      for (const status of ['ORDERED', 'PENDING']) {
+        expect(component.canCancelOrder(order({ status, orderingStaffUserId: 'dr-me' })))
+          .withContext(status)
+          .toBeTrue();
+      }
+      for (const status of ['COLLECTED', 'RECEIVED', 'IN_PROGRESS', 'RESULTED', 'COMPLETED']) {
+        expect(component.canCancelOrder(order({ status, orderingStaffUserId: 'dr-me' })))
+          .withContext(status)
+          .toBeFalse();
+      }
+      expect(component.canCancelOrder(order({ orderingStaffUserId: 'a-colleague' })))
+        .withContext('a colleague’s order')
+        .toBeFalse();
+      expect(component.canCancelOrder(order({ orderingStaffUserId: null })))
+        .withContext('no prescriber account on the order')
+        .toBeFalse();
+    });
+
+    it('the laboratory manager cancels until a result exists, with a reason', async () => {
+      await setup(
+        ['ROLE_LAB_MANAGER'],
+        [order({ id: 'received', status: 'RECEIVED' }), order({ id: 'done', status: 'COMPLETED' })],
+      );
+      labService.cancelOrder.and.returnValue(of(order({ id: 'received', status: 'CANCELLED' })));
+
+      expect(cancelButton('done'))
+        .withContext('a completed order is voided, not cancelled')
+        .toBeNull();
+      cancelButton('received')!.click();
+      fixture.detectChanges();
+      expect(component.cancellingOrder()?.id).toBe('received');
+      expect(fixture.nativeElement.querySelector('app-reason-dialog')).not.toBeNull();
+
+      labService.listOrders.calls.reset();
+      component.confirmCancelOrder(component.cancellingOrder()!, 'Tube hémolysé');
+
+      expect(labService.cancelOrder).toHaveBeenCalledOnceWith('received', 'Tube hémolysé');
+      expect(toast.success).toHaveBeenCalled();
+      expect(component.cancellingOrder()).toBeNull();
+      expect(labService.listOrders).toHaveBeenCalled();
+    });
+
+    it('a refusal keeps the dialog open and shows the server’s reason', async () => {
+      await setup(['ROLE_LAB_MANAGER'], [order({ id: 'received', status: 'RECEIVED' })]);
+      labService.cancelOrder.and.returnValue(
+        throwError(() => ({ status: 400, error: { message: 'Seul le prescripteur…' } })),
+      );
+      component.cancellingOrder.set(order({ id: 'received', status: 'RECEIVED' }));
+
+      component.confirmCancelOrder(component.cancellingOrder()!, 'x');
+
+      expect(toast.error).toHaveBeenCalledWith('Seul le prescripteur…');
+      expect(component.cancellingOrder()).not.toBeNull();
+      expect(component.cancelBusy()).toBeFalse();
+    });
+
+    it('a performing laboratory is never offered the cancellation of another hospital’s order', async () => {
+      await setup(
+        ['ROLE_LAB_MANAGER'],
+        [order({ id: 'incoming', performingHospitalId: HOSPITAL_A, hospitalId: 'elsewhere' })],
+      );
+
+      expect(cancelButton('incoming')).toBeNull();
     });
   });
 

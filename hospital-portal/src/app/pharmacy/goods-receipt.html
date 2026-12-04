@@ -18,7 +18,11 @@
           (ngModelChange)="onPharmacyChange()"
         >
           @for (p of pharmacies(); track p.id) {
-            <option [value]="p.id">{{ p.name }}</option>
+            <!-- QA r82 D5152: in global view each store names its hospital. -->
+            @let storeHospital = p.hospitalId | hospitalOf;
+            <option [value]="p.id">
+              {{ p.name }}{{ storeHospital ? ' — ' + storeHospital : '' }}
+            </option>
           }
         </select>
       }
@@ -156,6 +160,12 @@
                   <option [ngValue]="w.userId">{{ w.displayName }}</option>
                 }
               </select>
+              <!-- QA D2679: named is not witnessed; the witness confirms with their own password or code. -->
+              <app-witness-confirm
+                fieldId="grWitnessSecret"
+                [witnessId]="form.witnessedBy"
+                [candidates]="witnessCandidates()"
+              />
               @if (witnessCandidates().length === 0) {
                 <small class="field-hint">{{ 'PHARMACY.NO_WITNESS_HINT' | translate }}</small>
               }

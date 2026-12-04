@@ -105,7 +105,7 @@ describe('GoodsReceiptComponent', () => {
 
   beforeEach(async () => {
     svc = jasmine.createSpyObj('PharmacyService', [
-      'listPharmacies',
+      'listStores',
       'listInventoryByPharmacy',
       'listLotsByInventoryItem',
       'listLotsByPharmacy',
@@ -113,7 +113,7 @@ describe('GoodsReceiptComponent', () => {
       'receiveStock',
     ]);
     toast = jasmine.createSpyObj('ToastService', ['success', 'error']);
-    svc.listPharmacies.and.returnValue(of({ content: [{ id: 'ph-1', name: 'Main' }] } as any));
+    svc.listStores.and.returnValue(of({ content: [{ id: 'ph-1', name: 'Main' }] } as any));
     svc.listInventoryByPharmacy.and.returnValue(of({ data: { content: items } } as any));
     svc.listLotsByInventoryItem.and.returnValue(of({ data: { content: [] } } as any));
     svc.listLotsByPharmacy.and.returnValue(of({ data: { content: [] } } as any));
@@ -202,7 +202,7 @@ describe('GoodsReceiptComponent', () => {
     fillForm('inv-pack');
     const el: HTMLElement = fixture.nativeElement;
     expect(el.querySelector('#grQtyIn')).not.toBeNull();
-    expect(el.querySelector('[data-testid="gr-qty-unit"]')?.textContent).toContain('comprimé');
+    expect(el.querySelector('[data-testid="gr-qty-unit"]')).toBeNull();
 
     component.submitForm();
     expect(svc.receiveStock).not.toHaveBeenCalled();
@@ -220,6 +220,8 @@ describe('GoodsReceiptComponent', () => {
 
     fillForm('inv-pack');
     component.receivedIn = 'UNITS';
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="gr-qty-unit"]')?.textContent).toContain('comprimé');
     component.submitForm();
     expect(svc.receiveStock.calls.mostRecent().args[0].inPacks).toBeFalse();
   });

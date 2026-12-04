@@ -157,7 +157,10 @@
             <tr>
               <td class="name-cell">
                 <div class="user-name-wrap">
-                  <div class="user-avatar" [class.inactive]="!user.active || user.deleted">
+                  <div
+                    class="user-avatar"
+                    [class.inactive]="!isDirectoryActive(user) || user.deleted"
+                  >
                     {{ getInitials(user) }}
                   </div>
                   <div>
@@ -174,18 +177,24 @@
               <td>
                 <span
                   class="status-badge"
-                  [class.active]="user.active && !user.deleted"
-                  [class.inactive]="!user.active && !user.deleted"
+                  [class.active]="isDirectoryActive(user) && !user.deleted"
+                  [class.inactive]="!isDirectoryActive(user) && !user.deleted"
                   [class.deleted]="user.deleted"
                 >
                   {{
                     user.deleted
                       ? ('COMMON.DELETED' | translate)
-                      : user.active
+                      : isDirectoryActive(user)
                         ? ('COMMON.ACTIVE' | translate)
                         : ('COMMON.INACTIVE' | translate)
                   }}
                 </span>
+                @if (user.active && user.accessActive === false && !user.deleted) {
+                  {{ ' ' }}
+                  <small class="access-hint">{{
+                    'USERS.ACCOUNT_RETAINED_NO_ACCESS' | translate
+                  }}</small>
+                }
               </td>
               <td>
                 <div class="action-group">
@@ -199,6 +208,26 @@
                     >
                       <span class="material-symbols-outlined" aria-hidden="true">edit</span>
                     </button>
+                  }
+                  @if (reactivationHref(user); as href) {
+                    <a
+                      class="action-link restore"
+                      [href]="href"
+                      [title]="'USERS.REACTIVATE_ACCESS' | translate"
+                      [attr.aria-label]="'USERS.REACTIVATE_ACCESS' | translate"
+                      data-testid="user-reactivate-access"
+                    >
+                      <span class="material-symbols-outlined" aria-hidden="true">person_add</span>
+                    </a>
+                  } @else if (reactivationOptions(user).length > 1) {
+                    <details class="recovery-options" data-testid="user-recovery-options">
+                      <summary>{{ 'USERS.REACTIVATE_ACCESS' | translate }}</summary>
+                      @for (option of reactivationOptions(user); track option.assignmentId) {
+                        <a [href]="assignmentHref(option.assignmentId)">
+                          {{ option.hospitalName }} · {{ option.roleCode | roleLabel }}
+                        </a>
+                      }
+                    </details>
                   }
                   @if (user.deleted) {
                     <button
@@ -265,6 +294,7 @@
     @if (totalPages() > 1) {
       <div class="pagination">
         <button
+          [title]="'COMMON.PREVIOUS' | translate"
           [attr.aria-label]="'COMMON.PREVIOUS' | translate"
           class="page-btn"
           [disabled]="currentPage() === 0"
@@ -279,6 +309,7 @@
           {{ totalPages() }}</span
         >
         <button
+          [title]="'COMMON.NEXT' | translate"
           [attr.aria-label]="'COMMON.NEXT' | translate"
           class="page-btn"
           [disabled]="currentPage() >= totalPages() - 1"
@@ -338,6 +369,7 @@
             type="button"
             class="modal-close"
             (click)="closeCreate()"
+            [title]="'COMMON.CLOSE' | translate"
             [attr.aria-label]="'COMMON.CLOSE' | translate"
           >
             <span class="material-symbols-outlined">close</span>
@@ -549,106 +581,112 @@
               </div>
             }
 
-            <!-- Hospital -->
-            <div class="field">
-              <label for="hospitalId"
-                >{{ 'ENCOUNTERS.HOSPITAL' | translate
-                }}{{ organisationRegistrar && !editing() ? ' *' : '' }}</label
-              >
-              @if (editing()) {
-                <div class="locked-field" data-testid="edit-staff-hospital">
-                  <span class="material-symbols-outlined locked-icon" aria-hidden="true"
-                    >local_hospital</span
-                  >
-                  {{ editStaffHospitalName() ?? '—' }}
-                </div>
-              } @else if (hospitalLocked) {
-                <div class="locked-field">
-                  <span class="material-symbols-outlined locked-icon" aria-hidden="true"
-                    >local_hospital</span
-                  >
-                  {{ lockedHospitalName }}
-                </div>
-              } @else {
-                <select
-                  id="hospitalId"
-                  [(ngModel)]="createForm.hospitalId"
-                  (ngModelChange)="loadRegistrationDepartments($event)"
-                  name="hospitalId"
-                  [attr.aria-required]="organisationRegistrar || null"
-                  [attr.aria-describedby]="organisationRegistrar ? 'hospitalIdScope' : null"
-                >
-                  <option value="">— {{ 'COMMON.NONE' | translate }} —</option>
-                  @for (h of availableHospitals(); track h.id) {
-                    <option [value]="h.id">{{ h.name }}</option>
-                  }
-                </select>
-                @if (organisationRegistrar) {
-                  <span id="hospitalIdScope" class="hint-text" data-testid="register-org-scope">
-                    {{ 'PLATFORM_SETUP.ORG_ADMIN.REGISTER_SCOPE' | translate }}
-                  </span>
-                }
-              }
-            </div>
-
-            <!-- QA r70 D3202: the department is chosen here, from the hospital's own list. -->
-            @if (!editing() && createForm.hospitalId) {
+            @if (editing()?.profileType !== 'PATIENT') {
+              <!-- Hospital -->
               <div class="field">
-                <label for="departmentId">{{ 'USERS.DEPARTMENT' | translate }}</label>
-                <select id="departmentId" [(ngModel)]="createForm.departmentId" name="departmentId">
-                  <option [ngValue]="undefined">
-                    {{ 'STAFF.NO_DEPARTMENT_OPTION' | translate }}
-                  </option>
-                  @for (d of registrationDepartments(); track d.id) {
-                    <option [ngValue]="d.id">{{ d.name }}</option>
-                  }
-                </select>
-                @if (registrationDepartmentsFailed()) {
-                  <span class="hint-text" role="alert">{{
-                    'STAFF.DEPARTMENTS_LOAD_FAILED' | translate
-                  }}</span>
+                <label for="hospitalId"
+                  >{{ 'ENCOUNTERS.HOSPITAL' | translate
+                  }}{{ organisationRegistrar && !editing() ? ' *' : '' }}</label
+                >
+                @if (editing()) {
+                  <div class="locked-field" data-testid="edit-staff-hospital">
+                    <span class="material-symbols-outlined locked-icon" aria-hidden="true"
+                      >local_hospital</span
+                    >
+                    {{ editStaffHospitalName() ?? '—' }}
+                  </div>
+                } @else if (hospitalLocked) {
+                  <div class="locked-field">
+                    <span class="material-symbols-outlined locked-icon" aria-hidden="true"
+                      >local_hospital</span
+                    >
+                    {{ lockedHospitalName }}
+                  </div>
                 } @else {
-                  <span class="hint-text">{{ 'USERS.DEPARTMENT_HINT' | translate }}</span>
+                  <select
+                    id="hospitalId"
+                    [(ngModel)]="createForm.hospitalId"
+                    (ngModelChange)="loadRegistrationDepartments($event)"
+                    name="hospitalId"
+                    [attr.aria-required]="organisationRegistrar || null"
+                    [attr.aria-describedby]="organisationRegistrar ? 'hospitalIdScope' : null"
+                  >
+                    <option value="">— {{ 'COMMON.NONE' | translate }} —</option>
+                    @for (h of availableHospitals(); track h.id) {
+                      <option [value]="h.id">{{ h.name }}</option>
+                    }
+                  </select>
+                  @if (organisationRegistrar) {
+                    <span id="hospitalIdScope" class="hint-text" data-testid="register-org-scope">
+                      {{ 'PLATFORM_SETUP.ORG_ADMIN.REGISTER_SCOPE' | translate }}
+                    </span>
+                  }
                 }
               </div>
-            }
 
-            <!-- Job Title & Employment Type -->
-            <div class="field-row">
-              <div class="field">
-                <label for="jobTitle">{{ 'USERS.JOB_TITLE' | translate }}</label>
-                <select
-                  id="jobTitle"
-                  [(ngModel)]="createForm.jobTitle"
-                  name="jobTitle"
-                  [disabled]="!!editing()"
-                >
-                  <option value="">— {{ 'COMMON.SELECT' | translate }} —</option>
-                  @for (jt of jobTitles; track jt) {
-                    <option [value]="jt">{{ jt | enumLabel: 'jobTitle' }}</option>
+              <!-- QA r70 D3202: the department is chosen here, from the hospital's own list. -->
+              @if (!editing() && createForm.hospitalId) {
+                <div class="field">
+                  <label for="departmentId">{{ 'USERS.DEPARTMENT' | translate }}</label>
+                  <select
+                    id="departmentId"
+                    [(ngModel)]="createForm.departmentId"
+                    name="departmentId"
+                  >
+                    <option [ngValue]="undefined">
+                      {{ 'STAFF.NO_DEPARTMENT_OPTION' | translate }}
+                    </option>
+                    @for (d of registrationDepartments(); track d.id) {
+                      <option [ngValue]="d.id">{{ d.name }}</option>
+                    }
+                  </select>
+                  @if (registrationDepartmentsFailed()) {
+                    <span class="hint-text" role="alert">{{
+                      'STAFF.DEPARTMENTS_LOAD_FAILED' | translate
+                    }}</span>
+                  } @else {
+                    <span class="hint-text">{{ 'USERS.DEPARTMENT_HINT' | translate }}</span>
                   }
-                </select>
-              </div>
-              <div class="field">
-                <label for="employmentType">{{ 'USERS.EMPLOYMENT_TYPE' | translate }}</label>
-                <select
-                  id="employmentType"
-                  [(ngModel)]="createForm.employmentType"
-                  name="employmentType"
-                  [disabled]="!!editing()"
-                >
-                  <option value="">— {{ 'COMMON.SELECT' | translate }} —</option>
-                  @for (et of employmentTypes; track et) {
-                    <option [value]="et">{{ et | enumLabel: 'employmentType' }}</option>
-                  }
-                </select>
-              </div>
-            </div>
+                </div>
+              }
 
-            @if (editing()) {
-              <span class="hint-text" data-testid="staff-fields-hint">{{
-                'USERS.STAFF_FIELDS_EDIT_HINT' | translate
-              }}</span>
+              <!-- Job Title & Employment Type -->
+              <div class="field-row">
+                <div class="field">
+                  <label for="jobTitle">{{ 'USERS.JOB_TITLE' | translate }}</label>
+                  <select
+                    id="jobTitle"
+                    [(ngModel)]="createForm.jobTitle"
+                    name="jobTitle"
+                    [disabled]="!!editing()"
+                  >
+                    <option value="">— {{ 'COMMON.SELECT' | translate }} —</option>
+                    @for (jt of jobTitles; track jt) {
+                      <option [value]="jt">{{ jt | enumLabel: 'jobTitle' }}</option>
+                    }
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="employmentType">{{ 'USERS.EMPLOYMENT_TYPE' | translate }}</label>
+                  <select
+                    id="employmentType"
+                    [(ngModel)]="createForm.employmentType"
+                    name="employmentType"
+                    [disabled]="!!editing()"
+                  >
+                    <option value="">— {{ 'COMMON.SELECT' | translate }} —</option>
+                    @for (et of employmentTypes; track et) {
+                      <option [value]="et">{{ et | enumLabel: 'employmentType' }}</option>
+                    }
+                  </select>
+                </div>
+              </div>
+
+              @if (editing()) {
+                <span class="hint-text" data-testid="staff-fields-hint">{{
+                  'USERS.STAFF_FIELDS_EDIT_HINT' | translate
+                }}</span>
+              }
             }
 
             <!-- Specialization: physicians only (QA D195) -->
@@ -755,6 +793,7 @@
             type="button"
             class="modal-close"
             (click)="cancelDelete()"
+            [title]="'COMMON.CLOSE' | translate"
             [attr.aria-label]="'COMMON.CLOSE' | translate"
           >
             <span class="material-symbols-outlined">close</span>
@@ -820,6 +859,7 @@
             type="button"
             class="modal-close"
             (click)="closeMfaReset()"
+            [title]="'COMMON.CLOSE' | translate"
             [attr.aria-label]="'COMMON.CLOSE' | translate"
           >
             <span class="material-symbols-outlined">close</span>
@@ -902,6 +942,7 @@
             type="button"
             class="modal-close"
             (click)="closeImpersonate()"
+            [title]="'COMMON.CLOSE' | translate"
             [attr.aria-label]="'COMMON.CLOSE' | translate"
           >
             <span class="material-symbols-outlined">close</span>
