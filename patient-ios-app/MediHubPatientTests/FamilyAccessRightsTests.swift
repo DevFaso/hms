@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import MediHubPatient
 
@@ -16,6 +17,36 @@ final class FamilyAccessRightsTests: XCTestCase {
         StubURLProtocol.responder = { _ in (500, Data()) }
         let fallback = await vm.grant(grant)
         XCTAssertEqual(fallback, "error_unknown".localized)
+    }
+
+    func testRefreshDuringRevocationStillClearsOtherFamilyScreens() async throws {
+        defer { StubURLProtocol.reset() }
+        let vm = FamilyAccessViewModel(client: StubURLProtocol.client())
+        let other = FamilyAccessViewModel()
+        let rows = try JSONDecoder().decode([ProxyResponse].self, from: Data(
+            #"[{"id":"fixture","revocableByMe":true}]"#.utf8))
+        vm.grantedByMe = rows
+        other.accessIHave = rows
+
+        // Let the DELETE complete only after pull-to-refresh has started a new read.
+        let refreshStarted = DispatchSemaphore(value: 0)
+        let observation = vm.$isLoading.dropFirst().filter { $0 }.prefix(1).sink { _ in
+            refreshStarted.signal()
+        }
+        defer { observation.cancel() }
+        StubURLProtocol.responder = { request in
+            if request.httpMethod == "DELETE" {
+                Task { @MainActor in await vm.loadAll() }
+                guard refreshStarted.wait(timeout: .now() + 5) == .success else {
+                    return (503, Data())
+                }
+                return (204, Data())
+            }
+            let data: Any = request.url?.path.hasSuffix("/profile") == true ? [:] as [String: Any] : []
+            return (200, StubURLProtocol.json(["success": true, "data": data]))
+        }
+        await vm.revoke(proxyId: "fixture")
+        XCTAssertTrue(other.accessIHave.isEmpty)
     }
 
     func testSignOutClearsAllFamilyLists() throws {

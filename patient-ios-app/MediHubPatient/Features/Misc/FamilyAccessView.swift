@@ -283,7 +283,8 @@ struct GrantProxySheet: View {
 @MainActor
 final class FamilyAccessViewModel: ObservableObject, FamilyRecordHolder {
     private let client: APIClient
-    private var generation = UUID()
+    private var cacheGeneration = UUID()
+    private var latestLoad = UUID()
     @Published var errorMessage: String?
     init(client: APIClient = .shared) {
         self.client = client
@@ -291,7 +292,8 @@ final class FamilyAccessViewModel: ObservableObject, FamilyRecordHolder {
     }
 
     func clearFamilyRecords(reason: String?) {
-        generation = UUID()
+        cacheGeneration = UUID()
+        latestLoad = UUID()
         rights = nil
         grantedByMe = []
         accessIHave = []
@@ -316,7 +318,7 @@ final class FamilyAccessViewModel: ObservableObject, FamilyRecordHolder {
 
     func loadAll() async {
         let request = UUID()
-        generation = request
+        latestLoad = request
         isLoading = true
         errorMessage = nil
         rights = nil
@@ -325,12 +327,12 @@ final class FamilyAccessViewModel: ObservableObject, FamilyRecordHolder {
             let profile: ProfileRights = try await client.get(APIEndpoints.profile)
             let granted: [ProxyResponse] = try await client.get(APIEndpoints.proxies)
             let received: [ProxyResponse] = try await client.get(APIEndpoints.proxyAccess)
-            guard generation == request else { return }
+            guard latestLoad == request else { return }
             rights = profile.portalRights
             grantedByMe = granted
             accessIHave = received
         } catch {
-            guard generation == request else { return }
+            guard latestLoad == request else { return }
             errorMessage = FamilyRecords.failure(error)
         }
         isLoading = false
@@ -338,29 +340,29 @@ final class FamilyAccessViewModel: ObservableObject, FamilyRecordHolder {
 
     func grant(_ body: ProxyGrantRequest) async -> String? {
         guard rights?.grantFamilyAccess == true else { return "family_rights_unknown".localized }
-        let request = generation
+        let request = cacheGeneration
         do {
             let _: ProxyResponse = try await client.post(APIEndpoints.proxies, body: body)
-            guard generation == request else { return nil }
+            guard cacheGeneration == request else { return nil }
             await loadAll()
             return nil
         } catch {
-            guard generation == request else { return nil }
+            guard cacheGeneration == request else { return nil }
             return FamilyRecords.failure(error)
         }
     }
 
     func revoke(proxyId: String) async {
         guard let row = grantedByMe.first(where: { $0.id == proxyId }), row.revocableByMe == true else { return }
-        let request = generation
+        let request = cacheGeneration
         errorMessage = nil
         do {
             try await client.sendNoContent(.DELETE, path: APIEndpoints.revokeProxy(id: proxyId))
-            guard generation == request else { return }
+            guard cacheGeneration == request else { return }
             FamilyRecords.clear()
             await loadAll()
         } catch {
-            guard generation == request else { return }
+            guard cacheGeneration == request else { return }
             errorMessage = FamilyRecords.failure(error)
         }
     }
