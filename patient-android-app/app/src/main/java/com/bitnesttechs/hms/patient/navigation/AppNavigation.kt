@@ -3,6 +3,12 @@ package com.bitnesttechs.hms.patient.navigation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.Button
+import androidx.compose.ui.res.stringResource
+import com.bitnesttechs.hms.patient.R
+import com.bitnesttechs.hms.patient.features.account.AccountFormScaffold
+import com.bitnesttechs.hms.patient.features.account.FirstLoginSetupScreen
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,11 +27,13 @@ import androidx.compose.ui.platform.LocalContext
 import dagger.hilt.InstallIn
 import dagger.hilt.android.components.ActivityComponent
 import dagger.hilt.EntryPoint
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 sealed class Screen(val route: String) {
     object Login : Screen("login")
+    object AccountSetup : Screen("account_setup")
     object Main : Screen("main")
     object UsernameReminder : Screen("username_reminder")
     object ForgotPassword : Screen("forgot_password")
@@ -53,9 +61,21 @@ fun AppNavigation() {
 
     // Check login state off the main thread to avoid blocking on EncryptedSharedPreferences
     var startDest by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
+    var attempt by remember { mutableIntStateOf(0) }
+    var restoreFailed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(attempt) {
+        restoreFailed = false
+        if (tokenStorage.isLoggedIn && !entryPoint.authRepository().restoreSetupRequirements()) {
+            restoreFailed = true
+            return@LaunchedEffect
+        }
         startDest = withContext(Dispatchers.IO) {
-            if (tokenStorage.isLoggedIn) Screen.Main.route else Screen.Login.route
+            when {
+                !tokenStorage.isLoggedIn -> Screen.Login.route
+                tokenStorage.needsSetup -> Screen.AccountSetup.route
+                else -> Screen.Main.route
+            }
         }
         // A session from a build that never stored the HMS user id (every SSO
         // session did so) resolves it now, so chat and notes work without a
@@ -68,6 +88,18 @@ fun AppNavigation() {
         }
     }
 
+    if (restoreFailed) {
+        AccountFormScaffold(
+            stringResource(R.string.first_setup_title),
+            onBack = { scope.launch { entryPoint.authRepository().logout(); attempt++ } }
+        ) {
+            Text(stringResource(R.string.first_setup_failed))
+            Button(onClick = { attempt++ }) {
+                Text(stringResource(R.string.retry))
+            }
+        }
+        return
+    }
     if (startDest == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
@@ -83,7 +115,7 @@ fun AppNavigation() {
             LoginScreen(
                 tokenStorage = tokenStorage,
                 onLoginSuccess = {
-                    navController.navigate(Screen.Main.route) {
+                    navController.navigate(if (tokenStorage.needsSetup) Screen.AccountSetup.route else Screen.Main.route) {
                         popUpTo(Screen.Login.route) { inclusive = true }
                     }
                 },
@@ -95,6 +127,13 @@ fun AppNavigation() {
 
         composable(Screen.UsernameReminder.route) {
             UsernameReminderScreen(onBack = { navController.popBackStack() })
+        }
+        composable(Screen.AccountSetup.route) {
+            FirstLoginSetupScreen {
+                navController.navigate(Screen.Login.route) {
+                    popUpTo(Screen.AccountSetup.route) { inclusive = true }
+                }
+            }
         }
         composable(Screen.ForgotPassword.route) {
             ForgotPasswordScreen(onBack = { navController.popBackStack() })

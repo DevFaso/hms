@@ -1082,4 +1082,9 @@
     <string name="authenticator_remove">Désactiver la double authentification</string>
     <string name="authenticator_reload">Actualiser</string>
     <string name="authenticator_failed">La demande a échoué. Vérifiez votre code ou recommencez la configuration.</string>
+    <string name="first_setup_title">Première connexion</string>
+    <string name="first_setup_info">Complétez votre compte, puis reconnectez-vous avec vos nouveaux identifiants.</string>
+    <string name="first_setup_username">Nouvel identifiant (3 à 50 caractères)</string>
+    <string name="first_setup_submit">Terminer la configuration</string>
+    <string name="first_setup_failed">La configuration a échoué. Vérifiez vos informations et réessayez.</string>
 </resources>

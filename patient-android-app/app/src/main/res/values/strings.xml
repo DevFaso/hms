@@ -1082,4 +1082,9 @@
     <string name="authenticator_remove">Turn off two-factor authentication</string>
     <string name="authenticator_reload">Refresh</string>
     <string name="authenticator_failed">The request failed. Check your code or start setup again.</string>
+    <string name="first_setup_title">First sign-in</string>
+    <string name="first_setup_info">Complete your account setup, then sign in again with your updated details.</string>
+    <string name="first_setup_username">New username (3–50 characters)</string>
+    <string name="first_setup_submit">Complete setup</string>
+    <string name="first_setup_failed">Setup failed. Check your details and try again.</string>
 </resources>

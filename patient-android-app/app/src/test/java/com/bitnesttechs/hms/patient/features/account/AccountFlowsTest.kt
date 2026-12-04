@@ -124,6 +124,24 @@ class AccountFlowsTest {
         assertEquals(false, vm.enabled)
     }
 
+    @Test
+    fun firstLoginOnlySubmitsRequiredChangesAndWaitsForServerConfirmation() = runTest {
+        every { tokenStorage.needsUsernameChange } returns true
+        every { tokenStorage.needsPasswordChange } returns false
+        val auth = mockk<AuthRepository>(relaxed = true)
+        val vm = FirstLoginSetupViewModel(api, auth, tokenStorage)
+        val fields = mapOf("currentPassword" to "fixture", "newUsername" to "camille.test")
+        coEvery { api.completeSetup(fields) } returns json(400)
+        vm.complete(" camille.test ", "fixture", "unused")
+        assertTrue(vm.failed)
+        assertFalse(vm.done)
+        coVerify(exactly = 0) { auth.logout() }
+        coEvery { api.completeSetup(fields) } returns Response.success(Unit)
+        vm.complete(" camille.test ", "fixture", "unused")
+        assertTrue(vm.done)
+        coVerify(exactly = 1) { auth.logout() }
+    }
+
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
     @After fun tearDown() = Dispatchers.resetMain()
 

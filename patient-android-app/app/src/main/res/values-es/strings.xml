@@ -1082,4 +1082,9 @@
     <string name="authenticator_remove">Desactivar la autenticación en dos pasos</string>
     <string name="authenticator_reload">Actualizar</string>
     <string name="authenticator_failed">No se pudo completar la solicitud. Revise el código o reinicie la configuración.</string>
+    <string name="first_setup_title">Primer inicio de sesión</string>
+    <string name="first_setup_info">Complete la configuración de su cuenta y vuelva a iniciar sesión con sus nuevos datos.</string>
+    <string name="first_setup_username">Nuevo nombre de usuario (3–50 caracteres)</string>
+    <string name="first_setup_submit">Completar configuración</string>
+    <string name="first_setup_failed">No se pudo completar la configuración. Revise sus datos y vuelva a intentarlo.</string>
 </resources>

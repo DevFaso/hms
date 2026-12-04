@@ -80,6 +80,12 @@ interface ApiService {
     @POST("auth/me/change-email/confirm")
     suspend fun confirmAccountEmail(@Body fields: Map<String, String>): Response<Unit>
 
+    @GET("auth/credentials/me")
+    suspend fun getSetupRequirements(): Response<SetupRequirements>
+
+    @POST("auth/me/complete-setup")
+    suspend fun completeSetup(@Body fields: Map<String, String>): Response<Unit>
+
     @POST("auth/me/change-password")
     suspend fun changePassword(@Body request: ChangePasswordRequest): Response<Unit>
 
