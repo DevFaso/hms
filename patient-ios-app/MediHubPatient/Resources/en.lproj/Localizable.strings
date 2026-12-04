@@ -981,3 +981,7 @@
 "hospital_payment_confirmed" = "Confirmed";
 "hospital_payment_rejected" = "Rejected";
 "hospital_payment_reversed" = "Reversed";
+
+"published_slots_failed" = "Could not load appointment times.";
+"published_slots_empty" = "No appointments available on this date.";
+"published_slots_select" = "Select an appointment time";

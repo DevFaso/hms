@@ -34,8 +34,6 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 
-/** The backend defaults the slot to 30 minutes; the wizard mirrors that so the same-day rule can be checked here. */
-private const val DEFAULT_SLOT_MINUTES = 30L
 private const val REASON_MAX = 500
 private const val NOTES_MAX = 1000
 
@@ -250,44 +248,23 @@ fun BookAppointmentSheet(
     onDismiss: () -> Unit
 ) {
     val options by viewModel.bookingOptions.collectAsState()
-    val context = LocalContext.current
     // Saveable, like the sheet's open flag in the view model: a rotation keeps
     // the wizard where the patient left it, request in flight included.
     var hospitalId by rememberSaveable { mutableStateOf<String?>(null) }
     var departmentId by rememberSaveable { mutableStateOf<String?>(null) }
     var staffId by rememberSaveable { mutableStateOf<String?>(null) }   // null = any available provider
     var dateIso by rememberSaveable { mutableStateOf<String?>(null) }
-    var selectedHour by rememberSaveable { mutableIntStateOf(9) }
-    var selectedMinute by rememberSaveable { mutableIntStateOf(0) }
+    var selectedSlot by remember(hospitalId, departmentId, staffId, dateIso) {
+        mutableStateOf<com.bitnesttechs.hms.patient.core.models.PublishedSlot?>(null)
+    }
+    val bookingRequestId = rememberSaveable { java.util.UUID.randomUUID().toString() }
     var reason by rememberSaveable { mutableStateOf("") }
     var notes by rememberSaveable { mutableStateOf("") }
-    var showTimePicker by rememberSaveable { mutableStateOf(false) }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     val date = dateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-    // Bumped by a Book tap so the "already passed" guard is re-read at tap time,
-    // not at the last recomposition (a field left alone for minutes never recomposes).
-    var tapClock by remember { mutableIntStateOf(0) }
-
-    val is24Hour = android.text.format.DateFormat.is24HourFormat(context)
-    val startTime = LocalTime.of(selectedHour, selectedMinute)
-    val displayTime = remember(startTime) {
-        startTime.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(Locale.getDefault()))
-    }
     val displayDate = remember(date) {
         date?.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.getDefault())) ?: ""
     }
-    // The server ends the slot 30 minutes after the start on the SAME date; a
-    // start after 23:30 would end before it began and be refused.
-    val crossesMidnight = startTime.plusMinutes(DEFAULT_SLOT_MINUTES) <= startTime
-    // The server only requires the date to be today or later, so today with a
-    // start already gone by would book a visit in the past.
-    val timeHasPassed = remember(date, startTime, tapClock) { hasPassed(date, startTime) }
-    val timeError = when {
-        crossesMidnight -> stringResource(R.string.reschedule_crosses_midnight)
-        timeHasPassed -> stringResource(R.string.time_already_passed)
-        else -> null
-    }
-
     // While the request is out, the sheet stays: a swipe, a scrim tap or back
     // would otherwise let the patient reopen and submit the same visit twice.
     // Back is the sheet's own dialog window's, not the activity's, so it is
@@ -303,8 +280,7 @@ fun BookAppointmentSheet(
     val department = options.departments.find { it.id == departmentId }
     val provider = options.providers.find { it.id == staffId }
     val canSubmit = hospitalId != null && departmentId != null && date != null &&
-        options.providersLoaded && options.providers.isNotEmpty() &&
-        timeError == null && !options.isBooking &&
+        selectedSlot != null && !options.isBooking &&
         reason.length <= REASON_MAX && notes.length <= NOTES_MAX
 
     ModalBottomSheet(
@@ -420,20 +396,7 @@ fun BookAppointmentSheet(
                     },
                     modifier = Modifier.fillMaxWidth().clickable { showDatePicker = true }
                 )
-                OutlinedTextField(
-                    value = displayTime,
-                    onValueChange = {},
-                    readOnly = true,
-                    isError = timeError != null,
-                    supportingText = timeError?.let { { Text(it) } },
-                    label = { Text(stringResource(R.string.start_time)) },
-                    trailingIcon = {
-                        IconButton(onClick = { showTimePicker = true }) {
-                            Icon(Icons.Default.Schedule, stringResource(R.string.pick_time))
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().clickable { showTimePicker = true }
-                )
+                PublishedSlotPicker(SlotQuery(hospitalId, departmentId, staffId, dateIso), selectedSlot) { selectedSlot = it }
 
                 // 5. Reason and notes, with the server's caps
                 OutlinedTextField(
@@ -470,18 +433,9 @@ fun BookAppointmentSheet(
                     onClick = {
                         val h = hospitalId ?: return@Button
                         val d = departmentId ?: return@Button
-                        val day = date ?: return@Button
-                        if (hasPassed(day, startTime)) { tapClock++; return@Button }
+                        val slot = selectedSlot ?: return@Button
                         viewModel.book(
-                            BookAppointmentRequest(
-                                hospitalId = h,
-                                departmentId = d,
-                                staffId = staffId,
-                                date = day.format(DateTimeFormatter.ISO_LOCAL_DATE),
-                                startTime = String.format(Locale.US, "%02d:%02d", selectedHour, selectedMinute),
-                                reason = reason.trim().ifBlank { null },
-                                notes = notes.trim().ifBlank { null }
-                            )
+                            slot.booking(bookingRequestId, h, d, reason, notes)
                         )
                     },
                     modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -505,7 +459,7 @@ fun BookAppointmentSheet(
     // Date picker dialog
     if (showDatePicker) {
         // Same guard as the reschedule sheet: today or later, by calendar day.
-        val datePickerState = rememberDatePickerState(selectableDates = TodayOrLater)
+        val datePickerState = rememberDatePickerState()
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
@@ -527,41 +481,7 @@ fun BookAppointmentSheet(
         }
     }
 
-    // Time picker dialog
-    if (showTimePicker) {
-        val timePickerState = rememberTimePickerState(
-            initialHour = selectedHour,
-            initialMinute = selectedMinute,
-            is24Hour = is24Hour
-        )
-        AlertDialog(
-            onDismissRequest = { showTimePicker = false },
-            title = { Text(stringResource(R.string.select_time_title)) },
-            text = { TimePicker(state = timePickerState) },
-            confirmButton = {
-                TextButton(onClick = {
-                    selectedHour = timePickerState.hour
-                    selectedMinute = timePickerState.minute
-                    viewModel.clearBookingError()
-                    showTimePicker = false
-                }) { Text(stringResource(R.string.ok)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showTimePicker = false }) { Text(stringResource(R.string.cancel)) }
-            }
-        )
-    }
-}
 
-/**
- * A start already gone by: today with a time not after now, or a date that
- * became yesterday while the sheet stayed open. The server only checks the
- * date, so this is the only guard.
- */
-private fun hasPassed(date: LocalDate?, startTime: LocalTime): Boolean {
-    if (date == null) return false
-    val today = LocalDate.now()
-    return date.isBefore(today) || (date == today && !startTime.isAfter(LocalTime.now()))
 }
 
 /** One level of the wizard: a read-only field opening a menu of (id, label) rows, with an optional subtitle per id. */

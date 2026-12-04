@@ -1065,4 +1065,7 @@
     <string name="hospital_payment_confirmed">Confirmado</string>
     <string name="hospital_payment_rejected">Rechazado</string>
     <string name="hospital_payment_reversed">Revertido</string>
+    <string name="published_slots_failed">No se pudieron cargar los horarios.</string>
+    <string name="published_slots_empty">No hay citas disponibles para esta fecha.</string>
+    <string name="published_slots_select">Elegir un horario</string>
 </resources>

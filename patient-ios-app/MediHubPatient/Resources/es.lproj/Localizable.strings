@@ -981,3 +981,7 @@
 "hospital_payment_confirmed" = "Confirmado";
 "hospital_payment_rejected" = "Rechazado";
 "hospital_payment_reversed" = "Revertido";
+
+"published_slots_failed" = "No se pudieron cargar los horarios.";
+"published_slots_empty" = "No hay citas disponibles para esta fecha.";
+"published_slots_select" = "Elegir un horario";

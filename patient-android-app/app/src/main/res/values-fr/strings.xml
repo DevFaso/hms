@@ -1065,4 +1065,7 @@
     <string name="hospital_payment_confirmed">Confirmé</string>
     <string name="hospital_payment_rejected">Refusé</string>
     <string name="hospital_payment_reversed">Contrepassé</string>
+    <string name="published_slots_failed">Impossible de charger les créneaux.</string>
+    <string name="published_slots_empty">Aucun créneau disponible ce jour.</string>
+    <string name="published_slots_select">Choisir un créneau</string>
 </resources>

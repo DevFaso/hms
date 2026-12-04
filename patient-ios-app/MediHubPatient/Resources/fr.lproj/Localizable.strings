@@ -980,3 +980,7 @@
 "hospital_payment_confirmed" = "Confirmé";
 "hospital_payment_rejected" = "Refusé";
 "hospital_payment_reversed" = "Contrepassé";
+
+"published_slots_failed" = "Impossible de charger les créneaux.";
+"published_slots_empty" = "Aucun créneau disponible ce jour.";
+"published_slots_select" = "Choisir un créneau";
