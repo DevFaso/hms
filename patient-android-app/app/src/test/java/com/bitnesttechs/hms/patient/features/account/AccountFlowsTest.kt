@@ -117,6 +117,13 @@ class AccountFlowsTest {
     // ── Forgot password ────────────────────────────────────────────────────
 
     @Test
+    fun phoneRecoveryUsesIdentifierField() {
+        val phone = "+22600001234"
+        val adapter = com.squareup.moshi.Moshi.Builder().build().adapter(PasswordResetRequest::class.java)
+        assertEquals("""{"identifier":"$phone"}""", adapter.toJson(PasswordResetRequest(phone)))
+    }
+
+    @Test
     fun `asking for a reset link is neutral whatever the backend says`() = runTest {
         coEvery { api.requestPasswordReset(any()) } returns Response.success(204, Unit)
         val vm = ForgotPasswordViewModel(accounts)
@@ -136,7 +143,7 @@ class AccountFlowsTest {
     fun `no address means no request`() = runTest {
         val vm = ForgotPasswordViewModel(accounts)
         vm.requestLink()
-        assertEquals(R.string.enter_email, vm.state.value.error?.messageRes)
+        assertEquals(R.string.reset_identifier_label, vm.state.value.error?.messageRes)
         coVerify(exactly = 0) { api.requestPasswordReset(any()) }
     }
 

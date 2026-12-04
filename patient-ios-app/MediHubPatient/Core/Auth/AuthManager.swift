@@ -378,6 +378,10 @@ struct ChangePasswordRequest: Encodable {
 /// `PasswordResetRequestDTO`.
 struct PasswordResetRequest: Encodable {
     let email: String
+
+    enum CodingKeys: String, CodingKey {
+        case email = "identifier"
+    }
 }
 
 /// `PasswordResetConfirmDTO`.

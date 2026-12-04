@@ -20,7 +20,7 @@ data class MfaVerifyRequest(
 
 /** `PasswordResetRequestDTO`. */
 @JsonClass(generateAdapter = true)
-data class PasswordResetRequest(@Json(name = "email") val email: String)
+data class PasswordResetRequest(@Json(name = "identifier") val identifier: String)
 
 /** `PasswordResetConfirmDTO`: the raw token from the e-mailed link. */
 @JsonClass(generateAdapter = true)
