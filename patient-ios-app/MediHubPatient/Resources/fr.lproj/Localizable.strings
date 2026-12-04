@@ -1036,3 +1036,7 @@
 
 "vital_record_total" = "Nombre de relevés : %ld";
 "vital_history_failed" = "Impossible de charger les relevés.";
+
+"lab_history_total" = "Résultats : %ld";
+"lab_history_previous" = "Précédents";
+"lab_history_next" = "Suivants";

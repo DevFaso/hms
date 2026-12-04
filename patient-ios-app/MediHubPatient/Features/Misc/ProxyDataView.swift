@@ -63,7 +63,9 @@ struct ProxyDataView: View {
 
     var body: some View {
         Group {
-            if !vm.matches(patientId: patientId, kind: kind) || vm.isLoading {
+            if kind == .labResults {
+                LabResultsView(embeddedInNav: false, grantor: patientId).id(patientId)
+            } else if !vm.matches(patientId: patientId, kind: kind) || vm.isLoading {
                 ProgressView("loading".localized)
             } else if let error = vm.errorMessage {
                 // A 403 (permission withdrawn since the list loaded) or an
@@ -98,8 +100,8 @@ struct ProxyDataView: View {
                 .background(.thinMaterial)
             }
         }
-        .task(id: kind.path(patientId: patientId)) { await vm.load(patientId: patientId, kind: kind) }
-        .refreshable { await vm.load(patientId: patientId, kind: kind) }
+        .task(id: kind.path(patientId: patientId)) { if kind != .labResults { await vm.load(patientId: patientId, kind: kind) } }
+        .refreshable { if kind != .labResults { await vm.load(patientId: patientId, kind: kind) } }
     }
 
     @ViewBuilder
@@ -142,15 +144,7 @@ struct ProxyDataView: View {
                 }
                 .listStyle(.insetGrouped)
             }
-        case .labResults:
-            if vm.labResults.isEmpty {
-                ContentUnavailableView("proxy_data_none".localized, systemImage: kind.icon)
-            } else {
-                List(vm.labResults) { result in
-                    LabResultSummaryRow(result: result)
-                }
-                .listStyle(.insetGrouped)
-            }
+        case .labResults: EmptyView()
         case .billing:
             if vm.invoices.isEmpty {
                 ContentUnavailableView("proxy_data_none".localized, systemImage: kind.icon)
@@ -224,7 +218,6 @@ final class ProxyDataViewModel: ObservableObject, FamilyRecordHolder {
 
     @Published var appointments: [AppointmentDTO] = []
     @Published var medications: [MedicationDTO] = []
-    @Published var labResults: [LabResultDTO] = []
     @Published var invoices: [InvoiceDTO] = []
     @Published var records: HealthSummaryDTO?
     @Published var isLoading = false
@@ -245,7 +238,6 @@ final class ProxyDataViewModel: ObservableObject, FamilyRecordHolder {
         errorMessage = nil
         appointments = []
         medications = []
-        labResults = []
         invoices = []
         records = nil
     }
@@ -291,10 +283,7 @@ final class ProxyDataViewModel: ObservableObject, FamilyRecordHolder {
                 let rows: [MedicationDTO] = try await pages(selected + "/page", generation: request)
                 try check(request)
                 medications = rows
-            case .labResults:
-                let rows: [LabResultDTO] = try await client.get(selected, queryItems: [URLQueryItem(name: "limit", value: "50")])
-                try check(request)
-                labResults = rows
+            case .labResults: break
             case .billing:
                 let rows: [InvoiceDTO] = try await pages(selected, generation: request)
                 try check(request)

@@ -1114,4 +1114,7 @@
     <string name="rx_printed_copy_failed">L’ordonnance imprimée n’a pas pu être ouverte.</string>
     <string name="vital_record_total">Nombre de relevés : %d</string>
     <string name="vital_history_failed">Impossible de charger les relevés.</string>
+    <string name="lab_history_total">Résultats : %d</string>
+    <string name="lab_history_previous">Précédents</string>
+    <string name="lab_history_next">Suivants</string>
 </resources>

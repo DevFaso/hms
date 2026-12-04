@@ -1114,4 +1114,7 @@
     <string name="rx_printed_copy_failed">The printed prescription could not be opened.</string>
     <string name="vital_record_total">Recorded readings: %d</string>
     <string name="vital_history_failed">Could not load the readings.</string>
+    <string name="lab_history_total">Results: %d</string>
+    <string name="lab_history_previous">Previous</string>
+    <string name="lab_history_next">Next</string>
 </resources>

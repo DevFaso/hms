@@ -1037,3 +1037,7 @@
 
 "vital_record_total" = "Recorded readings: %ld";
 "vital_history_failed" = "Could not load the readings.";
+
+"lab_history_total" = "Results: %ld";
+"lab_history_previous" = "Previous";
+"lab_history_next" = "Next";
