@@ -1210,4 +1210,20 @@
     <string name="visit_document_no">Non</string>
     <string name="document_filter_all">Tous les types</string>
     <string name="record_history_load_error">Impossible de charger cet historique.</string>
+    <string name="declaration_title">Déclarer un paiement déjà effectué</string>
+    <string name="declaration_submit">Déclarer le paiement</string>
+    <string name="declaration_success">Déclaration reçue. Le paiement reste en attente de confirmation par la caisse.</string>
+    <string name="declaration_amount">Saisissez un montant en francs CFA entiers dans la limite du solde encore déclarable.</string>
+    <string name="declaration_reference">Référence de la transaction</string>
+    <string name="declaration_length">La référence est limitée à 120 caractères et la note à 1 000.</string>
+    <string name="declaration_confirmed">Confirmé par la caisse</string>
+    <string name="declaration_orange_money">Orange Money</string>
+    <string name="declaration_moov_money">Moov Money</string>
+    <string name="declaration_autre">Autre opérateur</string>
+    <string name="declaration_operator">Opérateur</string>
+    <string name="declaration_operator_required">Choisissez l’opérateur du paiement mobile money (Orange Money, Moov Money ou autre opérateur).</string>
+    <string name="declaration_reference_required">Indiquez la référence du paiement par carte, virement ou mobile money.</string>
+    <string name="declaration_pending">Déjà déclaré, en attente de confirmation</string>
+    <string name="declaration_card">Ce champ semble contenir un numéro de carte bancaire. e-Keneya n’enregistre jamais de numéro de carte : saisissez seulement la référence de la transaction.</string>
+    <string name="declaration_limit">Facture %1$s · Montant encore déclarable : %2$s</string>
 </resources>

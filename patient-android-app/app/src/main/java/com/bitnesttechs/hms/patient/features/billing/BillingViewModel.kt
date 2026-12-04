@@ -73,20 +73,24 @@ class BillingViewModel @Inject constructor(private val api: ApiService) : ViewMo
         return response.body()?.data?.takeIf { response.isSuccessful && it.invoice.id == invoiceId }
     }
 
-    fun pay(invoiceId: String, amount: Double, method: String, reference: String?, notes: String?) {
+    fun pay(invoiceId: String, amount: Double, method: String, reference: String?, notes: String?, operator: String? = null) {
+        if (!isPaying.compareAndSet(false, true)) return
         viewModelScope.launch {
-            isPaying.value = true
             try {
                 val resp = api.payInvoice(
                     invoiceId,
                     PatientPaymentRequest(
                         amount = amount,
                         paymentMethod = method,
-                        transactionReference = reference?.ifBlank { null },
+                        mobileMoneyOperator = operator.takeIf { method == "MOBILE_MONEY" },
+                        transactionReference = reference?.trim()?.ifBlank { null },
                         notes = notes?.ifBlank { null }
                     )
                 )
                 if (resp.isSuccessful) {
+                    resp.body()?.data?.takeIf { it.id == invoiceId }?.let { updated ->
+                        invoices.update { rows -> rows.map { if (it.id == invoiceId) updated else it } }
+                    }
                     _events.tryEmit(BillingEvent.PaymentRecorded)
                     load()
                 } else {

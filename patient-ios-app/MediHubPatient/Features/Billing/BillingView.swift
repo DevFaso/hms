@@ -60,6 +60,9 @@ struct BillingView: View {
         .sheet(item: $detailTarget) { invoice in
             HospitalInvoiceSheet(invoiceId: invoice.id ?? "")
         }
+        .alert("declaration_success".localized, isPresented: $vm.declarationSent) {
+            Button("ok".localized) {}
+        }
         .sheet(item: $payTarget) { invoice in
             PaymentSheet(invoice: invoice, vm: vm)
         }
@@ -94,6 +97,12 @@ struct InvoiceRowView: View {
                 Text(invoice.displayBalance, format: .currency(code: BillingView.currencyCode))
                     .font(.headline)
                     .foregroundColor(invoice.isPaid ? .secondary : .primary)
+                if let confirmed = invoice.amountPaid, confirmed > 0 {
+                    LabeledContent("declaration_confirmed".localized) { Text(confirmed, format: .currency(code: BillingView.currencyCode)) }
+                }
+                if let pending = invoice.pendingDeclaredAmount, pending > 0 {
+                    LabeledContent("declaration_pending".localized) { Text(pending, format: .currency(code: BillingView.currencyCode)) }
+                }
                 StatusBadge(text: EnumLabel.text(.invoiceStatus, invoice.status ?? "SENT"),
                             color: invoice.statusColor)
             }
@@ -109,11 +118,18 @@ struct PaymentSheet: View {
     @ObservedObject var vm: BillingViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var amount = ""
-    @State private var selectedMethod = "CARD"
+    @State private var selectedMethod = "MOBILE_MONEY"
+    @State private var selectedOperator = ""
     @State private var reference = ""
     @State private var notes = ""
     @State private var isSubmitting = false
     @State private var errorMsg: String?
+
+    private var numericAmount: Double? { Double(amount.replacingOccurrences(of: ",", with: ".")) }
+    private var validationError: String? {
+        PaymentDeclaration.error(amount: numericAmount, limit: invoice.declarable, method: selectedMethod,
+                                 provider: selectedOperator, reference: reference, notes: notes)
+    }
 
     private let methods = ["CARD", "BANK_TRANSFER", "MOBILE_MONEY", "CASH"]
 
@@ -132,7 +148,7 @@ struct PaymentSheet: View {
                     TextField("payment_amount_placeholder".localized, text: $amount)
                         .keyboardType(.decimalPad)
                         .onAppear {
-                            amount = String(format: "%.2f", invoice.displayBalance)
+                            amount = String(format: "%.0f", invoice.declarable.rounded(.down))
                         }
                 }
 
@@ -148,7 +164,15 @@ struct PaymentSheet: View {
                 // Method, reference and notes are all stored with the
                 // payment now, so the cashier can match a mobile-money
                 // reference against the provider's statement.
-                Section("payment_reference_optional".localized) {
+                if selectedMethod == "MOBILE_MONEY" {
+                    Picker("declaration_operator".localized, selection: $selectedOperator) {
+                        Text("declaration_operator".localized).tag("")
+                        ForEach(PaymentDeclaration.operators, id: \.self) { code in
+                            Text(("declaration_" + code.lowercased()).localized).tag(code)
+                        }
+                    }
+                }
+                Section((selectedMethod == "CASH" ? "payment_reference_optional" : "declaration_reference").localized) {
                     TextField("payment_reference_placeholder".localized, text: $reference)
                 }
 
@@ -156,44 +180,46 @@ struct PaymentSheet: View {
                     TextField("notes".localized, text: $notes)
                 }
 
+                if let validationError { Text(validationError.localized).foregroundStyle(.red) }
                 if let err = errorMsg {
                     Section {
                         Text(err).foregroundColor(.red)
                     }
                 }
             }
-            .navigationTitle("make_payment".localized)
+            .navigationTitle("declaration_title".localized)
+            .interactiveDismissDisabled(isSubmitting)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("cancel".localized) { dismiss() }
+                    Button("cancel".localized) { dismiss() }.disabled(isSubmitting)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("pay_action".localized) {
+                    Button("declaration_submit".localized) {
                         Task { await submitPayment() }
                     }
-                    .disabled(isSubmitting || (Double(amount) ?? 0) <= 0)
+                    .disabled(isSubmitting || validationError != nil)
                 }
             }
         }
     }
 
     private func submitPayment() async {
+        guard !isSubmitting, validationError == nil, let value = numericAmount, let id = invoice.id else { return }
         isSubmitting = true
         errorMsg = nil
         let req = PatientPaymentRequest(
-            amount: Double(amount) ?? 0,
+            mobileMoneyOperator: selectedMethod == "MOBILE_MONEY" ? selectedOperator : nil,
+            amount: value,
             paymentMethod: selectedMethod,
-            transactionReference: reference.isEmpty ? nil : reference,
+            transactionReference: reference.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : reference.trimmingCharacters(in: .whitespacesAndNewlines),
             notes: notes.isEmpty ? nil : notes
         )
         do {
-            let _: InvoiceDTO = try await APIClient.shared.post(
-                APIEndpoints.payInvoice(id: invoice.id ?? ""),
-                body: req
-            )
+            guard try await vm.declare(req, invoiceID: id) else { isSubmitting = false; return }
             await vm.load()
             dismiss()
+            vm.declarationSent = true
         } catch {
             errorMsg = error.localizedDescription
         }
@@ -213,6 +239,22 @@ extension InvoiceDTO: @retroactive Hashable {
 
 @MainActor
 final class BillingViewModel: ObservableObject {
+    private let client: APIClient
+    private var declaring = false
+    init(client: APIClient = .shared) { self.client = client }
+
+    func declare(_ request: PatientPaymentRequest, invoiceID: String) async throws -> Bool {
+        guard !declaring else { return false }
+        declaring = true
+        defer { declaring = false }
+        let updated: InvoiceDTO = try await client.post(APIEndpoints.payInvoice(id: invoiceID), body: request)
+        if updated.id == invoiceID, let index = invoices.firstIndex(where: { $0.id == invoiceID }) {
+            invoices[index] = updated
+        }
+        return true
+    }
+
+    @Published var declarationSent = false
     @Published var invoices: [InvoiceDTO] = []
     @Published var isLoading = false
     @Published var errorMessage: String?

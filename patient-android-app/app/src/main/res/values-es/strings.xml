@@ -1210,4 +1210,20 @@
     <string name="visit_document_no">No</string>
     <string name="document_filter_all">Todos los tipos</string>
     <string name="record_history_load_error">No se pudo cargar este historial.</string>
+    <string name="declaration_title">Declarar un pago ya realizado</string>
+    <string name="declaration_submit">Declarar el pago</string>
+    <string name="declaration_success">Declaración recibida. La caja del hospital debe confirmar el pago.</string>
+    <string name="declaration_amount">Indique un importe en francos CFA enteros dentro del saldo que queda por declarar.</string>
+    <string name="declaration_reference">Referencia de la transacción</string>
+    <string name="declaration_length">La referencia admite 120 caracteres y las notas, 1000.</string>
+    <string name="declaration_confirmed">Confirmado por caja</string>
+    <string name="declaration_orange_money">Orange Money</string>
+    <string name="declaration_moov_money">Moov Money</string>
+    <string name="declaration_autre">Otro operador</string>
+    <string name="declaration_operator">Operador</string>
+    <string name="declaration_operator_required">Elija el operador del pago por dinero móvil (Orange Money, Moov Money u otro operador).</string>
+    <string name="declaration_reference_required">Indique la referencia del pago con tarjeta, transferencia o dinero móvil.</string>
+    <string name="declaration_pending">Ya declarado, pendiente de confirmación</string>
+    <string name="declaration_card">Este campo parece contener un número de tarjeta. e-Keneya nunca guarda números de tarjeta: introduzca solo la referencia de la transacción.</string>
+    <string name="declaration_limit">Factura %1$s · Importe disponible para declarar: %2$s</string>
 </resources>
