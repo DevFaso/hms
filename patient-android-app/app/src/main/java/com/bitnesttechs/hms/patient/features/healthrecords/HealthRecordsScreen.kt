@@ -181,10 +181,11 @@ private fun PatientIdentityHeader(summary: HealthSummaryDto?) {
             val gender = profile?.gender?.takeIf { it.isNotBlank() }?.let { raw ->
                 PatientGender.fromWire(raw)?.let { stringResource(it.labelRes) } ?: raw
             }
-            val details = listOfNotNull(profile?.dateOfBirth?.let { stringResource(R.string.dob_prefix, it.take(10)) }, gender, profile?.bloodType)
+            val details = listOfNotNull(profile?.dateOfBirth?.let { stringResource(R.string.dob_prefix, it.take(10)) }, gender)
             if (details.isNotEmpty()) {
                 Text(details.joinToString("  |  "), style = MaterialTheme.typography.bodySmall)
             }
+            profile?.let { RecordIdentity(it) }
             val primarySource = profile?.hospitalName
                 ?: profile?.primaryHospitalName
                 ?: profile?.hospitalId?.let { stringResource(R.string.hospital_id_with_value, it) }
@@ -200,8 +201,7 @@ private fun PatientIdentityHeader(summary: HealthSummaryDto?) {
 private fun OverviewTab(summary: HealthSummaryDto?) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { StringListCard(stringResource(R.string.allergies), summary?.allergies ?: emptyList(), Icons.Default.Warning, stringResource(R.string.no_known_allergies)) }
-        item { StringListCard(stringResource(R.string.active_diagnoses), summary?.activeDiagnoses ?: emptyList(), Icons.Default.MedicalInformation, stringResource(R.string.no_active_diagnoses)) }
-        item { StringListCard(stringResource(R.string.chronic_conditions), summary?.chronicConditions ?: emptyList(), Icons.Default.Assignment, stringResource(R.string.no_chronic_conditions)) }
+        item { StringListCard(stringResource(R.string.active_diagnoses), summary?.conditions.orEmpty(), Icons.Default.MedicalInformation, stringResource(R.string.no_active_diagnoses)) }
         item { Spacer(Modifier.height(16.dp)) }
     }
 }

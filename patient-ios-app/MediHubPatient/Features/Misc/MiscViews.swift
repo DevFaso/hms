@@ -201,8 +201,7 @@ struct HealthRecordsView: View {
                 Text(String(format: "mrn_format".localized, mrn)).font(.subheadline)
             }
             let details = [profile?.dateOfBirth.map { String(format: "dob_format".localized, String($0.prefix(10))) },
-                           EnumLabel.label(.gender, profile?.gender, rawFallback: true),
-                           profile?.bloodType]
+                           EnumLabel.label(.gender, profile?.gender, rawFallback: true)]
                 .compactMap { $0 }
                 .filter { !$0.isEmpty }
             if !details.isEmpty {
@@ -210,6 +209,7 @@ struct HealthRecordsView: View {
                     .font(.subheadline)
                     .foregroundColor(.secondary)
             }
+            if let profile { RecordIdentity(profile: profile) }
             let primarySource = profile?.hospitalName
                 ?? profile?.primaryHospitalName
                 ?? profile?.hospitalId.map { String(format: "hospital_id_format".localized, $0) }
@@ -234,7 +234,6 @@ struct HealthRecordsView: View {
                 Section("Personal Information") {
                     if let dob = profile.dateOfBirth { HStack { Text("Date of Birth").foregroundColor(.secondary); Spacer(); Text(dob) } }
                     if let gender = profile.gender { HStack { Text("Gender").foregroundColor(.secondary); Spacer(); Text(EnumLabel.text(.gender, gender, rawFallback: true)) } }
-                    if let blood = profile.bloodType { HStack { Text("Blood Type").foregroundColor(.secondary); Spacer(); Text(blood) } }
                 }
             }
             Section("Allergies") {
@@ -247,18 +246,10 @@ struct HealthRecordsView: View {
                     }
                 }
             }
-            Section("Active Conditions") {
-                let conditions = vm.summary?.activeDiagnoses ?? []
+            Section("active_conditions".localized) {
+                let conditions = vm.summary?.conditions ?? []
                 if conditions.isEmpty {
-                    Text("No active conditions").foregroundColor(.secondary)
-                } else {
-                    ForEach(conditions, id: \.self) { Text($0) }
-                }
-            }
-            Section("Chronic Conditions") {
-                let conditions = vm.summary?.chronicConditions ?? []
-                if conditions.isEmpty {
-                    Text("No chronic conditions").foregroundColor(.secondary)
+                    Text("record_no_conditions".localized).foregroundColor(.secondary)
                 } else {
                     ForEach(conditions, id: \.self) { Text($0) }
                 }

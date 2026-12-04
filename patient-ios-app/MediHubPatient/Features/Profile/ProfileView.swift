@@ -241,7 +241,7 @@ struct ProfileView: View {
         Section("personal_information".localized) {
             ProfileRow(label: "date_of_birth".localized, value: profile.dateOfBirth)
             ProfileRow(label: "gender".localized, value: EnumLabel.label(.gender, profile.gender, rawFallback: true))
-            ProfileRow(label: "blood_type".localized, value: profile.bloodType)
+            RecordIdentity(profile: profile)
             ProfileRow(label: "language".localized, value: profile.preferredLanguage)
             ProfileRow(label: "username".localized, value: profile.username)
         }

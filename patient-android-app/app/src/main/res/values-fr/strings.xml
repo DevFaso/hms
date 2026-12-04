@@ -1226,4 +1226,8 @@
     <string name="declaration_pending">Déjà déclaré, en attente de confirmation</string>
     <string name="declaration_card">Ce champ semble contenir un numéro de carte bancaire. e-Keneya n’enregistre jamais de numéro de carte : saisissez seulement la référence de la transaction.</string>
     <string name="declaration_limit">Facture %1$s · Montant encore déclarable : %2$s</string>
+    <string name="record_blood_confirmed">confirmé par le laboratoire</string>
+    <string name="record_blood_declared">déclaré, non vérifié</string>
+    <string name="record_blood_conflict">Diffère du groupe déclaré (%1$s, non vérifié)</string>
+    <string name="record_unknown_hospital">Hôpital sans nom</string>
 </resources>

@@ -169,7 +169,7 @@ struct ProxyDataView: View {
                 Section("proxy_data_patient".localized) {
                     LabeledContent("name".localized, value: profile.fullName)
                     if let dob = profile.dateOfBirth { LabeledContent("date_of_birth".localized, value: dob) }
-                    if let blood = profile.bloodType { LabeledContent("blood_type".localized, value: blood) }
+                    RecordIdentity(profile: profile, showHospitalNumbers: false)
                 }
             }
             Section("allergies".localized) {
@@ -180,7 +180,7 @@ struct ProxyDataView: View {
                 }
             }
             Section("active_conditions".localized) {
-                let conditions = (summary.activeDiagnoses ?? []) + (summary.chronicConditions ?? [])
+                let conditions = summary.conditions
                 if conditions.isEmpty {
                     Text("none".localized).foregroundColor(.secondary)
                 } else {

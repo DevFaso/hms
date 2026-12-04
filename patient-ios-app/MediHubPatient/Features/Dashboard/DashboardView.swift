@@ -93,6 +93,14 @@ struct DashboardView: View {
                         .padding(.horizontal)
                     }
 
+                    if let summary = vm.healthSummary {
+                        VStack(alignment: .leading) {
+                            if let total = summary.medicationTotal { LabeledContent("medications".localized, value: total.formatted()) }
+                            if let total = summary.labResultTotal { LabeledContent("lab_results".localized, value: total.formatted()) }
+                        }
+                        .padding(.horizontal)
+                    }
+
                     // MARK: Recent lab results
 
                     if !vm.labResults.isEmpty {
@@ -113,7 +121,7 @@ struct DashboardView: View {
 
                     // MARK: Active conditions
 
-                    if let conditions = vm.healthSummary?.activeDiagnoses, !conditions.isEmpty {
+                    if let conditions = vm.healthSummary?.conditions, !conditions.isEmpty {
                         SectionCard(title: "active_conditions".localized, icon: "stethoscope") {
                             ForEach(conditions, id: \.self) { condition in
                                 Label(condition, systemImage: "circle.fill")

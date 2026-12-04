@@ -1226,4 +1226,8 @@
     <string name="declaration_pending">Already declared, awaiting confirmation</string>
     <string name="declaration_card">This field looks like it holds a card number. e-Keneya never stores card numbers: enter only the transaction reference.</string>
     <string name="declaration_limit">Invoice %1$s · Amount still available to declare: %2$s</string>
+    <string name="record_blood_confirmed">confirmed by the laboratory</string>
+    <string name="record_blood_declared">declared, not verified</string>
+    <string name="record_blood_conflict">Differs from the declared group (%1$s, not verified)</string>
+    <string name="record_unknown_hospital">Unnamed hospital</string>
 </resources>

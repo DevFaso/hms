@@ -1230,3 +1230,13 @@
 "declaration_pending" = "Ya declarado, pendiente de confirmación";
 
 "declaration_card" = "Este campo parece contener un número de tarjeta. e-Keneya nunca guarda números de tarjeta: introduzca solo la referencia de la transacción.";
+
+"record_blood_confirmed" = "confirmado por el laboratorio";
+
+"record_blood_declared" = "declarado, no verificado";
+
+"record_blood_conflict" = "Difiere del grupo declarado (%@, no verificado)";
+
+"record_unknown_hospital" = "Hospital sin nombre";
+
+"record_no_conditions" = "Sin afecciones activas";
