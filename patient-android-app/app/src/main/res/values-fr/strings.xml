@@ -1068,4 +1068,18 @@
     <string name="reminder_submit">Demander mon identifiant</string>
     <string name="reminder_neutral">Si ces coordonnées sont associées à un compte, vous recevrez votre identifiant.</string>
     <string name="reminder_failed">La demande a échoué. Réessayez.</string>
+    <string name="authenticator_title">Application d’authentification</string>
+    <string name="authenticator_enabled">La double authentification est activée.</string>
+    <string name="authenticator_disabled">La double authentification est désactivée.</string>
+    <string name="authenticator_setup">Saisissez cette clé dans votre application d’authentification.</string>
+    <string name="authenticator_backup">Conservez ces codes de secours en lieu sûr avant de confirmer.</string>
+    <string name="authenticator_new_code">Code à six chiffres de la nouvelle application</string>
+    <string name="authenticator_confirm">Confirmer la configuration</string>
+    <string name="authenticator_cancel">Annuler</string>
+    <string name="authenticator_proof">Code actuel ou code de secours</string>
+    <string name="authenticator_replace">Remplacer l’application</string>
+    <string name="authenticator_add">Configurer une application</string>
+    <string name="authenticator_remove">Désactiver la double authentification</string>
+    <string name="authenticator_reload">Actualiser</string>
+    <string name="authenticator_failed">La demande a échoué. Vérifiez votre code ou recommencez la configuration.</string>
 </resources>

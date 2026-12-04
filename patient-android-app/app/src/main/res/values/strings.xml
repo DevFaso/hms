@@ -1068,4 +1068,18 @@
     <string name="reminder_submit">Request my username</string>
     <string name="reminder_neutral">If these contact details match an account, you will receive your username.</string>
     <string name="reminder_failed">The request failed. Please try again.</string>
+    <string name="authenticator_title">Authenticator app</string>
+    <string name="authenticator_enabled">Two-factor authentication is enabled.</string>
+    <string name="authenticator_disabled">Two-factor authentication is off.</string>
+    <string name="authenticator_setup">Enter this setup key in your authenticator app.</string>
+    <string name="authenticator_backup">Save these backup codes somewhere safe before confirming.</string>
+    <string name="authenticator_new_code">Six-digit code from the new app</string>
+    <string name="authenticator_confirm">Confirm setup</string>
+    <string name="authenticator_cancel">Cancel</string>
+    <string name="authenticator_proof">Current code or backup code</string>
+    <string name="authenticator_replace">Replace authenticator</string>
+    <string name="authenticator_add">Set up an authenticator</string>
+    <string name="authenticator_remove">Turn off two-factor authentication</string>
+    <string name="authenticator_reload">Refresh</string>
+    <string name="authenticator_failed">The request failed. Check your code or start setup again.</string>
 </resources>

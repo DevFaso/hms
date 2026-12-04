@@ -340,9 +340,11 @@ final class APIClient {
         path: String,
         body: Encodable? = nil,
         queryItems: [URLQueryItem]? = nil,
-        requiresAuth: Bool = true
+        requiresAuth: Bool = true,
+        mfaProof: String? = nil
     ) async throws -> T {
-        let request = try makeRequest(method, path: path, body: body, queryItems: queryItems)
+        var request = try makeRequest(method, path: path, body: body, queryItems: queryItems)
+        request.setValue(mfaProof, forHTTPHeaderField: "X-Mfa-Token")
         let (data, http) = try await execute(request, auth: requiresAuth ? .session : .none)
         return try decodeResponse(data, statusCode: http.statusCode)
     }
@@ -355,9 +357,11 @@ final class APIClient {
         path: String,
         body: Encodable? = nil,
         queryItems: [URLQueryItem]? = nil,
-        auth: RequestAuth = .session
+        auth: RequestAuth = .session,
+        mfaProof: String? = nil
     ) async throws {
-        let request = try makeRequest(method, path: path, body: body, queryItems: queryItems)
+        var request = try makeRequest(method, path: path, body: body, queryItems: queryItems)
+        request.setValue(mfaProof, forHTTPHeaderField: "X-Mfa-Token")
         let (data, http) = try await execute(request, auth: auth)
         guard (200 ..< 300).contains(http.statusCode) else {
             throw httpError(from: data, statusCode: http.statusCode)

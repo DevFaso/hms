@@ -984,3 +984,18 @@
 "reminder_submit" = "Demander mon identifiant";
 "reminder_neutral" = "Si ces coordonnées sont associées à un compte, vous recevrez votre identifiant.";
 "reminder_failed" = "La demande a échoué. Réessayez.";
+
+"authenticator_title" = "Application d’authentification";
+"authenticator_enabled" = "La double authentification est activée.";
+"authenticator_disabled" = "La double authentification est désactivée.";
+"authenticator_setup" = "Saisissez cette clé dans votre application d’authentification.";
+"authenticator_backup" = "Conservez ces codes de secours en lieu sûr avant de confirmer.";
+"authenticator_new_code" = "Code à six chiffres de la nouvelle application";
+"authenticator_confirm" = "Confirmer la configuration";
+"authenticator_cancel" = "Annuler";
+"authenticator_proof" = "Code actuel ou code de secours";
+"authenticator_replace" = "Remplacer l’application";
+"authenticator_add" = "Configurer une application";
+"authenticator_remove" = "Désactiver la double authentification";
+"authenticator_reload" = "Actualiser";
+"authenticator_failed" = "La demande a échoué. Vérifiez votre code ou recommencez la configuration.";

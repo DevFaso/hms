@@ -156,6 +156,9 @@ struct ProfileView: View {
                                 NavigationLink { AccountEmailChangeView() } label: {
                                     Label("account_email_title".localized, systemImage: "envelope")
                                 }
+                                NavigationLink { AuthenticatorView() } label: {
+                                    Label("authenticator_title".localized, systemImage: "lock.shield")
+                                }
                                 NavigationLink { ChangePasswordView() } label: {
                                     Label("change_password".localized, systemImage: "key")
                                 }

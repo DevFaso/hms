@@ -395,6 +395,11 @@ fun ProfileScreen(
                     }
                 }
                 item {
+                    TextButton(onClick = { navController?.navigate("authenticator") }) {
+                        Text(stringResource(R.string.authenticator_title))
+                    }
+                }
+                item {
                     ProfileCard {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,

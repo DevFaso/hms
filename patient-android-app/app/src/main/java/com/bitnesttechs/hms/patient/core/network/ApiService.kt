@@ -26,6 +26,18 @@ interface ApiService {
     @PUT("me/patient/account-phone")
     suspend fun updateOwnAccountPhone(@Body phone: AccountPhone): Response<AccountPhone>
 
+    @GET("auth/mfa/status")
+    suspend fun authenticatorStatus(): AuthenticatorStatus
+
+    @POST("auth/mfa/enroll")
+    suspend fun enrollAuthenticator(@Header("X-Mfa-Token") proof: String?): AuthenticatorEnrollment
+
+    @POST("auth/mfa/verify-enrollment")
+    suspend fun confirmAuthenticator(@Body request: Map<String, String>)
+
+    @DELETE("auth/mfa")
+    suspend fun removeAuthenticator(@Header("X-Mfa-Token") proof: String)
+
 
     // ── Auth ──────────────────────────────────────────────────────────────────
     /** Login returns flat LoginResponse — NOT wrapped in ApiResponse. */

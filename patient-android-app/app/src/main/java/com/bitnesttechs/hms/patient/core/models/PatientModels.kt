@@ -300,3 +300,9 @@ data class AccountPhone(val phoneNumber: String?, val challengeId: String? = nul
 
 @JsonClass(generateAdapter = true)
 data class FamilyAccessRights(val band: String, val grantFamilyAccess: Boolean, val revokeFamilyAccess: Boolean)
+
+@JsonClass(generateAdapter = true)
+data class AuthenticatorStatus(val mfaEnabled: Boolean)
+
+@JsonClass(generateAdapter = true)
+class AuthenticatorEnrollment(val secret: String, val backupCodes: List<String>)
