@@ -31,6 +31,11 @@ public interface IkoddiGateway {
     /** {@code true} when the integration is enabled AND api-key, organization-id and otp-app-id are configured. */
     boolean isConfigured();
 
+    /** Present when a specific local configuration error prevents sending. */
+    default boolean hasInvalidSender() {
+        return false;
+    }
+
     /**
      * Ask IKODDI to send an OTP to {@code identityE164} over {@code channel}.
      *

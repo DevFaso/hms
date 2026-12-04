@@ -135,6 +135,41 @@ class AssignmentActivationResendClaimPostgresIT {
         assertThat(code(atActive)).isEqualTo("999999");
     }
 
+    @Test
+    void deskCooldownUsesAcceptanceWhilePublicCooldownStillUsesTheAttempt() {
+        UUID user = UUID.randomUUID();
+        LocalDateTime now = LocalDateTime.now();
+        UUID id = insert(false, "111111", now);
+        try {
+            tx(() -> {
+                entityManager.createNativeQuery("""
+                    INSERT INTO security.users (id, username, first_name, last_name, password_hash, email, phone_number,
+                        is_active, is_deleted, force_password_change, created_at, updated_at)
+                    VALUES (:id, :name, 'Test', 'Desk', 'fixture', :email, '+22670000000', false, false, false, now(), now())
+                    """).setParameter("id", user).setParameter("name", user.toString())
+                    .setParameter("email", user + "@example.test").executeUpdate();
+                entityManager.createNativeQuery("UPDATE security.user_role_hospital_assignment SET user_id=:user WHERE id=:id")
+                    .setParameter("user", user).setParameter("id", id).executeUpdate();
+            });
+            assertThat(claim(id, "222222", now.plusSeconds(1))).isZero();
+            tx(() -> assertThat(repository.claimDeskActivationResend(id, "333333", now, now.minusMinutes(5),
+                FacilityAssignmentGuard.CLOSED_STATES)).isOne());
+            tx(() -> {
+                entityManager.createNativeQuery("UPDATE security.user_role_hospital_assignment SET activation_sms_accepted_at=:at WHERE id=:id")
+                    .setParameter("at", now).setParameter("id", id).executeUpdate();
+            });
+            tx(() -> assertThat(repository.claimDeskActivationResend(id, "444444", now.plusMinutes(1),
+                now.minusMinutes(4), FacilityAssignmentGuard.CLOSED_STATES)).isZero());
+        } finally {
+            tx(() -> {
+                entityManager.createNativeQuery("DELETE FROM security.user_role_hospital_assignment WHERE id=:id")
+                    .setParameter("id", id).executeUpdate();
+                entityManager.createNativeQuery("DELETE FROM security.users WHERE id=:id")
+                    .setParameter("id", user).executeUpdate();
+            });
+        }
+    }
+
     private int claim(UUID id, String code, LocalDateTime at) {
         int[] result = {0};
         tx(() -> result[0] = repository.claimActivationResend(id, code, at, at.minusMinutes(5),

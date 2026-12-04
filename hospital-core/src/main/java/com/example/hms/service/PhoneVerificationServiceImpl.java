@@ -1,5 +1,6 @@
 package com.example.hms.service;
 
+import com.example.hms.service.integration.SmsFailureKeys;
 import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.AuditStatus;
 import com.example.hms.enums.PhoneOtpPurpose;
@@ -152,6 +153,26 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
             throw new BusinessException("phoneVerification.cooldown");
         }
 
+        String code = String.format(Locale.ROOT, "%06d", RANDOM.nextInt(1_000_000));
+        byte[] saltBytes = new byte[16];
+        RANDOM.nextBytes(saltBytes);
+        String salt = HexFormat.of().formatHex(saltBytes);
+        try {
+            // Keep the 503 for unavailable transports and translate only catalogued reasons.
+            if (deliver) {
+                var dispatch = ikoddiGateway.sendSms(List.of(phone), otpMessage(code), OTP_SMS_CAMPAIGN);
+                if (dispatch == null || !dispatch.delivered()) {
+                    throw new IllegalStateException(SmsFailureKeys.REJECTED);
+                }
+            }
+        } catch (NotificationTransportUnavailableException ex) {
+            throw new NotificationTransportUnavailableException(com.example.hms.utility.MessageUtil.resolveOrRaw(
+                SmsFailureKeys.reason(ex, "users.recovery.smsUnavailable")));
+        } catch (IllegalStateException | IllegalArgumentException ex) {
+            throw new BusinessException(SmsFailureKeys.reason(ex,
+                "phoneVerification.providerRefused"));
+        }
+
         // Invalidate any still-active challenge for the same number —
         // only the most recent code can ever succeed.
         if (!active.isEmpty()) {
@@ -159,18 +180,6 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
                     || requestedByUserId.equals(c.getRequestedByUserId())).toList();
             superseded.forEach(c -> c.setConsumed(true));
             challengeRepository.saveAll(superseded);
-        }
-
-        String code = String.format(Locale.ROOT, "%06d", RANDOM.nextInt(1_000_000));
-        byte[] saltBytes = new byte[16];
-        RANDOM.nextBytes(saltBytes);
-        String salt = HexFormat.of().formatHex(saltBytes);
-        try {
-            // An unconfigured gateway throws NotificationTransportUnavailableException (503), untouched.
-            if (deliver) ikoddiGateway.sendSms(List.of(phone), otpMessage(code), OTP_SMS_CAMPAIGN);
-        } catch (IllegalStateException | IllegalArgumentException ex) {
-            log.warn("OTP SMS to {} not accepted: {}", maskPhone(phone), ex.getMessage());
-            throw new BusinessException("phoneVerification.providerRefused");
         }
 
         PhoneOtpChallenge challenge = PhoneOtpChallenge.builder()
@@ -187,7 +196,7 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
             .subjectId(subjectId)
             .build();
         PhoneOtpChallenge saved = challengeRepository.save(challenge);
-        emitOtpAudit("OTP dispatched to " + maskPhone(phone), requestedByUserId, saved.getId());
+        emitOtpAudit("OTP requested", requestedByUserId, saved.getId());
         return new ChallengeView(saved.getId(), maskPhone(phone), saved.getExpiresAt(), false);
     }
 
@@ -237,7 +246,7 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
         challenge.setConsumed(true);
         challenge.setVerified(true);
         challengeRepository.save(challenge);
-        emitOtpAudit("OTP confirmed for " + maskPhone(challenge.getPhoneNumber()),
+        emitOtpAudit("OTP confirmed",
             requestedByUserId, challenge.getId());
         return new ChallengeView(challenge.getId(), maskPhone(challenge.getPhoneNumber()),
             challenge.getExpiresAt(), true);
@@ -257,7 +266,7 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
         try {
             return ikoddiGateway.verifyOtp(challenge.getPhoneNumber(), code, key).matched();
         } catch (NotificationTransportUnavailableException | IllegalStateException ex) {
-            log.warn("Legacy IKODDI challenge {} cannot be verified any more: {}", challenge.getId(), ex.getMessage());
+            log.warn("Legacy IKODDI challenge {} cannot be verified any more: {}", challenge.getId(), ex.getClass().getSimpleName());
             challenge.setConsumed(true);
             challengeRepository.save(challenge);
             throw new BusinessException("phoneVerification.code.expired");

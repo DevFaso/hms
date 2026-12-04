@@ -226,6 +226,11 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
         return senderValid && StringUtils.hasText(clientId) && StringUtils.hasText(clientSecret);
     }
 
+    @Override
+    public boolean hasInvalidSender() {
+        return !senderValid;
+    }
+
     /** Orange has no OTP service: codes are generated and checked locally, then sent with {@link #sendSms}. */
     @Override
     public OtpDispatch sendOtp(String identityE164, OtpChannel channel) {
@@ -253,7 +258,7 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
         for (String raw : recipientsE164) {
             String e164 = toE164(raw);
             if (!SmsCountryPolicy.allows(e164)) {
-                LOG.warn("Orange SMS not sent: {} is not a supported number (E.164, WAEMU countries only)", mask(e164));
+                LOG.warn("Orange SMS blocked: unsupported recipient country or format");
                 throw new IllegalArgumentException(KEY_RECIPIENT_NOT_SUPPORTED);
             }
             targets.add(e164);
@@ -265,7 +270,7 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
             if (allowlist.permits(target)) {
                 allowed.add(target);
             } else {
-                allowlist.logRefused("Orange", target);
+                allowlist.logRefused("Orange");
                 notAllowlisted.add(mask(target));
             }
         }
@@ -282,9 +287,9 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
                     throw ex;
                 }
                 int notAttempted = allowed.size() - i - 1;
-                LOG.warn("Orange SMS partial failure: {} of {} recipients accepted, {} failed ({}), {} not attempted. "
+                LOG.warn("Orange SMS partial failure: {} of {} recipients accepted, failure {}, {} not attempted. "
                         + "Do not resend the whole batch: the accepted messages were charged.",
-                    i, allowed.size(), mask(target), ex.getMessage(), notAttempted);
+                    i, allowed.size(), ex.getMessage(), notAttempted);
                 return new SmsDispatch(false,
                     summary(accepted, notAllowlisted, mask(target), ex.getMessage(), notAttempted),
                     messageIds(accepted));
@@ -318,8 +323,8 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
                     .retrieve()
                     .toEntity(String.class);
                 if (response.getStatusCode().value() != 201) {
-                    LOG.warn("Orange SMS to {} answered status {} instead of 201; acceptance is unknown and it is "
-                        + "not resent", mask(e164), response.getStatusCode().value());
+                    LOG.warn("Orange SMS answered status {} instead of 201; acceptance is unknown and it is "
+                        + "not resent", response.getStatusCode().value());
                     throw new IllegalStateException(KEY_UNKNOWN_OUTCOME);
                 }
                 return acceptance(e164, response);
@@ -331,16 +336,12 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
                     invalidate(token);
                     continue;
                 }
-                LOG.warn("Orange SMS to {} failed with status {}: {}", mask(e164), status,
-                    IkoddiGatewayImpl.safeGatewayBody(ex.getResponseBodyAsString()));
+                LOG.warn("Orange SMS request failed with HTTP status {}", status);
                 // No cause attached: Spring's message quotes the response body, which can hold the number.
-                if (status == 401 || status == 403) {
-                    throw new IllegalStateException(KEY_AUTH_FAILED);
-                }
-                throw new IllegalStateException(status >= 500 ? KEY_UNKNOWN_OUTCOME : KEY_REJECTED);
+                throw new SmsFailureKeys.ProviderFailure(SmsFailureKeys.ofStatus(status), status);
             } catch (RestClientException ex) {
-                LOG.warn("Orange SMS to {} got no usable answer ({}); acceptance is unknown and it is not resent",
-                    mask(e164), ex.getClass().getSimpleName());
+                LOG.warn("Orange SMS got no usable answer ({}); acceptance is unknown and it is not resent",
+                    ex.getClass().getSimpleName());
                 throw new IllegalStateException(KEY_UNKNOWN_OUTCOME);
             }
         }
@@ -354,7 +355,7 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
             try {
                 resourceUrl = text(JSON.readTree(body).path("outboundSMSMessageRequest"), "resourceURL");
             } catch (RuntimeException ex) {
-                LOG.warn("Orange SMS accepted the message to {} but its answer is not JSON", mask(e164));
+                LOG.warn("Orange SMS accepted the message but its answer is not JSON");
             }
         }
         if (resourceUrl == null) {
@@ -441,8 +442,8 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
                     .retrieve()
                     .body(String.class);
             } catch (RestClientResponseException ex) {
-                LOG.warn("Orange OAuth token request failed with status {}", ex.getStatusCode().value());
-                throw new IllegalStateException(KEY_AUTH_FAILED);
+                int status = ex.getStatusCode().value();
+                throw new SmsFailureKeys.ProviderFailure(KEY_AUTH_FAILED, status);
             } catch (RestClientException ex) {
                 LOG.warn("Orange OAuth token request got no answer ({})", ex.getClass().getSimpleName());
                 throw new IllegalStateException(KEY_UNREACHABLE);
@@ -500,6 +501,9 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
     }
 
     private void requireConfigured() {
+        if (!senderValid) {
+            throw new NotificationTransportUnavailableException(SmsFailureKeys.INVALID_SENDER);
+        }
         if (!isConfigured()) {
             LOG.warn("Orange SMS unavailable: client-id={}, client-secret={}, sender={}. Set ORANGE_SMS_CLIENT_ID, "
                     + "ORANGE_SMS_CLIENT_SECRET and a valid ORANGE_SMS_SENDER_ADDRESS / ORANGE_SMS_SENDER_NAME.",

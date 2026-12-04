@@ -66,6 +66,8 @@ class PhoneVerificationServiceImplTest {
             "e-Keneya : votre code de vérification est {0}. Il expire dans {1} minutes.");
         service = new PhoneVerificationServiceImpl(challengeRepository, ikoddiGateway, auditService, messages,
             "226", 300, FIXED);
+        org.mockito.Mockito.lenient().when(ikoddiGateway.sendSms(anyList(), anyString(), anyString()))
+            .thenReturn(new IkoddiGateway.SmsDispatch(true, null));
         staffUserId = UUID.randomUUID();
         hospitalId = UUID.randomUUID();
         challengeId = UUID.randomUUID();
@@ -290,7 +292,21 @@ class PhoneVerificationServiceImplTest {
 
         assertThatThrownBy(() -> service.requestRegistrationVerification("+22670707070", staffUserId, hospitalId))
             .isInstanceOf(BusinessException.class)
-            .extracting("messageKey").isEqualTo("phoneVerification.providerRefused");
+            .extracting("messageKey").isEqualTo("sms.provider.rejected");
+        verify(challengeRepository, never()).save(any());
+    }
+
+    @Test
+    void aNegativeReceiptCannotReplaceThePreviousChallengeOrStartACooldown() {
+        var prior = challenge();
+        prior.setCreatedAt(NOW.minusMinutes(5));
+        when(challengeRepository.findByPhoneNumberAndPurposeAndConsumedFalse(anyString(), any()))
+            .thenReturn(List.of(prior));
+        when(ikoddiGateway.sendSms(anyList(), anyString(), anyString()))
+            .thenReturn(new IkoddiGateway.SmsDispatch(false, null));
+        assertThatThrownBy(() -> service.requestRegistrationVerification("+22670707070", staffUserId, hospitalId))
+            .isInstanceOf(BusinessException.class).extracting("messageKey").isEqualTo("sms.provider.rejected");
+        assertThat(prior.isConsumed()).isFalse();
         verify(challengeRepository, never()).save(any());
     }
 

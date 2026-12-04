@@ -123,10 +123,17 @@ class PasswordResetControllerTest {
     @Test
     @DisplayName("an unknown account is the same 204 (the service is silent)")
     void unknownAccountIsTheSame204() throws Exception {
-        mockMvc.perform(post("/auth/password/request")
+        String unknown = mockMvc.perform(post("/auth/password/request")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"identifier\":\"nobody@nowhere.test\"}"))
-            .andExpect(status().isNoContent());
+            .andExpect(status().isNoContent()).andReturn().getResponse().getContentAsString();
+        org.mockito.Mockito.doThrow(new com.example.hms.service.integration.SmsRecipientNotAllowedException())
+            .when(service).requestResetByIdentifier(eq("70202020"), any(Locale.class), anyString());
+        String blocked = mockMvc.perform(post("/auth/password/request")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"identifier\":\"70202020\"}"))
+            .andExpect(status().isNoContent()).andReturn().getResponse().getContentAsString();
+        drainQueue();
+        assertThat(blocked).isEqualTo(unknown);
     }
 
     @Test

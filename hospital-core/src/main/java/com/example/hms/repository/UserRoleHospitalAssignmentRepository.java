@@ -57,6 +57,22 @@ public interface UserRoleHospitalAssignmentRepository extends JpaRepository<User
                               @Param("closedStates")
                               java.util.Collection<com.example.hms.enums.HospitalLifecycleState> closedStates);
 
+    /** Under the row lock, rotate a desk code only if the last accepted SMS is outside its window.
+     * Email-only invitations continue using their code issuance time. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE UserRoleHospitalAssignment a SET a.confirmationCode = :code, a.confirmationSentAt = :now "
+        + "WHERE a.id = :id AND a.active = false AND a.confirmationCode IS NOT NULL "
+        + "AND (a.activationSmsAcceptedAt IS NULL OR a.activationSmsAcceptedAt <= :cooldownCutoff) "
+        + "AND (a.confirmationSentAt IS NULL OR a.confirmationSentAt <= :cooldownCutoff "
+        + "OR EXISTS (SELECT u.id FROM User u WHERE u.id = a.user.id AND trim(u.phoneNumber) <> '')) "
+        + "AND NOT EXISTS (SELECT h.id FROM Hospital h WHERE h.id = a.hospital.id "
+        + "AND h.lifecycleState IN :closedStates)")
+    int claimDeskActivationResend(@Param("id") UUID id, @Param("code") String code,
+                              @Param("now") java.time.LocalDateTime now,
+                              @Param("cooldownCutoff") java.time.LocalDateTime cooldownCutoff,
+                              @Param("closedStates")
+                              java.util.Collection<com.example.hms.enums.HospitalLifecycleState> closedStates);
+
     /**
      * QA r70 review of #1281: burns a pending invitation's code after too many wrong tries (the code is cleared; a
      * new code must be issued). A verified row is left alone.
@@ -65,6 +81,10 @@ public interface UserRoleHospitalAssignmentRepository extends JpaRepository<User
     @Query("UPDATE UserRoleHospitalAssignment a SET a.confirmationCode = NULL "
         + "WHERE a.id = :id AND a.confirmationVerifiedAt IS NULL")
     int burnPendingConfirmationCode(@Param("id") UUID id);
+
+    /** Serialize the original after-commit notification with a desk or public resend. */
+    @Query(value = "SELECT id FROM security.user_role_hospital_assignment WHERE id = :id FOR UPDATE", nativeQuery = true)
+    Optional<UUID> lockActivationDelivery(@Param("id") UUID id);
 
     /* ------------ Basic lookups ------------ */
     List<UserRoleHospitalAssignment> findByUserId(UUID userId);

@@ -529,6 +529,48 @@ class UserRoleHospitalAssignmentServiceImplTest {
         verify(assignmentRepository).findById(assignment.getId());
     }
 
+    @Test
+    void delayedRegistrationListenerDoesNotResendAnAlreadyAcceptedCode() {
+        LocalDateTime issued = LocalDateTime.now().minusMinutes(1);
+        assignment.setConfirmationSentAt(issued);
+        assignment.setActivationSmsAcceptedAt(issued.plusSeconds(1));
+        when(assignmentRepository.findById(assignment.getId())).thenReturn(Optional.of(assignment));
+        service.sendNotifications(assignment.getId(), true);
+        var order = org.mockito.Mockito.inOrder(assignmentRepository);
+        order.verify(assignmentRepository).lockActivationDelivery(assignment.getId());
+        order.verify(assignmentRepository).findById(assignment.getId());
+        org.mockito.Mockito.verifyNoInteractions(smsService, emailService);
+    }
+
+    private void acceptedActivationSms() {
+        when(smsService.deliversRealSms()).thenReturn(true);
+        when(smsService.sendTracked(anyString(), anyString())).thenAnswer(invocation -> {
+            assertThat(assignment.getActivationSmsAcceptedAt()).isNull();
+            return new SmsService.SmsSendReceipt("test", null);
+        });
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"sms.recipient.notAllowlisted", "sms.provider.rejected"})
+    void deskRefusalReturnsReasonAndLeavesCooldownUnset(String key) {
+        deskCaller("ROLE_RECEPTIONIST");
+        try {
+            UUID patient = pendingPatientInvitation();
+            assignee.setPhoneNumber("+22670000000");
+            when(assignmentRepository.claimDeskActivationResend(any(), anyString(), any(), any(), any())).thenReturn(1);
+            RuntimeException failure = key.equals("sms.recipient.notAllowlisted")
+                ? new com.example.hms.service.integration.SmsRecipientNotAllowedException()
+                : new IllegalStateException(key);
+            when(smsService.sendTracked(anyString(), anyString())).thenThrow(failure);
+            UUID hospitalId = hospital.getId();
+            assertThatThrownBy(() -> service.resendPatientActivation(patient, hospitalId))
+                .isInstanceOf(com.example.hms.exception.BusinessException.class).extracting("messageKey").isEqualTo(key);
+            assertThat(assignment.getActivationSmsAcceptedAt()).isNull();
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
     // ---- Delivery report: the registrar must learn when nothing was sent ----
 
     @Test
@@ -2252,7 +2294,7 @@ class UserRoleHospitalAssignmentServiceImplTest {
             deskCaller("ROLE_RECEPTIONIST");
             UUID patientId = pendingPatientInvitation();
             UUID hospitalId = hospital.getId();
-            when(assignmentRepository.claimActivationResend(eq(assignment.getId()), anyString(), any(), any(), any()))
+            when(assignmentRepository.claimDeskActivationResend(eq(assignment.getId()), anyString(), any(), any(), any()))
                 .thenReturn(0);
 
             assertThatThrownBy(() -> service.resendPatientActivation(patientId, hospitalId))
@@ -2275,11 +2317,13 @@ class UserRoleHospitalAssignmentServiceImplTest {
             assignment.setRegisteredBy(registrar);
             hospital.setPhoneNumber("+22670000002");
             assignee.setPhoneNumber("+22670000003");
+            acceptedActivationSms();
             org.mockito.ArgumentCaptor<LocalDateTime> now = org.mockito.ArgumentCaptor.forClass(LocalDateTime.class);
             org.mockito.ArgumentCaptor<LocalDateTime> cutoff = org.mockito.ArgumentCaptor.forClass(LocalDateTime.class);
-            when(assignmentRepository.claimActivationResend(eq(assignment.getId()), anyString(), now.capture(),
+            when(assignmentRepository.claimDeskActivationResend(eq(assignment.getId()), anyString(), now.capture(),
                 cutoff.capture(), any())).thenReturn(1);
             service.resendPatientActivation(patientId, hospital.getId());
+            assertThat(assignment.getActivationSmsAcceptedAt()).isNotNull();
 
             // The cooldown: the claim refuses a code sent less than five minutes before now.
             assertThat(cutoff.getValue().plusMinutes(5)).isEqualTo(now.getValue());

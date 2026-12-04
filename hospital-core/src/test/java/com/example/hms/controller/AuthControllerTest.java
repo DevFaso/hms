@@ -2388,9 +2388,15 @@ class AuthControllerTest {
         when(assignmentRepository.findByUserId(userId))
                 .thenReturn(java.util.List.of(pendingAssignment(pendingId)));
 
+        when(notifier.resendPendingActivationCode(pendingId, AuthController.RESEND_COOLDOWN))
+                .thenThrow(new com.example.hms.service.integration.SmsRecipientNotAllowedException())
+                .thenThrow(new IllegalStateException("sms.provider.rejected")).thenReturn(false);
+        String unknown = mockMvc.perform(post("/auth/resend-verification").param("phone", "+22679999999"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         for (int i = 0; i < 3; i++) {
-            mockMvc.perform(post("/auth/resend-verification").param("phone", "+22670000001"))
-                    .andExpect(status().isOk());
+            String reply = mockMvc.perform(post("/auth/resend-verification").param("phone", "+22670000001"))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            assertThat(reply).isEqualTo(unknown);
         }
 
         // No per-instance memory: every request asks the database claim

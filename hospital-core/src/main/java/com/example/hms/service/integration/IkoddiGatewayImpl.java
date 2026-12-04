@@ -123,7 +123,7 @@ public class IkoddiGatewayImpl implements IkoddiGateway {
         requireOtpConfigured();
         String identity = toIkoddiIdentity(identityE164);
         if (!allowlist.permits("+" + identity)) {
-            allowlist.logRefused("IKODDI", "+" + identity);
+            allowlist.logRefused("IKODDI");
             throw new SmsRecipientNotAllowedException();
         }
         try {
@@ -178,7 +178,7 @@ public class IkoddiGatewayImpl implements IkoddiGateway {
             if (allowlist.permits("+" + identity)) {
                 recipients.add(identity);
             } else {
-                allowlist.logRefused("IKODDI", "+" + identity);
+                allowlist.logRefused("IKODDI");
                 refused++;
             }
         }
@@ -225,11 +225,9 @@ public class IkoddiGatewayImpl implements IkoddiGateway {
      * quotes the response body, which can hold the number.
      */
     private IllegalStateException smsSendFailure(RestClientResponseException ex) {
-        if (LOG.isWarnEnabled()) {
-            LOG.warn("IKODDI SMS send failed for organizationId={} sender={} with status {}: {}", organizationId,
-                smsSender, ex.getStatusCode().value(), safeGatewayBody(ex.getResponseBodyAsString()));
-        }
-        return new IllegalStateException(SmsFailureKeys.ofStatus(ex.getStatusCode().value()));
+        LOG.warn("IKODDI SMS refused with HTTP status {}", ex.getStatusCode().value());
+        int status = ex.getStatusCode().value();
+        return new SmsFailureKeys.ProviderFailure(SmsFailureKeys.ofStatus(status), status);
     }
 
     /**
@@ -266,35 +264,9 @@ public class IkoddiGatewayImpl implements IkoddiGateway {
     }
 
     private IllegalStateException requestFailure(String operation, RestClientResponseException ex) {
-        // QA D1034: the gateway's own answer says why it refused (an
-        // unregistered sender name, an exhausted balance, a malformed number),
-        // and the status alone did not. Logged without PHI: digit runs (phone
-        // numbers) and e-mail addresses are masked, and the text is capped.
-        if (LOG.isWarnEnabled()) {
-            LOG.warn("IKODDI {} failed for organizationId={} sender={} with status {}: {}", operation, organizationId,
-                smsSender, ex.getStatusCode().value(), safeGatewayBody(ex.getResponseBodyAsString()));
-        }
-        return new IllegalStateException(
-            "IKODDI " + operation + " request failed with status " + ex.getStatusCode().value(), ex);
-    }
-
-    private static final java.util.regex.Pattern DIGIT_RUN = java.util.regex.Pattern.compile("\\+?\\d[\\d .-]{4,}\\d");
-    private static final java.util.regex.Pattern EMAIL = java.util.regex.Pattern.compile("[\\w.+-]++@[\\w-]++(?:\\.[\\w-]++)++");
-    private static final java.util.regex.Pattern SPACES = java.util.regex.Pattern.compile("\\s+");
-    private static final int MAX_LOGGED_BODY = 300;
-
-    /**
-     * QA D1034: a gateway response body fit for the log: phone numbers (any
-     * run of six digits or more, with separators) and e-mail addresses masked,
-     * whitespace collapsed, capped at {@value #MAX_LOGGED_BODY} characters.
-     */
-    static String safeGatewayBody(String body) {
-        if (body == null || body.isBlank()) {
-            return "<empty>";
-        }
-        String noEmail = EMAIL.matcher(body).replaceAll("[email]");
-        String masked = SPACES.matcher(DIGIT_RUN.matcher(noEmail).replaceAll("[number]")).replaceAll(" ").trim();
-        return masked.length() > MAX_LOGGED_BODY ? masked.substring(0, MAX_LOGGED_BODY) + "…" : masked;
+        int status = ex.getStatusCode().value();
+        LOG.warn("IKODDI {} request refused with HTTP status {}", operation, status);
+        return new IllegalStateException("IKODDI " + operation + " request failed with status " + status);
     }
 
     /**
