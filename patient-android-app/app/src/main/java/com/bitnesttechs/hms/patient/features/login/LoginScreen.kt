@@ -1,5 +1,6 @@
 package com.bitnesttechs.hms.patient.features.login
 
+import com.bitnesttechs.hms.patient.features.account.PrivacyPolicyLink
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -52,7 +53,8 @@ fun LoginScreen(
     onLoginSuccess: () -> Unit,
     onForgotPassword: () -> Unit = {},
     onActivateAccount: () -> Unit = {},
-    viewModel: LoginViewModel = hiltViewModel()
+    viewModel: LoginViewModel = hiltViewModel(),
+    onUsernameReminder: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val ssoEnabled by viewModel.ssoEnabled.collectAsState()
@@ -279,6 +281,10 @@ fun LoginScreen(
                         )
                     }
 
+                    TextButton(onClick = onUsernameReminder, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                        Text(stringResource(R.string.username_reminder), color = BrandPrimaryDark)
+                    }
+
                     // Forgot password
                     TextButton(
                         onClick = onForgotPassword,
@@ -305,6 +311,7 @@ fun LoginScreen(
                 }
             }
 
+            PrivacyPolicyLink()
             Spacer(Modifier.height(24.dp))
             Text(
                 stringResource(R.string.copyright),

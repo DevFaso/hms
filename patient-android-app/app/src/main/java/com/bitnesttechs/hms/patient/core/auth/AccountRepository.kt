@@ -28,6 +28,12 @@ class AccountRepository @Inject constructor(
     private val tokenStorage: TokenStorage
 ) {
 
+    suspend fun remindUsername(identifier: String): AccountResult = call {
+        val response = api.remindUsername(mapOf("identifier" to identifier.trim()))
+        if (response.isSuccessful) AccountResult.Done else AccountResult.Failed(
+            R.string.reminder_failed, badRequestReason(response))
+    }
+
     /** POST /auth/password/request: 204 whatever the address, so any HTTP answer is "sent". */
     suspend fun requestPasswordReset(email: String): AccountResult = call {
         api.requestPasswordReset(PasswordResetRequest(email.trim()))
@@ -53,14 +59,27 @@ class AccountRepository @Inject constructor(
 
     /** POST /auth/resend-verification: the same neutral answer whatever the address. */
     suspend fun resendActivation(email: String): AccountResult = call {
-        api.resendVerification(email.trim())
+        api.resendVerification(mapOf("email" to email.trim()))
         AccountResult.Done
     }
 
-    /** GET /auth/verify-email: 200 activates the account, 400 is an invalid or expired link. */
-    suspend fun verifyEmail(email: String, token: String): AccountResult = call {
-        val response = api.verifyEmail(email.trim(), token.trim())
-        if (response.isSuccessful) AccountResult.Done else AccountResult.Failed(R.string.activation_failed)
+    suspend fun activateByPhone(phone: String, code: String): AccountResult = call {
+        val response = api.activateByPhone(mapOf("phone" to phone.trim(), "confirmationCode" to code))
+        if (response.isSuccessful) AccountResult.Done else AccountResult.Failed(
+            R.string.activation_failed, ServerMessage.parse(response.errorBody()?.string()))
+    }
+
+    suspend fun resendPhoneCode(phone: String): AccountResult = call {
+        val response = api.resendVerification(mapOf("phone" to phone.trim()))
+        if (response.isSuccessful) AccountResult.Done else AccountResult.Failed(
+            R.string.activation_failed, ServerMessage.parse(response.errorBody()?.string()))
+    }
+
+    /** POST /auth/verify-email: 200 activates the account, 400 is an invalid or expired link. */
+    suspend fun verifyEmail(token: String): AccountResult = call {
+        val response = api.verifyEmail(mapOf("token" to token.trim()))
+        if (response.isSuccessful) AccountResult.Done else AccountResult.Failed(
+            R.string.activation_failed, badRequestReason(response))
     }
 
     /** POST /auth/me/change-password (authenticated). */
@@ -81,6 +100,10 @@ class AccountRepository @Inject constructor(
             )
         }
     }
+
+    /** The server's localised sentence for a 400; other statuses keep the app's own text. */
+    private fun badRequestReason(response: retrofit2.Response<*>): String? =
+        if (response.code() == 400) ServerMessage.parse(response.errorBody()?.string(), includeStatusText = false) else null
 
     private inline fun call(block: () -> AccountResult): AccountResult =
         try {

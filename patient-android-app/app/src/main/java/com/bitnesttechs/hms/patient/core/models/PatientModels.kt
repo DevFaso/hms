@@ -20,7 +20,7 @@ data class MfaVerifyRequest(
 
 /** `PasswordResetRequestDTO`. */
 @JsonClass(generateAdapter = true)
-data class PasswordResetRequest(@Json(name = "email") val email: String)
+data class PasswordResetRequest(@Json(name = "identifier") val identifier: String)
 
 /** `PasswordResetConfirmDTO`: the raw token from the e-mailed link. */
 @JsonClass(generateAdapter = true)
@@ -77,6 +77,8 @@ data class LoginResponse(
     @Json(name = "primaryHospitalId") val primaryHospitalId: String? = null,
     @Json(name = "primaryHospitalName") val primaryHospitalName: String? = null,
     /** A second factor is required: submit [mfaToken] with a code to /auth/mfa/verify. */
+    @Json(name = "forceUsernameChange") val forceUsernameChange: Boolean = false,
+    @Json(name = "forcePasswordChange") val forcePasswordChange: Boolean = false,
     @Json(name = "mfaRequired") val mfaRequired: Boolean = false,
     /** False when the account must first enrol a second factor (done on the web portal). */
     @Json(name = "mfaEnrolled") val mfaEnrolled: Boolean = false,
@@ -319,3 +321,12 @@ data class ProfileBloodGroup(
     val confirmedAt: String?,
     val discrepancy: Boolean?
 )
+
+@JsonClass(generateAdapter = true)
+data class AuthenticatorStatus(val mfaEnabled: Boolean)
+
+@JsonClass(generateAdapter = true)
+class AuthenticatorEnrollment(val secret: String, val backupCodes: List<String>)
+
+@JsonClass(generateAdapter = true)
+data class SetupRequirements(val forceUsernameChange: Boolean, val forcePasswordChange: Boolean)

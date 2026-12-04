@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct LoginView: View {
+    @State private var showUsernameReminder = false
     @StateObject private var vm = LoginViewModel()
     @EnvironmentObject var localization: LocalizationManager
     @FocusState private var focusedField: Field?
@@ -212,7 +213,11 @@ struct LoginView: View {
                             .frame(height: 0.5)
                             .padding(.horizontal, 20)
 
+                        PrivacyPolicyLink()
+
                         // Forgot password — was a button with an empty action.
+                        Button("username_reminder".localized) { showUsernameReminder = true }
+                            .font(.footnote.weight(.medium))
                         Button("forgot_password".localized) {
                             vm.showForgotPassword = true
                         }
@@ -239,6 +244,7 @@ struct LoginView: View {
             }
         }
         .onTapGesture { focusedField = nil }
+        .sheet(isPresented: $showUsernameReminder) { UsernameReminderView() }
         .sheet(isPresented: $vm.showForgotPassword) {
             ForgotPasswordView()
         }
@@ -272,4 +278,16 @@ struct LoginView: View {
 #Preview {
     LoginView()
         .environmentObject(LocalizationManager.shared)
+}
+
+struct PrivacyPolicyLink: View {
+    static var destination: URL? {
+        URL(string: AppEnvironment.portalOrigin)?.appendingPathComponent("privacy-policy")
+    }
+
+    var body: some View {
+        if let destination = Self.destination {
+            Link("privacy_policy".localized, destination: destination)
+        }
+    }
 }

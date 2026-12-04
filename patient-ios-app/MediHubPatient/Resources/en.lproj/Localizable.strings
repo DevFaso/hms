@@ -743,7 +743,7 @@
 "send_activation_link" = "Send activation link";
 "activation_link_sent" = "If this address belongs to an account that is not yet active, a new activation link is on its way. It is valid for 24 hours.";
 "activation_have_link_title" = "Already have the link?";
-"activation_have_link_desc" = "Paste the activation link from the e-mail. If you paste only its code, enter your e-mail address above too.";
+"activation_have_link_desc" = "Paste the activation link or its code.";
 "activation_link_placeholder" = "Activation link or code";
 "activate_account" = "Activate my account";
 "activation_success" = "Your e-mail address is confirmed. You can sign in now.";
@@ -1534,3 +1534,45 @@
 "imaging_code_right" = "Right";
 "imaging_code_bilateral" = "Bilateral";
 "imaging_code_midline" = "Midline";
+"activation_use_email" = "By email";
+"activation_use_sms" = "By SMS";
+"activation_sms_code" = "Six-digit SMS code";
+"activation_resend_code" = "Resend code";
+"activation_sms_sent" = "If this number matches a pending account, a code has been sent.";
+
+"privacy_policy" = "Privacy policy";
+
+"username_reminder" = "Forgot username?";
+"reminder_contact" = "Email address or phone number";
+"reminder_submit" = "Request my username";
+"reminder_neutral" = "If these contact details match an account, you will receive your username.";
+"reminder_failed" = "The request failed. Please try again.";
+
+"authenticator_title" = "Authenticator app";
+"authenticator_enabled" = "Two-factor authentication is enabled.";
+"authenticator_disabled" = "Two-factor authentication is off.";
+"authenticator_setup" = "Enter this setup key in your authenticator app.";
+"authenticator_backup" = "Save these backup codes somewhere safe before confirming.";
+"authenticator_new_code" = "Six-digit code from the new app";
+"authenticator_confirm" = "Confirm setup";
+"authenticator_cancel" = "Cancel";
+"authenticator_proof" = "Current code or backup code";
+"authenticator_replace" = "Replace authenticator";
+"authenticator_add" = "Set up an authenticator";
+"authenticator_remove" = "Turn off two-factor authentication";
+"authenticator_reload" = "Refresh";
+"authenticator_failed" = "The request failed. Check your code or start setup again.";
+
+"first_setup_title" = "First sign-in";
+"first_setup_info" = "Complete your account setup, then sign in again with your updated details.";
+"first_setup_username" = "New username (3–50 characters)";
+"first_setup_submit" = "Complete setup";
+"first_setup_failed" = "Setup failed. Check your details and try again.";
+
+"account_identity_title" = "Account identity";
+
+"account_identity_username" = "Username: %@";
+
+"account_given_name" = "First name";
+
+"account_family_name" = "Last name";
