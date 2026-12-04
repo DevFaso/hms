@@ -979,3 +979,9 @@
 "activation_sms_sent" = "Si este número corresponde a una cuenta pendiente, se ha enviado un código.";
 
 "privacy_policy" = "Política de privacidad";
+
+"username_reminder" = "¿Olvidó su nombre de usuario?";
+"reminder_contact" = "Correo electrónico o número de teléfono";
+"reminder_submit" = "Solicitar mi nombre de usuario";
+"reminder_neutral" = "Si estos datos corresponden a una cuenta, recibirá su nombre de usuario.";
+"reminder_failed" = "No se pudo enviar la solicitud. Vuelva a intentarlo.";

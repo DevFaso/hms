@@ -82,6 +82,11 @@ enum AccountService {
             body: ["phone": phone, "confirmationCode": code], auth: .none)
     }
 
+    static func remindUsername(contact: String, client: APIClient = .shared) async throws {
+        try await client.sendNoContent(.POST, path: "/auth/username/reminder",
+            body: ["identifier": contact.trimmingCharacters(in: .whitespacesAndNewlines)], auth: .none)
+    }
+
     /// `POST /auth/me/change-password` with an explicit bearer (no refresh:
     /// a wrong current password is a 401, which on the refreshing path would
     /// sign the patient out). On success the password Face ID replays is

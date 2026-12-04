@@ -978,3 +978,9 @@
 "activation_sms_sent" = "Si ce numéro correspond à un compte en attente, un code lui a été envoyé.";
 
 "privacy_policy" = "Politique de confidentialité";
+
+"username_reminder" = "Identifiant oublié ?";
+"reminder_contact" = "Adresse e-mail ou numéro de téléphone";
+"reminder_submit" = "Demander mon identifiant";
+"reminder_neutral" = "Si ces coordonnées sont associées à un compte, vous recevrez votre identifiant.";
+"reminder_failed" = "La demande a échoué. Réessayez.";

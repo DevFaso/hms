@@ -1063,4 +1063,9 @@
     <string name="activation_resend_code">Reenviar el código</string>
     <string name="activation_sms_sent">Si este número corresponde a una cuenta pendiente, se ha enviado un código.</string>
     <string name="privacy_policy">Política de privacidad</string>
+    <string name="username_reminder">¿Olvidó su nombre de usuario?</string>
+    <string name="reminder_contact">Correo electrónico o número de teléfono</string>
+    <string name="reminder_submit">Solicitar mi nombre de usuario</string>
+    <string name="reminder_neutral">Si estos datos corresponden a una cuenta, recibirá su nombre de usuario.</string>
+    <string name="reminder_failed">No se pudo enviar la solicitud. Vuelva a intentarlo.</string>
 </resources>

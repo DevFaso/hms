@@ -16,6 +16,42 @@ private var portalLoginURL: URL? {
 
 // MARK: - Forgot password
 
+struct UsernameReminderView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var contact = ""
+    @State private var busy = false
+    @State private var feedback: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("reminder_contact".localized, text: $contact)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .disabled(busy)
+                    .onChange(of: contact) { _, _ in feedback = nil }
+                Button("reminder_submit".localized) {
+                    guard !busy else { return }
+                    busy = true
+                    feedback = nil
+                    Task {
+                        defer { busy = false }
+                        do {
+                            try await AccountService.remindUsername(contact: contact)
+                            feedback = "reminder_neutral"
+                        } catch {
+                            feedback = "reminder_failed"
+                        }
+                    }
+                }.disabled(busy || contact.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if let feedback { Text(feedback.localized) }
+            }
+            .navigationTitle("username_reminder".localized)
+            .toolbar { Button("close".localized) { dismiss() } }
+        }
+    }
+}
+
 struct ForgotPasswordView: View {
     @Environment(\.dismiss) private var dismiss
 
