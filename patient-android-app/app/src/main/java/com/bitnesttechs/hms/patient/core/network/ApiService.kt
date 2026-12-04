@@ -319,6 +319,9 @@ interface ApiService {
     ): Response<ApiResponse<PageDto<PharmacyClaimDto>>>
 
     // ── Vitals ────────────────────────────────────────────────────────────────
+    @GET("me/patient/vitals/history")
+    suspend fun vitalHistory(@Query("page") page: Int, @Query("size") size: Int = 10): Response<ApiResponse<PageDto<VitalSignDto>>>
+
     @GET("me/patient/vitals")
     suspend fun getVitals(
         @Query("page") page: Int = 0,

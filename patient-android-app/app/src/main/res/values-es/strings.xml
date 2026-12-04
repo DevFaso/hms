@@ -1112,4 +1112,6 @@
     <string name="rx_printed_filename">receta.pdf</string>
     <string name="rx_printed_copy">Descargar la receta impresa</string>
     <string name="rx_printed_copy_failed">No se pudo abrir la receta impresa.</string>
+    <string name="vital_record_total">Mediciones registradas: %d</string>
+    <string name="vital_history_failed">No se pudieron cargar las mediciones.</string>
 </resources>

@@ -1112,4 +1112,6 @@
     <string name="rx_printed_filename">prescription.pdf</string>
     <string name="rx_printed_copy">Download the printed prescription</string>
     <string name="rx_printed_copy_failed">The printed prescription could not be opened.</string>
+    <string name="vital_record_total">Recorded readings: %d</string>
+    <string name="vital_history_failed">Could not load the readings.</string>
 </resources>

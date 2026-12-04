@@ -1112,4 +1112,6 @@
     <string name="rx_printed_filename">ordonnance.pdf</string>
     <string name="rx_printed_copy">Télécharger l’ordonnance imprimée</string>
     <string name="rx_printed_copy_failed">L’ordonnance imprimée n’a pas pu être ouverte.</string>
+    <string name="vital_record_total">Nombre de relevés : %d</string>
+    <string name="vital_history_failed">Impossible de charger les relevés.</string>
 </resources>

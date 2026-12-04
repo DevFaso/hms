@@ -1034,3 +1034,6 @@
 "rx_printed_filename" = "receta.pdf";
 "rx_printed_copy" = "Descargar la receta impresa";
 "rx_printed_copy_failed" = "No se pudo abrir la receta impresa.";
+
+"vital_record_total" = "Mediciones registradas: %ld";
+"vital_history_failed" = "No se pudieron cargar las mediciones.";

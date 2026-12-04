@@ -1033,3 +1033,6 @@
 "rx_printed_filename" = "ordonnance.pdf";
 "rx_printed_copy" = "Télécharger l’ordonnance imprimée";
 "rx_printed_copy_failed" = "L’ordonnance imprimée n’a pas pu être ouverte.";
+
+"vital_record_total" = "Nombre de relevés : %ld";
+"vital_history_failed" = "Impossible de charger les relevés.";
