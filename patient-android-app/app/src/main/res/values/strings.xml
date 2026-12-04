@@ -1087,4 +1087,8 @@
     <string name="first_setup_username">New username (3–50 characters)</string>
     <string name="first_setup_submit">Complete setup</string>
     <string name="first_setup_failed">Setup failed. Check your details and try again.</string>
+    <string name="account_identity_title">Account identity</string>
+    <string name="account_identity_username">Username: %1$s</string>
+    <string name="account_given_name">First name</string>
+    <string name="account_family_name">Last name</string>
 </resources>

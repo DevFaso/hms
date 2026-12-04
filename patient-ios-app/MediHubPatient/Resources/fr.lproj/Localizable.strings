@@ -1005,3 +1005,11 @@
 "first_setup_username" = "Nouvel identifiant (3 à 50 caractères)";
 "first_setup_submit" = "Terminer la configuration";
 "first_setup_failed" = "La configuration a échoué. Vérifiez vos informations et réessayez.";
+
+"account_identity_title" = "Identité du compte";
+
+"account_identity_username" = "Identifiant : %@";
+
+"account_given_name" = "Prénom";
+
+"account_family_name" = "Nom";

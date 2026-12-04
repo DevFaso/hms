@@ -1087,4 +1087,8 @@
     <string name="first_setup_username">Nuevo nombre de usuario (3–50 caracteres)</string>
     <string name="first_setup_submit">Completar configuración</string>
     <string name="first_setup_failed">No se pudo completar la configuración. Revise sus datos y vuelva a intentarlo.</string>
+    <string name="account_identity_title">Identidad de la cuenta</string>
+    <string name="account_identity_username">Nombre de usuario: %1$s</string>
+    <string name="account_given_name">Nombre</string>
+    <string name="account_family_name">Apellido</string>
 </resources>
