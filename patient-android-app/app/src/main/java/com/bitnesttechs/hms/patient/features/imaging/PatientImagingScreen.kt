@@ -177,21 +177,23 @@ private fun ImagingViewer(image: ReleasedImagingImage, vm: PatientImagingViewMod
 }
 
 @Composable
-private fun imagingCode(code: String?): String? = when (code) {
-    "XRAY" -> stringResource(R.string.imaging_code_xray)
-    "CT" -> stringResource(R.string.imaging_code_ct)
-    "MRI" -> stringResource(R.string.imaging_code_mri)
-    "ULTRASOUND" -> stringResource(R.string.imaging_code_ultrasound)
-    "MAMMOGRAPHY" -> stringResource(R.string.imaging_code_mammography)
-    "FLUOROSCOPY" -> stringResource(R.string.imaging_code_fluoroscopy)
-    "PET" -> stringResource(R.string.imaging_code_pet)
-    "NUCLEAR_MEDICINE" -> stringResource(R.string.imaging_code_nuclear_medicine)
-    "INTERVENTIONAL_RADIOLOGY" -> stringResource(R.string.imaging_code_interventional_radiology)
-    "DEXA" -> stringResource(R.string.imaging_code_dexa)
-    "OTHER" -> stringResource(R.string.imaging_code_other)
-    "LEFT" -> stringResource(R.string.imaging_code_left)
-    "RIGHT" -> stringResource(R.string.imaging_code_right)
-    "BILATERAL" -> stringResource(R.string.imaging_code_bilateral)
-    "MIDLINE" -> stringResource(R.string.imaging_code_midline)
+private fun imagingCode(code: String?): String? = imagingCodeResource(code)?.let { stringResource(it) }
+
+internal fun imagingCodeResource(code: String?): Int? = when (code) {
+    "XRAY" -> R.string.imaging_code_xray
+    "CT" -> R.string.imaging_code_ct
+    "MRI" -> R.string.imaging_code_mri
+    "ULTRASOUND" -> R.string.imaging_code_ultrasound
+    "MAMMOGRAPHY" -> R.string.imaging_code_mammography
+    "FLUOROSCOPY" -> R.string.imaging_code_fluoroscopy
+    "PET" -> R.string.imaging_code_pet
+    "NUCLEAR_MEDICINE" -> R.string.imaging_code_nuclear_medicine
+    "INTERVENTIONAL_RADIOLOGY" -> R.string.imaging_code_interventional_radiology
+    "DEXA" -> R.string.imaging_code_dexa
+    "OTHER" -> R.string.imaging_code_other
+    "LEFT" -> R.string.imaging_code_left
+    "RIGHT" -> R.string.imaging_code_right
+    "BILATERAL" -> R.string.imaging_code_bilateral
+    "MIDLINE" -> R.string.imaging_code_midline
     else -> null
 }

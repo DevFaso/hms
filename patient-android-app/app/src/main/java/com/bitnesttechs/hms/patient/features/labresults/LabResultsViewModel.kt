@@ -1,5 +1,8 @@
 package com.bitnesttechs.hms.patient.features.labresults
 
+import com.bitnesttechs.hms.patient.features.familyaccess.FamilyRecordHolder
+import com.bitnesttechs.hms.patient.features.familyaccess.FamilyRecords
+import kotlinx.coroutines.ensureActive
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bitnesttechs.hms.patient.core.models.LabResultDto
@@ -14,9 +17,10 @@ import kotlinx.coroutines.launch
 import retrofit2.HttpException
 
 @HiltViewModel
-class LabResultsViewModel @Inject constructor(private val api: ApiService) : ViewModel() {
+class LabResultsViewModel @Inject constructor(private val api: ApiService) : ViewModel(), FamilyRecordHolder {
     val results = MutableStateFlow<List<LabResultDto>>(emptyList())
     val isLoading = MutableStateFlow(true)
+    val refusal = MutableStateFlow<String?>(null)
     val loadFailed = MutableStateFlow(false)
     val total = MutableStateFlow<Long?>(null)
     val offset = MutableStateFlow(0)
@@ -24,6 +28,15 @@ class LabResultsViewModel @Inject constructor(private val api: ApiService) : Vie
     private var attempted = 0
     private var grantor: String? = null
     private var job: Job? = null
+
+    init { FamilyRecords.register(this) }
+
+    override fun clearFamilyRecords() {
+        if (grantor != null) {
+            clear()
+            isLoading.value = false
+        }
+    }
 
     fun open(patientId: String?) {
         clear()
@@ -35,6 +48,7 @@ class LabResultsViewModel @Inject constructor(private val api: ApiService) : Vie
         job?.cancel()
         job = null
         results.value = emptyList()
+        refusal.value = null
         hasMore.value = false
         total.value = null
         offset.value = 0
@@ -56,18 +70,23 @@ class LabResultsViewModel @Inject constructor(private val api: ApiService) : Vie
                     else api.getProxyLabResults(patientId, limit = 21, offset = start)
                 if (!response.isSuccessful) throw HttpException(response)
                 val rows = response.body()?.data ?: throw IOException()
-                if (start == 0) {
-                    total.value = try {
+                val serverTotal = if (start == 0) {
+                    try {
                         val count = if (patientId == null) api.labResultTotal() else api.proxyLabResultTotal(patientId)
                         if (count.code() == 401 || count.code() == 403) throw HttpException(count)
                         count.body()?.data
                     } catch (_: IOException) { null }
-                }
+                } else total.value
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                total.value = serverTotal
+                refusal.value = null
                 results.value = rows.take(20)
                 offset.value = start
                 hasMore.value = rows.size > 20
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                if (patientId != null) refusal.value = FamilyRecords.failure(e)
                 loadFailed.value = true
                 if (patientId != null || (e is HttpException && e.code() in listOf(401, 403))) {
                     results.value = emptyList()

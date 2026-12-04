@@ -16,6 +16,13 @@ import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
 
 class PatientImagingTest {
+    @org.junit.Test fun translatesModalityAndSideAndOmitsUnknownCodes() {
+        org.junit.Assert.assertEquals(com.bitnesttechs.hms.patient.R.string.imaging_code_ultrasound, imagingCodeResource("ULTRASOUND"))
+        org.junit.Assert.assertEquals(com.bitnesttechs.hms.patient.R.string.imaging_code_left, imagingCodeResource("LEFT"))
+        org.junit.Assert.assertNull(imagingCodeResource("NOT_APPLICABLE"))
+        org.junit.Assert.assertNull(imagingCodeResource("NEW_CODE"))
+    }
+
     @Test
     fun loadsReleasedReportsAndChecksAccessAgainWhenOpeningAnImage() = runBlocking {
         val paths = mutableListOf<String>()

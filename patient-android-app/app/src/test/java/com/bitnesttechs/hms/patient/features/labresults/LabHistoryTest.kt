@@ -36,6 +36,7 @@ class LabHistoryTest {
             advanceUntilIdle()
             assertTrue(vm.results.value.isEmpty())
             assertTrue(vm.loadFailed.value)
+            assertNull(vm.total.value)
             coVerify(exactly = 0) { api.labResultTotal() }
             coVerify(exactly = 0) { api.getLabResults(any(), any()) }
         } finally { Dispatchers.resetMain() }

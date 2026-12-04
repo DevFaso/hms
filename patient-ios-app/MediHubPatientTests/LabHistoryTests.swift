@@ -32,6 +32,7 @@ final class LabHistoryTests: XCTestCase {
         await vm.load()
         XCTAssertNotNil(vm.errorMessage)
         XCTAssertTrue(vm.results.isEmpty)
+        XCTAssertNil(vm.total)
         XCTAssertEqual(StubURLProtocol.sent.count, 4)
     }
 

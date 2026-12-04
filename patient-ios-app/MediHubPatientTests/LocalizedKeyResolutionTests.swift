@@ -125,6 +125,18 @@ final class LocalizedKeyResolutionTests: XCTestCase {
         }
     }
 
+    func testSpanishAccountActivityLabelsAreTranslated() throws {
+        let english = try bundle("en")
+        let spanish = try bundle("es")
+        let url = Self.appSourceDirectory.appendingPathComponent("Resources/en.lproj/Localizable.strings")
+        let table = try XCTUnwrap(NSDictionary(contentsOf: url) as? [String: String])
+        for key in table.keys where key.hasPrefix("activity_") {
+            let value = spanish.localizedString(forKey: key, value: Self.missing, table: nil)
+            XCTAssertNotEqual(value, Self.missing, key)
+            XCTAssertNotEqual(value, english.localizedString(forKey: key, value: nil, table: nil), key)
+        }
+    }
+
     func testEveryLocalizedLiteralResolvesInBothBundles() throws {
         var keys = Set<String>()
         for source in try swiftSources() {

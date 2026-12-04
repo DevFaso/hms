@@ -43,6 +43,7 @@ fun LabResultsScreen(onBack: () -> Unit = {}, patientId: String? = null, patient
     val hasMore by viewModel.hasMore.collectAsState()
     val results by viewModel.results.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val refusal by viewModel.refusal.collectAsState()
     val loadFailed by viewModel.loadFailed.collectAsState()
     var selectedResult by remember { mutableStateOf<LabResultDto?>(null) }
 
@@ -135,7 +136,7 @@ fun LabResultsScreen(onBack: () -> Unit = {}, patientId: String? = null, patient
                                 // An empty list is not the same thing as a list
                                 // that could not be loaded.
                                 Text(
-                                    stringResource(
+                                    refusal ?: stringResource(
                                         if (loadFailed) R.string.load_failed else R.string.no_lab_results
                                     ),
                                     style = MaterialTheme.typography.bodyLarge

@@ -213,7 +213,8 @@ struct LabResultDetailSheet: View {
 }
 
 @MainActor
-final class LabResultsViewModel: ObservableObject {
+final class LabResultsViewModel: ObservableObject, FamilyRecordHolder {
+    private var generation = UUID()
     @Published var results: [LabResultDTO] = []
     @Published var isLoading = false
     @Published var errorMessage: String?
@@ -228,6 +229,17 @@ final class LabResultsViewModel: ObservableObject {
     init(grantor: String? = nil, client: APIClient = .shared) {
         self.grantor = grantor
         self.client = client
+        if grantor != nil { FamilyRecords.register(self) }
+    }
+
+    func clearFamilyRecords(reason: String?) {
+        generation = UUID()
+        results = []
+        total = nil
+        offset = 0
+        hasMore = false
+        errorMessage = reason
+        isLoading = false
     }
 
     func retry() async { await load(start: attemptedOffset) }
@@ -237,24 +249,28 @@ final class LabResultsViewModel: ObservableObject {
         isLoading = true
         attemptedOffset = start
         errorMessage = nil
-        defer { isLoading = false }
+        let request = generation
+        defer { if request == generation { isLoading = false } }
         let path = grantor.map { APIEndpoints.proxyLabResults(patientId: $0) } ?? APIEndpoints.labResults
         do {
             let page: [LabResultDTO] = try await client.get(path, queryItems: [
                 URLQueryItem(name: "offset", value: String(start)), URLQueryItem(name: "limit", value: "21")
             ])
+            var serverTotal = total
             if start == 0 {
-                do { total = try await client.get(path + "/count") }
+                do { serverTotal = try await client.get(path + "/count") }
                 catch let APIError.httpError(code, message) where [401, 403].contains(code) {
                     throw APIError.httpError(statusCode: code, message: message)
-                } catch { total = nil }
+                } catch { serverTotal = nil }
             }
             try Task.checkCancellation()
+            guard request == generation else { return }
+            total = serverTotal
             results = Array(page.prefix(20))
             offset = start
             hasMore = page.count > 20
         } catch {
-            if Task.isCancelled { return }
+            if Task.isCancelled || request != generation { return }
             var refused = false
             if case let APIError.httpError(code, _) = error { refused = [401, 403].contains(code) }
             if grantor != nil || refused {
@@ -262,7 +278,7 @@ final class LabResultsViewModel: ObservableObject {
                 total = nil
                 hasMore = false
             }
-            errorMessage = error.localizedDescription
+            errorMessage = grantor == nil ? error.localizedDescription : FamilyRecords.failure(error)
         }
     }
 }

@@ -181,7 +181,7 @@ private struct ImagingPDF: UIViewRepresentable {
     }
 }
 
-private func imagingCode(_ code: String?) -> String? {
+func imagingCode(_ code: String?) -> String? {
     guard let code else { return nil }
     let key = "imaging_code_" + code.lowercased()
     let label = key.localized

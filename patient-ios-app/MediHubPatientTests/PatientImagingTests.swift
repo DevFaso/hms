@@ -2,6 +2,17 @@ import XCTest
 @testable import MediHubPatient
 
 final class PatientImagingTests: XCTestCase {
+    func testImagingCodesAndTimestampsArePatientFacing() {
+        XCTAssertEqual(imagingCode("ULTRASOUND"), "imaging_code_ultrasound".localized)
+        XCTAssertEqual(imagingCode("LEFT"), "imaging_code_left".localized)
+        XCTAssertNil(imagingCode("NOT_APPLICABLE"))
+        XCTAssertNil(imagingCode("NEW_CODE"))
+        let timestamp = "2026-09-21T10:15:00Z"
+        XCTAssertNotNil(RecordDateTime.display(timestamp))
+        XCTAssertNotEqual(RecordDateTime.display(timestamp), timestamp)
+        XCTAssertNil(RecordDateTime.display("invalid"))
+    }
+
     override func tearDown() {
         StubURLProtocol.reset()
         super.tearDown()
