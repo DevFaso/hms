@@ -1666,3 +1666,12 @@
 "billing_loading_invoices" = "Cargando facturas…";
 "care_team_current" = "Actual";
 "care_team_former" = "Anterior";
+"enum_vital_source_patient_reported" = "Declarado por el paciente";
+"vitals_body_position" = "Posición corporal";
+"enum_body_position_sitting" = "Sentado";
+"enum_body_position_standing" = "De pie";
+"enum_body_position_supine" = "Boca arriba";
+"enum_body_position_prone" = "Boca abajo";
+"enum_body_position_lying" = "Acostado";
+"enum_body_position_lateral" = "De lado";
+"enum_body_position_seated" = "Sentado";

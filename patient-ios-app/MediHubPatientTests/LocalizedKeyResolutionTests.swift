@@ -198,13 +198,8 @@ final class LocalizedKeyResolutionTests: XCTestCase {
     }
 
     func testPatientScreenLabelsUseTheInAppLanguage() throws {
-        let screens: Set<String> = [
-            "AppointmentDetailView.swift", "AppointmentsView.swift", "BillingView.swift",
-            "CareTeamView.swift", "FamilyAccessView.swift", "MiscViews.swift", "ProxyDetailView.swift",
-            "VisitHistoryView.swift", "VisitSummariesView.swift"
-        ]
-        let files = try swiftSources().filter { screens.contains($0.lastPathComponent) }
-        XCTAssertEqual(files.count, screens.count)
+        let files = try swiftSources().filter { $0.pathComponents.contains("Features") }
+        XCTAssertGreaterThan(files.count, 9)
         let literal = #"(?:\b(?:Label|Button|Text|Section|TextField|DatePicker|Picker|ProgressView|Toggle|LabeledContent|DisclosureGroup|SecureField|Menu|Link|GroupBox|Stepper|navigationTitle|alert|accessibilityLabel|ContentUnavailableView)\(\s*|\bStatusBadge\(text:\s*|\b(?:title|label):\s*)"([^"\\\n]*[A-Za-z][^"\\\n]*)"(?!\.localized)"#
         for file in files {
             let source = stripComments(try String(contentsOf: file, encoding: .utf8))

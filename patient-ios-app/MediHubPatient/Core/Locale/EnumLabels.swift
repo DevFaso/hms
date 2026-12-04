@@ -34,6 +34,7 @@ enum EnumLabel {
         case relationship
         case treatmentPlanStatus = "treatment_plan_status"
         case vitalSource = "vital_source"
+        case bodyPosition = "body_position"
     }
 
     /// `ACKNOWLEDGED`, `acknowledged`, `In Progress` and `in-progress` all

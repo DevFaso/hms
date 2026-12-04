@@ -20,21 +20,27 @@ import org.robolectric.annotation.Config
 class VitalsLanguageScreenTest {
     @get:Rule val compose = createComposeRule()
 
-    private fun checkDetail(entry: String, dateLabel: String) {
+    private fun checkDetail(language: String, entry: String, dateLabel: String, position: String, source: String) {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        com.bitnesttechs.hms.patient.core.locale.LocaleHelper.setLanguage(context, language)
+        com.bitnesttechs.hms.patient.core.network.AppText.init(context)
         val model = mockk<VitalsViewModel>()
-        every { model.isLoading } returns MutableStateFlow(false)
-        every { model.vitals } returns MutableStateFlow(listOf(VitalSignDto(recordedAt = "2026-01-09")))
+        every { model.history } returns MutableStateFlow(
+            VitalHistoryState(vitals = listOf(VitalSignDto(recordedAt = "2026-01-09", source = "PATIENT_REPORTED", bodyPosition = "SITTING")), total = 1, nextPage = null)
+        )
         compose.setContent { VitalsScreen(viewModel = model) }
         compose.onNodeWithText(entry).performClick()
         compose.onNodeWithText(dateLabel).assertIsDisplayed()
+        compose.onNodeWithText(position).assertIsDisplayed()
+        compose.onNodeWithText(source).assertIsDisplayed()
     }
 
     @Test @Config(qualifiers = "fr")
-    fun frenchDetail() = checkDetail("Dernières mesures", "Date et heure")
+    fun frenchDetail() = checkDetail("fr", "Dernières mesures", "Date et heure", "Assis", "Déclaré par le patient")
 
     @Test @Config(qualifiers = "es")
-    fun spanishDetail() = checkDetail("Últimas mediciones", "Fecha y hora")
+    fun spanishDetail() = checkDetail("es", "Últimas mediciones", "Fecha y hora", "Sentado", "Declarado por el paciente")
 
     @Test @Config(qualifiers = "en")
-    fun englishDetail() = checkDetail("Latest Readings", "Date/time")
+    fun englishDetail() = checkDetail("en", "Latest Readings", "Date/time", "Sitting", "Patient-reported")
 }

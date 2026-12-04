@@ -166,11 +166,14 @@ struct VitalDetailSheet: View {
         NavigationStack {
             List {
                 Section("vitals_recorded".localized) {
-                    if let date = vital.recordedAt {
+                    if vital.recordedAt != nil {
                         HStack { Text("date".localized).foregroundColor(.secondary); Spacer(); Text(vital.recordedDateDisplay) }
                     }
                     if let src = vital.source, !src.isEmpty {
                         HStack { Text("vitals_source".localized).foregroundColor(.secondary); Spacer(); Text(vital.sourceDisplay) }
+                    }
+                    if let position = EnumLabel.label(.bodyPosition, vital.bodyPosition, rawFallback: true) {
+                        LabeledContent("vitals_body_position".localized, value: position)
                     }
                     if let by = vital.recordedByName, !by.isEmpty {
                         HStack { Text("vitals_recorded_by".localized).foregroundColor(.secondary); Spacer(); Text(by) }

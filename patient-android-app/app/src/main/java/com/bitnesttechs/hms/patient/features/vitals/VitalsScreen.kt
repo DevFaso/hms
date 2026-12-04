@@ -201,7 +201,7 @@ private fun VitalDetailDialog(vital: VitalSignDto, onDismiss: () -> Unit) {
                 vital.respiratoryRateDisplay?.let { VitalRow(stringResource(R.string.respiratory_rate), it) }
                 vital.bloodGlucoseDisplay?.let { VitalRow(stringResource(R.string.glucose), it) }
                 vital.weightDisplay?.let { VitalRow(stringResource(R.string.weight), it) }
-                vital.bodyPosition?.let { VitalRow(stringResource(R.string.vitals_body_position), it.replace("_", " ").replaceFirstChar { c -> c.uppercase() }) }
+                vital.bodyPositionDisplay?.let { VitalRow(stringResource(R.string.vitals_body_position), it) }
 
                 if (vital.clinicallySignificant == true) {
                     HorizontalDivider()

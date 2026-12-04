@@ -3,6 +3,11 @@ package com.bitnesttechs.hms.patient.core.models
 import com.bitnesttechs.hms.patient.R
 import com.bitnesttechs.hms.patient.core.network.AppText
 import com.squareup.moshi.Json
+import com.bitnesttechs.hms.patient.features.medicalhistory.MedicalHistoryDates
+import com.bitnesttechs.hms.patient.features.messages.ChatTime
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 import com.squareup.moshi.JsonClass
 
 @JsonClass(generateAdapter = true)
@@ -46,19 +51,36 @@ data class VitalSignDto(
     val weightDisplay: String?
         get() = weightKg?.let { "%.1f kg".format(it) }
     val sourceDisplay: String?
-        get() = source?.replace("_", " ")?.split(" ")?.joinToString(" ") { it.lowercase().replaceFirstChar { c -> c.uppercase() } }
+        get() = source?.takeIf { it.isNotBlank() }?.let { raw ->
+            when (raw.trim().uppercase(Locale.ROOT)) {
+                "NURSE_STATION" -> AppText.get(R.string.vital_source_nurse_station)
+                "CLINICAL" -> AppText.get(R.string.vital_source_clinical)
+                "HOME" -> AppText.get(R.string.vital_source_home)
+                "SELF_REPORTED" -> AppText.get(R.string.vital_source_self_reported)
+                "DEVICE" -> AppText.get(R.string.vital_source_device)
+                "TRIAGE" -> AppText.get(R.string.vital_source_triage)
+                "PATIENT_REPORTED" -> AppText.get(R.string.vital_source_patient_reported)
+                else -> AppText.get(R.string.vital_source_unknown)
+            }
+        }
+
+    val bodyPositionDisplay: String?
+        get() = bodyPosition?.takeIf { it.isNotBlank() }?.let { raw ->
+            when (raw.trim().uppercase(Locale.ROOT)) {
+                "SITTING" -> AppText.get(R.string.vital_position_sitting)
+                "STANDING" -> AppText.get(R.string.vital_position_standing)
+                "SUPINE" -> AppText.get(R.string.vital_position_supine)
+                "PRONE" -> AppText.get(R.string.vital_position_prone)
+                "LYING" -> AppText.get(R.string.vital_position_lying)
+                "LATERAL" -> AppText.get(R.string.vital_position_lateral)
+                "SEATED" -> AppText.get(R.string.vital_position_seated)
+                else -> raw
+            }
+        }
+
     val recordedDateDisplay: String
         get() {
-            return try {
-                val parts = recordedAt.take(10).split("-")
-                if (parts.size == 3) {
-                    val months = arrayOf("Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-                    val month = months[parts[1].toInt() - 1]
-                    val day = parts[2].toInt()
-                    val year = parts[0]
-                    "$month $day, $year"
-                } else recordedAt.take(10)
-            } catch (_: Exception) { recordedAt.take(10) }
+            val format = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withLocale(Locale.getDefault())
+            return ChatTime.parse(recordedAt)?.format(format) ?: MedicalHistoryDates.formatDate(recordedAt)
         }
 }

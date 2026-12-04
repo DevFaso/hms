@@ -1666,3 +1666,12 @@
 "billing_loading_invoices" = "Loading invoices…";
 "care_team_current" = "Current";
 "care_team_former" = "Former";
+"enum_vital_source_patient_reported" = "Patient-reported";
+"vitals_body_position" = "Body position";
+"enum_body_position_sitting" = "Sitting";
+"enum_body_position_standing" = "Standing";
+"enum_body_position_supine" = "Lying on back";
+"enum_body_position_prone" = "Lying face down";
+"enum_body_position_lying" = "Lying down";
+"enum_body_position_lateral" = "Lying on side";
+"enum_body_position_seated" = "Seated";

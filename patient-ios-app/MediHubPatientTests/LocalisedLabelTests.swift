@@ -65,7 +65,8 @@ final class LocalisedLabelTests: XCTestCase {
         .referralUrgency: ["ROUTINE", "PRIORITY", "URGENT", "EMERGENCY"],
         .relationship: ["PARENT", "SPOUSE", "CHILD", "CAREGIVER", "LEGAL_GUARDIAN", "SIBLING", "OTHER"],
         .treatmentPlanStatus: ["DRAFT", "IN_REVIEW", "REVISIONS_REQUIRED", "APPROVED", "ARCHIVED", "CANCELLED"],
-        .vitalSource: ["NURSE_STATION", "CLINICAL", "HOME", "SELF_REPORTED", "DEVICE", "TRIAGE"],
+        .vitalSource: ["NURSE_STATION", "CLINICAL", "HOME", "SELF_REPORTED", "DEVICE", "TRIAGE", "PATIENT_REPORTED"],
+        .bodyPosition: ["SITTING", "STANDING", "SUPINE", "PRONE", "LYING", "LATERAL", "SEATED"],
     ]
 
     func testEveryFamilyIsListed() {

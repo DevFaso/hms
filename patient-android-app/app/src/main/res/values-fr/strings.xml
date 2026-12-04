@@ -1299,4 +1299,19 @@
     <string name="vitals_body_position">Position du corps</string>
     <string name="vitals_clinically_significant">⚠ Cliniquement significatif</string>
     <string name="vitals_breaths_per_minute">%1$d respirations/min</string>
+    <string name="vital_source_nurse_station">Poste infirmier</string>
+    <string name="vital_source_clinical">Clinique</string>
+    <string name="vital_source_home">Mesure à domicile</string>
+    <string name="vital_source_self_reported">Auto-déclaré</string>
+    <string name="vital_source_device">Appareil connecté</string>
+    <string name="vital_source_triage">Triage</string>
+    <string name="vital_source_patient_reported">Déclaré par le patient</string>
+    <string name="vital_source_unknown">Inconnu</string>
+    <string name="vital_position_sitting">Assis</string>
+    <string name="vital_position_standing">Debout</string>
+    <string name="vital_position_supine">Allongé sur le dos</string>
+    <string name="vital_position_prone">Allongé sur le ventre</string>
+    <string name="vital_position_lying">Allongé</string>
+    <string name="vital_position_lateral">Allongé sur le côté</string>
+    <string name="vital_position_seated">Assis</string>
 </resources>

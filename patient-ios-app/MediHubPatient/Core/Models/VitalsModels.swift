@@ -93,15 +93,12 @@ struct VitalSignDTO: Codable, Identifiable {
     /// Formatted date for display
     var recordedDateDisplay: String {
         guard let raw = recordedAt else { return "—" }
-        let isoFormatter = ISO8601DateFormatter()
-        isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = isoFormatter.date(from: raw) {
-            return date.formatted(date: .abbreviated, time: .shortened)
-        }
-        isoFormatter.formatOptions = [.withInternetDateTime]
-        if let date = isoFormatter.date(from: raw) {
-            return date.formatted(date: .abbreviated, time: .shortened)
-        }
-        return String(raw.prefix(10))
+        if let timestamp = RecordDateTime.display(raw) { return timestamp }
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.dateFormat = "yyyy-MM-dd"
+        guard let date = parser.date(from: raw) else { return raw }
+        return date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted)
+            .locale(Locale(identifier: LocalizationManager.shared.currentLanguage)))
     }
 }
