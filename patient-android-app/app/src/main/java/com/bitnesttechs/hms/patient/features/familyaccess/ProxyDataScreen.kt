@@ -49,7 +49,6 @@ class ProxyDataViewModel @Inject constructor(
 
     val appointments = MutableStateFlow<List<AppointmentDto>>(emptyList())
     val medications = MutableStateFlow<List<MedicationDto>>(emptyList())
-    val labResults = MutableStateFlow<List<LabResultDto>>(emptyList())
     val invoices = MutableStateFlow<List<InvoiceDto>>(emptyList())
     val healthSummary = MutableStateFlow<HealthSummaryDto?>(null)
     val isLoading = MutableStateFlow(true)
@@ -87,7 +86,6 @@ class ProxyDataViewModel @Inject constructor(
     private fun resetRows() {
         appointments.value = emptyList()
         medications.value = emptyList()
-        labResults.value = emptyList()
         invoices.value = emptyList()
         healthSummary.value = null
         error.value = null
@@ -103,7 +101,6 @@ class ProxyDataViewModel @Inject constructor(
                 when (permission.uppercase()) {
                     "VIEW_APPOINTMENTS" -> appointments.value = api.getProxyAppointments(patientId).required()
                     "VIEW_MEDICATIONS" -> medications.value = pages { api.getProxyMedications(patientId, it) }.distinctBy { it.id }
-                    "VIEW_LAB_RESULTS" -> labResults.value = api.getProxyLabResults(patientId).required()
                     "VIEW_BILLING" -> invoices.value = pages { api.getProxyBilling(patientId, it) }.distinctBy { it.id }
                     "VIEW_RECORDS" -> healthSummary.value = api.getProxyRecords(patientId).required()
                     else -> error.value = AppText.get(R.string.proxy_data_unsupported)
@@ -131,6 +128,22 @@ fun ProxyDataScreen(
     onBack: () -> Unit,
     viewModel: ProxyDataViewModel = androidx.hilt.navigation.compose.hiltViewModel()
 ) {
+    var showingImaging by remember(patientId, permission) { mutableStateOf(false) }
+    if (showingImaging && permission.equals("VIEW_RECORDS", ignoreCase = true) && patientId.isNotBlank()) {
+        androidx.activity.compose.BackHandler { showingImaging = false }
+        key(patientId) {
+            com.bitnesttechs.hms.patient.features.imaging.PatientImagingScreen(proxyPatientId = patientId) {
+                showingImaging = false
+            }
+        }
+        return
+    }
+    if (permission.equals("VIEW_LAB_RESULTS", ignoreCase = true)) {
+        key(patientId) {
+            com.bitnesttechs.hms.patient.features.labresults.LabResultsScreen(onBack, patientId, patientName)
+        }
+        return
+    }
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.error.collectAsState()
     val scope by viewModel.scope.collectAsState()
@@ -159,6 +172,13 @@ fun ProxyDataScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = OnBrandMuted
                         )
+                    }
+                },
+                actions = {
+                    if (permission.equals("VIEW_RECORDS", ignoreCase = true) && patientId.isNotBlank()) {
+                        TextButton(onClick = { showingImaging = true }) {
+                            Text(stringResource(R.string.imaging_title), color = Color.White)
+                        }
                     }
                 },
                 navigationIcon = {
@@ -192,7 +212,6 @@ fun ProxyDataScreen(
                 when (permission.uppercase()) {
                     "VIEW_APPOINTMENTS" -> AppointmentsList(viewModel, padding)
                     "VIEW_MEDICATIONS" -> MedicationsList(viewModel, padding)
-                    "VIEW_LAB_RESULTS" -> LabResultsList(viewModel, padding)
                     "VIEW_BILLING" -> BillingList(viewModel, padding)
                     "VIEW_RECORDS" -> RecordsSummary(viewModel, padding)
                     else -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
@@ -262,37 +281,6 @@ private fun MedicationsList(viewModel: ProxyDataViewModel, padding: PaddingValue
 }
 
 @Composable
-private fun LabResultsList(viewModel: ProxyDataViewModel, padding: PaddingValues) {
-    val results by viewModel.labResults.collectAsState()
-    if (results.isEmpty()) {
-        EmptyState(stringResource(R.string.proxy_no_lab_results), Icons.Default.Science, padding)
-        return
-    }
-    LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(results) { lab ->
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), elevation = CardDefaults.cardElevation(2.dp)) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Science, null, Modifier.size(24.dp), tint = BrandPrimary)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(lab.testName, fontWeight = FontWeight.Bold)
-                        lab.displayDate?.let { Text(it.take(10), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        if (lab.isPending) {
-                            Text(stringResource(R.string.lab_result_pending), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        } else {
-                            lab.valueWithUnit?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        }
-                    }
-                    Surface(shape = RoundedCornerShape(12.dp), color = lab.tone.badgeFill().copy(alpha = 0.15f)) {
-                        Text(stringResource(lab.statusLabelRes), Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, color = lab.tone.onBadge())
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun BillingList(viewModel: ProxyDataViewModel, padding: PaddingValues) {
     val invoices by viewModel.invoices.collectAsState()
     if (invoices.isEmpty()) {
@@ -344,36 +332,19 @@ private fun RecordsSummary(viewModel: ProxyDataViewModel, padding: PaddingValues
                 }
             }
         }
-        // Chronic conditions
-        if (!s.chronicConditions.isNullOrEmpty()) {
-            item {
-                SectionCard(stringResource(R.string.chronic_conditions), Icons.Default.MonitorHeart) {
-                    s.chronicConditions!!.forEach { condition ->
-                        Text("• $condition", style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-            }
-        }
         // Active diagnoses
-        if (!s.activeDiagnoses.isNullOrEmpty()) {
+        if (s.conditions.isNotEmpty()) {
             item {
                 SectionCard(stringResource(R.string.active_diagnoses), Icons.Default.MedicalInformation) {
-                    s.activeDiagnoses!!.forEach { dx ->
+                    s.conditions.forEach { dx ->
                         Text("• $dx", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
         }
-        // Stats
-        item {
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(stringResource(R.string.proxy_summary), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(8.dp))
-                    Text(stringResource(R.string.proxy_medication_count, s.medicationCount), style = MaterialTheme.typography.bodyMedium)
-                    Text(stringResource(R.string.proxy_lab_result_count, s.labResultCount), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
+        // The server's total; the preview rows it sends with the summary are not a count.
+        s.medicationCount?.let { total ->
+            item { Text(stringResource(R.string.proxy_medication_count, total)) }
         }
     }
 }

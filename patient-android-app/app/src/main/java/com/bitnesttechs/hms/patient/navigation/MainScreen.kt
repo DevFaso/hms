@@ -67,6 +67,7 @@ data class DrawerItem(@StringRes val labelRes: Int, val icon: ImageVector, val r
 val drawerItems = listOf(
     DrawerItem(R.string.dashboard, Icons.Default.Home, "tab_dashboard"),
     DrawerItem(R.string.appointments, Icons.Default.CalendarMonth, "tab_appointments"),
+    DrawerItem(R.string.imaging_title, Icons.Default.Image, "patient_imaging"),
     DrawerItem(R.string.lab_results, Icons.Default.Science, "lab_results"),
     DrawerItem(R.string.medications, Icons.Default.Medication, "medications"),
     DrawerItem(R.string.vitals, Icons.Default.Favorite, "vitals"),
@@ -78,6 +79,7 @@ val drawerItems = listOf(
     DrawerItem(R.string.documents, Icons.Default.Description, "documents"),
     DrawerItem(R.string.screenings, Icons.Default.Psychology, "screenings"),
     DrawerItem(R.string.education, Icons.Default.MenuBook, "education"),
+    DrawerItem(R.string.rr_title, Icons.Default.FolderShared, "record_rights"),
     DrawerItem(R.string.health_records, Icons.Default.FolderShared, "health_records"),
     DrawerItem(R.string.medical_history_title, Icons.Default.MedicalInformation, "medical_history"),
     DrawerItem(R.string.notifications, Icons.Default.Notifications, "notifications"),
@@ -168,7 +170,7 @@ fun MainScreen(onLogout: () -> Unit) {
                         // Map sub-screens to their parent tab
                         val dashboardSubRoutes = setOf(
                             "lab_results", "medications", "billing", "vitals",
-                            "pharmacy_invoices", "care_team", "visits", "visit_summaries", "documents", "health_records", "medical_history", "screenings", "education",
+                            "pharmacy_invoices", "care_team", "visits", "visit_summaries", "documents", "record_rights", "health_records", "medical_history", "screenings", "education",
                             "notifications", "sharing_privacy", "family_access"
                         )
                         val activeTab = when (currentRoute) {
@@ -243,6 +245,9 @@ fun MainScreen(onLogout: () -> Unit) {
                 composable("account_phone") {
                     com.bitnesttechs.hms.patient.features.profile.AccountPhoneScreen { navController.popBackStack() }
                 }
+                composable("account_activity") {
+                    com.bitnesttechs.hms.patient.features.profile.AccountActivityScreen { navController.popBackStack() }
+                }
                 composable("authenticator") {
                     com.bitnesttechs.hms.patient.features.account.AuthenticatorScreen(
                         onBack = { navController.popBackStack() }
@@ -258,6 +263,9 @@ fun MainScreen(onLogout: () -> Unit) {
                 }
 
                 // ── Dashboard destinations ────────────────────────────────────────
+                composable("patient_imaging") {
+                    com.bitnesttechs.hms.patient.features.imaging.PatientImagingScreen { navController.popBackStack() }
+                }
                 composable("lab_results") { LabResultsScreen(onBack = { navController.popBackStack() }) }
                 composable("medications") { MedicationsScreen(onBack = { navController.popBackStack() }) }
                 composable("billing") { BillingScreen(onBack = { navController.popBackStack() }) }
@@ -266,10 +274,22 @@ fun MainScreen(onLogout: () -> Unit) {
                 composable("care_team") { CareTeamScreen(onBack = { navController.popBackStack() }) }
                 composable("visits") { VisitHistoryScreen(onBack = { navController.popBackStack() }) }
                 composable("visit_summaries") { VisitSummariesScreen(onBack = { navController.popBackStack() }) }
-                composable("notifications") { NotificationsScreen(onBack = { navController.popBackStack() }) }
+                composable("notifications") {
+                    NotificationsScreen(
+                        onBack = { navController.popBackStack() },
+                        onNavigate = { navController.navigate(it) }
+                    )
+                }
+                composable("notification_messages") {
+                    MessagesScreen(
+                        openUnread = true,
+                        onThreadClick = { navController.navigate("thread/$it") }
+                    )
+                }
                 composable("documents") { DocumentsScreen(onBack = { navController.popBackStack() }) }
                 composable("screenings") { ScreeningsScreen(onBack = { navController.popBackStack() }) }
                 composable("education") { EducationScreen(onBack = { navController.popBackStack() }) }
+                composable("record_rights") { com.bitnesttechs.hms.patient.features.healthrecords.RecordRightsScreen { navController.popBackStack() } }
                 composable("health_records") { HealthRecordsScreen(onBack = { navController.popBackStack() }) }
                 composable("medical_history") { MedicalHistoryScreen(onBack = { navController.popBackStack() }) }
                 composable("sharing_privacy") {

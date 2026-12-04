@@ -2,7 +2,12 @@ import SwiftUI
 
 struct LabResultsView: View {
     var embeddedInNav: Bool = true
-    @StateObject private var vm = LabResultsViewModel()
+    @StateObject private var vm: LabResultsViewModel
+
+    init(embeddedInNav: Bool = true, grantor: String? = nil) {
+        self.embeddedInNav = embeddedInNav
+        _vm = StateObject(wrappedValue: LabResultsViewModel(grantor: grantor))
+    }
     @State private var selectedResult: LabResultDTO?
 
     var body: some View {
@@ -19,25 +24,37 @@ struct LabResultsView: View {
         Group {
             if vm.isLoading, vm.results.isEmpty {
                 ProgressView("loading".localized)
-            } else if vm.results.isEmpty {
-                ContentUnavailableView("no_lab_results".localized,
-                                       systemImage: "testtube.2",
-                                       description: Text("no_lab_results_desc".localized))
             } else {
-                List(vm.results) { result in
-                    Button { selectedResult = result } label: {
-                        LabResultSummaryRow(result: result)
+                List {
+                    if let total = vm.total { Text(String(format: "lab_history_total".localized, total)) }
+                    if let error = vm.errorMessage {
+                        Text(error)
+                        Button("retry".localized) { Task { await vm.retry() } }
+                    } else if vm.results.isEmpty {
+                        Text("no_lab_results".localized)
                     }
-                    .buttonStyle(.plain)
-                }
-                .listStyle(.insetGrouped)
+                    ForEach(vm.results) { result in
+                        if vm.grantor == nil {
+                            Button { selectedResult = result } label: { LabResultSummaryRow(result: result) }
+                                .buttonStyle(.plain)
+                        } else { LabResultSummaryRow(result: result) }
+                    }
+                    if vm.offset > 0 {
+                        Button("lab_history_previous".localized) { Task { await vm.load(start: vm.offset - 20) } }
+                            .disabled(vm.isLoading)
+                    }
+                    if vm.hasMore {
+                        Button("lab_history_next".localized) { Task { await vm.load(start: vm.offset + 20) } }
+                            .disabled(vm.isLoading)
+                    }
+                }.listStyle(.insetGrouped)
             }
         }
         .navigationTitle("lab_results_title".localized)
         .refreshable { await vm.load() }
-        .alert("error".localized, isPresented: .constant(vm.errorMessage != nil)) {
-            Button("ok".localized) { vm.errorMessage = nil }
-        } message: { Text(vm.errorMessage ?? "") }
+        .onChange(of: vm.results.map { $0.id }) { _, ids in
+            if let selected = selectedResult, !ids.contains(selected.id) { selectedResult = nil }
+        }
         .sheet(item: $selectedResult) { result in
             LabResultDetailSheet(result: result)
         }
@@ -196,19 +213,72 @@ struct LabResultDetailSheet: View {
 }
 
 @MainActor
-final class LabResultsViewModel: ObservableObject {
+final class LabResultsViewModel: ObservableObject, FamilyRecordHolder {
+    private var generation = UUID()
     @Published var results: [LabResultDTO] = []
     @Published var isLoading = false
     @Published var errorMessage: String?
 
-    func load() async {
-        isLoading = true
-        do {
-            results = try await APIClient.shared.get(
-                APIEndpoints.labResults,
-                queryItems: [URLQueryItem(name: "limit", value: "50")]
-            )
-        } catch { errorMessage = error.localizedDescription }
+    @Published var total: Int?
+    @Published var offset = 0
+    @Published var hasMore = false
+    let grantor: String?
+    private let client: APIClient
+    private var attemptedOffset = 0
+
+    init(grantor: String? = nil, client: APIClient = .shared) {
+        self.grantor = grantor
+        self.client = client
+        if grantor != nil { FamilyRecords.register(self) }
+    }
+
+    func clearFamilyRecords(reason: String?) {
+        generation = UUID()
+        results = []
+        total = nil
+        offset = 0
+        hasMore = false
+        errorMessage = reason
         isLoading = false
+    }
+
+    func retry() async { await load(start: attemptedOffset) }
+
+    func load(start: Int = 0) async {
+        guard !isLoading, start >= 0 else { return }
+        isLoading = true
+        attemptedOffset = start
+        errorMessage = nil
+        let request = generation
+        defer { if request == generation { isLoading = false } }
+        let path = grantor.map { APIEndpoints.proxyLabResults(patientId: $0) } ?? APIEndpoints.labResults
+        do {
+            let page: [LabResultDTO] = try await client.get(path, queryItems: [
+                URLQueryItem(name: "offset", value: String(start)), URLQueryItem(name: "limit", value: "21")
+            ])
+            var serverTotal = total
+            if start == 0 {
+                do { serverTotal = try await client.get(path + "/count") }
+                catch let APIError.httpError(code, message) where [401, 403].contains(code) {
+                    throw APIError.httpError(statusCode: code, message: message)
+                } catch { serverTotal = nil }
+            }
+            try Task.checkCancellation()
+            guard request == generation else { return }
+            total = serverTotal
+            results = Array(page.prefix(20))
+            offset = start
+            hasMore = page.count > 20
+        } catch {
+            if Task.isCancelled || request != generation { return }
+            var refused = false
+            if case let APIError.httpError(code, _) = error { refused = [401, 403].contains(code) }
+            if grantor != nil || refused {
+                results = []
+                total = nil
+                hasMore = false
+            }
+            errorMessage = grantor == nil ? error.localizedDescription : FamilyRecords.failure(error)
+        }
     }
 }

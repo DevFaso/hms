@@ -10,6 +10,8 @@ struct InvoiceDTO: Codable, Identifiable {
     let amount: Double?
     let balanceDue: Double?
     let balance: Double?
+    let pendingDeclaredAmount: Double?
+    let amountPaid: Double?
     let status: String?
     let facility: String?
     let description: String?
@@ -25,10 +27,6 @@ struct InvoiceDTO: Codable, Identifiable {
 
     var isCancelled: Bool {
         status?.uppercased() == "CANCELLED"
-    }
-
-    var displayBalance: Double {
-        balanceDue ?? balance ?? amount ?? 0
     }
 
     var displayDate: String? {
@@ -120,7 +118,27 @@ struct PharmacyClaimDTO: Codable, Identifiable, Hashable {
     var displayCurrency: String { currency ?? "XOF" }
 }
 
-extension Array where Element == PharmacyPaymentDTO {
-    /// QA D404: what the patient has paid at the pharmacy, voided payments left out.
-    var paidTotal: Double { filter(\.countsTowardPaid).reduce(0) { $0 + ($1.amount ?? 0) } }
+struct HospitalInvoiceDetail: Decodable {
+    let invoice: InvoiceDTO
+    let items: [Line]
+    let payments: [Payment]
+
+    struct Line: Decodable {
+        let itemDescription: String?
+        let totalPrice: Double?
+    }
+    struct Payment: Decodable {
+        let amount: Double
+        let status: String?
+        let paymentMethod: String?
+        var statusLabel: String? {
+            switch status {
+            case "CONFIRMED": return "hospital_payment_confirmed".localized
+            case "PENDING": return "hospital_payment_pending".localized
+            case "REJECTED": return "hospital_payment_rejected".localized
+            case "REVERSED": return "hospital_payment_reversed".localized
+            default: return status
+            }
+        }
+    }
 }

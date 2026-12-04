@@ -27,6 +27,8 @@ enum EnumLabel {
         case paymentMethod = "payment_method"
         case proxyPermission = "proxy_permission"
         case proxyStatus = "proxy_status"
+        case referralType = "referral_type"
+        case referralSpecialty = "referral_specialty"
         case referralStatus = "referral_status"
         case referralUrgency = "referral_urgency"
         case relationship

@@ -518,3 +518,21 @@ extension APIClient {
 // MARK: - Empty placeholder for decode errors
 
 private struct EmptyData: Decodable {}
+
+extension APIClient {
+    func allRecordPages<T: Codable>(_ path: String, size: Int = 50) async throws -> ([T], Int?) {
+        var rows: [T] = []
+        var index = 0
+        while true {
+            try Task.checkCancellation()
+            let page: PageDTO<T> = try await get(path, queryItems: [
+                URLQueryItem(name: "page", value: String(index)), URLQueryItem(name: "size", value: String(size))
+            ])
+            rows.append(contentsOf: page.content)
+            index += 1
+            if page.content.isEmpty || (index >= (page.totalPages ?? 0) && page.last != false) {
+                return (rows, page.totalElements)
+            }
+        }
+    }
+}

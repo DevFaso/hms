@@ -107,6 +107,6 @@ object NetworkModule {
  * reset, the username reminder, MFA, and the imaging, PDF and proxy routes.
  */
 private val privatePaths = listOf("/auth/", "/activation", "/activate-by-phone", "/me/patient/account-phone",
-    "/me/patient/imaging", "/proxy-access/", "/pdf", "/documents", "/printed-cop")
+    "/me/patient/imaging", "/proxy-access/", "/pdf", ".pdf", "/documents", "/printed-cop")
 
 internal fun excludeFromHttpLog(path: String): Boolean = privatePaths.any { path.contains(it, ignoreCase = true) }

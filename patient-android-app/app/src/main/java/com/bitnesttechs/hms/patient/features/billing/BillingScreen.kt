@@ -1,6 +1,8 @@
 package com.bitnesttechs.hms.patient.features.billing
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,23 +38,24 @@ private fun methodLabel(method: String): String = when (method) {
     else -> method
 }
 
-/** PatientPaymentRequestDTO: @Size(max = 500) reference, @Size(max = 1000) notes. */
-private const val REFERENCE_MAX = 500
-private const val NOTES_MAX = 1000
-
 private fun money(amount: Double): String = String.format(Locale.getDefault(), "%,.0f FCFA", amount)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BillingScreen(onBack: () -> Unit = {}, viewModel: BillingViewModel = hiltViewModel()) {
+    var documentInvoice by remember { mutableStateOf<String?>(null) }
+    documentInvoice?.let { InvoiceDocuments(it, viewModel) { documentInvoice = null } }
+    val invoiceCount by viewModel.invoiceCount.collectAsState()
     val invoices by viewModel.invoices.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val loadError by viewModel.loadError.collectAsState()
     val isPaying by viewModel.isPaying.collectAsState()
+    var detailTarget by remember { mutableStateOf<InvoiceDto?>(null) }
+    var paymentError by remember { mutableStateOf<String?>(null) }
     var payTarget by remember { mutableStateOf<InvoiceDto?>(null) }
 
     val snackbarHostState = remember { SnackbarHostState() }
-    val recorded = stringResource(R.string.payment_recorded)
+    val recorded = stringResource(R.string.declaration_success)
     val failed = stringResource(R.string.payment_failed)
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
@@ -67,8 +70,7 @@ fun BillingScreen(onBack: () -> Unit = {}, viewModel: BillingViewModel = hiltVie
                     payTarget = null
                     scope.launch { snackbarHostState.showSnackbar(recorded) }
                 }
-                is BillingEvent.PaymentFailed ->
-                    scope.launch { snackbarHostState.showSnackbar(event.detail?.let { "$failed ($it)" } ?: failed) }
+                is BillingEvent.PaymentFailed -> paymentError = event.detail?.let { "$failed ($it)" } ?: failed
             }
         }
     }
@@ -112,24 +114,9 @@ fun BillingScreen(onBack: () -> Unit = {}, viewModel: BillingViewModel = hiltVie
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            val outstanding = viewModel.totalOutstanding
-            if (outstanding > 0) {
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = WarningAmber.copy(alpha = 0.15f)),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(R.string.outstanding_balance), style = MaterialTheme.typography.bodyMedium)
-                            Text(money(outstanding), style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold, color = WarningAmber)
-                        }
-                    }
-                }
+            invoiceCount?.let { count ->
+                item { Text(stringResource(R.string.records_server_total, count)) }
             }
-
             if (invoices.isEmpty()) {
                 item {
                     Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
@@ -139,26 +126,38 @@ fun BillingScreen(onBack: () -> Unit = {}, viewModel: BillingViewModel = hiltVie
             }
 
             items(invoices) { invoice ->
-                InvoiceCard(invoice = invoice, payEnabled = !isPaying, onPay = { payTarget = invoice })
+                Column {
+                    InvoiceCard(invoice = invoice, payEnabled = !isPaying, onDetail = { detailTarget = invoice }, onPay = { paymentError = null; payTarget = invoice })
+                    if (invoice.id.isNotBlank()) {
+                        TextButton(onClick = { documentInvoice = invoice.id }) {
+                            Text(stringResource(R.string.billing_invoice_documents))
+                        }
+                    }
+                }
             }
             item { Spacer(Modifier.height(16.dp)) }
         }
     }
 
+    detailTarget?.let { target ->
+        HospitalInvoiceSheet(target.id, viewModel, onDismiss = { detailTarget = null })
+    }
     payTarget?.let { invoice ->
         PaymentSheet(
             invoice = invoice,
             isPaying = isPaying,
+            paymentError = paymentError,
             onDismiss = { payTarget = null },
-            onPay = { amount, method, reference, notes ->
-                viewModel.pay(invoice.id, amount, method, reference, notes)
+            onPay = { amount, method, reference, notes, operator ->
+                paymentError = null
+                viewModel.pay(invoice.id, amount, method, reference, notes, operator)
             }
         )
     }
 }
 
 @Composable
-private fun InvoiceCard(invoice: InvoiceDto, payEnabled: Boolean, onPay: () -> Unit) {
+private fun InvoiceCard(invoice: InvoiceDto, payEnabled: Boolean, onDetail: () -> Unit, onPay: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
@@ -186,7 +185,11 @@ private fun InvoiceCard(invoice: InvoiceDto, payEnabled: Boolean, onPay: () -> U
             Spacer(Modifier.height(8.dp))
             HorizontalDivider()
             Spacer(Modifier.height(8.dp))
+            TextButton(onClick = onDetail) { Text(stringResource(R.string.hospital_invoice_details)) }
             AmountRow(stringResource(R.string.invoice_total), money(invoice.totalAmount))
+            if (invoice.pendingDeclaredAmount > 0) {
+                AmountRow(stringResource(R.string.declaration_pending), money(invoice.pendingDeclaredAmount))
+            }
             if (invoice.paidAmount > 0) {
                 AmountRow(stringResource(R.string.invoice_paid), money(invoice.paidAmount), SuccessGreen)
             }
@@ -204,7 +207,7 @@ private fun InvoiceCard(invoice: InvoiceDto, payEnabled: Boolean, onPay: () -> U
                 ) {
                     Icon(Icons.Default.Payments, null)
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.pay_invoice))
+                    Text(stringResource(R.string.declaration_title))
                 }
             }
         }
@@ -233,10 +236,11 @@ private fun AmountRow(label: String, value: String, color: Color = Color.Unspeci
 private fun PaymentSheet(
     invoice: InvoiceDto,
     isPaying: Boolean,
+    paymentError: String?,
     onDismiss: () -> Unit,
-    onPay: (amount: Double, method: String, reference: String?, notes: String?) -> Unit
+    onPay: (amount: Double, method: String, reference: String?, notes: String?, operator: String?) -> Unit
 ) {
-    var amountText by remember { mutableStateOf(String.format(Locale.US, "%.2f", invoice.balanceDue)) }
+    var amountText by remember { mutableStateOf("") }
     var method by remember { mutableStateOf(PAYMENT_METHODS.first()) }
     var reference by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
@@ -244,26 +248,22 @@ private fun PaymentSheet(
 
     val normalised = amountText.replace(',', '.')
     val amount = normalised.toDoubleOrNull()
-    // The backend validates @Digits(integer = 10, fraction = 2); reject a third
-    // decimal here rather than round-trip for a 400.
-    val twoDecimals = normalised.substringAfter('.', "").length <= 2
-    val amountValid = amount != null && amount > 0 && amount <= invoice.balanceDue + 0.005 && twoDecimals
+    var operator by remember { mutableStateOf<String?>(null) }
+    var choosingOperator by remember { mutableStateOf(false) }
+    val error = declarationError(amount, method, operator, reference, notes)
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = { if (!isPaying) onDismiss() }) {
         Column(
-            Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text(stringResource(R.string.pay_invoice), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.payment_sheet_hint, invoice.invoiceNumber, money(invoice.balanceDue)),
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.declaration_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
 
             OutlinedTextField(
                 value = amountText,
                 onValueChange = { amountText = it },
                 label = { Text(stringResource(R.string.payment_amount)) },
-                isError = !amountValid,
-                supportingText = if (!amountValid) ({ Text(stringResource(R.string.payment_amount_invalid)) }) else null,
+                isError = error == R.string.declaration_amount,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
@@ -285,33 +285,87 @@ private fun PaymentSheet(
                 }
             }
 
+            if (method == "MOBILE_MONEY") {
+                Box {
+                    OutlinedButton(onClick = { choosingOperator = true }) {
+                        Text(stringResource(moneyOperators[operator] ?: R.string.declaration_operator))
+                    }
+                    DropdownMenu(expanded = choosingOperator, onDismissRequest = { choosingOperator = false }) {
+                        moneyOperators.forEach { (code, label) ->
+                            DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = { operator = code; choosingOperator = false })
+                        }
+                    }
+                }
+            }
             OutlinedTextField(
                 value = reference,
-                onValueChange = { reference = it.take(REFERENCE_MAX) },
-                label = { Text(stringResource(R.string.payment_reference)) },
+                onValueChange = { reference = it },
+                label = { Text(stringResource(if (method == "CASH") R.string.payment_reference else R.string.declaration_reference)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
                 value = notes,
-                onValueChange = { notes = it.take(NOTES_MAX) },
+                onValueChange = { notes = it },
                 label = { Text(stringResource(R.string.payment_notes)) },
                 modifier = Modifier.fillMaxWidth()
             )
 
+            paymentError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             Button(
-                onClick = { onPay(amount ?: 0.0, method, reference, notes) },
-                enabled = amountValid && !isPaying,
+                onClick = { onPay(amount ?: 0.0, method, reference, notes, operator) },
+                enabled = error == null && !isPaying,
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary)
             ) {
                 if (isPaying) {
                     CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
                 } else {
-                    Text(stringResource(R.string.record_payment), fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.declaration_submit), fontWeight = FontWeight.SemiBold)
                 }
             }
             Spacer(Modifier.height(32.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HospitalInvoiceSheet(id: String, vm: BillingViewModel, onDismiss: () -> Unit) {
+    var detail by remember(id) { mutableStateOf<com.bitnesttechs.hms.patient.core.models.HospitalInvoiceDetail?>(null) }
+    var loading by remember(id) { mutableStateOf(true) }
+    var attempt by remember(id) { mutableIntStateOf(0) }
+    LaunchedEffect(id, attempt) {
+        loading = true
+        detail = try { vm.detail(id) } catch (e: java.io.IOException) { null }
+        loading = false
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        LazyColumn(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { Text(stringResource(R.string.hospital_invoice_details), style = MaterialTheme.typography.titleLarge) }
+            if (loading) item { CircularProgressIndicator() }
+            else if (detail == null) item {
+                Text(stringResource(R.string.hospital_invoice_unavailable))
+                TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.retry)) }
+            }
+            detail?.let { bill ->
+                item { AmountRow(stringResource(R.string.balance_due), money(bill.invoice.balanceDue)) }
+                items(bill.items) { line -> AmountRow(line.itemDescription.orEmpty(), line.totalPrice?.let(::money).orEmpty()) }
+                item { Text(stringResource(R.string.hospital_invoice_payments), style = MaterialTheme.typography.titleMedium) }
+                if (bill.payments.isEmpty()) item { Text(stringResource(R.string.hospital_invoice_no_payments)) }
+                items(bill.payments) { payment ->
+                    val status = when (payment.status) {
+                        "CONFIRMED" -> stringResource(R.string.hospital_payment_confirmed)
+                        "PENDING" -> stringResource(R.string.hospital_payment_pending)
+                        "REJECTED" -> stringResource(R.string.hospital_payment_rejected)
+                        "REVERSED" -> stringResource(R.string.hospital_payment_reversed)
+                        else -> payment.status
+                    }
+                    val label = listOfNotNull(payment.paymentMethod?.let { methodLabel(it) }, status).joinToString(" / ")
+                    AmountRow(label, money(payment.amount))
+                }
+            }
         }
     }
 }

@@ -31,7 +31,12 @@ class HttpLogExclusionTest {
         "proxy imaging" to "/api/me/patient/proxy-access/$id/imaging",
         "proxy imaging report" to "/api/me/patient/proxy-access/$id/imaging/$id/report",
         "proxy PDF" to "/api/me/patient/proxy-access/$id/records/pdf",
-        "own PDF" to "/api/me/patient/invoices/$id/pdf"
+        "proxy imaging image" to "/api/me/patient/proxy-access/$id/imaging/images/$id/content",
+        "own imaging image" to "/api/me/patient/imaging/images/$id/content",
+        "own PDF" to "/api/me/patient/billing/invoices/$id/pdf",
+        "approved record copy PDF" to "/api/me/patient/roi-requests/$id/record.pdf",
+        "printed prescription" to "/api/me/patient/prescriptions/$id/printed-copy",
+        "document download" to "/api/me/patient/documents/$id/download"
     )
 
     @Test

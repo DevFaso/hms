@@ -125,6 +125,18 @@ final class LocalizedKeyResolutionTests: XCTestCase {
         }
     }
 
+    func testSpanishAccountActivityLabelsAreTranslated() throws {
+        let english = try bundle("en")
+        let spanish = try bundle("es")
+        let url = Self.appSourceDirectory.appendingPathComponent("Resources/en.lproj/Localizable.strings")
+        let table = try XCTUnwrap(NSDictionary(contentsOf: url) as? [String: String])
+        for key in table.keys where key.hasPrefix("activity_") {
+            let value = spanish.localizedString(forKey: key, value: Self.missing, table: nil)
+            XCTAssertNotEqual(value, Self.missing, key)
+            XCTAssertNotEqual(value, english.localizedString(forKey: key, value: nil, table: nil), key)
+        }
+    }
+
     func testEveryLocalizedLiteralResolvesInBothBundles() throws {
         var keys = Set<String>()
         for source in try swiftSources() {
@@ -138,6 +150,17 @@ final class LocalizedKeyResolutionTests: XCTestCase {
             XCTAssertTrue(missing.isEmpty,
                           "\(missing.count) key(s) used with .localized resolve to nothing in "
                             + "\(language).lproj: \(missing.joined(separator: ", "))")
+        }
+    }
+
+    func testPaymentConfirmationUsesTheSelectedLanguage() throws {
+        let file = Self.appSourceDirectory.appendingPathComponent("Features/Billing/BillingView.swift")
+        let screen = stripComments(try String(contentsOf: file, encoding: .utf8))
+        let pattern = #"\.alert\(\s*"declaration_success"\.localized,[^}]*?Button\(\s*"([^"]+)"\.localized\)"#
+        let actions = matches(pattern, in: screen)
+        XCTAssertEqual(actions.count, 1)
+        for language in Self.languages {
+            XCTAssertTrue(unresolved(Set(actions), in: try bundle(language)).isEmpty)
         }
     }
 

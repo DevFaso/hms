@@ -26,6 +26,39 @@ interface ApiService {
     @PUT("me/patient/account-phone")
     suspend fun updateOwnAccountPhone(@Body phone: AccountPhone): Response<AccountPhone>
 
+    @GET("me/patient/proxy-access/{patientId}/imaging")
+    suspend fun proxyImagingStudies(@Path("patientId") patientId: String): Response<ApiResponse<List<PatientImagingStudy>>>
+
+    @Streaming
+    @GET("me/patient/proxy-access/{patientId}/imaging/images/{id}/content")
+    suspend fun proxyImagingContent(@Path("patientId") patientId: String, @Path("id") id: String): Response<ResponseBody>
+
+    @GET("me/patient/imaging")
+    suspend fun imagingStudies(): Response<ApiResponse<List<PatientImagingStudy>>>
+
+    @Streaming
+    @GET("me/patient/imaging/images/{id}/content")
+    suspend fun imagingContent(@Path("id") id: String): Response<ResponseBody>
+
+    @GET("me/patient/roi-requests/{requestId}/record.pdf")
+    suspend fun approvedRecordCopy(@Path("requestId") requestId: String): Response<ResponseBody>
+
+    @GET("me/patient/roi-requests")
+    suspend fun recordRequests(): Response<List<RecordRequestDto>>
+
+    @POST("me/patient/roi-requests")
+    suspend fun submitRecordRequest(@Body request: NewRecordRequest): Response<RecordRequestDto>
+
+    @GET("me/patient/prescriptions/{id}/printed-copy")
+    suspend fun printedPrescription(@Path("id") id: String): Response<ResponseBody>
+
+    @GET("audit-logs/user/{userId}")
+    suspend fun ownActivity(
+        @Path("userId") userId: String,
+        @Query("page") page: Int = 0,
+        @Query("size") size: Int = 20
+    ): Response<PageDto<AccountActivityDto>>
+
     @GET("auth/mfa/status")
     suspend fun authenticatorStatus(): AuthenticatorStatus
 
@@ -140,6 +173,9 @@ interface ApiService {
     @PUT("me/patient/profile")
     suspend fun updateProfile(@Body update: PatientProfileUpdateDto): Response<ApiResponse<PatientProfileDto>>
 
+    @DELETE("files/profile-image")
+    suspend fun removeProfileImage(): Response<Unit>
+
     @Multipart
     @POST("files/profile-image")
     suspend fun uploadProfileImage(
@@ -205,6 +241,13 @@ interface ApiService {
      * the registration and the hospital/department pairing; the staff endpoint
      * (POST /appointments) skips both.
      */
+    @GET("me/patient/booking/hospitals/{hospital}/departments/{department}/slots")
+    suspend fun bookingSlots(@Path("hospital") hospital: String, @Path("department") department: String,
+        @Query("date") date: String, @Query("staffId") staffId: String?): Response<ApiResponse<List<PublishedSlot>>>
+
+    @GET("me/patient/appointments/{id}/reschedule-slots")
+    suspend fun rescheduleSlots(@Path("id") id: String, @Query("date") date: String): Response<ApiResponse<List<PublishedSlot>>>
+
     @POST("me/patient/appointments")
     suspend fun bookAppointment(@Body request: BookAppointmentRequest): Response<ApiResponse<AppointmentDto>>
 
@@ -249,9 +292,12 @@ interface ApiService {
     // PatientPortalController.getMyLabResults takes `limit`, not Spring
     // pageable params: `page`/`size` were silently dropped, so every caller
     // got the server default of 20 rows whatever it asked for.
+    @GET("me/patient/lab-results/count")
+    suspend fun labResultTotal(): Response<ApiResponse<Long>>
+
     @GET("me/patient/lab-results")
     suspend fun getLabResults(
-        @Query("limit") limit: Int = 20
+        @Query("limit") limit: Int = 20, @Query("offset") offset: Int? = null
     ): Response<ApiResponse<List<LabResultDto>>>
 
     // ── Medications ───────────────────────────────────────────────────────────
@@ -259,6 +305,9 @@ interface ApiService {
     // a patient with more medications than that was silently shown a slice.
     // The prescriptions tab also joins on these rows for `refillRequestOpen`,
     // which only helps for the prescriptions the window covers.
+    @GET("me/patient/medications/page")
+    suspend fun medicationPage(@Query("page") page: Int, @Query("size") size: Int = 50): Response<ApiResponse<PageDto<MedicationDto>>>
+
     @GET("me/patient/medications")
     suspend fun getMedications(
         @Query("limit") limit: Int = 100
@@ -290,14 +339,23 @@ interface ApiService {
     suspend fun cancelRefill(@Path("refillId") refillId: String): Response<ApiResponse<RefillDto>>
 
     // ── Billing ───────────────────────────────────────────────────────────────
+    @GET("me/patient/billing/invoices/{invoiceId}")
+    suspend fun invoiceDocuments(@Path("invoiceId") invoiceId: String): Response<ApiResponse<InvoiceDocumentDetail>>
+
+    @GET("me/patient/billing/invoices/{invoiceId}/pdf")
+    suspend fun invoicePdf(@Path("invoiceId") invoiceId: String): Response<ResponseBody>
+
+    @GET("me/patient/billing/invoices/{invoiceId}/payments/{paymentId}/receipt")
+    suspend fun receiptPdf(@Path("invoiceId") invoiceId: String, @Path("paymentId") paymentId: String): Response<ResponseBody>
+
     @GET("me/patient/billing/invoices")
     suspend fun getInvoices(
         @Query("page") page: Int = 0,
         @Query("size") size: Int = 20
-    ): Response<ApiResponse<List<InvoiceDto>>>
+    ): Response<ApiResponse<PageDto<InvoiceDto>>>
 
     @GET("me/patient/billing/invoices/{id}")
-    suspend fun getInvoice(@Path("id") id: String): Response<ApiResponse<InvoiceDto>>
+    suspend fun getInvoice(@Path("id") id: String): Response<ApiResponse<HospitalInvoiceDetail>>
 
     @POST("me/patient/billing/invoices/{invoiceId}/pay")
     suspend fun payInvoice(
@@ -318,6 +376,9 @@ interface ApiService {
     ): Response<ApiResponse<PageDto<PharmacyClaimDto>>>
 
     // ── Vitals ────────────────────────────────────────────────────────────────
+    @GET("me/patient/vitals/history")
+    suspend fun vitalHistory(@Query("page") page: Int, @Query("size") size: Int = 10): Response<ApiResponse<PageDto<VitalSignDto>>>
+
     @GET("me/patient/vitals")
     suspend fun getVitals(
         @Query("page") page: Int = 0,
@@ -335,6 +396,9 @@ interface ApiService {
         @Query("size") size: Int = 20
     ): Response<ApiResponse<List<EncounterDto>>>
 
+    @GET("encounters/{encounterId}/avs")
+    suspend fun getVisitDocument(@Path("encounterId") encounterId: String): Response<VisitDocumentDto>
+
     @GET("me/patient/after-visit-summaries")
     suspend fun getAfterVisitSummaries(
         @Query("page") page: Int = 0,
@@ -347,7 +411,8 @@ interface ApiService {
     suspend fun getDocuments(
         @Query("page") page: Int = 0,
         @Query("size") size: Int = 50,
-        @Query("sort") sort: String = "createdAt,desc"
+        @Query("sort") sort: String = "createdAt,desc",
+        @Query("documentType") documentType: String? = null
     ): Response<ApiResponse<PageDto<DocumentDto>>>
 
     /**
@@ -381,10 +446,7 @@ interface ApiService {
     suspend fun getImmunizations(): Response<ApiResponse<List<ImmunizationDto>>>
 
     @GET("me/patient/referrals")
-    suspend fun getReferrals(
-        @Query("page") page: Int = 0,
-        @Query("size") size: Int = 20
-    ): Response<ApiResponse<List<ReferralDto>>>
+    suspend fun getReferrals(): Response<ApiResponse<List<ReferralDto>>>
 
     @GET("me/patient/treatment-plans")
     suspend fun getTreatmentPlans(
@@ -497,8 +559,11 @@ interface ApiService {
     suspend fun getProxyMedications(@Path("patientId") patientId: String, @Query("page") page: Int,
                                     @Query("size") size: Int = 50): Response<ApiResponse<PageDto<MedicationDto>>>
 
+    @GET("me/patient/proxy-access/{patientId}/lab-results/count")
+    suspend fun proxyLabResultTotal(@Path("patientId") patientId: String): Response<ApiResponse<Long>>
+
     @GET("me/patient/proxy-access/{patientId}/lab-results")
-    suspend fun getProxyLabResults(@Path("patientId") patientId: String, @Query("limit") limit: Int = 50): Response<ApiResponse<List<LabResultDto>>>
+    suspend fun getProxyLabResults(@Path("patientId") patientId: String, @Query("limit") limit: Int = 50, @Query("offset") offset: Int? = null): Response<ApiResponse<List<LabResultDto>>>
 
     @GET("me/patient/proxy-access/{patientId}/billing")
     suspend fun getProxyBilling(@Path("patientId") patientId: String, @Query("page") page: Int, @Query("size") size: Int = 50): Response<ApiResponse<PageDto<InvoiceDto>>>
