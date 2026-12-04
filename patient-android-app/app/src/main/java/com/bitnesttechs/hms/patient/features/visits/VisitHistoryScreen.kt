@@ -165,7 +165,7 @@ private fun EncounterRow(encounter: EncounterDto, onClick: () -> Unit) {
                     Text(it, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                encounter.chiefComplaint?.let {
+                encounter.displayComplaint?.let {
                     Text(it, style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                 }
@@ -209,13 +209,15 @@ private fun EncounterDetailSheet(
             DetailRow(stringResource(R.string.type_label), stringResource(EncounterType.fromWire(encounter.encounterType).labelRes))
             DetailRow(stringResource(R.string.date), formatDate(encounter.encounterDate))
             encounter.department?.let { DetailRow(stringResource(R.string.department), it) }
-            encounter.diagnosis?.let { DetailRow(stringResource(R.string.visit_diagnosis), it) }
+            encounter.signedAssessment?.let { DetailRow(stringResource(R.string.patient_visit_assessment), it) }
+            if (encounter.notePendingSignature) Text(stringResource(R.string.patient_note_pending))
             encounter.notes?.let { DetailRow(stringResource(R.string.notes), it) }
             summary?.let { s ->
                 Spacer(Modifier.height(8.dp))
                 Text(stringResource(R.string.doc_type_discharge_summary), style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold)
                 HorizontalDivider()
+                if (s.pendingSignature) Text(stringResource(R.string.patient_summary_pending))
                 s.dischargingProviderName?.let { DetailRow(stringResource(R.string.provider_fallback), it) }
                 s.dischargeDiagnosis?.let { DetailRow(stringResource(R.string.visit_diagnosis), it) }
                 s.dischargeCondition?.let { DetailRow(stringResource(R.string.visit_condition), it) }
@@ -275,6 +277,8 @@ private fun SummaryCard(summary: DischargeSummaryDto) {
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+
+            if (summary.pendingSignature) Text(stringResource(R.string.patient_summary_pending))
 
             // Expandable body
             if (expanded) {

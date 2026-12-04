@@ -102,7 +102,12 @@ struct EncounterRowView: View {
             if let dept = encounter.department {
                 Text(dept).font(.subheadline).foregroundColor(.secondary)
             }
-            if let complaint = encounter.chiefComplaint {
+            if encounter.notePendingSignature == true { Text("patient_note_pending".localized) }
+            if let assessment = encounter.signedAssessment, !assessment.isEmpty {
+                Text("patient_visit_assessment".localized).font(.caption)
+                Text(assessment)
+            }
+            if let complaint = encounter.reason {
                 Text(complaint).font(.caption).foregroundColor(.secondary).lineLimit(2)
             }
             if let date = encounter.date {
@@ -162,6 +167,7 @@ struct AfterVisitSummaryCard: View {
             }
             .buttonStyle(.plain)
 
+            if summary.pendingSignature == true { Text("patient_summary_pending".localized) }
             if isExpanded {
                 Divider()
 

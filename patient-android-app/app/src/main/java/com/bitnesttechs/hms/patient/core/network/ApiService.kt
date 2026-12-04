@@ -348,6 +348,9 @@ interface ApiService {
         @Query("size") size: Int = 20
     ): Response<ApiResponse<List<EncounterDto>>>
 
+    @GET("encounters/{encounterId}/avs")
+    suspend fun getVisitDocument(@Path("encounterId") encounterId: String): Response<VisitDocumentDto>
+
     @GET("me/patient/after-visit-summaries")
     suspend fun getAfterVisitSummaries(
         @Query("page") page: Int = 0,

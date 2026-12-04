@@ -20,6 +20,12 @@ class VisitSummariesViewModel @Inject constructor(
 
     init { load() }
 
+    suspend fun document(id: String): com.bitnesttechs.hms.patient.core.models.VisitDocumentDto {
+        val response = api.getVisitDocument(id)
+        if (!response.isSuccessful) throw retrofit2.HttpException(response)
+        return requireNotNull(response.body()?.takeIf { it.encounterId == id })
+    }
+
     fun load() {
         viewModelScope.launch {
             isLoading.value = true

@@ -48,6 +48,7 @@ struct VisitSummariesView: View {
 
 struct VisitSummaryCard: View {
     let summary: AfterVisitSummaryDTO
+    @State private var showingDocument = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -55,6 +56,13 @@ struct VisitSummaryCard: View {
             // ── Header ──
             headerSection
                 .padding(16)
+            if summary.pendingSignature == true { Text("patient_summary_pending".localized).padding(.horizontal) }
+
+            if let id = summary.encounterId, !id.isEmpty {
+                Button("visit_document".localized) { showingDocument = true }
+                    .padding(.horizontal)
+                    .sheet(isPresented: $showingDocument) { VisitDocumentView(id: id).id(id) }
+            }
 
             Divider()
 
@@ -438,4 +446,366 @@ final class VisitSummariesViewModel: ObservableObject {
         )) ?? []
         isLoading = false
     }
+}
+
+struct VisitBloodGroup: Decodable {
+    let declared: String?
+    let confirmed: String?
+    let confirmedAt: String?
+    let confirmedHospitalName: String?
+    let discrepancy: Bool?
+}
+
+struct PatientVisitDocument: Decodable {
+    let socialHistory: VisitSocialHistory?
+    let orderedTests: [VisitOrder]?
+    let currentMedications: [VisitMedication]?
+
+    var medicationGroups: [[VisitMedication]] {
+        var groups = [[VisitMedication]]()
+        var indexByDrug = [String: Int]()
+        for line in currentMedications ?? [] {
+            if let key = nonblank(line.drugKey) {
+                if let index = indexByDrug[key] {
+                    groups[index].append(line)
+                    continue
+                }
+                indexByDrug[key] = groups.count
+            }
+            groups.append([line])
+        }
+        return groups
+    }
+    let vitalSigns: VisitVitals?
+    let patientBloodType: String?
+    let patientBloodGroup: VisitBloodGroup?
+
+    private func nonblank(_ value: String?) -> String? {
+        guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return value
+    }
+
+    var confirmedGroup: String? { nonblank(patientBloodGroup?.confirmed) }
+    var declaredGroup: String? { nonblank(patientBloodGroup?.declared) ?? nonblank(patientBloodType) }
+    var conflictingGroup: String? {
+        guard let confirmedGroup, let declaredGroup,
+              patientBloodGroup?.discrepancy ?? (confirmedGroup != declaredGroup) else { return nil }
+        return declaredGroup
+    }
+
+    let patientName: String?
+    let patientDateOfBirth: String?
+    let patientMrn: String?
+    let visitDate: String?
+    let providerName: String?
+    let departmentName: String?
+    let hospitalName: String?
+    let signedAt: String?
+    let signedByName: String?
+    let followUpAppointmentDate: String?
+    let followUpAppointmentTime: String?
+    let followUpClinicianName: String?
+    let followUpDepartmentName: String?
+    let hospitalPhone: String?
+    let departmentPhone: String?
+    let allergies: [VisitAllergy]?
+    let medicalHistory: [VisitMedical]?
+    let surgicalHistory: [VisitSurgical]?
+    let familyHistory: [VisitFamily]?
+    let noteAddenda: [VisitAddendum]?
+    static func load(id: String, client: APIClient = .shared) async throws -> Self {
+        let value: Self = try await client.get("/encounters/\(id)/avs")
+        guard value.encounterId == id else { throw URLError(.badServerResponse) }
+        return value
+    }
+
+    let encounterId: String
+    let pendingSignature: Bool?
+    let dischargeDiagnoses: [String]?
+    let chiefComplaint: String?
+    let clinicalAssessment: String?
+    let clinicalPlan: String?
+    let prescriptionSummary: String?
+    let referralSummary: String?
+    let followUpInstructions: String?
+    let patientEducationMaterials: String?
+}
+
+private struct VisitDocumentView: View {
+    let id: String
+    @State private var document: PatientVisitDocument?
+    @State private var failed = false
+    @State private var attempt = 0
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if let doc = document {
+                        if doc.pendingSignature == true { Text("patient_summary_pending".localized) }
+                        section("visit_document_patient", doc.patientName)
+                        section("visit_document_birth", doc.patientDateOfBirth)
+                        section("visit_document_mrn", doc.patientMrn)
+                        if let confirmed = doc.confirmedGroup {
+                            section("visit_document_blood", confirmed)
+                            Text(["visit_document_confirmed".localized, doc.patientBloodGroup?.confirmedHospitalName,
+                                  doc.patientBloodGroup?.confirmedAt].compactMap { $0 }.joined(separator: " · "))
+                            if let conflicting = doc.conflictingGroup {
+                                Text(String(format: "visit_document_discrepancy".localized, conflicting))
+                                    .foregroundStyle(.red)
+                            }
+                        } else if let declared = doc.declaredGroup {
+                            section("visit_document_blood", [declared, "visit_document_declared".localized].joined(separator: " · "))
+                        }
+                        section("visit_document_date", doc.visitDate)
+                        if let social = doc.socialHistory {
+                            section("visit_document_tobacco", social.tobaccoUse.map { ($0 ? "visit_document_yes" : "visit_document_no").localized })
+                            section("visit_document_alcohol", social.alcoholUse.map { ($0 ? "visit_document_yes" : "visit_document_no").localized })
+                            section("visit_document_occupation", social.occupation)
+                        }
+                        if let vitals = doc.vitalSigns { VisitVitalSigns(vitals: vitals) }
+                        VisitOrders(orders: (doc.orderedTests ?? []).filter { $0.kind == "LAB" || $0.kind == "IMAGING" })
+                        section("visit_document_hospital", doc.hospitalName)
+                        section("visit_document_department", doc.departmentName)
+                        section("visit_document_provider", doc.providerName)
+                        section("visit_document_signature", [doc.signedByName, doc.signedAt].compactMap { $0 }.joined(separator: " · "))
+                        section("visit_document_follow_up", [doc.followUpAppointmentDate, doc.followUpAppointmentTime, doc.followUpDepartmentName, doc.followUpClinicianName].compactMap { $0 }.joined(separator: " · "))
+                        section("visit_document_contact", [doc.departmentPhone, doc.hospitalPhone].compactMap { $0 }.joined(separator: " · "))
+                        section("visit_document_allergy", doc.allergies?.map { row in
+                            [row.allergen, row.reaction, row.severity].compactMap { $0 }.joined(separator: " · ")
+                        }.joined(separator: "\n"))
+                        section("visit_document_medical", doc.medicalHistory?.map { row in
+                            [row.condition, row.status].compactMap { $0 }.joined(separator: " · ")
+                        }.joined(separator: "\n"))
+                        section("visit_document_surgical", doc.surgicalHistory?.map { row in
+                            [row.procedure, row.date].compactMap { $0 }.joined(separator: " · ")
+                        }.joined(separator: "\n"))
+                        section("visit_document_family", doc.familyHistory?.map { row in
+                            [row.relationship, row.condition].compactMap { $0 }.joined(separator: " · ")
+                        }.joined(separator: "\n"))
+                        section("visit_document_addenda", doc.noteAddenda?.filter { $0.signedAt != nil }.map { row in
+                            [row.content, row.authorName, row.authorCredentials, row.signedAt].compactMap { $0 }.joined(separator: " · ")
+                        }.joined(separator: "\n"))
+                        section("visit_document_diagnoses", doc.dischargeDiagnoses?.joined(separator: "\n"))
+                        section("visit_document_chief_complaint", doc.chiefComplaint)
+                        section("visit_document_clinical_assessment", doc.clinicalAssessment)
+                        section("visit_document_clinical_plan", doc.clinicalPlan)
+                        section("visit_document_prescription_summary", doc.prescriptionSummary)
+                        if !doc.medicationGroups.isEmpty { VisitMedicationGroups(groups: doc.medicationGroups) }
+                        section("visit_document_referral_summary", doc.referralSummary)
+                        section("visit_document_follow_up_instructions", doc.followUpInstructions)
+                        section("visit_document_patient_education_materials", doc.patientEducationMaterials)
+                    } else if failed {
+                        Text("visit_document_error".localized)
+                        Button("retry".localized) { attempt += 1 }
+                    } else {
+                        ProgressView()
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+            }
+            .navigationTitle("visit_document".localized)
+            .task(id: attempt) {
+                failed = false
+                do {
+                    let value = try await PatientVisitDocument.load(id: id)
+                    guard !Task.isCancelled else { return }
+                    document = value
+                } catch {
+                    if !Task.isCancelled { failed = true }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func section(_ key: String, _ value: String?) -> some View {
+        if let value, !value.isEmpty {
+            VStack(alignment: .leading) {
+                Text(key.localized).font(.headline)
+                Text(value)
+            }
+        }
+    }
+}
+
+struct VisitAllergy: Decodable {
+    let allergen: String?
+    let reaction: String?
+    let severity: String?
+}
+
+struct VisitMedical: Decodable {
+    let condition: String?
+    let status: String?
+}
+
+struct VisitSurgical: Decodable {
+    let procedure: String?
+    let date: String?
+}
+
+struct VisitFamily: Decodable {
+    let relationship: String?
+    let condition: String?
+}
+
+struct VisitAddendum: Decodable {
+    let content: String?
+    let authorName: String?
+    let authorCredentials: String?
+    let signedAt: String?
+}
+
+struct VisitVitals: Decodable {
+    let recordedAt: String?
+    let systolicBpMmHg: Int?
+    let diastolicBpMmHg: Int?
+    let heartRateBpm: Int?
+    let respiratoryRateBpm: Int?
+    let temperatureCelsius: Double?
+    let spo2Percent: Int?
+    let bloodGlucoseMgDl: Int?
+    let weightKg: Double?
+    let heightCm: Double?
+    let bmi: Double?
+    let painScore: Int?
+    let flagged: Bool?
+    let valueFlags: [String: String]?
+}
+
+private struct VisitVitalSigns: View {
+    let vitals: VisitVitals
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("visit_document_vitals".localized).font(.headline)
+            if vitals.flagged == true { Text("visit_document_vitals_flagged".localized) }
+            if let recorded = vitals.recordedAt { Text("visit_document_recorded_at".localized + " " + recorded) }
+            if vitals.systolicBpMmHg != nil || vitals.diastolicBpMmHg != nil {
+                let pressure = [vitals.systolicBpMmHg, vitals.diastolicBpMmHg].map { $0?.formatted() ?? "—" }.joined(separator: "/")
+                measurement("visit_document_blood_pressure", pressure + " mmHg",
+                            vitals.valueFlags?["systolicBpMmHg"] ?? vitals.valueFlags?["diastolicBpMmHg"])
+            }
+            if let value = vitals.heartRateBpm { measurement("visit_document_heart_rate", value.formatted() + " /min", vitals.valueFlags?["heartRateBpm"]) }
+            if let value = vitals.respiratoryRateBpm { measurement("visit_document_respiratory_rate", value.formatted() + " /min", vitals.valueFlags?["respiratoryRateBpm"]) }
+            if let value = vitals.temperatureCelsius { measurement("visit_document_temperature", value.formatted() + " °C", vitals.valueFlags?["temperatureCelsius"]) }
+            if let value = vitals.spo2Percent { measurement("visit_document_spo2", value.formatted() + " %", vitals.valueFlags?["spo2Percent"]) }
+            if let value = vitals.bloodGlucoseMgDl { measurement("visit_document_glucose", value.formatted() + " mg/dL", vitals.valueFlags?["bloodGlucoseMgDl"]) }
+            if let value = vitals.weightKg { measurement("visit_document_weight", value.formatted() + " kg", vitals.valueFlags?["weightKg"]) }
+            if let value = vitals.heightCm { measurement("visit_document_height", value.formatted() + " cm", vitals.valueFlags?["heightCm"]) }
+            if let value = vitals.bmi { measurement("visit_document_bmi", value.formatted() + " kg/m²", vitals.valueFlags?["bmi"]) }
+            if let value = vitals.painScore { measurement("visit_document_pain", value.formatted() + " /10", vitals.valueFlags?["painScore"]) }
+        }
+    }
+
+    private func measurement(_ label: String, _ value: String, _ flag: String?) -> some View {
+        let flags = ["LOW": "visit_document_flag_low", "HIGH": "visit_document_flag_high", "ABNORMAL": "visit_document_flag_abnormal"]
+        return Text([label.localized, value, flag.flatMap { flags[$0]?.localized }].compactMap { $0 }.joined(separator: " · "))
+    }
+}
+
+struct VisitMedication: Decodable {
+    let name: String?
+    let dosage: String?
+    let frequency: String?
+    let startDate: String?
+    let prescriberName: String?
+    let drugKey: String?
+}
+
+private struct VisitMedicationGroups: View {
+    let groups: [[VisitMedication]]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("visit_document_current_medications".localized).font(.headline)
+            ForEach(groups.indices, id: \.self) { index in
+                let lines = groups[index]
+                ForEach(lines.indices, id: \.self) { lineIndex in
+                    let line = lines[lineIndex]
+                    Text([line.name, line.dosage, line.frequency].compactMap { $0 }.joined(separator: " · "))
+                    if let date = line.startDate { Text(String(format: "visit_document_since".localized, date)) }
+                    if let name = line.prescriberName { Text(String(format: "visit_document_prescribed_by".localized, name)) }
+                }
+                if lines.count > 1 { Text("visit_document_duplicate_medicine_patient".localized).foregroundStyle(.red) }
+            }
+        }
+    }
+}
+
+struct VisitOrder: Decodable {
+    let kind: String?
+    let name: String?
+    let status: String?
+    let impression: String?
+    let results: [VisitLabValue]?
+}
+
+struct VisitLabValue: Decodable {
+    let value: String?
+    let unit: String?
+    let referenceRange: String?
+    let abnormalFlag: String?
+    let corrected: Bool?
+}
+
+private struct VisitOrders: View {
+    let orders: [VisitOrder]
+    private static let statuses = [
+        "IMAGING/CANCELLED": "visit_document_imaging_cancelled",
+        "IMAGING/COMPLETED": "visit_document_imaging_completed",
+        "IMAGING/DRAFT": "visit_document_imaging_draft",
+        "IMAGING/IN_PROGRESS": "visit_document_imaging_in_progress",
+        "IMAGING/ORDERED": "visit_document_imaging_ordered",
+        "IMAGING/PENDING_AUTHORIZATION": "visit_document_imaging_pending_authorization",
+        "IMAGING/RESULTS_AVAILABLE": "visit_document_imaging_results_available",
+        "IMAGING/SCHEDULED": "visit_document_imaging_scheduled",
+        "LAB/AWAITING_RELEASE": "visit_document_lab_awaiting_release",
+        "LAB/CANCELLED": "visit_document_lab_cancelled",
+        "LAB/COLLECTED": "visit_document_lab_collected",
+        "LAB/COMPLETED": "visit_document_lab_completed",
+        "LAB/ENTERED_IN_ERROR": "visit_document_lab_entered_in_error",
+        "LAB/IN_PROGRESS": "visit_document_lab_in_progress",
+        "LAB/ORDERED": "visit_document_lab_ordered",
+        "LAB/PENDING": "visit_document_lab_pending",
+        "LAB/RECEIVED": "visit_document_lab_received",
+        "LAB/RESULTED": "visit_document_lab_resulted",
+        "LAB/VERIFIED": "visit_document_lab_verified",
+    ]
+    private static let flags = ["ABNORMAL_LOW": "visit_document_flag_low", "ABNORMAL_HIGH": "visit_document_flag_high",
+                                "ABNORMAL": "visit_document_flag_abnormal", "CRITICAL": "visit_document_flag_critical"]
+
+    var body: some View {
+        if !orders.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("visit_document_tests".localized).font(.headline)
+                ForEach(orders.indices, id: \.self) { index in
+                    let order = orders[index]
+                    Text(order.name ?? "visit_document_not_provided".localized).bold()
+                    if let kind = order.kind, let status = order.status, let key = Self.statuses[kind + "/" + status] {
+                        Text(key.localized)
+                    }
+                    if order.kind == "IMAGING" {
+                        if let impression = order.impression { Text(impression) }
+                    } else if let results = order.results {
+                        ForEach(results.indices, id: \.self) { index in
+                            let result = results[index]
+                            Text([result.value, result.unit].compactMap { $0 }.joined(separator: " "))
+                            if let range = result.referenceRange { Text("visit_document_reference".localized + " " + range) }
+                            if let code = result.abnormalFlag, let key = Self.flags[code] { Text(key.localized) }
+                            if result.corrected == true { Text("visit_document_corrected".localized) }
+                        }
+                    }
+                }
+                Text("visit_document_tests_release_note".localized)
+            }
+        }
+    }
+}
+
+struct VisitSocialHistory: Decodable {
+    let tobaccoUse: Bool?
+    let alcoholUse: Bool?
+    let occupation: String?
 }

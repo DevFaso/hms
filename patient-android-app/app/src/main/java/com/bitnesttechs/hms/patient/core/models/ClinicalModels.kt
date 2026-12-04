@@ -5,6 +5,8 @@ import com.squareup.moshi.JsonClass
 
 @JsonClass(generateAdapter = true)
 data class EncounterDto(
+    val notePendingSignature: Boolean = false,
+    val note: EncounterPatientNote? = null,
     @Json(name = "id") val id: String = "",
     @Json(name = "encounterDate") val encounterDate: String = "",
     @Json(name = "type") val type: String? = null,
@@ -16,11 +18,22 @@ data class EncounterDto(
     @Json(name = "department") val department: String? = null,
     @Json(name = "departmentName") val departmentName: String? = null,
     @Json(name = "hospitalName") val hospitalName: String? = null,
-    @Json(name = "notes") val notes: String? = null
-)
+    @Json(name = "notes") val notes: String? = null,
+    val appointmentReason: String? = null
+) {
+    val signedAssessment: String? get() = note?.takeIf { it.isSigned }?.assessment
+    val displayComplaint: String? get() = listOf(note?.takeIf { it.isSigned }?.chiefComplaint, chiefComplaint,
+        appointmentReason).firstOrNull { !it.isNullOrBlank() }
+}
+
+@JsonClass(generateAdapter = true)
+data class EncounterPatientNote(val signedAt: String?, val assessment: String?, val chiefComplaint: String?) {
+    val isSigned: Boolean get() = !signedAt.isNullOrBlank()
+}
 
 @JsonClass(generateAdapter = true)
 data class DischargeSummaryDto(
+    val pendingSignature: Boolean = false,
     @Json(name = "id") val id: String = "",
     @Json(name = "patientId") val patientId: String? = null,
     @Json(name = "patientName") val patientName: String? = null,
@@ -292,3 +305,151 @@ data class ImmunizationDto(
     @Json(name = "nextDueDate") val nextDueDate: String? = null,
     @Json(name = "notes") val notes: String? = null
 )
+
+@JsonClass(generateAdapter = true)
+data class VisitDocumentDto(
+    val socialHistory: VisitSocialHistory?,
+    val orderedTests: List<VisitOrder>?,
+    val currentMedications: List<VisitMedication>?,
+    val vitalSigns: VisitVitals?,
+    val patientBloodType: String?,
+    val patientBloodGroup: VisitBloodGroup?,
+    val patientName: String?,
+    val patientDateOfBirth: String?,
+    val patientMrn: String?,
+    val visitDate: String?,
+    val providerName: String?,
+    val departmentName: String?,
+    val hospitalName: String?,
+    val signedAt: String?,
+    val signedByName: String?,
+    val followUpAppointmentDate: String?,
+    val followUpAppointmentTime: String?,
+    val followUpClinicianName: String?,
+    val followUpDepartmentName: String?,
+    val hospitalPhone: String?,
+    val departmentPhone: String?,
+    val allergies: List<VisitAllergy>?,
+    val medicalHistory: List<VisitMedical>?,
+    val surgicalHistory: List<VisitSurgical>?,
+    val familyHistory: List<VisitFamily>?,
+    val noteAddenda: List<VisitAddendum>?,
+    val encounterId: String,
+    val pendingSignature: Boolean?,
+    val dischargeDiagnoses: List<String>?,
+    val chiefComplaint: String?,
+    val clinicalAssessment: String?,
+    val clinicalPlan: String?,
+    val prescriptionSummary: String?,
+    val referralSummary: String?,
+    val followUpInstructions: String?,
+    val patientEducationMaterials: String?,
+) {
+    fun medicationGroups(): List<List<VisitMedication>> {
+        val groups = mutableListOf<MutableList<VisitMedication>>()
+        val byDrug = mutableMapOf<String, MutableList<VisitMedication>>()
+        for (line in currentMedications.orEmpty()) {
+            val key = line.drugKey
+            if (key.isNullOrBlank()) groups.add(mutableListOf(line))
+            else byDrug.getOrPut(key) { mutableListOf<VisitMedication>().also(groups::add) }.add(line)
+        }
+        return groups
+    }
+
+    val confirmedGroup get() = patientBloodGroup?.confirmed?.takeIf(String::isNotBlank)
+    val declaredGroup get() = patientBloodGroup?.declared?.takeIf(String::isNotBlank) ?: patientBloodType?.takeIf(String::isNotBlank)
+    val conflictingGroup get() = declaredGroup?.takeIf {
+        confirmedGroup != null && (patientBloodGroup?.discrepancy ?: (confirmedGroup != it))
+    }
+}
+
+@JsonClass(generateAdapter = true)
+data class VisitBloodGroup(
+    val declared: String?,
+    val confirmed: String?,
+    val confirmedAt: String?,
+    val confirmedHospitalName: String?,
+    val discrepancy: Boolean?,
+)
+
+@JsonClass(generateAdapter = true)
+data class VisitAllergy(
+    val allergen: String?,
+    val reaction: String?,
+    val severity: String?,
+)
+
+@JsonClass(generateAdapter = true)
+data class VisitMedical(
+    val condition: String?,
+    val status: String?,
+)
+
+@JsonClass(generateAdapter = true)
+data class VisitSurgical(
+    val procedure: String?,
+    val date: String?,
+)
+
+@JsonClass(generateAdapter = true)
+data class VisitFamily(
+    val relationship: String?,
+    val condition: String?,
+)
+
+@JsonClass(generateAdapter = true)
+data class VisitAddendum(
+    val content: String?,
+    val authorName: String?,
+    val authorCredentials: String?,
+    val signedAt: String?,
+)
+
+@JsonClass(generateAdapter = true)
+data class VisitVitals(
+    val recordedAt: String?,
+    val systolicBpMmHg: Int?,
+    val diastolicBpMmHg: Int?,
+    val heartRateBpm: Int?,
+    val respiratoryRateBpm: Int?,
+    val temperatureCelsius: Double?,
+    val spo2Percent: Int?,
+    val bloodGlucoseMgDl: Int?,
+    val weightKg: Double?,
+    val heightCm: Double?,
+    val bmi: Double?,
+    val painScore: Int?,
+    val flagged: Boolean?,
+    val valueFlags: Map<String, String>?,
+)
+
+@JsonClass(generateAdapter = true)
+data class VisitMedication(
+    val name: String?,
+    val dosage: String?,
+    val frequency: String?,
+    val startDate: String?,
+    val prescriberName: String?,
+    val drugKey: String?,
+)
+
+@JsonClass(generateAdapter = true)
+data class VisitOrder(
+    val kind: String?,
+    val name: String?,
+    val status: String?,
+    val impression: String?,
+    val results: List<VisitLabValue>?,
+)
+
+@JsonClass(generateAdapter = true)
+data class VisitLabValue(
+    val value: String?,
+    val unit: String?,
+    val referenceRange: String?,
+    val abnormalFlag: String?,
+    val corrected: Boolean?,
+)
+
+@JsonClass(generateAdapter = true)
+data class VisitSocialHistory(val tobaccoUse: Boolean?, val alcoholUse: Boolean?, val occupation: String?)
