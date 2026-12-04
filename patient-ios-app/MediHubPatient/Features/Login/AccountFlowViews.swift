@@ -55,7 +55,7 @@ struct UsernameReminderView: View {
 struct ForgotPasswordView: View {
     @Environment(\.dismiss) private var dismiss
 
-    @State private var email = ""
+    @State private var identifier = ""
     @State private var isSending = false
     @State private var requestSent = false
 
@@ -75,7 +75,7 @@ struct ForgotPasswordView: View {
                         .foregroundStyle(.secondary)
                     // QA D787: an e-mail address, a username or a phone number;
                     // the server finds the account and the channel that reaches it.
-                    TextField("reset_identifier_label".localized, text: $email)
+                    TextField("reset_identifier_label".localized, text: $identifier)
                         .textContentType(.username)
                         .keyboardType(.default)
                         .textInputAutocapitalization(.never)
@@ -85,7 +85,7 @@ struct ForgotPasswordView: View {
                     } label: {
                         if isSending { ProgressView() } else { Text("send_reset_link".localized) }
                     }
-                    .disabled(isSending || email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(isSending || identifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     if requestSent {
                         // The same answer whether or not the address has an
                         // account: the endpoint never says, and neither do we.
@@ -152,7 +152,7 @@ struct ForgotPasswordView: View {
         try? await APIClient.shared.sendNoContent(
             .POST,
             path: APIEndpoints.requestPasswordReset,
-            body: PasswordResetRequest(email: email.trimmingCharacters(in: .whitespacesAndNewlines)),
+            body: PasswordResetRequest(identifier: identifier.trimmingCharacters(in: .whitespacesAndNewlines)),
             auth: .none
         )
         requestSent = true
@@ -217,7 +217,11 @@ struct AccountActivationView: View {
                         Button("activation_resend_code".localized) { Task { await submitPhone(resend: true) } }
                             .disabled(phone.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isActivating || isSending)
                         if linkSent { Text("activation_sms_sent".localized) }
-                        if activated == true { Text("activation_success".localized) }
+                        if activated == true {
+                            Label("activation_success".localized, systemImage: "checkmark.circle.fill")
+                                .foregroundStyle(.green)
+                            Button("sign_in".localized) { dismiss() }
+                        }
                     }
                 } else {
                 Section {
@@ -255,6 +259,7 @@ struct AccountActivationView: View {
                     if activated == true {
                         Label("activation_success".localized, systemImage: "checkmark.circle.fill")
                             .foregroundStyle(.green)
+                        Button("sign_in".localized) { dismiss() }
                     } else if activated == false {
                         Text("activation_failed".localized)
                             .foregroundStyle(.red)
@@ -291,8 +296,12 @@ struct AccountActivationView: View {
 
     private func submitPhone(resend: Bool) async {
         guard !isActivating && !isSending else { return }
-        isActivating = true
-        defer { isActivating = false }
+        // A resend is a delivery, not an activation: each raises its own flag.
+        if resend { isSending = true } else { isActivating = true }
+        defer {
+            isSending = false
+            isActivating = false
+        }
         errorText = nil
         activated = nil
         linkSent = false

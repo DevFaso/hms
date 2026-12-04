@@ -30,7 +30,8 @@ class AccountRepository @Inject constructor(
 
     suspend fun remindUsername(identifier: String): AccountResult = call {
         val response = api.remindUsername(mapOf("identifier" to identifier.trim()))
-        if (response.isSuccessful) AccountResult.Done else AccountResult.Failed(R.string.reminder_failed)
+        if (response.isSuccessful) AccountResult.Done else AccountResult.Failed(
+            R.string.reminder_failed, badRequestReason(response))
     }
 
     /** POST /auth/password/request: 204 whatever the address, so any HTTP answer is "sent". */
@@ -77,7 +78,8 @@ class AccountRepository @Inject constructor(
     /** POST /auth/verify-email: 200 activates the account, 400 is an invalid or expired link. */
     suspend fun verifyEmail(token: String): AccountResult = call {
         val response = api.verifyEmail(mapOf("token" to token.trim()))
-        if (response.isSuccessful) AccountResult.Done else AccountResult.Failed(R.string.activation_failed)
+        if (response.isSuccessful) AccountResult.Done else AccountResult.Failed(
+            R.string.activation_failed, badRequestReason(response))
     }
 
     /** POST /auth/me/change-password (authenticated). */
@@ -98,6 +100,10 @@ class AccountRepository @Inject constructor(
             )
         }
     }
+
+    /** The server's localised sentence for a 400; other statuses keep the app's own text. */
+    private fun badRequestReason(response: retrofit2.Response<*>): String? =
+        if (response.code() == 400) ServerMessage.parse(response.errorBody()?.string(), includeStatusText = false) else null
 
     private inline fun call(block: () -> AccountResult): AccountResult =
         try {

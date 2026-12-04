@@ -27,6 +27,21 @@ struct AuthenticatorService {
     }
 }
 
+extension AuthenticatorService {
+    /// What a failed request shows. The server's own localised reason
+    /// (`mfa.stepup.*`) when it sent one; otherwise the app's sentence,
+    /// never "Server error (403)".
+    static func failureText(_ error: Error) -> String {
+        if case let APIError.httpError(_, message) = error {
+            if let message, !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return message
+            }
+            return "authenticator_failed".localized
+        }
+        return error.localizedDescription
+    }
+}
+
 struct AuthenticatorView: View {
     private let service = AuthenticatorService()
     @State private var enabled: Bool?
@@ -99,7 +114,7 @@ struct AuthenticatorView: View {
         error = nil
         Task { @MainActor in
             defer { busy = false }
-            do { try await action() } catch { self.error = error.localizedDescription }
+            do { try await action() } catch { self.error = AuthenticatorService.failureText(error) }
         }
     }
 }

@@ -101,7 +101,12 @@ object NetworkModule {
         retrofit.create(ApiService::class.java)
 }
 
-private val privatePaths = listOf("/auth/", "/activation", "/me/patient/account-phone", "/me/patient/imaging",
-    "/proxy-access/", "/pdf", "/documents", "/printed-cop")
+/**
+ * The one list of paths the debug HTTP log never records: sign-in,
+ * activation (by link and by phone), verification and resend, password
+ * reset, the username reminder, MFA, and the imaging, PDF and proxy routes.
+ */
+private val privatePaths = listOf("/auth/", "/activation", "/activate-by-phone", "/me/patient/account-phone",
+    "/me/patient/imaging", "/proxy-access/", "/pdf", "/documents", "/printed-cop")
 
 internal fun excludeFromHttpLog(path: String): Boolean = privatePaths.any { path.contains(it, ignoreCase = true) }

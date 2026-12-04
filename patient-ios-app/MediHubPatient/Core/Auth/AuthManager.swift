@@ -424,12 +424,9 @@ struct ChangePasswordRequest: Encodable {
 }
 
 /// `PasswordResetRequestDTO`.
+/// An e-mail address, a username or a phone number: the server finds the account.
 struct PasswordResetRequest: Encodable {
-    let email: String
-
-    enum CodingKeys: String, CodingKey {
-        case email = "identifier"
-    }
+    let identifier: String
 }
 
 /// `PasswordResetConfirmDTO`.

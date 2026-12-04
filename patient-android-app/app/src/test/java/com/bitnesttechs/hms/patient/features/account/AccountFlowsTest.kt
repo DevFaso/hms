@@ -125,6 +125,50 @@ class AccountFlowsTest {
     }
 
     @Test
+    fun authenticatorShowsTheServersReasonForARefusal() = runTest {
+        coEvery { api.authenticatorStatus() } returns com.bitnesttechs.hms.patient.core.models.AuthenticatorStatus(true)
+        val refused = "Ce code n'a pas été accepté. Saisissez un code actuel de votre application."
+        coEvery { api.removeAuthenticator(any()) } throws retrofit2.HttpException(
+            json(403, """{"error":"Forbidden","message":"$refused"}"""))
+        val vm = AuthenticatorViewModel(api)
+        vm.remove("000000")
+        assertTrue(vm.failed)
+        assertEquals(refused, vm.reason)
+        assertEquals(true, vm.enabled)
+
+        // No sentence from the server: the app's own text, never the status text.
+        coEvery { api.enrollAuthenticator(any()) } throws retrofit2.HttpException(json(403, """{"error":"Forbidden"}"""))
+        vm.enroll("000000")
+        assertTrue(vm.failed)
+        assertNull(vm.reason)
+
+        // A new attempt starts clean.
+        coEvery { api.removeAuthenticator("123456") } returns Unit
+        vm.remove("123456")
+        assertFalse(vm.failed)
+        assertNull(vm.reason)
+    }
+
+    @Test
+    fun aRefusedActivationLinkOrReminderCarriesTheServersReason() = runTest {
+        val expired = "Ce lien a expiré. Demandez-en un nouveau."
+        coEvery { api.verifyEmail(any()) } returns json(400, """{"message":"$expired"}""")
+        val activation = accounts.verifyEmail("act-1") as AccountResult.Failed
+        assertEquals(R.string.activation_failed, activation.messageRes)
+        assertEquals(expired, activation.detail)
+
+        val invalid = "Saisissez une adresse e-mail ou un numéro de téléphone valide."
+        coEvery { api.remindUsername(any()) } returns json(400, """{"message":"$invalid"}""")
+        val reminder = accounts.remindUsername("x") as AccountResult.Failed
+        assertEquals(R.string.reminder_failed, reminder.messageRes)
+        assertEquals(invalid, reminder.detail)
+
+        // A bare status is not a reason.
+        coEvery { api.verifyEmail(any()) } returns json(400, """{"error":"Bad Request"}""")
+        assertNull((accounts.verifyEmail("act-1") as AccountResult.Failed).detail)
+    }
+
+    @Test
     fun firstLoginOnlySubmitsRequiredChangesAndWaitsForServerConfirmation() = runTest {
         every { tokenStorage.needsUsernameChange } returns true
         every { tokenStorage.needsPasswordChange } returns false
@@ -214,7 +258,8 @@ class AccountFlowsTest {
     fun `no address means no request`() = runTest {
         val vm = ForgotPasswordViewModel(accounts)
         vm.requestLink()
-        assertEquals(R.string.reset_identifier_label, vm.state.value.error?.messageRes)
+        // An error sentence of its own, not the field label.
+        assertEquals(R.string.enter_identifier, vm.state.value.error?.messageRes)
         coVerify(exactly = 0) { api.requestPasswordReset(any()) }
     }
 

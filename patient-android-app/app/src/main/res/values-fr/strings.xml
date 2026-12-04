@@ -812,6 +812,7 @@
     <string name="account_back_to_sign_in">Retour à la connexion</string>
     <string name="email_address">Adresse e-mail</string>
     <string name="enter_email">Veuillez saisir votre adresse e-mail.</string>
+    <string name="enter_identifier">Veuillez saisir votre adresse e-mail, votre nom d\'utilisateur ou votre numéro de téléphone.</string>
     <string name="open_web_portal">Utiliser plutôt le portail web</string>
     <string name="new_password">Nouveau mot de passe</string>
     <string name="confirm_password">Confirmer le mot de passe</string>

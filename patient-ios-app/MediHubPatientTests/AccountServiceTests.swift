@@ -61,7 +61,7 @@ final class AccountServiceTests: XCTestCase {
 
     func testResetSendsPhoneAsAccountIdentifier() throws {
         let phone = "+22600001234"
-        let body = try JSONEncoder().encode(PasswordResetRequest(email: phone))
+        let body = try JSONEncoder().encode(PasswordResetRequest(identifier: phone))
         XCTAssertEqual(try JSONDecoder().decode([String: String].self, from: body), ["identifier": phone])
     }
 
@@ -133,6 +133,25 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertNil(proof(2))
         XCTAssertEqual(requests[2].bodyJSON?["code"] as? String, "012345")
         XCTAssertEqual(proof(3), "654321")
+    }
+
+    func testAuthenticatorRefusalShowsTheServersReasonNeverAStatusCode() async {
+        let service = AuthenticatorService(client: StubURLProtocol.client())
+        let refused = "Ce code n'a pas été accepté. Saisissez un code actuel de votre application."
+        StubURLProtocol.responder = { _ in (403, StubURLProtocol.json(["error": "Forbidden", "message": refused])) }
+        do {
+            try await service.remove(proof: "000000")
+            XCTFail("a 403 must throw")
+        } catch {
+            XCTAssertEqual(AuthenticatorService.failureText(error), refused)
+        }
+
+        // No sentence from the server: the app's own text, not "Server error (403)".
+        let silent = APIError.httpError(statusCode: 403, message: nil)
+        XCTAssertEqual(AuthenticatorService.failureText(silent), "authenticator_failed".localized)
+        XCTAssertFalse(AuthenticatorService.failureText(silent).contains("403"))
+        XCTAssertEqual(AuthenticatorService.failureText(APIError.httpError(statusCode: 400, message: "  ")),
+                       "authenticator_failed".localized)
     }
 
     func testFirstLoginCanRequireOnlyAUsernameChange() async throws {
