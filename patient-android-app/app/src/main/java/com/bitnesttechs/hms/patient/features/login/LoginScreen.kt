@@ -1,5 +1,6 @@
 package com.bitnesttechs.hms.patient.features.login
 
+import com.bitnesttechs.hms.patient.features.account.PrivacyPolicyLink
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -305,6 +306,7 @@ fun LoginScreen(
                 }
             }
 
+            PrivacyPolicyLink()
             Spacer(Modifier.height(24.dp))
             Text(
                 stringResource(R.string.copyright),

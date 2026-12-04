@@ -976,3 +976,5 @@
 "activation_sms_code" = "Code SMS à six chiffres";
 "activation_resend_code" = "Renvoyer le code";
 "activation_sms_sent" = "Si ce numéro correspond à un compte en attente, un code lui a été envoyé.";
+
+"privacy_policy" = "Politique de confidentialité";

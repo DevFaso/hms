@@ -977,3 +977,5 @@
 "activation_sms_code" = "Código SMS de seis dígitos";
 "activation_resend_code" = "Reenviar el código";
 "activation_sms_sent" = "Si este número corresponde a una cuenta pendiente, se ha enviado un código.";
+
+"privacy_policy" = "Política de privacidad";

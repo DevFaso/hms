@@ -1062,4 +1062,5 @@
     <string name="activation_sms_code">Six-digit SMS code</string>
     <string name="activation_resend_code">Resend code</string>
     <string name="activation_sms_sent">If this number matches a pending account, a code has been sent.</string>
+    <string name="privacy_policy">Privacy policy</string>
 </resources>

@@ -977,3 +977,5 @@
 "activation_sms_code" = "Six-digit SMS code";
 "activation_resend_code" = "Resend code";
 "activation_sms_sent" = "If this number matches a pending account, a code has been sent.";
+
+"privacy_policy" = "Privacy policy";
