@@ -75,6 +75,12 @@ struct MessagesView: View {
     private func openRequestedThread() {
         guard let request = push.messagesRequest else { return }
         push.messagesRequest = nil
+        if request.openUnread {
+            if let unread = vm.conversations.first(where: { ($0.unreadCount ?? 0) > 0 }) {
+                path = [unread]
+            }
+            return
+        }
         guard let senderId = request.senderId,
               let conversation = vm.conversations.first(where: { $0.conversationUserId == senderId })
         else { return }

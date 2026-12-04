@@ -1230,4 +1230,5 @@
     <string name="record_blood_declared">declarado, no verificado</string>
     <string name="record_blood_conflict">Difiere del grupo declarado (%1$s, no verificado)</string>
     <string name="record_unknown_hospital">Hospital sin nombre</string>
+    <string name="notifications_unread_only">Solo sin leer</string>
 </resources>

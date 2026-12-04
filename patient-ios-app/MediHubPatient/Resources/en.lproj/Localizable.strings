@@ -1240,3 +1240,5 @@
 "record_unknown_hospital" = "Unnamed hospital";
 
 "record_no_conditions" = "No active conditions";
+
+"notifications_unread_only" = "Unread only";

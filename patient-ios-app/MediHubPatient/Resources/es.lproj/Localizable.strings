@@ -1240,3 +1240,5 @@
 "record_unknown_hospital" = "Hospital sin nombre";
 
 "record_no_conditions" = "Sin afecciones activas";
+
+"notifications_unread_only" = "Solo sin leer";

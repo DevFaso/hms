@@ -1230,4 +1230,5 @@
     <string name="record_blood_declared">declared, not verified</string>
     <string name="record_blood_conflict">Differs from the declared group (%1$s, not verified)</string>
     <string name="record_unknown_hospital">Unnamed hospital</string>
+    <string name="notifications_unread_only">Unread only</string>
 </resources>

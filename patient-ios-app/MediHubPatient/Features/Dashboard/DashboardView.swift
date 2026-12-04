@@ -17,6 +17,17 @@ struct DashboardView: View {
         case familyAccess, sharingPrivacy
     }
 
+    static func notificationDestination(_ type: String?) -> DashboardDestination? {
+        switch type {
+        case "LAB_RESULT": .labResults
+        case "APPOINTMENT_REMINDER", "PRENATAL_REMINDER": .appointments
+        case "MEDICATION_REFILL", "PHARMACY_EVENT": .medications
+        case "DISCHARGE_SUMMARY": .visitSummaries
+        case "BREAK_GLASS_OPT_OUT_OVERRIDE": .sharingPrivacy
+        default: nil
+        }
+    }
+
     private var quickLinks: [(titleKey: String, icon: String, color: Color, dest: DashboardDestination)] {
         [
             ("tab_appointments", "calendar", .green, .appointments),
@@ -170,7 +181,14 @@ struct DashboardView: View {
                 case .visits: VisitHistoryView(embeddedInNav: false)
                 case .visitSummaries: VisitSummariesView(embeddedInNav: false)
                 case .documents: DocumentsView(embeddedInNav: false)
-                case .notifications: NotificationsView(embeddedInNav: false)
+                case .notifications:
+                    NotificationsView(embeddedInNav: false) { type in
+                        if type == "CHAT_MESSAGE" {
+                            PushManager.shared.messagesRequest = MessagesRequest(senderId: nil, openUnread: true)
+                        } else if let destination = Self.notificationDestination(type) {
+                            path.append(destination)
+                        }
+                    }
                 case .healthRecords: HealthRecordsView(embeddedInNav: false)
                 case .familyAccess: FamilyAccessView(embeddedInNav: false)
                 case .sharingPrivacy: SharingPrivacyView()

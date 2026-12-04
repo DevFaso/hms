@@ -24,10 +24,12 @@ import com.bitnesttechs.hms.patient.ui.theme.BrandSoft
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NotificationsScreen(onBack: () -> Unit = {}, viewModel: NotificationsViewModel = hiltViewModel()) {
+fun NotificationsScreen(onBack: () -> Unit = {}, onNavigate: (String) -> Unit, viewModel: NotificationsViewModel = hiltViewModel()) {
     val notifications by viewModel.notifications.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val unreadCount by viewModel.unreadCount.collectAsState()
+    val unreadOnly by viewModel.unreadOnly.collectAsState()
+    val loadFailed by viewModel.loadFailed.collectAsState()
     var selectedNotification by remember { mutableStateOf<NotificationDto?>(null) }
 
     Scaffold(
@@ -53,32 +55,47 @@ fun NotificationsScreen(onBack: () -> Unit = {}, viewModel: NotificationsViewMod
             )
         }
     ) { padding ->
-        if (isLoading) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = BrandPrimary)
-            }
-            return@Scaffold
-        }
-
-        if (notifications.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Default.Notifications, null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(48.dp))
-                    Spacer(Modifier.height(8.dp))
-                    Text(stringResource(R.string.no_notifications), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            FilterChip(
+                selected = unreadOnly,
+                onClick = { viewModel.selectUnreadOnly(!unreadOnly) },
+                label = { Text(stringResource(R.string.notifications_unread_only)) },
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+            if (isLoading) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = BrandPrimary)
                 }
+                return@Column
             }
-            return@Scaffold
-        }
 
-        LazyColumn(Modifier.fillMaxSize().padding(padding)) {
-            items(notifications) { notif ->
-                NotificationRow(notif, onTap = {
-                    selectedNotification = notif
-                    if (!notif.isRead) viewModel.markRead(notif.id)
-                })
-                HorizontalDivider()
+            if (loadFailed) {
+                Text(stringResource(R.string.error_generic))
+                TextButton(onClick = viewModel::load) { Text(stringResource(R.string.retry)) }
+                return@Column
+            }
+
+            if (notifications.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Default.Notifications, null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(48.dp))
+                        Spacer(Modifier.height(8.dp))
+                        Text(stringResource(R.string.no_notifications), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                return@Column
+            }
+
+            LazyColumn(Modifier.fillMaxSize()) {
+                items(notifications) { notif ->
+                    NotificationRow(notif, onTap = {
+                        if (!notif.isRead) viewModel.markRead(notif.id)
+                        val destination = notificationDestination(notif.type)
+                        if (destination == null) selectedNotification = notif else onNavigate(destination)
+                    })
+                    HorizontalDivider()
+                }
             }
         }
     }
@@ -161,6 +178,16 @@ private fun NotificationRow(notif: NotificationDto, onTap: () -> Unit) {
             }
         }
     }
+}
+
+internal fun notificationDestination(type: String?): String? = when (type) {
+    "CHAT_MESSAGE" -> "notification_messages"
+    "LAB_RESULT" -> "lab_results"
+    "APPOINTMENT_REMINDER", "PRENATAL_REMINDER" -> "tab_appointments"
+    "MEDICATION_REFILL", "PHARMACY_EVENT" -> "medications"
+    "DISCHARGE_SUMMARY" -> "visit_summaries"
+    "BREAK_GLASS_OPT_OUT_OVERRIDE" -> "sharing_privacy"
+    else -> null
 }
 
 private fun notificationIcon(type: String?) = when (type?.uppercase()) {

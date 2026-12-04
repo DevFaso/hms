@@ -2,6 +2,7 @@ import SwiftUI
 
 struct NotificationsView: View {
     var embeddedInNav: Bool = true
+    var onOpen: (String?) -> Void = { _ in }
     @StateObject private var vm = NotificationsViewModel()
 
     var body: some View {
@@ -32,6 +33,7 @@ struct NotificationsView: View {
                 List(vm.notifications) { notif in
                     Button {
                         Task { await vm.markRead(notif) }
+                        onOpen(notif.type)
                     } label: {
                         NotificationRow(notification: notif)
                     }
@@ -40,6 +42,12 @@ struct NotificationsView: View {
                 .listStyle(.insetGrouped)
             }
         }
+        .safeAreaInset(edge: .top) {
+            Toggle("notifications_unread_only".localized, isOn: $vm.unreadOnly)
+                .padding(.horizontal)
+                .background(.background)
+        }
+        .onChange(of: vm.unreadOnly) { _, _ in Task { await vm.load() } }
         .navigationTitle("notifications".localized)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -82,6 +90,12 @@ struct NotificationRow: View {
 
 @MainActor
 final class NotificationsViewModel: ObservableObject {
+    private let client: APIClient
+
+    init(client: APIClient = .shared) {
+        self.client = client
+    }
+
     @Published var notifications: [NotificationDTO] = []
     @Published var isLoading = false
     @Published var errorMessage: String?
@@ -90,17 +104,35 @@ final class NotificationsViewModel: ObservableObject {
 
     var unreadCount: Int { notifications.filter { !$0.isRead }.count }
 
+    @Published var unreadOnly = false
+    private var latestLoad = UUID()
+
     func load() async {
+        let request = UUID()
+        latestLoad = request
         isLoading = true
         errorMessage = nil
+        let filter = unreadOnly
         do {
-            let page: PageDTO<NotificationDTO> = try await APIClient.shared.get(
-                APIEndpoints.notifications,
-                queryItems: [URLQueryItem(name: "page", value: "0"), URLQueryItem(name: "size", value: "50")]
-            )
-            notifications = page.content
+            var rows: [NotificationDTO] = []
+            var index = 0
+            while true {
+                var query = [URLQueryItem(name: "page", value: String(index)),
+                             URLQueryItem(name: "size", value: "50")]
+                if filter { query.append(URLQueryItem(name: "read", value: "false")) }
+                let page: PageDTO<NotificationDTO> = try await client.get(
+                    APIEndpoints.notifications, queryItems: query
+                )
+                guard request == latestLoad else { return }
+                rows.append(contentsOf: page.content)
+                index += 1
+                let hasMore = page.totalPages.map { index < $0 } ?? (page.last == false)
+                if !hasMore { break }
+            }
+            notifications = rows
         } catch {
-            // A failed load is an error, not an inbox with nothing in it.
+            guard request == latestLoad else { return }
+            notifications = []
             errorMessage = error.localizedDescription
         }
         isLoading = false
@@ -112,7 +144,7 @@ final class NotificationsViewModel: ObservableObject {
     func markRead(_ notification: NotificationDTO) async {
         guard let id = notification.id, !notification.isRead else { return }
         do {
-            let _: NotificationDTO? = try await APIClient.shared.put(APIEndpoints.markNotificationRead(id: id))
+            let _: NotificationDTO? = try await client.put(APIEndpoints.markNotificationRead(id: id))
             await load()
         } catch {
             actionError = error.localizedDescription
@@ -121,7 +153,7 @@ final class NotificationsViewModel: ObservableObject {
 
     func markAllRead() async {
         do {
-            let _: [String: Int]? = try await APIClient.shared.put(APIEndpoints.markAllNotificationsRead)
+            let _: [String: Int]? = try await client.put(APIEndpoints.markAllNotificationsRead)
             await load()
         } catch {
             actionError = error.localizedDescription
