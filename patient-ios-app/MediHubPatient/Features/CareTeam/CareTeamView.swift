@@ -44,9 +44,9 @@ struct PrimaryCareRow: View {
                 HStack {
                     Text(entry.displayName).font(.headline)
                     if entry.current {
-                        StatusBadge(text: "Current", color: "blue")
+                        StatusBadge(text: "care_team_current".localized, color: "blue")
                     } else {
-                        StatusBadge(text: "Past", color: "gray")
+                        StatusBadge(text: "care_team_former".localized, color: "gray")
                     }
                 }
                 if let hospital = entry.hospitalName {
@@ -54,7 +54,7 @@ struct PrimaryCareRow: View {
                 }
                 if let start = entry.startDate {
                     HStack(spacing: 4) {
-                        Text("Since \(start)").font(.caption).foregroundColor(.secondary)
+                        Text(String(format: "since_with_value".localized, start)).font(.caption).foregroundColor(.secondary)
                         if let end = entry.endDate {
                             Text("— \(end)").font(.caption).foregroundColor(.secondary)
                         }

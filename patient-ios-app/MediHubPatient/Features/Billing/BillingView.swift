@@ -20,7 +20,7 @@ struct BillingView: View {
     private var content: some View {
         Group {
             if vm.isLoading, vm.invoices.isEmpty {
-                ProgressView("Loading invoices…")
+                ProgressView("billing_loading_invoices".localized)
             } else {
                 VStack(spacing: 0) {
                     if let count = vm.invoiceCount {
@@ -30,9 +30,9 @@ struct BillingView: View {
                         Text(error).foregroundStyle(.red)
                         Button("retry".localized) { Task { await vm.load() } }
                     } else if vm.invoices.isEmpty {
-                        ContentUnavailableView("No Invoices",
+                        ContentUnavailableView("no_invoices".localized,
                                                systemImage: "creditcard",
-                                               description: Text("No billing records found."))
+                                               description: Text("no_invoices_desc".localized))
                     } else {
                         List(vm.invoices) { invoice in
                             VStack(alignment: .leading) {
@@ -85,7 +85,7 @@ struct InvoiceRowView: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
-                Text(invoice.invoiceNumber ?? "Invoice").font(.headline)
+                Text(invoice.invoiceNumber ?? "document_type_invoice".localized).font(.headline)
                 if let desc = invoice.description {
                     Text(desc).font(.caption).foregroundColor(.secondary)
                 }

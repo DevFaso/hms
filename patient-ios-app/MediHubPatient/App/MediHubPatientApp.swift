@@ -13,6 +13,7 @@ struct MediHubPatientApp: App {
             ContentView()
                 .environmentObject(authManager)
                 .environmentObject(localizationManager)
+                .environment(\.locale, Locale(identifier: localizationManager.currentLanguage))
                 .environmentObject(keycloakAuthService)
                 .onOpenURL { url in
                     // KC-3 — forward OIDC redirect to AppAuth
