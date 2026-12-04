@@ -7,6 +7,8 @@ import com.bitnesttechs.hms.patient.core.models.*
 import com.bitnesttechs.hms.patient.core.network.ApiService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +20,19 @@ import com.bitnesttechs.hms.patient.core.push.PushRegistrar
 import android.media.MediaPlayer
 import java.io.File
 import javax.inject.Inject
+
+private suspend fun <T> chatPages(fetch: suspend (Int, Int) -> retrofit2.Response<List<T>>): List<T> {
+    val rows = mutableListOf<T>()
+    val size = 50
+    var index = 0
+    do {
+        val response = fetch(index++, size)
+        if (!response.isSuccessful) throw retrofit2.HttpException(response)
+        val page = checkNotNull(response.body())
+        rows.addAll(page)
+    } while (page.size == size)
+    return rows
+}
 
 @HiltViewModel
 class MessagesViewModel @Inject constructor(
@@ -32,6 +47,8 @@ class MessagesViewModel @Inject constructor(
 
     val conversations = MutableStateFlow<List<ChatConversationDto>>(emptyList())
     val careTeamMembers = MutableStateFlow<List<ChatRecipient>>(emptyList())
+    val loadFailed = MutableStateFlow(false)
+    private var loadJob: Job? = null
     val isLoading = MutableStateFlow(true)
     val isLoadingCareTeam = MutableStateFlow(false)
 
@@ -39,15 +56,21 @@ class MessagesViewModel @Inject constructor(
     // unread badges reflect a thread just read when the patient comes back.
 
     fun load() {
-        viewModelScope.launch {
-            // The spinner is for the first load; a refresh keeps the rows.
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             isLoading.value = conversations.value.isEmpty()
+            loadFailed.value = false
             try {
-                val userId = tokenStorage.userId ?: return@launch
-                val resp = api.getChatConversations(userId)
-                conversations.value = resp.body() ?: emptyList()
-            } catch (_: Exception) {}
-            finally { isLoading.value = false }
+                val userId = checkNotNull(tokenStorage.userId)
+                val rows = chatPages { page, size -> api.getChatConversations(userId, page, size) }
+                check(userId == tokenStorage.userId)
+                conversations.value = rows.distinctBy { it.conversationUserId }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                conversations.value = emptyList()
+                loadFailed.value = true
+            } finally { isLoading.value = false }
         }
     }
 
@@ -78,6 +101,8 @@ class MessageThreadViewModel @Inject constructor(
     private val attachmentCache: ChatAttachmentCache
 ) : ViewModel() {
     val messages = MutableStateFlow<List<ChatMessageDto>>(emptyList())
+    val loadFailed = MutableStateFlow(false)
+    private var loadJob: Job? = null
     val isLoading = MutableStateFlow(true)
     val isSending = MutableStateFlow(false)
     private var recipientId: String = ""
@@ -89,16 +114,24 @@ class MessageThreadViewModel @Inject constructor(
             pending.value = emptyList()
             sendFailed.value = false
         }
+        loadJob?.cancel()
+        if (recipientId != otherUserId) messages.value = emptyList()
         recipientId = otherUserId
-        val userId = tokenStorage.userId ?: return
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             isLoading.value = true
+            loadFailed.value = false
             try {
-                val resp = api.getChatHistory(userId, otherUserId, size = 100)
-                messages.value = (resp.body() ?: emptyList()).sortedBy { it.timestamp.orEmpty() }
-            } catch (_: Exception) {}
-            finally { isLoading.value = false }
-            markRead(otherUserId, userId)
+                val userId = checkNotNull(tokenStorage.userId)
+                val rows = chatPages { page, size -> api.getChatHistory(userId, otherUserId, page, size) }
+                check(userId == tokenStorage.userId)
+                messages.value = rows.distinctBy { it.id }.asReversed()
+                markRead(otherUserId, userId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                messages.value = emptyList()
+                loadFailed.value = true
+            } finally { isLoading.value = false }
         }
     }
 

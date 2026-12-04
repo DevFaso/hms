@@ -1241,3 +1241,5 @@
 "record_no_conditions" = "Aucune pathologie active";
 
 "notifications_unread_only" = "Non lues uniquement";
+
+"search_conversations" = "Rechercher une conversation";

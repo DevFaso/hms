@@ -2,6 +2,9 @@ package com.bitnesttechs.hms.patient.features.messages
 
 import com.bitnesttechs.hms.patient.core.auth.TokenStorage
 import com.bitnesttechs.hms.patient.core.network.ApiService
+import com.bitnesttechs.hms.patient.core.models.ChatConversationDto
+import com.bitnesttechs.hms.patient.core.models.ChatMessageDto
+import org.junit.Assert.assertEquals
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -34,6 +37,32 @@ class MessageThreadMarkReadTest {
 
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
     @After fun tearDown() = Dispatchers.resetMain()
+
+    @Test fun olderConversationsAreReachable() = runTest {
+        coEvery { api.getChatConversations(me, any(), any()) } answers {
+            val size = thirdArg<Int>()
+            val start = secondArg<Int>() * size
+            Response.success((start until minOf(121, start + size)).map { ChatConversationDto(conversationUserId = "c$it") })
+        }
+        val vm = MessagesViewModel(api, tokenStorage, mockk(relaxed = true))
+        vm.load()
+        assertEquals(121, vm.conversations.value.size)
+        assertEquals("c120", vm.conversations.value.last().conversationUserId)
+    }
+
+    @Test fun laterPageRefusalDoesNotMarkThreadRead() = runTest {
+        coEvery { api.getChatHistory(me, clinician, 0, any()) } answers {
+            Response.success(List(arg<Int>(3)) { ChatMessageDto(id = "m$it") })
+        }
+        coEvery { api.getChatHistory(me, clinician, 1, any()) } returns Response.error(
+            403, "{}".toResponseBody("application/json".toMediaType())
+        )
+        coEvery { api.markChatRead(any(), any()) } returns Response.success(204, Unit)
+        val vm = MessageThreadViewModel(api, tokenStorage, mockk(relaxed = true))
+        vm.loadThread(clinician)
+        assertEquals(emptyList<ChatMessageDto>(), vm.messages.value)
+        coVerify(exactly = 0) { api.markChatRead(any(), any()) }
+    }
 
     @Test
     fun `opening a thread marks the other party's messages to me read`() = runTest {

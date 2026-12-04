@@ -1231,4 +1231,5 @@
     <string name="record_blood_conflict">Differs from the declared group (%1$s, not verified)</string>
     <string name="record_unknown_hospital">Unnamed hospital</string>
     <string name="notifications_unread_only">Unread only</string>
+    <string name="search_conversations">Search conversations</string>
 </resources>
