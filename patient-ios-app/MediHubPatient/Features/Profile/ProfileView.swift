@@ -144,6 +144,9 @@ struct ProfileView: View {
                             NavigationLink { AccountPhoneView() } label: {
                                 Label("account_phone_title".localized, systemImage: "phone")
                             }
+                            NavigationLink { AccountActivityView() } label: {
+                                Label("account_activity".localized, systemImage: "clock.arrow.circlepath")
+                            }
                             NavigationLink { SharingPrivacyView() } label: {
                                 Label("sharing_privacy".localized, systemImage: "lock.shield")
                             }
