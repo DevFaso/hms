@@ -223,7 +223,11 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
 
     @Override
     public boolean isConfigured() {
-        return senderValid && StringUtils.hasText(clientId) && StringUtils.hasText(clientSecret);
+        return senderValid && hasClientCredentials();
+    }
+
+    private boolean hasClientCredentials() {
+        return StringUtils.hasText(clientId) && StringUtils.hasText(clientSecret);
     }
 
     @Override
@@ -504,10 +508,9 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
         if (!senderValid) {
             throw new NotificationTransportUnavailableException(SmsFailureKeys.INVALID_SENDER);
         }
-        if (!isConfigured()) {
-            LOG.warn("Orange SMS unavailable: client-id={}, client-secret={}, sender={}. Set ORANGE_SMS_CLIENT_ID, "
-                    + "ORANGE_SMS_CLIENT_SECRET and a valid ORANGE_SMS_SENDER_ADDRESS / ORANGE_SMS_SENDER_NAME.",
-                present(clientId), present(clientSecret), senderValid ? "valid" : "INVALID");
+        if (!hasClientCredentials()) {
+            LOG.warn("Orange SMS unavailable: client-id={}, client-secret={}. Set ORANGE_SMS_CLIENT_ID "
+                    + "and ORANGE_SMS_CLIENT_SECRET.", present(clientId), present(clientSecret));
             throw new NotificationTransportUnavailableException("Text messaging is unavailable right now.");
         }
     }

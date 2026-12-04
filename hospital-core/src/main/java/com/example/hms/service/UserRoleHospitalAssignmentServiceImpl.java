@@ -2983,9 +2983,11 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             return failure;
         } catch (RuntimeException e) {
             log.warn("⚠️ Failed to send SMS notifications for assignment '{}': {}", assignment.getId(), e.getClass().getSimpleName());
-            return "phoneVerification.providerRefused";
+            return SMS_PROVIDER_REFUSED;
         }
     }
+
+    private static final String SMS_PROVIDER_REFUSED = "phoneVerification.providerRefused";
 
     /** The SMS languages the bundles carry; anything else reads French, the house default. */
     private static final Set<String> SMS_LANGUAGES = Set.of("fr", "en", "es");
@@ -3117,7 +3119,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
                 NotificationDeliveryStatusDTO.PURPOSE_ACTIVATION,
                 NotificationDeliveryStatusDTO.OUTCOME_FAILED,
                 ActivationDeliveryTracker.maskPhone(phone), "confirmation code missing");
-            return "phoneVerification.providerRefused";
+            return SMS_PROVIDER_REFUSED;
         }
         String message = activationSmsText(assignment, locale, roleLabel, hospitalDisplay, confirmationCode);
         // Own try/catch: this is the one SMS the ACTIVATION depends on, so
@@ -3133,7 +3135,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
                 ActivationDeliveryTracker.maskPhone(phone),
                 real ? null : "SMS transport disabled — mock channel only logs");
             if (real) {
-                assignment.setActivationSmsAcceptedAt(LocalDateTime.now());
+                assignment.setActivationSmsAcceptedAt(LocalDateTime.now(ZoneId.systemDefault()));
                 trackActivationSms(assignment, phone, accepted);
                 return null;
             }
@@ -3168,7 +3170,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
                 NotificationDeliveryStatusDTO.PURPOSE_ACTIVATION,
                 NotificationDeliveryStatusDTO.OUTCOME_FAILED,
                 ActivationDeliveryTracker.maskPhone(phone), DETAIL_SEE_SERVER_LOGS);
-            return SmsFailureKeys.reason(ex, "phoneVerification.providerRefused");
+            return SmsFailureKeys.reason(ex, SMS_PROVIDER_REFUSED);
         }
     }
 
@@ -3489,13 +3491,18 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     }
 
     @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
     public void sendNotifications(UUID assignmentId) {
-        sendNotifications(assignmentId, false);
+        deliverPendingInvitation(assignmentId, false);
     }
 
     @Override
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
     public void sendNotifications(UUID assignmentId, boolean emailCoveredByWelcome) {
+        deliverPendingInvitation(assignmentId, emailCoveredByWelcome);
+    }
+
+    private void deliverPendingInvitation(UUID assignmentId, boolean emailCoveredByWelcome) {
         assignmentRepository.lockActivationDelivery(assignmentId);
         UserRoleHospitalAssignment assignment = assignmentRepository.findById(assignmentId)
             .orElseThrow(() -> assignmentNotFound(assignmentId));
@@ -3549,7 +3556,8 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         // The claim stands even when the delivery fails: the cooldown is what
         // keeps this public endpoint from flooding a number.
         try {
-            sendNotifications(assignmentId);
+            // The public claim already holds the row lock in this transaction.
+            deliverPendingInvitation(assignmentId, false);
         } catch (RuntimeException e) {
             log.warn("Activation re-send failed for assignment {}: {}", assignmentId, e.getClass().getSimpleName());
         }
@@ -3581,7 +3589,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         }
         // QA D4804: and no code re-sent for a child under 13.
         requireOwnAccountAge(assignment);
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
         if (assignmentRepository.claimDeskActivationResend(assignmentId, generateConfirmationCode(), now,
                 now.minus(DESK_RESEND_COOLDOWN), FacilityAssignmentGuard.CLOSED_STATES) == 0) {
             throw new BusinessException("assignment.patientInvitation.resendTooSoon", DESK_RESEND_COOLDOWN.toMinutes());

@@ -24,6 +24,15 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.MessageSource;
+import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -542,6 +551,47 @@ class UserRoleHospitalAssignmentServiceImplTest {
         org.mockito.Mockito.verifyNoInteractions(smsService, emailService);
     }
 
+    private UserRoleHospitalAssignmentService transactionalService(DataSourceTransactionManager manager) {
+        var transactions = new TransactionInterceptor();
+        transactions.setTransactionManager(manager);
+        transactions.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
+        var factory = new ProxyFactory(service);
+        factory.addAdvice(transactions);
+        return (UserRoleHospitalAssignmentService) factory.getProxy();
+    }
+
+    private static EmbeddedDatabase activationDatabase() {
+        return new EmbeddedDatabaseBuilder().generateUniqueName(true).setType(EmbeddedDatabaseType.H2).build();
+    }
+
+    @Test
+    void notificationDeliveryUsesItsOwnTransactionAndRefusalLeavesNoCooldown() {
+        EmbeddedDatabase database = activationDatabase();
+        try {
+            var jdbc = new JdbcTemplate(database);
+            jdbc.execute("create table delivery_attempt (assignment_id uuid)");
+            var manager = new DataSourceTransactionManager(database);
+            var notifications = transactionalService(manager);
+            assignee.setPhoneNumber("+22670000000");
+            UUID id = assignment.getId();
+            when(assignmentRepository.findById(id)).thenReturn(Optional.of(assignment));
+            when(smsService.sendTracked(anyString(), anyString())).thenAnswer(invocation -> {
+                jdbc.update("insert into delivery_attempt values (?)", id);
+                throw new com.example.hms.service.integration.SmsRecipientNotAllowedException();
+            });
+            new TransactionTemplate(manager).executeWithoutResult(outer -> {
+                notifications.sendNotifications(id);
+                outer.setRollbackOnly();
+            });
+            // The independent delivery attempt survives rollback of its caller.
+            assertThat(jdbc.queryForList("select assignment_id from delivery_attempt", UUID.class))
+                .containsExactly(id);
+            assertThat(assignment.getActivationSmsAcceptedAt()).isNull();
+        } finally {
+            database.shutdown();
+        }
+    }
+
     private void acceptedActivationSms() {
         when(smsService.deliversRealSms()).thenReturn(true);
         when(smsService.sendTracked(anyString(), anyString())).thenAnswer(invocation -> {
@@ -554,19 +604,26 @@ class UserRoleHospitalAssignmentServiceImplTest {
     @org.junit.jupiter.params.provider.ValueSource(strings = {"sms.recipient.notAllowlisted", "sms.provider.rejected"})
     void deskRefusalReturnsReasonAndLeavesCooldownUnset(String key) {
         deskCaller("ROLE_RECEPTIONIST");
+        EmbeddedDatabase database = activationDatabase();
         try {
+            var jdbc = new JdbcTemplate(database);
+            jdbc.execute("create table claimed_activation (patient_id uuid)");
+            var desk = transactionalService(new DataSourceTransactionManager(database));
             UUID patient = pendingPatientInvitation();
             assignee.setPhoneNumber("+22670000000");
-            when(assignmentRepository.claimDeskActivationResend(any(), anyString(), any(), any(), any())).thenReturn(1);
+            when(assignmentRepository.claimDeskActivationResend(any(), anyString(), any(), any(), any()))
+                .thenAnswer(call -> jdbc.update("insert into claimed_activation values (?)", patient));
             RuntimeException failure = key.equals("sms.recipient.notAllowlisted")
                 ? new com.example.hms.service.integration.SmsRecipientNotAllowedException()
                 : new IllegalStateException(key);
             when(smsService.sendTracked(anyString(), anyString())).thenThrow(failure);
             UUID hospitalId = hospital.getId();
-            assertThatThrownBy(() -> service.resendPatientActivation(patient, hospitalId))
+            assertThatThrownBy(() -> desk.resendPatientActivation(patient, hospitalId))
                 .isInstanceOf(com.example.hms.exception.BusinessException.class).extracting("messageKey").isEqualTo(key);
+            assertThat(jdbc.queryForList("select patient_id from claimed_activation", UUID.class)).isEmpty();
             assertThat(assignment.getActivationSmsAcceptedAt()).isNull();
         } finally {
+            database.shutdown();
             org.springframework.security.core.context.SecurityContextHolder.clearContext();
         }
     }

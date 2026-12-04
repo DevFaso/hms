@@ -445,6 +445,26 @@ class OrangeSmsGatewayImplTest {
     }
 
     @Test
+    void invalidSenderIsRefusedBeforeCredentialsOrTransportAreUsed() {
+        var recipients = List.of("+22670707070");
+        for (String secret : List.of("", CLIENT_SECRET)) {
+            for (OrangeSmsGatewayImpl invalid : List.of(
+                    gateway(CLIENT_ID, secret, "bad-address", "", false),
+                    gateway(CLIENT_ID, secret, "tel:+2260000", "Invalid-Name", false))) {
+                assertThatThrownBy(() -> invalid.sendSms(recipients, "fixture", null))
+                    .isInstanceOf(NotificationTransportUnavailableException.class)
+                    .hasMessage(SmsFailureKeys.INVALID_SENDER);
+            }
+        }
+        OrangeSmsGatewayImpl missingSecret = gateway(CLIENT_ID, "", "tel:+2260000", "", false);
+        assertThatThrownBy(() -> missingSecret.sendSms(recipients, "fixture", null))
+            .isInstanceOf(NotificationTransportUnavailableException.class)
+            .hasMessage("Text messaging is unavailable right now.");
+        assertThat(tokenRequests).isEmpty();
+        assertThat(sendRequests).isEmpty();
+    }
+
+    @Test
     @DisplayName("Orange has no OTP service: sendOtp is unsupported and verifyOtp only serves legacy IKODDI challenges")
     void otpContract() {
         OrangeSmsGatewayImpl gateway = gateway("", false);
@@ -580,8 +600,8 @@ class OrangeSmsGatewayImplTest {
             allowlistLogger.detachAppender(captured);
         }
         List<String> lines = captured.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
-        assertThat(lines).anyMatch(line -> line.contains("blocked by the recipient allowlist"));
-        assertThat(lines).allSatisfy(line -> assertThat(line).doesNotContain("22670707071", "+226*****71"));
+        assertThat(lines).anyMatch(line -> line.contains("blocked by the recipient allowlist"))
+            .allSatisfy(line -> assertThat(line).doesNotContain("22670707071", "+226*****71"));
     }
 
     /** A clock the test moves by hand. */
