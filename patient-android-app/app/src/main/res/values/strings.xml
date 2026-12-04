@@ -838,7 +838,7 @@
     <string name="activation_have_link_title">Already have the activation e-mail?</string>
     <string name="activation_link_instruction">Paste the activation link from the e-mail here. A code alone also works with your e-mail address above.</string>
     <string name="activation_link_label">Activation link or code</string>
-    <string name="activation_link_missing">Paste the activation link, or the code with your e-mail address.</string>
+    <string name="activation_link_missing">Paste the activation link or its code.</string>
     <string name="activation_submit">Activate my account</string>
     <string name="activation_done_title">Your account is active</string>
     <string name="activation_done_message">Your e-mail address is confirmed. You can sign in now.</string>
@@ -1057,4 +1057,9 @@
     <string name="family_rights_unknown">Family access permissions are unavailable. Refresh to try again.</string>
     <string name="sharing_rights_unknown">Sharing permissions are unavailable. Refresh to try again.</string>
     <string name="sharing_requires_guardian">This change requires a parent or guardian.</string>
+    <string name="activation_use_email">By email</string>
+    <string name="activation_use_sms">By SMS</string>
+    <string name="activation_sms_code">Six-digit SMS code</string>
+    <string name="activation_resend_code">Resend code</string>
+    <string name="activation_sms_sent">If this number matches a pending account, a code has been sent.</string>
 </resources>

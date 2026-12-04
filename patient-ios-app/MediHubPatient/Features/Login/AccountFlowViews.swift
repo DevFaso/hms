@@ -157,12 +157,33 @@ struct AccountActivationView: View {
 
     @State private var link = ""
     @State private var isActivating = false
+    @State private var byPhone = true
+    @State private var phone = ""
+    @State private var smsCode = ""
     @State private var activated: Bool?
     @State private var errorText: String?
 
     var body: some View {
         NavigationStack {
             Form {
+                Picker("activation_title".localized, selection: $byPhone) {
+                    Text("activation_use_sms".localized).tag(true)
+                    Text("activation_use_email".localized).tag(false)
+                }.disabled(isActivating || isSending)
+                .onChange(of: byPhone) { _, _ in clearDeliveryNotice() }
+                if byPhone {
+                    Section {
+                        TextField("phone".localized, text: $phone).keyboardType(.phonePad)
+                        TextField("activation_sms_code".localized, text: $smsCode)
+                            .keyboardType(.numberPad).textContentType(.oneTimeCode)
+                        Button("activate_account".localized) { Task { await submitPhone(resend: false) } }
+                            .disabled(phone.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || smsCode.range(of: "^[0-9]{6}$", options: .regularExpression) == nil || isActivating || isSending)
+                        Button("activation_resend_code".localized) { Task { await submitPhone(resend: true) } }
+                            .disabled(phone.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isActivating || isSending)
+                        if linkSent { Text("activation_sms_sent".localized) }
+                        if activated == true { Text("activation_success".localized) }
+                    }
+                } else {
                 Section {
                     Text("activation_instruction".localized)
                         .font(.subheadline)
@@ -207,11 +228,15 @@ struct AccountActivationView: View {
                 } footer: {
                     Text("activation_have_link_desc".localized)
                 }
+                }
 
                 if let errorText {
                     Section { Text(errorText).foregroundStyle(.red) }
                 }
             }
+            .disabled(isActivating || isSending)
+            .onChange(of: phone) { _, _ in clearDeliveryNotice() }
+            .onChange(of: email) { _, _ in clearDeliveryNotice() }
             .navigationTitle("activation_title".localized)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -219,6 +244,34 @@ struct AccountActivationView: View {
                     Button("close".localized) { dismiss() }
                 }
             }
+        }
+    }
+
+    private func clearDeliveryNotice() {
+        linkSent = false
+        activated = nil
+        errorText = nil
+    }
+
+    private func submitPhone(resend: Bool) async {
+        guard !isActivating && !isSending else { return }
+        isActivating = true
+        defer { isActivating = false }
+        errorText = nil
+        activated = nil
+        linkSent = false
+        do {
+            let number = phone.trimmingCharacters(in: .whitespacesAndNewlines)
+            if resend {
+                try await AccountService.resendPhoneCode(phone: number)
+                linkSent = true
+            } else {
+                try await AccountService.activateByPhone(phone: number, code: smsCode)
+                activated = true
+                smsCode = ""
+            }
+        } catch {
+            errorText = error.localizedDescription
         }
     }
 
@@ -234,7 +287,7 @@ struct AccountActivationView: View {
             try await APIClient.shared.sendNoContent(
                 .POST,
                 path: APIEndpoints.resendVerification,
-                queryItems: [URLQueryItem(name: "email", value: email.trimmingCharacters(in: .whitespacesAndNewlines))],
+                body: ["email": email.trimmingCharacters(in: .whitespacesAndNewlines)],
                 auth: .none
             )
             linkSent = true
@@ -246,22 +299,10 @@ struct AccountActivationView: View {
     private func activate() async {
         errorText = nil
         activated = nil
-        // The link carries both; a bare code needs the address typed above.
-        let address = AccountLinkParser.email(from: link) ?? email.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard AccountLinkParser.looksLikeEmail(address) else {
-            errorText = "activation_email_needed".localized
-            return
-        }
         isActivating = true
         defer { isActivating = false }
         do {
-            try await APIClient.shared.sendNoContent(
-                .GET,
-                path: APIEndpoints.verifyEmail,
-                queryItems: [URLQueryItem(name: "email", value: address),
-                             URLQueryItem(name: "token", value: AccountLinkParser.token(from: link))],
-                auth: .none
-            )
+            try await AccountService.verifyEmail(link: link)
             activated = true
         } catch APIError.httpError(let status, _) where (400 ..< 500).contains(status) {
             activated = false

@@ -743,7 +743,7 @@
 "send_activation_link" = "Send activation link";
 "activation_link_sent" = "If this address belongs to an account that is not yet active, a new activation link is on its way. It is valid for 24 hours.";
 "activation_have_link_title" = "Already have the link?";
-"activation_have_link_desc" = "Paste the activation link from the e-mail. If you paste only its code, enter your e-mail address above too.";
+"activation_have_link_desc" = "Paste the activation link or its code.";
 "activation_link_placeholder" = "Activation link or code";
 "activate_account" = "Activate my account";
 "activation_success" = "Your e-mail address is confirmed. You can sign in now.";
@@ -971,3 +971,9 @@
 "family_expiring_soon" = "Expiring soon";
 "family_access_details" = "Access Details";
 "family_expires_on" = "Expires %@";
+
+"activation_use_email" = "By email";
+"activation_use_sms" = "By SMS";
+"activation_sms_code" = "Six-digit SMS code";
+"activation_resend_code" = "Resend code";
+"activation_sms_sent" = "If this number matches a pending account, a code has been sent.";

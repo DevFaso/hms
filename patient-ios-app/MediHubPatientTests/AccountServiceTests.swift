@@ -65,6 +65,37 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode([String: String].self, from: body), ["identifier": phone])
     }
 
+    func testResendingAnActivationCodeUsesOnlyTheTrimmedPhoneNumber() async throws {
+        try await AccountService.resendPhoneCode(phone: " +22600001234 ", client: StubURLProtocol.client())
+        let request = try XCTUnwrap(StubURLProtocol.sent.first)
+        XCTAssertTrue(request.path.hasSuffix("/auth/resend-verification"))
+        XCTAssertEqual(request.method, "POST")
+        XCTAssertEqual(request.bodyJSON as? [String: String], ["phone": "+22600001234"])
+        XCTAssertNil(request.url.query)
+    }
+
+    func testPhoneActivationSubmitsCodeAsText() async throws {
+        try await AccountService.activateByPhone(phone: "+22600001234", code: "012345", client: StubURLProtocol.client())
+        let request = try XCTUnwrap(StubURLProtocol.sent.first)
+        XCTAssertTrue(request.path.hasSuffix("/assignments/public/activate-by-phone"))
+        XCTAssertEqual(request.method, "POST")
+        XCTAssertNil(request.url.query)
+        XCTAssertEqual(request.bodyJSON?["confirmationCode"] as? String, "012345")
+        XCTAssertEqual(request.bodyJSON?["phone"] as? String, "+22600001234")
+    }
+
+    func testEmailActivationExchangesOnlyTheFragmentToken() async throws {
+        StubURLProtocol.responder = { _ in (200, Data()) }
+        try await AccountService.verifyEmail(link: "https://example.test/verify#token=fixture",
+                                              client: StubURLProtocol.client())
+        let request = try XCTUnwrap(StubURLProtocol.sent.first)
+        XCTAssertTrue(request.path.hasSuffix("/auth/verify-email"))
+        XCTAssertEqual(request.method, "POST")
+        XCTAssertNil(request.url.query)
+        XCTAssertEqual(request.bodyJSON?["token"] as? String, "fixture")
+        XCTAssertNil(request.bodyJSON?["email"])
+    }
+
     // MARK: - Face ID credentials
 
     func testChangePasswordUpdatesTheFaceIdPassword() async throws {
@@ -120,7 +151,7 @@ final class AccountServiceTests: XCTestCase {
     func testPlusInAQueryValueIsPercentEncoded() throws {
         let request = try StubURLProtocol.client().makeRequest(
             .POST, path: "/auth/resend-verification",
-            queryItems: [URLQueryItem(name: "email", value: "a+b@x.com")], language: "en")
+            queryItems: [URLQueryItem(name: "email", value: "a+b@example.test")], language: "en")
         let query = try XCTUnwrap(request.url?.query)
 
         XCTAssertTrue(query.contains("a%2Bb"), "sent as \(query)")
@@ -131,14 +162,14 @@ final class AccountServiceTests: XCTestCase {
         StubURLProtocol.responder = { _ in (200, StubURLProtocol.json(["message": "sent"])) }
         try await StubURLProtocol.client().sendNoContent(
             .GET, path: "/auth/verify-email",
-            queryItems: [URLQueryItem(name: "email", value: "a+b@x.com"),
+            queryItems: [URLQueryItem(name: "email", value: "a+b@example.test"),
                          URLQueryItem(name: "token", value: "t+1&x=2")],
             auth: .none)
 
         let components = try XCTUnwrap(URLComponents(url: XCTUnwrap(StubURLProtocol.sent.first?.url),
                                                      resolvingAgainstBaseURL: false))
         let items = try XCTUnwrap(components.percentEncodedQueryItems)
-        XCTAssertEqual(items.first { $0.name == "email" }?.value?.removingPercentEncoding, "a+b@x.com")
+        XCTAssertEqual(items.first { $0.name == "email" }?.value?.removingPercentEncoding, "a+b@example.test")
         XCTAssertTrue(items.first { $0.name == "email" }?.value?.contains("%2B") == true)
         XCTAssertEqual(items.first { $0.name == "token" }?.value?.removingPercentEncoding, "t+1&x=2")
     }

@@ -742,7 +742,7 @@
 "send_activation_link" = "Envoyer le lien d'activation";
 "activation_link_sent" = "Si cette adresse correspond à un compte non encore activé, un nouveau lien d'activation est en route. Il est valable 24 heures.";
 "activation_have_link_title" = "Vous avez le lien ?";
-"activation_have_link_desc" = "Collez le lien d'activation de l'e-mail. Si vous ne collez que son code, saisissez aussi votre adresse e-mail ci-dessus.";
+"activation_have_link_desc" = "Collez le lien d’activation ou son code.";
 "activation_link_placeholder" = "Lien ou code d'activation";
 "activate_account" = "Activer mon compte";
 "activation_success" = "Votre adresse e-mail est confirmée. Vous pouvez vous connecter.";
@@ -970,3 +970,9 @@
 "family_expiring_soon" = "Expire bientôt";
 "family_access_details" = "Détails de l’accès";
 "family_expires_on" = "Expire le %@";
+
+"activation_use_email" = "Par e-mail";
+"activation_use_sms" = "Par SMS";
+"activation_sms_code" = "Code SMS à six chiffres";
+"activation_resend_code" = "Renvoyer le code";
+"activation_sms_sent" = "Si ce numéro correspond à un compte en attente, un code lui a été envoyé.";

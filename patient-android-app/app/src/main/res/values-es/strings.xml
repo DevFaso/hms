@@ -838,7 +838,7 @@
     <string name="activation_have_link_title">¿Ya tiene el correo de activación?</string>
     <string name="activation_link_instruction">Pegue aquí el enlace de activación del correo. Un código solo también funciona con su dirección de correo de arriba.</string>
     <string name="activation_link_label">Enlace o código de activación</string>
-    <string name="activation_link_missing">Pegue el enlace de activación, o el código con su dirección de correo.</string>
+    <string name="activation_link_missing">Pegue el enlace de activación o su código.</string>
     <string name="activation_submit">Activar mi cuenta</string>
     <string name="activation_done_title">Su cuenta está activa</string>
     <string name="activation_done_message">Su dirección de correo está confirmada. Ya puede iniciar sesión.</string>
@@ -1057,4 +1057,9 @@
     <string name="family_rights_unknown">Los permisos de acceso familiar no están disponibles. Actualice para volver a intentarlo.</string>
     <string name="sharing_rights_unknown">Los permisos para compartir no están disponibles. Actualice para volver a intentarlo.</string>
     <string name="sharing_requires_guardian">Este cambio requiere a un padre, una madre o un tutor.</string>
+    <string name="activation_use_email">Por correo electrónico</string>
+    <string name="activation_use_sms">Por SMS</string>
+    <string name="activation_sms_code">Código SMS de seis dígitos</string>
+    <string name="activation_resend_code">Reenviar el código</string>
+    <string name="activation_sms_sent">Si este número corresponde a una cuenta pendiente, se ha enviado un código.</string>
 </resources>

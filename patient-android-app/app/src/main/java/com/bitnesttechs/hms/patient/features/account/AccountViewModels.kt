@@ -118,12 +118,28 @@ class ActivationViewModel @Inject constructor(
     private val _state = MutableStateFlow(ActivationState())
     val state: StateFlow<ActivationState> = _state.asStateFlow()
 
-    fun onEmail(value: String) = _state.update { it.copy(email = value, error = null) }
+    fun clearDeliveryNotice() = _state.update { it.copy(linkSent = false, error = null) }
+    fun onEmail(value: String) = _state.update { it.copy(email = value, error = null, linkSent = false) }
+    fun submitPhone(phone: String, code: String?) {
+        if (_state.value.activating || _state.value.sending || phone.isBlank()) return
+        if (code != null && !code.matches(Regex("[0-9]{6}"))) return
+        _state.update { it.copy(activating = code != null, sending = code == null, linkSent = false, error = null) }
+        viewModelScope.launch {
+            val result = if (code == null) accounts.resendPhoneCode(phone) else accounts.activateByPhone(phone, code)
+            _state.update {
+                when (result) {
+                    AccountResult.Done -> it.copy(activating = false, sending = false, activated = code != null, linkSent = code == null)
+                    is AccountResult.Failed -> it.copy(activating = false, sending = false, error = result.toFormError())
+                }
+            }
+        }
+    }
+
     fun onLink(value: String) = _state.update { it.copy(link = value, error = null) }
 
     fun resend() {
         val s = _state.value
-        if (s.sending) return
+        if (s.activating || s.sending) return
         if (s.email.isBlank()) {
             _state.update { it.copy(error = FormError(R.string.enter_email)) }
             return
@@ -142,20 +158,19 @@ class ActivationViewModel @Inject constructor(
 
     /**
      * The pasted activation link carries both the address and the token
-     * (`/verify?email=…&token=…`); a bare token needs the address typed above.
+     * (`/verify?email=…&token=…`); only the token is exchanged.
      */
     fun activate() {
         val s = _state.value
-        if (s.activating) return
+        if (s.activating || s.sending) return
         val token = AccountRepository.fromLink(s.link, "token")
-        val email = AccountRepository.fromLink(s.link, "email") ?: s.email.trim().takeIf { it.isNotEmpty() }
-        if (token == null || email == null) {
+        if (token == null) {
             _state.update { it.copy(error = FormError(R.string.activation_link_missing)) }
             return
         }
         _state.update { it.copy(activating = true, error = null) }
         viewModelScope.launch {
-            val result = accounts.verifyEmail(email, token)
+            val result = accounts.verifyEmail(token)
             _state.update {
                 when (result) {
                     AccountResult.Done -> it.copy(activating = false, activated = true)

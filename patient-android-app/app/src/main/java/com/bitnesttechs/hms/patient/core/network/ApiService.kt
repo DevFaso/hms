@@ -49,11 +49,14 @@ interface ApiService {
 
     /** 200 with the same neutral message whatever the address. */
     @POST("auth/resend-verification")
-    suspend fun resendVerification(@Query("email") email: String): Response<Unit>
+    suspend fun resendVerification(@Body request: Map<String, String>): Response<Unit>
 
     /** 200 activates the account; 400 when the link is invalid or expired. */
-    @GET("auth/verify-email")
-    suspend fun verifyEmail(@Query("email") email: String, @Query("token") token: String): Response<Unit>
+    @POST("assignments/public/activate-by-phone")
+    suspend fun activateByPhone(@Body request: Map<String, String>): Response<Unit>
+
+    @POST("auth/verify-email")
+    suspend fun verifyEmail(@Body request: Map<String, String>): Response<Unit>
 
     /** 200; 401 when the current password is wrong; 400 with a message for a refused new one. */
     @POST("auth/me/change-email")
