@@ -273,10 +273,13 @@ fun MainScreen(onLogout: () -> Unit) {
                         navController = navController
                     )
                 }
-                composable("proxy_data/{patientId}/{permission}/{patientName}") { backStackEntry ->
+                composable("proxy_data/{patientId}/{permission}") { backStackEntry ->
                     val patientId = backStackEntry.arguments?.getString("patientId") ?: ""
                     val permission = backStackEntry.arguments?.getString("permission") ?: ""
-                    val patientName = backStackEntry.arguments?.getString("patientName") ?: "Patient"
+                    val familyEntry = remember(backStackEntry) { navController.getBackStackEntry("family_access") }
+                    val family: com.bitnesttechs.hms.patient.features.familyaccess.FamilyAccessViewModel = hiltViewModel(familyEntry)
+                    val familyState by family.uiState.collectAsState()
+                    val patientName = familyState.accessIHave.firstOrNull { it.grantorPatientId == patientId }?.grantorName.orEmpty()
                     com.bitnesttechs.hms.patient.features.familyaccess.ProxyDataScreen(
                         patientId = patientId,
                         permission = permission,

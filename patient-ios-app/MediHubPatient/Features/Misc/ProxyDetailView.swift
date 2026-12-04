@@ -1,6 +1,21 @@
 import SwiftUI
 
 struct ProxyDetailView: View {
+    @ObservedObject var family: FamilyAccessViewModel
+    let id: String?
+    let isGrantor: Bool
+
+    var body: some View {
+        if let id, let row = (isGrantor ? family.grantedByMe : family.accessIHave).first(where: { $0.id == id }) {
+            ProxyDetailContent(proxy: row, isGrantor: isGrantor,
+                               revokeAction: isGrantor && row.revocableByMe == true ? { Task { await family.revoke(proxyId: id) } } : nil)
+        } else if let reason = family.errorMessage {
+            Text(reason)
+        }
+    }
+}
+
+private struct ProxyDetailContent: View {
     let proxy: ProxyResponse
     /// true when viewing from "Granted by Me" (grantor perspective)
     let isGrantor: Bool
@@ -29,7 +44,7 @@ struct ProxyDetailView: View {
                         HStack {
                             Image(systemName: "exclamationmark.triangle")
                                 .foregroundColor(.orange)
-                            Text("No permissions specified")
+                            Text("family_no_permissions".localized)
                                 .font(.subheadline)
                                 .foregroundColor(.secondary)
                         }
@@ -67,7 +82,7 @@ struct ProxyDetailView: View {
                                 Image(systemName: "exclamationmark.triangle.fill")
                                     .foregroundColor(.orange)
                                     .font(.caption)
-                                Text("Expiring soon")
+                                Text("family_expiring_soon".localized)
                                     .font(.caption).bold()
                                     .foregroundColor(.orange)
                             }
@@ -130,7 +145,7 @@ struct ProxyDetailView: View {
                     } label: {
                         HStack {
                             Image(systemName: "xmark.shield")
-                            Text("Revoke Access")
+                            Text("revoke_access".localized)
                         }
                         .font(.headline)
                         .frame(maxWidth: .infinity)
@@ -145,7 +160,7 @@ struct ProxyDetailView: View {
             .padding()
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("Access Details")
+        .navigationTitle("family_access_details".localized)
         .navigationBarTitleDisplayMode(.inline)
     }
 

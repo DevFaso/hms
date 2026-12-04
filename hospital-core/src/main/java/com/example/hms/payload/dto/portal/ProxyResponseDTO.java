@@ -35,4 +35,5 @@ public class ProxyResponseDTO {
      * so the screen offers no « Retirer » on such a row.
      */
     private boolean verifiedParentOrGuardian;
+    private boolean revocableByMe;
 }

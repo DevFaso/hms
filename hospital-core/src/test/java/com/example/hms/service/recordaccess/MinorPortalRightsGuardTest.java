@@ -45,6 +45,15 @@ class MinorPortalRightsGuardTest {
         return patient;
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+        "12,false,false", "14,false,false", "15,false,true", "17,true,false", "18,true,true"
+    })
+    void revocationUsesTheGrantorsAgeAndTheVerifiedRelationship(int age, boolean verified, boolean allowed) {
+        assertThat(guard.revocable(born(TODAY.minusYears(age)), verified)).isEqualTo(allowed);
+        verifyNoInteractions(audit);
+    }
+
     @Test
     void aNineYearOldsGrantIsRefusedWith403AndAuditedWithoutContent() {
         Patient child = born(LocalDate.of(2017, 9, 2));

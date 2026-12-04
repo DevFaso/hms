@@ -19,7 +19,14 @@ struct UserDTO: Codable, Identifiable {
 
 // MARK: - Patient Profile (matches PatientPortalController /me/patient/profile)
 
+struct FamilyAccessRights: Codable {
+    let band: String
+    let grantFamilyAccess: Bool
+    let revokeFamilyAccess: Bool
+}
+
 struct PatientProfileDTO: Codable, Identifiable {
+    let portalRights: FamilyAccessRights?
     // API returns "id" directly — also accept "patientId" for compat
     let rawId: String?
     let patientId: String?
@@ -74,6 +81,7 @@ struct PatientProfileDTO: Codable, Identifiable {
     let allergies: FlexibleAllergies
 
     enum CodingKeys: String, CodingKey {
+        case portalRights
         case rawId = "id"
         case patientId, firstName, lastName, middleName, dateOfBirth, gender
         case email, phone, address

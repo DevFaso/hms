@@ -102,6 +102,9 @@ interface ApiService {
     @GET("me/patient/profile")
     suspend fun getProfile(): Response<ApiResponse<PatientProfileDto>>
 
+    @GET("me/patient/profile")
+    suspend fun getSharingProfile(): Response<ApiResponse<SharingProfile>>
+
     @PUT("me/patient/profile")
     suspend fun updateProfile(@Body update: PatientProfileUpdateDto): Response<ApiResponse<PatientProfileDto>>
 
@@ -458,14 +461,15 @@ interface ApiService {
     @GET("me/patient/proxy-access/{patientId}/appointments")
     suspend fun getProxyAppointments(@Path("patientId") patientId: String): Response<ApiResponse<List<AppointmentDto>>>
 
-    @GET("me/patient/proxy-access/{patientId}/medications")
-    suspend fun getProxyMedications(@Path("patientId") patientId: String, @Query("limit") limit: Int = 50): Response<ApiResponse<List<MedicationDto>>>
+    @GET("me/patient/proxy-access/{patientId}/medications/page")
+    suspend fun getProxyMedications(@Path("patientId") patientId: String, @Query("page") page: Int,
+                                    @Query("size") size: Int = 50): Response<ApiResponse<PageDto<MedicationDto>>>
 
     @GET("me/patient/proxy-access/{patientId}/lab-results")
     suspend fun getProxyLabResults(@Path("patientId") patientId: String, @Query("limit") limit: Int = 50): Response<ApiResponse<List<LabResultDto>>>
 
     @GET("me/patient/proxy-access/{patientId}/billing")
-    suspend fun getProxyBilling(@Path("patientId") patientId: String): Response<ApiResponse<PageDto<InvoiceDto>>>
+    suspend fun getProxyBilling(@Path("patientId") patientId: String, @Query("page") page: Int, @Query("size") size: Int = 50): Response<ApiResponse<PageDto<InvoiceDto>>>
 
     @GET("me/patient/proxy-access/{patientId}/records")
     suspend fun getProxyRecords(@Path("patientId") patientId: String): Response<ApiResponse<HealthSummaryDto>>

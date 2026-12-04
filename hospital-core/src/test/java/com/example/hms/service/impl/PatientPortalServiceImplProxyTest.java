@@ -35,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -309,6 +310,23 @@ class PatientPortalServiceImplProxyTest {
 
             assertThat(result).hasSize(1);
             assertThat(result.get(0).getId()).isEqualTo(live.getId());
+        }
+
+        @Test
+        void returnsRevocationOnlyForAnAuthorizedGrantorRow() {
+            grantor.setUser(new User());
+            PatientProxy live = buildGrant("ALL", LocalDateTime.now().plusDays(1));
+            service.setMinorPortalRights(new com.example.hms.service.recordaccess.MinorPortalRightsGuard(
+                mock(com.example.hms.service.AuditEventLogService.class), java.time.Clock.systemUTC()));
+            when(authUtils.resolveUserId(auth)).thenReturn(Optional.of(proxyUserId));
+            when(patientRepository.findByUserId(proxyUserId)).thenReturn(Optional.of(grantor));
+            when(patientProxyRepository.findByGrantorPatient_IdAndStatus(grantorPatientId, ProxyStatus.ACTIVE))
+                .thenReturn(List.of(live));
+            when(patientProxyRepository.findByProxyUser_IdAndStatus(proxyUserId, ProxyStatus.ACTIVE))
+                .thenReturn(List.of(live));
+
+            assertThat(service.getMyProxies(auth).getFirst().isRevocableByMe()).isTrue();
+            assertThat(service.getMyProxyAccess(auth).getFirst().isRevocableByMe()).isFalse();
         }
 
         @Test

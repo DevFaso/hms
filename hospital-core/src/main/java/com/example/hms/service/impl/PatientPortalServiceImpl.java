@@ -1959,7 +1959,7 @@ public class PatientPortalServiceImpl implements PatientPortalService {
     public List<ProxyResponseDTO> getMyProxies(Authentication auth) {
         UUID patientId = resolvePatientId(auth);
         return patientProxyRepository.findByGrantorPatient_IdAndStatus(patientId, ProxyStatus.ACTIVE)
-                .stream().map(this::toProxyResponseDTO).map(PatientPortalServiceImpl::asTheGrantorReadsIt).toList();
+                .stream().map(proxy -> toProxyResponseDTO(proxy, true)).toList();
         // Expired-but-ACTIVE rows still list for the grantor (with EXPIRED shown
         // as the effective status in the DTO) so they can see and clean them up.
     }
@@ -2021,7 +2021,7 @@ public class PatientPortalServiceImpl implements PatientPortalService {
                 .notes(dto.getNotes())
                 .build();
 
-        return asTheGrantorReadsIt(toProxyResponseDTO(patientProxyRepository.save(proxy)));
+        return toProxyResponseDTO(patientProxyRepository.save(proxy), true);
     }
 
     /** Refused family-access grants, per grantor (this instance's memory). */
@@ -2041,16 +2041,6 @@ public class PatientPortalServiceImpl implements PatientPortalService {
                 .contains(com.example.hms.security.EffectiveRoles.ROLE_PATIENT);
     }
 
-    /**
-     * A grant as its grantor reads it: the identifier they typed and what
-     * they chose. The holder's name and account id are not part of it.
-     */
-    private static ProxyResponseDTO asTheGrantorReadsIt(ProxyResponseDTO dto) {
-        dto.setProxyUserId(null);
-        dto.setProxyDisplayName(dto.getProxyUsername());
-        return dto;
-    }
-
     @Override
     @Transactional
     public void revokeProxy(Authentication auth, UUID proxyId) {
@@ -2068,9 +2058,7 @@ public class PatientPortalServiceImpl implements PatientPortalService {
             throw new BusinessException("proxyGrant.alreadyRevoked");
         }
         // QA D4269: a minor's own grant, once it is known to be theirs and still open.
-        requireMinorMay(proxy.getGrantorPatient(), proxy.isVerifiedParentOrGuardian()
-            ? com.example.hms.service.recordaccess.MinorPortalRights.Action.REVOKE_VERIFIED_GUARDIAN_ACCESS
-            : com.example.hms.service.recordaccess.MinorPortalRights.Action.REVOKE_FAMILY_ACCESS);
+        requireMinorMay(proxy.getGrantorPatient(), com.example.hms.service.recordaccess.MinorPortalRights.revokeAction(proxy.isVerifiedParentOrGuardian()));
 
         proxy.setStatus(ProxyStatus.REVOKED);
         proxy.setRevokedAt(java.time.LocalDateTime.now());
@@ -2086,19 +2074,19 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         return patientProxyRepository.findByProxyUser_IdAndStatus(userId, ProxyStatus.ACTIVE)
                 .stream()
                 .filter(p -> !isProxyExpired(p))
-                .map(this::toProxyResponseDTO).toList();
+                .map(proxy -> toProxyResponseDTO(proxy, false)).toList();
     }
 
-    private ProxyResponseDTO toProxyResponseDTO(PatientProxy p) {
+    private ProxyResponseDTO toProxyResponseDTO(PatientProxy p, boolean asGrantor) {
         Patient grantor = p.getGrantorPatient();
         User proxy = p.getProxyUser();
         return ProxyResponseDTO.builder()
                 .id(p.getId())
                 .grantorPatientId(grantor.getId())
                 .grantorName(grantor.getFullName())
-                .proxyUserId(proxy.getId())
+                .proxyUserId(asGrantor ? null : proxy.getId())
                 .proxyUsername(proxy.getUsername())
-                .proxyDisplayName(proxy.getFirstName() + " " + proxy.getLastName())
+                .proxyDisplayName(asGrantor ? proxy.getUsername() : proxy.getFirstName() + " " + proxy.getLastName())
                 .relationship(p.getRelationship())
                 .status(isProxyExpired(p) && p.getStatus() == ProxyStatus.ACTIVE ? ProxyStatus.EXPIRED : p.getStatus())
                 .permissions(p.getPermissions())
@@ -2107,6 +2095,8 @@ public class PatientPortalServiceImpl implements PatientPortalService {
                 .notes(p.getNotes())
                 .createdAt(p.getCreatedAt())
                 .verifiedParentOrGuardian(p.isVerifiedParentOrGuardian())
+                .revocableByMe(asGrantor && minorPortalRights != null
+                    && minorPortalRights.revocable(grantor, p.isVerifiedParentOrGuardian()))
                 .build();
     }
 

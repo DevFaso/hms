@@ -102,6 +102,29 @@ final class LocalizedKeyResolutionTests: XCTestCase {
 
     // MARK: - 1. Every `"key".localized` literal resolves
 
+    func testFamilyAccessLabelsUseKeysAvailableInAllThreeLanguages() throws {
+        let screens = [
+            "FamilyAccessView.swift": ["family_no_received_access", "since_with_value", "family_expires_on",
+                                       "revoke", "family_select_relationship", "grant_access", "cancel", "family_grant"],
+            "ProxyDetailView.swift": ["family_no_permissions", "family_expiring_soon", "revoke_access", "family_access_details"]
+        ]
+        for (file, keys) in screens {
+            let view = Self.appSourceDirectory.appendingPathComponent("Features/Misc").appendingPathComponent(file)
+            let source = stripComments(try String(contentsOf: view, encoding: .utf8))
+            for key in keys {
+                XCTAssertTrue(source.contains("\"\(key)\".localized"), "\(file) must localize \(key)")
+            }
+            for language in ["fr", "en", "es"] {
+                let strings = try bundle(language)
+                XCTAssertEqual(unresolved(Set(keys), in: strings), [], language)
+                for key in keys where key == "since_with_value" || key == "family_expires_on" {
+                    let format = strings.localizedString(forKey: key, value: nil, table: nil)
+                    XCTAssertEqual(format.components(separatedBy: "%@").count, 2, "\(language): \(key)")
+                }
+            }
+        }
+    }
+
     func testEveryLocalizedLiteralResolvesInBothBundles() throws {
         var keys = Set<String>()
         for source in try swiftSources() {

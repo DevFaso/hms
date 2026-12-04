@@ -382,6 +382,8 @@ struct ImmunizationDTO: Codable, Identifiable {
 // MARK: - Proxy / Family Access Models
 
 struct ProxyResponse: Codable, Identifiable {
+    let revocableByMe: Bool?
+    let verifiedParentOrGuardian: Bool?
     let id: String?
     let grantorPatientId: String?
     let grantorName: String?

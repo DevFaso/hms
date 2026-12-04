@@ -37,8 +37,8 @@ fun FamilyAccessScreen(
     val uiState by viewModel.uiState.collectAsState()
     var selectedTab by remember { mutableIntStateOf(0) }
     var showGrantSheet by remember { mutableStateOf(false) }
-    var showDetailProxy by remember { mutableStateOf<ProxyResponse?>(null) }
-    var revokeDialogProxy by remember { mutableStateOf<ProxyResponse?>(null) }
+    var showDetailProxy by remember { mutableStateOf<String?>(null) }
+    var revokeDialogProxy by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(uiState.actionResult) {
@@ -70,7 +70,7 @@ fun FamilyAccessScreen(
             )
         },
         floatingActionButton = {
-            if (selectedTab == 0) {
+            if (selectedTab == 0 && uiState.rights?.grantFamilyAccess == true) {
                 FloatingActionButton(
                     onClick = { showGrantSheet = true },
                     containerColor = BrandPrimary
@@ -81,6 +81,16 @@ fun FamilyAccessScreen(
         }
     ) { padding ->
         Column(Modifier.padding(padding)) {
+            if (!uiState.isLoading) {
+                val notice = when (uiState.rights?.band) {
+                    "ADULT" -> null
+                    "UNDER_13" -> R.string.family_under_13
+                    "AGE_13_14" -> R.string.family_13_14
+                    "AGE_15_17" -> R.string.family_15_17
+                    else -> R.string.family_rights_unknown
+                }
+                notice?.let { Text(stringResource(it), modifier = Modifier.padding(12.dp)) }
+            }
             // Tab row
             TabRow(selectedTabIndex = selectedTab) {
                 Tab(
@@ -103,6 +113,8 @@ fun FamilyAccessScreen(
                 }
                 return@Column
             }
+
+            uiState.error?.let { Text(it, modifier = Modifier.padding(16.dp)); return@Column }
 
             val proxies = if (selectedTab == 0) uiState.grantedByMe else uiState.accessIHave
 
@@ -130,9 +142,9 @@ fun FamilyAccessScreen(
                     ProxyCard(
                         proxy = proxy,
                         isGrantor = selectedTab == 0,
-                        onClick = { showDetailProxy = proxy },
-                        onRevoke = if (selectedTab == 0) {
-                            { revokeDialogProxy = proxy }
+                        onClick = { showDetailProxy = proxy.id },
+                        onRevoke = if (selectedTab == 0 && proxy.revocableByMe) {
+                            { revokeDialogProxy = proxy.id }
                         } else null
                     )
                 }
@@ -141,7 +153,7 @@ fun FamilyAccessScreen(
     }
 
     // Grant bottom sheet
-    if (showGrantSheet) {
+    if (showGrantSheet && uiState.rights?.grantFamilyAccess == true) {
         GrantProxyBottomSheet(
             onDismiss = { showGrantSheet = false },
             onGrant = { request ->
@@ -152,25 +164,25 @@ fun FamilyAccessScreen(
     }
 
     // Detail bottom sheet
-    showDetailProxy?.let { proxy ->
+    (if (selectedTab == 0) uiState.grantedByMe else uiState.accessIHave).firstOrNull { it.id == showDetailProxy }?.let { proxy ->
         ProxyDetailSheet(
             proxy = proxy,
             isGrantor = selectedTab == 0,
             onDismiss = { showDetailProxy = null },
-            onRevoke = if (selectedTab == 0) {
-                { revokeDialogProxy = proxy; showDetailProxy = null }
+            onRevoke = if (selectedTab == 0 && proxy.revocableByMe) {
+                { revokeDialogProxy = proxy.id; showDetailProxy = null }
             } else null,
             onPermissionClick = if (selectedTab == 1 && navController != null && proxy.grantorPatientId != null) {
                 { permission ->
                     showDetailProxy = null
-                    navController.navigate("proxy_data/${proxy.grantorPatientId}/$permission/${proxy.grantorName ?: "Patient"}")
+                    navController.navigate("proxy_data/${proxy.grantorPatientId}/$permission")
                 }
             } else null
         )
     }
 
     // Revoke confirmation dialog
-    revokeDialogProxy?.let { proxy ->
+    uiState.grantedByMe.firstOrNull { it.id == revokeDialogProxy && it.revocableByMe }?.let { proxy ->
         AlertDialog(
             onDismissRequest = { revokeDialogProxy = null },
             icon = { Icon(Icons.Default.Warning, null, tint = ErrorRed) },

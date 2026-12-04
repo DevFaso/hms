@@ -955,3 +955,19 @@
 "recovery_cancel" = "Cancel";
 
 "account_phone_title" = "Account and patient record phone";
+
+"family_under_13" = "Family access is managed by a verified parent or guardian.";
+"family_13_14" = "You can view family access. Changes require a parent or guardian.";
+"family_15_17" = "New access requires a parent or guardian. You can revoke access except that of a verified parent or guardian.";
+"family_rights_unknown" = "Family access permissions are unavailable. Refresh to try again.";
+"family_no_grants" = "You have not granted anyone access.";
+"family_revoke_failed" = "Could not revoke this access. Refresh and try again.";
+"sharing_rights_unknown" = "Sharing permissions are unavailable. Refresh to try again.";
+"sharing_requires_guardian" = "This change requires a parent or guardian.";
+"family_no_received_access" = "No one has granted you proxy access.";
+"family_select_relationship" = "Select…";
+"family_grant" = "Grant";
+"family_no_permissions" = "No permissions specified";
+"family_expiring_soon" = "Expiring soon";
+"family_access_details" = "Access Details";
+"family_expires_on" = "Expires %@";

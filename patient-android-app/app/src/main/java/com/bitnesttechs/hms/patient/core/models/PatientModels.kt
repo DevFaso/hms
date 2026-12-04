@@ -128,6 +128,7 @@ data class UserDto(
 
 @JsonClass(generateAdapter = true)
 data class PatientProfileDto(
+    @Json(name = "portalRights") val portalRights: FamilyAccessRights? = null,
     @Json(name = "id") val id: String = "",
     @Json(name = "firstName") val firstName: String = "",
     @Json(name = "lastName") val lastName: String = "",
@@ -244,6 +245,8 @@ data class ProfileImageResponse(
 
 @JsonClass(generateAdapter = true)
 data class ProxyResponse(
+    val revocableByMe: Boolean = false,
+    @Json(name = "verifiedParentOrGuardian") val verifiedParentOrGuardian: Boolean = false,
     @Json(name = "id") val id: String = "",
     @Json(name = "grantorPatientId") val grantorPatientId: String? = null,
     @Json(name = "grantorName") val grantorName: String? = null,
@@ -294,3 +297,6 @@ data class RecoveryContactInput(val contactType: String, val contactValue: Strin
 data class AccountPhone(val phoneNumber: String?, val challengeId: String? = null, val code: String? = null) {
     override fun toString(): String = "AccountPhone"
 }
+
+@JsonClass(generateAdapter = true)
+data class FamilyAccessRights(val band: String, val grantFamilyAccess: Boolean, val revokeFamilyAccess: Boolean)

@@ -380,7 +380,7 @@ final class APIClient {
                 msg = fieldErrors.map { "\($0.key): \($0.value)" }.joined(separator: ", ")
             } else if let message = json["message"] as? String {
                 msg = message
-            } else if let error = json["error"] as? String {
+            } else if statusCode != 403, let error = json["error"] as? String {
                 msg = error
             }
         }
