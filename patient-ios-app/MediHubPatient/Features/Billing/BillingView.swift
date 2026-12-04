@@ -231,7 +231,7 @@ struct PaymentSheet: View {
     }
 }
 
-extension InvoiceDTO: @retroactive Hashable {
+extension InvoiceDTO: Hashable {
     static func == (lhs: InvoiceDTO, rhs: InvoiceDTO) -> Bool {
         lhs.id == rhs.id
     }

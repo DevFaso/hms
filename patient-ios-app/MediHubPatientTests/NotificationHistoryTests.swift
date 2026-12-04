@@ -6,6 +6,9 @@ final class NotificationHistoryTests: XCTestCase {
     private func stubHistory(refuseOlderPage: Bool) {
         StubURLProtocol.reset()
         StubURLProtocol.responder = { request in
+            if request.url?.path.hasSuffix("/unread-count") == true {
+                return (200, StubURLProtocol.json(["success": true, "data": ["unreadCount": 17]]))
+            }
             let query = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems
             let index = Int(query?.first { $0.name == "page" }?.value ?? "") ?? 0
             if refuseOlderPage && index == 1 {
@@ -22,6 +25,7 @@ final class NotificationHistoryTests: XCTestCase {
         defer { StubURLProtocol.reset() }
         let vm = NotificationsViewModel(client: StubURLProtocol.client())
         await vm.load()
+        XCTAssertEqual(vm.unreadCount, 17)
         XCTAssertEqual(vm.notifications.compactMap(\.id), ["n0", "n1"])
     }
 
@@ -44,7 +48,7 @@ final class NotificationHistoryTests: XCTestCase {
         let vm = NotificationsViewModel(client: StubURLProtocol.client())
         vm.unreadOnly = true
         await vm.load()
-        let filters = StubURLProtocol.sent.map { request in
+        let filters = StubURLProtocol.sent.filter { !$0.path.hasSuffix("/unread-count") }.map { request in
             URLComponents(url: request.url, resolvingAgainstBaseURL: false)?
                 .queryItems?.first { $0.name == "read" }?.value
         }

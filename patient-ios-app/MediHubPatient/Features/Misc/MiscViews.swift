@@ -102,7 +102,7 @@ final class NotificationsViewModel: ObservableObject {
     /// A failed mark-read is a one-shot alert; `errorMessage` is the list's own state.
     @Published var actionError: String?
 
-    var unreadCount: Int { notifications.filter { !$0.isRead }.count }
+    @Published private(set) var unreadCount: Int?
 
     @Published var unreadOnly = false
     private var latestLoad = UUID()
@@ -129,10 +129,14 @@ final class NotificationsViewModel: ObservableObject {
                 let hasMore = page.totalPages.map { index < $0 } ?? (page.last == false)
                 if !hasMore { break }
             }
+            let counts: [String: Int]? = try? await client.get(APIEndpoints.notificationUnreadCount)
+            guard request == latestLoad else { return }
+            unreadCount = counts?["unreadCount"]
             notifications = rows
         } catch {
             guard request == latestLoad else { return }
             notifications = []
+            unreadCount = nil
             errorMessage = error.localizedDescription
         }
         isLoading = false

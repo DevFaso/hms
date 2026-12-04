@@ -87,7 +87,6 @@ struct PatientProfileDTO: Codable, Identifiable {
 
     enum CodingKeys: String, CodingKey {
         case portalRights
-        case hospitalRecords
         case hospitalRecords, bloodGroup
         case rawId = "id"
         case patientId, firstName, lastName, middleName, dateOfBirth, gender

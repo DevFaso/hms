@@ -9,7 +9,7 @@ import com.bitnesttechs.hms.patient.R
 import com.bitnesttechs.hms.patient.core.models.PublishedSlot
 import com.bitnesttechs.hms.patient.core.network.ApiService
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
 data class SlotQuery(val hospital: String? = null, val department: String? = null, val staff: String? = null,
@@ -39,7 +39,7 @@ fun PublishedSlotPicker(query: SlotQuery, selection: PublishedSlot?, vm: Publish
     LaunchedEffect(query, attempt) {
         failed = false
         rows = null
-        val result = try { vm.slots(query) } catch (e: IOException) { null }
+        val result = try { vm.slots(query) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
         rows = result
         failed = result == null
         if (selection != null && result?.contains(selection) != true) onSelect(null)
@@ -67,3 +67,11 @@ fun PublishedSlotPicker(query: SlotQuery, selection: PublishedSlot?, vm: Publish
 
 private fun slotLabel(slot: PublishedSlot): String =
     listOfNotNull(slot.startTime.take(5) + " - " + slot.endTime.take(5), slot.staffName).joinToString(" / ")
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+internal object AppointmentDates : androidx.compose.material3.SelectableDates {
+    override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+        val day = java.time.Instant.ofEpochMilli(utcTimeMillis).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+        return !day.isBefore(java.time.LocalDate.now())
+    }
+}

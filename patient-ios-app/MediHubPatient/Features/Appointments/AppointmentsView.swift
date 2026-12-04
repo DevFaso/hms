@@ -150,7 +150,7 @@ struct RescheduleSheet: View {
                 }
 
                 Section("New Date & Time") {
-                    DatePicker("date".localized, selection: $newDate, displayedComponents: .date)
+                    DatePicker("date".localized, selection: $newDate, in: Calendar.current.startOfDay(for: Date())..., displayedComponents: .date)
                     PublishedSlotPicker(query: query, choice: $choice).id(query)
 
                 }
@@ -516,7 +516,7 @@ struct BookAppointmentSheet: View {
 
                     // 4. Date and start time
                     Section("schedule".localized) {
-                        DatePicker("date".localized, selection: $appointmentDate, displayedComponents: .date)
+                        DatePicker("date".localized, selection: $appointmentDate, in: Calendar.current.startOfDay(for: Date())..., displayedComponents: .date)
                         PublishedSlotPicker(query: query, choice: $choice).id(query)
 
                     }

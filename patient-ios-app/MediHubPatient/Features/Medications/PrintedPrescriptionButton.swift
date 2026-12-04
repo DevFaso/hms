@@ -15,6 +15,7 @@ struct PrintedPrescription: FileDocument {
     }
 
     static func download(id: String, client: APIClient = .shared) async throws -> PrintedPrescription {
+        guard UUID(uuidString: id) != nil else { throw APIError.invalidURL }
         let (bytes, type) = try await client.downloadFile("/me/patient/prescriptions/\(id)/printed-copy")
         guard type == "application/pdf", bytes.starts(with: "%PDF-".utf8) else { throw CocoaError(.fileReadCorruptFile) }
         return PrintedPrescription(bytes: bytes)

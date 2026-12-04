@@ -294,7 +294,7 @@ private fun RescheduleSheet(
     }
 
     if (showDatePicker) {
-        val state = rememberDatePickerState()
+        val state = rememberDatePickerState(selectableDates = AppointmentDates)
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {

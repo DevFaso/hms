@@ -459,7 +459,7 @@ fun BookAppointmentSheet(
     // Date picker dialog
     if (showDatePicker) {
         // Same guard as the reschedule sheet: today or later, by calendar day.
-        val datePickerState = rememberDatePickerState()
+        val datePickerState = rememberDatePickerState(selectableDates = AppointmentDates)
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {

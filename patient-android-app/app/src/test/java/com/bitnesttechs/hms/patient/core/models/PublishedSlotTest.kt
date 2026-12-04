@@ -1,5 +1,7 @@
 package com.bitnesttechs.hms.patient.core.models
 
+import com.bitnesttechs.hms.patient.features.appointments.AppointmentDates
+
 import com.bitnesttechs.hms.patient.core.network.ApiResponse
 import com.bitnesttechs.hms.patient.core.network.ApiService
 import com.bitnesttechs.hms.patient.features.appointments.PublishedSlotViewModel
@@ -12,6 +14,13 @@ import org.junit.Test
 import retrofit2.Response
 
 class PublishedSlotTest {
+    @Test fun permitsTodayAndBlocksEarlierAppointmentDates() {
+        val today = java.time.LocalDate.now()
+        fun millis(day: java.time.LocalDate) = day.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+        org.junit.Assert.assertTrue(AppointmentDates.isSelectableDate(millis(today)))
+        org.junit.Assert.assertFalse(AppointmentDates.isSelectableDate(millis(today.minusDays(1))))
+    }
+
     @Test
     fun bookingAndMovingUseOnlyReturnedSlotsAndKeepHospitalTimeAndRetryIdentity() = runTest {
         val api = mockk<ApiService>()

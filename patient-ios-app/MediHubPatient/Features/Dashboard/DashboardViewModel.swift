@@ -10,9 +10,6 @@ final class DashboardViewModel: ObservableObject {
     @Published var isLoading = false
     @Published var errorMessage: String?
 
-    var unreadNotificationCount: Int {
-        notifications.filter { !$0.isRead }.count
-    }
 
     var upcomingAppointments: [AppointmentDTO] {
         appointments.filter {
