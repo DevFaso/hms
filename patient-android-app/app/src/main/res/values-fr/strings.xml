@@ -1109,4 +1109,7 @@
     <string name="rr_export">Enregistrer la copie approuvée</string>
     <string name="rr_export_failed">Impossible d’enregistrer la copie approuvée. Réessayez.</string>
     <string name="rr_export_filename">copie-du-dossier.pdf</string>
+    <string name="rx_printed_filename">ordonnance.pdf</string>
+    <string name="rx_printed_copy">Télécharger l’ordonnance imprimée</string>
+    <string name="rx_printed_copy_failed">L’ordonnance imprimée n’a pas pu être ouverte.</string>
 </resources>

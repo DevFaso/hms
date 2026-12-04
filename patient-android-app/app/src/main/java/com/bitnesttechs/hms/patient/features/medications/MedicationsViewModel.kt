@@ -60,6 +60,8 @@ class MedicationsViewModel @Inject constructor(private val api: ApiService) : Vi
     data class Outcome(val resId: Int, val detail: String? = null)
     private val _outcome = MutableStateFlow<Outcome?>(null)
     val outcome: StateFlow<Outcome?> = _outcome
+    suspend fun printedCopy(id: String): ByteArray = readPrintedCopy(api, id)
+
     fun clearOutcome() { _outcome.value = null }
 
     /**

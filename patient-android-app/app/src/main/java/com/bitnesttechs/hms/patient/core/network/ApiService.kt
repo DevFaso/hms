@@ -49,6 +49,9 @@ interface ApiService {
     @POST("me/patient/roi-requests")
     suspend fun submitRecordRequest(@Body request: NewRecordRequest): Response<RecordRequestDto>
 
+    @GET("me/patient/prescriptions/{id}/printed-copy")
+    suspend fun printedPrescription(@Path("id") id: String): Response<ResponseBody>
+
 
     // ── Auth ──────────────────────────────────────────────────────────────────
     /** Login returns flat LoginResponse — NOT wrapped in ApiResponse. */

@@ -20,6 +20,7 @@ final class StubURLProtocol: URLProtocol {
 
     /// (status, body) for a request. Default: 200 with an empty body.
     static var responder: ((URLRequest) -> (Int, Data))?
+    static var contentType = "application/json"
     static var sent: [Sent] = []
 
     static var contentType = "application/json"

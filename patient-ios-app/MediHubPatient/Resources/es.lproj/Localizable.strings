@@ -1030,3 +1030,7 @@
 "rr_export_failed" = "No se pudo guardar la copia aprobada. Vuelva a intentarlo.";
 
 "rr_export_filename" = "copia-del-expediente.pdf";
+
+"rx_printed_filename" = "receta.pdf";
+"rx_printed_copy" = "Descargar la receta impresa";
+"rx_printed_copy_failed" = "No se pudo abrir la receta impresa.";

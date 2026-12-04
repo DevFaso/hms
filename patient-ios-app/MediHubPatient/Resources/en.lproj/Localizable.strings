@@ -1030,3 +1030,7 @@
 "rr_export_failed" = "Could not save the approved copy. Try again.";
 
 "rr_export_filename" = "record-copy.pdf";
+
+"rx_printed_filename" = "prescription.pdf";
+"rx_printed_copy" = "Download the printed prescription";
+"rx_printed_copy_failed" = "The printed prescription could not be opened.";

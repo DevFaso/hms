@@ -1029,3 +1029,7 @@
 "rr_export_failed" = "Impossible d’enregistrer la copie approuvée. Réessayez.";
 
 "rr_export_filename" = "copie-du-dossier.pdf";
+
+"rx_printed_filename" = "ordonnance.pdf";
+"rx_printed_copy" = "Télécharger l’ordonnance imprimée";
+"rx_printed_copy_failed" = "L’ordonnance imprimée n’a pas pu être ouverte.";

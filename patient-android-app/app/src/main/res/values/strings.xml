@@ -1109,4 +1109,7 @@
     <string name="rr_export">Save approved copy</string>
     <string name="rr_export_failed">Could not save the approved copy. Try again.</string>
     <string name="rr_export_filename">record-copy.pdf</string>
+    <string name="rx_printed_filename">prescription.pdf</string>
+    <string name="rx_printed_copy">Download the printed prescription</string>
+    <string name="rx_printed_copy_failed">The printed prescription could not be opened.</string>
 </resources>

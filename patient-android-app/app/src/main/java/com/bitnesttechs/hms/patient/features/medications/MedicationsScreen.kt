@@ -396,7 +396,7 @@ fun MedicationsScreen(onBack: () -> Unit = {}, viewModel: MedicationsViewModel =
 
     // Prescription Detail Dialog
     selectedRx?.let { rx ->
-        PrescriptionDetailDialog(rx = rx, onDismiss = { selectedRx = null })
+        PrescriptionDetailDialog(rx = rx, download = viewModel::printedCopy, onDismiss = { selectedRx = null })
     }
 
     cancelRefillTarget?.let { refill ->
@@ -513,7 +513,7 @@ private fun MedicationDetailDialog(med: MedicationDto, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun PrescriptionDetailDialog(rx: PrescriptionDto, onDismiss: () -> Unit) {
+private fun PrescriptionDetailDialog(rx: PrescriptionDto, download: suspend (String) -> ByteArray, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
@@ -523,6 +523,9 @@ private fun PrescriptionDetailDialog(rx: PrescriptionDto, onDismiss: () -> Unit)
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (rx.status == "PRINTED_FOR_PATIENT" && rx.id.isNotBlank()) {
+                    PrintedPrescriptionButton(rx.id, download)
+                }
                 MedDetailRow(stringResource(R.string.status), stringResource(rx.statusEnum.labelRes))
                 HorizontalDivider()
 

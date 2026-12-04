@@ -1109,4 +1109,7 @@
     <string name="rr_export">Guardar la copia aprobada</string>
     <string name="rr_export_failed">No se pudo guardar la copia aprobada. Vuelva a intentarlo.</string>
     <string name="rr_export_filename">copia-del-expediente.pdf</string>
+    <string name="rx_printed_filename">receta.pdf</string>
+    <string name="rx_printed_copy">Descargar la receta impresa</string>
+    <string name="rx_printed_copy_failed">No se pudo abrir la receta impresa.</string>
 </resources>

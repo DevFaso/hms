@@ -481,6 +481,10 @@ struct PrescriptionDetailSheet: View {
                     }
                 }
 
+                if prescription.status == "PRINTED_FOR_PATIENT", let id = prescription.id, !id.isEmpty {
+                    PrintedPrescriptionButton(id: id)
+                }
+
                 if prescription.dosage != nil || prescription.frequency != nil
                     || prescription.duration != nil || prescription.route != nil {
                     Section("dosage_and_administration".localized) {
