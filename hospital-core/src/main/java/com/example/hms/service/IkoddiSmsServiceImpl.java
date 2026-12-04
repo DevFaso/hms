@@ -67,7 +67,9 @@ public class IkoddiSmsServiceImpl implements SmsService {
         log.warn("SMS dispatch failed: {}", detail);
         audit.logEvents(List.of(AuditEventRequestDTO.builder()
             .eventType(AuditEventType.SMS_DISPATCH_FAILED).status(AuditStatus.FAILURE)
-            .entityType("SMS").eventDescription(detail).build()));
+            .entityType("SMS").eventDescription("SMS dispatch failed")
+            .details(java.util.Map.of("provider", ikoddiGateway.providerName(), "status", status, "reason", reason))
+            .build()));
     }
 
     @Override

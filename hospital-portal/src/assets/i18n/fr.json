@@ -2047,6 +2047,9 @@
       "PASSWORD_RESET_COMPLETED": "Réinitialisation du mot de passe terminée",
       "PASSWORD_RESET_LINK_SMS": "Lien de réinitialisation du mot de passe envoyé par SMS",
       "PASSWORD_RESET_LINK": "Lien de réinitialisation du mot de passe envoyé",
+      "SMS_TRANSPORT_FAILURE": "Échec de l’envoi du SMS",
+      "OTP_REQUEST_GENERIC": "Code de vérification demandé",
+      "OTP_CONFIRM_GENERIC": "Code de vérification confirmé",
       "OTP_DISPATCHED": "Code de vérification envoyé au {{phone}}",
       "OTP_CONFIRMED": "Code de vérification confirmé pour le {{phone}}",
       "MFA_SIGNIN_ROLE_LOST": "Connexion à double facteur refusée : le rôle choisi à la connexion n’est plus détenu",
@@ -8632,6 +8635,7 @@
         "GENERAL": "Général"
       },
       "AUDIT_ENTITY_TYPE": {
+        "SMS": "SMS",
         "PUSH_DEVICE": "Appareil de notification",
         "CONTROLLED_STOCK_WITNESS": "Confirmation du témoin de stupéfiant",
         "TRANSFUSION_BEDSIDE_VERIFIER": "Second contrôle au lit d’une transfusion",

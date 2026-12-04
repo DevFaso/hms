@@ -483,7 +483,8 @@ class OrangeSmsGatewayImplTest {
             .doesNotContain("22670707070").doesNotContain("33612345678")
             .doesNotContain(Base64.getEncoder().encodeToString(
                 (CLIENT_ID + ":" + CLIENT_SECRET).getBytes(StandardCharsets.UTF_8))));
-        assertThat(String.join("\n", lines)).contains("HTTP status 400").doesNotContain("+226*****70", "123456");
+        assertThat(com.example.hms.testsupport.RandomIds.withoutRandomIds(String.join("\n", lines)))
+            .contains("HTTP status 400").doesNotContain("+226*****70", "123456");
         assertThat(logs.list).allSatisfy(event -> assertThat(event.getThrowableProxy()).isNull());
     }
 

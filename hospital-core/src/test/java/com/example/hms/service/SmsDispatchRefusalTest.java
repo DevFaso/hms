@@ -20,16 +20,16 @@ class SmsDispatchRefusalTest {
     @Test
     void auditCarriesOnlyProviderReasonAndHttpStatus() {
         checkAudit(new SmsFailureKeys.ProviderFailure(SmsFailureKeys.REJECTED, 422),
-            "provider=ikoddi status=422 reason=sms.provider.rejected");
+            "422");
     }
 
     @Test
     void localBlockHasNoHttpStatus() {
         checkAudit(new SmsRecipientNotAllowedException(),
-            "provider=ikoddi status=not_contacted reason=sms.recipient.notAllowlisted");
+            "not_contacted");
     }
 
-    private void checkAudit(RuntimeException failure, String expected) {
+    private void checkAudit(RuntimeException failure, String expectedStatus) {
         var gateway = mock(IkoddiGateway.class);
         var audit = mock(AuditEventLogService.class);
         var service = new IkoddiSmsServiceImpl(gateway, audit);
@@ -41,7 +41,9 @@ class SmsDispatchRefusalTest {
         verify(audit).logEvents(argThat(events -> {
             assertThat(events).singleElement().satisfies(event -> {
                 assertThat(event.getStatus()).isEqualTo(AuditStatus.FAILURE);
-                assertThat(event.getEventDescription()).isEqualTo(expected);
+                assertThat(event.getEventDescription()).isEqualTo("SMS dispatch failed");
+                assertThat(event.getDetails()).isEqualTo(java.util.Map.of("provider", "ikoddi",
+                    "status", expectedStatus, "reason", failure.getMessage()));
             });
             return true;
         }));

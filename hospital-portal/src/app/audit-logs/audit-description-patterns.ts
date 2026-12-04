@@ -340,6 +340,18 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Password reset link issued$/,
   },
   {
+    key: 'AUDIT.DESC.SMS_TRANSPORT_FAILURE',
+    re: /^SMS dispatch failed$/,
+  },
+  {
+    key: 'AUDIT.DESC.OTP_REQUEST_GENERIC',
+    re: /^OTP requested$/,
+  },
+  {
+    key: 'AUDIT.DESC.OTP_CONFIRM_GENERIC',
+    re: /^OTP confirmed$/,
+  },
+  {
     key: 'AUDIT.DESC.OTP_DISPATCHED',
     re: /^OTP dispatched to (.+)$/,
     params: ['phone'],
