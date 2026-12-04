@@ -46,6 +46,7 @@ fun ProfileScreen(
     val profile by viewModel.profile.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val loggedOut by viewModel.loggedOut.collectAsState()
+    val photoBusy by viewModel.photoBusy.collectAsState()
     val profileImageUrl by viewModel.profileImageUrl.collectAsState()
     var showLogoutDialog by remember { mutableStateOf(false) }
     var isEditing by remember { mutableStateOf(false) }
@@ -169,7 +170,7 @@ fun ProfileScreen(
                                     modifier = Modifier
                                         .size(96.dp)
                                         .clip(CircleShape)
-                                        .clickable { photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                        .clickable(enabled = !photoBusy) { photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                                     contentScale = ContentScale.Crop
                                 )
                             } else {
@@ -178,7 +179,7 @@ fun ProfileScreen(
                                     color = BrandPrimary,
                                     modifier = Modifier
                                         .size(96.dp)
-                                        .clickable { photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                                        .clickable(enabled = !photoBusy) { photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Text(
@@ -204,6 +205,11 @@ fun ProfileScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
+                            }
+                        }
+                        if (!profileImageUrl.isNullOrBlank()) {
+                            TextButton(onClick = viewModel::removePhoto, enabled = !photoBusy) {
+                                Text(stringResource(R.string.avatar_remove))
                             }
                         }
                         Spacer(Modifier.height(16.dp))

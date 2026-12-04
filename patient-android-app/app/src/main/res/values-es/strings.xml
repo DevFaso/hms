@@ -1117,4 +1117,7 @@
     <string name="lab_history_total">Resultados: %d</string>
     <string name="lab_history_previous">Anteriores</string>
     <string name="lab_history_next">Siguientes</string>
+    <string name="avatar_remove">Eliminar foto</string>
+    <string name="avatar_removed">Foto de perfil eliminada.</string>
+    <string name="avatar_remove_failed">Error al eliminar la foto.</string>
 </resources>

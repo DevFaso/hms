@@ -1041,3 +1041,5 @@
 "lab_history_total" = "Resultados: %ld";
 "lab_history_previous" = "Anteriores";
 "lab_history_next" = "Siguientes";
+
+"avatar_remove" = "Eliminar foto";

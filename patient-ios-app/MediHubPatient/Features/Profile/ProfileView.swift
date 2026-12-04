@@ -66,6 +66,7 @@ struct ProfileView: View {
                                             .clipShape(Circle())
                                             .shadow(color: .black.opacity(0.2), radius: 2, y: 1)
                                     }
+                                    .disabled(vm.photoBusy)
                                     .offset(x: 4, y: 4)
                                 }
 
@@ -85,6 +86,11 @@ struct ProfileView: View {
                                 }
                             }
                             .padding(.vertical, 10)
+                            if let url = profile.profileImageUrl, !url.isEmpty {
+                                Button("avatar_remove".localized, role: .destructive) {
+                                    Task { await vm.removePhoto() }
+                                }.disabled(vm.photoBusy)
+                            }
                         }
 
                         if isEditing {
@@ -390,6 +396,12 @@ final class ProfileViewModel: ObservableObject {
     @Published var isSaving = false
     @Published var errorMessage: String?
 
+    @Published private(set) var photoBusy = false
+    private var photoRevision = 0
+    private let client: APIClient
+
+    init(client: APIClient = .shared) { self.client = client }
+
     // Edit fields
     @Published var editPhone = ""
     @Published var editPhoneSecondary = ""
@@ -407,7 +419,10 @@ final class ProfileViewModel: ObservableObject {
 
     func load() async {
         isLoading = true
-        profile = try? await APIClient.shared.get(APIEndpoints.profile)
+        let revision = photoRevision
+        var loaded: PatientProfileDTO? = try? await client.get(APIEndpoints.profile)
+        if revision != photoRevision { loaded?.profileImageUrl = profile?.profileImageUrl }
+        profile = loaded
         ProfileImageManager.shared.update(url: profile?.profileImageUrl)
         isLoading = false
     }
@@ -455,7 +470,24 @@ final class ProfileViewModel: ObservableObject {
         isSaving = false
     }
 
+    func removePhoto() async {
+        guard !photoBusy, let url = profile?.profileImageUrl, !url.isEmpty else { return }
+        photoBusy = true
+        errorMessage = nil
+        defer { photoBusy = false }
+        do {
+            let _: ProfileImageResponse = try await client.delete(APIEndpoints.uploadProfileImage)
+            photoRevision += 1
+            profileImage = nil
+            profile?.profileImageUrl = nil
+            ProfileImageManager.shared.update(url: nil)
+        } catch { errorMessage = error.localizedDescription }
+    }
+
     func uploadPhoto(data: Data) async {
+        guard !photoBusy else { return }
+        photoBusy = true
+        defer { photoBusy = false }
         // Convert to JPEG
         guard let image = UIImage(data: data),
               let jpegData = image.jpegData(compressionQuality: 0.8)
@@ -463,7 +495,6 @@ final class ProfileViewModel: ObservableObject {
             errorMessage = "photo_process_failed".localized
             return
         }
-        profileImage = image
         do {
             let response: ProfileImageResponse = try await APIClient.shared.uploadMultipart(
                 APIEndpoints.uploadProfileImage,
@@ -471,9 +502,9 @@ final class ProfileViewModel: ObservableObject {
                 fileName: "profile.jpg",
                 mimeType: "image/jpeg"
             )
-            // Reload profile to get updated URL
-            await load()
-            // Immediately broadcast so tab bar updates
+            photoRevision += 1
+            profileImage = image
+            if let url = response.imageUrl { profile?.profileImageUrl = url } else { await load() }
             ProfileImageManager.shared.update(url: profile?.profileImageUrl)
         } catch {
             errorMessage = error.localizedDescription

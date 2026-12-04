@@ -51,7 +51,7 @@ struct PatientProfileDTO: Codable, Identifiable {
     let primaryCareProvider: String?
     let facility: String?
     let memberSince: String?
-    let profileImageUrl: String?
+    var profileImageUrl: String?
     let username: String?
     let country: String?
     let chronicConditions: String?

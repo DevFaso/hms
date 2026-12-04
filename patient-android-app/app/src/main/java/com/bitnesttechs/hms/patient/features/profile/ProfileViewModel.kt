@@ -46,17 +46,21 @@ class ProfileViewModel @Inject constructor(
     /** Only a password (HMS) session can change its password here; SSO passwords live in Keycloak. */
     val canChangePassword: Boolean get() = !authRepository.isSsoSession
 
+    val photoBusy = MutableStateFlow(false)
+    private var photoRevision = 0
+
     init { load() }
 
     fun load() {
         viewModelScope.launch {
             _isLoading.value = true
             try {
+                val revision = photoRevision
                 val resp = api.getProfile()
                 if (resp.isSuccessful) {
                     val p = resp.body()?.data
-                    _profile.value = p
-                    _profileImageUrl.value = p?.profileImageUrl
+                    if (revision == photoRevision) _profileImageUrl.value = p?.profileImageUrl
+                    _profile.value = p?.copy(profileImageUrl = _profileImageUrl.value)
                 }
             } catch (_: Exception) {
             } finally {
@@ -82,7 +86,29 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
+    fun removePhoto() {
+        if (photoBusy.value || _profileImageUrl.value.isNullOrBlank()) return
+        photoBusy.value = true
+        viewModelScope.launch {
+            try {
+                val response = api.removeProfileImage()
+                if (response.isSuccessful) {
+                    photoRevision++
+                    _profileImageUrl.value = null
+                    _profile.value = _profile.value?.copy(profileImageUrl = null)
+                    _saveResult.value = AppText.get(R.string.avatar_removed)
+                } else {
+                    _saveResult.value = AppText.get(R.string.avatar_remove_failed)
+                }
+            } catch (e: java.io.IOException) {
+                _saveResult.value = AppText.get(R.string.avatar_remove_failed)
+            } finally { photoBusy.value = false }
+        }
+    }
+
     fun uploadPhoto(context: Context, uri: Uri) {
+        if (photoBusy.value) return
+        photoBusy.value = true
         viewModelScope.launch {
             try {
                 val inputStream = context.contentResolver.openInputStream(uri) ?: return@launch
@@ -97,14 +123,16 @@ class ProfileViewModel @Inject constructor(
                 val resp = api.uploadProfileImage(filePart)
                 if (resp.isSuccessful) {
                     val imageUrl = resp.body()?.imageUrl
+                    photoRevision++
                     _profileImageUrl.value = imageUrl
+                    _profile.value = _profile.value?.copy(profileImageUrl = imageUrl)
                     _saveResult.value = AppText.get(R.string.profile_photo_updated)
                 } else {
                     _saveResult.value = AppText.get(R.string.profile_photo_failed, FailureText.http(resp.code()))
                 }
             } catch (e: Exception) {
                 _saveResult.value = AppText.get(R.string.profile_photo_failed, FailureText.of(e))
-            }
+            } finally { photoBusy.value = false }
         }
     }
 
