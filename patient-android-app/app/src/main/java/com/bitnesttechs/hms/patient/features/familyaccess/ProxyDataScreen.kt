@@ -342,8 +342,9 @@ private fun RecordsSummary(viewModel: ProxyDataViewModel, padding: PaddingValues
                 }
             }
         }
-        s.currentMedications?.let { visibleMedications ->
-            item { Text(stringResource(R.string.proxy_medication_count, visibleMedications.size)) }
+        // The server's total; the preview rows it sends with the summary are not a count.
+        s.medicationCount?.let { total ->
+            item { Text(stringResource(R.string.proxy_medication_count, total)) }
         }
     }
 }
