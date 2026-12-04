@@ -149,8 +149,6 @@ data class PatientProfileDto(
     @Json(name = "emergencyContactName") val emergencyContactName: String? = null,
     @Json(name = "emergencyContactPhone") val emergencyContactPhone: String? = null,
     @Json(name = "emergencyContactRelationship") val emergencyContactRelationship: String? = null,
-    @Json(name = "insuranceProvider") val insuranceProvider: String? = null,
-    @Json(name = "insurancePolicyNumber") val insurancePolicyNumber: String? = null,
     @Json(name = "preferredPharmacy") val preferredPharmacy: String? = null,
     @Json(name = "mrn") val mrn: String? = null,
     @Json(name = "medicalRecordNumber") val medicalRecordNumber: String? = null,
