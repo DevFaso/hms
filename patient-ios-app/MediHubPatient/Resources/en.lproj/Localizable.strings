@@ -964,3 +964,10 @@
 "family_revoke_failed" = "Could not revoke this access. Refresh and try again.";
 "sharing_rights_unknown" = "Sharing permissions are unavailable. Refresh to try again.";
 "sharing_requires_guardian" = "This change requires a parent or guardian.";
+"family_no_received_access" = "No one has granted you proxy access.";
+"family_select_relationship" = "Select…";
+"family_grant" = "Grant";
+"family_no_permissions" = "No permissions specified";
+"family_expiring_soon" = "Expiring soon";
+"family_access_details" = "Access Details";
+"family_expires_on" = "Expires %@";

@@ -79,7 +79,7 @@ struct FamilyAccessView: View {
         Group {
             if vm.accessIHave.isEmpty {
                 ContentUnavailableView("No Access Granted to You", systemImage: "person.crop.circle.badge.xmark",
-                                       description: Text("No one has granted you proxy access."))
+                                       description: Text("family_no_received_access".localized))
             } else {
                 List(vm.accessIHave) { proxy in
                     NavigationLink(destination: ProxyDetailView(family: vm, id: proxy.id, isGrantor: false)) {
@@ -135,11 +135,11 @@ struct ProxyCard: View {
 
             HStack {
                 if let created = proxy.createdAt {
-                    Text("Since \(ProxyCard.formatDate(created))").font(.caption2).foregroundColor(.secondary)
+                    Text(String(format: "since_with_value".localized, ProxyCard.formatDate(created))).font(.caption2).foregroundColor(.secondary)
                 }
                 Spacer()
                 if let expires = proxy.expiresAt {
-                    Text("Expires \(ProxyCard.formatDate(expires))").font(.caption2).foregroundColor(.orange)
+                    Text(String(format: "family_expires_on".localized, ProxyCard.formatDate(expires))).font(.caption2).foregroundColor(.orange)
                 }
             }
         }
@@ -147,7 +147,7 @@ struct ProxyCard: View {
         .swipeActions(edge: .trailing) {
             if showRevoke {
                 Button(role: .destructive, action: revokeAction) {
-                    Label("Revoke", systemImage: "xmark.circle")
+                    Label("revoke".localized, systemImage: "xmark.circle")
                 }
             }
         }
@@ -199,7 +199,7 @@ struct GrantProxySheet: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     Picker("Relationship", selection: $relationship) {
-                        Text("Select…").tag("")
+                        Text("family_select_relationship".localized).tag("")
                         ForEach(relationships, id: \.self) { Text($0).tag($0) }
                     }
                 }
@@ -230,14 +230,14 @@ struct GrantProxySheet: View {
                     }
                 }
             }
-            .navigationTitle("Grant Access")
+            .navigationTitle("grant_access".localized)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { isPresented = false }
+                    Button("cancel".localized) { isPresented = false }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Grant") {
+                    Button("family_grant".localized) {
                         Task { await grant() }
                     }
                     .disabled(username.isEmpty || relationship.isEmpty || isSubmitting)

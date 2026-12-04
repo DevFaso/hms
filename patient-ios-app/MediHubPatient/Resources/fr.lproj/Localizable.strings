@@ -963,3 +963,10 @@
 "family_revoke_failed" = "Impossible de retirer cet accès. Actualisez et réessayez.";
 "sharing_rights_unknown" = "Les droits de partage sont indisponibles. Actualisez pour réessayer.";
 "sharing_requires_guardian" = "Ce changement nécessite un parent ou un tuteur.";
+"family_no_received_access" = "Personne ne vous a accordé l’accès à son dossier.";
+"family_select_relationship" = "Sélectionner…";
+"family_grant" = "Accorder";
+"family_no_permissions" = "Aucune autorisation précisée";
+"family_expiring_soon" = "Expire bientôt";
+"family_access_details" = "Détails de l’accès";
+"family_expires_on" = "Expire le %@";

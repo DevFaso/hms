@@ -44,7 +44,7 @@ private struct ProxyDetailContent: View {
                         HStack {
                             Image(systemName: "exclamationmark.triangle")
                                 .foregroundColor(.orange)
-                            Text("No permissions specified")
+                            Text("family_no_permissions".localized)
                                 .font(.subheadline)
                                 .foregroundColor(.secondary)
                         }
@@ -82,7 +82,7 @@ private struct ProxyDetailContent: View {
                                 Image(systemName: "exclamationmark.triangle.fill")
                                     .foregroundColor(.orange)
                                     .font(.caption)
-                                Text("Expiring soon")
+                                Text("family_expiring_soon".localized)
                                     .font(.caption).bold()
                                     .foregroundColor(.orange)
                             }
@@ -145,7 +145,7 @@ private struct ProxyDetailContent: View {
                     } label: {
                         HStack {
                             Image(systemName: "xmark.shield")
-                            Text("Revoke Access")
+                            Text("revoke_access".localized)
                         }
                         .font(.headline)
                         .frame(maxWidth: .infinity)
@@ -160,7 +160,7 @@ private struct ProxyDetailContent: View {
             .padding()
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("Access Details")
+        .navigationTitle("family_access_details".localized)
         .navigationBarTitleDisplayMode(.inline)
     }
 

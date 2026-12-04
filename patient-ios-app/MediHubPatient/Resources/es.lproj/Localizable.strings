@@ -964,3 +964,10 @@
 "family_revoke_failed" = "No se pudo retirar este acceso. Actualice y vuelva a intentarlo.";
 "sharing_rights_unknown" = "Los permisos para compartir no están disponibles. Actualice para volver a intentarlo.";
 "sharing_requires_guardian" = "Este cambio requiere a un padre, una madre o un tutor.";
+"family_no_received_access" = "Nadie le ha concedido acceso a su expediente.";
+"family_select_relationship" = "Seleccionar…";
+"family_grant" = "Otorgar";
+"family_no_permissions" = "No se han especificado permisos";
+"family_expiring_soon" = "Caduca pronto";
+"family_access_details" = "Detalles del acceso";
+"family_expires_on" = "Caduca el %@";
