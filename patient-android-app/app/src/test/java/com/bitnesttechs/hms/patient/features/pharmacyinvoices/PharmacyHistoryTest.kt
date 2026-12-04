@@ -13,7 +13,7 @@ import retrofit2.Response
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PharmacyHistoryTest {
-    @Test fun sumsEveryPageAndDoesNotPublishAPartialTotalOnFailure() = runTest {
+    @Test fun readsEveryPageAndDiscardsPartialRowsOnFailure() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
             val api = mockk<ApiService>()
@@ -31,8 +31,6 @@ class PharmacyHistoryTest {
             val vm = PharmacyInvoicesViewModel(api)
             advanceUntilIdle()
             assertEquals(51, vm.payments.value.size)
-            assertEquals(5000.0, vm.totalPaid, 0.0)
-            assertEquals(255.0, vm.totalClaimed, 0.0)
             coEvery { api.getPharmacyPayments(1, 50) } returns Response.error(503, "{}".toResponseBody())
             vm.load()
             advanceUntilIdle()

@@ -1213,7 +1213,7 @@
     <string name="declaration_title">Declarar un pago ya realizado</string>
     <string name="declaration_submit">Declarar el pago</string>
     <string name="declaration_success">Declaración recibida. La caja del hospital debe confirmar el pago.</string>
-    <string name="declaration_amount">Indique un importe en francos CFA enteros dentro del saldo que queda por declarar.</string>
+    <string name="declaration_amount">Introduzca un importe positivo en francos CFA enteros.</string>
     <string name="declaration_reference">Referencia de la transacción</string>
     <string name="declaration_length">La referencia admite 120 caracteres y las notas, 1000.</string>
     <string name="declaration_confirmed">Confirmado por caja</string>
@@ -1244,4 +1244,20 @@
     <string name="billing_invoice_documents">Factura y recibos</string>
     <string name="billing_invoice_filename">factura.pdf</string>
     <string name="billing_receipt_filename">recibo.pdf</string>
+    <string name="records_server_total">Total: %d</string>
+    <string name="imaging_code_xray">Radiografía</string>
+    <string name="imaging_code_ct">Tomografía computarizada</string>
+    <string name="imaging_code_mri">Resonancia magnética</string>
+    <string name="imaging_code_ultrasound">Ecografía</string>
+    <string name="imaging_code_mammography">Mamografía</string>
+    <string name="imaging_code_fluoroscopy">Fluoroscopia</string>
+    <string name="imaging_code_pet">Tomografía por emisión de positrones</string>
+    <string name="imaging_code_nuclear_medicine">Medicina nuclear</string>
+    <string name="imaging_code_interventional_radiology">Radiología intervencionista</string>
+    <string name="imaging_code_dexa">Densitometría ósea</string>
+    <string name="imaging_code_other">Otro</string>
+    <string name="imaging_code_left">Izquierdo</string>
+    <string name="imaging_code_right">Derecho</string>
+    <string name="imaging_code_bilateral">Bilateral</string>
+    <string name="imaging_code_midline">Línea media</string>
 </resources>

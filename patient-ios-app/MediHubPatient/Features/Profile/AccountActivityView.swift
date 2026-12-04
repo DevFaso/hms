@@ -36,6 +36,7 @@ struct AccountActivityRow: Codable, Identifiable {
 
 struct AccountActivityView: View {
     @State private var rows: [AccountActivityRow] = []
+    @State private var total: Int?
     @State private var loading = true
     @State private var error: String?
 
@@ -53,15 +54,17 @@ struct AccountActivityView: View {
             } else if rows.isEmpty {
                 ContentUnavailableView("account_activity_empty".localized, systemImage: "clock")
             } else {
-                List(rows) { row in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(label(row.eventType)).font(.headline)
-                        if let time = row.eventTimestamp { Text(time).font(.caption) }
-                        if let description = row.eventDescription { Text(description) }
-                        if let device = row.device { Text(device) }
-                        if let address = row.visibleAddress { Text(address) }
-                        if let hospital = row.hospitalName { Text(hospital) }
-                        if let status = row.status { Text(label(status)) }
+                List {
+                    if let total { Text(String(format: "records_server_total".localized, total)) }
+                    ForEach(rows) { row in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(label(row.eventType)).font(.headline)
+                            if let time = row.eventTimestamp.flatMap(RecordDateTime.display) { Text(time).font(.caption) }
+                            if let device = row.device { Text(device) }
+                            if let address = row.visibleAddress { Text(address) }
+                            if let hospital = row.hospitalName { Text(hospital) }
+                            if let status = row.status { Text(label(status)) }
+                        }
                     }
                 }
             }
@@ -86,18 +89,37 @@ struct AccountActivityView: View {
             return
         }
         do {
-            let page: PageDTO<AccountActivityRow> = try await APIClient.shared.get(
-                "/audit-logs/user/\(id)", queryItems: [
-                    URLQueryItem(name: "page", value: "0"), URLQueryItem(name: "size", value: "20")
-                ]
-            )
+            let result: ([AccountActivityRow], Int?) = try await APIClient.shared.allRecordPages("/audit-logs/user/\(id)", size: 20)
             guard AuthManager.shared.currentUserId == id else {
                 error = "error_not_signed_in".localized
                 return
             }
-            rows = page.content
+            rows = result.0
+            total = result.1
         } catch {
             self.error = error.localizedDescription
         }
+    }
+}
+
+enum RecordDateTime {
+    static func display(_ raw: String) -> String? {
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        var date = iso.date(from: raw)
+        iso.formatOptions = [.withInternetDateTime]
+        if date == nil { date = iso.date(from: raw) }
+        if date == nil {
+            let local = DateFormatter()
+            local.locale = Locale(identifier: "en_US_POSIX")
+            local.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+            date = local.date(from: String(raw.prefix(19)))
+        }
+        guard let date else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: LocalizationManager.shared.currentLanguage)
+        formatter.dateStyle = .short
+        formatter.timeStyle = .short
+        return formatter.string(from: date)
     }
 }

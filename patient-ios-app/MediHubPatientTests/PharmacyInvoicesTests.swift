@@ -69,14 +69,10 @@ final class PharmacyInvoicesTests: XCTestCase {
         XCTAssertEqual(claim.displayStatus, "Unknown")
     }
 
-    func testPaidTotalLeavesOutVoidedPayments() {
-        func payment(_ amount: Double, _ status: String?) -> PharmacyPaymentDTO {
-            PharmacyPaymentDTO(id: nil, dispenseId: nil, patientId: nil, hospitalId: nil,
-                               paymentMethod: nil, amount: amount, currency: nil,
-                               referenceNumber: nil, receivedBy: nil, notes: nil,
-                               createdAt: nil, updatedAt: nil, status: status)
-        }
-        let payments = [payment(1000, "POSTED"), payment(500, "VOIDED"), payment(250, nil)]
-        XCTAssertEqual(payments.paidTotal, 1250)
+    func testPharmacyAmountsKeepTheirOwnCurrency() throws {
+        let rows = try JSONDecoder().decode([PharmacyPaymentDTO].self, from:
+            Data(#"[{"amount":1000,"currency":"XOF"},{"amount":5.50,"currency":"EUR"}]"#.utf8))
+        XCTAssertEqual(rows.map(\.displayCurrency), ["XOF", "EUR"])
+        XCTAssertEqual(rows.compactMap(\.amount), [1000, 5.50])
     }
 }

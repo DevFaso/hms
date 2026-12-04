@@ -39,9 +39,7 @@ class BillingViewModel @Inject constructor(private val api: ApiService) : ViewMo
         runCatching { org.json.JSONObject(it).optString("message").takeIf { m -> m.isNotBlank() } }.getOrNull()
     }
 
-    val totalOutstanding: Double get() = invoices.value
-        .filter { !it.isPaid && !it.isCancelled }
-        .sumOf { it.balanceDue }
+    val invoiceCount = MutableStateFlow<Long?>(null)
 
     suspend fun receipts(invoiceId: String): List<InvoiceReceiptRow> {
         val response = api.invoiceDocuments(invoiceId)
@@ -65,12 +63,13 @@ class BillingViewModel @Inject constructor(private val api: ApiService) : ViewMo
             isLoading.value = true
             loadError.value = null
             try {
-                val resp = api.getInvoices(size = 50)
-                if (resp.isSuccessful) {
-                    invoices.value = resp.body()?.data?.content.orEmpty()
-                } else {
-                    loadError.value = FailureText.http(resp.code())
+                val (rows, count) = com.bitnesttechs.hms.patient.core.network.allRecordPages { index ->
+                    val response = api.getInvoices(page = index, size = 50)
+                    if (!response.isSuccessful) throw HttpException(response)
+                    requireNotNull(response.body()?.data)
                 }
+                invoices.value = rows
+                invoiceCount.value = count
             } catch (e: Exception) {
                 loadError.value = FailureText.of(e)
             } finally {

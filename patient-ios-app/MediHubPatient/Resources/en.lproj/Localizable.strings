@@ -1207,7 +1207,7 @@
 
 "declaration_success" = "Declaration received. The hospital cashier still needs to confirm the payment.";
 
-"declaration_amount" = "Enter whole CFA francs up to the amount still available to declare.";
+"declaration_amount" = "Enter a positive amount in whole CFA francs.";
 
 "declaration_reference" = "Transaction reference";
 
@@ -1518,3 +1518,19 @@
 "billing_invoice_documents" = "Invoice and receipts";
 "billing_invoice_filename" = "invoice.pdf";
 "billing_receipt_filename" = "receipt.pdf";
+"records_server_total" = "Total: %d";
+"imaging_code_xray" = "X-ray";
+"imaging_code_ct" = "CT scan";
+"imaging_code_mri" = "MRI";
+"imaging_code_ultrasound" = "Ultrasound";
+"imaging_code_mammography" = "Mammography";
+"imaging_code_fluoroscopy" = "Fluoroscopy";
+"imaging_code_pet" = "PET scan";
+"imaging_code_nuclear_medicine" = "Nuclear medicine";
+"imaging_code_interventional_radiology" = "Interventional radiology";
+"imaging_code_dexa" = "Bone density scan";
+"imaging_code_other" = "Other";
+"imaging_code_left" = "Left";
+"imaging_code_right" = "Right";
+"imaging_code_bilateral" = "Bilateral";
+"imaging_code_midline" = "Midline";

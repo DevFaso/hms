@@ -45,6 +45,7 @@ private fun money(amount: Double): String = String.format(Locale.getDefault(), "
 fun BillingScreen(onBack: () -> Unit = {}, viewModel: BillingViewModel = hiltViewModel()) {
     var documentInvoice by remember { mutableStateOf<String?>(null) }
     documentInvoice?.let { InvoiceDocuments(it, viewModel) { documentInvoice = null } }
+    val invoiceCount by viewModel.invoiceCount.collectAsState()
     val invoices by viewModel.invoices.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val loadError by viewModel.loadError.collectAsState()
@@ -113,24 +114,9 @@ fun BillingScreen(onBack: () -> Unit = {}, viewModel: BillingViewModel = hiltVie
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            val outstanding = viewModel.totalOutstanding
-            if (outstanding > 0) {
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = WarningAmber.copy(alpha = 0.15f)),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(R.string.outstanding_balance), style = MaterialTheme.typography.bodyMedium)
-                            Text(money(outstanding), style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold, color = WarningAmber)
-                        }
-                    }
-                }
+            invoiceCount?.let { count ->
+                item { Text(stringResource(R.string.records_server_total, count)) }
             }
-
             if (invoices.isEmpty()) {
                 item {
                     Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
@@ -215,7 +201,7 @@ private fun InvoiceCard(invoice: InvoiceDto, payEnabled: Boolean, onDetail: () -
                 Spacer(Modifier.height(12.dp))
                 Button(
                     onClick = onPay,
-                    enabled = payEnabled && invoice.declarable > 0,
+                    enabled = payEnabled,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary)
                 ) {
@@ -254,7 +240,7 @@ private fun PaymentSheet(
     onDismiss: () -> Unit,
     onPay: (amount: Double, method: String, reference: String?, notes: String?, operator: String?) -> Unit
 ) {
-    var amountText by remember { mutableStateOf(invoice.declarable.toLong().toString()) }
+    var amountText by remember { mutableStateOf("") }
     var method by remember { mutableStateOf(PAYMENT_METHODS.first()) }
     var reference by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
@@ -264,7 +250,7 @@ private fun PaymentSheet(
     val amount = normalised.toDoubleOrNull()
     var operator by remember { mutableStateOf<String?>(null) }
     var choosingOperator by remember { mutableStateOf(false) }
-    val error = declarationError(amount, invoice.declarable, method, operator, reference, notes)
+    val error = declarationError(amount, method, operator, reference, notes)
 
     ModalBottomSheet(onDismissRequest = { if (!isPaying) onDismiss() }) {
         Column(
@@ -272,8 +258,6 @@ private fun PaymentSheet(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(stringResource(R.string.declaration_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.declaration_limit, invoice.invoiceNumber, money(invoice.declarable)),
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             OutlinedTextField(
                 value = amountText,

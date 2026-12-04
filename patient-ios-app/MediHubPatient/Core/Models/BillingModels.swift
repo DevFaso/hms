@@ -29,12 +29,6 @@ struct InvoiceDTO: Codable, Identifiable {
         status?.uppercased() == "CANCELLED"
     }
 
-    var declarable: Double { max(0, displayBalance - max(0, pendingDeclaredAmount ?? 0)) }
-
-    var displayBalance: Double {
-        balanceDue ?? balance ?? amount ?? 0
-    }
-
     var displayDate: String? {
         date ?? invoiceDate
     }
@@ -122,11 +116,6 @@ struct PharmacyClaimDTO: Codable, Identifiable, Hashable {
     }
 
     var displayCurrency: String { currency ?? "XOF" }
-}
-
-extension Array where Element == PharmacyPaymentDTO {
-    /// QA D404: what the patient has paid at the pharmacy, voided payments left out.
-    var paidTotal: Double { filter(\.countsTowardPaid).reduce(0) { $0 + ($1.amount ?? 0) } }
 }
 
 struct HospitalInvoiceDetail: Decodable {

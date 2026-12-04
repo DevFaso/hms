@@ -56,13 +56,11 @@ class NotificationsViewModel @Inject constructor(
                     index++
                 } while (index < page.totalPages || !page.last)
                 _notifications.value = rows
-                _unreadCount.value = rows.count { !it.isRead }.toLong()
                 loadUnreadCount()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 _notifications.value = emptyList()
-                _unreadCount.value = 0
                 _loadFailed.value = true
             } finally {
                 _isLoading.value = false
@@ -78,7 +76,7 @@ class NotificationsViewModel @Inject constructor(
                     _notifications.value = _notifications.value.map {
                         if (it.id == id) it.copy(isRead = true) else it
                     }.filter { !_unreadOnly.value || !it.isRead }
-                    _unreadCount.value = _notifications.value.count { !it.isRead }.toLong()
+                    loadUnreadCount()
                 }
             } catch (_: Exception) {}
         }
@@ -92,7 +90,7 @@ class NotificationsViewModel @Inject constructor(
                     _notifications.value = _notifications.value.map {
                         it.copy(isRead = true)
                     }.filter { !_unreadOnly.value }
-                    _unreadCount.value = 0
+                    loadUnreadCount()
                 }
             } catch (_: Exception) {}
         }

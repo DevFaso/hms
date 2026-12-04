@@ -17,12 +17,6 @@ struct PharmacyInvoicesView: View {
 
     private var content: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                if vm.paymentsAvailable { PharmacySummaryTile(title: "total_paid".localized, amount: vm.totalPaid, currency: vm.payments.first?.displayCurrency ?? "XOF") }
-                if vm.claimsAvailable { PharmacySummaryTile(title: "total_claimed".localized, amount: vm.totalClaimed, currency: vm.claims.first?.displayCurrency ?? "XOF") }
-            }
-            .padding()
-
             Picker("pharmacy_invoices".localized, selection: $selectedTab) {
                 Text("payments".localized).tag(0)
                 Text("claims".localized).tag(1)
@@ -82,27 +76,6 @@ struct PharmacyInvoicesView: View {
                 .listStyle(.insetGrouped)
             }
         }
-    }
-}
-
-private struct PharmacySummaryTile: View {
-    let title: String
-    let amount: Double
-    let currency: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text("\(amount, specifier: "%.0f") \(currency)")
-                .font(.headline)
-                .foregroundStyle(Color("BrandPrimaryText"))
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(Color("BrandPrimary").opacity(0.08))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 }
 
@@ -170,8 +143,6 @@ final class PharmacyInvoicesViewModel: ObservableObject {
     @Published var isLoading = false
     @Published var errorMessage: String?
 
-    var totalPaid: Double { payments.paidTotal }
-    var totalClaimed: Double { claims.reduce(0) { $0 + ($1.amount ?? 0) } }
 
     @Published private(set) var paymentsAvailable = false
     @Published private(set) var claimsAvailable = false

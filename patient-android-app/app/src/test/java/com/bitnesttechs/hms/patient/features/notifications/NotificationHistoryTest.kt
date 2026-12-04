@@ -52,6 +52,16 @@ class NotificationHistoryTest {
         assertEquals(listOf("notification-0", "notification-1"), vm.notifications.value.map { it.id })
     }
 
+    @Test fun markingOneReadUsesTheServerCountAcrossAllNotifications() {
+        coEvery { api.getNotifications(null, 0, any()) } returns page(0)
+        coEvery { api.getNotifications(null, 1, any()) } returns page(1)
+        coEvery { api.markNotificationRead("notification-0") } returns Response.success(ApiResponse(data = Unit))
+        val vm = NotificationsViewModel(api)
+        coEvery { api.getUnreadNotificationCount() } returns Response.success(ApiResponse(data = mapOf("unreadCount" to 17L)))
+        vm.markRead("notification-0")
+        assertEquals(17L, vm.unreadCount.value)
+    }
+
     @Test fun failedSecondPageClearsEarlierRows() {
         coEvery { api.getNotifications(null, 0, any()) } returns page(0)
         coEvery { api.getNotifications(null, 1, any()) } throws IOException("offline")

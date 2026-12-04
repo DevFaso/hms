@@ -359,7 +359,7 @@ data class VisitDocumentDto(
     val confirmedGroup get() = patientBloodGroup?.confirmed?.takeIf(String::isNotBlank)
     val declaredGroup get() = patientBloodGroup?.declared?.takeIf(String::isNotBlank) ?: patientBloodType?.takeIf(String::isNotBlank)
     val conflictingGroup get() = declaredGroup?.takeIf {
-        confirmedGroup != null && (patientBloodGroup?.discrepancy ?: (confirmedGroup != it))
+        patientBloodGroup?.discrepancy == true
     }
 }
 

@@ -86,7 +86,6 @@ class ProxyDataViewModel @Inject constructor(
     private fun resetRows() {
         appointments.value = emptyList()
         medications.value = emptyList()
-        labResults.value = emptyList()
         invoices.value = emptyList()
         healthSummary.value = null
         error.value = null

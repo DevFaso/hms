@@ -23,21 +23,13 @@ struct BillingView: View {
                 ProgressView("Loading invoices…")
             } else {
                 VStack(spacing: 0) {
-                    // Balance due banner
-                    if vm.totalDue > 0 {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("outstanding_balance".localized).font(.caption).foregroundColor(.white.opacity(0.85))
-                                Text(vm.totalDue, format: .currency(code: BillingView.currencyCode))
-                                    .font(.title2).bold().foregroundColor(.white)
-                            }
-                            Spacer()
-                        }
-                        .padding()
-                        .background(Color.orange)
+                    if let count = vm.invoiceCount {
+                        Text(String(format: "records_server_total".localized, count))
                     }
-
-                    if vm.invoices.isEmpty {
+                    if let error = vm.errorMessage {
+                        Text(error).foregroundStyle(.red)
+                        Button("retry".localized) { Task { await vm.load() } }
+                    } else if vm.invoices.isEmpty {
                         ContentUnavailableView("No Invoices",
                                                systemImage: "creditcard",
                                                description: Text("No billing records found."))
@@ -48,7 +40,7 @@ struct BillingView: View {
                                     .contentShape(Rectangle())
                                 Button("hospital_invoice_details".localized) { detailTarget = invoice }
                                     .buttonStyle(.borderless)
-                                if ["SENT", "PARTIALLY_PAID"].contains(invoice.status?.uppercased() ?? ""), invoice.displayBalance > 0 {
+                                if ["SENT", "PARTIALLY_PAID"].contains(invoice.status?.uppercased() ?? "") {
                                     Button("pay_now".localized) { payTarget = invoice }.buttonStyle(.borderless)
                                 }
                                 if let id = invoice.id, UUID(uuidString: id) != nil {
@@ -106,9 +98,11 @@ struct InvoiceRowView: View {
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 4) {
-                Text(invoice.displayBalance, format: .currency(code: BillingView.currencyCode))
-                    .font(.headline)
-                    .foregroundColor(invoice.isPaid ? .secondary : .primary)
+                if let due = invoice.balanceDue {
+                    Text(due, format: .currency(code: BillingView.currencyCode))
+                        .font(.headline)
+                        .foregroundColor(invoice.isPaid ? .secondary : .primary)
+                }
                 if let confirmed = invoice.amountPaid, confirmed > 0 {
                     LabeledContent("declaration_confirmed".localized) { Text(confirmed, format: .currency(code: BillingView.currencyCode)) }
                 }
@@ -139,7 +133,7 @@ struct PaymentSheet: View {
 
     private var numericAmount: Double? { Double(amount.replacingOccurrences(of: ",", with: ".")) }
     private var validationError: String? {
-        PaymentDeclaration.error(amount: numericAmount, limit: invoice.declarable, method: selectedMethod,
+        PaymentDeclaration.error(amount: numericAmount, method: selectedMethod,
                                  provider: selectedOperator, reference: reference, notes: notes)
     }
 
@@ -152,16 +146,14 @@ struct PaymentSheet: View {
                     HStack {
                         Text(invoice.invoiceNumber ?? "payment_invoice".localized)
                         Spacer()
-                        Text(invoice.displayBalance, format: .currency(code: BillingView.currencyCode)).bold()
+                        if let due = invoice.balanceDue { Text(due, format: .currency(code: BillingView.currencyCode)) }
                     }
                 }
 
                 Section("payment_amount".localized) {
                     TextField("payment_amount_placeholder".localized, text: $amount)
                         .keyboardType(.decimalPad)
-                        .onAppear {
-                            amount = String(format: "%.0f", invoice.declarable.rounded(.down))
-                        }
+
                 }
 
                 Section("payment_method".localized) {
@@ -271,24 +263,18 @@ final class BillingViewModel: ObservableObject {
     @Published var isLoading = false
     @Published var errorMessage: String?
 
-    var totalDue: Double {
-        invoices
-            .filter { !$0.isPaid && !$0.isCancelled }
-            .reduce(0) { $0 + $1.displayBalance }
-    }
+    @Published var invoiceCount: Int?
 
     func load() async {
+        guard !isLoading else { return }
         isLoading = true
+        errorMessage = nil
         do {
-            let page: PageDTO<InvoiceDTO> = try await APIClient.shared.get(
-                APIEndpoints.invoices,
-                queryItems: [URLQueryItem(name: "page", value: "0"),
-                             URLQueryItem(name: "size", value: "50")]
-            )
-            invoices = page.content
+            let result: ([InvoiceDTO], Int?) = try await client.allRecordPages(APIEndpoints.invoices)
+            invoices = result.0
+            invoiceCount = result.1
         } catch {
-            // fallback: try direct array
-            invoices = await (try? APIClient.shared.get(APIEndpoints.invoices)) ?? []
+            errorMessage = error.localizedDescription
         }
         isLoading = false
     }
@@ -306,7 +292,7 @@ private struct HospitalInvoiceSheet: View {
             List {
                 if let detail {
                     LabeledContent("outstanding_balance".localized) {
-                        Text(detail.invoice.displayBalance, format: .currency(code: BillingView.currencyCode))
+                        if let due = detail.invoice.balanceDue { Text(due, format: .currency(code: BillingView.currencyCode)) }
                     }
                     ForEach(Array(detail.items.enumerated()), id: \.offset) { _, line in
                         LabeledContent(line.itemDescription ?? "") {

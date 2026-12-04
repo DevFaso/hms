@@ -527,6 +527,9 @@ interface ApiService {
     suspend fun getProxyMedications(@Path("patientId") patientId: String, @Query("page") page: Int,
                                     @Query("size") size: Int = 50): Response<ApiResponse<PageDto<MedicationDto>>>
 
+    @GET("me/patient/proxy-access/{patientId}/lab-results/count")
+    suspend fun proxyLabResultTotal(@Path("patientId") patientId: String): Response<ApiResponse<Long>>
+
     @GET("me/patient/proxy-access/{patientId}/lab-results")
     suspend fun getProxyLabResults(@Path("patientId") patientId: String, @Query("limit") limit: Int = 50, @Query("offset") offset: Int? = null): Response<ApiResponse<List<LabResultDto>>>
 

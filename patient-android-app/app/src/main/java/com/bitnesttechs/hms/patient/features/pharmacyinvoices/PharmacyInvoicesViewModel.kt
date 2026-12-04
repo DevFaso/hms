@@ -33,8 +33,6 @@ class PharmacyInvoicesViewModel @Inject constructor(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
-    val totalPaid: Double get() = _payments.value.paidTotal()
-    val totalClaimed: Double get() = _claims.value.sumOf { it.amount }
 
     val paymentsAvailable = MutableStateFlow(false)
     val claimsAvailable = MutableStateFlow(false)

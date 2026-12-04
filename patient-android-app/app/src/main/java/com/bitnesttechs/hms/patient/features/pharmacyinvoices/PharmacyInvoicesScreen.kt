@@ -88,14 +88,6 @@ fun PharmacyInvoicesScreen(
         }
 
         Column(Modifier.fillMaxSize().padding(padding)) {
-            Row(
-                Modifier.fillMaxWidth().padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                if (paymentsAvailable) SummaryCard(stringResource(R.string.total_paid), viewModel.totalPaid, payments.firstOrNull()?.currency ?: "XOF", Modifier.weight(1f))
-                if (claimsAvailable) SummaryCard(stringResource(R.string.total_claimed), viewModel.totalClaimed, claims.firstOrNull()?.currency ?: "XOF", Modifier.weight(1f))
-            }
-
             ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 16.dp) {
                 Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text(stringResource(R.string.payments)) })
                 Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text(stringResource(R.string.claims)) })
@@ -116,26 +108,6 @@ fun PharmacyInvoicesScreen(
             } else {
                 ClaimList(claims)
             }
-        }
-    }
-}
-
-@Composable
-private fun SummaryCard(label: String, amount: Double, currency: String, modifier: Modifier = Modifier) {
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = BrandPrimary.copy(alpha = 0.08f))
-    ) {
-        Column(Modifier.padding(14.dp)) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "${"%.0f".format(amount)} $currency",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = BrandPrimary
-            )
         }
     }
 }

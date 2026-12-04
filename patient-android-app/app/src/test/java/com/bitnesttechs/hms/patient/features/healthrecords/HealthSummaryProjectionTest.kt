@@ -14,7 +14,7 @@ class HealthSummaryProjectionTest {
         assertEquals(0L, summary.medicationCount)
         val profile = requireNotNull(summary.profile)
         assertEquals("B+", profile.confirmedGroup)
-        assertEquals("A+", profile.conflictingGroup)
+        assertNull(profile.conflictingGroup)
         assertEquals(listOf("Site A" to "A-01", "Site B" to "B-02"), profile.numberedRecords.map { it.hospitalName to it.mrn })
         val legacy = profile.copy(bloodGroup = null)
         assertNull(legacy.confirmedGroup)

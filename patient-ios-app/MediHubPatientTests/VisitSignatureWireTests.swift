@@ -29,7 +29,7 @@ final class PatientVisitDocumentTests: XCTestCase {
     }
 
     func testConfirmedGroupPreservesConflictingDeclarationAndServerVitalFlags() throws {
-        let fixture = #"{"encounterId":"a","patientBloodType":"A+","patientBloodGroup":{"confirmed":"B+","confirmedHospitalName":"Test Lab"},"vitalSigns":{"painScore":0,"heartRateBpm":65,"valueFlags":{"heartRateBpm":"LOW"}}}"#
+        let fixture = #"{"encounterId":"a","patientBloodType":"A+","patientBloodGroup":{"confirmed":"B+","confirmedHospitalName":"Test Lab","discrepancy":true},"vitalSigns":{"painScore":0,"heartRateBpm":65,"valueFlags":{"heartRateBpm":"LOW"}}}"#
         let doc = try JSONDecoder().decode(PatientVisitDocument.self, from: Data(fixture.utf8))
         XCTAssertEqual(doc.confirmedGroup, "B+")
         XCTAssertEqual(doc.conflictingGroup, "A+")

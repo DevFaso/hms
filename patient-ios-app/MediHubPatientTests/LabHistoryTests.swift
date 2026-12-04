@@ -9,6 +9,9 @@ final class LabHistoryTests: XCTestCase {
         StubURLProtocol.reset()
         var refused = false
         StubURLProtocol.responder = { request in
+            if request.url?.path.hasSuffix("/proxy-access/child/lab-results/count") == true {
+                return (200, StubURLProtocol.json(["success": true, "data": 29]))
+            }
             guard let url = request.url, url.path.hasSuffix("/proxy-access/child/lab-results"),
                   let params = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
                   params.contains(URLQueryItem(name: "limit", value: "21")) else { return (404, Data()) }
@@ -21,7 +24,7 @@ final class LabHistoryTests: XCTestCase {
         await vm.load()
         XCTAssertEqual(vm.results.count, 20)
         XCTAssertTrue(vm.hasMore)
-        XCTAssertNil(vm.total)
+        XCTAssertEqual(vm.total, 29)
         await vm.load(start: 20)
         XCTAssertEqual(vm.results.compactMap { $0.id }, ["visible-21"])
         XCTAssertFalse(vm.hasMore)
@@ -29,7 +32,7 @@ final class LabHistoryTests: XCTestCase {
         await vm.load()
         XCTAssertNotNil(vm.errorMessage)
         XCTAssertTrue(vm.results.isEmpty)
-        XCTAssertEqual(StubURLProtocol.sent.count, 3)
+        XCTAssertEqual(StubURLProtocol.sent.count, 4)
     }
 
     @MainActor

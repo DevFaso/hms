@@ -610,8 +610,6 @@ private fun VisitDocumentSheet(id: String, vm: VisitSummariesViewModel, dismiss:
                                 line.startDate?.let { Text(stringResource(R.string.visit_document_since, it)) }
                                 line.prescriberName?.let { Text(stringResource(R.string.visit_document_prescribed_by, it)) }
                             }
-                            if (lines.size > 1) Text(stringResource(R.string.visit_document_duplicate_medicine_patient),
-                                color = MaterialTheme.colorScheme.error)
                         }
                     }
                 }

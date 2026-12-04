@@ -17,7 +17,6 @@ data class InvoiceDto(
     @Json(name = "description") val description: String? = null,
     @Json(name = "items") val items: List<InvoiceItemDto>? = null
 ) {
-    val declarable: Double get() = (balanceDue - pendingDeclaredAmount.coerceAtLeast(0.0)).coerceAtLeast(0.0)
     val isPaid: Boolean get() = status.uppercase() == "PAID"
     val isCancelled: Boolean get() = status.uppercase() == "CANCELLED"
     val statusEnum: InvoiceStatus get() = InvoiceStatus.fromWire(status)
@@ -42,8 +41,6 @@ data class InvoiceItemDto(
     @Json(name = "totalPrice") val totalPrice: Double = 0.0
 )
 
-/** QA D404: what the patient has paid at the pharmacy, voided payments left out. */
-fun List<PharmacyPaymentDto>.paidTotal(): Double = filter { it.countsTowardPaid }.sumOf { it.amount }
 
 @JsonClass(generateAdapter = true)
 data class PharmacyPaymentDto(

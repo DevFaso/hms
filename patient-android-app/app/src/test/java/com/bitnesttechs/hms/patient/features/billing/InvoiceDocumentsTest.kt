@@ -20,12 +20,28 @@ import retrofit2.Response
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class InvoiceDocumentsTest {
+    @Test fun billingLoadsLaterPagesAndDisplaysTheServerCount() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            val api = mockk<ApiService>()
+            for (index in 0..1) {
+                coEvery { api.getInvoices(index, 50) } returns Response.success(ApiResponse(data =
+                    com.bitnesttechs.hms.patient.core.network.PageDto(
+                        content = listOf(com.bitnesttechs.hms.patient.core.models.InvoiceDto(id = "invoice-$index")),
+                        totalElements = 31, totalPages = 2, last = index == 1)))
+            }
+            val model = BillingViewModel(api)
+            assertEquals(listOf("invoice-0", "invoice-1"), model.invoices.value.map { it.id })
+            assertEquals(31L, model.invoiceCount.value)
+        } finally { Dispatchers.resetMain() }
+    }
+
     @Test
     fun `only confirmed payments produce receipts and refused downloads return no file`() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         try {
             val api = mockk<ApiService>()
-            coEvery { api.getInvoices(size = 50) } returns Response.success(ApiResponse(data = emptyList()))
+            coEvery { api.getInvoices(size = 50) } returns Response.success(ApiResponse(data = com.bitnesttechs.hms.patient.core.network.PageDto()))
             val rows = listOf("PENDING", "CONFIRMED", "REVERSED", "REJECTED").map {
                 InvoiceReceiptRow(it, it, 200.0, "2026-12-01")
             }

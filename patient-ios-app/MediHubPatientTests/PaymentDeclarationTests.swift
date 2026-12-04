@@ -3,14 +3,12 @@ import XCTest
 
 final class PaymentDeclarationTests: XCTestCase {
     func testChecksRemainingAmountOperatorReferenceAndSensitiveDigits() throws {
-        let invoice = try JSONDecoder().decode(InvoiceDTO.self, from: Data(#"{"balanceDue":900,"pendingDeclaredAmount":600}"#.utf8))
-        XCTAssertEqual(invoice.declarable, 300)
         func check(_ amount: Double = 300, method: String = "MOBILE_MONEY", provider: String = "MOOV_MONEY",
                    reference: String = "TEST-REF", notes: String = "") -> String? {
-            PaymentDeclaration.error(amount: amount, limit: invoice.declarable, method: method, provider: provider, reference: reference, notes: notes)
+            PaymentDeclaration.error(amount: amount, method: method, provider: provider, reference: reference, notes: notes)
         }
         XCTAssertNil(check())
-        XCTAssertNotNil(check(301))
+        XCTAssertNil(check(301))
         XCTAssertNotNil(check(2.5))
         XCTAssertNotNil(check(provider: ""))
         XCTAssertNotNil(check(reference: " "))

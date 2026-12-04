@@ -56,9 +56,9 @@ class LabResultsViewModel @Inject constructor(private val api: ApiService) : Vie
                     else api.getProxyLabResults(patientId, limit = 21, offset = start)
                 if (!response.isSuccessful) throw HttpException(response)
                 val rows = response.body()?.data ?: throw IOException()
-                if (patientId == null && start == 0) {
+                if (start == 0) {
                     total.value = try {
-                        val count = api.labResultTotal()
+                        val count = if (patientId == null) api.labResultTotal() else api.proxyLabResultTotal(patientId)
                         if (count.code() == 401 || count.code() == 403) throw HttpException(count)
                         count.body()?.data
                     } catch (_: IOException) { null }

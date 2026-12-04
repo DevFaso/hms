@@ -21,13 +21,10 @@ import org.junit.Test
 
 class PaymentDeclarationTest {
     @Test fun checksRemainingAmountOperatorReferenceAndSensitiveDigits() {
-        val adapter = Moshi.Builder().build().adapter(InvoiceDto::class.java)
-        val invoice = requireNotNull(adapter.fromJson("""{"balanceDue":900,"pendingDeclaredAmount":600}"""))
-        assertEquals(300.0, invoice.declarable, 0.0)
         fun check(amount: Double = 300.0, method: String = "MOBILE_MONEY", operator: String? = "MOOV_MONEY",
-                  reference: String = "TEST-REF", notes: String = "") = declarationError(amount, invoice.declarable, method, operator, reference, notes)
+                  reference: String = "TEST-REF", notes: String = "") = declarationError(amount, method, operator, reference, notes)
         assertNull(check())
-        assertNotNull(check(301.0))
+        assertNull(check(301.0))
         assertNotNull(check(2.5))
         assertNotNull(check(operator = null))
         assertNotNull(check(reference = " "))
@@ -40,7 +37,7 @@ class PaymentDeclarationTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         try {
             val api = mockk<ApiService>()
-            coEvery { api.getInvoices(size = 50) } returns Response.success(ApiResponse(success = true))
+            coEvery { api.getInvoices(size = 50) } returns Response.success(ApiResponse(success = true, data = com.bitnesttechs.hms.patient.core.network.PageDto()))
             val submitted = slot<PatientPaymentRequest>()
             val reply = CompletableDeferred<Response<ApiResponse<InvoiceDto>>>()
             coEvery { api.payInvoice("fixture", capture(submitted)) } coAnswers { reply.await() }

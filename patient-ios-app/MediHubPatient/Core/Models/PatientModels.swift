@@ -33,8 +33,8 @@ struct PatientProfileDTO: Codable, Identifiable {
     var declaredGroup: String? { [bloodGroup?.declared, bloodType].compactMap { $0 }.first { !$0.isEmpty } }
     var confirmedGroup: String? { bloodGroup?.confirmed.flatMap { $0.isEmpty ? nil : $0 } }
     var conflictingGroup: String? {
-        guard let confirmedGroup, let declaredGroup,
-              bloodGroup?.discrepancy ?? (confirmedGroup != declaredGroup) else { return nil }
+        guard let declaredGroup,
+              bloodGroup?.discrepancy == true else { return nil }
         return declaredGroup
     }
     var numberedRecords: [RecordHospital] { (hospitalRecords ?? []).filter { $0.mrn?.isEmpty == false } }

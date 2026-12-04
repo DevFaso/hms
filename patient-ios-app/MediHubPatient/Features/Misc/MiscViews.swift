@@ -337,7 +337,9 @@ struct HealthRecordsView: View {
 
     private var labsTab: some View {
         Group {
-            if vm.labs.isEmpty {
+            if let error = vm.labsError {
+                Text(error)
+            } else if vm.labs.isEmpty {
                 ContentUnavailableView("No Lab Results", systemImage: "testtube.2",
                                        description: Text("No lab results on file."))
             } else {
@@ -356,7 +358,9 @@ struct HealthRecordsView: View {
 
     private var medicationsTab: some View {
         Group {
-            if vm.medications.isEmpty {
+            if let error = vm.medicationsError {
+                Text(error)
+            } else if vm.medications.isEmpty {
                 ContentUnavailableView("No Medications", systemImage: "pill.fill",
                                        description: Text("No medications on record."))
             } else {
@@ -534,6 +538,8 @@ final class HealthRecordsViewModel: ObservableObject {
 
     @Published var summary: HealthSummaryDTO?
     @Published var encounters: [EncounterDTO] = []
+    @Published var labsError: String?
+    @Published var medicationsError: String?
     @Published var labs: [LabResultDTO] = []
     @Published var medications: [MedicationDTO] = []
     @Published var immunizations: [ImmunizationDTO] = []
@@ -546,6 +552,8 @@ final class HealthRecordsViewModel: ObservableObject {
 
     func loadAll() async {
         guard !isLoading else { return }
+        labsError = nil
+        medicationsError = nil
         plansFailed = false
         referralsFailed = false
         isLoading = true
@@ -557,16 +565,26 @@ final class HealthRecordsViewModel: ObservableObject {
                 self.encounters = await (try? self.client.get(APIEndpoints.encounters)) ?? []
             }
             group.addTask { @MainActor in
-                self.labs = await (try? self.client.get(
-                    APIEndpoints.labResults,
-                    queryItems: [URLQueryItem(name: "limit", value: "50")]
-                )) ?? []
+                var rows = [LabResultDTO]()
+                do {
+                    while true {
+                        let batch: [LabResultDTO] = try await self.client.get(APIEndpoints.labResults, queryItems: [
+                            URLQueryItem(name: "limit", value: "50"), URLQueryItem(name: "offset", value: String(rows.count))
+                        ])
+                        rows.append(contentsOf: batch)
+                        if batch.count < 50 { break }
+                    }
+                    self.labs = rows
+                } catch { self.labs = []; self.labsError = error.localizedDescription }
             }
             group.addTask { @MainActor in
-                self.medications = await (try? self.client.get(
-                    APIEndpoints.medications,
-                    queryItems: [URLQueryItem(name: "limit", value: "50")]
-                )) ?? []
+                do {
+                    let result: ([MedicationDTO], Int?) = try await self.client.allRecordPages(APIEndpoints.medications + "/page")
+                    self.medications = result.0
+                } catch {
+                    self.medications = []
+                    self.medicationsError = error.localizedDescription
+                }
             }
             group.addTask { @MainActor in
                 self.immunizations = await (try? self.client.get(APIEndpoints.immunizations)) ?? []

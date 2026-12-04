@@ -10,7 +10,7 @@ final class HealthSummaryProjectionTests: XCTestCase {
         XCTAssertEqual(summary.medicationTotal, 0)
         let profile = try XCTUnwrap(summary.profile)
         XCTAssertEqual(profile.confirmedGroup, "B+")
-        XCTAssertEqual(profile.conflictingGroup, "A+")
+        XCTAssertNil(profile.conflictingGroup)
         XCTAssertEqual(profile.numberedRecords.compactMap { $0.hospitalName }, ["Site A", "Site B"])
         XCTAssertEqual(profile.numberedRecords.compactMap { $0.mrn }, ["A-01", "B-02"])
         let legacy = try JSONDecoder().decode(PatientProfileDTO.self, from: Data(#"{"bloodType":"A+"}"#.utf8))

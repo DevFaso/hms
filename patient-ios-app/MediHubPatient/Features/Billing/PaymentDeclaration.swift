@@ -3,8 +3,8 @@ import Foundation
 enum PaymentDeclaration {
     static let operators = ["ORANGE_MONEY", "MOOV_MONEY", "AUTRE"]
 
-    static func error(amount: Double?, limit: Double, method: String, provider: String, reference: String, notes: String) -> String? {
-        guard let amount, amount.isFinite, amount > 0, amount <= limit, amount <= 9_999_999_999, amount.rounded() == amount else {
+    static func error(amount: Double?, method: String, provider: String, reference: String, notes: String) -> String? {
+        guard let amount, amount.isFinite, amount > 0, amount <= 9_999_999_999, amount.rounded() == amount else {
             return "declaration_amount"
         }
         if method == "MOBILE_MONEY", !operators.contains(provider) { return "declaration_operator_required" }

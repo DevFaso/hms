@@ -30,6 +30,7 @@ class AccountActivityViewModel @Inject constructor(
     private val tokens: TokenStorage
 ) : ViewModel() {
     val rows = MutableStateFlow<List<AccountActivityDto>>(emptyList())
+    val total = MutableStateFlow<Long?>(null)
     val loading = MutableStateFlow(false)
     val failed = MutableStateFlow(false)
 
@@ -38,13 +39,19 @@ class AccountActivityViewModel @Inject constructor(
         loading.value = true
         failed.value = false
         rows.value = emptyList()
+        total.value = null
         viewModelScope.launch {
             try {
                 auth.ensureUserId()
                 val id = checkNotNull(tokens.userId)
-                val response = api.ownActivity(id)
-                check(response.isSuccessful && tokens.userId == id)
-                rows.value = checkNotNull(response.body()).content
+                val (items, count) = com.bitnesttechs.hms.patient.core.network.allRecordPages { index ->
+                    check(tokens.userId == id)
+                    val response = api.ownActivity(id, page = index)
+                    check(response.isSuccessful && tokens.userId == id)
+                    requireNotNull(response.body())
+                }
+                rows.value = items
+                total.value = count
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -65,6 +72,7 @@ fun AccountActivityScreen(vm: AccountActivityViewModel = hiltViewModel(), back: 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         TextButton(onClick = back) { Text(stringResource(R.string.back)) }
         Text(stringResource(R.string.account_activity), style = MaterialTheme.typography.titleLarge)
+        vm.total.collectAsState().value?.let { Text(stringResource(R.string.records_server_total, it)) }
         when {
             loading -> CircularProgressIndicator()
             failed -> {
@@ -76,7 +84,7 @@ fun AccountActivityScreen(vm: AccountActivityViewModel = hiltViewModel(), back: 
                 items(rows, key = { it.id }) { row ->
                     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
                         Text(activityLabel(row.eventType), style = MaterialTheme.typography.titleMedium)
-                        listOfNotNull(row.eventTimestamp, row.eventDescription, row.device,
+                        listOfNotNull(recordDateTime(row.eventTimestamp), row.device,
                             row.visibleAddress, row.hospitalName, row.status?.let { activityLabel(it) })
                             .filter { it.isNotBlank() }.forEach { Text(it) }
                     }
@@ -93,4 +101,11 @@ private fun activityLabel(code: String?): String {
     val key = "activity_" + code.orEmpty().lowercase(java.util.Locale.ROOT)
     val id = context.resources.getIdentifier(key, "string", context.packageName)
     return if (id == 0) stringResource(R.string.account_activity) else stringResource(id)
+}
+
+@Composable
+internal fun recordDateTime(raw: String?): String? {
+    val locale = LocalContext.current.resources.configuration.locales[0]
+    val format = java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT).withLocale(locale)
+    return com.bitnesttechs.hms.patient.features.messages.ChatTime.parse(raw)?.format(format)
 }

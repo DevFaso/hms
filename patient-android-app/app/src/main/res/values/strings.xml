@@ -1213,7 +1213,7 @@
     <string name="declaration_title">Declare a payment already made</string>
     <string name="declaration_submit">Declare payment</string>
     <string name="declaration_success">Declaration received. The hospital cashier still needs to confirm the payment.</string>
-    <string name="declaration_amount">Enter whole CFA francs up to the amount still available to declare.</string>
+    <string name="declaration_amount">Enter a positive amount in whole CFA francs.</string>
     <string name="declaration_reference">Transaction reference</string>
     <string name="declaration_length">Use up to 120 characters for the reference and 1,000 for notes.</string>
     <string name="declaration_confirmed">Confirmed by the cashier</string>
@@ -1244,4 +1244,20 @@
     <string name="billing_invoice_documents">Invoice and receipts</string>
     <string name="billing_invoice_filename">invoice.pdf</string>
     <string name="billing_receipt_filename">receipt.pdf</string>
+    <string name="records_server_total">Total: %d</string>
+    <string name="imaging_code_xray">X-ray</string>
+    <string name="imaging_code_ct">CT scan</string>
+    <string name="imaging_code_mri">MRI</string>
+    <string name="imaging_code_ultrasound">Ultrasound</string>
+    <string name="imaging_code_mammography">Mammography</string>
+    <string name="imaging_code_fluoroscopy">Fluoroscopy</string>
+    <string name="imaging_code_pet">PET scan</string>
+    <string name="imaging_code_nuclear_medicine">Nuclear medicine</string>
+    <string name="imaging_code_interventional_radiology">Interventional radiology</string>
+    <string name="imaging_code_dexa">Bone density scan</string>
+    <string name="imaging_code_other">Other</string>
+    <string name="imaging_code_left">Left</string>
+    <string name="imaging_code_right">Right</string>
+    <string name="imaging_code_bilateral">Bilateral</string>
+    <string name="imaging_code_midline">Midline</string>
 </resources>

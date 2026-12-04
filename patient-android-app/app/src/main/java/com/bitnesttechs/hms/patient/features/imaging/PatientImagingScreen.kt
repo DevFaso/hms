@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
+import com.bitnesttechs.hms.patient.features.profile.recordDateTime
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -100,8 +101,8 @@ fun PatientImagingScreen(vm: PatientImagingViewModel = hiltViewModel(), proxyPat
             items(studies.orEmpty(), key = { it.imagingOrderId }) { study ->
                 Column {
                     Text(study.studyType ?: stringResource(R.string.imaging_title), style = MaterialTheme.typography.titleLarge)
-                    Text(listOfNotNull(study.modality, study.bodyRegion, study.laterality?.takeUnless { it == "NOT_APPLICABLE" },
-                        study.hospitalName, study.orderedAt).joinToString(" / "))
+                    Text(listOfNotNull(imagingCode(study.modality), study.bodyRegion, imagingCode(study.laterality),
+                        study.hospitalName, recordDateTime(study.orderedAt)).joinToString(" / "))
                     for (report in study.reports) {
                         HorizontalDivider()
                         Text(listOfNotNull(report.reportTitle, report.reportVersion?.let { "v$it" },
@@ -110,7 +111,7 @@ fun PatientImagingScreen(vm: PatientImagingViewModel = hiltViewModel(), proxyPat
                             R.string.imaging_impression to report.impression, R.string.imaging_recommendations to report.recommendations,
                             R.string.imaging_comparison to report.comparisonStudies, R.string.imaging_signed to report.signedByName)
                             .forEach { (key, value) -> if (!value.isNullOrBlank()) { Text(stringResource(key), style = MaterialTheme.typography.labelLarge); Text(value) } }
-                        report.signedAt?.let { Text(it) }
+                        recordDateTime(report.signedAt)?.let { Text(it) }
                     }
                     study.images.forEach { image -> TextButton(onClick = { selected = image }) {
                         Text(image.caption ?: stringResource(R.string.imaging_open))
@@ -173,4 +174,24 @@ private fun ImagingViewer(image: ReleasedImagingImage, vm: PatientImagingViewMod
             }
         }
     }
+}
+
+@Composable
+private fun imagingCode(code: String?): String? = when (code) {
+    "XRAY" -> stringResource(R.string.imaging_code_xray)
+    "CT" -> stringResource(R.string.imaging_code_ct)
+    "MRI" -> stringResource(R.string.imaging_code_mri)
+    "ULTRASOUND" -> stringResource(R.string.imaging_code_ultrasound)
+    "MAMMOGRAPHY" -> stringResource(R.string.imaging_code_mammography)
+    "FLUOROSCOPY" -> stringResource(R.string.imaging_code_fluoroscopy)
+    "PET" -> stringResource(R.string.imaging_code_pet)
+    "NUCLEAR_MEDICINE" -> stringResource(R.string.imaging_code_nuclear_medicine)
+    "INTERVENTIONAL_RADIOLOGY" -> stringResource(R.string.imaging_code_interventional_radiology)
+    "DEXA" -> stringResource(R.string.imaging_code_dexa)
+    "OTHER" -> stringResource(R.string.imaging_code_other)
+    "LEFT" -> stringResource(R.string.imaging_code_left)
+    "RIGHT" -> stringResource(R.string.imaging_code_right)
+    "BILATERAL" -> stringResource(R.string.imaging_code_bilateral)
+    "MIDLINE" -> stringResource(R.string.imaging_code_midline)
+    else -> null
 }

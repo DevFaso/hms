@@ -243,7 +243,7 @@ final class LabResultsViewModel: ObservableObject {
             let page: [LabResultDTO] = try await client.get(path, queryItems: [
                 URLQueryItem(name: "offset", value: String(start)), URLQueryItem(name: "limit", value: "21")
             ])
-            if grantor == nil && start == 0 {
+            if start == 0 {
                 do { total = try await client.get(path + "/count") }
                 catch let APIError.httpError(code, message) where [401, 403].contains(code) {
                     throw APIError.httpError(statusCode: code, message: message)

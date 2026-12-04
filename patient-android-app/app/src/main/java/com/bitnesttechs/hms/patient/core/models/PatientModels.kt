@@ -130,7 +130,6 @@ data class UserDto(
 data class PatientProfileDto(
     @Json(name = "portalRights") val portalRights: FamilyAccessRights? = null,
     val hospitalRecords: List<RecordHospital>? = null,
-    val hospitalRecords: List<RecordHospital>? = null,
     val bloodGroup: ProfileBloodGroup? = null,
     @Json(name = "id") val id: String = "",
     @Json(name = "firstName") val firstName: String = "",
@@ -152,8 +151,6 @@ data class PatientProfileDto(
     @Json(name = "emergencyContactName") val emergencyContactName: String? = null,
     @Json(name = "emergencyContactPhone") val emergencyContactPhone: String? = null,
     @Json(name = "emergencyContactRelationship") val emergencyContactRelationship: String? = null,
-    @Json(name = "insuranceProvider") val insuranceProvider: String? = null,
-    @Json(name = "insurancePolicyNumber") val insurancePolicyNumber: String? = null,
     @Json(name = "ethnicity") val ethnicity: String? = null,
     @Json(name = "preferredPharmacy") val preferredPharmacy: String? = null,
     @Json(name = "mrn") val mrn: String? = null,
@@ -169,7 +166,7 @@ data class PatientProfileDto(
     val declaredGroup get() = bloodGroup?.declared?.takeIf(String::isNotBlank) ?: bloodType?.takeIf(String::isNotBlank)
     val confirmedGroup get() = bloodGroup?.confirmed?.takeIf(String::isNotBlank)
     val conflictingGroup get() = declaredGroup?.takeIf {
-        confirmedGroup != null && (bloodGroup?.discrepancy ?: (confirmedGroup != it))
+        bloodGroup?.discrepancy == true
     }
     val numberedRecords get() = hospitalRecords.orEmpty().filter { !it.mrn.isNullOrBlank() }
     val phone: String? get() = phoneNumberPrimary

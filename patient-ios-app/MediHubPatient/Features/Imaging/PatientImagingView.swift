@@ -83,8 +83,8 @@ struct PatientImagingView: View {
                 if studies.isEmpty { Text("imaging_empty".localized) }
                 ForEach(studies) { study in
                     Section(study.studyType ?? "imaging_title".localized) {
-                        Text([study.modality, study.bodyRegion, study.laterality == "NOT_APPLICABLE" ? nil : study.laterality,
-                              study.hospitalName, study.orderedAt].compactMap { $0 }.joined(separator: " / "))
+                        Text([imagingCode(study.modality), study.bodyRegion, imagingCode(study.laterality),
+                              study.hospitalName, study.orderedAt.flatMap(RecordDateTime.display)].compactMap { $0 }.joined(separator: " / "))
                         ForEach(study.reports) { report in
                             VStack(alignment: .leading, spacing: 6) {
                                 Text([report.reportTitle, report.reportVersion.map { "v\($0)" }, report.statusLabel]
@@ -95,7 +95,7 @@ struct PatientImagingView: View {
                                 field("imaging_recommendations", report.recommendations)
                                 field("imaging_comparison", report.comparisonStudies)
                                 field("imaging_signed", report.signedByName)
-                                if let date = report.signedAt { Text(date).font(.caption) }
+                                if let date = report.signedAt.flatMap(RecordDateTime.display) { Text(date).font(.caption) }
                             }
                         }
                         ForEach(study.images) { image in
@@ -179,4 +179,11 @@ private struct ImagingPDF: UIViewRepresentable {
     func updateUIView(_ view: PDFView, context: Context) {
         if view.document !== document { view.document = document }
     }
+}
+
+private func imagingCode(_ code: String?) -> String? {
+    guard let code else { return nil }
+    let key = "imaging_code_" + code.lowercased()
+    let label = key.localized
+    return label == key ? nil : label
 }

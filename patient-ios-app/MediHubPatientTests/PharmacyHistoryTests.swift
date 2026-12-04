@@ -23,8 +23,6 @@ final class PharmacyHistoryTests: XCTestCase {
         let vm = PharmacyInvoicesViewModel(client: StubURLProtocol.client())
         await vm.load()
         XCTAssertEqual(vm.payments.count, 51)
-        XCTAssertEqual(vm.totalPaid, 5000)
-        XCTAssertEqual(vm.totalClaimed, 255)
         refusePayment = true
         await vm.load()
         XCTAssertTrue(vm.payments.isEmpty)

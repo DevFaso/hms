@@ -488,8 +488,8 @@ struct PatientVisitDocument: Decodable {
     var confirmedGroup: String? { nonblank(patientBloodGroup?.confirmed) }
     var declaredGroup: String? { nonblank(patientBloodGroup?.declared) ?? nonblank(patientBloodType) }
     var conflictingGroup: String? {
-        guard let confirmedGroup, let declaredGroup,
-              patientBloodGroup?.discrepancy ?? (confirmedGroup != declaredGroup) else { return nil }
+        guard let declaredGroup,
+              patientBloodGroup?.discrepancy == true else { return nil }
         return declaredGroup
     }
 
@@ -728,7 +728,6 @@ private struct VisitMedicationGroups: View {
                     if let date = line.startDate { Text(String(format: "visit_document_since".localized, date)) }
                     if let name = line.prescriberName { Text(String(format: "visit_document_prescribed_by".localized, name)) }
                 }
-                if lines.count > 1 { Text("visit_document_duplicate_medicine_patient".localized).foregroundStyle(.red) }
             }
         }
     }

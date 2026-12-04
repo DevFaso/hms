@@ -25,7 +25,7 @@ class VisitSignatureWireTest {
 
     @Test fun confirmedGroupPreservesConflictingDeclarationAndServerVitalFlags() {
         val visit = requireNotNull(document.fromJson("""{"encounterId":"a","patientBloodType":"A+",
-            "patientBloodGroup":{"confirmed":"B+","confirmedHospitalName":"Test Lab"},
+            "patientBloodGroup":{"confirmed":"B+","confirmedHospitalName":"Test Lab","discrepancy":true},
             "vitalSigns":{"painScore":0,"heartRateBpm":65,"valueFlags":{"heartRateBpm":"LOW"}}}"""))
         assertEquals("B+", visit.confirmedGroup)
         assertEquals("A+", visit.conflictingGroup)

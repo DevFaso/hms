@@ -1206,7 +1206,7 @@
 
 "declaration_success" = "Déclaration reçue. Le paiement reste en attente de confirmation par la caisse.";
 
-"declaration_amount" = "Saisissez un montant en francs CFA entiers dans la limite du solde encore déclarable.";
+"declaration_amount" = "Saisissez un montant positif en francs CFA entiers.";
 
 "declaration_reference" = "Référence de la transaction";
 
@@ -1517,3 +1517,19 @@
 "billing_invoice_documents" = "Facture et reçus";
 "billing_invoice_filename" = "facture.pdf";
 "billing_receipt_filename" = "reçu.pdf";
+"records_server_total" = "Total : %d";
+"imaging_code_xray" = "Radiographie";
+"imaging_code_ct" = "Scanner";
+"imaging_code_mri" = "IRM";
+"imaging_code_ultrasound" = "Échographie";
+"imaging_code_mammography" = "Mammographie";
+"imaging_code_fluoroscopy" = "Fluoroscopie";
+"imaging_code_pet" = "Tomographie par émission de positons";
+"imaging_code_nuclear_medicine" = "Médecine nucléaire";
+"imaging_code_interventional_radiology" = "Radiologie interventionnelle";
+"imaging_code_dexa" = "Ostéodensitométrie";
+"imaging_code_other" = "Autre";
+"imaging_code_left" = "Gauche";
+"imaging_code_right" = "Droite";
+"imaging_code_bilateral" = "Bilatéral";
+"imaging_code_midline" = "Ligne médiane";

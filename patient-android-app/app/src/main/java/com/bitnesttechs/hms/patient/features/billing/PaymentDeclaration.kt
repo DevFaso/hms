@@ -8,8 +8,8 @@ internal val moneyOperators = mapOf(
     "AUTRE" to R.string.declaration_autre
 )
 
-internal fun declarationError(amount: Double?, limit: Double, method: String, operator: String?, reference: String, notes: String): Int? = when {
-    amount == null || !amount.isFinite() || amount <= 0 || amount > limit || amount > 9_999_999_999 || amount % 1 != 0.0 -> R.string.declaration_amount
+internal fun declarationError(amount: Double?, method: String, operator: String?, reference: String, notes: String): Int? = when {
+    amount == null || !amount.isFinite() || amount <= 0 || amount > 9_999_999_999 || amount % 1 != 0.0 -> R.string.declaration_amount
     method == "MOBILE_MONEY" && operator !in moneyOperators -> R.string.declaration_operator_required
     method != "CASH" && reference.isBlank() -> R.string.declaration_reference_required
     reference.length > 120 || notes.length > 1000 -> R.string.declaration_length

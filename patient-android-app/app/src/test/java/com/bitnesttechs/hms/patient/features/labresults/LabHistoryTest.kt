@@ -17,6 +17,7 @@ class LabHistoryTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
             val api = mockk<ApiService>()
+            coEvery { api.proxyLabResultTotal("child") } returns Response.success(ApiResponse(data = 29L))
             val rows = (1..21).map { LabResultDto(id = "visible-$it", released = true, status = "CORRECTED") }
             coEvery { api.getProxyLabResults("child", 21, 0) } returns Response.success(ApiResponse(data = rows))
             coEvery { api.getProxyLabResults("child", 21, 20) } returns Response.success(ApiResponse(data = rows.takeLast(1)))
@@ -25,7 +26,7 @@ class LabHistoryTest {
             advanceUntilIdle()
             assertEquals(rows.take(20), vm.results.value)
             assertTrue(vm.hasMore.value)
-            assertNull(vm.total.value)
+            assertEquals(29L, vm.total.value)
             vm.load(20)
             advanceUntilIdle()
             assertEquals(rows.last(), vm.results.value.single())
