@@ -8013,6 +8013,7 @@
         "USER": "User"
       },
       "AUDIT_EVENT_TYPE": {
+        "SMS_DISPATCH_FAILED": "SMS delivery refused",
         "ACCESS": "Access",
         "ACCOUNT_LOCKED": "Account Locked",
         "ACCOUNT_UNLOCKED": "Account Unlocked",

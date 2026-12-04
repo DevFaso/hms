@@ -7979,6 +7979,7 @@
         "USER": "Utilisateur"
       },
       "AUDIT_EVENT_TYPE": {
+        "SMS_DISPATCH_FAILED": "Envoi de SMS refusé",
         "ACCESS": "Accès",
         "ACCOUNT_LOCKED": "Compte verrouillé",
         "ACCOUNT_UNLOCKED": "Compte déverrouillé",
@@ -8635,7 +8636,7 @@
         "GENERAL": "Général"
       },
       "AUDIT_ENTITY_TYPE": {
-        "SMS": "SMS",
+        "SMS": "Message SMS",
         "PUSH_DEVICE": "Appareil de notification",
         "CONTROLLED_STOCK_WITNESS": "Confirmation du témoin de stupéfiant",
         "TRANSFUSION_BEDSIDE_VERIFIER": "Second contrôle au lit d’une transfusion",
