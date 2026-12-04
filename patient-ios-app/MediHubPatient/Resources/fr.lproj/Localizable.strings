@@ -1133,3 +1133,7 @@
 "visit_document_occupation" = "Profession";
 "visit_document_yes" = "Oui";
 "visit_document_no" = "Non";
+
+"document_filter_all" = "Tous les types";
+
+"document_filter_type" = "Filtrer par type";

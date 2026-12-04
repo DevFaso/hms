@@ -1134,3 +1134,7 @@
 "visit_document_occupation" = "Occupation";
 "visit_document_yes" = "Yes";
 "visit_document_no" = "No";
+
+"document_filter_all" = "All Types";
+
+"document_filter_type" = "Filter by type";
