@@ -1306,7 +1306,6 @@
     <string name="vital_source_device">Connected Device</string>
     <string name="vital_source_triage">Triage</string>
     <string name="vital_source_patient_reported">Patient-reported</string>
-    <string name="vital_source_unknown">Unknown</string>
     <string name="vital_position_sitting">Sitting</string>
     <string name="vital_position_standing">Standing</string>
     <string name="vital_position_supine">Lying on back</string>

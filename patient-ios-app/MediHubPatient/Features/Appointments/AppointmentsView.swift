@@ -110,7 +110,7 @@ struct AppointmentsView: View {
             Button("screen_keep".localized, role: .cancel) { cancelTarget = nil; cancelReason = "" }
         } message: {
             if let appt = cancelTarget {
-                Text(String(format: "screen_cancel_the_appointment_with_on".localized, appt.staffName ?? "provider".localized, appt.appointmentDate ?? ""))
+                Text(String(format: "screen_cancel_the_appointment_with_on".localized, appt.staffName ?? "provider".localized, appt.appointmentDate.map(RecordDateTime.day) ?? ""))
             } else {
                 Text("screen_are_you_sure_you_want_to_cancel_this_appointment".localized)
             }
@@ -145,7 +145,7 @@ struct RescheduleSheet: View {
             Form {
                 Section("screen_current_appointment".localized) {
                     HStack { Text("provider".localized).foregroundColor(.secondary); Spacer(); Text(appointment.staffName ?? "—") }
-                    HStack { Text("date".localized).foregroundColor(.secondary); Spacer(); Text(appointment.appointmentDate ?? "—") }
+                    HStack { Text("date".localized).foregroundColor(.secondary); Spacer(); Text(appointment.appointmentDate.map(RecordDateTime.day) ?? "—") }
                     HStack { Text("time".localized).foregroundColor(.secondary); Spacer(); Text(appointment.timeRange ?? "—") }
                 }
 

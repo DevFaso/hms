@@ -41,6 +41,7 @@
 "visit_history" = "Historique des visites";
 "visits_title" = "Visites";
 "documents" = "Documents";
+"document" = "Document";
 "health_records" = "Dossier médical";
 "notifications" = "Notifications";
 "sharing_privacy" = "Partage et confidentialité";

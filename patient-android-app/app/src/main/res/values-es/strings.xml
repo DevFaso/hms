@@ -1306,7 +1306,6 @@
     <string name="vital_source_device">Dispositivo conectado</string>
     <string name="vital_source_triage">Triaje</string>
     <string name="vital_source_patient_reported">Declarado por el paciente</string>
-    <string name="vital_source_unknown">Desconocido</string>
     <string name="vital_position_sitting">Sentado</string>
     <string name="vital_position_standing">De pie</string>
     <string name="vital_position_supine">Boca arriba</string>

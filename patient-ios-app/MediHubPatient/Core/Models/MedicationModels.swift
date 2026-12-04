@@ -42,7 +42,7 @@ struct MedicationDTO: Codable, Identifiable, Hashable {
 
     /// Display name: prefer `name`, fall back to `medicationName`
     var displayName: String {
-        name ?? medicationName ?? "Medication"
+        name ?? medicationName ?? "medication".localized
     }
 
     var statusEnum: MedicationStatus { MedicationStatus(wire: status) }

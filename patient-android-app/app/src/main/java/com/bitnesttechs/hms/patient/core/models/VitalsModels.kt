@@ -60,7 +60,11 @@ data class VitalSignDto(
                 "DEVICE" -> AppText.get(R.string.vital_source_device)
                 "TRIAGE" -> AppText.get(R.string.vital_source_triage)
                 "PATIENT_REPORTED" -> AppText.get(R.string.vital_source_patient_reported)
-                else -> AppText.get(R.string.vital_source_unknown)
+                // Free text on the server: a value with no label here is shown
+                // humanised ("WARD_MONITOR" -> "Ward monitor"), never as "Unknown".
+                else -> raw.trim().replace('_', ' ').replace('-', ' ')
+                    .lowercase(Locale.getDefault())
+                    .replaceFirstChar { it.titlecase(Locale.getDefault()) }
             }
         }
 

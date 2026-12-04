@@ -215,7 +215,7 @@ struct AfterVisitSummaryCard: View {
                         Text("screen_follow_up_appointments".localized).font(.caption).bold().foregroundColor(.secondary)
                         ForEach(appts.indices, id: \.self) { i in
                             let appt = appts[i]
-                            Text("• \([appt.providerName, appt.specialty, appt.appointmentDate].compactMap { $0 }.joined(separator: " — "))")
+                            Text("• \([appt.providerName, appt.specialty, appt.appointmentDate.map(RecordDateTime.day)].compactMap { $0 }.joined(separator: " — "))")
                                 .font(.subheadline)
                         }
                     }

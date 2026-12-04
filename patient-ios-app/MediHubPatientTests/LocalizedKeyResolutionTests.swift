@@ -209,6 +209,21 @@ final class LocalizedKeyResolutionTests: XCTestCase {
         }
     }
 
+    /// `staffName ?? "Doctor"` puts English on a French screen and no label
+    /// scan sees it: the literal is an operand, not a view argument. A
+    /// fallback shown to the patient is a key (`"doctor".localized`); a
+    /// capitalised literal after `??` anywhere in the app is refused.
+    func testNilCoalescingFallbacksAreNotEnglishLiterals() throws {
+        let fallback = #"\?\?\s*"([A-Z][a-z][^"\\\n]*)""#
+        let files = try swiftSources()
+        for file in files {
+            let source = stripComments(try String(contentsOf: file, encoding: .utf8))
+            XCTAssertEqual(matches(fallback, in: source), [], file.lastPathComponent)
+        }
+        XCTAssertEqual(matches(fallback, in: #"Text(appointment.staffName ?? "Doctor")"#), ["Doctor"])
+        XCTAssertEqual(matches(fallback, in: #"Text(appointment.staffName ?? "doctor".localized)"#), [])
+    }
+
     // MARK: - 3. The constructed families, which no scan can see
 
     /// Keys built at runtime from a wire value. A scan cannot find these, so

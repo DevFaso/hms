@@ -248,7 +248,7 @@ struct AppointmentRowView: View {
                 .fill(appointment.statusColor == "green" ? Color.green : Color("BrandPrimary"))
                 .frame(width: 4, height: 48)
             VStack(alignment: .leading, spacing: 4) {
-                Text(appointment.staffName ?? "Doctor")
+                Text(appointment.staffName ?? "doctor".localized)
                     .font(.subheadline.weight(.semibold))
                 Text(appointment.hospitalName ?? "")
                     .font(.caption).foregroundStyle(.secondary)

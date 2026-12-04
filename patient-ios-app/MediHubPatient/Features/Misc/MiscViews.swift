@@ -268,7 +268,7 @@ struct HealthRecordsView: View {
         List {
             if let profile = vm.summary?.profile {
                 Section("personal_information".localized) {
-                    if let dob = profile.dateOfBirth { HStack { Text("date_of_birth".localized).foregroundColor(.secondary); Spacer(); Text(dob) } }
+                    if let dob = profile.dateOfBirth { HStack { Text("date_of_birth".localized).foregroundColor(.secondary); Spacer(); Text(RecordDateTime.calendarDay(dob)) } }
                     if let gender = profile.gender { HStack { Text("gender".localized).foregroundColor(.secondary); Spacer(); Text(EnumLabel.text(.gender, gender, rawFallback: true)) } }
                 }
             }
@@ -404,7 +404,7 @@ struct HealthRecordsView: View {
                             Text(String(format: "screen_by".localized, provider)).font(.caption).foregroundColor(.secondary)
                         }
                         if let date = imm.dateAdministered {
-                            Text(date).font(.caption2).foregroundColor(.secondary)
+                            Text(RecordDateTime.day(date)).font(.caption2).foregroundColor(.secondary)
                         }
                     }
                     .padding(.vertical, 4)

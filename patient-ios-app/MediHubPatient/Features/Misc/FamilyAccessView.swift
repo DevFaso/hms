@@ -201,7 +201,7 @@ struct GrantProxySheet: View {
                         .autocorrectionDisabled()
                     Picker("relationship".localized, selection: $relationship) {
                         Text("family_select_relationship".localized).tag("")
-                        ForEach(relationships, id: \.self) { Text($0).tag($0) }
+                        ForEach(relationships, id: \.self) { Text(EnumLabel.text(.relationship, $0)).tag($0) }
                     }
                 }
 

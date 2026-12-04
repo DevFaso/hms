@@ -211,7 +211,7 @@ struct PrimaryCareEntry: Codable, Identifiable {
     let current: Bool
 
     // Convenience for views
-    var displayName: String { doctorDisplay ?? "Provider" }
+    var displayName: String { doctorDisplay ?? "provider".localized }
 }
 
 // Legacy — kept so CareTeamMemberRow still compiles if referenced
@@ -248,7 +248,7 @@ struct DocumentDTO: Codable, Identifiable {
     let uploadedBy: String?
     let downloadUrl: String?
 
-    var title: String { displayName ?? fileName ?? "Document" }
+    var title: String { displayName ?? fileName ?? "document".localized }
     var kind: String? { documentType ?? category }
     var date: String? { (createdAt ?? uploadedAt).map { String($0.prefix(10)) } }
 }

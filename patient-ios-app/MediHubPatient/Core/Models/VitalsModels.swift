@@ -30,8 +30,16 @@ struct VitalSignDTO: Codable, Identifiable {
     // Computed display helpers
 
     var sourceDisplay: String {
-        guard let src = source, !src.isEmpty else { return "—" }
-        return EnumLabel.text(.vitalSource, src)
+        guard let src = source?.trimmingCharacters(in: .whitespacesAndNewlines), !src.isEmpty else { return "—" }
+        // `source` is free text on the server: a value this build has no label
+        // for is shown humanised ("WARD_MONITOR" → "Ward monitor"), never
+        // hidden behind "Unknown".
+        let label = EnumLabel.label(.vitalSource, src, rawFallback: true) ?? src
+        guard label == src else { return label }
+        let words = src.replacingOccurrences(of: "_", with: " ")
+            .replacingOccurrences(of: "-", with: " ")
+            .lowercased()
+        return words.prefix(1).uppercased() + String(words.dropFirst())
     }
 
     var bloodPressureDisplay: String {
