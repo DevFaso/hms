@@ -1295,4 +1295,22 @@
     <string name="account_identity_username">Username: %1$s</string>
     <string name="account_given_name">First name</string>
     <string name="account_family_name">Last name</string>
+    <string name="vitals_date_time">Date/time</string>
+    <string name="vitals_body_position">Body position</string>
+    <string name="vitals_clinically_significant">⚠ Clinically significant</string>
+    <string name="vitals_breaths_per_minute">%1$d breaths/min</string>
+    <string name="vital_source_nurse_station">Nurse Station</string>
+    <string name="vital_source_clinical">Clinical</string>
+    <string name="vital_source_home">Home Reading</string>
+    <string name="vital_source_self_reported">Self-Reported</string>
+    <string name="vital_source_device">Connected Device</string>
+    <string name="vital_source_triage">Triage</string>
+    <string name="vital_source_patient_reported">Patient-reported</string>
+    <string name="vital_position_sitting">Sitting</string>
+    <string name="vital_position_standing">Standing</string>
+    <string name="vital_position_supine">Lying on back</string>
+    <string name="vital_position_prone">Lying face down</string>
+    <string name="vital_position_lying">Lying down</string>
+    <string name="vital_position_lateral">Lying on side</string>
+    <string name="vital_position_seated">Seated</string>
 </resources>

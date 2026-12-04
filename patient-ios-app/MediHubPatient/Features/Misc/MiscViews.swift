@@ -76,7 +76,7 @@ struct NotificationRow: View {
                 .frame(width: 8, height: 8)
                 .padding(.top, 6)
             VStack(alignment: .leading, spacing: 4) {
-                Text(notification.title ?? "Notification")
+                Text(notification.title ?? "screen_notification".localized)
                     .font(.subheadline).bold()
                     .foregroundColor(notification.isRead ? .secondary : .primary)
                 Text(notification.message ?? "")
@@ -267,15 +267,15 @@ struct HealthRecordsView: View {
     private var overviewTab: some View {
         List {
             if let profile = vm.summary?.profile {
-                Section("Personal Information") {
-                    if let dob = profile.dateOfBirth { HStack { Text("Date of Birth").foregroundColor(.secondary); Spacer(); Text(dob) } }
-                    if let gender = profile.gender { HStack { Text("Gender").foregroundColor(.secondary); Spacer(); Text(EnumLabel.text(.gender, gender, rawFallback: true)) } }
+                Section("personal_information".localized) {
+                    if let dob = profile.dateOfBirth { HStack { Text("date_of_birth".localized).foregroundColor(.secondary); Spacer(); Text(RecordDateTime.calendarDay(dob)) } }
+                    if let gender = profile.gender { HStack { Text("gender".localized).foregroundColor(.secondary); Spacer(); Text(EnumLabel.text(.gender, gender, rawFallback: true)) } }
                 }
             }
-            Section("Allergies") {
+            Section("allergies".localized) {
                 let allergies = vm.summary?.allergies ?? []
                 if allergies.isEmpty {
-                    Text("No known allergies").foregroundColor(.secondary)
+                    Text("no_known_allergies".localized).foregroundColor(.secondary)
                 } else {
                     ForEach(allergies, id: \.self) {
                         Label($0, systemImage: "exclamationmark.triangle.fill").foregroundColor(.red)
@@ -309,7 +309,7 @@ struct HealthRecordsView: View {
                         Text(vital.allReadings.map { "\($0.label): \($0.value)" }.joined(separator: "  |  "))
                             .font(.subheadline)
                             .foregroundColor(.secondary)
-                        SourceLine(parts: [vital.hospitalName ?? vital.hospitalId.map { "Hospital ID \($0)" }, vital.recordedByName.map { "Recorded by \($0)" }, vital.sourceDisplay])
+                        SourceLine(parts: [vital.hospitalName ?? vital.hospitalId.map { String(format: "hospital_id_format".localized, $0) }, vital.recordedByName.map { String(format: "screen_recorded_by".localized, $0) }, vital.sourceDisplay])
                     }
                     .padding(.vertical, 4)
                 }
@@ -323,8 +323,8 @@ struct HealthRecordsView: View {
     private var encountersTab: some View {
         Group {
             if vm.encounters.isEmpty {
-                ContentUnavailableView("No Encounters", systemImage: "building.2.fill",
-                                       description: Text("No encounters found."))
+                ContentUnavailableView("no_encounters".localized, systemImage: "building.2.fill",
+                                       description: Text("screen_no_encounters_found".localized))
             } else {
                 List(vm.encounters) { enc in
                     VStack(alignment: .leading, spacing: 4) {
@@ -344,8 +344,8 @@ struct HealthRecordsView: View {
             if let error = vm.labsError {
                 Text(error)
             } else if vm.labs.isEmpty {
-                ContentUnavailableView("No Lab Results", systemImage: "testtube.2",
-                                       description: Text("No lab results on file."))
+                ContentUnavailableView("no_lab_results".localized, systemImage: "testtube.2",
+                                       description: Text("screen_no_lab_results_on_file".localized))
             } else {
                 List(vm.labs) { lab in
                     VStack(alignment: .leading, spacing: 4) {
@@ -365,8 +365,8 @@ struct HealthRecordsView: View {
             if let error = vm.medicationsError {
                 Text(error)
             } else if vm.medications.isEmpty {
-                ContentUnavailableView("No Medications", systemImage: "pill.fill",
-                                       description: Text("No medications on record."))
+                ContentUnavailableView("screen_no_medications".localized, systemImage: "pill.fill",
+                                       description: Text("screen_no_medications_on_record".localized))
             } else {
                 List(vm.medications) { med in
                     HStack {
@@ -390,21 +390,21 @@ struct HealthRecordsView: View {
     private var immunizationsTab: some View {
         Group {
             if vm.immunizations.isEmpty {
-                ContentUnavailableView("No Immunizations", systemImage: "syringe.fill",
-                                       description: Text("No immunization records."))
+                ContentUnavailableView("no_immunizations".localized, systemImage: "syringe.fill",
+                                       description: Text("screen_no_immunization_records".localized))
             } else {
                 List(vm.immunizations) { imm in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text(imm.vaccineName ?? "Vaccine").font(.headline)
+                            Text(imm.vaccineName ?? "screen_vaccine".localized).font(.headline)
                             Spacer()
                             StatusBadge(text: EnumLabel.text(.immunizationStatus, imm.status), color: "green")
                         }
                         if let provider = imm.provider {
-                            Text("By \(provider)").font(.caption).foregroundColor(.secondary)
+                            Text(String(format: "screen_by".localized, provider)).font(.caption).foregroundColor(.secondary)
                         }
                         if let date = imm.dateAdministered {
-                            Text(date).font(.caption2).foregroundColor(.secondary)
+                            Text(RecordDateTime.day(date)).font(.caption2).foregroundColor(.secondary)
                         }
                     }
                     .padding(.vertical, 4)

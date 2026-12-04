@@ -263,3 +263,7 @@ property names, see `application.properties` `app.push.*`.
 - The Play upload action is pinned by commit SHA. Before moving the pin,
   read the new version's `src/input-validation.ts`. At v1.1.5 an **empty**
   `tracks` falls back to `production`, so `tracks` stays a literal.
+
+## Note de version — langue des applications patient
+
+Après la mise à jour, les applications Android et iOS utilisent le français si aucune langue n’a été enregistrée. Toute langue déjà choisie est conservée.

@@ -4,9 +4,11 @@ import SwiftUI
 final class LocalizationManager: ObservableObject {
     static let shared = LocalizationManager()
 
+    private let defaults: UserDefaults
+
     @Published var currentLanguage: String {
         didSet {
-            UserDefaults.standard.set(currentLanguage, forKey: "app_language")
+            defaults.set(currentLanguage, forKey: "app_language")
             bundle = Self.loadBundle(for: currentLanguage)
         }
     }
@@ -20,8 +22,9 @@ final class LocalizationManager: ObservableObject {
         ("es", "Español"),
     ]
 
-    private init() {
-        let saved = UserDefaults.standard.string(forKey: "app_language") ?? "en"
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let saved = defaults.string(forKey: "app_language") ?? "fr"
         // A saved code this build no longer ships falls back to English
         // rather than to a bundle that does not exist.
         let language = Self.supportedLanguages.contains { $0.code == saved } ? saved : "en"

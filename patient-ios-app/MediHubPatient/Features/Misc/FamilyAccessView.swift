@@ -30,7 +30,7 @@ struct FamilyAccessView: View {
             .padding()
 
             if vm.isLoading {
-                ProgressView("Loading…").padding()
+                ProgressView("loading".localized).padding()
             } else if selectedTab == 0 {
                 grantedByMeTab
             } else {
@@ -56,7 +56,7 @@ struct FamilyAccessView: View {
     private var grantedByMeTab: some View {
         Group {
             if vm.grantedByMe.isEmpty {
-                ContentUnavailableView("No Proxies Granted", systemImage: "person.2.slash",
+                ContentUnavailableView("screen_no_proxies_granted".localized, systemImage: "person.2.slash",
                                        description: Text("family_no_grants".localized))
             } else {
                 List {
@@ -78,7 +78,7 @@ struct FamilyAccessView: View {
     private var accessIHaveTab: some View {
         Group {
             if vm.accessIHave.isEmpty {
-                ContentUnavailableView("No Access Granted to You", systemImage: "person.crop.circle.badge.xmark",
+                ContentUnavailableView("screen_no_access_granted_to_you".localized, systemImage: "person.crop.circle.badge.xmark",
                                        description: Text("family_no_received_access".localized))
             } else {
                 List(vm.accessIHave) { proxy in
@@ -103,7 +103,7 @@ struct ProxyCard: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(proxy.proxyDisplayName ?? proxy.proxyUsername ?? proxy.grantorName ?? "User")
+                    Text(proxy.proxyDisplayName ?? proxy.proxyUsername ?? proxy.grantorName ?? "disclosures_role_user".localized)
                         .font(.headline)
                     if let relationship = proxy.relationship {
                         Text(EnumLabel.text(.relationship, relationship, rawFallback: true))
@@ -159,6 +159,7 @@ struct ProxyCard: View {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
         if let date = formatter.date(from: prefix) {
+            formatter.locale = Locale(identifier: LocalizationManager.shared.currentLanguage)
             formatter.dateStyle = .medium
             formatter.timeStyle = .none
             return formatter.string(from: date)
@@ -194,33 +195,33 @@ struct GrantProxySheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Proxy User") {
-                    TextField("Username", text: $username)
+                Section("screen_proxy_user".localized) {
+                    TextField("username_label".localized, text: $username)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    Picker("Relationship", selection: $relationship) {
+                    Picker("relationship".localized, selection: $relationship) {
                         Text("family_select_relationship".localized).tag("")
-                        ForEach(relationships, id: \.self) { Text($0).tag($0) }
+                        ForEach(relationships, id: \.self) { Text(EnumLabel.text(.relationship, $0)).tag($0) }
                     }
                 }
 
-                Section("Permissions") {
-                    Toggle("View Records", isOn: $viewRecords)
-                    Toggle("View Appointments", isOn: $viewAppointments)
-                    Toggle("View Medications", isOn: $viewMedications)
-                    Toggle("View Lab Results", isOn: $viewLabResults)
-                    Toggle("View Billing", isOn: $viewBilling)
+                Section("permissions".localized) {
+                    Toggle("screen_view_records".localized, isOn: $viewRecords)
+                    Toggle("screen_view_appointments".localized, isOn: $viewAppointments)
+                    Toggle("screen_view_medications".localized, isOn: $viewMedications)
+                    Toggle("screen_view_lab_results".localized, isOn: $viewLabResults)
+                    Toggle("screen_view_billing".localized, isOn: $viewBilling)
                 }
 
-                Section("Expiry") {
-                    Toggle("Set Expiry Date", isOn: $hasExpiry)
+                Section("screen_expiry".localized) {
+                    Toggle("screen_set_expiry_date".localized, isOn: $hasExpiry)
                     if hasExpiry {
-                        DatePicker("Expires On", selection: $expiresAt, displayedComponents: .date)
+                        DatePicker("screen_expires_on".localized, selection: $expiresAt, displayedComponents: .date)
                     }
                 }
 
-                Section("Notes") {
-                    TextField("Optional notes…", text: $notes, axis: .vertical)
+                Section("notes".localized) {
+                    TextField("screen_optional_notes".localized, text: $notes, axis: .vertical)
                         .lineLimit(3)
                 }
 

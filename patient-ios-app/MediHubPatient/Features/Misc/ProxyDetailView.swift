@@ -28,18 +28,18 @@ private struct ProxyDetailContent: View {
                 statusHeader
 
                 // ── Person Info ──
-                detailCard(title: isGrantor ? "Proxy User" : "Grantor", icon: "person.fill") {
+                detailCard(title: isGrantor ? "screen_proxy_user".localized : "screen_grantor".localized, icon: "person.fill") {
                     if isGrantor {
-                        detailRow(label: "Name", value: proxy.proxyDisplayName ?? proxy.proxyUsername)
-                        detailRow(label: "Username", value: proxy.proxyUsername)
+                        detailRow(label: "name_label".localized, value: proxy.proxyDisplayName ?? proxy.proxyUsername)
+                        detailRow(label: "username_label".localized, value: proxy.proxyUsername)
                     } else {
-                        detailRow(label: "Name", value: proxy.grantorName)
+                        detailRow(label: "name_label".localized, value: proxy.grantorName)
                     }
-                    detailRow(label: "Relationship", value: EnumLabel.label(.relationship, proxy.relationship, rawFallback: true))
+                    detailRow(label: "relationship".localized, value: EnumLabel.label(.relationship, proxy.relationship, rawFallback: true))
                 }
 
                 // ── Permissions ──
-                detailCard(title: "Permissions", icon: "lock.shield") {
+                detailCard(title: "permissions".localized, icon: "lock.shield") {
                     if proxy.permissionsList.isEmpty {
                         HStack {
                             Image(systemName: "exclamationmark.triangle")
@@ -71,12 +71,12 @@ private struct ProxyDetailContent: View {
                 }
 
                 // ── Dates ──
-                detailCard(title: "Timeline", icon: "clock") {
+                detailCard(title: "screen_timeline".localized, icon: "clock") {
                     if let created = proxy.createdAt {
-                        detailRow(label: "Granted", value: formatDateTime(created))
+                        detailRow(label: "screen_granted".localized, value: formatDateTime(created))
                     }
                     if let expires = proxy.expiresAt {
-                        detailRow(label: "Expires", value: formatDateTime(expires))
+                        detailRow(label: "screen_expires".localized, value: formatDateTime(expires))
                         if isExpiringSoon(expires) {
                             HStack(spacing: 4) {
                                 Image(systemName: "exclamationmark.triangle.fill")
@@ -88,10 +88,10 @@ private struct ProxyDetailContent: View {
                             }
                         }
                     } else {
-                        detailRow(label: "Expires", value: "No expiry set")
+                        detailRow(label: "screen_expires".localized, value: "screen_no_expiry_set".localized)
                     }
                     if let revoked = proxy.revokedAt {
-                        detailRow(label: "Revoked", value: formatDateTime(revoked))
+                        detailRow(label: "enum_proxy_status_revoked".localized, value: formatDateTime(revoked))
                     }
                 }
 
@@ -130,7 +130,7 @@ private struct ProxyDetailContent: View {
 
                 // ── Notes ──
                 if let notes = proxy.notes, !notes.isEmpty {
-                    detailCard(title: "Notes", icon: "note.text") {
+                    detailCard(title: "notes".localized, icon: "note.text") {
                         Text(notes)
                             .font(.subheadline)
                             .foregroundColor(.primary)
@@ -178,8 +178,8 @@ private struct ProxyDetailContent: View {
             }
 
             Text(isGrantor
-                ? (proxy.proxyDisplayName ?? proxy.proxyUsername ?? "User")
-                : (proxy.grantorName ?? "Patient"))
+                ? (proxy.proxyDisplayName ?? proxy.proxyUsername ?? "disclosures_role_user".localized)
+                : (proxy.grantorName ?? "patient".localized))
                 .font(.title2).bold()
 
             if let relationship = proxy.relationship {
@@ -274,12 +274,12 @@ private struct ProxyDetailContent: View {
 
     private func permissionDescription(_ perm: String) -> String {
         switch perm.uppercased() {
-        case "VIEW_RECORDS": "Access to medical records and health summary"
-        case "VIEW_APPOINTMENTS": "View upcoming and past appointments"
-        case "VIEW_MEDICATIONS": "View current medications and prescriptions"
-        case "VIEW_LAB_RESULTS": "View lab test results"
-        case "VIEW_BILLING": "View invoices and payment history"
-        default: "General access permission"
+        case "VIEW_RECORDS": "screen_access_to_medical_records_and_health_summary".localized
+        case "VIEW_APPOINTMENTS": "screen_view_upcoming_and_past_appointments".localized
+        case "VIEW_MEDICATIONS": "screen_view_current_medications_and_prescriptions".localized
+        case "VIEW_LAB_RESULTS": "screen_view_lab_test_results".localized
+        case "VIEW_BILLING": "screen_view_invoices_and_payment_history".localized
+        default: "screen_general_access_permission".localized
         }
     }
 
@@ -288,6 +288,7 @@ private struct ProxyDetailContent: View {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
         if let date = formatter.date(from: prefix) {
+            formatter.locale = Locale(identifier: LocalizationManager.shared.currentLanguage)
             formatter.dateStyle = .medium
             formatter.timeStyle = .none
             return formatter.string(from: date)

@@ -15,7 +15,7 @@ object LocaleHelper {
 
     fun getLanguage(context: Context): String {
         val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-        return normalize(prefs.getString(KEY_LANGUAGE, "en"))
+        return normalize(prefs.getString(KEY_LANGUAGE, "fr"))
     }
 
     /**
