@@ -13,7 +13,7 @@ struct DashboardView: View {
     enum DashboardDestination: Hashable {
         case appointments, labResults, medications, billing, pharmacyInvoices
         case careTeam, vitals, visits, visitSummaries, documents
-        case notifications, healthRecords
+        case notifications, healthRecords, imaging
         case familyAccess, sharingPrivacy
     }
 
@@ -172,6 +172,7 @@ struct DashboardView: View {
             .navigationDestination(for: DashboardDestination.self) { dest in
                 switch dest {
                 case .appointments: AppointmentsView(embeddedInNav: false)
+                case .imaging: PatientImagingView()
                 case .labResults: LabResultsView(embeddedInNav: false)
                 case .medications: MedicationsView(embeddedInNav: false)
                 case .billing: BillingView(embeddedInNav: false)

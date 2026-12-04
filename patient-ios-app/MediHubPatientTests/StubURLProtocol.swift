@@ -23,8 +23,6 @@ final class StubURLProtocol: URLProtocol {
     static var contentType = "application/json"
     static var sent: [Sent] = []
 
-    static var contentType = "application/json"
-
     static func reset() {
         contentType = "application/json"
         responder = nil
