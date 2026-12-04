@@ -358,29 +358,107 @@ struct SendChatMessageRequest: Encodable {
 
 struct ReferralDTO: Codable, Identifiable {
     let id: String?
-    let referralDate: String?
+    private let legacyReferralDate: String?
+    private let submittedAt: String?
+    var referralDate: String? { submittedAt ?? legacyReferralDate }
     let status: String?
-    let reason: String?
-    let fromDoctorName: String?
-    let toDoctorName: String?
-    let toSpecialty: String?
-    let toHospitalName: String?
+    private let legacyReason: String?
+    private let referralReason: String?
+    var reason: String? { referralReason ?? legacyReason }
+    private let legacyFromDoctorName: String?
+    private let referringProviderName: String?
+    var fromDoctorName: String? { referringProviderName ?? legacyFromDoctorName }
+    private let legacyToDoctorName: String?
+    private let receivingProviderName: String?
+    var toDoctorName: String? { receivingProviderName ?? legacyToDoctorName }
+    private let legacyToSpecialty: String?
+    private let targetSpecialty: String?
+    var toSpecialty: String? { targetSpecialty ?? legacyToSpecialty }
+    private let legacyToHospitalName: String?
+    private let targetFacilityName: String?
+    private let receivingHospitalName: String?
+    private let targetDepartmentName: String?
+    var toHospitalName: String? { targetFacilityName ?? receivingHospitalName ?? targetDepartmentName ?? legacyToHospitalName }
     let notes: String?
     let urgency: String?
+
+    let referralType: String?
+    let scheduledAppointmentAt: String?
+    let appointmentLocation: String?
+
+    enum CodingKeys: String, CodingKey {
+        case referralType
+        case scheduledAppointmentAt
+        case appointmentLocation
+
+        case id
+        case legacyReferralDate = "referralDate"
+        case submittedAt
+        case status
+        case legacyReason = "reason"
+        case referralReason
+        case legacyFromDoctorName = "fromDoctorName"
+        case referringProviderName
+        case legacyToDoctorName = "toDoctorName"
+        case receivingProviderName
+        case legacyToSpecialty = "toSpecialty"
+        case targetSpecialty
+        case legacyToHospitalName = "toHospitalName"
+        case targetFacilityName
+        case receivingHospitalName
+        case targetDepartmentName
+        case notes
+        case urgency
+    }
 }
 
 // MARK: - Treatment Plan Models
 
 struct TreatmentPlanDTO: Codable, Identifiable {
     let id: String?
-    let title: String?
-    let startDate: String?
-    let endDate: String?
+    private let legacyTitle: String?
+    private let problemStatement: String?
+    var title: String? { problemStatement ?? legacyTitle }
+    private let legacyStartDate: String?
+    private let timelineStartDate: String?
+    var startDate: String? { timelineStartDate ?? legacyStartDate }
+    private let legacyEndDate: String?
+    private let timelineReviewDate: String?
+    var endDate: String? { timelineReviewDate ?? legacyEndDate }
     let status: String?
-    let goals: String?
+    private let legacyGoals: String?
+    private let therapeuticGoals: [String]?
+    var goals: String? { therapeuticGoals?.joined(separator: "\n") ?? legacyGoals }
     let interventions: String?
-    let doctorName: String?
+    private let legacyDoctorName: String?
+    private let authorStaffName: String?
+    var doctorName: String? { authorStaffName ?? legacyDoctorName }
     let notes: String?
+
+    let hospitalName: String?
+    let timelineSummary: String?
+    let followUpSummary: String?
+
+    enum CodingKeys: String, CodingKey {
+        case hospitalName
+        case timelineSummary
+        case followUpSummary
+
+        case id
+        case legacyTitle = "title"
+        case problemStatement
+        case legacyStartDate = "startDate"
+        case timelineStartDate
+        case legacyEndDate = "endDate"
+        case timelineReviewDate
+        case status
+        case legacyGoals = "goals"
+        case therapeuticGoals
+        case interventions
+        case legacyDoctorName = "doctorName"
+        case authorStaffName
+        case notes
+    }
 }
 
 // MARK: - Immunization Models

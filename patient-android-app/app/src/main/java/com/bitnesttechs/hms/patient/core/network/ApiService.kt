@@ -398,10 +398,7 @@ interface ApiService {
     suspend fun getImmunizations(): Response<ApiResponse<List<ImmunizationDto>>>
 
     @GET("me/patient/referrals")
-    suspend fun getReferrals(
-        @Query("page") page: Int = 0,
-        @Query("size") size: Int = 20
-    ): Response<ApiResponse<List<ReferralDto>>>
+    suspend fun getReferrals(): Response<ApiResponse<List<ReferralDto>>>
 
     @GET("me/patient/treatment-plans")
     suspend fun getTreatmentPlans(

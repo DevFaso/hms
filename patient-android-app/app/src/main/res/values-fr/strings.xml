@@ -1209,4 +1209,5 @@
     <string name="visit_document_yes">Oui</string>
     <string name="visit_document_no">Non</string>
     <string name="document_filter_all">Tous les types</string>
+    <string name="record_history_load_error">Impossible de charger cet historique.</string>
 </resources>

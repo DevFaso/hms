@@ -168,6 +168,11 @@ struct HealthRecordsView: View {
 
             if vm.isLoading {
                 ProgressView("loading".localized).padding()
+            } else if (selectedTab == 5 && vm.plansFailed) || (selectedTab == 6 && vm.referralsFailed) {
+                VStack {
+                    Text("record_history_load_error".localized)
+                    Button("retry".localized) { Task { await vm.loadAll() } }
+                }.padding()
             } else {
                 switch selectedTab {
                 case 0: overviewTab
@@ -389,7 +394,7 @@ struct HealthRecordsView: View {
                 List(vm.treatmentPlans) { plan in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(alignment: .top) {
-                            Text(plan.title ?? "Treatment plan").font(.headline)
+                            Text(plan.title ?? "record_treatment_plan".localized).font(.headline)
                             Spacer()
                             // REVISIONS_REQUIRED printed as "Revisions_required",
                             // in English inside the French build.
@@ -398,9 +403,9 @@ struct HealthRecordsView: View {
                         if let goals = plan.goals, !goals.isEmpty {
                             Text(goals).font(.subheadline).foregroundColor(.secondary)
                         }
-                        if let doctor = plan.doctorName, !doctor.isEmpty {
-                            SourceLine(parts: [String(format: "created_by_format".localized, doctor)])
-                        }
+                        SourceLine(parts: [plan.doctorName.map { String(format: "created_by_format".localized, $0) }, plan.hospitalName])
+                        if let timeline = plan.timelineSummary { LabeledContent("record_treatment_plan_timeline".localized, value: timeline) }
+                        if let followUp = plan.followUpSummary { LabeledContent("record_treatment_plan_follow_up".localized, value: followUp) }
                         let dates = [plan.startDate, plan.endDate].compactMap { $0?.prefix(10) }
                         if !dates.isEmpty {
                             Text(dates.joined(separator: " - ")).font(.caption2).foregroundColor(.secondary)
@@ -424,7 +429,7 @@ struct HealthRecordsView: View {
                 List(vm.referrals) { referral in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(alignment: .top) {
-                            Text(referral.toSpecialty ?? "referrals".localized).font(.headline)
+                            Text(EnumLabel.label(.referralSpecialty, referral.toSpecialty, rawFallback: true) ?? "referrals".localized).font(.headline)
                             Spacer()
                             StatusBadge(text: EnumLabel.text(.referralStatus, referral.status), color: "blue")
                         }
@@ -437,6 +442,13 @@ struct HealthRecordsView: View {
                         SourceLine(parts: [referral.toHospitalName,
                                            referral.fromDoctorName.map { String(format: "referral_from_format".localized, $0) },
                                            EnumLabel.label(.referralUrgency, referral.urgency)])
+                        if let type = EnumLabel.label(.referralType, referral.referralType) { Text(type) }
+                        if let time = referral.scheduledAppointmentAt {
+                            LabeledContent("record_referral_appointment".localized, value: time)
+                        }
+                        if let location = referral.appointmentLocation {
+                            LabeledContent("record_referral_appointment_location".localized, value: location)
+                        }
                         if let date = referral.referralDate {
                             Text(String(date.prefix(10))).font(.caption2).foregroundColor(.secondary)
                         }
@@ -494,6 +506,9 @@ struct TabChip: View {
 
 @MainActor
 final class HealthRecordsViewModel: ObservableObject {
+    private let client: APIClient
+    init(client: APIClient = .shared) { self.client = client }
+
     @Published var summary: HealthSummaryDTO?
     @Published var encounters: [EncounterDTO] = []
     @Published var labs: [LabResultDTO] = []
@@ -503,52 +518,61 @@ final class HealthRecordsViewModel: ObservableObject {
     @Published var referrals: [ReferralDTO] = []
     @Published var isLoading = false
 
+    @Published var plansFailed = false
+    @Published var referralsFailed = false
+
     func loadAll() async {
+        guard !isLoading else { return }
+        plansFailed = false
+        referralsFailed = false
         isLoading = true
         await withTaskGroup(of: Void.self) { group in
             group.addTask { @MainActor in
-                self.summary = try? await APIClient.shared.get(APIEndpoints.healthSummary)
+                self.summary = try? await self.client.get(APIEndpoints.healthSummary)
             }
             group.addTask { @MainActor in
-                self.encounters = await (try? APIClient.shared.get(APIEndpoints.encounters)) ?? []
+                self.encounters = await (try? self.client.get(APIEndpoints.encounters)) ?? []
             }
             group.addTask { @MainActor in
-                self.labs = await (try? APIClient.shared.get(
+                self.labs = await (try? self.client.get(
                     APIEndpoints.labResults,
                     queryItems: [URLQueryItem(name: "limit", value: "50")]
                 )) ?? []
             }
             group.addTask { @MainActor in
-                self.medications = await (try? APIClient.shared.get(
+                self.medications = await (try? self.client.get(
                     APIEndpoints.medications,
                     queryItems: [URLQueryItem(name: "limit", value: "50")]
                 )) ?? []
             }
             group.addTask { @MainActor in
-                self.immunizations = await (try? APIClient.shared.get(APIEndpoints.immunizations)) ?? []
+                self.immunizations = await (try? self.client.get(APIEndpoints.immunizations)) ?? []
             }
             group.addTask { @MainActor in
-                let page: PageDTO<TreatmentPlanDTO>? = try? await APIClient.shared.get(
-                    APIEndpoints.treatmentPlans,
-                    queryItems: [URLQueryItem(name: "page", value: "0"),
-                                 URLQueryItem(name: "size", value: "50")]
-                )
-                if let content = page?.content {
-                    self.treatmentPlans = content
-                } else {
-                    self.treatmentPlans = await (try? APIClient.shared.get(APIEndpoints.treatmentPlans)) ?? []
+                do {
+                    var rows = [TreatmentPlanDTO]()
+                    var seen = Set<String>()
+                    var index = 0
+                    while true {
+                        let page: PageDTO<TreatmentPlanDTO> = try await self.client.get(APIEndpoints.treatmentPlans,
+                            queryItems: [URLQueryItem(name: "page", value: String(index)),
+                                         URLQueryItem(name: "size", value: "50")])
+                        rows += page.content.filter { row in row.id.map { seen.insert($0).inserted } ?? true }
+                        index += 1
+                        if page.content.isEmpty || (index >= (page.totalPages ?? 0) && page.last != false) { break }
+                    }
+                    self.treatmentPlans = rows
+                } catch {
+                    self.treatmentPlans = []
+                    self.plansFailed = true
                 }
             }
             group.addTask { @MainActor in
-                if let list: [ReferralDTO] = try? await APIClient.shared.get(APIEndpoints.referrals) {
-                    self.referrals = list
-                } else {
-                    let page: PageDTO<ReferralDTO>? = try? await APIClient.shared.get(
-                        APIEndpoints.referrals,
-                        queryItems: [URLQueryItem(name: "page", value: "0"),
-                                     URLQueryItem(name: "size", value: "50")]
-                    )
-                    self.referrals = page?.content ?? []
+                do {
+                    self.referrals = try await self.client.get(APIEndpoints.referrals)
+                } catch {
+                    self.referrals = []
+                    self.referralsFailed = true
                 }
             }
         }

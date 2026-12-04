@@ -93,6 +93,8 @@ fun HealthRecordsScreen(onBack: () -> Unit = {}, viewModel: HealthRecordsViewMod
     val immunizations by viewModel.immunizations.collectAsState()
     val treatmentPlans by viewModel.treatmentPlans.collectAsState()
     val referrals by viewModel.referrals.collectAsState()
+    val plansFailed by viewModel.plansFailed.collectAsState()
+    val referralsFailed by viewModel.referralsFailed.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     var selectedTab by remember { mutableIntStateOf(0) }
     val tabs = listOf(
@@ -137,6 +139,13 @@ fun HealthRecordsScreen(onBack: () -> Unit = {}, viewModel: HealthRecordsViewMod
                 return@Column
             }
 
+            if ((selectedTab == 5 && plansFailed) || (selectedTab == 6 && referralsFailed)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(stringResource(R.string.record_history_load_error))
+                    androidx.compose.material3.TextButton(onClick = viewModel::load) { Text(stringResource(R.string.retry)) }
+                }
+                return@Column
+            }
             when (selectedTab) {
                 0 -> OverviewTab(summary)
                 1 -> VitalsTab(summary?.recentVitals ?: emptyList())
