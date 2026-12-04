@@ -971,3 +971,13 @@
 "family_expiring_soon" = "Expiring soon";
 "family_access_details" = "Access Details";
 "family_expires_on" = "Expires %@";
+
+"hospital_invoice_details" = "Invoice details";
+"hospital_invoice_payments" = "Recorded payments";
+"hospital_invoice_no_payments" = "No payments recorded.";
+"hospital_invoice_unavailable" = "Could not load the invoice.";
+
+"hospital_payment_pending" = "Pending";
+"hospital_payment_confirmed" = "Confirmed";
+"hospital_payment_rejected" = "Rejected";
+"hospital_payment_reversed" = "Reversed";

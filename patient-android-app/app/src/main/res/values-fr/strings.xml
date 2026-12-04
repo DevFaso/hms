@@ -1057,4 +1057,12 @@
     <string name="family_rights_unknown">Les droits d’accès familial sont indisponibles. Actualisez pour réessayer.</string>
     <string name="sharing_rights_unknown">Les droits de partage sont indisponibles. Actualisez pour réessayer.</string>
     <string name="sharing_requires_guardian">Ce changement nécessite un parent ou un tuteur.</string>
+    <string name="hospital_invoice_details">Détail de la facture</string>
+    <string name="hospital_invoice_payments">Paiements enregistrés</string>
+    <string name="hospital_invoice_no_payments">Aucun paiement enregistré.</string>
+    <string name="hospital_invoice_unavailable">Impossible de charger la facture.</string>
+    <string name="hospital_payment_pending">En attente</string>
+    <string name="hospital_payment_confirmed">Confirmé</string>
+    <string name="hospital_payment_rejected">Refusé</string>
+    <string name="hospital_payment_reversed">Contrepassé</string>
 </resources>
