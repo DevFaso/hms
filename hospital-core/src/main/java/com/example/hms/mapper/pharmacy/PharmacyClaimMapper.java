@@ -9,6 +9,8 @@ import com.example.hms.payload.dto.pharmacy.PharmacyClaimRequestDTO;
 import com.example.hms.payload.dto.pharmacy.PharmacyClaimResponseDTO;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
+
 @Component
 public class PharmacyClaimMapper {
 
@@ -29,6 +31,8 @@ public class PharmacyClaimMapper {
             .coverageReference(entity.getCoverageReference())
             .claimStatus(entity.getClaimStatus() != null ? entity.getClaimStatus().name() : null)
             .amount(entity.getAmount())
+            .returnedAmount(entity.getReturnedAmount() != null ? entity.getReturnedAmount() : BigDecimal.ZERO)
+            .netAmount(entity.getAmount() != null ? entity.netAmount() : null)
             .currency(entity.getCurrency())
             .submittedAt(entity.getSubmittedAt())
             .submittedBy(entity.getSubmittedByUser() != null ? entity.getSubmittedByUser().getId() : null)

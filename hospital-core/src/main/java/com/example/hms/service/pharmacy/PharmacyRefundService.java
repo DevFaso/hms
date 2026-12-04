@@ -255,6 +255,18 @@ public class PharmacyRefundService {
         this.cashSessions = service;
     }
 
+    /**
+     * QA D5041 (r83): what a return of an insured fill gives back to the patient: what they hold on it above what
+     * they owe after the return ({@link FillCoverShare#patientRefundDue}). Optional: a hand-built test instance may
+     * omit it and refunds the returned share of what was paid, as before.
+     */
+    private FillCoverShare fillCoverShare;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setFillCoverShare(FillCoverShare fillCoverShare) {
+        this.fillCoverShare = fillCoverShare;
+    }
+
     private UUID stampPharmacyTill(UUID hospitalId, UUID payerId, PharmacyRefund refund) {
         if (cashSessions == null) {
             return null;
@@ -434,8 +446,9 @@ public class PharmacyRefundService {
                 ? BigDecimal.ZERO : nz(paymentRepository.sumPostedForDispense(dispense.getId()));
         PharmacyPaymentMethod paidBy = paymentRepository.findFirstByDispense_IdOrderByCreatedAtAsc(dispense.getId())
                 .map(com.example.hms.model.pharmacy.PharmacyPayment::getPaymentMethod).orElse(null);
-        BigDecimal amount = PharmacyRefundAmount.ofDispense(paid, dispense.getQuantityDispensed(), ret,
-                dispense.getCreatedAt());
+        BigDecimal amount = fillCoverShare != null
+                ? fillCoverShare.patientRefundDue(dispense, hospitalId, fillCoverShare.patientHeld(dispense))
+                : PharmacyRefundAmount.ofDispense(paid, dispense.getQuantityDispensed(), ret, dispense.getCreatedAt());
         return new Source(null, dispense.getId(), amount, paid, paidBy);
     }
 

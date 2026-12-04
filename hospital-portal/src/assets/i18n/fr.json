@@ -15637,6 +15637,7 @@
     "COL_PATIENT": "Patient",
     "COL_COVERAGE_REF": "Référence couverture",
     "COL_AMOUNT": "Montant",
+    "RETURNED_ADJUSTMENT": "{{returned}} retirés après un retour patient (demandé au départ : {{asked}})",
     "COL_STATUS": "Statut",
     "SUBMIT": "Soumettre",
     "ACCEPT": "Accepter",
@@ -15690,6 +15691,7 @@
       "UNIT_PRICE": "Prix unitaire",
       "LINE_TOTAL": "Montant total",
       "INSURER_SHARE": "Part de l’assureur",
+      "PREVIOUSLY_PAID": "Déjà payé par le patient",
       "MRN": "N° de dossier",
       "CASHIER": "Encaissé par",
       "PHONE": "Tél.",
@@ -16726,7 +16728,9 @@
         "CONTROLLED_BALANCE": "Solde du registre des stupéfiants différent du stock",
         "LOT_BALANCE_MISMATCH": "Solde du lot : ouverture + mouvements différent du stock détenu",
         "RETURN_NOT_REFUNDED": "Retour patient sans remboursement demandé",
-        "REFUND_EXCEEDS_PAID": "Remboursements remis supérieurs à ce qui reste compté comme payé"
+        "REFUND_EXCEEDS_PAID": "Remboursements remis supérieurs à ce qui reste compté comme payé",
+        "CLAIM_RETURN_MISMATCH": "Demande à l’assureur non ajustée après un retour patient",
+        "RETURN_SPLIT_MISMATCH": "Patient et assureur encaissés au-delà de la vente nette après un retour"
       },
       "STOCK_TITLE": "Stock par médicament et par lot",
       "NO_MOVEMENT": "Aucun mouvement ce jour.",

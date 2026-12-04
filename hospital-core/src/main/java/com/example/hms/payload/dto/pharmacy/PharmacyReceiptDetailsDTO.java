@@ -29,6 +29,11 @@ public class PharmacyReceiptDetailsDTO {
     private final BigDecimal lineTotal;
     /** What the insurer bears of the line; absent when the patient pays it all. */
     private final BigDecimal insurerShare;
+    /**
+     * QA D5040 (r83): what the patient had already paid on the fill before this payment (a top-up after the claim
+     * was rejected); absent when nothing.
+     */
+    private final BigDecimal previouslyPaid;
 
     /** The patient's record number at the hospital that took the payment. */
     private final String patientMrn;

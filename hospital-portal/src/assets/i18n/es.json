@@ -15637,6 +15637,7 @@
     "COL_PATIENT": "Paciente",
     "COL_COVERAGE_REF": "Referencia de cobertura",
     "COL_AMOUNT": "Importe",
+    "RETURNED_ADJUSTMENT": "{{returned}} descontados tras una devolución del paciente (solicitado al inicio: {{asked}})",
     "COL_STATUS": "Estado",
     "SUBMIT": "Enviar",
     "ACCEPT": "Aceptar",
@@ -15690,6 +15691,7 @@
       "UNIT_PRICE": "Precio unitario",
       "LINE_TOTAL": "Importe total",
       "INSURER_SHARE": "Parte del asegurador",
+      "PREVIOUSLY_PAID": "Ya pagado por el paciente",
       "MRN": "N.º de expediente",
       "CASHIER": "Cobrado por",
       "PHONE": "Tel.",
@@ -16726,7 +16728,9 @@
         "CONTROLLED_BALANCE": "Controlled register balance differs from the stock",
         "LOT_BALANCE_MISMATCH": "Lot balance: opening + movements differs from the stock held",
         "RETURN_NOT_REFUNDED": "Patient return with no refund requested",
-        "REFUND_EXCEEDS_PAID": "Refunds paid out above what is still counted as paid"
+        "REFUND_EXCEEDS_PAID": "Refunds paid out above what is still counted as paid",
+        "CLAIM_RETURN_MISMATCH": "Reclamación al asegurador no ajustada tras una devolución del paciente",
+        "RETURN_SPLIT_MISMATCH": "Paciente y asegurador cobrados por encima de la venta neta tras una devolución"
       },
       "STOCK_TITLE": "Stock by medication and lot",
       "NO_MOVEMENT": "No movement this day.",

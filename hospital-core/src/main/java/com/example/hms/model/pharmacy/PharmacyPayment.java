@@ -116,6 +116,17 @@ public class PharmacyPayment extends BaseEntity {
     @Column(name = "charged_line_total", precision = 12, scale = 2)
     private BigDecimal chargedLineTotal;
 
+    /**
+     * QA D5040 (r83, V491): the insurer's share of the fill when this payment was taken, and what the patient had
+     * already paid on it (a top-up after the claim was rejected). The receipt prints them under their own payer;
+     * NULL on a payment taken before V491.
+     */
+    @Column(name = "insurer_share", precision = 12, scale = 2)
+    private BigDecimal insurerShare;
+
+    @Column(name = "previously_paid", precision = 12, scale = 2)
+    private BigDecimal previouslyPaid;
+
     @NotNull
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "received_by", nullable = false,

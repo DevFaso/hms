@@ -44,7 +44,8 @@ public interface PharmacyClaimRepository extends JpaRepository<PharmacyClaim, UU
      * in [from, to), except those of one prescription (pass a random id to exclude none). They use the plan's
      * annual ceiling as the invoice shares do.
      */
-    @org.springframework.data.jpa.repository.Query("SELECT COALESCE(SUM(c.amount), 0) FROM PharmacyClaim c "
+    // QA D5041 (r83): net of what patient returns took off each claim.
+    @org.springframework.data.jpa.repository.Query("SELECT COALESCE(SUM(c.amount - c.returnedAmount), 0) FROM PharmacyClaim c "
          + "WHERE c.patient.id = :patientId AND c.hospital.id = :hospitalId "
          + "AND c.claimStatus <> com.example.hms.enums.PharmacyClaimStatus.REJECTED "
          + "AND c.createdAt >= :from AND c.createdAt < :to AND c.dispense.prescription.id <> :excludedPrescriptionId")
@@ -55,8 +56,11 @@ public interface PharmacyClaimRepository extends JpaRepository<PharmacyClaim, UU
             @org.springframework.data.repository.query.Param("to") java.time.LocalDateTime to,
             @org.springframework.data.repository.query.Param("excludedPrescriptionId") UUID excludedPrescriptionId);
 
-    /** QA D1613: what the live (non-REJECTED) claims of one dispense ask of the payer. */
-    @org.springframework.data.jpa.repository.Query("SELECT COALESCE(SUM(c.amount), 0) FROM PharmacyClaim c "
+    /**
+     * QA D1613: what the live (non-REJECTED) claims of one dispense ask of the payer. QA D5041 (r83): net of what
+     * patient returns took off them.
+     */
+    @org.springframework.data.jpa.repository.Query("SELECT COALESCE(SUM(c.amount - c.returnedAmount), 0) FROM PharmacyClaim c "
          + "WHERE c.dispense.id = :dispenseId AND c.claimStatus <> com.example.hms.enums.PharmacyClaimStatus.REJECTED")
     java.math.BigDecimal sumLiveForDispense(
             @org.springframework.data.repository.query.Param("dispenseId") UUID dispenseId);

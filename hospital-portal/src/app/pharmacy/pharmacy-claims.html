@@ -101,7 +101,22 @@
                 <app-patient-id-line [mrn]="c.patientMrn" [dateOfBirth]="c.patientDateOfBirth" />
               </td>
               <td>{{ c.coverageReference || '—' }}</td>
-              <td>{{ c.amount | cfa: c.currency }}</td>
+              <td>
+                {{ c.netAmount ?? c.amount | cfa: c.currency }}
+                <!-- QA D5041 (r83): a patient return takes the insurer's share off the claim, as an adjustment. -->
+                @if (c.returnedAmount) {
+                  <small class="claim-returned" data-testid="claim-returned">
+                    {{
+                      'PHARMACY_CLAIMS.RETURNED_ADJUSTMENT'
+                        | translate
+                          : {
+                              returned: (c.returnedAmount | cfa: c.currency),
+                              asked: (c.amount | cfa: c.currency),
+                            }
+                    }}
+                  </small>
+                }
+              </td>
               <td>
                 <span class="badge" [attr.data-status]="c.claimStatus">
                   {{ statusLabel(c.claimStatus) }}

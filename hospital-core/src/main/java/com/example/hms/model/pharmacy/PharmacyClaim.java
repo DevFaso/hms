@@ -84,6 +84,16 @@ public class PharmacyClaim extends BaseEntity {
     @Column(name = "amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal amount;
 
+    /**
+     * QA D5041 (r83, V491): what patient returns of the fill took off this claim since it was made. {@link #amount}
+     * stays the figure first asked of the payer; {@link #netAmount()} is what the payer still owes. Each change is a
+     * {@link PharmacyClaimAdjustment} row: a claim already sent, accepted or paid is adjusted, never edited.
+     */
+    @NotNull
+    @Column(name = "returned_amount", nullable = false, precision = 12, scale = 2)
+    @Builder.Default
+    private BigDecimal returnedAmount = BigDecimal.ZERO;
+
     @Size(max = 10)
     @Column(name = "currency", nullable = false, length = 10)
     @Builder.Default
@@ -126,4 +136,11 @@ public class PharmacyClaim extends BaseEntity {
 
     @Column(name = "second_vouched_at")
     private LocalDateTime secondVouchedAt;
+
+    /** QA D5041: what the payer still owes on this claim: its amount less what patient returns took off it. */
+    public BigDecimal netAmount() {
+        BigDecimal asked = amount != null ? amount : BigDecimal.ZERO;
+        BigDecimal returned = returnedAmount != null ? returnedAmount : BigDecimal.ZERO;
+        return asked.subtract(returned).max(BigDecimal.ZERO);
+    }
 }

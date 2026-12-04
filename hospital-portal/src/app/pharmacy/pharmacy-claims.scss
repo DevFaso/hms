@@ -143,3 +143,11 @@
   font-size: 0.85rem;
   overflow-wrap: anywhere;
 }
+
+/* QA D5041 (r83): the adjustment a patient return made to the claim, under its amount. */
+.claim-returned {
+  display: block;
+  color: var(--text-muted, #5b6472);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}

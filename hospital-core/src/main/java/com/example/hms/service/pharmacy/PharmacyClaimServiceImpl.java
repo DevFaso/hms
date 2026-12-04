@@ -95,6 +95,9 @@ public class PharmacyClaimServiceImpl implements PharmacyClaimService {
         // QA D1613: a claim reaches SUBMITTED, ACCEPTED or PAID only through its transitions.
         entity.setClaimStatus(PharmacyClaimStatus.DRAFT);
         PharmacyClaim saved = claimRepository.save(entity);
+        if (insuredFillReturns != null) {
+            insuredFillReturns.afterClaimCreated(saved, roleValidator.getCurrentUserId());
+        }
 
         support.logAudit(AuditEventType.CLAIM_SUBMITTED,
                 "Pharmacy claim created (" + saved.getClaimStatus() + ") amount "
@@ -353,9 +356,17 @@ public class PharmacyClaimServiceImpl implements PharmacyClaimService {
                 .map(charge -> charge.subtract(paid).max(BigDecimal.ZERO))
                 .orElse(share.get());
         BigDecimal insurer = share.get().min(billable);
-        if (typed != null && typed.compareTo(insurer) != 0) {
+        // QA D5041 (r83): units the patient already returned are not asked of the payer. The claim keeps the share of
+        // the sale and the returns are counted on it when it is made (InsuredFillReturns.afterClaimCreated); what the
+        // screen shows, and a typed amount must match, is what is left.
+        BigDecimal left = insuredFillReturns == null ? insurer
+                : insurer.subtract(insuredFillReturns.insurerReturnedOf(dispense, insurer));
+        if (insurer.signum() > 0 && left.signum() <= 0) {
+            throw new com.example.hms.exception.FieldBusinessException("dispenseId", "pharmacy.claim.nothingBillable");
+        }
+        if (typed != null && typed.compareTo(left) != 0) {
             throw new com.example.hms.exception.FieldBusinessException("amount", "pharmacy.claim.amountIsInsurerShare",
-                    insurer);
+                    left);
         }
         return insurer.signum() > 0 ? insurer : typed;
     }
@@ -366,6 +377,14 @@ public class PharmacyClaimServiceImpl implements PharmacyClaimService {
      */
     private java.util.Optional<BigDecimal> insurerShareOf(Dispense dispense, UUID hospitalId) {
         return fillCoverShare == null ? java.util.Optional.empty() : fillCoverShare.claimRuleShare(dispense, hospitalId);
+    }
+
+    /** QA D5041 (r83): what returns take off a claim. Optional: a unit test built by hand may omit it. */
+    private InsuredFillReturns insuredFillReturns;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setInsuredFillReturns(InsuredFillReturns insuredFillReturns) {
+        this.insuredFillReturns = insuredFillReturns;
     }
 
     /** QA D3408: the insurer share of a fill. A required setter; a unit test built by hand may omit it. */

@@ -40,13 +40,23 @@ public class DeferredFillBalance {
             if (fill.getStatus() == DispenseStatus.CANCELLED || !atHospital(fill, deferral.getHospitalId())) {
                 continue;
             }
-            BigDecimal charge = DispenseCharge.of(fill, inventoryItemRepository).orElse(BigDecimal.ZERO);
+            // QA D5041 (r83): after the patient's returns, as the claims that cover it are.
+            BigDecimal charge = (insuredFillReturns != null ? insuredFillReturns.netCharge(fill)
+                    : DispenseCharge.of(fill, inventoryItemRepository)).orElse(BigDecimal.ZERO);
             UUID handedOverBy = fill.getDispensedByUser() != null ? fill.getDispensedByUser().getId() : null;
             BigDecimal covered = Objects.requireNonNullElse(paymentRepository.sumPostedForDispense(fill.getId()),
                     BigDecimal.ZERO).add(FillClaimCover.coveredFor(claimRepository, fill.getId(), handedOverBy));
             due = due.add(charge.subtract(covered).max(BigDecimal.ZERO));
         }
         return due;
+    }
+
+    /** QA D5041 (r83): the returns of a fill. Optional: a hand-built test instance may omit it. */
+    private InsuredFillReturns insuredFillReturns;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setInsuredFillReturns(InsuredFillReturns insuredFillReturns) {
+        this.insuredFillReturns = insuredFillReturns;
     }
 
     private static boolean atHospital(Dispense fill, UUID hospitalId) {

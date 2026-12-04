@@ -53,7 +53,8 @@ public class PharmacyClaimExportService {
               .append(',').append(csvEscape(c.getClaimStatus() != null
                       ? com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.status." + c.getClaimStatus().name())
                       : null))
-              .append(',').append(csv(c.getAmount()))
+              // QA D5041 (r83): what the payer still owes, after the patient's returns.
+              .append(',').append(csv(c.getAmount() != null ? c.netAmount() : null))
               .append(',').append(csv(c.getCurrency()))
               .append(',').append(csv(c.getSubmittedAt() != null ? c.getSubmittedAt().format(ISO) : ""))
               .append(',').append(csvEscape(c.getNotes()))
@@ -116,7 +117,7 @@ public class PharmacyClaimExportService {
                 + "\"patient\":{\"reference\":" + quote("Patient/" + id(c.getPatient() != null ? c.getPatient().getId() : null)) + "},"
                 + "\"provider\":{\"reference\":" + quote("Organization/" + id(c.getHospital() != null ? c.getHospital().getId() : null)) + "},"
                 + "\"total\":{"
-                + "\"value\":" + (c.getAmount() != null ? c.getAmount().toPlainString() : "0")
+                + "\"value\":" + (c.getAmount() != null ? c.netAmount().toPlainString() : "0")
                 + ",\"currency\":" + quote(c.getCurrency() != null ? c.getCurrency() : "XOF")
                 + "}"
                 + "}";

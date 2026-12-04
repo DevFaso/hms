@@ -137,15 +137,42 @@ public class PharmacyPaymentServiceImpl implements PharmacyPaymentService {
      * nothing more is owed or the fill has no price.
      */
     private BigDecimal topUpDue(Dispense dispense, UUID hospitalId) {
-        java.util.Optional<BigDecimal> charge = DispenseCharge.of(dispense, inventoryItemRepository);
+        java.util.Optional<BigDecimal> charge = chargeOf(dispense);
         if (charge.isEmpty()) {
             return BigDecimal.ZERO;
         }
         BigDecimal insurer = java.util.Objects.requireNonNullElse(insurerShareOf(dispense, hospitalId), BigDecimal.ZERO);
         BigDecimal patientShare = charge.get().subtract(insurer.max(BigDecimal.ZERO)).max(BigDecimal.ZERO);
-        BigDecimal paid = java.util.Objects.requireNonNullElse(
+        return patientShare.subtract(heldOn(dispense)).max(BigDecimal.ZERO);
+    }
+
+    /**
+     * QA D5041 (r83): what the fill comes to after the patient's returns ({@link InsuredFillReturns#netCharge}); its
+     * charge when nothing came back, or when the service is built by hand without it.
+     */
+    private java.util.Optional<BigDecimal> chargeOf(Dispense dispense) {
+        return insuredFillReturns != null ? insuredFillReturns.netCharge(dispense)
+                : DispenseCharge.of(dispense, inventoryItemRepository);
+    }
+
+    /** QA D5041 (r83): the returns of a fill. Optional: a hand-built test instance may omit it. */
+    private InsuredFillReturns insuredFillReturns;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setInsuredFillReturns(InsuredFillReturns insuredFillReturns) {
+        this.insuredFillReturns = insuredFillReturns;
+    }
+
+    /**
+     * QA D5041 (r83): what the hospital holds from the patient on a fill: the POSTED payments less the refunds asked
+     * for, approved or paid on it ({@link InsuredFillReturns#heldFrom}); the payments alone when built by hand.
+     */
+    private BigDecimal heldOn(Dispense dispense) {
+        if (insuredFillReturns != null) {
+            return insuredFillReturns.heldFrom(dispense);
+        }
+        return java.util.Objects.requireNonNullElse(
                 paymentRepository.sumPostedForDispense(dispense.getId()), BigDecimal.ZERO);
-        return patientShare.subtract(paid).max(BigDecimal.ZERO);
     }
 
     /**
@@ -263,6 +290,11 @@ public class PharmacyPaymentServiceImpl implements PharmacyPaymentService {
             entity.setChargedUnitPrice(charged.unitPrice());
             entity.setChargedLineTotal(charged.lineTotal());
         }
+        // QA D5040 (r83): the receipt names each payer from what was recorded, never from the line total less this
+        // payment: a top-up after a rejected claim printed the patient's earlier 65 F as « Part de l'assureur ».
+        entity.setInsurerShare(java.util.Objects.requireNonNullElse(insurerShareOf(dispense, hospitalId),
+                BigDecimal.ZERO).max(BigDecimal.ZERO));
+        entity.setPreviouslyPaid(heldOn(dispense).max(BigDecimal.ZERO));
         PharmacyPayment saved = saveKeyed(entity);
 
         support.logAudit(AuditEventType.PAYMENT_POSTED,
@@ -347,9 +379,26 @@ public class PharmacyPaymentServiceImpl implements PharmacyPaymentService {
                                                          boolean duplicate) {
         PharmacyPaymentResponseDTO dto = toResponse(payment);
         if (dto != null) {
-            dto.setReceipt(PharmacyReceiptDetails.of(payment, inventoryItemRepository, withPrices, duplicate));
+            dto.setReceipt(PharmacyReceiptDetails.of(payment, inventoryItemRepository, withPrices, duplicate,
+                    previouslyPaidOf(payment)));
         }
         return dto;
+    }
+
+    /**
+     * QA D5040 (r83): what the patient had paid on the fill before this payment: the figure kept on it, else (a
+     * payment taken before V491) the POSTED payments of the fill made before it.
+     */
+    private BigDecimal previouslyPaidOf(PharmacyPayment payment) {
+        if (payment.getPreviouslyPaid() != null) {
+            return payment.getPreviouslyPaid();
+        }
+        if (payment.getDispense() == null || payment.getDispense().getId() == null || payment.getId() == null
+                || payment.getCreatedAt() == null) {
+            return BigDecimal.ZERO;
+        }
+        return java.util.Objects.requireNonNullElse(paymentRepository.sumPostedForDispenseBefore(
+                payment.getDispense().getId(), payment.getId(), payment.getCreatedAt()), BigDecimal.ZERO);
     }
 
     /**
@@ -455,7 +504,7 @@ public class PharmacyPaymentServiceImpl implements PharmacyPaymentService {
             requireAmountMatchesCharge(dispense, amount);
             return;
         }
-        BigDecimal charge = DispenseCharge.of(dispense, inventoryItemRepository)
+        BigDecimal charge = chargeOf(dispense)
                 .orElseThrow(() -> new BusinessException("pharmacy.payment.noPrice"));
         BigDecimal patientShare = charge.subtract(insurer).max(BigDecimal.ZERO);
         if (amount.compareTo(patientShare) != 0) {
@@ -481,7 +530,7 @@ public class PharmacyPaymentServiceImpl implements PharmacyPaymentService {
     }
 
     private void requireAmountMatchesCharge(Dispense dispense, BigDecimal amount) {
-        BigDecimal charge = DispenseCharge.of(dispense, inventoryItemRepository)
+        BigDecimal charge = chargeOf(dispense)
                 .orElseThrow(() -> new BusinessException("pharmacy.payment.noPrice"));
         if (charge.compareTo(amount) != 0) {
             // QA D828: the number itself (grouped in the caller's language) and the

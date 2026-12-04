@@ -1034,7 +1034,10 @@ export interface PharmacyReceiptDetails {
   /** QA D4186: the prices kept on the payment when it was taken; absent on a payment older than that. */
   unitPrice?: number | null;
   lineTotal?: number | null;
+  /** QA D5040 (r83): the insurer's share recorded when the payment was taken; absent when the patient pays it all. */
   insurerShare?: number | null;
+  /** QA D5040 (r83): what the patient had already paid on the fill before this payment (a top-up). */
+  previouslyPaid?: number | null;
   patientMrn?: string | null;
   /** QA D4186: the patient, read from the payment, so a receipt reopened later still names them. */
   patientName?: string | null;
@@ -1077,6 +1080,10 @@ export interface PharmacyClaimResponse {
   coverageReference?: string;
   claimStatus: PharmacyClaimStatus;
   amount: number;
+  /** QA D5041 (r83): what the patient's returns took off the claim (adjustments, never an edit). */
+  returnedAmount?: number | null;
+  /** QA D5041 (r83): what the payer still owes: amount less returnedAmount. */
+  netAmount?: number | null;
   currency: string;
   submittedAt?: string;
   submittedBy?: string;

@@ -15637,6 +15637,7 @@
     "COL_PATIENT": "Patient",
     "COL_COVERAGE_REF": "Coverage reference",
     "COL_AMOUNT": "Amount",
+    "RETURNED_ADJUSTMENT": "{{returned}} taken off after a patient return (first asked: {{asked}})",
     "COL_STATUS": "Status",
     "SUBMIT": "Submit",
     "ACCEPT": "Accept",
@@ -15690,6 +15691,7 @@
       "UNIT_PRICE": "Unit price",
       "LINE_TOTAL": "Line total",
       "INSURER_SHARE": "Insurer share",
+      "PREVIOUSLY_PAID": "Already paid by the patient",
       "MRN": "MRN",
       "CASHIER": "Received by",
       "PHONE": "Tel.",
@@ -16726,7 +16728,9 @@
         "CONTROLLED_BALANCE": "Controlled register balance differs from the stock",
         "LOT_BALANCE_MISMATCH": "Lot balance: opening + movements differs from the stock held",
         "RETURN_NOT_REFUNDED": "Patient return with no refund requested",
-        "REFUND_EXCEEDS_PAID": "Refunds paid out above what is still counted as paid"
+        "REFUND_EXCEEDS_PAID": "Refunds paid out above what is still counted as paid",
+        "CLAIM_RETURN_MISMATCH": "Insurer claim not adjusted after a patient return",
+        "RETURN_SPLIT_MISMATCH": "Patient and insurer collected above the net sale after a return"
       },
       "STOCK_TITLE": "Stock by medication and lot",
       "NO_MOVEMENT": "No movement this day.",

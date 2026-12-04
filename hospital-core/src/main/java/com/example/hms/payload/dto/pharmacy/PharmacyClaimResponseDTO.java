@@ -31,6 +31,10 @@ public class PharmacyClaimResponseDTO {
     private String coverageReference;
     private String claimStatus;
     private BigDecimal amount;
+    /** QA D5041 (r83): what the patient's returns took off the claim since it was made (zero when none). */
+    private BigDecimal returnedAmount;
+    /** QA D5041 (r83): what the payer still owes: {@link #amount} less {@link #returnedAmount}. */
+    private BigDecimal netAmount;
     private String currency;
     private LocalDateTime submittedAt;
     private UUID submittedBy;

@@ -647,6 +647,53 @@ class PharmacyReconciliationServiceTest {
                 .extracting(PharmacyReconciliationDTO.Difference::getType).doesNotContain("RETURN_NOT_REFUNDED");
     }
 
+    /** QA D5041: the returns of a fill and its net sale, read for real over the mocked rows. */
+    private void withInsuredReturns() {
+        service.setInsuredFillReturns(new InsuredFillReturns(dispenseRepository, stockTransactionRepository,
+                claimRepository, mock(com.example.hms.repository.pharmacy.PharmacyClaimAdjustmentRepository.class),
+                paymentRepository, refundRepository, inventoryItemRepository, mock(PharmacyServiceSupport.class)));
+    }
+
+    @Test
+    @DisplayName("QA D5041: a claim left whole after a return is listed; one adjusted by the return is not")
+    void aClaimLeftWholeAfterAReturnIsListed() {
+        withInsuredReturns();
+        // 12 at 250 = 3 000 F: the plan pays 2 250, the patient paid 750, then 4 came back and 250 F was refunded.
+        Dispense insured = fill("12", false, true);
+        when(paymentRepository.sumPostedForDispense(insured.getId())).thenReturn(new BigDecimal("750"));
+        when(dispenseRepository.findByIdAndPharmacy_Id(insured.getId(), pharmacy.getId()))
+                .thenReturn(Optional.of(insured));
+        com.example.hms.model.pharmacy.PharmacyClaim claim = com.example.hms.model.pharmacy.PharmacyClaim.builder()
+                .claimStatus(com.example.hms.enums.PharmacyClaimStatus.ACCEPTED).amount(new BigDecimal("2250"))
+                .vouchedBy(UUID.randomUUID()).build();
+        when(claimRepository.findByDispenseIdAndClaimStatusIn(eq(insured.getId()), any())).thenReturn(List.of(claim));
+        StockTransaction ret = patientReturn(insured.getId(), "4");
+        when(stockTransactionRepository.findByReferenceIdAndTransactionTypeOrderByCreatedAtAscIdAsc(insured.getId(),
+                StockTransactionType.RETURN)).thenReturn(List.of(ret));
+        when(refundRepository.findRefundedReturnIds(anyCollection(), anyCollection())).thenReturn(List.of(ret.getId()));
+        when(refundRepository.sumForDispense(eq(insured.getId()), anyCollection())).thenReturn(new BigDecimal("250"));
+
+        assertThat(service.daily(pharmacy.getId(), DAY).getDifferences()).singleElement().satisfies(d -> {
+            assertThat(d.getType()).isEqualTo("CLAIM_RETURN_MISMATCH");
+            assertThat(d.getReferenceId()).isEqualTo(insured.getId());
+            assertThat(d.getExpected()).as("2 250 less the insurer's part of 4 of 12").isEqualByComparingTo("1500");
+            assertThat(d.getActual()).isEqualByComparingTo("2250");
+            assertThat(d.getAmount()).isEqualByComparingTo("750");
+        });
+
+        claim.setReturnedAmount(new BigDecimal("750"));
+        assertThat(service.daily(pharmacy.getId(), DAY).getDifferences()).as("500 kept + 1 500 claimed = 2 000 net")
+                .isEmpty();
+
+        // The patient's refund was refused: 750 kept + 1 500 claimed for a 2 000 F net sale.
+        when(refundRepository.sumForDispense(eq(insured.getId()), anyCollection())).thenReturn(BigDecimal.ZERO);
+        assertThat(service.daily(pharmacy.getId(), DAY).getDifferences()).singleElement().satisfies(d -> {
+            assertThat(d.getType()).isEqualTo("RETURN_SPLIT_MISMATCH");
+            assertThat(d.getExpected()).isEqualByComparingTo("2000");
+            assertThat(d.getActual()).isEqualByComparingTo("2250");
+        });
+    }
+
     @Test
     @DisplayName("review of #1239 (money back twice): refunds paid out above what is still counted as paid are listed")
     void aRefundAboveWhatIsStillPaidIsListed() {

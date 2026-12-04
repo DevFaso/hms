@@ -216,8 +216,64 @@ public class FillCoverShare {
                 && claimRepository.existsByDispenseIdAndClaimStatus(fill.getId(), PharmacyClaimStatus.REJECTED);
         BigDecimal byRule = (refused ? coverShare(fill, hospitalId) : claimRuleShare(fill, hospitalId))
                 .orElse(BigDecimal.ZERO);
+        // QA D5041 (r83): units the patient returned are no longer the insurer's to pay; the live claim is already
+        // net of them (its returned amount), the share by the rule is reduced the same way, and the fill's charge is
+        // what it comes to after the returns.
+        if (insuredFillReturns != null) {
+            byRule = byRule.subtract(insuredFillReturns.insurerReturnedOf(fill, byRule));
+            BigDecimal share = claimed.max(byRule);
+            return insuredFillReturns.netCharge(fill).map(share::min).orElse(share);
+        }
         BigDecimal share = claimed.max(byRule);
         return DispenseCharge.of(fill, inventoryItemRepository).map(share::min).orElse(share);
+    }
+
+    /**
+     * QA D5041 (r83): what the fill comes to after the patient's returns (its charge less the returned part); the
+     * charge when nothing came back. Empty when unpriced.
+     */
+    public Optional<BigDecimal> netCharge(Dispense fill) {
+        if (insuredFillReturns != null) {
+            return insuredFillReturns.netCharge(fill);
+        }
+        return DispenseCharge.of(fill, inventoryItemRepository);
+    }
+
+    /**
+     * QA D5041 (r83): what the patient gets back after a return: what they hold on the fill ({@code held}: paid less
+     * the refunds already asked for) above what they owe now (its {@link #netCharge} less the {@link #insurerShare}
+     * left). With the shares of the sale this is the patient's share of the returned units; after a claim the payer
+     * rejected, it is what the patient paid for them. Never below zero.
+     */
+    public BigDecimal patientRefundDue(Dispense fill, UUID hospitalId, BigDecimal held) {
+        if (fill == null || held == null || held.signum() <= 0) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal net = netCharge(fill).orElse(null);
+        if (net == null) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal owed = net.subtract(insurerShare(fill, hospitalId)).max(BigDecimal.ZERO);
+        return held.subtract(owed).max(BigDecimal.ZERO);
+    }
+
+    /**
+     * QA D5041 (r83): what the hospital holds from the patient on a fill (payments less the refunds asked for); the
+     * payments alone when built by hand without the returns reader.
+     */
+    public BigDecimal patientHeld(Dispense fill) {
+        if (insuredFillReturns != null) {
+            return insuredFillReturns.heldFrom(fill);
+        }
+        return fill == null || fill.getId() == null ? BigDecimal.ZERO : paidOn(fill);
+    }
+
+    /** QA D5041 (r83): the returns of a fill. Optional: a unit test built by hand may omit it. */
+    private InsuredFillReturns insuredFillReturns;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setInsuredFillReturns(InsuredFillReturns insuredFillReturns) {
+        this.insuredFillReturns = insuredFillReturns;
     }
 
     private static boolean isCover(DispenseBillingDeferral deferral) {
