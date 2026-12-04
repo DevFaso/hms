@@ -40,6 +40,15 @@ interface ApiService {
     @GET("me/patient/imaging/images/{id}/content")
     suspend fun imagingContent(@Path("id") id: String): Response<ResponseBody>
 
+    @GET("me/patient/roi-requests/{requestId}/record.pdf")
+    suspend fun approvedRecordCopy(@Path("requestId") requestId: String): Response<ResponseBody>
+
+    @GET("me/patient/roi-requests")
+    suspend fun recordRequests(): Response<List<RecordRequestDto>>
+
+    @POST("me/patient/roi-requests")
+    suspend fun submitRecordRequest(@Body request: NewRecordRequest): Response<RecordRequestDto>
+
 
     // ── Auth ──────────────────────────────────────────────────────────────────
     /** Login returns flat LoginResponse — NOT wrapped in ApiResponse. */

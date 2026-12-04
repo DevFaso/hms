@@ -1002,3 +1002,31 @@
 "imaging_preliminary" = "Preliminary";
 "imaging_previous" = "Previous page";
 "imaging_next" = "Next page";
+
+"rr_title" = "Access or correct my record";
+"rr_intro" = "Ask your hospital for a copy or a correction. Staff review requests; this form never changes your clinical record. Response dates are internal targets, not statutory deadlines.";
+"rr_hospital" = "Hospital";
+"rr_kind" = "Request type";
+"rr_copy" = "Record copy";
+"rr_correction" = "Record correction";
+"rr_purpose" = "Reason for the request";
+"rr_description" = "Record, date and correction requested";
+"rr_submit" = "Send request";
+"rr_sent" = "Your request has been recorded.";
+"rr_history" = "My requests";
+"rr_empty" = "No requests yet.";
+"rr_target" = "Response target";
+"rr_decision" = "Decision and reason:";
+"rr_failed" = "Unable to complete this action. Try again.";
+"rr_download_until" = "Copy available until";
+"rr_copy_expired" = "The period for downloading this copy is over. Make a new request.";
+"rr_pending" = "Pending";
+"rr_fulfilled" = "Fulfilled";
+"rr_denied" = "Denied";
+"rr_cancelled" = "Cancelled";
+
+"rr_export" = "Save approved copy";
+
+"rr_export_failed" = "Could not save the approved copy. Try again.";
+
+"rr_export_filename" = "record-copy.pdf";

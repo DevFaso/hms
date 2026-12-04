@@ -129,6 +129,7 @@ data class UserDto(
 @JsonClass(generateAdapter = true)
 data class PatientProfileDto(
     @Json(name = "portalRights") val portalRights: FamilyAccessRights? = null,
+    val hospitalRecords: List<RecordHospital>? = null,
     @Json(name = "id") val id: String = "",
     @Json(name = "firstName") val firstName: String = "",
     @Json(name = "lastName") val lastName: String = "",
