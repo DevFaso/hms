@@ -146,6 +146,14 @@ fun BusyButton(label: String, busy: Boolean, enabled: Boolean = true, onClick: (
 }
 
 /** The web portal (the same origin as the API, without `/api`), as a fallback for any account step. */
+@Composable
+fun PrivacyPolicyLink() {
+    val context = LocalContext.current
+    TextButton(onClick = { openWebPortal(context, "/privacy-policy") }) {
+        Text(stringResource(R.string.privacy_policy))
+    }
+}
+
 fun openWebPortal(context: Context, path: String = "") {
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.WEB_PORTAL_URL.trimEnd('/') + path))
     try {
@@ -156,6 +164,20 @@ fun openWebPortal(context: Context, path: String = "") {
 }
 
 // ── Forgot password ─────────────────────────────────────────────────────────
+
+@Composable
+fun UsernameReminderScreen(onBack: () -> Unit, viewModel: UsernameReminderViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsState()
+    AccountFormScaffold(stringResource(R.string.username_reminder), onBack) {
+        OutlinedTextField(value = state.contact, onValueChange = viewModel::edit,
+            label = { Text(stringResource(R.string.reminder_contact)) }, enabled = !state.busy,
+            singleLine = true, modifier = Modifier.fillMaxWidth())
+        BusyButton(stringResource(R.string.reminder_submit), busy = state.busy,
+            enabled = state.contact.isNotBlank(), onClick = viewModel::submit)
+        if (state.done) ConfirmationText(stringResource(R.string.reminder_neutral))
+        FormErrorText(state.error)
+    }
+}
 
 @Composable
 fun ForgotPasswordScreen(onBack: () -> Unit, viewModel: ForgotPasswordViewModel = hiltViewModel()) {
@@ -217,8 +239,30 @@ fun ActivationScreen(onBack: () -> Unit, viewModel: ActivationViewModel = hiltVi
             BusyButton(stringResource(R.string.account_back_to_sign_in), busy = false, onClick = onBack)
             return@AccountFormScaffold
         }
+        val editable = !state.activating && !state.sending
+        var byPhone by remember { mutableStateOf(true) }
+        var phone by remember { mutableStateOf("") }
+        var code by remember { mutableStateOf("") }
+        TextButton(enabled = !state.activating && !state.sending, onClick = { viewModel.clearDeliveryNotice(); byPhone = !byPhone }) {
+            Text(stringResource(if (byPhone) R.string.activation_use_email else R.string.activation_use_sms))
+        }
+        if (byPhone) {
+            OutlinedTextField(phone, { phone = it; viewModel.clearDeliveryNotice() }, enabled = editable, label = { Text(stringResource(R.string.phone)) },
+                singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+            OutlinedTextField(code, { code = it.filter { digit -> digit in '0'..'9' }.take(6) },
+                enabled = editable, label = { Text(stringResource(R.string.activation_sms_code)) }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            Button(enabled = phone.isNotBlank() && code.length == 6 && !state.activating && !state.sending,
+                onClick = { viewModel.submitPhone(phone, code) }) { Text(stringResource(R.string.activation_submit)) }
+            TextButton(enabled = phone.isNotBlank() && !state.activating && !state.sending,
+                onClick = { viewModel.submitPhone(phone, null) }) { Text(stringResource(R.string.activation_resend_code)) }
+            if (state.linkSent) ConfirmationText(stringResource(R.string.activation_sms_sent))
+            FormErrorText(state.error)
+            return@AccountFormScaffold
+        }
         Text(stringResource(R.string.activation_instruction), style = MaterialTheme.typography.bodyMedium)
         OutlinedTextField(
+            enabled = editable,
             value = state.email,
             onValueChange = viewModel::onEmail,
             label = { Text(stringResource(R.string.email_address)) },
@@ -234,6 +278,7 @@ fun ActivationScreen(onBack: () -> Unit, viewModel: ActivationViewModel = hiltVi
         Text(stringResource(R.string.activation_have_link_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text(stringResource(R.string.activation_link_instruction), style = MaterialTheme.typography.bodyMedium)
         OutlinedTextField(
+            enabled = editable,
             value = state.link,
             onValueChange = viewModel::onLink,
             label = { Text(stringResource(R.string.activation_link_label)) },

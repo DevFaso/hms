@@ -84,8 +84,123 @@ class AccountFlowsTest {
         coVerify(exactly = 0) { api.saveRecoveryContacts(any()) }
     }
 
+    @Test
+    fun reminderShowsOneNeutralResultForAnAcceptedContact() = runTest {
+        val vm = UsernameReminderViewModel(accounts)
+        coEvery { api.remindUsername(any()) } returns Response.success(Unit)
+        for (contact in listOf("patient@example.test", "+22600001234")) {
+            vm.edit(" $contact ")
+            vm.submit()
+            coVerify { api.remindUsername(mapOf("identifier" to contact)) }
+            assertTrue(vm.state.value.done)
+            assertNull(vm.state.value.error)
+        }
+        coEvery { api.remindUsername(any()) } returns json(429)
+        vm.submit()
+        assertFalse(vm.state.value.done)
+        assertEquals(R.string.reminder_failed, vm.state.value.error?.messageRes)
+    }
+
+    @Test
+    fun authenticatorRequiresConfirmationAndCurrentProof() = runTest {
+        coEvery { api.authenticatorStatus() } returns com.bitnesttechs.hms.patient.core.models.AuthenticatorStatus(false)
+        coEvery { api.enrollAuthenticator(null) } returns com.bitnesttechs.hms.patient.core.models.AuthenticatorEnrollment(
+            "fixture", listOf("backup-fixture"))
+        val vm = AuthenticatorViewModel(api)
+        vm.enroll(null)
+        assertEquals(false, vm.enabled)
+        assertEquals("fixture", vm.pending?.secret)
+        coEvery { api.confirmAuthenticator(any()) } throws retrofit2.HttpException(json(400))
+        vm.confirm("111111")
+        assertTrue(vm.failed)
+        assertEquals(false, vm.enabled)
+        coEvery { api.confirmAuthenticator(mapOf("code" to "012345")) } returns Unit
+        vm.confirm("012345")
+        assertEquals(true, vm.enabled)
+        assertNull(vm.pending)
+        coEvery { api.removeAuthenticator("backup-fixture") } returns Unit
+        vm.remove("backup-fixture")
+        coVerify { api.removeAuthenticator("backup-fixture") }
+        assertEquals(false, vm.enabled)
+    }
+
+    @Test
+    fun authenticatorShowsTheServersReasonForARefusal() = runTest {
+        coEvery { api.authenticatorStatus() } returns com.bitnesttechs.hms.patient.core.models.AuthenticatorStatus(true)
+        val refused = "Ce code n'a pas été accepté. Saisissez un code actuel de votre application."
+        coEvery { api.removeAuthenticator(any()) } throws retrofit2.HttpException(
+            json(403, """{"error":"Forbidden","message":"$refused"}"""))
+        val vm = AuthenticatorViewModel(api)
+        vm.remove("000000")
+        assertTrue(vm.failed)
+        assertEquals(refused, vm.reason)
+        assertEquals(true, vm.enabled)
+
+        // No sentence from the server: the app's own text, never the status text.
+        coEvery { api.enrollAuthenticator(any()) } throws retrofit2.HttpException(json(403, """{"error":"Forbidden"}"""))
+        vm.enroll("000000")
+        assertTrue(vm.failed)
+        assertNull(vm.reason)
+
+        // A new attempt starts clean.
+        coEvery { api.removeAuthenticator("123456") } returns Unit
+        vm.remove("123456")
+        assertFalse(vm.failed)
+        assertNull(vm.reason)
+    }
+
+    @Test
+    fun aRefusedActivationLinkOrReminderCarriesTheServersReason() = runTest {
+        val expired = "Ce lien a expiré. Demandez-en un nouveau."
+        coEvery { api.verifyEmail(any()) } returns json(400, """{"message":"$expired"}""")
+        val activation = accounts.verifyEmail("act-1") as AccountResult.Failed
+        assertEquals(R.string.activation_failed, activation.messageRes)
+        assertEquals(expired, activation.detail)
+
+        val invalid = "Saisissez une adresse e-mail ou un numéro de téléphone valide."
+        coEvery { api.remindUsername(any()) } returns json(400, """{"message":"$invalid"}""")
+        val reminder = accounts.remindUsername("x") as AccountResult.Failed
+        assertEquals(R.string.reminder_failed, reminder.messageRes)
+        assertEquals(invalid, reminder.detail)
+
+        // A bare status is not a reason.
+        coEvery { api.verifyEmail(any()) } returns json(400, """{"error":"Bad Request"}""")
+        assertNull((accounts.verifyEmail("act-1") as AccountResult.Failed).detail)
+    }
+
+    @Test
+    fun firstLoginOnlySubmitsRequiredChangesAndWaitsForServerConfirmation() = runTest {
+        every { tokenStorage.needsUsernameChange } returns true
+        every { tokenStorage.needsPasswordChange } returns false
+        val auth = mockk<AuthRepository>(relaxed = true)
+        val vm = FirstLoginSetupViewModel(api, auth, tokenStorage)
+        val fields = mapOf("currentPassword" to "fixture", "newUsername" to "camille.test")
+        coEvery { api.completeSetup(fields) } returns json(400)
+        vm.complete(" camille.test ", "fixture", "unused")
+        assertTrue(vm.failed)
+        assertFalse(vm.done)
+        coVerify(exactly = 0) { auth.logout() }
+        coEvery { api.completeSetup(fields) } returns Response.success(Unit)
+        vm.complete(" camille.test ", "fixture", "unused")
+        assertTrue(vm.done)
+        coVerify(exactly = 1) { auth.logout() }
+    }
+
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
     @After fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun smsActivationRequiresAcceptedCode() = runTest {
+        val body = mapOf("phone" to "+22600001234", "confirmationCode" to "012345")
+        coEvery { api.activateByPhone(body) } returns json(400)
+        val vm = ActivationViewModel(accounts)
+        vm.submitPhone("+22600001234", "012345")
+        assertFalse(vm.state.value.activated)
+        assertEquals(R.string.activation_failed, vm.state.value.error?.messageRes)
+        coEvery { api.activateByPhone(body) } returns Response.success(Unit)
+        vm.submitPhone("+22600001234", "012345")
+        assertTrue(vm.state.value.activated)
+    }
 
     private val api = mockk<ApiService>()
     private val tokenStorage = mockk<com.bitnesttechs.hms.patient.core.auth.TokenStorage>(relaxed = true)
@@ -99,8 +214,8 @@ class AccountFlowsTest {
     fun `a pasted link or a bare token both yield the token`() {
         assertEquals("abc-123", AccountRepository.fromLink("https://e-keneya.com/reset-password?token=abc-123", "token"))
         assertEquals("abc-123", AccountRepository.fromLink("  abc-123 ", "token"))
-        assertEquals("tok", AccountRepository.fromLink("https://dev.e-keneya.com/verify?email=awa@x.bf&token=tok", "token"))
-        assertEquals("awa+1@x.bf", AccountRepository.fromLink("https://dev.e-keneya.com/verify?email=awa+1@x.bf&token=tok", "email"))
+        assertEquals("tok", AccountRepository.fromLink("https://dev.e-keneya.com/verify?email=awa@example.test&token=tok", "token"))
+        assertEquals("awa+1@example.test", AccountRepository.fromLink("https://dev.e-keneya.com/verify?email=awa+1@example.test&token=tok", "email"))
         assertNull(AccountRepository.fromLink("abc-123", "email"))
         assertNull(AccountRepository.fromLink("   ", "token"))
         assertNull(AccountRepository.fromLink("https://e-keneya.com/reset-password", "token"))
@@ -117,17 +232,24 @@ class AccountFlowsTest {
     // ── Forgot password ────────────────────────────────────────────────────
 
     @Test
+    fun phoneRecoveryUsesIdentifierField() {
+        val phone = "+22600001234"
+        val adapter = com.squareup.moshi.Moshi.Builder().build().adapter(PasswordResetRequest::class.java)
+        assertEquals("""{"identifier":"$phone"}""", adapter.toJson(PasswordResetRequest(phone)))
+    }
+
+    @Test
     fun `asking for a reset link is neutral whatever the backend says`() = runTest {
         coEvery { api.requestPasswordReset(any()) } returns Response.success(204, Unit)
         val vm = ForgotPasswordViewModel(accounts)
-        vm.onEmail(" awa@x.bf ")
+        vm.onEmail(" awa@example.test ")
         vm.requestLink()
         assertTrue(vm.state.value.linkSent)
-        coVerify { api.requestPasswordReset(PasswordResetRequest("awa@x.bf")) }
+        coVerify { api.requestPasswordReset(PasswordResetRequest("awa@example.test")) }
 
         coEvery { api.requestPasswordReset(any()) } returns json(404)
         val vm2 = ForgotPasswordViewModel(accounts)
-        vm2.onEmail("nobody@x.bf")
+        vm2.onEmail("nobody@example.test")
         vm2.requestLink()
         assertTrue(vm2.state.value.linkSent)
     }
@@ -136,7 +258,8 @@ class AccountFlowsTest {
     fun `no address means no request`() = runTest {
         val vm = ForgotPasswordViewModel(accounts)
         vm.requestLink()
-        assertEquals(R.string.enter_email, vm.state.value.error?.messageRes)
+        // An error sentence of its own, not the field label.
+        assertEquals(R.string.enter_identifier, vm.state.value.error?.messageRes)
         coVerify(exactly = 0) { api.requestPasswordReset(any()) }
     }
 
@@ -144,7 +267,7 @@ class AccountFlowsTest {
     fun `an unreachable server is reported, not dressed up as sent`() = runTest {
         coEvery { api.requestPasswordReset(any()) } throws IOException("offline")
         val vm = ForgotPasswordViewModel(accounts)
-        vm.onEmail("awa@x.bf")
+        vm.onEmail("awa@example.test")
         vm.requestLink()
         assertFalse(vm.state.value.linkSent)
         assertEquals(R.string.login_error_unreachable, vm.state.value.error?.messageRes)
@@ -180,34 +303,55 @@ class AccountFlowsTest {
     // ── Activation ─────────────────────────────────────────────────────────
 
     @Test
-    fun `the activation link carries both the address and the token`() = runTest {
-        coEvery { api.verifyEmail(any(), any()) } returns Response.success(Unit)
+    fun `a fragment-only activation link works without typing an address`() = runTest {
+        coEvery { api.verifyEmail(any()) } returns Response.success(Unit)
         val vm = ActivationViewModel(accounts)
-        vm.onLink("https://e-keneya.com/verify?email=awa@x.bf&token=act-1")
+        vm.onLink("https://example.test/verify#token=act-1")
         vm.activate()
-        coVerify { api.verifyEmail("awa@x.bf", "act-1") }
+        coVerify { api.verifyEmail(mapOf("token" to "act-1")) }
         assertTrue(vm.state.value.activated)
     }
 
     @Test
-    fun `a bare token uses the typed address, and a refused link says so`() = runTest {
-        coEvery { api.verifyEmail(any(), any()) } returns json(400)
+    fun `a bare token is sufficient and a refused link says so`() = runTest {
+        coEvery { api.verifyEmail(any()) } returns json(400)
         val vm = ActivationViewModel(accounts)
-        vm.onEmail("awa@x.bf")
         vm.onLink("act-1")
         vm.activate()
-        coVerify { api.verifyEmail("awa@x.bf", "act-1") }
+        coVerify { api.verifyEmail(mapOf("token" to "act-1")) }
         assertFalse(vm.state.value.activated)
         assertEquals(R.string.activation_failed, vm.state.value.error?.messageRes)
+    }
+
+    @Test
+    fun resendingByPhoneSendsOnlyTheTrimmedNumberAndClearsOnChannelSwitch() = runTest {
+        coEvery { api.resendVerification(any()) } returns Response.success(Unit)
+        val vm = ActivationViewModel(accounts)
+        vm.submitPhone(" +22600001234 ", null)
+        coVerify(exactly = 1) { api.resendVerification(mapOf("phone" to "+22600001234")) }
+        assertTrue(vm.state.value.linkSent)
+        vm.clearDeliveryNotice()
+        assertFalse(vm.state.value.linkSent)
+    }
+
+    @Test
+    fun changingTheActivationAddressClearsThePreviousDeliveryNotice() = runTest {
+        coEvery { api.resendVerification(any()) } returns Response.success(Unit)
+        val vm = ActivationViewModel(accounts)
+        vm.onEmail("first@example.test")
+        vm.resend()
+        assertTrue(vm.state.value.linkSent)
+        vm.onEmail("second@example.test")
+        assertFalse(vm.state.value.linkSent)
     }
 
     @Test
     fun `resending activation is neutral`() = runTest {
         coEvery { api.resendVerification(any()) } returns Response.success(Unit)
         val vm = ActivationViewModel(accounts)
-        vm.onEmail("awa@x.bf")
+        vm.onEmail("awa@example.test")
         vm.resend()
-        coVerify { api.resendVerification("awa@x.bf") }
+        coVerify { api.resendVerification(mapOf("email" to "awa@example.test")) }
         assertTrue(vm.state.value.linkSent)
     }
 
@@ -343,6 +487,6 @@ class AccountFlowsTest {
     @Test
     fun `account results map every failure to a resource`() = runTest {
         coEvery { api.resendVerification(any()) } throws IOException("offline")
-        assertEquals(AccountResult.Failed(R.string.login_error_unreachable), accounts.resendActivation("a@b.c"))
+        assertEquals(AccountResult.Failed(R.string.login_error_unreachable), accounts.resendActivation("a@example.test"))
     }
 }

@@ -742,7 +742,7 @@
 "send_activation_link" = "Envoyer le lien d'activation";
 "activation_link_sent" = "Si cette adresse correspond à un compte non encore activé, un nouveau lien d'activation est en route. Il est valable 24 heures.";
 "activation_have_link_title" = "Vous avez le lien ?";
-"activation_have_link_desc" = "Collez le lien d'activation de l'e-mail. Si vous ne collez que son code, saisissez aussi votre adresse e-mail ci-dessus.";
+"activation_have_link_desc" = "Collez le lien d’activation ou son code.";
 "activation_link_placeholder" = "Lien ou code d'activation";
 "activate_account" = "Activer mon compte";
 "activation_success" = "Votre adresse e-mail est confirmée. Vous pouvez vous connecter.";
@@ -970,3 +970,46 @@
 "family_expiring_soon" = "Expire bientôt";
 "family_access_details" = "Détails de l’accès";
 "family_expires_on" = "Expire le %@";
+
+"activation_use_email" = "Par e-mail";
+"activation_use_sms" = "Par SMS";
+"activation_sms_code" = "Code SMS à six chiffres";
+"activation_resend_code" = "Renvoyer le code";
+"activation_sms_sent" = "Si ce numéro correspond à un compte en attente, un code lui a été envoyé.";
+
+"privacy_policy" = "Politique de confidentialité";
+
+"username_reminder" = "Identifiant oublié ?";
+"reminder_contact" = "Adresse e-mail ou numéro de téléphone";
+"reminder_submit" = "Demander mon identifiant";
+"reminder_neutral" = "Si ces coordonnées sont associées à un compte, vous recevrez votre identifiant.";
+"reminder_failed" = "La demande a échoué. Réessayez.";
+
+"authenticator_title" = "Application d’authentification";
+"authenticator_enabled" = "La double authentification est activée.";
+"authenticator_disabled" = "La double authentification est désactivée.";
+"authenticator_setup" = "Saisissez cette clé dans votre application d’authentification.";
+"authenticator_backup" = "Conservez ces codes de secours en lieu sûr avant de confirmer.";
+"authenticator_new_code" = "Code à six chiffres de la nouvelle application";
+"authenticator_confirm" = "Confirmer la configuration";
+"authenticator_cancel" = "Annuler";
+"authenticator_proof" = "Code actuel ou code de secours";
+"authenticator_replace" = "Remplacer l’application";
+"authenticator_add" = "Configurer une application";
+"authenticator_remove" = "Désactiver la double authentification";
+"authenticator_reload" = "Actualiser";
+"authenticator_failed" = "La demande a échoué. Vérifiez votre code ou recommencez la configuration.";
+
+"first_setup_title" = "Première connexion";
+"first_setup_info" = "Complétez votre compte, puis reconnectez-vous avec vos nouveaux identifiants.";
+"first_setup_username" = "Nouvel identifiant (3 à 50 caractères)";
+"first_setup_submit" = "Terminer la configuration";
+"first_setup_failed" = "La configuration a échoué. Vérifiez vos informations et réessayez.";
+
+"account_identity_title" = "Identité du compte";
+
+"account_identity_username" = "Identifiant : %@";
+
+"account_given_name" = "Prénom";
+
+"account_family_name" = "Nom";

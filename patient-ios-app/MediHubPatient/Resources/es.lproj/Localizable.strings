@@ -743,7 +743,7 @@
 "send_activation_link" = "Enviar el enlace de activación";
 "activation_link_sent" = "Si esta dirección pertenece a una cuenta aún no activa, un nuevo enlace de activación está en camino. Es válido durante 24 horas.";
 "activation_have_link_title" = "¿Ya tiene el enlace?";
-"activation_have_link_desc" = "Pegue el enlace de activación del correo. Si pega solo su código, introduzca también su dirección de correo arriba.";
+"activation_have_link_desc" = "Pegue el enlace de activación o su código.";
 "activation_link_placeholder" = "Enlace o código de activación";
 "activate_account" = "Activar mi cuenta";
 "activation_success" = "Su dirección de correo está confirmada. Ya puede iniciar sesión.";
@@ -971,3 +971,46 @@
 "family_expiring_soon" = "Caduca pronto";
 "family_access_details" = "Detalles del acceso";
 "family_expires_on" = "Caduca el %@";
+
+"activation_use_email" = "Por correo electrónico";
+"activation_use_sms" = "Por SMS";
+"activation_sms_code" = "Código SMS de seis dígitos";
+"activation_resend_code" = "Reenviar el código";
+"activation_sms_sent" = "Si este número corresponde a una cuenta pendiente, se ha enviado un código.";
+
+"privacy_policy" = "Política de privacidad";
+
+"username_reminder" = "¿Olvidó su nombre de usuario?";
+"reminder_contact" = "Correo electrónico o número de teléfono";
+"reminder_submit" = "Solicitar mi nombre de usuario";
+"reminder_neutral" = "Si estos datos corresponden a una cuenta, recibirá su nombre de usuario.";
+"reminder_failed" = "No se pudo enviar la solicitud. Vuelva a intentarlo.";
+
+"authenticator_title" = "Aplicación de autenticación";
+"authenticator_enabled" = "La autenticación en dos pasos está activada.";
+"authenticator_disabled" = "La autenticación en dos pasos está desactivada.";
+"authenticator_setup" = "Introduzca esta clave en su aplicación de autenticación.";
+"authenticator_backup" = "Guarde estos códigos de respaldo en un lugar seguro antes de confirmar.";
+"authenticator_new_code" = "Código de seis dígitos de la nueva aplicación";
+"authenticator_confirm" = "Confirmar la configuración";
+"authenticator_cancel" = "Cancelar";
+"authenticator_proof" = "Código actual o código de respaldo";
+"authenticator_replace" = "Reemplazar la aplicación";
+"authenticator_add" = "Configurar una aplicación";
+"authenticator_remove" = "Desactivar la autenticación en dos pasos";
+"authenticator_reload" = "Actualizar";
+"authenticator_failed" = "No se pudo completar la solicitud. Revise el código o reinicie la configuración.";
+
+"first_setup_title" = "Primer inicio de sesión";
+"first_setup_info" = "Complete la configuración de su cuenta y vuelva a iniciar sesión con sus nuevos datos.";
+"first_setup_username" = "Nuevo nombre de usuario (3–50 caracteres)";
+"first_setup_submit" = "Completar configuración";
+"first_setup_failed" = "No se pudo completar la configuración. Revise sus datos y vuelva a intentarlo.";
+
+"account_identity_title" = "Identidad de la cuenta";
+
+"account_identity_username" = "Nombre de usuario: %@";
+
+"account_given_name" = "Nombre";
+
+"account_family_name" = "Apellido";

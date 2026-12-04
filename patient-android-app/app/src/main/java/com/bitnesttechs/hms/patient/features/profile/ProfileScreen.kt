@@ -1,5 +1,6 @@
 package com.bitnesttechs.hms.patient.features.profile
 
+import com.bitnesttechs.hms.patient.features.account.PrivacyPolicyLink
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -339,6 +340,7 @@ fun ProfileScreen(
             }
 
             // Language
+            item { PrivacyPolicyLink() }
             item { ProfileSection(stringResource(R.string.language)) }
             item {
                 ProfileCard {
@@ -384,12 +386,25 @@ fun ProfileScreen(
                 }
             }
 
+            item {
+                ProfileCard {
+                    TextButton(onClick = { navController?.navigate("account_identity") }) {
+                        Text(stringResource(R.string.account_identity_title))
+                    }
+                }
+            }
+
             // Password (an SSO account's password lives in Keycloak, not here)
             if (viewModel.canChangePassword) {
                 item { ProfileSection(stringResource(R.string.password_label)) }
                 item {
                     TextButton(onClick = { navController?.navigate("change_account_email") }) {
                         Text(stringResource(R.string.account_email_title))
+                    }
+                }
+                item {
+                    TextButton(onClick = { navController?.navigate("authenticator") }) {
+                        Text(stringResource(R.string.authenticator_title))
                     }
                 }
                 item {

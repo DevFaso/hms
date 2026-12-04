@@ -26,6 +26,26 @@ interface ApiService {
     @PUT("me/patient/account-phone")
     suspend fun updateOwnAccountPhone(@Body phone: AccountPhone): Response<AccountPhone>
 
+    @GET("auth/mfa/status")
+    suspend fun authenticatorStatus(): AuthenticatorStatus
+
+    @POST("auth/mfa/enroll")
+    suspend fun enrollAuthenticator(@Header("X-Mfa-Token") proof: String?): AuthenticatorEnrollment
+
+    @POST("auth/mfa/verify-enrollment")
+    suspend fun confirmAuthenticator(@Body request: Map<String, String>)
+
+    @DELETE("auth/mfa")
+    suspend fun removeAuthenticator(@Header("X-Mfa-Token") proof: String)
+
+    @GET("users/{userId}")
+    suspend fun getAccountIdentity(@Path("userId") userId: String): Response<AccountIdentityDto>
+
+    @PUT("users/{userId}")
+    suspend fun updateAccountNames(
+        @Path("userId") userId: String, @Body names: AccountNames
+    ): Response<AccountIdentityDto>
+
 
     // ── Auth ──────────────────────────────────────────────────────────────────
     /** Login returns flat LoginResponse — NOT wrapped in ApiResponse. */
@@ -40,6 +60,9 @@ interface ApiService {
     suspend fun verifyMfa(@Body request: MfaVerifyRequest): Response<LoginResponse>
 
     /** 204 whether or not the address exists: the backend does not disclose it. */
+    @POST("auth/username/reminder")
+    suspend fun remindUsername(@Body request: Map<String, String>): Response<Unit>
+
     @POST("auth/password/request")
     suspend fun requestPasswordReset(@Body request: PasswordResetRequest): Response<Unit>
 
@@ -49,11 +72,14 @@ interface ApiService {
 
     /** 200 with the same neutral message whatever the address. */
     @POST("auth/resend-verification")
-    suspend fun resendVerification(@Query("email") email: String): Response<Unit>
+    suspend fun resendVerification(@Body request: Map<String, String>): Response<Unit>
 
     /** 200 activates the account; 400 when the link is invalid or expired. */
-    @GET("auth/verify-email")
-    suspend fun verifyEmail(@Query("email") email: String, @Query("token") token: String): Response<Unit>
+    @POST("assignments/public/activate-by-phone")
+    suspend fun activateByPhone(@Body request: Map<String, String>): Response<Unit>
+
+    @POST("auth/verify-email")
+    suspend fun verifyEmail(@Body request: Map<String, String>): Response<Unit>
 
     /** 200; 401 when the current password is wrong; 400 with a message for a refused new one. */
     @POST("auth/me/change-email")
@@ -61,6 +87,12 @@ interface ApiService {
 
     @POST("auth/me/change-email/confirm")
     suspend fun confirmAccountEmail(@Body fields: Map<String, String>): Response<Unit>
+
+    @GET("auth/credentials/me")
+    suspend fun getSetupRequirements(): Response<SetupRequirements>
+
+    @POST("auth/me/complete-setup")
+    suspend fun completeSetup(@Body fields: Map<String, String>): Response<Unit>
 
     @POST("auth/me/change-password")
     suspend fun changePassword(@Body request: ChangePasswordRequest): Response<Unit>

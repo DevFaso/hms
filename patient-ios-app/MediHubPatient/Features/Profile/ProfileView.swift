@@ -135,6 +135,10 @@ struct ProfileView: View {
                             NavigationLink { AccountPhoneView() } label: {
                                 Label("account_phone_title".localized, systemImage: "phone")
                             }
+                            PrivacyPolicyLink()
+                            NavigationLink { AccountIdentityView() } label: {
+                                Label("account_identity_title".localized, systemImage: "person.text.rectangle")
+                            }
                             NavigationLink { SharingPrivacyView() } label: {
                                 Label("sharing_privacy".localized, systemImage: "lock.shield")
                             }
@@ -154,6 +158,9 @@ struct ProfileView: View {
                             Section("security".localized) {
                                 NavigationLink { AccountEmailChangeView() } label: {
                                     Label("account_email_title".localized, systemImage: "envelope")
+                                }
+                                NavigationLink { AuthenticatorView() } label: {
+                                    Label("authenticator_title".localized, systemImage: "lock.shield")
                                 }
                                 NavigationLink { ChangePasswordView() } label: {
                                     Label("change_password".localized, systemImage: "key")

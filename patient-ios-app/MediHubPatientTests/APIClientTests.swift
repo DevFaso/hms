@@ -107,6 +107,12 @@ final class APIClientTests: XCTestCase {
 
     // MARK: - Portal origin
 
+    func testPrivacyPolicyOpensThePublicPortalPage() throws {
+        let url = try XCTUnwrap(PrivacyPolicyLink.destination)
+        XCTAssertEqual(url.absoluteString, AppEnvironment.portalOrigin + "/privacy-policy")
+        XCTAssertNil(url.query)
+    }
+
     func testPortalOriginDropsTheApiHostPrefixOnly() {
         XCTAssertEqual(AppEnvironment.portalOrigin(forAssetOrigin: "https://api.e-keneya.com"), "https://e-keneya.com")
         XCTAssertEqual(AppEnvironment.portalOrigin(forAssetOrigin: "https://dev.e-keneya.com"), "https://dev.e-keneya.com")
