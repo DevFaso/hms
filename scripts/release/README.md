@@ -58,3 +58,13 @@ A rollback SHA does **not** reverse database migrations. Operators must use the
 reviewed recovery procedure and owner approval for any actual rollback.
 
 Manual workflow_dispatch runs are accepted only from refs/heads/main. Other refs fail before selection or write jobs, with a second guard in the Python entrypoint. Manual runs generate/publish only the evidence-record draft; they never invoke deployment. Public records omit provider deployment links and free-form PR titles; retained links are limited to this repository’s commits, PRs, Actions/checks and canonical Sonar evidence. No infrastructure project/service/environment identifiers are emitted.
+
+Each record carries one line, `migrations: additive only` or
+`migrations: destructive — read before rolling back: …`, right after the
+rollback point. It flags added migrations whose SQL (comments stripped) contains
+DROP, RENAME, ALTER … TYPE or DELETE, and any existing migration that was
+modified, deleted or renamed. It is a conservative text scan: a flag means
+« read the file before rolling back », not proof of data loss. The incident
+runbook (`docs/runbooks/incident-response.md`, § 7) tells the commander to read
+this line first. Records generated before this line existed do not have it; use
+the « Added migrations » list there.

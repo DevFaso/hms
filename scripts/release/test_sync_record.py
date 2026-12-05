@@ -228,6 +228,18 @@ class SyncRecordTest(unittest.TestCase):
                 self.assertIn('## Changed existing migrations and registration', content)
                 self.assertIn(m.EVIDENCE_START + m.EVIDENCE_END, m.stable_content(content))
 
+    def test_migration_line_is_additive_unless_a_statement_or_change_is_destructive(self):
+        self.assertEqual(m.migration_line({'migrations': ['a'], 'destructive': [], 'migration_changes': []}), 'migrations: additive only')
+        self.assertEqual(m.migration_line({'destructive': [], 'migration_changes': [['M', m.MIGRATION_ROOT + 'changelog.xml']]}), 'migrations: additive only')
+        self.assertIn('destructive', m.migration_line({'destructive': ['V9__x.sql'], 'migration_changes': []}))
+        self.assertIn('destructive', m.migration_line({'destructive': [], 'migration_changes': [['D', m.MIGRATION_ROOT + 'V2__delete.sql']]}))
+
+    def test_destructive_pattern_flags_drop_rename_alter_type_delete_only(self):
+        for sql in ['DROP TABLE a;', 'ALTER TABLE a RENAME COLUMN b TO c;', 'ALTER TABLE a ALTER COLUMN b TYPE text;', 'delete from a;']:
+            self.assertTrue(m.DESTRUCTIVE.search(sql), sql)
+        for sql in ['ALTER TABLE a ADD COLUMN b text;', 'CREATE INDEX i ON a(b);']:
+            self.assertFalse(m.DESTRUCTIVE.search(sql), sql)
+
 
 if __name__ == '__main__':
     unittest.main()
