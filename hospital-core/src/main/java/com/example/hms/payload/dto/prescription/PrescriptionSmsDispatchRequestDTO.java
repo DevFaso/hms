@@ -23,6 +23,11 @@ public class PrescriptionSmsDispatchRequestDTO {
     private UUID pharmacyId;
 
     @Size(max = 500)
-    @Schema(description = "Optional clinician note appended to the SMS body.")
+    @Schema(description = "Optional clinician note, kept on the routing decision. Never sent in the SMS (K4-M3).")
     private String note;
+
+    /** K4-M3 rule (a): the patient's consent to this pharmacy, recorded before the SMS is built. */
+    @jakarta.validation.Valid
+    @Schema(description = "The patient's consent to an SMS offer to this pharmacy; required unless already recorded.")
+    private com.example.hms.payload.dto.pharmacy.PartnerSmsConsentRequestDTO consent;
 }

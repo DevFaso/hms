@@ -72,6 +72,10 @@ class PrescriptionNotificationPrivacyGuardTest {
             "QA D3301: the renewal announcement goes to the prescriber alone and names the patient only")),
         Map.entry("service/impl/PrescriptionSmsDispatchServiceImpl.java", new Reader(Audience.DISPENSING_PHARMACY,
             "the offer sent to the partner pharmacy that will dispense, and the patient's own SMS")),
+        Map.entry("service/pharmacy/partner/PartnerOfferLine.java", new Reader(Audience.DISPENSING_PHARMACY,
+            "K4-M3: the offer line (medicine, strength, form, quantity) to the partner pharmacy the patient chose")),
+        Map.entry("service/pharmacy/partner/PartnerSmsPrivacyGate.java", new Reader(Audience.NOBODY,
+            "K4-M3: reads the name only to check it against the sensitive list; it writes an audit row with no medicine")),
         Map.entry("service/impl/RefillApprovalServiceImpl.java", new Reader(Audience.PRESCRIBER,
             "the pharmacy's flag to the prescriber (a cover reads « the prescription »), the decision to the patient")),
         Map.entry("service/pharmacy/DispenseBillingDeferralFollowUp.java", new Reader(Audience.NOBODY,
@@ -81,8 +85,6 @@ class PrescriptionNotificationPrivacyGuardTest {
                 + "are asked to price the medicine; the patient is never named")),
         Map.entry("service/pharmacy/PrescriberPharmacyNotificationWriter.java", new Reader(Audience.PRESCRIBER,
             "what the pharmacy tells the prescriber about their own prescription")),
-        Map.entry("service/pharmacy/partner/PartnerSmsTemplates.java", new Reader(Audience.DISPENSING_PHARMACY,
-            "the texts of the offer to the partner pharmacy that will dispense")),
         Map.entry("service/pharmacy/partner/SmsPartnerNotificationChannel.java", new Reader(Audience.DISPENSING_PHARMACY,
             "the offer to the partner pharmacy that will dispense")));
 

@@ -32,16 +32,25 @@ import com.bitnesttechs.hms.patient.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LabResultsScreen(onBack: () -> Unit = {}, viewModel: LabResultsViewModel = hiltViewModel()) {
+fun LabResultsScreen(onBack: () -> Unit = {}, patientId: String? = null, patientName: String? = null,
+    viewModel: LabResultsViewModel = hiltViewModel(key = patientId ?: "own-labs")) {
+    DisposableEffect(viewModel, patientId) {
+        viewModel.open(patientId)
+        onDispose { viewModel.clear() }
+    }
+    val total by viewModel.total.collectAsState()
+    val offset by viewModel.offset.collectAsState()
+    val hasMore by viewModel.hasMore.collectAsState()
     val results by viewModel.results.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val refusal by viewModel.refusal.collectAsState()
     val loadFailed by viewModel.loadFailed.collectAsState()
     var selectedResult by remember { mutableStateOf<LabResultDto?>(null) }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.lab_results)) },
+                title = { Column { Text(stringResource(R.string.lab_results)); patientName?.let { Text(it, style = MaterialTheme.typography.bodySmall) } } },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.back),
@@ -105,7 +114,7 @@ fun LabResultsScreen(onBack: () -> Unit = {}, viewModel: LabResultsViewModel = h
                             modifier = Modifier.size(16.dp)
                         )
                     } else {
-                        TextButton(onClick = { viewModel.load() }) {
+                        TextButton(onClick = { viewModel.retry() }) {
                             Text(stringResource(R.string.retry))
                         }
                     }
@@ -117,7 +126,8 @@ fun LabResultsScreen(onBack: () -> Unit = {}, viewModel: LabResultsViewModel = h
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (results.isEmpty()) {
+                total?.let { item { Text(stringResource(R.string.lab_history_total, it)) } }
+                if (results.isEmpty() && (offset == 0 || loadFailed)) {
                     item {
                         Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -126,14 +136,14 @@ fun LabResultsScreen(onBack: () -> Unit = {}, viewModel: LabResultsViewModel = h
                                 // An empty list is not the same thing as a list
                                 // that could not be loaded.
                                 Text(
-                                    stringResource(
+                                    refusal ?: stringResource(
                                         if (loadFailed) R.string.load_failed else R.string.no_lab_results
                                     ),
                                     style = MaterialTheme.typography.bodyLarge
                                 )
                                 if (loadFailed) {
                                     Spacer(Modifier.height(8.dp))
-                                    TextButton(onClick = { viewModel.load() }) {
+                                    TextButton(onClick = { viewModel.retry() }) {
                                         Text(stringResource(R.string.retry))
                                     }
                                 }
@@ -145,7 +155,7 @@ fun LabResultsScreen(onBack: () -> Unit = {}, viewModel: LabResultsViewModel = h
                     val toneFill = lab.tone.badgeFill()
                     val toneContent = lab.tone.onBadge()
                     Card(
-                        modifier = Modifier.fillMaxWidth().clickable { selectedResult = lab },
+                        modifier = Modifier.fillMaxWidth().clickable(enabled = patientId == null) { selectedResult = lab },
                         shape = RoundedCornerShape(12.dp),
                         colors = CardDefaults.cardColors(
                             containerColor = when {
@@ -228,13 +238,16 @@ fun LabResultsScreen(onBack: () -> Unit = {}, viewModel: LabResultsViewModel = h
                         }
                     }
                 }
-                item { Spacer(Modifier.height(16.dp)) }
+                item { Row {
+                    if (offset > 0) TextButton(enabled = !isLoading, onClick = { viewModel.load(offset - 20) }) { Text(stringResource(R.string.lab_history_previous)) }
+                    if (hasMore) TextButton(enabled = !isLoading, onClick = { viewModel.load(offset + 20) }) { Text(stringResource(R.string.lab_history_next)) }
+                } }
             }
         }
     }
 
     // Detail bottom sheet
-    selectedResult?.let { lab ->
+    selectedResult?.takeIf { selected -> results.any { it.id == selected.id } }?.let { lab ->
         LabResultDetailDialog(lab = lab, onDismiss = { selectedResult = null })
     }
 }

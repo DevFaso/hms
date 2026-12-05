@@ -1,6 +1,8 @@
 package com.bitnesttechs.hms.patient.features.billing
 
 import com.bitnesttechs.hms.patient.core.network.FailureText
+import com.bitnesttechs.hms.patient.core.models.InvoiceReceiptRow
+import retrofit2.HttpException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bitnesttechs.hms.patient.core.models.InvoiceDto
@@ -37,9 +39,22 @@ class BillingViewModel @Inject constructor(private val api: ApiService) : ViewMo
         runCatching { org.json.JSONObject(it).optString("message").takeIf { m -> m.isNotBlank() } }.getOrNull()
     }
 
-    val totalOutstanding: Double get() = invoices.value
-        .filter { !it.isPaid && !it.isCancelled }
-        .sumOf { it.balanceDue }
+    val invoiceCount = MutableStateFlow<Long?>(null)
+
+    suspend fun receipts(invoiceId: String): List<InvoiceReceiptRow> {
+        val response = api.invoiceDocuments(invoiceId)
+        if (!response.isSuccessful) throw HttpException(response)
+        return requireNotNull(response.body()?.data).receipts
+    }
+
+    suspend fun downloadPdf(invoiceId: String, paymentId: String?): ByteArray {
+        val response = if (paymentId == null) api.invoicePdf(invoiceId) else api.receiptPdf(invoiceId, paymentId)
+        if (!response.isSuccessful) throw HttpException(response)
+        return requireNotNull(response.body()).use {
+            require(it.contentType()?.type == "application" && it.contentType()?.subtype == "pdf")
+            it.bytes().also { bytes -> require(bytes.take(5).toByteArray().decodeToString() == "%PDF-") }
+        }
+    }
 
     init { load() }
 
@@ -48,12 +63,13 @@ class BillingViewModel @Inject constructor(private val api: ApiService) : ViewMo
             isLoading.value = true
             loadError.value = null
             try {
-                val resp = api.getInvoices(size = 50)
-                if (resp.isSuccessful) {
-                    invoices.value = resp.body()?.data ?: emptyList()
-                } else {
-                    loadError.value = FailureText.http(resp.code())
+                val (rows, count) = com.bitnesttechs.hms.patient.core.network.allRecordPages { index ->
+                    val response = api.getInvoices(page = index, size = 50)
+                    if (!response.isSuccessful) throw HttpException(response)
+                    requireNotNull(response.body()?.data)
                 }
+                invoices.value = rows
+                invoiceCount.value = count
             } catch (e: Exception) {
                 loadError.value = FailureText.of(e)
             } finally {
@@ -68,20 +84,29 @@ class BillingViewModel @Inject constructor(private val api: ApiService) : ViewMo
      * SENT or PARTIALLY_PAID invoices only and rejects anything above the
      * balance, so its message is surfaced rather than replaced.
      */
-    fun pay(invoiceId: String, amount: Double, method: String, reference: String?, notes: String?) {
+    suspend fun detail(invoiceId: String): com.bitnesttechs.hms.patient.core.models.HospitalInvoiceDetail? {
+        val response = api.getInvoice(invoiceId)
+        return response.body()?.data?.takeIf { response.isSuccessful && it.invoice.id == invoiceId }
+    }
+
+    fun pay(invoiceId: String, amount: Double, method: String, reference: String?, notes: String?, operator: String? = null) {
+        if (!isPaying.compareAndSet(false, true)) return
         viewModelScope.launch {
-            isPaying.value = true
             try {
                 val resp = api.payInvoice(
                     invoiceId,
                     PatientPaymentRequest(
                         amount = amount,
                         paymentMethod = method,
-                        transactionReference = reference?.ifBlank { null },
+                        mobileMoneyOperator = operator.takeIf { method == "MOBILE_MONEY" },
+                        transactionReference = reference?.trim()?.ifBlank { null },
                         notes = notes?.ifBlank { null }
                     )
                 )
                 if (resp.isSuccessful) {
+                    resp.body()?.data?.takeIf { it.id == invoiceId }?.let { updated ->
+                        invoices.update { rows -> rows.map { if (it.id == invoiceId) updated else it } }
+                    }
                     _events.tryEmit(BillingEvent.PaymentRecorded)
                     load()
                 } else {

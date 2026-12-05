@@ -19,37 +19,45 @@ struct VitalsView: View {
         Group {
             if vm.isLoading, vm.vitals.isEmpty {
                 ProgressView("loading".localized)
+            } else if vm.vitals.isEmpty, vm.errorMessage != nil {
+                VStack {
+                    Text("vital_history_failed".localized)
+                    Button("retry".localized) { Task { await vm.load() } }
+                }
             } else if vm.vitals.isEmpty {
                 ContentUnavailableView("no_vitals".localized,
                                        systemImage: "heart.fill",
                                        description: Text("no_vitals_desc".localized))
             } else {
                 ScrollView {
+                    if let total = vm.total {
+                        Text(String(format: "vital_record_total".localized, total))
+                    }
                     // Latest readings card
                     if let latest = vm.vitals.first {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Latest Readings").font(.headline).padding(.horizontal)
+                            Text("latest_readings".localized).font(.headline).padding(.horizontal)
                             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                                 if latest.systolicBpMmHg != nil {
-                                    VitalTileView(label: "Blood Pressure", value: latest.bloodPressureDisplay, icon: "waveform.path.ecg", color: .red)
+                                    VitalTileView(label: "blood_pressure".localized, value: latest.bloodPressureDisplay, icon: "waveform.path.ecg", color: .red)
                                 }
                                 if latest.heartRateBpm != nil {
-                                    VitalTileView(label: "Heart Rate", value: latest.heartRateDisplay, icon: "heart.fill", color: .pink)
+                                    VitalTileView(label: "heart_rate".localized, value: latest.heartRateDisplay, icon: "heart.fill", color: .pink)
                                 }
                                 if latest.temperatureCelsius != nil {
-                                    VitalTileView(label: "Temperature", value: latest.temperatureDisplay, icon: "thermometer", color: .orange)
+                                    VitalTileView(label: "temperature".localized, value: latest.temperatureDisplay, icon: "thermometer", color: .orange)
                                 }
                                 if latest.spo2Percent != nil {
-                                    VitalTileView(label: "SpO₂", value: latest.oxygenDisplay, icon: "lungs.fill", color: .blue)
+                                    VitalTileView(label: "oxygen_saturation".localized, value: latest.oxygenDisplay, icon: "lungs.fill", color: .blue)
                                 }
                                 if latest.respiratoryRateBpm != nil {
-                                    VitalTileView(label: "Resp. Rate", value: latest.respiratoryRateDisplay, icon: "wind", color: .teal)
+                                    VitalTileView(label: "respiratory_rate".localized, value: latest.respiratoryRateDisplay, icon: "wind", color: .teal)
                                 }
                                 if latest.bloodGlucoseMgDl != nil {
-                                    VitalTileView(label: "Blood Glucose", value: latest.bloodGlucoseDisplay, icon: "drop.fill", color: .indigo)
+                                    VitalTileView(label: "blood_glucose".localized, value: latest.bloodGlucoseDisplay, icon: "drop.fill", color: .indigo)
                                 }
                                 if latest.weightKg != nil {
-                                    VitalTileView(label: "Weight", value: latest.weightDisplay, icon: "scalemass.fill", color: .purple)
+                                    VitalTileView(label: "weight".localized, value: latest.weightDisplay, icon: "scalemass.fill", color: .purple)
                                 }
                             }
                             .padding(.horizontal)
@@ -60,7 +68,7 @@ struct VitalsView: View {
                     // History list
                     if vm.vitals.count > 1 {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("History").font(.headline).padding(.horizontal).padding(.top)
+                            Text("history".localized).font(.headline).padding(.horizontal).padding(.top)
                             ForEach(vm.vitals) { vital in
                                 Button { selectedVital = vital } label: {
                                     VitalHistoryRow(vital: vital)
@@ -70,13 +78,19 @@ struct VitalsView: View {
                         }
                     } else if let only = vm.vitals.first {
                         Button { selectedVital = only } label: {
-                            Text("View Full Details")
+                            Text("vitals_full_details".localized)
                                 .font(.subheadline).bold()
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 10)
                         }
                         .buttonStyle(.borderedProminent)
                         .padding()
+                    }
+                    if vm.errorMessage != nil { Text("vital_history_failed".localized) }
+                    if vm.nextPage != nil {
+                        Button((vm.errorMessage == nil ? "disclosures_load_more" : "retry").localized) {
+                            Task { await vm.loadMore() }
+                        }.disabled(vm.isLoading)
                     }
                 }
             }
@@ -151,19 +165,22 @@ struct VitalDetailSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Recorded") {
-                    if let date = vital.recordedAt {
-                        HStack { Text("Date").foregroundColor(.secondary); Spacer(); Text(vital.recordedDateDisplay) }
+                Section("vitals_recorded".localized) {
+                    if vital.recordedAt != nil {
+                        HStack { Text("date".localized).foregroundColor(.secondary); Spacer(); Text(vital.recordedDateDisplay) }
                     }
                     if let src = vital.source, !src.isEmpty {
-                        HStack { Text("Source").foregroundColor(.secondary); Spacer(); Text(vital.sourceDisplay) }
+                        HStack { Text("vitals_source".localized).foregroundColor(.secondary); Spacer(); Text(vital.sourceDisplay) }
+                    }
+                    if let position = EnumLabel.label(.bodyPosition, vital.bodyPosition, rawFallback: true) {
+                        LabeledContent("vitals_body_position".localized, value: position)
                     }
                     if let by = vital.recordedByName, !by.isEmpty {
-                        HStack { Text("Recorded By").foregroundColor(.secondary); Spacer(); Text(by) }
+                        HStack { Text("vitals_recorded_by".localized).foregroundColor(.secondary); Spacer(); Text(by) }
                     }
                 }
 
-                Section("Readings") {
+                Section("vitals_readings".localized) {
                     ForEach(vital.allReadings, id: \.label) { reading in
                         HStack {
                             Text(reading.label).foregroundColor(.secondary)
@@ -172,21 +189,21 @@ struct VitalDetailSheet: View {
                         }
                     }
                     if vital.allReadings.isEmpty {
-                        Text("No detailed readings available").foregroundColor(.secondary)
+                        Text("vitals_no_detail".localized).foregroundColor(.secondary)
                     }
                 }
 
                 if let notes = vital.notes, !notes.isEmpty {
-                    Section("Notes") {
+                    Section("notes".localized) {
                         Text(notes)
                     }
                 }
             }
-            .navigationTitle("Vital Details")
+            .navigationTitle("vitals_details_title".localized)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
+                    Button("done".localized) { dismiss() }
                 }
             }
         }
@@ -199,12 +216,38 @@ final class VitalsViewModel: ObservableObject {
     @Published var isLoading = false
     @Published var errorMessage: String?
 
-    func load() async {
+    @Published var total: Int?
+    @Published var nextPage: Int? = 0
+    private let client: APIClient
+
+    init(client: APIClient = .shared) { self.client = client }
+    func load() async { await fetch(page: 0) }
+    func loadMore() async {
+        if let page = nextPage { await fetch(page: page) }
+    }
+
+    private func fetch(page: Int) async {
+        guard !isLoading else { return }
         isLoading = true
-        vitals = await (try? APIClient.shared.get(
-            APIEndpoints.vitals,
-            queryItems: [URLQueryItem(name: "limit", value: "20")]
-        )) ?? []
-        isLoading = false
+        errorMessage = nil
+        defer { isLoading = false }
+        do {
+            let slice: PageDTO<VitalSignDTO> = try await client.get(
+                "/me/patient/vitals/history",
+                queryItems: [URLQueryItem(name: "page", value: String(page)), URLQueryItem(name: "size", value: "10")]
+            )
+            guard slice.number == page, let count = slice.totalElements, let pages = slice.totalPages else {
+                throw APIError.unknown
+            }
+            var rows = page == 0 ? [] : vitals
+            var seen = Set(rows.compactMap { $0.id })
+            rows.append(contentsOf: slice.content.filter { row in
+                guard let id = row.id else { return true }
+                return seen.insert(id).inserted
+            })
+            vitals = rows
+            total = count
+            nextPage = page + 1 < pages ? page + 1 : nil
+        } catch { if !Task.isCancelled { errorMessage = error.localizedDescription } }
     }
 }

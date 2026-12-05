@@ -102,6 +102,41 @@ final class LocalizedKeyResolutionTests: XCTestCase {
 
     // MARK: - 1. Every `"key".localized` literal resolves
 
+    func testFamilyAccessLabelsUseKeysAvailableInAllThreeLanguages() throws {
+        let screens = [
+            "FamilyAccessView.swift": ["family_no_received_access", "since_with_value", "family_expires_on",
+                                       "revoke", "family_select_relationship", "grant_access", "cancel", "family_grant"],
+            "ProxyDetailView.swift": ["family_no_permissions", "family_expiring_soon", "revoke_access", "family_access_details"]
+        ]
+        for (file, keys) in screens {
+            let view = Self.appSourceDirectory.appendingPathComponent("Features/Misc").appendingPathComponent(file)
+            let source = stripComments(try String(contentsOf: view, encoding: .utf8))
+            for key in keys {
+                XCTAssertTrue(source.contains("\"\(key)\".localized"), "\(file) must localize \(key)")
+            }
+            for language in ["fr", "en", "es"] {
+                let strings = try bundle(language)
+                XCTAssertEqual(unresolved(Set(keys), in: strings), [], language)
+                for key in keys where key == "since_with_value" || key == "family_expires_on" {
+                    let format = strings.localizedString(forKey: key, value: nil, table: nil)
+                    XCTAssertEqual(format.components(separatedBy: "%@").count, 2, "\(language): \(key)")
+                }
+            }
+        }
+    }
+
+    func testSpanishAccountActivityLabelsAreTranslated() throws {
+        let english = try bundle("en")
+        let spanish = try bundle("es")
+        let url = Self.appSourceDirectory.appendingPathComponent("Resources/en.lproj/Localizable.strings")
+        let table = try XCTUnwrap(NSDictionary(contentsOf: url) as? [String: String])
+        for key in table.keys where key.hasPrefix("activity_") {
+            let value = spanish.localizedString(forKey: key, value: Self.missing, table: nil)
+            XCTAssertNotEqual(value, Self.missing, key)
+            XCTAssertNotEqual(value, english.localizedString(forKey: key, value: nil, table: nil), key)
+        }
+    }
+
     func testEveryLocalizedLiteralResolvesInBothBundles() throws {
         var keys = Set<String>()
         for source in try swiftSources() {
@@ -115,6 +150,17 @@ final class LocalizedKeyResolutionTests: XCTestCase {
             XCTAssertTrue(missing.isEmpty,
                           "\(missing.count) key(s) used with .localized resolve to nothing in "
                             + "\(language).lproj: \(missing.joined(separator: ", "))")
+        }
+    }
+
+    func testPaymentConfirmationUsesTheSelectedLanguage() throws {
+        let file = Self.appSourceDirectory.appendingPathComponent("Features/Billing/BillingView.swift")
+        let screen = stripComments(try String(contentsOf: file, encoding: .utf8))
+        let pattern = #"\.alert\(\s*"declaration_success"\.localized,[^}]*?Button\(\s*"([^"]+)"\.localized\)"#
+        let actions = matches(pattern, in: screen)
+        XCTAssertEqual(actions.count, 1)
+        for language in Self.languages {
+            XCTAssertTrue(unresolved(Set(actions), in: try bundle(language)).isEmpty)
         }
     }
 
@@ -149,6 +195,33 @@ final class LocalizedKeyResolutionTests: XCTestCase {
                           "\(missing.count) key-shaped literal(s) in Features/ resolve to nothing "
                             + "in \(language).lproj: \(missing.joined(separator: ", "))")
         }
+    }
+
+    func testPatientScreenLabelsUseTheInAppLanguage() throws {
+        let files = try swiftSources().filter { $0.pathComponents.contains("Features") }
+        XCTAssertGreaterThan(files.count, 9)
+        let literal = #"(?:\b(?:Label|Button|Text|Section|TextField|DatePicker|Picker|ProgressView|Toggle|LabeledContent|DisclosureGroup|SecureField|Menu|Link|GroupBox|Stepper|navigationTitle|alert|accessibilityLabel|ContentUnavailableView)\(\s*|\bStatusBadge\(text:\s*|\b(?:title|label):\s*)"([^"\\\n]*[A-Za-z][^"\\\n]*)"(?!\.localized)"#
+        for file in files {
+            let source = stripComments(try String(contentsOf: file, encoding: .utf8))
+            XCTAssertEqual(matches(literal, in: source), [], file.lastPathComponent)
+            let interpolatedPrefix = #"\bText\(\s*"([A-Za-z][^"\\\n]*)\\\("#
+            XCTAssertEqual(matches(interpolatedPrefix, in: source), [], file.lastPathComponent)
+        }
+    }
+
+    /// `staffName ?? "Doctor"` puts English on a French screen and no label
+    /// scan sees it: the literal is an operand, not a view argument. A
+    /// fallback shown to the patient is a key (`"doctor".localized`); a
+    /// capitalised literal after `??` anywhere in the app is refused.
+    func testNilCoalescingFallbacksAreNotEnglishLiterals() throws {
+        let fallback = #"\?\?\s*"([A-Z][a-z][^"\\\n]*)""#
+        let files = try swiftSources()
+        for file in files {
+            let source = stripComments(try String(contentsOf: file, encoding: .utf8))
+            XCTAssertEqual(matches(fallback, in: source), [], file.lastPathComponent)
+        }
+        XCTAssertEqual(matches(fallback, in: #"Text(appointment.staffName ?? "Doctor")"#), ["Doctor"])
+        XCTAssertEqual(matches(fallback, in: #"Text(appointment.staffName ?? "doctor".localized)"#), [])
     }
 
     // MARK: - 3. The constructed families, which no scan can see

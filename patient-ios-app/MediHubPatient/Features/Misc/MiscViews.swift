@@ -2,6 +2,7 @@ import SwiftUI
 
 struct NotificationsView: View {
     var embeddedInNav: Bool = true
+    var onOpen: (String?) -> Void = { _ in }
     @StateObject private var vm = NotificationsViewModel()
 
     var body: some View {
@@ -32,6 +33,7 @@ struct NotificationsView: View {
                 List(vm.notifications) { notif in
                     Button {
                         Task { await vm.markRead(notif) }
+                        onOpen(notif.type)
                     } label: {
                         NotificationRow(notification: notif)
                     }
@@ -40,6 +42,12 @@ struct NotificationsView: View {
                 .listStyle(.insetGrouped)
             }
         }
+        .safeAreaInset(edge: .top) {
+            Toggle("notifications_unread_only".localized, isOn: $vm.unreadOnly)
+                .padding(.horizontal)
+                .background(.background)
+        }
+        .onChange(of: vm.unreadOnly) { _, _ in Task { await vm.load() } }
         .navigationTitle("notifications".localized)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -68,7 +76,7 @@ struct NotificationRow: View {
                 .frame(width: 8, height: 8)
                 .padding(.top, 6)
             VStack(alignment: .leading, spacing: 4) {
-                Text(notification.title ?? "Notification")
+                Text(notification.title ?? "screen_notification".localized)
                     .font(.subheadline).bold()
                     .foregroundColor(notification.isRead ? .secondary : .primary)
                 Text(notification.message ?? "")
@@ -82,25 +90,53 @@ struct NotificationRow: View {
 
 @MainActor
 final class NotificationsViewModel: ObservableObject {
+    private let client: APIClient
+
+    init(client: APIClient = .shared) {
+        self.client = client
+    }
+
     @Published var notifications: [NotificationDTO] = []
     @Published var isLoading = false
     @Published var errorMessage: String?
     /// A failed mark-read is a one-shot alert; `errorMessage` is the list's own state.
     @Published var actionError: String?
 
-    var unreadCount: Int { notifications.filter { !$0.isRead }.count }
+    @Published private(set) var unreadCount: Int?
+
+    @Published var unreadOnly = false
+    private var latestLoad = UUID()
 
     func load() async {
+        let request = UUID()
+        latestLoad = request
         isLoading = true
         errorMessage = nil
+        let filter = unreadOnly
         do {
-            let page: PageDTO<NotificationDTO> = try await APIClient.shared.get(
-                APIEndpoints.notifications,
-                queryItems: [URLQueryItem(name: "page", value: "0"), URLQueryItem(name: "size", value: "50")]
-            )
-            notifications = page.content
+            var rows: [NotificationDTO] = []
+            var index = 0
+            while true {
+                var query = [URLQueryItem(name: "page", value: String(index)),
+                             URLQueryItem(name: "size", value: "50")]
+                if filter { query.append(URLQueryItem(name: "read", value: "false")) }
+                let page: PageDTO<NotificationDTO> = try await client.get(
+                    APIEndpoints.notifications, queryItems: query
+                )
+                guard request == latestLoad else { return }
+                rows.append(contentsOf: page.content)
+                index += 1
+                let hasMore = page.totalPages.map { index < $0 } ?? (page.last == false)
+                if !hasMore { break }
+            }
+            let counts: [String: Int]? = try? await client.get(APIEndpoints.notificationUnreadCount)
+            guard request == latestLoad else { return }
+            unreadCount = counts?["unreadCount"]
+            notifications = rows
         } catch {
-            // A failed load is an error, not an inbox with nothing in it.
+            guard request == latestLoad else { return }
+            notifications = []
+            unreadCount = nil
             errorMessage = error.localizedDescription
         }
         isLoading = false
@@ -112,7 +148,7 @@ final class NotificationsViewModel: ObservableObject {
     func markRead(_ notification: NotificationDTO) async {
         guard let id = notification.id, !notification.isRead else { return }
         do {
-            let _: NotificationDTO? = try await APIClient.shared.put(APIEndpoints.markNotificationRead(id: id))
+            let _: NotificationDTO? = try await client.put(APIEndpoints.markNotificationRead(id: id))
             await load()
         } catch {
             actionError = error.localizedDescription
@@ -121,7 +157,7 @@ final class NotificationsViewModel: ObservableObject {
 
     func markAllRead() async {
         do {
-            let _: [String: Int]? = try await APIClient.shared.put(APIEndpoints.markAllNotificationsRead)
+            let _: [String: Int]? = try await client.put(APIEndpoints.markAllNotificationsRead)
             await load()
         } catch {
             actionError = error.localizedDescription
@@ -168,6 +204,11 @@ struct HealthRecordsView: View {
 
             if vm.isLoading {
                 ProgressView("loading".localized).padding()
+            } else if (selectedTab == 5 && vm.plansFailed) || (selectedTab == 6 && vm.referralsFailed) {
+                VStack {
+                    Text("record_history_load_error".localized)
+                    Button("retry".localized) { Task { await vm.loadAll() } }
+                }.padding()
             } else {
                 switch selectedTab {
                 case 0: overviewTab
@@ -196,8 +237,7 @@ struct HealthRecordsView: View {
                 Text(String(format: "mrn_format".localized, mrn)).font(.subheadline)
             }
             let details = [profile?.dateOfBirth.map { String(format: "dob_format".localized, String($0.prefix(10))) },
-                           EnumLabel.label(.gender, profile?.gender, rawFallback: true),
-                           profile?.bloodType]
+                           EnumLabel.label(.gender, profile?.gender, rawFallback: true)]
                 .compactMap { $0 }
                 .filter { !$0.isEmpty }
             if !details.isEmpty {
@@ -205,6 +245,7 @@ struct HealthRecordsView: View {
                     .font(.subheadline)
                     .foregroundColor(.secondary)
             }
+            if let profile { RecordIdentity(profile: profile) }
             let primarySource = profile?.hospitalName
                 ?? profile?.primaryHospitalName
                 ?? profile?.hospitalId.map { String(format: "hospital_id_format".localized, $0) }
@@ -226,34 +267,25 @@ struct HealthRecordsView: View {
     private var overviewTab: some View {
         List {
             if let profile = vm.summary?.profile {
-                Section("Personal Information") {
-                    if let dob = profile.dateOfBirth { HStack { Text("Date of Birth").foregroundColor(.secondary); Spacer(); Text(dob) } }
-                    if let gender = profile.gender { HStack { Text("Gender").foregroundColor(.secondary); Spacer(); Text(EnumLabel.text(.gender, gender, rawFallback: true)) } }
-                    if let blood = profile.bloodType { HStack { Text("Blood Type").foregroundColor(.secondary); Spacer(); Text(blood) } }
+                Section("personal_information".localized) {
+                    if let dob = profile.dateOfBirth { HStack { Text("date_of_birth".localized).foregroundColor(.secondary); Spacer(); Text(RecordDateTime.calendarDay(dob)) } }
+                    if let gender = profile.gender { HStack { Text("gender".localized).foregroundColor(.secondary); Spacer(); Text(EnumLabel.text(.gender, gender, rawFallback: true)) } }
                 }
             }
-            Section("Allergies") {
+            Section("allergies".localized) {
                 let allergies = vm.summary?.allergies ?? []
                 if allergies.isEmpty {
-                    Text("No known allergies").foregroundColor(.secondary)
+                    Text("no_known_allergies".localized).foregroundColor(.secondary)
                 } else {
                     ForEach(allergies, id: \.self) {
                         Label($0, systemImage: "exclamationmark.triangle.fill").foregroundColor(.red)
                     }
                 }
             }
-            Section("Active Conditions") {
-                let conditions = vm.summary?.activeDiagnoses ?? []
+            Section("active_conditions".localized) {
+                let conditions = vm.summary?.conditions ?? []
                 if conditions.isEmpty {
-                    Text("No active conditions").foregroundColor(.secondary)
-                } else {
-                    ForEach(conditions, id: \.self) { Text($0) }
-                }
-            }
-            Section("Chronic Conditions") {
-                let conditions = vm.summary?.chronicConditions ?? []
-                if conditions.isEmpty {
-                    Text("No chronic conditions").foregroundColor(.secondary)
+                    Text("record_no_conditions".localized).foregroundColor(.secondary)
                 } else {
                     ForEach(conditions, id: \.self) { Text($0) }
                 }
@@ -277,7 +309,7 @@ struct HealthRecordsView: View {
                         Text(vital.allReadings.map { "\($0.label): \($0.value)" }.joined(separator: "  |  "))
                             .font(.subheadline)
                             .foregroundColor(.secondary)
-                        SourceLine(parts: [vital.hospitalName ?? vital.hospitalId.map { "Hospital ID \($0)" }, vital.recordedByName.map { "Recorded by \($0)" }, vital.sourceDisplay])
+                        SourceLine(parts: [vital.hospitalName ?? vital.hospitalId.map { String(format: "hospital_id_format".localized, $0) }, vital.recordedByName.map { String(format: "screen_recorded_by".localized, $0) }, vital.sourceDisplay])
                     }
                     .padding(.vertical, 4)
                 }
@@ -291,8 +323,8 @@ struct HealthRecordsView: View {
     private var encountersTab: some View {
         Group {
             if vm.encounters.isEmpty {
-                ContentUnavailableView("No Encounters", systemImage: "building.2.fill",
-                                       description: Text("No encounters found."))
+                ContentUnavailableView("no_encounters".localized, systemImage: "building.2.fill",
+                                       description: Text("screen_no_encounters_found".localized))
             } else {
                 List(vm.encounters) { enc in
                     VStack(alignment: .leading, spacing: 4) {
@@ -309,9 +341,11 @@ struct HealthRecordsView: View {
 
     private var labsTab: some View {
         Group {
-            if vm.labs.isEmpty {
-                ContentUnavailableView("No Lab Results", systemImage: "testtube.2",
-                                       description: Text("No lab results on file."))
+            if let error = vm.labsError {
+                Text(error)
+            } else if vm.labs.isEmpty {
+                ContentUnavailableView("no_lab_results".localized, systemImage: "testtube.2",
+                                       description: Text("screen_no_lab_results_on_file".localized))
             } else {
                 List(vm.labs) { lab in
                     VStack(alignment: .leading, spacing: 4) {
@@ -328,9 +362,11 @@ struct HealthRecordsView: View {
 
     private var medicationsTab: some View {
         Group {
-            if vm.medications.isEmpty {
-                ContentUnavailableView("No Medications", systemImage: "pill.fill",
-                                       description: Text("No medications on record."))
+            if let error = vm.medicationsError {
+                Text(error)
+            } else if vm.medications.isEmpty {
+                ContentUnavailableView("screen_no_medications".localized, systemImage: "pill.fill",
+                                       description: Text("screen_no_medications_on_record".localized))
             } else {
                 List(vm.medications) { med in
                     HStack {
@@ -354,21 +390,21 @@ struct HealthRecordsView: View {
     private var immunizationsTab: some View {
         Group {
             if vm.immunizations.isEmpty {
-                ContentUnavailableView("No Immunizations", systemImage: "syringe.fill",
-                                       description: Text("No immunization records."))
+                ContentUnavailableView("no_immunizations".localized, systemImage: "syringe.fill",
+                                       description: Text("screen_no_immunization_records".localized))
             } else {
                 List(vm.immunizations) { imm in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text(imm.vaccineName ?? "Vaccine").font(.headline)
+                            Text(imm.vaccineName ?? "screen_vaccine".localized).font(.headline)
                             Spacer()
                             StatusBadge(text: EnumLabel.text(.immunizationStatus, imm.status), color: "green")
                         }
                         if let provider = imm.provider {
-                            Text("By \(provider)").font(.caption).foregroundColor(.secondary)
+                            Text(String(format: "screen_by".localized, provider)).font(.caption).foregroundColor(.secondary)
                         }
                         if let date = imm.dateAdministered {
-                            Text(date).font(.caption2).foregroundColor(.secondary)
+                            Text(RecordDateTime.day(date)).font(.caption2).foregroundColor(.secondary)
                         }
                     }
                     .padding(.vertical, 4)
@@ -389,7 +425,7 @@ struct HealthRecordsView: View {
                 List(vm.treatmentPlans) { plan in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(alignment: .top) {
-                            Text(plan.title ?? "Treatment plan").font(.headline)
+                            Text(plan.title ?? "record_treatment_plan".localized).font(.headline)
                             Spacer()
                             // REVISIONS_REQUIRED printed as "Revisions_required",
                             // in English inside the French build.
@@ -398,9 +434,9 @@ struct HealthRecordsView: View {
                         if let goals = plan.goals, !goals.isEmpty {
                             Text(goals).font(.subheadline).foregroundColor(.secondary)
                         }
-                        if let doctor = plan.doctorName, !doctor.isEmpty {
-                            SourceLine(parts: [String(format: "created_by_format".localized, doctor)])
-                        }
+                        SourceLine(parts: [plan.doctorName.map { String(format: "created_by_format".localized, $0) }, plan.hospitalName])
+                        if let timeline = plan.timelineSummary { LabeledContent("record_treatment_plan_timeline".localized, value: timeline) }
+                        if let followUp = plan.followUpSummary { LabeledContent("record_treatment_plan_follow_up".localized, value: followUp) }
                         let dates = [plan.startDate, plan.endDate].compactMap { $0?.prefix(10) }
                         if !dates.isEmpty {
                             Text(dates.joined(separator: " - ")).font(.caption2).foregroundColor(.secondary)
@@ -424,7 +460,7 @@ struct HealthRecordsView: View {
                 List(vm.referrals) { referral in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(alignment: .top) {
-                            Text(referral.toSpecialty ?? "referrals".localized).font(.headline)
+                            Text(EnumLabel.label(.referralSpecialty, referral.toSpecialty, rawFallback: true) ?? "referrals".localized).font(.headline)
                             Spacer()
                             StatusBadge(text: EnumLabel.text(.referralStatus, referral.status), color: "blue")
                         }
@@ -437,6 +473,13 @@ struct HealthRecordsView: View {
                         SourceLine(parts: [referral.toHospitalName,
                                            referral.fromDoctorName.map { String(format: "referral_from_format".localized, $0) },
                                            EnumLabel.label(.referralUrgency, referral.urgency)])
+                        if let type = EnumLabel.label(.referralType, referral.referralType) { Text(type) }
+                        if let time = referral.scheduledAppointmentAt {
+                            LabeledContent("record_referral_appointment".localized, value: time)
+                        }
+                        if let location = referral.appointmentLocation {
+                            LabeledContent("record_referral_appointment_location".localized, value: location)
+                        }
                         if let date = referral.referralDate {
                             Text(String(date.prefix(10))).font(.caption2).foregroundColor(.secondary)
                         }
@@ -494,8 +537,13 @@ struct TabChip: View {
 
 @MainActor
 final class HealthRecordsViewModel: ObservableObject {
+    private let client: APIClient
+    init(client: APIClient = .shared) { self.client = client }
+
     @Published var summary: HealthSummaryDTO?
     @Published var encounters: [EncounterDTO] = []
+    @Published var labsError: String?
+    @Published var medicationsError: String?
     @Published var labs: [LabResultDTO] = []
     @Published var medications: [MedicationDTO] = []
     @Published var immunizations: [ImmunizationDTO] = []
@@ -503,52 +551,73 @@ final class HealthRecordsViewModel: ObservableObject {
     @Published var referrals: [ReferralDTO] = []
     @Published var isLoading = false
 
+    @Published var plansFailed = false
+    @Published var referralsFailed = false
+
     func loadAll() async {
+        guard !isLoading else { return }
+        labsError = nil
+        medicationsError = nil
+        plansFailed = false
+        referralsFailed = false
         isLoading = true
         await withTaskGroup(of: Void.self) { group in
             group.addTask { @MainActor in
-                self.summary = try? await APIClient.shared.get(APIEndpoints.healthSummary)
+                self.summary = try? await self.client.get(APIEndpoints.healthSummary)
             }
             group.addTask { @MainActor in
-                self.encounters = await (try? APIClient.shared.get(APIEndpoints.encounters)) ?? []
+                self.encounters = await (try? self.client.get(APIEndpoints.encounters)) ?? []
             }
             group.addTask { @MainActor in
-                self.labs = await (try? APIClient.shared.get(
-                    APIEndpoints.labResults,
-                    queryItems: [URLQueryItem(name: "limit", value: "50")]
-                )) ?? []
+                var rows = [LabResultDTO]()
+                do {
+                    while true {
+                        let batch: [LabResultDTO] = try await self.client.get(APIEndpoints.labResults, queryItems: [
+                            URLQueryItem(name: "limit", value: "50"), URLQueryItem(name: "offset", value: String(rows.count))
+                        ])
+                        rows.append(contentsOf: batch)
+                        if batch.count < 50 { break }
+                    }
+                    self.labs = rows
+                } catch { self.labs = []; self.labsError = error.localizedDescription }
             }
             group.addTask { @MainActor in
-                self.medications = await (try? APIClient.shared.get(
-                    APIEndpoints.medications,
-                    queryItems: [URLQueryItem(name: "limit", value: "50")]
-                )) ?? []
-            }
-            group.addTask { @MainActor in
-                self.immunizations = await (try? APIClient.shared.get(APIEndpoints.immunizations)) ?? []
-            }
-            group.addTask { @MainActor in
-                let page: PageDTO<TreatmentPlanDTO>? = try? await APIClient.shared.get(
-                    APIEndpoints.treatmentPlans,
-                    queryItems: [URLQueryItem(name: "page", value: "0"),
-                                 URLQueryItem(name: "size", value: "50")]
-                )
-                if let content = page?.content {
-                    self.treatmentPlans = content
-                } else {
-                    self.treatmentPlans = await (try? APIClient.shared.get(APIEndpoints.treatmentPlans)) ?? []
+                do {
+                    let result: ([MedicationDTO], Int?) = try await self.client.allRecordPages(APIEndpoints.medications + "/page")
+                    self.medications = result.0
+                } catch {
+                    self.medications = []
+                    self.medicationsError = error.localizedDescription
                 }
             }
             group.addTask { @MainActor in
-                if let list: [ReferralDTO] = try? await APIClient.shared.get(APIEndpoints.referrals) {
-                    self.referrals = list
-                } else {
-                    let page: PageDTO<ReferralDTO>? = try? await APIClient.shared.get(
-                        APIEndpoints.referrals,
-                        queryItems: [URLQueryItem(name: "page", value: "0"),
-                                     URLQueryItem(name: "size", value: "50")]
-                    )
-                    self.referrals = page?.content ?? []
+                self.immunizations = await (try? self.client.get(APIEndpoints.immunizations)) ?? []
+            }
+            group.addTask { @MainActor in
+                do {
+                    var rows = [TreatmentPlanDTO]()
+                    var seen = Set<String>()
+                    var index = 0
+                    while true {
+                        let page: PageDTO<TreatmentPlanDTO> = try await self.client.get(APIEndpoints.treatmentPlans,
+                            queryItems: [URLQueryItem(name: "page", value: String(index)),
+                                         URLQueryItem(name: "size", value: "50")])
+                        rows += page.content.filter { row in row.id.map { seen.insert($0).inserted } ?? true }
+                        index += 1
+                        if page.content.isEmpty || (index >= (page.totalPages ?? 0) && page.last != false) { break }
+                    }
+                    self.treatmentPlans = rows
+                } catch {
+                    self.treatmentPlans = []
+                    self.plansFailed = true
+                }
+            }
+            group.addTask { @MainActor in
+                do {
+                    self.referrals = try await self.client.get(APIEndpoints.referrals)
+                } catch {
+                    self.referrals = []
+                    self.referralsFailed = true
                 }
             }
         }

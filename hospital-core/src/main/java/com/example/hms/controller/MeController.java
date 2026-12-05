@@ -1,5 +1,7 @@
 package com.example.hms.controller;
 
+import com.example.hms.service.support.LabValueRedaction;
+import com.example.hms.security.ClinicalActor;
 import com.example.hms.exception.BusinessException;
 import com.example.hms.exception.ResourceNotFoundException;
 import com.example.hms.model.Hospital;
@@ -284,7 +286,9 @@ public class MeController {
         // which hospital the caller is at.
         UUID hospitalId = perPatientScope();
         List<DoctorResultQueueItemDTO> items = resultReviewService.getResultReviewQueue(userId, hospitalId);
-        return ResponseEntity.ok(ApiResponseWrapper.success(items));
+        // QA D5020 review (F1): a super-admin reaches this through the inherited doctor role; no value for them.
+        return ResponseEntity.ok(ApiResponseWrapper.success(ClinicalActor.isAdministrativeLabReader()
+            ? LabValueRedaction.resultQueue(items) : items));
     }
 
     @Operation(summary = "Get compact patient snapshot for drawer",
@@ -299,7 +303,9 @@ public class MeController {
             @PathVariable UUID patientId, Authentication auth) {
         UUID hospitalId = perPatientScope();
         PatientSnapshotDTO snapshot = patientSnapshotService.getSnapshot(patientId, hospitalId);
-        return ResponseEntity.ok(ApiResponseWrapper.success(snapshot));
+        // QA D5020 review (F1): a super-admin reaches this through inherited clinical roles; labs without values.
+        return ResponseEntity.ok(ApiResponseWrapper.success(ClinicalActor.isAdministrativeLabReader()
+            ? LabValueRedaction.snapshot(snapshot) : snapshot));
     }
 
     /* ---------- Resolution chain ---------- */

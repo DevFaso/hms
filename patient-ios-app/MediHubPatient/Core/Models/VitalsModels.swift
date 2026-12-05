@@ -30,8 +30,16 @@ struct VitalSignDTO: Codable, Identifiable {
     // Computed display helpers
 
     var sourceDisplay: String {
-        guard let src = source, !src.isEmpty else { return "—" }
-        return EnumLabel.text(.vitalSource, src)
+        guard let src = source?.trimmingCharacters(in: .whitespacesAndNewlines), !src.isEmpty else { return "—" }
+        // `source` is free text on the server: a value this build has no label
+        // for is shown humanised ("WARD_MONITOR" → "Ward monitor"), never
+        // hidden behind "Unknown".
+        let label = EnumLabel.label(.vitalSource, src, rawFallback: true) ?? src
+        guard label == src else { return label }
+        let words = src.replacingOccurrences(of: "_", with: " ")
+            .replacingOccurrences(of: "-", with: " ")
+            .lowercased()
+        return words.prefix(1).uppercased() + String(words.dropFirst())
     }
 
     var bloodPressureDisplay: String {
@@ -53,7 +61,7 @@ struct VitalSignDTO: Codable, Identifiable {
     }
 
     var respiratoryRateDisplay: String {
-        respiratoryRateBpm.map { "\($0) breaths/min" } ?? "—"
+        respiratoryRateBpm.map { String(format: "vitals_breaths_per_minute".localized, $0) } ?? "—"
     }
 
     var bloodGlucoseDisplay: String {
@@ -80,28 +88,25 @@ struct VitalSignDTO: Codable, Identifiable {
     /// All available readings for detail display
     var allReadings: [(label: String, value: String)] {
         var readings: [(String, String)] = []
-        if let s = systolicBpMmHg, let d = diastolicBpMmHg { readings.append(("Blood Pressure", "\(s)/\(d) mmHg")) }
-        if let hr = heartRateBpm { readings.append(("Heart Rate", "\(hr) bpm")) }
-        if let rr = respiratoryRateBpm { readings.append(("Respiratory Rate", "\(rr) breaths/min")) }
-        if let o2 = spo2Percent { readings.append(("SpO₂", "\(o2)%")) }
-        if let t = temperatureCelsius { readings.append(("Temperature", String(format: "%.1f °C", t))) }
-        if let bg = bloodGlucoseMgDl { readings.append(("Blood Glucose", "\(bg) mg/dL")) }
-        if let w = weightKg { readings.append(("Weight", String(format: "%.1f kg", w))) }
+        if let s = systolicBpMmHg, let d = diastolicBpMmHg { readings.append(("blood_pressure".localized, "\(s)/\(d) mmHg")) }
+        if let hr = heartRateBpm { readings.append(("heart_rate".localized, "\(hr) bpm")) }
+        if let rr = respiratoryRateBpm { readings.append(("respiratory_rate".localized, String(format: "vitals_breaths_per_minute".localized, rr))) }
+        if let o2 = spo2Percent { readings.append(("oxygen_saturation".localized, "\(o2)%")) }
+        if let t = temperatureCelsius { readings.append(("temperature".localized, String(format: "%.1f °C", t))) }
+        if let bg = bloodGlucoseMgDl { readings.append(("blood_glucose".localized, "\(bg) mg/dL")) }
+        if let w = weightKg { readings.append(("weight".localized, String(format: "%.1f kg", w))) }
         return readings
     }
 
     /// Formatted date for display
     var recordedDateDisplay: String {
         guard let raw = recordedAt else { return "—" }
-        let isoFormatter = ISO8601DateFormatter()
-        isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = isoFormatter.date(from: raw) {
-            return date.formatted(date: .abbreviated, time: .shortened)
-        }
-        isoFormatter.formatOptions = [.withInternetDateTime]
-        if let date = isoFormatter.date(from: raw) {
-            return date.formatted(date: .abbreviated, time: .shortened)
-        }
-        return String(raw.prefix(10))
+        if let timestamp = RecordDateTime.display(raw) { return timestamp }
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.dateFormat = "yyyy-MM-dd"
+        guard let date = parser.date(from: raw) else { return raw }
+        return date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted)
+            .locale(Locale(identifier: LocalizationManager.shared.currentLanguage)))
     }
 }

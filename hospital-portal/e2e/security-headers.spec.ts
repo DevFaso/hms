@@ -10,12 +10,12 @@
  *     --project=chromium --no-deps
  *
  * Every main journey screen is opened as its working role (API mocked) and the
- * spec fails on ANY CSP violation, enforced or report-only, so the policy can
- * be switched from Report-Only to enforced with evidence.
+ * spec fails on ANY CSP violation, so a policy change, a new inline script or
+ * a javascript: link is caught before the enforced policy blocks a screen.
  */
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures/test-fixtures';
-import { signInAs } from './helpers/role-session';
+import { signInAs, TEST_ID } from './helpers/role-session';
 import { MAIN_JOURNEY_ROLES, MAIN_JOURNEY_ROUTES } from './helpers/main-journey-routes';
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -100,10 +100,31 @@ test('blob previews (image, PDF frame, audio) are allowed', async ({ page, baseU
   expect(await violations()).toEqual([]);
 });
 
-for (const path of MAIN_JOURNEY_ROUTES) {
+test('the login help links open their dialogs with no CSP violation', async ({ page }) => {
+  const violations = await recordViolations(page);
+  await headersOrSkip(page, '/login');
+  for (const link of await page.locator('.forgot-links a.forgot-link[href="#"]').all()) {
+    await link.click();
+    await page.keyboard.press('Escape');
+  }
+  expect(page.url()).not.toContain('#');
+  expect(await violations()).toEqual([]);
+});
+
+/** Screens outside the main journey list: dashboard, a patient chart, super-admin. */
+const EXTRA_CSP_ROUTES: Readonly<Record<string, string>> = {
+  '/dashboard': 'ROLE_DOCTOR',
+  [`/patients/${TEST_ID}`]: 'ROLE_DOCTOR',
+  '/super-admin': 'ROLE_SUPER_ADMIN',
+  '/super-admin/audit-search': 'ROLE_SUPER_ADMIN',
+  '/platform': 'ROLE_SUPER_ADMIN',
+};
+
+for (const path of [...MAIN_JOURNEY_ROUTES, ...Object.keys(EXTRA_CSP_ROUTES)]) {
   test(`${path} loads with no CSP violation`, async ({ page, baseURL }) => {
     const violations = await recordViolations(page);
-    await signInAs(page, MAIN_JOURNEY_ROLES[path] ?? 'ROLE_PATIENT', baseURL!);
+    const role = EXTRA_CSP_ROUTES[path] ?? MAIN_JOURNEY_ROLES[path] ?? 'ROLE_PATIENT';
+    await signInAs(page, role, baseURL!);
     await headersOrSkip(page, path);
     await expect(page.locator('#boot-screen')).toHaveCount(0, { timeout: 15_000 });
     await page.waitForLoadState('networkidle');

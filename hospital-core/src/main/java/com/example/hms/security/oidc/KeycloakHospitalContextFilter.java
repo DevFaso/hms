@@ -108,7 +108,8 @@ public class KeycloakHospitalContextFilter extends OncePerRequestFilter {
                     response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                     return;
                 }
-                HospitalContext context = resolver.resolve(jwtAuth.getToken(), jwtAuth.getName());
+                HospitalContext context = resolver.resolve(jwtAuth.getToken(), jwtAuth.getName(),
+                    com.example.hms.security.ActingHospitalRoles.sessionRolesOf(jwtAuth));
                 context = actingScopeResolver.withHeader(context, request);
                 // Q10, option A: a SUPER_ADMIN realm role the assignment table
                 // does not back grants no authority either.

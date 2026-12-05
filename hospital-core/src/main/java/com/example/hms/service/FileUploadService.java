@@ -342,7 +342,9 @@ public class FileUploadService {
      * record it (and its malware check); returns the SHA-256 (hex).
      *
      * @throws IllegalArgumentException when the malware check refused the
-     *         file: it is kept, unserved, and the upload is not linked
+     *         file: it is not kept, and the upload is not linked
+     * @throws com.example.hms.upload.UploadScanUnavailableException when the
+     *         malware check could not answer: it is not kept either
      */
     private String storeUpload(String subdirectory, String filename, MultipartFile file, VettedUpload vetted,
                                UploadKind kind, UUID uploaderId) throws IOException {
@@ -364,8 +366,14 @@ public class FileUploadService {
         }
         String sha256 = HexFormat.of().formatHex(digest.digest());
         if (ledger != null) {
-            UploadScanStatus status = ledger.record(new UploadLedger.StoredUpload(
-                key, kind, contentType, size, sha256, uploaderId, null));
+            UploadScanStatus status;
+            try {
+                status = ledger.record(new UploadLedger.StoredUpload(
+                    key, kind, contentType, size, sha256, uploaderId, null));
+            } catch (UploadRefusedException refused) {
+                // The scanner refused it and it was removed: the same 400 as any other refusal of the file.
+                throw new IllegalArgumentException(refused.getMessage(), refused);
+            }
             if (status == UploadScanStatus.INFECTED) {
                 throw new IllegalArgumentException(
                     com.example.hms.utility.MessageUtil.resolveOrRaw(MSG_UPLOAD_BLOCKED));

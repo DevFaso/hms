@@ -19,6 +19,15 @@ public interface UploadScanner {
     String engine();
 
     /**
+     * Whether an upload this scanner cannot clear is refused. A real scanner
+     * fails closed: a file it could not check is not taken
+     * ({@link UploadScanGate}). Only the stand-in that scans nothing says no.
+     */
+    default boolean enforced() {
+        return true;
+    }
+
+    /**
      * Check one stored file. An exception counts as {@link Verdict#UNKNOWN}.
      */
     Verdict scan(Upload upload) throws IOException;

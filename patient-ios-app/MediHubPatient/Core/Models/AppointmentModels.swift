@@ -88,6 +88,7 @@ struct RescheduleAppointmentRequest: Encodable {
 /// available provider when staffId is nil; endTime defaults to
 /// startTime + 30 min. reason <= 500, notes <= 1000.
 struct BookAppointmentRequest: Encodable {
+    var bookingRequestId: String = UUID().uuidString
     let hospitalId: String
     let departmentId: String
     let staffId: String?

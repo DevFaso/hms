@@ -472,6 +472,83 @@ class PharmacyClaimServiceImplTest {
     }
 
     @Test
+    @DisplayName("review of #1482: a payer decision locks the fill before it reads the claim, so a return committed meanwhile is kept")
+    void d5041_aDecisionLocksTheFillFirstAndKeepsTheReturn() {
+        PharmacyClaim existing = draftClaim();
+        existing.setClaimStatus(PharmacyClaimStatus.ACCEPTED);
+        // The return committed while the payer's payment was being recorded: the row the lock holder left.
+        existing.setReturnedAmount(new BigDecimal("60"));
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(claimRepository.findDispenseIdById(existing.getId())).thenReturn(Optional.of(dispenseId));
+        when(dispenseRepository.findLockedById(dispenseId)).thenReturn(Optional.of(dispense));
+        when(claimRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
+        when(claimRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(claimMapper.toResponseDTO(any())).thenReturn(PharmacyClaimResponseDTO.builder().build());
+
+        service.markPaid(existing.getId(), null);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(dispenseRepository, claimRepository);
+        order.verify(dispenseRepository).findLockedById(dispenseId);
+        order.verify(claimRepository).findById(existing.getId());
+        order.verify(claimRepository).save(org.mockito.ArgumentMatchers.argThat(c ->
+                c.getClaimStatus() == PharmacyClaimStatus.PAID && c.getReturnedAmount().compareTo(new BigDecimal("60")) == 0));
+    }
+
+    @Test
+    @DisplayName("review of #1482: the claim row carries a version, so a writer that skipped the lock fails instead of overwriting")
+    void d5041_theClaimIsVersioned() throws NoSuchFieldException {
+        assertThat(PharmacyClaim.class.getDeclaredField("version")
+                .isAnnotationPresent(jakarta.persistence.Version.class)).isTrue();
+    }
+
+    @Test
+    @DisplayName("review of #1482: a return after the payer paid leaves a credit due, which a money desk records settled once")
+    void d5041_aCreditDueIsSettledOnce() {
+        PharmacyClaim existing = draftClaim();
+        existing.setClaimStatus(PharmacyClaimStatus.PAID);
+        existing.setAmount(new BigDecimal("180"));
+        existing.setReturnedAmount(new BigDecimal("60"));
+        assertThat(existing.creditDue()).isEqualByComparingTo("60");
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(claimRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
+        when(claimRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(claimMapper.toResponseDTO(any())).thenReturn(PharmacyClaimResponseDTO.builder().build());
+
+        service.markCreditCleared(existing.getId());
+
+        assertThat(existing.creditDue()).isEqualByComparingTo("0");
+        assertThat(existing.getCreditClearedAmount()).isEqualByComparingTo("60");
+        assertThat(existing.getCreditClearedAt()).isNotNull();
+        verify(support).logAudit(eq(com.example.hms.enums.AuditEventType.PHARMACY_CLAIM_CREDIT_CLEARED),
+                eq("Pharmacy claim credit settled with the payer: 60 XOF"), eq(existing.getId().toString()), any());
+        UUID claimId = existing.getId();
+        assertThatThrownBy(() -> service.markCreditCleared(claimId))
+                .isInstanceOf(BusinessException.class)
+                .extracting("messageKey").isEqualTo("pharmacy.claim.noCreditDue");
+
+        // An ACCEPTED claim owes nothing back: the payer pays what is left.
+        existing.setClaimStatus(PharmacyClaimStatus.ACCEPTED);
+        existing.setCreditClearedAmount(BigDecimal.ZERO);
+        assertThat(existing.creditDue()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    @DisplayName("review of #1482: only whoever records the payer's decisions settles a credit")
+    void d5041_onlyThePayerDeskSettlesACredit() {
+        PharmacyClaim existing = draftClaim();
+        existing.setClaimStatus(PharmacyClaimStatus.PAID);
+        existing.setReturnedAmount(new BigDecimal("60"));
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(claimRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
+        when(roleValidator.canRecordPayerDecision(any(), eq(hospitalId))).thenReturn(false);
+        UUID claimId = existing.getId();
+
+        assertThatThrownBy(() -> service.markCreditCleared(claimId))
+                .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+        verify(claimRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("markPaid: rejects transition from SUBMITTED (must be ACCEPTED first)")
     void payRejectsFromSubmitted() {
         PharmacyClaim existing = draftClaim();
@@ -769,6 +846,47 @@ class PharmacyClaimServiceImplTest {
                 .thenReturn(PharmacyClaimResponseDTO.builder().build());
 
         assertThat(service.getClaim(UUID.randomUUID())).isNotNull();
+    }
+
+    @Test
+    @DisplayName("QA D5041: a claim's single read lists what each return took off it; the patient's own list carries none")
+    void d5041_aClaimReadListsItsAdjustments() {
+        com.example.hms.repository.pharmacy.PharmacyClaimAdjustmentRepository adjustments =
+                mock(com.example.hms.repository.pharmacy.PharmacyClaimAdjustmentRepository.class);
+        service.setAdjustmentRepository(adjustments);
+        PharmacyClaim existing = draftClaim();
+        existing.setClaimStatus(PharmacyClaimStatus.ACCEPTED);
+        UUID returnId = UUID.randomUUID();
+        com.example.hms.model.pharmacy.PharmacyClaimAdjustment taken =
+                com.example.hms.model.pharmacy.PharmacyClaimAdjustment.builder()
+                        .claimId(existing.getId()).returnTransactionId(returnId).amount(new BigDecimal("-60"))
+                        .claimStatus(PharmacyClaimStatus.ACCEPTED).reason("PATIENT_RETURN").build();
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(claimRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
+        when(adjustments.findByClaimIdOrderByCreatedAtAsc(existing.getId())).thenReturn(java.util.List.of(taken));
+        when(claimMapper.toResponseDTO(existing)).thenAnswer(inv -> PharmacyClaimResponseDTO.builder().build());
+
+        PharmacyClaimResponseDTO staffRead = service.getClaim(existing.getId());
+
+        assertThat(staffRead.getAdjustments()).singleElement().satisfies(a -> {
+            assertThat(a.getReturnTransactionId()).isEqualTo(returnId);
+            assertThat(a.getAmount()).isEqualByComparingTo("-60");
+            assertThat(a.getClaimStatus()).isEqualTo("ACCEPTED");
+            assertThat(a.getReason()).isEqualTo("PATIENT_RETURN");
+        });
+
+        // The patient's own list: the trail stays on the staff read (D1960), the net amount does not move.
+        when(claimRepository.findByPatientId(eq(patientId), any()))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(java.util.List.of(existing)));
+        when(claimMapper.toResponseDTO(existing)).thenAnswer(inv -> PharmacyClaimResponseDTO.builder()
+                .netAmount(new BigDecimal("120")).adjustments(java.util.List.of(
+                        com.example.hms.payload.dto.pharmacy.PharmacyClaimAdjustmentDTO.builder().reason("PATIENT_RETURN").build()))
+                .build());
+        var mine = service.listByPatientForSelf(patientId, org.springframework.data.domain.PageRequest.of(0, 20));
+        assertThat(mine.getContent()).singleElement().satisfies(c -> {
+            assertThat(c.getAdjustments()).isNull();
+            assertThat(c.getNetAmount()).isEqualByComparingTo("120");
+        });
     }
 
     @Test

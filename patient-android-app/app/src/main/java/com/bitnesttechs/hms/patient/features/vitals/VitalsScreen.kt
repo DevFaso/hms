@@ -27,8 +27,8 @@ import com.bitnesttechs.hms.patient.ui.theme.BrandSoft
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VitalsScreen(onBack: () -> Unit = {}, viewModel: VitalsViewModel = hiltViewModel()) {
-    val vitals by viewModel.vitals.collectAsState()
-    val isLoading by viewModel.isLoading.collectAsState()
+    val history by viewModel.history.collectAsState()
+    val vitals = history.vitals
     var selectedVital by remember { mutableStateOf<VitalSignDto?>(null) }
 
     Scaffold(
@@ -45,7 +45,7 @@ fun VitalsScreen(onBack: () -> Unit = {}, viewModel: VitalsViewModel = hiltViewM
             )
         }
     ) { padding ->
-        if (isLoading) {
+        if (history.loading && vitals.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = BrandPrimary)
             }
@@ -57,6 +57,8 @@ fun VitalsScreen(onBack: () -> Unit = {}, viewModel: VitalsViewModel = hiltViewM
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            history.total?.let { total -> item { Text(stringResource(R.string.vital_record_total, total)) } }
+            if (history.total == 0L) item { Text(stringResource(R.string.no_vitals)) }
             // Latest vitals grid
             vitals.firstOrNull()?.let { latest ->
                 item {
@@ -84,7 +86,7 @@ fun VitalsScreen(onBack: () -> Unit = {}, viewModel: VitalsViewModel = hiltViewM
                             Spacer(Modifier.height(8.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 latest.temperatureDisplay?.let { VitalTile(stringResource(R.string.temperature), it, Icons.Default.Thermostat, color = Color(0xFFFB8C00), modifier = Modifier.weight(1f)) }
-                                latest.oxygenDisplay?.let { VitalTile("SpO₂", it, Icons.Default.Air, color = Color(0xFF1E88E5), modifier = Modifier.weight(1f)) }
+                                latest.oxygenDisplay?.let { VitalTile(stringResource(R.string.oxygen_saturation), it, Icons.Default.Air, color = Color(0xFF1E88E5), modifier = Modifier.weight(1f)) }
                             }
                             Spacer(Modifier.height(8.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -105,6 +107,12 @@ fun VitalsScreen(onBack: () -> Unit = {}, viewModel: VitalsViewModel = hiltViewM
                 item { Text(stringResource(R.string.history), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
                 items(vitals.drop(1)) { vital ->
                     VitalHistoryRow(vital, onClick = { selectedVital = vital })
+                }
+            }
+            if (history.failed) item { Text(stringResource(R.string.vital_history_failed)) }
+            if (history.nextPage != null) item {
+                TextButton(onClick = viewModel::load, enabled = !history.loading) {
+                    Text(stringResource(if (history.failed) R.string.retry else R.string.sharing_load_more))
                 }
             }
             item { Spacer(Modifier.height(16.dp)) }
@@ -180,7 +188,7 @@ private fun VitalDetailDialog(vital: VitalSignDto, onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(stringResource(R.string.vitals_recorded), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                VitalRow("Date/Time", vital.recordedDateDisplay)
+                VitalRow(stringResource(R.string.vitals_date_time), vital.recordedDateDisplay)
                 vital.sourceDisplay?.let { VitalRow(stringResource(R.string.vitals_source), it) }
                 vital.recordedByName?.let { VitalRow(stringResource(R.string.vitals_recorded_by), it) }
                 HorizontalDivider()
@@ -193,12 +201,12 @@ private fun VitalDetailDialog(vital: VitalSignDto, onDismiss: () -> Unit) {
                 vital.respiratoryRateDisplay?.let { VitalRow(stringResource(R.string.respiratory_rate), it) }
                 vital.bloodGlucoseDisplay?.let { VitalRow(stringResource(R.string.glucose), it) }
                 vital.weightDisplay?.let { VitalRow(stringResource(R.string.weight), it) }
-                vital.bodyPosition?.let { VitalRow("Body Position", it.replace("_", " ").replaceFirstChar { c -> c.uppercase() }) }
+                vital.bodyPositionDisplay?.let { VitalRow(stringResource(R.string.vitals_body_position), it) }
 
                 if (vital.clinicallySignificant == true) {
                     HorizontalDivider()
                     Surface(shape = RoundedCornerShape(8.dp), color = Color(0xFFFEF3C7)) {
-                        Text("⚠ Clinically Significant", modifier = Modifier.padding(8.dp),
+                        Text(stringResource(R.string.vitals_clinically_significant), modifier = Modifier.padding(8.dp),
                             style = MaterialTheme.typography.labelSmall, color = Color(0xFF92400E),
                             fontWeight = FontWeight.SemiBold)
                     }

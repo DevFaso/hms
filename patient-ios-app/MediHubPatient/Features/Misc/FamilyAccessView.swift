@@ -20,6 +20,8 @@ struct FamilyAccessView: View {
 
     private var content: some View {
         VStack(spacing: 0) {
+            if let reason = vm.errorMessage { Text(reason).foregroundStyle(.red) }
+            if !vm.isLoading, let notice = vm.notice { Text(notice.localized).padding(.horizontal) }
             Picker("", selection: $selectedTab) {
                 Text("granted_by_me".localized).tag(0)
                 Text("access_i_have".localized).tag(1)
@@ -28,7 +30,7 @@ struct FamilyAccessView: View {
             .padding()
 
             if vm.isLoading {
-                ProgressView("Loading…").padding()
+                ProgressView("loading".localized).padding()
             } else if selectedTab == 0 {
                 grantedByMeTab
             } else {
@@ -38,8 +40,8 @@ struct FamilyAccessView: View {
         .navigationTitle("family_access".localized)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button { showGrantSheet = true } label: {
-                    Image(systemName: "plus.circle.fill")
+                if vm.rights?.grantFamilyAccess == true {
+                    Button { showGrantSheet = true } label: { Image(systemName: "plus.circle.fill") }
                 }
             }
         }
@@ -54,17 +56,13 @@ struct FamilyAccessView: View {
     private var grantedByMeTab: some View {
         Group {
             if vm.grantedByMe.isEmpty {
-                ContentUnavailableView("No Proxies Granted", systemImage: "person.2.slash",
-                                       description: Text("You haven't granted access to anyone. Tap + to add."))
+                ContentUnavailableView("screen_no_proxies_granted".localized, systemImage: "person.2.slash",
+                                       description: Text("family_no_grants".localized))
             } else {
                 List {
                     ForEach(vm.grantedByMe) { proxy in
-                        NavigationLink(destination: ProxyDetailView(
-                            proxy: proxy,
-                            isGrantor: true,
-                            revokeAction: { Task { await vm.revoke(proxyId: proxy.id ?? "") } }
-                        )) {
-                            ProxyCard(proxy: proxy, showRevoke: true) {
+                        NavigationLink(destination: ProxyDetailView(family: vm, id: proxy.id, isGrantor: true)) {
+                            ProxyCard(proxy: proxy, showRevoke: proxy.revocableByMe == true) {
                                 Task { await vm.revoke(proxyId: proxy.id ?? "") }
                             }
                         }
@@ -80,14 +78,11 @@ struct FamilyAccessView: View {
     private var accessIHaveTab: some View {
         Group {
             if vm.accessIHave.isEmpty {
-                ContentUnavailableView("No Access Granted to You", systemImage: "person.crop.circle.badge.xmark",
-                                       description: Text("No one has granted you proxy access."))
+                ContentUnavailableView("screen_no_access_granted_to_you".localized, systemImage: "person.crop.circle.badge.xmark",
+                                       description: Text("family_no_received_access".localized))
             } else {
                 List(vm.accessIHave) { proxy in
-                    NavigationLink(destination: ProxyDetailView(
-                        proxy: proxy,
-                        isGrantor: false
-                    )) {
+                    NavigationLink(destination: ProxyDetailView(family: vm, id: proxy.id, isGrantor: false)) {
                         ProxyCard(proxy: proxy, showRevoke: false, revokeAction: {})
                     }
                 }
@@ -108,7 +103,7 @@ struct ProxyCard: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(proxy.proxyDisplayName ?? proxy.proxyUsername ?? proxy.grantorName ?? "User")
+                    Text(proxy.proxyDisplayName ?? proxy.proxyUsername ?? proxy.grantorName ?? "disclosures_role_user".localized)
                         .font(.headline)
                     if let relationship = proxy.relationship {
                         Text(EnumLabel.text(.relationship, relationship, rawFallback: true))
@@ -140,11 +135,11 @@ struct ProxyCard: View {
 
             HStack {
                 if let created = proxy.createdAt {
-                    Text("Since \(ProxyCard.formatDate(created))").font(.caption2).foregroundColor(.secondary)
+                    Text(String(format: "since_with_value".localized, ProxyCard.formatDate(created))).font(.caption2).foregroundColor(.secondary)
                 }
                 Spacer()
                 if let expires = proxy.expiresAt {
-                    Text("Expires \(ProxyCard.formatDate(expires))").font(.caption2).foregroundColor(.orange)
+                    Text(String(format: "family_expires_on".localized, ProxyCard.formatDate(expires))).font(.caption2).foregroundColor(.orange)
                 }
             }
         }
@@ -152,7 +147,7 @@ struct ProxyCard: View {
         .swipeActions(edge: .trailing) {
             if showRevoke {
                 Button(role: .destructive, action: revokeAction) {
-                    Label("Revoke", systemImage: "xmark.circle")
+                    Label("revoke".localized, systemImage: "xmark.circle")
                 }
             }
         }
@@ -164,6 +159,7 @@ struct ProxyCard: View {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
         if let date = formatter.date(from: prefix) {
+            formatter.locale = Locale(identifier: LocalizationManager.shared.currentLanguage)
             formatter.dateStyle = .medium
             formatter.timeStyle = .none
             return formatter.string(from: date)
@@ -199,33 +195,33 @@ struct GrantProxySheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Proxy User") {
-                    TextField("Username", text: $username)
+                Section("screen_proxy_user".localized) {
+                    TextField("username_label".localized, text: $username)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    Picker("Relationship", selection: $relationship) {
-                        Text("Select…").tag("")
-                        ForEach(relationships, id: \.self) { Text($0).tag($0) }
+                    Picker("relationship".localized, selection: $relationship) {
+                        Text("family_select_relationship".localized).tag("")
+                        ForEach(relationships, id: \.self) { Text(EnumLabel.text(.relationship, $0)).tag($0) }
                     }
                 }
 
-                Section("Permissions") {
-                    Toggle("View Records", isOn: $viewRecords)
-                    Toggle("View Appointments", isOn: $viewAppointments)
-                    Toggle("View Medications", isOn: $viewMedications)
-                    Toggle("View Lab Results", isOn: $viewLabResults)
-                    Toggle("View Billing", isOn: $viewBilling)
+                Section("permissions".localized) {
+                    Toggle("screen_view_records".localized, isOn: $viewRecords)
+                    Toggle("screen_view_appointments".localized, isOn: $viewAppointments)
+                    Toggle("screen_view_medications".localized, isOn: $viewMedications)
+                    Toggle("screen_view_lab_results".localized, isOn: $viewLabResults)
+                    Toggle("screen_view_billing".localized, isOn: $viewBilling)
                 }
 
-                Section("Expiry") {
-                    Toggle("Set Expiry Date", isOn: $hasExpiry)
+                Section("screen_expiry".localized) {
+                    Toggle("screen_set_expiry_date".localized, isOn: $hasExpiry)
                     if hasExpiry {
-                        DatePicker("Expires On", selection: $expiresAt, displayedComponents: .date)
+                        DatePicker("screen_expires_on".localized, selection: $expiresAt, displayedComponents: .date)
                     }
                 }
 
-                Section("Notes") {
-                    TextField("Optional notes…", text: $notes, axis: .vertical)
+                Section("notes".localized) {
+                    TextField("screen_optional_notes".localized, text: $notes, axis: .vertical)
                         .lineLimit(3)
                 }
 
@@ -235,14 +231,14 @@ struct GrantProxySheet: View {
                     }
                 }
             }
-            .navigationTitle("Grant Access")
+            .navigationTitle("grant_access".localized)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { isPresented = false }
+                    Button("cancel".localized) { isPresented = false }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Grant") {
+                    Button("family_grant".localized) {
                         Task { await grant() }
                     }
                     .disabled(username.isEmpty || relationship.isEmpty || isSubmitting)
@@ -254,6 +250,7 @@ struct GrantProxySheet: View {
     }
 
     private func grant() async {
+        guard vm.rights?.grantFamilyAccess == true else { return }
         isSubmitting = true
         errorMsg = nil
 
@@ -273,25 +270,10 @@ struct GrantProxySheet: View {
             notes: notes.isEmpty ? nil : notes
         )
 
-        do {
-            let _: ProxyResponse = try await APIClient.shared.post(APIEndpoints.proxies, body: request)
-            await vm.loadAll()
+        if let reason = await vm.grant(request) {
+            errorMsg = reason
+        } else {
             isPresented = false
-        } catch let apiError as APIError {
-            switch apiError {
-            case let .httpError(code, msg):
-                if code == 404 {
-                    errorMsg = "User '\(username)' not found. Please check the username and try again."
-                } else if code == 400 {
-                    errorMsg = msg ?? "Invalid request. Please check the form."
-                } else {
-                    errorMsg = msg ?? "Server error (\(code)). Please try again."
-                }
-            default:
-                errorMsg = "Failed to grant access: \(apiError.localizedDescription)"
-            }
-        } catch {
-            errorMsg = "Failed to grant access: \(error.localizedDescription)"
         }
         isSubmitting = false
     }
@@ -300,26 +282,89 @@ struct GrantProxySheet: View {
 // MARK: - View Model
 
 @MainActor
-final class FamilyAccessViewModel: ObservableObject {
+final class FamilyAccessViewModel: ObservableObject, FamilyRecordHolder {
+    private let client: APIClient
+    private var cacheGeneration = UUID()
+    private var latestLoad = UUID()
+    @Published var errorMessage: String?
+    init(client: APIClient = .shared) {
+        self.client = client
+        FamilyRecords.register(self)
+    }
+
+    func clearFamilyRecords(reason: String?) {
+        cacheGeneration = UUID()
+        latestLoad = UUID()
+        rights = nil
+        grantedByMe = []
+        accessIHave = []
+        errorMessage = reason
+        isLoading = false
+    }
+    @Published var rights: FamilyAccessRights?
+    var notice: String? {
+        switch rights?.band {
+        case "ADULT": return nil
+        case "UNDER_13": return "family_under_13"
+        case "AGE_13_14": return "family_13_14"
+        case "AGE_15_17": return "family_15_17"
+        default: return "family_rights_unknown"
+        }
+    }
+
+
     @Published var grantedByMe: [ProxyResponse] = []
     @Published var accessIHave: [ProxyResponse] = []
     @Published var isLoading = false
 
     func loadAll() async {
+        let request = UUID()
+        latestLoad = request
         isLoading = true
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { @MainActor in
-                self.grantedByMe = await (try? APIClient.shared.get(APIEndpoints.proxies)) ?? []
-            }
-            group.addTask { @MainActor in
-                self.accessIHave = await (try? APIClient.shared.get(APIEndpoints.proxyAccess)) ?? []
-            }
+        errorMessage = nil
+        rights = nil
+        struct ProfileRights: Decodable { let portalRights: FamilyAccessRights? }
+        do {
+            let profile: ProfileRights = try await client.get(APIEndpoints.profile)
+            let granted: [ProxyResponse] = try await client.get(APIEndpoints.proxies)
+            let received: [ProxyResponse] = try await client.get(APIEndpoints.proxyAccess)
+            guard latestLoad == request else { return }
+            rights = profile.portalRights
+            grantedByMe = granted
+            accessIHave = received
+        } catch {
+            guard latestLoad == request else { return }
+            errorMessage = FamilyRecords.failure(error)
         }
         isLoading = false
     }
 
+    func grant(_ body: ProxyGrantRequest) async -> String? {
+        guard rights?.grantFamilyAccess == true else { return "family_rights_unknown".localized }
+        let request = cacheGeneration
+        do {
+            let _: ProxyResponse = try await client.post(APIEndpoints.proxies, body: body)
+            guard cacheGeneration == request else { return nil }
+            await loadAll()
+            return nil
+        } catch {
+            guard cacheGeneration == request else { return nil }
+            return FamilyRecords.failure(error)
+        }
+    }
+
     func revoke(proxyId: String) async {
-        let _: String? = try? await APIClient.shared.delete(APIEndpoints.revokeProxy(id: proxyId))
-        await loadAll()
+        guard let row = grantedByMe.first(where: { $0.id == proxyId }), row.revocableByMe == true else { return }
+        let request = cacheGeneration
+        errorMessage = nil
+        do {
+            try await client.sendNoContent(.DELETE, path: APIEndpoints.revokeProxy(id: proxyId))
+            guard cacheGeneration == request else { return }
+            FamilyRecords.clear()
+            await loadAll()
+        } catch {
+            guard cacheGeneration == request else { return }
+            errorMessage = FamilyRecords.failure(error)
+        }
     }
 }

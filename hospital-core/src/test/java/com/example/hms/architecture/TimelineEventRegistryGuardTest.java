@@ -81,6 +81,7 @@ class TimelineEventRegistryGuardTest {
 
     /** Patient-owned entities that are not chronology events, each with why. Decide before adding one. */
     static final Map<String, String> NOT_EVENTS = Map.ofEntries(
+        Map.entry("PartnerSmsConsent", "K4-M3: the patient's consent to one SMS offer to a pharmacy, a privacy record behind the offer; the offer itself is on the pharmacy history"),
         Map.entry("PatientRecipientChallenge", "C-K2b: ephemeral contact-security code, hash and resend budget; no clinical event or code material belongs on a shared clinical chronology"),
         Map.entry("IncompatibleReleaseDecision", "V381: on whose authority a bag went out despite an incompatible"
             + " crossmatch and what is owed on it, read on the transfusion request and the blood bank's queue; the"

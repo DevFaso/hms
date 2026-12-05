@@ -24,9 +24,12 @@ struct MedicationDTO: Codable, Identifiable, Hashable {
     /// question for a prescription authoritatively: `refillRequestOpen` is
     /// computed over every refill row for the page (`latestRefillsFor`, no
     /// pagination), unlike anything the app can derive from a page of
-    /// `/me/patient/refills`. (`refillable` is served beside it and is not
-    /// decoded: it is the same verdict as `PrescriptionStatus.isRefillable`,
-    /// which the app mirrors exactly.)
+    /// `/me/patient/refills`.
+    let asNeeded: Bool?
+    let prnMinIntervalHours: Int?
+    let refillable: Bool?
+    let refillBlockedReason: String?
+    let refillProviderNotes: String?
     let refillRequestOpen: Bool?
     /// The wire name of that request's status, so the app can tell "awaiting
     /// review" from "your provider put it on hold" without a second call.
@@ -39,7 +42,7 @@ struct MedicationDTO: Codable, Identifiable, Hashable {
 
     /// Display name: prefer `name`, fall back to `medicationName`
     var displayName: String {
-        name ?? medicationName ?? "Medication"
+        name ?? medicationName ?? "medication".localized
     }
 
     var statusEnum: MedicationStatus { MedicationStatus(wire: status) }

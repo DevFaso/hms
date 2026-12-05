@@ -373,6 +373,9 @@ class ArchivedHospitalAssignmentTest {
         UserRoleHospitalAssignment pending = invitation(open);
         when(assignmentRepository.findById(pending.getId())).thenReturn(Optional.of(pending));
 
+        when(smsService.deliversRealSms()).thenReturn(true);
+        when(smsService.sendTracked(any(), any())).thenReturn(new SmsService.SmsSendReceipt("test", null));
+        when(assignmentRepository.claimDeskActivationResend(any(), any(), any(), any(), any())).thenReturn(1);
         service.resendNotifications(pending.getId());
 
         assertThat(mockingDetails(emailService).getInvocations()).isNotEmpty();

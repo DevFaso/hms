@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -56,12 +57,12 @@ public class KeycloakHospitalContextResolver {
      * @param principalName the name {@link KeycloakJwtAuthenticationConverter} resolved
      *                      ({@code preferred_username}, else email, else {@code sub})
      */
-    public HospitalContext resolve(Jwt jwt, String principalName) {
+    public HospitalContext resolve(Jwt jwt, String principalName, Set<String> sessionRoles) {
         Optional<UUID> localUserId = linkedLocalUser(jwt, principalName);
         if (localUserId.isEmpty()) {
             return ActingScopeResolver.unlinkedContext(principalName);
         }
-        return actingScopeResolver.liveContext(localUserId.get(), principalName);
+        return actingScopeResolver.sessionContext(localUserId.get(), principalName, sessionRoles);
     }
 
     private Optional<UUID> linkedLocalUser(Jwt jwt, String principalName) {

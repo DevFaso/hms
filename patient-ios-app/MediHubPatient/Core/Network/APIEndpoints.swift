@@ -112,10 +112,7 @@ enum APIEndpoints {
         "/chat/conversations/\(userId)"
     }
     static func chatHistory(userId: String, otherUserId: String) -> String {
-        // The endpoint defaults to size=20; Android asks for 100 on the same
-        // path. Without it a thread is silently truncated to its 20 newest
-        // messages with no way to scroll further back.
-        "/chat/history/\(userId)/\(otherUserId)?page=0&size=100"
+        "/chat/history/\(userId)/\(otherUserId)"
     }
     static let chatSend = "/chat/send"
     /// PUT -> 204. `senderId` is the OTHER party, `recipientId` the patient:

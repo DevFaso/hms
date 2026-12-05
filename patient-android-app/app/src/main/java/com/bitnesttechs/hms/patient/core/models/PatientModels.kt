@@ -20,7 +20,7 @@ data class MfaVerifyRequest(
 
 /** `PasswordResetRequestDTO`. */
 @JsonClass(generateAdapter = true)
-data class PasswordResetRequest(@Json(name = "email") val email: String)
+data class PasswordResetRequest(@Json(name = "identifier") val identifier: String)
 
 /** `PasswordResetConfirmDTO`: the raw token from the e-mailed link. */
 @JsonClass(generateAdapter = true)
@@ -77,6 +77,8 @@ data class LoginResponse(
     @Json(name = "primaryHospitalId") val primaryHospitalId: String? = null,
     @Json(name = "primaryHospitalName") val primaryHospitalName: String? = null,
     /** A second factor is required: submit [mfaToken] with a code to /auth/mfa/verify. */
+    @Json(name = "forceUsernameChange") val forceUsernameChange: Boolean = false,
+    @Json(name = "forcePasswordChange") val forcePasswordChange: Boolean = false,
     @Json(name = "mfaRequired") val mfaRequired: Boolean = false,
     /** False when the account must first enrol a second factor (done on the web portal). */
     @Json(name = "mfaEnrolled") val mfaEnrolled: Boolean = false,
@@ -128,6 +130,9 @@ data class UserDto(
 
 @JsonClass(generateAdapter = true)
 data class PatientProfileDto(
+    @Json(name = "portalRights") val portalRights: FamilyAccessRights? = null,
+    val hospitalRecords: List<RecordHospital>? = null,
+    val bloodGroup: ProfileBloodGroup? = null,
     @Json(name = "id") val id: String = "",
     @Json(name = "firstName") val firstName: String = "",
     @Json(name = "lastName") val lastName: String = "",
@@ -148,8 +153,7 @@ data class PatientProfileDto(
     @Json(name = "emergencyContactName") val emergencyContactName: String? = null,
     @Json(name = "emergencyContactPhone") val emergencyContactPhone: String? = null,
     @Json(name = "emergencyContactRelationship") val emergencyContactRelationship: String? = null,
-    @Json(name = "insuranceProvider") val insuranceProvider: String? = null,
-    @Json(name = "insurancePolicyNumber") val insurancePolicyNumber: String? = null,
+    @Json(name = "ethnicity") val ethnicity: String? = null,
     @Json(name = "preferredPharmacy") val preferredPharmacy: String? = null,
     @Json(name = "mrn") val mrn: String? = null,
     @Json(name = "medicalRecordNumber") val medicalRecordNumber: String? = null,
@@ -161,6 +165,12 @@ data class PatientProfileDto(
     @Json(name = "primaryHospitalName") val primaryHospitalName: String? = null
 ) {
     val fullName: String get() = "$firstName $lastName".trim()
+    val declaredGroup get() = bloodGroup?.declared?.takeIf(String::isNotBlank) ?: bloodType?.takeIf(String::isNotBlank)
+    val confirmedGroup get() = bloodGroup?.confirmed?.takeIf(String::isNotBlank)
+    val conflictingGroup get() = declaredGroup?.takeIf {
+        bloodGroup?.discrepancy == true
+    }
+    val numberedRecords get() = hospitalRecords.orEmpty().filter { !it.mrn.isNullOrBlank() }
     val phone: String? get() = phoneNumberPrimary
     val address: String? get() {
         val parts = listOfNotNull(addressLine1, addressLine2, city, state, zipCode, country)
@@ -188,6 +198,7 @@ data class PatientProfileUpdateDto(
     @Json(name = "emergencyContactName") val emergencyContactName: String? = null,
     @Json(name = "emergencyContactPhone") val emergencyContactPhone: String? = null,
     @Json(name = "emergencyContactRelationship") val emergencyContactRelationship: String? = null,
+    @Json(name = "ethnicity") val ethnicity: String? = null,
     @Json(name = "preferredPharmacy") val preferredPharmacy: String? = null
 )
 
@@ -198,6 +209,8 @@ data class PatientProfileUpdateDto(
  */
 @JsonClass(generateAdapter = true)
 data class HealthSummaryDto(
+    @Json(name = "medicationTotal") val medicationCount: Long? = null,
+    @Json(name = "labResultTotal") val labResultCount: Long? = null,
     @Json(name = "profile") val profile: PatientProfileDto? = null,
     @Json(name = "recentLabResults") val recentLabResults: List<LabResultDto>? = null,
     @Json(name = "currentMedications") val currentMedications: List<CurrentMedicationDto>? = null,
@@ -207,8 +220,8 @@ data class HealthSummaryDto(
     @Json(name = "allergies") val allergies: List<String>? = null,
     @Json(name = "chronicConditions") val chronicConditions: List<String>? = null
 ) {
-    val medicationCount: Int get() = currentMedications?.size ?: 0
-    val labResultCount: Int get() = recentLabResults?.size ?: 0
+    val conditions: List<String> get() = (activeDiagnoses.orEmpty() + chronicConditions.orEmpty())
+        .map(String::trim).filter(String::isNotEmpty).distinctBy { it.lowercase() }
 }
 
 @JsonClass(generateAdapter = true)
@@ -244,6 +257,8 @@ data class ProfileImageResponse(
 
 @JsonClass(generateAdapter = true)
 data class ProxyResponse(
+    val revocableByMe: Boolean = false,
+    @Json(name = "verifiedParentOrGuardian") val verifiedParentOrGuardian: Boolean = false,
     @Json(name = "id") val id: String = "",
     @Json(name = "grantorPatientId") val grantorPatientId: String? = null,
     @Json(name = "grantorName") val grantorName: String? = null,
@@ -294,3 +309,24 @@ data class RecoveryContactInput(val contactType: String, val contactValue: Strin
 data class AccountPhone(val phoneNumber: String?, val challengeId: String? = null, val code: String? = null) {
     override fun toString(): String = "AccountPhone"
 }
+
+@JsonClass(generateAdapter = true)
+data class FamilyAccessRights(val band: String, val grantFamilyAccess: Boolean, val revokeFamilyAccess: Boolean)
+
+@JsonClass(generateAdapter = true)
+data class ProfileBloodGroup(
+    val declared: String?,
+    val confirmed: String?,
+    val confirmedHospitalName: String?,
+    val confirmedAt: String?,
+    val discrepancy: Boolean?
+)
+
+@JsonClass(generateAdapter = true)
+data class AuthenticatorStatus(val mfaEnabled: Boolean)
+
+@JsonClass(generateAdapter = true)
+class AuthenticatorEnrollment(val secret: String, val backupCodes: List<String>)
+
+@JsonClass(generateAdapter = true)
+data class SetupRequirements(val forceUsernameChange: Boolean, val forcePasswordChange: Boolean)

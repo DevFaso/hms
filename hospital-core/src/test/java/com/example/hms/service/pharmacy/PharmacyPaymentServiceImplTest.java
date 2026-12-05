@@ -294,6 +294,38 @@ class PharmacyPaymentServiceImplTest {
     }
 
     @Test
+    @DisplayName("QA D5040: a reprint of a top-up taken before V491 prints the patient's earlier payment as already paid, not as the insurer's")
+    void d5040_aReprintOfAnOldTopUpNamesTheRealPayer() {
+        // TWP-PH-2026-000033 as reported: a 240 F fill, the patient paid 65 F, the payer rejected, the top-up was 175 F.
+        PharmacyPayment topUp = new PharmacyPayment();
+        topUp.setId(UUID.randomUUID());
+        topUp.setDispense(dispense);
+        topUp.setPatient(patient);
+        topUp.setHospital(hospital);
+        topUp.setAmount(new BigDecimal("175"));
+        topUp.setChargedUnitPrice(new BigDecimal("20"));
+        topUp.setChargedLineTotal(new BigDecimal("240"));
+        topUp.setCreatedAt(java.time.LocalDateTime.of(2026, 12, 3, 10, 0));
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(paymentRepository.findById(topUp.getId())).thenReturn(Optional.of(topUp));
+        when(paymentRepository.sumPostedForDispenseBefore(dispenseId, topUp.getId(), topUp.getCreatedAt()))
+                .thenReturn(new BigDecimal("65"));
+        when(paymentMapper.toResponseDTO(any())).thenAnswer(inv -> PharmacyPaymentResponseDTO.builder().build());
+
+        var receipt = service.getPayment(topUp.getId()).getReceipt();
+
+        assertThat(receipt.getPreviouslyPaid()).isEqualByComparingTo("65");
+        assertThat(receipt.getInsurerShare()).as("nothing is left for an insurer").isNull();
+
+        // Recorded since V491: the figures kept on the payment are printed as they are.
+        topUp.setPreviouslyPaid(new BigDecimal("65"));
+        topUp.setInsurerShare(BigDecimal.ZERO);
+        var kept = service.getPayment(topUp.getId()).getReceipt();
+        assertThat(kept.getPreviouslyPaid()).isEqualByComparingTo("65");
+        assertThat(kept.getInsurerShare()).isNull();
+    }
+
+    @Test
     @DisplayName("cash payment: persists record and does not call mobile-money gateway")
     void cashPaymentSucceeds() {
         PharmacyPaymentRequestDTO dto = request(PharmacyPaymentMethod.CASH);

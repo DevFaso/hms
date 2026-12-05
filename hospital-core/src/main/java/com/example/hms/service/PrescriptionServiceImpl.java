@@ -1917,6 +1917,9 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         if (existing.isRequiresCosign() && Boolean.FALSE.equals(request.getRequiresCosign())) {
             throw new com.example.hms.exception.FieldBusinessException("requiresCosign", "prescription.cosign.flagLocked");
         }
+        if (existing.isSmsSensitive() && Boolean.FALSE.equals(request.getSmsSensitive())) {
+            throw new com.example.hms.exception.FieldBusinessException("smsSensitive", "prescription.smsSensitive.flagLocked");
+        }
     }
 
     @Override
@@ -2759,6 +2762,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             flagDiffers(request.getControlledSubstance(), existing.isControlledSubstance()),
             flagDiffers(request.getRequiresCosign(), existing.isRequiresCosign()),
             flagDiffers(request.getTakeHome(), existing.isTakeHome()),
+            flagDiffers(request.getSmsSensitive(), existing.isSmsSensitive()),
             // QA D2926 (r66): the written refills are order content (null echoes nothing).
             request.getRefillsAllowed() != null && request.getRefillsAllowed() != writtenRefillsOf(existing),
             Boolean.TRUE.equals(request.getForceOverride()));

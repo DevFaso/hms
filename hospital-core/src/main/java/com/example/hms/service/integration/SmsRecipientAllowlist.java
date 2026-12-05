@@ -1,6 +1,5 @@
 package com.example.hms.service.integration;
 
-import com.example.hms.utility.ActivationDeliveryTracker;
 import com.example.hms.utility.SmsCountryPolicy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -97,9 +96,8 @@ public final class SmsRecipientAllowlist {
         return numbers.size();
     }
 
-    /** Logs a refused recipient, masked. */
-    void logRefused(String provider, String e164) {
-        String masked = ActivationDeliveryTracker.maskPhone(e164);
-        LOG.info("{} SMS not sent to {}: not on SMS_RECIPIENT_ALLOWLIST", provider, masked == null ? "<none>" : masked);
+    /** Logs the policy refusal without recipient information. */
+    void logRefused(String provider) {
+        LOG.info("{} SMS blocked by the recipient allowlist", provider);
     }
 }

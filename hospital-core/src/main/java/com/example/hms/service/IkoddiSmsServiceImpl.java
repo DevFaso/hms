@@ -2,6 +2,11 @@ package com.example.hms.service;
 
 import com.example.hms.service.integration.IkoddiGateway;
 import com.example.hms.service.integration.SmsProvider;
+import com.example.hms.enums.AuditEventType;
+import com.example.hms.enums.AuditStatus;
+import com.example.hms.payload.dto.AuditEventRequestDTO;
+import com.example.hms.service.integration.SmsFailureKeys;
+import com.example.hms.service.integration.SmsRecipientNotAllowedException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Conditional;
@@ -27,19 +32,48 @@ import java.util.List;
 public class IkoddiSmsServiceImpl implements SmsService {
 
     private final IkoddiGateway ikoddiGateway;
+    private final AuditEventLogService audit;
 
     @Override
     public void send(String phoneNumber, String message) {
-        IkoddiGateway.SmsDispatch dispatch = ikoddiGateway.sendSms(List.of(phoneNumber), message, null);
-        log.info("📲 SMS accepted by the provider for {} (accepted={})", maskPhone(phoneNumber), dispatch.delivered());
+        sendTracked(phoneNumber, message);
     }
 
     @Override
     public SmsSendReceipt sendTracked(String phoneNumber, String message) {
-        IkoddiGateway.SmsDispatch dispatch = ikoddiGateway.sendSms(List.of(phoneNumber), message, null);
-        log.info("📲 SMS accepted by the provider for {} (accepted={})", maskPhone(phoneNumber), dispatch.delivered());
+        IkoddiGateway.SmsDispatch dispatch;
+        try {
+            dispatch = ikoddiGateway.sendSms(List.of(phoneNumber), message, null);
+            if (dispatch == null || !dispatch.delivered()) {
+                throw new IllegalStateException(SmsFailureKeys.REJECTED);
+            }
+        } catch (RuntimeException failure) {
+            if (SmsFailureKeys.UNKNOWN_OUTCOME.equals(failure.getMessage())) {
+                SmsDispatchAudit.recordUnconfirmed(audit, ikoddiGateway.providerName(), failure);
+            } else {
+                recordFailure(failure);
+            }
+            throw failure;
+        }
         List<String> ids = dispatch.messageIds();
         return new SmsSendReceipt(ikoddiGateway.providerName(), ids.isEmpty() ? null : ids.get(0));
+    }
+
+    private void recordFailure(RuntimeException failure) {
+        String reason = SmsFailureKeys.reason(failure, SmsFailureKeys.UNREACHABLE);
+        String status = "unavailable";
+        if (failure instanceof SmsFailureKeys.ProviderFailure refusal) {
+            status = Integer.toString(refusal.status());
+        } else if (failure instanceof SmsRecipientNotAllowedException || SmsFailureKeys.INVALID_SENDER.equals(reason)) {
+            status = "not_contacted";
+        }
+        String detail = "provider=" + ikoddiGateway.providerName() + " status=" + status + " reason=" + reason;
+        log.warn("SMS dispatch failed: {}", detail);
+        audit.logEvents(List.of(AuditEventRequestDTO.builder()
+            .eventType(AuditEventType.SMS_DISPATCH_FAILED).status(AuditStatus.FAILURE)
+            .entityType("SMS").eventDescription("SMS dispatch failed")
+            .details(java.util.Map.of("provider", ikoddiGateway.providerName(), "status", status, "reason", reason))
+            .build()));
     }
 
     @Override
@@ -47,13 +81,4 @@ public class IkoddiSmsServiceImpl implements SmsService {
         return ikoddiGateway.isConfigured();
     }
 
-    /** Display-safe form for logs: keep a leading '+' and the last two digits. */
-    private static String maskPhone(String phone) {
-        if (phone == null || phone.length() <= 4) {
-            return "••••";
-        }
-        boolean plus = phone.startsWith("+");
-        return (plus ? "+" : "") + "•".repeat(phone.length() - 2 - (plus ? 1 : 0))
-            + phone.substring(phone.length() - 2);
-    }
 }

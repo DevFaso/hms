@@ -8,7 +8,8 @@
 // is at best noise, at worst a conflicting value).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   applyScriptHashes,
   HASHES_PLACEHOLDER,
@@ -53,7 +54,11 @@ function directive(policy, name) {
   return found.split(/\s+/).slice(1);
 }
 
-const csp = header('Content-Security-Policy(?:-Report-Only)?');
+const csp = header('Content-Security-Policy');
+
+test('the CSP is enforced, not report-only', () => {
+  assert.doesNotMatch(headers, /Content-Security-Policy-Report-Only/);
+});
 
 test('every location that serves the portal includes the security headers', () => {
   const blocks = locations(nginx);
@@ -125,6 +130,22 @@ test('every external origin the portal talks to is allowed by the CSP', () => {
   assert.ok(frames.includes('blob:'));
   assert.ok(directive(csp, 'img-src').includes('blob:'));
   assert.ok(directive(csp, 'media-src').includes('blob:'));
+});
+
+test('no template link runs a javascript: URL (the enforced CSP blocks it)', () => {
+  const offenders = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (/\.(html|ts)$/.test(entry.name) && !entry.name.endsWith('.spec.ts')) {
+        if (/\bhref\s*=\s*["']\s*javascript:/i.test(readFileSync(path, 'utf8')))
+          offenders.push(path);
+      }
+    }
+  };
+  walk('src');
+  assert.deepEqual(offenders, [], 'use href="#" with $event.preventDefault(), or a <button>');
 });
 
 test('inline scripts are hashed exactly as the browser hashes them', () => {

@@ -48,7 +48,9 @@ class DoseNumberReaderGuardTest {
         Map.entry("service/impl/MedicationHistoryServiceImpl.java", "copies the text; it parses the duration"),
         Map.entry("service/PatientServiceImpl.java", "copies the text; its parsing is about something else"),
         Map.entry("service/PatientSnapshotServiceImpl.java", "copies the text; its parsing is about something else"),
-        Map.entry("service/PrescriptionServiceImpl.java", "hands the text to CdsRuleEngine; its parsing is about something else"));
+        Map.entry("service/PrescriptionServiceImpl.java", "hands the text to CdsRuleEngine; its parsing is about something else"),
+        Map.entry("service/pharmacy/partner/PartnerOfferLine.java", "K4-M3: passes a plain strength (« 500 mg ») through"
+            + " to the offer SMS as text and drops anything else, a range included; no dose is judged"));
 
     @Test
     void everyDoseReaderIsKnown() throws IOException {

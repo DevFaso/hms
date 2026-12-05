@@ -69,14 +69,17 @@ final class PharmacyInvoicesTests: XCTestCase {
         XCTAssertEqual(claim.displayStatus, "Unknown")
     }
 
-    func testPaidTotalLeavesOutVoidedPayments() {
-        func payment(_ amount: Double, _ status: String?) -> PharmacyPaymentDTO {
-            PharmacyPaymentDTO(id: nil, dispenseId: nil, patientId: nil, hospitalId: nil,
-                               paymentMethod: nil, amount: amount, currency: nil,
-                               referenceNumber: nil, receivedBy: nil, notes: nil,
-                               createdAt: nil, updatedAt: nil, status: status)
-        }
-        let payments = [payment(1000, "POSTED"), payment(500, "VOIDED"), payment(250, nil)]
-        XCTAssertEqual(payments.paidTotal, 1250)
+    /// QA D5041 (review of #1482): the patient sees what the payer still owes after their returns.
+    func testAClaimShowsItsAmountAfterReturns() throws {
+        let rows = try JSONDecoder().decode([PharmacyClaimDTO].self, from:
+            Data(#"[{"amount":180,"netAmount":120,"currency":"XOF"},{"amount":90,"currency":"XOF"}]"#.utf8))
+        XCTAssertEqual(rows.map(\.displayAmount), [120, 90])
+    }
+
+    func testPharmacyAmountsKeepTheirOwnCurrency() throws {
+        let rows = try JSONDecoder().decode([PharmacyPaymentDTO].self, from:
+            Data(#"[{"amount":1000,"currency":"XOF"},{"amount":5.50,"currency":"EUR"}]"#.utf8))
+        XCTAssertEqual(rows.map(\.displayCurrency), ["XOF", "EUR"])
+        XCTAssertEqual(rows.compactMap(\.amount), [1000, 5.50])
     }
 }

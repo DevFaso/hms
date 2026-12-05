@@ -171,19 +171,19 @@ class PrescriptionRenderAllergyGuardTest {
     }
 
     @Test
-    void thePartnerPharmacysOfferNamesTheAllergyAndTheOverride() {
+    void thePartnerPharmacysOfferCarriesNoAllergyAndNoOverride() {
+        // K4-M3 rule (c): the allergies and the override reason are on the printed ordonnance (above), never in
+        // the SMS a partner pharmacy reads on a shared phone.
         SmsPartnerNotificationChannel channel = new SmsPartnerNotificationChannel(
             mock(PartnerPharmacySmsTransport.class), mock(com.example.hms.service.notification.PatientMessageGate.class),
             new PartnerSmsTemplates(com.example.hms.i18n.TestMessageSources.bundles()),
             mock(com.example.hms.service.i18n.PatientLocaleResolver.class));
-        channel.setAllergyNotice(notice);
         PrescriptionRoutingDecision decision = PrescriptionRoutingDecision.builder().build();
         decision.setId(UUID.randomUUID());
 
-        String body = channel.prescriptionOfferBody(decision, rx, "Amoxicilline 500 mg 3 fois par jour");
+        String body = channel.prescriptionOfferBody(decision, rx);
 
-        assertThat(body).contains("Amoxicilline 500 mg 3 fois par jour")
-            .contains("ALLERGIE signalée (Pénicilline (sévère)) - prescrit malgré l'allergie : " + REASON);
+        assertThat(body).doesNotContainIgnoringCase("allerg").doesNotContain(REASON).doesNotContain("Pénicilline");
     }
 
     @Test
@@ -198,7 +198,6 @@ class PrescriptionRenderAllergyGuardTest {
 
         String fr = textOf(ordonnance.render(rx, List.of(rx), Locale.FRENCH));
         assertThat(fr).contains("Allergies connues : Pénicilline (sévère)").doesNotContain("prescrit malgré");
-        assertThat(notice.smsClause(rx, Locale.FRENCH)).isEqualTo("Allergies : Pénicilline (sévère).");
     }
 
     @Test
@@ -245,10 +244,14 @@ class PrescriptionRenderAllergyGuardTest {
                 boolean pdfOfAnOrder = src.contains("new PharmacyPdfWriter(")
                     && (src.contains("import com.example.hms.model.Prescription;")
                         || src.contains("com.example.hms.model.Prescription "));
-                boolean partnerChannel = src.contains("implements PartnerNotificationChannel");
-                if ((pdfOfAnOrder || partnerChannel) && !NOT_A_PRESCRIPTION.containsKey(relative)
+                if (pdfOfAnOrder && !NOT_A_PRESCRIPTION.containsKey(relative)
                         && !src.contains("PrescriptionAllergyNotice")) {
                     problems.add(relative + " renders a prescription without PrescriptionAllergyNotice");
+                }
+                // K4-M3 rule (c), the other way round: the SMS a partner pharmacy reads carries no allergy and
+                // no override reason (they are on the printed ordonnance), so a partner channel never reads them.
+                if (src.contains("implements PartnerNotificationChannel") && src.contains("PrescriptionAllergyNotice")) {
+                    problems.add(relative + " puts the allergy notice in a partner pharmacy's SMS");
                 }
             }
         }

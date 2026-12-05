@@ -112,7 +112,7 @@ public class ExistingAccountPatientRegistrationService {
                 DeskAccountLookupThrottle.REASON_CODE_NOT_SENT);
             throw notLinkable();
         }
-        return new ExistingAccountChallengeResponseDTO(view.challengeId(), view.maskedPhone(), view.expiresAt());
+        return new ExistingAccountChallengeResponseDTO(view.challengeId(), view.maskedPhone(), view.expiresAt(), view.deliveryMessage());
     }
 
     /** Registers the patient record at the acting hospital on the confirmed existing account. */

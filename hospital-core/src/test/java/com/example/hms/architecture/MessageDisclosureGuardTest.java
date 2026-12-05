@@ -73,15 +73,14 @@ class MessageDisclosureGuardTest {
         Map.entry("sms.appointment.confirmation", 2),
         Map.entry("sms.appointment.reminder", 2),
         Map.entry("sms.message.required", -1),
-        // QA D3865: the patient's known allergies, and an override of one with the prescriber's reason (cut to
-        // 120 characters), to the partner pharmacy that dispenses the order: it must know what it is dispensing over.
-        Map.entry("sms.partner.allergies", 0),
-        Map.entry("sms.partner.allergyOverride", 1),
         Map.entry("sms.partner.autoRejected", 0),
         Map.entry("sms.partner.heldForReview", 0),
         Map.entry("sms.partner.medicationFallback", -1),
-        Map.entry("sms.partner.offer", 2),
-        Map.entry("sms.partner.offer.partial", 3),
+        // K4-M3 rule (c): the reference and the line (medicine, strength, form, quantity), nothing about the
+        // patient; ThirdPartySmsMinimisationGuardTest holds what the line may carry.
+        Map.entry("sms.partner.offer", 1),
+        Map.entry("sms.partner.offer.partial", 2),
+        Map.entry("sms.partner.quantity", 0),
         Map.entry("sms.partner.patientAccepted", 0),
         Map.entry("sms.partner.patientDispensed", 0),
         Map.entry("sms.partner.pharmacyFallback", -1),
@@ -102,6 +101,7 @@ class MessageDisclosureGuardTest {
         Map.entry("sms.pharmacy.refillReminder", 1),
         Map.entry("sms.phoneVerification.code", 1),
         Map.entry("sms.provider.authFailed", -1),
+        Map.entry("sms.provider.invalidSender", -1),
         Map.entry("sms.provider.rejected", -1),
         Map.entry("sms.provider.unknownOutcome", -1),
         Map.entry("sms.provider.unreachable", -1),

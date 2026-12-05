@@ -236,7 +236,7 @@ fun AppointmentDetailScreen(
 
     if (showRescheduleSheet && onReschedule != null) {
         RescheduleSheet(
-            durationMinutes = appointment.durationMinutes,
+            appointmentId = appointment.id,
             onDismiss = { showRescheduleSheet = false },
             onConfirm = { newDate, newStart, newEnd ->
                 showRescheduleSheet = false
@@ -254,25 +254,13 @@ fun AppointmentDetailScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RescheduleSheet(
-    durationMinutes: Long,
+    appointmentId: String,
     onDismiss: () -> Unit,
     onConfirm: (newDate: String, newStartTime: String, newEndTime: String) -> Unit
 ) {
     var date by remember { mutableStateOf("") }
-    var hour by remember { mutableIntStateOf(9) }
-    var minute by remember { mutableIntStateOf(0) }
+    var selectedSlot by remember(date, appointmentId) { mutableStateOf<com.bitnesttechs.hms.patient.core.models.PublishedSlot?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
-    var showTimePicker by remember { mutableStateOf(false) }
-
-    val displayTime = remember(hour, minute) {
-        LocalTime.of(hour, minute).format(DateTimeFormatter.ofPattern("hh:mm a", Locale.getDefault()))
-    }
-    val apiTime = remember(hour, minute) { String.format(Locale.US, "%02d:%02d", hour, minute) }
-    val endTime = remember(hour, minute, durationMinutes) { LocalTime.of(hour, minute).plusMinutes(durationMinutes) }
-    val apiEndTime = remember(endTime) { endTime.format(DateTimeFormatter.ofPattern("HH:mm")) }
-    // LocalTime wraps past midnight, and the backend rejects an end that
-    // does not follow the start; a slot that would cross midnight is refused here.
-    val sameDay = remember(hour, minute, endTime) { endTime.isAfter(LocalTime.of(hour, minute)) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -296,35 +284,17 @@ private fun RescheduleSheet(
                 },
                 modifier = Modifier.fillMaxWidth().clickable { showDatePicker = true }
             )
-            OutlinedTextField(
-                value = displayTime,
-                onValueChange = {},
-                readOnly = true,
-                label = { Text(stringResource(R.string.new_time)) },
-                trailingIcon = {
-                    IconButton(onClick = { showTimePicker = true }) {
-                        Icon(Icons.Default.Schedule, stringResource(R.string.pick_time))
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().clickable { showTimePicker = true }
-            )
-
-            Button(
-                onClick = { onConfirm(date, apiTime, apiEndTime) },
-                enabled = date.length >= 10 && sameDay,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary)
-            ) { Text(stringResource(R.string.reschedule), fontWeight = FontWeight.SemiBold) }
-            if (!sameDay) {
-                Text(stringResource(R.string.reschedule_crosses_midnight),
-                    style = MaterialTheme.typography.bodySmall, color = ErrorRed)
+            PublishedSlotPicker(SlotQuery(date = date, appointmentId = appointmentId), selectedSlot) { selectedSlot = it }
+            Button(onClick = { selectedSlot?.let { onConfirm(it.date, it.startTime, it.endTime) } },
+                enabled = selectedSlot != null, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.reschedule))
             }
             Spacer(Modifier.height(32.dp))
         }
     }
 
     if (showDatePicker) {
-        val state = rememberDatePickerState(selectableDates = TodayOrLater)
+        val state = rememberDatePickerState(selectableDates = AppointmentDates)
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
@@ -342,24 +312,7 @@ private fun RescheduleSheet(
         ) { DatePicker(state = state) }
     }
 
-    if (showTimePicker) {
-        val state = rememberTimePickerState(initialHour = hour, initialMinute = minute, is24Hour = false)
-        AlertDialog(
-            onDismissRequest = { showTimePicker = false },
-            title = { Text(stringResource(R.string.select_time_title)) },
-            text = { TimePicker(state = state) },
-            confirmButton = {
-                TextButton(onClick = {
-                    hour = state.hour
-                    minute = state.minute
-                    showTimePicker = false
-                }) { Text(stringResource(R.string.ok)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showTimePicker = false }) { Text(stringResource(R.string.cancel)) }
-            }
-        )
-    }
+
 }
 
 /**

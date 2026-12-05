@@ -2519,6 +2519,22 @@ class DispenseServiceImplTest {
         }
 
         @Test
+        @DisplayName("QA D5041: a cancelled fill hands its live claim to the insured-fill returns, in the same transaction")
+        void d5041_aCancelledFillHandsItsClaimOver() {
+            Dispense dispense = buildDispense(DispenseStatus.COMPLETED);
+            when(dispenseRepository.findById(dispenseId)).thenReturn(Optional.of(dispense));
+            when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+            when(roleValidator.getCurrentUserId()).thenReturn(userId);
+            when(dispenseRepository.save(any(Dispense.class))).thenReturn(dispense);
+            InsuredFillReturns insuredReturns = mock(InsuredFillReturns.class);
+            service.setInsuredFillReturns(insuredReturns);
+
+            service.cancelDispense(dispenseId, null, CANCEL_REASON);
+
+            verify(insuredReturns).afterCancel(dispense, userId);
+        }
+
+        @Test
         @DisplayName("F1: a cancel that puts an order back in use asks whether an event stands over it")
         void aCancelAsksForAHold() {
             Dispense dispense = buildDispense(DispenseStatus.COMPLETED);

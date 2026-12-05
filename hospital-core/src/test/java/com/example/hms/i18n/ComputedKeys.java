@@ -100,6 +100,16 @@ final class ComputedKeys {
     private static Map<String, Domain> registry() {
         Map<String, Domain> d = domains();
         Map<String, Domain> r = new LinkedHashMap<>();
+        Domain smsReasons = () -> {
+            Set<String> keys = new TreeSet<>(com.example.hms.service.integration.SmsFailureKeys.ALL);
+            keys.add(com.example.hms.service.integration.SmsRecipientAllowlist.KEY_NOT_ALLOWLISTED);
+            keys.addAll(List.of("phoneVerification.providerRefused", "users.recovery.smsUnavailable", "users.recovery.smsFailed"));
+            return keys;
+        };
+        r.put("com/example/hms/service/PhoneVerificationServiceImpl.java|SmsFailureKeys.reason(ex, \"phoneVerification.providerRefused\")", smsReasons);
+        r.put("com/example/hms/service/PhoneVerificationServiceImpl.java|SmsFailureKeys.reason(ex, \"users.recovery.smsUnavailable\")", smsReasons);
+        r.put("com/example/hms/service/UserCredentialLifecycleServiceImpl.java|SmsFailureKeys.reason(ex, \"users.recovery.smsFailed\")", smsReasons);
+        r.put("com/example/hms/service/UserRoleHospitalAssignmentServiceImpl.java|reason", smsReasons);
         // QA D4231 (r81): the day journal's codes in the reader's language, with the code as the fallback.
         r.put("com/example/hms/service/billing/cash/CashSessionReports.java|prefix + code",
             new Open("the journal's till, status, kind, method and operator codes go through resolveLabel, which falls"

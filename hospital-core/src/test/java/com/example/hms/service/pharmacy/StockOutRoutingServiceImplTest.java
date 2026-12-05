@@ -57,6 +57,7 @@ import static org.mockito.Mockito.when;
 class StockOutRoutingServiceImplTest {
 
     @Mock private PrescriptionRepository prescriptionRepository;
+    @Mock private com.example.hms.service.pharmacy.partner.PartnerSmsPrivacyGate privacyGate;
     @Mock private PharmacyRepository pharmacyRepository;
     @Mock private InventoryItemRepository inventoryItemRepository;
     @Mock private MedicationCatalogItemRepository medicationCatalogItemRepository;

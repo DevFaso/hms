@@ -399,7 +399,7 @@ public class AuthController {
             // QA D2182: an account with an active authenticator is challenged
             // whatever its roles. app.mfa.required-roles says who MUST enrol;
             // having enrolled always means the code is asked at sign-in.
-            if (mfaService != null && isChallengedAtSignIn(user.getId(), user.getUsername(), effectiveRoles)) {
+            if (mfaService != null && isChallengedAtSignIn(user)) {
                 boolean mfaEnabled = mfaService.isMfaEnabled(user.getId());
                 // The roles this sign-in would mint (the one picked, or the
                 // single one held) ride the challenge to the session it opens,
@@ -456,7 +456,7 @@ public class AuthController {
             String preferredRole = jwtTokenProvider.resolvePreferredRole(effectiveRoles);
 
             // ── Hospital assignment context (source of truth: UserRoleHospitalAssignment) ──
-            var hospitalContext = resolveHospitalContext(user.getId());
+            var hospitalContext = resolveHospitalContext(user.getId(), effectiveRoles);
 
             var body = JwtResponse.builder()
                     .tokenType("Bearer")
@@ -1051,13 +1051,13 @@ public class AuthController {
 
     /**
      * AC-13: a refresh token without a (current) second factor may not
-     * continue a session whose roles require one (app.mfa.required-roles), nor
+     * continue a session of an account whose roles require one
+     * (app.mfa.required-roles, QA D5204: any role it holds), nor
      * a provider user's: the sign-in would have challenged it.
      */
-    private boolean lapsedSecondFactor(java.util.UUID userId, String username, List<String> roles,
-                                       java.time.Instant secondFactor) {
+    private boolean lapsedSecondFactor(com.example.hms.model.User user, java.time.Instant secondFactor) {
         return secondFactor == null
-                && (isMfaRequiredForUser(roles) || isProviderUserChallenged(userId, username));
+                && (isMfaRequiredForUser(user) || isProviderUserChallenged(user.getId(), user.getUsername()));
     }
 
     /** Another tab rotated this refresh token a moment ago: no tokens, retry with the new cookie. */
@@ -1274,7 +1274,7 @@ public class AuthController {
             // challenged it; a lapsed provider factor would also get a pair
             // every call refuses (403 mfa.enrollment.required). Refuse, so the
             // normal sign-in and challenge take over.
-            if (lapsedSecondFactor(user.getId(), username, roles, secondFactor)) {
+            if (lapsedSecondFactor(user, secondFactor)) {
                 // Left spent, not released: this token can never yield a pair again.
                 // Its session ends too, so a later use of the token reads as an
                 // ended session, not as a reused one.
@@ -1324,7 +1324,7 @@ public class AuthController {
                     .build());
 
             // Include fresh hospital context so the frontend can re-hydrate
-            var hospitalContext = resolveHospitalContext(user.getId());
+            var hospitalContext = resolveHospitalContext(user.getId(), roles);
 
             // S-01: rotate the HttpOnly refresh-token cookie
             writeRefreshCookie(response, newRefreshToken);
@@ -2115,7 +2115,8 @@ public class AuthController {
         }
         String username = authentication.getName();
         log.debug("[SESSION-BOOTSTRAP] Resolving session context");
-        SessionBootstrapResponseDTO response = authBootstrapService.resolveCurrentSession(username);
+        SessionBootstrapResponseDTO response = authBootstrapService.resolveCurrentSession(username,
+                com.example.hms.security.ActingHospitalRoles.sessionRolesOf(authentication));
         // AC-13: a provider user whose token carries no second factor is told
         // so here; every other request answers 403 mfa.enrollment.required.
         ProviderMfaGate gate = providerMfaGate.getIfAvailable();
@@ -2129,33 +2130,27 @@ public class AuthController {
                                    List<UUID> hospitalIds) {}
 
     /**
-     * Resolve hospital context from the user's active tenant role assignments.
-     * Returns the primary hospital (first active assignment) and all permitted hospital IDs.
+     * A role the account holds requires a second factor
+     * ({@link com.example.hms.security.SecondFactorRule}): all of its roles,
+     * whichever one the session was opened with.
      */
-    /**
-     * A role of the set requires a second factor. The set is widened as every
-     * request widens it ({@link com.example.hms.security.RoleExpansion#expand}):
-     * a surgeon or physician acts as DOCTOR, so DOCTOR's requirement is theirs.
-     */
-    private boolean isMfaRequiredForUser(List<String> roles) {
-        List<String> required = authProps.mfaRequiredRoles();
-        if (required.isEmpty() || roles == null) {
-            return false;
-        }
-        return com.example.hms.security.RoleExpansion.expand(roles).stream()
-                .anyMatch(role -> required.stream().anyMatch(role::equalsIgnoreCase));
+    private boolean isMfaRequiredForUser(com.example.hms.model.User user) {
+        // QA D5204: every role the account holds, never the role picked for the session.
+        return com.example.hms.security.SecondFactorRule.requiredFor(user,
+                assignmentRepository.findByUser(user), authProps.mfaRequiredRoles());
     }
 
     /**
      * Whether a password sign-in must be completed with a second factor: a
-     * role in {@code app.mfa.required-roles} (which must enrol), a provider
+     * role the account holds (any of them, not only the one picked) in
+     * {@code app.mfa.required-roles} (which must enrol), a provider
      * user (AC-13), or, QA D2182, any account with an active authenticator,
      * whatever its roles: enrolling always means being asked for the code.
      */
-    private boolean isChallengedAtSignIn(UUID userId, String username, List<String> effectiveRoles) {
-        return isMfaRequiredForUser(effectiveRoles)
-                || isProviderUserChallenged(userId, username)
-                || mfaService.isMfaEnabled(userId);
+    private boolean isChallengedAtSignIn(com.example.hms.model.User user) {
+        return isMfaRequiredForUser(user)
+                || isProviderUserChallenged(user.getId(), user.getUsername())
+                || mfaService.isMfaEnabled(user.getId());
     }
 
     /** The account holds a live provider assignment, so its login is challenged (AC-13). */
@@ -2217,9 +2212,12 @@ public class AuthController {
         }
     }
 
-    private HospitalContext resolveHospitalContext(UUID userId) {
+    /** QA D5204: the hospitals the session's roles are held at, the only ones it may act at. */
+    private HospitalContext resolveHospitalContext(UUID userId, List<String> sessionRoles) {
+        var carried = com.example.hms.security.ActingHospitalRoles.sessionRoles(sessionRoles);
         var assignments = assignmentRepository.findAllDetailedByUserId(userId).stream()
                 .filter(a -> Boolean.TRUE.equals(a.getActive()) && a.getHospital() != null)
+                .filter(a -> com.example.hms.security.ActingHospitalRoles.carries(a, carried))
                 .toList();
 
         List<UUID> ids = assignments.stream()

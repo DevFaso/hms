@@ -63,12 +63,11 @@ struct ProxyDataView: View {
 
     var body: some View {
         Group {
-            // Spinner and error only when there is nothing on screen yet: a
-            // pull-to-refresh keeps the list, and a failed refresh keeps the
-            // data rather than swapping it for an error page.
-            if vm.isLoading, !vm.hasData(for: kind) {
+            if kind == .labResults {
+                LabResultsView(embeddedInNav: false, grantor: patientId).id(patientId)
+            } else if !vm.matches(patientId: patientId, kind: kind) || vm.isLoading {
                 ProgressView("loading".localized)
-            } else if let error = vm.errorMessage, !vm.hasData(for: kind) {
+            } else if let error = vm.errorMessage {
                 // A 403 (permission withdrawn since the list loaded) or an
                 // outage must read as an error, never as "nothing here".
                 ContentUnavailableView {
@@ -82,18 +81,27 @@ struct ProxyDataView: View {
                 content
             }
         }
+        .toolbar {
+            if kind == .records, let grantor = UUID(uuidString: patientId) {
+                NavigationLink {
+                    PatientImagingView(proxyPatientId: grantor).id(grantor)
+                } label: { Text("imaging_title".localized) }
+            }
+        }
         .navigationTitle(kind.titleKey.localized)
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top) {
+            if vm.errorMessage == nil && vm.matches(patientId: patientId, kind: kind) {
             Text(String(format: "proxy_data_viewing_for".localized, patientName))
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
                 .background(.thinMaterial)
+            }
         }
-        .task { await vm.load(patientId: patientId, kind: kind) }
-        .refreshable { await vm.load(patientId: patientId, kind: kind) }
+        .task(id: kind.path(patientId: patientId)) { if kind != .labResults { await vm.load(patientId: patientId, kind: kind) } }
+        .refreshable { if kind != .labResults { await vm.load(patientId: patientId, kind: kind) } }
     }
 
     @ViewBuilder
@@ -136,15 +144,7 @@ struct ProxyDataView: View {
                 }
                 .listStyle(.insetGrouped)
             }
-        case .labResults:
-            if vm.labResults.isEmpty {
-                ContentUnavailableView("proxy_data_none".localized, systemImage: kind.icon)
-            } else {
-                List(vm.labResults) { result in
-                    LabResultSummaryRow(result: result)
-                }
-                .listStyle(.insetGrouped)
-            }
+        case .labResults: EmptyView()
         case .billing:
             if vm.invoices.isEmpty {
                 ContentUnavailableView("proxy_data_none".localized, systemImage: kind.icon)
@@ -169,7 +169,7 @@ struct ProxyDataView: View {
                 Section("proxy_data_patient".localized) {
                     LabeledContent("name".localized, value: profile.fullName)
                     if let dob = profile.dateOfBirth { LabeledContent("date_of_birth".localized, value: dob) }
-                    if let blood = profile.bloodType { LabeledContent("blood_type".localized, value: blood) }
+                    RecordIdentity(profile: profile, showHospitalNumbers: false)
                 }
             }
             Section("allergies".localized) {
@@ -180,7 +180,7 @@ struct ProxyDataView: View {
                 }
             }
             Section("active_conditions".localized) {
-                let conditions = (summary.activeDiagnoses ?? []) + (summary.chronicConditions ?? [])
+                let conditions = summary.conditions
                 if conditions.isEmpty {
                     Text("none".localized).foregroundColor(.secondary)
                 } else {
@@ -209,54 +209,94 @@ struct ProxyDataView: View {
 }
 
 @MainActor
-final class ProxyDataViewModel: ObservableObject {
+final class ProxyDataViewModel: ObservableObject, FamilyRecordHolder {
+    private let client: APIClient
+    init(client: APIClient = .shared) {
+        self.client = client
+        FamilyRecords.register(self)
+    }
+
     @Published var appointments: [AppointmentDTO] = []
     @Published var medications: [MedicationDTO] = []
-    @Published var labResults: [LabResultDTO] = []
     @Published var invoices: [InvoiceDTO] = []
     @Published var records: HealthSummaryDTO?
     @Published var isLoading = false
     @Published var errorMessage: String?
 
-    func hasData(for kind: ProxyDataKind) -> Bool {
-        switch kind {
-        case .appointments: !appointments.isEmpty
-        case .medications: !medications.isEmpty
-        case .labResults: !labResults.isEmpty
-        case .billing: !invoices.isEmpty
-        case .records: records != nil
+    @Published private var path: String?
+    private var generation = UUID()
+
+    func clearFamilyRecords(reason: String?) {
+        generation = UUID()
+        path = nil
+        isLoading = false
+        resetRows()
+        errorMessage = reason
+    }
+
+    private func resetRows() {
+        errorMessage = nil
+        appointments = []
+        medications = []
+        invoices = []
+        records = nil
+    }
+
+    func matches(patientId: String, kind: ProxyDataKind) -> Bool {
+        path == kind.path(patientId: patientId)
+    }
+
+    private func pages<T: Codable>(_ path: String, generation request: UUID) async throws -> [T] {
+        var rows = [T]()
+        var index = 0
+        while true {
+            let page: PageDTO<T> = try await client.get(path, queryItems: [
+                URLQueryItem(name: "page", value: String(index)), URLQueryItem(name: "size", value: "50")
+            ])
+            try check(request)
+            rows.append(contentsOf: page.content)
+            index += 1
+            if page.content.isEmpty || (index >= (page.totalPages ?? 0) && page.last != false) { return rows }
         }
     }
 
+    private func check(_ request: UUID) throws {
+        try Task.checkCancellation()
+        guard generation == request else { throw CancellationError() }
+    }
+
     func load(patientId: String, kind: ProxyDataKind) async {
+        let request = UUID()
+        generation = request
+        let selected = kind.path(patientId: patientId)
         isLoading = true
-        errorMessage = nil
+        resetRows()
+        path = selected
+        defer { if generation == request { isLoading = false } }
         do {
             switch kind {
             case .appointments:
-                appointments = try await APIClient.shared.get(kind.path(patientId: patientId))
+                let rows: [AppointmentDTO] = try await client.get(selected)
+                try check(request)
+                appointments = rows
             case .medications:
-                medications = try await APIClient.shared.get(
-                    kind.path(patientId: patientId),
-                    queryItems: [URLQueryItem(name: "limit", value: "50")]
-                )
-            case .labResults:
-                labResults = try await APIClient.shared.get(
-                    kind.path(patientId: patientId),
-                    queryItems: [URLQueryItem(name: "limit", value: "50")]
-                )
+                let rows: [MedicationDTO] = try await pages(selected + "/page", generation: request)
+                try check(request)
+                medications = rows
+            case .labResults: break
             case .billing:
-                let page: PageDTO<InvoiceDTO> = try await APIClient.shared.get(
-                    kind.path(patientId: patientId),
-                    queryItems: [URLQueryItem(name: "page", value: "0"), URLQueryItem(name: "size", value: "50")]
-                )
-                invoices = page.content
+                let rows: [InvoiceDTO] = try await pages(selected, generation: request)
+                try check(request)
+                invoices = rows
             case .records:
-                records = try await APIClient.shared.get(kind.path(patientId: patientId))
+                let summary: HealthSummaryDTO = try await client.get(selected)
+                try check(request)
+                records = summary
             }
         } catch {
-            errorMessage = error.localizedDescription
+            guard generation == request && !Task.isCancelled else { return }
+            errorMessage = FamilyRecords.failure(error)
+            path = selected
         }
-        isLoading = false
     }
 }

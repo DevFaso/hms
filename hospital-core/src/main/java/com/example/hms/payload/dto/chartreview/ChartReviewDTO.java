@@ -189,6 +189,11 @@ public class ChartReviewDTO {
         private String testCode;
         private String resultValue;
         private String resultUnit;
+        /**
+         * QA D5020: true on an administrator's copy, where the value, unit and reading are withheld; a screen prints
+         * « Non affiché » instead of an empty cell.
+         */
+        private boolean valueWithheld;
         /** NORMAL / ABNORMAL / CRITICAL — the family the tab and the timeline pill colour on. */
         private String abnormalFlag;
         /** LOW / HIGH when the abnormal result's side of the range is known. */

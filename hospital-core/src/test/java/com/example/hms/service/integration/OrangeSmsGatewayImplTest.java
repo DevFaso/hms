@@ -409,8 +409,10 @@ class OrangeSmsGatewayImplTest {
         OrangeSmsGatewayImpl hyphen = gateway("e-Keneya", false);
         assertThat(twelve.isConfigured()).isFalse();
         assertThat(hyphen.isConfigured()).as("special characters are refused by Orange").isFalse();
-        assertThatThrownBy(() -> twelve.sendSms(List.of("+22670707070"), "a", null))
-            .isInstanceOf(NotificationTransportUnavailableException.class);
+        List<String> recipients = List.of("+22670707070");
+        assertThat(twelve.hasInvalidSender()).isTrue();
+        assertThatThrownBy(() -> twelve.sendSms(recipients, "a", null))
+            .isInstanceOf(NotificationTransportUnavailableException.class).hasMessage(SmsFailureKeys.INVALID_SENDER);
         assertThat(sendRequests).hasSize(1);
     }
 
@@ -443,6 +445,26 @@ class OrangeSmsGatewayImplTest {
     }
 
     @Test
+    void invalidSenderIsRefusedBeforeCredentialsOrTransportAreUsed() {
+        var recipients = List.of("+22670707070");
+        for (String secret : List.of("", CLIENT_SECRET)) {
+            for (OrangeSmsGatewayImpl invalid : List.of(
+                    gateway(CLIENT_ID, secret, "bad-address", "", false),
+                    gateway(CLIENT_ID, secret, "tel:+2260000", "Invalid-Name", false))) {
+                assertThatThrownBy(() -> invalid.sendSms(recipients, "fixture", null))
+                    .isInstanceOf(NotificationTransportUnavailableException.class)
+                    .hasMessage(SmsFailureKeys.INVALID_SENDER);
+            }
+        }
+        OrangeSmsGatewayImpl missingSecret = gateway(CLIENT_ID, "", "tel:+2260000", "", false);
+        assertThatThrownBy(() -> missingSecret.sendSms(recipients, "fixture", null))
+            .isInstanceOf(NotificationTransportUnavailableException.class)
+            .hasMessage("Text messaging is unavailable right now.");
+        assertThat(tokenRequests).isEmpty();
+        assertThat(sendRequests).isEmpty();
+    }
+
+    @Test
     @DisplayName("Orange has no OTP service: sendOtp is unsupported and verifyOtp only serves legacy IKODDI challenges")
     void otpContract() {
         OrangeSmsGatewayImpl gateway = gateway("", false);
@@ -462,7 +484,7 @@ class OrangeSmsGatewayImplTest {
         tokenAnswers.add(Answer.of(200, token(TOKEN_1, "3600")));
         tokenAnswers.add(Answer.of(200, token(TOKEN_2, "3600")));
         sendAnswers.add(Answer.of(401, "{}"));
-        sendAnswers.add(Answer.of(400, "{\"requestError\":{\"text\":\"invalid address tel:+22670707070\"}}"));
+        sendAnswers.add(Answer.of(400, "{\"requestError\":{\"text\":\"invalid address tel:+22670707070 code 123456\"}}"));
         OrangeSmsGatewayImpl gateway = gateway("", false);
 
         assertThatThrownBy(() -> gateway.sendSms(List.of("+22670707070"), "a", null))
@@ -481,7 +503,8 @@ class OrangeSmsGatewayImplTest {
             .doesNotContain("22670707070").doesNotContain("33612345678")
             .doesNotContain(Base64.getEncoder().encodeToString(
                 (CLIENT_ID + ":" + CLIENT_SECRET).getBytes(StandardCharsets.UTF_8))));
-        assertThat(String.join("\n", lines)).contains("+226*****70").contains("[number]");
+        assertThat(com.example.hms.testsupport.RandomIds.withoutRandomIds(String.join("\n", lines)))
+            .contains("HTTP status 400").doesNotContain("+226*****70", "123456");
         assertThat(logs.list).allSatisfy(event -> assertThat(event.getThrowableProxy()).isNull());
     }
 
@@ -562,7 +585,7 @@ class OrangeSmsGatewayImplTest {
     }
 
     @Test
-    @DisplayName("allowlist refusals are logged masked")
+    @DisplayName("allowlist refusals are logged without recipient data")
     void allowlistLogIsMasked() {
         allowlist = SmsRecipientAllowlist.parse("+22670707070", "Orange");
         Logger allowlistLogger = (Logger) LoggerFactory.getLogger(SmsRecipientAllowlist.class);
@@ -577,8 +600,8 @@ class OrangeSmsGatewayImplTest {
             allowlistLogger.detachAppender(captured);
         }
         List<String> lines = captured.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
-        assertThat(lines).anyMatch(line -> line.contains("+226*****71") && line.contains("SMS_RECIPIENT_ALLOWLIST"));
-        assertThat(lines).noneMatch(line -> line.contains("22670707071"));
+        assertThat(lines).anyMatch(line -> line.contains("blocked by the recipient allowlist"))
+            .allSatisfy(line -> assertThat(line).doesNotContain("22670707071", "+226*****71"));
     }
 
     /** A clock the test moves by hand. */

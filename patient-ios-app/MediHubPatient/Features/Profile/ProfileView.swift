@@ -66,6 +66,7 @@ struct ProfileView: View {
                                             .clipShape(Circle())
                                             .shadow(color: .black.opacity(0.2), radius: 2, y: 1)
                                     }
+                                    .disabled(vm.photoBusy)
                                     .offset(x: 4, y: 4)
                                 }
 
@@ -85,6 +86,11 @@ struct ProfileView: View {
                                 }
                             }
                             .padding(.vertical, 10)
+                            if let url = profile.profileImageUrl, !url.isEmpty {
+                                Button("avatar_remove".localized, role: .destructive) {
+                                    Task { await vm.removePhoto() }
+                                }.disabled(vm.photoBusy)
+                            }
                         }
 
                         if isEditing {
@@ -113,6 +119,9 @@ struct ProfileView: View {
 
                         // Actions
                         Section {
+                            NavigationLink { RecordRightsView() } label: {
+                                Label("rr_title".localized, systemImage: "doc.text")
+                            }
                             NavigationLink { HealthRecordsView() } label: {
                                 Label("health_records".localized, systemImage: "heart.text.square")
                             }
@@ -135,6 +144,13 @@ struct ProfileView: View {
                             NavigationLink { AccountPhoneView() } label: {
                                 Label("account_phone_title".localized, systemImage: "phone")
                             }
+                            NavigationLink { AccountActivityView() } label: {
+                                Label("account_activity".localized, systemImage: "clock.arrow.circlepath")
+                            }
+                            PrivacyPolicyLink()
+                            NavigationLink { AccountIdentityView() } label: {
+                                Label("account_identity_title".localized, systemImage: "person.text.rectangle")
+                            }
                             NavigationLink { SharingPrivacyView() } label: {
                                 Label("sharing_privacy".localized, systemImage: "lock.shield")
                             }
@@ -154,6 +170,9 @@ struct ProfileView: View {
                             Section("security".localized) {
                                 NavigationLink { AccountEmailChangeView() } label: {
                                     Label("account_email_title".localized, systemImage: "envelope")
+                                }
+                                NavigationLink { AuthenticatorView() } label: {
+                                    Label("authenticator_title".localized, systemImage: "lock.shield")
                                 }
                                 NavigationLink { ChangePasswordView() } label: {
                                     Label("change_password".localized, systemImage: "key")
@@ -231,8 +250,9 @@ struct ProfileView: View {
     private func readOnlyContent(_ profile: PatientProfileDTO) -> some View {
         Section("personal_information".localized) {
             ProfileRow(label: "date_of_birth".localized, value: profile.dateOfBirth)
+            ProfileRow(label: "patient_ethnicity".localized, value: profile.ethnicity)
             ProfileRow(label: "gender".localized, value: EnumLabel.label(.gender, profile.gender, rawFallback: true))
-            ProfileRow(label: "blood_type".localized, value: profile.bloodType)
+            RecordIdentity(profile: profile)
             ProfileRow(label: "language".localized, value: profile.preferredLanguage)
             ProfileRow(label: "username".localized, value: profile.username)
         }
@@ -242,19 +262,6 @@ struct ProfileView: View {
                 Text(addr).font(.subheadline)
             } else {
                 Text("no_address".localized).foregroundStyle(.secondary)
-            }
-        }
-
-        Section("insurance".localized) {
-            ProfileRow(label: "provider".localized, value: profile.insuranceProvider)
-            ProfileRow(label: "policy_number".localized, value: profile.insurancePolicyNumber)
-            ProfileRow(label: "group_number".localized, value: profile.insuranceGroupNumber)
-            ProfileRow(label: "plan_type".localized, value: profile.insurancePlanType)
-            if let memberId = profile.insuranceMemberId {
-                ProfileRow(label: "member_id".localized, value: memberId)
-            }
-            if let plan = profile.insurancePlan {
-                ProfileRow(label: "plan".localized, value: plan)
             }
         }
 
@@ -285,6 +292,7 @@ struct ProfileView: View {
     private var editableContent: some View {
         Section("contact_info".localized) {
             EditableRow(label: "phone".localized, text: $vm.editPhone)
+            EditableRow(label: "patient_ethnicity".localized, text: $vm.editEthnicity)
             EditableRow(label: "secondary_phone".localized, text: $vm.editPhoneSecondary)
             EditableRow(label: "email".localized, text: $vm.editEmail)
         }
@@ -400,8 +408,15 @@ final class ProfileViewModel: ObservableObject {
     @Published var isSaving = false
     @Published var errorMessage: String?
 
+    @Published private(set) var photoBusy = false
+    private var photoRevision = 0
+    private let client: APIClient
+
+    init(client: APIClient = .shared) { self.client = client }
+
     // Edit fields
     @Published var editPhone = ""
+    @Published var editEthnicity = ""
     @Published var editPhoneSecondary = ""
     @Published var editEmail = ""
     @Published var editAddress1 = ""
@@ -417,7 +432,10 @@ final class ProfileViewModel: ObservableObject {
 
     func load() async {
         isLoading = true
-        profile = try? await APIClient.shared.get(APIEndpoints.profile)
+        let revision = photoRevision
+        var loaded: PatientProfileDTO? = try? await client.get(APIEndpoints.profile)
+        if revision != photoRevision { loaded?.profileImageUrl = profile?.profileImageUrl }
+        profile = loaded
         ProfileImageManager.shared.update(url: profile?.profileImageUrl)
         isLoading = false
     }
@@ -425,6 +443,7 @@ final class ProfileViewModel: ObservableObject {
     func prepareEdit() {
         guard let p = profile else { return }
         editPhone = p.displayPhone ?? ""
+        editEthnicity = p.ethnicity ?? ""
         editPhoneSecondary = p.phoneNumberSecondary ?? ""
         editEmail = p.email ?? ""
         editAddress1 = p.addressLine1 ?? ""
@@ -442,19 +461,20 @@ final class ProfileViewModel: ObservableObject {
     func saveProfile() async {
         isSaving = true
         let dto = PatientProfileUpdateDTO(
-            phoneNumberPrimary: editPhone.isEmpty ? nil : editPhone,
-            phoneNumberSecondary: editPhoneSecondary.isEmpty ? nil : editPhoneSecondary,
-            email: editEmail.isEmpty ? nil : editEmail,
-            addressLine1: editAddress1.isEmpty ? nil : editAddress1,
-            addressLine2: editAddress2.isEmpty ? nil : editAddress2,
-            city: editCity.isEmpty ? nil : editCity,
-            state: editState.isEmpty ? nil : editState,
-            zipCode: editZip.isEmpty ? nil : editZip,
-            country: editCountry.isEmpty ? nil : editCountry,
-            emergencyContactName: editEmergencyName.isEmpty ? nil : editEmergencyName,
-            emergencyContactPhone: editEmergencyPhone.isEmpty ? nil : editEmergencyPhone,
-            emergencyContactRelationship: editEmergencyRelationship.isEmpty ? nil : editEmergencyRelationship,
-            preferredPharmacy: editPharmacy.isEmpty ? nil : editPharmacy
+            phoneNumberPrimary: editPhone == (profile?.displayPhone ?? "") ? nil : editPhone,
+            phoneNumberSecondary: editPhoneSecondary == (profile?.phoneNumberSecondary ?? "") ? nil : editPhoneSecondary,
+            email: editEmail == (profile?.email ?? "") ? nil : editEmail,
+            addressLine1: editAddress1 == (profile?.addressLine1 ?? "") ? nil : editAddress1,
+            addressLine2: editAddress2 == (profile?.addressLine2 ?? "") ? nil : editAddress2,
+            city: editCity == (profile?.city ?? "") ? nil : editCity,
+            state: editState == (profile?.state ?? "") ? nil : editState,
+            zipCode: editZip == (profile?.zipCode ?? "") ? nil : editZip,
+            country: editCountry == (profile?.country ?? "") ? nil : editCountry,
+            emergencyContactName: editEmergencyName == (profile?.emergencyContactName ?? "") ? nil : editEmergencyName,
+            emergencyContactPhone: editEmergencyPhone == (profile?.emergencyContactPhone ?? "") ? nil : editEmergencyPhone,
+            emergencyContactRelationship: editEmergencyRelationship == (profile?.emergencyContactRelationship ?? "") ? nil : editEmergencyRelationship,
+            ethnicity: editEthnicity == (profile?.ethnicity ?? "") ? nil : editEthnicity,
+            preferredPharmacy: editPharmacy == (profile?.preferredPharmacy ?? "") ? nil : editPharmacy
         )
         do {
             let updated: PatientProfileDTO = try await APIClient.shared.put(APIEndpoints.updateProfile, body: dto)
@@ -465,7 +485,24 @@ final class ProfileViewModel: ObservableObject {
         isSaving = false
     }
 
+    func removePhoto() async {
+        guard !photoBusy, let url = profile?.profileImageUrl, !url.isEmpty else { return }
+        photoBusy = true
+        errorMessage = nil
+        defer { photoBusy = false }
+        do {
+            let _: ProfileImageResponse = try await client.delete(APIEndpoints.uploadProfileImage)
+            photoRevision += 1
+            profileImage = nil
+            profile?.profileImageUrl = nil
+            ProfileImageManager.shared.update(url: nil)
+        } catch { errorMessage = error.localizedDescription }
+    }
+
     func uploadPhoto(data: Data) async {
+        guard !photoBusy else { return }
+        photoBusy = true
+        defer { photoBusy = false }
         // Convert to JPEG
         guard let image = UIImage(data: data),
               let jpegData = image.jpegData(compressionQuality: 0.8)
@@ -473,7 +510,6 @@ final class ProfileViewModel: ObservableObject {
             errorMessage = "photo_process_failed".localized
             return
         }
-        profileImage = image
         do {
             let response: ProfileImageResponse = try await APIClient.shared.uploadMultipart(
                 APIEndpoints.uploadProfileImage,
@@ -481,9 +517,9 @@ final class ProfileViewModel: ObservableObject {
                 fileName: "profile.jpg",
                 mimeType: "image/jpeg"
             )
-            // Reload profile to get updated URL
-            await load()
-            // Immediately broadcast so tab bar updates
+            photoRevision += 1
+            profileImage = image
+            if let url = response.imageUrl { profile?.profileImageUrl = url } else { await load() }
             ProfileImageManager.shared.update(url: profile?.profileImageUrl)
         } catch {
             errorMessage = error.localizedDescription

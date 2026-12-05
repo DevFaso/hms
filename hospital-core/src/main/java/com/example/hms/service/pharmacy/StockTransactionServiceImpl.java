@@ -79,6 +79,14 @@ public class StockTransactionServiceImpl implements StockTransactionService {
     private final StockQuarantine stockQuarantine;
     private final StockTransferBooking transferBooking;
 
+    /** QA D5041 (r83): the claim of a returned insured fill. Optional: a hand-built test instance may omit it. */
+    private InsuredFillReturns insuredFillReturns;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setInsuredFillReturns(InsuredFillReturns insuredFillReturns) {
+        this.insuredFillReturns = insuredFillReturns;
+    }
+
     @Override
     @Transactional
     public StockTransactionResponseDTO recordTransaction(StockTransactionRequestDTO dto) {
@@ -114,6 +122,11 @@ public class StockTransactionServiceImpl implements StockTransactionService {
         tx.setWitnessedByUser(witness);
         StockTransaction saved = stockTransactionRepository.save(tx);
         transferBooking.bookCounterpart(transferRoute, saved);
+        // QA D5041 (r83): a return of an insured fill takes the insurer's share of the returned units off its claim,
+        // in this transaction (the fill row is locked above), whether the stock goes back on sale or is set aside.
+        if (insuredFillReturns != null && dto.getTransactionType() == StockTransactionType.RETURN) {
+            insuredFillReturns.afterReturn(saved, performer != null ? performer.getId() : null);
+        }
 
         // QA D3415 (r70): a returned morphine ampoule went straight back into the saleable lot. A return that may
         // not be sold again (not intact, or a controlled drug back from outside) stays off the lot, set aside.

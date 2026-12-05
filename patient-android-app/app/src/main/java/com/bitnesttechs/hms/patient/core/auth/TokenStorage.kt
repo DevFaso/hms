@@ -68,6 +68,15 @@ class TokenStorage @Inject constructor(
 
     val hasOidcSession: Boolean get() = oidcAuthStateJson != null
 
+    var needsUsernameChange: Boolean
+        get() = prefs.getBoolean("setup_username", false)
+        set(value) = prefs.edit().putBoolean("setup_username", value).apply()
+    var needsPasswordChange: Boolean
+        get() = prefs.getBoolean("setup_password", false)
+        set(value) = prefs.edit().putBoolean("setup_password", value).apply()
+    val setupStatusKnown: Boolean get() = prefs.contains("setup_username") && prefs.contains("setup_password")
+    val needsSetup: Boolean get() = needsUsernameChange || needsPasswordChange
+
     val isLoggedIn: Boolean get() = accessToken != null || oidcAccessToken != null
 
     fun clearAll() {
@@ -77,6 +86,8 @@ class TokenStorage @Inject constructor(
         // Chat photos and voice notes (ChatAttachmentCache.DIR), likewise PHI.
         java.io.File(context.cacheDir, "chat_attachments").deleteRecursively()
         prefs.edit()
+            .remove("setup_username")
+            .remove("setup_password")
             .remove(KEY_ACCESS_TOKEN)
             .remove(KEY_REFRESH_TOKEN)
             .remove(KEY_USER_ID)
@@ -111,4 +122,9 @@ class TokenStorage @Inject constructor(
         private const val KEY_OIDC_ACCESS_TOKEN = "oidc_access_token"
         private const val KEY_OIDC_ID_TOKEN = "oidc_id_token"
     }
+}
+
+internal fun TokenStorage.endSession() {
+    com.bitnesttechs.hms.patient.features.familyaccess.FamilyRecords.clear()
+    clearAll()
 }

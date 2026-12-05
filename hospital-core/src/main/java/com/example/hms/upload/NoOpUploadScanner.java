@@ -15,6 +15,12 @@ public class NoOpUploadScanner implements UploadScanner {
         return ENGINE;
     }
 
+    /** Scans nothing, so it refuses nothing: uploads keep working until a scanner is configured. */
+    @Override
+    public boolean enforced() {
+        return false;
+    }
+
     @Override
     public Verdict scan(Upload upload) {
         return Verdict.CLEAN;

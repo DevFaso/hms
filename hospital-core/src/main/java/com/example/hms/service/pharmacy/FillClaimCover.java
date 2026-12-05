@@ -46,7 +46,8 @@ public final class FillClaimCover {
         }
         for (PharmacyClaim claim : claims.findByDispenseIdAndClaimStatusIn(dispenseId, SENT)) {
             if (claim.getAmount() != null && counts(claim, handingOver)) {
-                covered = covered.add(claim.getAmount());
+                // QA D5041 (r83): what the payer still owes, after the patient's returns.
+                covered = covered.add(claim.netAmount());
             }
         }
         return covered;

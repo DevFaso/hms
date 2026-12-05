@@ -198,7 +198,7 @@ class StaffElsewherePatientHereIT extends BaseIT {
     void atBTheyActOnlyAsStaff() throws Exception {
         Patient own = registerAtA();
 
-        HospitalContext live = actingScopeResolver.liveContext(nurseB.getId(), nurseB.getUsername());
+        HospitalContext live = actingScopeResolver.sessionContext(nurseB.getId(), nurseB.getUsername(), null);
         assertThat(ActingScopeResolver.scopeOf(live))
             .isEqualTo(new ActingScope.Pinned(hospitalB.getId(), ActingScope.Source.DEFAULT));
 
@@ -223,7 +223,7 @@ class StaffElsewherePatientHereIT extends BaseIT {
     void atATheyActOnlyAsAPatient() throws Exception {
         Patient own = registerAtA();
 
-        HospitalContext live = actingScopeResolver.liveContext(nurseB.getId(), nurseB.getUsername());
+        HospitalContext live = actingScopeResolver.sessionContext(nurseB.getId(), nurseB.getUsername(), null);
         org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
             new org.springframework.web.context.request.ServletRequestAttributes(request("/patients")));
         try {
@@ -304,7 +304,7 @@ class StaffElsewherePatientHereIT extends BaseIT {
             }
             HospitalContextHolder.clear();
             HospitalContext context = actingScopeResolver.withHeader(
-                actingScopeResolver.liveContext(user.getId(), user.getUsername()), request);
+                actingScopeResolver.sessionContext(user.getId(), user.getUsername(), null), request);
             assertThat(ActingScopeResolver.isRefusedHeader(context)).isFalse();
             HospitalContextHolder.setContext(context);
             request.setUserPrincipal(auth);

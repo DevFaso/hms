@@ -318,9 +318,15 @@
                       }
                     </td>
                     <td>
-                      {{ r.resultValue | labValue }}
-                      @if (r.resultUnit) {
-                        <span class="chart-review__muted">{{ r.resultUnit }}</span>
+                      @if (r.valueWithheld) {
+                        <span class="chart-review__muted" data-testid="chart-result-withheld">{{
+                          'COMMON.VALUE_WITHHELD' | translate
+                        }}</span>
+                      } @else {
+                        {{ r.resultValue | labValue }}
+                        @if (r.resultUnit) {
+                          <span class="chart-review__muted">{{ r.resultUnit }}</span>
+                        }
                       }
                       <!-- QA D1016: a correction of a released value. QA D1137: after the
                            unit, never between the value and its unit ("6,8 [Corrigé] g/dL"),

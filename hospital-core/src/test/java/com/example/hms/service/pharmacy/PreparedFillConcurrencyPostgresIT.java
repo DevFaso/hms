@@ -164,6 +164,8 @@ class PreparedFillConcurrencyPostgresIT {
     @MockitoBean private CdsCheckService cdsCheckService;
     @MockitoBean private PrescriberPharmacyNotifier prescriberNotifier;
     @MockitoBean private PartnerNotificationChannel partnerChannel;
+    /** K4-M3: the partner-SMS privacy gate; no offer is sent here. */
+    @MockitoBean private com.example.hms.service.pharmacy.partner.PartnerSmsPrivacyGate partnerSmsPrivacyGate;
     @MockitoBean private WithdrawnOrderPartnerHandler withdrawnOrders;
     /** QA D156: the verification gate; a mock answers false, so it never blocks these fills. */
     @MockitoBean private PharmacistVerificationService pharmacistVerificationService;

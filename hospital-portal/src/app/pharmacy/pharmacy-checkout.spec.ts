@@ -227,6 +227,32 @@ describe('PharmacyCheckoutComponent (QA D264)', () => {
     expect(host.querySelector('.total-row .amount')?.textContent).toContain('75');
   });
 
+  it('QA D5040: a top-up receipt shows the earlier payment as already paid, never as the insurer share', () => {
+    create(260, false);
+    const fixture = TestBed.createComponent(PharmacyCheckoutComponent);
+    fixture.componentInstance.receipt.set({
+      id: 'pay-3',
+      receiptNumber: 'TWP-PH-2026-000033',
+      dispenseId: 'd-1',
+      patientId: 'p-1',
+      hospitalId: 'h-1',
+      paymentMethod: 'CASH',
+      amount: 195,
+      currency: 'XOF',
+      receipt: { medicationName: 'Amoxicilline', lineTotal: 260, previouslyPaid: 65 },
+    } as never);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const text = (testId: string): string =>
+      host.querySelector(`[data-testid="${testId}"]`)?.textContent?.replace(/\s+/g, ' ').trim() ??
+      '';
+
+    expect(text('receipt-line-total')).toContain('260');
+    expect(text('receipt-previously-paid')).toContain('65');
+    expect(host.querySelector('[data-testid="receipt-insurer-share"]')).toBeNull();
+    expect(host.querySelector('.total-row .amount')?.textContent).toContain('195');
+  });
+
   it('QA D2310: a receipt the server sent no lines for prints no empty line', () => {
     create(375, false);
     const fixture = TestBed.createComponent(PharmacyCheckoutComponent);

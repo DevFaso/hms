@@ -92,6 +92,13 @@ public interface StockTransactionRepository extends JpaRepository<StockTransacti
     /** The counterpart receipt of one atomic inter-store transfer. */
     java.util.Optional<StockTransaction> findByTransferOriginId(UUID transferOriginId);
 
+    /**
+     * QA D5041 (r83): every movement of one type naming {@code referenceId}, oldest first: the returns of a fill, read
+     * to split what they give back between the patient and the insurer.
+     */
+    java.util.List<StockTransaction> findByReferenceIdAndTransactionTypeOrderByCreatedAtAscIdAsc(UUID referenceId,
+            StockTransactionType transactionType);
+
     java.util.Optional<StockTransaction> findByReferenceIdAndTransactionType(UUID referenceId,
                                                                             StockTransactionType transactionType);
 

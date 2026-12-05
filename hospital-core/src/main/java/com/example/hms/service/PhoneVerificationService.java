@@ -63,5 +63,9 @@ public interface PhoneVerificationService {
     /** How long a code sent for a bound step stays usable once sent (read back included). */
     long BOUND_CHALLENGE_MAX_AGE_MINUTES = 10;
 
-    record ChallengeView(UUID challengeId, String maskedPhone, LocalDateTime expiresAt, boolean verified) {}
+    record ChallengeView(UUID challengeId, String maskedPhone, LocalDateTime expiresAt, boolean verified, String deliveryMessage) {
+        public ChallengeView(UUID challengeId, String maskedPhone, LocalDateTime expiresAt, boolean verified) {
+            this(challengeId, maskedPhone, expiresAt, verified, null);
+        }
+    }
 }

@@ -65,6 +65,10 @@ public final class MinorPortalRights {
         return age < NARROWING_AGE ? Band.AGE_13_14 : Band.AGE_15_17;
     }
 
+    public static Action revokeAction(boolean verifiedGuardian) {
+        return verifiedGuardian ? Action.REVOKE_VERIFIED_GUARDIAN_ACCESS : Action.REVOKE_FAMILY_ACCESS;
+    }
+
     public static boolean permits(Band band, Action action) {
         return switch (band) {
             case ADULT -> true;

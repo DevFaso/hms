@@ -45,14 +45,14 @@ struct AppointmentsView: View {
                                         cancelTarget = appt
                                         showCancelAlert = true
                                     } label: {
-                                        Label("Cancel", systemImage: "xmark.circle")
+                                        Label("cancel".localized, systemImage: "xmark.circle")
                                     }
                                 }
                                 .swipeActions(edge: .leading) {
                                     Button {
                                         rescheduleTarget = appt
                                     } label: {
-                                        Label("Reschedule", systemImage: "calendar.badge.clock")
+                                        Label("reschedule".localized, systemImage: "calendar.badge.clock")
                                     }
                                     .tint(.orange)
                                 }
@@ -91,14 +91,14 @@ struct AppointmentsView: View {
         }
         .refreshable { await vm.load() }
         .onChange(of: vm.errorMessage) { _, newVal in showError = (newVal != nil) }
-        .alert("Error", isPresented: $showError) {
-            Button("OK") { vm.errorMessage = nil }
+        .alert("error".localized, isPresented: $showError) {
+            Button("ok".localized) { vm.errorMessage = nil }
         } message: {
             Text(vm.errorMessage ?? "")
         }
-        .alert("Cancel Appointment", isPresented: $showCancelAlert) {
-            TextField("Reason (optional)", text: $cancelReason)
-            Button("Cancel Appointment", role: .destructive) {
+        .alert("cancel_appointment".localized, isPresented: $showCancelAlert) {
+            TextField("sharing_optout_reason_label".localized, text: $cancelReason)
+            Button("cancel_appointment".localized, role: .destructive) {
                 if let appt = cancelTarget {
                     Task {
                         await vm.cancel(appointmentId: appt.id ?? "", reason: cancelReason)
@@ -107,12 +107,12 @@ struct AppointmentsView: View {
                     }
                 }
             }
-            Button("Keep", role: .cancel) { cancelTarget = nil; cancelReason = "" }
+            Button("screen_keep".localized, role: .cancel) { cancelTarget = nil; cancelReason = "" }
         } message: {
             if let appt = cancelTarget {
-                Text("Cancel appointment with \(appt.staffName ?? "provider") on \(appt.appointmentDate ?? "")?")
+                Text(String(format: "screen_cancel_the_appointment_with_on".localized, appt.staffName ?? "provider".localized, appt.appointmentDate.map(RecordDateTime.day) ?? ""))
             } else {
-                Text("Are you sure you want to cancel this appointment?")
+                Text("screen_are_you_sure_you_want_to_cancel_this_appointment".localized)
             }
         }
         .sheet(item: $rescheduleTarget) { appt in
@@ -132,8 +132,10 @@ struct RescheduleSheet: View {
     @Binding var isPresented: AppointmentDTO?
 
     @State private var newDate = Date()
-    @State private var newStartTime = Date()
-    @State private var newEndTime = Date().addingTimeInterval(1800) // 30 min
+    @State private var choice: SlotChoice?
+    private var query: SlotQuery {
+        SlotQuery(appointment: appointment.id, date: newDate)
+    }
     @State private var reason = ""
     @State private var isSubmitting = false
     @State private var errorMsg: String?
@@ -141,20 +143,20 @@ struct RescheduleSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Current Appointment") {
-                    HStack { Text("Provider").foregroundColor(.secondary); Spacer(); Text(appointment.staffName ?? "—") }
-                    HStack { Text("Date").foregroundColor(.secondary); Spacer(); Text(appointment.appointmentDate ?? "—") }
-                    HStack { Text("Time").foregroundColor(.secondary); Spacer(); Text(appointment.timeRange ?? "—") }
+                Section("screen_current_appointment".localized) {
+                    HStack { Text("provider".localized).foregroundColor(.secondary); Spacer(); Text(appointment.staffName ?? "—") }
+                    HStack { Text("date".localized).foregroundColor(.secondary); Spacer(); Text(appointment.appointmentDate.map(RecordDateTime.day) ?? "—") }
+                    HStack { Text("time".localized).foregroundColor(.secondary); Spacer(); Text(appointment.timeRange ?? "—") }
                 }
 
-                Section("New Date & Time") {
-                    DatePicker("Date", selection: $newDate, in: Date()..., displayedComponents: .date)
-                    DatePicker("Start Time", selection: $newStartTime, displayedComponents: .hourAndMinute)
-                    DatePicker("End Time", selection: $newEndTime, displayedComponents: .hourAndMinute)
+                Section("screen_new_date_time".localized) {
+                    DatePicker("date".localized, selection: $newDate, in: Calendar.current.startOfDay(for: Date())..., displayedComponents: .date)
+                    PublishedSlotPicker(query: query, choice: $choice).id(query)
+
                 }
 
-                Section("Reason") {
-                    TextField("Why are you rescheduling?", text: $reason, axis: .vertical)
+                Section("reason".localized) {
+                    TextField("screen_why_are_you_rescheduling".localized, text: $reason, axis: .vertical)
                         .lineLimit(3)
                 }
 
@@ -162,15 +164,15 @@ struct RescheduleSheet: View {
                     Section { Text(err).foregroundColor(.red).font(.caption) }
                 }
             }
-            .navigationTitle("Reschedule")
+            .navigationTitle("reschedule".localized)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { isPresented = nil }
+                    Button("cancel".localized) { isPresented = nil }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Reschedule") { Task { await submit() } }
-                        .disabled(isSubmitting)
+                    Button("reschedule".localized) { Task { await submit() } }
+                        .disabled(isSubmitting || choice?.query != query)
                         .bold()
                 }
             }
@@ -179,19 +181,14 @@ struct RescheduleSheet: View {
     }
 
     private func submit() async {
+        guard !isSubmitting, let choice, choice.query == query else { return }
         isSubmitting = true
         errorMsg = nil
-
-        let dateFmt = DateFormatter()
-        dateFmt.dateFormat = "yyyy-MM-dd"
-        let timeFmt = DateFormatter()
-        timeFmt.dateFormat = "HH:mm:ss"
-
         let result = await vm.reschedule(
             appointmentId: appointment.id ?? "",
-            newDate: dateFmt.string(from: newDate),
-            newStartTime: timeFmt.string(from: newStartTime),
-            newEndTime: timeFmt.string(from: newEndTime),
+            newDate: choice.slot.date,
+            newStartTime: choice.slot.startTime,
+            newEndTime: choice.slot.endTime,
             reason: reason
         )
         if let err = result {
@@ -415,51 +412,21 @@ struct BookAppointmentSheet: View {
     /// Tomorrow at 09:00 by default: today with a fixed morning start would
     /// open the sheet on "already passed" for most of the day.
     @State private var appointmentDate = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
-    @State private var startTime: Date = {
-        var comps = Calendar.current.dateComponents([.year, .month, .day], from: Date())
-        comps.hour = 9; comps.minute = 0
-        return Calendar.current.date(from: comps) ?? Date()
-    }()
+    @State private var choice: SlotChoice?
+    @State private var bookingRequestId = UUID().uuidString
+    private var query: SlotQuery {
+        SlotQuery(hospital: hospitalId, department: departmentId, staff: staffId, date: appointmentDate)
+    }
     @State private var reason = ""
     @State private var notes = ""
-    /// Bumped by a Book tap so the "already passed" guard is re-read at tap time.
-    @State private var tapClock = 0
-
     private static let reasonMax = 500
     private static let notesMax = 1000
-    /// The backend defaults the slot to 30 minutes; the same-day rule is checked here with it.
-    private static let slotMinutes = 30
-
     private var options: BookingOptions { vm.booking }
     private var hospital: BookingHospitalDTO? { options.hospitals.first { $0.id == hospitalId } }
 
-    /// The requested start as an instant in the patient's calendar.
-    private var startDateTime: Date? {
-        let time = Calendar.current.dateComponents([.hour, .minute], from: startTime)
-        return Calendar.current.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: 0, of: appointmentDate)
-    }
-
-    private var timeError: String? {
-        _ = tapClock
-        let time = Calendar.current.dateComponents([.hour, .minute], from: startTime)
-        // The server ends the slot 30 minutes after the start on the SAME date;
-        // a start after 23:30 would end before it began and be refused.
-        if (time.hour ?? 0) * 60 + (time.minute ?? 0) + Self.slotMinutes >= 24 * 60 {
-            return "crosses_midnight".localized
-        }
-        // The server only requires the date to be today or later, so today
-        // with a start already gone by (or a date that turned into yesterday
-        // while the sheet stayed open) would book a visit in the past.
-        if let start = startDateTime, start <= Date() {
-            return "time_already_passed".localized
-        }
-        return nil
-    }
-
     private var canSubmit: Bool {
         !hospitalId.isEmpty && !departmentId.isEmpty &&
-            options.providersLoaded && !options.providers.isEmpty &&
-            timeError == nil && !options.isBooking &&
+            choice?.query == query && !options.isBooking &&
             reason.utf16.count <= Self.reasonMax && notes.utf16.count <= Self.notesMax
     }
 
@@ -549,14 +516,9 @@ struct BookAppointmentSheet: View {
 
                     // 4. Date and start time
                     Section("schedule".localized) {
-                        DatePicker("date".localized, selection: $appointmentDate,
-                                   in: Calendar.current.startOfDay(for: Date())..., displayedComponents: .date)
-                            .onChange(of: appointmentDate) { _, _ in vm.clearBookingError() }
-                        DatePicker("start_time".localized, selection: $startTime, displayedComponents: .hourAndMinute)
-                            .onChange(of: startTime) { _, _ in vm.clearBookingError() }
-                        if let timeError {
-                            Text(timeError).font(.caption).foregroundColor(.red)
-                        }
+                        DatePicker("date".localized, selection: $appointmentDate, in: Calendar.current.startOfDay(for: Date())..., displayedComponents: .date)
+                        PublishedSlotPicker(query: query, choice: $choice).id(query)
+
                     }
 
                     // 5. Reason and notes, with the server's caps
@@ -619,30 +581,9 @@ struct BookAppointmentSheet: View {
     /// On the main actor: the view's state is read and written after the await.
     @MainActor
     private func submit() async {
-        // Re-read the time guard at tap time: a form left alone for minutes never re-renders.
-        tapClock += 1
-        guard canSubmit else { return }
-
-        // Fixed calendar and locale so the wire format does not follow the device's.
-        let dateFmt = DateFormatter()
-        dateFmt.calendar = Calendar(identifier: .iso8601)
-        dateFmt.locale = Locale(identifier: "en_US_POSIX")
-        dateFmt.dateFormat = "yyyy-MM-dd"
-        let time = Calendar.current.dateComponents([.hour, .minute], from: startTime)
-
-        let trimmedReason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
-        let req = BookAppointmentRequest(
-            hospitalId: hospitalId,
-            departmentId: departmentId,
-            staffId: staffId.isEmpty ? nil : staffId,
-            date: dateFmt.string(from: appointmentDate),
-            startTime: String(format: "%02d:%02d", time.hour ?? 0, time.minute ?? 0),
-            endTime: nil,
-            reason: trimmedReason.isEmpty ? nil : trimmedReason,
-            notes: trimmedNotes.isEmpty ? nil : trimmedNotes
-        )
-
+        guard canSubmit, let choice, choice.query == query else { return }
+        let req = choice.slot.booking(requestId: bookingRequestId, hospital: hospitalId,
+                                      department: departmentId, reason: reason, notes: notes)
         if await vm.book(req) {
             isPresented = false
         }

@@ -81,6 +81,9 @@ public class FileUploadController {
             log.warn("Invalid file upload request: {}", e.getMessage());
             return ResponseEntity.badRequest()
                     .body(new MessageResponse(e.getMessage()));
+        } catch (com.example.hms.upload.UploadScanUnavailableException e) {
+            // The malware scan could not answer: the 503 (Retry-After) the global handler writes, not a 500.
+            throw e;
         } catch (IOException | RuntimeException e) {
             log.error("Failed to upload profile image", e);
             return ResponseEntity.internalServerError()
@@ -161,6 +164,9 @@ public class FileUploadController {
         } catch (IllegalArgumentException ex) {
             log.warn("Invalid referral attachment upload: {}", ex.getMessage());
             return ResponseEntity.badRequest().body(new MessageResponse(ex.getMessage()));
+        } catch (com.example.hms.upload.UploadScanUnavailableException ex) {
+            // The malware scan could not answer: the 503 (Retry-After) the global handler writes, not a 500.
+            throw ex;
         } catch (IOException | RuntimeException ex) {
             log.error("Failed to upload referral attachment", ex);
             return ResponseEntity.internalServerError()
@@ -205,6 +211,9 @@ public class FileUploadController {
         } catch (IllegalArgumentException ex) {
             log.warn("Invalid chart attachment upload: {}", ex.getMessage());
             return ResponseEntity.badRequest().body(new MessageResponse(ex.getMessage()));
+        } catch (com.example.hms.upload.UploadScanUnavailableException ex) {
+            // The malware scan could not answer: the 503 (Retry-After) the global handler writes, not a 500.
+            throw ex;
         } catch (IOException | RuntimeException ex) {
             log.error("Failed to upload chart attachment", ex);
             return ResponseEntity.internalServerError()
@@ -268,6 +277,9 @@ public class FileUploadController {
         } catch (IllegalArgumentException ex) {
             log.warn("Invalid chat attachment upload: {}", ex.getMessage());
             return ResponseEntity.badRequest().body(new MessageResponse(ex.getMessage()));
+        } catch (com.example.hms.upload.UploadScanUnavailableException ex) {
+            // The malware scan could not answer: the 503 (Retry-After) the global handler writes, not a 500.
+            throw ex;
         } catch (IOException | RuntimeException ex) {
             log.error("Failed to upload chat attachment", ex);
             return ResponseEntity.internalServerError()

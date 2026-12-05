@@ -43,6 +43,16 @@ public final class ClinicalActor {
         SecurityConstants.ROLE_RADIOLOGIST);
 
     /**
+     * QA D5020 (class of D4152, coordinator's decision 2026-11-28): the roles that read a lab result value.
+     * An administrator holding none of them on their own reads which test, for whom and when, never the value.
+     */
+    public static final Set<String> LAB_VALUE_READER_ROLES = Set.of(
+        SecurityConstants.ROLE_DOCTOR, SecurityConstants.ROLE_NURSE, SecurityConstants.ROLE_MIDWIFE,
+        SecurityConstants.ROLE_SURGEON, SecurityConstants.ROLE_ANESTHESIOLOGIST, SecurityConstants.ROLE_RADIOLOGIST,
+        SecurityConstants.ROLE_PHARMACIST, SecurityConstants.ROLE_LAB_TECHNICIAN, SecurityConstants.ROLE_LAB_SCIENTIST,
+        SecurityConstants.ROLE_LAB_MANAGER, SecurityConstants.ROLE_LAB_DIRECTOR, SecurityConstants.ROLE_QUALITY_MANAGER);
+
+    /**
      * QA D2120 review: the request attribute a refused clinical gate leaves for the 403 handler,
      * so the clinical sentence is used only when this gate is what refused. Its value is
      * {@link #REFUSED_ROLE} or {@link #REFUSED_IMPERSONATION}.
@@ -126,9 +136,65 @@ public final class ClinicalActor {
      */
     public static boolean isAdministrativeImagingReader() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        Set<String> own = ownRoles(authentication);
+        // QA D5020 review (F4): the roles held where the request acts, so a radiologist at A is an
+        // administrator when acting at B, where they only administer.
+        Set<String> own = ownRolesWhereTheRequestActs(authentication);
         boolean admin = authorities(authentication).stream().anyMatch(ADMIN_ROLES::contains);
         return admin && own.stream().noneMatch(IMAGING_CLINICAL_ROLES::contains);
+    }
+
+    /**
+     * QA D5020 (class of D4152): the current caller reads lab results as an administrator only: they hold an
+     * administrative role (hospital admin, super-admin, organisation admin) and no {@link #LAB_VALUE_READER_ROLES
+     * lab-value role} of their own where the request acts. Such a caller gets every lab result without its value,
+     * unit, range, flag or notes.
+     *
+     * <p>Review of #1481: a role a super-admin only inherits ({@link RoleExpansion#SUPER_ADMIN_INHERITS}) is not
+     * their own (F1); a role held at another hospital does not count where the request acts (F4); and a support
+     * session reads as an administrator whatever the target's roles, since the one acting is a super-admin (F3).
+     */
+    public static boolean isAdministrativeLabReader() {
+        if (ImpersonationContextHolder.isImpersonating()) {
+            return true;
+        }
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        boolean admin = authorities(authentication).stream().anyMatch(ADMIN_ROLES::contains);
+        return admin && !holdsOwnRoleWhereTheRequestActs(authentication, LAB_VALUE_READER_ROLES);
+    }
+
+    /**
+     * Whether the caller holds one of {@code roles} (prefixed) on their own where the request acts: false during a
+     * support session; never through super-admin inheritance; with per-hospital roles in the context, only the
+     * roles at the hospital the request is pinned to (plus those bound to no hospital).
+     */
+    public static boolean holdsOwnRoleWhereTheRequestActs(Authentication authentication, Set<String> roles) {
+        if (ImpersonationContextHolder.isImpersonating()) {
+            return false;
+        }
+        Set<String> own = ownRolesWhereTheRequestActs(authentication);
+        return roles.stream().anyMatch(own::contains);
+    }
+
+    /**
+     * Review of #1481 (F4): {@link #ownRoles} keeps every token role of a caller who is not a super-admin, so a
+     * doctor at A who is hospital admin at B counted as a doctor at B. With per-hospital roles in the context the
+     * roles are read where the request acts, widened by the doctor equivalence only (never the super-admin
+     * inheritance); without them, {@link #ownRoles}.
+     */
+    static Set<String> ownRolesWhereTheRequestActs(Authentication authentication) {
+        if (authorities(authentication).isEmpty()) {
+            return Collections.emptySet();
+        }
+        HospitalContext context = HospitalContextHolder.getContext().orElse(null);
+        boolean perHospital = context != null && ((context.getHospitalRoles() != null && !context.getHospitalRoles().isEmpty())
+            || (context.getGlobalRoles() != null && !context.getGlobalRoles().isEmpty()));
+        if (!perHospital) {
+            return ownRoles(authentication);
+        }
+        List<String> here = rolesWhereTheRequestActs(context).stream()
+            .filter(role -> !SecurityConstants.ROLE_SUPER_ADMIN.equals(role))
+            .toList();
+        return RoleExpansion.expand(here);
     }
 
     static Set<String> ownRoles(Authentication authentication) {

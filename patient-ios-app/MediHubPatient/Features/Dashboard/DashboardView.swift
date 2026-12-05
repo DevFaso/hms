@@ -13,8 +13,19 @@ struct DashboardView: View {
     enum DashboardDestination: Hashable {
         case appointments, labResults, medications, billing, pharmacyInvoices
         case careTeam, vitals, visits, visitSummaries, documents
-        case notifications, healthRecords
+        case notifications, healthRecords, imaging
         case familyAccess, sharingPrivacy
+    }
+
+    static func notificationDestination(_ type: String?) -> DashboardDestination? {
+        switch type {
+        case "LAB_RESULT": .labResults
+        case "APPOINTMENT_REMINDER", "PRENATAL_REMINDER": .appointments
+        case "MEDICATION_REFILL", "PHARMACY_EVENT": .medications
+        case "DISCHARGE_SUMMARY": .visitSummaries
+        case "BREAK_GLASS_OPT_OUT_OVERRIDE": .sharingPrivacy
+        default: nil
+        }
     }
 
     private var quickLinks: [(titleKey: String, icon: String, color: Color, dest: DashboardDestination)] {
@@ -93,6 +104,14 @@ struct DashboardView: View {
                         .padding(.horizontal)
                     }
 
+                    if let summary = vm.healthSummary {
+                        VStack(alignment: .leading) {
+                            if let total = summary.medicationTotal { LabeledContent("medications".localized, value: total.formatted()) }
+                            if let total = summary.labResultTotal { LabeledContent("lab_results".localized, value: total.formatted()) }
+                        }
+                        .padding(.horizontal)
+                    }
+
                     // MARK: Recent lab results
 
                     if !vm.labResults.isEmpty {
@@ -113,7 +132,7 @@ struct DashboardView: View {
 
                     // MARK: Active conditions
 
-                    if let conditions = vm.healthSummary?.activeDiagnoses, !conditions.isEmpty {
+                    if let conditions = vm.healthSummary?.conditions, !conditions.isEmpty {
                         SectionCard(title: "active_conditions".localized, icon: "stethoscope") {
                             ForEach(conditions, id: \.self) { condition in
                                 Label(condition, systemImage: "circle.fill")
@@ -153,6 +172,7 @@ struct DashboardView: View {
             .navigationDestination(for: DashboardDestination.self) { dest in
                 switch dest {
                 case .appointments: AppointmentsView(embeddedInNav: false)
+                case .imaging: PatientImagingView()
                 case .labResults: LabResultsView(embeddedInNav: false)
                 case .medications: MedicationsView(embeddedInNav: false)
                 case .billing: BillingView(embeddedInNav: false)
@@ -162,7 +182,14 @@ struct DashboardView: View {
                 case .visits: VisitHistoryView(embeddedInNav: false)
                 case .visitSummaries: VisitSummariesView(embeddedInNav: false)
                 case .documents: DocumentsView(embeddedInNav: false)
-                case .notifications: NotificationsView(embeddedInNav: false)
+                case .notifications:
+                    NotificationsView(embeddedInNav: false) { type in
+                        if type == "CHAT_MESSAGE" {
+                            PushManager.shared.messagesRequest = MessagesRequest(senderId: nil, openUnread: true)
+                        } else if let destination = Self.notificationDestination(type) {
+                            path.append(destination)
+                        }
+                    }
                 case .healthRecords: HealthRecordsView(embeddedInNav: false)
                 case .familyAccess: FamilyAccessView(embeddedInNav: false)
                 case .sharingPrivacy: SharingPrivacyView()
@@ -221,7 +248,7 @@ struct AppointmentRowView: View {
                 .fill(appointment.statusColor == "green" ? Color.green : Color("BrandPrimary"))
                 .frame(width: 4, height: 48)
             VStack(alignment: .leading, spacing: 4) {
-                Text(appointment.staffName ?? "Doctor")
+                Text(appointment.staffName ?? "doctor".localized)
                     .font(.subheadline.weight(.semibold))
                 Text(appointment.hospitalName ?? "")
                     .font(.caption).foregroundStyle(.secondary)

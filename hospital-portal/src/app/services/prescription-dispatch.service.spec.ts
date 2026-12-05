@@ -40,6 +40,21 @@ describe('PrescriptionService.dispatchSms', () => {
     });
   });
 
+  it('carries the patient consent to the pharmacy when given (K4-M3)', (done) => {
+    const consent = {
+      freeChoiceStatementRead: true,
+      smsRiskStatementRead: true,
+      method: 'VERBAL_ATTESTED' as const,
+      language: 'FR' as const,
+      interpreterUsed: false,
+    };
+    service.dispatchSms('rx-1', 'pharm-2', undefined, consent).subscribe(() => done());
+
+    const req = httpMock.expectOne('/prescriptions/rx-1/dispatch-sms');
+    expect(req.request.body).toEqual({ pharmacyId: 'pharm-2', note: null, consent });
+    req.flush({ data: { prescriptionId: 'rx-1', status: 'SENT' } });
+  });
+
   it('sends note: null when note is omitted', (done) => {
     service.dispatchSms('rx-1', 'pharm-2').subscribe(() => done());
 

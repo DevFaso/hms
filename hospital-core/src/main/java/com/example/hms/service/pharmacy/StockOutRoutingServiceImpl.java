@@ -77,6 +77,8 @@ public class StockOutRoutingServiceImpl implements StockOutRoutingService {
     private final com.example.hms.service.EndedStayOrderGuard endedStayOrders;
     /** QA D792 (#953 review, round 2): ends an ended-stay order once its partner offer closes. */
     private final com.example.hms.service.StayOrderDiscontinuation stayOrderDiscontinuation;
+    /** K4-M3: no sensitive prescription by SMS, and none without the patient's consent on record. */
+    private final com.example.hms.service.pharmacy.partner.PartnerSmsPrivacyGate privacyGate;
 
     private static final String AUDIT_ENTITY = "PRESCRIPTION_ROUTING";
 
@@ -295,6 +297,9 @@ public class StockOutRoutingServiceImpl implements StockOutRoutingService {
         }
 
         User currentUser = resolveCurrentUser();
+        // K4-M3 rules (b) then (a), before anything moves: a sensitive prescription is never offered by SMS
+        // (the patient takes the printed copy), and none is offered without the patient's consent to this pharmacy.
+        privacyGate.requireOfferAllowed(prescription, targetPharmacy, dto.getConsent(), currentUser);
         Patient patient = prescription.getPatient();
         BigDecimal remaining = remainingQuantity(prescription);
         supersedeOpenDecisions(prescription);

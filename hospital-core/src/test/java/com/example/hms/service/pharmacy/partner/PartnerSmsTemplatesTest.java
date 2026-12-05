@@ -17,23 +17,23 @@ class PartnerSmsTemplatesTest {
     private final PartnerSmsTemplates templates = new PartnerSmsTemplates(TestMessageSources.bundles());
 
     @Test
-    void offerContainsRefMedicationAndInitials() {
-        String msg = templates.prescriptionOffer("ABC12", "Paracétamol 500mg", "JD");
+    void offerContainsRefAndTheLineOnly() {
+        String msg = templates.prescriptionOffer("ABC12", "Paracétamol 500mg");
         assertThat(msg).isEqualTo(
-                "HMS Rx ABC12 : Paracétamol 500mg pour JD. Répondez « 1 ABC12 » pour accepter, « 2 ABC12 » pour refuser.");
+                "HMS Rx ABC12 : Paracétamol 500mg. Répondez « 1 ABC12 » pour accepter, « 2 ABC12 » pour refuser.");
     }
 
     @Test
     void partialOfferNamesTheRemainder() {
-        String msg = templates.prescriptionOfferPartial("ABC12", "Paracétamol 500mg", "6 comprimés", "JD");
+        String msg = templates.prescriptionOfferPartial("ABC12", "Paracétamol 500mg", "6 comprimés");
         assertThat(msg).isEqualTo(
-                "HMS Rx ABC12 : Paracétamol 500mg (reste 6 comprimés) pour JD. "
+                "HMS Rx ABC12 : Paracétamol 500mg (reste 6 comprimés). "
                         + "Répondez « 1 ABC12 » pour accepter, « 2 ABC12 » pour refuser.");
     }
 
     @Test
     void offerTellsThePharmacyToQuoteTheReference() {
-        String msg = templates.prescriptionOffer("ABC12", "Paracétamol 500mg", "JD");
+        String msg = templates.prescriptionOffer("ABC12", "Paracétamol 500mg");
         // The parser drops a reply with no reference, so the offer must show one.
         assertThat(msg)
                 .contains("« 1 ABC12 »")
@@ -43,7 +43,7 @@ class PartnerSmsTemplatesTest {
     @Test
     void theInstructedReplyIsOneTheParserAccepts() {
         PartnerSmsReplyParser parser = new PartnerSmsReplyParser();
-        String msg = templates.prescriptionOffer("ABC12", "Paracétamol 500mg", "JD");
+        String msg = templates.prescriptionOffer("ABC12", "Paracétamol 500mg");
 
         // Feed back the literal strings the pharmacy is told to send, lifted out
         // of the message itself — guillemets included. Hand-stripping them here

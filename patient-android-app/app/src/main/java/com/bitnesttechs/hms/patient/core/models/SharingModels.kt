@@ -56,3 +56,11 @@ data class RecordSharingOptOutDto(
 data class OptOutRequest(
     @Json(name = "reason") val reason: String? = null
 )
+
+@JsonClass(generateAdapter = true)
+data class SharingProfile(val id: String?, val patientId: String?, val portalRights: SharingRights?)
+
+@JsonClass(generateAdapter = true)
+data class SharingRights(val closeSharing: Boolean, val reopenSharing: Boolean) {
+    fun canChange(optedOut: Boolean) = if (optedOut) reopenSharing else closeSharing
+}

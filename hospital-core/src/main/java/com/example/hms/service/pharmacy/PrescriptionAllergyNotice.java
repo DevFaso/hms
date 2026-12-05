@@ -38,8 +38,6 @@ public class PrescriptionAllergyNotice {
     static final String KEY_WITHHELD = "pdf.ordonnance.allergies.withheld";
     static final String KEY_OVERRIDE = "pdf.ordonnance.allergyOverride";
     static final String KEY_SEVERITY_PREFIX = "cds.severity.";
-    static final String KEY_SMS_OVERRIDE = "sms.partner.allergyOverride";
-    static final String KEY_SMS_ALLERGIES = "sms.partner.allergies";
 
     private final PatientAllergyRepository allergyRepository;
 
@@ -129,26 +127,8 @@ public class PrescriptionAllergyNotice {
         return MessageUtil.resolve(locale, KEY_OVERRIDE, reason == null ? "-" : reason);
     }
 
-    /**
-     * The clause a partner pharmacy's offer carries (a text message, so short): the override with the known
-     * allergies when the line was prescribed despite one, else the known allergies, else nothing.
-     */
-    public String smsClause(Prescription rx, Locale locale) {
-        KnownAllergies known = knownAllergies(rx, locale);
-        String allergens = known.none() ? "-" : String.join(", ", known.labels());
-        if (prescribedDespiteAllergy(rx)) {
-            String reason = overrideReason(rx);
-            return MessageUtil.resolve(locale, KEY_SMS_OVERRIDE, allergens, reason == null ? "-" : shortened(reason));
-        }
-        return known.none() ? "" : MessageUtil.resolve(locale, KEY_SMS_ALLERGIES, allergens);
-    }
-
-    /** A text message carries the reason's start; the printed ordonnance carries all of it. */
-    static final int SMS_REASON_MAX = 120;
-
-    private static String shortened(String reason) {
-        return reason.length() <= SMS_REASON_MAX ? reason : reason.substring(0, SMS_REASON_MAX - 3) + "...";
-    }
+    // K4-M3 rule (c): no SMS clause any more. A partner pharmacy's offer carries no allergy and no override
+    // reason; both are on the printed ordonnance the patient hands over (PartnerOfferLine).
 
     private static boolean blank(String value) {
         return value == null || value.isBlank();

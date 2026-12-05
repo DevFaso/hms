@@ -1,3 +1,4 @@
+import { emptyPartnerSmsConsent } from '../shared/partner-sms-consent/partner-sms-consent';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { LOCALE_ID, signal } from '@angular/core';
 import { Location, registerLocaleData } from '@angular/common';
@@ -479,10 +480,25 @@ describe('StockRoutingComponent', () => {
     expect(component.decisions().length).toBe(1);
   });
 
+  it('does not route to a partner before the patient consent is attested (K4-M3)', () => {
+    component.prescriptionId = 'rx-1';
+    component.openPartnerForm(stockCheckResponse.data.partnerPharmacies[0] as any);
+
+    component.submitRouteToPartner();
+
+    expect(pharmacySvc.routeToPartner).not.toHaveBeenCalled();
+  });
+
   it('should route to partner and refresh stock state', () => {
     component.prescriptionId = 'rx-1';
     component.openPartnerForm(stockCheckResponse.data.partnerPharmacies[0] as any);
     component.routingReason = 'Nearest partner has stock';
+    component.partnerConsent.set({
+      ...emptyPartnerSmsConsent(),
+      freeChoiceStatementRead: true,
+      smsRiskStatementRead: true,
+      patientAgreed: true,
+    });
     const checkStockSpy = spyOn(component, 'checkStock');
 
     component.submitRouteToPartner();
@@ -492,6 +508,13 @@ describe('StockRoutingComponent', () => {
       routingType: 'PARTNER',
       targetPharmacyId: 'partner-1',
       reason: 'Nearest partner has stock',
+      consent: {
+        freeChoiceStatementRead: true,
+        smsRiskStatementRead: true,
+        method: 'VERBAL_ATTESTED',
+        language: 'FR',
+        interpreterUsed: false,
+      },
     });
     expect(toastSvc.success).toHaveBeenCalledWith('PHARMACY.ROUTED_TO_PARTNER');
     expect(component.showPartnerForm()).toBeFalse();

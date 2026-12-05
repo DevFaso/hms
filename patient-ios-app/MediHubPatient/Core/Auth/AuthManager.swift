@@ -16,6 +16,12 @@ final class AuthManager: ObservableObject {
     // MARK: - Published state
 
     @Published var isAuthenticated: Bool = false
+    private var setupCheckId = UUID()
+    @Published var checkingLegacySetup = false
+    @Published var setupCheckFailed = false
+    @Published var needsUsernameChange = false
+    @Published var needsPasswordChange = false
+    var needsSetup: Bool { needsUsernameChange || needsPasswordChange }
     @Published var currentUser: UserDTO?
 
     // MARK: - Session restore
@@ -23,7 +29,13 @@ final class AuthManager: ObservableObject {
     private func restoreSession() {
         isAuthenticated = KeychainHelper.shared.accessToken != nil
             || KeychainHelper.shared.oidcAccessToken != nil
-        guard isAuthenticated else { return }
+        needsUsernameChange = KeychainHelper.shared.needsUsernameChange
+        needsPasswordChange = KeychainHelper.shared.needsPasswordChange
+        if isAuthenticated && KeychainHelper.shared.oidcAccessToken == nil && !KeychainHelper.shared.setupStatusKnown {
+            checkLegacySetup()
+            return
+        }
+        guard isAuthenticated && !needsSetup else { return }
         // A session restored from a build that predates the bootstrap call
         // (an SSO session especially) has no persisted user id; resolve it
         // once instead of leaving chat reporting "not signed in".
@@ -33,6 +45,25 @@ final class AuthManager: ObservableObject {
                 _ = try? await self.resolveSessionIdentity()
             }
             PushManager.shared.sessionDidStart()
+        }
+    }
+
+    func checkLegacySetup() {
+        let checkId = UUID()
+        setupCheckId = checkId
+        checkingLegacySetup = true
+        setupCheckFailed = false
+        Task {
+            do {
+                let flags: SetupRequirements = try await APIClient.shared.get("/auth/credentials/me")
+                guard isAuthenticated, setupCheckId == checkId else { return }
+                KeychainHelper.shared.needsUsernameChange = flags.forceUsernameChange
+                KeychainHelper.shared.needsPasswordChange = flags.forcePasswordChange
+                checkingLegacySetup = false
+                restoreSession()
+            } catch {
+                if isAuthenticated && setupCheckId == checkId { setupCheckFailed = true }
+            }
         }
     }
 
@@ -134,8 +165,19 @@ final class AuthManager: ObservableObject {
             throw APIError.unknown
         }
 
+        needsUsernameChange = response.forceUsernameChange == true
+        needsPasswordChange = response.forcePasswordChange == true
+        KeychainHelper.shared.needsUsernameChange = needsUsernameChange
+        KeychainHelper.shared.needsPasswordChange = needsPasswordChange
         KeychainHelper.shared.accessToken = token
         KeychainHelper.shared.refreshToken = response.refreshToken
+        if needsSetup {
+            pendingCredentials = nil
+            KeychainHelper.shared.savedPassword = nil
+            KeychainHelper.shared.savedUsername = nil
+            isAuthenticated = true
+            return
+        }
         if let username, let password {
             KeychainHelper.shared.savedUsername = username
             KeychainHelper.shared.savedPassword = password
@@ -212,9 +254,15 @@ final class AuthManager: ObservableObject {
         // keep logout delegating through the service so the two paths cannot drift.
         KeycloakAuthService.shared.clear()
         // Photos and voice notes a clinician sent do not outlive the session.
+        FamilyRecords.clear()
         ChatAttachmentCache.shared.clear()
         currentUser = nil
+        setupCheckId = UUID()
         isAuthenticated = false
+        checkingLegacySetup = false
+        setupCheckFailed = false
+        needsUsernameChange = false
+        needsPasswordChange = false
 
 
     }
@@ -330,6 +378,7 @@ struct LoginResponse: Decodable {
     let roleName: String?
     let patientId: String?
     let active: Bool?
+    let forceUsernameChange: Bool?
     let forcePasswordChange: Bool?
 
     // Gates that answer instead of a session (JwtResponse builder arms).
@@ -375,8 +424,9 @@ struct ChangePasswordRequest: Encodable {
 }
 
 /// `PasswordResetRequestDTO`.
+/// An e-mail address, a username or a phone number: the server finds the account.
 struct PasswordResetRequest: Encodable {
-    let email: String
+    let identifier: String
 }
 
 /// `PasswordResetConfirmDTO`.

@@ -124,6 +124,52 @@ class PharmacyReceiptDetailsTest {
     }
 
     @Test
+    @DisplayName("QA D5040: a top-up after a rejected claim prints the earlier payment as already paid, no insurer share")
+    void topUpAfterARejectedClaim() {
+        // 260 F fill: the patient paid her 65 F share, the claim was rejected, she pays the 195 F top-up.
+        payment.setChargedUnitPrice(new BigDecimal("26"));
+        payment.setChargedLineTotal(new BigDecimal("260"));
+        payment.setAmount(new BigDecimal("195"));
+        payment.setInsurerShare(BigDecimal.ZERO);
+        payment.setPreviouslyPaid(new BigDecimal("65"));
+
+        PharmacyReceiptDetailsDTO receipt = PharmacyReceiptDetails.of(payment, inventory, false, false,
+                payment.getPreviouslyPaid());
+
+        assertThat(receipt.getLineTotal()).isEqualByComparingTo("260");
+        assertThat(receipt.getInsurerShare()).as("the insurer pays nothing of it now").isNull();
+        assertThat(receipt.getPreviouslyPaid()).isEqualByComparingTo("65");
+    }
+
+    @Test
+    @DisplayName("QA D5040: a top-up taken before V491 kept the figures still reads its earlier payment as the patient's")
+    void legacyTopUpReadsTheEarlierPayment() {
+        payment.setChargedUnitPrice(new BigDecimal("26"));
+        payment.setChargedLineTotal(new BigDecimal("260"));
+        payment.setAmount(new BigDecimal("195"));
+
+        PharmacyReceiptDetailsDTO receipt = PharmacyReceiptDetails.of(payment, inventory, false, true,
+                new BigDecimal("65"));
+
+        assertThat(receipt.getInsurerShare()).isNull();
+        assertThat(receipt.getPreviouslyPaid()).isEqualByComparingTo("65");
+    }
+
+    @Test
+    @DisplayName("QA D5040: an insured first payment prints the insurer share recorded, and nothing already paid")
+    void insuredFirstPaymentPrintsTheRecordedShare() {
+        payment.setAmount(new BigDecimal("75"));
+        payment.setInsurerShare(new BigDecimal("300"));
+        payment.setPreviouslyPaid(BigDecimal.ZERO);
+
+        PharmacyReceiptDetailsDTO receipt = PharmacyReceiptDetails.of(payment, inventory, true, false,
+                BigDecimal.ZERO);
+
+        assertThat(receipt.getInsurerShare()).isEqualByComparingTo("300");
+        assertThat(receipt.getPreviouslyPaid()).isNull();
+    }
+
+    @Test
     @DisplayName("a later read prints no price: today's list price is not what was charged then")
     void aLaterReadHasNoPriceLine() {
         PharmacyReceiptDetailsDTO receipt = PharmacyReceiptDetails.of(payment, inventory, false);

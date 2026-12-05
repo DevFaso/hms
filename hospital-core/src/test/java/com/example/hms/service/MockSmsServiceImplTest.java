@@ -29,7 +29,7 @@ class MockSmsServiceImplTest {
     }
 
     @Test
-    void logsNotSentWithAMaskedNumberAndNeverTheBody() {
+    void logsNotSentWithoutTheNumberOrBody() {
         MockSmsServiceImpl mock = new MockSmsServiceImpl();
 
         mock.send("+22670123456", "e-Keneya : votre code de vérification est 482913.");
@@ -37,7 +37,7 @@ class MockSmsServiceImplTest {
         assertThat(mock.deliversRealSms()).isFalse();
         assertThat(appender.list).hasSize(1);
         String line = appender.list.get(0).getFormattedMessage();
-        assertThat(withoutRandomIds(line)).contains("NOT sent").contains("56")
+        assertThat(withoutRandomIds(line)).contains("NOT sent").doesNotContain("56")
             .doesNotContain("482913").doesNotContain("70123456").doesNotContain("votre code");
     }
 }

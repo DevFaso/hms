@@ -78,7 +78,7 @@ class AuthRepository @Inject constructor(
                 AuthResult.MfaRequired(token, body.mfaEnrolled)
             } else if (response.isSuccessful && body != null) {
                 val result = acceptTokens(body)
-                if (result is AuthResult.Success && saveCredentials) {
+                if (result is AuthResult.Success && saveCredentials && !tokenStorage.needsSetup) {
                     tokenStorage.savedUsername = username
                     tokenStorage.savedPassword = password
                 }
@@ -146,8 +146,15 @@ class AuthRepository @Inject constructor(
             return AuthResult.Error(R.string.login_error_patients_only)
         }
         // Login response is FLAT — token + user fields at top level
+        tokenStorage.needsUsernameChange = body.forceUsernameChange
+        tokenStorage.needsPasswordChange = body.forcePasswordChange
         tokenStorage.accessToken = accessToken
         tokenStorage.refreshToken = body.refreshToken
+        if (tokenStorage.needsSetup) {
+            tokenStorage.clearCredentials()
+            pendingSavedCredentials = null
+            return AuthResult.Success
+        }
         return completeSignIn(sso = false, fallbackUserId = body.id)
     }
 
@@ -162,18 +169,27 @@ class AuthRepository @Inject constructor(
      * Keycloak id — so there a failed bootstrap ends the session rather than
      * leave the patient signed in with chat and notes silently unusable.
      */
+    suspend fun restoreSetupRequirements(): Boolean {
+        if (tokenStorage.hasOidcSession || tokenStorage.setupStatusKnown) return true
+        val response = try { api.getSetupRequirements() } catch (e: java.io.IOException) { return false }
+        val requirements = response.body()?.takeIf { response.isSuccessful } ?: return false
+        tokenStorage.needsUsernameChange = requirements.forceUsernameChange
+        tokenStorage.needsPasswordChange = requirements.forcePasswordChange
+        return true
+    }
+
     suspend fun completeSignIn(sso: Boolean, fallbackUserId: String? = null): AuthResult {
         val boot = runCatching { api.getSessionBootstrap() }.getOrNull()
             ?.takeIf { it.isSuccessful }
             ?.body()
         if (boot != null && !isPatient(boot.roles)) {
-            tokenStorage.clearAll()
+            tokenStorage.endSession()
             return AuthResult.Error(R.string.login_error_patients_only)
         }
         val userId = boot?.userId?.takeIf { it.isNotBlank() }
             ?: fallbackUserId?.takeIf { !sso && it.isNotBlank() }
         if (userId == null) {
-            tokenStorage.clearAll()
+            tokenStorage.endSession()
             return AuthResult.Error(R.string.login_error_session)
         }
         tokenStorage.userId = userId
@@ -232,7 +248,7 @@ class AuthRepository @Inject constructor(
         val endSessionIntent = if (tokenStorage.hasOidcSession) {
             runCatching { keycloak.buildEndSessionIntent() }.getOrNull()
         } else null
-        tokenStorage.clearAll()
+        tokenStorage.endSession()
         cookieJar.clear()
         _currentUser.value = null
         if (ending != null) appScope.launch { endSessionOnServer(ending) }

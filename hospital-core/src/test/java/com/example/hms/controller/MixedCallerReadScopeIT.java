@@ -129,7 +129,7 @@ class MixedCallerReadScopeIT extends BaseIT {
     @Test
     @DisplayName("the hospital acted at by default is the one where they work, not the one where they are treated")
     void theDefaultScopeIsWhereTheyWork() {
-        HospitalContext live = actingScopeResolver.liveContext(doctorB.getId(), doctorB.getUsername());
+        HospitalContext live = actingScopeResolver.sessionContext(doctorB.getId(), doctorB.getUsername(), null);
 
         assertThat(ActingScopeResolver.scopeOf(live))
             .isEqualTo(new ActingScope.Pinned(hospitalB.getId(), ActingScope.Source.DEFAULT));
@@ -176,7 +176,7 @@ class MixedCallerReadScopeIT extends BaseIT {
     @Test
     @DisplayName("the hospitals a staff read covers leave out A; the patient portal keeps it")
     void theReadableHospitalsLeaveOutThePatientHospital() {
-        HospitalContext live = actingScopeResolver.liveContext(doctorB.getId(), doctorB.getUsername());
+        HospitalContext live = actingScopeResolver.sessionContext(doctorB.getId(), doctorB.getUsername(), null);
         org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
             new org.springframework.web.context.request.ServletRequestAttributes(request("/patients")));
         try {
@@ -214,7 +214,7 @@ class MixedCallerReadScopeIT extends BaseIT {
             }
             HospitalContextHolder.clear();
             HospitalContext context = actingScopeResolver.withHeader(
-                actingScopeResolver.liveContext(doctorB.getId(), doctorB.getUsername()), request);
+                actingScopeResolver.sessionContext(doctorB.getId(), doctorB.getUsername(), null), request);
             // The auth filters answer 403 for a refused header before any handler; this IT runs
             // without them, so it is asserted here: the header is never refused, only ignored.
             assertThat(ActingScopeResolver.isRefusedHeader(context)).isFalse();

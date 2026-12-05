@@ -148,7 +148,7 @@ public class FillCoverShare {
         }
         UUID patientId = fill.getPatient() != null ? fill.getPatient().getId() : null;
         UUID prescriptionId = fill.getPrescription() != null ? fill.getPrescription().getId() : null;
-        BigDecimal charge = DispenseCharge.of(fill, inventoryItemRepository).orElse(null);
+        BigDecimal charge = saleCharge(fill).orElse(null);
         LocalDate day = serviceDay(fill);
         return recordedCoverShare(fill, hospitalId)
                 .map(recorded -> capOn(recorded, patientId, hospitalId, charge, prescriptionId, day));
@@ -193,7 +193,7 @@ public class FillCoverShare {
         // Review of #1418 (F4): a fill handed over already owes its insurer share; only a fill still at the counter is
         // chosen as a new share.
         boolean handedOver = fill.getStatus() == DispenseStatus.COMPLETED || fill.getStatus() == DispenseStatus.PARTIAL;
-        return DispenseCharge.of(fill, inventoryItemRepository).flatMap(charge -> handedOver
+        return saleCharge(fill).flatMap(charge -> handedOver
                 ? recordedPlanShareOn(patientId, hospitalId, charge, prescriptionId, serviceDay(fill))
                 : planShareOn(patientId, hospitalId, charge, prescriptionId, serviceDay(fill)));
     }
@@ -212,12 +212,123 @@ public class FillCoverShare {
         }
         BigDecimal claimed = Objects.requireNonNullElse(claimRepository.sumLiveForDispense(fill.getId()),
                 BigDecimal.ZERO);
+        if (insuredFillReturns != null) {
+            // QA D5041 (r83), review of #1482 (finding 4): a live claim is what the insurer pays, net of the returns
+            // it was adjusted for; without one, the rule is priced on the sale (the line total kept on the payment)
+            // and the returned units are taken off it the same way. Never the larger of the two, never today's price.
+            BigDecimal share = claimRepository.existsByDispenseIdAndClaimStatusNot(fill.getId(),
+                    PharmacyClaimStatus.REJECTED) ? claimed
+                    : saleCharge(fill).map(gross -> ruleShareAfter(fill, hospitalId, gross,
+                            insuredFillReturns.returnedUnits(fill))).orElse(BigDecimal.ZERO);
+            return insuredFillReturns.netCharge(fill).map(share::min).orElse(share);
+        }
         boolean refused = claimed.signum() <= 0
                 && claimRepository.existsByDispenseIdAndClaimStatus(fill.getId(), PharmacyClaimStatus.REJECTED);
         BigDecimal byRule = (refused ? coverShare(fill, hospitalId) : claimRuleShare(fill, hospitalId))
                 .orElse(BigDecimal.ZERO);
         BigDecimal share = claimed.max(byRule);
         return DispenseCharge.of(fill, inventoryItemRepository).map(share::min).orElse(share);
+    }
+
+    /**
+     * The insurer's share by the rule (the cover, else the plan; the cover alone once the payer rejected a claim) of a
+     * fill sold for {@code gross}, after {@code returned} units came back.
+     */
+    private BigDecimal ruleShareAfter(Dispense fill, UUID hospitalId, BigDecimal gross, BigDecimal returned) {
+        boolean refused = claimRepository.existsByDispenseIdAndClaimStatus(fill.getId(), PharmacyClaimStatus.REJECTED);
+        BigDecimal byRule = (refused ? coverShare(fill, hospitalId) : claimRuleShare(fill, hospitalId))
+                .orElse(BigDecimal.ZERO);
+        return byRule.subtract(InsuredFillReturns.insurerReturned(gross, byRule, returned, fill.getQuantityDispensed()));
+    }
+
+    /**
+     * The insurer's share of a fill sold for {@code gross} once {@code returned} units are back: each live claim less
+     * what that many returns take off it, else the rule's share less the same.
+     */
+    private BigDecimal insurerShareAfter(Dispense fill, UUID hospitalId, BigDecimal gross, BigDecimal returned) {
+        java.util.List<com.example.hms.model.pharmacy.PharmacyClaim> live = Objects.requireNonNullElse(
+                claimRepository.findByDispenseIdAndClaimStatusNot(fill.getId(), PharmacyClaimStatus.REJECTED),
+                java.util.List.of());
+        if (live.isEmpty()) {
+            return ruleShareAfter(fill, hospitalId, gross, returned);
+        }
+        BigDecimal share = BigDecimal.ZERO;
+        for (com.example.hms.model.pharmacy.PharmacyClaim claim : live) {
+            BigDecimal asked = Objects.requireNonNullElse(claim.getAmount(), BigDecimal.ZERO);
+            share = share.add(asked.subtract(
+                    InsuredFillReturns.insurerReturned(gross, asked, returned, fill.getQuantityDispensed())));
+        }
+        return share;
+    }
+
+    /** What the fill was sold for: the line total kept on its first payment, else its charge at today's price. */
+    private Optional<BigDecimal> saleCharge(Dispense fill) {
+        return insuredFillReturns != null ? insuredFillReturns.grossOf(fill)
+                : DispenseCharge.of(fill, inventoryItemRepository);
+    }
+
+    /**
+     * QA D5041 (r83): what the fill comes to after the patient's returns (its charge less the returned part); the
+     * charge when nothing came back. Empty when unpriced.
+     */
+    public Optional<BigDecimal> netCharge(Dispense fill) {
+        if (insuredFillReturns != null) {
+            return insuredFillReturns.netCharge(fill);
+        }
+        return DispenseCharge.of(fill, inventoryItemRepository);
+    }
+
+    /**
+     * QA D5041 (r83), review of #1482 (finding 2): what the patient gets back for the return {@code ret} of this fill:
+     * what they are owed back with the returns up to and including it, less what they were owed back with the earlier
+     * ones. What they are owed back is what they paid above what they owe once that many units are back (the net sale
+     * less the insurer's share left, both priced on the sale). Each return gives back what it adds, so two returns
+     * refunded in either order, or long after, give back the same; their sum is what the patient paid above what
+     * they owe now. Zero on a cancelled fill (its payment was voided) and without the returns reader.
+     */
+    public BigDecimal refundDueFor(Dispense fill, UUID hospitalId,
+                                   com.example.hms.model.pharmacy.StockTransaction ret) {
+        if (insuredFillReturns == null || fill == null || fill.getId() == null || ret == null
+                || fill.getStatus() == DispenseStatus.CANCELLED) {
+            return BigDecimal.ZERO;
+        }
+        Optional<BigDecimal> gross = saleCharge(fill);
+        if (gross.isEmpty()) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal before = insuredFillReturns.returnedBefore(fill, ret);
+        BigDecimal through = before.add(PharmacyRefundAmount.inSourceUnits(ret, fill.getCreatedAt()));
+        BigDecimal paid = paidOn(fill);
+        return owedBackAt(fill, hospitalId, gross.get(), paid, through)
+                .subtract(owedBackAt(fill, hospitalId, gross.get(), paid, before)).max(BigDecimal.ZERO);
+    }
+
+    /** What the patient is owed back of {@code paid} once {@code returned} units of a fill sold for {@code gross} are back. */
+    private BigDecimal owedBackAt(Dispense fill, UUID hospitalId, BigDecimal gross, BigDecimal paid,
+                                  BigDecimal returned) {
+        BigDecimal net = gross.subtract(InsuredFillReturns.returnedPart(gross, returned, fill.getQuantityDispensed()));
+        BigDecimal owed = net.subtract(insurerShareAfter(fill, hospitalId, gross, returned).min(net))
+                .max(BigDecimal.ZERO);
+        return paid.subtract(owed).max(BigDecimal.ZERO);
+    }
+
+    /**
+     * QA D5041 (r83): what the hospital holds from the patient on a fill (payments less the refunds asked for); the
+     * payments alone when built by hand without the returns reader.
+     */
+    public BigDecimal patientHeld(Dispense fill) {
+        if (insuredFillReturns != null) {
+            return insuredFillReturns.heldFrom(fill);
+        }
+        return fill == null || fill.getId() == null ? BigDecimal.ZERO : paidOn(fill);
+    }
+
+    /** QA D5041 (r83): the returns of a fill. Optional: a unit test built by hand may omit it. */
+    private InsuredFillReturns insuredFillReturns;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setInsuredFillReturns(InsuredFillReturns insuredFillReturns) {
+        this.insuredFillReturns = insuredFillReturns;
     }
 
     private static boolean isCover(DispenseBillingDeferral deferral) {

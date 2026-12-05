@@ -41,6 +41,13 @@ import {
   allergyHoldRefusal,
 } from '../shared/allergy-acknowledgement/allergy-acknowledgement';
 import { AllergyHoldDialogComponent } from '../shared/allergy-acknowledgement/allergy-hold-dialog.component';
+import { PartnerSmsConsentComponent } from '../shared/partner-sms-consent/partner-sms-consent.component';
+import {
+  PartnerSmsConsentForm,
+  emptyPartnerSmsConsent,
+  partnerSmsConsentComplete,
+  partnerSmsConsentPayload,
+} from '../shared/partner-sms-consent/partner-sms-consent';
 @Component({
   selector: 'app-stock-routing',
   standalone: true,
@@ -58,6 +65,7 @@ import { AllergyHoldDialogComponent } from '../shared/allergy-acknowledgement/al
     InlineSubFormDirective,
     InlineDiscardAskComponent,
     CountUnitPipe,
+    PartnerSmsConsentComponent,
   ],
   templateUrl: './stock-routing.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -487,9 +495,18 @@ export class StockRoutingComponent implements OnInit {
 
   // ── Route to partner ──
 
+  /** K4-M3 rule (a): the patient's consent to an SMS offer to the selected partner, read aloud and attested. */
+  readonly partnerConsent = signal<PartnerSmsConsentForm>(emptyPartnerSmsConsent());
+
+  partnerConsentComplete(): boolean {
+    return partnerSmsConsentComplete(this.partnerConsent());
+  }
+
   openPartnerForm(partner: PartnerOption): void {
     this.selectedPartner.set(partner);
     this.routingReason = '';
+    // Consent is per pharmacy: another partner is another consent.
+    this.partnerConsent.set(emptyPartnerSmsConsent());
     this.showPartnerForm.set(true);
   }
 
@@ -507,7 +524,7 @@ export class StockRoutingComponent implements OnInit {
 
   submitRouteToPartner(): void {
     const partner = this.selectedPartner();
-    if (!partner) return;
+    if (!partner || !this.partnerConsentComplete()) return;
     this.saving.set(true);
     this.svc
       .routeToPartner({
@@ -515,6 +532,7 @@ export class StockRoutingComponent implements OnInit {
         routingType: 'PARTNER',
         targetPharmacyId: partner.pharmacyId,
         reason: this.routingReason || undefined,
+        consent: partnerSmsConsentPayload(this.partnerConsent()),
       })
       .subscribe({
         next: () => {

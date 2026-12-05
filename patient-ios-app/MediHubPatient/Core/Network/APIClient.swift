@@ -340,9 +340,11 @@ final class APIClient {
         path: String,
         body: Encodable? = nil,
         queryItems: [URLQueryItem]? = nil,
-        requiresAuth: Bool = true
+        requiresAuth: Bool = true,
+        mfaProof: String? = nil
     ) async throws -> T {
-        let request = try makeRequest(method, path: path, body: body, queryItems: queryItems)
+        var request = try makeRequest(method, path: path, body: body, queryItems: queryItems)
+        request.setValue(mfaProof, forHTTPHeaderField: "X-Mfa-Token")
         let (data, http) = try await execute(request, auth: requiresAuth ? .session : .none)
         return try decodeResponse(data, statusCode: http.statusCode)
     }
@@ -355,9 +357,11 @@ final class APIClient {
         path: String,
         body: Encodable? = nil,
         queryItems: [URLQueryItem]? = nil,
-        auth: RequestAuth = .session
+        auth: RequestAuth = .session,
+        mfaProof: String? = nil
     ) async throws {
-        let request = try makeRequest(method, path: path, body: body, queryItems: queryItems)
+        var request = try makeRequest(method, path: path, body: body, queryItems: queryItems)
+        request.setValue(mfaProof, forHTTPHeaderField: "X-Mfa-Token")
         let (data, http) = try await execute(request, auth: auth)
         guard (200 ..< 300).contains(http.statusCode) else {
             throw httpError(from: data, statusCode: http.statusCode)
@@ -380,7 +384,7 @@ final class APIClient {
                 msg = fieldErrors.map { "\($0.key): \($0.value)" }.joined(separator: ", ")
             } else if let message = json["message"] as? String {
                 msg = message
-            } else if let error = json["error"] as? String {
+            } else if statusCode != 403, let error = json["error"] as? String {
                 msg = error
             }
         }
@@ -514,3 +518,21 @@ extension APIClient {
 // MARK: - Empty placeholder for decode errors
 
 private struct EmptyData: Decodable {}
+
+extension APIClient {
+    func allRecordPages<T: Codable>(_ path: String, size: Int = 50) async throws -> ([T], Int?) {
+        var rows: [T] = []
+        var index = 0
+        while true {
+            try Task.checkCancellation()
+            let page: PageDTO<T> = try await get(path, queryItems: [
+                URLQueryItem(name: "page", value: String(index)), URLQueryItem(name: "size", value: String(size))
+            ])
+            rows.append(contentsOf: page.content)
+            index += 1
+            if page.content.isEmpty || (index >= (page.totalPages ?? 0) && page.last != false) {
+                return (rows, page.totalElements)
+            }
+        }
+    }
+}

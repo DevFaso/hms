@@ -144,7 +144,7 @@ class OrganisationIsolationJpaTest {
 
     private void actAt(Fixture own) {
         HospitalContextHolder.clear();
-        var context = resolver.liveContext(own.user(), "cdx-doctor");
+        var context = resolver.sessionContext(own.user(), "cdx-doctor", null);
         HospitalContextHolder.setContext(context);
         assertThat(ActingScopeResolver.readableHospitalIds(context)).containsExactly(own.hospital());
     }
@@ -229,7 +229,7 @@ class OrganisationIsolationJpaTest {
         assignment.setActive(false);
         assignments.saveAndFlush(assignment);
         entityManager.clear();
-        var context = resolver.liveContext(own.user(), "cdx-revoked");
+        var context = resolver.sessionContext(own.user(), "cdx-revoked", null);
         HospitalContextHolder.setContext(context);
         assertThat(ActingScopeResolver.scopeOf(context)).isInstanceOf(ActingScope.Refused.class);
         assertThat(patients.findById(own.patient())).isEmpty();

@@ -1,5 +1,6 @@
 package com.bitnesttechs.hms.patient.features.profile
 
+import com.bitnesttechs.hms.patient.features.account.PrivacyPolicyLink
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -46,6 +47,7 @@ fun ProfileScreen(
     val profile by viewModel.profile.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val loggedOut by viewModel.loggedOut.collectAsState()
+    val photoBusy by viewModel.photoBusy.collectAsState()
     val profileImageUrl by viewModel.profileImageUrl.collectAsState()
     var showLogoutDialog by remember { mutableStateOf(false) }
     var isEditing by remember { mutableStateOf(false) }
@@ -66,6 +68,13 @@ fun ProfileScreen(
     var editCity by remember(profile) { mutableStateOf(profile?.city ?: "") }
     var editEmergencyName by remember(profile) { mutableStateOf(profile?.emergencyContactName ?: "") }
     var editEmergencyPhone by remember(profile) { mutableStateOf(profile?.emergencyContactPhone ?: "") }
+    var editPhoneSecondary by remember(profile) { mutableStateOf(profile?.phoneNumberSecondary.orEmpty()) }
+    var editAddress2 by remember(profile) { mutableStateOf(profile?.addressLine2.orEmpty()) }
+    var editState by remember(profile) { mutableStateOf(profile?.state.orEmpty()) }
+    var editZip by remember(profile) { mutableStateOf(profile?.zipCode.orEmpty()) }
+    var editCountry by remember(profile) { mutableStateOf(profile?.country.orEmpty()) }
+    var editEthnicity by remember(profile) { mutableStateOf(profile?.ethnicity.orEmpty()) }
+    var editRelationship by remember(profile) { mutableStateOf(profile?.emergencyContactRelationship.orEmpty()) }
     var editPharmacy by remember(profile) { mutableStateOf(profile?.preferredPharmacy ?: "") }
 
     val saveResult by viewModel.saveResult.collectAsState()
@@ -100,13 +109,20 @@ fun ProfileScreen(
                         if (isEditing) {
                             viewModel.updateProfile(
                                 PatientProfileUpdateDto(
-                                    phoneNumberPrimary = editPhone.ifBlank { null },
-                                    email = editEmail.ifBlank { null },
-                                    addressLine1 = editAddress.ifBlank { null },
-                                    city = editCity.ifBlank { null },
-                                    emergencyContactName = editEmergencyName.ifBlank { null },
-                                    emergencyContactPhone = editEmergencyPhone.ifBlank { null },
-                                    preferredPharmacy = editPharmacy.ifBlank { null }
+                                    phoneNumberPrimary = editPhone.takeUnless { it == profile?.phoneNumberPrimary.orEmpty() },
+                                    email = editEmail.takeUnless { it == profile?.email.orEmpty() },
+                                    addressLine1 = editAddress.takeUnless { it == profile?.addressLine1.orEmpty() },
+                                    city = editCity.takeUnless { it == profile?.city.orEmpty() },
+                                    emergencyContactName = editEmergencyName.takeUnless { it == profile?.emergencyContactName.orEmpty() },
+                                    emergencyContactPhone = editEmergencyPhone.takeUnless { it == profile?.emergencyContactPhone.orEmpty() },
+                                    phoneNumberSecondary = editPhoneSecondary.takeUnless { it == profile?.phoneNumberSecondary.orEmpty() },
+                                    addressLine2 = editAddress2.takeUnless { it == profile?.addressLine2.orEmpty() },
+                                    state = editState.takeUnless { it == profile?.state.orEmpty() },
+                                    zipCode = editZip.takeUnless { it == profile?.zipCode.orEmpty() },
+                                    country = editCountry.takeUnless { it == profile?.country.orEmpty() },
+                                    ethnicity = editEthnicity.takeUnless { it == profile?.ethnicity.orEmpty() },
+                                    emergencyContactRelationship = editRelationship.takeUnless { it == profile?.emergencyContactRelationship.orEmpty() },
+                                    preferredPharmacy = editPharmacy.takeUnless { it == profile?.preferredPharmacy.orEmpty() }
                                 )
                             )
                             isEditing = false
@@ -169,7 +185,7 @@ fun ProfileScreen(
                                     modifier = Modifier
                                         .size(96.dp)
                                         .clip(CircleShape)
-                                        .clickable { photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                        .clickable(enabled = !photoBusy) { photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                                     contentScale = ContentScale.Crop
                                 )
                             } else {
@@ -178,7 +194,7 @@ fun ProfileScreen(
                                     color = BrandPrimary,
                                     modifier = Modifier
                                         .size(96.dp)
-                                        .clickable { photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                                        .clickable(enabled = !photoBusy) { photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Text(
@@ -204,6 +220,11 @@ fun ProfileScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
+                            }
+                        }
+                        if (!profileImageUrl.isNullOrBlank()) {
+                            TextButton(onClick = viewModel::removePhoto, enabled = !photoBusy) {
+                                Text(stringResource(R.string.avatar_remove))
                             }
                         }
                         Spacer(Modifier.height(16.dp))
@@ -244,10 +265,18 @@ fun ProfileScreen(
                             EditableProfileRow(Icons.Default.Phone, stringResource(R.string.phone), editPhone) { editPhone = it }
                             EditableProfileRow(Icons.Default.Email, stringResource(R.string.email), editEmail) { editEmail = it }
                             EditableProfileRow(Icons.Default.Home, stringResource(R.string.address), editAddress) { editAddress = it }
+                            EditableProfileRow(Icons.Default.Phone, stringResource(R.string.secondary_phone), editPhoneSecondary) { editPhoneSecondary = it }
+                            EditableProfileRow(Icons.Default.Home, stringResource(R.string.address_line_2), editAddress2) { editAddress2 = it }
+                            EditableProfileRow(Icons.Default.Home, stringResource(R.string.zip_code), editZip) { editZip = it }
+                            EditableProfileRow(Icons.Default.Person, stringResource(R.string.patient_ethnicity), editEthnicity) { editEthnicity = it }
+                            EditableProfileRow(Icons.Default.LocationCity, stringResource(R.string.country), editCountry) { editCountry = it }
+                            EditableProfileRow(Icons.Default.LocationCity, stringResource(R.string.state_region), editState) { editState = it }
                             EditableProfileRow(Icons.Default.LocationCity, stringResource(R.string.city), editCity) { editCity = it }
                         } else {
                             p.phone?.let { ProfileRow(Icons.Default.Phone, stringResource(R.string.phone), it) }
                             p.email?.let { ProfileRow(Icons.Default.Email, stringResource(R.string.email), it) }
+                            p.ethnicity?.takeIf { it.isNotBlank() }?.let { ProfileRow(Icons.Default.Person, stringResource(R.string.patient_ethnicity), it) }
+                            p.phoneNumberSecondary?.takeIf { it.isNotBlank() }?.let { ProfileRow(Icons.Default.Phone, stringResource(R.string.secondary_phone), it) }
                             p.address?.let { ProfileRow(Icons.Default.Home, stringResource(R.string.address), it) }
                         }
                     } ?: Text(stringResource(R.string.no_profile_data), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -258,22 +287,9 @@ fun ProfileScreen(
             item { ProfileSection(stringResource(R.string.medical_information)) }
             item {
                 ProfileCard {
-                    profile?.bloodType?.let { ProfileRow(Icons.Default.Bloodtype, stringResource(R.string.blood_type), it) }
+                    profile?.let { com.bitnesttechs.hms.patient.features.healthrecords.RecordIdentity(it) }
                     profile?.allergiesList?.takeIf { it.isNotEmpty() }?.let {
                         ProfileRow(Icons.Default.Warning, stringResource(R.string.allergies), it.joinToString(", "))
-                    }
-                }
-            }
-
-            // Insurance
-            profile?.insuranceProvider?.let { insurer ->
-                item { ProfileSection(stringResource(R.string.insurance)) }
-                item {
-                    ProfileCard {
-                        ProfileRow(Icons.Default.Shield, stringResource(R.string.provider), insurer)
-                        profile?.insurancePolicyNumber?.let {
-                            ProfileRow(Icons.Default.Badge, stringResource(R.string.policy_number), it)
-                        }
                     }
                 }
             }
@@ -283,6 +299,7 @@ fun ProfileScreen(
             item {
                 ProfileCard {
                     if (isEditing) {
+                        EditableProfileRow(Icons.Default.ContactPhone, stringResource(R.string.relationship), editRelationship) { editRelationship = it }
                         EditableProfileRow(Icons.Default.ContactPhone, stringResource(R.string.name_label), editEmergencyName) { editEmergencyName = it }
                         EditableProfileRow(Icons.Default.Phone, stringResource(R.string.phone), editEmergencyPhone) { editEmergencyPhone = it }
                     } else {
@@ -292,7 +309,10 @@ fun ProfileScreen(
                         profile?.emergencyContactPhone?.let {
                             ProfileRow(Icons.Default.Phone, stringResource(R.string.phone), it)
                         }
-                        if (profile?.emergencyContactName == null && profile?.emergencyContactPhone == null) {
+                        profile?.emergencyContactRelationship?.takeIf { it.isNotBlank() }?.let {
+                            ProfileRow(Icons.Default.ContactPhone, stringResource(R.string.relationship), it)
+                        }
+                        if (profile?.emergencyContactName == null && profile?.emergencyContactPhone == null && profile?.emergencyContactRelationship.isNullOrBlank()) {
                             Text(stringResource(R.string.not_set), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -339,6 +359,7 @@ fun ProfileScreen(
             }
 
             // Language
+            item { PrivacyPolicyLink() }
             item { ProfileSection(stringResource(R.string.language)) }
             item {
                 ProfileCard {
@@ -384,12 +405,33 @@ fun ProfileScreen(
                 }
             }
 
+            item {
+                ProfileCard {
+                    TextButton(onClick = { navController?.navigate("account_activity") }) {
+                        Text(stringResource(R.string.account_activity))
+                    }
+                }
+            }
+
+            item {
+                ProfileCard {
+                    TextButton(onClick = { navController?.navigate("account_identity") }) {
+                        Text(stringResource(R.string.account_identity_title))
+                    }
+                }
+            }
+
             // Password (an SSO account's password lives in Keycloak, not here)
             if (viewModel.canChangePassword) {
                 item { ProfileSection(stringResource(R.string.password_label)) }
                 item {
                     TextButton(onClick = { navController?.navigate("change_account_email") }) {
                         Text(stringResource(R.string.account_email_title))
+                    }
+                }
+                item {
+                    TextButton(onClick = { navController?.navigate("authenticator") }) {
+                        Text(stringResource(R.string.authenticator_title))
                     }
                 }
                 item {

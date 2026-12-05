@@ -32,6 +32,8 @@ public final class LabResultAdministrativeView {
             .labTestCode(clinical.getLabTestCode())
             .labTestName(clinical.getLabTestName())
             .labTestDefinitionMissing(clinical.isLabTestDefinitionMissing())
+            // QA D5020: the screens print « Non affiché » where the value would be.
+            .valueWithheld(true)
             .patientId(clinical.getPatientId())
             .patientFullName(clinical.getPatientFullName())
             .patientMrn(clinical.getPatientMrn())
@@ -63,5 +65,13 @@ public final class LabResultAdministrativeView {
 
     public static List<LabResultResponseDTO> criticalResults(List<LabResultResponseDTO> clinical) {
         return clinical == null ? List.of() : clinical.stream().map(LabResultAdministrativeView::criticalResult).toList();
+    }
+
+    /**
+     * QA D5020 (class of D4152): any list of results an administrator reads (the platform dashboard's recent
+     * results), with the same allowlist as the critical lists.
+     */
+    public static List<LabResultResponseDTO> results(List<LabResultResponseDTO> clinical) {
+        return criticalResults(clinical);
     }
 }

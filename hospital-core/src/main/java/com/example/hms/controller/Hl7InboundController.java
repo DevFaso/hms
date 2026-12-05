@@ -29,6 +29,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.LocalDateTime;
 import java.util.Locale;
 import java.util.UUID;
+import com.example.hms.security.ClinicalActor;
+import com.example.hms.service.support.LabResultAdministrativeView;
 
 /**
  * Inbound HL7v2 adapter endpoint.
@@ -180,6 +182,11 @@ public class Hl7InboundController {
         // order id is a UUID we parsed, and identifies the ingest just as well.
         log.info("Inbound HL7v2 ORU^R01 recorded against lab order {} ({} observation(s) parsed, first recorded)",
             labOrderId, observations.size());
+        // QA D5020 (class of D4152): the stored result answers with its trend and read-back values; an administrator
+        // sending a message gets the routing facts of what was recorded, not the patient's values.
+        if (ClinicalActor.isAdministrativeLabReader()) {
+            created = LabResultAdministrativeView.criticalResult(created);
+        }
         return ResponseEntity.status(201).body(ApiResponseWrapper.success(created));
     }
 

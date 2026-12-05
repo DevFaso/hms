@@ -12,9 +12,10 @@ package com.bitnesttechs.hms.patient.core.network
  */
 object ServerMessage {
 
-    fun parse(body: String?): String? {
+    fun parse(body: String?, includeStatusText: Boolean = true): String? {
         if (body.isNullOrBlank()) return null
-        for (key in listOf("message", "error")) {
+        val keys = if (includeStatusText) listOf("message", "error") else listOf("message")
+        for (key in keys) {
             val match = Regex("\"$key\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").find(body)
             val raw = match?.groupValues?.getOrNull(1)
             if (!raw.isNullOrBlank()) return unescape(raw)

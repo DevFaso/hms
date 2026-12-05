@@ -127,7 +127,9 @@ class JwtTokenProviderHospitalContextTest {
         when(accessor.findAssignmentsForUser(USER_ID)).thenReturn(List.of(superAdmin, nurseAt(HOSPITAL_A, ORG_A)));
         String token = provider.generateAccessToken(
             new TokenUserDescriptor(USER_ID, USERNAME, List.of("ROLE_SUPER_ADMIN", "ROLE_NURSE")));
-        List<GrantedAuthority> authorities = List.of(new SimpleGrantedAuthority("ROLE_SUPER_ADMIN"));
+        // The token's roles, as the filter reads them (QA D5204: the context is the session's).
+        List<GrantedAuthority> authorities = List.of(new SimpleGrantedAuthority("ROLE_SUPER_ADMIN"),
+            new SimpleGrantedAuthority("ROLE_NURSE"));
         Authentication tokenSaysSuperAdmin =
             new UsernamePasswordAuthenticationToken(new PrincipalStub(authorities), null, authorities);
 

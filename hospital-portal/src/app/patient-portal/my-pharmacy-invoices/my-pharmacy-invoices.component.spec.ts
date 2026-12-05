@@ -143,6 +143,29 @@ describe('MyPharmacyInvoicesComponent', () => {
     expect(fixture.nativeElement.querySelectorAll('.voided').length).toBe(1);
   });
 
+  it('QA D5041: a claim shows and totals what the payer still owes after the returns', async () => {
+    await build(
+      () => of({ success: true, data: { content: [], totalElements: 0, number: 0, size: 50 } }),
+      () =>
+        of({
+          success: true,
+          data: {
+            content: [{ ...sampleClaims[0], amount: 180, returnedAmount: 60, netAmount: 120 }],
+            totalElements: 1,
+            number: 0,
+            size: 50,
+          },
+        }),
+    );
+    fixture.detectChanges();
+
+    expect(component.totalClaimed()).toBe(120);
+    const lists = (fixture.nativeElement as HTMLElement).querySelectorAll('.payment-list');
+    const shown = lists[lists.length - 1]?.querySelector('.amount');
+    expect(shown?.textContent).toContain('120');
+    expect(shown?.textContent).not.toContain('180');
+  });
+
   it('renders an empty state when the patient has no payments', async () => {
     await build(() =>
       of({ success: true, data: { content: [], totalElements: 0, number: 0, size: 50 } }),

@@ -46,7 +46,8 @@ public class PhoneVerificationController {
 
     public record ConfirmBody(@NotNull UUID challengeId, @NotBlank String code) {}
 
-    public record ChallengeResponse(UUID challengeId, String maskedPhone, LocalDateTime expiresAt, boolean verified) {}
+    public record ChallengeResponse(UUID challengeId, String maskedPhone, LocalDateTime expiresAt, boolean verified, String deliveryMessage) {
+    }
 
     @Operation(summary = "Is SMS phone verification available (IKODDI configured)?",
         security = @SecurityRequirement(name = "bearerAuth"))
@@ -87,6 +88,6 @@ public class PhoneVerificationController {
     }
 
     private static ChallengeResponse toResponse(PhoneVerificationService.ChallengeView view) {
-        return new ChallengeResponse(view.challengeId(), view.maskedPhone(), view.expiresAt(), view.verified());
+        return new ChallengeResponse(view.challengeId(), view.maskedPhone(), view.expiresAt(), view.verified(), view.deliveryMessage());
     }
 }

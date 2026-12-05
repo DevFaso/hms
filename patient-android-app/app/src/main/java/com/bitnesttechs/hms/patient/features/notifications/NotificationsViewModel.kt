@@ -7,6 +7,8 @@ import com.bitnesttechs.hms.patient.core.network.ApiService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -24,20 +26,42 @@ class NotificationsViewModel @Inject constructor(
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading
 
+    private val _unreadOnly = MutableStateFlow(false)
+    val unreadOnly: StateFlow<Boolean> = _unreadOnly
+    private val _loadFailed = MutableStateFlow(false)
+    val loadFailed: StateFlow<Boolean> = _loadFailed
+    private var loadingJob: Job? = null
+
     init { load() }
 
+    fun selectUnreadOnly(value: Boolean) {
+        _unreadOnly.value = value
+        load()
+    }
+
     fun load() {
-        viewModelScope.launch {
+        loadingJob?.cancel()
+        val read = false.takeIf { _unreadOnly.value }
+        loadingJob = viewModelScope.launch {
             _isLoading.value = true
+            _loadFailed.value = false
             try {
-                val resp = api.getNotifications()
-                if (resp.isSuccessful) {
-                    val page = resp.body()?.data
-                    _notifications.value = page?.content ?: emptyList()
-                    _unreadCount.value = _notifications.value.count { !it.isRead }.toLong()
-                }
+                val rows = mutableListOf<NotificationDto>()
+                var index = 0
+                do {
+                    val response = api.getNotifications(read, index, 50)
+                    if (!response.isSuccessful) throw retrofit2.HttpException(response)
+                    val page = checkNotNull(response.body()?.data)
+                    rows.addAll(page.content)
+                    index++
+                } while (index < page.totalPages || !page.last)
+                _notifications.value = rows
                 loadUnreadCount()
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
+                _notifications.value = emptyList()
+                _loadFailed.value = true
             } finally {
                 _isLoading.value = false
             }
@@ -51,8 +75,8 @@ class NotificationsViewModel @Inject constructor(
                 if (resp.isSuccessful) {
                     _notifications.value = _notifications.value.map {
                         if (it.id == id) it.copy(isRead = true) else it
-                    }
-                    _unreadCount.value = _notifications.value.count { !it.isRead }.toLong()
+                    }.filter { !_unreadOnly.value || !it.isRead }
+                    loadUnreadCount()
                 }
             } catch (_: Exception) {}
         }
@@ -65,8 +89,8 @@ class NotificationsViewModel @Inject constructor(
                 if (resp.isSuccessful) {
                     _notifications.value = _notifications.value.map {
                         it.copy(isRead = true)
-                    }
-                    _unreadCount.value = 0
+                    }.filter { !_unreadOnly.value }
+                    loadUnreadCount()
                 }
             } catch (_: Exception) {}
         }
