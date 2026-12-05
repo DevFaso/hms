@@ -280,6 +280,32 @@ class ActingHospitalRolesFilterTest {
         assertThat(narrowed.authorities()).contains(ROLE_HOSPITAL_ADMIN).doesNotContain(ROLE_DOCTOR);
     }
 
+    @Test
+    @DisplayName("bootstrap of a session carrying both roles lists A and B, with no header and pinned at A")
+    void bootstrapListsEveryHospitalOfTheSession() throws Exception {
+        linkKeycloakAccount();
+        User local = new User();
+        local.setId(USER_ID);
+        local.setUsername("dual.account");
+        com.example.hms.repository.UserRepository users = mock(com.example.hms.repository.UserRepository.class);
+        when(users.findByUsername("dual.account")).thenReturn(Optional.of(local));
+        com.example.hms.service.AuthBootstrapServiceImpl bootstrap = new com.example.hms.service.AuthBootstrapServiceImpl(
+            users, mock(com.example.hms.repository.StaffRepository.class),
+            mock(com.example.hms.repository.PatientRepository.class),
+            mock(com.example.hms.repository.HospitalRepository.class), accessor);
+
+        for (String header : new String[] {null, HOSPITAL_A.toString()}) {
+            AtomicReference<List<UUID>> listed = new AtomicReference<>();
+            Outcome outcome = throughKeycloakFilter(header, ignored -> listed.set(bootstrap.resolveCurrentSession(
+                "dual.account", ActingHospitalRoles.sessionRolesOf(
+                    SecurityContextHolder.getContext().getAuthentication())).getPermittedHospitalIds()));
+
+            assertThat(listed.get()).as("header " + header).containsExactlyInAnyOrder(HOSPITAL_A, HOSPITAL_B);
+            assertThat(outcome.authorities()).as("the request itself stays narrowed")
+                .doesNotContain(ROLE_HOSPITAL_ADMIN);
+        }
+    }
+
     private static Set<String> authoritiesNow() {
         Set<String> authorities = new java.util.LinkedHashSet<>();
         SecurityContextHolder.getContext().getAuthentication().getAuthorities()

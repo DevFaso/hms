@@ -4,7 +4,6 @@ import com.example.hms.security.auth.TenantRoleAssignment;
 import com.example.hms.security.context.HospitalContext;
 import com.example.hms.security.tenant.ActingScopeResolver;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
 
 import java.util.Collection;
 import java.util.HashSet;
@@ -55,7 +54,9 @@ public final class ActingHospitalRoles {
 
     /**
      * The roles a session was opened with: the {@code ROLE_*} authorities of its token (already
-     * widened by {@link RoleExpansion#expand}). {@code null} when there is no session role set to
+     * widened by {@link RoleExpansion#expand}), as the auth filter received them, before this request's
+     * narrowing ({@link SuperAdminAuthorities#sessionAuthoritiesOf}). A scope and listing input only:
+     * what the request may do is decided by its narrowed authorities. {@code null} when there is no session role set to
      * narrow by: no authentication, or the MFA challenge token, which is confined to the MFA step
      * and carries no role.
      */
@@ -66,9 +67,11 @@ public final class ActingHospitalRoles {
         if (authentication == null || MfaChallengeScope.isChallengeSession(authentication)) {
             return null;
         }
+        // The session's roles, not this request's narrowed authorities: which hospitals the session may
+        // act at does not depend on the hospital this request happens to act at.
         Set<String> roles = new LinkedHashSet<>();
-        for (GrantedAuthority authority : authentication.getAuthorities()) {
-            String role = normalize(authority == null ? null : authority.getAuthority());
+        for (String authority : SuperAdminAuthorities.sessionAuthoritiesOf(authentication)) {
+            String role = normalize(authority);
             if (role != null) {
                 roles.add(role);
             }

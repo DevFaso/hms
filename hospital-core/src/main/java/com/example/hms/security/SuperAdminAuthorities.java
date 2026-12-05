@@ -56,6 +56,23 @@ public final class SuperAdminAuthorities {
     }
 
     /**
+     * The authorities the session's token carried when the auth filter received it, before this
+     * request's narrowing: the request attribute {@link #reconcile} recorded, else (no request, or
+     * the filter has not run yet) {@code authentication}'s current authorities.
+     */
+    public static List<String> sessionAuthoritiesOf(Authentication authentication) {
+        RequestAttributes request = RequestContextHolder.getRequestAttributes();
+        Object started = request == null ? null
+            : request.getAttribute(SESSION_AUTHORITIES, RequestAttributes.SCOPE_REQUEST);
+        if (started instanceof List<?> list) {
+            List<String> authorities = new java.util.ArrayList<>();
+            list.forEach(item -> authorities.add(String.valueOf(item)));
+            return authorities;
+        }
+        return authentication == null ? List.of() : authoritiesOf(authentication);
+    }
+
+    /**
      * {@link #reconcile} again for a request whose hospital changed after the filter
      * ({@code ActingScopeResolver.narrowTo}): from the authorities the filter started from, never
      * from the already narrowed ones. Without them (no request, a test), from the current ones.
@@ -64,16 +81,7 @@ public final class SuperAdminAuthorities {
         if (authentication == null) {
             return null;
         }
-        RequestAttributes request = RequestContextHolder.getRequestAttributes();
-        Object started = request == null ? null
-            : request.getAttribute(SESSION_AUTHORITIES, RequestAttributes.SCOPE_REQUEST);
-        List<String> source = new java.util.ArrayList<>();
-        if (started instanceof List<?> list) {
-            list.forEach(item -> source.add(String.valueOf(item)));
-        } else {
-            source.addAll(authoritiesOf(authentication));
-        }
-        return rebuilt(authentication, source, context);
+        return rebuilt(authentication, sessionAuthoritiesOf(authentication), context);
     }
 
     private static List<String> authoritiesOf(Authentication authentication) {
