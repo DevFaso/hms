@@ -414,6 +414,11 @@ export interface StockTransactionRequest {
    * a controlled drug, are quarantined.
    */
   stockCondition?: ReturnedStockCondition;
+  /**
+   * A dispensed medicine never goes back on sale. True is the pharmacist's sign-off that an
+   * inpatient order's dose never left the establishment; the server refuses it on any other return.
+   */
+  closedCircuit?: boolean;
   // FU-2: first-class RECEIPT fields (all optional)
   lotNumber?: string;
   supplier?: string;
@@ -499,6 +504,8 @@ export interface ReturnableDispense {
   lotNumber?: string;
   /** QA D3409 (r70): the fill's lot, taken by the form when the fill is chosen first. */
   stockLotId?: string | null;
+  /** An inpatient order's fill from the hospital's own store: a pharmacist may sign the closed circuit. */
+  closedCircuitEligible?: boolean;
 }
 
 export interface StockTransactionResponse {
@@ -635,6 +642,8 @@ export type DispenseCheck = 'PATIENT' | 'DRUG' | 'EXPIRY';
 export interface DispenseResponse {
   id: string;
   prescriptionId: string;
+  /** An inpatient order's fill from the hospital's own store: its cancel may carry the closed-circuit sign-off. */
+  closedCircuitEligible?: boolean;
   patientId: string;
   /** The patient as a person reads them (QA D102); on every dispense read since QA D1058. */
   patientName?: string;
@@ -1713,11 +1722,13 @@ export class PharmacyService {
     id: string,
     reason: string,
     witnessedBy?: string,
+    closedCircuit = false,
   ): Observable<ApiResponse<DispenseResponse>> {
-    return this.http.post<ApiResponse<DispenseResponse>>(
-      `/pharmacy/dispense/${id}/cancel`,
-      witnessedBy ? { reason, witnessedBy } : { reason },
-    );
+    return this.http.post<ApiResponse<DispenseResponse>>(`/pharmacy/dispense/${id}/cancel`, {
+      reason,
+      ...(witnessedBy ? { witnessedBy } : {}),
+      ...(closedCircuit ? { closedCircuit: true } : {}),
+    });
   }
 
   // ── Ready for collection (G15) ──

@@ -21,5 +21,10 @@ public record ReturnableDispenseDTO(
         String unit,
         String lotNumber,
         /** QA D3409 (r70): the fill's lot, so the form takes it when the fill is chosen first. */
-        UUID stockLotId) {
+        UUID stockLotId,
+        /**
+         * Owner decision 2026-12-05: true when the fill is of an inpatient order from the hospital's own store, so a
+         * pharmacist may sign off that it never left the establishment. Any other return is quarantined.
+         */
+        boolean closedCircuitEligible) {
 }

@@ -1118,7 +1118,8 @@ class StockTransactionServiceImplTest {
         }
 
         @Test
-        @DisplayName("QA D2676: a return of a counter sale goes back on its lot, within what the sale took")
+        @DisplayName("QA D2676: a return of a counter sale is taken within what the sale took, and quarantined: "
+                + "sold units never go back on the lot")
         void acceptsAReturnOfACounterSale() {
             var sale = saleOf("10", com.example.hms.enums.PharmacySaleStatus.COMPLETED, stockLot);
             StockTransactionRequestDTO dto = returnOfSale(sale, "4");
@@ -1129,7 +1130,12 @@ class StockTransactionServiceImplTest {
 
             service.recordTransaction(dto);
 
-            assertThat(stockLot.getRemainingQuantity()).isEqualByComparingTo(new BigDecimal("54.00"));
+            assertThat(stockLot.getRemainingQuantity()).isEqualByComparingTo(new BigDecimal("50.00"));
+            verify(stockLotRepository, never()).incrementRemaining(any(), any(), any());
+            verify(inventoryItemRepository, never()).incrementOnHand(any(), any(), any());
+            verify(stockTransactionRepository).save(org.mockito.ArgumentMatchers.argThat(
+                    row -> row.getTransactionType() == StockTransactionType.QUARANTINE
+                            && row.getQuantity().compareTo(new BigDecimal("4")) == 0));
         }
 
         @Test
@@ -1169,8 +1175,8 @@ class StockTransactionServiceImplTest {
         }
 
         @Test
-        @DisplayName("D604: a return within what its dispense delivered still goes back on the lot")
-
+        @DisplayName("D604: a return within what its dispense delivered is taken, and quarantined: "
+                + "dispensed units never go back on the lot")
         void acceptsAReturnWithinTheDispense() {
             var dispense = dispenseOf(new BigDecimal("4"), com.example.hms.enums.DispenseStatus.COMPLETED, stockLot);
             StockTransactionRequestDTO dto = returnAgainst(dispense, "2");
@@ -1182,11 +1188,108 @@ class StockTransactionServiceImplTest {
 
             service.recordTransaction(dto);
 
-            assertThat(stockLot.getRemainingQuantity()).isEqualByComparingTo(new BigDecimal("52.00"));
+            assertThat(stockLot.getRemainingQuantity()).isEqualByComparingTo(new BigDecimal("50.00"));
+            verify(stockLotRepository, never()).incrementRemaining(any(), any(), any());
+            verify(inventoryItemRepository, never()).incrementOnHand(any(), any(), any());
+            verify(stockTransactionRepository).save(org.mockito.ArgumentMatchers.argThat(
+                    row -> row.getTransactionType() == StockTransactionType.QUARANTINE));
             // The dispense row is locked before the item, the order its cancel takes.
             org.mockito.InOrder order = org.mockito.Mockito.inOrder(dispenseRepository, inventoryItemRepository);
             order.verify(dispenseRepository).findLockedById(dispense.getId());
             order.verify(inventoryItemRepository).lockById(inventoryItemId);
+        }
+
+        /** An inpatient order's fill from the hospital's own store: the only fill the sign-off applies to. */
+        private com.example.hms.model.pharmacy.Dispense inpatientFill() {
+            var dispense = dispenseOf(new BigDecimal("4"), com.example.hms.enums.DispenseStatus.COMPLETED, stockLot);
+            com.example.hms.model.Prescription order = new com.example.hms.model.Prescription();
+            order.setInpatientOrder(true);
+            dispense.setPrescription(order);
+            pharmacy.setPharmacyType(com.example.hms.enums.PharmacyType.HOSPITAL_DISPENSARY);
+            return dispense;
+        }
+
+        private StockTransactionRequestDTO closedCircuitReturn(com.example.hms.model.pharmacy.Dispense dispense) {
+            StockTransactionRequestDTO dto = returnAgainst(dispense, "2");
+            dto.setClosedCircuit(true);
+            org.mockito.Mockito.lenient().when(dispenseRepository.findLockedById(dispense.getId()))
+                    .thenReturn(Optional.of(dispense));
+            org.mockito.Mockito.lenient().when(stockTransactionRepository.sumQuantityForReference(dispense.getId(),
+                    java.util.EnumSet.of(StockTransactionType.RETURN))).thenReturn(BigDecimal.ZERO);
+            return dto;
+        }
+
+        @Test
+        @DisplayName("closed circuit: an inpatient dose that never left the establishment goes back on the lot on a "
+                + "pharmacist's sign-off, which stays on the movement")
+        void aPharmacistSignsAnInpatientDoseBackOnTheShelf() {
+            StockTransactionRequestDTO dto = closedCircuitReturn(inpatientFill());
+            stubCommonMocks(dto, true);
+            stubLotMovements(new BigDecimal("40.00"), BigDecimal.ZERO);
+            when(roleValidator.canSignOffClosedCircuitReturn(userId, hospitalId)).thenReturn(true);
+            org.mockito.ArgumentCaptor<StockTransaction> saved = org.mockito.ArgumentCaptor.forClass(StockTransaction.class);
+
+            service.recordTransaction(dto);
+
+            assertThat(stockLot.getRemainingQuantity()).isEqualByComparingTo(new BigDecimal("52.00"));
+            verify(stockTransactionRepository).save(saved.capture());
+            assertThat(saved.getValue().getReason()).endsWith(StockQuarantine.CLOSED_CIRCUIT_SIGN_OFF);
+        }
+
+        @Test
+        @DisplayName("closed circuit: the sign-off of someone who is not a pharmacist of the hospital is refused")
+        void onlyAPharmacistSignsOff() {
+            StockTransactionRequestDTO dto = closedCircuitReturn(inpatientFill());
+            when(inventoryItemRepository.findById(inventoryItemId)).thenReturn(Optional.of(inventoryItem));
+            stubHospitalScope();
+            when(stockLotRepository.findById(stockLotId)).thenReturn(Optional.of(stockLot));
+            org.mockito.Mockito.lenient().when(roleValidator.getCurrentUserId()).thenReturn(userId);
+            when(roleValidator.canSignOffClosedCircuitReturn(userId, hospitalId)).thenReturn(false);
+
+            assertThatThrownBy(() -> service.recordTransaction(dto))
+                    .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                    .extracting("messageKey").isEqualTo(ClosedCircuitReturn.PHARMACIST_ONLY_KEY);
+            verify(stockTransactionRepository, never()).save(any());
+            verify(stockLotRepository, never()).incrementRemaining(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("closed circuit: the sign-off is refused on an outpatient fill and on a counter sale")
+        void theSignOffIsOnlyForAnInpatientFill() {
+            var outpatient = dispenseOf(new BigDecimal("4"), com.example.hms.enums.DispenseStatus.COMPLETED, stockLot);
+            outpatient.setPrescription(new com.example.hms.model.Prescription());
+            StockTransactionRequestDTO dto = closedCircuitReturn(outpatient);
+            when(inventoryItemRepository.findById(inventoryItemId)).thenReturn(Optional.of(inventoryItem));
+            stubHospitalScope();
+            when(stockLotRepository.findById(stockLotId)).thenReturn(Optional.of(stockLot));
+
+            assertThatThrownBy(() -> service.recordTransaction(dto))
+                    .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                    .extracting("messageKey").isEqualTo(ClosedCircuitReturn.INPATIENT_ONLY_KEY);
+
+            // A reference that is not a fill (a counter sale, a transfer): refused before it is even read.
+            StockTransactionRequestDTO ofSale = buildRequest(StockTransactionType.RETURN, BigDecimal.ONE);
+            ofSale.setReferenceId(UUID.randomUUID());
+            ofSale.setClosedCircuit(true);
+            assertThatThrownBy(() -> service.recordTransaction(ofSale))
+                    .extracting("messageKey").isEqualTo(ClosedCircuitReturn.INPATIENT_ONLY_KEY);
+            verify(stockTransactionRepository, never()).save(any());
+            verify(stockLotRepository, never()).incrementRemaining(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("closed circuit: a signed-off dose that is not intact is quarantined all the same")
+        void aSignedOffDoseThatIsNotIntactIsQuarantined() {
+            StockTransactionRequestDTO dto = closedCircuitReturn(inpatientFill());
+            dto.setStockCondition(com.example.hms.enums.ReturnedStockCondition.DAMAGED);
+            stubCommonMocks(dto, true);
+            stubLotMovements(new BigDecimal("40.00"), BigDecimal.ZERO);
+            when(roleValidator.canSignOffClosedCircuitReturn(userId, hospitalId)).thenReturn(true);
+
+            service.recordTransaction(dto);
+
+            assertThat(stockLot.getRemainingQuantity()).isEqualByComparingTo(new BigDecimal("50.00"));
+            verify(stockLotRepository, never()).incrementRemaining(any(), any(), any());
         }
 
         @Test

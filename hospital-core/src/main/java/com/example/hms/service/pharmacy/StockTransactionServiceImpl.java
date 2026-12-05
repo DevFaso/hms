@@ -108,10 +108,11 @@ public class StockTransactionServiceImpl implements StockTransactionService {
                     dto.getTransactionType() == StockTransactionType.RETURN
                             ? "stockTransaction.return.wholeUnitsOnly" : WholeUnitQuantity.DEFAULT_KEY);
         }
+        com.example.hms.enums.ReturnedStockOrigin origin = null;
         if (dto.getTransactionType() == StockTransactionType.RETURN) {
             requireReturnCondition(dto);
             // QA D604: the dispense row first (the lock its cancel takes), then the item.
-            requireReturnWithinDispense(dto, item, lot);
+            origin = requireReturnWithinDispense(dto, item, lot);
             requireReturnWithinIssued(item, lot, dto.getQuantity());
         }
 
@@ -120,6 +121,10 @@ public class StockTransactionServiceImpl implements StockTransactionService {
 
         StockTransaction tx = stockTransactionMapper.toEntity(dto, item, lot, performer);
         tx.setWitnessedByUser(witness);
+        if (origin == com.example.hms.enums.ReturnedStockOrigin.CLOSED_CIRCUIT) {
+            // The sign-off stays on the movement: who attested is its performer.
+            tx.setReason(StockQuarantine.withClosedCircuitSignOff(tx.getReason()));
+        }
         StockTransaction saved = stockTransactionRepository.save(tx);
         transferBooking.bookCounterpart(transferRoute, saved);
         // QA D5041 (r83): a return of an insured fill takes the insurer's share of the returned units off its claim,
@@ -129,9 +134,10 @@ public class StockTransactionServiceImpl implements StockTransactionService {
         }
 
         // QA D3415 (r70): a returned morphine ampoule went straight back into the saleable lot. A return that may
-        // not be sold again (not intact, or a controlled drug back from outside) stays off the lot, set aside.
+        // not be sold again stays off the lot, set aside: anything a patient or a customer brings back (owner
+        // decision 2026-12-05), stock that is not intact, a controlled drug back from outside.
         if (dto.getTransactionType() == StockTransactionType.RETURN
-                && StockQuarantine.quarantines(item, conditionOf(dto), true)) {
+                && StockQuarantine.quarantines(item, conditionOf(dto), origin)) {
             stockQuarantine.quarantine(item, lot, dto.getQuantity(), dto.getReferenceId(), conditionOf(dto),
                     performer, witness);
             logAudit(AuditEventType.STOCK_RETURN, "RETURN: " + dto.getQuantity() + " units — quarantined "
@@ -342,7 +348,8 @@ public class StockTransactionServiceImpl implements StockTransactionService {
                     returnable,
                     d.getUnit(),
                     d.getStockLot() != null ? d.getStockLot().getLotNumber() : null,
-                    d.getStockLot() != null ? d.getStockLot().getId() : null));
+                    d.getStockLot() != null ? d.getStockLot().getId() : null,
+                    ClosedCircuitReturn.eligible(d, item.getPharmacy())));
         }
         return out;
     }
@@ -554,25 +561,30 @@ public class StockTransactionServiceImpl implements StockTransactionService {
      * can be returned against it. A reference that is not a dispense (a
      * transfer) keeps the lot / item bound below.
      */
-    private void requireReturnWithinDispense(StockTransactionRequestDTO dto, InventoryItem item, StockLot lot) {
+    private com.example.hms.enums.ReturnedStockOrigin requireReturnWithinDispense(StockTransactionRequestDTO dto,
+                                                                                  InventoryItem item, StockLot lot) {
+        boolean closedCircuit = Boolean.TRUE.equals(dto.getClosedCircuit());
         if (dto.getReferenceId() == null) {
+            requireNoClosedCircuit(closedCircuit);
             attributeUnreferencedReturn(dto, item, lot);
-            return;
+            return com.example.hms.enums.ReturnedStockOrigin.OWN_STORE;
         }
         if (dispenseRepository == null) {
-            return;
+            // What the reference is cannot be told: the strictest origin.
+            return com.example.hms.enums.ReturnedStockOrigin.PATIENT;
         }
         com.example.hms.model.pharmacy.Dispense dispense =
                 dispenseRepository.findLockedById(dto.getReferenceId()).orElse(null);
         if (dispense == null) {
+            requireNoClosedCircuit(closedCircuit);
             com.example.hms.model.pharmacy.PharmacySale sale = pharmacySaleRepository == null ? null
                     : pharmacySaleRepository.findLockedById(dto.getReferenceId()).orElse(null);
             if (sale != null) {
                 requireReturnOfSale(dto, item, lot, sale);
-                return;
+                return com.example.hms.enums.ReturnedStockOrigin.PATIENT;
             }
             requireReturnOfTransfer(dto, item, lot);
-            return;
+            return com.example.hms.enums.ReturnedStockOrigin.OWN_STORE;
         }
         if (dispense.getStatus() != com.example.hms.enums.DispenseStatus.COMPLETED
                 && dispense.getStatus() != com.example.hms.enums.DispenseStatus.PARTIAL) {
@@ -592,6 +604,19 @@ public class StockTransactionServiceImpl implements StockTransactionService {
         if (dto.getQuantity().compareTo(returnable) > 0) {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_QUANTITY, "stockTransaction.return.exceedsDispensed",
                     com.example.hms.utility.DisplayNumbers.quantity(returnable.max(BigDecimal.ZERO)));
+        }
+        if (!closedCircuit) {
+            return com.example.hms.enums.ReturnedStockOrigin.PATIENT;
+        }
+        ClosedCircuitReturn.require(dispense, item.getPharmacy(), roleValidator);
+        return com.example.hms.enums.ReturnedStockOrigin.CLOSED_CIRCUIT;
+    }
+
+    /** The closed-circuit sign-off is only for the return of an inpatient fill. */
+    private static void requireNoClosedCircuit(boolean closedCircuit) {
+        if (closedCircuit) {
+            throw new com.example.hms.exception.FieldBusinessException(ClosedCircuitReturn.FIELD,
+                    ClosedCircuitReturn.INPATIENT_ONLY_KEY);
         }
     }
 
