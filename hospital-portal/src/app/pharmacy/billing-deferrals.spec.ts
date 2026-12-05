@@ -317,7 +317,10 @@ describe('BillingDeferralsComponent (policy rule 6: the work list)', () => {
     expect(consultation.checked).toBeFalse();
     consultation.click();
     fixture.detectChanges();
-    expect(api.updatePolicy).toHaveBeenCalledOnceWith({ autoConsultationOnPlannedAdmission: true });
+    expect(api.updatePolicy).toHaveBeenCalledOnceWith({
+      autoConsultationOnPlannedAdmission: true,
+      policyVersion: undefined,
+    });
     expect(fixture.componentInstance.policy()?.autoConsultationOnPlannedAdmission).toBeTrue();
   });
 
@@ -333,6 +336,7 @@ describe('BillingDeferralsComponent (policy rule 6: the work list)', () => {
         ],
         alwaysAllowedRefundReasons: ['RECALLED_BATCH', 'OVERCHARGE'],
         refundAdminThreshold: 50000,
+        policyVersion: 4,
       }),
     );
     api.updatePolicy.and.returnValue(of({ data: policy() }) as never);
@@ -347,6 +351,7 @@ describe('BillingDeferralsComponent (policy rule 6: the work list)', () => {
     fixture.detectChanges();
     expect(api.updatePolicy).toHaveBeenCalledOnceWith({
       medicineRefundReasons: ['DISPENSING_ERROR', 'RECALLED_BATCH', 'OVERCHARGE'],
+      policyVersion: 4,
     });
   });
 
@@ -372,7 +377,28 @@ describe('BillingDeferralsComponent (policy rule 6: the work list)', () => {
     });
 
     fixture.componentInstance.saveRefundThreshold('20000');
-    expect(api.updatePolicy).toHaveBeenCalledOnceWith({ refundAdminThreshold: 20000 });
+    expect(api.updatePolicy).toHaveBeenCalledOnceWith({
+      refundAdminThreshold: 20000,
+      policyVersion: undefined,
+    });
+  });
+
+  it('a policy changed by someone else: the screen reads the current one again', () => {
+    render([], policy({ refundAdminThreshold: 50000, policyVersion: 4 }));
+    api.updatePolicy.and.returnValue(
+      throwError(() => ({ status: 409, error: { message: 'Modifiée entre-temps' } })),
+    );
+    api.policy.and.returnValue(
+      of({ data: policy({ refundAdminThreshold: 20000, policyVersion: 5 }) }) as never,
+    );
+    fixture.componentInstance.saveRefundThreshold('90000');
+    expect(api.updatePolicy).toHaveBeenCalledOnceWith({
+      refundAdminThreshold: 90000,
+      policyVersion: 4,
+    });
+    expect(toast.error).toHaveBeenCalledWith('Modifiée entre-temps');
+    expect(fixture.componentInstance.policy()?.refundAdminThreshold).toBe(20000);
+    expect(fixture.componentInstance.policy()?.policyVersion).toBe(5);
   });
 
   it('the policy is read-only for whoever is not a hospital admin', () => {

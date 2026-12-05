@@ -328,20 +328,31 @@ export class BillingDeferralsComponent implements OnInit {
   private savePolicy(body: Parameters<BillingDeferralService['updatePolicy']>[0]): void {
     if (this.policySaving() || !this.policy()?.canEdit) return;
     this.policySaving.set(true);
-    this.api.updatePolicy(body).subscribe({
-      next: (res) => {
-        this.policySaving.set(false);
-        this.policy.set(res?.data ?? this.policy());
-        this.toast.success(this.translate.instant('PHARMACY_MONEY.POLICY.SAVED'));
-      },
-      error: (err: unknown) => {
-        this.policySaving.set(false);
-        // The box goes back to what the server holds.
-        this.policy.set({ ...(this.policy() as HospitalBillingPolicy) });
-        this.toast.error(
-          refusalReason(err) ?? this.translate.instant('PHARMACY_MONEY.POLICY.FAILED'),
-        );
-      },
-    });
+    // The change is made on the copy on screen: its version goes with it, so a policy somebody
+    // else changed in the meantime is refused (409) instead of being overwritten.
+    this.api
+      .updatePolicy({ ...body, policyVersion: this.policy()?.policyVersion ?? undefined })
+      .subscribe({
+        next: (res) => {
+          this.policySaving.set(false);
+          this.policy.set(res?.data ?? this.policy());
+          this.toast.success(this.translate.instant('PHARMACY_MONEY.POLICY.SAVED'));
+        },
+        error: (err: unknown) => {
+          this.policySaving.set(false);
+          // The box goes back to what the server holds.
+          this.policy.set({ ...(this.policy() as HospitalBillingPolicy) });
+          if ((err as { status?: number } | null)?.status === 409) {
+            // Changed by someone else: the current policy is read again, and the change is made on it.
+            this.api.policy().subscribe({
+              next: (res) => this.policy.set(res?.data ?? this.policy()),
+              error: () => undefined,
+            });
+          }
+          this.toast.error(
+            refusalReason(err) ?? this.translate.instant('PHARMACY_MONEY.POLICY.FAILED'),
+          );
+        },
+      });
   }
 }

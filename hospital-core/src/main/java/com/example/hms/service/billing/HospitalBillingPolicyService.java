@@ -63,6 +63,10 @@ public class HospitalBillingPolicyService {
         }
         HospitalBillingPolicy policy = policyRepository.findByHospitalId(hospitalId)
                 .orElseGet(() -> HospitalBillingPolicy.builder().hospitalId(hospitalId).build());
+        // The change was made on a copy that is no longer the current one: refused, never merged blindly.
+        if (body != null && body.getPolicyVersion() != null && !body.getPolicyVersion().equals(versionOf(policy))) {
+            throw changedMeanwhile();
+        }
         if (body != null && body.getAutoConsultationOnPlannedAdmission() != null) {
             policy.setAutoConsultationOnPlannedAdmission(body.getAutoConsultationOnPlannedAdmission());
         }
@@ -74,7 +78,26 @@ public class HospitalBillingPolicyService {
             policy.setRefundAdminThreshold(requireThreshold(body.getRefundAdminThreshold()));
         }
         policy.setUpdatedBy(userId);
-        return toDto(policyRepository.save(policy), hospitalId);
+        try {
+            // Flushed here so a save that overlapped another one is refused by this method, with its own message:
+            // the row version (V511) for a change, the one-row-per-hospital key for two first saves at once.
+            return toDto(policyRepository.saveAndFlush(policy), hospitalId);
+        } catch (org.springframework.dao.OptimisticLockingFailureException
+                 | org.springframework.dao.DataIntegrityViolationException overlapped) {
+            throw changedMeanwhile();
+        }
+    }
+
+    /** The refusal of a save made on an older copy of the policy (409): reload, then change again. */
+    static final String CHANGED_MEANWHILE_KEY = "billing.policy.changedMeanwhile";
+
+    private static com.example.hms.exception.ConflictException changedMeanwhile() {
+        return new com.example.hms.exception.ConflictException(MessageUtil.resolve(CHANGED_MEANWHILE_KEY));
+    }
+
+    /** The version a reader was given: 0 for a hospital that never saved a policy. */
+    private static Long versionOf(HospitalBillingPolicy policy) {
+        return policy != null && policy.getVersion() != null ? policy.getVersion() : 0L;
     }
 
     /** The largest threshold a hospital may set: above it the amount column would not hold the refund itself. */
@@ -107,6 +130,7 @@ public class HospitalBillingPolicyService {
                         com.example.hms.enums.MedicineRefundReason.values())
                     .filter(com.example.hms.enums.MedicineRefundReason::isAlwaysAllowed).toList())
                 .refundAdminThreshold(RefundPolicy.settingsOf(policy).adminThreshold())
+                .policyVersion(versionOf(policy))
                 .updatedAt(policy != null ? policy.getUpdatedAt() : null)
                 .canEdit(userId != null && roleValidator.canSetHospitalBillingPolicy(userId, hospitalId))
                 .build();

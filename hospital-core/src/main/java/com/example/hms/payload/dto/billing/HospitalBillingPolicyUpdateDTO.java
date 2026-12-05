@@ -29,4 +29,18 @@ public class HospitalBillingPolicyUpdateDTO {
 
     /** The amount (whole francs CFA, 0 or more) above which only a hospital administrator approves a refund. */
     private java.math.BigDecimal refundAdminThreshold;
+    /**
+     * V511: the version of the policy the change was made on. When given, a policy changed since is refused (409)
+     * instead of being overwritten. Left out: only saves that overlap in time are refused.
+     */
+    private Long policyVersion;
+
+    /** A change with no version: only saves that overlap in time are refused. */
+    public HospitalBillingPolicyUpdateDTO(Boolean autoConsultationOnPlannedAdmission,
+                                          Boolean pharmacistExceptionalRenewal,
+                                          java.util.Set<com.example.hms.enums.MedicineRefundReason> medicineRefundReasons,
+                                          java.math.BigDecimal refundAdminThreshold) {
+        this(autoConsultationOnPlannedAdmission, pharmacistExceptionalRenewal, medicineRefundReasons,
+                refundAdminThreshold, null);
+    }
 }

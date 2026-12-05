@@ -4397,4 +4397,12 @@
                  stripComments="true"/>
     </changeSet>
 
+    <!-- V511: a row version on the hospital billing policy, so two saves at once never overwrite each other. -->
+    <changeSet id="V511-billing-policy-version" author="hms-team" runOnChange="false">
+        <sqlFile path="V511__billing_policy_version.sql"
+                 relativeToChangelogFile="true"
+                 splitStatements="true"
+                 stripComments="true"/>
+    </changeSet>
+
 </databaseChangeLog>

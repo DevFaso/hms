@@ -67,7 +67,7 @@ class HospitalBillingPolicyServiceTest {
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
         when(roleValidator.getCurrentUserId()).thenReturn(admin);
         when(roleValidator.canSetHospitalBillingPolicy(admin, hospitalId)).thenReturn(true);
-        when(policyRepository.save(any(HospitalBillingPolicy.class))).thenAnswer(saved -> saved.getArgument(0));
+        when(policyRepository.saveAndFlush(any(HospitalBillingPolicy.class))).thenAnswer(saved -> saved.getArgument(0));
     }
 
     private org.assertj.core.api.ThrowableAssert.ThrowingCallable updating(HospitalBillingPolicyUpdateDTO body) {
@@ -96,7 +96,7 @@ class HospitalBillingPolicyServiceTest {
         HospitalBillingPolicyDTO updated = service.update(new HospitalBillingPolicyUpdateDTO(true, null, null, null));
 
         ArgumentCaptor<HospitalBillingPolicy> row = ArgumentCaptor.forClass(HospitalBillingPolicy.class);
-        verify(policyRepository).save(row.capture());
+        verify(policyRepository).saveAndFlush(row.capture());
         assertThat(row.getValue().getHospitalId()).isEqualTo(hospitalId);
         assertThat(row.getValue().isAutoConsultationOnPlannedAdmission()).isTrue();
         assertThat(row.getValue().getUpdatedBy()).isEqualTo(admin);
@@ -114,7 +114,7 @@ class HospitalBillingPolicyServiceTest {
                 .isInstanceOf(FieldBusinessException.class)
                 .extracting("field", "messageKey")
                 .containsExactly("pharmacistExceptionalRenewal", "billing.policy.pharmacistRenewalUnavailable");
-        verify(policyRepository, never()).save(any());
+        verify(policyRepository, never()).saveAndFlush(any());
     }
 
     @Test
@@ -212,7 +212,7 @@ class HospitalBillingPolicyServiceTest {
             java.util.EnumSet.of(com.example.hms.enums.MedicineRefundReason.GOODWILL), new java.math.BigDecimal("25000")));
 
         ArgumentCaptor<HospitalBillingPolicy> row = ArgumentCaptor.forClass(HospitalBillingPolicy.class);
-        verify(policyRepository).save(row.capture());
+        verify(policyRepository).saveAndFlush(row.capture());
         assertThat(row.getValue().getMedicineRefundReasons()).isEqualTo("RECALLED_BATCH,OVERCHARGE,GOODWILL");
         assertThat(row.getValue().getRefundAdminThreshold()).isEqualByComparingTo("25000");
         assertThat(updated.getMedicineRefundReasons()).containsExactly(
@@ -241,5 +241,44 @@ class HospitalBillingPolicyServiceTest {
         assertThatThrownBy(updating(new HospitalBillingPolicyUpdateDTO(null, null, null,
             new java.math.BigDecimal("10"))))
             .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+    }
+
+    @Test
+    void aSaveMadeOnAnOlderCopyIsRefused_neverMerged() {
+        // V511: the reader held version 3; another administrator has saved since (the row is at 4).
+        HospitalBillingPolicy stored = HospitalBillingPolicy.builder().hospitalId(hospitalId)
+                .refundAdminThreshold(new java.math.BigDecimal("20000.00")).version(4L).build();
+        when(policyRepository.findByHospitalId(hospitalId)).thenReturn(Optional.of(stored));
+
+        assertThatThrownBy(updating(new HospitalBillingPolicyUpdateDTO(true, null, null, null, 3L)))
+                .isInstanceOf(com.example.hms.exception.ConflictException.class);
+
+        verify(policyRepository, never()).saveAndFlush(any());
+        assertThat(stored.isAutoConsultationOnPlannedAdmission()).isFalse();
+        assertThat(stored.getRefundAdminThreshold()).isEqualByComparingTo("20000");
+    }
+
+    @Test
+    void aSaveOnTheCurrentCopyLands_andTheReaderIsGivenTheVersion() {
+        HospitalBillingPolicy stored = HospitalBillingPolicy.builder().hospitalId(hospitalId).version(4L).build();
+        when(policyRepository.findByHospitalId(hospitalId)).thenReturn(Optional.of(stored));
+
+        assertThat(service.current().getPolicyVersion()).isEqualTo(4L);
+        assertThat(service.update(new HospitalBillingPolicyUpdateDTO(true, null, null, null, 4L))
+                .getAutoConsultationOnPlannedAdmission()).isTrue();
+    }
+
+    @Test
+    void twoSavesThatOverlapAreRefusedWithTheirOwnMessage() {
+        // The flush finds the row changed under it (two changes), or the hospital's row just created (two first saves).
+        when(policyRepository.findByHospitalId(hospitalId)).thenReturn(Optional.empty());
+        when(policyRepository.saveAndFlush(any(HospitalBillingPolicy.class)))
+                .thenThrow(new org.springframework.orm.ObjectOptimisticLockingFailureException(HospitalBillingPolicy.class, hospitalId))
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("uk_hbpolicy_hospital"));
+
+        assertThatThrownBy(updating(new HospitalBillingPolicyUpdateDTO(true, null, null, null)))
+                .isInstanceOf(com.example.hms.exception.ConflictException.class);
+        assertThatThrownBy(updating(new HospitalBillingPolicyUpdateDTO(true, null, null, null)))
+                .isInstanceOf(com.example.hms.exception.ConflictException.class);
     }
 }

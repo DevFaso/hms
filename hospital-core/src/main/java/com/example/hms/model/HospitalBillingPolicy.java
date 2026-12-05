@@ -67,4 +67,13 @@ public class HospitalBillingPolicy extends BaseEntity {
 
     @Column(name = "updated_by")
     private UUID updatedBy;
+
+    /**
+     * V511: the row version. Two saves made from the same copy cannot both land: the second is refused (409) and
+     * its author reloads, so a setting one administrator just changed is never silently put back. Null until the
+     * row is first written.
+     */
+    @jakarta.persistence.Version
+    @Column(name = "version", nullable = false)
+    private Long version;
 }

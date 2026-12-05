@@ -115,6 +115,8 @@ export interface HospitalBillingPolicy {
   alwaysAllowedRefundReasons?: MedicineRefundReason[] | null;
   /** Above this amount (F CFA) only a hospital administrator approves a refund. */
   refundAdminThreshold?: number | null;
+  /** The version of this copy; sent back with a change so a save made on an older copy is refused. */
+  policyVersion?: number | null;
   updatedAt?: string | null;
   canEdit: boolean;
 }
@@ -183,7 +185,10 @@ export class BillingDeferralService {
     body: Partial<
       Pick<
         HospitalBillingPolicy,
-        'autoConsultationOnPlannedAdmission' | 'medicineRefundReasons' | 'refundAdminThreshold'
+        | 'autoConsultationOnPlannedAdmission'
+        | 'medicineRefundReasons'
+        | 'refundAdminThreshold'
+        | 'policyVersion'
       >
     >,
   ): Observable<ApiResponse<HospitalBillingPolicy>> {
