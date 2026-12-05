@@ -18,9 +18,11 @@ import java.util.TreeSet;
  * (docs/runbooks/key-rotation.md).
  *
  * <ul>
- *   <li>{@code UP}: the last scan found no key id in the data that is not configured.</li>
- *   <li>{@code UNKNOWN}: no scan has finished yet, or the last scan found key ids that are not
- *       configured ({@code missingKeyIds} lists them per ring).</li>
+ *   <li>{@code UP}: the last scan read every encrypted column and found no key id in the data that is
+ *       not configured.</li>
+ *   <li>{@code UNKNOWN}: no scan has finished yet, the last scan found key ids that are not configured
+ *       ({@code missingKeyIds} lists them per ring), or it did not read every encrypted column
+ *       ({@code scanGaps} lists what it did not read).</li>
  * </ul>
  *
  * <p>The details carry key ids, never key material. A health call never scans: it answers from the last
@@ -56,15 +58,19 @@ public class EncryptionKeyRingHealthIndicator implements HealthIndicator {
                 ring.put("referencedKeyIds", usage.referencedKeyIds());
                 ring.put("missingKeyIds", usage.missingKeyIds());
                 ring.put("staleKeyIds", usage.staleKeyIds());
+                ring.put("columnsNotScanned", usage.columnsNotScanned());
                 missing |= !usage.missingKeyIds().isEmpty();
             }
             rings.put(family.name(), ring);
         }
-        Health.Builder health = report != null && !missing ? Health.up() : Health.unknown();
+        boolean complete = report != null && report.isComplete();
+        Health.Builder health = complete && !missing ? Health.up() : Health.unknown();
         health.withDetail("scanned", report != null);
         if (report != null) {
             health.withDetail("scannedAt", report.scannedAt().toString());
             health.withDetail("keysMissing", missing);
+            health.withDetail("scanComplete", complete);
+            health.withDetail("scanGaps", report.scanGaps());
         }
         return health.withDetail("rings", rings).build();
     }

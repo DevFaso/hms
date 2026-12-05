@@ -139,8 +139,8 @@ that is not configured:
 
 | Value | Behaviour |
 |---|---|
-| `warn` (default) | The scan runs in the background after startup. A missing id is logged as an error and listed under `missingKeyIds` in `/api/actuator/health/encryptionKeyRing`. The boot is never held and the health status is never `DOWN`. |
-| `strict` | The scan runs before the application accepts traffic. A missing id stops the boot. Slower on a large database: use it for the deploy that retires a key. |
+| `warn` (default) | The scan runs in the background after startup. A missing id is logged as an error and listed under `missingKeyIds` in `/api/actuator/health/encryptionKeyRing`. A column the scan could not read is logged as a warning, by name, and listed under `scanGaps`; the status is then `UNKNOWN`, not `UP`. The boot is never held and the health status is never `DOWN`. |
+| `strict` | The scan runs before the application accepts traffic. A missing id stops the boot, and so does a scan that did not read every encrypted column (a failed query, an attribute under `unsupportedMappings`): a value under the retired key can sit in what was not read. The message names what was not read. Slower on a large database: use it for the deploy that retires a key. |
 | `off` | No scan at startup. The usage endpoint still runs one on request. |
 
 ## Troubleshooting

@@ -28,9 +28,13 @@ class EncryptionKeyRingHealthIndicatorTest {
         new EncryptionKeyRingHealthIndicator(check, new KeyRings(new TotpSecretEncryptor(TOTP_HEX)));
 
     private static KeyUsageReport report(List<String> missingField) {
+        return report(missingField, List.of());
+    }
+
+    private static KeyUsageReport report(List<String> missingField, List<String> fieldNotScanned) {
         return new KeyUsageReport(Instant.parse("2026-12-05T10:00:00Z"), Map.of(
             EncryptedColumn.Family.FIELD, new KeyUsageReport.FamilyUsage("legacy", List.of("legacy"),
-                List.of("legacy"), missingField, List.of(), 40, List.of()),
+                List.of("legacy"), missingField, List.of(), 40, fieldNotScanned),
             EncryptedColumn.Family.TOTP, new KeyUsageReport.FamilyUsage("legacy", List.of("legacy"),
                 List.of("legacy"), List.of(), List.of(), 2, List.of())), List.of());
     }
@@ -56,7 +60,20 @@ class EncryptionKeyRingHealthIndicatorTest {
         Health health = indicator.health();
 
         assertThat(health.getStatus()).isEqualTo(Status.UP);
-        assertThat(health.getDetails()).containsEntry("keysMissing", false);
+        assertThat(health.getDetails()).containsEntry("keysMissing", false).containsEntry("scanComplete", true);
+    }
+
+    @Test
+    @DisplayName("a column was not read: UNKNOWN, the column named, even with no key id missing")
+    void incompleteScan() {
+        when(check.last()).thenReturn(report(List.of(), List.of("clinical_notes.body")));
+
+        Health health = indicator.health();
+
+        assertThat(health.getStatus()).isEqualTo(Status.UNKNOWN);
+        assertThat(health.getDetails()).containsEntry("keysMissing", false).containsEntry("scanComplete", false)
+            .containsEntry("scanGaps", List.of("clinical_notes.body"));
+        assertThat(health.getDetails().toString()).contains("columnsNotScanned=[clinical_notes.body]");
     }
 
     @Test

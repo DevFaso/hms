@@ -19,9 +19,11 @@ import java.util.concurrent.atomic.AtomicReference;
  * <ul>
  *   <li>{@code warn} (default): the scan runs on a background thread after startup. A missing key id is
  *       logged as an error and shown, with the ids, in the details of
- *       {@code /api/actuator/health/encryptionKeyRing}.</li>
- *   <li>{@code strict}: the scan runs before the application accepts traffic and a missing key id stops
- *       the boot. For the deploy that retires a key.</li>
+ *       {@code /api/actuator/health/encryptionKeyRing}. A column the scan could not read is logged as a
+ *       warning, by name, and shown there too.</li>
+ *   <li>{@code strict}: the scan runs before the application accepts traffic. A missing key id stops the
+ *       boot, and so does a scan that did not read every encrypted column: a value under a missing key
+ *       can sit in the column that was not read. For the deploy that retires a key.</li>
  *   <li>{@code off}: no scan at startup; the status endpoint can still run one.</li>
  * </ul>
  *
@@ -64,6 +66,11 @@ public class EncryptionKeyRingStartupCheck implements ApplicationRunner {
                 throw new EncryptionKeyRingException("Stored data names key ids that are not configured: "
                     + describeMissing(report));
             }
+            if (!report.isComplete()) {
+                throw new EncryptionKeyRingException("The key usage scan did not read every encrypted column,"
+                    + " so it cannot show that every key the stored data names is configured. Not read: "
+                    + report.scanGaps());
+            }
             return;
         }
         Thread worker = new Thread(this::scanQuietly, "encryption-key-ring-check");
@@ -85,6 +92,11 @@ public class EncryptionKeyRingStartupCheck implements ApplicationRunner {
         last.set(report);
         if (report.hasMissingKeys()) {
             log.error("Stored data names key ids that are not configured: {}", describeMissing(report));
+        }
+        if (!report.isComplete()) {
+            // Table, column and attribute names only: the scan never holds a stored value.
+            log.warn("Encryption key ring check is incomplete: a key id that is not configured may be named"
+                + " in what was not read: {}", report.scanGaps());
         }
         return report;
     }
