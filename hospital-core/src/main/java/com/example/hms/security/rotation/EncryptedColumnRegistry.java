@@ -8,8 +8,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.metamodel.mapping.BasicValuedModelPart;
+import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.metamodel.mapping.EntityIdentifierMapping;
-import org.hibernate.metamodel.mapping.internal.EmbeddedAttributeMapping;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.type.descriptor.converter.spi.BasicValueConverter;
 import org.hibernate.type.descriptor.converter.spi.JpaAttributeConverter;
@@ -101,7 +101,7 @@ public class EncryptedColumnRegistry {
 
     private static void collectAttribute(String entityName, String idColumn, String path, AttributeMapping attribute,
                                          Map<String, EncryptedColumn> found, Set<String> skipped) {
-        if (attribute instanceof EmbeddedAttributeMapping embedded) {
+        if (attribute instanceof EmbeddableValuedModelPart embedded) {
             embedded.getEmbeddableTypeDescriptor().forEachAttributeMapping(nested ->
                 collectAttribute(entityName, idColumn, path + "." + nested.getAttributeName(), nested, found,
                     skipped));

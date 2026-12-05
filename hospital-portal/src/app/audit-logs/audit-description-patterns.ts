@@ -881,6 +881,11 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^PACS settings changed$/,
   },
   {
+    key: 'AUDIT.DESC.ENCRYPTION_KEYS_RE_ENCRYPTED',
+    re: /^Stored values re-encrypted under the active key: (\d+) moved$/,
+    params: ['count'],
+  },
+  {
     key: 'AUDIT.DESC.IMAGING_STUDY_VIEWED',
     re: /^Imaging study opened in the viewer \((\d+) instances\)$/,
     params: ['count'],

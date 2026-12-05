@@ -58,6 +58,9 @@ public class KeyRingReEncryptionService {
 
     static final String AUDIT_ENTITY = "ENCRYPTION_KEY_RING";
 
+    /** How many columns the audit event names; the audit details column is 2048 characters. */
+    static final int AUDIT_COLUMNS_NAMED = 10;
+
     private final JdbcTemplate jdbcTemplate;
     private final PlatformTransactionManager transactionManager;
     private final EncryptedColumnRegistry registry;
@@ -91,6 +94,11 @@ public class KeyRingReEncryptionService {
             log.info("Re-encryption run: outcome={}, examined={}, reEncrypted={}, changedMeanwhile={}, "
                     + "missingKey={}, unreadable={}", report.outcome(), report.examined(), report.reEncrypted(),
                 report.changedMeanwhile(), report.missingKey(), report.unreadable());
+            for (ReEncryptionReport.ColumnResult column : report.columns()) {
+                log.info("Re-encryption run: {} examined={}, reEncrypted={}, changedMeanwhile={}, missingKey={}, "
+                        + "unreadable={}, failed={}", column.column(), column.examined(), column.reEncrypted(),
+                    column.changedMeanwhile(), column.missingKey(), column.unreadable(), column.failed());
+            }
             audit(report, actorId);
             return report;
         } finally {
@@ -282,9 +290,20 @@ public class KeyRingReEncryptionService {
             details.put("missingKey", report.missingKey());
             details.put("unreadable", report.unreadable());
             details.put("moreRemaining", report.moreRemaining());
-            Map<String, Long> perColumn = new LinkedHashMap<>();
-            report.columns().forEach(column -> perColumn.put(column.column(), column.reEncrypted()));
-            details.put("reEncryptedByColumn", perColumn);
+            // The audit row's details are a bounded text column: name the first columns, count the rest.
+            // Every column's counts are in the run's report and in the log.
+            List<String> named = new ArrayList<>();
+            for (ReEncryptionReport.ColumnResult column : report.columns()) {
+                if (named.size() == AUDIT_COLUMNS_NAMED) {
+                    break;
+                }
+                named.add(column.column() + "=" + column.reEncrypted());
+            }
+            details.put("columnsTouched", report.columns().size());
+            details.put("reEncryptedByColumn", named);
+            if (report.columns().size() > named.size()) {
+                details.put("columnsNotListed", report.columns().size() - named.size());
+            }
             auditEventLogService.logEvent(AuditEventRequestDTO.builder()
                 .eventType(AuditEventType.CONFIGURATION_CHANGED)
                 .status(report.outcome() == ReEncryptionReport.Outcome.INCOMPLETE
@@ -292,7 +311,7 @@ public class KeyRingReEncryptionService {
                 .entityType(AUDIT_ENTITY)
                 .userId(actorId)
                 .eventDescription("Stored values re-encrypted under the active key: " + report.reEncrypted()
-                    + " moved, outcome " + report.outcome().name())
+                    + " moved")
                 .details(details)
                 .build());
         } catch (RuntimeException ex) {

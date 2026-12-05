@@ -288,8 +288,38 @@ class KeyRingReEncryptionServiceTest {
         assertThat(dto.getEntityType()).isEqualTo("ENCRYPTION_KEY_RING");
         assertThat(dto.getUserId()).isEqualTo(actor);
         String text = dto.toString();
-        assertThat(text).contains("k2", "t12", "clinical_notes.body", "mfa_enrollments.totp_secret", "reEncrypted=2");
+        assertThat(text).contains("k2", "t12", "clinical_notes.body=1", "mfa_enrollments.totp_secret=1",
+            "reEncrypted=2", "columnsTouched=2");
         assertNothingSensitive(text);
+    }
+
+    @Test
+    @DisplayName("a run over many columns still fits the audit row: the details stay under its 2048 characters")
+    void auditDetailsStayBounded() {
+        List<EncryptedColumn> many = new ArrayList<>();
+        use(RotationTestDb.fieldRing(""));
+        for (int i = 0; i < 60; i++) {
+            String table = "clinical_table_with_a_rather_long_descriptive_name_" + i;
+            db.jdbc.execute("CREATE TABLE " + table + " (id UUID PRIMARY KEY, a_long_encrypted_column_name TEXT)");
+            db.jdbc.update("INSERT INTO " + table + " VALUES (?, ?)", UUID.randomUUID(),
+                FIELD.convertToDatabaseColumn(PLAIN));
+            many.add(new EncryptedColumn(EncryptedColumn.Family.FIELD, table, "id", "a_long_encrypted_column_name",
+                EncryptedColumn.Shape.TEXT, null));
+        }
+        when(registry.columns()).thenReturn(many);
+        use(RotationTestDb.fieldRing("k2", 2));
+
+        ReEncryptionReport report = service(RotationTestDb.totp("")).run(1_000, null);
+
+        assertThat(report.reEncrypted()).isEqualTo(60);
+        assertThat(report.columns()).hasSize(60);
+        ArgumentCaptor<AuditEventRequestDTO> event = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+        verify(audit).logEvent(event.capture());
+        String details = new tools.jackson.databind.ObjectMapper().writeValueAsString(event.getValue().getDetails());
+        assertThat(details.length()).as(details).isLessThan(2048);
+        assertThat(details).contains("\"columnsTouched\":60").contains("\"columnsNotListed\":50")
+            .contains("\"reEncrypted\":60");
+        assertThat(event.getValue().getEventDescription().length()).isLessThan(2048);
     }
 
     @Test

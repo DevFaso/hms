@@ -285,6 +285,7 @@ class DeceasedPatientCareGuardTest {
         Map.entry("Staff", NOT_CARE), Map.entry("StaffAvailability", NOT_CARE), Map.entry("StaffScheduling", NOT_CARE),
         Map.entry("StockTransaction", NOT_CARE), Map.entry("SuperAdminAuditSavedSearch", NOT_CARE),
         Map.entry("SuperAdminCredentialLifecycle", NOT_CARE), Map.entry("SuperAdminEmergency", NOT_CARE),
+        Map.entry("SuperAdminEncryptionKey", NOT_CARE),
         Map.entry("SuperAdminHospitalLifecycle", NOT_CARE), Map.entry("SuperAdminImpersonation", NOT_CARE),
         Map.entry("SuperAdminIntegrationHealth", NOT_CARE), Map.entry("SuperAdminOrganization", NOT_CARE),
         Map.entry("SuperAdminPlatformRegistry", NOT_CARE), Map.entry("SuperAdminProvider", NOT_CARE),
