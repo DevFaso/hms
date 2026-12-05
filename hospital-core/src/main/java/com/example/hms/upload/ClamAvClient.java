@@ -3,13 +3,24 @@ package com.example.hms.upload;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * A minimal clamd client over TCP: the {@code zINSTREAM} scan, plus
@@ -23,6 +34,10 @@ import java.util.Locale;
  * {@link #streamMaxBytes()}: a longer file is answered
  * {@link ScanLimitExceededException} without opening a connection, and a
  * stream that turns out longer than it said is cut there with the same answer.
+ *
+ * <p>Every exchange has one deadline, its timeout: the address lookup, the
+ * connection, every write and every read. Past it the socket is closed and the
+ * call ends with a {@link SocketTimeoutException}.
  */
 public class ClamAvClient {
 
@@ -31,6 +46,11 @@ public class ClamAvClient {
     private static final int CHUNK_BYTES = 64 * 1024;
     /** A reply line is short ("stream: OK", "stream: <name> FOUND"); anything longer is not a clamd reply. */
     private static final int MAX_REPLY_BYTES = 4 * 1024;
+    /** Ends the scans that pass their deadline (one daemon thread for all of them). */
+    private static final ScheduledExecutorService WATCHDOG =
+        Executors.newSingleThreadScheduledExecutor(daemon("clamd-deadline"));
+    /** Looks up the clamd host so the lookup can be bounded too (the JVM caches the answer). */
+    private static final ExecutorService RESOLVER = Executors.newCachedThreadPool(daemon("clamd-resolve"));
 
     private final String host;
     private final int port;
@@ -100,74 +120,158 @@ public class ClamAvClient {
         if (declaredSize > streamMaxBytes) {
             throw new ScanLimitExceededException("the file is longer than the scanner's stream limit");
         }
-        try (Socket socket = connect()) {
-            OutputStream out = socket.getOutputStream();
-            out.write(command("INSTREAM"));
-            long sent = 0;
-            byte[] buffer = new byte[CHUNK_BYTES];
-            int read;
-            try {
-                while ((read = content.read(buffer)) > 0) {
-                    sent += read;
-                    if (sent > streamMaxBytes) {
-                        throw new ScanLimitExceededException("the file is longer than the scanner's stream limit");
-                    }
-                    out.write(ByteBuffer.allocate(4).putInt(read).array());
-                    out.write(buffer, 0, read);
-                }
-                out.write(new byte[4]);
-                out.flush();
-            } catch (ScanLimitExceededException tooLong) {
-                throw tooLong;
-            } catch (IOException writeFailed) {
-                // clamd closes the connection once its own limit is passed; its reply says so.
-                String reply = readReplyQuietly(socket);
-                if (reply != null && reply.toLowerCase(Locale.ROOT).contains(SIZE_LIMIT_REPLY)) {
-                    throw new ScanLimitExceededException("the scanner refused the stream as too long");
-                }
-                throw writeFailed;
+        long started = System.nanoTime();
+        InetSocketAddress address = resolve(started, timeoutMs);
+        Socket socket = new Socket();
+        // One deadline for the whole exchange: SO_TIMEOUT bounds reads only, and a clamd that
+        // stops reading would otherwise hold a blocked write (and its request thread) forever.
+        Watchdog watchdog = new Watchdog(socket, remainingMs(started, timeoutMs));
+        try (socket; watchdog) {
+            socket.connect(address, remainingMs(started, timeoutMs));
+            socket.setSoTimeout(remainingMs(started, timeoutMs));
+            return exchange(socket, content);
+        } catch (ScanLimitExceededException tooLong) {
+            throw tooLong;
+        } catch (IOException failed) {
+            if (watchdog.fired()) {
+                throw new SocketTimeoutException("the scanner did not finish within its deadline");
             }
-            String reply = readReply(socket.getInputStream());
-            if (reply.toLowerCase(Locale.ROOT).contains(SIZE_LIMIT_REPLY)) {
+            throw failed;
+        }
+    }
+
+    private Reply exchange(Socket socket, InputStream content) throws IOException {
+        OutputStream out = socket.getOutputStream();
+        out.write(command("INSTREAM"));
+        long sent = 0;
+        byte[] buffer = new byte[CHUNK_BYTES];
+        int read;
+        try {
+            while ((read = content.read(buffer)) > 0) {
+                sent += read;
+                if (sent > streamMaxBytes) {
+                    throw new ScanLimitExceededException("the file is longer than the scanner's stream limit");
+                }
+                out.write(ByteBuffer.allocate(4).putInt(read).array());
+                out.write(buffer, 0, read);
+            }
+            out.write(new byte[4]);
+            out.flush();
+        } catch (ScanLimitExceededException tooLong) {
+            throw tooLong;
+        } catch (IOException writeFailed) {
+            // clamd closes the connection once its own limit is passed; its reply says so.
+            String reply = readReplyQuietly(socket);
+            if (reply != null && reply.toLowerCase(Locale.ROOT).contains(SIZE_LIMIT_REPLY)) {
                 throw new ScanLimitExceededException("the scanner refused the stream as too long");
             }
-            Reply answer = new Reply(reply);
-            if (!answer.clean() && !answer.infected()) {
-                throw new IOException("the scanner answered an error: " + reply);
-            }
-            return answer;
+            throw writeFailed;
         }
+        String reply = readReply(socket.getInputStream());
+        if (reply.toLowerCase(Locale.ROOT).contains(SIZE_LIMIT_REPLY)) {
+            throw new ScanLimitExceededException("the scanner refused the stream as too long");
+        }
+        Reply answer = new Reply(reply);
+        if (!answer.clean() && !answer.infected()) {
+            throw new IOException("the scanner answered an error: " + reply);
+        }
+        return answer;
     }
 
     /** {@code true} when clamd answers {@code PONG}. */
     public boolean ping() throws IOException {
-        return "PONG".equals(simpleCommand("PING"));
+        return "PONG".equals(simpleCommand("PING", timeoutMs));
     }
 
     /** clamd's version line: engine version, signature database version and its date. */
     public String version() throws IOException {
-        return simpleCommand("VERSION");
+        return simpleCommand("VERSION", timeoutMs);
     }
 
-    private String simpleCommand(String name) throws IOException {
-        try (Socket socket = connect()) {
+    /** The version line within a budget of its own, shorter than a scan's (the health probe). */
+    public String version(int budgetMs) throws IOException {
+        return simpleCommand("VERSION", Math.min(budgetMs, timeoutMs));
+    }
+
+    private String simpleCommand(String name, int budgetMs) throws IOException {
+        long started = System.nanoTime();
+        InetSocketAddress address = resolve(started, budgetMs);
+        Socket socket = new Socket();
+        Watchdog watchdog = new Watchdog(socket, remainingMs(started, budgetMs));
+        try (socket; watchdog) {
+            socket.connect(address, remainingMs(started, budgetMs));
+            socket.setSoTimeout(remainingMs(started, budgetMs));
             OutputStream out = socket.getOutputStream();
             out.write(command(name));
             out.flush();
             return readReply(socket.getInputStream());
+        } catch (IOException failed) {
+            if (watchdog.fired()) {
+                throw new SocketTimeoutException("the scanner did not answer within its deadline");
+            }
+            throw failed;
         }
     }
 
-    private Socket connect() throws IOException {
-        Socket socket = new Socket();
+    /** The host's address, looked up within what is left of the budget (a lookup cannot be interrupted). */
+    private InetSocketAddress resolve(long started, int budgetMs) throws IOException {
+        Future<InetAddress> lookup = RESOLVER.submit(() -> InetAddress.getByName(host));
         try {
-            socket.connect(new InetSocketAddress(host, port), timeoutMs);
-            socket.setSoTimeout(timeoutMs);
-            return socket;
-        } catch (IOException failed) {
-            socket.close();
-            throw failed;
+            return new InetSocketAddress(lookup.get(remainingMs(started, budgetMs), TimeUnit.MILLISECONDS), port);
+        } catch (TimeoutException slow) {
+            lookup.cancel(true);
+            throw new SocketTimeoutException("the scanner's address did not resolve in time");
+        } catch (ExecutionException failed) {
+            UnknownHostException unknown = new UnknownHostException(host);
+            unknown.initCause(failed.getCause());
+            throw unknown;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new InterruptedIOException("interrupted while resolving the scanner's address");
         }
+    }
+
+    /** Milliseconds left of the budget; a spent budget is a timeout. */
+    private static int remainingMs(long started, int budgetMs) throws SocketTimeoutException {
+        long left = budgetMs - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+        if (left <= 0) {
+            throw new SocketTimeoutException("the scanner did not answer within its deadline");
+        }
+        return (int) left;
+    }
+
+    /** Closes the socket when the deadline passes, which ends a blocked write or read with an error. */
+    private static final class Watchdog implements AutoCloseable {
+        private final ScheduledFuture<?> timer;
+        private volatile boolean fired;
+
+        Watchdog(Socket socket, long delayMs) {
+            this.timer = WATCHDOG.schedule(() -> {
+                fired = true;
+                try {
+                    socket.close();
+                } catch (IOException ignored) {
+                    // closing is all the deadline does
+                }
+            }, delayMs, TimeUnit.MILLISECONDS);
+        }
+
+        boolean fired() {
+            return fired;
+        }
+
+        @Override
+        public void close() {
+            timer.cancel(false);
+        }
+    }
+
+    private static java.util.concurrent.ThreadFactory daemon(String name) {
+        return runnable -> {
+            Thread thread = new Thread(runnable, name);
+            thread.setDaemon(true);
+            return thread;
+        };
     }
 
     /** The {@code z} form: the command and the reply end with a null byte. */

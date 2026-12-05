@@ -1,11 +1,8 @@
 package com.example.hms.upload;
 
-import com.example.hms.health.ClamAvHealthIndicator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.health.contributor.Health;
-import org.springframework.boot.health.contributor.Status;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -149,31 +146,28 @@ class ClamAvUploadScannerTest {
     }
 
     @Test
-    @DisplayName("PING and VERSION, and the health check reads the version")
-    void pingVersionAndHealth() throws IOException {
+    @DisplayName("PING and VERSION")
+    void pingAndVersion() throws IOException {
         clamd = new FakeClamd(FakeClamd.Mode.SCAN, LIMIT);
         ClamAvUploadScanner scanner = scanner(LIMIT);
 
         assertThat(scanner.client().ping()).isTrue();
         assertThat(scanner.client().version()).startsWith("ClamAV ");
-        Health up = new ClamAvHealthIndicator(scanner).health();
-        assertThat(up.getStatus()).isEqualTo(Status.UP);
-        assertThat(up.getDetails()).containsEntry("reachable", true);
-
-        clamd.mode(FakeClamd.Mode.SILENT);
-        Health silent = new ClamAvHealthIndicator(scanner).health();
-        assertThat(silent.getStatus()).as("never DOWN: the overall health is the deploy check")
-            .isEqualTo(Status.UNKNOWN);
-        assertThat(silent.getDetails()).containsEntry("reachable", false);
+        assertThat(scanner.client().version(200)).startsWith("ClamAV ");
     }
 
     @Test
-    @DisplayName("with no scanner configured the health check says so")
-    void healthWithoutScanner() {
-        Health none = new ClamAvHealthIndicator(new NoOpUploadScanner()).health();
+    @DisplayName("a clamd that stops reading cannot hold a multi-megabyte upload: the scan ends at its deadline")
+    void aClamdThatStopsReadingEndsAtTheDeadline() throws IOException {
+        clamd = new FakeClamd(FakeClamd.Mode.NO_READ, 64L * 1024 * 1024);
+        ClamAvUploadScanner scanner = new ClamAvUploadScanner(new ClamAvClient(clamd.host(), clamd.port(), 1_000,
+            64L * 1024 * 1024));
+        byte[] bytes = new byte[32 * 1024 * 1024];
+        UploadScanner.Upload upload = upload(bytes);
 
-        assertThat(none.getStatus()).isEqualTo(Status.UNKNOWN);
-        assertThat(none.getDetails()).containsEntry("configured", false);
+        long started = System.nanoTime();
+        assertThatThrownBy(() -> scanner.scan(upload)).isInstanceOf(SocketTimeoutException.class);
+        assertThat((System.nanoTime() - started) / 1_000_000).as("bounded by the one deadline").isLessThan(6_000);
     }
 
     @Test

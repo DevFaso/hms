@@ -12,7 +12,7 @@ table) is in [upload-malware-scanning.md](upload-malware-scanning.md).
 |---|---|---|
 | `app.upload.scan.clamav.host` (`CLAMAV_HOST`) | blank | The clamd host. Blank: no scanning, one `WARN` at start-up |
 | `app.upload.scan.clamav.port` (`CLAMAV_PORT`) | `3310` | The clamd TCP port |
-| `app.upload.scan.clamav.timeout-ms` (`CLAMAV_TIMEOUT_MS`) | `10000` | Connect and read timeout of one scan |
+| `app.upload.scan.clamav.timeout-ms` (`CLAMAV_TIMEOUT_MS`) | `10000` | Deadline of one whole scan: address lookup, connection, sending the file and the answer. Past it the upload gets the 503 |
 | `app.upload.scan.clamav.stream-max-length` (`CLAMAV_STREAM_MAX_LENGTH`) | `25MB` | Longest stream sent; keep it at or below clamd's `StreamMaxLength` (25M by default) |
 
 With `CLAMAV_HOST` set:
@@ -32,6 +32,15 @@ With `CLAMAV_HOST` set:
 - **Longer than the stream limit**: 400, "This file is too large for the
   security check." (cannot happen with today's 10 MB upload limit and the
   default 25 MB stream limit).
+- **What "clean" means.** clamd answers `OK` for a file it scanned up to its
+  own limits and no further: archives nested deeper than `MaxRecursion`, more
+  files than `MaxFiles`, members larger than `MaxFileSize`, or more than
+  `MaxScanSize` of unpacked data are passed over in silence, not reported (the
+  defaults since ClamAV 0.103 are generous for the 10 MB uploads accepted
+  here). Setting `AlertExceedsMax yes` in `clamd.conf` turns those into a
+  `Heuristics.Limits.Exceeded` detection, which the backend then refuses like
+  any other; that refuses some legitimate large archives, so it is a choice to
+  make per environment, not a default.
 - The stored copy is settled again by `UploadLedger.record` without a second
   scan (same SHA-256 in the same request). A file that reached the store some
   other way is scanned there and removed when it is not clean.
@@ -48,6 +57,11 @@ records carry the engine `none`.
   The date is the age of the signatures: if it stops moving, freshclam is stuck.
 - `UNKNOWN` with `reachable=false` when clamd does not answer, or
   `configured=false` when `CLAMAV_HOST` is blank.
+
+A health call never talks to clamd itself: it answers the last result at once,
+and a background probe (2 s budget) refreshes it at most every 30 seconds. So
+a hung clamd never slows `/api/actuator/health`; the first call after a start
+answers `UNKNOWN` ("checking") until that probe has finished.
 
 It never reports `DOWN`, on purpose: `/api/actuator/health` is the Railway
 deploy check and the "prod down" probe, and a clamd outage must not fail a

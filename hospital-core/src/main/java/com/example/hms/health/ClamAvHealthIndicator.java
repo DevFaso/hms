@@ -9,33 +9,66 @@ import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.time.Instant;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * The upload malware scanner under {@code /api/actuator/health/clamav}
  * (docs/runbooks/clamav.md).
  *
  * <ul>
- *   <li>{@code UP}: clamd answers; the details carry its version line
- *       (engine, signature database version and date), so a stalled
- *       freshclam shows as an old date.</li>
- *   <li>{@code UNKNOWN}: clamd does not answer ({@code reachable=false}), or no
- *       scanner is configured ({@code configured=false}).</li>
+ *   <li>{@code UP}: clamd answered the last probe; the details carry its
+ *       version line (engine, signature database version and date), so a
+ *       stalled freshclam shows as an old date.</li>
+ *   <li>{@code UNKNOWN}: clamd did not answer ({@code reachable=false}), no
+ *       probe has finished yet, or no scanner is configured
+ *       ({@code configured=false}).</li>
  * </ul>
  *
- * <p>Never {@code DOWN}: the overall {@code /api/actuator/health} is the
- * Railway deploy check and the "prod down" probe, and a scanner outage does not
- * take the API down. It only stops uploads (they fail closed), so it is reported
- * here and alerted on separately. Opt out with
- * {@code management.health.clamav.enabled=false}.
+ * <p>A health call never talks to clamd: it answers the last result at once
+ * and, when that result is older than {@value #REFRESH_MS} ms, starts one probe
+ * on a background thread, bounded by {@value #PROBE_TIMEOUT_MS} ms. The public
+ * {@code /api/actuator/health} (the Railway deploy check and the "prod down"
+ * probe) therefore never waits on a hung clamd, and anonymous callers cannot
+ * hold request threads through it.
+ *
+ * <p>Never {@code DOWN}: a scanner outage does not take the API down. It only
+ * stops uploads (they fail closed), so it is reported here and alerted on
+ * separately. Opt out with {@code management.health.clamav.enabled=false}.
  */
 @Component("clamav")
 @ConditionalOnEnabledHealthIndicator("clamav")
 public class ClamAvHealthIndicator implements HealthIndicator {
 
+    static final long REFRESH_MS = 30_000;
+    static final int PROBE_TIMEOUT_MS = 2_000;
+
+    private static final ExecutorService PROBES = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "clamd-health-probe");
+        thread.setDaemon(true);
+        return thread;
+    });
+
     private final UploadScanner scanner;
+    private final long refreshMs;
+    private final int probeTimeoutMs;
+    private final AtomicReference<Health> last = new AtomicReference<>();
+    private final AtomicBoolean probing = new AtomicBoolean();
+    private volatile long lastProbeStartedNanos;
+    private volatile boolean probedOnce;
 
     public ClamAvHealthIndicator(UploadScanner scanner) {
+        this(scanner, REFRESH_MS, PROBE_TIMEOUT_MS);
+    }
+
+    ClamAvHealthIndicator(UploadScanner scanner, long refreshMs, int probeTimeoutMs) {
         this.scanner = scanner;
+        this.refreshMs = refreshMs;
+        this.probeTimeoutMs = probeTimeoutMs;
     }
 
     @Override
@@ -47,21 +80,51 @@ public class ClamAvHealthIndicator implements HealthIndicator {
                 .withDetail("uploadsScanned", false)
                 .build();
         }
-        ClamAvClient client = clamAv.client();
+        refreshIfStale(clamAv.client());
+        Health known = last.get();
+        if (known != null) {
+            return known;
+        }
+        return Health.unknown()
+            .withDetail("configured", true)
+            .withDetail("checking", "the first probe has not finished yet")
+            .build();
+    }
+
+    private void refreshIfStale(ClamAvClient client) {
+        long now = System.nanoTime();
+        boolean stale = !probedOnce || TimeUnit.NANOSECONDS.toMillis(now - lastProbeStartedNanos) >= refreshMs;
+        if (!stale || !probing.compareAndSet(false, true)) {
+            return;
+        }
+        lastProbeStartedNanos = now;
+        probedOnce = true;
         try {
-            String version = client.version();
-            return Health.up()
+            PROBES.execute(() -> probe(client));
+        } catch (RuntimeException rejected) {
+            probing.set(false);
+        }
+    }
+
+    private void probe(ClamAvClient client) {
+        try {
+            String version = client.version(probeTimeoutMs);
+            last.set(Health.up()
                 .withDetail("configured", true)
                 .withDetail("reachable", true)
                 .withDetail("version", version)
-                .build();
+                .withDetail("checkedAt", Instant.now().toString())
+                .build());
         } catch (IOException | RuntimeException unreachable) {
-            return Health.unknown()
+            last.set(Health.unknown()
                 .withDetail("configured", true)
                 .withDetail("reachable", false)
                 .withDetail("error", unreachable.getClass().getSimpleName())
                 .withDetail("uploads", "refused until the scanner answers")
-                .build();
+                .withDetail("checkedAt", Instant.now().toString())
+                .build());
+        } finally {
+            probing.set(false);
         }
     }
 }

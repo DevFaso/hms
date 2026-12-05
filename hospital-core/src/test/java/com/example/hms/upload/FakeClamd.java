@@ -22,15 +22,17 @@ import java.util.concurrent.atomic.AtomicInteger;
  * developer machine or a CI runner would quarantine it). No real malware is
  * ever used.
  */
-final class FakeClamd implements AutoCloseable {
+public final class FakeClamd implements AutoCloseable {
 
-    enum Mode {
+    public enum Mode {
         /** Answers like clamd: FOUND for the EICAR string, OK otherwise. */
         SCAN,
         /** Accepts the connection and never answers. */
         SILENT,
         /** Answers an error line. */
-        ERROR
+        ERROR,
+        /** Reads the command, then stops reading: the client's writes block once the buffers fill. */
+        NO_READ
     }
 
     private final ServerSocket server;
@@ -44,7 +46,7 @@ final class FakeClamd implements AutoCloseable {
     private volatile Mode mode;
     private volatile byte[] lastStream;
 
-    FakeClamd(Mode mode, long streamMaxLength) throws IOException {
+    public FakeClamd(Mode mode, long streamMaxLength) throws IOException {
         this.mode = mode;
         this.streamMaxLength = streamMaxLength;
         this.server = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
@@ -52,7 +54,7 @@ final class FakeClamd implements AutoCloseable {
     }
 
     /** The EICAR anti-malware test string, assembled at run time. */
-    static byte[] eicar() {
+    public static byte[] eicar() {
         String[] pieces = {"X5O!P%@AP[4", "\\PZX54(P^)7CC)7}", "$EIC", "AR-STANDARD-ANTI", "VIRUS-TEST-", "FILE!$H+H*"};
         StringBuilder text = new StringBuilder();
         for (String piece : pieces) {
@@ -61,23 +63,23 @@ final class FakeClamd implements AutoCloseable {
         return text.toString().getBytes(StandardCharsets.US_ASCII);
     }
 
-    String host() {
+    public String host() {
         return server.getInetAddress().getHostAddress();
     }
 
-    int port() {
+    public int port() {
         return server.getLocalPort();
     }
 
-    void mode(Mode next) {
+    public void mode(Mode next) {
         this.mode = next;
     }
 
-    int connections() {
+    public int connections() {
         return connections.get();
     }
 
-    byte[] lastStream() {
+    public byte[] lastStream() {
         return lastStream;
     }
 
@@ -98,6 +100,13 @@ final class FakeClamd implements AutoCloseable {
             DataInputStream in = new DataInputStream(socket.getInputStream());
             OutputStream out = socket.getOutputStream();
             String command = readCommand(in);
+            if (mode == Mode.NO_READ) {
+                // Hold the connection open, reading nothing, until the client gives up.
+                while (!server.isClosed()) {
+                    sleepBriefly();
+                }
+                return;
+            }
             if (mode == Mode.SILENT) {
                 // Hold the connection open without a word until the client gives up.
                 drain(in);
@@ -148,6 +157,15 @@ final class FakeClamd implements AutoCloseable {
             throw new EOFException();
         }
         return command.toString(StandardCharsets.US_ASCII);
+    }
+
+    private static void sleepBriefly() throws IOException {
+        try {
+            Thread.sleep(50);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("stopped", interrupted);
+        }
     }
 
     private static void drain(InputStream in) throws IOException {
