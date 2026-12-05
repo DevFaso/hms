@@ -192,7 +192,8 @@ SET default_transaction_read_only = on;
 SELECT id, filename, dateexecuted FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 3;
 SELECT locked FROM databasechangeloglock;
 
--- 2. Effective restore point: the newest audit event in the copy (measured RPO = --at minus this)
+-- 2. Diagnostic only: the newest audit event in the copy. The recovery point is verified with
+--    watermarks written before and after the target (dr-prod-restore-drill.md, A1-B5)
 SELECT max(event_timestamp) FROM support.audit_event_logs;
 
 -- 3. Exact rows per table (table names and counts only)
@@ -223,14 +224,15 @@ run on `hms-Postgres-prod`):
 - query 3: every count in the copy **≤** the source (prod kept writing); a
   table that is larger in the copy, or empty in the copy and not in the
   source, is a failure;
-- query 2: the gap to the chosen `--at` time is the measured RPO.
+- query 2: diagnostic; the recovery point and RPO come from the watermarks
+  of the drill checklist (B5), and the files from its D1 check.
 
 Keycloak DB (same way, in the restored Keycloak service):
 
 ```sql
 SET default_transaction_read_only = on;
 SELECT name, enabled FROM realm ORDER BY 1;
-SELECT count(*), to_timestamp(max(created_timestamp) / 1000) FROM user_entity;
+SELECT count(*), to_timestamp(max(created_timestamp) / 1000) FROM user_entity;  -- diagnostic only
 SELECT count(*) FROM client;
 ```
 

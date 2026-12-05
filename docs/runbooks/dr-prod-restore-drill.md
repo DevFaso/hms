@@ -6,6 +6,9 @@ point, the encrypted fields are readable with the escrowed keys, and the
 uploads backup holds the files the restored records refer to, all within the
 RTO/RPO the owner agreed (`disaster-recovery.md` § 2).
 
+The only writes to prod are the two watermark users in Keycloak's master realm
+and the owner's own sign-in (step A1); both markers are deleted at tear-down.
+
 What it never does: change, restart or redeploy a prod service; point any
 prod service at the restored copy; copy prod data off Railway or off R2;
 send mail or SMS; run `railway config apply`.
@@ -34,19 +37,46 @@ Times are the expected durations; write the actual start and end of each.
 | # | Step | Expected | Evidence to capture |
 |---|---|---|---|
 | A0 | Read the state: § 1.2 commands for both databases (`pitr status`, `schedule list`, `backup list`) and `railway service list -e prod` | 2 min | output saved (no secrets in it) |
-| A1 | Choose the restore point `T` = now − 15 min (UTC); check it lies inside the window of **both** databases. If the Keycloak DB's `Restorable up to` is older than `T`, take its latest restorable point as `T_kc` and record the gap | 2 min | `T`, `T_kc`, each `Restorable up to` |
-| A2 | **Start the clock.** `railway postgres pitr restore -s hms-Postgres-prod -e prod --at <T> --new-service-name hms-Postgres-drill-<yyyymmdd>` | 1 min | command output (service name) |
-| A3 | Same for `hms-keycloak-prod-db` → `hms-keycloak-prod-db-drill-<yyyymmdd>` at `T_kc` | 1 min | command output |
+| A1 | **Watermark M1** (with the owner's OK, the only writes to prod in this drill, both undone at tear-down): at `T0`, (a) in the Keycloak admin console, **master** realm (not the application realm), create a **disabled** user `dr-marker-<yyyymmdd>-m1`, no credentials, no roles; (b) the owner signs in once to the application, which writes one `LOGIN` audit row for the owner's account. Record `T0` from the console clock (UTC) | 3 min | `T0`; the marker username; the owner's sign-in time |
+| A2 | Wait 2 minutes, then read `Restorable up to` for both databases (§ 1.2). Choose `T` = `T0` + 1 min. **Watermark M2** at `T` + 1 min: a second disabled master-realm user `dr-marker-<yyyymmdd>-m2` (it must be **absent** from the copy) | 3 min | each `Restorable up to`; `T`; time of M2 |
+| A3 | **Start the clock (`Tr`).** `railway postgres pitr restore -s hms-Postgres-prod -e prod --at <T> --new-service-name hms-Postgres-drill-<yyyymmdd>`, then the same for `hms-keycloak-prod-db` → `hms-keycloak-prod-db-drill-<yyyymmdd>`. If the Keycloak DB's `Restorable up to` is earlier than `T`, restore it at that `Restorable up to` instead (`T_kc`) and expect M1 to be missing from it | 2 min | both command outputs, including the target time Railway reports |
 | A4 | Wait for both new services to be SUCCESS (`railway service list -e prod`). Check neither has a public domain or a TCP proxy (dashboard → Settings → Networking) | 10–30 min (to be measured: prod volume about 1.2 GB) | time to SUCCESS for each; networking screenshot |
 | B1 | App DB copy: `disaster-recovery.md` § 3.2 queries 1–5 inside `hms-Postgres-drill-*` (`railway ssh`, then `psql "$DATABASE_URL"`) | 5 min | outputs (table names and counts only) |
 | B2 | Same queries, read-only, inside `hms-Postgres-prod` | 5 min | outputs |
-| B3 | Compare: Liquibase rows and object counts equal; every table count in the copy ≤ prod; no table empty in the copy that is not empty in prod; `max(event_timestamp)` in the copy within the agreed RPO of `T` | 5 min | comparison table, the measured RPO |
-| B4 | Keycloak copy: § 3.2 Keycloak queries in the copy and, read-only, in `hms-keycloak-prod-db`; realms equal, counts in the copy ≤ prod | 5 min | outputs; Keycloak RPO = `T` − newest `created_timestamp` |
+| B3 | Compare: Liquibase rows and object counts equal; every table count in the copy ≤ prod; no table empty in the copy that is not empty in prod. **App DB watermark:** the owner's `LOGIN` audit row of A1 is in the copy (`SELECT count(*) FROM support.audit_event_logs WHERE event_type = 'LOGIN' AND user_id = '<owner user id>' AND event_timestamp >= '<T0 − 1 min>'` ≥ 1) and no audit row is later than `T` + a few seconds (`max(event_timestamp)`, diagnostic) | 5 min | comparison table; watermark yes/no |
+| B4 | Keycloak copy: § 3.2 Keycloak queries in the copy and, read-only, in `hms-keycloak-prod-db`; realms equal, counts in the copy ≤ prod. **Keycloak watermark:** `SELECT username FROM user_entity WHERE username LIKE 'dr-marker-<yyyymmdd>-%'` in the copy returns **m1 only** (restored at `T`) or **none** (restored at `T_kc` < `T0`); `m2` present means the copy is past `T` and the check fails | 5 min | outputs; watermark result |
+| B5 | **Measured RPO**, per database, from the verified watermarks, not from any account's creation time: the copy's recovery point `R` is the target Railway reported, accepted only when the watermarks agree (M1 present, M2 absent ⇒ `T0` ≤ `R` < M2). Worst-case RPO of a real incident at `Tr` = `Tr` − the `Restorable up to` read at A2. Keycloak: when restored at `T_kc`, its RPO = `Tr` − `T_kc`. `max(created_timestamp)` of `user_entity` and `max(event_timestamp)` are recorded as diagnostics only | 2 min | `R` and RPO for each database |
 | C1 | Encrypted fields: start a **drill backend** on the copy (below). Its start-up must show Liquibase "up to date", Hibernate validation passing and `/api/actuator/health` UP when called from inside the service (`railway ssh -s hms-backend-drill-* -e prod`, then `curl -s localhost:$PORT/api/actuator/health`) | 10 min | start-up log lines (no values), health output |
 | C2 | Keys: the owner confirms that the key values on the drill backend equal the escrowed ones. Start-up alone does not decrypt any row; the row-level decryption of every encrypted column was proven on dev (2026-11-26) with the same code. A prod row-level read through the API needs a signed-in clinical user on a reachable drill backend; it is out of scope unless the owner asks for it | 5 min | owner's yes/no; no patient data recorded |
-| C3 | **Stop the clock** when B1–B4 and C1 pass: that is the measured RTO for "restored data ready" | — | RTO |
-| D1 | Files: in the copy, count the stored-file references (§ 3.2 query 5 and the other storage columns listed in `dr-drill-log.md`) created up to `T`; compare with the latest copy-job summary (backup count ≥ uploads count, 0 missing). If the owner allows a key-level check: run the reference list and a listing of the backup bucket through a script that prints counts only (present / missing), in a temporary folder deleted afterwards | 10 min | counts only |
+| C3 | **Stop the clock** when B1–B5 and C1 pass: that is the measured RTO for "restored data ready" | — | RTO |
+| D1 | **Files, every reference** (below): every stored-file reference in the restored app DB is checked against the backup bucket with `scripts/restore/check_backup_references.py`, which prints counts only (referenced, present, missing, external) per column and in total. Pass = `missing` 0. If the check cannot be run, record file recovery as **UNVERIFIED**: O3 does not pass. Bucket object counts from the copy-job summary are diagnostic only | 15 min | the script's count table and RESULT line |
 | E | Tear-down (below) | 10 min | `railway service list -e prod` after tear-down |
+
+### File check (D1)
+
+All intermediate files hold storage keys (they can carry a patient's words): an
+access-controlled temporary folder on the operator machine, nothing printed,
+deleted at the end.
+
+```bash
+umask 077; W=$(mktemp -d)
+# 1. Every reference in the RESTORED copy (read-only), streamed from inside Railway
+railway ssh -s hms-Postgres-drill-<yyyymmdd> -e prod -- \
+  sh -c 'psql "$DATABASE_URL" -X -q -A -t -F "$(printf "\t")" -f -' \
+  < scripts/restore/backup_references.sql > "$W/refs.tsv"
+# 2. Every key of the BACKUP bucket (read-only token, rclone remote from env vars as in the workflow)
+rclone lsf -R --files-only --fast-list "BACKUP:$BACKUP_BUCKET" > "$W/keys.txt"
+# 3. Counts only
+python scripts/restore/check_backup_references.py --references "$W/refs.tsv" --bucket-keys "$W/keys.txt"
+rm -rf "$W"
+```
+
+Check the transport on the drill copy before relying on it: `wc -l < "$W/refs.tsv"`
+must be greater than 0 and equal to the sum of distinct non-empty values of the
+storage columns counted inside the copy. If `railway ssh` does not pass standard
+input or `psql` is missing in the service, the check is not run and D1 is
+**UNVERIFIED**. A `missing` count above 0 fails D1; `external` references
+(URLs) are not bucket files and are listed in the result as not covered.
 
 ### The drill backend (C1)
 
@@ -81,6 +111,8 @@ credentials.
 
 ## Tear-down (same day)
 
+- [ ] Delete the two marker users `dr-marker-<yyyymmdd>-m1` and `-m2` from the
+      **master** realm of prod Keycloak.
 - [ ] Delete `hms-backend-drill-*`, `Redis-drill-*`, `hms-Postgres-drill-*`,
       `hms-keycloak-prod-db-drill-*` (`railway service delete` or the dashboard),
       **including their volumes**.
@@ -110,15 +142,17 @@ Record in `disaster-recovery.md` § 10 and on scorecard line O3:
 | Agreed RTO / RPO | |
 | `T`, `T_kc` | |
 | Restore time to SUCCESS: app DB / Keycloak DB | |
-| Measured RTO (A2 → C3) | |
+| Measured RTO (A3 → C3) | |
+| Watermarks: M1 present / M2 absent (app DB, Keycloak DB) | |
 | Measured RPO: app DB / Keycloak DB / uploads | |
 | Tables compared / failures | |
-| Files referenced / present in backup / missing | |
+| Files: referenced / present / present by name / missing / external, or UNVERIFIED | |
 | Decryption confirmed (C1, C2) | |
 | Tear-down confirmed | |
 | Met the agreed targets? | |
 | Follow-ups (owner, date) | |
 
-O3 passes when the measured RTO and RPO are within the agreed targets, every
-check above passes or has an owner-accepted reason, and the tear-down is
-confirmed.
+O3 passes when the measured RTO and RPO are within the agreed targets, the
+watermarks agree, D1 reports `missing` 0 (an UNVERIFIED file check means O3
+does not pass), every other check passes or has an owner-accepted reason, and
+the tear-down is confirmed.
