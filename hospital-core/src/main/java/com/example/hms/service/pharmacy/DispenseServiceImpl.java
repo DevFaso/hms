@@ -783,23 +783,21 @@ public class DispenseServiceImpl implements DispenseService {
                     .transactionType(StockTransactionType.RETURN)
                     .referenceId(dispense.getId())
                     .quantity(stillOut)
-                    .reason(cancelledFillReason(dispense, origin))
+                    .reason("Dispense cancelled — stock returned for prescription "
+                            + dispense.getPrescription().getId())
                     .performedByUser(performer)
                     .witnessedByUser(witness)
                     .build();
+            if (origin == com.example.hms.enums.ReturnedStockOrigin.CLOSED_CIRCUIT) {
+                // The RETURN row of a closed-circuit return carries the pharmacist's sign-off.
+                reverseTx.setReason(StockQuarantine.withClosedCircuitSignOff(reverseTx.getReason()));
+            }
             stockTransactionRepository.save(reverseTx);
             if (quarantine) {
                 new StockQuarantine(stockTransactionRepository).quarantine(item, lot, stillOut, dispense.getId(),
                         ReturnedStockCondition.INTACT, performer, witness);
             }
         }
-    }
-
-    /** The RETURN row's reason; a closed-circuit return carries the pharmacist's sign-off. */
-    private static String cancelledFillReason(Dispense dispense, com.example.hms.enums.ReturnedStockOrigin origin) {
-        String reason = "Dispense cancelled — stock returned for prescription " + dispense.getPrescription().getId();
-        return origin == com.example.hms.enums.ReturnedStockOrigin.CLOSED_CIRCUIT
-                ? StockQuarantine.withClosedCircuitSignOff(reason) : reason;
     }
 
     private record LockedPreparedFill(Dispense dispense, Prescription prescription) {}
