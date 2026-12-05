@@ -104,9 +104,9 @@ Two consequences for § 2:
     hand** at tear-down, or added to the file if it becomes the live
     database. Never run apply while one exists that is not in the file;
   - `clamav-prod` runs in prod but is **not** in `prodResources()` on
-    `develop` at the time of writing. Until it is added (with its volume), an
-    apply against prod would plan to delete it. Add it before the next prod
-    apply and treat any `Delete` line in `railway config plan` as a stop.
+    `develop` at the time of writing; #1503 adds it with its volume. Until
+    that is merged, an apply against prod would plan to delete it. Treat any
+    `Delete` line in `railway config plan` as a stop.
 - After a project loss (§ 7), `railway.ts` recreates services, databases,
   volumes and buckets; data comes from the backups, variables from the escrow.
 
