@@ -4379,4 +4379,8 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <changeSet id="V493-repeat-incompatible-monitoring" author="hms-team">
+        <sqlFile path="V493__repeat_incompatible_monitoring.sql" relativeToChangelogFile="true"/>
+    </changeSet>
+
 </databaseChangeLog>

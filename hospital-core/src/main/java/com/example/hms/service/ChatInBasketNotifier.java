@@ -57,7 +57,7 @@ public class ChatInBasketNotifier {
         SecurityConstants.ROLE_DOCTOR, "ROLE_PHYSICIAN", SecurityConstants.ROLE_SURGEON,
         SecurityConstants.ROLE_NURSE, SecurityConstants.ROLE_MIDWIFE,
         SecurityConstants.ROLE_PHARMACIST, SecurityConstants.ROLE_PHARMACY_VERIFIER,
-        SecurityConstants.ROLE_RECEPTIONIST, SecurityConstants.ROLE_LAB_TECHNICIAN,
+        SecurityConstants.ROLE_RECEPTIONIST, SecurityConstants.ROLE_LAB_SCIENTIST, SecurityConstants.ROLE_LAB_TECHNICIAN,
         SecurityConstants.ROLE_LAB_MANAGER, SecurityConstants.ROLE_LAB_DIRECTOR,
         SecurityConstants.ROLE_BILLING_SPECIALIST);
 

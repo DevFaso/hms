@@ -18,6 +18,30 @@ import java.util.UUID;
 
 public interface BloodUnitRepository extends JpaRepository<BloodUnit, UUID> {
 
+    interface StockLevel {
+        UUID getHospitalId();
+        String getProduct();
+        String getAbo();
+        String getRh();
+        long getAvailable();
+        long getExpiring();
+    }
+
+    /** Historical groups remain visible when the last usable bag is gone. */
+    @Query(value = """
+        WITH inventory AS (
+            SELECT u.*, (u.status IN ('AVAILABLE','RETURNED') AND u.expires_on > :today
+              AND NOT EXISTS (SELECT 1 FROM clinical.transfusion_administrations a WHERE a.blood_unit_id = u.id)) AS usable
+            FROM clinical.blood_units u
+        )
+        SELECT hospital_id AS "hospitalId", product_type AS product, abo_group AS abo, rh_factor AS rh,
+               count(*) FILTER (WHERE usable) AS available,
+               count(*) FILTER (WHERE usable AND expires_on <= :through) AS expiring
+        FROM inventory
+        GROUP BY hospital_id, product_type, abo_group, rh_factor
+        """, nativeQuery = true)
+    List<StockLevel> findStockLevels(@Param("today") LocalDate today, @Param("through") LocalDate through);
+
     /** The label on the bag is unique per facility — enforced by uq_blood_unit_number. */
     Optional<BloodUnit> findByHospital_IdAndUnitNumber(UUID hospitalId, String unitNumber);
 

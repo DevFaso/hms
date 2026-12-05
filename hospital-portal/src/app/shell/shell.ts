@@ -830,6 +830,7 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
           'ROLE_DOCTOR',
           'ROLE_NURSE',
           'ROLE_MIDWIFE',
+          'ROLE_LAB_SCIENTIST',
           'ROLE_LAB_TECHNICIAN',
           'ROLE_LAB_MANAGER',
           'ROLE_LAB_DIRECTOR',

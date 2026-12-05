@@ -61,6 +61,9 @@ class InBasketRecipientGuardTest {
             // QA D4178: the lab managers recover an issued bag when the hospital has no lab director.
             codes(setConstant(TransfusionServiceImpl.class, "LAB_MANAGER_ROLE_CODES")),
             codes(EmergencyReleasePolicy.INCOMPATIBLE_AUTHORISER_ROLE_CODES))),
+        // Stock alerts go to the laboratory staff assigned to the hospital holding the units.
+        Map.entry("BloodStockAlertScheduler.java", codes(setConstant(
+            com.example.hms.service.scheduled.BloodStockAlertScheduler.class, "ROLES"))),
         // QA D3351: the hospital's biologists, for a positive antibody screen and a crossmatch afterwards.
         Map.entry("PositiveAntibodyScreenService.java",
             codes(com.example.hms.service.support.PositiveAntibodyScreenPolicy.BIOLOGIST_ROLE_CODES)),

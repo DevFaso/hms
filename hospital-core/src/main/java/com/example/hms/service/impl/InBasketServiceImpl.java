@@ -215,13 +215,13 @@ public class InBasketServiceImpl implements InBasketService {
     @Override
     @Transactional
     public InBasketItemDTO createItem(CreateInBasketItemRequest request) {
-        return fileItem(request);
+        return fileItem(request, true);
     }
 
     @Override
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
     public InBasketItemDTO createItemInNewTransaction(CreateInBasketItemRequest request) {
-        return fileItem(request);
+        return fileItem(request, true);
     }
 
     @Override
@@ -247,10 +247,15 @@ public class InBasketServiceImpl implements InBasketService {
         return inBasketItemRepository.deleteAllByReference(referenceId, referenceType);
     }
 
-    /** The one body of both entry points; each brings its own transaction. */
-    private InBasketItemDTO fileItem(CreateInBasketItemRequest request) {
+    @Override
+    @Transactional
+    public InBasketItemDTO createRecurringItem(CreateInBasketItemRequest request) {
+        return fileItem(request, false);
+    }
+
+    private InBasketItemDTO fileItem(CreateInBasketItemRequest request, boolean deduplicate) {
         // Deduplicate — don't create a second item for the same reference + recipient
-        if (request.getReferenceId() != null
+        if (deduplicate && request.getReferenceId() != null
                 && inBasketItemRepository.existsByReferenceIdAndReferenceTypeAndRecipientUser_Id(
                         request.getReferenceId(), request.getReferenceType(), request.getRecipientUserId())) {
             log.debug("Duplicate in-basket item skipped: ref={} type={} user={}",
