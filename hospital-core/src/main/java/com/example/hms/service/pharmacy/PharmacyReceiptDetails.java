@@ -54,39 +54,55 @@ public final class PharmacyReceiptDetails {
         if (payment == null) {
             return null;
         }
-        Dispense dispense = payment.getDispense();
-        Pharmacy pharmacy = dispense != null ? dispense.getPharmacy() : null;
+        Patient patient = payment.getPatient();
         PharmacyReceiptDetailsDTO.PharmacyReceiptDetailsDTOBuilder receipt = PharmacyReceiptDetailsDTO.builder()
                 .patientMrn(mrnOf(payment))
-                .patientName(payment.getPatient() != null ? payment.getPatient().getFullName() : null)
-                .patientDateOfBirth(payment.getPatient() != null ? payment.getPatient().getDateOfBirth() : null)
+                .patientName(patient != null ? patient.getFullName() : null)
+                .patientDateOfBirth(patient != null ? patient.getDateOfBirth() : null)
                 .duplicate(duplicate)
                 .cashierName(DispenseMapper.displayNameOf(payment.getReceivedByUser()));
+        Dispense dispense = payment.getDispense();
         if (dispense != null) {
             receipt.medicationName(dispense.getMedicationName())
                     .quantity(dispense.getQuantityDispensed())
                     .unit(dispense.getUnit());
-        }
-        if (pharmacy != null) {
-            receipt.pharmacyName(pharmacy.getName())
-                    .pharmacyAddress(addressOf(pharmacy))
-                    .pharmacyPhone(StringUtils.hasText(pharmacy.getPhoneNumber()) ? pharmacy.getPhoneNumber().trim() : null);
+            pharmacyLines(receipt, dispense.getPharmacy());
         }
         BigDecimal before = previouslyPaid != null && previouslyPaid.signum() > 0 ? previouslyPaid : null;
         receipt.previouslyPaid(before);
         Charged charged = chargedOf(payment, inventoryItemRepository, withPrices);
-        BigDecimal insurerShare = payment.getInsurerShare();
         if (charged != null) {
             receipt.unitPrice(charged.unitPrice()).lineTotal(charged.lineTotal());
-            if (insurerShare == null && payment.getAmount() != null) {
-                insurerShare = charged.lineTotal().subtract(payment.getAmount())
-                        .subtract(before != null ? before : BigDecimal.ZERO);
-            }
         }
+        BigDecimal insurerShare = insurerShareOf(payment, charged, before);
         if (insurerShare != null && insurerShare.signum() > 0) {
             receipt.insurerShare(insurerShare);
         }
         return receipt.build();
+    }
+
+    private static void pharmacyLines(PharmacyReceiptDetailsDTO.PharmacyReceiptDetailsDTOBuilder receipt,
+                                      Pharmacy pharmacy) {
+        if (pharmacy == null) {
+            return;
+        }
+        receipt.pharmacyName(pharmacy.getName())
+                .pharmacyAddress(addressOf(pharmacy))
+                .pharmacyPhone(StringUtils.hasText(pharmacy.getPhoneNumber()) ? pharmacy.getPhoneNumber().trim() : null);
+    }
+
+    /**
+     * QA D5040: the insurer's share recorded on the payment; for a payment taken before V491 kept it, what the line
+     * total leaves once this payment and the patient's earlier ones ({@code before}) are counted.
+     */
+    private static BigDecimal insurerShareOf(PharmacyPayment payment, Charged charged, BigDecimal before) {
+        if (payment.getInsurerShare() != null) {
+            return payment.getInsurerShare();
+        }
+        if (charged == null || payment.getAmount() == null) {
+            return null;
+        }
+        return charged.lineTotal().subtract(payment.getAmount()).subtract(before != null ? before : BigDecimal.ZERO);
     }
 
     /** The unit price and line total of a payment's fill. */

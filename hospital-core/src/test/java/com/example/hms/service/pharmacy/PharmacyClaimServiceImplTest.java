@@ -772,6 +772,47 @@ class PharmacyClaimServiceImplTest {
     }
 
     @Test
+    @DisplayName("QA D5041: a claim's single read lists what each return took off it; the patient's own list carries none")
+    void d5041_aClaimReadListsItsAdjustments() {
+        com.example.hms.repository.pharmacy.PharmacyClaimAdjustmentRepository adjustments =
+                mock(com.example.hms.repository.pharmacy.PharmacyClaimAdjustmentRepository.class);
+        service.setAdjustmentRepository(adjustments);
+        PharmacyClaim existing = draftClaim();
+        existing.setClaimStatus(PharmacyClaimStatus.ACCEPTED);
+        UUID returnId = UUID.randomUUID();
+        com.example.hms.model.pharmacy.PharmacyClaimAdjustment taken =
+                com.example.hms.model.pharmacy.PharmacyClaimAdjustment.builder()
+                        .claimId(existing.getId()).returnTransactionId(returnId).amount(new BigDecimal("-60"))
+                        .claimStatus(PharmacyClaimStatus.ACCEPTED).reason("PATIENT_RETURN").build();
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(claimRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
+        when(adjustments.findByClaimIdOrderByCreatedAtAsc(existing.getId())).thenReturn(java.util.List.of(taken));
+        when(claimMapper.toResponseDTO(existing)).thenAnswer(inv -> PharmacyClaimResponseDTO.builder().build());
+
+        PharmacyClaimResponseDTO staffRead = service.getClaim(existing.getId());
+
+        assertThat(staffRead.getAdjustments()).singleElement().satisfies(a -> {
+            assertThat(a.getReturnTransactionId()).isEqualTo(returnId);
+            assertThat(a.getAmount()).isEqualByComparingTo("-60");
+            assertThat(a.getClaimStatus()).isEqualTo("ACCEPTED");
+            assertThat(a.getReason()).isEqualTo("PATIENT_RETURN");
+        });
+
+        // The patient's own list: the trail stays on the staff read (D1960), the net amount does not move.
+        when(claimRepository.findByPatientId(eq(patientId), any()))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(java.util.List.of(existing)));
+        when(claimMapper.toResponseDTO(existing)).thenAnswer(inv -> PharmacyClaimResponseDTO.builder()
+                .netAmount(new BigDecimal("120")).adjustments(java.util.List.of(
+                        com.example.hms.payload.dto.pharmacy.PharmacyClaimAdjustmentDTO.builder().reason("PATIENT_RETURN").build()))
+                .build());
+        var mine = service.listByPatientForSelf(patientId, org.springframework.data.domain.PageRequest.of(0, 20));
+        assertThat(mine.getContent()).singleElement().satisfies(c -> {
+            assertThat(c.getAdjustments()).isNull();
+            assertThat(c.getNetAmount()).isEqualByComparingTo("120");
+        });
+    }
+
+    @Test
     @DisplayName("listByHospital: delegates with active hospital id")
     void listByHospitalDelegates() {
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);

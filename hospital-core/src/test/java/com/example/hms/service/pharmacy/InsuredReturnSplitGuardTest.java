@@ -4,7 +4,6 @@ import com.example.hms.enums.DispenseStatus;
 import com.example.hms.enums.PharmacyClaimStatus;
 import com.example.hms.enums.PharmacyPaymentMethod;
 import com.example.hms.enums.PharmacyPaymentStatus;
-import com.example.hms.enums.PharmacyRefundStatus;
 import com.example.hms.enums.StockTransactionType;
 import com.example.hms.mapper.pharmacy.PharmacyClaimMapper;
 import com.example.hms.mapper.pharmacy.PharmacyPaymentMapper;
@@ -58,6 +57,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
@@ -438,6 +438,109 @@ class InsuredReturnSplitGuardTest {
         assertThat(liveClaimsLeft()).isEqualByComparingTo("0");
         assertThat(claims.get(0).getAmount()).isEqualByComparingTo("180");
         assertThat(adjustments).singleElement().satisfies(a -> assertThat(a.getAmount()).isEqualByComparingTo("-180"));
+    }
+
+    @Test
+    @DisplayName("everything back before the claim: there is nothing left to ask the payer, so no claim is made")
+    void everythingBackBeforeTheClaim() {
+        fill("20", 12, 75);
+        BigDecimal paidNow = pay();
+        giveBack(12);
+
+        assertThatThrownBy(this::claim).isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                .extracting("messageKey").isEqualTo("pharmacy.claim.nothingBillable");
+        assertThat(claims).isEmpty();
+        assertThat(refunds.stream().reduce(BigDecimal.ZERO, BigDecimal::add)).isEqualByComparingTo(paidNow);
+    }
+
+    @Test
+    @DisplayName("only a return of the fill moves its claim: a transfer, an unreferenced return, a replay or a cancelled fill leave it")
+    void onlyAFillReturnMovesTheClaim() {
+        fill("20", 12, 75);
+        pay();
+        claim();
+        payerAccepts();
+        StockTransaction transfer = StockTransaction.builder().transactionType(StockTransactionType.TRANSFER)
+                .referenceId(fill.getId()).quantity(BigDecimal.valueOf(4)).build();
+        insuredReturns.afterReturn(transfer, cashierId);
+        insuredReturns.afterReturn(StockTransaction.builder().transactionType(StockTransactionType.RETURN)
+                .quantity(BigDecimal.ONE).build(), cashierId);
+        insuredReturns.afterReturn(null, cashierId);
+        assertThat(adjustments).isEmpty();
+
+        giveBack(4);
+        // The same return handed over again (a retried request) takes nothing more off.
+        insuredReturns.afterReturn(returns.get(0), cashierId);
+        assertThat(adjustments).hasSize(1);
+        assertThat(liveClaimsLeft()).isEqualByComparingTo("120");
+
+        // A later return recorded against the fill once it is cancelled is the cancellation's business.
+        fill.setStatus(DispenseStatus.CANCELLED);
+        StockTransaction late = StockTransaction.builder().transactionType(StockTransactionType.RETURN)
+                .referenceId(fill.getId()).quantity(BigDecimal.ONE).build();
+        late.setId(UUID.randomUUID());
+        insuredReturns.afterReturn(late, cashierId);
+        assertThat(adjustments).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("a return already recorded on the claim is never counted twice, even when the returns grew since")
+    void aRecordedReturnIsNotCountedTwice() {
+        fill("20", 12, 75);
+        pay();
+        claim();
+        payerAccepts();
+        giveBack(4);
+        StockTransaction second = StockTransaction.builder().transactionType(StockTransactionType.RETURN)
+                .referenceId(fill.getId()).quantity(BigDecimal.valueOf(2)).build();
+        second.setId(UUID.randomUUID());
+        returns.add(second);
+        lenient().when(adjustmentRepository.existsByClaimIdAndReturnTransactionId(claims.get(0).getId(), second.getId()))
+                .thenReturn(true);
+
+        insuredReturns.afterReturn(second, cashierId);
+
+        assertThat(adjustments).hasSize(1);
+        assertThat(liveClaimsLeft()).isEqualByComparingTo("120");
+    }
+
+    @Test
+    @DisplayName("an unknown or unsaved fill reads as nothing returned, nothing held and nothing sold; no claim is touched")
+    void nothingKnownNothingTaken() {
+        fill("20", 12, 75);
+        Dispense unsaved = new Dispense();
+        assertThat(insuredReturns.returnedUnits(null)).isEqualByComparingTo("0");
+        assertThat(insuredReturns.returnedUnits(unsaved)).isEqualByComparingTo("0");
+        assertThat(insuredReturns.heldFrom(unsaved)).isEqualByComparingTo("0");
+        assertThat(insuredReturns.grossOf(unsaved)).isEmpty();
+        insuredReturns.afterCancel(null, cashierId);
+        insuredReturns.afterCancel(unsaved, cashierId);
+        insuredReturns.afterClaimCreated(null, cashierId);
+        insuredReturns.afterClaimCreated(new PharmacyClaim(), cashierId);
+        assertThat(adjustments).isEmpty();
+
+        assertThat(InsuredFillReturns.returnedPart(null, BigDecimal.ONE, BigDecimal.TEN)).isEqualByComparingTo("0");
+        assertThat(InsuredFillReturns.returnedPart(BigDecimal.TEN, BigDecimal.ZERO, BigDecimal.TEN)).isEqualByComparingTo("0");
+        assertThat(InsuredFillReturns.returnedPart(BigDecimal.TEN, BigDecimal.ONE, BigDecimal.ZERO)).isEqualByComparingTo("0");
+        assertThat(InsuredFillReturns.netOf(null, BigDecimal.ONE, BigDecimal.TEN)).isNull();
+        assertThat(InsuredFillReturns.insurerReturned(null, BigDecimal.TEN, BigDecimal.ONE, BigDecimal.TEN))
+                .isEqualByComparingTo("0");
+
+        assertThat(share.patientRefundDue(fill, hospitalId, BigDecimal.ZERO)).as("nothing held, nothing owed back")
+                .isEqualByComparingTo("0");
+        assertThat(share.patientRefundDue(null, hospitalId, BigDecimal.TEN)).isEqualByComparingTo("0");
+    }
+
+    @Test
+    @DisplayName("shares built without the returns reader keep today's figures: the charge and the payments")
+    void withoutTheReturnsReader() {
+        fill("20", 12, 75);
+        pay();
+        FillCoverShare plain = new FillCoverShare(dispenses, mock(DispenseBillingDeferralRepository.class), inventory,
+                payments, claimRepository, coverage, Clock.fixed(Instant.parse("2026-12-04T10:00:00Z"), ZoneOffset.UTC));
+        assertThat(plain.netCharge(fill)).hasValueSatisfying(v -> assertThat(v).isEqualByComparingTo("240"));
+        assertThat(plain.patientHeld(fill)).isEqualByComparingTo(paidTotal());
+        assertThat(plain.patientHeld(new Dispense())).isEqualByComparingTo("0");
     }
 
     @Test

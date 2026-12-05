@@ -47,6 +47,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -827,7 +828,7 @@ class StockTransactionServiceImplTest {
         @Test
         @DisplayName("QA D5041: a return is handed to the insured-fill returns, so the claim drops in the same transaction")
         void aReturnFollowsTheClaim() {
-            InsuredFillReturns insuredReturns = org.mockito.Mockito.mock(InsuredFillReturns.class);
+            InsuredFillReturns insuredReturns = mock(InsuredFillReturns.class);
             service.setInsuredFillReturns(insuredReturns);
             StockTransactionRequestDTO dto = buildRequest(StockTransactionType.RETURN, new BigDecimal("8.00"));
             stubCommonMocks(dto, true);
