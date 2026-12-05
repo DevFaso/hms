@@ -283,6 +283,38 @@ class ThirdPartySmsMinimisationGuardTest {
         }
     }
 
+    @Test
+    @DisplayName("a free-text dose or unit travels only when it reads as a strength or a known unit")
+    void freeTextDoseAndUnitsAreSentOnlyWhenTheyAreWhatTheyClaim() {
+        PartnerSmsTemplates templates = new PartnerSmsTemplates(TestMessageSources.bundles());
+        PartnerOfferLine offerLine = new PartnerOfferLine(mock(MedicationCatalogItemRepository.class), templates);
+        Prescription rx = new Prescription();
+        rx.setMedicationName("Amoxicilline");
+        rx.setDosage("500");
+        rx.setDoseUnit("mg");
+        rx.setQuantity(new BigDecimal("20"));
+        rx.setQuantityUnit("gélules");
+        assertThat(offerLine.of(rx, true)).isEqualTo("Amoxicilline 500 mg, qté 20 gélules");
+
+        // Anything else typed in those fields stays off the SMS: no catalogue item vouches for it.
+        rx.setDosage("500 mg pour son VIH");
+        rx.setDoseUnit("mg");
+        rx.setQuantityUnit("gélules (Zébulon, voir dossier)");
+        String line = offerLine.of(rx, true);
+        assertThat(line).isEqualTo("Amoxicilline, qté 20");
+        assertThat(line.toLowerCase(Locale.ROOT)).doesNotContain("vih", "zébulon", "dossier");
+
+        rx.setDosage("1");
+        rx.setDoseUnit("cp matin et soir, ZQ");
+        assertThat(offerLine.of(rx, false)).isEqualTo("Amoxicilline");
+
+        rx.setDosage("2,5 ml");
+        rx.setDoseUnit(null);
+        assertThat(offerLine.of(rx, false)).isEqualTo("Amoxicilline 2,5 ml");
+        assertThat(PartnerOfferLine.safeQuantityUnit(" Flacons ")).isEqualTo("Flacons");
+        assertThat(PartnerOfferLine.safeQuantityUnit("flacon de Zébulon")).isNull();
+    }
+
     private static int firstOf(String code, String... needles) {
         int first = -1;
         for (String needle : needles) {

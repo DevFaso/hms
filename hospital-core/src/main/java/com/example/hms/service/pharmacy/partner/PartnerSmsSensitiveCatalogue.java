@@ -19,9 +19,13 @@ import java.util.regex.Pattern;
  * <p>Three independent triggers, any one of which is enough:
  * <ul>
  *   <li>the medicine's ATC code starts with one of {@link #ATC_PREFIXES} (WHOCC index);</li>
- *   <li>the patient has an active diagnosis whose ICD-10 code falls in {@link #ICD10_RANGES};</li>
- *   <li>the medicine's name contains one of {@link #SUBSTANCE_STEMS}: a backstop for a line typed as free
- *       text with no catalogue code, so an uncoded antiretroviral is not waved through;</li>
+ *   <li>the patient has an active diagnosis whose ICD-10 code falls in {@link #ICD10_RANGES}, or whose
+ *       ICD-11 code starts with one of {@link #ICD11_PREFIXES} (an ICD-11 code that cannot be read is treated
+ *       as sensitive);</li>
+ *   <li>the medicine's name, folded for case and accents, holds a word that starts with one of
+ *       {@link #SUBSTANCE_STEMS} or {@link #BRAND_STEMS} or {@link #DIAGNOSIS_WORD_STEMS}, or that is one of
+ *       {@link #REGIMEN_TOKENS} or {@link #DIAGNOSIS_WORD_TOKENS}: a backstop for a line typed as free text
+ *       with no catalogue code, so an uncoded antiretroviral is not waved through;</li>
  * </ul>
  * plus the prescriber's own "sensitive" tick on the prescription, read by the caller.
  *
@@ -34,7 +38,7 @@ import java.util.regex.Pattern;
 public final class PartnerSmsSensitiveCatalogue {
 
     /** Bumped whenever a list below changes; stored on every consent record with the check's result. */
-    public static final String VERSION = "2026-12-05.1";
+    public static final String VERSION = "2026-12-05.2";
 
     /** Why an offer was refused; the label is generic on purpose (no category is named to staff or in audit). */
     public enum Trigger { NONE, ATC_CODE, DIAGNOSIS, SUBSTANCE_NAME, PRESCRIBER_FLAG }
@@ -77,6 +81,21 @@ public final class PartnerSmsSensitiveCatalogue {
         new Icd10Range("Z30", "Z30"),   // contraceptive management
         new Icd10Range("O03", "O08"));  // pregnancy with abortive outcome
 
+    /**
+     * ICD-11 stems for the same categories, matched on the start of the code. Broad on purpose: a whole block
+     * where the exact sub-range is uncertain (an over-block only means the paper ordonnance).
+     */
+    static final List<String> ICD11_PREFIXES = List.of(
+        "1C6",                        // HIV disease (1C60-1C62)
+        "1E5",                        // viral hepatitis (1E50-1E51)
+        "1B1",                        // tuberculosis (1B10-1B1Z)
+        "1A6", "1A7", "1A8", "1A9",   // predominantly sexually transmitted infections (1A60-1A9Z)
+        "6",                          // mental, behavioural or neurodevelopmental disorders, incl. substance use
+        "GA05",                       // female pelvic inflammatory diseases
+        "QA21",                       // contraceptive management
+        "JA0",                        // pregnancy with abortive outcome (JA00-JA0Z)
+        "QC90");                      // contact with or exposure to communicable diseases (incl. HIV)
+
     /** Full ICD-10 codes (category plus subcode) that are sensitive on their own. */
     static final Set<String> ICD10_CODES = Set.of(
         "Z20.6",  // contact with and exposure to HIV
@@ -108,6 +127,47 @@ public final class PartnerSmsSensitiveCatalogue {
         "levonorgestrel", "ulipristal", "medroxyprogesteron", "etonogestrel", "desogestrel", "norethisteron",
         "ethinylestradiol", "mifepriston", "misoprostol");
 
+    /** Regimen and substance abbreviations, matched as a whole word only (« TLD », « 3TC », « LPV/r »). */
+    static final Set<String> REGIMEN_TOKENS = Set.of(
+        "tld", "tle", "tdf", "3tc", "ftc", "azt", "efv", "nvp", "dtg", "abc", "lpv", "atv", "drv",
+        "rhze", "rhz", "rh", "inh");
+
+    /** Brand names common in francophone West Africa for the categories above, matched at a word start. */
+    static final List<String> BRAND_STEMS = List.of(
+        // HIV
+        "truvada", "atripla", "descovy", "biktarvy", "triumeq", "kaletra", "stocrin", "viread", "epivir",
+        "retrovir", "combivir",
+        // TB
+        "rifinah", "rimactan", "rifater", "rimstar",
+        // Psychiatric
+        "largactil", "haldol", "modecate", "risperdal", "zyprexa", "valium", "lexomil", "tranxene", "xanax",
+        "temesta", "lysanxia", "prozac", "zoloft", "deroxat", "seroplex", "laroxyl", "anafranil", "tofranil",
+        "effexor", "ritalin",
+        // Opioids and addiction treatment
+        "tramal", "topalgic", "contramal", "ixprim", "zaldiar", "subutex", "suboxone", "skenan", "actiskenan",
+        "moscontin", "durogesic", "oxycontin", "codoliprane",
+        // Contraception, emergency contraception, abortion-related
+        "norlevo", "cytotec", "provera", "sayana", "jadelle", "implanon", "nexplanon", "microgynon", "microval",
+        "adepal", "minidril", "lofemenal", "mifegyne");
+
+    /** Diagnosis words written into a medicine's name, matched as a whole word only. */
+    static final Set<String> DIAGNOSIS_WORD_TOKENS = Set.of("vih", "hiv", "sida", "aids", "arv", "tb", "ivg", "pep",
+        "prep");
+
+    /** Diagnosis words written into a medicine's name, matched at a word start (« tuberculose », « psychiatrique »). */
+    static final List<String> DIAGNOSIS_WORD_STEMS = List.of("tuberc", "antituberc", "psych", "antiretro",
+        "antipsych", "antidepress", "neurolept", "contracept", "avort", "hepatit");
+
+    /** A diagnosis code and the ICD version it was recorded in (null when not known). */
+    public record DiagnosisCode(String code, String icdVersion) {
+        /** An ICD-10 code. */
+        public static DiagnosisCode icd10(String code) {
+            return new DiagnosisCode(code, "ICD-10");
+        }
+    }
+
+    private static final Pattern ICD10_SHAPE = Pattern.compile("^[A-Z]\\d{2}.*");
+    private static final Pattern ICD11_SHAPE = Pattern.compile("^[0-9A-Z][A-Z]\\d[0-9A-Z].*");
     private static final Pattern ATC_SHAPE = Pattern.compile("^[A-Z]\\d{2}[A-Z]{0,2}\\d{0,2}$");
     private static final Pattern DIACRITICS = Pattern.compile("\\p{M}+");
     private static final Pattern NOT_WORD = Pattern.compile("[^a-z0-9]+");
@@ -117,15 +177,15 @@ public final class PartnerSmsSensitiveCatalogue {
 
     /** The first trigger that fires for one prescription line, or {@link Trigger#NONE}. */
     public static Trigger check(boolean prescriberFlag, Collection<String> atcCodes, String medicationName,
-                                Collection<String> activeIcd10Codes) {
+                                Collection<DiagnosisCode> activeDiagnoses) {
         if (prescriberFlag) {
             return Trigger.PRESCRIBER_FLAG;
         }
         if (atcCodes != null && atcCodes.stream().anyMatch(PartnerSmsSensitiveCatalogue::isSensitiveAtc)) {
             return Trigger.ATC_CODE;
         }
-        if (activeIcd10Codes != null
-            && activeIcd10Codes.stream().anyMatch(PartnerSmsSensitiveCatalogue::isSensitiveIcd10)) {
+        if (activeDiagnoses != null
+            && activeDiagnoses.stream().anyMatch(PartnerSmsSensitiveCatalogue::isSensitiveDiagnosis)) {
             return Trigger.DIAGNOSIS;
         }
         if (namesSensitiveSubstance(medicationName)) {
@@ -145,6 +205,26 @@ public final class PartnerSmsSensitiveCatalogue {
         }
         String code = atc.trim().toUpperCase(Locale.ROOT).replace(" ", "");
         return ATC_PREFIXES.stream().anyMatch(code::startsWith);
+    }
+
+    /**
+     * Whether one recorded diagnosis is sensitive. ICD-10 and ICD-11 codes have different shapes (the second
+     * character is a digit in ICD-10, a letter in ICD-11), so each is read by its shape; a code recorded as
+     * ICD-11 that has neither shape is treated as sensitive (fail closed).
+     */
+    static boolean isSensitiveDiagnosis(DiagnosisCode diagnosis) {
+        if (diagnosis == null || diagnosis.code() == null || diagnosis.code().isBlank()) {
+            return false;
+        }
+        String code = diagnosis.code().trim().toUpperCase(Locale.ROOT).replace(" ", "");
+        if (ICD10_SHAPE.matcher(code).matches()) {
+            return isSensitiveIcd10(code);
+        }
+        if (ICD11_SHAPE.matcher(code).matches()) {
+            return ICD11_PREFIXES.stream().anyMatch(code::startsWith);
+        }
+        String version = diagnosis.icdVersion() == null ? "" : diagnosis.icdVersion();
+        return version.contains("11");
     }
 
     static boolean isSensitiveIcd10(String icd) {
@@ -169,10 +249,22 @@ public final class PartnerSmsSensitiveCatalogue {
         String folded = DIACRITICS.matcher(Normalizer.normalize(medicationName, Normalizer.Form.NFD))
             .replaceAll("").toLowerCase(Locale.ROOT);
         for (String word : NOT_WORD.split(folded)) {
-            for (String stem : SUBSTANCE_STEMS) {
-                if (word.startsWith(stem)) {
-                    return true;
-                }
+            if (REGIMEN_TOKENS.contains(word) || DIAGNOSIS_WORD_TOKENS.contains(word)
+                || startsWithAny(word, SUBSTANCE_STEMS) || startsWithAny(word, BRAND_STEMS)
+                || startsWithAny(word, DIAGNOSIS_WORD_STEMS)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean startsWithAny(String word, List<String> stems) {
+        if (word.isEmpty()) {
+            return false;
+        }
+        for (String stem : stems) {
+            if (word.startsWith(stem)) {
+                return true;
             }
         }
         return false;

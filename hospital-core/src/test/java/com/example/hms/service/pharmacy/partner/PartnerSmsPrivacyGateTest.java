@@ -1,19 +1,26 @@
 package com.example.hms.service.pharmacy.partner;
 
+import com.example.hms.enums.AdmissionStatus;
 import com.example.hms.enums.PartnerSmsConsentMethod;
+import com.example.hms.enums.ProblemStatus;
+import com.example.hms.enums.SensitivityCategory;
 import com.example.hms.exception.BusinessException;
 import com.example.hms.exception.FieldBusinessException;
 import com.example.hms.i18n.TestMessageSources;
+import com.example.hms.model.Admission;
 import com.example.hms.model.Hospital;
 import com.example.hms.model.Patient;
 import com.example.hms.model.PatientDiagnosis;
+import com.example.hms.model.PatientProblem;
 import com.example.hms.model.Prescription;
 import com.example.hms.model.User;
 import com.example.hms.model.pharmacy.PartnerSmsConsent;
 import com.example.hms.model.pharmacy.Pharmacy;
 import com.example.hms.payload.dto.pharmacy.PartnerSmsConsentRequestDTO;
 import com.example.hms.repository.MedicationCatalogItemRepository;
+import com.example.hms.repository.AdmissionRepository;
 import com.example.hms.repository.PatientDiagnosisRepository;
+import com.example.hms.repository.PatientProblemRepository;
 import com.example.hms.repository.pharmacy.PartnerSmsConsentRepository;
 import com.example.hms.service.AuditEventLogService;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,8 +50,10 @@ class PartnerSmsPrivacyGateTest {
     private final PatientDiagnosisRepository diagnoses = mock(PatientDiagnosisRepository.class);
     private final PartnerOfferLine offerLine = new PartnerOfferLine(mock(MedicationCatalogItemRepository.class),
         new PartnerSmsTemplates(TestMessageSources.bundles()));
-    private final PartnerSmsPrivacyGate gate = new PartnerSmsPrivacyGate(consents, diagnoses, offerLine,
-        mock(AuditEventLogService.class));
+    private final PatientProblemRepository problems = mock(PatientProblemRepository.class);
+    private final AdmissionRepository admissions = mock(AdmissionRepository.class);
+    private final PartnerSmsPrivacyGate gate = new PartnerSmsPrivacyGate(consents, diagnoses, problems, admissions,
+        offerLine, mock(AuditEventLogService.class));
 
     private Prescription rx;
     private Pharmacy pharmacy;
@@ -69,6 +78,8 @@ class PartnerSmsPrivacyGateTest {
         staff = new User();
         staff.setId(UUID.randomUUID());
         when(diagnoses.findByPatient_IdOrderByDiagnosedAtDesc(any())).thenReturn(List.of());
+        when(problems.findByPatient_Id(any())).thenReturn(List.of());
+        when(admissions.findByPatientIdOrderByAdmissionDateTimeDesc(any())).thenReturn(List.of());
         when(consents.save(any(PartnerSmsConsent.class))).thenAnswer(inv -> {
             PartnerSmsConsent c = inv.getArgument(0);
             c.setId(UUID.randomUUID());
@@ -174,6 +185,82 @@ class PartnerSmsPrivacyGateTest {
         PatientDiagnosis resolved = PatientDiagnosis.builder().icdCode("B20").status("RESOLVED").build();
         when(diagnoses.findByPatient_IdOrderByDiagnosedAtDesc(rx.getPatient().getId())).thenReturn(List.of(resolved));
         assertThat(gate.sensitiveCheck(rx)).isEqualTo(PartnerSmsSensitiveCatalogue.Trigger.NONE);
+    }
+
+    private PatientProblem problem(String code, String version, ProblemStatus status) {
+        return PatientProblem.builder().problemCode(code).icdVersion(version).status(status).build();
+    }
+
+    @Test
+    void aSensitiveProblemOnTheProblemListRefusesAnOrdinaryMedicine() {
+        UUID patientId = rx.getPatient().getId();
+        when(problems.findByPatient_Id(patientId)).thenReturn(List.of(problem("B20", "ICD-10", ProblemStatus.ACTIVE)));
+        assertThat(gate.sensitiveCheck(rx)).isEqualTo(PartnerSmsSensitiveCatalogue.Trigger.DIAGNOSIS);
+        assertThatThrownBy(() -> gate.requireOfferAllowed(rx, pharmacy, consent(), staff))
+            .extracting("messageKey").isEqualTo(PartnerSmsPrivacyGate.KEY_SENSITIVE);
+
+        when(problems.findByPatient_Id(patientId)).thenReturn(List.of(problem("B20", "ICD-10", ProblemStatus.RESOLVED)));
+        assertThat(gate.sensitiveCheck(rx)).isEqualTo(PartnerSmsSensitiveCatalogue.Trigger.NONE);
+
+        PatientProblem chronic = problem("B20", "ICD-10", ProblemStatus.INACTIVE);
+        chronic.setChronic(true);
+        when(problems.findByPatient_Id(patientId)).thenReturn(List.of(chronic));
+        assertThat(gate.sensitiveCheck(rx)).isEqualTo(PartnerSmsSensitiveCatalogue.Trigger.DIAGNOSIS);
+
+        PatientProblem error = problem("B20", "ICD-10", ProblemStatus.ACTIVE);
+        error.setEnteredInError(true);
+        when(problems.findByPatient_Id(patientId)).thenReturn(List.of(error));
+        assertThat(gate.sensitiveCheck(rx)).isEqualTo(PartnerSmsSensitiveCatalogue.Trigger.NONE);
+    }
+
+    @Test
+    void aLinkedDiagnosisCodeAndAnIcd11CodeAreRead() {
+        UUID patientId = rx.getPatient().getId();
+        PatientProblem linked = problem("J45.9", "ICD-10", ProblemStatus.ACTIVE);
+        linked.setDiagnosisCodes(List.of("I10", "A15.0"));
+        when(problems.findByPatient_Id(patientId)).thenReturn(List.of(linked));
+        assertThat(gate.sensitiveCheck(rx)).isEqualTo(PartnerSmsSensitiveCatalogue.Trigger.DIAGNOSIS);
+
+        when(problems.findByPatient_Id(patientId)).thenReturn(List.of(problem("1C62.Z", "ICD-11", ProblemStatus.ACTIVE)));
+        assertThat(gate.sensitiveCheck(rx)).isEqualTo(PartnerSmsSensitiveCatalogue.Trigger.DIAGNOSIS);
+    }
+
+    @Test
+    void aProblemTaggedWithASensitiveCategoryRefusesWhateverItsCode() {
+        PatientProblem tagged = problem("R50.9", "ICD-10", ProblemStatus.ACTIVE);
+        tagged.setSensitivityCategory(SensitivityCategory.HIV);
+        when(problems.findByPatient_Id(rx.getPatient().getId())).thenReturn(List.of(tagged));
+        assertThat(gate.sensitiveCheck(rx)).isEqualTo(PartnerSmsSensitiveCatalogue.Trigger.DIAGNOSIS);
+    }
+
+    @Test
+    void theOpenAdmissionsPrimaryDiagnosisIsRead() {
+        Admission open = new Admission();
+        open.setStatus(AdmissionStatus.ACTIVE);
+        open.setPrimaryDiagnosisCode("F20.0");
+        when(admissions.findByPatientIdOrderByAdmissionDateTimeDesc(rx.getPatient().getId())).thenReturn(List.of(open));
+        assertThat(gate.sensitiveCheck(rx)).isEqualTo(PartnerSmsSensitiveCatalogue.Trigger.DIAGNOSIS);
+        open.setStatus(AdmissionStatus.DISCHARGED);
+        assertThat(gate.sensitiveCheck(rx)).isEqualTo(PartnerSmsSensitiveCatalogue.Trigger.NONE);
+    }
+
+    @Test
+    void aConsentOlderThan24HoursNoLongerCounts() {
+        PartnerSmsConsent old = PartnerSmsConsent.builder().prescription(rx).pharmacy(pharmacy)
+            .freeChoiceStatementRead(true).smsRiskStatementRead(true).lineFingerprint(offerLine.fingerprint(rx))
+            .attestedAt(LocalDateTime.now().minusHours(24).minusMinutes(1)).build();
+        when(consents.findFirstByPrescription_IdAndPharmacy_IdOrderByAttestedAtDesc(rx.getId(), pharmacy.getId()))
+            .thenReturn(Optional.of(old));
+        assertThat(gate.offerPermitted(rx, pharmacy)).isFalse();
+        assertThatThrownBy(() -> gate.requireOfferAllowed(rx, pharmacy, null, staff))
+            .extracting("messageKey").isEqualTo(PartnerSmsPrivacyGate.KEY_CONSENT_REQUIRED);
+
+        PartnerSmsConsent fresh = PartnerSmsConsent.builder().prescription(rx).pharmacy(pharmacy)
+            .freeChoiceStatementRead(true).smsRiskStatementRead(true).lineFingerprint(offerLine.fingerprint(rx))
+            .attestedAt(LocalDateTime.now().minusHours(23)).build();
+        when(consents.findFirstByPrescription_IdAndPharmacy_IdOrderByAttestedAtDesc(rx.getId(), pharmacy.getId()))
+            .thenReturn(Optional.of(fresh));
+        assertThat(gate.offerPermitted(rx, pharmacy)).isTrue();
     }
 
     @Test

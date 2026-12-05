@@ -1,5 +1,6 @@
 package com.example.hms.service.pharmacy.partner;
 
+import com.example.hms.service.pharmacy.partner.PartnerSmsSensitiveCatalogue.DiagnosisCode;
 import com.example.hms.service.pharmacy.partner.PartnerSmsSensitiveCatalogue.Trigger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -58,15 +59,68 @@ class PartnerSmsSensitiveCatalogueTest {
     @ValueSource(strings = {"B20", "B24.1", "Z21", "Z20.6", "B18.1", "A15.0", "A54.9", "N76.0", "F32.1", "F11.2",
         "Z30.0", "O04.9", "Z33.2", "z21"})
     void sensitiveDiagnosesRefuseEveryLine(String icd) {
-        assertThat(PartnerSmsSensitiveCatalogue.check(false, List.of(), "Paracétamol", List.of("J45.9", icd)))
+        assertThat(PartnerSmsSensitiveCatalogue.check(false, List.of(), "Paracétamol", List.of(DiagnosisCode.icd10("J45.9"), DiagnosisCode.icd10(icd))))
             .isEqualTo(Trigger.DIAGNOSIS);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"J45.9", "I10", "E11.9", "B50.9", "Z20.8", "Z33.1", "A09", "N39.0", "O80"})
     void ordinaryDiagnosesPass(String icd) {
-        assertThat(PartnerSmsSensitiveCatalogue.check(false, List.of(), "Paracétamol", List.of(icd)))
+        assertThat(PartnerSmsSensitiveCatalogue.check(false, List.of(), "Paracétamol", List.of(DiagnosisCode.icd10(icd))))
             .isEqualTo(Trigger.NONE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1C62.Z", "1C60", "1E51.0", "1B10.0", "1A60", "1A9Z", "6A70", "6C40.2", "6B00",
+        "GA05.0", "QA21", "JA00.1", "QC90.0", "1c62"})
+    void sensitiveIcd11DiagnosesRefuseEveryLine(String icd11) {
+        assertThat(PartnerSmsSensitiveCatalogue.check(false, List.of(), "Paracétamol",
+            List.of(new DiagnosisCode(icd11, "ICD-11")))).isEqualTo(Trigger.DIAGNOSIS);
+        // The shape alone tells an ICD-11 code apart, whatever version was recorded.
+        assertThat(PartnerSmsSensitiveCatalogue.check(false, List.of(), "Paracétamol",
+            List.of(new DiagnosisCode(icd11, null)))).isEqualTo(Trigger.DIAGNOSIS);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"CA23", "1F40.0", "BA00", "5A11", "KA21.0"})
+    void ordinaryIcd11DiagnosesPass(String icd11) {
+        // asthma, malaria, hypertension, type 2 diabetes, a perinatal code
+        assertThat(PartnerSmsSensitiveCatalogue.check(false, List.of(), "Paracétamol",
+            List.of(new DiagnosisCode(icd11, "ICD-11")))).isEqualTo(Trigger.NONE);
+    }
+
+    @Test
+    void anIcd11CodeThatCannotBeReadIsSensitive() {
+        assertThat(PartnerSmsSensitiveCatalogue.check(false, List.of(), "Paracétamol",
+            List.of(new DiagnosisCode("XN-??", "ICD-11")))).isEqualTo(Trigger.DIAGNOSIS);
+        assertThat(PartnerSmsSensitiveCatalogue.check(false, List.of(), "Paracétamol",
+            List.of(new DiagnosisCode("XN-??", "ICD-10")))).isEqualTo(Trigger.NONE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"TLD", "TLE 1 cp/j", "TDF", "3TC 150 mg", "AZT", "EFV 600", "NVP", "DTG 50 mg",
+        "ABC/3TC", "LPV/r", "RHZE", "RHZ", "RH 150/75", "INH 300 mg", "ftc"})
+    void regimenAbbreviationsAreCaughtAsWholeWords(String name) {
+        assertThat(PartnerSmsSensitiveCatalogue.check(false, List.of(), name, List.of()))
+            .isEqualTo(Trigger.SUBSTANCE_NAME);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Norlevo 1,5 mg", "Cytotec", "Dépo-Provera", "Sayana Press", "Jadelle", "Implanon NXT",
+        "Microgynon 30", "Truvada", "Atripla", "Largactil 25 mg", "Valium 10", "Lexomil", "Tramal 50", "Topalgic",
+        "Contramal LP", "Subutex 2 mg", "Modecate", "HALDOL", "Kaletra", "Rifinah", "Skenan LP 30"})
+    void commonBrandsAreCaught(String name) {
+        assertThat(PartnerSmsSensitiveCatalogue.check(false, List.of(), name, List.of()))
+            .isEqualTo(Trigger.SUBSTANCE_NAME);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Traitement VIH", "ARV", "kit PEP", "PrEP", "Médicament SIDA", "HIV", "Antituberculeux",
+        "Traitement TB", "Tuberculose phase 2", "Traitement psychiatrique", "Antirétroviral", "Neuroleptique",
+        "Contraceptif oral", "Hépatite B", "IVG"})
+    void diagnosisWordsInTheNameAreCaught(String name) {
+        assertThat(PartnerSmsSensitiveCatalogue.check(false, List.of(), name, List.of()))
+            .isEqualTo(Trigger.SUBSTANCE_NAME);
     }
 
     @ParameterizedTest
@@ -80,7 +134,8 @@ class PartnerSmsSensitiveCatalogueTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"Amoxicilline 500 mg", "Paracétamol", "Artéméther-luméfantrine", "Metformine",
-        "Sérum physiologique", "Fer + acide folique"})
+        "Sérum physiologique", "Fer + acide folique", "Ibuprofène 400 mg", "Prednisolone 5 mg", "Oméprazole",
+        "Cotrimoxazole 960 mg", "Sirop contre le rhume", "Tablette ABCD", "Vitamine B complexe"})
     void ordinaryNamesPass(String name) {
         assertThat(PartnerSmsSensitiveCatalogue.check(false, List.of(), name, List.of())).isEqualTo(Trigger.NONE);
     }

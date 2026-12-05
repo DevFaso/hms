@@ -13,8 +13,11 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.StringJoiner;
+import java.util.regex.Pattern;
 
 /**
  * K4-M3 rule (c): the only text a partner pharmacy's offer SMS carries about the prescription — the medicine,
@@ -29,6 +32,19 @@ import java.util.StringJoiner;
 @Component
 @RequiredArgsConstructor
 public class PartnerOfferLine {
+
+    /** A free-text dose sent on the SMS: a number and a unit of strength, nothing else. */
+    static final Pattern NUMERIC_STRENGTH = Pattern.compile(
+        "^\\d+(?:[.,]\\d+)?\\s*(?:mg|g|mcg|µg|ug|ml|ui|iu|%)$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    /** The quantity units an offer SMS may name. */
+    static final Set<String> SAFE_QUANTITY_UNITS = Set.of(
+        "comprimé", "comprimés", "comprime", "comprimes", "gélule", "gélules", "gelule", "gelules",
+        "capsule", "capsules", "sachet", "sachets", "ampoule", "ampoules", "flacon", "flacons", "boîte", "boîtes",
+        "boite", "boites", "plaquette", "plaquettes", "tube", "tubes", "suppositoire", "suppositoires",
+        "ovule", "ovules", "seringue", "seringues", "stylo", "stylos", "poche", "poches", "patch", "patchs",
+        "unité", "unités", "unite", "unites", "ml", "mg", "g", "tablet", "tablets", "vial", "vials", "box",
+        "boxes", "unit", "units", "tableta", "tabletas", "cápsula", "cápsulas", "frasco", "frascos");
 
     private final MedicationCatalogItemRepository catalog;
     private final PartnerSmsTemplates templates;
@@ -88,7 +104,7 @@ public class PartnerOfferLine {
             line.append(' ').append(item.getForm().trim());
         }
         if (withQuantity && rx.getQuantity() != null) {
-            String quantity = FillAccounting.remainingLabel(rx.getQuantity(), rx.getQuantityUnit(),
+            String quantity = FillAccounting.remainingLabel(rx.getQuantity(), safeQuantityUnit(rx.getQuantityUnit()),
                 NotificationLocales.PARTNER_PHARMACY);
             if (quantity != null) {
                 line.append(", ").append(templates.quantity(quantity));
@@ -103,12 +119,26 @@ public class PartnerOfferLine {
             String unit = text(item.getStrengthUnit());
             return unit.isEmpty() ? item.getStrength().trim() : item.getStrength().trim() + " " + unit;
         }
+        // Free text: sent only when it reads as a strength (« 500 mg »), so nothing else typed there travels.
         String dose = text(rx.getDosage());
-        if (dose.isEmpty()) {
-            return "";
-        }
         String unit = text(rx.getDoseUnit());
-        return unit.isEmpty() ? dose : dose + " " + unit;
+        String candidate = unit.isEmpty() ? dose : dose + " " + unit;
+        if (NUMERIC_STRENGTH.matcher(candidate).matches()) {
+            return candidate;
+        }
+        return NUMERIC_STRENGTH.matcher(dose).matches() ? dose : "";
+    }
+
+    /**
+     * A prescription's quantity unit when it is one of {@link #SAFE_QUANTITY_UNITS}, else null (the quantity is
+     * then sent as a bare number): the unit is free text, so anything else typed there stays off the SMS.
+     */
+    public static String safeQuantityUnit(String unit) {
+        if (unit == null || unit.isBlank()) {
+            return null;
+        }
+        String trimmed = unit.trim();
+        return SAFE_QUANTITY_UNITS.contains(trimmed.toLowerCase(Locale.ROOT)) ? trimmed : null;
     }
 
     private static String text(String value) {

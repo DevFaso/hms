@@ -159,6 +159,8 @@ class PrescriptionToPharmacyFlowIT extends BaseIT {
     @Autowired private EncounterRepository encounterRepository;
     @Autowired private PrescriptionRoutingDecisionRepository routingDecisionRepository;
     @Autowired private com.example.hms.repository.pharmacy.PartnerSmsConsentRepository partnerSmsConsentRepository;
+    @Autowired private com.example.hms.repository.PatientProblemRepository patientProblemRepository;
+    @Autowired private com.example.hms.repository.PatientProblemHistoryRepository patientProblemHistoryRepository;
     @Autowired private PrescriptionTransmissionRepository transmissionRepository;
     @Autowired private DispenseRepository dispenseRepository;
     @Autowired private AuditEventLogRepository auditEventLogRepository;
@@ -462,6 +464,40 @@ class PrescriptionToPharmacyFlowIT extends BaseIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("applied"));
         assertThat(statusOf(rxId)).isEqualTo(PrescriptionStatus.PARTNER_ACCEPTED);
+    }
+
+    @Test
+    @DisplayName("K4-M3 (b): a diagnosis recorded through the problem list keeps every line of the patient off the SMS route")
+    void aDiagnosisRecordedThroughTheProblemListRefusesTheSmsOffer() throws Exception {
+        UUID rxId = createAndSignPrescription();
+        String created = mockMvc.perform(apiPost(API + "/patients/{id}/diagnoses", patient.getId())
+                        .with(doctor(doctorA, hospitalA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("hospitalId", hospitalA.getId(), "problemDisplay", "Infection à VIH",
+                                "problemCode", "B20", "icdVersion", "ICD-10", "status", "ACTIVE"))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID problemId = UUID.fromString(objectMapper.readTree(created).get("id").asString());
+        cleanup.push(() -> {
+            patientProblemHistoryRepository.deleteAll(patientProblemHistoryRepository.findAll().stream()
+                    .filter(h -> h.getProblem() != null && problemId.equals(h.getProblem().getId()))
+                    .toList());
+            patientProblemRepository.deleteById(problemId);
+        });
+
+        mockMvc.perform(apiPost(API + "/prescriptions/{id}/dispatch-sms", rxId)
+                        .with(doctor(doctorA, hospitalA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("pharmacyId", communityA.getId(), "consent", CONSENT))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", not(containsString("B20"))))
+                .andExpect(jsonPath("$.message", not(containsString("VIH"))));
+
+        assertThat(statusOf(rxId)).isEqualTo(PrescriptionStatus.SIGNED);
+        assertThat(routingDecisionRepository.findByPrescriptionId(rxId)).isEmpty();
+        assertThat(partnerSmsConsentRepository.findAll().stream()
+                .filter(c -> rxId.equals(c.getPrescription().getId()))).isEmpty();
+        verify(smsService, never()).send(eq(COMMUNITY_A_PHONE), anyString());
     }
 
     @Test

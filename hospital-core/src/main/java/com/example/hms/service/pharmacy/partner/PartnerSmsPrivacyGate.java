@@ -5,7 +5,11 @@ import com.example.hms.enums.AuditStatus;
 import com.example.hms.enums.PartnerSmsConsentMethod;
 import com.example.hms.exception.BusinessException;
 import com.example.hms.exception.FieldBusinessException;
+import com.example.hms.enums.AdmissionStatus;
+import com.example.hms.enums.ProblemStatus;
+import com.example.hms.model.Admission;
 import com.example.hms.model.PatientDiagnosis;
+import com.example.hms.model.PatientProblem;
 import com.example.hms.model.Prescription;
 import com.example.hms.model.User;
 import com.example.hms.model.medication.MedicationCatalogItem;
@@ -13,7 +17,9 @@ import com.example.hms.model.pharmacy.PartnerSmsConsent;
 import com.example.hms.model.pharmacy.Pharmacy;
 import com.example.hms.payload.dto.AuditEventRequestDTO;
 import com.example.hms.payload.dto.pharmacy.PartnerSmsConsentRequestDTO;
+import com.example.hms.repository.AdmissionRepository;
 import com.example.hms.repository.PatientDiagnosisRepository;
+import com.example.hms.repository.PatientProblemRepository;
 import com.example.hms.repository.pharmacy.PartnerSmsConsentRepository;
 import com.example.hms.service.AuditEventLogService;
 import com.example.hms.utility.TransactionCallbacks;
@@ -24,6 +30,7 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,7 +46,9 @@ import java.util.UUID;
  *       sensitive by its prescriber) is never sent by SMS: refused, and staff are told to give the patient
  *       the printed ordonnance;</li>
  *   <li>(a) otherwise, the patient's consent to THIS prescription going to THIS pharmacy must be on record —
- *       taken now from the request, or recorded earlier — and must still cover the line as it stands.</li>
+ *       taken now from the request, or recorded earlier — must still cover the line as it stands, and must be
+ *       less than {@link #CONSENT_VALIDITY} old (24 hours, decided 2026-12-05 for K4-M3: a consent is given at
+ *       the desk for the visit, not as a standing permission).</li>
  * </ol>
  * Both offer paths call {@link #requireOfferAllowed} before anything is written, and the channel checks
  * {@link #offerPermitted} once more before it hands a message to the transport.
@@ -67,10 +76,15 @@ public class PartnerSmsPrivacyGate {
     private static final List<String> ATTESTER_ROLES = List.of("ROLE_PHARMACIST", "ROLE_PHARMACY_VERIFIER",
         "ROLE_DOCTOR", "ROLE_MIDWIFE", "ROLE_NURSE", "ROLE_RECEPTIONIST", "ROLE_HOSPITAL_ADMIN", "ROLE_SUPER_ADMIN");
 
+    /** How long a recorded consent covers an offer (K4-M3 decision 2026-12-05). */
+    static final Duration CONSENT_VALIDITY = Duration.ofHours(24);
+
     private static final String ACTIVE = "ACTIVE";
 
     private final PartnerSmsConsentRepository consents;
     private final PatientDiagnosisRepository diagnoses;
+    private final PatientProblemRepository problems;
+    private final AdmissionRepository admissions;
     private final PartnerOfferLine offerLine;
     private final AuditEventLogService auditEventLogService;
 
@@ -83,8 +97,8 @@ public class PartnerSmsPrivacyGate {
                                     User attestedBy) {
         PartnerSmsSensitiveCatalogue.Trigger trigger = sensitiveCheck(rx);
         if (trigger != PartnerSmsSensitiveCatalogue.Trigger.NONE) {
-            // The reason names no category: the message reaches the desk, and the log an operator.
-            log.info("SMS offer of prescription {} refused: sensitive ({})", rx.getId(), trigger);
+            // Neither the reason nor the log names a category: the message reaches the desk, the log an operator.
+            log.info("SMS offer of prescription {} refused: sensitive", rx.getId());
             throw new BusinessException(KEY_SENSITIVE);
         }
         if (consent != null) {
@@ -116,20 +130,57 @@ public class PartnerSmsPrivacyGate {
         if (PartnerSmsSensitiveCatalogue.looksLikeAtc(rx.getMedicationCode())) {
             atcCodes.add(rx.getMedicationCode());
         }
+        UUID patientId = rx.getPatient() != null ? rx.getPatient().getId() : null;
+        List<PatientProblem> current = patientId != null ? currentProblems(patientId) : List.of();
+        // A current problem the clinician (or its visit) tagged with a sensitive category is sensitive whatever
+        // its code.
+        if (current.stream().anyMatch(p -> p.getSensitivityCategory() != null)) {
+            return PartnerSmsSensitiveCatalogue.Trigger.DIAGNOSIS;
+        }
         return PartnerSmsSensitiveCatalogue.check(rx.isSmsSensitive(), atcCodes, rx.getMedicationName(),
-            activeIcd10Codes(rx));
+            activeDiagnoses(patientId, current));
     }
 
-    private List<String> activeIcd10Codes(Prescription rx) {
-        UUID patientId = rx.getPatient() != null ? rx.getPatient().getId() : null;
+    /**
+     * Every current diagnosis of the patient, at every hospital (the check discloses nothing, and a diagnosis
+     * recorded elsewhere is just as revealing in a pharmacy's inbox), from three places:
+     * <ul>
+     *   <li>the problem list ({@code clinical.patient_problems}), where every current write path lands: active,
+     *       recurring and chronic problems, their main code and every linked diagnosis code;</li>
+     *   <li>the legacy {@code clinical.patient_diagnoses} rows (read-only since the problem list replaced it);</li>
+     *   <li>the primary diagnosis of an admission still open.</li>
+     * </ul>
+     */
+    private List<PartnerSmsSensitiveCatalogue.DiagnosisCode> activeDiagnoses(UUID patientId,
+                                                                           List<PatientProblem> current) {
+        List<PartnerSmsSensitiveCatalogue.DiagnosisCode> codes = new ArrayList<>();
         if (patientId == null) {
-            return List.of();
+            return codes;
         }
-        // Every hospital's active diagnoses: the check discloses nothing, and a diagnosis recorded elsewhere
-        // is just as revealing in a pharmacy's inbox.
-        return diagnoses.findByPatient_IdOrderByDiagnosedAtDesc(patientId).stream()
+        for (PatientProblem problem : current) {
+            codes.add(new PartnerSmsSensitiveCatalogue.DiagnosisCode(problem.getProblemCode(), problem.getIcdVersion()));
+            if (problem.getDiagnosisCodes() != null) {
+                for (String code : problem.getDiagnosisCodes()) {
+                    codes.add(new PartnerSmsSensitiveCatalogue.DiagnosisCode(code, problem.getIcdVersion()));
+                }
+            }
+        }
+        diagnoses.findByPatient_IdOrderByDiagnosedAtDesc(patientId).stream()
             .filter(d -> d.getStatus() == null || ACTIVE.equalsIgnoreCase(d.getStatus()))
             .map(PatientDiagnosis::getIcdCode)
+            .forEach(code -> codes.add(new PartnerSmsSensitiveCatalogue.DiagnosisCode(code, null)));
+        admissions.findByPatientIdOrderByAdmissionDateTimeDesc(patientId).stream()
+            .filter(a -> a.getStatus() != null && AdmissionStatus.OPEN.contains(a.getStatus()))
+            .map(Admission::getPrimaryDiagnosisCode)
+            .forEach(code -> codes.add(new PartnerSmsSensitiveCatalogue.DiagnosisCode(code, null)));
+        return codes;
+    }
+
+    private List<PatientProblem> currentProblems(UUID patientId) {
+        return problems.findByPatient_Id(patientId).stream()
+            .filter(p -> !p.isEnteredInError())
+            .filter(p -> p.isChronic() || p.getStatus() == null
+                || p.getStatus() == ProblemStatus.ACTIVE || p.getStatus() == ProblemStatus.RECURRENCE)
             .toList();
     }
 
@@ -139,6 +190,8 @@ public class PartnerSmsPrivacyGate {
         }
         return consents.findFirstByPrescription_IdAndPharmacy_IdOrderByAttestedAtDesc(rx.getId(), pharmacy.getId())
             .filter(c -> c.isFreeChoiceStatementRead() && c.isSmsRiskStatementRead())
+            .filter(c -> c.getAttestedAt() != null
+                && c.getAttestedAt().isAfter(LocalDateTime.now().minus(CONSENT_VALIDITY)))
             .filter(c -> offerLine.fingerprint(rx).equals(c.getLineFingerprint()))
             .isPresent();
     }

@@ -214,7 +214,7 @@ public class SmsPartnerNotificationChannel implements PartnerNotificationChannel
             return null;
         }
         // The partner reads the offer in its SMS language (D1002 class: its decimal separator too).
-        return FillAccounting.remainingLabel(remaining, prescription.getQuantityUnit(),
+        return FillAccounting.remainingLabel(remaining, PartnerOfferLine.safeQuantityUnit(prescription.getQuantityUnit()),
                 com.example.hms.service.i18n.NotificationLocales.PARTNER_PHARMACY);
     }
 
