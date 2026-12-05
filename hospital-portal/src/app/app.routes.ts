@@ -1857,6 +1857,16 @@ export const routes: Routes = [
           ),
       },
       {
+        // Scorecard M6: the hospital's tax attachment, for its admin and for a super-admin acting there.
+        path: 'billing/tax-attachment',
+        canActivate: [RoleGuard],
+        data: { roles: ['ROLE_SUPER_ADMIN', 'ROLE_HOSPITAL_ADMIN'] },
+        loadComponent: () =>
+          import('./billing/tax-attachment/tax-attachment-settings.component').then(
+            (m) => m.TaxAttachmentSettingsComponent,
+          ),
+      },
+      {
         // Policy rule 6 (provisional, V345): « à facturer » asked for, approved by another person, and
         // the urgency overrides finance reviews. Mirrors DispenseBillingDeferralController's readers.
         path: 'pharmacy/billing-deferrals',

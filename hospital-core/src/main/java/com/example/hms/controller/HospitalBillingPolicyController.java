@@ -29,9 +29,10 @@ import org.springframework.web.bind.annotation.RestController;
 public class HospitalBillingPolicyController {
 
     private static final String READERS =
-        "hasAnyRole('HOSPITAL_ADMIN', 'ACCOUNTANT', 'BILLING_SPECIALIST', 'PHARMACIST')";
+        "hasAnyRole('HOSPITAL_ADMIN', 'SUPER_ADMIN', 'ACCOUNTANT', 'BILLING_SPECIALIST', 'PHARMACIST')";
     private static final String ADMINS =
-        "T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'HOSPITAL_ADMIN')";
+        "T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'HOSPITAL_ADMIN')"
+        + " or T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'SUPER_ADMIN')";
 
     private final HospitalBillingPolicyService policyService;
 

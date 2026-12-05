@@ -405,6 +405,45 @@ class AuditEventLogServiceImplTest {
     }
 
     @Test
+    @DisplayName("a super-admin acting at a hospital they hold no assignment at files the row there, where its admin reads it (M6)")
+    void superAdminActingAtAHospitalFilesTheRowThere() {
+        User actor = new User();
+        actor.setId(UUID.randomUUID());
+        UUID target = UUID.randomUUID();
+        when(assignmentRepository.findAllByUser_IdAndHospital_IdAndActiveTrue(actor.getId(), target))
+            .thenReturn(java.util.List.of());
+        when(assignmentRepository.findByUser_IdAndActiveTrue(actor.getId())).thenReturn(java.util.List.of());
+        try {
+            com.example.hms.security.context.HospitalContextHolder.setContext(
+                com.example.hms.security.context.HospitalContext.builder().principalUserId(actor.getId())
+                    .superAdmin(true).headerOverridden(true).activeHospitalId(target).build());
+            assertThat(savedRowOf(actor, target).getHospitalId()).isEqualTo(target);
+        } finally {
+            com.example.hms.security.context.HospitalContextHolder.clear();
+        }
+    }
+
+    @Test
+    @DisplayName("...but not for a hospital other than the one the super-admin is pinned to, nor in global view")
+    void superAdminNamingAnotherHospitalFilesNothingThere() {
+        User actor = new User();
+        actor.setId(UUID.randomUUID());
+        UUID pinned = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        when(assignmentRepository.findAllByUser_IdAndHospital_IdAndActiveTrue(actor.getId(), other))
+            .thenReturn(java.util.List.of());
+        when(assignmentRepository.findByUser_IdAndActiveTrue(actor.getId())).thenReturn(java.util.List.of());
+        try {
+            com.example.hms.security.context.HospitalContextHolder.setContext(
+                com.example.hms.security.context.HospitalContext.builder().principalUserId(actor.getId())
+                    .superAdmin(true).headerOverridden(true).activeHospitalId(pinned).build());
+            assertThat(savedRowOf(actor, other).getHospitalId()).isNull();
+        } finally {
+            com.example.hms.security.context.HospitalContextHolder.clear();
+        }
+    }
+
+    @Test
     @DisplayName("...and never at a hospital its organisation does not own, whatever the emitter names")
     void organisationAdminActIsNotFiledOutsideItsOrganisation() {
         User actor = new User();

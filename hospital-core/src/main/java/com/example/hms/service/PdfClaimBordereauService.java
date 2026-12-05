@@ -50,7 +50,7 @@ public class PdfClaimBordereauService {
         PdfLabels t = PdfLabels.of(messageSource, locale);
         try (PDDocument doc = new PDDocument()) {
             Sheet sheet = new Sheet(doc, heads(t));
-            header(sheet, t, batch, hospitalName);
+            header(sheet, t, messageSource, batch, hospitalName);
             sheet.tableHead();
             List<InsurerClaimLineDTO> lines = batch.getLines() != null ? batch.getLines() : List.of();
             for (InsurerClaimLineDTO line : lines) {
@@ -78,10 +78,16 @@ public class PdfClaimBordereauService {
             t.get("pdf.bordereau.col.authorisation")};
     }
 
-    private static void header(Sheet sheet, PdfLabels t, InsurerClaimBatchDTO batch, String hospitalName)
+    private static void header(Sheet sheet, PdfLabels t, MessageSource messages, InsurerClaimBatchDTO batch, String hospitalName)
             throws IOException {
         sheet.text(BOLD, 14, MARGIN, t.get("pdf.bordereau.title"));
         sheet.down(18);
+        // Scorecard M6: a bordereau is a management document, never the hospital's certified invoice.
+        String notice = FiscalNotice.text(messages, t.locale(), batch.getTaxAttachment());
+        if (notice != null) {
+            sheet.text(BOLD, 9, MARGIN, notice);
+            sheet.down(15);
+        }
         sheet.text(BODY, 10, MARGIN, t.get("pdf.bordereau.hospital", safe(hospitalName)));
         sheet.down(13);
         sheet.text(BODY, 10, MARGIN, t.get("pdf.bordereau.payer", safe(batch.getPayerName())));

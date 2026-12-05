@@ -2379,6 +2379,7 @@
       "DISPENSE_BILLING_DEFERRAL_REJECTED": "Deferred billing of a fill rejected",
       "DISPENSE_BILLING_DEFERRAL_CANCELLED": "Deferred billing of a fill withdrawn",
       "DISPENSE_BILLING_URGENCY_OVERRIDE": "Fill handed over unpaid on an urgency override",
+      "HOSPITAL_TAX_ATTACHMENT_CHANGED": "Adscripción fiscal del establecimiento modificada: {{from}} → {{to}}",
       "DISPENSE_RELEASED_UNPRICED": "Fill handed over with no selling price; price roles notified",
       "DISPENSE_BILLING_OVERRIDE_REVIEWED": "Urgency override of a fill’s billing reviewed",
       "DISPENSE_POSTED_TO_ADMISSION_ACCOUNT": "Fill charged to the account of the hospital stay",
@@ -5771,6 +5772,7 @@
     "PHARMACY_RECONCILIATION": "Conciliación de farmacia",
     "PHARMACY_TILL_CLOSE": "Pharmacy till close",
     "PHARMACY_BILLING_DEFERRALS": "Deferred billing (pharmacy)",
+    "TAX_ATTACHMENT": "Adscripción fiscal",
     "CLINICAL_RULES": "Reglas clínicas",
     "PAYER_SHARES": "Partes de aseguradoras",
     "URGENT_INCIDENTS": "Alertas urgentes no resueltas",
@@ -8257,6 +8259,7 @@
         "DISPENSE_BILLING_DEFERRAL_REJECTED": "Deferred billing of a fill rejected",
         "DISPENSE_BILLING_DEFERRAL_CANCELLED": "Deferred billing of a fill withdrawn",
         "DISPENSE_BILLING_URGENCY_OVERRIDE": "Fill handed over unpaid on an urgency override",
+        "HOSPITAL_TAX_ATTACHMENT_CHANGED": "Adscripción fiscal modificada",
         "DISPENSE_RELEASED_UNPRICED": "Fill handed over with no selling price; price roles notified",
         "DISPENSE_BILLING_OVERRIDE_REVIEWED": "Urgency override of a fill’s billing reviewed",
         "DISPENSE_POSTED_TO_ADMISSION_ACCOUNT": "Fill charged to the account of the hospital stay",
@@ -8680,6 +8683,7 @@
         "GENERAL": "General"
       },
       "AUDIT_ENTITY_TYPE": {
+        "HOSPITAL_BILLING_POLICY": "Política de facturación del establecimiento",
         "PARTNER_SMS_CONSENT": "Consentimiento SMS farmacia asociada",
         "UPLOAD": "Envío de archivo",
         "SMS": "Mensaje SMS",
@@ -16647,6 +16651,10 @@
     "ESCALATION_SAVE_ERROR": "No se pudieron guardar las etapas de la escalada.",
     "ESCALATION_LOAD_ERROR": "No se pudieron cargar las etapas de la escalada."
   },
+  "FISCAL_NOTICE": {
+    "NOT_CERTIFIED": "Documento de gestión: no equivale a una factura certificada (FEC). La factura certificada la emite la caja del establecimiento.",
+    "MANAGEMENT_DOCUMENT": "Documento de gestión"
+  },
   "PHARMACY_MONEY": {
     "HANDOVER": {
       "TITLE": "Payment of the fill",
@@ -16884,6 +16892,14 @@
       "PROVISIONAL": "Provisional rules, pending approval by the hospital’s director and finance manager, and by the pharmacists’ order for renewals.",
       "AUTO_CONSULTATION": "Bill a consultation by default on planned admissions",
       "AUTO_CONSULTATION_HINT": "Off (recommended): a planned, day-case, newborn, labour or transfer admission is billed for its stay and the acts recorded, never for a consultation nobody recorded. One consultation is billed per visit where one took place.",
+      "TAX_ATTACHMENT": "Adscripción fiscal",
+      "TAX_ATTACHMENT_HINT": "La oficina de impuestos a la que está adscrito el establecimiento. Los establecimientos de la DGE y de las DME emiten facturas certificadas (FEC) desde su propia unidad de facturación homologada: cada factura, recibo y relación impresos aquí indica entonces que no lo es. « Desconocido » imprime « Documento de gestión »; RSI y CME no imprimen ninguna mención.",
+      "TAX_ATTACHMENT_LOAD_FAILED": "No se pudo cargar la adscripción fiscal del establecimiento. Un superadministrador debe actuar primero en un establecimiento.",
+      "TAX_ATTACHMENT_DGE": "DGE (grandes contribuyentes)",
+      "TAX_ATTACHMENT_DME": "DME (medianos contribuyentes)",
+      "TAX_ATTACHMENT_RSI": "RSI (régimen simplificado)",
+      "TAX_ATTACHMENT_CME": "CME (microempresas)",
+      "TAX_ATTACHMENT_UNKNOWN": "Aún no se conoce",
       "PHARMACIST_RENEWAL": "Exceptional renewal by the pharmacist",
       "PHARMACIST_RENEWAL_HINT": "Off and not available: no legal text allows it yet. Only an authorised prescriber approves a renewal.",
       "ADMIN_ONLY": "Only a hospital administrator can change this policy.",

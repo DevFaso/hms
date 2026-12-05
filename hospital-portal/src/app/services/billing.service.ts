@@ -27,6 +27,8 @@ export const INVOICE_STATUSES: InvoiceStatus[] = [
 
 export interface BillingInvoiceResponse {
   id: string;
+  /** Scorecard M6: the hospital's tax attachment; drives the « not a certified invoice » notice. */
+  taxAttachment?: string | null;
   patientId?: string;
   patientFullName: string;
   patientName: string;
