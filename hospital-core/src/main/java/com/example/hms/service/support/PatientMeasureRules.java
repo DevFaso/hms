@@ -1,5 +1,7 @@
 package com.example.hms.service.support;
 
+import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
+import com.example.hms.service.clinicalrules.ProvisionalRule;
 import com.example.hms.exception.BusinessException;
 import com.example.hms.model.Patient;
 import com.example.hms.model.PatientVitalSign;
@@ -28,6 +30,7 @@ import java.time.Period;
  * single-measure rule) right before it is saved; {@code VitalSignMeasureRuleGuardTest}
  * fails on a save that does not.
  */
+@ProvisionalRule(ClinicalRuleSetKey.PATIENT_MEASURE_PLAUSIBILITY)
 public final class PatientMeasureRules {
 
     /** The growth tab's age limit (patient-detail showGrowthTab): curves stop at 19. */

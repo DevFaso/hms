@@ -1,5 +1,7 @@
 package com.example.hms.service.vitals;
 
+import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
+import com.example.hms.service.clinicalrules.ProvisionalRule;
 import com.example.hms.enums.NewbornAlertSeverity;
 import com.example.hms.model.Hospital;
 import com.example.hms.model.Patient;
@@ -58,6 +60,7 @@ import java.util.UUID;
 @Slf4j
 @Service
 @RequiredArgsConstructor
+@ProvisionalRule(ClinicalRuleSetKey.VITAL_SIGN_LIMITS)
 public class VitalSignJudgement {
 
     /** The neonatal period: under 28 days of life. */

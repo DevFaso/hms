@@ -1,5 +1,7 @@
 package com.example.hms.service.pharmacy;
 
+import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
+import com.example.hms.service.clinicalrules.ProvisionalRule;
 import com.example.hms.enums.PrescriptionStatus;
 import com.example.hms.exception.BusinessException;
 import com.example.hms.model.Prescription;
@@ -31,6 +33,7 @@ import java.util.Objects;
  */
 @Component
 @RequiredArgsConstructor
+@ProvisionalRule(ClinicalRuleSetKey.CONTROLLED_SUBSTANCE_SAFEGUARDS)
 public class ControlledSubstanceGuard {
 
     /** The one answer to "is this order controlled": the tick or the catalogue. */

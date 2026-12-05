@@ -1,5 +1,7 @@
 package com.example.hms.cdshooks.bpa;
 
+import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
+import com.example.hms.service.clinicalrules.ProvisionalRule;
 import com.example.hms.cdshooks.CdsCardText;
 import com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard;
 import com.example.hms.cdshooks.dto.CdsHookDtos.CdsLink;
@@ -33,9 +35,17 @@ import java.util.Optional;
  * mortality. SIRS additionally needs WBC and core temperature timing
  * tighter than HMS currently records.
  *
+ * <p>qSOFA is not the screening tool on its own: the Surviving Sepsis
+ * Campaign (2021) recommends against it as a single screening tool,
+ * compared with SIRS, NEWS or MEWS. The screen is the NEWS2 card
+ * ({@link NewsScoreProtocolRule}, « think sepsis » at 5 or more with a
+ * suspected infection; the maternal early warning in pregnancy and after
+ * a birth). This card adds the qSOFA reading and says so.
+ *
  * <p>Advisory only — never blocks the chart load.
  */
 @Service
+@ProvisionalRule(ClinicalRuleSetKey.SEPSIS_QSOFA_ADVISORY)
 public class SepsisQsofaProtocolRule implements BpaRule {
 
     public static final String PROTOCOL_CODE = "SEPSIS_QSOFA";
@@ -159,7 +169,8 @@ public class SepsisQsofaProtocolRule implements BpaRule {
             + "\n\n" + text.get("cds.bpa.qsofa.met", "qSOFA criteria met in the last 6 hours: {0}/3", String.valueOf(score.total()))
             + BULLET + text.get("cds.bpa.qsofa.rr", "RR ≥ 22: {0}", BpaCardText.yesNo(text, score.rrHigh()))
             + BULLET + text.get("cds.bpa.qsofa.sbp", "sBP ≤ 100: {0}", BpaCardText.yesNo(text, score.sbpLow()))
-            + BULLET + text.get("cds.bpa.qsofa.ams", "Altered mental status: {0}", BpaCardText.yesNo(text, score.ams()));
+            + BULLET + text.get("cds.bpa.qsofa.ams", "Altered mental status: {0}", BpaCardText.yesNo(text, score.ams()))
+            + "\n" + text.get("cds.bpa.qsofa.notAlone", "cds.bpa.qsofa.notAlone"); // the fallback is the key
         List<CdsLink> links = protocol.getProtocolUrl() == null
             ? null
             : List.of(new CdsLink(

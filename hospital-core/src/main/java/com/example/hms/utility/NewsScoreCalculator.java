@@ -1,5 +1,7 @@
 package com.example.hms.utility;
 
+import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
+import com.example.hms.service.clinicalrules.ProvisionalRule;
 import com.example.hms.enums.ConsciousnessLevel;
 import com.example.hms.model.PatientVitalSign;
 
@@ -25,6 +27,7 @@ import java.util.List;
  * hypercapnic respiratory failure) needs a per-patient care-plan flag
  * that does not exist; deferred with the feature notes.
  */
+@ProvisionalRule(ClinicalRuleSetKey.NEWS2_SCORE)
 public final class NewsScoreCalculator {
 
     /** NEWS2 aggregate risk bands per the RCP escalation matrix. */
