@@ -76,6 +76,9 @@ public class UserRoleHospitalAssignment extends BaseEntity {
     @Column(name = "confirmation_sent_at")
     private LocalDateTime confirmationSentAt;
 
+    @Column(name = "activation_sms_accepted_at")
+    private LocalDateTime activationSmsAcceptedAt;
+
     @Column(name = "confirmation_verified_at")
     private LocalDateTime confirmationVerifiedAt;
 

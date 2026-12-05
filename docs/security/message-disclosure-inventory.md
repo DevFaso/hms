@@ -136,7 +136,7 @@ value. See `urgent-message-escalation.md`.
 | `recipientVerification.limit` | none: a refusal shown on screen | n/a |
 
 The SMS gateway's own outcome texts are shown to staff on screen, never sent:
-`sms.provider.rejected`, `sms.provider.unknownOutcome`, `sms.provider.authFailed`,
+`sms.provider.invalidSender`, `sms.provider.rejected`, `sms.provider.unknownOutcome`, `sms.provider.authFailed`,
 `sms.provider.unreachable`, `sms.recipient.notSupported`, `sms.recipient.notAllowlisted`,
 `sms.message.required`.
 

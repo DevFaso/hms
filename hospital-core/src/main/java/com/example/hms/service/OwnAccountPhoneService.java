@@ -26,7 +26,11 @@ public class OwnAccountPhoneService {
     private final com.example.hms.repository.UserRepository users;
     private final com.example.hms.repository.PatientRepository patients;
 
-    public record PhoneState(String phoneNumber, UUID challengeId) {}
+    public record PhoneState(String phoneNumber, UUID challengeId, String deliveryMessage) {
+        public PhoneState(String phoneNumber, UUID challengeId) {
+            this(phoneNumber, challengeId, null);
+        }
+    }
 
     @Transactional(readOnly = true)
     public String read(Authentication auth) {
@@ -40,7 +44,7 @@ public class OwnAccountPhoneService {
         if (isClosed(account)) throw new ClientSafeAccessDeniedException(MessageUtil.resolve("access.denied"));
         String target = normalize(requestedPhone);
         var challenge = verification.requestAccountPhone(target, id, !taken(target, id));
-        return new PhoneState(account.getPhoneNumber(), challenge.challengeId());
+        return new PhoneState(account.getPhoneNumber(), challenge.challengeId(), challenge.deliveryMessage());
     }
 
     @Transactional

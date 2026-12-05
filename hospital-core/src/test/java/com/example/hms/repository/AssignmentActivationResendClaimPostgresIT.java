@@ -35,11 +35,23 @@ import static org.assertj.core.api.Assertions.assertThat;
  * built by Liquibase.
  */
 @Testcontainers
+@org.springframework.context.annotation.Import({com.example.hms.service.sms.SmsDeliveryReceiptService.class,
+    AssignmentActivationResendClaimPostgresIT.TestClock.class})
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class AssignmentActivationResendClaimPostgresIT {
+
+    @org.springframework.boot.test.context.TestConfiguration
+    static class TestClock {
+        @org.springframework.context.annotation.Bean
+        java.time.Clock receiptClock() {
+            return java.time.Clock.systemUTC();
+        }
+    }
+
+    @Autowired private com.example.hms.service.sms.SmsDeliveryReceiptService receipts;
 
     @Container
     @SuppressWarnings("resource")
@@ -51,6 +63,7 @@ class AssignmentActivationResendClaimPostgresIT {
     @DynamicPropertySource
     static void realDatabase(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.hikari.connection-init-sql", () -> "SET lock_timeout = '3s'");
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
@@ -133,6 +146,65 @@ class AssignmentActivationResendClaimPostgresIT {
         assertThat(claim(atActive, "999999", now)).isEqualTo(1);
         assertThat(claim(atSuspended, "999999", now)).isEqualTo(1);
         assertThat(code(atActive)).isEqualTo("999999");
+    }
+
+    @Test
+    void deskCooldownUsesAcceptanceWhilePublicCooldownStillUsesTheAttempt() {
+        UUID user = UUID.randomUUID();
+        LocalDateTime now = LocalDateTime.now();
+        UUID id = insert(false, "111111", now);
+        try {
+            tx(() -> {
+                entityManager.createNativeQuery("""
+                    INSERT INTO security.users (id, username, first_name, last_name, password_hash, email, phone_number,
+                        is_active, is_deleted, force_password_change, created_at, updated_at)
+                    VALUES (:id, :name, 'Test', 'Desk', 'fixture', :email, '+22670000000', false, false, false, now(), now())
+                    """).setParameter("id", user).setParameter("name", user.toString())
+                    .setParameter("email", user + "@example.test").executeUpdate();
+                entityManager.createNativeQuery("UPDATE security.user_role_hospital_assignment SET user_id=:user WHERE id=:id")
+                    .setParameter("user", user).setParameter("id", id).executeUpdate();
+            });
+            assertThat(claim(id, "222222", now.plusSeconds(1))).isZero();
+            tx(() -> assertThat(repository.claimDeskActivationResend(id, "333333", now, now.minusMinutes(5),
+                FacilityAssignmentGuard.CLOSED_STATES)).isOne());
+            tx(() -> {
+                entityManager.createNativeQuery("UPDATE security.user_role_hospital_assignment SET activation_sms_accepted_at=:at WHERE id=:id")
+                    .setParameter("at", now).setParameter("id", id).executeUpdate();
+            });
+            tx(() -> assertThat(repository.claimDeskActivationResend(id, "444444", now.plusMinutes(1),
+                now.minusMinutes(4), FacilityAssignmentGuard.CLOSED_STATES)).isZero());
+        } finally {
+            tx(() -> {
+                entityManager.createNativeQuery("DELETE FROM security.user_role_hospital_assignment WHERE id=:id")
+                    .setParameter("id", id).executeUpdate();
+                entityManager.createNativeQuery("DELETE FROM security.users WHERE id=:id")
+                    .setParameter("id", user).executeUpdate();
+            });
+        }
+    }
+
+    @Test
+    void acceptedReceiptCommitsDuringActivationDelivery() {
+        UUID id = insert(false, "111111", LocalDateTime.now());
+        String messageId = UUID.randomUUID().toString();
+        tx(() -> {
+            assertThat(repository.lockActivationDelivery(id)).contains(id);
+            receipts.recordAccepted("orange", messageId, "ACTIVATION", null, id, null);
+            Number count = (Number) entityManager.createNativeQuery(
+                    "select count(*) from platform.sms_delivery_receipts where assignment_id=:id")
+                .setParameter("id", id).getSingleResult();
+            assertThat(count.intValue()).isOne();
+        });
+    }
+
+    @Test
+    void deskCanReissueABurnedCodeButPublicResendCannot() {
+        var now = LocalDateTime.now();
+        UUID id = insert(false, null, now);
+        assertThat(claim(id, "222222", now)).isZero();
+        tx(() -> assertThat(repository.claimDeskActivationResend(id, "333333", now, now.minusMinutes(5),
+            FacilityAssignmentGuard.CLOSED_STATES)).isOne());
+        assertThat(code(id)).isEqualTo("333333");
     }
 
     private int claim(UUID id, String code, LocalDateTime at) {

@@ -57,6 +57,47 @@ class ActivationResendStateGuardTest {
     }
 
     @Test
+    void onlyAcceptedOrUnconfirmedDispatchMayStartAnActivationSmsCooldown() throws IOException {
+        var writers = new ArrayList<Path>();
+        try (var files = Files.walk(MAIN)) {
+            for (var file : files.filter(path -> path.toString().endsWith(".java")).toList()) {
+                String source = SourceScan.stripComments(Files.readString(file));
+                if (!source.contains(".setActivationSmsAcceptedAt(")) {
+                    continue;
+                }
+                writers.add(file);
+                int send = source.indexOf("smsService.sendTracked(");
+                int accepted = source.indexOf("if (real) {", send);
+                int stamp = source.indexOf(".setActivationSmsAcceptedAt(");
+                assertThat(send).isNotNegative();
+                assertThat(accepted).isBetween(send, stamp);
+                int uncertain = source.indexOf("if (SmsFailureKeys.UNKNOWN_OUTCOME.equals(reason)) {", stamp);
+                int possibleSend = source.indexOf(".setActivationSmsAcceptedAt(", stamp + 1);
+                assertThat(uncertain).isBetween(stamp, possibleSend);
+                assertThat(SourceScan.closingBrace(source, source.indexOf('{', uncertain))).isGreaterThan(possibleSend);
+                assertThat(source.indexOf(".setActivationSmsAcceptedAt(", possibleSend + 1)).isNegative();
+                assertThat(SourceScan.closingBrace(source, source.indexOf('{', accepted))).isGreaterThan(stamp);
+            }
+        }
+        assertThat(writers).extracting(path -> path.getFileName().toString())
+            .containsExactly("UserRoleHospitalAssignmentServiceImpl.java");
+    }
+
+    @Test
+    void publicAndDeskResendsUseTheirSeparateCooldowns() throws IOException {
+        String source = SourceScan.stripComments(Files.readString(MAIN.resolve("service/UserRoleHospitalAssignmentServiceImpl.java")));
+        for (String method : List.of("public boolean resendPendingActivationCode", "public void resendPatientActivation")) {
+            int open = source.indexOf('{', source.indexOf(method));
+            String body = source.substring(open, SourceScan.closingBrace(source, open));
+            if (method.contains("Pending")) {
+                assertThat(body).contains("assignmentRepository.claimActivationResend(").doesNotContain("claimDeskActivationResend(");
+            } else {
+                assertThat(body).contains("assignmentRepository.claimDeskActivationResend(").doesNotContain(".claimActivationResend(");
+            }
+        }
+    }
+
+    @Test
     @DisplayName("the scan catches the r22 resend and accepts its fix; another object's isActive does not count")
     void catchesTheRoundTwentyTwoShape() {
         String before = """
