@@ -17,6 +17,30 @@ import static org.mockito.Mockito.when;
 
 class SmsDispatchRefusalTest {
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void ambiguousDispatchHasAPrivacySafePendingAudit(boolean providerResponse) {
+        var gateway = mock(IkoddiGateway.class);
+        var audit = mock(AuditEventLogService.class);
+        when(gateway.providerName()).thenReturn("orange");
+        String phone = "+22670000000";
+        String code = "654321";
+        RuntimeException failure = providerResponse
+            ? new SmsFailureKeys.ProviderFailure(SmsFailureKeys.UNKNOWN_OUTCOME, 503)
+            : new IllegalStateException(SmsFailureKeys.UNKNOWN_OUTCOME);
+        when(gateway.sendSms(List.of(phone), code, null)).thenThrow(failure);
+        var service = new IkoddiSmsServiceImpl(gateway, audit);
+        assertThatThrownBy(() -> service.sendTracked(phone, code)).isSameAs(failure);
+        verify(audit).logEvents(argThat(events -> {
+            var event = events.get(0);
+            assertThat(event.getEventDescription()).isEqualTo("SMS dispatch unconfirmed");
+            assertThat(event.getStatus()).isEqualTo(AuditStatus.PENDING);
+            assertThat(event.getDetails()).isEqualTo(java.util.Map.of("provider", "orange",
+                "reason", SmsFailureKeys.UNKNOWN_OUTCOME, "status", providerResponse ? "503" : "unavailable"));
+            return true;
+        }));
+    }
+
     @Test
     void auditCarriesOnlyProviderReasonAndHttpStatus() {
         checkAudit(new SmsFailureKeys.ProviderFailure(SmsFailureKeys.REJECTED, 422),

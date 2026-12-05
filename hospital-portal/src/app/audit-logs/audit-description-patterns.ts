@@ -340,6 +340,10 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Password reset link issued$/,
   },
   {
+    key: 'AUDIT.DESC.SMS_TRANSPORT_UNCONFIRMED',
+    re: /^SMS dispatch unconfirmed$/,
+  },
+  {
     key: 'AUDIT.DESC.SMS_TRANSPORT_FAILURE',
     re: /^SMS dispatch failed$/,
   },

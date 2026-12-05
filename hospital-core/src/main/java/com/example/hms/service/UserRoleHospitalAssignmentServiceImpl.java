@@ -1300,7 +1300,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     }
 
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = UnconfirmedSmsDelivery.class)
     public void resendPatientActivation(UUID patientId, UUID hospitalId) {
         UserRoleHospitalAssignment assignment = pendingPatientInvitation(patientId, hospitalId);
         FacilityAssignmentGuard.requireOpenForAssignment(assignment.getHospital());
@@ -3139,7 +3139,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
                 trackActivationSms(assignment, phone, accepted);
                 return null;
             }
-            return "users.recovery.smsUnavailable";
+            return smsService.deliversRealSms() ? "users.recovery.smsUnavailable" : null;
         } catch (com.example.hms.service.integration.SmsRecipientNotAllowedException ex) {
             // QA D1842: a dev/uat allowlist refusal is not a transport failure —
             // nothing is broken and a retry would be refused again. The number
@@ -3163,6 +3163,15 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             return SmsFailureKeys.reason(ex, "users.recovery.smsUnavailable");
         } catch (RuntimeException ex) {
             log.warn("⚠️ Failed to send confirmation SMS for assignment '{}': {}", assignment.getId(), ex.getClass().getSimpleName());
+            String reason = SmsFailureKeys.reason(ex, SMS_PROVIDER_REFUSED);
+            if (SmsFailureKeys.UNKNOWN_OUTCOME.equals(reason)) {
+                assignment.setActivationSmsAcceptedAt(LocalDateTime.now(ZoneId.systemDefault()));
+                recordDelivery(NotificationDeliveryStatusDTO.CHANNEL_SMS,
+                    NotificationDeliveryStatusDTO.PURPOSE_ACTIVATION, NotificationDeliveryStatusDTO.OUTCOME_UNKNOWN,
+                    ActivationDeliveryTracker.maskPhone(phone),
+                    com.example.hms.utility.MessageUtil.resolve(SmsFailureKeys.UNKNOWN_OUTCOME));
+                return reason;
+            }
             // detail is a FIXED string: exception messages can embed the raw
             // recipient (validateAddresses does exactly that for email) and
             // this DTO leaves the server. The transport error stays in logs.
@@ -3170,7 +3179,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
                 NotificationDeliveryStatusDTO.PURPOSE_ACTIVATION,
                 NotificationDeliveryStatusDTO.OUTCOME_FAILED,
                 ActivationDeliveryTracker.maskPhone(phone), DETAIL_SEE_SERVER_LOGS);
-            return SmsFailureKeys.reason(ex, SMS_PROVIDER_REFUSED);
+            return reason;
         }
     }
 
@@ -3564,16 +3573,29 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         return true;
     }
 
-    /** A refusal rolls back the tentative code rotation. Email must never carry a rolled-back code. */
+    /** Once a send may have reached the provider, its code remains valid even when the desk receives a warning. */
+    private static final class UnconfirmedSmsDelivery extends BusinessException {
+        private static final long serialVersionUID = 1L;
+
+        private UnconfirmedSmsDelivery() {
+            super(SmsFailureKeys.UNKNOWN_OUTCOME);
+        }
+    }
+
     private void deliverActivationResend(UserRoleHospitalAssignment assignment, boolean withFyi) {
         String reason = sendAssignmentSmsNotifications(assignment, withFyi);
-        if (reason != null) {
+        boolean uncertain = SmsFailureKeys.UNKNOWN_OUTCOME.equals(reason);
+        if (reason != null && !uncertain) {
             throw new BusinessException(reason);
         }
         sendAssignmentEmailNotification(assignment);
+        if (uncertain) {
+            throw new UnconfirmedSmsDelivery();
+        }
     }
 
     @Override
+    @Transactional(noRollbackFor = UnconfirmedSmsDelivery.class)
     public void resendNotifications(UUID assignmentId) {
         UserRoleHospitalAssignment assignment = findReinvitable(assignmentId);
         // QA D789 re-test: POST /assignments/{id}/resend-notification for a row
@@ -3592,6 +3614,9 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
         if (assignmentRepository.claimDeskActivationResend(assignmentId, generateConfirmationCode(), now,
                 now.minus(DESK_RESEND_COOLDOWN), FacilityAssignmentGuard.CLOSED_STATES) == 0) {
+            if (Boolean.TRUE.equals(assignment.getActive())) {
+                throw new com.example.hms.exception.ConflictException("assignment.resend.alreadyActive");
+            }
             throw new BusinessException("assignment.patientInvitation.resendTooSoon", DESK_RESEND_COOLDOWN.toMinutes());
         }
         deliverActivationResend(findReinvitable(assignmentId), true);

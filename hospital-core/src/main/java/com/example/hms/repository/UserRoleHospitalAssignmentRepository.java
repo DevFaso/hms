@@ -61,9 +61,9 @@ public interface UserRoleHospitalAssignmentRepository extends JpaRepository<User
      * Email-only invitations continue using their code issuance time. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE UserRoleHospitalAssignment a SET a.confirmationCode = :code, a.confirmationSentAt = :now "
-        + "WHERE a.id = :id AND a.active = false AND a.confirmationCode IS NOT NULL "
+        + "WHERE a.id = :id AND a.active = false AND a.confirmationVerifiedAt IS NULL "
         + "AND (a.activationSmsAcceptedAt IS NULL OR a.activationSmsAcceptedAt <= :cooldownCutoff) "
-        + "AND (a.confirmationSentAt IS NULL OR a.confirmationSentAt <= :cooldownCutoff "
+        + "AND (a.confirmationCode IS NULL OR a.confirmationSentAt IS NULL OR a.confirmationSentAt <= :cooldownCutoff "
         + "OR EXISTS (SELECT u.id FROM User u WHERE u.id = a.user.id AND trim(u.phoneNumber) <> '')) "
         + "AND NOT EXISTS (SELECT h.id FROM Hospital h WHERE h.id = a.hospital.id "
         + "AND h.lifecycleState IN :closedStates)")
@@ -83,7 +83,7 @@ public interface UserRoleHospitalAssignmentRepository extends JpaRepository<User
     int burnPendingConfirmationCode(@Param("id") UUID id);
 
     /** Serialize the original after-commit notification with a desk or public resend. */
-    @Query(value = "SELECT id FROM security.user_role_hospital_assignment WHERE id = :id FOR UPDATE", nativeQuery = true)
+    @Query(value = "SELECT id FROM security.user_role_hospital_assignment WHERE id = :id FOR NO KEY UPDATE", nativeQuery = true)
     Optional<UUID> lockActivationDelivery(@Param("id") UUID id);
 
     /* ------------ Basic lookups ------------ */

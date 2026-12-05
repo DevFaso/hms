@@ -123,8 +123,8 @@ public class UserRoleHospitalAssignmentController {
 
     @Operation(summary = "Resend the onboarding email + SMS for an existing assignment",
         description = "Returns the per-channel delivery report so the caller can tell a real "
-            + "send from a deployment with no mail/SMS transport — the send paths themselves "
-            + "never throw for delivery failures.")
+            + "send from a deployment with no mail/SMS transport — a refused SMS returns its localized reason. An unconfirmed SMS retains "
+            + "the code and cooldown and returns a localized warning.")
     @PreAuthorize(ASSIGNMENT_ADMIN)
     @PostMapping("/{assignmentId}/resend-notification")
     public ResponseEntity<java.util.List<com.example.hms.payload.dto.NotificationDeliveryStatusDTO>>

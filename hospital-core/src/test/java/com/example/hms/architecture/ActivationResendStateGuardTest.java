@@ -57,7 +57,7 @@ class ActivationResendStateGuardTest {
     }
 
     @Test
-    void onlyAnAcceptedTransportReceiptMayStartAnActivationSmsCooldown() throws IOException {
+    void onlyAcceptedOrUnconfirmedDispatchMayStartAnActivationSmsCooldown() throws IOException {
         var writers = new ArrayList<Path>();
         try (var files = Files.walk(MAIN)) {
             for (var file : files.filter(path -> path.toString().endsWith(".java")).toList()) {
@@ -71,7 +71,11 @@ class ActivationResendStateGuardTest {
                 int stamp = source.indexOf(".setActivationSmsAcceptedAt(");
                 assertThat(send).isNotNegative();
                 assertThat(accepted).isBetween(send, stamp);
-                assertThat(source.indexOf(".setActivationSmsAcceptedAt(", stamp + 1)).isNegative();
+                int uncertain = source.indexOf("if (SmsFailureKeys.UNKNOWN_OUTCOME.equals(reason)) {", stamp);
+                int possibleSend = source.indexOf(".setActivationSmsAcceptedAt(", stamp + 1);
+                assertThat(uncertain).isBetween(stamp, possibleSend);
+                assertThat(SourceScan.closingBrace(source, source.indexOf('{', uncertain))).isGreaterThan(possibleSend);
+                assertThat(source.indexOf(".setActivationSmsAcceptedAt(", possibleSend + 1)).isNegative();
                 assertThat(SourceScan.closingBrace(source, source.indexOf('{', accepted))).isGreaterThan(stamp);
             }
         }

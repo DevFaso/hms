@@ -48,7 +48,11 @@ public class IkoddiSmsServiceImpl implements SmsService {
                 throw new IllegalStateException(SmsFailureKeys.REJECTED);
             }
         } catch (RuntimeException failure) {
-            recordFailure(failure);
+            if (SmsFailureKeys.UNKNOWN_OUTCOME.equals(failure.getMessage())) {
+                SmsDispatchAudit.recordUnconfirmed(audit, ikoddiGateway.providerName(), failure);
+            } else {
+                recordFailure(failure);
+            }
             throw failure;
         }
         List<String> ids = dispatch.messageIds();

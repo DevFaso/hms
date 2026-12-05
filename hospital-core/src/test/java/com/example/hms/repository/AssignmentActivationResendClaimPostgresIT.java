@@ -35,11 +35,23 @@ import static org.assertj.core.api.Assertions.assertThat;
  * built by Liquibase.
  */
 @Testcontainers
+@org.springframework.context.annotation.Import({com.example.hms.service.sms.SmsDeliveryReceiptService.class,
+    AssignmentActivationResendClaimPostgresIT.TestClock.class})
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class AssignmentActivationResendClaimPostgresIT {
+
+    @org.springframework.boot.test.context.TestConfiguration
+    static class TestClock {
+        @org.springframework.context.annotation.Bean
+        java.time.Clock receiptClock() {
+            return java.time.Clock.systemUTC();
+        }
+    }
+
+    @Autowired private com.example.hms.service.sms.SmsDeliveryReceiptService receipts;
 
     @Container
     @SuppressWarnings("resource")
@@ -51,6 +63,7 @@ class AssignmentActivationResendClaimPostgresIT {
     @DynamicPropertySource
     static void realDatabase(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.hikari.connection-init-sql", () -> "SET lock_timeout = '3s'");
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
@@ -168,6 +181,30 @@ class AssignmentActivationResendClaimPostgresIT {
                     .setParameter("id", user).executeUpdate();
             });
         }
+    }
+
+    @Test
+    void acceptedReceiptCommitsDuringActivationDelivery() {
+        UUID id = insert(false, "111111", LocalDateTime.now());
+        String messageId = UUID.randomUUID().toString();
+        tx(() -> {
+            assertThat(repository.lockActivationDelivery(id)).contains(id);
+            receipts.recordAccepted("orange", messageId, "ACTIVATION", null, id, null);
+            Number count = (Number) entityManager.createNativeQuery(
+                    "select count(*) from platform.sms_delivery_receipts where assignment_id=:id")
+                .setParameter("id", id).getSingleResult();
+            assertThat(count.intValue()).isOne();
+        });
+    }
+
+    @Test
+    void deskCanReissueABurnedCodeButPublicResendCannot() {
+        var now = LocalDateTime.now();
+        UUID id = insert(false, null, now);
+        assertThat(claim(id, "222222", now)).isZero();
+        tx(() -> assertThat(repository.claimDeskActivationResend(id, "333333", now, now.minusMinutes(5),
+            FacilityAssignmentGuard.CLOSED_STATES)).isOne());
+        assertThat(code(id)).isEqualTo("333333");
     }
 
     private int claim(UUID id, String code, LocalDateTime at) {

@@ -2047,6 +2047,7 @@
       "PASSWORD_RESET_COMPLETED": "Réinitialisation du mot de passe terminée",
       "PASSWORD_RESET_LINK_SMS": "Lien de réinitialisation du mot de passe envoyé par SMS",
       "PASSWORD_RESET_LINK": "Lien de réinitialisation du mot de passe envoyé",
+      "SMS_TRANSPORT_UNCONFIRMED": "Envoi de SMS non confirmé",
       "SMS_TRANSPORT_FAILURE": "Échec de l’envoi du SMS",
       "OTP_REQUEST_GENERIC": "Code de vérification demandé",
       "OTP_CONFIRM_GENERIC": "Code de vérification confirmé",
@@ -7979,6 +7980,7 @@
         "USER": "Utilisateur"
       },
       "AUDIT_EVENT_TYPE": {
+        "SMS_DISPATCH_UNCONFIRMED": "Envoi de SMS non confirmé",
         "SMS_DISPATCH_FAILED": "Envoi de SMS refusé",
         "ACCESS": "Accès",
         "ACCOUNT_LOCKED": "Compte verrouillé",

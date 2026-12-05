@@ -2047,6 +2047,7 @@
       "PASSWORD_RESET_COMPLETED": "Password reset completed",
       "PASSWORD_RESET_LINK_SMS": "Password reset link sent by SMS",
       "PASSWORD_RESET_LINK": "Password reset link sent",
+      "SMS_TRANSPORT_UNCONFIRMED": "SMS delivery unconfirmed",
       "SMS_TRANSPORT_FAILURE": "SMS dispatch failed",
       "OTP_REQUEST_GENERIC": "Verification code requested",
       "OTP_CONFIRM_GENERIC": "Verification code confirmed",
@@ -8013,6 +8014,7 @@
         "USER": "User"
       },
       "AUDIT_EVENT_TYPE": {
+        "SMS_DISPATCH_UNCONFIRMED": "SMS delivery unconfirmed",
         "SMS_DISPATCH_FAILED": "SMS delivery refused",
         "ACCESS": "Access",
         "ACCOUNT_LOCKED": "Account Locked",

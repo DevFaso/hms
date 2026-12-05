@@ -157,6 +157,7 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
         byte[] saltBytes = new byte[16];
         RANDOM.nextBytes(saltBytes);
         String salt = HexFormat.of().formatHex(saltBytes);
+        String deliveryMessage = null;
         try {
             // Keep the 503 for unavailable transports and translate only catalogued reasons.
             if (deliver) {
@@ -169,8 +170,12 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
             throw new NotificationTransportUnavailableException(com.example.hms.utility.MessageUtil.resolveOrRaw(
                 SmsFailureKeys.reason(ex, "users.recovery.smsUnavailable")));
         } catch (IllegalStateException | IllegalArgumentException ex) {
-            throw new BusinessException(SmsFailureKeys.reason(ex,
-                "phoneVerification.providerRefused"));
+            if (!SmsFailureKeys.UNKNOWN_OUTCOME.equals(ex.getMessage())) {
+                throw new BusinessException(SmsFailureKeys.reason(ex,
+                    "phoneVerification.providerRefused"));
+            }
+            SmsDispatchAudit.recordUnconfirmed(auditService, ikoddiGateway.providerName(), ex);
+            deliveryMessage = com.example.hms.utility.MessageUtil.resolve(SmsFailureKeys.UNKNOWN_OUTCOME);
         }
 
         // Invalidate any still-active challenge for the same number —
@@ -197,7 +202,7 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
             .build();
         PhoneOtpChallenge saved = challengeRepository.save(challenge);
         emitOtpAudit("OTP requested", requestedByUserId, saved.getId());
-        return new ChallengeView(saved.getId(), maskPhone(phone), saved.getExpiresAt(), false);
+        return new ChallengeView(saved.getId(), maskPhone(phone), saved.getExpiresAt(), false, deliveryMessage);
     }
 
     @Override

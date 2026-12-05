@@ -46,6 +46,7 @@ public class NotificationDeliveryStatusDTO {
      * later fails for good is visible in {@code platform.mail_outbox}, not here.
      */
     public static final String OUTCOME_QUEUED = "QUEUED";
+    public static final String OUTCOME_UNKNOWN = "UNKNOWN";
     public static final String OUTCOME_FAILED = "FAILED";
     /** The transport itself is absent/disabled on this deployment. */
     public static final String OUTCOME_NOT_CONFIGURED = "NOT_CONFIGURED";

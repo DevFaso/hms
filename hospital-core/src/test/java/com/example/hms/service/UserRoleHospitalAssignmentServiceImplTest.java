@@ -2344,6 +2344,66 @@ class UserRoleHospitalAssignmentServiceImplTest {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"true, timeout", "true, 503", "false, timeout", "false, 503", "true, mock", "false, mock"})
+    void resendKeepsPotentiallyDeliveredCodeAndMockEmail(boolean patientDesk, String outcome) {
+        boolean uncertain = !"mock".equals(outcome);
+        EmbeddedDatabase database = activationDatabase();
+        deskCaller("ROLE_RECEPTIONIST");
+        com.example.hms.utility.ActivationDeliveryTracker.open();
+        try {
+            var jdbc = new JdbcTemplate(database);
+            jdbc.execute("create table reissued_code (code varchar(6))");
+            var desk = transactionalService(new DataSourceTransactionManager(database));
+            UUID patient = patientDesk ? pendingPatientInvitation() : null;
+            if (!patientDesk) {
+                when(assignmentRepository.findById(assignment.getId())).thenReturn(Optional.of(assignment));
+            }
+            assignee.setPhoneNumber("+22670000000");
+            when(assignmentRepository.claimDeskActivationResend(any(), anyString(), any(), any(), any())).thenAnswer(call -> jdbc.update("insert into reissued_code values (?)", (String) call.getArgument(1)));
+            if (uncertain) {
+                when(smsService.sendTracked(anyString(), anyString())).thenThrow(
+                    "503".equals(outcome)
+                        ? new com.example.hms.service.integration.SmsFailureKeys.ProviderFailure("sms.provider.unknownOutcome", 503)
+                        : new IllegalStateException("sms.provider.unknownOutcome"));
+            }
+            UUID hospitalId = hospital.getId();
+            Runnable resend = patientDesk ? () -> desk.resendPatientActivation(patient, hospitalId)
+                : () -> desk.resendNotifications(assignment.getId());
+            if (uncertain) {
+                assertThatThrownBy(resend::run)
+                    .isInstanceOf(BusinessException.class).extracting("messageKey").isEqualTo("sms.provider.unknownOutcome");
+            } else {
+                resend.run();
+            }
+            assertThat(jdbc.queryForList("select code from reissued_code", String.class)).singleElement()
+                .matches(code -> code.matches("[0-9]{6}"));
+            var report = com.example.hms.utility.ActivationDeliveryTracker.close();
+            assertThat(report).extracting("outcome").contains("QUEUED", uncertain ? "UNKNOWN" : "MOCKED");
+            if (uncertain) {
+                assertThat(assignment.getActivationSmsAcceptedAt()).isNotNull();
+                assertThat(report).filteredOn(r -> "UNKNOWN".equals(r.getOutcome())).singleElement()
+                    .satisfies(r -> assertThat(r.getDetail()).isNotBlank());
+            } else {
+                assertThat(assignment.getActivationSmsAcceptedAt()).isNull();
+            }
+        } finally {
+            database.shutdown();
+            com.example.hms.utility.ActivationDeliveryTracker.close();
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    void activeStaffAssignmentReportsItsStateWhenResendCannotClaimIt() {
+        assignment.setActive(true);
+        when(assignmentRepository.findById(assignment.getId())).thenReturn(Optional.of(assignment));
+        UUID id = assignment.getId();
+        assertThatThrownBy(() -> service.resendNotifications(id))
+            .isInstanceOf(com.example.hms.exception.ConflictException.class)
+            .hasMessage("assignment.resend.alreadyActive");
+    }
+
     /** QA r70 review: the desk's re-send claims the public path's cooldown, in the database. */
     @Test
     void resendPatientActivation_isRefusedInsideTheCooldown_andSendsNothing() {

@@ -2047,6 +2047,7 @@
       "PASSWORD_RESET_COMPLETED": "Restablecimiento de contraseña completado",
       "PASSWORD_RESET_LINK_SMS": "Enlace de restablecimiento de contraseña enviado por SMS",
       "PASSWORD_RESET_LINK": "Enlace de restablecimiento de contraseña enviado",
+      "SMS_TRANSPORT_UNCONFIRMED": "Envío de SMS sin confirmar",
       "SMS_TRANSPORT_FAILURE": "Falló el envío del SMS",
       "OTP_REQUEST_GENERIC": "Código de verificación solicitado",
       "OTP_CONFIRM_GENERIC": "Código de verificación confirmado",
@@ -8013,6 +8014,7 @@
         "USER": "Usuario"
       },
       "AUDIT_EVENT_TYPE": {
+        "SMS_DISPATCH_UNCONFIRMED": "Envío de SMS sin confirmar",
         "SMS_DISPATCH_FAILED": "Envío de SMS rechazado",
         "ACCESS": "Acceso",
         "ACCOUNT_LOCKED": "Cuenta bloqueada",
