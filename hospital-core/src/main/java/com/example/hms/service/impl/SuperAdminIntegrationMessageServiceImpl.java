@@ -112,12 +112,28 @@ public class SuperAdminIntegrationMessageServiceImpl implements SuperAdminIntegr
         boolean resolved = event.getStatus() == IntegrationMessageStatus.FAILED
             && !repository.findResolvedFailureIds(List.of(event.getId())).isEmpty();
         return mapBase(event)
-            .payload(event.getPayload())
+            .payload(consolePayload(event))
             .resolved(resolved)
             .organizationName(organizationNames(List.of(event)).get(event.getOrganizationId()))
             .attempts(attempts)
             .attemptsTotal(attemptsTotal)
             .build();
+    }
+
+    /**
+     * QA D5020 (class of D4152): the console is an administrator's screen. A message that can carry a lab result
+     * (an ORU/OUL, or any text with an OBX segment) shows its structure, ids and codes with the observation values
+     * and comments masked ({@link com.example.hms.utility.Hl7ObservationValueMask}); the stored row is unchanged,
+     * so a replay sends the original.
+     */
+    static String consolePayload(IntegrationMessageEvent event) {
+        String payload = event.getPayload();
+        if (payload == null) {
+            return null;
+        }
+        String type = event.getMessageType() == null ? "" : event.getMessageType().trim().toUpperCase(java.util.Locale.ROOT);
+        boolean mayCarryResult = type.startsWith("ORU") || type.startsWith("OUL") || payload.contains("OBX");
+        return mayCarryResult ? com.example.hms.utility.Hl7ObservationValueMask.mask(payload) : payload;
     }
 
     private Map<UUID, String> organizationNames(List<IntegrationMessageEvent> events) {

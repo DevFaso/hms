@@ -5434,6 +5434,7 @@
     "DETAIL_ERROR": "Could not load the message.",
     "DETAIL_TITLE": "Outbox message",
     "PAYLOAD": "HL7 payload",
+    "PAYLOAD_WITHHELD": "The HL7 message and the result value are shown to the laboratory only.",
     "SIBLINGS": "Other messages for this order",
     "PAGE_OF": "Page {{page}} of {{total}}",
     "SUMMARY": "Summary",

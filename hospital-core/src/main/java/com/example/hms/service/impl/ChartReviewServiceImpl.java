@@ -178,6 +178,11 @@ public class ChartReviewServiceImpl implements ChartReviewService {
         RestrictedVisitScope restricted = release || readable == null ? RestrictedVisitScope.none()
             : RestrictedVisitScope.of(recordAccessPolicy.withheldVisits(requesterUserId, patient.getId(), hospitalId));
         List<ResultEntryDTO> results = loadResults(patient.getId(), hospitalId, readable, sources, release, patientCopy, restricted);
+        // QA D5020 (class of D4152): an administrator's chart (and its record PDF) lists the tests, not the values;
+        // the timeline's result line is built from these rows. A release copy is the patient's, and keeps them.
+        if (!release && com.example.hms.security.ClinicalActor.isAdministrativeLabReader()) {
+            com.example.hms.service.support.LabValueRedaction.chartResults(results);
+        }
         List<MedicationEntryDTO> medications = loadMedications(patient.getId(), hospitalId, readable, sources, restricted);
         List<ImagingEntryDTO> imaging = loadImaging(patient.getId(), hospitalId, readable, sources, patientCopy, restricted);
         List<ProcedureEntryDTO> procedures = loadProcedures(patient.getId(), readable, sources, restricted);

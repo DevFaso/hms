@@ -65,6 +65,10 @@ public class PatientLabResultController {
         List<PatientLabResultResponseDTO> results = patientLabResultService
             .getLabResultsForPatient(patientId, resolvedHospitalId, safeLimit, isLaboratoryStaff(auth));
         // QA D504: a list narrowed by the patient's opt-out says so.
+        // QA D5020 (class of D4152): an administrator reads which test, when and by whom, never the value.
+        if (com.example.hms.security.ClinicalActor.isAdministrativeLabReader()) {
+            results = com.example.hms.service.support.LabValueRedaction.patientLabResults(results);
+        }
         return ResponseEntity.ok().headers(recordsWithheld.forRead(auth, patientId, resolvedHospitalId)).body(results);
     }
 

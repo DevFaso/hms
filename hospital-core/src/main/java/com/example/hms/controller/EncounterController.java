@@ -502,7 +502,9 @@ public class EncounterController {
         Locale locale
     ) {
         AfterVisitSummaryDTO avs = encounterService.getAfterVisitSummary(encounterId);
-        return ResponseEntity.ok(avs);
+        // QA D5020 (class of D4152): an administrator's copy names the tests ordered, not their values.
+        return ResponseEntity.ok(com.example.hms.security.ClinicalActor.isAdministrativeLabReader()
+            ? com.example.hms.service.support.LabValueRedaction.afterVisitSummary(avs) : avs);
     }
     @PostMapping(value = "/{encounterId}/notes", consumes = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR','NURSE','MIDWIFE')")

@@ -101,8 +101,11 @@ public class MicroCultureController {
     ) {
         authUtils.requireAuth(auth);
         UUID scope = authUtils.resolveHospitalScope(auth, hospitalId, null, true);
-        return ResponseEntity.ok(microCultureService.getForHospital(
-            scope, status, PageRequest.of(page, Math.min(size, 200))));
+        Page<MicroCultureResponseDTO> cultures = microCultureService.getForHospital(
+            scope, status, PageRequest.of(page, Math.min(size, 200)));
+        // QA D5020 (class of D4152): an administrator reads the report's routing facts, not its growth or organisms.
+        return ResponseEntity.ok(com.example.hms.security.ClinicalActor.isAdministrativeLabReader()
+            ? cultures.map(com.example.hms.service.support.LabValueRedaction::microCulture) : cultures);
     }
 
     @GetMapping("/{cultureId}")
@@ -116,7 +119,10 @@ public class MicroCultureController {
     ) {
         authUtils.requireAuth(auth);
         UUID scope = authUtils.resolveHospitalScope(auth, hospitalId, null, false);
-        return ResponseEntity.ok(microCultureService.getCulture(cultureId, scope));
+        MicroCultureResponseDTO culture = microCultureService.getCulture(cultureId, scope);
+        // QA D5020 (class of D4152): an administrator reads the report's routing facts, not its growth or organisms.
+        return ResponseEntity.ok(com.example.hms.security.ClinicalActor.isAdministrativeLabReader()
+            ? com.example.hms.service.support.LabValueRedaction.microCulture(culture) : culture);
     }
 
     @PutMapping("/{cultureId}")

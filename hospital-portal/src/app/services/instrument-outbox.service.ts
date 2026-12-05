@@ -20,6 +20,11 @@ export interface OutboxMessage {
   messageType: string;
   /** Full HL7 text. Present only on single-message reads — list rows elide it. */
   payload?: string;
+  /**
+   * QA D5020: the HL7 text (and the result value in it) is kept for laboratory
+   * roles; an administrator's read carries the routing facts only.
+   */
+  payloadWithheld?: boolean;
   status: OutboxStatus;
   /**
    * OBX-11 of the message's observation (F final, P preliminary, C correction),

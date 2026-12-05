@@ -114,8 +114,13 @@ public class LabResultController {
             org.springframework.security.core.Authentication auth) {
         // QA D211: the patientId filter was ignored, and a non-laboratory
         // reader saw unreleased values here (D160 only fixed the per-patient read).
-        return ResponseEntity.ok(ApiResponseWrapper.success(labResultService.getLabResultsPage(
-            pageable, locale, patientId, labOrderId, PatientLabResultController.isLaboratoryStaff(auth))));
+        Page<LabResultResponseDTO> results = labResultService.getLabResultsPage(
+            pageable, locale, patientId, labOrderId, PatientLabResultController.isLaboratoryStaff(auth));
+        // QA D5020 (class of D4152): a super-admin with no lab-value role of their own browses the rows, not values.
+        return ResponseEntity.ok(ApiResponseWrapper.success(
+            com.example.hms.security.ClinicalActor.isAdministrativeLabReader()
+                ? results.map(com.example.hms.service.support.LabResultAdministrativeView::criticalResult)
+                : results));
     }
 
     @GetMapping("/pending-release")

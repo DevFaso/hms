@@ -43,6 +43,16 @@ public final class ClinicalActor {
         SecurityConstants.ROLE_RADIOLOGIST);
 
     /**
+     * QA D5020 (class of D4152, coordinator's decision 2026-11-28): the roles that read a lab result value.
+     * An administrator holding none of them on their own reads which test, for whom and when, never the value.
+     */
+    public static final Set<String> LAB_VALUE_READER_ROLES = Set.of(
+        SecurityConstants.ROLE_DOCTOR, SecurityConstants.ROLE_NURSE, SecurityConstants.ROLE_MIDWIFE,
+        SecurityConstants.ROLE_SURGEON, SecurityConstants.ROLE_ANESTHESIOLOGIST, SecurityConstants.ROLE_RADIOLOGIST,
+        SecurityConstants.ROLE_PHARMACIST, SecurityConstants.ROLE_LAB_TECHNICIAN, SecurityConstants.ROLE_LAB_SCIENTIST,
+        SecurityConstants.ROLE_LAB_MANAGER, SecurityConstants.ROLE_LAB_DIRECTOR, SecurityConstants.ROLE_QUALITY_MANAGER);
+
+    /**
      * QA D2120 review: the request attribute a refused clinical gate leaves for the 403 handler,
      * so the clinical sentence is used only when this gate is what refused. Its value is
      * {@link #REFUSED_ROLE} or {@link #REFUSED_IMPERSONATION}.
@@ -129,6 +139,18 @@ public final class ClinicalActor {
         Set<String> own = ownRoles(authentication);
         boolean admin = authorities(authentication).stream().anyMatch(ADMIN_ROLES::contains);
         return admin && own.stream().noneMatch(IMAGING_CLINICAL_ROLES::contains);
+    }
+
+    /**
+     * QA D5020 (class of D4152): the current caller reads lab results as an administrator only: they hold an
+     * administrative role (hospital admin, super-admin, organisation admin) and no {@link #LAB_VALUE_READER_ROLES
+     * lab-value role} of their own. Such a caller gets every lab result without its value, unit, range, flag or
+     * notes. A support session (impersonation) never counts as the clinician's own role.
+     */
+    public static boolean isAdministrativeLabReader() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        boolean admin = authorities(authentication).stream().anyMatch(ADMIN_ROLES::contains);
+        return admin && !holdsOwnRoleQuietly(authentication, LAB_VALUE_READER_ROLES.toArray(String[]::new));
     }
 
     static Set<String> ownRoles(Authentication authentication) {

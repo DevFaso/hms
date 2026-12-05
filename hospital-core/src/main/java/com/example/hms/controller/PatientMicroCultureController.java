@@ -54,6 +54,9 @@ public class PatientMicroCultureController {
     ) {
         authUtils.requireAuth(auth);
         UUID scope = authUtils.resolveHospitalScope(auth, hospitalId, null, false);
-        return ResponseEntity.ok(microCultureService.getForPatient(patientId, scope));
+        List<MicroCultureResponseDTO> cultures = microCultureService.getForPatient(patientId, scope);
+        // QA D5020 (class of D4152): an administrator reads the report's routing facts, not its growth or organisms.
+        return ResponseEntity.ok(com.example.hms.security.ClinicalActor.isAdministrativeLabReader()
+            ? com.example.hms.service.support.LabValueRedaction.microCultures(cultures) : cultures);
     }
 }

@@ -64,4 +64,12 @@ public final class LabResultAdministrativeView {
     public static List<LabResultResponseDTO> criticalResults(List<LabResultResponseDTO> clinical) {
         return clinical == null ? List.of() : clinical.stream().map(LabResultAdministrativeView::criticalResult).toList();
     }
+
+    /**
+     * QA D5020 (class of D4152): any list of results an administrator reads (the platform dashboard's recent
+     * results), with the same allowlist as the critical lists.
+     */
+    public static List<LabResultResponseDTO> results(List<LabResultResponseDTO> clinical) {
+        return criticalResults(clinical);
+    }
 }
