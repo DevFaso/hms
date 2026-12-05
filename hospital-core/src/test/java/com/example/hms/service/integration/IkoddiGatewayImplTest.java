@@ -245,6 +245,22 @@ class IkoddiGatewayImplTest {
         one.verify();
     }
 
+    @Test
+    @DisplayName("D5800: IKODDI only receives normalised text, never an ô or a guillemet")
+    void providerReceivesNormalisedText() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://ikoddi.test/api/v1");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("https://ikoddi.test/api/v1/groups/org-1/sms"))
+            .andExpect(jsonPath("$.message").value("Contactez l'hopital. Répondez \" 1 \" a Gué"))
+            .andRespond(withSuccess("{\"status\":0}", MediaType.APPLICATION_JSON));
+        IkoddiGatewayImpl gateway = new IkoddiGatewayImpl(builder.build(), true, "key-123", "org-1", "otp-app-1",
+            "HMS", "BF", "226", SmsRecipientAllowlist.unrestricted());
+
+        gateway.sendSms(List.of("+22670707070"), "Contactez l’hôpital. Répondez « 1 » à Gué", null);
+
+        server.verify();
+    }
+
     @org.junit.jupiter.api.Test
     void textsWriteTheGraveAOperatorsDrop() {
         org.assertj.core.api.Assertions.assertThat(
