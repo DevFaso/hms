@@ -20,6 +20,7 @@ import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -115,15 +116,13 @@ public class KeyRingReEncryptionService {
                 activeIds.put(family, active);
             }
         }
+        List<EncryptedColumn> columns = registry.columns().stream()
+            .filter(column -> runsOn(column, postgres)).toList();
         List<ReEncryptionReport.ColumnResult> results = new ArrayList<>();
         int budget = maxRows;
         boolean moreRemaining = false;
         boolean anyFailed = false;
-        for (EncryptedColumn column : registry.columns()) {
-            if (keyRings.ring(column.family()).isEmpty()
-                || (column.shape() == EncryptedColumn.Shape.SEALED_JSON && !postgres)) {
-                continue;
-            }
+        for (EncryptedColumn column : columns) {
             if (budget <= 0) {
                 moreRemaining = true;
                 break;
@@ -142,6 +141,18 @@ public class KeyRingReEncryptionService {
                 results.add(pass.result());
             }
         }
+        return report(activeIds, results, moreRemaining, anyFailed);
+    }
+
+    /** A column with no key to work with, or a shape this database cannot express, is not part of the run. */
+    private boolean runsOn(EncryptedColumn column, boolean postgres) {
+        return !keyRings.ring(column.family()).isEmpty()
+            && (column.shape() != EncryptedColumn.Shape.SEALED_JSON || postgres);
+    }
+
+    private static ReEncryptionReport report(Map<EncryptedColumn.Family, String> activeIds,
+                                             List<ReEncryptionReport.ColumnResult> results,
+                                             boolean moreRemaining, boolean anyFailed) {
         long examined = 0;
         long moved = 0;
         long changed = 0;
@@ -203,8 +214,8 @@ public class KeyRingReEncryptionService {
                     cutShort = true;
                     return;
                 }
-                Integer size = tx.execute(status -> page(limit));
-                if (size == null || size < limit) {
+                int size = Objects.requireNonNullElse(tx.execute(status -> page(limit)), 0);
+                if (size < limit) {
                     return;
                 }
             }

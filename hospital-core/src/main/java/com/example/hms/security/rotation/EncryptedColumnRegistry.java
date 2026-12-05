@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Every column that holds key-ring ciphertext.
@@ -47,8 +48,11 @@ public class EncryptedColumnRegistry {
 
     private final EntityManagerFactory entityManagerFactory;
 
-    private volatile List<EncryptedColumn> columns;
-    private volatile List<String> unsupported = List.of();
+    /** What one reading of the mappings found: both lists immutable, published together. */
+    private record Discovery(List<EncryptedColumn> columns, List<String> unsupported) {
+    }
+
+    private final AtomicReference<Discovery> discovery = new AtomicReference<>();
 
     public EncryptedColumnRegistry(EntityManagerFactory entityManagerFactory) {
         this.entityManagerFactory = entityManagerFactory;
@@ -56,21 +60,25 @@ public class EncryptedColumnRegistry {
 
     /** Every encrypted column, in a stable order. */
     public List<EncryptedColumn> columns() {
-        List<EncryptedColumn> known = columns;
-        if (known == null) {
-            known = discover();
-            columns = known;
-        }
-        return known;
+        return discovered().columns();
     }
 
     /** {@code Entity.attribute} of each encrypted attribute that could not be turned into a column. */
     public List<String> unsupported() {
-        columns();
-        return unsupported;
+        return discovered().unsupported();
     }
 
-    private synchronized List<EncryptedColumn> discover() {
+    private Discovery discovered() {
+        Discovery known = discovery.get();
+        if (known == null) {
+            // Two first callers may both read the mappings; they find the same thing.
+            known = discover();
+            discovery.set(known);
+        }
+        return known;
+    }
+
+    private Discovery discover() {
         Map<String, EncryptedColumn> found = new LinkedHashMap<>();
         Set<String> skipped = new TreeSet<>();
         SessionFactoryImplementor factory = entityManagerFactory.unwrap(SessionFactoryImplementor.class);
@@ -80,11 +88,10 @@ public class EncryptedColumnRegistry {
         }
         List<EncryptedColumn> all = new ArrayList<>(found.values());
         all.sort(Comparator.comparing(EncryptedColumn::label));
-        unsupported = List.copyOf(skipped);
         if (!skipped.isEmpty()) {
             log.warn("Encrypted attributes outside the rotation registry: {}", skipped);
         }
-        return List.copyOf(all);
+        return new Discovery(List.copyOf(all), List.copyOf(skipped));
     }
 
     private static String key(EncryptedColumn column) {

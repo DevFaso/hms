@@ -22,9 +22,9 @@ public record EncryptedColumn(Family family, String table, String idColumn, Stri
     public enum Shape { TEXT, SEALED_JSON }
 
     /** A plain identifier, bare or in double quotes (some mappings quote a schema or a reserved word). */
-    private static final String NAME = "(?:[A-Za-z_][A-Za-z0-9_]*|\"[A-Za-z_][A-Za-z0-9_]*\")";
-    private static final Pattern TABLE = Pattern.compile(NAME + "(?:\\." + NAME + ")?");
-    private static final Pattern COLUMN = Pattern.compile(NAME);
+    private static final String NAME = "(?:[A-Za-z_]\\w*|\"[A-Za-z_]\\w*\")";
+    private static final Pattern QUALIFIED_NAME = Pattern.compile(NAME + "(?:\\." + NAME + ")?");
+    private static final Pattern SIMPLE_NAME = Pattern.compile(NAME);
 
     /**
      * The names go into SQL text (identifiers cannot be bound), so they are held to plain identifiers.
@@ -32,8 +32,8 @@ public record EncryptedColumn(Family family, String table, String idColumn, Stri
      */
     public static boolean plainIdentifiers(String table, String idColumn, String column) {
         return table != null && idColumn != null && column != null
-            && TABLE.matcher(table).matches() && COLUMN.matcher(idColumn).matches()
-            && COLUMN.matcher(column).matches();
+            && QUALIFIED_NAME.matcher(table).matches() && SIMPLE_NAME.matcher(idColumn).matches()
+            && SIMPLE_NAME.matcher(column).matches();
     }
 
     public EncryptedColumn {

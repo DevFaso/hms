@@ -6,6 +6,8 @@ package com.example.hms.security.rotation;
  */
 final class EncryptedColumnSql {
 
+    private static final String WHERE = " WHERE ";
+
     private final EncryptedColumn column;
     private final String value;
 
@@ -28,7 +30,7 @@ final class EncryptedColumnSql {
             ? value + " LIKE ?"
             : "(" + value + " LIKE ? OR (" + value + " LIKE ? AND " + value + " NOT LIKE ?))";
         return "SELECT " + column.idColumn() + " AS id, " + value + " AS val FROM " + column.table()
-            + " WHERE " + stale
+            + WHERE + stale
             + (afterId ? " AND " + column.idColumn() + " > ?" : "")
             + " ORDER BY " + column.idColumn() + " LIMIT ?";
     }
@@ -40,16 +42,16 @@ final class EncryptedColumnSql {
     String swap() {
         if (column.shape() == EncryptedColumn.Shape.SEALED_JSON) {
             return "UPDATE " + column.table() + " SET " + column.column()
-                + " = jsonb_build_object('sealed', CAST(? AS TEXT)) WHERE " + column.idColumn()
+                + " = jsonb_build_object('sealed', CAST(? AS TEXT))" + WHERE + column.idColumn()
                 + " = ? AND " + value + " = ?";
         }
-        return "UPDATE " + column.table() + " SET " + column.column() + " = ? WHERE " + column.idColumn()
+        return "UPDATE " + column.table() + " SET " + column.column() + " = ?" + WHERE + column.idColumn()
             + " = ? AND " + column.column() + " = ?";
     }
 
     /** Whether any value is in the unversioned format: parameter (legacyLike). */
     String anyLegacy() {
-        return "SELECT 1 FROM " + column.table() + " WHERE " + value + " LIKE ? LIMIT 1";
+        return "SELECT 1 FROM " + column.table() + WHERE + value + " LIKE ? LIMIT 1";
     }
 
     /**
@@ -61,6 +63,6 @@ final class EncryptedColumnSql {
         int from = prefixLength + 1;
         String rest = "SUBSTRING(" + value + " FROM " + from + ")";
         return "SELECT DISTINCT CAST(SUBSTRING(" + value + " FROM " + from + " FOR POSITION(':' IN " + rest
-            + ") - 1) AS VARCHAR(64)) AS kid FROM " + column.table() + " WHERE " + value + " LIKE ?";
+            + ") - 1) AS VARCHAR(64)) AS kid FROM " + column.table() + WHERE + value + " LIKE ?";
     }
 }

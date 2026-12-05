@@ -5,6 +5,7 @@ import com.example.hms.security.EncryptionKeyHolder;
 import com.example.hms.security.crypto.EncryptionKeyRing;
 import com.example.hms.security.crypto.EncryptionKeyRingException;
 import com.example.hms.security.crypto.TotpSecretEncryptor;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -134,7 +135,8 @@ class EncryptionKeyUsageScannerTest {
         EncryptionKeyRingStartupCheck check = new EncryptionKeyRingStartupCheck(scanner(RotationTestDb.totp("")),
             "strict");
 
-        assertThatThrownBy(() -> check.run(new DefaultApplicationArguments()))
+        DefaultApplicationArguments arguments = new DefaultApplicationArguments();
+        assertThatThrownBy(() -> check.run(arguments))
             .isInstanceOf(EncryptionKeyRingException.class)
             .hasMessageContaining("FIELD [k9]")
             .satisfies(ex -> assertThat(ex.getMessage()).doesNotContain(RotationTestDb.b64(2)));
@@ -156,7 +158,7 @@ class EncryptionKeyUsageScannerTest {
 
     @Test
     @DisplayName("startup check, warn (default): the boot never fails; the result arrives for the health details")
-    void warnNeverBlocksTheBoot() throws Exception {
+    void warnNeverBlocksTheBoot() {
         noteUnder(RotationTestDb.fieldRing("k9", 9));
         EncryptionKeyHolder.setRingForTesting(RotationTestDb.fieldRing("k2", 2));
         EncryptionKeyRingStartupCheck check = new EncryptionKeyRingStartupCheck(scanner(RotationTestDb.totp("")),
@@ -164,11 +166,7 @@ class EncryptionKeyUsageScannerTest {
 
         check.run(new DefaultApplicationArguments());
 
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (check.last() == null && System.nanoTime() < deadline) {
-            Thread.sleep(20);
-        }
-        assertThat(check.last()).isNotNull();
+        Awaitility.await().atMost(10, TimeUnit.SECONDS).until(() -> check.last() != null);
         assertThat(check.last().families().get(EncryptedColumn.Family.FIELD).missingKeyIds()).containsExactly("k9");
     }
 

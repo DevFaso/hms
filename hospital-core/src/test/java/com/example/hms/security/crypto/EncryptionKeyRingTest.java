@@ -3,6 +3,7 @@ package com.example.hms.security.crypto;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import javax.crypto.SecretKey;
 import java.util.Base64;
 import java.util.HexFormat;
 
@@ -61,7 +62,7 @@ class EncryptionKeyRingTest {
         EncryptionKeyRing ring = ring(b64(1), " k2:" + b64(2) + " , 2027-01:" + b64(3) + ",", "2027-01");
         assertThat(ring.activeKeyId()).isEqualTo("2027-01");
         assertThat(ring.activeKey().getEncoded()).isEqualTo(raw(3));
-        assertThat(ring.key("k2")).get().extracting(k -> k.getEncoded()).isEqualTo(raw(2));
+        assertThat(ring.key("k2")).get().extracting(SecretKey::getEncoded).isEqualTo(raw(2));
         assertThat(ring.legacyKey().getEncoded()).isEqualTo(raw(1));
         assertThat(ring.keyIds()).containsExactly("legacy", "k2", "2027-01");
         assertThat(ring.key("nope")).isEmpty();
@@ -80,7 +81,8 @@ class EncryptionKeyRingTest {
         EncryptionKeyRing ring = ring("", "k2:" + b64(2), "k2");
         assertThat(ring.activeKeyId()).isEqualTo("k2");
         assertThat(ring.legacyKey()).isNull();
-        assertThatThrownBy(() -> ring("", "k2:" + b64(2), ""))
+        String listedOnly = "k2:" + b64(2);
+        assertThatThrownBy(() -> ring("", listedOnly, ""))
             .isInstanceOf(EncryptionKeyRingException.class).hasMessageContaining(ACTIVE);
     }
 

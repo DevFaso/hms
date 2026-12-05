@@ -91,7 +91,8 @@ class KeyRingCipherTest {
                 assertThat(ex.getMessage()).contains("Failed to decrypt").doesNotContain(stored);
             });
         String legacy = CIPHER.encrypt(OLD, PLAIN);
-        assertThatThrownBy(() -> CIPHER.decrypt(ring(b64(9), "", ""), legacy))
+        EncryptionKeyRing otherLegacy = ring(b64(9), "", "");
+        assertThatThrownBy(() -> CIPHER.decrypt(otherLegacy, legacy))
             .isInstanceOf(EncryptionKeyRingException.class).hasMessageContaining("Failed to decrypt");
     }
 
@@ -129,7 +130,8 @@ class KeyRingCipherTest {
     @Test
     @DisplayName("no active key: encryption is refused")
     void noActiveKey() {
-        assertThatThrownBy(() -> CIPHER.encrypt(EncryptionKeyRing.empty(), PLAIN))
+        EncryptionKeyRing none = EncryptionKeyRing.empty();
+        assertThatThrownBy(() -> CIPHER.encrypt(none, PLAIN))
             .isInstanceOf(EncryptionKeyRingException.class);
     }
 }
