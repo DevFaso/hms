@@ -123,10 +123,15 @@ public class PharmacyClaimExportService {
                 + "\"provider\":{\"reference\":" + quote("Organization/" + id(c.getHospital() != null ? c.getHospital().getId() : null)) + "},"
                 + returnAdjustment(c)
                 + "\"total\":{"
-                + "\"value\":" + (c.getAmount() != null ? c.netAmount().toPlainString() : "0")
+                + "\"value\":" + (c.getAmount() != null ? fhirDecimal(c.netAmount()) : "0")
                 + ",\"currency\":" + quote(c.getCurrency() != null ? c.getCurrency() : "XOF")
                 + "}"
                 + "}";
+    }
+
+    /** A FHIR decimal: the wire format (plain digits, a point), never the reader's display. */
+    private static String fhirDecimal(java.math.BigDecimal value) {
+        return value.toPlainString();
     }
 
     /** What the patient's returns took off a claim; zero when none. */
@@ -146,9 +151,9 @@ public class PharmacyClaimExportService {
         String currency = quote(c.getCurrency() != null ? c.getCurrency() : "XOF");
         return "\"extension\":["
                 + "{\"url\":" + quote(EXT_ORIGINAL_AMOUNT) + ",\"valueMoney\":{\"value\":"
-                + c.getAmount().toPlainString() + ",\"currency\":" + currency + "}},"
+                + fhirDecimal(c.getAmount()) + ",\"currency\":" + currency + "}},"
                 + "{\"url\":" + quote(EXT_RETURNED_AMOUNT) + ",\"valueMoney\":{\"value\":"
-                + nzReturned(c).toPlainString() + ",\"currency\":" + currency + "}}"
+                + fhirDecimal(nzReturned(c)) + ",\"currency\":" + currency + "}}"
                 + "],";
     }
 
