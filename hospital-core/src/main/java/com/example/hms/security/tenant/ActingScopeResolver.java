@@ -3,8 +3,10 @@ package com.example.hms.security.tenant;
 import com.example.hms.enums.FacilityType;
 import com.example.hms.exception.HospitalScopeRefusedException;
 import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
+import com.example.hms.security.ActingHospitalRoles;
 import com.example.hms.security.HospitalScopeResponses;
 import com.example.hms.security.HospitalUserDetails;
+import com.example.hms.security.SuperAdminAuthorities;
 import com.example.hms.security.audit.CrossTenantReadAudit;
 import com.example.hms.security.auth.TenantRoleAssignment;
 import com.example.hms.security.auth.TenantRoleAssignmentAccessor;
@@ -96,16 +98,38 @@ public class ActingScopeResolver {
      * @param localUserId the caller's local user id; {@code null} gives the
      *                    {@code NO_LOCAL_USER} context
      * @param username    the caller's principal name, carried for logs and audit
+     * @param sessionRoles the roles the session was opened with
+     *                     ({@link ActingHospitalRoles#sessionRolesOf}); {@code null} keeps every assignment
      */
-    public HospitalContext liveContext(UUID localUserId, String username) {
+    public HospitalContext sessionContext(UUID localUserId, String username, Set<String> sessionRoles) {
         if (localUserId == null) {
             return unlinkedContext(username);
         }
-        return liveContext(localUserId, username, assignmentAccessor.findAssignmentsForUser(localUserId));
+        return sessionContext(localUserId, username, assignmentAccessor.findAssignmentsForUser(localUserId),
+            sessionRoles);
     }
 
     /**
-     * {@link #liveContext(UUID, String)} over assignments already loaded.
+     * QA D5204: the request's context for a session opened with {@code sessionRoles}: built from
+     * the assignments the session acts through ({@link ActingHospitalRoles#ofSession}), so its
+     * hospitals and the roles counted at each are the session's. The provider confinement alone
+     * still reads every assignment: it only ever restricts.
+     *
+     * @param assignments  every assignment of the account
+     * @param sessionRoles the session's roles; {@code null} keeps every assignment
+     */
+    public static HospitalContext sessionContext(UUID localUserId, String username,
+                                                 List<TenantRoleAssignment> assignments, Set<String> sessionRoles) {
+        HospitalContext context = liveContext(localUserId, username, ActingHospitalRoles.ofSession(assignments, sessionRoles));
+        Set<FacilityType> confinedTo = providerFacilityTypes(assignments);
+        if (confinedTo.equals(context.getProviderFacilityTypes())) {
+            return context;
+        }
+        return context.toBuilder().providerFacilityTypes(Collections.unmodifiableSet(confinedTo)).build();
+    }
+
+    /**
+     * {@link #sessionContext(UUID, String, Set)} over assignments already loaded, every one of them.
      * Inactive rows are ignored.
      */
     public static HospitalContext liveContext(UUID localUserId, String username,
@@ -466,6 +490,12 @@ public class ActingScopeResolver {
         }
         HospitalContext narrowed = context.actingAt(requestedHospitalId);
         HospitalContextHolder.narrow(narrowed);
+        // QA D5204: the request's roles follow it to the hospital it now acts at.
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null) {
+            SecurityContextHolder.getContext().setAuthentication(
+                SuperAdminAuthorities.reconcile(authentication, narrowed));
+        }
         return new ActingScope.Pinned(requestedHospitalId, ActingScope.Source.REQUESTED);
     }
 
@@ -515,7 +545,8 @@ public class ActingScopeResolver {
             || !(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes)) {
             return HospitalContext.empty();
         }
-        HospitalContext live = withHeader(liveContext(details.getUserId(), details.getUsername()), attributes.getRequest());
+        HospitalContext live = withHeader(sessionContext(details.getUserId(), details.getUsername(),
+            ActingHospitalRoles.sessionRolesOf(auth)), attributes.getRequest());
         HospitalContextHolder.setContext(live);
         attributes.registerDestructionCallback(LAZY_CONTEXT_CLEANUP, HospitalContextHolder::clear,
             RequestAttributes.SCOPE_REQUEST);

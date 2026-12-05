@@ -40,7 +40,7 @@ public class AuthBootstrapServiceImpl implements AuthBootstrapService {
 
     @Override
     @Transactional
-    public SessionBootstrapResponseDTO resolveCurrentSession(String username) {
+    public SessionBootstrapResponseDTO resolveCurrentSession(String username, java.util.Set<String> sessionRoles) {
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new ResourceNotFoundException("user.notFoundByUsername", username));
 
@@ -68,10 +68,13 @@ public class AuthBootstrapServiceImpl implements AuthBootstrapService {
         // r81: a user who works somewhere is offered the hospitals where they work; one where they
         // are only registered as a patient is theirs through the patient portal, which reads no
         // hospital list. A patient-only user keeps every hospital that registered them.
-        boolean worksSomewhere = assignments.stream()
+        // QA D5204: the hospitals offered are those the session may act at, where its roles are held.
+        List<TenantRoleAssignment> sessionAssignments =
+                com.example.hms.security.ActingHospitalRoles.ofSession(assignments, sessionRoles);
+        boolean worksSomewhere = sessionAssignments.stream()
                 .anyMatch(a -> a.active() && a.roleCode() != null && !a.roleCode().isBlank()
                         && !isPatientRole(a.roleCode()));
-        List<UUID> permittedHospitalIds = assignments.stream()
+        List<UUID> permittedHospitalIds = sessionAssignments.stream()
                 .filter(TenantRoleAssignment::active)
                 .filter(a -> !worksSomewhere || !isPatientRole(a.roleCode()))
                 .map(TenantRoleAssignment::hospitalId)
@@ -81,7 +84,7 @@ public class AuthBootstrapServiceImpl implements AuthBootstrapService {
 
         // r81: the primary hospital is one where the user works when they work somewhere; a
         // hospital where they are only registered as a patient comes after it.
-        UUID primaryHospitalId = assignments.stream()
+        UUID primaryHospitalId = sessionAssignments.stream()
                 .filter(TenantRoleAssignment::active)
                 .filter(a -> a.hospitalId() != null && !isPatientRole(a.roleCode()))
                 .map(TenantRoleAssignment::hospitalId)

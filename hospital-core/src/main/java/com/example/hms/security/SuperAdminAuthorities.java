@@ -18,6 +18,10 @@ import java.util.Set;
  * {@code @PreAuthorize} expression and {@code SecurityConfig} matcher that
  * names SUPER_ADMIN becomes live at once. The rule itself is
  * {@link RoleExpansion#reconcile}.
+ *
+ * <p>QA D5204: then the roles follow the hospital the request acts at
+ * ({@link ActingHospitalRoles#authoritiesAt}): a role the caller holds only at
+ * another hospital is no authority of this request.
  */
 public final class SuperAdminAuthorities {
 
@@ -37,7 +41,9 @@ public final class SuperAdminAuthorities {
         List<String> current = authentication.getAuthorities().stream()
             .map(GrantedAuthority::getAuthority)
             .toList();
-        Set<String> reconciled = RoleExpansion.reconcile(current, context.isSuperAdmin(), context.getAssignedRoles());
+        boolean verifiedSuperAdmin = context.isSuperAdmin();
+        Set<String> reconciled = ActingHospitalRoles.authoritiesAt(
+            RoleExpansion.reconcile(current, verifiedSuperAdmin, context.getAssignedRoles()), context, verifiedSuperAdmin);
         if (reconciled.size() == current.size()) {
             return authentication;
         }

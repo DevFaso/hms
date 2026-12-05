@@ -17,5 +17,15 @@ public interface AuthBootstrapService {
      * @param username the authenticated principal's username (never null)
      * @return authoritative session context populated from the DB
      */
-    SessionBootstrapResponseDTO resolveCurrentSession(String username);
+    default SessionBootstrapResponseDTO resolveCurrentSession(String username) {
+        return resolveCurrentSession(username, null);
+    }
+
+    /**
+     * QA D5204: {@link #resolveCurrentSession(String)} for a session opened with
+     * {@code sessionRoles}: the hospitals offered are those where the session's
+     * roles are held ({@code ActingHospitalRoles}), the only ones it may act at.
+     * {@code null} offers every hospital of the account.
+     */
+    SessionBootstrapResponseDTO resolveCurrentSession(String username, java.util.Set<String> sessionRoles);
 }
