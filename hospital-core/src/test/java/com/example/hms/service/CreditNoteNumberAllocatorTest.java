@@ -30,10 +30,19 @@ class CreditNoteNumberAllocatorTest {
     @Test
     void theFirstCreditNoteOfTheYearStartsTheSeries() {
         Hospital hospital = hospital("chu-ouaga");
-        when(repository.findForUpdate(hospital.getId(), 2026)).thenReturn(Optional.empty());
+        CreditNoteNumberSequence ensured = new CreditNoteNumberSequence();
+        ensured.setHospitalId(hospital.getId());
+        ensured.setSequenceYear(2026);
+        ensured.setLastValue(0L);
+        when(repository.findForUpdate(hospital.getId(), 2026)).thenReturn(Optional.of(ensured));
         when(repository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
 
         assertThat(allocator.next(hospital, LocalDate.of(2026, 12, 5))).isEqualTo("CHUOUAGA-AV-2026-000001");
+
+        // The row is ensured before it is locked: two first credit notes never collide on creating it.
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(repository);
+        order.verify(repository).ensureRow(hospital.getId(), 2026);
+        order.verify(repository).findForUpdate(hospital.getId(), 2026);
     }
 
     @Test

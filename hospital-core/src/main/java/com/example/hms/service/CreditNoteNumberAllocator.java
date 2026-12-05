@@ -21,8 +21,9 @@ import java.util.Locale;
  * the counter back with it. The series has no gap, and a number is never reused: a reversed credit note keeps its
  * number. Credit notes are rare, so holding the counter for the length of one write costs nothing.
  *
- * <p>The very first credit note of a year inserts the counter row. When two requests race on that insert the
- * loser's transaction fails on the unique key and nothing is written; the retry finds the winner's row.
+ * <p>The very first credit note of a year creates the counter row with {@code INSERT … ON CONFLICT DO NOTHING}:
+ * when two requests race on it the second waits for the first, inserts nothing, and takes the next number from
+ * the same row. Neither fails.
  */
 @Service
 @RequiredArgsConstructor
@@ -36,9 +37,11 @@ public class CreditNoteNumberAllocator {
     @Transactional(propagation = Propagation.MANDATORY)
     public String next(Hospital hospital, LocalDate today) {
         int year = today.getYear();
-        // The first credit note of the year has no row yet: a new one is filled in by the series itself.
+        // The row is created first, in a way two first credit notes of a year cannot collide on; then it is
+        // locked and advanced. All of it in the credit note's own transaction.
+        sequenceRepository.ensureRow(hospital.getId(), year);
         CreditNoteNumberSequence sequence = sequenceRepository.findForUpdate(hospital.getId(), year)
-            .orElseGet(CreditNoteNumberSequence::new);
+            .orElseThrow(() -> new IllegalStateException("credit-note counter row missing after it was ensured"));
         long value = sequence.advance(hospital.getId(), year);
         sequenceRepository.saveAndFlush(sequence);
         return format(InvoiceNumberAllocator.prefixOf(hospital), year, value);

@@ -69,6 +69,7 @@ class CreditNoteNumberGuardTest {
             .as("the number is taken in the caller's transaction: a refused credit note leaves no gap")
             .contains("Propagation.MANDATORY")
             .doesNotContain("REQUIRES_NEW")
+            .contains("ensureRow(")
             .contains("findForUpdate(");
     }
 
