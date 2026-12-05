@@ -31,6 +31,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
+import com.example.hms.security.ClinicalActor;
+import com.example.hms.service.support.LabValueRedaction;
 
 /**
  * Microbiology culture reports (P3 #19).
@@ -101,8 +103,11 @@ public class MicroCultureController {
     ) {
         authUtils.requireAuth(auth);
         UUID scope = authUtils.resolveHospitalScope(auth, hospitalId, null, true);
-        return ResponseEntity.ok(microCultureService.getForHospital(
-            scope, status, PageRequest.of(page, Math.min(size, 200))));
+        Page<MicroCultureResponseDTO> cultures = microCultureService.getForHospital(
+            scope, status, PageRequest.of(page, Math.min(size, 200)));
+        // QA D5020 (class of D4152): an administrator reads the report's routing facts, not its growth or organisms.
+        return ResponseEntity.ok(ClinicalActor.isAdministrativeLabReader()
+            ? cultures.map(LabValueRedaction::microCulture) : cultures);
     }
 
     @GetMapping("/{cultureId}")
@@ -116,7 +121,10 @@ public class MicroCultureController {
     ) {
         authUtils.requireAuth(auth);
         UUID scope = authUtils.resolveHospitalScope(auth, hospitalId, null, false);
-        return ResponseEntity.ok(microCultureService.getCulture(cultureId, scope));
+        MicroCultureResponseDTO culture = microCultureService.getCulture(cultureId, scope);
+        // QA D5020 (class of D4152): an administrator reads the report's routing facts, not its growth or organisms.
+        return ResponseEntity.ok(ClinicalActor.isAdministrativeLabReader()
+            ? LabValueRedaction.microCulture(culture) : culture);
     }
 
     @PutMapping("/{cultureId}")

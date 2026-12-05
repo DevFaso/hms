@@ -94,7 +94,22 @@ export class LabOutboxComponent implements OnInit {
   /** Display-only reading of the open message; null = show the raw text only. */
   detailSummary = computed(() => {
     const d = this.detail();
-    return d ? parseHl7Summary(d.message.payload) : null;
+    if (!d) {
+      return null;
+    }
+    // QA D5020: no HL7 text for an administrator, so the summary comes from the row's own routing facts.
+    if (d.message.payloadWithheld) {
+      return {
+        messageType: d.message.messageType,
+        patientName: d.message.patientName ?? null,
+        test: d.message.testName ?? null,
+        value: null,
+        unit: null,
+        flag: null,
+        resultStatus: d.message.resultStatus ?? null,
+      };
+    }
+    return parseHl7Summary(d.message.payload);
   });
   /** One line per HL7 segment (CR, LF or CRLF), never the stored payload rewritten. */
   detailLines = computed(() => hl7SegmentLines(this.detail()?.message.payload));

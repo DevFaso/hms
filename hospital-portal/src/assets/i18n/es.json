@@ -2048,6 +2048,10 @@
       "PASSWORD_RESET_COMPLETED": "Restablecimiento de contraseña completado",
       "PASSWORD_RESET_LINK_SMS": "Enlace de restablecimiento de contraseña enviado por SMS",
       "PASSWORD_RESET_LINK": "Enlace de restablecimiento de contraseña enviado",
+      "SMS_TRANSPORT_UNCONFIRMED": "Envío de SMS sin confirmar",
+      "SMS_TRANSPORT_FAILURE": "Falló el envío del SMS",
+      "OTP_REQUEST_GENERIC": "Código de verificación solicitado",
+      "OTP_CONFIRM_GENERIC": "Código de verificación confirmado",
       "OTP_DISPATCHED": "Código de verificación enviado al {{phone}}",
       "OTP_CONFIRMED": "Código de verificación confirmado para el {{phone}}",
       "MFA_SIGNIN_ROLE_LOST": "Inicio de sesión con doble factor rechazado: el rol elegido al iniciar sesión ya no se tiene",
@@ -3376,6 +3380,7 @@
     "DAYS": "{{days}} d {{hours}} h"
   },
   "COMMON": {
+    "VALUE_WITHHELD": "No mostrado",
     "ACTION": "Acción",
     "ACTIONS": "Acciones",
     "ACTIVE": "Activo",
@@ -5435,6 +5440,7 @@
     "DETAIL_ERROR": "No se pudo cargar el mensaje.",
     "DETAIL_TITLE": "Mensaje de la bandeja de salida",
     "PAYLOAD": "Contenido HL7",
+    "PAYLOAD_WITHHELD": "El mensaje HL7 y el valor del resultado solo se muestran al laboratorio.",
     "SIBLINGS": "Otros mensajes de esta orden",
     "PAGE_OF": "Página {{page}} de {{total}}",
     "SUMMARY": "Summary",
@@ -8011,6 +8017,8 @@
         "USER": "Usuario"
       },
       "AUDIT_EVENT_TYPE": {
+        "SMS_DISPATCH_UNCONFIRMED": "Envío de SMS sin confirmar",
+        "SMS_DISPATCH_FAILED": "Envío de SMS rechazado",
         "ACCESS": "Acceso",
         "ACCOUNT_LOCKED": "Cuenta bloqueada",
         "ACCOUNT_UNLOCKED": "Cuenta desbloqueada",
@@ -8668,6 +8676,7 @@
       },
       "AUDIT_ENTITY_TYPE": {
         "UPLOAD": "Envío de archivo",
+        "SMS": "Mensaje SMS",
         "PUSH_DEVICE": "Dispositivo de notificaciones",
         "CONTROLLED_STOCK_WITNESS": "Confirmación del testigo de estupefaciente",
         "TRANSFUSION_BEDSIDE_VERIFIER": "Segundo control a pie de cama de una transfusión",

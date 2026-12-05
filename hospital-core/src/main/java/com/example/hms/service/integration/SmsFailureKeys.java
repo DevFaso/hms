@@ -30,9 +30,35 @@ public final class SmsFailureKeys {
     public static final String RECIPIENT_NOT_SUPPORTED = "sms.recipient.notSupported";
     public static final String MESSAGE_REQUIRED = "sms.message.required";
 
+    public static final String INVALID_SENDER = "sms.provider.invalidSender";
+
+    /** A provider response without its potentially sensitive response body or request URI. */
+    public static final class ProviderFailure extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+        private final int status;
+
+        public ProviderFailure(String key, int status) {
+            super(key);
+            this.status = status;
+        }
+
+        public int status() {
+            return status;
+        }
+    }
+
     /** Every key a send failure can carry. */
     public static final List<String> ALL =
-        List.of(REJECTED, UNKNOWN_OUTCOME, AUTH_FAILED, UNREACHABLE, RECIPIENT_NOT_SUPPORTED, MESSAGE_REQUIRED);
+        List.of(REJECTED, UNKNOWN_OUTCOME, AUTH_FAILED, UNREACHABLE, RECIPIENT_NOT_SUPPORTED, MESSAGE_REQUIRED, INVALID_SENDER);
+
+    /** Only catalogued reasons may cross the transport boundary. */
+    public static String reason(RuntimeException failure, String fallback) {
+        String key = failure.getMessage();
+        if (SmsRecipientAllowlist.KEY_NOT_ALLOWLISTED.equals(key) || (key != null && ALL.contains(key))) {
+            return key;
+        }
+        return fallback;
+    }
 
     private SmsFailureKeys() {
     }

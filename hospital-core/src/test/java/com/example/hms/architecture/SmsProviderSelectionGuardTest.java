@@ -47,6 +47,11 @@ class SmsProviderSelectionGuardTest {
     @Import({IkoddiGatewayImpl.class, OrangeSmsGatewayImpl.class, IkoddiSmsServiceImpl.class, MockSmsServiceImpl.class})
     static class SmsBeans {
         @Bean
+        com.example.hms.service.AuditEventLogService auditEventLogService() {
+            return org.mockito.Mockito.mock(com.example.hms.service.AuditEventLogService.class);
+        }
+
+        @Bean
         RestClient.Builder restClientBuilder() {
             return RestClient.builder();
         }

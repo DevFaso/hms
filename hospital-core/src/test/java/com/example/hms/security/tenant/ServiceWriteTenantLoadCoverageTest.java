@@ -225,7 +225,7 @@ class ServiceWriteTenantLoadCoverageTest {
         entry("UserRoleHospitalAssignmentServiceImpl.deleteAssignment#deleteById", "assignment administration; findChangeable applies its own change rules"),
         entry("UserRoleHospitalAssignmentServiceImpl.findAllChangeable#findById", "assignment administration with its own change rules"),
         entry("UserRoleHospitalAssignmentServiceImpl.findChangeable#findById", "assignment administration with its own change rules"),
-        entry("UserRoleHospitalAssignmentServiceImpl.sendNotifications#findById", "notifies about an assignment just written"));
+        entry("UserRoleHospitalAssignmentServiceImpl.deliverPendingInvitation#findById", "notifies about an assignment just written"));
 
     @Test
     @DisplayName("every service write that loads a hospital-owned row by id checks the tenant, or is recorded")

@@ -4360,4 +4360,9 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <changeSet id="V490-activation-sms-accepted-at" author="hms-team">
+        <sqlFile path="V490__activation_sms_accepted_at.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
 </databaseChangeLog>
