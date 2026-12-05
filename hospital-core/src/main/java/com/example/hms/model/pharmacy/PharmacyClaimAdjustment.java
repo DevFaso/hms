@@ -35,6 +35,10 @@ import java.util.UUID;
     indexes = {
         @Index(name = "idx_pca_claim", columnList = "claim_id"),
         @Index(name = "idx_pca_dispense", columnList = "dispense_id")
+    },
+    uniqueConstraints = {
+        @jakarta.persistence.UniqueConstraint(name = "uq_pca_claim_return",
+            columnNames = {"claim_id", "return_transaction_id"})
     }
 )
 @Getter

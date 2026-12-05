@@ -94,6 +94,30 @@ public class PharmacyClaim extends BaseEntity {
     @Builder.Default
     private BigDecimal returnedAmount = BigDecimal.ZERO;
 
+    /**
+     * QA D5041 (r83, V491): what the hospital has settled with the payer of what patient returns took off this claim
+     * after the payer paid it ({@link #creditDue()}), recorded by a money desk.
+     */
+    @NotNull
+    @Column(name = "credit_cleared_amount", nullable = false, precision = 12, scale = 2)
+    @Builder.Default
+    private BigDecimal creditClearedAmount = BigDecimal.ZERO;
+
+    @Column(name = "credit_cleared_at")
+    private LocalDateTime creditClearedAt;
+
+    @Column(name = "credit_cleared_by")
+    private java.util.UUID creditClearedBy;
+
+    /**
+     * Review of #1482: a return and a payer decision recorded at the same moment both rewrite the row (every column
+     * is written); the second one fails instead of putting back what the first one changed. Every writer also takes
+     * the fill's row lock first.
+     */
+    @jakarta.persistence.Version
+    @Column(name = "version", nullable = false)
+    private Long version;
+
     @Size(max = 10)
     @Column(name = "currency", nullable = false, length = 10)
     @Builder.Default
@@ -142,5 +166,18 @@ public class PharmacyClaim extends BaseEntity {
         BigDecimal asked = amount != null ? amount : BigDecimal.ZERO;
         BigDecimal returned = returnedAmount != null ? returnedAmount : BigDecimal.ZERO;
         return asked.subtract(returned).max(BigDecimal.ZERO);
+    }
+
+    /**
+     * QA D5041 (review of #1482): what the hospital owes the payer back on a PAID claim: what patient returns took
+     * off it, less what a money desk recorded as settled. Zero on a claim the payer has not paid.
+     */
+    public BigDecimal creditDue() {
+        if (claimStatus != com.example.hms.enums.PharmacyClaimStatus.PAID) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal returned = returnedAmount != null ? returnedAmount : BigDecimal.ZERO;
+        BigDecimal cleared = creditClearedAmount != null ? creditClearedAmount : BigDecimal.ZERO;
+        return returned.subtract(cleared).max(BigDecimal.ZERO);
     }
 }

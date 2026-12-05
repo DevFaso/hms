@@ -65,7 +65,8 @@ export class MyPharmacyInvoicesComponent implements OnInit {
     ).subscribe({
       next: (items) => {
         this.claims.set(items);
-        this.totalClaimed.set(items.reduce((sum, c) => sum + (c.amount ?? 0), 0));
+        // QA D5041 (review of #1482): net of the patient's returns.
+        this.totalClaimed.set(items.reduce((sum, c) => sum + (c.netAmount ?? c.amount ?? 0), 0));
       },
       error: () => undefined,
     });

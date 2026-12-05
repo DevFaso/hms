@@ -44,8 +44,11 @@ public class DeferredFillBalance {
             BigDecimal charge = (insuredFillReturns != null ? insuredFillReturns.netCharge(fill)
                     : DispenseCharge.of(fill, inventoryItemRepository)).orElse(BigDecimal.ZERO);
             UUID handedOverBy = fill.getDispensedByUser() != null ? fill.getDispensedByUser().getId() : null;
-            BigDecimal covered = Objects.requireNonNullElse(paymentRepository.sumPostedForDispense(fill.getId()),
-                    BigDecimal.ZERO).add(FillClaimCover.coveredFor(claimRepository, fill.getId(), handedOverBy));
+            // Review of #1482 (finding 3): what the hospital still holds from the patient (payments less the refunds
+            // asked), as the checkout's top-up reads it.
+            BigDecimal held = insuredFillReturns != null ? insuredFillReturns.heldFrom(fill)
+                    : Objects.requireNonNullElse(paymentRepository.sumPostedForDispense(fill.getId()), BigDecimal.ZERO);
+            BigDecimal covered = held.add(FillClaimCover.coveredFor(claimRepository, fill.getId(), handedOverBy));
             due = due.add(charge.subtract(covered).max(BigDecimal.ZERO));
         }
         return due;

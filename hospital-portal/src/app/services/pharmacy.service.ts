@@ -1084,6 +1084,9 @@ export interface PharmacyClaimResponse {
   returnedAmount?: number | null;
   /** QA D5041 (r83): what the payer still owes: amount less returnedAmount. */
   netAmount?: number | null;
+  /** Review of #1482: what the hospital owes the payer back on a PAID claim after returns, until settled. */
+  creditDue?: number | null;
+  creditClearedAt?: string | null;
   /** QA D5041 (r83): the changes patient returns made to the claim (single read only). */
   adjustments?: {
     id: string;
@@ -1973,6 +1976,14 @@ export class PharmacyService {
     return this.http.post<ApiResponse<PharmacyClaimResponse>>(`/pharmacy/claims/${id}/pay`, {
       notes: notes ?? null,
     });
+  }
+
+  /** QA D5041 (review of #1482): what returns took off a PAID claim is recorded as settled with the payer. */
+  clearClaimCredit(id: string): Observable<ApiResponse<PharmacyClaimResponse>> {
+    return this.http.post<ApiResponse<PharmacyClaimResponse>>(
+      `/pharmacy/claims/${id}/credit-cleared`,
+      {},
+    );
   }
 
   getClaim(id: string): Observable<ApiResponse<PharmacyClaimResponse>> {

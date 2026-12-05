@@ -53,9 +53,12 @@ public class PharmacyClaimExportService {
               .append(',').append(csvEscape(c.getClaimStatus() != null
                       ? com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.status." + c.getClaimStatus().name())
                       : null))
-              // QA D5041 (r83): what the payer still owes, after the patient's returns.
-              .append(',').append(csv(c.getAmount() != null ? c.netAmount() : null))
+              // QA D5041 (review of #1482): what was asked of the payer, then what the patient's returns took off it
+              // and what the payer still owes, each in its own column.
+              .append(',').append(csv(c.getAmount()))
               .append(',').append(csv(c.getCurrency()))
+              .append(',').append(csv(c.getAmount() != null ? nzReturned(c) : null))
+              .append(',').append(csv(c.getAmount() != null ? c.netAmount() : null))
               .append(',').append(csv(c.getSubmittedAt() != null ? c.getSubmittedAt().format(ISO) : ""))
               .append(',').append(csvEscape(c.getNotes()))
               .append(',').append(csv(c.getId()))
@@ -74,6 +77,8 @@ public class PharmacyClaimExportService {
                 com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.status"),
                 com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.amount"),
                 com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.currency"),
+                com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.returnedAmount"),
+                com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.netAmount"),
                 com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.submittedAt"),
                 com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.notes"),
                 com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.export.col.claimId"));
@@ -116,12 +121,41 @@ public class PharmacyClaimExportService {
                 + "\"created\":" + quote(c.getCreatedAt() != null ? c.getCreatedAt().format(ISO) : "") + ","
                 + "\"patient\":{\"reference\":" + quote("Patient/" + id(c.getPatient() != null ? c.getPatient().getId() : null)) + "},"
                 + "\"provider\":{\"reference\":" + quote("Organization/" + id(c.getHospital() != null ? c.getHospital().getId() : null)) + "},"
+                + returnAdjustment(c)
                 + "\"total\":{"
                 + "\"value\":" + (c.getAmount() != null ? c.netAmount().toPlainString() : "0")
                 + ",\"currency\":" + quote(c.getCurrency() != null ? c.getCurrency() : "XOF")
                 + "}"
                 + "}";
     }
+
+    /** What the patient's returns took off a claim; zero when none. */
+    private static java.math.BigDecimal nzReturned(PharmacyClaim c) {
+        return c.getReturnedAmount() != null ? c.getReturnedAmount() : java.math.BigDecimal.ZERO;
+    }
+
+    /**
+     * QA D5041 (review of #1482): a claim that patient returns took something off carries, beside its total (what the
+     * payer still owes), the amount first asked and the amount the returns took off, so the payer's system sees an
+     * adjustment and not a silently smaller claim. Nothing when no return touched it.
+     */
+    private static String returnAdjustment(PharmacyClaim c) {
+        if (c.getAmount() == null || nzReturned(c).signum() <= 0) {
+            return "";
+        }
+        String currency = quote(c.getCurrency() != null ? c.getCurrency() : "XOF");
+        return "\"extension\":["
+                + "{\"url\":" + quote(EXT_ORIGINAL_AMOUNT) + ",\"valueMoney\":{\"value\":"
+                + c.getAmount().toPlainString() + ",\"currency\":" + currency + "}},"
+                + "{\"url\":" + quote(EXT_RETURNED_AMOUNT) + ",\"valueMoney\":{\"value\":"
+                + nzReturned(c).toPlainString() + ",\"currency\":" + currency + "}}"
+                + "],";
+    }
+
+    /** The amount first asked of the payer, before any return. */
+    static final String EXT_ORIGINAL_AMOUNT = "urn:e-keneya:fhir:extension:pharmacy-claim-original-amount";
+    /** What patient returns took off the claim since (its adjustments, summed). */
+    static final String EXT_RETURNED_AMOUNT = "urn:e-keneya:fhir:extension:pharmacy-claim-returned-amount";
 
     private List<PharmacyClaim> loadClaims(List<PharmacyClaimStatus> statuses) {
         UUID hospitalId = roleValidator.requireActiveHospitalId();

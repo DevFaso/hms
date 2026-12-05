@@ -812,9 +812,10 @@ public class DispenseServiceImpl implements DispenseService {
      */
     private FillSettlement settlementOf(Dispense dispense, UUID handingOver) {
         BigDecimal charge = netChargeOf(dispense).orElse(BigDecimal.ZERO);
+        // Review of #1482 (finding 3): the payments less the refunds asked ({@link #heldOf}), as the top-up reads them.
         BigDecimal paid = charge.signum() > 0 && paymentRepository != null
-                ? java.util.Objects.requireNonNullElse(paymentRepository.sumPostedForDispense(dispense.getId()),
-                        BigDecimal.ZERO)
+                ? heldOf(dispense, java.util.Objects.requireNonNullElse(
+                        paymentRepository.sumPostedForDispense(dispense.getId()), BigDecimal.ZERO))
                 : BigDecimal.ZERO;
         BigDecimal claimed = charge.signum() > 0
                 ? FillClaimCover.coveredFor(claimRepository, dispense.getId(), handingOver)

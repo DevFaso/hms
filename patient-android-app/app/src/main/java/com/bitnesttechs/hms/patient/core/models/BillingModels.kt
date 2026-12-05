@@ -80,10 +80,15 @@ data class PharmacyClaimDto(
     @Json(name = "rejectionReason") val rejectionReason: String? = null,
     @Json(name = "notes") val notes: String? = null,
     @Json(name = "createdAt") val createdAt: String = "",
-    @Json(name = "updatedAt") val updatedAt: String? = null
+    @Json(name = "updatedAt") val updatedAt: String? = null,
+    /** QA D5041 (review of #1482): what the payer still owes after the patient's returns. */
+    @Json(name = "netAmount") val netAmount: Double? = null
 ) {
     val statusDisplay: String get() = claimStatus.replace("_", " ").lowercase()
         .replaceFirstChar { it.uppercase() }
+
+    /** The claim's amount after the patient's returns; the amount first asked when the server sent no net. */
+    val displayAmount: Double get() = netAmount ?: amount
 }
 
 @JsonClass(generateAdapter = true)

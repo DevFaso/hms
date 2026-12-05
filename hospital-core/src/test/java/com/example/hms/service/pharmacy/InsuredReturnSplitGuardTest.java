@@ -72,7 +72,7 @@ import static org.mockito.Mockito.mock;
  *
  * <p>The checkout ({@link PharmacyPaymentServiceImpl}), the claim desk ({@link PharmacyClaimServiceImpl}), the shares
  * ({@link FillCoverShare}) and the returns ({@link InsuredFillReturns}) run for real over in-memory rows; the refund of
- * each return is the amount {@link PharmacyRefundService} asks ({@link FillCoverShare#patientRefundDue}).
+ * each return is the amount {@link PharmacyRefundService} asks ({@link FillCoverShare#refundDueFor}).
  */
 @ExtendWith(com.example.hms.i18n.EnglishMessageBundles.class)
 class InsuredReturnSplitGuardTest {
@@ -265,6 +265,11 @@ class InsuredReturnSplitGuardTest {
 
     /** {@code quantity} units come back, and the refund {@link PharmacyRefundService} asks for is paid out. */
     private BigDecimal giveBack(int quantity) {
+        return refund(bringBack(quantity));
+    }
+
+    /** {@code quantity} units come back; no refund is asked yet. */
+    private StockTransaction bringBack(int quantity) {
         clock = clock.plusMinutes(5);
         StockTransaction ret = StockTransaction.builder().transactionType(StockTransactionType.RETURN)
                 .referenceId(fill.getId()).quantity(BigDecimal.valueOf(quantity)).build();
@@ -272,7 +277,12 @@ class InsuredReturnSplitGuardTest {
         ret.setCreatedAt(clock);
         returns.add(ret);
         insuredReturns.afterReturn(ret, cashierId);
-        BigDecimal refund = share.patientRefundDue(fill, hospitalId, share.patientHeld(fill));
+        return ret;
+    }
+
+    /** The refund {@link PharmacyRefundService} asks for the return {@code ret}, paid out. */
+    private BigDecimal refund(StockTransaction ret) {
+        BigDecimal refund = share.refundDueFor(fill, hospitalId, ret);
         if (refund.signum() > 0) {
             refunds.add(refund);
         }
@@ -440,6 +450,75 @@ class InsuredReturnSplitGuardTest {
         assertThat(adjustments).singleElement().satisfies(a -> assertThat(a.getAmount()).isEqualByComparingTo("-180"));
     }
 
+    @ParameterizedTest(name = "{0} F x {1}, plan {2} %, returns {3}, refunds asked in order {4}")
+    @CsvSource({
+        "20, 12, 75, 4;2, 1;0",
+        "20, 12, 75, 4;2, 0;1",
+        "33, 3, 33, 1;1, 1;0",
+        "130, 7, 33, 2;3;1, 2;0;1",
+        "15, 7, 75, 3;1, 1;0",
+    })
+    @DisplayName("returns first, refunds later, in any order: each return gives back what it adds, and the sums hold")
+    void returnsFirstRefundsLater(String unitPrice, int quantity, int percent, String sequence, String order) {
+        fill(unitPrice, quantity, percent);
+        pay();
+        claim();
+        payerAccepts();
+        BigDecimal gross = new BigDecimal(unitPrice).multiply(BigDecimal.valueOf(quantity));
+        List<StockTransaction> back = new ArrayList<>();
+        for (String q : sequence.split(";")) {
+            back.add(bringBack(Integer.parseInt(q)));
+        }
+        // What each return adds, read before any refund is asked.
+        List<BigDecimal> adds = back.stream().map(r -> share.refundDueFor(fill, hospitalId, r)).toList();
+        for (String i : order.split(";")) {
+            int at = Integer.parseInt(i);
+            assertThat(refund(back.get(at))).as("return %s refunded after the others were asked", at)
+                    .isEqualByComparingTo(adds.get(at));
+        }
+        assertReconciles(gross);
+    }
+
+    @Test
+    @DisplayName("the list price changes between the sale and the return: the refund and the claim follow the sale")
+    void aPriceChangeAfterTheSale() {
+        fill("20", 12, 75);
+        assertThat(pay()).isEqualByComparingTo("60");
+        claim();
+        payerAccepts();
+        // The store manager raises the price to 25 F: the fill was sold at 240 F, not 300 F.
+        inventory.findByPharmacyIdAndMedicationCatalogItemId(fill.getPharmacy().getId(),
+                fill.getMedicationCatalogItem().getId()).orElseThrow().setUnitPrice(new BigDecimal("25"));
+
+        assertThat(giveBack(4)).isEqualByComparingTo("20");
+        assertThat(liveClaimsLeft()).isEqualByComparingTo("120");
+        BigDecimal patientKept = paidTotal().subtract(refunds.stream().reduce(BigDecimal.ZERO, BigDecimal::add));
+        assertThat(patientKept.add(liveClaimsLeft())).as("the net sale at the price charged").isEqualByComparingTo("160");
+    }
+
+    @Test
+    @DisplayName("review of #1482: a return on a PAID claim locks the fill first, keeps it PAID and leaves a credit owed to the payer")
+    void aReturnOnAPaidClaim() {
+        fill("20", 12, 75);
+        pay();
+        claim();
+        payerAccepts();
+        claims.forEach(c -> c.setClaimStatus(PharmacyClaimStatus.PAID));
+        org.mockito.Mockito.clearInvocations(dispenses, claimRepository);
+
+        assertThat(giveBack(4)).isEqualByComparingTo("20");
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(dispenses, claimRepository);
+        order.verify(dispenses).findLockedById(fill.getId());
+        order.verify(claimRepository, org.mockito.Mockito.atLeastOnce())
+                .findByDispenseIdAndClaimStatusNot(fill.getId(), PharmacyClaimStatus.REJECTED);
+        assertThat(claims.get(0).getClaimStatus()).as("a return never turns PAID back").isEqualTo(PharmacyClaimStatus.PAID);
+        assertThat(adjustments).singleElement()
+                .satisfies(a -> assertThat(a.getClaimStatus()).isEqualTo(PharmacyClaimStatus.PAID));
+        assertThat(claims.get(0).creditDue()).as("60 F to give back to the payer").isEqualByComparingTo("60");
+        assertReconciles(new BigDecimal("240"));
+    }
+
     @Test
     @DisplayName("everything back before the claim: there is nothing left to ask the payer, so no claim is made")
     void everythingBackBeforeTheClaim() {
@@ -448,7 +527,7 @@ class InsuredReturnSplitGuardTest {
         giveBack(12);
 
         assertThatThrownBy(this::claim).isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
-                .extracting("messageKey").isEqualTo("pharmacy.claim.nothingBillable");
+                .extracting("messageKey").isEqualTo("pharmacy.claim.everythingReturned");
         assertThat(claims).isEmpty();
         assertThat(refunds.stream().reduce(BigDecimal.ZERO, BigDecimal::add)).isEqualByComparingTo(paidNow);
     }
@@ -526,9 +605,12 @@ class InsuredReturnSplitGuardTest {
         assertThat(InsuredFillReturns.insurerReturned(null, BigDecimal.TEN, BigDecimal.ONE, BigDecimal.TEN))
                 .isEqualByComparingTo("0");
 
-        assertThat(share.patientRefundDue(fill, hospitalId, BigDecimal.ZERO)).as("nothing held, nothing owed back")
+        StockTransaction none = StockTransaction.builder().transactionType(StockTransactionType.RETURN)
+                .referenceId(fill.getId()).quantity(BigDecimal.ONE).build();
+        assertThat(share.refundDueFor(fill, hospitalId, none)).as("nothing paid, nothing owed back")
                 .isEqualByComparingTo("0");
-        assertThat(share.patientRefundDue(null, hospitalId, BigDecimal.TEN)).isEqualByComparingTo("0");
+        assertThat(share.refundDueFor(null, hospitalId, none)).isEqualByComparingTo("0");
+        assertThat(share.refundDueFor(fill, hospitalId, null)).isEqualByComparingTo("0");
     }
 
     @Test

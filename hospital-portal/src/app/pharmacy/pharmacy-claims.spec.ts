@@ -117,6 +117,29 @@ describe('PharmacyClaimsComponent', () => {
     expect(pharmacy.acceptClaim).toHaveBeenCalledWith('c-stuck');
   });
 
+  it('QA D5041 (review of #1482): a paid claim a return reduced shows what is owed back, and a money desk settles it', async () => {
+    const el = await render([
+      claim({
+        id: 'c-paid',
+        claimStatus: 'PAID',
+        amount: 180,
+        returnedAmount: 60,
+        netAmount: 120,
+        creditDue: 60,
+        canRecordPayerDecision: true,
+      }),
+      claim({ id: 'c-pharm', claimStatus: 'PAID', creditDue: 30, canRecordPayerDecision: false }),
+      claim({ id: 'c-clear', claimStatus: 'PAID', canRecordPayerDecision: true }),
+    ]);
+    expect(el.querySelector('[data-testid="claim-credit-due-c-paid"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="claim-credit-clear-c-pharm"]')).toBeNull();
+    expect(el.querySelector('[data-testid="claim-credit-clear-c-clear"]')).toBeNull();
+
+    pharmacy.clearClaimCredit.and.returnValue(of({ data: claim() }) as never);
+    el.querySelector<HTMLButtonElement>('[data-testid="claim-credit-clear-c-paid"]')!.click();
+    expect(pharmacy.clearClaimCredit).toHaveBeenCalledWith('c-paid');
+  });
+
   it('keeps status chips, rendered rows and the mobile select in sync', async () => {
     const el = await render([
       claim({ patientName: 'Draft fixture' }),

@@ -79,4 +79,21 @@ public interface PharmacyClaimRepository extends JpaRepository<PharmacyClaim, UU
      */
     List<PharmacyClaim> findByDispenseIdAndClaimStatusIn(UUID dispenseId,
                                                          java.util.Collection<PharmacyClaimStatus> statuses);
+
+    /**
+     * Review of #1482: the fill a claim belongs to, read without loading the claim, so a writer locks the fill
+     * before it reads the claim it changes (the claim it then reads is the one the lock holder left).
+     */
+    @org.springframework.data.jpa.repository.Query("SELECT c.dispense.id FROM PharmacyClaim c WHERE c.id = :claimId")
+    java.util.Optional<UUID> findDispenseIdById(@org.springframework.data.repository.query.Param("claimId") UUID claimId);
+
+    /**
+     * QA D5041 (review of #1482): the PAID claims of a pharmacy's fills that patient returns took something off and
+     * that the hospital has not yet settled with the payer (CLAIM_CREDIT_DUE).
+     */
+    @org.springframework.data.jpa.repository.Query("SELECT c FROM PharmacyClaim c WHERE c.dispense.pharmacy.id = :pharmacyId"
+            + " AND c.claimStatus = com.example.hms.enums.PharmacyClaimStatus.PAID"
+            + " AND c.returnedAmount > c.creditClearedAmount ORDER BY c.createdAt ASC, c.id ASC")
+    List<PharmacyClaim> findCreditDueForPharmacy(
+            @org.springframework.data.repository.query.Param("pharmacyId") UUID pharmacyId);
 }

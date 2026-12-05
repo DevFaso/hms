@@ -256,8 +256,8 @@ public class PharmacyRefundService {
     }
 
     /**
-     * QA D5041 (r83): what a return of an insured fill gives back to the patient: what they hold on it above what
-     * they owe after the return ({@link FillCoverShare#patientRefundDue}). Optional: a hand-built test instance may
+     * QA D5041 (r83): what a return of an insured fill gives back to the patient: what this return adds to what
+     * they paid above what they owe ({@link FillCoverShare#refundDueFor}). Optional: a hand-built test instance may
      * omit it and refunds the returned share of what was paid, as before.
      */
     private FillCoverShare fillCoverShare;
@@ -447,7 +447,7 @@ public class PharmacyRefundService {
         PharmacyPaymentMethod paidBy = paymentRepository.findFirstByDispense_IdOrderByCreatedAtAsc(dispense.getId())
                 .map(com.example.hms.model.pharmacy.PharmacyPayment::getPaymentMethod).orElse(null);
         BigDecimal amount = fillCoverShare != null
-                ? fillCoverShare.patientRefundDue(dispense, hospitalId, fillCoverShare.patientHeld(dispense))
+                ? fillCoverShare.refundDueFor(dispense, hospitalId, ret)
                 : PharmacyRefundAmount.ofDispense(paid, dispense.getQuantityDispensed(), ret, dispense.getCreatedAt());
         return new Source(null, dispense.getId(), amount, paid, paidBy);
     }

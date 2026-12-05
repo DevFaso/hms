@@ -472,6 +472,83 @@ class PharmacyClaimServiceImplTest {
     }
 
     @Test
+    @DisplayName("review of #1482: a payer decision locks the fill before it reads the claim, so a return committed meanwhile is kept")
+    void d5041_aDecisionLocksTheFillFirstAndKeepsTheReturn() {
+        PharmacyClaim existing = draftClaim();
+        existing.setClaimStatus(PharmacyClaimStatus.ACCEPTED);
+        // The return committed while the payer's payment was being recorded: the row the lock holder left.
+        existing.setReturnedAmount(new BigDecimal("60"));
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(claimRepository.findDispenseIdById(existing.getId())).thenReturn(Optional.of(dispenseId));
+        when(dispenseRepository.findLockedById(dispenseId)).thenReturn(Optional.of(dispense));
+        when(claimRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
+        when(claimRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(claimMapper.toResponseDTO(any())).thenReturn(PharmacyClaimResponseDTO.builder().build());
+
+        service.markPaid(existing.getId(), null);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(dispenseRepository, claimRepository);
+        order.verify(dispenseRepository).findLockedById(dispenseId);
+        order.verify(claimRepository).findById(existing.getId());
+        order.verify(claimRepository).save(org.mockito.ArgumentMatchers.argThat(c ->
+                c.getClaimStatus() == PharmacyClaimStatus.PAID && c.getReturnedAmount().compareTo(new BigDecimal("60")) == 0));
+    }
+
+    @Test
+    @DisplayName("review of #1482: the claim row carries a version, so a writer that skipped the lock fails instead of overwriting")
+    void d5041_theClaimIsVersioned() throws NoSuchFieldException {
+        assertThat(PharmacyClaim.class.getDeclaredField("version")
+                .isAnnotationPresent(jakarta.persistence.Version.class)).isTrue();
+    }
+
+    @Test
+    @DisplayName("review of #1482: a return after the payer paid leaves a credit due, which a money desk records settled once")
+    void d5041_aCreditDueIsSettledOnce() {
+        PharmacyClaim existing = draftClaim();
+        existing.setClaimStatus(PharmacyClaimStatus.PAID);
+        existing.setAmount(new BigDecimal("180"));
+        existing.setReturnedAmount(new BigDecimal("60"));
+        assertThat(existing.creditDue()).isEqualByComparingTo("60");
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(claimRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
+        when(claimRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(claimMapper.toResponseDTO(any())).thenReturn(PharmacyClaimResponseDTO.builder().build());
+
+        service.markCreditCleared(existing.getId());
+
+        assertThat(existing.creditDue()).isEqualByComparingTo("0");
+        assertThat(existing.getCreditClearedAmount()).isEqualByComparingTo("60");
+        assertThat(existing.getCreditClearedAt()).isNotNull();
+        verify(support).logAudit(eq(com.example.hms.enums.AuditEventType.PHARMACY_CLAIM_CREDIT_CLEARED),
+                eq("Pharmacy claim credit settled with the payer: 60 XOF"), eq(existing.getId().toString()), any());
+        UUID claimId = existing.getId();
+        assertThatThrownBy(() -> service.markCreditCleared(claimId))
+                .isInstanceOf(BusinessException.class)
+                .extracting("messageKey").isEqualTo("pharmacy.claim.noCreditDue");
+
+        // An ACCEPTED claim owes nothing back: the payer pays what is left.
+        existing.setClaimStatus(PharmacyClaimStatus.ACCEPTED);
+        existing.setCreditClearedAmount(BigDecimal.ZERO);
+        assertThat(existing.creditDue()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    @DisplayName("review of #1482: only whoever records the payer's decisions settles a credit")
+    void d5041_onlyThePayerDeskSettlesACredit() {
+        PharmacyClaim existing = draftClaim();
+        existing.setClaimStatus(PharmacyClaimStatus.PAID);
+        existing.setReturnedAmount(new BigDecimal("60"));
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(claimRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
+        when(roleValidator.canRecordPayerDecision(any(), eq(hospitalId))).thenReturn(false);
+        UUID claimId = existing.getId();
+
+        assertThatThrownBy(() -> service.markCreditCleared(claimId))
+                .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+        verify(claimRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("markPaid: rejects transition from SUBMITTED (must be ACCEPTED first)")
     void payRejectsFromSubmitted() {
         PharmacyClaim existing = draftClaim();

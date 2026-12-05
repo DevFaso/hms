@@ -209,6 +209,9 @@ public final class PatientSafeView {
     public static PharmacyClaimResponseDTO pharmacyClaim(PharmacyClaimResponseDTO staff) {
         if (staff != null) {
             staff.setAdjustments(null);
+            // What the hospital owes the payer back is between them.
+            staff.setCreditDue(null);
+            staff.setCreditClearedAt(null);
         }
         return staff;
     }

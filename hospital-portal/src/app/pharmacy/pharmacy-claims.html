@@ -116,6 +116,15 @@
                     }}
                   </small>
                 }
+                <!-- Review of #1482: a return after the payer paid leaves the hospital owing it back. -->
+                @if (c.creditDue) {
+                  <small class="claim-credit-due" [attr.data-testid]="'claim-credit-due-' + c.id">
+                    {{
+                      'PHARMACY_CLAIMS.CREDIT_DUE'
+                        | translate: { amount: (c.creditDue | cfa: c.currency) }
+                    }}
+                  </small>
+                }
               </td>
               <td>
                 <span class="badge" [attr.data-status]="c.claimStatus">
@@ -150,6 +159,14 @@
                   @if (c.claimStatus === 'ACCEPTED') {
                     <button [attr.data-testid]="'claim-pay-' + c.id" (click)="pay(c)">
                       {{ 'PHARMACY_CLAIMS.MARK_PAID' | translate }}
+                    </button>
+                  }
+                  @if (c.claimStatus === 'PAID' && c.creditDue) {
+                    <button
+                      [attr.data-testid]="'claim-credit-clear-' + c.id"
+                      (click)="clearCredit(c)"
+                    >
+                      {{ 'PHARMACY_CLAIMS.MARK_CREDIT_CLEARED' | translate }}
                     </button>
                   }
                 } @else if (c.claimStatus === 'SUBMITTED' || c.claimStatus === 'ACCEPTED') {

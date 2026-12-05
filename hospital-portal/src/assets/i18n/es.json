@@ -2405,7 +2405,8 @@
       "CATALOG_ENTRY_WITHDRAWN": "Medicine withdrawn from the catalogue ({{kind}}, version {{n}}): {{item}}",
       "INVENTORY_ITEM_DEACTIVATED_REASON": "Stock item deactivated with {{quantity}} on hand. Reason: {{reason}}",
       "INVENTORY_ITEM_DEACTIVATED": "Stock item deactivated with {{quantity}} on hand",
-      "INSURER_CLAIM_EVENT": "{{what}}: {{id}}"
+      "INSURER_CLAIM_EVENT": "{{what}}: {{id}}",
+      "PHARMACY_CLAIM_CREDIT_CLEARED": "Abono de reclamación de farmacia saldado con el asegurador: {{amount}} {{currency}}"
     },
     "SCOPE_REFUSAL": {
       "NOT_PERMITTED": "ningún rol activo en este hospital",
@@ -8269,7 +8270,9 @@
         "INSURER_CLAIM_WRITE_OFF_REQUESTED": "Write-off requested",
         "INSURER_CLAIM_WRITE_OFF_APPROVED": "Write-off approved",
         "INSURER_CLAIM_WRITE_OFF_REFUSED": "Write-off refused",
-        "INSURER_CLAIM_WRITE_OFF_CANCELLED": "Write-off request withdrawn"
+        "INSURER_CLAIM_WRITE_OFF_CANCELLED": "Write-off request withdrawn",
+        "PHARMACY_CLAIM_ADJUSTED": "Reclamación de farmacia ajustada tras una devolución",
+        "PHARMACY_CLAIM_CREDIT_CLEARED": "Abono de reclamación de farmacia saldado con el asegurador"
       },
       "TREATMENT_PLAN_TASK_STATUS": {
         "CANCELLED": "Cancelada",
@@ -15654,7 +15657,11 @@
     "PATIENT_UNNAMED": "Paciente (sin nombre en el expediente)",
     "CONFIRM_ACCEPTANCE": "Confirmar la aceptación",
     "AWAITING_DESK": "La respuesta del pagador la registra facturación, el control de reembolsos o contabilidad.",
-    "ACCEPTANCE_UNCONFIRMED": "Aceptación no confirmada por facturación: esta solicitud aún no cubre la dispensación."
+    "ACCEPTANCE_UNCONFIRMED": "Aceptación no confirmada por facturación: esta solicitud aún no cubre la dispensación.",
+    "CREDIT_DUE": "{{amount}} a devolver al asegurador tras una devolución del paciente",
+    "MARK_CREDIT_CLEARED": "Abono saldado con el asegurador",
+    "CREDIT_CLEARED": "Abono al asegurador registrado como saldado",
+    "CREDIT_CLEAR_FAILED": "No se pudo registrar el abono como saldado"
   },
   "PHARMACY_CHECKOUT": {
     "TITLE": "Cobro en farmacia",
@@ -16731,7 +16738,8 @@
         "RETURN_NOT_REFUNDED": "Patient return with no refund requested",
         "REFUND_EXCEEDS_PAID": "Refunds paid out above what is still counted as paid",
         "CLAIM_RETURN_MISMATCH": "Reclamación al asegurador no ajustada tras una devolución del paciente",
-        "RETURN_SPLIT_MISMATCH": "Paciente y asegurador cobrados por encima de la venta neta tras una devolución"
+        "RETURN_SPLIT_MISMATCH": "Importe cobrado (paciente + asegurador) superior a la venta neta tras una devolución",
+        "CLAIM_CREDIT_DUE": "Reclamación pagada por el asegurador reducida por una devolución: importe a devolverle"
       },
       "STOCK_TITLE": "Stock by medication and lot",
       "NO_MOVEMENT": "No movement this day.",

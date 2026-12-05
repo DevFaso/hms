@@ -112,7 +112,7 @@ public class PharmacyClaimServiceImpl implements PharmacyClaimService {
     @Override
     @Transactional
     public PharmacyClaimResponseDTO submitClaim(UUID id) {
-        PharmacyClaim claim = loadInScope(id);
+        PharmacyClaim claim = loadLockedInScope(id);
         if (claim.getClaimStatus() != PharmacyClaimStatus.DRAFT) {
             throw new BusinessException("pharmacy.claim.submitDraftOnly");
         }
@@ -153,6 +153,31 @@ public class PharmacyClaimServiceImpl implements PharmacyClaimService {
                 null, rejectionReason, "rejected");
     }
 
+    /**
+     * QA D5041 (review of #1482): a money desk records that what patient returns took off a PAID claim has been
+     * settled with the payer (a credit note, a deduction from the next remittance): the reconciliation stops listing
+     * it as CLAIM_CREDIT_DUE. Only what is due is recorded, and only by whoever records the payer's decisions.
+     */
+    @Override
+    @Transactional
+    public PharmacyClaimResponseDTO markCreditCleared(UUID id) {
+        PharmacyClaim claim = loadLockedInScope(id);
+        requirePayerDecisionDesk(claim);
+        BigDecimal due = claim.creditDue();
+        if (due.signum() <= 0) {
+            throw new BusinessException("pharmacy.claim.noCreditDue");
+        }
+        claim.setCreditClearedAmount(claim.getReturnedAmount());
+        claim.setCreditClearedAt(LocalDateTime.now(java.time.ZoneId.systemDefault()));
+        claim.setCreditClearedBy(roleValidator.getCurrentUserId());
+        PharmacyClaim saved = claimRepository.save(claim);
+        support.logAudit(AuditEventType.PHARMACY_CLAIM_CREDIT_CLEARED,
+                "Pharmacy claim credit settled with the payer: " + due + " " + saved.getCurrency(),
+                saved.getId().toString(),
+                AUDIT_ENTITY);
+        return forReader(saved);
+    }
+
     @Override
     @Transactional
     public PharmacyClaimResponseDTO markPaid(UUID id, String notes) {
@@ -167,7 +192,7 @@ public class PharmacyClaimServiceImpl implements PharmacyClaimService {
                                                 String notes,
                                                 String rejectionReason,
                                                 String verb) {
-        PharmacyClaim claim = loadInScope(id);
+        PharmacyClaim claim = loadLockedInScope(id);
         requirePayerDecisionDesk(claim);
         // QA D2925 (r66): a claim left ACCEPTED with nobody of a money desk behind it (the pharmacy recorded the
         // acceptance itself, before that was refused) is confirmed by a money desk, once: the voucher is written
@@ -319,6 +344,26 @@ public class PharmacyClaimServiceImpl implements PharmacyClaimService {
         return dto;
     }
 
+    /**
+     * Review of #1482: a claim about to be written, read under its fill's row lock, the lock a return, a cancel and
+     * a new claim of that fill take first. The claim is read after the lock, so a return that committed meanwhile
+     * (its returned amount, its adjustment) is the row this write starts from, never overwritten by a stale copy;
+     * the claim's version catches any writer that skipped the lock.
+     */
+    private PharmacyClaim loadLockedInScope(UUID id) {
+        claimRepository.findDispenseIdById(id).ifPresent(dispenseRepository::findLockedById);
+        return loadInScope(id);
+    }
+
+    /**
+     * Review of #1482 (finding 4): what the fill was sold for: the line total kept on its first payment, else its
+     * charge at today's list price; the claim is priced on the sale, not on a price changed since.
+     */
+    private java.util.Optional<BigDecimal> saleChargeOf(Dispense dispense) {
+        return insuredFillReturns != null ? insuredFillReturns.grossOf(dispense)
+                : DispenseCharge.of(dispense, inventoryItemRepository);
+    }
+
     private PharmacyClaim loadInScope(UUID id) {
         UUID hospitalId = roleValidator.requireActiveHospitalId();
         PharmacyClaim claim = claimRepository.findById(id)
@@ -376,7 +421,7 @@ public class PharmacyClaimServiceImpl implements PharmacyClaimService {
         }
         BigDecimal paid = java.util.Objects.requireNonNullElse(
                 paymentRepository.sumPostedForDispense(dispense.getId()), BigDecimal.ZERO);
-        BigDecimal billable = DispenseCharge.of(dispense, inventoryItemRepository)
+        BigDecimal billable = saleChargeOf(dispense)
                 .map(charge -> charge.subtract(paid).max(BigDecimal.ZERO))
                 .orElse(share.get());
         BigDecimal insurer = share.get().min(billable);
@@ -386,7 +431,8 @@ public class PharmacyClaimServiceImpl implements PharmacyClaimService {
         BigDecimal left = insuredFillReturns == null ? insurer
                 : insurer.subtract(insuredFillReturns.insurerReturnedOf(dispense, insurer));
         if (insurer.signum() > 0 && left.signum() <= 0) {
-            throw new com.example.hms.exception.FieldBusinessException("dispenseId", "pharmacy.claim.nothingBillable");
+            // Review of #1482: nothing was paid at the checkout for these units; the patient brought them back.
+            throw new com.example.hms.exception.FieldBusinessException("dispenseId", "pharmacy.claim.everythingReturned");
         }
         if (typed != null && typed.compareTo(left) != 0) {
             throw new com.example.hms.exception.FieldBusinessException("amount", "pharmacy.claim.amountIsInsurerShare",
@@ -439,7 +485,7 @@ public class PharmacyClaimServiceImpl implements PharmacyClaimService {
         if (claimRepository.existsByDispenseIdAndClaimStatusNot(dispense.getId(), PharmacyClaimStatus.REJECTED)) {
             throw new com.example.hms.exception.FieldBusinessException("dispenseId", "pharmacy.claim.liveClaimExists");
         }
-        BigDecimal charge = DispenseCharge.of(dispense, inventoryItemRepository)
+        BigDecimal charge = saleChargeOf(dispense)
                 .orElseThrow(() -> new com.example.hms.exception.FieldBusinessException("dispenseId",
                         "pharmacy.claim.noPrice"));
         BigDecimal paid = java.util.Objects.requireNonNullElse(

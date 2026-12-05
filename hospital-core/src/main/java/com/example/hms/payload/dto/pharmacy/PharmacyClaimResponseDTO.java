@@ -35,6 +35,10 @@ public class PharmacyClaimResponseDTO {
     private BigDecimal returnedAmount;
     /** QA D5041 (r83): what the payer still owes: {@link #amount} less {@link #returnedAmount}. */
     private BigDecimal netAmount;
+    /** Review of #1482: what the hospital owes the payer back on a PAID claim after returns, until settled. */
+    private BigDecimal creditDue;
+    /** Review of #1482: when a money desk recorded that credit as settled with the payer. */
+    private LocalDateTime creditClearedAt;
     /** QA D5041 (r83): the changes patient returns made to the claim, oldest first; on the claim's single read. */
     private java.util.List<PharmacyClaimAdjustmentDTO> adjustments;
     private String currency;

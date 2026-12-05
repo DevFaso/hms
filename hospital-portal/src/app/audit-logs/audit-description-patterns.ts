@@ -1647,6 +1647,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     localise: { status: 'enum' },
   },
   {
+    // QA D5041 (review of #1482): a money desk settled with the payer what returns took off a PAID claim.
+    key: 'AUDIT.DESC.PHARMACY_CLAIM_CREDIT_CLEARED',
+    re: /^Pharmacy claim credit settled with the payer: (\S+) (\S+)$/,
+    params: ['amount', 'currency'],
+  },
+  {
     key: 'AUDIT.DESC.PHARMACY_CLAIM_STATUS',
     re: /^Pharmacy claim (accepted|rejected|paid) \(status=(\S+)\)$/,
     params: ['verb', 'status'],

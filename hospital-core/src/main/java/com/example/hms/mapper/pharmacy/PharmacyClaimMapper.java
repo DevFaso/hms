@@ -33,6 +33,8 @@ public class PharmacyClaimMapper {
             .amount(entity.getAmount())
             .returnedAmount(entity.getReturnedAmount() != null ? entity.getReturnedAmount() : BigDecimal.ZERO)
             .netAmount(entity.getAmount() != null ? entity.netAmount() : null)
+            .creditDue(entity.creditDue().signum() > 0 ? entity.creditDue() : null)
+            .creditClearedAt(entity.getCreditClearedAt())
             .currency(entity.getCurrency())
             .submittedAt(entity.getSubmittedAt())
             .submittedBy(entity.getSubmittedByUser() != null ? entity.getSubmittedByUser().getId() : null)

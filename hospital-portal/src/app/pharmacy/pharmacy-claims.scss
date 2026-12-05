@@ -151,3 +151,12 @@
   font-size: 0.85rem;
   overflow-wrap: anywhere;
 }
+
+/* Review of #1482: what the hospital owes the payer back after a return on a PAID claim. */
+.claim-credit-due {
+  display: block;
+  color: var(--warning-text, #8a4b00);
+  font-size: 0.85rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

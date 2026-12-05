@@ -6,6 +6,13 @@
 --   Zero on every claim made before this migration (no claim is changed here: claims are financial records; a
 --   return recorded before it is listed by the pharmacy reconciliation as CLAIM_RETURN_MISMATCH).
 --
+-- billing.pharmacy_claims.version - optimistic lock: a return that takes part of a claim off and a payer decision
+--   recorded at the same moment never overwrite each other (every claim writer also takes the fill's row lock).
+--
+-- billing.pharmacy_claims.credit_cleared_amount / credit_cleared_at / credit_cleared_by - a return recorded after
+--   the payer PAID the claim leaves the hospital owing the payer that part back. The pharmacy reconciliation lists
+--   it (CLAIM_CREDIT_DUE) until a money desk records it settled with the payer; zero / NULL until then.
+--
 -- billing.pharmacy_claim_adjustments - one row per change a return made to a claim: the return movement, the
 --   amount taken off (negative), the claim's status at that moment (a claim already sent, accepted or paid is never
 --   edited, it is adjusted) and who recorded the return. One row per claim and return movement.
@@ -17,6 +24,10 @@
 -- Additive and idempotent (IF NOT EXISTS). Plain DDL, no DO block. No automated rollback (forward-only).
 
 ALTER TABLE billing.pharmacy_claims ADD COLUMN IF NOT EXISTS returned_amount NUMERIC(12, 2) NOT NULL DEFAULT 0;
+ALTER TABLE billing.pharmacy_claims ADD COLUMN IF NOT EXISTS version BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE billing.pharmacy_claims ADD COLUMN IF NOT EXISTS credit_cleared_amount NUMERIC(12, 2) NOT NULL DEFAULT 0;
+ALTER TABLE billing.pharmacy_claims ADD COLUMN IF NOT EXISTS credit_cleared_at TIMESTAMP WITHOUT TIME ZONE;
+ALTER TABLE billing.pharmacy_claims ADD COLUMN IF NOT EXISTS credit_cleared_by UUID;
 
 CREATE TABLE IF NOT EXISTS billing.pharmacy_claim_adjustments (
     id                     UUID            NOT NULL DEFAULT gen_random_uuid(),

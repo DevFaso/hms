@@ -697,6 +697,71 @@ class PharmacyReconciliationServiceTest {
     }
 
     @Test
+    @DisplayName("review of #1482: two returns before any refund, one refunded: the other is listed with what it adds, by the refund desk's rule")
+    void twoReturnsOneRefundedTheOtherIsListedWithWhatItAdds() {
+        withInsuredReturns();
+        FillCoverShare share = new FillCoverShare(dispenseRepository,
+                mock(com.example.hms.repository.pharmacy.DispenseBillingDeferralRepository.class), inventoryItemRepository,
+                paymentRepository, claimRepository, mock(com.example.hms.service.billing.InvoiceCoverageService.class),
+                java.time.Clock.systemDefaultZone());
+        InsuredFillReturns returnsReader = new InsuredFillReturns(dispenseRepository, stockTransactionRepository,
+                claimRepository, mock(com.example.hms.repository.pharmacy.PharmacyClaimAdjustmentRepository.class),
+                paymentRepository, refundRepository, inventoryItemRepository, mock(PharmacyServiceSupport.class));
+        share.setInsuredFillReturns(returnsReader);
+        service.setInsuredFillReturns(returnsReader);
+        service.setFillCoverShare(share);
+        // 12 at 250 = 3 000 F: the plan pays 2 250, the patient paid 750; 4 came back, then 2, before any refund.
+        Dispense insured = fill("12", false, true);
+        when(paymentRepository.sumPostedForDispense(insured.getId())).thenReturn(new BigDecimal("750"));
+        when(dispenseRepository.findByIdAndPharmacy_Id(insured.getId(), pharmacy.getId()))
+                .thenReturn(Optional.of(insured));
+        com.example.hms.model.pharmacy.PharmacyClaim claim = com.example.hms.model.pharmacy.PharmacyClaim.builder()
+                .claimStatus(com.example.hms.enums.PharmacyClaimStatus.ACCEPTED).amount(new BigDecimal("2250"))
+                .returnedAmount(new BigDecimal("1125")).vouchedBy(UUID.randomUUID()).build();
+        when(claimRepository.findByDispenseIdAndClaimStatusIn(eq(insured.getId()), any())).thenReturn(List.of(claim));
+        when(claimRepository.findByDispenseIdAndClaimStatusNot(insured.getId(),
+                com.example.hms.enums.PharmacyClaimStatus.REJECTED)).thenReturn(List.of(claim));
+        StockTransaction first = patientReturn(insured.getId(), "4");
+        StockTransaction second = patientReturn(insured.getId(), "2");
+        when(stockTransactionRepository.findByReferenceIdAndTransactionTypeOrderByCreatedAtAscIdAsc(insured.getId(),
+                StockTransactionType.RETURN)).thenReturn(List.of(first, second));
+        // The second return's refund was asked first (250 F would be the first return's whole-fill figure).
+        when(refundRepository.findRefundedReturnIds(anyCollection(), anyCollection())).thenReturn(List.of(second.getId()));
+        when(refundRepository.sumForDispense(eq(insured.getId()), anyCollection())).thenReturn(new BigDecimal("125"));
+
+        assertThat(share.refundDueFor(insured, hospitalId, first)).isEqualByComparingTo("250");
+        assertThat(share.refundDueFor(insured, hospitalId, second)).isEqualByComparingTo("125");
+        assertThat(service.daily(pharmacy.getId(), DAY).getDifferences()).singleElement().satisfies(d -> {
+            assertThat(d.getType()).isEqualTo("RETURN_NOT_REFUNDED");
+            assertThat(d.getReferenceId()).isEqualTo(first.getId());
+            assertThat(d.getAmount()).as("what the first return adds, not refused for the second's").isEqualByComparingTo("250");
+        });
+    }
+
+    @Test
+    @DisplayName("review of #1482: a PAID claim a return took something off is listed as owed back to the payer until settled")
+    void aCreditOwedToThePayerIsListedUntilSettled() {
+        Dispense insured = fill("12", true, false);
+        com.example.hms.model.pharmacy.PharmacyClaim claim = com.example.hms.model.pharmacy.PharmacyClaim.builder()
+                .dispense(insured).claimStatus(com.example.hms.enums.PharmacyClaimStatus.PAID)
+                .amount(new BigDecimal("180")).returnedAmount(new BigDecimal("60")).build();
+        claim.setId(UUID.randomUUID());
+        when(claimRepository.findCreditDueForPharmacy(pharmacy.getId())).thenReturn(List.of(claim));
+
+        assertThat(service.daily(pharmacy.getId(), DAY).getDifferences())
+                .filteredOn(d -> "CLAIM_CREDIT_DUE".equals(d.getType())).singleElement().satisfies(d -> {
+                    assertThat(d.getReferenceId()).isEqualTo(claim.getId());
+                    assertThat(d.getExpected()).as("what the payer owes after the return").isEqualByComparingTo("120");
+                    assertThat(d.getActual()).as("what it paid").isEqualByComparingTo("180");
+                    assertThat(d.getAmount()).isEqualByComparingTo("60");
+                });
+
+        claim.setCreditClearedAmount(new BigDecimal("60"));
+        assertThat(service.daily(pharmacy.getId(), DAY).getDifferences())
+                .extracting(PharmacyReconciliationDTO.Difference::getType).doesNotContain("CLAIM_CREDIT_DUE");
+    }
+
+    @Test
     @DisplayName("review of #1239 (money back twice): refunds paid out above what is still counted as paid are listed")
     void aRefundAboveWhatIsStillPaidIsListed() {
         // 500 paid, 250 refunded and paid out, then the payment voided: 750 out for 500 in.

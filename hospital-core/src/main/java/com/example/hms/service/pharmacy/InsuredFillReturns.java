@@ -40,7 +40,7 @@ import java.util.UUID;
  *       is exactly the fill's net sale ({@code gross - returned value}) after any number of returns
  *       ({@code InsuredReturnSplitGuardTest}).</li>
  *   <li>the patient gets back what they hold on the fill above what they owe after the return (the net sale less the
- *       insurer's share left, {@link FillCoverShare#patientRefundDue}), whatever the order of the payment, the claim,
+ *       insurer's share left, {@link FillCoverShare#refundDueFor}), whatever the order of the payment, the claim,
  *       the payer's answer, a top-up and the returns.</li>
  * </ul>
  *
@@ -125,6 +125,25 @@ public class InsuredFillReturns {
         return total;
     }
 
+    /**
+     * Review of #1482 (finding 2): the units returned against this fill BEFORE {@code ret}, in the order the returns
+     * were recorded; every return so far when {@code ret} is not one of them yet. Each return's refund is what it
+     * adds, whatever order the refunds are asked in.
+     */
+    public BigDecimal returnedBefore(Dispense fill, StockTransaction ret) {
+        if (fill == null || fill.getId() == null) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal total = BigDecimal.ZERO;
+        for (StockTransaction earlier : returnsOf(fill)) {
+            if (ret != null && Objects.equals(earlier.getId(), ret.getId())) {
+                break;
+            }
+            total = total.add(PharmacyRefundAmount.inSourceUnits(earlier, fill.getCreatedAt()));
+        }
+        return total;
+    }
+
     private List<StockTransaction> returnsOf(Dispense fill) {
         return Objects.requireNonNullElse(stockTransactionRepository
                 .findByReferenceIdAndTransactionTypeOrderByCreatedAtAscIdAsc(fill.getId(), StockTransactionType.RETURN),
@@ -193,7 +212,8 @@ public class InsuredFillReturns {
         if (ret == null || ret.getTransactionType() != StockTransactionType.RETURN || ret.getReferenceId() == null) {
             return;
         }
-        dispenseRepository.findById(ret.getReferenceId())
+        // Review of #1482: under the fill's row lock, the lock a payer decision on its claim takes first.
+        dispenseRepository.findLockedById(ret.getReferenceId())
                 .filter(fill -> fill.getStatus() != DispenseStatus.CANCELLED)
                 .ifPresent(fill -> follow(fill, ret.getId(), actorId, REASON_RETURN, false));
     }
@@ -247,7 +267,7 @@ public class InsuredFillReturns {
                 .reason(reason)
                 .recordedBy(actorId)
                 .build());
-        support.logAudit(AuditEventType.CLAIM_SUBMITTED,
+        support.logAudit(AuditEventType.PHARMACY_CLAIM_ADJUSTED,
                 "Pharmacy claim adjusted after a return (" + saved.getClaimStatus() + "): " + delta.negate()
                         + " " + saved.getCurrency() + ", now " + saved.netAmount() + " for dispense " + fill.getId(),
                 String.valueOf(saved.getId()), AUDIT_ENTITY, hospitalId);
