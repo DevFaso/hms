@@ -5,6 +5,7 @@ import com.example.hms.payload.dto.PatientConsentResponseDTO;
 import com.example.hms.payload.dto.consultation.ConsultationResponseDTO;
 import com.example.hms.payload.dto.imaging.ImagingOrderResponseDTO;
 import com.example.hms.payload.dto.imaging.ImagingReportResponseDTO;
+import com.example.hms.payload.dto.pharmacy.PharmacyClaimResponseDTO;
 import com.example.hms.payload.dto.procedure.ProcedureOrderResponseDTO;
 import com.example.hms.payload.dto.ultrasound.UltrasoundOrderResponseDTO;
 import com.example.hms.payload.dto.ultrasound.UltrasoundReportResponseDTO;
@@ -195,6 +196,19 @@ public final class PatientSafeView {
         if (staff != null) {
             staff.setDeclineReason(null);
             staff.setCancellationReason(null);
+        }
+        return staff;
+    }
+
+    /**
+     * QA D5041 / D1960: a pharmacy claim as its patient reads it. The claim's net amount and what returns took off it
+     * stay; the adjustment trail (each change with its reason and the claim status it was recorded at) is the pharmacy
+     * and payer desks' working record and stays on the staff read. Whether the claim's own free text is staff-only is
+     * the open billing question (D1960 follow-up) and is left as it was.
+     */
+    public static PharmacyClaimResponseDTO pharmacyClaim(PharmacyClaimResponseDTO staff) {
+        if (staff != null) {
+            staff.setAdjustments(null);
         }
         return staff;
     }

@@ -297,7 +297,8 @@ public class PharmacyClaimServiceImpl implements PharmacyClaimService {
     @Override
     @Transactional(readOnly = true)
     public Page<PharmacyClaimResponseDTO> listByPatientForSelf(UUID patientId, Pageable pageable) {
-        return claimRepository.findByPatientId(patientId, pageable).map(claimMapper::toResponseDTO);
+        return claimRepository.findByPatientId(patientId, pageable).map(claimMapper::toResponseDTO)
+                .map(com.example.hms.service.support.PatientSafeView::pharmacyClaim);
     }
 
     /** QA D2925 (r66): whether the caller records the payer's answers at {@code hospitalId}; asked once per list. */
