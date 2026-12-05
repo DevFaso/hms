@@ -8,6 +8,7 @@ import com.example.hms.repository.BloodUnitRepository;
 import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
 import com.example.hms.service.InBasketService;
 import com.example.hms.service.i18n.NotificationLocales;
+import com.example.hms.service.i18n.NotificationLocalizer;
 import com.example.hms.utility.MessageUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,7 +29,10 @@ public class BloodStockAlertScheduler {
     private static final Set<String> ROLES = Set.of(SecurityConstants.ROLE_LAB_DIRECTOR,
         SecurityConstants.ROLE_LAB_SCIENTIST, SecurityConstants.ROLE_LAB_TECHNICIAN, SecurityConstants.ROLE_LAB_MANAGER);
     private static final String TITLE = "transfusion.stock.alert.title";
-    private static final String BODY = "transfusion.stock.alert.body";
+    private static final String BODY_LOW = "transfusion.stock.alert.body.low";
+    private static final String BODY_EXPIRING = "transfusion.stock.alert.body.expiring";
+    private static final String BODY_BOTH = "transfusion.stock.alert.body.both";
+    static final String REFERENCE_TYPE = "BLOOD_STOCK_ALERT";
     private final BloodUnitRepository stock;
     private final UserRoleHospitalAssignmentRepository assignments;
     private final InBasketService inbox;
@@ -46,7 +50,18 @@ public class BloodStockAlertScheduler {
         LocalDate today = LocalDate.now(clock);
         var levels = stock.findStockLevels(today, today.plusDays(warningDays));
         for (var group : levels) {
+            // D5701: a shortage that has ended is withdrawn for every reader before a later one files its own.
+            var recovered = occurrences.recover(group, minimum);
+            if (recovered != null) {
+                inbox.removeOpenItemsForReference(recovered, REFERENCE_TYPE);
+                continue;
+            }
+            var previous = occurrences.current(group);
             var occurrence = occurrences.observe(group, minimum);
+            if (previous != null && occurrence != null && !previous.equals(occurrence)) {
+                // A new risk rotated the occurrence: the earlier alert is superseded, not left open for ever.
+                inbox.removeOpenItemsForReference(previous, REFERENCE_TYPE);
+            }
             if (occurrence == null) {
                 continue;
             }
@@ -64,19 +79,54 @@ public class BloodStockAlertScheduler {
     private CreateInBasketItemRequest item(UUID occurrence, BloodUnitRepository.StockLevel group, UUID recipient) {
         var item = new CreateInBasketItemRequest();
         item.setReferenceId(occurrence);
-        item.setReferenceType("BLOOD_STOCK_ALERT");
+        item.setReferenceType(REFERENCE_TYPE);
         item.setRecipientUserId(recipient);
         item.setHospitalId(group.getHospitalId());
         item.setItemType(InBasketItemType.TASK);
         item.setPriority(InBasketPriority.URGENT);
-        Object[] title = {group.getProduct(), group.getAbo(), group.getRh()};
-        Object[] body = {group.getAvailable(), group.getExpiring(), warningDays};
+        // D5700: the reader's language renders the product and the Rh factor; no enum name is stored in the text.
+        Object[] title = {NotificationLocalizer.key("transfusion.stock.alert.product." + group.getProduct()),
+            group.getAbo(), NotificationLocalizer.key("transfusion.stock.alert.rh." + group.getRh())};
+        boolean low = group.getAvailable() <= minimum;
+        boolean expiring = group.getExpiring() > 0;
+        Object[] lowArgs = {group.getAvailable(), minimum};
+        Object[] expiringArgs = {group.getExpiring(), warningDays};
+        String bodyKey;
+        Object[] body;
+        if (low && expiring) {
+            bodyKey = BODY_BOTH;
+            body = new Object[] {NotificationLocalizer.key(BODY_LOW, lowArgs),
+                NotificationLocalizer.key(BODY_EXPIRING, expiringArgs)};
+        } else if (low) {
+            bodyKey = BODY_LOW;
+            body = lowArgs;
+        } else {
+            bodyKey = BODY_EXPIRING;
+            body = expiringArgs;
+        }
         item.setTitleKey(TITLE);
         item.setTitleArgs(title);
-        item.setTitle(MessageUtil.resolve(NotificationLocales.STAFF, TITLE, title));
-        item.setBodyKey(BODY);
+        item.setTitle(titleFallback(group));
+        item.setBodyKey(bodyKey);
         item.setBodyArgs(body);
-        item.setBody(MessageUtil.resolve(NotificationLocales.STAFF, BODY, body));
+        item.setBody(bodyFallback(low, expiring, lowArgs, expiringArgs));
         return item;
+    }
+
+    /** The stored staff-language copy of the title: the reader's own is rendered from the keys. */
+    private String titleFallback(BloodUnitRepository.StockLevel group) {
+        Object[] args = {MessageUtil.resolve(NotificationLocales.STAFF, "transfusion.stock.alert.product." + group.getProduct()),
+            group.getAbo(), MessageUtil.resolve(NotificationLocales.STAFF, "transfusion.stock.alert.rh." + group.getRh())};
+        return MessageUtil.resolve(NotificationLocales.STAFF, TITLE, args);
+    }
+
+    /** The stored staff-language copy of the body: the reader's own is rendered from the keys. */
+    private String bodyFallback(boolean low, boolean expiring, Object[] lowArgs, Object[] expiringArgs) {
+        String lowText = MessageUtil.resolve(NotificationLocales.STAFF, BODY_LOW, lowArgs);
+        String expiringText = MessageUtil.resolve(NotificationLocales.STAFF, BODY_EXPIRING, expiringArgs);
+        if (low && expiring) {
+            return MessageUtil.resolve(NotificationLocales.STAFF, BODY_BOTH, lowText, expiringText);
+        }
+        return low ? lowText : expiringText;
     }
 }
