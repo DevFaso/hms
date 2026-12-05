@@ -301,8 +301,8 @@ class ActingHospitalRolesFilterTest {
                     SecurityContextHolder.getContext().getAuthentication())).getPermittedHospitalIds()));
 
             assertThat(listed.get()).as("header " + header).containsExactlyInAnyOrder(HOSPITAL_A, HOSPITAL_B);
-            assertThat(outcome.authorities()).as("the request itself stays narrowed")
-                .doesNotContain(ROLE_HOSPITAL_ADMIN);
+            assertThat(outcome.authorities().contains(ROLE_HOSPITAL_ADMIN))
+                .as("the request itself stays narrowed").isFalse();
         }
     }
 
