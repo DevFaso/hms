@@ -105,9 +105,14 @@ public class DataSourceConfig {
         if (!url.startsWith("postgresql://") && !url.startsWith("postgres://")) return;
         try {
             URI dbUri = new URI(url);
+            // The query string is kept: it carries the driver's connection
+            // options (sslmode, sslrootcert, ...), and dropping it silently
+            // turned a requested sslmode=require back into the driver default.
+            String query = dbUri.getRawQuery();
             String jdbcUrl = "jdbc:postgresql://" + dbUri.getHost()
                 + ":" + dbUri.getPort()
-                + dbUri.getPath();
+                + dbUri.getPath()
+                + (query == null || query.isEmpty() ? "" : "?" + query);
             properties.setUrl(jdbcUrl);
             // indexOf rather than split(":", 2): the split form is in fact safe
             // after contains(":"), but nothing local proves parts[1] exists, so

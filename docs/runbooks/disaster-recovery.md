@@ -286,12 +286,14 @@ a PostgreSQL 17 client for the application DB and 18 for the Keycloak DB (an
 older client is refused):
 
 ```bash
-pg_dump --format=custom --no-owner --no-privileges --file app-YYYYMMDD.dump "$APP_DB_URL"
+PGSSLMODE=require pg_dump --format=custom --no-owner --no-privileges --file app-YYYYMMDD.dump "$APP_DB_URL"
 pg_restore --list app-YYYYMMDD.dump > /dev/null    # the archive opens
 sha256sum app-YYYYMMDD.dump > app-YYYYMMDD.dump.sha256
 age -r "$OWNER_AGE_PUBLIC_KEY" -o app-YYYYMMDD.dump.age app-YYYYMMDD.dump && rm app-YYYYMMDD.dump
 ```
 
+`PGSSLMODE=require` makes the client refuse a connection that is not
+encrypted: this copy crosses the public internet through the TCP proxy.
 `APP_DB_URL` is read into the shell from the Railway variables, never typed or
 echoed. Keep the `.age` file and its hash outside Railway and outside the R2
 account. `scripts/restore/restore_drill.py` restores such a dump into an
