@@ -31,6 +31,7 @@ describe('PharmacyClaimsComponent', () => {
       'listClaimsByHospital',
       'rejectClaim',
       'acceptClaim',
+      'clearClaimCredit',
       'exportClaimsCsv',
       'exportClaimsFhir',
     ]);
