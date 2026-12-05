@@ -1,5 +1,7 @@
 package com.example.hms.cdshooks.bpa;
 
+import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
+import com.example.hms.service.clinicalrules.ProvisionalRule;
 import com.example.hms.cdshooks.CdsCardText;
 import com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard;
 import com.example.hms.cdshooks.dto.CdsHookDtos.CdsLink;
@@ -20,23 +22,26 @@ import java.util.Optional;
 /**
  * Best-Practice Advisory: febrile patient without an active malaria
  * workup. Fires when the most recent recorded temperature in the last
- * 24h is ≥ 38.5°C AND the patient has no active malaria problem AND no
+ * 24h is ≥ 37.5°C AND the patient has no active malaria problem AND no
  * active anti-malarial prescription.
  *
- * <p>Why ≥ 38.5°C: WHO febrile-illness threshold for empirical malaria
- * testing in endemic areas — well above ambient/measurement-noise but
- * below frank hyperpyrexia, the band where a clinician most benefits
- * from a nudge.
+ * <p>Why ≥ 37.5°C: WHO, Guidelines for the treatment of malaria (3rd ed.,
+ * 2015): in an endemic area malaria is suspected in any patient with "a
+ * history of fever or temperature ≥ 37.5 °C and no other obvious cause",
+ * and every suspected case is tested. The rule reads recorded
+ * temperatures only: a fever the patient reports without a reading does
+ * not reach it.
  *
  * <p>This rule is the first BPA shipped under {@code hms-bpa-protocols}.
  * It is advisory-only — never blocks the chart load.
  */
 @Service
+@ProvisionalRule(ClinicalRuleSetKey.MALARIA_FEVER_WORKUP)
 public class MalariaFeverProtocolRule implements BpaRule {
 
     public static final String PROTOCOL_CODE = "MALARIA_FEVER";
     private static final Duration LOOKBACK = Duration.ofHours(24);
-    private static final double FEVER_THRESHOLD_C = 38.5d;
+    private static final double FEVER_THRESHOLD_C = 37.5d;
 
     /**
      * Heuristic substrings (case-insensitive) used to detect existing

@@ -1,5 +1,7 @@
 package com.example.hms.service.pharmacy;
 
+import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
+import com.example.hms.service.clinicalrules.ProvisionalRule;
 import com.example.hms.model.pharmacy.StockLot;
 import com.example.hms.repository.pharmacy.StockLotRepository;
 import com.example.hms.utility.DisplayDates;
@@ -32,6 +34,7 @@ import java.util.Optional;
  */
 @Component
 @RequiredArgsConstructor
+@ProvisionalRule(ClinicalRuleSetKey.FEFO_LOT_SELECTION)
 public class FefoLotPolicy {
 
     /** The longest override reason kept (it is appended to the fill notes or the ledger reason). */

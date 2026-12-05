@@ -1,5 +1,7 @@
 package com.example.hms.cdshooks.rules;
 
+import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
+import com.example.hms.service.clinicalrules.ProvisionalRule;
 import com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard;
 import com.example.hms.cdshooks.dto.CdsHookDtos.Source;
 import com.example.hms.enums.InteractionSeverity;
@@ -37,6 +39,7 @@ import java.util.UUID;
  * </ul>
  */
 @Component
+@ProvisionalRule(ClinicalRuleSetKey.DRUG_INTERACTIONS)
 public class DrugDrugInteractionRule implements CdsRule {
 
     private static final String ID = "drug-drug-interaction";

@@ -59,7 +59,6 @@ class ClinicalRuleRegistryGuardTest {
      * file, and the class (named from com.example.hms) that enforces the rule and carries the annotation.
      */
     private static final Map<String, String> MENTIONS = Map.ofEntries(
-        Map.entry("cdshooks/bpa/NewsScoreProtocolRule.java", "service.vitals.News2Applicability"),
         Map.entry("config/SecurityConstants.java", "service.imaging.ImagingRoleScope"),
         Map.entry("controller/AdmissionController.java", "service.impl.AdmissionServiceImpl"),
         Map.entry("controller/HospitalAdolescentConfidentialityAgeController.java", "service.recordaccess.ProxySensitivityPolicy"),
@@ -161,7 +160,6 @@ class ClinicalRuleRegistryGuardTest {
         Map.entry("service/impl/ImagingReportServiceImpl.java", "service.support.ImagingPreAuthorisationPolicy"),
         Map.entry("service/impl/MortalityServiceImpl.java", "service.UnsignedNoteFollowUp"),
         Map.entry("service/impl/NewbornAssessmentServiceImpl.java", "service.maternity.StillbornNeonatalAlerts"),
-        Map.entry("service/impl/NurseTaskServiceImpl.java", "service.vitals.MaternalEarlyWarningService"),
         Map.entry("service/impl/PatientVitalSignServiceImpl.java", "service.vitals.MaternalEarlyWarningService"),
         Map.entry("service/impl/PostpartumCareServiceImpl.java", "service.vitals.SevereHypertension"),
         Map.entry("service/impl/TransferServiceImpl.java", "service.maternity.MidwifeNewbornCare"),
@@ -182,7 +180,6 @@ class ClinicalRuleRegistryGuardTest {
         Map.entry("service/scheduled/UnsignedNoteReminderScheduler.java", "service.UnsignedNoteFollowUp"),
         Map.entry("service/vitals/MaternalWardScope.java", "service.vitals.MaternalEarlyWarningService"),
         Map.entry("service/vitals/MaternityVitalCharting.java", "service.vitals.MaternalEarlyWarningRules"),
-        Map.entry("service/vitals/VitalSignJudgement.java", "service.vitals.SevereHypertension"),
         Map.entry("utility/RoleValidator.java", "service.impl.RefillApprovalServiceImpl"));
 
     /** Files where the word is not a rule marker, with the reason. */
@@ -311,6 +308,54 @@ class ClinicalRuleRegistryGuardTest {
         for (String file : NOT_A_RULE.keySet()) {
             assertThat(Files.exists(MAIN.resolve(file))).as("a NOT_A_RULE entry whose file is gone: " + file).isTrue();
         }
+    }
+
+    /**
+     * Go-live C1 (2026-12-05): fifteen rules alerted or blocked with no registry entry (the advisories of the
+     * chart, the order checks, the nurse station's limits), so no approver could read or sign them. A rule that
+     * alerts or blocks is one of two things here: a class behind the advisory or order-check engines
+     * ({@code BpaRule}, {@code CdsRule}), found by scanning, or one of the rule classes outside them, named below.
+     * Each carries {@link ProvisionalRule}; the other tests then hold it to a complete registry entry.
+     */
+    private static final Pattern ENGINE_RULE =
+        Pattern.compile("\\bclass\\s+\\w+[^{]*\\bimplements\\b[^{]*\\b(BpaRule|CdsRule)\\b");
+
+    /** The rules that alert or block outside the two engines (named from com.example.hms). */
+    private static final List<String> ALERTING_OUTSIDE_THE_ENGINES = List.of(
+        "utility.NewsScoreCalculator",
+        "service.vitals.VitalSignJudgement",
+        "service.impl.NurseTaskServiceImpl",
+        "service.impl.MarDoseInterval",
+        "service.support.PatientMeasureRules",
+        "service.LabResultValueRules",
+        "service.lab.PatientLabResultGrade",
+        "service.pharmacy.ControlledSubstanceGuard",
+        "service.pharmacy.FefoLotPolicy");
+
+    @Test
+    @DisplayName("every rule that alerts or blocks is registered: the advisory and order-check rules, and those named")
+    void everyAlertingOrBlockingRuleIsRegistered() throws IOException {
+        List<String> engineRules = new ArrayList<>();
+        for (Path file : javaFiles()) {
+            String code = SourceScan.stripComments(Files.readString(file, StandardCharsets.UTF_8));
+            if (ENGINE_RULE.matcher(code).find()) {
+                String relative = MAIN.relativize(file).toString().replace('\\', '/');
+                engineRules.add(relative.substring(0, relative.length() - ".java".length()).replace('/', '.'));
+            }
+        }
+        assertThat(engineRules).as("no BpaRule or CdsRule found: the scan is broken").hasSizeGreaterThan(5);
+
+        List<String> unregistered = new ArrayList<>();
+        for (String name : Stream.concat(engineRules.stream(), ALERTING_OUTSIDE_THE_ENGINES.stream()).toList()) {
+            Set<ClinicalRuleSetKey> keys = annotatedKeys(name);
+            if (keys == null) {
+                unregistered.add(name + " does not exist: update ALERTING_OUTSIDE_THE_ENGINES");
+            } else if (keys.isEmpty()) {
+                unregistered.add(name + " alerts or blocks without @ProvisionalRule: add its rule set to"
+                    + " ClinicalRuleRegistry (texts in EN, FR and ES), so an approver can read and sign it");
+            }
+        }
+        assertThat(unregistered).isEmpty();
     }
 
     // ── helpers ─────────────────────────────────────────────────────────

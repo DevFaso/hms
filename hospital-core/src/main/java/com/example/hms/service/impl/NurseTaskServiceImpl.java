@@ -1,5 +1,7 @@
 package com.example.hms.service.impl;
 
+import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
+import com.example.hms.service.clinicalrules.ProvisionalRule;
 import com.example.hms.enums.AdmissionStatus;
 import com.example.hms.enums.AcuityLevel;
 import com.example.hms.enums.EncounterStatus;
@@ -117,6 +119,7 @@ import jakarta.persistence.EntityNotFoundException;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
+@ProvisionalRule(ClinicalRuleSetKey.ROUTINE_VITALS_INTERVAL)
 public class NurseTaskServiceImpl implements NurseTaskService {
     /** Request properties a refusal names (QA D1352 class, round 30). */
     private static final String FIELD_RECIPIENT_USER_ID = "recipientUserId";
