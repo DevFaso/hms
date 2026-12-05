@@ -66,6 +66,8 @@ class PhoneVerificationServiceImplTest {
             "e-Keneya : votre code de vérification est {0}. Il expire dans {1} minutes.");
         service = new PhoneVerificationServiceImpl(challengeRepository, ikoddiGateway, auditService, messages,
             "226", 300, FIXED);
+        org.mockito.Mockito.lenient().when(ikoddiGateway.sendSms(anyList(), anyString(), anyString()))
+            .thenReturn(new IkoddiGateway.SmsDispatch(true, null));
         staffUserId = UUID.randomUUID();
         hospitalId = UUID.randomUUID();
         challengeId = UUID.randomUUID();
@@ -123,6 +125,47 @@ class PhoneVerificationServiceImplTest {
         ArgumentCaptor<PhoneOtpChallenge> saved = ArgumentCaptor.forClass(PhoneOtpChallenge.class);
         verify(challengeRepository).save(saved.capture());
         return new Sent(body.getValue(), saved.getValue());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void possiblyDeliveredCodeCanBeConfirmedAndBlocksImmediateResend(boolean providerResponse) {
+        allowRequest();
+        var uncertain = com.example.hms.service.integration.SmsFailureKeys.UNKNOWN_OUTCOME;
+        when(ikoddiGateway.providerName()).thenReturn("orange");
+        RuntimeException failure = providerResponse
+            ? new com.example.hms.service.integration.SmsFailureKeys.ProviderFailure(uncertain, 503)
+            : new IllegalStateException(uncertain);
+        when(ikoddiGateway.sendSms(anyList(), anyString(), anyString())).thenThrow(failure);
+        when(challengeRepository.save(any())).thenAnswer(call -> {
+            PhoneOtpChallenge row = call.getArgument(0);
+            row.setId(challengeId);
+            row.setCreatedAt(NOW);
+            return row;
+        });
+        var view = service.requestRegistrationVerification("+22670707070", staffUserId, hospitalId);
+        assertThat(view.challengeId()).isEqualTo(challengeId);
+        assertThat(view.deliveryMessage()).isNotBlank();
+        verify(auditService).logEvents(org.mockito.ArgumentMatchers.argThat(events -> events.size() == 1
+            && "SMS dispatch unconfirmed".equals(events.get(0).getEventDescription())
+            && java.util.Map.of("reason", uncertain, "provider", "orange", "status",
+                providerResponse ? "503" : "unavailable").equals(events.get(0).getDetails())));
+        var body = ArgumentCaptor.forClass(String.class);
+        verify(ikoddiGateway).sendSms(anyList(), body.capture(), anyString());
+        var row = ArgumentCaptor.forClass(PhoneOtpChallenge.class);
+        verify(challengeRepository).save(row.capture());
+        assertThat(row.getValue().getRequestedByUserId()).isEqualTo(staffUserId);
+        when(challengeRepository.findByPhoneNumberAndPurposeAndConsumedFalse(anyString(), any()))
+            .thenReturn(List.of(row.getValue()));
+        assertThatThrownBy(() -> service.requestRegistrationVerification("+22670707070", staffUserId, hospitalId))
+            .isInstanceOf(BusinessException.class).extracting("messageKey").isEqualTo("phoneVerification.cooldown");
+        when(challengeRepository.countByRequestedByUserIdAndCreatedAtAfter(eq(staffUserId), any()))
+            .thenReturn((long) PhoneVerificationServiceImpl.MAX_SENDS_PER_USER_PER_HOUR);
+        assertThatThrownBy(() -> service.requestRegistrationVerification("+22670707071", staffUserId, hospitalId))
+            .isInstanceOf(BusinessException.class).extracting("messageKey").isEqualTo("phoneVerification.limitReached");
+        when(challengeRepository.findByIdAndRequestedByUserId(challengeId, staffUserId))
+            .thenReturn(Optional.of(row.getValue()));
+        assertThat(service.confirmRegistrationVerification(challengeId, codeIn(body.getValue()), staffUserId).verified()).isTrue();
     }
 
     private static String codeIn(String body) {
@@ -290,7 +333,21 @@ class PhoneVerificationServiceImplTest {
 
         assertThatThrownBy(() -> service.requestRegistrationVerification("+22670707070", staffUserId, hospitalId))
             .isInstanceOf(BusinessException.class)
-            .extracting("messageKey").isEqualTo("phoneVerification.providerRefused");
+            .extracting("messageKey").isEqualTo("sms.provider.rejected");
+        verify(challengeRepository, never()).save(any());
+    }
+
+    @Test
+    void aNegativeReceiptCannotReplaceThePreviousChallengeOrStartACooldown() {
+        var prior = challenge();
+        prior.setCreatedAt(NOW.minusMinutes(5));
+        when(challengeRepository.findByPhoneNumberAndPurposeAndConsumedFalse(anyString(), any()))
+            .thenReturn(List.of(prior));
+        when(ikoddiGateway.sendSms(anyList(), anyString(), anyString()))
+            .thenReturn(new IkoddiGateway.SmsDispatch(false, null));
+        assertThatThrownBy(() -> service.requestRegistrationVerification("+22670707070", staffUserId, hospitalId))
+            .isInstanceOf(BusinessException.class).extracting("messageKey").isEqualTo("sms.provider.rejected");
+        assertThat(prior.isConsumed()).isFalse();
         verify(challengeRepository, never()).save(any());
     }
 

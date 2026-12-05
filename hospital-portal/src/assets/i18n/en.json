@@ -2047,6 +2047,10 @@
       "PASSWORD_RESET_COMPLETED": "Password reset completed",
       "PASSWORD_RESET_LINK_SMS": "Password reset link sent by SMS",
       "PASSWORD_RESET_LINK": "Password reset link sent",
+      "SMS_TRANSPORT_UNCONFIRMED": "SMS delivery unconfirmed",
+      "SMS_TRANSPORT_FAILURE": "SMS dispatch failed",
+      "OTP_REQUEST_GENERIC": "Verification code requested",
+      "OTP_CONFIRM_GENERIC": "Verification code confirmed",
       "OTP_DISPATCHED": "Verification code sent to {{phone}}",
       "OTP_CONFIRMED": "Verification code confirmed for {{phone}}",
       "MFA_SIGNIN_ROLE_LOST": "Two-factor sign-in refused: the role chosen at sign-in is no longer held",
@@ -3377,6 +3381,7 @@
     "DAYS": "{{days}} d {{hours}} h"
   },
   "COMMON": {
+    "VALUE_WITHHELD": "Withheld",
     "ACTION": "Action",
     "ACTIONS": "Actions",
     "ACTIVE": "Active",
@@ -5436,6 +5441,7 @@
     "DETAIL_ERROR": "Could not load the message.",
     "DETAIL_TITLE": "Outbox message",
     "PAYLOAD": "HL7 payload",
+    "PAYLOAD_WITHHELD": "The HL7 message and the result value are shown to the laboratory only.",
     "SIBLINGS": "Other messages for this order",
     "PAGE_OF": "Page {{page}} of {{total}}",
     "SUMMARY": "Summary",
@@ -8012,6 +8018,8 @@
         "USER": "User"
       },
       "AUDIT_EVENT_TYPE": {
+        "SMS_DISPATCH_UNCONFIRMED": "SMS delivery unconfirmed",
+        "SMS_DISPATCH_FAILED": "SMS delivery refused",
         "ACCESS": "Access",
         "ACCOUNT_LOCKED": "Account Locked",
         "ACCOUNT_UNLOCKED": "Account Unlocked",
@@ -8670,6 +8678,7 @@
         "GENERAL": "General"
       },
       "AUDIT_ENTITY_TYPE": {
+        "SMS": "SMS",
         "PUSH_DEVICE": "Notification device",
         "CONTROLLED_STOCK_WITNESS": "Controlled-drug witness confirmation",
         "TRANSFUSION_BEDSIDE_VERIFIER": "Transfusion bedside second check",

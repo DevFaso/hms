@@ -1,5 +1,7 @@
 package com.example.hms.controller;
 
+import com.example.hms.service.support.LabResultAdministrativeView;
+import com.example.hms.security.ClinicalActor;
 import com.example.hms.security.chart.RestrictedChartPolicy;
 import com.example.hms.payload.dto.identifiersearch.PatientLookupRequestDTO;
 import com.example.hms.payload.dto.identifiersearch.PatientSearchRequestDTO;
@@ -541,6 +543,10 @@ public class PatientController {
         UserRoleHospitalAssignment assignment = resolveDoctorAssignment(userId, resolvedHospitalId);
         DoctorPatientRecordDTO response = patientService
             .getDoctorRecord(id, resolvedHospitalId, userId, assignment, request);
+        // QA D5020 review (F1): a super-admin reaches this through the inherited doctor role; results without values.
+        if (response != null && ClinicalActor.isAdministrativeLabReader()) {
+            response.setLabResults(LabResultAdministrativeView.results(response.getLabResults()));
+        }
         return ResponseEntity.ok(response);
     }
 

@@ -1,5 +1,6 @@
 package com.example.hms.service;
 
+import com.example.hms.security.context.ImpersonationContextHolder;
 import com.example.hms.service.i18n.NotificationLocalizer;
 import com.example.hms.enums.EncounterNoteLinkType;
 import com.example.hms.enums.EncounterNoteTemplate;
@@ -88,6 +89,8 @@ import com.example.hms.service.recordaccess.SensitivityClassifier;
 import com.example.hms.service.recordaccess.BreakGlassGate;
 import com.example.hms.service.i18n.NotificationLocales;
 import com.example.hms.service.i18n.PatientLocaleResolver;
+import com.example.hms.security.ClinicalActor;
+import com.example.hms.service.support.LabValueRedaction;
 
 
 @Slf4j
@@ -3603,6 +3606,14 @@ public class EncounterServiceImpl implements EncounterService {
                 .ifPresent(r -> avs.setFollowUpAppointmentDate(r.getDueDate().toString()));
         }
         fillSummarySections(encounter, avs);
+        // QA D5020 (class of D4152): an administrator's copy names the tests ordered, not their values. Review of
+        // #1481 (F5): the encounter's own patient keeps them, whatever other role their account holds; but not in a
+        // support session, where "own" resolves to the patient a super-admin is acting as.
+        if (ClinicalActor.isAdministrativeLabReader()
+                && (ImpersonationContextHolder.isImpersonating()
+                    || !subjectReadGuard.callerOwns(encounter.getPatient()))) {
+            LabValueRedaction.afterVisitSummary(avs);
+        }
         return avs;
     }
 

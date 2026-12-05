@@ -55,6 +55,8 @@ export interface ChartReviewResult {
   testCode?: string | null;
   resultValue?: string | null;
   resultUnit?: string | null;
+  /** QA D5020: an administrator's copy; the value cell reads « Non affiché ». */
+  valueWithheld?: boolean;
   abnormalFlag?: string | null;
   resultDate?: string | null;
   orderingStaffName?: string | null;

@@ -63,8 +63,10 @@ final class FamilyAccessRightsTests: XCTestCase {
         defer { StubURLProtocol.reset() }
         let reason = "Cette action nécessite un parent."
         var attempts = 0
-        StubURLProtocol.responder = { _ in
-            attempts += 1
+        // Count only this test's revocations: a refresh left over from another test
+        // can still reach the shared stub after that test has finished.
+        StubURLProtocol.responder = { request in
+            if request.httpMethod == "DELETE" { attempts += 1 }
             return (403, StubURLProtocol.json(["message": reason]))
         }
         let rows = try JSONDecoder().decode([ProxyResponse].self, from: Data(

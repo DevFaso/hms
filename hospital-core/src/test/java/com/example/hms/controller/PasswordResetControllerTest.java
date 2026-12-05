@@ -18,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -123,10 +124,17 @@ class PasswordResetControllerTest {
     @Test
     @DisplayName("an unknown account is the same 204 (the service is silent)")
     void unknownAccountIsTheSame204() throws Exception {
-        mockMvc.perform(post("/auth/password/request")
+        String unknown = mockMvc.perform(post("/auth/password/request")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"identifier\":\"nobody@nowhere.test\"}"))
-            .andExpect(status().isNoContent());
+            .andExpect(status().isNoContent()).andReturn().getResponse().getContentAsString();
+        doThrow(new com.example.hms.service.integration.SmsRecipientNotAllowedException())
+            .when(service).requestResetByIdentifier(eq("70202020"), any(Locale.class), anyString());
+        String blocked = mockMvc.perform(post("/auth/password/request")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"identifier\":\"70202020\"}"))
+            .andExpect(status().isNoContent()).andReturn().getResponse().getContentAsString();
+        drainQueue();
+        assertThat(blocked).isEqualTo(unknown);
     }
 
     @Test
@@ -143,7 +151,7 @@ class PasswordResetControllerTest {
     @org.junit.jupiter.params.provider.ValueSource(strings = {"/auth/password/confirm", "/auth/password/reset-password"})
     @DisplayName("QA D2051: a refused link is a 400 with its message, never the 204 of a reset")
     void aRefusedLinkIsNotASuccess(String path) throws Exception {
-        org.mockito.Mockito.doThrow(new com.example.hms.exception.BusinessException("passwordReset.token.invalid"))
+        doThrow(new com.example.hms.exception.BusinessException("passwordReset.token.invalid"))
             .when(service).confirmReset("bogus", "Valid-Pass-2026");
         mockMvc.perform(post(path)
                 .contentType(MediaType.APPLICATION_JSON)

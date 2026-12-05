@@ -86,6 +86,8 @@ export interface LabResultResponse {
   resultUnit: string;
   resultDate: string;
   notes: string;
+  /** QA D5020: an administrator's copy; the value cell reads « Non affiché ». */
+  valueWithheld?: boolean;
   referenceRanges: LabResultReferenceRange[];
   /** Round 18: the range this result was graded against (the patient's sex and age band). */
   gradedReferenceRange?: LabResultReferenceRange | null;

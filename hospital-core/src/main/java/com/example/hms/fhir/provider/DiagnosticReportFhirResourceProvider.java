@@ -1,5 +1,7 @@
 package com.example.hms.fhir.provider;
 
+import com.example.hms.fhir.AdministrativeLabResourceView;
+import com.example.hms.security.ClinicalActor;
 import ca.uhn.fhir.rest.annotation.IdParam;
 import ca.uhn.fhir.rest.annotation.OptionalParam;
 import ca.uhn.fhir.rest.annotation.Read;
@@ -112,6 +114,8 @@ public class DiagnosticReportFhirResourceProvider implements IResourceProvider {
             return microCultureRepository.findById(uuid)
                 .filter(c -> c.getHospital() != null && hospitalId.equals(c.getHospital().getId()))
                 .map(this::mapCulture)
+                // QA D5020 review (F2): an administrator reads the culture report without its findings.
+                .map(DiagnosticReportFhirResourceProvider::forReader)
                 .orElseThrow(() -> new ResourceNotFoundException(id));
         }
         if (idPart.startsWith(IMAGING_PREFIX)) {
@@ -178,10 +182,12 @@ public class DiagnosticReportFhirResourceProvider implements IResourceProvider {
         List<MicroSusceptibility> susceptibilities = isolateIds.isEmpty()
             ? List.of()
             : microSusceptibilityRepository.findByIsolate_IdInOrderByAntibioticNameAsc(isolateIds);
+        boolean administrative = ClinicalActor.isAdministrativeLabReader();
         for (MicroCultureResult culture : cultures) {
             DiagnosticReport mapped = mapper.toFhir(culture,
                 isolatesByCulture.getOrDefault(culture.getId(), List.of()), susceptibilities);
-            if (mapped != null) out.add(mapped);
+            // QA D5020 review (F2): an administrator reads the culture report without its findings.
+            if (mapped != null) out.add(administrative ? AdministrativeLabResourceView.cultureReport(mapped) : mapped);
         }
 
         // Imaging: paged over latest REPORT versions directly — a cap
@@ -209,5 +215,10 @@ public class DiagnosticReportFhirResourceProvider implements IResourceProvider {
 
     private static UUID requireHospitalScope() {
         return FhirTenancy.requireHospitalScope("DiagnosticReport");
+    }
+
+    /** QA D5020 review (F2): an administrator reads a culture report without its findings. */
+    private static DiagnosticReport forReader(DiagnosticReport report) {
+        return ClinicalActor.isAdministrativeLabReader() ? AdministrativeLabResourceView.cultureReport(report) : report;
     }
 }

@@ -279,6 +279,34 @@ describe('LabOutboxComponent', () => {
     expect(component.detail()?.siblings.map((s) => s.id)).toEqual(['m-2']);
   });
 
+  it('D5020: an administrator reads the routing facts, never the HL7 text or the value', () => {
+    const row = message({
+      id: 'm-1',
+      messageType: 'ORU^R01',
+      patientName: 'Awa OUEDRAOGO',
+      testName: 'Kaliémie',
+      resultStatus: 'F',
+    });
+    setup(['ROLE_HOSPITAL_ADMIN'], pageOf([row]));
+    outboxService.getMessage.and.returnValue(of({ ...row, payloadWithheld: true }));
+    outboxService.getMessagesForOrder.and.returnValue(of([row]));
+
+    component.openDetail(row);
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const read = (id: string) =>
+      root.querySelector(`[data-testid="${id}"]`)?.textContent?.trim() ?? null;
+    expect(read('outbox-summary-patient')).toBe('Awa OUEDRAOGO');
+    expect(read('outbox-summary-test')).toBe('Kaliémie');
+    expect(root.querySelector('[data-testid="outbox-summary-value"]')).toBeNull();
+    expect(root.querySelector('[data-testid="outbox-summary-flag"]')).toBeNull();
+    expect(root.querySelector('[data-testid="outbox-detail-payload"]')).toBeNull();
+    expect(root.querySelector('[data-testid="outbox-detail-copy"]')).toBeNull();
+    expect(root.querySelector('[data-testid="outbox-detail-unparseable"]')).toBeNull();
+    expect(root.querySelector('[data-testid="outbox-detail-payload-withheld"]')).not.toBeNull();
+  });
+
   describe('a readable message (owner: segments ran together, no summary, P/F looked like duplicates)', () => {
     // As the builder stores it: CR terminators, escaped caret in the unit.
     const ORU =

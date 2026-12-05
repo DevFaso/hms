@@ -134,7 +134,8 @@ class RateLimitFilterTest {
             limiter.doFilter(viaEdge("/api/auth/login", "41.203.10.7"), ok, chain);
             assertThat(ok.getStatus()).isEqualTo(200);
         }
-        for (String path : java.util.List.of("/api/auth/login", "/api/auth/password/request", "/api/auth/username/reminder")) {
+        for (String path : java.util.List.of("/api/auth/login", "/api/auth/password/request", "/api/auth/username/reminder",
+                "/api/auth/resend-verification")) {
             MockHttpServletResponse refused = new MockHttpServletResponse();
             limiter.doFilter(viaEdge(path, "41.203.10.7"), refused, chain);
             assertThat(refused.getStatus()).as(path).isEqualTo(429);

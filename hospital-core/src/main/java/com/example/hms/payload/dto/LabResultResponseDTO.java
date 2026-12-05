@@ -39,6 +39,11 @@ public class LabResultResponseDTO {
 
     /** QA D648: the order's test definition no longer exists; labTestName is the "deleted test" label. */
     private boolean labTestDefinitionMissing;
+    /**
+     * QA D5020: true on an administrator's copy, where the value, unit and reading are withheld; a screen prints
+     * « Non affiché » instead of an empty cell.
+     */
+    private boolean valueWithheld;
     private String resultValue;
     private String resultUnit;
     private LocalDateTime resultDate;

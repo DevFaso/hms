@@ -30,6 +30,14 @@ public final class RoleExpression {
     }
 
     public static String admits(HandlerMethod handler, String authority) {
+        return admits(handler, Set.of(authority));
+    }
+
+    /**
+     * The same for a caller holding every one of {@code authorities}: a super-admin's request runs with the roles
+     * {@code RoleExpansion#SUPER_ADMIN_INHERITS} adds (review of #1481), which one authority alone cannot show.
+     */
+    public static String admits(HandlerMethod handler, java.util.Collection<String> authorities) {
         PreAuthorize annotation = AnnotatedElementUtils.findMergedAnnotation(handler.getMethod(), PreAuthorize.class);
         if (annotation == null) {
             annotation = AnnotatedElementUtils.findMergedAnnotation(handler.getBeanType(), PreAuthorize.class);
@@ -39,7 +47,7 @@ public final class RoleExpression {
         }
         try {
             Boolean result = PARSER.parseExpression(annotation.value())
-                .getValue(new StandardEvaluationContext(new Root(authority)), Boolean.class);
+                .getValue(new StandardEvaluationContext(new Root(Set.copyOf(authorities))), Boolean.class);
             return Boolean.TRUE.equals(result) ? YES : NO;
         } catch (EvaluationException | org.springframework.expression.ParseException e) {
             return CUSTOM;
@@ -48,22 +56,27 @@ public final class RoleExpression {
 
     /** The functions a role expression calls; a getter or bean reference beyond them raises, and reads as CUSTOM. */
     public static final class Root {
-        private final String authority;
+        private final Set<String> authorities;
 
-        Root(String authority) {
-            this.authority = authority;
+        Root(Set<String> authorities) {
+            this.authorities = authorities;
         }
 
         public boolean hasAuthority(String wanted) {
-            return authority.equals(wanted);
+            return authorities.contains(wanted);
         }
 
         public boolean hasAnyAuthority(String... wanted) {
-            return Set.of(wanted).contains(authority);
+            for (String one : wanted) {
+                if (authorities.contains(one)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         public boolean hasRole(String wanted) {
-            return authority.equals(wanted.startsWith("ROLE_") ? wanted : "ROLE_" + wanted);
+            return authorities.contains(wanted.startsWith("ROLE_") ? wanted : "ROLE_" + wanted);
         }
 
         public boolean hasAnyRole(String... wanted) {
@@ -81,7 +94,7 @@ public final class RoleExpression {
          */
         public org.springframework.security.core.Authentication getAuthentication() {
             return new org.springframework.security.authentication.TestingAuthenticationToken(
-                "role-expression", "n/a", authority);
+                "role-expression", "n/a", authorities.toArray(String[]::new));
         }
 
         public boolean isAuthenticated() {

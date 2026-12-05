@@ -106,6 +106,24 @@ class SuperAdminIntegrationMessageServiceImplTest {
         assertThat(result.content().get(0).correlationId()).isEqualTo("trace-1");
     }
 
+    /** QA D5020 (class of D4152): the console shows an inbound result message without its observation values. */
+    @Test
+    void d5020_aResultMessageIsShownWithItsObservationValuesMasked() {
+        UUID id = UUID.randomUUID();
+        IntegrationMessageEvent event = failedRow(id);
+        event.setMessageType("ORU^R01");
+        String oru = "MSH|^~\\&|LIS|LAB|HMS|H|20261204||ORU^R01|C-1|P|2.5.1\rOBX|1|NM|K||6.9|mmol/L|||||F\r";
+        event.setPayload(oru);
+        when(repository.findById(id)).thenReturn(Optional.of(event));
+
+        IntegrationMessageEventDTO dto = service.getById(id);
+
+        assertThat(dto.payload()).doesNotContain("6.9").doesNotContain("mmol/L")
+            .contains("OBX|1|NM|K||***|***|||||F");
+        // The stored row is untouched: a replay sends what was received.
+        assertThat(event.getPayload()).isEqualTo(oru);
+    }
+
     @Test
     void getByIdReturnsTheFullRowIncludingPayload() {
         UUID id = UUID.randomUUID();

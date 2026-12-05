@@ -131,7 +131,7 @@ class IkoddiGatewayImplTest {
     }
 
     @Test
-    @DisplayName("QA D1034: a refused SMS still fails with the status, and its body is logged without numbers")
+    @DisplayName("A refused SMS preserves the provider status without the response body")
     void aRefusedSmsKeepsItsStatus() {
         server.expect(requestTo("https://ikoddi.test/api/v1/groups/org-1/sms"))
             .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators
@@ -143,7 +143,8 @@ class IkoddiGatewayImplTest {
         assertThatThrownBy(() -> gateway.sendSms(recipients, "code 123456", null))
             .isInstanceOf(IllegalStateException.class)
             .hasMessage(SmsFailureKeys.REJECTED)
-            .hasMessageNotContaining("22670000101");
+            .hasMessageNotContaining("22670000101")
+            .isInstanceOfSatisfying(SmsFailureKeys.ProviderFailure.class, failure -> assertThat(failure.status()).isEqualTo(400));
         server.verify();
     }
 
@@ -186,16 +187,13 @@ class IkoddiGatewayImplTest {
     }
 
     @Test
-    @DisplayName("QA D1034: the logged gateway body masks numbers and addresses and is capped")
-    void theLoggedBodyCarriesNoPhi() {
-        String logged = IkoddiGatewayImpl.safeGatewayBody(
-            "{\"error\":\"Sender not approved\",\"to\":\"+226 70 00 01 01\",\"mail\":\"awa.kabore@example.test\"}");
-        assertThat(logged).contains("Sender not approved").contains("[number]").contains("[email]")
-            .doesNotContain("70 00 01 01").doesNotContain("awa.kabore");
-        assertThat(IkoddiGatewayImpl.safeGatewayBody("x".repeat(1000))).hasSizeLessThanOrEqualTo(301);
-        assertThat(IkoddiGatewayImpl.safeGatewayBody(null)).isEqualTo("<empty>");
-        // A short code of a few digits is kept: it is the reason, not a number.
-        assertThat(IkoddiGatewayImpl.safeGatewayBody("{\"code\":4012}")).contains("4012");
+    void otpRefusalDoesNotExposeProviderResponseBodyOrCause() {
+        server.expect(requestTo("https://ikoddi.test/api/v1/groups/org-1/otp/otp-app-1/verify"))
+            .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators.withBadRequest()
+                .body("Recipient +22670000101 code 123456"));
+        assertThatThrownBy(() -> gateway.verifyOtp("+22670000101", "123456", "example"))
+            .hasMessage("IKODDI OTP verify request failed with status 400").hasNoCause();
+        server.verify();
     }
 
     @Test

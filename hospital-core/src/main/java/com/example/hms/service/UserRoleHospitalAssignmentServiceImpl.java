@@ -1,5 +1,7 @@
 package com.example.hms.service;
 
+import com.example.hms.service.integration.SmsRecipientAllowlist;
+import com.example.hms.service.integration.SmsFailureKeys;
 import com.example.hms.config.SecurityConstants;
 import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.AuditStatus;
@@ -1298,7 +1300,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     }
 
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = UnconfirmedSmsDelivery.class)
     public void resendPatientActivation(UUID patientId, UUID hospitalId) {
         UserRoleHospitalAssignment assignment = pendingPatientInvitation(patientId, hospitalId);
         FacilityAssignmentGuard.requireOpenForAssignment(assignment.getHospital());
@@ -1315,7 +1317,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         // QA r70 review: the public re-send's claim (QA D418): a fresh code, at most once per
         // DESK_RESEND_COOLDOWN per invitation, in the database so it holds across instances and clicks.
         LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
-        int claimed = assignmentRepository.claimActivationResend(assignment.getId(), generateConfirmationCode(), now,
+        int claimed = assignmentRepository.claimDeskActivationResend(assignment.getId(), generateConfirmationCode(), now,
             now.minus(DESK_RESEND_COOLDOWN), FacilityAssignmentGuard.CLOSED_STATES);
         if (claimed == 0) {
             throw new BusinessException("assignment.patientInvitation.resendTooSoon", DESK_RESEND_COOLDOWN.toMinutes());
@@ -1326,8 +1328,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         User actor = requireCallerAccount();
         recordPatientActivationAudit(fresh, actor, "Patient portal activation re-sent by the desk");
         // The patient only: no registrar or hospital FYI on a re-send (they were told at registration).
-        sendAssignmentEmailNotification(fresh);
-        sendAssignmentSmsNotifications(fresh, false);
+        deliverActivationResend(fresh, false);
     }
 
     /**
@@ -2941,8 +2942,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         sendAssignmentSmsNotifications(assignment, true);
     }
 
-    /** {@code withFyi}: also tell the registrar and the hospital (at registration, not on the desk's re-send). */
-    private void sendAssignmentSmsNotifications(UserRoleHospitalAssignment assignment, boolean withFyi) {
+    private String sendAssignmentSmsNotifications(UserRoleHospitalAssignment assignment, boolean withFyi) {
         try {
             Role role = assignment.getRole();
             Hospital hospital = assignment.getHospital();
@@ -2966,24 +2966,28 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             // isolated: a throwing registrar/hospital notification used to
             // abort the whole method before the one SMS that matters was even
             // attempted — and before any SMS outcome could be recorded.
-            notifyAssigneeBySms(assignment, user, locale, roleLabel, hospitalDisplay, confirmationCode);
+            String failure = notifyAssigneeBySms(assignment, user, locale, roleLabel, hospitalDisplay, confirmationCode);
             if (!withFyi) {
-                return;
+                return failure;
             }
             // The code is the assignee's alone: the registrar's and the hospital's copies say where it was
             // sent (masked), never what it is. The desk reads a code through the audited « show the code » action.
             String sentTo = maskedActivationContact(user);
             if (!hasText(confirmationCode) || sentTo == null) {
-                return;
+                return failure;
             }
             sendFyiSmsQuietly(assignment.getId(), "Registrar", () ->
                 notifyRegistrarBySms(assignment.getRegisteredBy(), locale, roleLabel, assigneeDisplay, hospitalDisplay, sentTo));
             sendFyiSmsQuietly(assignment.getId(), "Hospital", () ->
                 notifyHospitalBySms(hospital, locale, assigneeDisplay, roleLabel, sentTo));
+            return failure;
         } catch (RuntimeException e) {
-            log.warn("⚠️ Failed to send SMS notifications for assignment '{}': {}", assignment.getId(), e.getMessage());
+            log.warn("⚠️ Failed to send SMS notifications for assignment '{}': {}", assignment.getId(), e.getClass().getSimpleName());
+            return SMS_PROVIDER_REFUSED;
         }
     }
+
+    private static final String SMS_PROVIDER_REFUSED = "phoneVerification.providerRefused";
 
     /** The SMS languages the bundles carry; anything else reads French, the house default. */
     private static final Set<String> SMS_LANGUAGES = Set.of("fr", "en", "es");
@@ -3044,7 +3048,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         try {
             send.run();
         } catch (RuntimeException e) {
-            log.warn("⚠️ {} FYI SMS failed for assignment '{}': {}", audience, assignmentId, e.getMessage());
+            log.warn("⚠️ {} FYI SMS failed for assignment '{}': {}", audience, assignmentId, e.getClass().getSimpleName());
         }
     }
 
@@ -3093,21 +3097,21 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             assigneeDisplay, roleLabel, sentTo));
     }
 
-    private void notifyAssigneeBySms(UserRoleHospitalAssignment assignment,
+    private String notifyAssigneeBySms(UserRoleHospitalAssignment assignment,
                                      User user,
                                      Locale locale,
                                      String roleLabel,
                                      String hospitalDisplay,
                                      String confirmationCode) {
         if (user == null) {
-            return;
+            return null;
         }
         String phone = user.getPhoneNumber();
         if (phone == null || phone.isBlank()) {
             recordDelivery(NotificationDeliveryStatusDTO.CHANNEL_SMS,
                 NotificationDeliveryStatusDTO.PURPOSE_ACTIVATION,
                 NotificationDeliveryStatusDTO.OUTCOME_NO_CONTACT, null, null);
-            return;
+            return null;
         }
         if (confirmationCode == null || confirmationCode.isBlank()) {
             log.warn("⚠️ Confirmation code missing for assignment '{}'; skipping SMS confirmation message to user", assignment.getId());
@@ -3115,7 +3119,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
                 NotificationDeliveryStatusDTO.PURPOSE_ACTIVATION,
                 NotificationDeliveryStatusDTO.OUTCOME_FAILED,
                 ActivationDeliveryTracker.maskPhone(phone), "confirmation code missing");
-            return;
+            return SMS_PROVIDER_REFUSED;
         }
         String message = activationSmsText(assignment, locale, roleLabel, hospitalDisplay, confirmationCode);
         // Own try/catch: this is the one SMS the ACTIVATION depends on, so
@@ -3123,16 +3127,19 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         // messages the outer catch covers.
         try {
             SmsService.SmsSendReceipt accepted = smsService.sendTracked(phone, message);
-            boolean real = smsService.deliversRealSms();
+            boolean real = smsService.deliversRealSms() && accepted != null;
             recordDelivery(NotificationDeliveryStatusDTO.CHANNEL_SMS,
                 NotificationDeliveryStatusDTO.PURPOSE_ACTIVATION,
                 real ? NotificationDeliveryStatusDTO.OUTCOME_SENT
                      : NotificationDeliveryStatusDTO.OUTCOME_MOCKED,
                 ActivationDeliveryTracker.maskPhone(phone),
                 real ? null : "SMS transport disabled — mock channel only logs");
-            if (real && accepted != null) {
+            if (real) {
+                assignment.setActivationSmsAcceptedAt(LocalDateTime.now(ZoneId.systemDefault()));
                 trackActivationSms(assignment, phone, accepted);
+                return null;
             }
+            return smsService.deliversRealSms() ? "users.recovery.smsUnavailable" : null;
         } catch (com.example.hms.service.integration.SmsRecipientNotAllowedException ex) {
             // QA D1842: a dev/uat allowlist refusal is not a transport failure —
             // nothing is broken and a retry would be refused again. The number
@@ -3143,17 +3150,28 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
                 NotificationDeliveryStatusDTO.PURPOSE_ACTIVATION,
                 NotificationDeliveryStatusDTO.OUTCOME_RECIPIENT_NOT_ALLOWED,
                 ActivationDeliveryTracker.maskPhone(phone), DETAIL_SMS_RECIPIENT_NOT_ALLOWED);
+            return SmsRecipientAllowlist.KEY_NOT_ALLOWLISTED;
         } catch (NotificationTransportUnavailableException ex) {
             // "No transport" is not "the send failed" — the registrar's next
             // move is to have an operator finish the SMS configuration, not
             // to retry the same registration.
-            log.warn("⚠️ SMS transport unavailable for assignment '{}': {}", assignment.getId(), ex.getMessage());
+            log.warn("⚠️ SMS transport unavailable for assignment '{}': {}", assignment.getId(), ex.getClass().getSimpleName());
             recordDelivery(NotificationDeliveryStatusDTO.CHANNEL_SMS,
                 NotificationDeliveryStatusDTO.PURPOSE_ACTIVATION,
                 NotificationDeliveryStatusDTO.OUTCOME_NOT_CONFIGURED,
                 ActivationDeliveryTracker.maskPhone(phone), DETAIL_SEE_SERVER_LOGS);
+            return SmsFailureKeys.reason(ex, "users.recovery.smsUnavailable");
         } catch (RuntimeException ex) {
-            log.warn("⚠️ Failed to send confirmation SMS for assignment '{}': {}", assignment.getId(), ex.getMessage());
+            log.warn("⚠️ Failed to send confirmation SMS for assignment '{}': {}", assignment.getId(), ex.getClass().getSimpleName());
+            String reason = SmsFailureKeys.reason(ex, SMS_PROVIDER_REFUSED);
+            if (SmsFailureKeys.UNKNOWN_OUTCOME.equals(reason)) {
+                assignment.setActivationSmsAcceptedAt(LocalDateTime.now(ZoneId.systemDefault()));
+                recordDelivery(NotificationDeliveryStatusDTO.CHANNEL_SMS,
+                    NotificationDeliveryStatusDTO.PURPOSE_ACTIVATION, NotificationDeliveryStatusDTO.OUTCOME_UNKNOWN,
+                    ActivationDeliveryTracker.maskPhone(phone),
+                    com.example.hms.utility.MessageUtil.resolve(SmsFailureKeys.UNKNOWN_OUTCOME));
+                return reason;
+            }
             // detail is a FIXED string: exception messages can embed the raw
             // recipient (validateAddresses does exactly that for email) and
             // this DTO leaves the server. The transport error stays in logs.
@@ -3161,6 +3179,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
                 NotificationDeliveryStatusDTO.PURPOSE_ACTIVATION,
                 NotificationDeliveryStatusDTO.OUTCOME_FAILED,
                 ActivationDeliveryTracker.maskPhone(phone), DETAIL_SEE_SERVER_LOGS);
+            return reason;
         }
     }
 
@@ -3481,12 +3500,19 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     }
 
     @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
     public void sendNotifications(UUID assignmentId) {
-        sendNotifications(assignmentId, false);
+        deliverPendingInvitation(assignmentId, false);
     }
 
     @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
     public void sendNotifications(UUID assignmentId, boolean emailCoveredByWelcome) {
+        deliverPendingInvitation(assignmentId, emailCoveredByWelcome);
+    }
+
+    private void deliverPendingInvitation(UUID assignmentId, boolean emailCoveredByWelcome) {
+        assignmentRepository.lockActivationDelivery(assignmentId);
         UserRoleHospitalAssignment assignment = assignmentRepository.findById(assignmentId)
             .orElseThrow(() -> assignmentNotFound(assignmentId));
         // QA D789: the AFTER_COMMIT send and the public re-send land here. A
@@ -3494,6 +3520,12 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         // there is no caller to answer, so no throw either.
         if (atClosedHospital(assignment)) {
             log.info("📭 Assignment '{}' is at a closed hospital; no invitation sent", assignment.getId());
+            return;
+        }
+        // A concurrent resend can finish before the original after-commit listener acquires the lock.
+        LocalDateTime accepted = assignment.getActivationSmsAcceptedAt();
+        if (accepted != null && assignment.getConfirmationSentAt() != null
+                && !accepted.isBefore(assignment.getConfirmationSentAt())) {
             return;
         }
         // The welcome mail carries the code only when this assignment has both
@@ -3533,14 +3565,37 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         // The claim stands even when the delivery fails: the cooldown is what
         // keeps this public endpoint from flooding a number.
         try {
-            sendNotifications(assignmentId);
+            // The public claim already holds the row lock in this transaction.
+            deliverPendingInvitation(assignmentId, false);
         } catch (RuntimeException e) {
             log.warn("Activation re-send failed for assignment {}: {}", assignmentId, e.getClass().getSimpleName());
         }
         return true;
     }
 
+    /** Once a send may have reached the provider, its code remains valid even when the desk receives a warning. */
+    private static final class UnconfirmedSmsDelivery extends BusinessException {
+        private static final long serialVersionUID = 1L;
+
+        private UnconfirmedSmsDelivery() {
+            super(SmsFailureKeys.UNKNOWN_OUTCOME);
+        }
+    }
+
+    private void deliverActivationResend(UserRoleHospitalAssignment assignment, boolean withFyi) {
+        String reason = sendAssignmentSmsNotifications(assignment, withFyi);
+        boolean uncertain = SmsFailureKeys.UNKNOWN_OUTCOME.equals(reason);
+        if (reason != null && !uncertain) {
+            throw new BusinessException(reason);
+        }
+        sendAssignmentEmailNotification(assignment);
+        if (uncertain) {
+            throw new UnconfirmedSmsDelivery();
+        }
+    }
+
     @Override
+    @Transactional(noRollbackFor = UnconfirmedSmsDelivery.class)
     public void resendNotifications(UUID assignmentId) {
         UserRoleHospitalAssignment assignment = findReinvitable(assignmentId);
         // QA D789 re-test: POST /assignments/{id}/resend-notification for a row
@@ -3556,7 +3611,15 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         }
         // QA D4804: and no code re-sent for a child under 13.
         requireOwnAccountAge(assignment);
-        notifyAssignee(assignment);
+        LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
+        if (assignmentRepository.claimDeskActivationResend(assignmentId, generateConfirmationCode(), now,
+                now.minus(DESK_RESEND_COOLDOWN), FacilityAssignmentGuard.CLOSED_STATES) == 0) {
+            if (Boolean.TRUE.equals(assignment.getActive())) {
+                throw new com.example.hms.exception.ConflictException("assignment.resend.alreadyActive");
+            }
+            throw new BusinessException("assignment.patientInvitation.resendTooSoon", DESK_RESEND_COOLDOWN.toMinutes());
+        }
+        deliverActivationResend(findReinvitable(assignmentId), true);
     }
 
     /**

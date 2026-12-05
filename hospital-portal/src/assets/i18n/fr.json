@@ -2047,6 +2047,10 @@
       "PASSWORD_RESET_COMPLETED": "Réinitialisation du mot de passe terminée",
       "PASSWORD_RESET_LINK_SMS": "Lien de réinitialisation du mot de passe envoyé par SMS",
       "PASSWORD_RESET_LINK": "Lien de réinitialisation du mot de passe envoyé",
+      "SMS_TRANSPORT_UNCONFIRMED": "Envoi de SMS non confirmé",
+      "SMS_TRANSPORT_FAILURE": "Échec de l’envoi du SMS",
+      "OTP_REQUEST_GENERIC": "Code de vérification demandé",
+      "OTP_CONFIRM_GENERIC": "Code de vérification confirmé",
       "OTP_DISPATCHED": "Code de vérification envoyé au {{phone}}",
       "OTP_CONFIRMED": "Code de vérification confirmé pour le {{phone}}",
       "MFA_SIGNIN_ROLE_LOST": "Connexion à double facteur refusée : le rôle choisi à la connexion n’est plus détenu",
@@ -3377,6 +3381,7 @@
     "DAYS": "{{days}} j {{hours}} h"
   },
   "COMMON": {
+    "VALUE_WITHHELD": "Non affiché",
     "ACTION": "Action",
     "ACTIONS": "Actions",
     "ACTIVE": "Actif",
@@ -5436,6 +5441,7 @@
     "DETAIL_ERROR": "Impossible de charger le message.",
     "DETAIL_TITLE": "Message de la boîte d’envoi",
     "PAYLOAD": "Contenu HL7",
+    "PAYLOAD_WITHHELD": "Le message HL7 et la valeur du résultat ne sont affichés qu’au laboratoire.",
     "SIBLINGS": "Autres messages de cette demande",
     "PAGE_OF": "Page {{page}} sur {{total}}",
     "SUMMARY": "Résumé",
@@ -7978,6 +7984,8 @@
         "USER": "Utilisateur"
       },
       "AUDIT_EVENT_TYPE": {
+        "SMS_DISPATCH_UNCONFIRMED": "Envoi de SMS non confirmé",
+        "SMS_DISPATCH_FAILED": "Envoi de SMS refusé",
         "ACCESS": "Accès",
         "ACCOUNT_LOCKED": "Compte verrouillé",
         "ACCOUNT_UNLOCKED": "Compte déverrouillé",
@@ -8636,6 +8644,7 @@
         "GENERAL": "Général"
       },
       "AUDIT_ENTITY_TYPE": {
+        "SMS": "Message SMS",
         "PUSH_DEVICE": "Appareil de notification",
         "CONTROLLED_STOCK_WITNESS": "Confirmation du témoin de stupéfiant",
         "TRANSFUSION_BEDSIDE_VERIFIER": "Second contrôle au lit d’une transfusion",

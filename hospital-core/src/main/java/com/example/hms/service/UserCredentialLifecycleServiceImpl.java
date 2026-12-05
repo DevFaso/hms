@@ -1,5 +1,6 @@
 package com.example.hms.service;
 
+import com.example.hms.service.integration.SmsFailureKeys;
 import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.AuditStatus;
 import com.example.hms.enums.MfaMethodType;
@@ -375,18 +376,19 @@ public class UserCredentialLifecycleServiceImpl implements UserCredentialLifecyc
 
         // Generate 6-digit code
         String code = generateVerificationCode();
-
-        // Store hashed code with expiry; a failed send below rolls this back.
-        contact.setVerificationCodeHash(passwordEncoder.encode(code));
-        contact.setVerificationCodeExpiresAt(LocalDateTime.now(clock).plusMinutes(VERIFICATION_CODE_EXPIRY_MINUTES));
-        contact.setVerificationAttempts(0);
-        recoveryContactRepository.save(contact);
+        String hash = passwordEncoder.encode(code);
 
         if (type == RecoveryContactType.PHONE) {
             sendRecoverySms(contactId, smsTarget, code);
         } else {
             sendRecoveryEmail(contact.getContactValue(), code);
         }
+
+        // Start the verification window when the transport accepts the code.
+        contact.setVerificationCodeHash(hash);
+        contact.setVerificationCodeExpiresAt(LocalDateTime.now(clock).plusMinutes(VERIFICATION_CODE_EXPIRY_MINUTES));
+        contact.setVerificationAttempts(0);
+        recoveryContactRepository.save(contact);
 
         recordRecoverySend(userId);
         log.info("Verification code sent for recovery contact {} (type={})", contactId, type);
@@ -618,7 +620,9 @@ public class UserCredentialLifecycleServiceImpl implements UserCredentialLifecyc
      */
     private String requireTextablePhone(String raw) {
         if (!smsGateway.isConfigured()) {
-            throw new NotificationTransportUnavailableException(MessageUtil.resolveOrRaw("users.recovery.smsUnavailable"));
+            String reason = smsGateway.hasInvalidSender() ? SmsFailureKeys.INVALID_SENDER
+                : "users.recovery.smsUnavailable";
+            throw new NotificationTransportUnavailableException(MessageUtil.resolveOrRaw(reason));
         }
         String digits = PhoneNumbers.toInternationalDigits(raw, smsCallingCode());
         String e164 = digits.isEmpty() ? "" : "+" + digits;
@@ -636,17 +640,17 @@ public class UserCredentialLifecycleServiceImpl implements UserCredentialLifecyc
         try {
             dispatch = smsGateway.sendSms(List.of(e164), body, RECOVERY_SMS_CAMPAIGN);
         } catch (SmsRecipientNotAllowedException ex) {
-            log.warn("Recovery code SMS for contact {} not sent: {} is not on this environment's allowlist",
-                contactId, maskPhone(e164));
+            log.warn("Recovery SMS for contact {} blocked by allowlist", contactId);
             throw new BusinessException(SmsRecipientAllowlist.KEY_NOT_ALLOWLISTED);
         } catch (NotificationTransportUnavailableException ex) {
             throw new NotificationTransportUnavailableException(MessageUtil.resolveOrRaw("users.recovery.smsUnavailable"));
         } catch (IllegalStateException | IllegalArgumentException ex) {
-            log.warn("Recovery code SMS for contact {} to {} not accepted: {}", contactId, maskPhone(e164), ex.getMessage());
-            throw new BusinessException("users.recovery.smsFailed");
+            log.warn("Recovery SMS refused for contact {}", contactId);
+            throw new BusinessException(SmsFailureKeys.reason(ex,
+                "users.recovery.smsFailed"));
         }
         if (dispatch == null || !dispatch.delivered()) {
-            log.warn("Recovery code SMS for contact {} to {} not accepted by the provider", contactId, maskPhone(e164));
+            log.warn("Recovery SMS for contact {} not accepted", contactId);
             throw new BusinessException("users.recovery.smsFailed");
         }
     }
@@ -675,16 +679,6 @@ public class UserCredentialLifecycleServiceImpl implements UserCredentialLifecyc
     private String smsCallingCode() {
         return smsCountryNumberCode == null || smsCountryNumberCode.isBlank()
             ? PhoneNumbers.DEFAULT_CALLING_CODE : smsCountryNumberCode.trim();
-    }
-
-    /** Display-safe form for logs: a leading '+' and the last two digits. */
-    private static String maskPhone(String phone) {
-        if (phone == null || phone.length() <= 4) {
-            return "••••";
-        }
-        boolean plus = phone.startsWith("+");
-        return (plus ? "+" : "") + "•".repeat(phone.length() - 2 - (plus ? 1 : 0))
-            + phone.substring(phone.length() - 2);
     }
 
     private boolean isValidContactRequest(UserRecoveryContactRequestDTO dto) {
