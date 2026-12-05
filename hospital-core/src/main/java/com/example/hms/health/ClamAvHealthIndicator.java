@@ -46,6 +46,7 @@ public class ClamAvHealthIndicator implements HealthIndicator {
 
     static final long REFRESH_MS = 30_000;
     static final int PROBE_TIMEOUT_MS = 2_000;
+    static final String DETAIL_CONFIGURED = "configured";
 
     private static final ExecutorService PROBES = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "clamd-health-probe");
@@ -76,7 +77,7 @@ public class ClamAvHealthIndicator implements HealthIndicator {
     public Health health() {
         if (!(scanner instanceof ClamAvUploadScanner clamAv)) {
             return Health.unknown()
-                .withDetail("configured", false)
+                .withDetail(DETAIL_CONFIGURED, false)
                 .withDetail("engine", scanner.engine())
                 .withDetail("uploadsScanned", false)
                 .build();
@@ -87,7 +88,7 @@ public class ClamAvHealthIndicator implements HealthIndicator {
             return known;
         }
         return Health.unknown()
-            .withDetail("configured", true)
+            .withDetail(DETAIL_CONFIGURED, true)
             .withDetail("checking", "the first probe has not finished yet")
             .build();
     }
@@ -111,14 +112,14 @@ public class ClamAvHealthIndicator implements HealthIndicator {
         try {
             String version = client.version(probeTimeoutMs);
             last.set(Health.up()
-                .withDetail("configured", true)
+                .withDetail(DETAIL_CONFIGURED, true)
                 .withDetail("reachable", true)
                 .withDetail("version", version)
                 .withDetail("checkedAt", Instant.now().toString())
                 .build());
         } catch (IOException | RuntimeException unreachable) {
             last.set(Health.unknown()
-                .withDetail("configured", true)
+                .withDetail(DETAIL_CONFIGURED, true)
                 .withDetail("reachable", false)
                 .withDetail("error", unreachable.getClass().getSimpleName())
                 .withDetail("uploads", "refused until the scanner answers")

@@ -78,9 +78,15 @@ public class UploadAdmissionInterceptor implements HandlerInterceptor {
         if (policy == null) {
             throw new UploadRefusedException("file.upload.notAccepted");
         }
+        admit(files, policy.value());
+        return true;
+    }
+
+    /** Content, then rate and allowance, then the malware scan, for the files of one request. */
+    private void admit(List<MultipartFile> files, UploadKind kind) {
         long bytes = 0;
         for (MultipartFile file : files) {
-            UploadAdmission.vet(file, policy.value());
+            UploadAdmission.vet(file, kind);
             bytes += file.getSize();
         }
         UploadLimiter limits = limiter.getIfAvailable();
@@ -90,10 +96,9 @@ public class UploadAdmissionInterceptor implements HandlerInterceptor {
         UploadScanGate scanner = scanGate.getIfAvailable();
         if (scanner != null) {
             for (MultipartFile file : files) {
-                scanner.admit(file, policy.value());
+                scanner.admit(file, kind);
             }
         }
-        return true;
     }
 
     /**

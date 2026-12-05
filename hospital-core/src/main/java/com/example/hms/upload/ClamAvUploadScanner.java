@@ -18,7 +18,7 @@ import java.io.InputStream;
 @Slf4j
 public class ClamAvUploadScanner implements UploadScanner {
 
-    public static final String ENGINE = "clamav";
+    public static final String ENGINE_NAME = "clamav";
 
     private final ClamAvClient client;
 
@@ -32,7 +32,7 @@ public class ClamAvUploadScanner implements UploadScanner {
 
     @Override
     public String engine() {
-        return ENGINE;
+        return ENGINE_NAME;
     }
 
     @Override

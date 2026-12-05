@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -218,8 +219,9 @@ class UploadLedgerTest {
     void anEnforcingScannerRemovesAnInfectedFile() throws IOException {
         enforcing = true;
         verdict = UploadScanner.Verdict.INFECTED;
+        UploadLedger.StoredUpload upload = upload();
 
-        assertThatThrownBy(() -> ledger.record(upload())).isInstanceOf(UploadRefusedException.class);
+        assertThatThrownBy(() -> ledger.record(upload)).isInstanceOf(UploadRefusedException.class);
 
         assertThat(storage.get(KEY)).isEmpty();
         verify(records, never()).save(any(UploadRecord.class));
@@ -230,8 +232,9 @@ class UploadLedgerTest {
     void anEnforcingScannerThatCannotAnswerRefuses() throws IOException {
         enforcing = true;
         scannerFails = true;
+        UploadLedger.StoredUpload upload = upload();
 
-        assertThatThrownBy(() -> ledger.record(upload())).isInstanceOf(UploadScanUnavailableException.class);
+        assertThatThrownBy(() -> ledger.record(upload)).isInstanceOf(UploadScanUnavailableException.class);
 
         assertThat(storage.get(KEY)).isEmpty();
         verify(records, never()).save(any(UploadRecord.class));
@@ -244,11 +247,13 @@ class UploadLedgerTest {
         verdict = UploadScanner.Verdict.INFECTED;
         com.example.hms.storage.FileStorage stuck = mock(com.example.hms.storage.FileStorage.class);
         when(stuck.get(KEY)).thenAnswer(call -> storage.get(KEY));
-        org.mockito.Mockito.doThrow(new IOException("bucket unreachable")).when(stuck).delete(KEY);
+        doThrow(new IOException("bucket unreachable")).when(stuck).delete(KEY);
         UploadLedger stuckLedger = new UploadLedger(records, scanner, gate(scanner), stuck,
             mock(PlatformTransactionManager.class), java.time.Clock.systemDefaultZone());
 
-        assertThatThrownBy(() -> stuckLedger.record(upload())).isInstanceOf(UploadRefusedException.class);
+        UploadLedger.StoredUpload upload = upload();
+
+        assertThatThrownBy(() -> stuckLedger.record(upload)).isInstanceOf(UploadRefusedException.class);
 
         assertThat(saved().getScanStatus()).isEqualTo(UploadScanStatus.INFECTED);
     }

@@ -10,6 +10,7 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -43,6 +44,7 @@ public final class FakeClamd implements AutoCloseable {
     });
     private final long streamMaxLength;
     private final AtomicInteger connections = new AtomicInteger();
+    private final CountDownLatch closed = new CountDownLatch(1);
     private volatile Mode mode;
     private volatile byte[] lastStream;
 
@@ -102,9 +104,7 @@ public final class FakeClamd implements AutoCloseable {
             String command = readCommand(in);
             if (mode == Mode.NO_READ) {
                 // Hold the connection open, reading nothing, until the client gives up.
-                while (!server.isClosed()) {
-                    sleepBriefly();
-                }
+                awaitClose();
                 return;
             }
             if (mode == Mode.SILENT) {
@@ -159,9 +159,9 @@ public final class FakeClamd implements AutoCloseable {
         return command.toString(StandardCharsets.US_ASCII);
     }
 
-    private static void sleepBriefly() throws IOException {
+    private void awaitClose() throws IOException {
         try {
-            Thread.sleep(50);
+            closed.await();
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IOException("stopped", interrupted);
@@ -187,6 +187,7 @@ public final class FakeClamd implements AutoCloseable {
 
     @Override
     public void close() throws IOException {
+        closed.countDown();
         server.close();
         workers.shutdownNow();
     }

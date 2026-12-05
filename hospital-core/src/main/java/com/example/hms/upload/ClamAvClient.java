@@ -122,21 +122,22 @@ public class ClamAvClient {
         }
         long started = System.nanoTime();
         InetSocketAddress address = resolve(started, timeoutMs);
-        Socket socket = new Socket();
         // One deadline for the whole exchange: SO_TIMEOUT bounds reads only, and a clamd that
         // stops reading would otherwise hold a blocked write (and its request thread) forever.
-        Watchdog watchdog = new Watchdog(socket, remainingMs(started, timeoutMs));
-        try (socket; watchdog) {
-            socket.connect(address, remainingMs(started, timeoutMs));
-            socket.setSoTimeout(remainingMs(started, timeoutMs));
-            return exchange(socket, content);
-        } catch (ScanLimitExceededException tooLong) {
-            throw tooLong;
-        } catch (IOException failed) {
-            if (watchdog.fired()) {
-                throw new SocketTimeoutException("the scanner did not finish within its deadline");
+        // This method owns the socket and always closes it; the watchdog only closes it early.
+        try (Socket socket = new Socket();
+             Watchdog watchdog = new Watchdog(socket, remainingMs(started, timeoutMs))) {
+            try {
+                socket.connect(address, remainingMs(started, timeoutMs));
+                socket.setSoTimeout(remainingMs(started, timeoutMs));
+                return exchange(socket, content);
+            } catch (ScanLimitExceededException tooLong) {
+                throw tooLong;
+            } catch (IOException failed) {
+                throw watchdog.fired()
+                    ? new SocketTimeoutException("the scanner did not finish within its deadline")
+                    : failed;
             }
-            throw failed;
         }
     }
 
@@ -196,20 +197,20 @@ public class ClamAvClient {
     private String simpleCommand(String name, int budgetMs) throws IOException {
         long started = System.nanoTime();
         InetSocketAddress address = resolve(started, budgetMs);
-        Socket socket = new Socket();
-        Watchdog watchdog = new Watchdog(socket, remainingMs(started, budgetMs));
-        try (socket; watchdog) {
-            socket.connect(address, remainingMs(started, budgetMs));
-            socket.setSoTimeout(remainingMs(started, budgetMs));
-            OutputStream out = socket.getOutputStream();
-            out.write(command(name));
-            out.flush();
-            return readReply(socket.getInputStream());
-        } catch (IOException failed) {
-            if (watchdog.fired()) {
-                throw new SocketTimeoutException("the scanner did not answer within its deadline");
+        try (Socket socket = new Socket();
+             Watchdog watchdog = new Watchdog(socket, remainingMs(started, budgetMs))) {
+            try {
+                socket.connect(address, remainingMs(started, budgetMs));
+                socket.setSoTimeout(remainingMs(started, budgetMs));
+                OutputStream out = socket.getOutputStream();
+                out.write(command(name));
+                out.flush();
+                return readReply(socket.getInputStream());
+            } catch (IOException failed) {
+                throw watchdog.fired()
+                    ? new SocketTimeoutException("the scanner did not answer within its deadline")
+                    : failed;
             }
-            throw failed;
         }
     }
 
@@ -245,15 +246,24 @@ public class ClamAvClient {
         private final ScheduledFuture<?> timer;
         private volatile boolean fired;
 
+        /**
+         * The caller owns {@code socket} and closes it; past the deadline this closes it early,
+         * only if it is still open, to end a blocked write or read.
+         */
         Watchdog(Socket socket, long delayMs) {
-            this.timer = WATCHDOG.schedule(() -> {
-                fired = true;
-                try {
-                    socket.close();
-                } catch (IOException ignored) {
-                    // closing is all the deadline does
-                }
-            }, delayMs, TimeUnit.MILLISECONDS);
+            this.timer = WATCHDOG.schedule(() -> expire(socket), delayMs, TimeUnit.MILLISECONDS);
+        }
+
+        private void expire(Socket socket) {
+            if (socket.isClosed()) {
+                return;
+            }
+            fired = true;
+            try {
+                socket.close();
+            } catch (IOException ignored) {
+                // closing is all the deadline does
+            }
         }
 
         boolean fired() {

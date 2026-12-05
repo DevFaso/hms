@@ -36,6 +36,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -194,7 +195,7 @@ class UploadScanGateTest {
     @DisplayName("without CLAMAV_HOST nothing is scanned and nothing is refused")
     void noScannerConfigured() throws Exception {
         UploadScanner none = mock(UploadScanner.class);
-        org.mockito.Mockito.when(none.enforced()).thenReturn(false);
+        when(none.enforced()).thenReturn(false);
         UploadScanGate gate = new UploadScanGate(none, null);
 
         gate.admit(infectedPhoto(), UploadKind.PATIENT_PHOTO);

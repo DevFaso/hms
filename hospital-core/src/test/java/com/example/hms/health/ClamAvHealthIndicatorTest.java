@@ -11,9 +11,11 @@ import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.Status;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.function.Predicate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 /**
  * The clamd health check answers from its last probe and never waits on clamd,
@@ -39,25 +41,22 @@ class ClamAvHealthIndicatorTest {
     }
 
     /** Asks until the answer matches, for at most five seconds; each call is timed. */
-    private static Health until(ClamAvHealthIndicator indicator, Predicate<Health> wanted) throws InterruptedException {
-        long deadline = System.nanoTime() + 5_000_000_000L;
-        Health health;
-        do {
-            long started = System.nanoTime();
-            health = indicator.health();
-            assertThat((System.nanoTime() - started) / 1_000_000).as("a health call never waits on clamd")
-                .isLessThan(200);
-            if (wanted.test(health)) {
-                return health;
-            }
-            Thread.sleep(20);
-        } while (System.nanoTime() < deadline);
+    private static Health until(ClamAvHealthIndicator indicator, Predicate<Health> wanted) {
+        return await().atMost(Duration.ofSeconds(5)).pollInterval(Duration.ofMillis(20))
+            .until(() -> timedHealth(indicator), wanted);
+    }
+
+    private static Health timedHealth(ClamAvHealthIndicator indicator) {
+        long started = System.nanoTime();
+        Health health = indicator.health();
+        assertThat((System.nanoTime() - started) / 1_000_000).as("a health call never waits on clamd")
+            .isLessThan(200);
         return health;
     }
 
     @Test
     @DisplayName("a reachable clamd is UP with its version line")
-    void up() throws Exception {
+    void up() throws IOException {
         clamd = new FakeClamd(FakeClamd.Mode.SCAN, 1024 * 1024);
 
         Health health = until(indicator(10_000, 500), h -> Status.UP.equals(h.getStatus()));
@@ -69,7 +68,7 @@ class ClamAvHealthIndicatorTest {
 
     @Test
     @DisplayName("a clamd that never answers: every health call still returns at once, then reports it unreachable")
-    void aHungClamdNeverSlowsTheHealthCall() throws Exception {
+    void aHungClamdNeverSlowsTheHealthCall() throws IOException {
         clamd = new FakeClamd(FakeClamd.Mode.SILENT, 1024 * 1024);
         // A scan timeout of 10 s, as in production: the probe uses its own short budget.
         ClamAvHealthIndicator indicator = indicator(10_000, 300);
