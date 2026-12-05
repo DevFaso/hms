@@ -53,6 +53,8 @@ public class PharmacyClaimResponseDTO {
      * hospital admin of the claim's hospital. The pharmacy creates and sends; it reads false here.
      */
     private boolean canRecordPayerDecision;
+    /** Owner's decision of 2026-11-26: the reader may record the insurer's payment (hospital admin or accountant). */
+    private boolean canRecordPayment;
     /**
      * QA D2925 (r66): the claim is ACCEPTED but nobody of a money desk stands behind it (the pharmacy recorded
      * the acceptance itself, before that was refused): it covers no fill until a money desk confirms it.

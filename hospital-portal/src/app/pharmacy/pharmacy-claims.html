@@ -156,12 +156,12 @@
                       {{ 'PHARMACY_CLAIMS.CONFIRM_ACCEPTANCE' | translate }}
                     </button>
                   }
-                  @if (c.claimStatus === 'ACCEPTED') {
+                  @if (c.claimStatus === 'ACCEPTED' && c.canRecordPayment) {
                     <button [attr.data-testid]="'claim-pay-' + c.id" (click)="pay(c)">
                       {{ 'PHARMACY_CLAIMS.MARK_PAID' | translate }}
                     </button>
                   }
-                  @if (c.claimStatus === 'PAID' && c.creditDue) {
+                  @if (c.claimStatus === 'PAID' && c.creditDue && c.canRecordPayment) {
                     <button
                       [attr.data-testid]="'claim-credit-clear-' + c.id"
                       (click)="clearCredit(c)"

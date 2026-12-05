@@ -1108,6 +1108,8 @@ export interface PharmacyClaimResponse {
   updatedAt: string;
   /** QA D2925 (r66): the reader may record the payer's answer (a money desk or a hospital admin). */
   canRecordPayerDecision?: boolean;
+  /** The reader may record the insurer's payment (hospital admin or accountant only). */
+  canRecordPayment?: boolean;
   /** QA D2925 (r66): accepted, but no money desk stands behind it yet: it covers no fill. */
   acceptanceUnconfirmed?: boolean;
 }
