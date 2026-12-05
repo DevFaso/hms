@@ -61,6 +61,7 @@ public class ClamAvHealthIndicator implements HealthIndicator {
     private volatile long lastProbeStartedNanos;
     private volatile boolean probedOnce;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public ClamAvHealthIndicator(UploadScanner scanner) {
         this(scanner, REFRESH_MS, PROBE_TIMEOUT_MS);
     }
