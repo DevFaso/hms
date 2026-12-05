@@ -52,7 +52,10 @@
 ## 4. Canal SMS partenaire (Phase 7a)
 
 - Endpoint inbound : `POST /webhooks/partner-sms`
-- En-tête requis : `X-HMS-Partner-Signature: <shared-secret>` (fail-closed si non configuré)
+- En-têtes requis (fail-closed si le secret n'est pas configuré) :
+  - `X-HMS-Partner-Timestamp: <secondes Unix>` — refusé s'il s'écarte de plus de 5 minutes de l'horloge du serveur ;
+  - `X-HMS-Partner-Signature: v1=<hex(HMAC-SHA256(secret, timestamp + "." + corps brut))>` — même contrat que les webhooks sortants (`WebhookSigner`).
+  La signature couvre le corps exact ; une même requête signée n'est acceptée qu'une fois. Le secret lui-même ne circule plus.
 - Corps accepté : `{ "from": "+226...", "body": "1 ABC12" }`
 - **`from` est obligatoire.** Le secret partagé est commun à toutes les pharmacies : il autorise
   la passerelle, pas la pharmacie. Une réponse n'est appliquée que si le numéro expéditeur
@@ -121,7 +124,7 @@ Les événements suivants sont émis pour la pharmacie (enum `AuditEventType`) :
 
 - **Tenant isolation** : `RoleValidator.requireActiveHospitalId()` dans chaque service pharmacie.
 - **RBAC** : `@PreAuthorize` sur tous les contrôleurs pharmacy + contraintes dans `SecurityConfig`.
-- **Webhook partenaire** : en-tête secret partagé, CSRF-exempt, `permitAll` pour JWT stateless.
+- **Webhook partenaire** : corps signé HMAC-SHA256 avec horodatage (fenêtre de 5 min, rejeu refusé), CSRF-exempt, `permitAll` pour JWT stateless.
 - **PHI** : aucun nom complet de patient dans les SMS partenaires (initiales uniquement).
 - **Audit** : tous les événements critiques sont tracés avec `userId` et `resourceId`.
 - **Secrets** : `pharmacy.partner.webhook.secret`, Twilio, mobile money → jamais en dur, lus via `@Value`.
