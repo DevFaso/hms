@@ -304,13 +304,25 @@
               {{ 'R81_DISPENSING.RECEIPT.PRICE_NOT_KEPT' | translate }}
             </dd>
           }
-          @if (r.receipt?.insurerShare) {
-            <dt>{{ 'PHARMACY_CHECKOUT.RECEIPT.LINE_TOTAL' | translate }}</dt>
-            <dd data-testid="receipt-line-total">{{ r.receipt?.lineTotal | cfa: r.currency }}</dd>
-            <dt>{{ 'PHARMACY_CHECKOUT.RECEIPT.INSURER_SHARE' | translate }}</dt>
-            <dd data-testid="receipt-insurer-share">
-              {{ r.receipt?.insurerShare | cfa: r.currency }}
-            </dd>
+          <!-- QA D5040 (r83): each amount under its real payer; a top-up shows the patient's earlier payment as
+               already paid, never as the insurer's share. -->
+          @if (r.receipt?.insurerShare || r.receipt?.previouslyPaid) {
+            @if (r.receipt?.lineTotal !== null && r.receipt?.lineTotal !== undefined) {
+              <dt>{{ 'PHARMACY_CHECKOUT.RECEIPT.LINE_TOTAL' | translate }}</dt>
+              <dd data-testid="receipt-line-total">{{ r.receipt?.lineTotal | cfa: r.currency }}</dd>
+            }
+            @if (r.receipt?.insurerShare) {
+              <dt>{{ 'PHARMACY_CHECKOUT.RECEIPT.INSURER_SHARE' | translate }}</dt>
+              <dd data-testid="receipt-insurer-share">
+                {{ r.receipt?.insurerShare | cfa: r.currency }}
+              </dd>
+            }
+            @if (r.receipt?.previouslyPaid) {
+              <dt>{{ 'PHARMACY_CHECKOUT.RECEIPT.PREVIOUSLY_PAID' | translate }}</dt>
+              <dd data-testid="receipt-previously-paid">
+                {{ r.receipt?.previouslyPaid | cfa: r.currency }}
+              </dd>
+            }
           }
           <dt>{{ 'PHARMACY_CHECKOUT.PATIENT' | translate }}</dt>
           <dd>

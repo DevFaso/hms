@@ -155,6 +155,20 @@ export class PharmacyClaimsComponent implements OnInit {
     });
   }
 
+  /** QA D5041 (review of #1482): the credit owed to the payer after returns on a PAID claim is settled. */
+  clearCredit(c: PharmacyClaimResponse): void {
+    this.pharmacy.clearClaimCredit(c.id).subscribe({
+      next: () => {
+        this.toast.success(this.translate.instant('PHARMACY_CLAIMS.CREDIT_CLEARED'));
+        this.load();
+      },
+      error: (err: unknown) =>
+        this.toast.error(
+          refusalReason(err) ?? this.translate.instant('PHARMACY_CLAIMS.CREDIT_CLEAR_FAILED'),
+        ),
+    });
+  }
+
   pay(c: PharmacyClaimResponse): void {
     this.pharmacy.payClaim(c.id).subscribe({
       next: () => {

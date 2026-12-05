@@ -1656,6 +1656,19 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     params: ['amount', 'currency'],
   },
   {
+    // QA D5041 (r83): a patient return takes the insurer's share off a claim, as an adjustment.
+    key: 'AUDIT.DESC.PHARMACY_CLAIM_ADJUSTED',
+    re: /^Pharmacy claim adjusted after a return \((\S+)\): (\S+) (\S+), now (\S+) for dispense (\S+)$/,
+    params: ['status', 'amount', 'currency', 'net', 'dispense'],
+    localise: { status: 'enum' },
+  },
+  {
+    // QA D5041 (review of #1482): a money desk settled with the payer what returns took off a PAID claim.
+    key: 'AUDIT.DESC.PHARMACY_CLAIM_CREDIT_CLEARED',
+    re: /^Pharmacy claim credit settled with the payer: (\S+) (\S+)$/,
+    params: ['amount', 'currency'],
+  },
+  {
     key: 'AUDIT.DESC.PHARMACY_CLAIM_STATUS',
     re: /^Pharmacy claim (accepted|rejected|paid) \(status=(\S+)\)$/,
     params: ['verb', 'status'],

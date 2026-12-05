@@ -2249,6 +2249,7 @@
       "PHARMACY_CLAIM_CREATED": "Demande de prise en charge pharmacie créée ({{type}}) : {{amount}} {{currency}} pour la délivrance {{dispense}}",
       "PHARMACY_CLAIM_SUBMITTED": "Demande de prise en charge pharmacie envoyée au payeur : {{amount}} {{currency}}",
       "PHARMACY_CLAIM_STATUS": "Demande de prise en charge pharmacie {{verb}} ({{status}})",
+      "PHARMACY_CLAIM_ADJUSTED": "Demande de prise en charge pharmacie ajustée après un retour patient ({{status}}) : {{amount}} {{currency}}, désormais {{net}} pour la délivrance {{dispense}}",
       "PARTNER_DECISION": "La pharmacie partenaire a {{verb}} l’ordonnance {{rx}}",
       "PARTNER_SMS_DECISION": "La pharmacie partenaire a {{verb}} l’ordonnance {{rx}} par SMS",
       "PARTNER_TIMEOUT_REJECTED": "Offre au partenaire refusée automatiquement après le délai, ordonnance {{rx}}",
@@ -2408,7 +2409,8 @@
       "CATALOG_ENTRY_WITHDRAWN": "Médicament retiré du livret ({{kind}}, version n° {{n}}) : {{item}}",
       "INVENTORY_ITEM_DEACTIVATED_REASON": "Article de stock désactivé avec {{quantity}} en stock. Motif : {{reason}}",
       "INVENTORY_ITEM_DEACTIVATED": "Article de stock désactivé avec {{quantity}} en stock",
-      "INSURER_CLAIM_EVENT": "{{what}} : {{id}}"
+      "INSURER_CLAIM_EVENT": "{{what}} : {{id}}",
+      "PHARMACY_CLAIM_CREDIT_CLEARED": "Avoir de demande pharmacie réglé avec l’assureur : {{amount}} {{currency}}"
     },
     "SCOPE_REFUSAL": {
       "NOT_PERMITTED": "aucun rôle actif dans cet hôpital",
@@ -8242,7 +8244,9 @@
         "INSURER_CLAIM_WRITE_OFF_REQUESTED": "Passage en perte demandé",
         "INSURER_CLAIM_WRITE_OFF_APPROVED": "Passage en perte approuvé",
         "INSURER_CLAIM_WRITE_OFF_REFUSED": "Passage en perte refusé",
-        "INSURER_CLAIM_WRITE_OFF_CANCELLED": "Demande de passage en perte retirée"
+        "INSURER_CLAIM_WRITE_OFF_CANCELLED": "Demande de passage en perte retirée",
+        "PHARMACY_CLAIM_ADJUSTED": "Demande pharmacie ajustée après un retour",
+        "PHARMACY_CLAIM_CREDIT_CLEARED": "Avoir de demande pharmacie réglé avec l’assureur"
       },
       "TREATMENT_PLAN_TASK_STATUS": {
         "CANCELLED": "Annulée",
@@ -15646,6 +15650,7 @@
     "COL_PATIENT": "Patient",
     "COL_COVERAGE_REF": "Référence couverture",
     "COL_AMOUNT": "Montant",
+    "RETURNED_ADJUSTMENT": "{{returned}} retirés après un retour patient (demandé au départ : {{asked}})",
     "COL_STATUS": "Statut",
     "SUBMIT": "Soumettre",
     "ACCEPT": "Accepter",
@@ -15661,7 +15666,11 @@
     "PATIENT_UNNAMED": "Patient (sans nom au dossier)",
     "CONFIRM_ACCEPTANCE": "Confirmer l’acceptation",
     "AWAITING_DESK": "La réponse du payeur est enregistrée par la facturation, le contrôle des remboursements ou la comptabilité.",
-    "ACCEPTANCE_UNCONFIRMED": "Acceptation non confirmée par la facturation : cette demande ne couvre pas encore la délivrance."
+    "ACCEPTANCE_UNCONFIRMED": "Acceptation non confirmée par la facturation : cette demande ne couvre pas encore la délivrance.",
+    "CREDIT_DUE": "{{amount}} à rendre à l’assureur après un retour patient",
+    "MARK_CREDIT_CLEARED": "Avoir réglé avec l’assureur",
+    "CREDIT_CLEARED": "Avoir à l’assureur enregistré comme réglé",
+    "CREDIT_CLEAR_FAILED": "L’avoir n’a pas pu être enregistré comme réglé"
   },
   "PHARMACY_CHECKOUT": {
     "TITLE": "Encaissement pharmacie",
@@ -15699,6 +15708,7 @@
       "UNIT_PRICE": "Prix unitaire",
       "LINE_TOTAL": "Montant total",
       "INSURER_SHARE": "Part de l’assureur",
+      "PREVIOUSLY_PAID": "Déjà payé par le patient",
       "MRN": "N° de dossier",
       "CASHIER": "Encaissé par",
       "PHONE": "Tél.",
@@ -16735,7 +16745,10 @@
         "CONTROLLED_BALANCE": "Solde du registre des stupéfiants différent du stock",
         "LOT_BALANCE_MISMATCH": "Solde du lot : ouverture + mouvements différent du stock détenu",
         "RETURN_NOT_REFUNDED": "Retour patient sans remboursement demandé",
-        "REFUND_EXCEEDS_PAID": "Remboursements remis supérieurs à ce qui reste compté comme payé"
+        "REFUND_EXCEEDS_PAID": "Remboursements remis supérieurs à ce qui reste compté comme payé",
+        "CLAIM_RETURN_MISMATCH": "Demande à l’assureur non ajustée après un retour patient",
+        "RETURN_SPLIT_MISMATCH": "Montant encaissé (patient + assureur) supérieur à la vente nette après un retour",
+        "CLAIM_CREDIT_DUE": "Demande payée par l’assureur réduite par un retour : montant à lui rendre"
       },
       "STOCK_TITLE": "Stock par médicament et par lot",
       "NO_MOVEMENT": "Aucun mouvement ce jour.",

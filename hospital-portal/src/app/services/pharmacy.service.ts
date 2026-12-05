@@ -1034,7 +1034,10 @@ export interface PharmacyReceiptDetails {
   /** QA D4186: the prices kept on the payment when it was taken; absent on a payment older than that. */
   unitPrice?: number | null;
   lineTotal?: number | null;
+  /** QA D5040 (r83): the insurer's share recorded when the payment was taken; absent when the patient pays it all. */
   insurerShare?: number | null;
+  /** QA D5040 (r83): what the patient had already paid on the fill before this payment (a top-up). */
+  previouslyPaid?: number | null;
   patientMrn?: string | null;
   /** QA D4186: the patient, read from the payment, so a receipt reopened later still names them. */
   patientName?: string | null;
@@ -1077,6 +1080,22 @@ export interface PharmacyClaimResponse {
   coverageReference?: string;
   claimStatus: PharmacyClaimStatus;
   amount: number;
+  /** QA D5041 (r83): what the patient's returns took off the claim (adjustments, never an edit). */
+  returnedAmount?: number | null;
+  /** QA D5041 (r83): what the payer still owes: amount less returnedAmount. */
+  netAmount?: number | null;
+  /** Review of #1482: what the hospital owes the payer back on a PAID claim after returns, until settled. */
+  creditDue?: number | null;
+  creditClearedAt?: string | null;
+  /** QA D5041 (r83): the changes patient returns made to the claim (single read only). */
+  adjustments?: {
+    id: string;
+    returnTransactionId?: string | null;
+    amount: number;
+    claimStatus: PharmacyClaimStatus;
+    reason: 'PATIENT_RETURN' | 'FILL_CANCELLED' | 'RETURNS_BEFORE_CLAIM';
+    createdAt: string;
+  }[];
   currency: string;
   submittedAt?: string;
   submittedBy?: string;
@@ -1957,6 +1976,14 @@ export class PharmacyService {
     return this.http.post<ApiResponse<PharmacyClaimResponse>>(`/pharmacy/claims/${id}/pay`, {
       notes: notes ?? null,
     });
+  }
+
+  /** QA D5041 (review of #1482): what returns took off a PAID claim is recorded as settled with the payer. */
+  clearClaimCredit(id: string): Observable<ApiResponse<PharmacyClaimResponse>> {
+    return this.http.post<ApiResponse<PharmacyClaimResponse>>(
+      `/pharmacy/claims/${id}/credit-cleared`,
+      {},
+    );
   }
 
   getClaim(id: string): Observable<ApiResponse<PharmacyClaimResponse>> {

@@ -116,7 +116,7 @@ private struct PharmacyClaimRow: View {
             HStack {
                 Text(claim.coverageReference ?? "claim".localized).font(.headline)
                 Spacer()
-                Text("\(claim.amount ?? 0, specifier: "%.0f") \(claim.displayCurrency)")
+                Text("\(claim.displayAmount, specifier: "%.0f") \(claim.displayCurrency)")
                     .font(.headline)
             }
             StatusBadge(text: claim.displayStatus, color: claim.claimStatus == "PAID" ? "green" : "orange")

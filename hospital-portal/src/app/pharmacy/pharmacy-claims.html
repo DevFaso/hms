@@ -101,7 +101,31 @@
                 <app-patient-id-line [mrn]="c.patientMrn" [dateOfBirth]="c.patientDateOfBirth" />
               </td>
               <td>{{ c.coverageReference || '—' }}</td>
-              <td>{{ c.amount | cfa: c.currency }}</td>
+              <td>
+                {{ c.netAmount ?? c.amount | cfa: c.currency }}
+                <!-- QA D5041 (r83): a patient return takes the insurer's share off the claim, as an adjustment. -->
+                @if (c.returnedAmount) {
+                  <small class="claim-returned" data-testid="claim-returned">
+                    {{
+                      'PHARMACY_CLAIMS.RETURNED_ADJUSTMENT'
+                        | translate
+                          : {
+                              returned: (c.returnedAmount | cfa: c.currency),
+                              asked: (c.amount | cfa: c.currency),
+                            }
+                    }}
+                  </small>
+                }
+                <!-- Review of #1482: a return after the payer paid leaves the hospital owing it back. -->
+                @if (c.creditDue) {
+                  <small class="claim-credit-due" [attr.data-testid]="'claim-credit-due-' + c.id">
+                    {{
+                      'PHARMACY_CLAIMS.CREDIT_DUE'
+                        | translate: { amount: (c.creditDue | cfa: c.currency) }
+                    }}
+                  </small>
+                }
+              </td>
               <td>
                 <span class="badge" [attr.data-status]="c.claimStatus">
                   {{ statusLabel(c.claimStatus) }}
@@ -135,6 +159,14 @@
                   @if (c.claimStatus === 'ACCEPTED') {
                     <button [attr.data-testid]="'claim-pay-' + c.id" (click)="pay(c)">
                       {{ 'PHARMACY_CLAIMS.MARK_PAID' | translate }}
+                    </button>
+                  }
+                  @if (c.claimStatus === 'PAID' && c.creditDue) {
+                    <button
+                      [attr.data-testid]="'claim-credit-clear-' + c.id"
+                      (click)="clearCredit(c)"
+                    >
+                      {{ 'PHARMACY_CLAIMS.MARK_CREDIT_CLEARED' | translate }}
                     </button>
                   }
                 } @else if (c.claimStatus === 'SUBMITTED' || c.claimStatus === 'ACCEPTED') {

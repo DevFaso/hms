@@ -2249,6 +2249,7 @@
       "PHARMACY_CLAIM_CREATED": "Reclamación de farmacia creada ({{type}}): {{amount}} {{currency}} por la dispensación {{dispense}}",
       "PHARMACY_CLAIM_SUBMITTED": "Reclamación de farmacia enviada al pagador: {{amount}} {{currency}}",
       "PHARMACY_CLAIM_STATUS": "Reclamación de farmacia {{verb}} ({{status}})",
+      "PHARMACY_CLAIM_ADJUSTED": "Reclamación de farmacia ajustada tras una devolución del paciente ({{status}}): {{amount}} {{currency}}, ahora {{net}} por la dispensación {{dispense}}",
       "PARTNER_DECISION": "La farmacia asociada {{verb}} la receta {{rx}}",
       "PARTNER_SMS_DECISION": "La farmacia asociada {{verb}} la receta {{rx}} por SMS",
       "PARTNER_TIMEOUT_REJECTED": "Oferta al socio rechazada automáticamente tras el plazo, receta {{rx}}",
@@ -2408,7 +2409,8 @@
       "CATALOG_ENTRY_WITHDRAWN": "Medicine withdrawn from the catalogue ({{kind}}, version {{n}}): {{item}}",
       "INVENTORY_ITEM_DEACTIVATED_REASON": "Stock item deactivated with {{quantity}} on hand. Reason: {{reason}}",
       "INVENTORY_ITEM_DEACTIVATED": "Stock item deactivated with {{quantity}} on hand",
-      "INSURER_CLAIM_EVENT": "{{what}}: {{id}}"
+      "INSURER_CLAIM_EVENT": "{{what}}: {{id}}",
+      "PHARMACY_CLAIM_CREDIT_CLEARED": "Abono de reclamación de farmacia saldado con el asegurador: {{amount}} {{currency}}"
     },
     "SCOPE_REFUSAL": {
       "NOT_PERMITTED": "ningún rol activo en este hospital",
@@ -8276,7 +8278,9 @@
         "INSURER_CLAIM_WRITE_OFF_REQUESTED": "Write-off requested",
         "INSURER_CLAIM_WRITE_OFF_APPROVED": "Write-off approved",
         "INSURER_CLAIM_WRITE_OFF_REFUSED": "Write-off refused",
-        "INSURER_CLAIM_WRITE_OFF_CANCELLED": "Write-off request withdrawn"
+        "INSURER_CLAIM_WRITE_OFF_CANCELLED": "Write-off request withdrawn",
+        "PHARMACY_CLAIM_ADJUSTED": "Reclamación de farmacia ajustada tras una devolución",
+        "PHARMACY_CLAIM_CREDIT_CLEARED": "Abono de reclamación de farmacia saldado con el asegurador"
       },
       "TREATMENT_PLAN_TASK_STATUS": {
         "CANCELLED": "Cancelada",
@@ -15646,6 +15650,7 @@
     "COL_PATIENT": "Paciente",
     "COL_COVERAGE_REF": "Referencia de cobertura",
     "COL_AMOUNT": "Importe",
+    "RETURNED_ADJUSTMENT": "{{returned}} descontados tras una devolución del paciente (solicitado al inicio: {{asked}})",
     "COL_STATUS": "Estado",
     "SUBMIT": "Enviar",
     "ACCEPT": "Aceptar",
@@ -15661,7 +15666,11 @@
     "PATIENT_UNNAMED": "Paciente (sin nombre en el expediente)",
     "CONFIRM_ACCEPTANCE": "Confirmar la aceptación",
     "AWAITING_DESK": "La respuesta del pagador la registra facturación, el control de reembolsos o contabilidad.",
-    "ACCEPTANCE_UNCONFIRMED": "Aceptación no confirmada por facturación: esta solicitud aún no cubre la dispensación."
+    "ACCEPTANCE_UNCONFIRMED": "Aceptación no confirmada por facturación: esta solicitud aún no cubre la dispensación.",
+    "CREDIT_DUE": "{{amount}} a devolver al asegurador tras una devolución del paciente",
+    "MARK_CREDIT_CLEARED": "Abono saldado con el asegurador",
+    "CREDIT_CLEARED": "Abono al asegurador registrado como saldado",
+    "CREDIT_CLEAR_FAILED": "No se pudo registrar el abono como saldado"
   },
   "PHARMACY_CHECKOUT": {
     "TITLE": "Cobro en farmacia",
@@ -15699,6 +15708,7 @@
       "UNIT_PRICE": "Precio unitario",
       "LINE_TOTAL": "Importe total",
       "INSURER_SHARE": "Parte del asegurador",
+      "PREVIOUSLY_PAID": "Ya pagado por el paciente",
       "MRN": "N.º de expediente",
       "CASHIER": "Cobrado por",
       "PHONE": "Tel.",
@@ -16735,7 +16745,10 @@
         "CONTROLLED_BALANCE": "Controlled register balance differs from the stock",
         "LOT_BALANCE_MISMATCH": "Lot balance: opening + movements differs from the stock held",
         "RETURN_NOT_REFUNDED": "Patient return with no refund requested",
-        "REFUND_EXCEEDS_PAID": "Refunds paid out above what is still counted as paid"
+        "REFUND_EXCEEDS_PAID": "Refunds paid out above what is still counted as paid",
+        "CLAIM_RETURN_MISMATCH": "Reclamación al asegurador no ajustada tras una devolución del paciente",
+        "RETURN_SPLIT_MISMATCH": "Importe cobrado (paciente + asegurador) superior a la venta neta tras una devolución",
+        "CLAIM_CREDIT_DUE": "Reclamación pagada por el asegurador reducida por una devolución: importe a devolverle"
       },
       "STOCK_TITLE": "Stock by medication and lot",
       "NO_MOVEMENT": "No movement this day.",

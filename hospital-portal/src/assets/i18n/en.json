@@ -2249,6 +2249,7 @@
       "PHARMACY_CLAIM_CREATED": "Pharmacy claim created ({{type}}): {{amount}} {{currency}} for dispense {{dispense}}",
       "PHARMACY_CLAIM_SUBMITTED": "Pharmacy claim sent to the payer: {{amount}} {{currency}}",
       "PHARMACY_CLAIM_STATUS": "Pharmacy claim {{verb}} ({{status}})",
+      "PHARMACY_CLAIM_ADJUSTED": "Pharmacy claim adjusted after a patient return ({{status}}): {{amount}} {{currency}}, now {{net}} for dispense {{dispense}}",
       "PARTNER_DECISION": "Partner pharmacy {{verb}} prescription {{rx}}",
       "PARTNER_SMS_DECISION": "Partner pharmacy (by SMS) {{verb}} prescription {{rx}}",
       "PARTNER_TIMEOUT_REJECTED": "Partner offer refused automatically after the deadline, prescription {{rx}}",
@@ -2408,7 +2409,8 @@
       "CATALOG_ENTRY_WITHDRAWN": "Medicine withdrawn from the catalogue ({{kind}}, version {{n}}): {{item}}",
       "INVENTORY_ITEM_DEACTIVATED_REASON": "Stock item deactivated with {{quantity}} on hand. Reason: {{reason}}",
       "INVENTORY_ITEM_DEACTIVATED": "Stock item deactivated with {{quantity}} on hand",
-      "INSURER_CLAIM_EVENT": "{{what}}: {{id}}"
+      "INSURER_CLAIM_EVENT": "{{what}}: {{id}}",
+      "PHARMACY_CLAIM_CREDIT_CLEARED": "Pharmacy claim credit settled with the payer: {{amount}} {{currency}}"
     },
     "SCOPE_REFUSAL": {
       "NOT_PERMITTED": "no active role at this hospital",
@@ -8276,7 +8278,9 @@
         "INSURER_CLAIM_WRITE_OFF_REQUESTED": "Write-off requested",
         "INSURER_CLAIM_WRITE_OFF_APPROVED": "Write-off approved",
         "INSURER_CLAIM_WRITE_OFF_REFUSED": "Write-off refused",
-        "INSURER_CLAIM_WRITE_OFF_CANCELLED": "Write-off request withdrawn"
+        "INSURER_CLAIM_WRITE_OFF_CANCELLED": "Write-off request withdrawn",
+        "PHARMACY_CLAIM_ADJUSTED": "Pharmacy claim adjusted after a return",
+        "PHARMACY_CLAIM_CREDIT_CLEARED": "Pharmacy claim credit settled with the payer"
       },
       "TREATMENT_PLAN_TASK_STATUS": {
         "CANCELLED": "Cancelled",
@@ -15646,6 +15650,7 @@
     "COL_PATIENT": "Patient",
     "COL_COVERAGE_REF": "Coverage reference",
     "COL_AMOUNT": "Amount",
+    "RETURNED_ADJUSTMENT": "{{returned}} taken off after a patient return (first asked: {{asked}})",
     "COL_STATUS": "Status",
     "SUBMIT": "Submit",
     "ACCEPT": "Accept",
@@ -15661,7 +15666,11 @@
     "PATIENT_UNNAMED": "Patient (no name on file)",
     "CONFIRM_ACCEPTANCE": "Confirm acceptance",
     "AWAITING_DESK": "The payer’s answer is recorded by billing, the claims reviewers or accounting.",
-    "ACCEPTANCE_UNCONFIRMED": "Acceptance not confirmed by billing: this claim does not cover the fill yet."
+    "ACCEPTANCE_UNCONFIRMED": "Acceptance not confirmed by billing: this claim does not cover the fill yet.",
+    "CREDIT_DUE": "{{amount}} owed back to the payer after a patient return",
+    "MARK_CREDIT_CLEARED": "Credit settled with the payer",
+    "CREDIT_CLEARED": "Credit to the payer recorded as settled",
+    "CREDIT_CLEAR_FAILED": "The credit could not be recorded as settled"
   },
   "PHARMACY_CHECKOUT": {
     "TITLE": "Pharmacy checkout",
@@ -15699,6 +15708,7 @@
       "UNIT_PRICE": "Unit price",
       "LINE_TOTAL": "Line total",
       "INSURER_SHARE": "Insurer share",
+      "PREVIOUSLY_PAID": "Already paid by the patient",
       "MRN": "MRN",
       "CASHIER": "Received by",
       "PHONE": "Tel.",
@@ -16735,7 +16745,10 @@
         "CONTROLLED_BALANCE": "Controlled register balance differs from the stock",
         "LOT_BALANCE_MISMATCH": "Lot balance: opening + movements differs from the stock held",
         "RETURN_NOT_REFUNDED": "Patient return with no refund requested",
-        "REFUND_EXCEEDS_PAID": "Refunds paid out above what is still counted as paid"
+        "REFUND_EXCEEDS_PAID": "Refunds paid out above what is still counted as paid",
+        "CLAIM_RETURN_MISMATCH": "Insurer claim not adjusted after a patient return",
+        "RETURN_SPLIT_MISMATCH": "Amount collected (patient + insurer) above the net sale after a return",
+        "CLAIM_CREDIT_DUE": "Paid insurer claim reduced by a return: owed back to the payer"
       },
       "STOCK_TITLE": "Stock by medication and lot",
       "NO_MOVEMENT": "No movement this day.",

@@ -28,6 +28,18 @@ public interface PharmacyPaymentRepository extends JpaRepository<PharmacyPayment
     java.math.BigDecimal sumPostedForDispense(
             @org.springframework.data.repository.query.Param("dispenseId") UUID dispenseId);
 
+    /**
+     * QA D5040 (r83): what the patient had paid on one dispense (POSTED payments) before a given payment, for the
+     * receipt of a payment taken before V491 kept the figure.
+     */
+    @org.springframework.data.jpa.repository.Query("SELECT COALESCE(SUM(p.amount), 0) FROM PharmacyPayment p "
+         + "WHERE p.dispense.id = :dispenseId AND p.status = com.example.hms.enums.PharmacyPaymentStatus.POSTED "
+         + "AND p.id <> :paymentId AND p.createdAt < :before")
+    java.math.BigDecimal sumPostedForDispenseBefore(
+            @org.springframework.data.repository.query.Param("dispenseId") UUID dispenseId,
+            @org.springframework.data.repository.query.Param("paymentId") UUID paymentId,
+            @org.springframework.data.repository.query.Param("before") java.time.LocalDateTime before);
+
     /** Review of #1408: per dispense among these, what was paid at the checkout (POSTED payments): [id, sum]. */
     @org.springframework.data.jpa.repository.Query("SELECT p.dispense.id, SUM(p.amount) FROM PharmacyPayment p "
          + "WHERE p.dispense.id IN :dispenseIds AND p.status = com.example.hms.enums.PharmacyPaymentStatus.POSTED "
