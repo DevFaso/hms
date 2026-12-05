@@ -30,7 +30,9 @@
     "DRAWN_TOAST": "Retirada registrada.",
     "LAST_DRAW": "Retirado: {{quantity}} de {{medication}}. Queda: {{left}}."
   },
-  "CLINICAL_OVERRIDE": { "MIN_REASON_HINT": "Al menos 10 caracteres sin contar los espacios." },
+  "CLINICAL_OVERRIDE": {
+    "MIN_REASON_HINT": "Al menos 10 caracteres sin contar los espacios."
+  },
   "API_TIMEOUT": {
     "TITLE": "El servidor tarda demasiado en responder",
     "MESSAGE": "Se agotó el tiempo de espera. Vuelva a intentar la acción cuando haya conexión, o recargue la página para cargar sus datos.",
@@ -3331,7 +3333,8 @@
     "LINE_PRICE_LIST_ITEM_HINT": "The line takes the price list's label and price, and the patient's insurance applies its rules to this act (exclusions, ceilings).",
     "LINE_NOT_COVERED_HINT": "Without a price-list item, this line is not covered by insurance: the patient pays all of it.",
     "LINE_GRID_PRICE": "Price-list price on the invoice date: {{price}}",
-    "LINE_GRID_PRICE_NONE": "No price-list price on the invoice date: type the price."
+    "LINE_GRID_PRICE_NONE": "No price-list price on the invoice date: type the price.",
+    "CREDIT_NOTE_NUMBER": "n.º {{number}}"
   },
   "CHAT": {
     "ACCESS_DENIED": "No tiene permiso para acceder a la mensajería.",

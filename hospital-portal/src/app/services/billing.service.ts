@@ -371,6 +371,8 @@ export interface InvoiceAdjustmentRow {
   reason: string;
   invoiceItemId?: string | null;
   invoiceItemDescription?: string | null;
+  /** A credit note's own sequential number; absent for a discount or a waiver. */
+  creditNoteNumber?: string | null;
   createdAt?: string | null;
   /** QA D1105: when the adjustment was reversed; null while it stands. */
   reversedAt?: string | null;

@@ -2074,6 +2074,36 @@ describe('BillingComponent', () => {
     });
   });
 
+  describe('a credit note shows its own number', () => {
+    it('prints the number of a credit note, and none on a waiver', () => {
+      billingSpy.listAdjustments.and.returnValue(
+        of([
+          {
+            id: 'adj-cn',
+            type: 'CREDIT_NOTE' as const,
+            amount: 3000,
+            reason: 'Acte non réalisé',
+            creditNoteNumber: 'HOP-AV-2026-000007',
+            createdAt: '2026-12-05T10:00:00',
+          },
+          {
+            id: 'adj-w',
+            type: 'WAIVER' as const,
+            amount: 500,
+            reason: 'Gratuité',
+            createdAt: '2026-12-05T10:05:00',
+          },
+        ]),
+      );
+      fixture.detectChanges();
+      component.viewInvoice(mockInvoice({ status: 'SENT', totalAmount: 6500 }));
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+      expect(host.querySelector('[data-testid="credit-note-number-adj-cn"]')).not.toBeNull();
+      expect(host.querySelector('[data-testid="credit-note-number-adj-w"]')).toBeNull();
+    });
+  });
+
   describe('undoing a mistaken adjustment (QA D1105)', () => {
     const waiver = {
       id: 'adj-1',
