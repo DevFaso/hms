@@ -9209,7 +9209,7 @@
     "DISPATCH_PHARMACY": "Farmacia comunitaria",
     "DISPATCH_PHARMACY_PLACEHOLDER": "Seleccione una farmacia",
     "DISPATCH_NOTE": "Nota (opcional)",
-    "DISPATCH_NOTE_PLACEHOLDER": "Nota añadida al cuerpo del SMS",
+    "DISPATCH_NOTE_PLACEHOLDER": "Nota guardada en el expediente (no se envía en el SMS)",
     "DISPATCH_SEND": "Enviar SMS",
     "DISPATCH_SENDING": "Enviando…",
     "DOSAGE": "Posología",
@@ -9417,7 +9417,8 @@
     "REFILLS_LOCKED_HINT": "El número de renovaciones no se modifica después de la firma.",
     "REFILLS_ALLOWED_INVALID": "El número de renovaciones es un número entero, de 0 a {{max}}.",
     "PRINT_ORDONNANCE": "Imprimir la receta",
-    "ORDONNANCE_FAILED": "No se pudo imprimir la receta. Inténtelo de nuevo."
+    "ORDONNANCE_FAILED": "No se pudo imprimir la receta. Inténtelo de nuevo.",
+    "SMS_SENSITIVE": "Sensible: no enviar nunca a una farmacia por SMS"
   },
   "PROFILE": {
     "RECOVERY_CONFIRM_TITLE": "Confirme su contacto de recuperación",
@@ -18218,5 +18219,25 @@
       "TOP_UP_TITLE": "Complemento a pagar",
       "TOP_UP_HINT": "la parte de la aseguradora bajó después del pago del paciente; queda este importe por cobrar."
     }
+  },
+  "PARTNER_SMS_CONSENT": {
+    "TITLE": "Consentimiento del paciente (leer en voz alta)",
+    "INTRO": "Lea esto al paciente antes del envío:",
+    "SCRIPT_FREE_CHOICE": "Usted puede comprar sus medicamentos en la farmacia que elija. Si lo desea, podemos enviar su receta por SMS a {{pharmacy}}.",
+    "SCRIPT_RISK": "El SMS indica solo un código y el medicamento, sin su nombre. Un SMS no está cifrado y el teléfono de la farmacia puede ser compartido. ¿Acepta este envío?",
+    "NOTE_PAPER": "Las alergias y las notas del prescriptor nunca se envían por SMS: figuran en la receta impresa que el paciente lleva.",
+    "CHECK_FREE_CHOICE": "Leí la declaración sobre la libre elección de farmacia",
+    "CHECK_RISK": "Leí la declaración sobre el riesgo del SMS",
+    "CHECK_AGREED": "El paciente acepta el envío por SMS a esta farmacia (lo certifico)",
+    "LANGUAGE": "Idioma utilizado",
+    "LANG_FR": "Francés",
+    "LANG_MOORE": "Mooré",
+    "LANG_DIOULA": "Diula",
+    "LANG_FULFULDE": "Fulfulde",
+    "LANG_OTHER": "Otro",
+    "INTERPRETER": "Se utilizó un intérprete",
+    "REPRESENTATIVE": "Consentimiento dado por (si no es el paciente)",
+    "RELATIONSHIP": "Relación con el paciente",
+    "INCOMPLETE": "Primero lea las dos declaraciones al paciente y certifique su acuerdo."
   }
 }

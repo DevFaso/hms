@@ -89,14 +89,6 @@ public class PartnerExchangeService {
         this.countryNumberCode = countryNumberCode;
     }
 
-    /** Convenience: tell the channel to notify the partner of a brand new offer. */
-    public void sendNewOffer(PrescriptionRoutingDecision decision, Prescription prescription, Pharmacy partner) {
-        if (decision == null || partner == null) {
-            return;
-        }
-        channel.sendPrescriptionOffer(decision, prescription, partner);
-    }
-
     /**
      * T-55 — Process an inbound SMS reply from a partner pharmacy.
      * Returns the updated decision when the reply was matched and applied.

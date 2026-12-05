@@ -9209,7 +9209,7 @@
     "DISPATCH_PHARMACY": "Pharmacie communautaire",
     "DISPATCH_PHARMACY_PLACEHOLDER": "Choisir une pharmacie",
     "DISPATCH_NOTE": "Note (optionnelle)",
-    "DISPATCH_NOTE_PLACEHOLDER": "Note ajoutée au corps du SMS",
+    "DISPATCH_NOTE_PLACEHOLDER": "Note conservée au dossier (non envoyée dans le SMS)",
     "DISPATCH_SEND": "Envoyer le SMS",
     "DISPATCH_SENDING": "Envoi…",
     "DOSAGE": "Posologie",
@@ -9417,7 +9417,8 @@
     "REFILLS_LOCKED_HINT": "Le nombre de renouvellements ne se modifie plus après la signature.",
     "REFILLS_ALLOWED_INVALID": "Le nombre de renouvellements est un nombre entier, de 0 à {{max}}.",
     "PRINT_ORDONNANCE": "Imprimer l’ordonnance",
-    "ORDONNANCE_FAILED": "L’ordonnance n’a pas pu être imprimée. Réessayez."
+    "ORDONNANCE_FAILED": "L’ordonnance n’a pas pu être imprimée. Réessayez.",
+    "SMS_SENSITIVE": "Sensible : ne jamais envoyer à une pharmacie par SMS"
   },
   "PROFILE": {
     "RECOVERY_CONFIRM_TITLE": "Confirmez votre contact de récupération",
@@ -18218,5 +18219,25 @@
       "TOP_UP_TITLE": "Complément à payer",
       "TOP_UP_HINT": "la part de l’assureur a baissé après le paiement du patient ; il reste ce montant à encaisser."
     }
+  },
+  "PARTNER_SMS_CONSENT": {
+    "TITLE": "Consentement du patient (à lire à voix haute)",
+    "INTRO": "Lisez ceci au patient avant l'envoi :",
+    "SCRIPT_FREE_CHOICE": "Vous êtes libre d'acheter vos médicaments dans la pharmacie de votre choix. Si vous le souhaitez, nous pouvons envoyer votre ordonnance par SMS à {{pharmacy}}.",
+    "SCRIPT_RISK": "Le SMS indique seulement un code et le médicament, sans votre nom. Un SMS n'est pas chiffré et le téléphone de la pharmacie peut être partagé. Acceptez-vous cet envoi ?",
+    "NOTE_PAPER": "Les allergies et les notes du prescripteur ne sont jamais envoyées par SMS : elles figurent sur l'ordonnance imprimée que le patient emporte.",
+    "CHECK_FREE_CHOICE": "J'ai lu la mention sur le libre choix de la pharmacie",
+    "CHECK_RISK": "J'ai lu la mention sur le risque du SMS",
+    "CHECK_AGREED": "Le patient accepte l'envoi par SMS à cette pharmacie (j'en atteste)",
+    "LANGUAGE": "Langue utilisée",
+    "LANG_FR": "Français",
+    "LANG_MOORE": "Mooré",
+    "LANG_DIOULA": "Dioula",
+    "LANG_FULFULDE": "Fulfuldé",
+    "LANG_OTHER": "Autre",
+    "INTERPRETER": "Un interprète a été utilisé",
+    "REPRESENTATIVE": "Consentement donné par (si ce n'est pas le patient)",
+    "RELATIONSHIP": "Lien avec le patient",
+    "INCOMPLETE": "Lisez d'abord les deux mentions au patient et attestez son accord."
   }
 }

@@ -189,6 +189,12 @@ public class PrescriptionRequestDTO {
     private Boolean takeHome;
 
     /**
+     * K4-M3 rule (b): the prescriber marks the prescription sensitive, so it is never offered to a partner
+     * pharmacy by SMS. Null leaves the stored value unchanged; clearing a set tick by edit is refused.
+     */
+    private Boolean smsSensitive;
+
+    /**
      * QA D660: required when a SIGNED prescription is cancelled or
      * discontinued, the only edit a signed order accepts.
      */

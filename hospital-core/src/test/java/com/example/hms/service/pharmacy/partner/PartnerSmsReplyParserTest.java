@@ -22,7 +22,7 @@ class PartnerSmsReplyParserTest {
     /** The real offer a handset quotes back, built from the bundle text. */
     private static String offer() {
         return new PartnerSmsTemplates(com.example.hms.i18n.TestMessageSources.bundles())
-                .prescriptionOffer(REF, "Amoxicilline 500mg", "AB");
+                .prescriptionOffer(REF, "Amoxicilline 500mg");
     }
 
     // ── the instructed reply ────────────────────────────────────────────

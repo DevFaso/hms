@@ -1,3 +1,4 @@
+import { PartnerSmsConsentRequest } from '../shared/partner-sms-consent/partner-sms-consent';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
@@ -947,6 +948,8 @@ export interface RoutingDecisionRequest {
   targetPharmacyId?: string;
   reason?: string;
   estimatedRestockDate?: string;
+  /** K4-M3 rule (a): for a PARTNER route, the patient's consent to the SMS offer to that pharmacy. */
+  consent?: PartnerSmsConsentRequest;
 }
 
 export interface RoutingDecisionResponse {

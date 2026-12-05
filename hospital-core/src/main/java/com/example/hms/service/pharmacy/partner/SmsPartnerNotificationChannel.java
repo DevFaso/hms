@@ -44,35 +44,38 @@ public class SmsPartnerNotificationChannel implements PartnerNotificationChannel
         return decision.getId().toString().substring(0, 8).toUpperCase(Locale.ROOT);
     }
 
-    @Override
-    public String prescriptionOfferBody(PrescriptionRoutingDecision decision,
-                                        Prescription prescription,
-                                        String medicationSummary) {
-        String initials = patientInitials(prescription != null ? prescription.getPatient() : null);
-        return templates.prescriptionOffer(
-                buildRefToken(decision), withAllergyClause(safeMedication(medicationSummary), prescription), initials);
-    }
-
     /**
-     * QA D3865: the patient's known allergies, and a line prescribed despite one (with the prescriber's reason), on
-     * every offer a partner pharmacy dispenses from. Set by Spring; a hand-built channel in a unit test may leave it
-     * out.
+     * K4-M3 rule (c): the offer carries the reference and the line, and nothing else. QA D3865 put the
+     * patient's allergies and the prescriber's override reason here; they now travel on the printed
+     * ordonnance the patient hands over, and the patient's initials are gone too. Set by Spring; a
+     * hand-built channel in a unit test falls back to the medicine's name alone.
      */
-    private com.example.hms.service.pharmacy.PrescriptionAllergyNotice allergyNotice;
+    private PartnerOfferLine offerLine;
+
+    /** K4-M3 rules (a) and (b): checked once more before an offer leaves. Without it no offer is sent. */
+    private PartnerSmsPrivacyGate privacyGate;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setAllergyNotice(com.example.hms.service.pharmacy.PrescriptionAllergyNotice allergyNotice) {
-        this.allergyNotice = allergyNotice;
+    public void setOfferLine(PartnerOfferLine offerLine) {
+        this.offerLine = offerLine;
     }
 
-    /** The medicine, then the allergy clause in the partner's language when there is one. */
-    String withAllergyClause(String medication, Prescription prescription) {
-        if (allergyNotice == null || prescription == null) {
-            return medication;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setPrivacyGate(PartnerSmsPrivacyGate privacyGate) {
+        this.privacyGate = privacyGate;
+    }
+
+    @Override
+    public String prescriptionOfferBody(PrescriptionRoutingDecision decision, Prescription prescription) {
+        String ref = buildRefToken(decision);
+        // A partially filled order offers its remainder, and the partner is
+        // told the number: the offer used to name the full prescribed amount
+        // whatever had already been handed over (gap G3, round 3).
+        String remainder = remainderLabel(decision, prescription);
+        if (remainder != null) {
+            return templates.prescriptionOfferPartial(ref, line(prescription, false), remainder);
         }
-        String clause = allergyNotice.smsClause(prescription,
-                com.example.hms.service.i18n.NotificationLocales.PARTNER_PHARMACY);
-        return clause == null || clause.isBlank() ? medication : medication + ". " + clause;
+        return templates.prescriptionOffer(ref, line(prescription, true));
     }
 
     @Override
@@ -83,18 +86,20 @@ public class SmsPartnerNotificationChannel implements PartnerNotificationChannel
         if (phone == null || phone.isBlank() || prescription == null) {
             return;
         }
-        String initials = patientInitials(prescription.getPatient());
-        String ref = buildRefToken(decision);
-        String medication = withAllergyClause(safeMedication(prescription.getMedicationName()), prescription);
-        // A partially filled order offers its remainder, and the partner is
-        // told the number: the offer used to name the full prescribed amount
-        // whatever had already been handed over (gap G3, round 3).
-        String remainder = remainderLabel(decision, prescription);
-        if (remainder != null) {
-            partnerSms.send(partner, templates.prescriptionOfferPartial(ref, medication, remainder, initials));
+        // Fail closed: the callers refuse first with a reason for staff; this is the backstop.
+        if (privacyGate == null || !privacyGate.offerPermitted(prescription, partner)) {
+            log.warn("Partner offer for prescription {} not sent: no consent on record, or a sensitive line",
+                    prescription.getId());
             return;
         }
-        partnerSms.send(partner, templates.prescriptionOffer(ref, medication, initials));
+        partnerSms.send(partner, prescriptionOfferBody(decision, prescription));
+    }
+
+    private String line(Prescription prescription, boolean withQuantity) {
+        if (offerLine != null) {
+            return offerLine.of(prescription, withQuantity);
+        }
+        return safeMedication(prescription != null ? prescription.getMedicationName() : null);
     }
 
     @Override
@@ -191,11 +196,6 @@ public class SmsPartnerNotificationChannel implements PartnerNotificationChannel
         return "****" + tail;
     }
 
-    /** K4: a partner reads the patient's initials, never the name ({@link com.example.hms.utility.SmsPatientLabel}). */
-    private static String patientInitials(Patient p) {
-        return com.example.hms.utility.SmsPatientLabel.initials(p);
-    }
-
     /**
      * The remainder to name in the offer, or null when there is nothing to
      * qualify: an unknown quantity, or a decision that routes exactly what
@@ -203,7 +203,7 @@ public class SmsPartnerNotificationChannel implements PartnerNotificationChannel
      */
     private static String remainderLabel(PrescriptionRoutingDecision decision, Prescription prescription) {
         java.math.BigDecimal remaining = decision != null ? decision.getRemainingQuantity() : null;
-        if (remaining == null) {
+        if (remaining == null || prescription == null) {
             return null;
         }
         // Against the LIFETIME entitlement, not the per-fill quantity: an

@@ -53,6 +53,7 @@ class SmsPartnerNotificationChannelTest {
     @Mock private com.example.hms.service.notification.PatientNotificationLedger ledger;
     @Mock private com.example.hms.service.EmailService email;
     @Mock private com.example.hms.service.notification.PatientRecipientCurrentCheck currentCheck;
+    @Mock private PartnerSmsPrivacyGate privacyGate;
     private SmsPartnerNotificationChannel channel;
 
     private PrescriptionRoutingDecision decision;
@@ -67,6 +68,11 @@ class SmsPartnerNotificationChannelTest {
                 new com.example.hms.service.notification.PatientMessageGate(consent, ledger, smsService, email,
                     new com.example.hms.service.notification.PatientRecipientVerification(), currentCheck),
                 new PartnerSmsTemplates(TestMessageSources.bundles()), patientLocaleResolver);
+        channel.setPrivacyGate(privacyGate);
+        channel.setOfferLine(new PartnerOfferLine(org.mockito.Mockito.mock(
+                com.example.hms.repository.MedicationCatalogItemRepository.class),
+                new PartnerSmsTemplates(TestMessageSources.bundles())));
+        lenient().when(privacyGate.offerPermitted(any(), any())).thenReturn(true);
         lenient().when(smsService.deliversRealSms()).thenReturn(true);
         lenient().when(smsServiceProvider.getIfAvailable()).thenReturn(smsService);
         lenient().when(consent.decision(any(), any(), any()))
@@ -141,7 +147,7 @@ class SmsPartnerNotificationChannelTest {
     // ---------- sendPrescriptionOffer ----------
 
     @Test
-    @DisplayName("sendPrescriptionOffer delivers SMS with ref token, medication and initials")
+    @DisplayName("sendPrescriptionOffer delivers SMS with ref token and medication, never the patient (K4-M3)")
     void sendPrescriptionOfferSuccess() {
         when(smsServiceProvider.getIfAvailable()).thenReturn(smsService);
 
@@ -152,30 +158,52 @@ class SmsPartnerNotificationChannelTest {
         verify(smsService).send(phone.capture(), msg.capture());
         assertThat(phone.getValue()).isEqualTo("+22670000000");
         assertThat(msg.getValue()).contains("Amoxicilline 500mg");
-        assertThat(msg.getValue()).contains("AB"); // initials
+        assertThat(msg.getValue()).doesNotContain("A.B.").doesNotContain("pour AB").doesNotContain("Barro");
         assertThat(msg.getValue()).contains(
                 decisionId.toString().substring(0, 8).toUpperCase());
     }
 
     @Test
-    @DisplayName("prescriptionOfferBody frames the caller's summary with token, initials and reply codes")
-    void prescriptionOfferBodyFramesSummary() {
-        String body = channel.prescriptionOfferBody(decision, prescription, "Amoxicilline 500mg PO BID x 7 j");
+    @DisplayName("prescriptionOfferBody frames the line with the token and reply codes, and nothing else")
+    void prescriptionOfferBodyFramesTheLine() {
+        prescription.setDosage("500");
+        prescription.setDoseUnit("mg");
+        prescription.setQuantity(new java.math.BigDecimal("21"));
+        prescription.setQuantityUnit("gélules");
+        prescription.setInstructions("Pendant le repas");
+        prescription.setFrequency("BID");
+        String token = decisionId.toString().substring(0, 8).toUpperCase();
+
+        String body = channel.prescriptionOfferBody(decision, prescription);
 
         assertThat(body)
-                .startsWith("HMS Rx " + decisionId.toString().substring(0, 8).toUpperCase())
-                .contains("Amoxicilline 500mg PO BID x 7 j")
-                .contains("pour AB")
-                .endsWith("« 2 " + decisionId.toString().substring(0, 8).toUpperCase() + " » pour refuser.");
+                .isEqualTo("HMS Rx " + token + " : Amoxicilline 500mg 500 mg, qté 21 gélules. Répondez « 1 " + token
+                        + " » pour accepter, « 2 " + token + " » pour refuser.");
         verifyNoInteractions(smsServiceProvider);
     }
 
     @Test
-    @DisplayName("prescriptionOfferBody falls back to the generic medication word and em-dash initials")
+    @DisplayName("prescriptionOfferBody falls back to the generic medication word")
     void prescriptionOfferBodyFallbacks() {
-        String body = channel.prescriptionOfferBody(decision, null, " ");
+        String body = channel.prescriptionOfferBody(decision, null);
 
-        assertThat(body).contains("m\u00e9dicament").contains("pour \u2014");
+        assertThat(body).contains("médicament").doesNotContain("pour —");
+    }
+
+    @Test
+    @DisplayName("no offer leaves when the privacy gate refuses it (no consent, or a sensitive line)")
+    void sendPrescriptionOfferRefusedByTheGate() {
+        when(privacyGate.offerPermitted(prescription, partner)).thenReturn(false);
+        channel.sendPrescriptionOffer(decision, prescription, partner);
+        verify(smsService, never()).send(anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("no offer leaves from a channel built without its privacy gate")
+    void sendPrescriptionOfferWithoutAGateFailsClosed() {
+        channel.setPrivacyGate(null);
+        channel.sendPrescriptionOffer(decision, prescription, partner);
+        verify(smsService, never()).send(anyString(), anyString());
     }
 
     @Test
@@ -271,48 +299,6 @@ class SmsPartnerNotificationChannelTest {
         ArgumentCaptor<String> msg = ArgumentCaptor.forClass(String.class);
         verify(smsService).send(anyString(), msg.capture());
         assertThat(msg.getValue()).contains("m\u00e9dicament");
-    }
-
-    @Test
-    @DisplayName("sendPrescriptionOffer uses em-dash for patient with no name")
-    void sendPrescriptionOfferNullPatient() {
-        prescription.setPatient(null);
-        when(smsServiceProvider.getIfAvailable()).thenReturn(smsService);
-
-        channel.sendPrescriptionOffer(decision, prescription, partner);
-
-        ArgumentCaptor<String> msg = ArgumentCaptor.forClass(String.class);
-        verify(smsService).send(anyString(), msg.capture());
-        assertThat(msg.getValue()).contains("\u2014");
-    }
-
-    @Test
-    @DisplayName("sendPrescriptionOffer uses em-dash when names are blank")
-    void sendPrescriptionOfferBlankNames() {
-        patient.setFirstName("   ");
-        patient.setLastName(null);
-        when(smsServiceProvider.getIfAvailable()).thenReturn(smsService);
-
-        channel.sendPrescriptionOffer(decision, prescription, partner);
-
-        ArgumentCaptor<String> msg = ArgumentCaptor.forClass(String.class);
-        verify(smsService).send(anyString(), msg.capture());
-        assertThat(msg.getValue()).contains("\u2014");
-    }
-
-    @Test
-    @DisplayName("sendPrescriptionOffer uses only first initial when last name missing")
-    void sendPrescriptionOfferOnlyFirstInitial() {
-        patient.setLastName(null);
-        when(smsServiceProvider.getIfAvailable()).thenReturn(smsService);
-
-        channel.sendPrescriptionOffer(decision, prescription, partner);
-
-        ArgumentCaptor<String> msg = ArgumentCaptor.forClass(String.class);
-        verify(smsService).send(anyString(), msg.capture());
-        assertThat(msg.getValue()).contains(" pour A.");
-        // "pour A" should appear — build uses "pour " + initials + "."
-        assertThat(msg.getValue()).doesNotContain(" pour AB.");
     }
 
     @Test

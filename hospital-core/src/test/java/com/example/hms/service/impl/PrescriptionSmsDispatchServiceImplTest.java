@@ -79,6 +79,7 @@ class PrescriptionSmsDispatchServiceImplTest {
     @Mock private UserRepository userRepository;
     @Mock private SmsService smsService;
     @Mock private PartnerNotificationChannel partnerChannel;
+    @Mock private com.example.hms.service.pharmacy.partner.PartnerSmsPrivacyGate privacyGate;
     @Mock private ControllerAuthUtils authUtils;
     @Mock private PrescriberPharmacyNotifier prescriberNotifier;
     @Mock private AuditEventLogService auditEventLogService;
@@ -168,8 +169,8 @@ class PrescriptionSmsDispatchServiceImplTest {
                     d.setId(UUID.randomUUID());
                     return d;
                 });
-        when(partnerChannel.prescriptionOfferBody(any(), eq(rx), anyString()))
-                .thenAnswer(inv -> TEMPLATES.prescriptionOffer(REF_TOKEN, inv.getArgument(2), "AD"));
+        when(partnerChannel.prescriptionOfferBody(any(), eq(rx)))
+                .thenAnswer(inv -> TEMPLATES.prescriptionOffer(REF_TOKEN, "Metformin 500mg, qté 30"));
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -212,8 +213,9 @@ class PrescriptionSmsDispatchServiceImplTest {
                 .startsWith("HMS Rx " + REF_TOKEN)
                 .contains("Metformin")
                 .contains("500mg")
-                .contains("Note: priority")
-                .contains("pour AD")
+                // K4-M3 rule (c): the note stays on the routing decision; nothing about the patient.
+                .doesNotContain("priority")
+                .doesNotContain("pour AD")
                 .doesNotContain("Alice")
                 // The pharmacy is told which reply to send, reference included.
                 .contains("« 1 " + REF_TOKEN + " »")
@@ -288,8 +290,8 @@ class PrescriptionSmsDispatchServiceImplTest {
     }
 
     @Test
-    @DisplayName("G1: the reply instructions survive truncation — the prescribing detail is what gets cut")
-    void dispatch_truncatesDetailsNotTheOfferFrame() {
+    @DisplayName("K4-M3: free-text instructions never reach the SMS, and the body stays within one budget")
+    void dispatch_sendsNoInstructions() {
         rx.setInstructions("x".repeat(600));
         when(prescriptionRepository.findByIdForUpdate(prescriptionId)).thenReturn(Optional.of(rx));
         when(pharmacyRepository.findById(pharmacyId)).thenReturn(Optional.of(pharmacy));
@@ -303,8 +305,30 @@ class PrescriptionSmsDispatchServiceImplTest {
         verify(smsService).send(eq("+22670111222"), bodyCaptor.capture());
         assertThat(bodyCaptor.getValue())
                 .hasSizeLessThanOrEqualTo(480)
+                .doesNotContain("xxxxx")
                 .startsWith("HMS Rx " + REF_TOKEN)
                 .endsWith("« 2 " + REF_TOKEN + " » pour refuser.");
+    }
+
+    @Test
+    @DisplayName("K4-M3: the privacy gate runs with the request's consent before anything is written or sent")
+    void dispatch_refusedByThePrivacyGate() {
+        when(prescriptionRepository.findByIdForUpdate(prescriptionId)).thenReturn(Optional.of(rx));
+        when(pharmacyRepository.findById(pharmacyId)).thenReturn(Optional.of(pharmacy));
+        when(authUtils.resolveUserId(auth)).thenReturn(Optional.of(userId));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        com.example.hms.payload.dto.pharmacy.PartnerSmsConsentRequestDTO consent =
+                com.example.hms.payload.dto.pharmacy.PartnerSmsConsentRequestDTO.builder()
+                        .freeChoiceStatementRead(true).smsRiskStatementRead(true).build();
+        org.mockito.Mockito.doThrow(new BusinessException("partner.sms.sensitive"))
+                .when(privacyGate).requireOfferAllowed(rx, pharmacy, consent, user);
+
+        assertThatThrownBy(() -> service.dispatch(auth, prescriptionId,
+                PrescriptionSmsDispatchRequestDTO.builder().pharmacyId(pharmacyId).consent(consent).build()))
+                .isInstanceOf(BusinessException.class);
+
+        verify(routingDecisionRepository, never()).save(any());
+        verify(smsService, never()).send(anyString(), anyString());
     }
 
     @Test

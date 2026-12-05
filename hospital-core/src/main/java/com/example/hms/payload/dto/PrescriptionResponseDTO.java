@@ -102,6 +102,8 @@ public class PrescriptionResponseDTO {
      */
     private boolean controlledSubstance;
     private boolean requiresCosign;
+    /** K4-M3 rule (b): the prescriber's "sensitive" tick (never offered to a partner pharmacy by SMS). */
+    private boolean smsSensitive;
     /**
      * QA D934: drafted by a nurse or a midwife (no signature of her own) and
      * still unsigned, so a doctor of the order's hospital signs it. Lets the
