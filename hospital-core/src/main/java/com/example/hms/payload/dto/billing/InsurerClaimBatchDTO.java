@@ -25,6 +25,8 @@ import java.util.UUID;
 public class InsurerClaimBatchDTO {
 
     private UUID id;
+    /** Scorecard M6: the hospital's tax attachment; the screen and the PDF print the matching notice. */
+    private com.example.hms.enums.TaxAttachment taxAttachment;
     private String number;
     private UUID payerId;
     private String payerName;

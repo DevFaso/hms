@@ -2,6 +2,8 @@ package com.example.hms.model;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import lombok.AllArgsConstructor;
@@ -64,6 +66,15 @@ public class HospitalBillingPolicy extends BaseEntity {
      */
     @Column(name = "refund_admin_threshold", precision = 12, scale = 2)
     private java.math.BigDecimal refundAdminThreshold;
+
+    /**
+     * Scorecard M6: the tax office the hospital is attached to. DGE and DME hospitals issue their certified invoices
+     * (FEC) from their own approved billing unit, so what e-Keneya prints says it is not one.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "tax_attachment", nullable = false, length = 16)
+    @Builder.Default
+    private com.example.hms.enums.TaxAttachment taxAttachment = com.example.hms.enums.TaxAttachment.UNKNOWN;
 
     @Column(name = "updated_by")
     private UUID updatedBy;

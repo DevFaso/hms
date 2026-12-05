@@ -96,7 +96,8 @@ class HospitalBillingPolicyConcurrencyPostgresIT {
         hospital = UUID.randomUUID();
         UUID admin = UUID.randomUUID();
         tx = new TransactionTemplate(transactions);
-        service = new HospitalBillingPolicyService(policies, roles);
+        service = new HospitalBillingPolicyService(policies, roles,
+                org.mockito.Mockito.mock(com.example.hms.service.AuditEventLogService.class));
         when(roles.requireActiveHospitalId()).thenReturn(hospital);
         when(roles.getCurrentUserId()).thenReturn(admin);
         when(roles.canSetHospitalBillingPolicy(any(), any())).thenReturn(true);

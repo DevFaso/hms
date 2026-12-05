@@ -145,6 +145,7 @@ export const NAV_GROUP_BY_ROUTE: Readonly<Record<string, NavGroupId>> = {
   '/billing/organismes': 'BILLING',
   '/billing/parts-assureurs': 'BILLING',
   '/billing/bordereaux': 'BILLING',
+  '/billing/tax-attachment': 'BILLING',
   '/billing/reglements-assureurs': 'BILLING',
   '/billing/creances-assureurs': 'BILLING',
 

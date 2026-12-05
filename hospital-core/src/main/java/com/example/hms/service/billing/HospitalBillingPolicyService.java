@@ -7,7 +7,13 @@ import com.example.hms.payload.dto.billing.HospitalBillingPolicyDTO;
 import com.example.hms.repository.HospitalBillingPolicyRepository;
 import com.example.hms.utility.MessageUtil;
 import com.example.hms.utility.RoleValidator;
+import com.example.hms.enums.AuditEventType;
+import com.example.hms.enums.AuditStatus;
+import com.example.hms.enums.TaxAttachment;
+import com.example.hms.payload.dto.AuditEventRequestDTO;
+import com.example.hms.service.AuditEventLogService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,12 +28,14 @@ import java.util.UUID;
  * super-admin alone). The pharmacist-renewal flag exists and stays off: nothing is built behind it, so turning it on
  * is refused rather than stored as a promise the product does not keep.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class HospitalBillingPolicyService {
 
     private final HospitalBillingPolicyRepository policyRepository;
     private final RoleValidator roleValidator;
+    private final AuditEventLogService auditEventLogService;
 
     /**
      * Rule 6: whether {@code hospitalId} bills a default consultation on a planned, day-case, newborn, labour or
@@ -43,6 +51,21 @@ public class HospitalBillingPolicyService {
                 .orElse(false);
     }
 
+    /**
+     * Scorecard M6: the tax office {@code hospitalId} is attached to. {@link TaxAttachment#UNKNOWN} when it never
+     * said, so a document is never printed with no notice by omission.
+     */
+    @Transactional(readOnly = true)
+    public TaxAttachment taxAttachment(UUID hospitalId) {
+        if (hospitalId == null) {
+            return TaxAttachment.UNKNOWN;
+        }
+        return policyRepository.findByHospitalId(hospitalId)
+                .map(HospitalBillingPolicy::getTaxAttachment)
+                .map(TaxAttachment::orUnknown)
+                .orElse(TaxAttachment.UNKNOWN);
+    }
+
     /** The acting hospital's policy, with the defaults where it never chose. */
     @Transactional(readOnly = true)
     public HospitalBillingPolicyDTO current() {
@@ -55,7 +78,12 @@ public class HospitalBillingPolicyService {
     public HospitalBillingPolicyDTO update(com.example.hms.payload.dto.billing.HospitalBillingPolicyUpdateDTO body) {
         UUID hospitalId = requireHospital();
         UUID userId = roleValidator.getCurrentUserId();
-        if (userId == null || !roleValidator.canSetHospitalBillingPolicy(userId, hospitalId)) {
+        boolean admin = userId != null && roleValidator.canSetHospitalBillingPolicy(userId, hospitalId);
+        // Scorecard M6: a super-admin acting at the hospital may set its tax attachment, and nothing else here.
+        boolean attachmentOnly = body != null && body.getTaxAttachment() != null
+                && body.getAutoConsultationOnPlannedAdmission() == null && body.getPharmacistExceptionalRenewal() == null
+                && body.getMedicineRefundReasons() == null && body.getRefundAdminThreshold() == null;
+        if (!admin && !(attachmentOnly && roleValidator.isSuperAdminActingAt(hospitalId))) {
             throw new ClientSafeAccessDeniedException(MessageUtil.resolve("billing.policy.adminsOnly"));
         }
         if (body != null && Boolean.TRUE.equals(body.getPharmacistExceptionalRenewal())) {
@@ -79,15 +107,24 @@ public class HospitalBillingPolicyService {
         if (body != null && body.getRefundAdminThreshold() != null) {
             policy.setRefundAdminThreshold(requireThreshold(body.getRefundAdminThreshold()));
         }
+        TaxAttachment before = TaxAttachment.orUnknown(policy.getTaxAttachment());
+        if (body != null && body.getTaxAttachment() != null) {
+            policy.setTaxAttachment(body.getTaxAttachment());
+        }
         policy.setUpdatedBy(userId);
+        HospitalBillingPolicy saved;
         try {
             // Flushed here so a save that overlapped another one is refused by this method, with its own message:
             // the row version (V511) for a change, the one-row-per-hospital key for two first saves at once.
-            return toDto(policyRepository.saveAndFlush(policy), hospitalId);
+            saved = policyRepository.saveAndFlush(policy);
         } catch (org.springframework.dao.OptimisticLockingFailureException
                  | org.springframework.dao.DataIntegrityViolationException overlapped) {
             throw changedMeanwhile();
         }
+        if (TaxAttachment.orUnknown(saved.getTaxAttachment()) != before) {
+            auditTaxAttachment(userId, hospitalId, before, TaxAttachment.orUnknown(saved.getTaxAttachment()));
+        }
+        return toDto(saved, hospitalId);
     }
 
     /** The refusal of a save made on an older copy of the policy (409): reload, then change again. */
@@ -120,6 +157,23 @@ public class HospitalBillingPolicyService {
         return threshold.setScale(2);
     }
 
+    /** Ids and the two values only: a hospital's tax attachment is not personal data. */
+    private void auditTaxAttachment(UUID userId, UUID hospitalId, TaxAttachment from, TaxAttachment to) {
+        try {
+            auditEventLogService.logEvent(AuditEventRequestDTO.builder()
+                    .userId(userId)
+                    .hospitalId(hospitalId)
+                    .eventType(AuditEventType.HOSPITAL_TAX_ATTACHMENT_CHANGED)
+                    .eventDescription("Hospital tax attachment changed from " + from + " to " + to)
+                    .status(AuditStatus.SUCCESS)
+                    .resourceId(String.valueOf(hospitalId))
+                    .entityType("HOSPITAL_BILLING_POLICY")
+                    .build());
+        } catch (RuntimeException e) {
+            log.warn("Tax attachment audit not written for hospital {}: {}", hospitalId, e.getClass().getSimpleName());
+        }
+    }
+
     private UUID requireHospital() {
         UUID hospitalId = roleValidator.requireActiveHospitalId();
         if (hospitalId == null) {
@@ -139,8 +193,11 @@ public class HospitalBillingPolicyService {
                     .filter(com.example.hms.enums.MedicineRefundReason::isAlwaysAllowed).toList())
                 .refundAdminThreshold(RefundPolicy.settingsOf(policy).adminThreshold())
                 .policyVersion(versionOf(policy))
+                .taxAttachment(policy != null ? TaxAttachment.orUnknown(policy.getTaxAttachment()) : TaxAttachment.UNKNOWN)
                 .updatedAt(policy != null ? policy.getUpdatedAt() : null)
                 .canEdit(userId != null && roleValidator.canSetHospitalBillingPolicy(userId, hospitalId))
+                .canEditTaxAttachment(userId != null && (roleValidator.canSetHospitalBillingPolicy(userId, hospitalId)
+                        || roleValidator.isSuperAdminActingAt(hospitalId)))
                 .build();
     }
 }

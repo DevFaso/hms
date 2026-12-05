@@ -79,6 +79,8 @@ export interface ClaimLine {
 
 export interface ClaimBatch {
   id: string;
+  /** Scorecard M6: the hospital's tax attachment; a bordereau is never the certified invoice. */
+  taxAttachment?: string | null;
   number?: string | null;
   payerId: string;
   payerName?: string | null;

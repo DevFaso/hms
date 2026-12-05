@@ -12,15 +12,36 @@ import java.util.UUID;
 public class BloodStockAlertOccurrences {
     private final JdbcTemplate jdbc;
 
-    /** Return the active occurrence, or clear it when the cohort has recovered. */
+    /** The occurrence now filed for the cohort, or {@code null}; read before {@link #observe} can rotate it. */
+    public UUID current(StockLevel group) {
+        var found = jdbc.queryForList("""
+            SELECT occurrence_id FROM clinical.blood_stock_alert_occurrences
+            WHERE hospital_id = ? AND product = ? AND abo = ? AND rh = ?
+            """, UUID.class, group.getHospitalId(), group.getProduct(), group.getAbo(), group.getRh());
+        return found.isEmpty() ? null : found.get(0);
+    }
+
+    /**
+     * Clear the occurrence of a cohort that has recovered and return its id, so the open alerts it filed can be
+     * withdrawn; {@code null} when the cohort is still at risk or never had one.
+     */
+    public UUID recover(StockLevel group, int minimum) {
+        if (group.getAvailable() <= minimum || group.getExpiring() > 0) {
+            return null;
+        }
+        var cleared = jdbc.queryForList("""
+            DELETE FROM clinical.blood_stock_alert_occurrences
+            WHERE hospital_id = ? AND product = ? AND abo = ? AND rh = ?
+            RETURNING occurrence_id
+            """, UUID.class, group.getHospitalId(), group.getProduct(), group.getAbo(), group.getRh());
+        return cleared.isEmpty() ? null : cleared.get(0);
+    }
+
+    /** Return the active occurrence, or {@code null} when the cohort is not at risk (see {@link #recover}). */
     public UUID observe(StockLevel group, int minimum) {
         boolean low = group.getAvailable() <= minimum;
         boolean expiring = group.getExpiring() > 0;
         if (!low && !expiring) {
-            jdbc.update("""
-                DELETE FROM clinical.blood_stock_alert_occurrences
-                WHERE hospital_id = ? AND product = ? AND abo = ? AND rh = ?
-                """, group.getHospitalId(), group.getProduct(), group.getAbo(), group.getRh());
             return null;
         }
         // A newly active risk needs a fresh notice even if the other risk never cleared.

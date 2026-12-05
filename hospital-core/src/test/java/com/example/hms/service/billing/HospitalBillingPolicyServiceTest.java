@@ -51,6 +51,7 @@ class HospitalBillingPolicyServiceTest {
 
     @Mock private HospitalBillingPolicyRepository policyRepository;
     @Mock private RoleValidator roleValidator;
+    @Mock private com.example.hms.service.AuditEventLogService auditEventLogService;
     @Mock private EncounterTreatmentRepository encounterTreatmentRepository;
     @Mock private AdmissionRepository admissionRepository;
 
@@ -63,7 +64,7 @@ class HospitalBillingPolicyServiceTest {
     void setUp() {
         MessageUtil.setMessageSource(TestMessageSources.bundles());
         LocaleContextHolder.setLocale(Locale.ENGLISH);
-        service = new HospitalBillingPolicyService(policyRepository, roleValidator);
+        service = new HospitalBillingPolicyService(policyRepository, roleValidator, auditEventLogService);
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
         when(roleValidator.getCurrentUserId()).thenReturn(admin);
         when(roleValidator.canSetHospitalBillingPolicy(admin, hospitalId)).thenReturn(true);
@@ -133,6 +134,73 @@ class HospitalBillingPolicyServiceTest {
                 .isInstanceOf(ClientSafeAccessDeniedException.class);
         assertThat(stored.isAutoConsultationOnPlannedAdmission()).isTrue();
         assertThat(service.current().isCanEdit()).isFalse();
+    }
+
+    // ── Scorecard M6: the tax attachment ────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("a hospital that never said is UNKNOWN, never silently « no notice »")
+    void theAttachmentDefaultsToUnknown() {
+        when(policyRepository.findByHospitalId(hospitalId)).thenReturn(Optional.empty());
+
+        assertThat(service.current().getTaxAttachment()).isEqualTo(com.example.hms.enums.TaxAttachment.UNKNOWN);
+        assertThat(service.taxAttachment(hospitalId)).isEqualTo(com.example.hms.enums.TaxAttachment.UNKNOWN);
+        assertThat(service.taxAttachment(null)).isEqualTo(com.example.hms.enums.TaxAttachment.UNKNOWN);
+    }
+
+    @Test
+    @DisplayName("a hospital admin sets the attachment: stored, read back, and audited with both values")
+    void anAdminSetsTheAttachmentAndItIsAudited() {
+        when(policyRepository.findByHospitalId(hospitalId)).thenReturn(Optional.empty());
+
+        HospitalBillingPolicyDTO updated = service.update(
+                new HospitalBillingPolicyUpdateDTO(null, null, com.example.hms.enums.TaxAttachment.DME));
+
+        assertThat(updated.getTaxAttachment()).isEqualTo(com.example.hms.enums.TaxAttachment.DME);
+        ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> audit =
+                ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(auditEventLogService).logEvent(audit.capture());
+        assertThat(audit.getValue().getEventType())
+                .isEqualTo(com.example.hms.enums.AuditEventType.HOSPITAL_TAX_ATTACHMENT_CHANGED);
+        assertThat(audit.getValue().getHospitalId()).isEqualTo(hospitalId);
+        assertThat(audit.getValue().getEventDescription()).contains("UNKNOWN").contains("DME");
+    }
+
+    @Test
+    @DisplayName("an unchanged attachment writes no audit row")
+    void anUnchangedAttachmentIsNotAudited() {
+        HospitalBillingPolicy stored = HospitalBillingPolicy.builder().hospitalId(hospitalId)
+                .taxAttachment(com.example.hms.enums.TaxAttachment.DGE).build();
+        when(policyRepository.findByHospitalId(hospitalId)).thenReturn(Optional.of(stored));
+
+        service.update(new HospitalBillingPolicyUpdateDTO(null, null, com.example.hms.enums.TaxAttachment.DGE));
+
+        verify(auditEventLogService, never()).logEvent(any());
+    }
+
+    @Test
+    @DisplayName("a super-admin acting at the hospital sets the attachment and nothing else; anyone else is refused")
+    void aSuperAdminSetsOnlyTheAttachment() {
+        when(roleValidator.canSetHospitalBillingPolicy(admin, hospitalId)).thenReturn(false);
+        when(roleValidator.isSuperAdminActingAt(hospitalId)).thenReturn(true);
+        when(policyRepository.findByHospitalId(hospitalId)).thenReturn(Optional.empty());
+
+        assertThat(service.update(new HospitalBillingPolicyUpdateDTO(null, null,
+                com.example.hms.enums.TaxAttachment.RSI)).getTaxAttachment())
+                .isEqualTo(com.example.hms.enums.TaxAttachment.RSI);
+        assertThatThrownBy(updating(new HospitalBillingPolicyUpdateDTO(true, null,
+                com.example.hms.enums.TaxAttachment.RSI))).isInstanceOf(ClientSafeAccessDeniedException.class);
+        // The attachment with a refund setting beside it is refused the same way.
+        assertThatThrownBy(updating(new HospitalBillingPolicyUpdateDTO(null, null, null,
+                java.math.BigDecimal.TEN, null, com.example.hms.enums.TaxAttachment.RSI)))
+            .isInstanceOf(ClientSafeAccessDeniedException.class);
+        assertThatThrownBy(updating(new HospitalBillingPolicyUpdateDTO(null, null,
+                java.util.Set.of(com.example.hms.enums.MedicineRefundReason.GOODWILL), null, null,
+                com.example.hms.enums.TaxAttachment.RSI))).isInstanceOf(ClientSafeAccessDeniedException.class);
+
+        when(roleValidator.isSuperAdminActingAt(hospitalId)).thenReturn(false);
+        assertThatThrownBy(updating(new HospitalBillingPolicyUpdateDTO(null, null,
+                com.example.hms.enums.TaxAttachment.CME))).isInstanceOf(ClientSafeAccessDeniedException.class);
     }
 
     // ── Rule 6: the consultation line reads the hospital's choice ────────────────────────────

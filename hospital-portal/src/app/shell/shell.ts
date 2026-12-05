@@ -976,6 +976,14 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
         ],
       },
       {
+        // Scorecard M6: the hospital's tax attachment; mirrors the /billing/tax-attachment RoleGuard.
+        icon: 'account_balance',
+        label: 'Tax attachment',
+        translationKey: 'NAV.TAX_ATTACHMENT',
+        route: '/billing/tax-attachment',
+        roles: ['ROLE_SUPER_ADMIN', 'ROLE_HOSPITAL_ADMIN'],
+      },
+      {
         icon: 'science',
         label: 'Laboratory',
         translationKey: 'NAV.LABORATORY',

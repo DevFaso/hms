@@ -43,7 +43,14 @@ public class HospitalBillingPolicyDTO {
      * the hospital has no stored policy yet (the defaults), which no stored row ever holds.
      */
     private Long policyVersion;
+
+    /** Scorecard M6: the hospital's tax attachment; UNKNOWN until an admin says. */
+    private com.example.hms.enums.TaxAttachment taxAttachment;
+
     private LocalDateTime updatedAt;
 
     private boolean canEdit;
+
+    /** Scorecard M6: a hospital admin there, or a super-admin acting there, may set the tax attachment. */
+    private boolean canEditTaxAttachment;
 }

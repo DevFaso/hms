@@ -4405,4 +4405,11 @@
                  stripComments="true"/>
     </changeSet>
 
+    <!-- V520 (scorecard M6): the hospital's tax attachment (DGE, DME, RSI, CME, UNKNOWN), which decides the
+         « document de gestion, ne vaut pas facture certifiée » notice on every invoice, receipt and bordereau. Additive. -->
+    <changeSet id="V520-hospital-tax-attachment" author="hms-team" runOnChange="false">
+        <sqlFile path="V520__hospital_tax_attachment.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
 </databaseChangeLog>

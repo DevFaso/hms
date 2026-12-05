@@ -40,6 +40,8 @@ function policy(overrides: Partial<HospitalBillingPolicy> = {}): HospitalBilling
   return {
     autoConsultationOnPlannedAdmission: false,
     pharmacistExceptionalRenewal: false,
+    taxAttachment: 'UNKNOWN',
+    canEditTaxAttachment: true,
     canEdit: true,
     ...overrides,
   };

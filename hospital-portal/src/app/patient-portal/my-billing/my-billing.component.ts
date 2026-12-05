@@ -1,4 +1,5 @@
 import { refusalReason } from '../../shared/refusal-reason';
+import { FiscalNoticeComponent } from '../../shared/fiscal-notice/fiscal-notice.component';
 import { blobRefusalReason } from '../../shared/blob-refusal';
 import { invoiceTone, InvoiceTone } from '../../shared/invoice-tone';
 import {
@@ -48,6 +49,7 @@ const PAY_FIELDS = ['payAmount', 'payOperator', 'payRef'];
   selector: 'app-my-billing',
   standalone: true,
   imports: [
+    FiscalNoticeComponent,
     KeyLabelPipe,
     ServerTimePipe,
     CommonModule,

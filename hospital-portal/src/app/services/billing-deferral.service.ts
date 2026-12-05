@@ -120,6 +120,10 @@ export interface HospitalBillingPolicy {
    * -1 when the hospital has no stored policy yet (the defaults).
    */
   policyVersion?: number | null;
+  /** Scorecard M6: the tax office the hospital is attached to; UNKNOWN until an admin says. */
+  taxAttachment: 'DGE' | 'DME' | 'RSI' | 'CME' | 'UNKNOWN';
+  /** A hospital admin there, or a super-admin acting there: may set the tax attachment. */
+  canEditTaxAttachment?: boolean;
   updatedAt?: string | null;
   canEdit: boolean;
 }
@@ -192,6 +196,7 @@ export class BillingDeferralService {
         | 'medicineRefundReasons'
         | 'refundAdminThreshold'
         | 'policyVersion'
+        | 'taxAttachment'
       >
     >,
   ): Observable<ApiResponse<HospitalBillingPolicy>> {

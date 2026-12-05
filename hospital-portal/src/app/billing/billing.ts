@@ -1,3 +1,4 @@
+import { FiscalNoticeComponent } from '../shared/fiscal-notice/fiscal-notice.component';
 import { allRows } from '../shared/all-pages';
 import { textMatches } from '../shared/person-search';
 import {
@@ -142,6 +143,7 @@ export function lineQuantityMessageKey(qty: number | string | null | undefined):
     InvoicePayerSharesComponent,
     RefundQueueComponent,
     RouterLink,
+    FiscalNoticeComponent,
     LinePreAuthorisationComponent,
     DateTimePipe,
   ],
