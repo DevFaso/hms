@@ -105,11 +105,13 @@ public class PatientPhotoServiceImpl implements PatientPhotoService {
             throw new BusinessException("patient.photo.invalidName");
         }
         try {
-            try (InputStream in = file.getInputStream()) {
+            java.security.MessageDigest digest = sha256Digest();
+            try (InputStream in = new java.security.DigestInputStream(file.getInputStream(), digest)) {
                 storage.put(key, in, file.getSize(), vetted.mediaType());
             }
+            String sha256 = java.util.HexFormat.of().formatHex(digest.digest());
             if (ledger != null && ledger.record(new UploadLedger.StoredUpload(key, UploadKind.PATIENT_PHOTO,
-                    vetted.mediaType(), file.getSize(), null, null, hospitalId)) == UploadScanStatus.INFECTED) {
+                    vetted.mediaType(), file.getSize(), sha256, null, hospitalId)) == UploadScanStatus.INFECTED) {
                 // Kept, unserved; the patient keeps the photo they had.
                 throw new BusinessException("file.upload.blocked");
             }
@@ -213,6 +215,14 @@ public class PatientPhotoServiceImpl implements PatientPhotoService {
             storage.delete(key);
         } catch (IOException e) {
             log.warn("Failed to delete previous patient photo {}: {}", storedName, e.getMessage());
+        }
+    }
+
+    private static java.security.MessageDigest sha256Digest() {
+        try {
+            return java.security.MessageDigest.getInstance("SHA-256");
+        } catch (java.security.NoSuchAlgorithmException missing) {
+            throw new IllegalStateException(missing);
         }
     }
 }

@@ -1312,5 +1312,18 @@ public class GlobalExceptionHandler {
             .body(refusal.getBody());
     }
 
+    /**
+     * The malware scanner could not check the upload, so it was refused and
+     * nothing was stored: 503 in the caller's language, with Retry-After.
+     */
+    @ExceptionHandler(com.example.hms.upload.UploadScanUnavailableException.class)
+    public ResponseEntity<Object> handleUploadScanUnavailable(com.example.hms.upload.UploadScanUnavailableException ex,
+                                                              WebRequest request) {
+        ResponseEntity<Object> refusal = buildErrorResponse(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), request);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+            .header(org.springframework.http.HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+            .body(refusal.getBody());
+    }
+
 
 }

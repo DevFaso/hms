@@ -91,7 +91,8 @@ class UploadAdmissionInterceptorTest {
         DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
         beans.registerSingleton("uploadLimiter", limiter);
         mvc = MockMvcBuilders.standaloneSetup(new Endpoints())
-            .addInterceptors(new UploadAdmissionInterceptor(beans.getBeanProvider(UploadLimiter.class)))
+            .addInterceptors(new UploadAdmissionInterceptor(beans.getBeanProvider(UploadLimiter.class),
+                beans.getBeanProvider(UploadScanGate.class)))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
     }

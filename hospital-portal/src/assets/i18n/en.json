@@ -1960,6 +1960,7 @@
     },
     "DESC": {
       "PARTNER_SMS_CONSENT_RECORDED": "Partner pharmacy SMS consent recorded",
+      "UPLOAD_REFUSED_MALWARE_SCAN": "Upload refused by the malware scan",
       "PRICE_LIST_ITEM_CREATED": "Price list item {{item}} created with price {{version}}",
       "PRICE_LIST_ITEM_UPDATED": "Price list item {{item}} edited",
       "PRICE_LIST_ITEM_DEACTIVATED": "Price list item {{item}} deactivated, reason recorded",
@@ -8680,6 +8681,7 @@
       },
       "AUDIT_ENTITY_TYPE": {
         "PARTNER_SMS_CONSENT": "Partner pharmacy SMS consent",
+        "UPLOAD": "Upload",
         "SMS": "SMS",
         "PUSH_DEVICE": "Notification device",
         "CONTROLLED_STOCK_WITNESS": "Controlled-drug witness confirmation",
