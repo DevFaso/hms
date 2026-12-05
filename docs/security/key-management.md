@@ -18,7 +18,10 @@ below; this document sets the rules they follow.
    logs. Scripts read them into the shell from the provider and never echo
    them.
 4. **Strong generation.** Symmetric keys are 256-bit random values from a
-   cryptographically secure generator (`openssl rand -base64 32`). Passwords
+   cryptographically secure generator, in the format each key expects:
+   `APP_ENCRYPTION_KEY` is Base64 (`openssl rand -base64 32`);
+   `TOTP_ENCRYPTION_KEY` is 64 hexadecimal characters (`openssl rand -hex 32`),
+   and the backend refuses to start with any other format. Passwords
    for services are at least 32 random characters.
 5. **Approved algorithms only.** AES-256-GCM for data encryption, HMAC-SHA256
    for signatures and webhook bodies, HS256 or RS256 for session tokens,
