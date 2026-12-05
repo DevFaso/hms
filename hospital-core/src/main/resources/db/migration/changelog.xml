@@ -4383,4 +4383,10 @@
         <sqlFile path="V493__repeat_incompatible_monitoring.sql" relativeToChangelogFile="true"/>
     </changeSet>
 
+    <!-- V514 (owner decision 2026-12-05): a credit note carries its own sequential number per hospital and year. -->
+    <changeSet id="V514-credit-note-numbers" author="hms-team">
+        <sqlFile path="V514__credit_note_numbers.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
 </databaseChangeLog>

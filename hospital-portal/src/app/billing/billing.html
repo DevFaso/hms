@@ -971,6 +971,12 @@
                 @for (a of adjustments(); track a.id) {
                   <li [attr.data-testid]="'adjustment-' + a.id" [class.reversed]="!!a.reversedAt">
                     <strong>{{ a.type | keyLabel: 'BILLING.ADJUSTMENT_TYPES.' }}</strong>
+                    @if (a.creditNoteNumber) {
+                      {{ ' ' }}
+                      <span [attr.data-testid]="'credit-note-number-' + a.id">{{
+                        'BILLING.CREDIT_NOTE_NUMBER' | translate: { number: a.creditNoteNumber }
+                      }}</span>
+                    }
                     — {{ formatCurrency(a.amount) }}
                     @if (a.invoiceItemDescription) {
                       ({{ a.invoiceItemDescription }})

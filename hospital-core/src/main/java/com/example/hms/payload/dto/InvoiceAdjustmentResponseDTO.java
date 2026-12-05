@@ -16,7 +16,9 @@ public record InvoiceAdjustmentResponseDTO(
     /** QA D1105: when the adjustment was reversed (ISO, server time); null while it stands. */
     String reversedAt,
     /** QA D1105: why it was reversed (billing staff only; null for the patient). */
-    String reversalReason
+    String reversalReason,
+    /** Owner decision 2026-12-05: a credit note's own sequential number; null for a discount or a waiver. */
+    String creditNoteNumber
 ) {
     public static InvoiceAdjustmentResponseDTO from(InvoiceAdjustment row) {
         return new InvoiceAdjustmentResponseDTO(
@@ -31,6 +33,7 @@ public record InvoiceAdjustmentResponseDTO(
                 row.getInvoiceItem().getTextArgs(), row.getInvoiceItem().getItemDescription()) : null,
             row.getCreatedAt() != null ? row.getCreatedAt().toString() : null,
             row.getReversedAt() != null ? row.getReversedAt().toString() : null,
-            row.getReversalReason());
+            row.getReversalReason(),
+            row.getCreditNoteNumber());
     }
 }

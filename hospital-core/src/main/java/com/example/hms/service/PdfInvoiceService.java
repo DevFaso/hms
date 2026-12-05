@@ -160,6 +160,10 @@ public class PdfInvoiceService {
             for (var adjustment : adjustments) {
                 w.down(16);
                 String kind = t.get("pdf.invoice.adjustment." + adjustment.getType().name());
+                // Owner decision 2026-12-05: a credit note is printed with its own sequential number.
+                if (adjustment.getCreditNoteNumber() != null && !adjustment.getCreditNoteNumber().isBlank()) {
+                    kind = t.get("pdf.invoice.creditNoteNumbered", kind, adjustment.getCreditNoteNumber());
+                }
                 // QA D1091: the mandatory reason is printed whole, wrapped, never cut.
                 w.paragraph(BODY, 10, MARGIN, adjustment.getReason() == null || adjustment.getReason().isBlank()
                     ? t.get("pdf.invoice.adjustmentLineNoReason", kind, money(adjustment.getAmount(), t.locale()))
