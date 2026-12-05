@@ -364,6 +364,13 @@ describe('BillingDeferralsComponent (policy rule 6: the work list)', () => {
     expect(api.updatePolicy).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledTimes(3);
 
+    // A blank threshold is marked on the field and nothing is sent.
+    input.value = '';
+    expectEmptySubmitRefusal(fixture, {
+      button: '[data-testid="policy-refund-threshold-save"]',
+      sent: api.updatePolicy,
+    });
+
     fixture.componentInstance.saveRefundThreshold('20000');
     expect(api.updatePolicy).toHaveBeenCalledOnceWith({ refundAdminThreshold: 20000 });
   });

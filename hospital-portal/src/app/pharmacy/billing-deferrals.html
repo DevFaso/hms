@@ -388,22 +388,30 @@
         (ngSubmit)="saveRefundThreshold(threshold.value)"
         data-testid="policy-refund-threshold"
       >
-        <label for="refundThreshold">{{
-          'PHARMACY_MONEY.POLICY.REFUND_THRESHOLD' | translate
-        }}</label>
-        <input
-          #threshold
-          id="refundThreshold"
-          name="refundThreshold"
-          type="number"
-          min="0"
-          step="1"
-          inputmode="numeric"
-          [value]="p.refundAdminThreshold ?? 50000"
-          [disabled]="!p.canEdit || policySaving()"
-        />
+        <div class="field">
+          <label for="refundThreshold"
+            >{{ 'PHARMACY_MONEY.POLICY.REFUND_THRESHOLD' | translate }} *</label
+          >
+          <input
+            #threshold
+            id="refundThreshold"
+            name="refundThreshold"
+            type="number"
+            min="0"
+            step="1"
+            inputmode="numeric"
+            required
+            [value]="p.refundAdminThreshold ?? 50000"
+            [disabled]="!p.canEdit || policySaving()"
+          />
+        </div>
         @if (p.canEdit) {
-          <button type="submit" class="btn-secondary btn-sm" [disabled]="policySaving()">
+          <button
+            type="submit"
+            class="btn-secondary btn-sm"
+            data-testid="policy-refund-threshold-save"
+            [disabled]="policySaving()"
+          >
             {{ 'COMMON.SAVE' | translate }}
           </button>
         }
