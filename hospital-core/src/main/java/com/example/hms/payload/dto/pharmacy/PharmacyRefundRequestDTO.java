@@ -38,6 +38,13 @@ public class PharmacyRefundRequestDTO {
     @NoCardNumber
     private String reference;
 
+    /**
+     * Owner decision 2026-12-05: the listed reason. A sale of medicine is final; it is refunded only for a reason
+     * the hospital allows (the service checks the hospital's list).
+     */
+    @NotNull(message = "{pharmacy.refund.reasonCodeRequired}")
+    private com.example.hms.enums.MedicineRefundReason reasonCode;
+
     // QA D4196 (r82): the app's own words, not « motif : veuillez renseigner ce champ ».
     @NotBlank(message = "{pharmacy.refund.reasonRequired}")
     @Size(max = 500)

@@ -114,6 +114,11 @@
                   {{ 'COMMON.REASON_VALUE' | translate: { reason: r.cancelReason } }}
                 </div>
               }
+              @if (needsAdministrator(r)) {
+                <div class="cell-secondary" data-testid="refund-admin-only">
+                  {{ 'BILLING.REFUNDS.ADMIN_ONLY' | translate }}
+                </div>
+              }
               @if (isOwnRequest(r)) {
                 <div class="cell-secondary" data-testid="refund-own-request">
                   {{ 'BILLING.REFUNDS.OTHER_APPROVER' | translate }}

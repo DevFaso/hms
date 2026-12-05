@@ -4383,6 +4383,28 @@
         <sqlFile path="V493__repeat_incompatible_monitoring.sql" relativeToChangelogFile="true"/>
     </changeSet>
 
+    <!-- =================================================================
+         V510 (owner decision 2026-12-05, refunds and returns): the refund
+         policy a hospital sets for itself (the listed reasons of a medicine
+         refund, the amount above which only an administrator approves), and
+         the listed reason on clinical.pharmacy_refunds. Additive, IF NOT
+         EXISTS, no DO block. V510 to V514 are reserved for this work.
+         ================================================================= -->
+    <changeSet id="V510-refund-policy-defaults" author="hms-team" runOnChange="false">
+        <sqlFile path="V510__refund_policy_defaults.sql"
+                 relativeToChangelogFile="true"
+                 splitStatements="true"
+                 stripComments="true"/>
+    </changeSet>
+
+    <!-- V511: a row version on the hospital billing policy, so two saves at once never overwrite each other. -->
+    <changeSet id="V511-billing-policy-version" author="hms-team" runOnChange="false">
+        <sqlFile path="V511__billing_policy_version.sql"
+                 relativeToChangelogFile="true"
+                 splitStatements="true"
+                 stripComments="true"/>
+    </changeSet>
+
     <!-- V520 (scorecard M6): the hospital's tax attachment (DGE, DME, RSI, CME, UNKNOWN), which decides the
          « document de gestion, ne vaut pas facture certifiée » notice on every invoice, receipt and bordereau. Additive. -->
     <changeSet id="V520-hospital-tax-attachment" author="hms-team" runOnChange="false">

@@ -30,7 +30,9 @@
     "DRAWN_TOAST": "Prélèvement enregistré.",
     "LAST_DRAW": "Prélevé : {{quantity}} de {{medication}}. Reste : {{left}}."
   },
-  "CLINICAL_OVERRIDE": { "MIN_REASON_HINT": "Au moins 10 caractères hors espaces." },
+  "CLINICAL_OVERRIDE": {
+    "MIN_REASON_HINT": "Au moins 10 caractères hors espaces."
+  },
   "API_TIMEOUT": {
     "TITLE": "Le serveur met trop de temps à répondre",
     "MESSAGE": "Le délai de la requête est dépassé. Réessayez l’action lorsque la connexion est disponible, ou rechargez la page pour charger ses données.",
@@ -3122,7 +3124,8 @@
       "REFERENCE_AT_HANDOVER": "La référence de la transaction sera demandée à la remise, quand l’argent est envoyé.",
       "HAND_OVER_TITLE": "Remettre le remboursement de {{amount}}",
       "RECEIPT_NUMBER": "Reçu n° {{number}}",
-      "REVERSAL_TAG": "Contre-passation d’un paiement"
+      "REVERSAL_TAG": "Contre-passation d’un paiement",
+      "ADMIN_ONLY": "Au-dessus du seuil de l’établissement : seul un administrateur peut approuver ce remboursement."
     },
     "PAYERS": {
       "TITLE": "Organismes payeurs",
@@ -16706,8 +16709,8 @@
     "REFUND": {
       "TITLE": "Remboursements de retours à traiter",
       "PROMPT_TITLE": "Rembourser ce retour ?",
-      "PROMPT_TEXT": "Le montant est calculé par le serveur à partir du prix payé. Un administrateur ou un comptable, autre que vous, devra l’approuver avant qu’il soit remis au patient.",
-      "REASON": "Motif du remboursement",
+      "PROMPT_TEXT": "La vente d’un médicament est ferme : il n’est remboursé que pour l’un des motifs prévus. Le montant est calculé par le serveur à partir du prix payé. Un pharmacien ou un administrateur, autre que vous, devra l’approuver avant qu’il soit remis au patient.",
+      "REASON": "Précisions sur le motif",
       "REASON_REQUIRED": "Indiquez le motif.",
       "NO_REFUND": "Pas de remboursement",
       "REQUEST": "Demander le remboursement",
@@ -16729,7 +16732,18 @@
       "APPROVED": "Remboursement approuvé.",
       "REJECTED": "Remboursement refusé.",
       "PAID": "Remboursement remis au patient.",
-      "REJECT_CONFIRM": "Refuser ce remboursement ?"
+      "REJECT_CONFIRM": "Refuser ce remboursement ?",
+      "REASON_CODE_LABEL": "Motif du remboursement",
+      "REASON_CODE_CHOOSE": "Choisir un motif",
+      "REASON_CODE_REQUIRED": "Choisissez le motif du remboursement.",
+      "REASON_CODE": {
+        "DISPENSING_ERROR": "Erreur de délivrance",
+        "DEFECTIVE_PRODUCT": "Produit défectueux",
+        "RECALLED_BATCH": "Lot rappelé",
+        "OVERCHARGE": "Trop-perçu",
+        "GOODWILL": "Geste commercial"
+      },
+      "ADMIN_ONLY": "Au-dessus du seuil de l’établissement : seul un administrateur peut approuver ce remboursement."
     },
     "RECON": {
       "TITLE": "Rapprochement de la pharmacie",
@@ -16904,7 +16918,14 @@
       "PHARMACIST_RENEWAL_HINT": "Désactivée et non disponible : aucun texte ne l’autorise encore. Seul un prescripteur autorisé approuve un renouvellement.",
       "ADMIN_ONLY": "Seul un administrateur de l’établissement peut modifier cette politique.",
       "SAVED": "Politique enregistrée.",
-      "FAILED": "La politique n’a pas pu être enregistrée."
+      "FAILED": "La politique n’a pas pu être enregistrée.",
+      "REFUNDS_TITLE": "Remboursements et retours",
+      "REFUNDS_FIXED": "Fixé pour tous les établissements : un médicament délivré n’est jamais remis en vente, une facture émise ne se corrige que par un avoir, et tout remboursement est approuvé par une deuxième personne.",
+      "REFUND_REASONS": "Motifs acceptés pour le remboursement d’un médicament",
+      "REFUND_REASON_ALWAYS": "Toujours accepté",
+      "REFUND_THRESHOLD": "Montant au-dessus duquel seul un administrateur approuve un remboursement (F CFA)",
+      "REFUND_THRESHOLD_HINT": "50 000 F CFA par défaut. À 0, un administrateur approuve chaque remboursement.",
+      "REFUND_THRESHOLD_INVALID": "Saisissez un montant entier en F CFA, 0 ou plus."
     }
   },
   "WARD_INBOX": {

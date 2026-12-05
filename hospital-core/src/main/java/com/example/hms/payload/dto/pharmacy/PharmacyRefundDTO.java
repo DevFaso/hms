@@ -33,6 +33,10 @@ public class PharmacyRefundDTO {
     private String mobileMoneyOperator;
     private String reference;
     private String reason;
+    /** Owner decision 2026-12-05: the listed reason (a MedicineRefundReason name); null on an older refund. */
+    private String reasonCode;
+    /** True when the amount is above the hospital's threshold: only a hospital administrator approves it. */
+    private boolean needsAdministrator;
     private String status;
     private UUID requestedBy;
     private String requestedByName;

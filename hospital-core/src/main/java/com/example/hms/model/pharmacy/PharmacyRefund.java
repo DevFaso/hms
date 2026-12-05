@@ -85,6 +85,14 @@ public class PharmacyRefund extends BaseEntity {
     @Column(name = "reason", nullable = false, length = 500)
     private String reason;
 
+    /**
+     * Owner decision 2026-12-05 (V510): the listed reason of the refund. A sale of medicine is final; it is refunded
+     * only for a reason the hospital allows. Null on a refund asked before V510.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "reason_code", length = 30)
+    private com.example.hms.enums.MedicineRefundReason reasonCode;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     private PharmacyRefundStatus status;
