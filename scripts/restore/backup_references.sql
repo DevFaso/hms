@@ -1,6 +1,10 @@
 -- Every stored-file reference of the database, one per line: "<schema>.<table>.<column><TAB><value>".
 -- Same column inventory as restore_drill.py (storage_key, *_storage_key, file_path,
--- photo_file_path, letter_storage_path, in every non-system schema).
+-- photo_file_path, letter_storage_path, in every non-system schema). It deliberately lists
+-- every column, the upload ledger (support.upload_records) included: check_backup_references.py
+-- decides which columns are CURRENT owning references (required to be in the backup) and
+-- reports the ledger, which keeps entries for objects deleted on purpose (a replaced patient
+-- photo), as a diagnostic only.
 -- Read-only. Run with: psql "$DATABASE_URL" -X -A -t -F '<TAB>' -f backup_references.sql
 -- The output holds storage keys (they can carry a patient's words): keep it in an
 -- access-controlled temporary folder, never print it, delete it after the check.

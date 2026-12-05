@@ -49,7 +49,7 @@ Times are the expected durations; write the actual start and end of each.
 | C1 | Encrypted fields: start a **drill backend** on the copy (below). Its start-up must show Liquibase "up to date", Hibernate validation passing and `/api/actuator/health` UP when called from inside the service (`railway ssh -s hms-backend-drill-* -e prod`, then `curl -s localhost:$PORT/api/actuator/health`) | 10 min | start-up log lines (no values), health output |
 | C2 | Keys: the owner confirms that the key values on the drill backend equal the escrowed ones. Start-up alone does not decrypt any row; the row-level decryption of every encrypted column was proven on dev (2026-11-26) with the same code. A prod row-level read through the API needs a signed-in clinical user on a reachable drill backend; it is out of scope unless the owner asks for it | 5 min | owner's yes/no; no patient data recorded |
 | C3 | **Stop the clock** when B1–B5 and C1 pass: that is the measured RTO for "restored data ready" | — | RTO |
-| D1 | **Files, every reference** (below): every stored-file reference in the restored app DB is checked against the backup bucket with `scripts/restore/check_backup_references.py`, which prints counts only (referenced, present, missing, external) per column and in total. Pass = `missing` 0. If the check cannot be run, record file recovery as **UNVERIFIED**: O3 does not pass. Bucket object counts from the copy-job summary are diagnostic only | 15 min | the script's count table and RESULT line |
+| D1 | **Files, every current reference** (below): every reference held by an owning record in the restored app DB is resolved to its canonical storage key (the column's own prefix, exactly as the application resolves it; no name matching) and must exist in the backup bucket. `scripts/restore/check_backup_references.py` prints counts only (referenced, present, missing, unresolvable) per column and in total. PASS = RESULT PASS. FAIL on any missing or unresolvable reference. **UNVERIFIED** (O3 does not pass) when the check cannot run or a storage column is not in its map. Upload-ledger entries (`support.upload_records`, which keep objects deleted on purpose, such as replaced photos) and bucket object counts are diagnostics only | 15 min | the script's count table and RESULT line |
 | E | Tear-down (below) | 10 min | `railway service list -e prod` after tear-down |
 
 ### File check (D1)
@@ -75,8 +75,10 @@ Check the transport on the drill copy before relying on it: `wc -l < "$W/refs.ts
 must be greater than 0 and equal to the sum of distinct non-empty values of the
 storage columns counted inside the copy. If `railway ssh` does not pass standard
 input or `psql` is missing in the service, the check is not run and D1 is
-**UNVERIFIED**. A `missing` count above 0 fails D1; `external` references
-(URLs) are not bucket files and are listed in the result as not covered.
+**UNVERIFIED**. Exit 1 (missing or unresolvable references) fails D1; exit 2
+(a column with references that the script's `OWNING_COLUMNS` map does not
+cover) is UNVERIFIED until the map is extended from the code that writes and
+reads that column.
 
 ### The drill backend (C1)
 
@@ -146,7 +148,7 @@ Record in `disaster-recovery.md` § 10 and on scorecard line O3:
 | Watermarks: M1 present / M2 absent (app DB, Keycloak DB) | |
 | Measured RPO: app DB / Keycloak DB / uploads | |
 | Tables compared / failures | |
-| Files: referenced / present / present by name / missing / external, or UNVERIFIED | |
+| Files: referenced / present / missing / unresolvable; ledger diagnostic; PASS, FAIL or UNVERIFIED | |
 | Decryption confirmed (C1, C2) | |
 | Tear-down confirmed | |
 | Met the agreed targets? | |
