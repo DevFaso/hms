@@ -92,8 +92,8 @@ class AdministrativeLabResourceGuardTest {
     private static final String CONFIRMATION = "a delete's confirmation sentence";
     private static final String MONEY = "a billing, cash or claims document: amounts and lines, no result";
     private static final String STOCK = "a pharmacy or stock document: medicines and quantities, no result";
-    private static final String OWN = "a /me/patient route a super-admin reaches only through the PATIENT role it "
-        + "inherits: it answers the caller's own patient record";
+    private static final String OWN = "a /me/patient document with no lab result value in it (an uploaded file, an "
+        + "invoice, a receipt, the printed prescription)";
     private static final String FILE = "an uploaded file or image served under its own access rules; no stored lab "
         + "result row is written into it";
     private static final String CONFIG = "configuration or an access matrix: no patient data";
@@ -107,10 +107,13 @@ class AdministrativeLabResourceGuardTest {
             "the PDF's results come from the chart review, which withholds values for an administrator",
             "service/impl/ChartReviewServiceImpl.java", "LabValueRedaction.chartResults(results)")),
         // Review of #1481 (F6): explicit exemptions.
-        entry("RoiRecordExportController#download", Document.reason(
+        entry("RoiRecordExportController#download", new Document(
             "a release of information: the approved copy is released TO the patient or their representative, so it "
-                + "keeps the values (ChartReviewServiceImpl skips the redaction when release is set)")),
-        entry("RoiRecordExportController#downloadOwn", Document.reason(OWN)),
+                + "keeps the values; a support session never does (Rex, review of #1481)",
+            "service/impl/ChartReviewServiceImpl.java", "|| ImpersonationContextHolder.isImpersonating()")),
+        entry("RoiRecordExportController#downloadOwn", new Document(
+            "the patient's own approved copy keeps the values; a support session acting as the patient does not",
+            "service/impl/ChartReviewServiceImpl.java", "|| ImpersonationContextHolder.isImpersonating()")),
         entry("FhirBulkExportStatusController#download", Document.reason(
             "the bulk $export file: see AdministrativeLabResourceGuardTest.FHIR_EXEMPT (FhirBulkExportRunner)")),
         entry("FhirBulkExportStatusController#getStatus", Document.reason("the export job's status manifest")),

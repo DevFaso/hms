@@ -306,6 +306,40 @@ class EncounterServiceImplReadAccessControlTest {
         }
 
         @Test
+        @DisplayName("QA D5020 review (Rex): a support session acting as the patient reads no value on their AVS")
+        void d5020_aSupportSessionActingAsThePatientReadsNoValue() {
+            authenticateAs("ROLE_PATIENT");
+            Encounter mine = encounterAt(hospital, callerPatient, true);
+            AfterVisitSummarySections sections = mock(AfterVisitSummarySections.class);
+            doAnswer(call -> {
+                AfterVisitSummaryDTO target = call.getArgument(1);
+                target.setOrderedTests(new java.util.ArrayList<>(List.of(AfterVisitSummaryDTO.OrderedTest.builder()
+                    .kind("LAB").name("Glycémie")
+                    .results(new java.util.ArrayList<>(List.of(AfterVisitSummaryDTO.TestResult.builder()
+                        .value("1.4").unit("g/L").abnormalFlag("ABNORMAL_HIGH").build())))
+                    .build())));
+                return null;
+            }).when(sections).fill(any(), any(), anyBoolean());
+            service.setAfterVisitSummarySections(sections);
+            com.example.hms.security.context.ImpersonationContextHolder.set(
+                com.example.hms.security.context.ImpersonationContext.of(UUID.randomUUID(), "support"));
+            try {
+                AfterVisitSummaryDTO avs = service.getAfterVisitSummary(mine.getId());
+
+                assertThat(avs.getOrderedTests()).singleElement().satisfies(test -> {
+                    assertThat(test.getName()).isEqualTo("Glycémie");
+                    assertThat(test.getResults()).singleElement().satisfies(result -> {
+                        assertThat(result.getValue()).isNull();
+                        assertThat(result.getUnit()).isNull();
+                        assertThat(result.getAbnormalFlag()).isNull();
+                    });
+                });
+            } finally {
+                com.example.hms.security.context.ImpersonationContextHolder.clear();
+            }
+        }
+
+        @Test
         @DisplayName("QA D5020 review (F5): a patient whose account is also a hospital admin keeps their own values")
         void d5020_anAdministratorReadingTheirOwnSummaryKeepsTheValues() {
             authenticateAs("ROLE_PATIENT", "ROLE_HOSPITAL_ADMIN");

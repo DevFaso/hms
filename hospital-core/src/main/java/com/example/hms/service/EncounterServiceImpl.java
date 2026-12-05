@@ -1,5 +1,6 @@
 package com.example.hms.service;
 
+import com.example.hms.security.context.ImpersonationContextHolder;
 import com.example.hms.service.i18n.NotificationLocalizer;
 import com.example.hms.enums.EncounterNoteLinkType;
 import com.example.hms.enums.EncounterNoteTemplate;
@@ -3606,9 +3607,11 @@ public class EncounterServiceImpl implements EncounterService {
         }
         fillSummarySections(encounter, avs);
         // QA D5020 (class of D4152): an administrator's copy names the tests ordered, not their values. Review of
-        // #1481 (F5): the encounter's own patient keeps them, whatever other role their account holds.
+        // #1481 (F5): the encounter's own patient keeps them, whatever other role their account holds; but not in a
+        // support session, where "own" resolves to the patient a super-admin is acting as.
         if (ClinicalActor.isAdministrativeLabReader()
-                && !subjectReadGuard.callerOwns(encounter.getPatient())) {
+                && (ImpersonationContextHolder.isImpersonating()
+                    || !subjectReadGuard.callerOwns(encounter.getPatient()))) {
             LabValueRedaction.afterVisitSummary(avs);
         }
         return avs;

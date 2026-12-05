@@ -122,6 +122,7 @@ class AdministrativeLabValueGuardTest {
     private static final String OUTBOX_SERVICE = "service/InstrumentOutboxServiceImpl.java";
     private static final String DASHBOARD = "service/SuperAdminDashboardServiceImpl.java";
     private static final String CONSOLE = "service/impl/SuperAdminIntegrationMessageServiceImpl.java";
+    private static final String PORTAL = "controller/PatientPortalController.java";
 
     /** Route → where the value is removed for an administrator. */
     static final Map<String, Redaction> REDACTED = Map.ofEntries(
@@ -150,7 +151,13 @@ class AdministrativeLabValueGuardTest {
         entry("SuperAdminDashboardController#getRecentLabResults", new Redaction(DASHBOARD, "LabResultAdministrativeView.results(")),
         entry("SuperAdminDashboardController#getRecentActivity", new Redaction(DASHBOARD, ".labResults(self.getRecentLabResults(limit, locale))")),
         entry("SuperAdminIntegrationMessageController#getById", new Redaction(CONSOLE, ".payload(consolePayload(event))")),
-        entry("SuperAdminIntegrationMessageController#replay", new Redaction(CONSOLE, ".payload(consolePayload(event))")));
+        entry("SuperAdminIntegrationMessageController#replay", new Redaction(CONSOLE, ".payload(consolePayload(event))")),
+        // Review of #1481 (Rex): a super-admin inherits PATIENT, and a support session can act as a patient. These
+        // answer the caller's own record (or a granted one): a patient keeps the values, a support session does not.
+        entry("PatientPortalController#getHealthSummary", new Redaction(PORTAL, "forSupportSession(summary)")),
+        entry("PatientPortalController#getMyLabResults", new Redaction(PORTAL, "forSupportSession(results)")),
+        entry("PatientPortalController#getProxyLabResults", new Redaction(PORTAL, "forSupportSession(data)")),
+        entry("PatientPortalController#getProxyRecords", new Redaction(PORTAL, "forSupportSession(data)")));
 
     /** Route → why no stored lab value leaves it, with the call that makes it so ({@code file|call}). */
     private record Reason(String why, String file, String call) {
@@ -167,21 +174,7 @@ class AdministrativeLabValueGuardTest {
             "parses the message the caller just sent and stores nothing: it hands back their own text",
             "controller/InstrumentOutboxController.java", "hl7v2MessageBuilder.parseOruR01(hl7Message)")),
         entry("SuperAdminIntegrationMessageController#search", new Reason("the search rows carry no payload",
-            CONSOLE, ".payload(null)")),
-        entry("PatientPortalController#getProxyLabResults", new Reason(
-            "the caller's own family access: a grant the patient gave this person, checked per patient",
-            "controller/PatientPortalController.java", "getProxyLabResults(")),
-        entry("PatientPortalController#getProxyRecords", new Reason(
-            "the caller's own family access: a grant the patient gave this person, checked per patient",
-            "controller/PatientPortalController.java", "getProxyRecords(")),
-        // Review of #1481 (F1): a super-admin inherits PATIENT, so the /me/patient routes admit it; they answer
-        // only the caller's own patient record, resolved from their own login.
-        entry("PatientPortalController#getHealthSummary", new Reason(
-            "the caller's own patient record, resolved from their own login",
-            "controller/PatientPortalController.java", "portalService.getHealthSummary(auth, locale)")),
-        entry("PatientPortalController#getMyLabResults", new Reason(
-            "the caller's own patient record, resolved from their own login",
-            "controller/PatientPortalController.java", "portalService.getMyLabResults(auth, limit)")));
+            CONSOLE, ".payload(null)")));
 
     static String name(HandlerMethod handler) {
         return handler.getBeanType().getSimpleName() + "#" + handler.getMethod().getName();
@@ -251,6 +244,7 @@ class AdministrativeLabValueGuardTest {
             String file = redacted.getValue().file();
             String text = source(file);
             boolean asks = text.contains("isAdministrativeLabReader()") || text.contains("holdsOwnRoleWhereTheRequestActs(")
+                || text.contains("ImpersonationContextHolder.isImpersonating()")
                 // The platform screens are administrators' screens only (hasRole('SUPER_ADMIN') alone).
                 || file.equals(DASHBOARD) || file.equals(CONSOLE);
             if (!asks) {
