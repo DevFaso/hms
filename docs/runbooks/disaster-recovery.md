@@ -142,8 +142,10 @@ Railway backup sits in the same account). § 7 relies on the monthly encrypted
 dump of § 3.6, kept by the owner outside Railway. It costs about 15 minutes of
 owner time a month and is recommended with every option.
 
-**Decision (owner):** option ___ , agreed on ___ by ___ . Record it here and
-on scorecard line O3.
+**Decision (owner):** option **B** (RPO 1 h / RTO 1 h), agreed on 2026-12-05 by the
+project owner. Recorded on scorecard line O3. Still to do for B: enable the
+hourly uploads copy (§ 4.1), add the weekly and monthly backup schedules on
+both prod databases, and pass one prod restore drill.
 
 ---
 
