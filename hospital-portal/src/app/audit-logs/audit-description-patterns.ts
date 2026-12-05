@@ -202,6 +202,10 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Login failed: account not active$/,
   },
   {
+    key: 'AUDIT.DESC.UPLOAD_REFUSED_MALWARE_SCAN',
+    re: /^Upload refused by the malware scan$/,
+  },
+  {
     key: 'AUDIT.DESC.LOGIN_REFUSED_NO_ROLE',
     re: /^Login refused: no active role$/,
   },
