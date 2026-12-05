@@ -103,7 +103,7 @@ public class ObservationFhirResourceProvider implements IResourceProvider {
                     labResultRepository.findByLabOrder_Id(r.getLabOrder().getId())))
                 .map(mapper::toFhir)
                 // QA D5020 review (F2): an administrator reads the Observation without its value.
-                .map(o -> ClinicalActor.isAdministrativeLabReader() ? AdministrativeLabResourceView.labObservation(o) : o)
+                .map(ObservationFhirResourceProvider::forReader)
                 .orElseThrow(() -> new ResourceNotFoundException(id));
         }
         if (idPart.startsWith(VITAL_PREFIX)) {
@@ -156,16 +156,16 @@ public class ObservationFhirResourceProvider implements IResourceProvider {
             boolean administrative = ClinicalActor.isAdministrativeLabReader();
             ClinicalLabResultView.releasedAndCurrent(labResultRepository.findPageByLabOrder_Patient_IdAndLabOrder_Hospital_Id(
                     patientId, hospitalId, PageRequest.of(0, MAX_LAB_RESULTS_PER_PATIENT, LAB_NEWEST_FIRST)).getContent())
-                .forEach(r -> {
-                    Observation mapped = mapper.toFhir(r);
-                    // QA D5020 review (F2): an administrator reads the Observation without its value.
-                    if (mapped != null && administrative) {
-                        AdministrativeLabResourceView.labObservation(mapped);
-                    }
-                    if (mapped != null) out.add(mapped);
-                });
+                .stream().map(mapper::toFhir).filter(java.util.Objects::nonNull)
+                // QA D5020 review (F2): an administrator reads the Observation without its value.
+                .forEach(mapped -> out.add(administrative ? AdministrativeLabResourceView.labObservation(mapped) : mapped));
         }
         return out;
+    }
+
+    /** QA D5020 review (F2): an administrator reads a lab Observation without its value. */
+    private static Observation forReader(Observation observation) {
+        return ClinicalActor.isAdministrativeLabReader() ? AdministrativeLabResourceView.labObservation(observation) : observation;
     }
 
     /**

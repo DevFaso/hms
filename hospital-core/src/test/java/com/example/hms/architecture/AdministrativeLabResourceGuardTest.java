@@ -4,6 +4,7 @@ import com.example.hms.testsupport.ControllerMappingRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.Resource;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.io.IOException;
@@ -17,6 +18,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.concurrent.CompletableFuture;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -51,13 +53,13 @@ class AdministrativeLabResourceGuardTest {
     static final Map<String, Masking> FHIR_MASKED = Map.ofEntries(
         entry("fhir/provider/ObservationFhirResourceProvider.java", new Masking(
             "fhir/provider/ObservationFhirResourceProvider.java",
-            List.of("isAdministrativeLabReader() ? AdministrativeLabResourceView.labObservation(o) : o",
-                "AdministrativeLabResourceView.labObservation(mapped)",
+            List.of("isAdministrativeLabReader() ? AdministrativeLabResourceView.labObservation(observation) : observation",
+                "administrative ? AdministrativeLabResourceView.labObservation(mapped) : mapped",
                 "rendered = AdministrativeLabResourceView.labObservation(rendered)"))),
         entry("fhir/provider/DiagnosticReportFhirResourceProvider.java", new Masking(
             "fhir/provider/DiagnosticReportFhirResourceProvider.java",
-            List.of("isAdministrativeLabReader() ? AdministrativeLabResourceView.cultureReport(r) : r",
-                "AdministrativeLabResourceView.cultureReport(mapped)"))),
+            List.of("isAdministrativeLabReader() ? AdministrativeLabResourceView.cultureReport(report) : report",
+                "administrative ? AdministrativeLabResourceView.cultureReport(mapped) : mapped"))),
         entry("fhir/everything/PatientEverythingService.java", new Masking(
             "fhir/everything/PatientEverythingService.java",
             List.of("administrative ? AdministrativeLabResourceView.labObservation(mapped) : mapped"))));
@@ -234,7 +236,7 @@ class AdministrativeLabResourceGuardTest {
     private static boolean isDocument(Type type) {
         Type body = type;
         if (type instanceof ParameterizedType parameterized && parameterized.getRawType() instanceof Class<?> raw
-                && (raw.getSimpleName().equals("ResponseEntity") || raw.getSimpleName().equals("CompletableFuture"))) {
+                && (ResponseEntity.class.isAssignableFrom(raw) || CompletableFuture.class.isAssignableFrom(raw))) {
             body = parameterized.getActualTypeArguments()[0];
         }
         return body == String.class || body == byte[].class || body == StreamingResponseBody.class

@@ -43,7 +43,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -307,8 +310,8 @@ class EncounterServiceImplReadAccessControlTest {
         void d5020_anAdministratorReadingTheirOwnSummaryKeepsTheValues() {
             authenticateAs("ROLE_PATIENT", "ROLE_HOSPITAL_ADMIN");
             Encounter mine = encounterAt(hospital, callerPatient, true);
-            AfterVisitSummarySections sections = org.mockito.Mockito.mock(AfterVisitSummarySections.class);
-            org.mockito.Mockito.doAnswer(call -> {
+            AfterVisitSummarySections sections = mock(AfterVisitSummarySections.class);
+            doAnswer(call -> {
                 AfterVisitSummaryDTO target = call.getArgument(1);
                 target.setOrderedTests(new java.util.ArrayList<>(List.of(AfterVisitSummaryDTO.OrderedTest.builder()
                     .kind("LAB").name("Glycémie")
@@ -316,7 +319,7 @@ class EncounterServiceImplReadAccessControlTest {
                         .value("1.4").unit("g/L").abnormalFlag("ABNORMAL_HIGH").build())))
                     .build())));
                 return null;
-            }).when(sections).fill(any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
+            }).when(sections).fill(any(), any(), anyBoolean());
             service.setAfterVisitSummarySections(sections);
 
             AfterVisitSummaryDTO avs = service.getAfterVisitSummary(mine.getId());

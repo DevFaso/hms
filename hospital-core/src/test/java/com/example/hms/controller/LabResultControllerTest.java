@@ -24,6 +24,8 @@ import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -260,7 +262,7 @@ class LabResultControllerTest {
     @Test
     void d5020_aSuperAdminWithNoClinicalAssignmentReadsNoValueById() {
         UUID id = UUID.randomUUID();
-        when(labResultService.getLabResultById(any(), any(), org.mockito.ArgumentMatchers.anyBoolean()))
+        when(labResultService.getLabResultById(any(), any(), anyBoolean()))
             .thenReturn(criticalWithValue());
         signedInAs(com.example.hms.security.RoleExpansion.expand(List.of("ROLE_SUPER_ADMIN")).toArray(String[]::new));
         try {
@@ -275,7 +277,7 @@ class LabResultControllerTest {
             assertThat(read.isValueWithheld()).isTrue();
             assertThat(read.getLabTestName()).isEqualTo("Kaliémie");
             // Nor is the inherited lab-scientist role taken as laboratory staff (unreleased rows stay hidden).
-            org.mockito.Mockito.verify(labResultService).getLabResultById(id, Locale.FRENCH, false);
+            verify(labResultService).getLabResultById(id, Locale.FRENCH, false);
         } finally {
             org.springframework.security.core.context.SecurityContextHolder.clearContext();
         }
@@ -283,7 +285,7 @@ class LabResultControllerTest {
 
     @Test
     void d5020_aDoctorStillReadsTheValueById() {
-        when(labResultService.getLabResultById(any(), any(), org.mockito.ArgumentMatchers.anyBoolean()))
+        when(labResultService.getLabResultById(any(), any(), anyBoolean()))
             .thenReturn(criticalWithValue());
         signedInAs("ROLE_DOCTOR");
         try {

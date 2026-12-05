@@ -115,7 +115,7 @@ public class DiagnosticReportFhirResourceProvider implements IResourceProvider {
                 .filter(c -> c.getHospital() != null && hospitalId.equals(c.getHospital().getId()))
                 .map(this::mapCulture)
                 // QA D5020 review (F2): an administrator reads the culture report without its findings.
-                .map(r -> ClinicalActor.isAdministrativeLabReader() ? AdministrativeLabResourceView.cultureReport(r) : r)
+                .map(DiagnosticReportFhirResourceProvider::forReader)
                 .orElseThrow(() -> new ResourceNotFoundException(id));
         }
         if (idPart.startsWith(IMAGING_PREFIX)) {
@@ -187,10 +187,7 @@ public class DiagnosticReportFhirResourceProvider implements IResourceProvider {
             DiagnosticReport mapped = mapper.toFhir(culture,
                 isolatesByCulture.getOrDefault(culture.getId(), List.of()), susceptibilities);
             // QA D5020 review (F2): an administrator reads the culture report without its findings.
-            if (mapped != null && administrative) {
-                AdministrativeLabResourceView.cultureReport(mapped);
-            }
-            if (mapped != null) out.add(mapped);
+            if (mapped != null) out.add(administrative ? AdministrativeLabResourceView.cultureReport(mapped) : mapped);
         }
 
         // Imaging: paged over latest REPORT versions directly — a cap
@@ -218,5 +215,10 @@ public class DiagnosticReportFhirResourceProvider implements IResourceProvider {
 
     private static UUID requireHospitalScope() {
         return FhirTenancy.requireHospitalScope("DiagnosticReport");
+    }
+
+    /** QA D5020 review (F2): an administrator reads a culture report without its findings. */
+    private static DiagnosticReport forReader(DiagnosticReport report) {
+        return ClinicalActor.isAdministrativeLabReader() ? AdministrativeLabResourceView.cultureReport(report) : report;
     }
 }

@@ -180,8 +180,8 @@ public class ChartReviewServiceImpl implements ChartReviewService {
         RestrictedVisitScope restricted = release || readable == null ? RestrictedVisitScope.none()
             : RestrictedVisitScope.of(recordAccessPolicy.withheldVisits(requesterUserId, patient.getId(), hospitalId));
         List<ResultEntryDTO> results = loadResults(patient.getId(), hospitalId, readable, sources, release, patientCopy, restricted);
-        // QA D5020 (class of D4152): an administrator's chart (and its record PDF) lists the tests, not the values;
-        // the timeline's result line is built from these rows. A release copy is the patient's, and keeps them.
+        // QA D5020 (class of D4152): an administrator's chart and record PDF list the tests, not the values, and
+        // the timeline's result line is built from these rows. A release copy belongs to the patient and keeps them.
         if (!release && ClinicalActor.isAdministrativeLabReader()) {
             LabValueRedaction.chartResults(results);
         }

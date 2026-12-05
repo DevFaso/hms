@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
  * QA D5020 (class of D4152): an HL7 v2 message as the platform's integration console shows it to an administrator.
  * Every segment, identifier, code and status stays, so the operator can still see what crossed the wire and why
  * it failed; the observation's value (OBX-5), units (OBX-6), reference range (OBX-7), abnormal flags (OBX-8) and
- * the free-text comments (NTE-3) are replaced by {@link #MASK}.
+ * the free-text comments (NTE-3) are replaced by {@link #MASKED_FIELD}.
  *
  * <p>A text that is not a readable HL7 message (no {@code MSH} header) is withheld whole: nothing in it can be
  * told apart from a value.
@@ -15,10 +15,10 @@ import java.util.regex.Pattern;
 public final class Hl7ObservationValueMask {
 
     /** What stands in a masked field. */
-    public static final String MASK = "***";
+    public static final String MASKED_FIELD = "***";
 
     /** What stands for a whole text that is not a readable HL7 message. */
-    public static final String WITHHELD = "[" + MASK + "]";
+    public static final String WITHHELD = "[" + MASKED_FIELD + "]";
 
     private static final Pattern SEGMENT_BREAK = Pattern.compile("\r\n|\r|\n");
 
@@ -65,7 +65,7 @@ public final class Hl7ObservationValueMask {
         String[] parts = segment.split(Pattern.quote(String.valueOf(separator)), -1);
         for (int field : fields) {
             if (field < parts.length && !parts[field].isEmpty()) {
-                parts[field] = MASK;
+                parts[field] = MASKED_FIELD;
             }
         }
         return String.join(String.valueOf(separator), parts);

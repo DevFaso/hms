@@ -18,12 +18,12 @@ class Hl7ObservationValueMaskTest {
     void masksValueUnitRangeFlagsAndComments() {
         String masked = Hl7ObservationValueMask.mask(ORU);
 
-        assertThat(masked).doesNotContain("6.9").doesNotContain("mmol/L").doesNotContain("3.5-5.0")
-            .doesNotContain("|HH|").doesNotContain("Hemolysed");
-        assertThat(masked).contains("OBX|1|NM|L77^Kaliemie||***|***|***|***|||F\r");
-        assertThat(masked).contains("NTE|1||***\r");
         // Everything an operator troubleshoots with stays as it crossed the wire.
-        assertThat(masked).startsWith("MSH|^~\\&|LIS|LAB|HMS|H|20261204195600||ORU^R01|C-1|P|2.5.1\r")
+        assertThat(masked).doesNotContain("6.9").doesNotContain("mmol/L").doesNotContain("3.5-5.0")
+            .doesNotContain("|HH|").doesNotContain("Hemolysed")
+            .contains("OBX|1|NM|L77^Kaliemie||***|***|***|***|||F\r")
+            .contains("NTE|1||***\r")
+            .startsWith("MSH|^~\\&|LIS|LAB|HMS|H|20261204195600||ORU^R01|C-1|P|2.5.1\r")
             .contains("PID|1||TWP6517||R83-LAB^Moussa\r").contains("OBR|1|o-1||L77^Kaliemie\r");
     }
 

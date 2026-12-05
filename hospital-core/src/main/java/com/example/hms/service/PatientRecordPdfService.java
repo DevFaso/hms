@@ -323,13 +323,21 @@ public class PatientRecordPdfService {
         return out.toString();
     }
 
+    /** QA D740: an unreleased row prints as pending. QA D5020: an administrator's copy says the value is withheld. */
+    private static String resultValueText(ChartReviewDTO.ResultEntryDTO r, PdfLabels t) {
+        if (r.isValueWithheld()) {
+            return t.get("pdf.record.result.withheld");
+        }
+        if (!r.isReleased()) {
+            return t.get("pdf.record.result.pending");
+        }
+        return join(" ", com.example.hms.utility.DisplayNumbers.labValue(r.getResultValue(), t.locale()), r.getResultUnit());
+    }
+
     private static String resultRow(ChartReviewDTO.ResultEntryDTO r, PdfLabels t) {
         return join(SEPARATOR, t.fmt(r.getResultDate()),
             safe(r.getTestName()) + code(r.getTestCode()),
-            // QA D740: an unreleased row prints as pending, never with a value.
-            // QA D5020: an administrator's copy says the value is withheld, never an empty cell.
-            r.isValueWithheld() ? t.get("pdf.record.result.withheld")
-                : r.isReleased() ? join(" ", com.example.hms.utility.DisplayNumbers.labValue(r.getResultValue(), t.locale()), r.getResultUnit()) : t.get("pdf.record.result.pending"),
+            resultValueText(r, t),
             // QA D1016: a correction says so on the printed record too.
             r.isCorrected() ? t.get("pdf.record.result.corrected") : null,
             r.isReleased() ? label(t, r.getAbnormalFlag()) : null, r.getOrderingStaffName());
