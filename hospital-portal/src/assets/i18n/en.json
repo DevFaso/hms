@@ -1959,6 +1959,8 @@
       "DOSE_LIMIT": "dose limits"
     },
     "DESC": {
+      "PARTNER_SMS_CONSENT_RECORDED": "Partner pharmacy SMS consent recorded",
+      "UPLOAD_REFUSED_MALWARE_SCAN": "Upload refused by the malware scan",
       "PRICE_LIST_ITEM_CREATED": "Price list item {{item}} created with price {{version}}",
       "PRICE_LIST_ITEM_UPDATED": "Price list item {{item}} edited",
       "PRICE_LIST_ITEM_DEACTIVATED": "Price list item {{item}} deactivated, reason recorded",
@@ -2047,6 +2049,10 @@
       "PASSWORD_RESET_COMPLETED": "Password reset completed",
       "PASSWORD_RESET_LINK_SMS": "Password reset link sent by SMS",
       "PASSWORD_RESET_LINK": "Password reset link sent",
+      "SMS_TRANSPORT_UNCONFIRMED": "SMS delivery unconfirmed",
+      "SMS_TRANSPORT_FAILURE": "SMS dispatch failed",
+      "OTP_REQUEST_GENERIC": "Verification code requested",
+      "OTP_CONFIRM_GENERIC": "Verification code confirmed",
       "OTP_DISPATCHED": "Verification code sent to {{phone}}",
       "OTP_CONFIRMED": "Verification code confirmed for {{phone}}",
       "MFA_SIGNIN_ROLE_LOST": "Two-factor sign-in refused: the role chosen at sign-in is no longer held",
@@ -2245,6 +2251,7 @@
       "PHARMACY_CLAIM_CREATED": "Pharmacy claim created ({{type}}): {{amount}} {{currency}} for dispense {{dispense}}",
       "PHARMACY_CLAIM_SUBMITTED": "Pharmacy claim sent to the payer: {{amount}} {{currency}}",
       "PHARMACY_CLAIM_STATUS": "Pharmacy claim {{verb}} ({{status}})",
+      "PHARMACY_CLAIM_ADJUSTED": "Pharmacy claim adjusted after a patient return ({{status}}): {{amount}} {{currency}}, now {{net}} for dispense {{dispense}}",
       "PARTNER_DECISION": "Partner pharmacy {{verb}} prescription {{rx}}",
       "PARTNER_SMS_DECISION": "Partner pharmacy (by SMS) {{verb}} prescription {{rx}}",
       "PARTNER_TIMEOUT_REJECTED": "Partner offer refused automatically after the deadline, prescription {{rx}}",
@@ -2404,7 +2411,8 @@
       "CATALOG_ENTRY_WITHDRAWN": "Medicine withdrawn from the catalogue ({{kind}}, version {{n}}): {{item}}",
       "INVENTORY_ITEM_DEACTIVATED_REASON": "Stock item deactivated with {{quantity}} on hand. Reason: {{reason}}",
       "INVENTORY_ITEM_DEACTIVATED": "Stock item deactivated with {{quantity}} on hand",
-      "INSURER_CLAIM_EVENT": "{{what}}: {{id}}"
+      "INSURER_CLAIM_EVENT": "{{what}}: {{id}}",
+      "PHARMACY_CLAIM_CREDIT_CLEARED": "Pharmacy claim credit settled with the payer: {{amount}} {{currency}}"
     },
     "SCOPE_REFUSAL": {
       "NOT_PERMITTED": "no active role at this hospital",
@@ -3375,6 +3383,7 @@
     "DAYS": "{{days}} d {{hours}} h"
   },
   "COMMON": {
+    "VALUE_WITHHELD": "Withheld",
     "ACTION": "Action",
     "ACTIONS": "Actions",
     "ACTIVE": "Active",
@@ -5434,6 +5443,7 @@
     "DETAIL_ERROR": "Could not load the message.",
     "DETAIL_TITLE": "Outbox message",
     "PAYLOAD": "HL7 payload",
+    "PAYLOAD_WITHHELD": "The HL7 message and the result value are shown to the laboratory only.",
     "SIBLINGS": "Other messages for this order",
     "PAGE_OF": "Page {{page}} of {{total}}",
     "SUMMARY": "Summary",
@@ -8010,6 +8020,8 @@
         "USER": "User"
       },
       "AUDIT_EVENT_TYPE": {
+        "SMS_DISPATCH_UNCONFIRMED": "SMS delivery unconfirmed",
+        "SMS_DISPATCH_FAILED": "SMS delivery refused",
         "ACCESS": "Access",
         "ACCOUNT_LOCKED": "Account Locked",
         "ACCOUNT_UNLOCKED": "Account Unlocked",
@@ -8268,7 +8280,9 @@
         "INSURER_CLAIM_WRITE_OFF_REQUESTED": "Write-off requested",
         "INSURER_CLAIM_WRITE_OFF_APPROVED": "Write-off approved",
         "INSURER_CLAIM_WRITE_OFF_REFUSED": "Write-off refused",
-        "INSURER_CLAIM_WRITE_OFF_CANCELLED": "Write-off request withdrawn"
+        "INSURER_CLAIM_WRITE_OFF_CANCELLED": "Write-off request withdrawn",
+        "PHARMACY_CLAIM_ADJUSTED": "Pharmacy claim adjusted after a return",
+        "PHARMACY_CLAIM_CREDIT_CLEARED": "Pharmacy claim credit settled with the payer"
       },
       "TREATMENT_PLAN_TASK_STATUS": {
         "CANCELLED": "Cancelled",
@@ -8666,6 +8680,9 @@
         "GENERAL": "General"
       },
       "AUDIT_ENTITY_TYPE": {
+        "PARTNER_SMS_CONSENT": "Partner pharmacy SMS consent",
+        "UPLOAD": "Upload",
+        "SMS": "SMS",
         "PUSH_DEVICE": "Notification device",
         "CONTROLLED_STOCK_WITNESS": "Controlled-drug witness confirmation",
         "TRANSFUSION_BEDSIDE_VERIFIER": "Transfusion bedside second check",
@@ -9209,7 +9226,7 @@
     "DISPATCH_PHARMACY": "Community pharmacy",
     "DISPATCH_PHARMACY_PLACEHOLDER": "Select a pharmacy",
     "DISPATCH_NOTE": "Note (optional)",
-    "DISPATCH_NOTE_PLACEHOLDER": "Optional note appended to the SMS body",
+    "DISPATCH_NOTE_PLACEHOLDER": "Optional note kept on the record (not sent in the SMS)",
     "DISPATCH_SEND": "Send SMS",
     "DISPATCH_SENDING": "Sending…",
     "DOSAGE": "Dosage",
@@ -9417,7 +9434,8 @@
     "REFILLS_LOCKED_HINT": "The number of refills cannot be changed after the signature.",
     "REFILLS_ALLOWED_INVALID": "The number of refills is a whole number, from 0 to {{max}}.",
     "PRINT_ORDONNANCE": "Print the prescription",
-    "ORDONNANCE_FAILED": "The prescription could not be printed. Try again."
+    "ORDONNANCE_FAILED": "The prescription could not be printed. Try again.",
+    "SMS_SENSITIVE": "Sensitive: never send to a pharmacy by SMS"
   },
   "PROFILE": {
     "RECOVERY_CONFIRM_TITLE": "Confirm your recovery contact",
@@ -15637,6 +15655,7 @@
     "COL_PATIENT": "Patient",
     "COL_COVERAGE_REF": "Coverage reference",
     "COL_AMOUNT": "Amount",
+    "RETURNED_ADJUSTMENT": "{{returned}} taken off after a patient return (first asked: {{asked}})",
     "COL_STATUS": "Status",
     "SUBMIT": "Submit",
     "ACCEPT": "Accept",
@@ -15652,7 +15671,11 @@
     "PATIENT_UNNAMED": "Patient (no name on file)",
     "CONFIRM_ACCEPTANCE": "Confirm acceptance",
     "AWAITING_DESK": "The payer’s answer is recorded by billing, the claims reviewers or accounting.",
-    "ACCEPTANCE_UNCONFIRMED": "Acceptance not confirmed by billing: this claim does not cover the fill yet."
+    "ACCEPTANCE_UNCONFIRMED": "Acceptance not confirmed by billing: this claim does not cover the fill yet.",
+    "CREDIT_DUE": "{{amount}} owed back to the payer after a patient return",
+    "MARK_CREDIT_CLEARED": "Credit settled with the payer",
+    "CREDIT_CLEARED": "Credit to the payer recorded as settled",
+    "CREDIT_CLEAR_FAILED": "The credit could not be recorded as settled"
   },
   "PHARMACY_CHECKOUT": {
     "TITLE": "Pharmacy checkout",
@@ -15690,6 +15713,7 @@
       "UNIT_PRICE": "Unit price",
       "LINE_TOTAL": "Line total",
       "INSURER_SHARE": "Insurer share",
+      "PREVIOUSLY_PAID": "Already paid by the patient",
       "MRN": "MRN",
       "CASHIER": "Received by",
       "PHONE": "Tel.",
@@ -16726,7 +16750,10 @@
         "CONTROLLED_BALANCE": "Controlled register balance differs from the stock",
         "LOT_BALANCE_MISMATCH": "Lot balance: opening + movements differs from the stock held",
         "RETURN_NOT_REFUNDED": "Patient return with no refund requested",
-        "REFUND_EXCEEDS_PAID": "Refunds paid out above what is still counted as paid"
+        "REFUND_EXCEEDS_PAID": "Refunds paid out above what is still counted as paid",
+        "CLAIM_RETURN_MISMATCH": "Insurer claim not adjusted after a patient return",
+        "RETURN_SPLIT_MISMATCH": "Amount collected (patient + insurer) above the net sale after a return",
+        "CLAIM_CREDIT_DUE": "Paid insurer claim reduced by a return: owed back to the payer"
       },
       "STOCK_TITLE": "Stock by medication and lot",
       "NO_MOVEMENT": "No movement this day.",
@@ -18218,5 +18245,25 @@
       "TOP_UP_TITLE": "Top-up due",
       "TOP_UP_HINT": "the insurer’s share fell after the patient paid; this amount is still to collect."
     }
+  },
+  "PARTNER_SMS_CONSENT": {
+    "TITLE": "Patient consent (read aloud)",
+    "INTRO": "Read this to the patient before sending:",
+    "SCRIPT_FREE_CHOICE": "You are free to get your medicines at any pharmacy you choose. If you wish, we can send your prescription by SMS to {{pharmacy}}.",
+    "SCRIPT_RISK": "The SMS gives only a code and the medicine, without your name. An SMS is not encrypted and the pharmacy phone may be shared. Do you agree to this SMS?",
+    "NOTE_PAPER": "Allergies and the prescriber's notes are never sent by SMS: they are on the printed prescription the patient takes along.",
+    "CHECK_FREE_CHOICE": "I read the statement on the free choice of pharmacy",
+    "CHECK_RISK": "I read the statement on the SMS risk",
+    "CHECK_AGREED": "The patient agrees to this SMS to this pharmacy (I attest it)",
+    "LANGUAGE": "Language used",
+    "LANG_FR": "French",
+    "LANG_MOORE": "Mooré",
+    "LANG_DIOULA": "Dioula",
+    "LANG_FULFULDE": "Fulfuldé",
+    "LANG_OTHER": "Other",
+    "INTERPRETER": "An interpreter was used",
+    "REPRESENTATIVE": "Consent given by (if not the patient)",
+    "RELATIONSHIP": "Relationship to the patient",
+    "INCOMPLETE": "Read both statements to the patient and attest their agreement first."
   }
 }

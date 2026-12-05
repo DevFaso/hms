@@ -202,6 +202,10 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Login failed: account not active$/,
   },
   {
+    key: 'AUDIT.DESC.UPLOAD_REFUSED_MALWARE_SCAN',
+    re: /^Upload refused by the malware scan$/,
+  },
+  {
     key: 'AUDIT.DESC.LOGIN_REFUSED_NO_ROLE',
     re: /^Login refused: no active role$/,
   },
@@ -338,6 +342,22 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
   {
     key: 'AUDIT.DESC.PASSWORD_RESET_LINK',
     re: /^Password reset link issued$/,
+  },
+  {
+    key: 'AUDIT.DESC.SMS_TRANSPORT_UNCONFIRMED',
+    re: /^SMS dispatch unconfirmed$/,
+  },
+  {
+    key: 'AUDIT.DESC.SMS_TRANSPORT_FAILURE',
+    re: /^SMS dispatch failed$/,
+  },
+  {
+    key: 'AUDIT.DESC.OTP_REQUEST_GENERIC',
+    re: /^OTP requested$/,
+  },
+  {
+    key: 'AUDIT.DESC.OTP_CONFIRM_GENERIC',
+    re: /^OTP confirmed$/,
   },
   {
     key: 'AUDIT.DESC.OTP_DISPATCHED',
@@ -1640,6 +1660,19 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     params: ['amount', 'currency'],
   },
   {
+    // QA D5041 (r83): a patient return takes the insurer's share off a claim, as an adjustment.
+    key: 'AUDIT.DESC.PHARMACY_CLAIM_ADJUSTED',
+    re: /^Pharmacy claim adjusted after a return \((\S+)\): (\S+) (\S+), now (\S+) for dispense (\S+)$/,
+    params: ['status', 'amount', 'currency', 'net', 'dispense'],
+    localise: { status: 'enum' },
+  },
+  {
+    // QA D5041 (review of #1482): a money desk settled with the payer what returns took off a PAID claim.
+    key: 'AUDIT.DESC.PHARMACY_CLAIM_CREDIT_CLEARED',
+    re: /^Pharmacy claim credit settled with the payer: (\S+) (\S+)$/,
+    params: ['amount', 'currency'],
+  },
+  {
     key: 'AUDIT.DESC.PHARMACY_CLAIM_STATUS',
     re: /^Pharmacy claim (accepted|rejected|paid) \(status=(\S+)\)$/,
     params: ['verb', 'status'],
@@ -2396,6 +2429,12 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
   {
     key: 'AUDIT.DESC.PATIENT_ACTIVATION_RESENT',
     re: /^Patient portal activation re-sent by the desk$/,
+    params: [],
+  },
+  // K4-M3: a patient's consent to send a prescription offer to a partner pharmacy by SMS (ids only).
+  {
+    key: 'AUDIT.DESC.PARTNER_SMS_CONSENT_RECORDED',
+    re: /^Partner pharmacy SMS consent recorded$/,
     params: [],
   },
 ];

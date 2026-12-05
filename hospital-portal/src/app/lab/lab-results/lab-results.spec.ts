@@ -67,6 +67,15 @@ describe('LabResultsComponent', () => {
     expect(buttons[0].getAttribute('aria-pressed')).toBe('false');
     expect(el.querySelectorAll('.data-table tbody tr').length).toBe(1);
   });
+
+  it('QA D5020: says the value is withheld on an administrator copy instead of an empty cell', () => {
+    fixture.detectChanges();
+    flushInit([mockResult({ resultValue: undefined, resultUnit: undefined, valueWithheld: true })]);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('[data-testid="lab-result-withheld"]')).not.toBeNull();
+    expect(el.querySelector('.data-table tbody tr strong')).toBeNull();
+  });
   let fixture: ComponentFixture<LabResultsComponent>;
   let component: LabResultsComponent;
   let httpMock: HttpTestingController;

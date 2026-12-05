@@ -24,6 +24,15 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.MessageSource;
+import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
+import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -527,6 +536,96 @@ class UserRoleHospitalAssignmentServiceImplTest {
         assertThat(cutoff.getValue()).isEqualTo(now.getValue().minusMinutes(5));
         // The notification went out (it reloads the row the claim updated).
         verify(assignmentRepository).findById(assignment.getId());
+    }
+
+    @Test
+    void delayedRegistrationListenerDoesNotResendAnAlreadyAcceptedCode() {
+        LocalDateTime issued = LocalDateTime.now().minusMinutes(1);
+        assignment.setConfirmationSentAt(issued);
+        assignment.setActivationSmsAcceptedAt(issued.plusSeconds(1));
+        when(assignmentRepository.findById(assignment.getId())).thenReturn(Optional.of(assignment));
+        service.sendNotifications(assignment.getId(), true);
+        var order = org.mockito.Mockito.inOrder(assignmentRepository);
+        order.verify(assignmentRepository).lockActivationDelivery(assignment.getId());
+        order.verify(assignmentRepository).findById(assignment.getId());
+        org.mockito.Mockito.verifyNoInteractions(smsService, emailService);
+    }
+
+    private UserRoleHospitalAssignmentService transactionalService(DataSourceTransactionManager manager) {
+        var transactions = new TransactionInterceptor();
+        transactions.setTransactionManager(manager);
+        transactions.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
+        var factory = new ProxyFactory(service);
+        factory.addAdvice(transactions);
+        return (UserRoleHospitalAssignmentService) factory.getProxy();
+    }
+
+    private static EmbeddedDatabase activationDatabase() {
+        return new EmbeddedDatabaseBuilder().generateUniqueName(true).setType(EmbeddedDatabaseType.H2).build();
+    }
+
+    @Test
+    void notificationDeliveryUsesItsOwnTransactionAndRefusalLeavesNoCooldown() {
+        EmbeddedDatabase database = activationDatabase();
+        try {
+            var jdbc = new JdbcTemplate(database);
+            jdbc.execute("create table delivery_attempt (assignment_id uuid)");
+            var manager = new DataSourceTransactionManager(database);
+            var notifications = transactionalService(manager);
+            assignee.setPhoneNumber("+22670000000");
+            UUID id = assignment.getId();
+            when(assignmentRepository.findById(id)).thenReturn(Optional.of(assignment));
+            when(smsService.sendTracked(anyString(), anyString())).thenAnswer(invocation -> {
+                jdbc.update("insert into delivery_attempt values (?)", id);
+                throw new com.example.hms.service.integration.SmsRecipientNotAllowedException();
+            });
+            new TransactionTemplate(manager).executeWithoutResult(outer -> {
+                notifications.sendNotifications(id);
+                outer.setRollbackOnly();
+            });
+            // The independent delivery attempt survives rollback of its caller.
+            assertThat(jdbc.queryForList("select assignment_id from delivery_attempt", UUID.class))
+                .containsExactly(id);
+            assertThat(assignment.getActivationSmsAcceptedAt()).isNull();
+        } finally {
+            database.shutdown();
+        }
+    }
+
+    private void acceptedActivationSms() {
+        when(smsService.deliversRealSms()).thenReturn(true);
+        when(smsService.sendTracked(anyString(), anyString())).thenAnswer(invocation -> {
+            assertThat(assignment.getActivationSmsAcceptedAt()).isNull();
+            return new SmsService.SmsSendReceipt("test", null);
+        });
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"sms.recipient.notAllowlisted", "sms.provider.rejected"})
+    void deskRefusalReturnsReasonAndLeavesCooldownUnset(String key) {
+        deskCaller("ROLE_RECEPTIONIST");
+        EmbeddedDatabase database = activationDatabase();
+        try {
+            var jdbc = new JdbcTemplate(database);
+            jdbc.execute("create table claimed_activation (patient_id uuid)");
+            var desk = transactionalService(new DataSourceTransactionManager(database));
+            UUID patient = pendingPatientInvitation();
+            assignee.setPhoneNumber("+22670000000");
+            when(assignmentRepository.claimDeskActivationResend(any(), anyString(), any(), any(), any()))
+                .thenAnswer(call -> jdbc.update("insert into claimed_activation values (?)", patient));
+            RuntimeException failure = key.equals("sms.recipient.notAllowlisted")
+                ? new com.example.hms.service.integration.SmsRecipientNotAllowedException()
+                : new IllegalStateException(key);
+            when(smsService.sendTracked(anyString(), anyString())).thenThrow(failure);
+            UUID hospitalId = hospital.getId();
+            assertThatThrownBy(() -> desk.resendPatientActivation(patient, hospitalId))
+                .isInstanceOf(com.example.hms.exception.BusinessException.class).extracting("messageKey").isEqualTo(key);
+            assertThat(jdbc.queryForList("select patient_id from claimed_activation", UUID.class)).isEmpty();
+            assertThat(assignment.getActivationSmsAcceptedAt()).isNull();
+        } finally {
+            database.shutdown();
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
     }
 
     // ---- Delivery report: the registrar must learn when nothing was sent ----
@@ -2245,6 +2344,66 @@ class UserRoleHospitalAssignmentServiceImplTest {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"true, timeout", "true, 503", "false, timeout", "false, 503", "true, mock", "false, mock"})
+    void resendKeepsPotentiallyDeliveredCodeAndMockEmail(boolean patientDesk, String outcome) {
+        boolean uncertain = !"mock".equals(outcome);
+        EmbeddedDatabase database = activationDatabase();
+        deskCaller("ROLE_RECEPTIONIST");
+        com.example.hms.utility.ActivationDeliveryTracker.open();
+        try {
+            var jdbc = new JdbcTemplate(database);
+            jdbc.execute("create table reissued_code (code varchar(6))");
+            var desk = transactionalService(new DataSourceTransactionManager(database));
+            UUID patient = patientDesk ? pendingPatientInvitation() : null;
+            if (!patientDesk) {
+                when(assignmentRepository.findById(assignment.getId())).thenReturn(Optional.of(assignment));
+            }
+            assignee.setPhoneNumber("+22670000000");
+            when(assignmentRepository.claimDeskActivationResend(any(), anyString(), any(), any(), any())).thenAnswer(call -> jdbc.update("insert into reissued_code values (?)", (String) call.getArgument(1)));
+            if (uncertain) {
+                when(smsService.sendTracked(anyString(), anyString())).thenThrow(
+                    "503".equals(outcome)
+                        ? new com.example.hms.service.integration.SmsFailureKeys.ProviderFailure("sms.provider.unknownOutcome", 503)
+                        : new IllegalStateException("sms.provider.unknownOutcome"));
+            }
+            UUID hospitalId = hospital.getId();
+            Runnable resend = patientDesk ? () -> desk.resendPatientActivation(patient, hospitalId)
+                : () -> desk.resendNotifications(assignment.getId());
+            if (uncertain) {
+                assertThatThrownBy(resend::run)
+                    .isInstanceOf(BusinessException.class).extracting("messageKey").isEqualTo("sms.provider.unknownOutcome");
+            } else {
+                resend.run();
+            }
+            assertThat(jdbc.queryForList("select code from reissued_code", String.class)).singleElement()
+                .matches(code -> code.matches("[0-9]{6}"));
+            var report = com.example.hms.utility.ActivationDeliveryTracker.close();
+            assertThat(report).extracting("outcome").contains("QUEUED", uncertain ? "UNKNOWN" : "MOCKED");
+            if (uncertain) {
+                assertThat(assignment.getActivationSmsAcceptedAt()).isNotNull();
+                assertThat(report).filteredOn(r -> "UNKNOWN".equals(r.getOutcome())).singleElement()
+                    .satisfies(r -> assertThat(r.getDetail()).isNotBlank());
+            } else {
+                assertThat(assignment.getActivationSmsAcceptedAt()).isNull();
+            }
+        } finally {
+            database.shutdown();
+            com.example.hms.utility.ActivationDeliveryTracker.close();
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    void activeStaffAssignmentReportsItsStateWhenResendCannotClaimIt() {
+        assignment.setActive(true);
+        when(assignmentRepository.findById(assignment.getId())).thenReturn(Optional.of(assignment));
+        UUID id = assignment.getId();
+        assertThatThrownBy(() -> service.resendNotifications(id))
+            .isInstanceOf(com.example.hms.exception.ConflictException.class)
+            .hasMessage("assignment.resend.alreadyActive");
+    }
+
     /** QA r70 review: the desk's re-send claims the public path's cooldown, in the database. */
     @Test
     void resendPatientActivation_isRefusedInsideTheCooldown_andSendsNothing() {
@@ -2252,7 +2411,7 @@ class UserRoleHospitalAssignmentServiceImplTest {
             deskCaller("ROLE_RECEPTIONIST");
             UUID patientId = pendingPatientInvitation();
             UUID hospitalId = hospital.getId();
-            when(assignmentRepository.claimActivationResend(eq(assignment.getId()), anyString(), any(), any(), any()))
+            when(assignmentRepository.claimDeskActivationResend(eq(assignment.getId()), anyString(), any(), any(), any()))
                 .thenReturn(0);
 
             assertThatThrownBy(() -> service.resendPatientActivation(patientId, hospitalId))
@@ -2275,11 +2434,13 @@ class UserRoleHospitalAssignmentServiceImplTest {
             assignment.setRegisteredBy(registrar);
             hospital.setPhoneNumber("+22670000002");
             assignee.setPhoneNumber("+22670000003");
+            acceptedActivationSms();
             org.mockito.ArgumentCaptor<LocalDateTime> now = org.mockito.ArgumentCaptor.forClass(LocalDateTime.class);
             org.mockito.ArgumentCaptor<LocalDateTime> cutoff = org.mockito.ArgumentCaptor.forClass(LocalDateTime.class);
-            when(assignmentRepository.claimActivationResend(eq(assignment.getId()), anyString(), now.capture(),
+            when(assignmentRepository.claimDeskActivationResend(eq(assignment.getId()), anyString(), now.capture(),
                 cutoff.capture(), any())).thenReturn(1);
             service.resendPatientActivation(patientId, hospital.getId());
+            assertThat(assignment.getActivationSmsAcceptedAt()).isNotNull();
 
             // The cooldown: the claim refuses a code sent less than five minutes before now.
             assertThat(cutoff.getValue().plusMinutes(5)).isEqualTo(now.getValue());

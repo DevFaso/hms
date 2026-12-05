@@ -382,6 +382,8 @@ export interface PatientLabResult {
   value?: string;
   unit?: string;
   referenceRange?: string;
+  /** QA D5020: an administrator's copy; the value cell reads « Non affiché ». */
+  valueWithheld?: boolean;
   /** NORMAL | ABNORMAL | ABNORMAL_LOW | ABNORMAL_HIGH | CRITICAL | PENDING | UNKNOWN (not interpreted, D31). */
   status?: string;
   released: boolean;

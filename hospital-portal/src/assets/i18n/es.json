@@ -1959,6 +1959,8 @@
       "DOSE_LIMIT": "límites de dosis"
     },
     "DESC": {
+      "PARTNER_SMS_CONSENT_RECORDED": "Consentimiento para el envío por SMS a una farmacia asociada registrado",
+      "UPLOAD_REFUSED_MALWARE_SCAN": "Envío de archivo rechazado por el análisis antivirus",
       "PRICE_LIST_ITEM_CREATED": "Artículo de la lista de precios {{item}} creado con el precio {{version}}",
       "PRICE_LIST_ITEM_UPDATED": "Artículo de la lista de precios {{item}} modificado",
       "PRICE_LIST_ITEM_DEACTIVATED": "Artículo de la lista de precios {{item}} desactivado, motivo registrado",
@@ -2047,6 +2049,10 @@
       "PASSWORD_RESET_COMPLETED": "Restablecimiento de contraseña completado",
       "PASSWORD_RESET_LINK_SMS": "Enlace de restablecimiento de contraseña enviado por SMS",
       "PASSWORD_RESET_LINK": "Enlace de restablecimiento de contraseña enviado",
+      "SMS_TRANSPORT_UNCONFIRMED": "Envío de SMS sin confirmar",
+      "SMS_TRANSPORT_FAILURE": "Falló el envío del SMS",
+      "OTP_REQUEST_GENERIC": "Código de verificación solicitado",
+      "OTP_CONFIRM_GENERIC": "Código de verificación confirmado",
       "OTP_DISPATCHED": "Código de verificación enviado al {{phone}}",
       "OTP_CONFIRMED": "Código de verificación confirmado para el {{phone}}",
       "MFA_SIGNIN_ROLE_LOST": "Inicio de sesión con doble factor rechazado: el rol elegido al iniciar sesión ya no se tiene",
@@ -2245,6 +2251,7 @@
       "PHARMACY_CLAIM_CREATED": "Reclamación de farmacia creada ({{type}}): {{amount}} {{currency}} por la dispensación {{dispense}}",
       "PHARMACY_CLAIM_SUBMITTED": "Reclamación de farmacia enviada al pagador: {{amount}} {{currency}}",
       "PHARMACY_CLAIM_STATUS": "Reclamación de farmacia {{verb}} ({{status}})",
+      "PHARMACY_CLAIM_ADJUSTED": "Reclamación de farmacia ajustada tras una devolución del paciente ({{status}}): {{amount}} {{currency}}, ahora {{net}} por la dispensación {{dispense}}",
       "PARTNER_DECISION": "La farmacia asociada {{verb}} la receta {{rx}}",
       "PARTNER_SMS_DECISION": "La farmacia asociada {{verb}} la receta {{rx}} por SMS",
       "PARTNER_TIMEOUT_REJECTED": "Oferta al socio rechazada automáticamente tras el plazo, receta {{rx}}",
@@ -2404,7 +2411,8 @@
       "CATALOG_ENTRY_WITHDRAWN": "Medicine withdrawn from the catalogue ({{kind}}, version {{n}}): {{item}}",
       "INVENTORY_ITEM_DEACTIVATED_REASON": "Stock item deactivated with {{quantity}} on hand. Reason: {{reason}}",
       "INVENTORY_ITEM_DEACTIVATED": "Stock item deactivated with {{quantity}} on hand",
-      "INSURER_CLAIM_EVENT": "{{what}}: {{id}}"
+      "INSURER_CLAIM_EVENT": "{{what}}: {{id}}",
+      "PHARMACY_CLAIM_CREDIT_CLEARED": "Abono de reclamación de farmacia saldado con el asegurador: {{amount}} {{currency}}"
     },
     "SCOPE_REFUSAL": {
       "NOT_PERMITTED": "ningún rol activo en este hospital",
@@ -3375,6 +3383,7 @@
     "DAYS": "{{days}} d {{hours}} h"
   },
   "COMMON": {
+    "VALUE_WITHHELD": "No mostrado",
     "ACTION": "Acción",
     "ACTIONS": "Acciones",
     "ACTIVE": "Activo",
@@ -5434,6 +5443,7 @@
     "DETAIL_ERROR": "No se pudo cargar el mensaje.",
     "DETAIL_TITLE": "Mensaje de la bandeja de salida",
     "PAYLOAD": "Contenido HL7",
+    "PAYLOAD_WITHHELD": "El mensaje HL7 y el valor del resultado solo se muestran al laboratorio.",
     "SIBLINGS": "Otros mensajes de esta orden",
     "PAGE_OF": "Página {{page}} de {{total}}",
     "SUMMARY": "Summary",
@@ -8010,6 +8020,8 @@
         "USER": "Usuario"
       },
       "AUDIT_EVENT_TYPE": {
+        "SMS_DISPATCH_UNCONFIRMED": "Envío de SMS sin confirmar",
+        "SMS_DISPATCH_FAILED": "Envío de SMS rechazado",
         "ACCESS": "Acceso",
         "ACCOUNT_LOCKED": "Cuenta bloqueada",
         "ACCOUNT_UNLOCKED": "Cuenta desbloqueada",
@@ -8268,7 +8280,9 @@
         "INSURER_CLAIM_WRITE_OFF_REQUESTED": "Write-off requested",
         "INSURER_CLAIM_WRITE_OFF_APPROVED": "Write-off approved",
         "INSURER_CLAIM_WRITE_OFF_REFUSED": "Write-off refused",
-        "INSURER_CLAIM_WRITE_OFF_CANCELLED": "Write-off request withdrawn"
+        "INSURER_CLAIM_WRITE_OFF_CANCELLED": "Write-off request withdrawn",
+        "PHARMACY_CLAIM_ADJUSTED": "Reclamación de farmacia ajustada tras una devolución",
+        "PHARMACY_CLAIM_CREDIT_CLEARED": "Abono de reclamación de farmacia saldado con el asegurador"
       },
       "TREATMENT_PLAN_TASK_STATUS": {
         "CANCELLED": "Cancelada",
@@ -8666,6 +8680,9 @@
         "GENERAL": "General"
       },
       "AUDIT_ENTITY_TYPE": {
+        "PARTNER_SMS_CONSENT": "Consentimiento SMS farmacia asociada",
+        "UPLOAD": "Envío de archivo",
+        "SMS": "Mensaje SMS",
         "PUSH_DEVICE": "Dispositivo de notificaciones",
         "CONTROLLED_STOCK_WITNESS": "Confirmación del testigo de estupefaciente",
         "TRANSFUSION_BEDSIDE_VERIFIER": "Segundo control a pie de cama de una transfusión",
@@ -9209,7 +9226,7 @@
     "DISPATCH_PHARMACY": "Farmacia comunitaria",
     "DISPATCH_PHARMACY_PLACEHOLDER": "Seleccione una farmacia",
     "DISPATCH_NOTE": "Nota (opcional)",
-    "DISPATCH_NOTE_PLACEHOLDER": "Nota añadida al cuerpo del SMS",
+    "DISPATCH_NOTE_PLACEHOLDER": "Nota guardada en el expediente (no se envía en el SMS)",
     "DISPATCH_SEND": "Enviar SMS",
     "DISPATCH_SENDING": "Enviando…",
     "DOSAGE": "Posología",
@@ -9417,7 +9434,8 @@
     "REFILLS_LOCKED_HINT": "El número de renovaciones no se modifica después de la firma.",
     "REFILLS_ALLOWED_INVALID": "El número de renovaciones es un número entero, de 0 a {{max}}.",
     "PRINT_ORDONNANCE": "Imprimir la receta",
-    "ORDONNANCE_FAILED": "No se pudo imprimir la receta. Inténtelo de nuevo."
+    "ORDONNANCE_FAILED": "No se pudo imprimir la receta. Inténtelo de nuevo.",
+    "SMS_SENSITIVE": "Sensible: no enviar nunca a una farmacia por SMS"
   },
   "PROFILE": {
     "RECOVERY_CONFIRM_TITLE": "Confirme su contacto de recuperación",
@@ -15637,6 +15655,7 @@
     "COL_PATIENT": "Paciente",
     "COL_COVERAGE_REF": "Referencia de cobertura",
     "COL_AMOUNT": "Importe",
+    "RETURNED_ADJUSTMENT": "{{returned}} descontados tras una devolución del paciente (solicitado al inicio: {{asked}})",
     "COL_STATUS": "Estado",
     "SUBMIT": "Enviar",
     "ACCEPT": "Aceptar",
@@ -15652,7 +15671,11 @@
     "PATIENT_UNNAMED": "Paciente (sin nombre en el expediente)",
     "CONFIRM_ACCEPTANCE": "Confirmar la aceptación",
     "AWAITING_DESK": "La respuesta del pagador la registra facturación, el control de reembolsos o contabilidad.",
-    "ACCEPTANCE_UNCONFIRMED": "Aceptación no confirmada por facturación: esta solicitud aún no cubre la dispensación."
+    "ACCEPTANCE_UNCONFIRMED": "Aceptación no confirmada por facturación: esta solicitud aún no cubre la dispensación.",
+    "CREDIT_DUE": "{{amount}} a devolver al asegurador tras una devolución del paciente",
+    "MARK_CREDIT_CLEARED": "Abono saldado con el asegurador",
+    "CREDIT_CLEARED": "Abono al asegurador registrado como saldado",
+    "CREDIT_CLEAR_FAILED": "No se pudo registrar el abono como saldado"
   },
   "PHARMACY_CHECKOUT": {
     "TITLE": "Cobro en farmacia",
@@ -15690,6 +15713,7 @@
       "UNIT_PRICE": "Precio unitario",
       "LINE_TOTAL": "Importe total",
       "INSURER_SHARE": "Parte del asegurador",
+      "PREVIOUSLY_PAID": "Ya pagado por el paciente",
       "MRN": "N.º de expediente",
       "CASHIER": "Cobrado por",
       "PHONE": "Tel.",
@@ -16726,7 +16750,10 @@
         "CONTROLLED_BALANCE": "Controlled register balance differs from the stock",
         "LOT_BALANCE_MISMATCH": "Lot balance: opening + movements differs from the stock held",
         "RETURN_NOT_REFUNDED": "Patient return with no refund requested",
-        "REFUND_EXCEEDS_PAID": "Refunds paid out above what is still counted as paid"
+        "REFUND_EXCEEDS_PAID": "Refunds paid out above what is still counted as paid",
+        "CLAIM_RETURN_MISMATCH": "Reclamación al asegurador no ajustada tras una devolución del paciente",
+        "RETURN_SPLIT_MISMATCH": "Importe cobrado (paciente + asegurador) superior a la venta neta tras una devolución",
+        "CLAIM_CREDIT_DUE": "Reclamación pagada por el asegurador reducida por una devolución: importe a devolverle"
       },
       "STOCK_TITLE": "Stock by medication and lot",
       "NO_MOVEMENT": "No movement this day.",
@@ -18218,5 +18245,25 @@
       "TOP_UP_TITLE": "Complemento a pagar",
       "TOP_UP_HINT": "la parte de la aseguradora bajó después del pago del paciente; queda este importe por cobrar."
     }
+  },
+  "PARTNER_SMS_CONSENT": {
+    "TITLE": "Consentimiento del paciente (leer en voz alta)",
+    "INTRO": "Lea esto al paciente antes del envío:",
+    "SCRIPT_FREE_CHOICE": "Usted puede comprar sus medicamentos en la farmacia que elija. Si lo desea, podemos enviar su receta por SMS a {{pharmacy}}.",
+    "SCRIPT_RISK": "El SMS indica solo un código y el medicamento, sin su nombre. Un SMS no está cifrado y el teléfono de la farmacia puede ser compartido. ¿Acepta este envío?",
+    "NOTE_PAPER": "Las alergias y las notas del prescriptor nunca se envían por SMS: figuran en la receta impresa que el paciente lleva.",
+    "CHECK_FREE_CHOICE": "Leí la declaración sobre la libre elección de farmacia",
+    "CHECK_RISK": "Leí la declaración sobre el riesgo del SMS",
+    "CHECK_AGREED": "El paciente acepta el envío por SMS a esta farmacia (lo certifico)",
+    "LANGUAGE": "Idioma utilizado",
+    "LANG_FR": "Francés",
+    "LANG_MOORE": "Mooré",
+    "LANG_DIOULA": "Diula",
+    "LANG_FULFULDE": "Fulfulde",
+    "LANG_OTHER": "Otro",
+    "INTERPRETER": "Se utilizó un intérprete",
+    "REPRESENTATIVE": "Consentimiento dado por (si no es el paciente)",
+    "RELATIONSHIP": "Relación con el paciente",
+    "INCOMPLETE": "Primero lea las dos declaraciones al paciente y certifique su acuerdo."
   }
 }

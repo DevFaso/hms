@@ -113,6 +113,13 @@ public class PharmacyClaimController {
         return ResponseEntity.ok(ApiResponseWrapper.success(claimService.markPaid(id, notes)));
     }
 
+    @PostMapping("/{id}/credit-cleared")
+    @PreAuthorize(PAYER_DECISION_ROLES)
+    @Operation(summary = "Record what returns took off a PAID claim as settled with the payer")
+    public ResponseEntity<ApiResponseWrapper<PharmacyClaimResponseDTO>> creditCleared(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponseWrapper.success(claimService.markCreditCleared(id)));
+    }
+
     @GetMapping("/{id}")
     @PreAuthorize(CLAIMS_ROLES)
     @Operation(summary = "Get claim by ID")

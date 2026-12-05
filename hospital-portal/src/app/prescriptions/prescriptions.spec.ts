@@ -1,3 +1,4 @@
+import { emptyPartnerSmsConsent } from '../shared/partner-sms-consent/partner-sms-consent';
 import { PrintLabelService } from '../services/print-label.service';
 import { EncounterResponse, EncounterService } from '../services/encounter.service';
 import { AuthService, LoginUserProfile } from '../auth/auth.service';
@@ -341,11 +342,23 @@ describe('PrescriptionsComponent — SMS dispatch modal', () => {
     );
     component.dispatchTarget.set({ id: 'rx-1', status: 'SIGNED' } as PrescriptionResponse);
     component.dispatchPharmacyId = 'ph-1';
+    component.dispatchConsent.set({
+      ...emptyPartnerSmsConsent(),
+      freeChoiceStatementRead: true,
+      smsRiskStatementRead: true,
+      patientAgreed: true,
+    });
     const listCallsBefore = prescriptionService.page.calls.count();
 
     component.submitDispatch();
 
-    expect(prescriptionService.dispatchSms).toHaveBeenCalledWith('rx-1', 'ph-1', undefined);
+    expect(prescriptionService.dispatchSms).toHaveBeenCalledWith('rx-1', 'ph-1', undefined, {
+      freeChoiceStatementRead: true,
+      smsRiskStatementRead: true,
+      method: 'VERBAL_ATTESTED',
+      language: 'FR',
+      interpreterUsed: false,
+    });
     expect(prescriptionService.page.calls.count())
       .withContext(
         'without a reload the row keeps its pre-dispatch status and its SMS button, and a second click supersedes the decision just made',
@@ -354,12 +367,44 @@ describe('PrescriptionsComponent — SMS dispatch modal', () => {
     expect(component.dispatching()).toBeFalse();
   });
 
+  it('sends nothing until the patient consent is read and attested (K4-M3)', () => {
+    component.dispatchTarget.set({ id: 'rx-1', status: 'SIGNED' } as PrescriptionResponse);
+    component.dispatchPharmacyId = 'ph-1';
+    component.dispatchConsent.set({
+      ...emptyPartnerSmsConsent(),
+      freeChoiceStatementRead: true,
+      smsRiskStatementRead: true,
+    });
+
+    component.submitDispatch();
+
+    expect(prescriptionService.dispatchSms).not.toHaveBeenCalled();
+  });
+
+  it('starts the consent again when another pharmacy is chosen (consent is per pharmacy)', () => {
+    component.dispatchPharmacyId = 'ph-1';
+    component.dispatchConsent.set({
+      ...emptyPartnerSmsConsent(),
+      freeChoiceStatementRead: true,
+      smsRiskStatementRead: true,
+      patientAgreed: true,
+    });
+    component.onDispatchPharmacyChange('ph-2');
+    expect(component.dispatchConsentComplete()).toBeFalse();
+  });
+
   it('reloads the list after a refused SMS so the row shows the recorded failure', () => {
     prescriptionService.dispatchSms.and.returnValue(
       throwError(() => ({ error: { message: 'The SMS to the pharmacy could not be sent.' } })),
     );
     component.dispatchTarget.set({ id: 'rx-1', status: 'SIGNED' } as PrescriptionResponse);
     component.dispatchPharmacyId = 'ph-1';
+    component.dispatchConsent.set({
+      ...emptyPartnerSmsConsent(),
+      freeChoiceStatementRead: true,
+      smsRiskStatementRead: true,
+      patientAgreed: true,
+    });
     const listCallsBefore = prescriptionService.page.calls.count();
 
     component.submitDispatch();

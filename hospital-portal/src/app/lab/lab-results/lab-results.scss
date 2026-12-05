@@ -1012,3 +1012,9 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* QA D5020: an administrator's copy shows that a result value is withheld. */
+.muted {
+  color: var(--text-secondary);
+  font-style: italic;
+}

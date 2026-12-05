@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service;
  *
  * <p>D2000 class: it used to log "Mock SMS sent to &lt;full number&gt;: &lt;body&gt;",
  * which put phone numbers, verification codes and patient text in the log
- * and read like a delivery. It now logs a masked number and the body length only.
+ * and read like a delivery. It reports only that the transport is disabled.
  */
 @Service
 @Slf4j
@@ -18,17 +18,6 @@ public class MockSmsServiceImpl implements SmsService {
 
     @Override
     public void send(String phoneNumber, String message) {
-        log.info("SMS NOT sent (no SMS provider configured) to {} ({} characters)",
-            maskPhone(phoneNumber), message == null ? 0 : message.length());
-    }
-
-    /** Display-safe form for logs: a leading '+' and the last two digits. */
-    static String maskPhone(String phone) {
-        if (phone == null || phone.length() <= 4) {
-            return "••••";
-        }
-        boolean plus = phone.startsWith("+");
-        return (plus ? "+" : "") + "•".repeat(phone.length() - 2 - (plus ? 1 : 0))
-            + phone.substring(phone.length() - 2);
+        log.info("SMS NOT sent: no SMS provider configured");
     }
 }

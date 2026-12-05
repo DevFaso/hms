@@ -32,11 +32,20 @@ import java.util.Locale;
 @RequiredArgsConstructor
 public class PartnerSmsTemplates {
 
+    /**
+     * K4-M3 rule (c): the version of the offer wording a consent is given for. Bump it whenever the offer
+     * templates change what they carry.
+     */
+    public static final String OFFER_TEMPLATE_VERSION = "k4m3-1";
+
     private final MessageSource messageSource;
 
-    /** Outbound: new prescription offered to a partner pharmacy, in full. */
-    public String prescriptionOffer(String refToken, String medicationName, String patientInitials) {
-        return partner("sms.partner.offer", refToken, medicationName, patientInitials);
+    /**
+     * Outbound: new prescription offered to a partner pharmacy, in full. K4-M3 rule (c): the reference and
+     * the line ({@link PartnerOfferLine}: medicine, strength, form, quantity), nothing about the patient.
+     */
+    public String prescriptionOffer(String refToken, String offerLine) {
+        return partner("sms.partner.offer", refToken, offerLine);
     }
 
     /**
@@ -45,9 +54,13 @@ public class PartnerSmsTemplates {
      * empty clause leaves a partner reading a stray bracket — and this is the
      * number that stops a second full course being handed over.
      */
-    public String prescriptionOfferPartial(String refToken, String medicationName,
-                                           String remainingLabel, String patientInitials) {
-        return partner("sms.partner.offer.partial", refToken, medicationName, remainingLabel, patientInitials);
+    public String prescriptionOfferPartial(String refToken, String offerLine, String remainingLabel) {
+        return partner("sms.partner.offer.partial", refToken, offerLine, remainingLabel);
+    }
+
+    /** « qté 20 comprimés »: the quantity clause of an offer line. */
+    public String quantity(String quantityLabel) {
+        return partner("sms.partner.quantity", quantityLabel);
     }
 
     /** Outbound: reminder if no reply received in 2 hours. */

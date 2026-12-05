@@ -248,6 +248,15 @@ public class Prescription extends BaseEntity {
     @Column(name = "take_home", nullable = false)
     private boolean takeHome = false;
 
+    /**
+     * K4-M3 rule (b): the prescriber's "sensitive" tick (V496). A ticked prescription is never offered to a
+     * partner pharmacy by SMS, whatever its medicine: the patient takes the printed ordonnance. Set-only by
+     * edit, like the other declared safeguards.
+     */
+    @Builder.Default
+    @Column(name = "sms_sensitive", nullable = false)
+    private boolean smsSensitive = false;
+
     @Builder.Default
     @Column(name = "allergies_reviewed", nullable = false)
     private boolean allergiesReviewed = false;

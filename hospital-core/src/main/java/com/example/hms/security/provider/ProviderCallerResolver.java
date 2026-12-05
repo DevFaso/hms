@@ -1,5 +1,6 @@
 package com.example.hms.security.provider;
 
+import com.example.hms.security.ActingHospitalRoles;
 import com.example.hms.security.HospitalUserDetails;
 import com.example.hms.security.auth.TenantRoleAssignmentAccessor;
 import com.example.hms.security.context.HospitalContext;
@@ -51,13 +52,14 @@ public class ProviderCallerResolver {
         String name = principal == null ? null : principal.getName();
         if (principal instanceof Authentication auth && auth.getPrincipal() instanceof HospitalUserDetails details
             && details.getUserId() != null) {
-            return ActingScopeResolver.liveContext(details.getUserId(), name,
-                assignmentAccessor.findAssignmentsForUser(details.getUserId()));
+            // QA D5204: only the assignments the session acts through (ActingHospitalRoles).
+            return ActingScopeResolver.sessionContext(details.getUserId(), name,
+                assignmentAccessor.findAssignmentsForUser(details.getUserId()), ActingHospitalRoles.sessionRolesOf(auth));
         }
         if (principal instanceof JwtAuthenticationToken jwt) {
             KeycloakHospitalContextResolver keycloak = keycloakResolverProvider.getIfAvailable();
             if (keycloak != null) {
-                return keycloak.resolve(jwt.getToken(), jwt.getName());
+                return keycloak.resolve(jwt.getToken(), jwt.getName(), ActingHospitalRoles.sessionRolesOf(jwt));
             }
         }
         return ActingScopeResolver.unlinkedContext(name);

@@ -143,3 +143,20 @@
   font-size: 0.85rem;
   overflow-wrap: anywhere;
 }
+
+/* QA D5041 (r83): the adjustment a patient return made to the claim, under its amount. */
+.claim-returned {
+  display: block;
+  color: var(--text-muted, #5b6472);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+/* Review of #1482: what the hospital owes the payer back after a return on a PAID claim. */
+.claim-credit-due {
+  display: block;
+  color: var(--warning-text, #8a4b00);
+  font-size: 0.85rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

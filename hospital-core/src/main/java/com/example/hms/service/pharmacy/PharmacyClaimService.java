@@ -23,6 +23,9 @@ public interface PharmacyClaimService {
 
     PharmacyClaimResponseDTO markPaid(UUID id, String notes);
 
+    /** QA D5041 (review of #1482): what returns took off a PAID claim is recorded as settled with the payer. */
+    PharmacyClaimResponseDTO markCreditCleared(UUID id);
+
     PharmacyClaimResponseDTO getClaim(UUID id);
 
     Page<PharmacyClaimResponseDTO> listByHospital(Pageable pageable);

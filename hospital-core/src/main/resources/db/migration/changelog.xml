@@ -4360,7 +4360,27 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <changeSet id="V490-activation-sms-accepted-at" author="hms-team">
+        <sqlFile path="V490__activation_sms_accepted_at.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V491 (QA D5040, D5041, r83): a patient return takes the insurer's share off the pharmacy claim (adjustments
+         kept), and a pharmacy payment keeps the insurer's share and what was paid before it. Additive. -->
+    <changeSet id="V491-pharmacy-claim-return-adjustments" author="hms-team" runOnChange="false">
+        <sqlFile path="V491__pharmacy_claim_return_adjustments.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V496 (K4-M3): the patient's consent to an SMS offer to a partner pharmacy, and the prescriber's
+         "sensitive" tick that keeps a prescription off the SMS route. Additive. -->
+    <changeSet id="V496-partner-sms-consent" author="hms-team" runOnChange="false">
+        <sqlFile path="V496__partner_sms_consent.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
     <changeSet id="V493-repeat-incompatible-monitoring" author="hms-team">
         <sqlFile path="V493__repeat_incompatible_monitoring.sql" relativeToChangelogFile="true"/>
     </changeSet>
+
 </databaseChangeLog>

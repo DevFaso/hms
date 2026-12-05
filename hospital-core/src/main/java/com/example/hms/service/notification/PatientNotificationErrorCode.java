@@ -99,6 +99,9 @@ public enum PatientNotificationErrorCode {
             return failure instanceof org.springframework.mail.MailException ? MAIL_SEND_FAILED : SEND_FAILED;
         }
         String key = failure.getMessage();
+        if (SmsFailureKeys.INVALID_SENDER.equals(key)) {
+            return TRANSPORT_UNAVAILABLE;
+        }
         if (SmsFailureKeys.REJECTED.equals(key)) {
             return PROVIDER_REJECTED;
         }

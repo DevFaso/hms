@@ -36,6 +36,13 @@ public interface PharmacyClaimRepository extends JpaRepository<PharmacyClaim, UU
      */
     boolean existsByDispenseIdAndClaimStatusNot(UUID dispenseId, PharmacyClaimStatus status);
 
+    /**
+     * QA D5041 (r83): the claims of one dispense that still ask the payer for something (every status but the one
+     * given, REJECTED), to take a patient return off them. Not a cover read: what covers a fill at the counter is
+     * {@code FillClaimCover}'s question alone.
+     */
+    java.util.List<PharmacyClaim> findByDispenseIdAndClaimStatusNot(UUID dispenseId, PharmacyClaimStatus status);
+
     /** QA D4753 (r82): whether the payer rejected a claim of this dispense (a fill the patient then pays whole). */
     boolean existsByDispenseIdAndClaimStatus(UUID dispenseId, PharmacyClaimStatus status);
 
@@ -44,7 +51,8 @@ public interface PharmacyClaimRepository extends JpaRepository<PharmacyClaim, UU
      * in [from, to), except those of one prescription (pass a random id to exclude none). They use the plan's
      * annual ceiling as the invoice shares do.
      */
-    @org.springframework.data.jpa.repository.Query("SELECT COALESCE(SUM(c.amount), 0) FROM PharmacyClaim c "
+    // QA D5041 (r83): net of what patient returns took off each claim.
+    @org.springframework.data.jpa.repository.Query("SELECT COALESCE(SUM(c.amount - c.returnedAmount), 0) FROM PharmacyClaim c "
          + "WHERE c.patient.id = :patientId AND c.hospital.id = :hospitalId "
          + "AND c.claimStatus <> com.example.hms.enums.PharmacyClaimStatus.REJECTED "
          + "AND c.createdAt >= :from AND c.createdAt < :to AND c.dispense.prescription.id <> :excludedPrescriptionId")
@@ -55,8 +63,11 @@ public interface PharmacyClaimRepository extends JpaRepository<PharmacyClaim, UU
             @org.springframework.data.repository.query.Param("to") java.time.LocalDateTime to,
             @org.springframework.data.repository.query.Param("excludedPrescriptionId") UUID excludedPrescriptionId);
 
-    /** QA D1613: what the live (non-REJECTED) claims of one dispense ask of the payer. */
-    @org.springframework.data.jpa.repository.Query("SELECT COALESCE(SUM(c.amount), 0) FROM PharmacyClaim c "
+    /**
+     * QA D1613: what the live (non-REJECTED) claims of one dispense ask of the payer. QA D5041 (r83): net of what
+     * patient returns took off them.
+     */
+    @org.springframework.data.jpa.repository.Query("SELECT COALESCE(SUM(c.amount - c.returnedAmount), 0) FROM PharmacyClaim c "
          + "WHERE c.dispense.id = :dispenseId AND c.claimStatus <> com.example.hms.enums.PharmacyClaimStatus.REJECTED")
     java.math.BigDecimal sumLiveForDispense(
             @org.springframework.data.repository.query.Param("dispenseId") UUID dispenseId);
@@ -68,4 +79,21 @@ public interface PharmacyClaimRepository extends JpaRepository<PharmacyClaim, UU
      */
     List<PharmacyClaim> findByDispenseIdAndClaimStatusIn(UUID dispenseId,
                                                          java.util.Collection<PharmacyClaimStatus> statuses);
+
+    /**
+     * Review of #1482: the fill a claim belongs to, read without loading the claim, so a writer locks the fill
+     * before it reads the claim it changes (the claim it then reads is the one the lock holder left).
+     */
+    @org.springframework.data.jpa.repository.Query("SELECT c.dispense.id FROM PharmacyClaim c WHERE c.id = :claimId")
+    java.util.Optional<UUID> findDispenseIdById(@org.springframework.data.repository.query.Param("claimId") UUID claimId);
+
+    /**
+     * QA D5041 (review of #1482): the PAID claims of a pharmacy's fills that patient returns took something off and
+     * that the hospital has not yet settled with the payer (CLAIM_CREDIT_DUE).
+     */
+    @org.springframework.data.jpa.repository.Query("SELECT c FROM PharmacyClaim c WHERE c.dispense.pharmacy.id = :pharmacyId"
+            + " AND c.claimStatus = com.example.hms.enums.PharmacyClaimStatus.PAID"
+            + " AND c.returnedAmount > c.creditClearedAmount ORDER BY c.createdAt ASC, c.id ASC")
+    List<PharmacyClaim> findCreditDueForPharmacy(
+            @org.springframework.data.repository.query.Param("pharmacyId") UUID pharmacyId);
 }

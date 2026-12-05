@@ -145,7 +145,7 @@ class UploadPolicyCoverageGuardTest {
         String config = UploadStorageWriteGuardTest.codeOnly(
             Files.readString(MAIN.resolve("config/UploadAdmissionWebConfig.java")));
 
-        assertThat(config).contains("registry.addInterceptor(new UploadAdmissionInterceptor(limiter))");
+        assertThat(config).contains("registry.addInterceptor(new UploadAdmissionInterceptor(limiter, scanGate))");
         assertThat(config).doesNotContain("PathPatterns");
     }
 

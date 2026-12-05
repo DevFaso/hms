@@ -90,7 +90,7 @@ class ActingScopeResolverTest {
         if (header != null) {
             request.addHeader("X-Hospital-Id", header);
         }
-        HospitalContext context = resolver.withHeader(resolver.liveContext(USER, "someone"), request);
+        HospitalContext context = resolver.withHeader(resolver.sessionContext(USER, "someone", null), request);
         HospitalContextHolder.setContext(context);
         return ActingScopeResolver.scopeOf(context);
     }
@@ -168,7 +168,7 @@ class ActingScopeResolverTest {
             MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api" + uri);
             request.setContextPath("/api");
             request.addHeader("X-Hospital-Id", header);
-            return resolver.withHeader(resolver.liveContext(USER, "someone"), request);
+            return resolver.withHeader(resolver.sessionContext(USER, "someone", null), request);
         }
 
         @Test
@@ -474,7 +474,7 @@ class ActingScopeResolverTest {
         @Test
         @DisplayName("no local user id: the NO_LOCAL_USER context, and no assignment read")
         void noLocalUserId() {
-            HospitalContext context = resolver.liveContext(null, "kc.user");
+            HospitalContext context = resolver.sessionContext(null, "kc.user", null);
             assertThat(context.getScopeRefusal()).isEqualTo(ActingScope.Reason.NO_LOCAL_USER);
             verify(accessor, never()).findAssignmentsForUser(any());
         }
@@ -500,7 +500,7 @@ class ActingScopeResolverTest {
 
         private HospitalContext live() {
             when(accessor.findAssignmentsForUser(USER)).thenReturn(List.of(at(B, "ROLE_DOCTOR"), at(A, "ROLE_PATIENT")));
-            return resolver.liveContext(USER, "someone");
+            return resolver.sessionContext(USER, "someone", null);
         }
 
         @Test
@@ -563,7 +563,7 @@ class ActingScopeResolverTest {
         @DisplayName("a patient-only caller is not concerned: their scope is bounded by ownership")
         void aPatientOnlyCaller() {
             when(accessor.findAssignmentsForUser(USER)).thenReturn(List.of(at(A, "ROLE_PATIENT")));
-            HospitalContext patient = resolver.liveContext(USER, "someone");
+            HospitalContext patient = resolver.sessionContext(USER, "someone", null);
             assertThat(patient.isTreatedOnlyAt(A)).isFalse();
         }
     }
@@ -603,7 +603,7 @@ class ActingScopeResolverTest {
             + " narrowTo A is refused; on the portal A is kept")
         void readsAtThePatientHospital() {
             when(accessor.findAssignmentsForUser(USER)).thenReturn(List.of(at(B, "ROLE_DOCTOR"), at(A, "ROLE_PATIENT")));
-            HospitalContext live = resolver.liveContext(USER, "someone");
+            HospitalContext live = resolver.sessionContext(USER, "someone", null);
             MockHttpServletRequest staffRead = new MockHttpServletRequest("GET", "/api/patients");
             staffRead.setContextPath("/api");
             staffRead.addHeader("X-Hospital-Id", A.toString());

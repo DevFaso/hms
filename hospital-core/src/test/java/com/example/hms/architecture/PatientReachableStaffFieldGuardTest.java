@@ -178,6 +178,8 @@ class PatientReachableStaffFieldGuardTest {
         Map.entry("InvoiceAdjustmentResponseDTO", Rule.patients(BILLING_OPEN)),
         Map.entry("PaymentTransactionResponseDTO", Rule.patients(BILLING_OPEN)),
         Map.entry("PharmacyClaimResponseDTO", Rule.patients(BILLING_OPEN)),
+        Map.entry("PharmacyClaimAdjustmentDTO", Rule.projected("D5041: the adjustment trail stays on the staff read",
+            site("service/pharmacy/PharmacyClaimServiceImpl.java#listByPatientForSelf", "PatientSafeView::pharmacyClaim"))),
         Map.entry("PharmacyPaymentResponseDTO", Rule.patients(BILLING_OPEN)));
 
     /** Per view input type: staff-only-named fields the patient's copy keeps on purpose. */
@@ -188,7 +190,9 @@ class PatientReachableStaffFieldGuardTest {
         // The prescriber's directions and why a signed order was withdrawn are told to the patient (D660);
         // the signature value is the prescriber's attestation on the patient's own prescription.
         PrescriptionResponseDTO.class, Set.of("notes", "withdrawalReason", "signatureValue"),
-        com.example.hms.payload.dto.PatientConsentResponseDTO.class, Set.of("notes"));
+        com.example.hms.payload.dto.PatientConsentResponseDTO.class, Set.of("notes"),
+        // The claim's own free text is the open billing question (BILLING_OPEN); the view withholds only the D5041 trail.
+        com.example.hms.payload.dto.pharmacy.PharmacyClaimResponseDTO.class, Set.of("rejectionReason", "notes"));
 
     @Test
     @DisplayName("every patient-reachable type with a staff-only field is projected for the patient or theirs by design")

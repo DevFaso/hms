@@ -103,10 +103,9 @@ value. See `urgent-message-escalation.md`.
 
 | Template | Arguments | Verdict |
 |---|---|---|
-| `sms.partner.offer` | reference, medicine, patient's initials | OK by necessity: the pharmacy must know what to dispense; initials only, never the name |
-| `sms.partner.offer.partial` | reference, medicine, remaining quantity, initials | OK, as above |
-| `sms.partner.allergies` | the patient's known allergies (allergen, severity) | OK by necessity (QA D3865): appended to the offer; the pharmacy must know the allergies of the patient it dispenses for |
-| `sms.partner.allergyOverride` | known allergies, the prescriber's reason for prescribing despite one (first 120 characters) | OK by necessity (QA D3865): appended to the offer, so a pharmacy never dispenses an overridden order as a plain one |
+| `sms.partner.offer` | reference, the line: medicine, strength, form, quantity | OK by necessity (K4-M3 rule (c)): the pharmacy must know what to prepare; nothing about the patient (no name, no initials), no allergy, no override reason, no diagnosis, no free text. Sent only with the patient's consent to that pharmacy on record, never for a sensitive prescription (`PartnerSmsPrivacyGate`) |
+| `sms.partner.offer.partial` | reference, the line without its quantity, the remaining quantity | OK, as above |
+| `sms.partner.quantity` | the prescribed quantity and its unit | OK, part of the offer line |
 | `sms.partner.reminder` | reference | OK |
 | `sms.partner.autoRejected` | reference | OK |
 | `sms.partner.superseded` | reference | OK |
@@ -136,7 +135,7 @@ value. See `urgent-message-escalation.md`.
 | `recipientVerification.limit` | none: a refusal shown on screen | n/a |
 
 The SMS gateway's own outcome texts are shown to staff on screen, never sent:
-`sms.provider.rejected`, `sms.provider.unknownOutcome`, `sms.provider.authFailed`,
+`sms.provider.invalidSender`, `sms.provider.rejected`, `sms.provider.unknownOutcome`, `sms.provider.authFailed`,
 `sms.provider.unreachable`, `sms.recipient.notSupported`, `sms.recipient.notAllowlisted`,
 `sms.message.required`.
 

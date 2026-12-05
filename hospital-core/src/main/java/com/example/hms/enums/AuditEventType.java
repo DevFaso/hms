@@ -6,6 +6,8 @@ public enum AuditEventType {
     LOGOUT,
     LOGIN_FAILURE,
     PASSWORD_RESET_REQUEST,
+    SMS_DISPATCH_UNCONFIRMED,
+    SMS_DISPATCH_FAILED,
     PASSWORD_RESET_COMPLETE,
     PASSWORD_CHANGED,
     MFA_CHALLENGE,
@@ -127,6 +129,10 @@ public enum AuditEventType {
      */
     PAYMENT_REVERSED,
     CLAIM_SUBMITTED,
+    /** QA D5041 (review of #1482): a patient return took part of a pharmacy claim off, as an adjustment. */
+    PHARMACY_CLAIM_ADJUSTED,
+    /** QA D5041 (review of #1482): a money desk recorded what returns took off a PAID claim as settled with the payer. */
+    PHARMACY_CLAIM_CREDIT_CLEARED,
     /** Billing-money plan PR 2: a price-list item created, edited or deactivated (ids only). */
     PRICE_LIST_ITEM_CREATED,
     PRICE_LIST_ITEM_UPDATED,

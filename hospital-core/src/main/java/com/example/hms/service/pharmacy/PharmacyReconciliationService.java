@@ -157,6 +157,8 @@ public class PharmacyReconciliationService {
         describeDeferrals(hospitalId, deferred, money);
         refundDifferences(new Day(hospitalId, pharmacyId, from, to), refunds, differences);
         unrefundedReturns(pharmacyId, movements, differences);
+        insuredReturnDifferences(pharmacyId, movements, differences);
+        claimCreditsDue(pharmacyId, differences);
         List<LotBalance> lotBalances = lotBalances(pharmacyId, from, to, differences);
         List<ControlledBalance> controlled = controlled(pharmacyId, differences);
 
@@ -345,8 +347,137 @@ public class PharmacyReconciliationService {
         }
         BigDecimal paid = nz(paymentRepository.sumPostedForDispense(fill.getId()));
         BigDecimal left = paid.subtract(nz(refundRepository.sumForDispense(fill.getId(), PharmacyRefundService.LIVE)));
-        return PharmacyRefundAmount.ofDispense(paid, fill.getQuantityDispensed(), ret, fill.getCreatedAt())
-                .min(left).max(BigDecimal.ZERO);
+        // Review of #1482 (finding 2): what the refund desk would give for this return, by the same rule
+        // (FillCoverShare#refundDueFor: what this return adds); the returned share of what was paid without it.
+        BigDecimal owed = fillCoverShare != null
+                ? fillCoverShare.refundDueFor(fill, hospitalOf(fill), ret)
+                : PharmacyRefundAmount.ofDispense(paid, fill.getQuantityDispensed(), ret, fill.getCreatedAt());
+        return owed.min(left).max(BigDecimal.ZERO);
+    }
+
+    // ───────────────────────────── returns of insured fills ─────────────────────────────
+
+    static final String CLAIM_RETURN_MISMATCH = "CLAIM_RETURN_MISMATCH";
+    static final String RETURN_SPLIT_MISMATCH = "RETURN_SPLIT_MISMATCH";
+    static final String CLAIM_CREDIT_DUE = "CLAIM_CREDIT_DUE";
+
+    /**
+     * QA D5041 (review of #1482, finding 5): a claim the payer PAID that patient returns took something off since
+     * leaves the hospital owing the payer that part back. Listed on every day's reconciliation of the pharmacy until
+     * a money desk records it settled with the payer ({@code PharmacyClaimService#markCreditCleared}): expected is
+     * what the payer owes after the returns, actual what it was asked for, the amount what is owed back.
+     */
+    private void claimCreditsDue(UUID pharmacyId, List<Difference> differences) {
+        for (com.example.hms.model.pharmacy.PharmacyClaim claim : nzClaims(
+                claimRepository.findCreditDueForPharmacy(pharmacyId))) {
+            BigDecimal due = claim.creditDue();
+            if (due.signum() <= 0) {
+                continue;
+            }
+            Dispense fill = claim.getDispense();
+            differences.add(Difference.builder().type(CLAIM_CREDIT_DUE)
+                    .medicationName(fill != null ? fill.getMedicationName() : null)
+                    .lotNumber(fill != null && fill.getStockLot() != null ? fill.getStockLot().getLotNumber() : null)
+                    .referenceId(claim.getId()).expected(claim.netAmount()).actual(nz(claim.getAmount()))
+                    .amount(due).build());
+        }
+    }
+
+    private static UUID hospitalOf(Dispense fill) {
+        return fill.getPharmacy() != null && fill.getPharmacy().getHospital() != null
+                ? fill.getPharmacy().getHospital().getId() : null;
+    }
+
+    /**
+     * QA D5041 (r83): every fill a patient return of the day names is checked against its claim, its receipts and
+     * the stock that came back.
+     * <ul>
+     *   <li><b>CLAIM_RETURN_MISMATCH</b>: a live claim still asks the payer for units that came back (or for less
+     *       than it should): expected is what the payer owes after the returns (the claim less the insurer's share of
+     *       the returned units, {@link InsuredFillReturns}), found is what the claim asks. A return recorded before
+     *       the fix (V491) left its claim whole: it is listed here.</li>
+     *   <li><b>RETURN_SPLIT_MISMATCH</b>: once every return of the day of that fill has its refund asked for (or
+     *       refused), what the hospital holds from the patient and the payer together is above the fill's net sale
+     *       after the returns: expected is the net sale, found is the patient's money kept plus the claims left.</li>
+     * </ul>
+     * Nothing is listed without the returns reader (a service built by hand in a unit test).
+     */
+    private void insuredReturnDifferences(UUID pharmacyId, List<StockTransaction> movements,
+                                          List<Difference> differences) {
+        if (insuredFillReturns == null) {
+            return;
+        }
+        List<StockTransaction> returns = movements.stream()
+                .filter(tx -> tx.getTransactionType() == StockTransactionType.RETURN && tx.getReferenceId() != null)
+                .toList();
+        if (returns.isEmpty()) {
+            return;
+        }
+        Set<UUID> handled = new java.util.HashSet<>(nzList(refundRepository.findRefundedReturnIds(
+                returns.stream().map(StockTransaction::getId).toList(), RETURN_HANDLED)));
+        Map<UUID, Boolean> allHandled = new LinkedHashMap<>();
+        for (StockTransaction ret : returns) {
+            allHandled.merge(ret.getReferenceId(), handled.contains(ret.getId()), Boolean::logicalAnd);
+        }
+        allHandled.forEach((dispenseId, refundsAsked) -> dispenseRepository.findByIdAndPharmacy_Id(dispenseId,
+                pharmacyId).ifPresent(fill -> checkReturnedFill(fill, refundsAsked, differences)));
+    }
+
+    private void checkReturnedFill(Dispense fill, boolean refundsAsked, List<Difference> differences) {
+        boolean cancelled = fill.getStatus() == com.example.hms.enums.DispenseStatus.CANCELLED;
+        String lot = fill.getStockLot() != null ? fill.getStockLot().getLotNumber() : null;
+        BigDecimal claimsLeft = BigDecimal.ZERO;
+        boolean claimRight = true;
+        for (com.example.hms.model.pharmacy.PharmacyClaim claim : nzClaims(
+                claimRepository.findByDispenseIdAndClaimStatusNot(fill.getId(),
+                        com.example.hms.enums.PharmacyClaimStatus.REJECTED))) {
+            BigDecimal asked = nz(claim.getAmount());
+            BigDecimal owed = cancelled ? BigDecimal.ZERO
+                    : asked.subtract(insuredFillReturns.insurerReturnedOf(fill, asked));
+            BigDecimal found = claim.netAmount();
+            claimsLeft = claimsLeft.add(found);
+            if (owed.compareTo(found) != 0) {
+                claimRight = false;
+                differences.add(Difference.builder().type(CLAIM_RETURN_MISMATCH)
+                        .medicationName(fill.getMedicationName()).lotNumber(lot).referenceId(fill.getId())
+                        .expected(owed).actual(found).amount(found.subtract(owed)).build());
+            }
+        }
+        if (cancelled || !claimRight || !refundsAsked) {
+            return;
+        }
+        BigDecimal net = insuredFillReturns.netCharge(fill).orElse(null);
+        if (net == null) {
+            return;
+        }
+        BigDecimal held = insuredFillReturns.heldFrom(fill);
+        BigDecimal collected = held.add(claimsLeft);
+        if (collected.compareTo(net) > 0) {
+            differences.add(Difference.builder().type(RETURN_SPLIT_MISMATCH)
+                    .medicationName(fill.getMedicationName()).lotNumber(lot).referenceId(fill.getId())
+                    .expected(net).actual(collected).amount(collected.subtract(net)).build());
+        }
+    }
+
+    private static List<com.example.hms.model.pharmacy.PharmacyClaim> nzClaims(
+            List<com.example.hms.model.pharmacy.PharmacyClaim> claims) {
+        return claims != null ? claims : List.of();
+    }
+
+    /** QA D5041 (r83): the returns of a fill and its net sale. Optional: a unit test built by hand may omit it. */
+    private InsuredFillReturns insuredFillReturns;
+
+    /** Review of #1482: the refund rule of a return. Optional: a unit test built by hand may omit it. */
+    private FillCoverShare fillCoverShare;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setFillCoverShare(FillCoverShare fillCoverShare) {
+        this.fillCoverShare = fillCoverShare;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setInsuredFillReturns(InsuredFillReturns insuredFillReturns) {
+        this.insuredFillReturns = insuredFillReturns;
     }
 
     private static List<UUID> nzList(List<UUID> ids) {
@@ -562,7 +693,9 @@ public class PharmacyReconciliationService {
      * difference otherwise.
      */
     private void settle(Dispense fill, Settlement settled, List<DeferredFill> deferred, List<Difference> differences) {
-        BigDecimal charge = DispenseCharge.of(fill, inventoryItemRepository).orElse(BigDecimal.ZERO);
+        // QA D5041 (r83): what the fill comes to after the patient's returns.
+        BigDecimal charge = (insuredFillReturns != null ? insuredFillReturns.netCharge(fill)
+                : DispenseCharge.of(fill, inventoryItemRepository)).orElse(BigDecimal.ZERO);
         if (charge.signum() <= 0) {
             return;
         }
@@ -573,7 +706,10 @@ public class PharmacyReconciliationService {
         UUID handedOverBy = fill.getDispensedByUser() != null ? fill.getDispensedByUser().getId() : null;
         UUID hospitalId = fill.getPharmacy() != null && fill.getPharmacy().getHospital() != null
                 ? fill.getPharmacy().getHospital().getId() : null;
-        BigDecimal covered = nz(paymentRepository.sumPostedForDispense(fill.getId()))
+        // Review of #1482 (finding 3): what the hospital still holds from the patient (payments less the refunds
+        // asked), as the checkout's top-up reads it.
+        BigDecimal covered = (insuredFillReturns != null ? insuredFillReturns.heldFrom(fill)
+                : nz(paymentRepository.sumPostedForDispense(fill.getId())))
                 .add(FillClaimCover.coveredFor(claimRepository, fill.getId(), handedOverBy));
         BigDecimal due = charge.subtract(covered).max(BigDecimal.ZERO);
         if (due.signum() <= 0) {

@@ -110,10 +110,15 @@ struct PharmacyClaimDTO: Codable, Identifiable, Hashable {
     let notes: String?
     let createdAt: String?
     let updatedAt: String?
+    /// QA D5041 (review of #1482): what the payer still owes after the patient's returns.
+    var netAmount: Double? = nil
 
     var displayStatus: String {
         EnumLabel.text(.claimStatus, claimStatus ?? "SUBMITTED")
     }
+
+    /// The claim's amount after the patient's returns; the amount first asked when the server sent no net.
+    var displayAmount: Double { netAmount ?? amount ?? 0 }
 
     var displayCurrency: String { currency ?? "XOF" }
 }
