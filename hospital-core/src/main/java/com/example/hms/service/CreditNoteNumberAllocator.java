@@ -36,16 +36,10 @@ public class CreditNoteNumberAllocator {
     @Transactional(propagation = Propagation.MANDATORY)
     public String next(Hospital hospital, LocalDate today) {
         int year = today.getYear();
+        // The first credit note of the year has no row yet: a new one is filled in by the series itself.
         CreditNoteNumberSequence sequence = sequenceRepository.findForUpdate(hospital.getId(), year)
-            .orElseGet(() -> {
-                CreditNoteNumberSequence created = new CreditNoteNumberSequence();
-                created.setHospitalId(hospital.getId());
-                created.setSequenceYear(year);
-                created.setLastValue(0L);
-                return created;
-            });
-        long value = sequence.getLastValue() + 1;
-        sequence.setLastValue(value);
+            .orElseGet(CreditNoteNumberSequence::new);
+        long value = sequence.advance(hospital.getId(), year);
         sequenceRepository.saveAndFlush(sequence);
         return format(InvoiceNumberAllocator.prefixOf(hospital), year, value);
     }
