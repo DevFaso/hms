@@ -41,7 +41,7 @@ class FiscalNoticeCoverageTest {
     private static String source(String name) throws IOException {
         try (Stream<Path> files = Files.walk(MAIN)) {
             Path path = files.filter(p -> p.getFileName().toString().equals(name)).findFirst().orElseThrow();
-            return Files.readString(path, StandardCharsets.UTF_8);
+            return Files.readString(path, StandardCharsets.UTF_8).replace("\r\n", "\n");
         }
     }
 
