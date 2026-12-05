@@ -356,6 +356,42 @@ of the uploads bucket.
 
 3. Open the affected documents through the application.
 
+#### 4.2.1 Replacing a damaged object (separate, scoped procedure)
+
+Use this **only** for keys whose content in the uploads bucket is known to be
+damaged (wrong bytes, truncated, overwritten), one incident at a time. Unlike
+§ 4.2 it **replaces** the object, so `--immutable` is not used, and it is
+limited to an explicit list.
+
+1. Write the damaged keys, one per line, to `damaged-keys.txt` in a temporary
+   folder. Every key on it must be confirmed damaged (size or SHA-256 differs
+   from the value the database stored, or the file does not open) and must
+   exist in the backup bucket. Have a second person (the owner) check the
+   count.
+2. Record the current state first: `rclone hashsum md5 "UPLOADS:$UPLOADS_BUCKET"
+   --files-from damaged-keys.txt > before.txt` (kept in the temporary folder,
+   for the incident review).
+3. Replace from the backup, for that list only:
+
+   ```bash
+   rclone copy "BACKUP:$BACKUP_BUCKET" "UPLOADS:$UPLOADS_BUCKET"      --files-from damaged-keys.txt --no-traverse --checksum --no-update-modtime      --log-file "$TMPDIR/replace.log"
+   ```
+
+   Never run it without `--files-from`, and never with `sync`.
+4. Verify the content: `rclone check "BACKUP:$BACKUP_BUCKET"
+   "UPLOADS:$UPLOADS_BUCKET" --files-from damaged-keys.txt --download
+   --one-way` must report 0 differences (`--download` compares the bytes, not
+   only the hashes). Then compare each file's SHA-256 with the value stored in
+   the database for that file, where one is stored.
+5. Open the affected documents through the application. Delete the temporary
+   folder once the incident record has the counts.
+
+No rollback to the damaged bytes: once replaced they are gone, and
+`before.txt` keeps only their hashes. If the damaged content is evidence (a
+suspected tampering), download those keys into the incident's access-controlled
+folder before step 3. If step 4 reports a difference, repeat step 3 for that
+key; the backup copy stays unchanged under the 90-day lock.
+
 Database and files go together: a database restored to time T refers to files
 up to T. Files uploaded after T stay in the bucket unused (harmless). Files
 deleted from the uploads bucket after the last copy run are lost: that interval

@@ -54,10 +54,19 @@ A temporary service `hms-backend-drill-<yyyymmdd>` in `prod`, created from the
 **same image** as `hms-backend-core` (Railway: duplicate the service, then edit
 before the first deploy). Before deploying it:
 
+- create a **disposable Redis** first, `Redis-drill-<yyyymmdd>` (Railway → New
+  → Database → Redis; private networking only, no TCP proxy). It is isolated
+  from the prod `Redis`, so drill sign-ins, sign-outs and lockouts never mix
+  with live sessions; it is deleted at tear-down;
 - **remove** every variable except: `SPRING_PROFILES_ACTIVE`, the datasource
   variables (as reference variables to `hms-Postgres-drill-*`),
   `APP_ENCRYPTION_KEY`, `TOTP_ENCRYPTION_KEY`, `JWT_SECRET`, the OIDC issuer
-  variables;
+  variables, and the Redis variables below;
+- keep the shared session store **on**, as the prod profile requires
+  (`SessionStoreStartupGuard` refuses to start otherwise; never bypass it):
+  `REDIS_TOKEN_BLACKLIST_ENABLED=true`, `AUTH_IDLE_TRACKING_ENABLED=true`, and
+  `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` as reference variables to
+  `Redis-drill-*` (its private host, **never** the prod `Redis`);
 - set `MAIL_OUTBOX_ENABLED=false`, `PATIENT_NOTIFICATIONS_ENABLED=false`,
   `APPOINTMENT_REMINDER_ENABLED=false`, `PHARMACY_READY_REMINDER_ENABLED=false`,
   `IKODDI_ENABLED=false`, and leave **no** mail, SMS (`ORANGE_SMS_*`,
@@ -72,7 +81,7 @@ credentials.
 
 ## Tear-down (same day)
 
-- [ ] Delete `hms-backend-drill-*`, `hms-Postgres-drill-*`,
+- [ ] Delete `hms-backend-drill-*`, `Redis-drill-*`, `hms-Postgres-drill-*`,
       `hms-keycloak-prod-db-drill-*` (`railway service delete` or the dashboard),
       **including their volumes**.
 - [ ] `railway service list -e prod` shows exactly the services listed before A0.

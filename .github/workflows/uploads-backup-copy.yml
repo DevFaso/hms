@@ -87,7 +87,7 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP"
           zip="rclone-${RCLONE_VERSION}-linux-amd64.zip"
-          curl -fsSLo "$zip" "https://github.com/rclone/rclone/releases/download/${RCLONE_VERSION}/${zip}"
+          curl --proto '=https' --tlsv1.2 -fsSLo "$zip" "https://github.com/rclone/rclone/releases/download/${RCLONE_VERSION}/${zip}"
           echo "${RCLONE_SHA256}  ${zip}" | sha256sum --check --strict
           unzip -q "$zip"
           install -m 0755 "rclone-${RCLONE_VERSION}-linux-amd64/rclone" "$RUNNER_TEMP/bin-rclone"
@@ -121,7 +121,10 @@ jobs:
           # Every rclone line can name an object key: logs go to files under $work, never to stdout.
           common=(--config /dev/null --log-level INFO --use-json-log --stats 0 --retries 3 --low-level-retries 10)
 
-          count() { "$rclone" size "$1" --json "${common[@]}" --log-file "$work/size.log" | jq -r '"\(.count) objects, \(.bytes) bytes"'; }
+          count() {
+            local remote="$1"
+            "$rclone" size "$remote" --json "${common[@]}" --log-file "$work/size.log" | jq -r '"\(.count) objects, \(.bytes) bytes"'
+          }
 
           src_before=$(count "SRC:$SRC_BUCKET")
           dst_before=$(count "DST:$DST_BUCKET")
@@ -137,7 +140,10 @@ jobs:
             --missing-on-dst "$work/missing" --differ "$work/differ" --error "$work/errors" \
             "${common[@]}" --log-file "$work/check.log" || check_rc=$?
 
-          lines() { if [ -f "$1" ]; then grep -c '' "$1" || true; else echo 0; fi; }
+          lines() {
+            local file="$1"
+            if [ -f "$file" ]; then grep -c '' "$file" || true; else echo 0; fi
+          }
           copied=$(jq -r 'select(.msg == "Copied (new)") | 1' "$work/copy.log" 2>/dev/null | grep -c '' || true)
           errors=$(jq -r 'select(.level == "error") | 1' "$work/copy.log" 2>/dev/null | grep -c '' || true)
           missing=$(lines "$work/missing")
