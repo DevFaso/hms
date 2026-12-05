@@ -868,6 +868,7 @@ class UserCredentialLifecycleServiceImplTest {
         UUID userId = UUID.randomUUID();
         UserRecoveryContact contact = pendingPhoneContact(userId, "+22670123456");
         when(recoveryContactRepository.findById(contact.getId())).thenReturn(Optional.of(contact));
+
         when(passwordEncoder.encode(anyString())).thenReturn("hashed");
         when(smsGateway.isConfigured()).thenReturn(true);
         when(messageSource.getMessage(anyString(), any(Object[].class), any(Locale.class))).thenReturn("body");

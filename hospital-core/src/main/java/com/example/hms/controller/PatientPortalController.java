@@ -24,6 +24,8 @@ import com.example.hms.payload.dto.portal.DisclosureAccountingDTO;
 import com.example.hms.payload.dto.portal.CancelAppointmentRequestDTO;
 import com.example.hms.payload.dto.portal.CareTeamDTO;
 import com.example.hms.payload.dto.portal.HealthSummaryDTO;
+import com.example.hms.security.context.ImpersonationContextHolder;
+import com.example.hms.service.support.LabValueRedaction;
 import com.example.hms.payload.dto.portal.HomeVitalReadingDTO;
 import com.example.hms.payload.dto.portal.MedicationRefillRequestDTO;
 import com.example.hms.payload.dto.portal.MedicationRefillResponseDTO;
@@ -141,7 +143,7 @@ public class PatientPortalController {
     public ResponseEntity<ApiResponseWrapper<HealthSummaryDTO>> getHealthSummary(Authentication auth) {
         Locale locale = LocaleContextHolder.getLocale();
         HealthSummaryDTO summary = portalService.getHealthSummary(auth, locale);
-        return ResponseEntity.ok(ApiResponseWrapper.success(summary));
+        return ResponseEntity.ok(ApiResponseWrapper.success(forSupportSession(summary)));
     }
 
     // ── Lab Results ──────────────────────────────────────────────────────
@@ -160,7 +162,7 @@ public class PatientPortalController {
         List<PatientLabResultResponseDTO> results = offset == null
             ? portalService.getMyLabResults(auth, limit)
             : portalService.getMyLabResults(auth, offset, limit);
-        return ResponseEntity.ok(ApiResponseWrapper.success(results));
+        return ResponseEntity.ok(ApiResponseWrapper.success(forSupportSession(results)));
     }
 
     /** QA D1399: the total `/my-lab-results` pages read; the list above has no room for one. */
@@ -761,7 +763,7 @@ public class PatientPortalController {
         List<PatientLabResultResponseDTO> data = offset == null
             ? portalService.getProxyLabResults(auth, patientId, limit)
             : portalService.getProxyLabResults(auth, patientId, offset, limit);
-        return ResponseEntity.ok(ApiResponseWrapper.success(data));
+        return ResponseEntity.ok(ApiResponseWrapper.success(forSupportSession(data)));
     }
 
     @Operation(summary = "View grantor's billing invoices as proxy")
@@ -782,7 +784,7 @@ public class PatientPortalController {
             Authentication auth, @PathVariable UUID patientId) {
         Locale locale = LocaleContextHolder.getLocale();
         HealthSummaryDTO data = portalService.getProxyRecords(auth, patientId, locale);
-        return ResponseEntity.ok(ApiResponseWrapper.success(data));
+        return ResponseEntity.ok(ApiResponseWrapper.success(forSupportSession(data)));
     }
 
     // ── Documents (Phase 3) ───────────────────────────────────────────────
@@ -1112,5 +1114,21 @@ public class PatientPortalController {
             @Valid @RequestBody PatientEducationQuestionSubmitDTO dto) {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponseWrapper.success(
                 portalService.submitMyEducationQuestion(auth, dto)));
+    }
+
+    /**
+     * QA D5020 review of #1481: these lab reads answer the caller's own record (or one a patient granted them). In a
+     * support session the caller is a super-admin acting as that patient, and the record is not theirs: they read
+     * which tests and when, never the values. A patient's own read is unchanged.
+     */
+    static List<PatientLabResultResponseDTO> forSupportSession(List<PatientLabResultResponseDTO> results) {
+        return ImpersonationContextHolder.isImpersonating() ? LabValueRedaction.patientLabResults(results) : results;
+    }
+
+    static HealthSummaryDTO forSupportSession(HealthSummaryDTO summary) {
+        if (summary != null && ImpersonationContextHolder.isImpersonating()) {
+            summary.setRecentLabResults(LabValueRedaction.patientLabResults(summary.getRecentLabResults()));
+        }
+        return summary;
     }
 }

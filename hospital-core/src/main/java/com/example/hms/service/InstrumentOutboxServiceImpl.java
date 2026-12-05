@@ -15,6 +15,7 @@ import com.example.hms.payload.dto.InstrumentOutboxResponseDTO;
 import com.example.hms.payload.dto.InstrumentOutboxTransportDTO;
 import com.example.hms.repository.InstrumentOutboxRepository;
 import com.example.hms.repository.LabResultRepository;
+import com.example.hms.security.ClinicalActor;
 import com.example.hms.security.SecurityUtils;
 import com.example.hms.security.chart.RestrictedChartGate;
 import com.example.hms.security.audit.ActingAssignments;
@@ -33,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.Set;
 
 @Slf4j
 @Service
@@ -235,8 +237,20 @@ public class InstrumentOutboxServiceImpl implements InstrumentOutboxService {
         InstrumentOutbox message = loadScoped(id);
         requireReadablePatient(message);
         auditPayloadRead(message, hospitalId);
+        // QA D5020 (class of D4152): the HL7 text carries the result value (OBX-5); a caller with no laboratory
+        // role of their own reads the routing facts only.
+        // Review of #1481: the laboratory role must be the caller's own where the request acts (never inherited,
+        // never from another hospital, never during a support session).
+        if (!ClinicalActor.holdsOwnRoleWhereTheRequestActs(SecurityContextHolder.getContext().getAuthentication(),
+                PAYLOAD_READERS)) {
+            return withCommonFields(message).payloadWithheld(true).build();
+        }
         return toResponseDTO(message);
     }
+
+    /** The roles that read an outbox message's HL7 text, and with it the result value. */
+    static final Set<String> PAYLOAD_READERS = Set.of("ROLE_LAB_TECHNICIAN", "ROLE_LAB_SCIENTIST",
+        "ROLE_LAB_MANAGER", "ROLE_LAB_DIRECTOR", "ROLE_QUALITY_MANAGER");
 
     /**
      * One DATA_ACCESS row per payload read — the house pattern for a PHI

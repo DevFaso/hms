@@ -162,7 +162,13 @@
               </td>
               <td>{{ r.labTestName || '—' }}</td>
               <td>
-                <strong>{{ r.resultValue | labValue: r.resultUnit }}</strong>
+                @if (r.valueWithheld) {
+                  <span class="muted" data-testid="lab-result-withheld">{{
+                    'COMMON.VALUE_WITHHELD' | translate
+                  }}</span>
+                } @else {
+                  <strong>{{ r.resultValue | labValue: r.resultUnit }}</strong>
+                }
               </td>
               <td>
                 @if (r.unitMismatch) {
@@ -434,10 +440,16 @@
             </div>
             <div class="detail-field">
               <span class="field-label">{{ 'LAB_RESULTS.VALUE' | translate }}</span>
-              <span class="field-value"
-                >{{ r.resultValue | labValue }}
-                {{ r.resultUnit || ('LAB_RESULTS.UNIT_UNKNOWN' | translate) }}</span
-              >
+              @if (r.valueWithheld) {
+                <span class="field-value" data-testid="lab-result-detail-withheld">{{
+                  'COMMON.VALUE_WITHHELD' | translate
+                }}</span>
+              } @else {
+                <span class="field-value"
+                  >{{ r.resultValue | labValue }}
+                  {{ r.resultUnit || ('LAB_RESULTS.UNIT_UNKNOWN' | translate) }}</span
+                >
+              }
               @if (detailPreviousText(); as prev) {
                 <!-- r44: the previous observation and the change, from the history already read. -->
                 {{ ' '

@@ -50,6 +50,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import com.example.hms.service.support.LabResultAdministrativeView;
 
 @Service
 @RequiredArgsConstructor
@@ -319,7 +320,10 @@ public class SuperAdminDashboardServiceImpl implements SuperAdminDashboardServic
         // never populated resultDate.
         var pageable = PageRequest.of(0, safeLimit,
             Sort.by(Sort.Order.desc("resultDate"), Sort.Order.desc(CREATED_AT)));
-        return labResultService.getLabResultsPage(pageable, locale).getContent();
+        // QA D5020 (class of D4152): the platform dashboard is an administrator's screen; it lists which test,
+        // for which patient and when, never the value.
+        return LabResultAdministrativeView.results(
+            labResultService.getLabResultsPage(pageable, locale).getContent());
     }
 
     @Override

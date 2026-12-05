@@ -684,3 +684,9 @@ tr.pending-row.foreign-row td:first-child {
     font-size: 1rem;
   }
 }
+
+/* QA D5020: an administrator's copy shows that a result value is withheld. */
+.muted {
+  color: var(--text-secondary);
+  font-style: italic;
+}

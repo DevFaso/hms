@@ -388,6 +388,23 @@ class SuperAdminDashboardServiceImplTest {
         assertThat(result).hasSize(1);
     }
 
+    /** QA D5020 (class of D4152): the platform dashboard is an administrator's screen: no result value. */
+    @Test
+    void d5020_recentLabResultsCarryNoValue() {
+        LabResultResponseDTO clinical = LabResultResponseDTO.builder().labTestName("Kaliémie")
+            .resultValue("6.9").resultUnit("mmol/L").severityFlag("CRITICAL").notes("n").build();
+        when(labResultService.getLabResultsPage(any(Pageable.class), any(Locale.class)))
+            .thenReturn(new PageImpl<>(List.of(clinical)));
+
+        assertThat(service.getRecentLabResults(5, Locale.ENGLISH)).singleElement().satisfies(r -> {
+            assertThat(r.getResultValue()).isNull();
+            assertThat(r.getResultUnit()).isNull();
+            assertThat(r.getSeverityFlag()).isNull();
+            assertThat(r.getNotes()).isNull();
+            assertThat(r.getLabTestName()).isEqualTo("Kaliémie");
+        });
+    }
+
     @Test
     void getRecentLabOrders_queriesRepositoryDirectlySorted() {
         LabOrder lo = new LabOrder();
@@ -592,7 +609,7 @@ class SuperAdminDashboardServiceImplTest {
         LabOrderResponseDTO labOrderDto = new LabOrderResponseDTO();
         when(labOrderMapper.toLabOrderResponseDTO(labOrder)).thenReturn(labOrderDto);
         // Lab results
-        LabResultResponseDTO labResult = LabResultResponseDTO.builder().build();
+        LabResultResponseDTO labResult = LabResultResponseDTO.builder().id("r-1").labTestName("Kaliémie").build();
         when(labResultService.getLabResultsPage(any(Pageable.class), any()))
             .thenReturn(new PageImpl<>(java.util.List.of(labResult)));
         // Lab test definitions
@@ -627,7 +644,11 @@ class SuperAdminDashboardServiceImplTest {
         assertThat(bundle.getEncounters()).containsExactly(enc);
         assertThat(bundle.getConsultations()).containsExactly(con);
         assertThat(bundle.getLabOrders()).containsExactly(labOrderDto);
-        assertThat(bundle.getLabResults()).containsExactly(labResult);
+        // QA D5020: the platform dashboard carries the administrator's copy of each result (no value).
+        assertThat(bundle.getLabResults()).singleElement().satisfies(r -> {
+            assertThat(r.getId()).isEqualTo("r-1");
+            assertThat(r.getLabTestName()).isEqualTo("Kaliémie");
+        });
         assertThat(bundle.getLabTestDefinitions()).containsExactly(testDef);
         assertThat(bundle.getAdmissions()).containsExactly(admDto);
         assertThat(bundle.getPrescriptions()).containsExactly(presDto);

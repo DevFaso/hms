@@ -101,6 +101,7 @@ class MessageDisclosureGuardTest {
         Map.entry("sms.pharmacy.refillReminder", 1),
         Map.entry("sms.phoneVerification.code", 1),
         Map.entry("sms.provider.authFailed", -1),
+        Map.entry("sms.provider.invalidSender", -1),
         Map.entry("sms.provider.rejected", -1),
         Map.entry("sms.provider.unknownOutcome", -1),
         Map.entry("sms.provider.unreachable", -1),

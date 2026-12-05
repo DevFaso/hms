@@ -37,6 +37,11 @@ public class PatientLabResultResponseDTO {
      */
     private boolean released;
     /**
+     * QA D5020: true on an administrator's copy, where the value, unit and reading are withheld; a screen prints
+     * « Non affiché » instead of an empty cell.
+     */
+    private boolean valueWithheld;
+    /**
      * QA D1016: this result corrects one the laboratory had already released
      * (the patient may have read the old value). The portal marks it.
      */
