@@ -59,6 +59,8 @@ public class DispenseMapper {
             .substitution(entity.isSubstitution())
             .substitutionReason(entity.getSubstitutionReason())
             .status(entity.getStatus() != null ? entity.getStatus().name() : null)
+            .closedCircuitEligible(com.example.hms.service.pharmacy.ClosedCircuitReturn.eligible(entity,
+                entity.getPharmacy()))
             .notes(entity.getNotes())
             .dispensedAt(entity.getDispensedAt())
             .verificationStatus(entity.getVerificationStatus() != null

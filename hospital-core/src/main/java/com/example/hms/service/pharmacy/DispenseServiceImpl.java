@@ -750,7 +750,7 @@ public class DispenseServiceImpl implements DispenseService {
      * The stock of a cancelled fill (Sonar S3776: split out of the cancel). QA D604: only what was not already
      * returned against the fill comes back; review of #1285: a controlled drug comes back into quarantine.
      */
-    private void reverseCancelledFillStock(Dispense dispense, UUID witnessedBy) {
+    private void reverseCancelledFillStock(Dispense dispense, UUID witnessedBy, boolean closedCircuit) {
         BigDecimal stillOut = dispense.getStockLot() != null ? notYetReturned(dispense) : BigDecimal.ZERO;
         if (stillOut.signum() > 0) {
             StockLot lot = dispense.getStockLot();
@@ -760,10 +760,15 @@ public class DispenseServiceImpl implements DispenseService {
             // of a witness, as it left.
             User witness = ControlledStockWitness.isControlled(item)
                     ? controlledStockWitness.resolve(witnessedBy, item, performer) : null;
-            // Review of #1285: a controlled drug that was handed over left the pharmacy's custody; whatever comes
-            // back is quarantined (the RETURN, then a QUARANTINE, the lot unchanged), never put straight back on sale.
-            // Other stock goes back: the cancel corrects a fill recorded in error.
-            boolean quarantine = StockQuarantine.quarantines(item, ReturnedStockCondition.INTACT, true);
+            // Owner decision 2026-12-05: a fill that was handed over left the pharmacy's custody; whatever comes
+            // back is quarantined (the RETURN, then a QUARANTINE, the lot unchanged), never put back on sale. The
+            // one exception is an inpatient dose that never left the establishment, signed off by a pharmacist.
+            com.example.hms.enums.ReturnedStockOrigin origin = com.example.hms.enums.ReturnedStockOrigin.PATIENT;
+            if (closedCircuit) {
+                ClosedCircuitReturn.require(dispense, item.getPharmacy(), roleValidator);
+                origin = com.example.hms.enums.ReturnedStockOrigin.CLOSED_CIRCUIT;
+            }
+            boolean quarantine = StockQuarantine.quarantines(item, ReturnedStockCondition.INTACT, origin);
             if (!quarantine) {
                 LocalDateTime now = LocalDateTime.now(clock);
                 stockLotRepository.incrementRemaining(lot.getId(), stillOut, now);
@@ -778,8 +783,7 @@ public class DispenseServiceImpl implements DispenseService {
                     .transactionType(StockTransactionType.RETURN)
                     .referenceId(dispense.getId())
                     .quantity(stillOut)
-                    .reason("Dispense cancelled — stock returned for prescription "
-                            + dispense.getPrescription().getId())
+                    .reason(cancelledFillReason(dispense, origin))
                     .performedByUser(performer)
                     .witnessedByUser(witness)
                     .build();
@@ -789,6 +793,13 @@ public class DispenseServiceImpl implements DispenseService {
                         ReturnedStockCondition.INTACT, performer, witness);
             }
         }
+    }
+
+    /** The RETURN row's reason; a closed-circuit return carries the pharmacist's sign-off. */
+    private static String cancelledFillReason(Dispense dispense, com.example.hms.enums.ReturnedStockOrigin origin) {
+        String reason = "Dispense cancelled — stock returned for prescription " + dispense.getPrescription().getId();
+        return origin == com.example.hms.enums.ReturnedStockOrigin.CLOSED_CIRCUIT
+                ? StockQuarantine.withClosedCircuitSignOff(reason) : reason;
     }
 
     private record LockedPreparedFill(Dispense dispense, Prescription prescription) {}
@@ -2153,6 +2164,12 @@ public class DispenseServiceImpl implements DispenseService {
     @Override
     @Transactional
     public DispenseResponseDTO cancelDispense(UUID id, UUID witnessedBy, String reason) {
+        return cancelDispense(id, witnessedBy, reason, false);
+    }
+
+    @Override
+    @Transactional
+    public DispenseResponseDTO cancelDispense(UUID id, UUID witnessedBy, String reason, boolean closedCircuit) {
         // QA D1069: a cancel voids the payment and returns the stock; it says
         // why, as an invoice cancel, a payment reversal and an adjustment do.
         String why = reason == null ? "" : reason.trim();
@@ -2204,7 +2221,7 @@ public class DispenseServiceImpl implements DispenseService {
         // returns of 2 and 3 then put 4 more back on cancel), counted under
         // the dispense row lock that a referenced return also takes, and the
         // reversal names the dispense so it counts as one of its returns.
-        reverseCancelledFillStock(dispense, witnessedBy);
+        reverseCancelledFillStock(dispense, witnessedBy, closedCircuit);
 
         Dispense saved = dispenseRepository.save(dispense);
         // Policy rule 6 (review of #1244): a cancelled fill owes nothing; its deferral gives the amount back.

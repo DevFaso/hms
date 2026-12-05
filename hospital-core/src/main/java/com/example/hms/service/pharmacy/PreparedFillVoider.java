@@ -151,7 +151,8 @@ public class PreparedFillVoider {
                     witness);
             return;
         }
-        if (StockQuarantine.quarantines(item, condition, false)) {
+        if (StockQuarantine.quarantines(item, condition,
+                com.example.hms.enums.ReturnedStockOrigin.PREPARED_FILL)) {
             User performer = support.resolveCurrentUser();
             stockTransactionRepository.save(StockTransaction.builder()
                     .inventoryItem(item)

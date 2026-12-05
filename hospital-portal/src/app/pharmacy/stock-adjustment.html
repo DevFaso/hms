@@ -494,17 +494,34 @@
                   </option>
                 }
               </select>
-              @if (returnCondition || selectedItem()?.controlled) {
+              @if (returnCondition || selectedItem()?.controlled || returnDispenseId) {
                 <small class="field-hint" data-testid="return-stock-fate">{{
-                  (returnGoesToQuarantine()
-                    ? selectedItem()?.controlled
-                      ? 'PHARMACY.STOCK_CONDITION_CONTROLLED_QUARANTINED'
-                      : 'PHARMACY.STOCK_CONDITION_QUARANTINED'
-                    : 'PHARMACY.STOCK_CONDITION_BACK_ON_SALE'
-                  ) | translate
+                  returnFateKey() | translate
                 }}</small>
               }
             </div>
+            <!-- A dispensed medicine never goes back on sale; the pharmacist may sign the one
+                 exception, an inpatient dose that never left the establishment. -->
+            @if (closedCircuitOffered()) {
+              <div class="field">
+                <label class="checkbox-label" for="retClosedCircuit">
+                  <input
+                    id="retClosedCircuit"
+                    type="checkbox"
+                    name="returnClosedCircuit"
+                    data-server-field="closedCircuit"
+                    data-testid="return-closed-circuit"
+                    aria-describedby="return-closed-circuit-hint"
+                    [(ngModel)]="returnClosedCircuit"
+                  />
+                  {{ 'PHARMACY.RETURN_CLOSED_CIRCUIT' | translate }}
+                </label>
+                {{ ' '
+                }}<small id="return-closed-circuit-hint" class="field-hint">{{
+                  'PHARMACY.RETURN_CLOSED_CIRCUIT_HINT' | translate
+                }}</small>
+              </div>
+            }
           </div>
         }
 

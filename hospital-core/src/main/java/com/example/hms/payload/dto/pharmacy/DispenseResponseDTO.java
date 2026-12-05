@@ -22,6 +22,13 @@ public class DispenseResponseDTO {
 
     private UUID id;
     private UUID prescriptionId;
+
+    /**
+     * Owner decision 2026-12-05: true when the fill is of an inpatient order from the hospital's own store. Its
+     * cancel may then carry a pharmacist's sign-off that the dose never left the establishment; any other cancelled
+     * fill goes to quarantine.
+     */
+    private boolean closedCircuitEligible;
     private UUID patientId;
     /** The patient as a person reads them (QA D102: the receipt showed the raw id). */
     private String patientName;

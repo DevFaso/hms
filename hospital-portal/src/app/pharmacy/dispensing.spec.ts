@@ -448,8 +448,48 @@ describe('DispensingComponent', () => {
     component.dispenseCancelReason = '  Erreur de patient  ';
     component.confirmWitnessedCancel();
 
-    expect(pharmacySvc.cancelDispense).toHaveBeenCalledWith('d-1', 'Erreur de patient', undefined);
+    expect(pharmacySvc.cancelDispense).toHaveBeenCalledWith(
+      'd-1',
+      'Erreur de patient',
+      undefined,
+      false,
+    );
     expect(toastSvc.success).toHaveBeenCalledWith('PHARMACY.DISPENSE_CANCELLED');
+  });
+
+  it('a cancelled fill goes to quarantine; a pharmacist may sign the closed circuit of an inpatient fill only', () => {
+    pharmacySvc.cancelDispense.and.returnValue(of({ data: { id: 'd-1' } } as any));
+    (authSvc as any).hasAnyRole = (roles: string[]) => roles.includes('ROLE_PHARMACIST');
+    // An outpatient fill: the sign-off is not offered, and never sent.
+    component.recentDispenses.set([{ id: 'd-1', status: 'COMPLETED' } as any]);
+    component.cancelDispense('d-1');
+    expect(component.cancelClosedCircuitOffered()).toBeFalse();
+    component.cancelClosedCircuit = true;
+    component.dispenseCancelReason = 'Erreur';
+    component.confirmWitnessedCancel();
+    expect(pharmacySvc.cancelDispense).toHaveBeenCalledWith('d-1', 'Erreur', undefined, false);
+
+    // An inpatient order's fill: offered, unticked by default, sent only when ticked.
+    component.recentDispenses.set([
+      { id: 'd-2', status: 'COMPLETED', closedCircuitEligible: true } as any,
+    ]);
+    component.cancelDispense('d-2');
+    expect(component.cancelClosedCircuitOffered()).toBeTrue();
+    expect(component.cancelClosedCircuit).toBeFalse();
+    component.cancelClosedCircuit = true;
+    component.dispenseCancelReason = 'Dose non administrée';
+    component.confirmWitnessedCancel();
+    expect(pharmacySvc.cancelDispense).toHaveBeenCalledWith(
+      'd-2',
+      'Dose non administrée',
+      undefined,
+      true,
+    );
+
+    // Someone who is not a pharmacist is not offered it.
+    (authSvc as any).hasAnyRole = () => false;
+    component.cancelDispense('d-2');
+    expect(component.cancelClosedCircuitOffered()).toBeFalse();
   });
 
   it('QA D1069: a cancel with no reason is refused where the reason is typed, never sent', () => {
@@ -853,7 +893,7 @@ describe('DispensingComponent', () => {
     component.cancelWitnessId = 'user-2';
     component.confirmWitnessedCancel();
     fixture.detectChanges();
-    expect(pharmacySvc.cancelDispense).toHaveBeenCalledWith('d-1', 'Mauvais lot', 'user-2');
+    expect(pharmacySvc.cancelDispense).toHaveBeenCalledWith('d-1', 'Mauvais lot', 'user-2', false);
     expect(el.querySelector('[data-testid="cancel-witness"]')).toBeNull();
   });
 
