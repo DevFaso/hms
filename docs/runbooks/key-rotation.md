@@ -1,0 +1,159 @@
+# Encryption key rotation
+
+How to rotate the two application encryption keys with the versioned key ring:
+
+| Ring | Protects | Stored format |
+|---|---|---|
+| Field encryption | every `@Convert(converter = EncryptedStringConverter.class)` column, the sealed notification arguments, the mobile push tokens | `gcm2:<keyId>:…` (keyed) and `gcm1:…` (from before key ids) |
+| TOTP secrets | `UserMfaEnrollment.totp_secret`, `pending_totp_secret` | `ENC2:<keyId>:…` (keyed) and `ENC:…` (from before key ids) |
+
+The two rings are independent: rotate one, the other, or both.
+
+This runbook names variables only. Never paste a key value into a ticket, a pull request, a chat, a
+log or this file.
+
+## How the ring works
+
+- Each stored value carries the id of the key that encrypted it. Decryption picks the key by that id.
+- Values written before key ids existed carry no id. They are read with the key that already existed
+  (`APP_ENCRYPTION_KEY`, `TOTP_ENCRYPTION_KEY`), whose id in the ring is `legacy`.
+- Encryption always uses the **active** key. Every other key in the ring is for decryption only.
+- With no new variable set, the existing key is the only key and the active one, and the application
+  reads and writes exactly what it did before. Nothing has to be configured to deploy this.
+- While `legacy` is the active key, new values keep the format from before key ids, so a build from
+  before the key ring can still read them. The keyed format appears only once another key is made active.
+
+## Variables
+
+| Variable | Ring | Meaning |
+|---|---|---|
+| `APP_ENCRYPTION_KEY` | field | The key that already exists (Base64 of 32 bytes). Its id is `legacy`. Unchanged. |
+| `APP_ENCRYPTION_KEYS` | field | Further keys: `id:base64,id:base64`. Optional. |
+| `APP_ENCRYPTION_ACTIVE_KEY_ID` | field | The id new values are encrypted under. Blank means `legacy`. Optional. |
+| `TOTP_ENCRYPTION_KEY` | TOTP | The key that already exists (64 hex characters). Its id is `legacy`. Unchanged. |
+| `TOTP_ENCRYPTION_KEYS` | TOTP | Further keys: `id:hex,id:hex`. Optional. |
+| `TOTP_ENCRYPTION_ACTIVE_KEY_ID` | TOTP | The id new secrets are encrypted under. Blank means `legacy`. Optional. |
+| `APP_ENCRYPTION_STARTUP_CHECK` | both | `warn` (default), `strict` or `off`. See "Startup check". |
+
+Key ids: 1 to 32 letters, digits or hyphens (for example `2026-12` or `k2`). `legacy` is reserved.
+An id is never reused for a different key.
+
+A malformed key, a duplicate id, or an active id that is not in the ring stops the application at
+startup, with a message that names the variable and the id and never the key.
+
+Generate a key on your own machine and put it straight into the secret store:
+
+```bash
+openssl rand -base64 32   # one field-encryption key
+openssl rand -hex 32      # one TOTP key
+```
+
+## Endpoints
+
+Both are for `ROLE_SUPER_ADMIN` only and answer with key ids, table and column names and counts.
+
+| Call | What it does |
+|---|---|
+| `GET /api/super-admin/encryption-keys/usage` | Scans the encrypted columns and reports, per ring: the active id, the configured ids, the ids the data names, `missingKeyIds` (named by data, not configured) and `staleKeyIds` (configured, not active, still used by data). |
+| `POST /api/super-admin/encryption-keys/re-encrypt?maxRows=N` | Moves up to `N` values (default 5 000, at most 100 000) from older keys to the active key. Returns an `outcome`. |
+| `GET /api/actuator/health/encryptionKeyRing` | The result of the last scan, in the health details (shown to `SUPER_ADMIN`). |
+
+The usage scan reads every encrypted table. Run it outside peak hours on a large database.
+
+## Rotation procedure
+
+Do dev first, end to end, then prod. Take a database backup (or confirm the last point-in-time
+recovery window) before step 3 on prod.
+
+1. **Stage the new key.** Add it to the list, leave the active id alone, deploy.
+
+   - `APP_ENCRYPTION_KEYS` = `<newId>:<new key>` (append to the list if it already has entries)
+   - `APP_ENCRYPTION_KEY` stays as it is.
+   - `APP_ENCRYPTION_ACTIVE_KEY_ID` stays unset.
+
+   Every running instance can now decrypt with the new key, and none writes with it yet. This is
+   what makes the next step safe during a rolling deploy.
+
+2. **Check.** `GET …/encryption-keys/usage`: the new id is in `configuredKeyIds`, `missingKeyIds` is
+   empty.
+
+3. **Make it active.** Set `APP_ENCRYPTION_ACTIVE_KEY_ID` = `<newId>`, deploy. New and updated values
+   are now written as `gcm2:<newId>:…`. Existing values still read with their own key.
+
+4. **Re-encrypt.** Call `POST …/encryption-keys/re-encrypt` and repeat until the outcome is
+   `COMPLETE`:
+
+   | Outcome | Meaning | Do |
+   |---|---|---|
+   | `COMPLETE` | Every value is on the active key. | Go to step 5. |
+   | `PARTIAL` | The row limit ended the run. | Call again. |
+   | `INCOMPLETE` | Some values were not moved: `missingKey` (their key id is not configured) or `unreadable` (they do not decrypt with their key), or a column's pass failed. | Put the missing key back in the list and call again. For `unreadable`, see "Troubleshooting". |
+   | `ALREADY_RUNNING` (HTTP 409) | A run is in progress on that instance. | Wait and call again. |
+
+   The run is safe to stop, repeat and run on several instances: a value is selected only while it is
+   on a key other than the active one, and it is replaced only if it has not changed since it was
+   read. Each run writes one `CONFIGURATION_CHANGED` audit event (entity `ENCRYPTION_KEY_RING`) with
+   its counts and key ids.
+
+5. **Confirm.** `GET …/encryption-keys/usage`: `referencedKeyIds` is the active id only and
+   `staleKeyIds` is empty. Check `columnsNotScanned` and `unsupportedMappings` are empty too; a column
+   listed there was not read, so the answer does not cover it.
+
+6. **Retire the old key.** Only after step 5, and after the retention period of any backup you may
+   still need to restore (a restored backup needs the key its values were written with):
+
+   - Remove the old entry from `APP_ENCRYPTION_KEYS`.
+   - To retire the `legacy` key itself, see the note below first.
+   - Deploy this one with `APP_ENCRYPTION_STARTUP_CHECK=strict`, so that a value still naming the
+     retired key stops the deploy instead of failing later on a read. Set it back to `warn` afterwards.
+
+The TOTP ring follows the same six steps with `TOTP_ENCRYPTION_KEYS` and
+`TOTP_ENCRYPTION_ACTIVE_KEY_ID`. The re-encryption call and the usage scan cover both rings at once.
+
+### Retiring the `legacy` field key
+
+`APP_ENCRYPTION_KEY` has a second use: the lookup index of the patient national unique identifier
+(`patients.national_unique_id_hash`) is derived from it. That index does not rotate with the ring.
+Keep `APP_ENCRYPTION_KEY` configured, even after every value has moved to another key, until the
+index is rebuilt under a new key; removing it makes the identifier search and its duplicate check
+unavailable. Rebuilding the index is a separate change.
+
+`TOTP_ENCRYPTION_KEY` has no second use. To retire the legacy TOTP key, set the variable to an empty
+value (the variable itself must stay defined on prod and dev, where it has no default) once
+`TOTP_ENCRYPTION_ACTIVE_KEY_ID` names a key of `TOTP_ENCRYPTION_KEYS`. The same holds for
+`APP_ENCRYPTION_KEY` on prod once the national-identifier index no longer needs it.
+
+### Rolling back
+
+- Before step 3: remove the staged entry. Nothing was written with it.
+- After step 3: set `APP_ENCRYPTION_ACTIVE_KEY_ID` back to the previous id (or unset it for `legacy`)
+  and **keep the new key in the list**: values already written with it still need it. Running the
+  re-encryption then moves them back to the active key.
+- A build from before the key ring cannot read `gcm2:` or `ENC2:` values. Once step 3 has written
+  some, run the re-encryption back to `legacy` before deploying such a build.
+
+## Startup check
+
+`APP_ENCRYPTION_STARTUP_CHECK` decides what happens at startup when the stored data names a key id
+that is not configured:
+
+| Value | Behaviour |
+|---|---|
+| `warn` (default) | The scan runs in the background after startup. A missing id is logged as an error and listed under `missingKeyIds` in `/api/actuator/health/encryptionKeyRing`. A column the scan could not read is logged as a warning, by name, and listed under `scanGaps`; the status is then `UNKNOWN`, not `UP`. The boot is never held and the health status is never `DOWN`. |
+| `strict` | The scan runs before the application accepts traffic. A missing id stops the boot, and so does a scan that did not read every encrypted column (a failed query, an attribute under `unsupportedMappings`): a value under the retired key can sit in what was not read. The message names what was not read. Slower on a large database: use it for the deploy that retires a key. |
+| `off` | No scan at startup. The usage endpoint still runs one on request. |
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Startup fails naming `…ACTIVE_KEY_ID` | The active id is not in the ring. | Add the key to the list, or correct the id. |
+| Startup fails with "must decode to exactly 32 bytes" | A key was truncated or pasted with extra characters. | Set the variable again from the secret store. |
+| `missingKeyIds` is not empty | A key was removed while values still name it. | Put the key back under the same id. |
+| `missingKeyIds` contains `(malformed)` | A stored value has a `gcm2:` / `ENC2:` prefix and no readable key id. It was not written by the application. | Find the rows by their prefix and correct them by hand. |
+| `unreadable` > 0 in a re-encryption run | The value does not decrypt with the key of its id: the key under that id is not the one that wrote it, or the value is damaged. | Check the key under that id. The run leaves such values untouched. |
+| Log line "Encryption key ring failure at path …" and a 500 | A read met a value whose key is missing or wrong. | As above; the log names the key id. |
+
+## What is logged
+
+Key ids, table and column names and counts. Never a key, a stored value, a decrypted value or a row id.

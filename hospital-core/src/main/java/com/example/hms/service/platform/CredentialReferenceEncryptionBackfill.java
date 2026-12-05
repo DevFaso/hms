@@ -22,7 +22,7 @@ import java.util.Map;
  * non-{@code gcm1:} values verbatim, so credentials written before the
  * converter existed would stay plaintext at rest indefinitely unless
  * their row happened to be rewritten. This runner closes that gap: on
- * startup it finds every legacy value (no {@code gcm1:} prefix),
+ * startup it finds every legacy value (no {@code gcm1:} or {@code gcm2:} prefix),
  * encrypts it with the configured key, and writes the ciphertext back.
  * Re-running is a no-op — the prefix check is the idempotency guard.
  *
@@ -47,19 +47,19 @@ public class CredentialReferenceEncryptionBackfill {
         new Target("organization_platform_services.api_key_reference",
             "SELECT id, api_key_reference AS val FROM platform.organization_platform_services"
                 + " WHERE api_key_reference IS NOT NULL AND api_key_reference <> ''"
-                + " AND api_key_reference NOT LIKE 'gcm1:%'",
+                + " AND api_key_reference NOT LIKE 'gcm1:%' AND api_key_reference NOT LIKE 'gcm2:%'",
             "UPDATE platform.organization_platform_services SET api_key_reference = ?"
                 + " WHERE id = ?"),
         new Target("hospital_platform_service_links.credentials_reference",
             "SELECT id, credentials_reference AS val FROM platform.hospital_platform_service_links"
                 + " WHERE credentials_reference IS NOT NULL AND credentials_reference <> ''"
-                + " AND credentials_reference NOT LIKE 'gcm1:%'",
+                + " AND credentials_reference NOT LIKE 'gcm1:%' AND credentials_reference NOT LIKE 'gcm2:%'",
             "UPDATE platform.hospital_platform_service_links SET credentials_reference = ?"
                 + " WHERE id = ?"),
         new Target("department_platform_service_links.credentials_reference",
             "SELECT id, credentials_reference AS val FROM platform.department_platform_service_links"
                 + " WHERE credentials_reference IS NOT NULL AND credentials_reference <> ''"
-                + " AND credentials_reference NOT LIKE 'gcm1:%'",
+                + " AND credentials_reference NOT LIKE 'gcm1:%' AND credentials_reference NOT LIKE 'gcm2:%'",
             "UPDATE platform.department_platform_service_links SET credentials_reference = ?"
                 + " WHERE id = ?"));
 
@@ -70,7 +70,7 @@ public class CredentialReferenceEncryptionBackfill {
     @EventListener(ApplicationReadyEvent.class)
     @Transactional
     public void backfill() {
-        if (EncryptionKeyHolder.getKey() == null) {
+        if (!EncryptionKeyHolder.isConfigured()) {
             log.info("Credential-reference encryption backfill skipped: no encryption key configured");
             return;
         }

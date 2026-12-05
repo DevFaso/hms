@@ -1,37 +1,39 @@
 package com.example.hms.security;
 
+import com.example.hms.security.crypto.EncryptionKeyRing;
+import com.example.hms.security.crypto.EncryptionKeyRingException;
+import com.example.hms.security.crypto.KeyRingCipher;
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
 
-import javax.crypto.Cipher;
-import javax.crypto.SecretKey;
-import javax.crypto.spec.GCMParameterSpec;
-import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
-import java.util.Base64;
-
 /**
  * JPA {@link AttributeConverter} that transparently encrypts {@link String}
- * columns at rest using AES-256-GCM with per-row random IVs.
+ * columns at rest using AES-256-GCM with per-row random IVs, under the key
+ * ring of {@link EncryptionKeyHolder}.
  *
  * <h2>Wire format</h2>
- * Encrypted values are stored as:
- * <pre>gcm1:&lt;Base64(iv || ciphertext+tag)&gt;</pre>
- * The {@code gcm1:} version prefix lets us roll the algorithm later without
- * a destructive migration.
+ * <ul>
+ *   <li>{@code gcm2:<keyId>:<Base64(iv || ciphertext+tag)>}: encrypted with
+ *       the ring key of that id.</li>
+ *   <li>{@code gcm1:<Base64(iv || ciphertext+tag)>}: the format from before
+ *       key ids. Read with the ring's {@code legacy} key
+ *       ({@code app.encryption.key}), and still written while that key is the
+ *       active one.</li>
+ * </ul>
+ * Writes always use the ring's active key; reads pick the key the stored value
+ * names. See {@link KeyRingCipher} and {@code docs/runbooks/key-rotation.md}.
  *
  * <h2>Migration safety</h2>
  * <ul>
- *   <li>{@code null} ↔ {@code null}, blank string ↔ blank string — never
+ *   <li>{@code null} ↔ {@code null}, empty string ↔ empty string — never
  *       encrypted, so empty PHI columns stay readable in DB tooling.</li>
- *   <li>On read, any value <em>without</em> the {@code gcm1:} prefix is
+ *   <li>On read, any value <em>without</em> one of the two prefixes is
  *       returned verbatim, allowing legacy plaintext rows to coexist with
  *       freshly encrypted writes during a rolling migration.</li>
  * </ul>
  *
  * <h2>Configuration</h2>
- * Requires {@code app.encryption.key} (Base64-encoded 32 bytes) — see
- * {@link EncryptionKeyHolder}. Apply per field using
+ * See {@link EncryptionKeyHolder}. Apply per field using
  * {@code @Convert(converter = EncryptedStringConverter.class)} — never set
  * {@code autoApply=true} (that would silently encrypt every String column).
  *
@@ -40,16 +42,17 @@ import java.util.Base64;
 @Converter(autoApply = false)
 public class EncryptedStringConverter implements AttributeConverter<String, String> {
 
-    /** Version tag for the current encryption scheme (AES-GCM v1). */
-    static final String VERSION_PREFIX = "gcm1:";
+    /** Prefix of the format from before key ids (AES-GCM, legacy key). */
+    public static final String VERSION_PREFIX = "gcm1:";
 
-    /** GCM authentication-tag length in bits (NIST SP 800-38D). */
-    private static final int GCM_TAG_LENGTH_BITS = 128;
+    /** Prefix of the format that carries a key id. */
+    public static final String KEYED_PREFIX = "gcm2:";
 
-    /** GCM IV length in bytes (NIST recommends 12 for performance + safety). */
-    private static final int GCM_IV_LENGTH_BYTES = 12;
+    /** The one cipher of this family: every field value goes through it. */
+    public static final KeyRingCipher CIPHER = new KeyRingCipher(VERSION_PREFIX, KEYED_PREFIX, "PHI column");
 
-    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final String NOT_CONFIGURED =
+        "app.encryption.key is not configured — cannot encrypt/decrypt PHI columns";
 
     @Override
     public String convertToDatabaseColumn(String attribute) {
@@ -59,25 +62,7 @@ public class EncryptedStringConverter implements AttributeConverter<String, Stri
         if (attribute.isEmpty()) {
             return attribute;
         }
-        SecretKey key = requireKey();
-        try {
-            byte[] iv = new byte[GCM_IV_LENGTH_BYTES];
-            SECURE_RANDOM.nextBytes(iv);
-
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv));
-            byte[] cipherText = cipher.doFinal(attribute.getBytes(StandardCharsets.UTF_8));
-
-            byte[] combined = new byte[iv.length + cipherText.length];
-            System.arraycopy(iv, 0, combined, 0, iv.length);
-            System.arraycopy(cipherText, 0, combined, iv.length, cipherText.length);
-
-            return VERSION_PREFIX + Base64.getEncoder().encodeToString(combined);
-        } catch (RuntimeException ex) {
-            throw ex;
-        } catch (Exception ex) {
-            throw new IllegalStateException("Failed to encrypt PHI column", ex);
-        }
+        return CIPHER.encrypt(requireRing(), attribute);
     }
 
     @Override
@@ -85,38 +70,18 @@ public class EncryptedStringConverter implements AttributeConverter<String, Stri
         if (dbData == null) {
             return null;
         }
-        if (dbData.isEmpty() || !dbData.startsWith(VERSION_PREFIX)) {
+        if (dbData.isEmpty() || !CIPHER.isCiphertext(dbData)) {
             // Legacy plaintext value written before encryption was enabled.
             return dbData;
         }
-        SecretKey key = requireKey();
-        try {
-            byte[] combined = Base64.getDecoder().decode(dbData.substring(VERSION_PREFIX.length()));
-            if (combined.length <= GCM_IV_LENGTH_BYTES) {
-                throw new IllegalStateException("Ciphertext shorter than IV");
-            }
-            byte[] iv = new byte[GCM_IV_LENGTH_BYTES];
-            byte[] cipherText = new byte[combined.length - GCM_IV_LENGTH_BYTES];
-            System.arraycopy(combined, 0, iv, 0, iv.length);
-            System.arraycopy(combined, iv.length, cipherText, 0, cipherText.length);
-
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv));
-            byte[] plain = cipher.doFinal(cipherText);
-            return new String(plain, StandardCharsets.UTF_8);
-        } catch (RuntimeException ex) {
-            throw ex;
-        } catch (Exception ex) {
-            throw new IllegalStateException("Failed to decrypt PHI column", ex);
-        }
+        return CIPHER.decrypt(requireRing(), dbData);
     }
 
-    private static SecretKey requireKey() {
-        SecretKey key = EncryptionKeyHolder.getKey();
-        if (key == null) {
-            throw new IllegalStateException(
-                    "app.encryption.key is not configured — cannot encrypt/decrypt PHI columns");
+    private static EncryptionKeyRing requireRing() {
+        EncryptionKeyRing ring = EncryptionKeyHolder.getRing();
+        if (ring.isEmpty()) {
+            throw new EncryptionKeyRingException(NOT_CONFIGURED);
         }
-        return key;
+        return ring;
     }
 }
