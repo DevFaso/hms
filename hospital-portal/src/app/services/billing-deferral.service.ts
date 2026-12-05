@@ -115,7 +115,10 @@ export interface HospitalBillingPolicy {
   alwaysAllowedRefundReasons?: MedicineRefundReason[] | null;
   /** Above this amount (F CFA) only a hospital administrator approves a refund. */
   refundAdminThreshold?: number | null;
-  /** The version of this copy; sent back with a change so a save made on an older copy is refused. */
+  /**
+   * The version of this copy; sent back with a change so a save made on an older copy is refused.
+   * -1 when the hospital has no stored policy yet (the defaults).
+   */
   policyVersion?: number | null;
   updatedAt?: string | null;
   canEdit: boolean;

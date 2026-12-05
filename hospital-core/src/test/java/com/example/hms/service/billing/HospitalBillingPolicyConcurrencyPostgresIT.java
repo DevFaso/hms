@@ -201,4 +201,28 @@ class HospitalBillingPolicyConcurrencyPostgresIT {
             .hasMessageContaining("Rechargez-la");
         assertThat(storedThreshold()).isEqualByComparingTo("20000");
     }
+
+    @Test
+    @DisplayName("two admins load the defaults, A saves a lower threshold: B's stale save is refused")
+    void twoAdminsLoadTheDefaults_theSecondSaveIsRefused() {
+        HospitalBillingPolicyDTO seenByA = tx.execute(status -> service.current());
+        HospitalBillingPolicyDTO seenByB = tx.execute(status -> service.current());
+        assertThat(seenByA.getPolicyVersion()).isEqualTo(HospitalBillingPolicyService.NO_ROW_YET);
+        assertThat(seenByB.getPolicyVersion()).isEqualTo(HospitalBillingPolicyService.NO_ROW_YET);
+
+        HospitalBillingPolicyDTO savedByA = save(new HospitalBillingPolicyUpdateDTO(null, null, null,
+            new BigDecimal("20000"), seenByA.getPolicyVersion()));
+        assertThat(savedByA.getPolicyVersion()).isNotEqualTo(HospitalBillingPolicyService.NO_ROW_YET);
+
+        // B still holds the defaults (threshold 50 000) and toggles something else: nothing of A's is put back.
+        assertThatThrownBy(() -> save(new HospitalBillingPolicyUpdateDTO(null, null,
+                Set.of(MedicineRefundReason.GOODWILL), new BigDecimal("50000"), seenByB.getPolicyVersion())))
+            .isInstanceOf(ConflictException.class);
+        assertThat(storedThreshold()).isEqualByComparingTo("20000");
+
+        // On the current copy, B's change lands.
+        HospitalBillingPolicyDTO current = tx.execute(status -> service.current());
+        assertThat(save(new HospitalBillingPolicyUpdateDTO(null, null, Set.of(MedicineRefundReason.GOODWILL), null,
+            current.getPolicyVersion())).getRefundAdminThreshold()).isEqualByComparingTo("20000");
+    }
 }

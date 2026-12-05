@@ -401,6 +401,16 @@ describe('BillingDeferralsComponent (policy rule 6: the work list)', () => {
     expect(fixture.componentInstance.policy()?.policyVersion).toBe(5);
   });
 
+  it('a form opened on the defaults says so: the server refuses it once somebody has saved', () => {
+    render([], policy({ refundAdminThreshold: 50000, policyVersion: -1 }));
+    api.updatePolicy.and.returnValue(of({ data: policy({ policyVersion: 0 }) }) as never);
+    fixture.componentInstance.saveRefundThreshold('20000');
+    expect(api.updatePolicy).toHaveBeenCalledOnceWith({
+      refundAdminThreshold: 20000,
+      policyVersion: -1,
+    });
+  });
+
   it('the policy is read-only for whoever is not a hospital admin', () => {
     const host = render([], policy({ canEdit: false }));
     expect(

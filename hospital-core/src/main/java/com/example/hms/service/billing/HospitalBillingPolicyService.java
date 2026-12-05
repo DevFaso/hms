@@ -63,7 +63,9 @@ public class HospitalBillingPolicyService {
         }
         HospitalBillingPolicy policy = policyRepository.findByHospitalId(hospitalId)
                 .orElseGet(() -> HospitalBillingPolicy.builder().hospitalId(hospitalId).build());
-        // The change was made on a copy that is no longer the current one: refused, never merged blindly.
+        // The change was made on a copy that is no longer the current one: refused, never merged blindly. A form
+        // opened on the defaults (no row yet) carries NO_ROW_YET: it creates the row or is refused, it never
+        // overwrites a first save made since. The create itself is an insert; two at once meet on the unique key.
         if (body != null && body.getPolicyVersion() != null && !body.getPolicyVersion().equals(versionOf(policy))) {
             throw changedMeanwhile();
         }
@@ -95,9 +97,15 @@ public class HospitalBillingPolicyService {
         return new com.example.hms.exception.ConflictException(MessageUtil.resolve(CHANGED_MEANWHILE_KEY));
     }
 
-    /** The version a reader was given: 0 for a hospital that never saved a policy. */
+    /**
+     * What a reader is given for a hospital that never saved a policy. It is not a version any stored row can
+     * hold (the first save writes 0), so a form opened on the defaults is refused once somebody has saved.
+     */
+    public static final long NO_ROW_YET = -1L;
+
+    /** The version a reader was given: the stored row's, or {@link #NO_ROW_YET} when there is no row. */
     private static Long versionOf(HospitalBillingPolicy policy) {
-        return policy != null && policy.getVersion() != null ? policy.getVersion() : 0L;
+        return policy != null && policy.getVersion() != null ? policy.getVersion() : NO_ROW_YET;
     }
 
     /** The largest threshold a hospital may set: above it the amount column would not hold the refund itself. */

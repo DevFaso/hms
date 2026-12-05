@@ -281,4 +281,31 @@ class HospitalBillingPolicyServiceTest {
         assertThatThrownBy(updating(new HospitalBillingPolicyUpdateDTO(true, null, null, null)))
                 .isInstanceOf(com.example.hms.exception.ConflictException.class);
     }
+
+    @Test
+    void aFormOpenedOnTheDefaultsNeverOverwritesAFirstSave() {
+        // No row yet: the reader is given a version no stored row can hold.
+        when(policyRepository.findByHospitalId(hospitalId)).thenReturn(Optional.empty());
+        assertThat(service.current().getPolicyVersion()).isEqualTo(HospitalBillingPolicyService.NO_ROW_YET);
+
+        // Another administrator saves first: the row now exists, at Hibernate's first version, 0.
+        HospitalBillingPolicy stored = HospitalBillingPolicy.builder().hospitalId(hospitalId)
+                .refundAdminThreshold(new java.math.BigDecimal("20000.00")).version(0L).build();
+        when(policyRepository.findByHospitalId(hospitalId)).thenReturn(Optional.of(stored));
+
+        assertThatThrownBy(updating(new HospitalBillingPolicyUpdateDTO(null, null, null,
+                new java.math.BigDecimal("90000"), HospitalBillingPolicyService.NO_ROW_YET)))
+                .isInstanceOf(com.example.hms.exception.ConflictException.class);
+        verify(policyRepository, never()).saveAndFlush(any());
+        assertThat(stored.getRefundAdminThreshold()).isEqualByComparingTo("20000");
+    }
+
+    @Test
+    void theFirstSaveFromTheDefaultsCreatesTheRow() {
+        when(policyRepository.findByHospitalId(hospitalId)).thenReturn(Optional.empty());
+
+        assertThat(service.update(new HospitalBillingPolicyUpdateDTO(null, null, null,
+                new java.math.BigDecimal("20000"), HospitalBillingPolicyService.NO_ROW_YET))
+                .getRefundAdminThreshold()).isEqualByComparingTo("20000");
+    }
 }

@@ -30,8 +30,9 @@ public class HospitalBillingPolicyUpdateDTO {
     /** The amount (whole francs CFA, 0 or more) above which only a hospital administrator approves a refund. */
     private java.math.BigDecimal refundAdminThreshold;
     /**
-     * V511: the version of the policy the change was made on. When given, a policy changed since is refused (409)
-     * instead of being overwritten. Left out: only saves that overlap in time are refused.
+     * V511: the version of the policy the change was made on (-1 for a form opened on the defaults, before any
+     * row existed). When given, a policy changed or first saved since is refused (409) instead of being
+     * overwritten. Left out: only saves that overlap in time are refused.
      */
     private Long policyVersion;
 

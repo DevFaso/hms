@@ -38,7 +38,10 @@ public class HospitalBillingPolicyDTO {
     /** Above this amount (whole francs CFA) only a hospital administrator approves a refund. */
     private java.math.BigDecimal refundAdminThreshold;
 
-    /** V511: the version of the copy that was read; sent back with a change so a stale save is refused. */
+    /**
+     * V511: the version of the copy that was read; sent back with a change so a stale save is refused. -1 when
+     * the hospital has no stored policy yet (the defaults), which no stored row ever holds.
+     */
     private Long policyVersion;
     private LocalDateTime updatedAt;
 
