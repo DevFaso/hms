@@ -1,3 +1,4 @@
+import { AuthService } from '../auth/auth.service';
 import { TestBed } from '@angular/core/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Observable, of, NEVER, throwError } from 'rxjs';
@@ -14,6 +15,9 @@ type PharmaciesPage =
 describe('StockAdjustmentComponent (D82 / D108)', () => {
   let svc: jasmine.SpyObj<PharmacyService>;
   let toast: jasmine.SpyObj<ToastService>;
+  /** Whether the signed-in user is a pharmacist (the closed-circuit sign-off is theirs alone). */
+  let pharmacist = false;
+  afterEach(() => (pharmacist = false));
 
   function create(): StockAdjustmentComponent {
     svc = jasmine.createSpyObj<PharmacyService>('PharmacyService', [
@@ -52,6 +56,7 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
       providers: [
         { provide: PharmacyService, useValue: svc },
         { provide: ToastService, useValue: toast },
+        { provide: AuthService, useValue: { hasAnyRole: () => pharmacist } },
       ],
     });
     return TestBed.createComponent(StockAdjustmentComponent).componentInstance;
@@ -561,8 +566,52 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
 
       c.returnCondition = 'DAMAGED';
       expect(c.returnGoesToQuarantine()).toBeTrue();
+      // A dispensed medicine never goes back on sale, intact or not.
       c.returnCondition = 'INTACT';
+      expect(c.returnGoesToQuarantine()).toBeTrue();
+      expect(c.returnFateKey()).toBe('PHARMACY.STOCK_CONDITION_DISPENSED_QUARANTINED');
+      // An intact return that names no fill (stock back from another store) still goes back.
+      c.returnDispenseId = '';
       expect(c.returnGoesToQuarantine()).toBeFalse();
+      expect(c.returnFateKey()).toBe('PHARMACY.STOCK_CONDITION_BACK_ON_SALE');
+    });
+
+    it('closed circuit: offered to a pharmacist for an inpatient fill only, and sent only when ticked', () => {
+      pharmacist = true;
+      const c = create();
+      svc.recordTransaction.and.returnValue(NEVER);
+      openReturn(c);
+      c.returnDispenseId = fill.dispenseId;
+      c.returnCondition = 'INTACT';
+      // An outpatient fill: never offered, never sent.
+      expect(c.closedCircuitOffered()).toBeFalse();
+      c.returnClosedCircuit = true;
+      c.submitForm();
+      expect(svc.recordTransaction.calls.mostRecent().args[0].closedCircuit).toBeUndefined();
+
+      c.saving.set(false);
+      svc.listReturnableDispenses.and.returnValue(
+        of({ data: [{ ...fill, closedCircuitEligible: true }] }) as never,
+      );
+      c.loadReturnableDispenses();
+      c.returnDispenseId = fill.dispenseId;
+      c.onReturnDispenseChange();
+      expect(c.closedCircuitOffered()).toBeTrue();
+      expect(c.returnClosedCircuit).toBeFalse();
+      expect(c.returnGoesToQuarantine()).toBeTrue();
+      c.returnClosedCircuit = true;
+      expect(c.returnGoesToQuarantine()).toBeFalse();
+      // Damaged units are quarantined even when signed.
+      c.returnCondition = 'DAMAGED';
+      expect(c.returnGoesToQuarantine()).toBeTrue();
+      c.returnCondition = 'INTACT';
+      c.submitForm();
+      expect(svc.recordTransaction.calls.mostRecent().args[0].closedCircuit).toBeTrue();
+
+      // Someone who is not a pharmacist is not offered it.
+      pharmacist = false;
+      expect(c.closedCircuitOffered()).toBeFalse();
+      expect(c.returnGoesToQuarantine()).toBeTrue();
     });
 
     it('QA D3409: the fills are listed before a lot is chosen, and choosing one takes its lot', () => {

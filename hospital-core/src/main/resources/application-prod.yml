@@ -31,6 +31,14 @@ spring:
     user: ${LIQUIBASE_USERNAME:postgres}
     password: ${LIQUIBASE_PASSWORD:${SPRING_DATASOURCE_PASSWORD:}}
     url: ${LIQUIBASE_URL:${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/hospital_db}}
+  # Mail goes to a public SMTP relay on port 587. STARTTLS is enabled in
+  # application.properties but only opportunistically: a relay (or anything in
+  # between) that does not offer it would get the message and the credentials
+  # in clear. Production requires it and checks the relay's certificate name.
+  mail:
+    properties:
+      "[mail.smtp.starttls.required]": true
+      "[mail.smtp.ssl.checkserveridentity]": true
 
 logging:
   level:

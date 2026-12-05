@@ -1,3 +1,4 @@
+import { AuthService } from '../auth/auth.service';
 import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
@@ -171,6 +172,7 @@ describe('Stock return refund prompt (QA D2676)', () => {
         { provide: PharmacyService, useValue: svc },
         { provide: PharmacyMoneyService, useValue: m },
         { provide: ToastService, useValue: toast() },
+        { provide: AuthService, useValue: { hasAnyRole: () => false } },
       ],
     });
     const fixture = TestBed.createComponent(StockAdjustmentComponent);

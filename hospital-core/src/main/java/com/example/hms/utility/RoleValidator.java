@@ -51,7 +51,9 @@ public class RoleValidator {
     private final UserRoleHospitalAssignmentRepository assignmentRepository;
     private final ActingScopeResolver actingScopeResolver;
 
-    /* =========================================
+    /* ==================================    }
+
+    /**
        Authority helpers (JWT/global authorities)
        ========================================= */
     private Set<String> expandCodes(String base) {
@@ -118,7 +120,9 @@ public class RoleValidator {
         return hasAnyAuthority(HOSPITAL_ADMIN_ROLE, DOCTOR_ROLE, PHYSICIAN_ROLE, NURSE_ROLE, MIDWIFE_ROLE,"STAFF","RECEPTIONIST","SUPER_ADMIN");
     }
 
-    /* =========================================
+    /* ==================================    }
+
+    /**
        Current principal helpers
        ========================================= */
     /**
@@ -182,7 +186,9 @@ public class RoleValidator {
         return assignmentRepository.findFirstByUser_IdAndHospital_IdAndActiveTrue(uid, hid).orElse(null);
     }
 
-    /* =========================================
+    /* ==================================    }
+
+    /**
        Hospital‑scoped role checks (DB-backed)
        ========================================= */
     private Set<String> expandCodesForDb(String base) {
@@ -514,6 +520,14 @@ public class RoleValidator {
         return hasAnyCode(userId, hospitalId, PHARMACIST_ROLE, HOSPITAL_ADMIN_ROLE);
     }
 
+    /**
+     * Owner decision 2026-12-05: who may say that an inpatient dose never left the establishment, so that it goes
+     * back on the shelf instead of to quarantine: a pharmacist on an assignment at {@code hospitalId}, nobody else.
+     */
+    public boolean canSignOffClosedCircuitReturn(UUID userId, UUID hospitalId) {
+        return userId != null && hospitalId != null && hasAnyCode(userId, hospitalId, PHARMACIST_ROLE);
+    }
+
     /** QA D2676: who hands an approved pharmacy refund to the patient. */
     public boolean canPayPharmacyRefund(UUID userId, UUID hospitalId) {
         return hasAnyCode(userId, hospitalId, PHARMACIST_ROLE, HOSPITAL_ADMIN_ROLE, BILLING_SPECIALIST_ROLE);
@@ -650,7 +664,9 @@ public class RoleValidator {
 
     public boolean isAnyActiveRole(UUID userId) { return assignmentRepository.existsByUserIdAndActiveTrue(userId); }
 
-    /* =========================================
+    /* ==================================    }
+
+    /**
        Convenience
        ========================================= */
     /**

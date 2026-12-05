@@ -172,6 +172,19 @@ class OrangeSmsGatewayImplTest {
     }
 
     @Test
+    @DisplayName("D5800: the provider only receives normalised text, never an ô or a typographic quote")
+    void providerReceivesNormalisedText() {
+        tokenAnswers.add(Answer.of(200, token(TOKEN_1, "3600")));
+        sendAnswers.add(accepted("r1"));
+
+        gateway("", false).sendSms(List.of("+22670707070"), "Contactez l’hôpital à Gué", null);
+
+        assertThat(sendRequests).hasSize(1);
+        assertThat(sendRequests.get(0).body()).contains("Contactez l'hopital a Gué")
+            .doesNotContain("ô").doesNotContain("’");
+    }
+
+    @Test
     @DisplayName("the token is replaced shortly before it expires, not after a failed send")
     void tokenRefreshedBeforeExpiry() {
         tokenAnswers.add(Answer.of(200, token(TOKEN_1, "3600")));

@@ -5,7 +5,7 @@
 # content-addressable cache for every subsequent layer, forcing a clean
 # rebuild against this (correct) frontend Dockerfile.
 # Build stage
-FROM node:24-alpine AS build
+FROM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS build
 
 WORKDIR /app
 
@@ -34,7 +34,7 @@ RUN node scripts/write-csp-script-hashes.mjs dist/hospital-portal/browser/index.
       nginx/security-headers.conf /app/security-headers.conf
 
 # Runtime stage — nginx to serve static files
-FROM nginx:alpine
+FROM nginx:alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
 
 # Remove default nginx config
 RUN rm /etc/nginx/conf.d/default.conf

@@ -405,12 +405,17 @@ class SmsPartnerNotificationChannelTest {
         when(prescriptions.save(any())).thenAnswer(inv -> inv.getArgument(0));
         var exchange = new PartnerExchangeService(decisions, prescriptions, channel, new PartnerSmsReplyParser(), audit,
             prescriber, new WithdrawnOrderPartnerHandler(decisions, channel, audit, prescriber), stay, "226");
-        var controller = new com.example.hms.controller.pharmacy.PartnerSmsWebhookController(exchange);
+        var controller = new com.example.hms.controller.pharmacy.PartnerSmsWebhookController(exchange,
+            tools.jackson.databind.json.JsonMapper.builder().build(), java.time.Clock.systemUTC());
         org.springframework.test.util.ReflectionTestUtils.setField(controller, "configuredSecret", "local-test-only");
         var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(controller).build();
+        String webhookBody = "{\"from\":\"+22670000000\",\"body\":\"" + action + " " + token + "\"}";
+        long sentAt = java.time.Instant.now().getEpochSecond();
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/webhooks/partner-sms")
-            .header("X-HMS-Partner-Signature", "local-test-only").contentType("application/json")
-            .content("{\"from\":\"+22670000000\",\"body\":\"" + action + " " + token + "\"}"))
+            .header("X-HMS-Partner-Signature",
+                com.example.hms.service.webhook.WebhookSigner.sign("local-test-only", sentAt, webhookBody))
+            .header("X-HMS-Partner-Timestamp", String.valueOf(sentAt)).contentType("application/json")
+            .content(webhookBody))
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.status").value("applied"));
         if (verified) verify(smsService).send(eq("+22670111111"), anyString());

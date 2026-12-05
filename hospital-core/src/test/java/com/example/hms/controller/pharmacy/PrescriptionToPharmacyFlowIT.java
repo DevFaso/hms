@@ -127,6 +127,7 @@ class PrescriptionToPharmacyFlowIT extends BaseIT {
             "language", "FR");
     private static final String WEBHOOK = API + "/webhooks/partner-sms";
     private static final String SIGNATURE_HEADER = "X-HMS-Partner-Signature";
+    private static final String TIMESTAMP_HEADER = "X-HMS-Partner-Timestamp";
     private static final String ROLE_DOCTOR = "ROLE_DOCTOR";
     private static final String ROLE_PHARMACIST = "ROLE_PHARMACIST";
     private static final String MEDICATION = "Amoxicillin";
@@ -909,10 +910,13 @@ class PrescriptionToPharmacyFlowIT extends BaseIT {
 
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder webhook(String from,
                                                                                                String body) {
+        String payload = json(Map.of("from", from, "body", body));
+        long timestamp = java.time.Instant.now().getEpochSecond();
         return apiPost(WEBHOOK)
-                .header(SIGNATURE_HEADER, WEBHOOK_SECRET)
+                .header(SIGNATURE_HEADER, com.example.hms.service.webhook.WebhookSigner.sign(WEBHOOK_SECRET, timestamp, payload))
+                .header(TIMESTAMP_HEADER, String.valueOf(timestamp))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(json(Map.of("from", from, "body", body)));
+                .content(payload);
     }
 
     /** The "HMS Rx &lt;TOKEN&gt; : …" offer the channel sent to this phone; the token is the second word. */

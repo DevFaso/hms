@@ -223,6 +223,44 @@ jobs:
           file_or_dir: '.'
           config_file: '.yamllint.yml'
 
+  supply-chain:
+    name: Dependency SBOM and critical vulnerabilities
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      TRIVY_IMAGE: aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Resolve JVM application dependencies
+        run: |
+          bash gradlew -I .github/scripts/sbom.init.gradle --write-locks -PsbomClasspath=runtimeClasspath :hospital-core:resolveSbomClasspath
+          (cd patient-android-app && bash gradlew -I ../.github/scripts/sbom.init.gradle --write-locks -PsbomClasspath=releaseRuntimeClasspath :app:resolveSbomClasspath)
+          grep -q '^org.springframework:' hospital-core/gradle.lockfile
+          grep -q '^androidx.core:' patient-android-app/app/gradle.lockfile
+      - name: Generate CycloneDX SBOM
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" "$TRIVY_IMAGE" fs --include-dev-deps \
+            --skip-dirs .gradle --skip-files gradle-wrapper.jar --format cyclonedx /repo > "$RUNNER_TEMP/hms.cdx.json"
+          jq -e '(.components | length) > 0' "$RUNNER_TEMP/hms.cdx.json"
+      - name: Publish SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hms-dependency-sbom
+          path: ${{ runner.temp }}/hms.cdx.json
+          if-no-files-found: error
+      - name: Reject known critical dependency vulnerabilities
+        run: |
+          docker run --rm -v "$RUNNER_TEMP/hms.cdx.json:/sbom.json:ro" "$TRIVY_IMAGE" sbom \
+            --scanners vuln --severity CRITICAL --exit-code 1 /sbom.json
+
   require-all-pass:
     name: Require All Jobs Pass
     runs-on: ubuntu-latest
@@ -241,6 +279,7 @@ jobs:
       - frontend-tests
       - agent-lint
       - lint-docker-yaml
+      - supply-chain
     steps:
       - name: All jobs passed
         env:
@@ -251,6 +290,7 @@ jobs:
           FRONTEND_WANTED: ${{ needs.changes.outputs.frontend }}
           AGENT_LINT: ${{ needs.agent-lint.result }}
           LINT: ${{ needs.lint-docker-yaml.result }}
+          SUPPLY_CHAIN: ${{ needs.supply-chain.result }}
         run: |
           ok() { [ "$1" = success ] || { [ "$1" = skipped ] && [ "$2" = false ]; }; }
           fail=0
@@ -259,4 +299,5 @@ jobs:
           ok "$FRONTEND" "$FRONTEND_WANTED" || { echo "frontend-tests: $FRONTEND"; fail=1; }
           [ "$AGENT_LINT" = success ] || { echo "agent-lint: $AGENT_LINT"; fail=1; }
           [ "$LINT" = success ] || { echo "lint-docker-yaml: $LINT"; fail=1; }
+          [ "$SUPPLY_CHAIN" = success ] || { echo "supply-chain: $SUPPLY_CHAIN"; fail=1; }
           [ "$fail" = 0 ] && echo "All required jobs passed. Ready to merge!"
