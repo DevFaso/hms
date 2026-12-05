@@ -104,11 +104,19 @@ describe('PharmacyClaimsComponent', () => {
         canRecordPayerDecision: true,
         acceptanceUnconfirmed: true,
       }),
-      claim({ id: 'c-acc', claimStatus: 'ACCEPTED', canRecordPayerDecision: true }),
+      claim({
+        id: 'c-acc',
+        claimStatus: 'ACCEPTED',
+        canRecordPayerDecision: true,
+        canRecordPayment: true,
+      }),
+      claim({ id: 'c-till', claimStatus: 'ACCEPTED', canRecordPayerDecision: true }),
     ]);
     expect(el.querySelector('[data-testid="claim-accept-c-sub"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="claim-reject-c-sub"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="claim-pay-c-acc"]')).not.toBeNull();
+    // Owner's decision of 2026-11-26: a billing desk decides for the payer but never records its payment.
+    expect(el.querySelector('[data-testid="claim-pay-c-till"]')).toBeNull();
     expect(el.querySelector('[data-testid="claim-confirm-c-acc"]')).toBeNull();
     expect(el.querySelector('[data-testid="claim-unconfirmed-c-stuck"]')).not.toBeNull();
     expect(el.querySelector('[data-testid^="claim-waiting-"]')).toBeNull();
@@ -128,12 +136,20 @@ describe('PharmacyClaimsComponent', () => {
         netAmount: 120,
         creditDue: 60,
         canRecordPayerDecision: true,
+        canRecordPayment: true,
+      }),
+      claim({
+        id: 'c-till',
+        claimStatus: 'PAID',
+        creditDue: 60,
+        canRecordPayerDecision: true,
       }),
       claim({ id: 'c-pharm', claimStatus: 'PAID', creditDue: 30, canRecordPayerDecision: false }),
       claim({ id: 'c-clear', claimStatus: 'PAID', canRecordPayerDecision: true }),
     ]);
     expect(el.querySelector('[data-testid="claim-credit-due-c-paid"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="claim-credit-clear-c-pharm"]')).toBeNull();
+    expect(el.querySelector('[data-testid="claim-credit-clear-c-till"]')).toBeNull();
     expect(el.querySelector('[data-testid="claim-credit-clear-c-clear"]')).toBeNull();
 
     pharmacy.clearClaimCredit.and.returnValue(of({ data: claim() }) as never);

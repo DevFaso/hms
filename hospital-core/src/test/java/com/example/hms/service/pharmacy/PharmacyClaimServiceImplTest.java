@@ -106,6 +106,8 @@ class PharmacyClaimServiceImplTest {
         // QA D2925 (r66): by default the caller is of a money desk of the hospital; actingAs(false) is the pharmacy.
         org.mockito.Mockito.lenient().when(roleValidator.canRecordPayerDecision(any(), eq(hospitalId)))
                 .thenReturn(true);
+        org.mockito.Mockito.lenient().when(roleValidator.canSettleInsurerClaims(any(), eq(hospitalId)))
+                .thenReturn(true);
     }
 
     private PharmacyClaimRequestDTO request() {
@@ -329,6 +331,8 @@ class PharmacyClaimServiceImplTest {
         org.mockito.Mockito.lenient().when(roleValidator.vouchesForClaimCover(actor, hospitalId)).thenReturn(moneyDesk);
         org.mockito.Mockito.lenient().when(roleValidator.canRecordPayerDecision(actor, hospitalId))
                 .thenReturn(moneyDesk);
+        org.mockito.Mockito.lenient().when(roleValidator.canSettleInsurerClaims(actor, hospitalId))
+                .thenReturn(moneyDesk);
         return actor;
     }
 
@@ -413,7 +417,7 @@ class PharmacyClaimServiceImplTest {
     @DisplayName("QA D2925 (r66): the payer's decisions are closed to the pharmacy and the super-admin at the endpoint; the accountant reads and decides")
     void thePayerDecisionEndpointsAreForTheMoneyDesks() throws Exception {
         Class<?> controller = com.example.hms.controller.pharmacy.PharmacyClaimController.class;
-        for (String decision : java.util.List.of("accept", "reject", "pay")) {
+        for (String decision : java.util.List.of("accept", "reject")) {
             String roles = java.util.Arrays.stream(controller.getDeclaredMethods())
                     .filter(m -> m.getName().equals(decision)).findFirst().orElseThrow()
                     .getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class).value();
@@ -545,6 +549,25 @@ class PharmacyClaimServiceImplTest {
 
         assertThatThrownBy(() -> service.markCreditCleared(claimId))
                 .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+        verify(claimRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("owner's decision of 2026-11-26: a billing desk that decides for the payer never records its payment")
+    void aBillingDeskNeverRecordsThePayment() {
+        PharmacyClaim paid = draftClaim();
+        paid.setClaimStatus(PharmacyClaimStatus.ACCEPTED);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(claimRepository.findById(paid.getId())).thenReturn(Optional.of(paid));
+        when(roleValidator.canRecordPayerDecision(any(), eq(hospitalId))).thenReturn(true);
+        when(roleValidator.canSettleInsurerClaims(any(), eq(hospitalId))).thenReturn(false);
+        UUID claimId = paid.getId();
+
+        assertThatThrownBy(() -> service.markPaid(claimId, null))
+                .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+        assertThatThrownBy(() -> service.markCreditCleared(claimId))
+                .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+        assertThat(paid.getClaimStatus()).isEqualTo(PharmacyClaimStatus.ACCEPTED);
         verify(claimRepository, never()).save(any());
     }
 
