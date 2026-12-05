@@ -23,6 +23,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
@@ -126,6 +127,28 @@ class PartnerSmsWebhookControllerTest {
         assertThat(signed(NOW, BODY).getStatusCode().value()).isEqualTo(200);
         assertThat(signed(NOW, BODY).getStatusCode().value()).isEqualTo(401);
         verify(exchangeService, times(1)).handleInboundReply(any(), any());
+    }
+
+    @Test
+    @DisplayName("a request whose transaction fails frees its signature: the identical retry is applied")
+    void failedRequestCanBeRetried() {
+        when(exchangeService.handleInboundReply(any(), any()))
+                .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("commit failed"))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> signed(NOW, BODY))
+                .isInstanceOf(org.springframework.dao.DataAccessResourceFailureException.class);
+        assertThat(signed(NOW, BODY).getStatusCode().value()).isEqualTo(200);
+        // Once applied, the same request is a replay again.
+        assertThat(signed(NOW, BODY).getStatusCode().value()).isEqualTo(401);
+        verify(exchangeService, times(2)).handleInboundReply(any(), any());
+    }
+
+    @Test
+    @DisplayName("a malformed body does not use up its signature")
+    void malformedBodyDoesNotReserve() {
+        assertThat(signed(NOW, "{not json").getStatusCode().value()).isEqualTo(400);
+        assertThat(signed(NOW, "{not json").getStatusCode().value()).isEqualTo(400);
     }
 
     @Test

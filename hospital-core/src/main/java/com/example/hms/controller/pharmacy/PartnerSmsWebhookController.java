@@ -36,7 +36,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * </pre>
  * A request is accepted only when the signature matches the exact body, the
  * timestamp is within {@link #TOLERANCE_SECONDS} of the server clock, and the
- * same signature has not already been accepted inside that window. If no
+ * same signature has not already been applied inside that window (a request
+ * whose processing failed does not count, so the gateway can retry). If no
  * secret is configured the endpoint refuses all requests (fail-closed).
  */
 @RestController
@@ -59,7 +60,7 @@ public class PartnerSmsWebhookController {
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
-    /** Accepted signature → epoch second after which it can be forgotten. */
+    /** Reserved or applied signature → epoch second after which it can be forgotten. */
     private final Map<String, Long> acceptedSignatures = new ConcurrentHashMap<>();
 
     @Value("${pharmacy.partner.webhook.secret:}")
@@ -73,21 +74,33 @@ public class PartnerSmsWebhookController {
             @RequestBody(required = false) String rawBody) {
 
         String body = rawBody == null ? "" : rawBody;
-        if (!authorized(signature, timestamp, body)) {
-            log.warn("Rejected partner-SMS webhook: bad or stale signature");
+        String verified = verifiedSignature(signature, timestamp, body);
+        long now = clock.instant().getEpochSecond();
+        if (verified == null || !reserve(verified, now)) {
+            log.warn("Rejected partner-SMS webhook: bad, stale or replayed signature");
             return ResponseEntity.status(401).body(Map.of(STATUS_KEY, UNAUTHORIZED));
         }
         InboundSms payload;
         try {
             payload = body.isBlank() ? null : objectMapper.readValue(body, InboundSms.class);
         } catch (JacksonException e) {
+            release(verified);
             return ResponseEntity.badRequest().body(Map.of(STATUS_KEY, "malformed"));
         }
         String from = payload != null ? payload.from() : null;
         String text = payload != null ? payload.body() : null;
         // G8: the sender number is part of the match — a token alone must not
         // select a decision when one shared secret covers every gateway.
-        Optional<PrescriptionRoutingDecision> result = exchangeService.handleInboundReply(from, text);
+        Optional<PrescriptionRoutingDecision> result;
+        try {
+            // handleInboundReply is @Transactional: it returns only after the commit,
+            // so a database or commit failure arrives here as an exception.
+            result = exchangeService.handleInboundReply(from, text);
+        } catch (RuntimeException e) {
+            // Nothing was applied: free the signature so the gateway's identical retry is accepted.
+            release(verified);
+            throw e;
+        }
         return result
                 .<ResponseEntity<Map<String, Object>>>map(d -> ResponseEntity.ok(Map.of(
                         STATUS_KEY, "applied",
@@ -96,38 +109,48 @@ public class PartnerSmsWebhookController {
                 .orElseGet(() -> ResponseEntity.ok(Map.of(STATUS_KEY, "ignored")));
     }
 
-    private boolean authorized(String signature, String timestamp, String body) {
+    /** The expected signature when the request is authentic and fresh, otherwise null. */
+    private String verifiedSignature(String signature, String timestamp, String body) {
         if (configuredSecret == null || configuredSecret.isBlank()
                 || signature == null || timestamp == null) {
-            return false;
+            return null;
         }
         long sentAt;
         try {
             sentAt = Long.parseLong(timestamp.trim());
         } catch (NumberFormatException e) {
-            return false;
+            return null;
         }
         long now = clock.instant().getEpochSecond();
         if (Math.abs(now - sentAt) > TOLERANCE_SECONDS) {
-            return false;
+            return null;
         }
         byte[] expected = WebhookSigner.sign(configuredSecret, sentAt, body).getBytes(StandardCharsets.UTF_8);
         byte[] provided = signature.trim().getBytes(StandardCharsets.UTF_8);
         // Constant-time comparison to mitigate timing side-channels.
         if (!MessageDigest.isEqual(expected, provided)) {
-            return false;
+            return null;
         }
-        return rememberOnce(new String(expected, StandardCharsets.UTF_8), now);
+        return new String(expected, StandardCharsets.UTF_8);
     }
 
-    /** True the first time a signature is seen inside its window; false for a replay. */
-    private boolean rememberOnce(String acceptedSignature, long now) {
+    /**
+     * Atomically reserves a signature: true only for the first request carrying it,
+     * false for a replay or for a duplicate still in flight. The reservation is kept
+     * once the reply is committed and released by {@link #release} when nothing was
+     * applied.
+     */
+    private boolean reserve(String signature, long now) {
         acceptedSignatures.values().removeIf(forgetAfter -> forgetAfter < now);
         if (acceptedSignatures.size() >= MAX_REMEMBERED) {
             return false;
         }
         long forgetAfter = now + 2 * TOLERANCE_SECONDS;
-        return acceptedSignatures.putIfAbsent(acceptedSignature, forgetAfter) == null;
+        return acceptedSignatures.putIfAbsent(signature, forgetAfter) == null;
+    }
+
+    private void release(String signature) {
+        acceptedSignatures.remove(signature);
     }
 
     /** Minimal payload accepted from SMS gateways. */
