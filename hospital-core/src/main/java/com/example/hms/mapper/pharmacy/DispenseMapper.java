@@ -59,8 +59,7 @@ public class DispenseMapper {
             .substitution(entity.isSubstitution())
             .substitutionReason(entity.getSubstitutionReason())
             .status(entity.getStatus() != null ? entity.getStatus().name() : null)
-            .closedCircuitEligible(com.example.hms.service.pharmacy.ClosedCircuitReturn.eligible(entity,
-                entity.getPharmacy()))
+            .closedCircuitEligible(closedCircuitEligibleOf(entity))
             .notes(entity.getNotes())
             .dispensedAt(entity.getDispensedAt())
             .verificationStatus(entity.getVerificationStatus() != null
@@ -124,6 +123,19 @@ public class DispenseMapper {
             return pharmacy != null && pharmacy.getHospital() != null ? pharmacy.getHospital().getId() : null;
         } catch (org.hibernate.LazyInitializationException detached) {
             return null;
+        }
+    }
+
+    /**
+     * Whether the fill may come back under the closed-circuit exception. It reads the order and the pharmacy,
+     * both LAZY: a row mapped outside its session with neither loaded answers false, never an error. The offer
+     * is only a hint to the screen; the return itself checks again inside its own transaction.
+     */
+    static boolean closedCircuitEligibleOf(Dispense entity) {
+        try {
+            return com.example.hms.service.pharmacy.ClosedCircuitReturn.eligible(entity, entity.getPharmacy());
+        } catch (org.hibernate.LazyInitializationException detached) {
+            return false;
         }
     }
 

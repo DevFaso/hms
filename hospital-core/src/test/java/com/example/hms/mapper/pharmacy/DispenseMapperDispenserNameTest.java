@@ -90,4 +90,18 @@ class DispenseMapperDispenserNameTest {
 
         assertThat(mapper.toResponseDTO(dispense).getPatientName()).isNull();
     }
+
+    @Test
+    void aDetachedOrderNeverBreaksTheResponse() {
+        // A row mapped outside its session: reading the order's flag throws; the offer is simply not made.
+        com.example.hms.model.Prescription detached = org.mockito.Mockito.mock(com.example.hms.model.Prescription.class);
+        org.mockito.Mockito.when(detached.isInpatientOrder())
+            .thenThrow(new org.hibernate.LazyInitializationException("no session"));
+        Dispense dispense = dispensedBy(null);
+        dispense.setPrescription(detached);
+
+        DispenseResponseDTO dto = mapper.toResponseDTO(dispense);
+
+        assertThat(dto.isClosedCircuitEligible()).isFalse();
+    }
 }
