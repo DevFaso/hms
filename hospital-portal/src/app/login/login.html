@@ -407,19 +407,25 @@
             <span>{{ 'LOGIN.REMEMBER_ME' | translate }}</span>
           </label>
           <div class="forgot-links">
-            <a href="javascript:void(0)" class="forgot-link" (click)="openForgotPassword()">{{
-              'LOGIN.FORGOT_PASSWORD' | translate
-            }}</a>
-            <span class="link-separator">·</span>
-            <a href="javascript:void(0)" class="forgot-link" (click)="openForgotUsername()">{{
-              'LOGIN.FORGOT_USERNAME' | translate
-            }}</a>
+            <a
+              href="#"
+              class="forgot-link"
+              (click)="$event.preventDefault(); openForgotPassword()"
+              >{{ 'LOGIN.FORGOT_PASSWORD' | translate }}</a
+            >
             <span class="link-separator">·</span>
             <a
-              href="javascript:void(0)"
+              href="#"
+              class="forgot-link"
+              (click)="$event.preventDefault(); openForgotUsername()"
+              >{{ 'LOGIN.FORGOT_USERNAME' | translate }}</a
+            >
+            <span class="link-separator">·</span>
+            <a
+              href="#"
               class="forgot-link"
               data-testid="resend-activation-link"
-              (click)="openResendActivation()"
+              (click)="$event.preventDefault(); openResendActivation()"
               >{{ 'LOGIN.RESEND_ACTIVATION' | translate }}</a
             >
             <span class="link-separator">·</span>
