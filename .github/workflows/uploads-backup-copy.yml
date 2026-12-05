@@ -1,0 +1,169 @@
+name: Uploads backup copy
+
+# Copies every object of the uploads bucket (Cloudflare R2) into the backup
+# bucket, which has a 90-day bucket lock. Runbook: docs/runbooks/disaster-recovery.md § 4.1.
+#
+# OFF until the owner enables it: the job runs only when the repository
+# variable UPLOADS_BACKUP_ENABLED is 'true' and the secrets of the
+# `uploads-backup` environment are set (names in the runbook).
+#
+# This repository is PUBLIC and so are its run logs. Nothing here may print an
+# object key (keys can carry a patient's words), a bucket name, an endpoint or
+# a credential: rclone writes its log to a file on the runner that is never
+# printed or uploaded, and the steps report counts only. GitHub masks the
+# secret values as well, but do not rely on that.
+#
+# Never deletes and never overwrites: `rclone copy` (not sync) with --immutable.
+
+on:
+  schedule:
+    # Hourly. With UPLOADS_BACKUP_CADENCE=daily only the 02:xx UTC run copies.
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: uploads-backup-copy
+  cancel-in-progress: false
+
+env:
+  RCLONE_VERSION: v1.76.0
+  # SHA-256 of rclone-v1.76.0-linux-amd64.zip, from downloads.rclone.org/v1.76.0/SHA256SUMS
+  # and checked against the GitHub release asset. Bump both together.
+  RCLONE_SHA256: b00f00b3266c3764413afe599d3ec316f6f43b3e0ea8a0bc1d186d2133e46df7
+
+jobs:
+  copy:
+    if: vars.UPLOADS_BACKUP_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: uploads-backup
+    permissions:
+      contents: read
+    steps:
+      - name: Decide whether this run copies
+        id: cadence
+        env:
+          CADENCE: ${{ vars.UPLOADS_BACKUP_CADENCE }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          hour=$(date -u +%H)
+          case "${CADENCE:-daily}" in
+            hourly) run=true ;;
+            daily)  if [ "$EVENT" != schedule ] || [ "$hour" = 02 ]; then run=true; else run=false; fi ;;
+            *) echo "::error::UPLOADS_BACKUP_CADENCE must be 'hourly' or 'daily'"; exit 2 ;;
+          esac
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "Cadence ${CADENCE:-daily}, hour ${hour} UTC, copy: ${run}"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.cadence.outputs.run == 'true'
+        with:
+          persist-credentials: false
+
+      - name: Check the secrets are set
+        if: steps.cadence.outputs.run == 'true'
+        uses: ./.github/actions/require-secrets
+        env:
+          UPLOADS_SRC_ENDPOINT: ${{ secrets.UPLOADS_SRC_ENDPOINT }}
+          UPLOADS_SRC_BUCKET: ${{ secrets.UPLOADS_SRC_BUCKET }}
+          UPLOADS_SRC_ACCESS_KEY_ID: ${{ secrets.UPLOADS_SRC_ACCESS_KEY_ID }}
+          UPLOADS_SRC_SECRET_ACCESS_KEY: ${{ secrets.UPLOADS_SRC_SECRET_ACCESS_KEY }}
+          UPLOADS_DST_ENDPOINT: ${{ secrets.UPLOADS_DST_ENDPOINT }}
+          UPLOADS_DST_BUCKET: ${{ secrets.UPLOADS_DST_BUCKET }}
+          UPLOADS_DST_ACCESS_KEY_ID: ${{ secrets.UPLOADS_DST_ACCESS_KEY_ID }}
+          UPLOADS_DST_SECRET_ACCESS_KEY: ${{ secrets.UPLOADS_DST_SECRET_ACCESS_KEY }}
+        with:
+          environment: uploads-backup
+          names: >-
+            UPLOADS_SRC_ENDPOINT UPLOADS_SRC_BUCKET UPLOADS_SRC_ACCESS_KEY_ID UPLOADS_SRC_SECRET_ACCESS_KEY
+            UPLOADS_DST_ENDPOINT UPLOADS_DST_BUCKET UPLOADS_DST_ACCESS_KEY_ID UPLOADS_DST_SECRET_ACCESS_KEY
+
+      - name: Install rclone (pinned, checksum verified)
+        if: steps.cadence.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          zip="rclone-${RCLONE_VERSION}-linux-amd64.zip"
+          curl -fsSLo "$zip" "https://github.com/rclone/rclone/releases/download/${RCLONE_VERSION}/${zip}"
+          echo "${RCLONE_SHA256}  ${zip}" | sha256sum --check --strict
+          unzip -q "$zip"
+          install -m 0755 "rclone-${RCLONE_VERSION}-linux-amd64/rclone" "$RUNNER_TEMP/bin-rclone"
+          "$RUNNER_TEMP/bin-rclone" version | head -1
+
+      - name: Copy new objects to the backup bucket and check
+        if: steps.cadence.outputs.run == 'true'
+        env:
+          # rclone remotes from environment variables: SRC (read-only token), DST (backup bucket).
+          RCLONE_CONFIG_SRC_TYPE: s3
+          RCLONE_CONFIG_SRC_PROVIDER: Cloudflare
+          RCLONE_CONFIG_SRC_ENV_AUTH: 'false'
+          RCLONE_CONFIG_SRC_NO_CHECK_BUCKET: 'true'
+          RCLONE_CONFIG_SRC_ENDPOINT: ${{ secrets.UPLOADS_SRC_ENDPOINT }}
+          RCLONE_CONFIG_SRC_ACCESS_KEY_ID: ${{ secrets.UPLOADS_SRC_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_SRC_SECRET_ACCESS_KEY: ${{ secrets.UPLOADS_SRC_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_DST_TYPE: s3
+          RCLONE_CONFIG_DST_PROVIDER: Cloudflare
+          RCLONE_CONFIG_DST_ENV_AUTH: 'false'
+          RCLONE_CONFIG_DST_NO_CHECK_BUCKET: 'true'
+          RCLONE_CONFIG_DST_ENDPOINT: ${{ secrets.UPLOADS_DST_ENDPOINT }}
+          RCLONE_CONFIG_DST_ACCESS_KEY_ID: ${{ secrets.UPLOADS_DST_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_DST_SECRET_ACCESS_KEY: ${{ secrets.UPLOADS_DST_SECRET_ACCESS_KEY }}
+          SRC_BUCKET: ${{ secrets.UPLOADS_SRC_BUCKET }}
+          DST_BUCKET: ${{ secrets.UPLOADS_DST_BUCKET }}
+        run: |
+          set -euo pipefail
+          rclone="$RUNNER_TEMP/bin-rclone"
+          work="$RUNNER_TEMP/uploads-backup"
+          mkdir -m 700 "$work"
+          # Every rclone line can name an object key: logs go to files under $work, never to stdout.
+          common=(--config /dev/null --log-level INFO --use-json-log --stats 0 --retries 3 --low-level-retries 10)
+
+          count() { "$rclone" size "$1" --json "${common[@]}" --log-file "$work/size.log" | jq -r '"\(.count) objects, \(.bytes) bytes"'; }
+
+          src_before=$(count "SRC:$SRC_BUCKET")
+          dst_before=$(count "DST:$DST_BUCKET")
+
+          copy_rc=0
+          "$rclone" copy "SRC:$SRC_BUCKET" "DST:$DST_BUCKET" \
+            --immutable --checksum --no-update-modtime --fast-list --transfers 8 \
+            "${common[@]}" --log-file "$work/copy.log" || copy_rc=$?
+
+          # One-way check: every source object must exist in the backup with the same content.
+          check_rc=0
+          "$rclone" check "SRC:$SRC_BUCKET" "DST:$DST_BUCKET" --one-way --fast-list \
+            --missing-on-dst "$work/missing" --differ "$work/differ" --error "$work/errors" \
+            "${common[@]}" --log-file "$work/check.log" || check_rc=$?
+
+          lines() { if [ -f "$1" ]; then grep -c '' "$1" || true; else echo 0; fi; }
+          copied=$(jq -r 'select(.msg == "Copied (new)") | 1' "$work/copy.log" 2>/dev/null | grep -c '' || true)
+          errors=$(jq -r 'select(.level == "error") | 1' "$work/copy.log" 2>/dev/null | grep -c '' || true)
+          missing=$(lines "$work/missing")
+          differ=$(lines "$work/differ")
+          check_errors=$(lines "$work/errors")
+          src_after=$(count "SRC:$SRC_BUCKET")
+          dst_after=$(count "DST:$DST_BUCKET")
+
+          {
+            echo "### Uploads backup copy"
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Uploads bucket before / after | ${src_before} / ${src_after} |"
+            echo "| Backup bucket before / after | ${dst_before} / ${dst_after} |"
+            echo "| Copied this run | ${copied} |"
+            echo "| Copy errors (exit ${copy_rc}) | ${errors} |"
+            echo "| Missing from backup after copy | ${missing} |"
+            echo "| Changed under the same key | ${differ} |"
+            echo "| Check errors (exit ${check_rc}) | ${check_errors} |"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+          rm -rf "$work"
+
+          # rclone check exits non-zero for a missing or changed object. A key uploaded between
+          # the copy and the check also counts: that run fails, and the next one copies it.
+          if [ "$copy_rc" -ne 0 ] || [ "$check_rc" -ne 0 ] || [ "$differ" -ne 0 ] || [ "$check_errors" -ne 0 ]; then
+            echo "::error::Uploads backup copy incomplete: see the counts above (object keys are deliberately not shown; rerun locally per the runbook to list them)."
+            exit 1
+          fi

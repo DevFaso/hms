@@ -1,490 +1,479 @@
 # Disaster Recovery Runbook
 
-> v1.0 / Operations / DR runbook (roadmap row 9). Closes the v1.0 GA
-> exit criterion **"DR drill executed — restore from snapshot in
-> <30 min, RPO ≤ 24 h"**.
+> v2.0, 2026-12-05. Go-live scorecard line **O3**: "an isolated restore
+> recovers records, documents and images within the agreed RTO/RPO".
 >
-> Companion to:
-> - [`railway-services.md`](./railway-services.md) — service map,
->   redeploy mechanics, build cache fixes.
-> - [`grafana-observability.md`](./grafana-observability.md) — alert
->   rules and SLO dashboards.
-> - [`docs/observability/splunk.md`](../observability/splunk.md) — log
->   ingestion path.
-> - [`keycloak-cutover-runbook.md`](./keycloak-cutover-runbook.md) — KC
->   realm export/import path used in step 3 of full-stack restore.
+> v1.0 of this page described Railway snapshots that were not switched on at
+> the time, used service names that are not the real ones and listed 15
+> encrypted columns. This version describes what runs today and how to restore
+> it. Read the live state with § 1.2 before trusting any line of it.
+>
+> Companion pages:
+> - [`dr-prod-restore-drill.md`](./dr-prod-restore-drill.md): the drill
+>   checklist (steps, timings, evidence, tear-down).
+> - [`dr-drill-log.md`](./dr-drill-log.md) and `scripts/restore/`: the
+>   offline restore tooling (#1313) for a restore on a workstation.
+> - [`object-storage.md`](./object-storage.md): the uploads bucket.
+> - [`clamav.md`](./clamav.md): the scanner service.
+> - [`railway-config-as-code.md`](./railway-config-as-code.md): `.railway/railway.ts`.
+> - [`incident-response.md`](./incident-response.md): who decides, who is told.
 
 ## When to use this runbook
 
-- **Database corruption / accidental destructive query** — Postgres
-  PITR (§ 3).
-- **A region or single Railway service is offline beyond 30 min** —
-  service-level redeploy from last known good (§ 4).
-- **Whole project loss** (Railway project deleted, root account
-  compromised) — full rebuild (§ 5).
-- **Observability stack lost** but the application is healthy — § 6.
-- **Encryption key (`APP_ENCRYPTION_KEY`) lost or rotated incorrectly**
-  — § 7. PHI-bearing columns become unreadable; this is a separate
-  recovery from a generic data restore.
+| Situation | Section |
+|---|---|
+| Rows deleted or corrupted, bad migration, a table dropped | § 3.1 (point-in-time restore into a new service) |
+| A database volume is lost or the database will not start | § 3.5 (volume backup, last resort) |
+| Uploaded documents or images deleted or overwritten | § 4 (uploads) |
+| Scanner or Redis lost | § 5 |
+| One application service broken, data fine | § 6 (redeploy) |
+| Whole Railway project or account lost | § 7 (rebuild) |
+| Encrypted fields unreadable after a restore | § 8 (keys) |
 
-If none of the above match, this is probably not a DR scenario — check
-the [Grafana observability runbook](./grafana-observability.md) for
-the matching alert.
+Never restore **over** a running prod service. Every procedure below restores
+into a **new** service, verifies it, and only then moves traffic. The damaged
+original is kept, untouched, for the incident review.
 
 ---
 
-## 1. RPO / RTO targets (v1.0)
+## 1. What exists today
 
-| Metric | Target | Source |
+### 1.1 Inventory
+
+Railway project `e-keneya`, environment `prod` (dev has the same shape with
+`-dev` names). Names as shown by `railway service list -e prod`.
+
+| Asset | Where | Durable state | Protection | Restore path |
+|---|---|---|---|---|
+| Application DB | `hms-Postgres-prod`, PostgreSQL **17**, volume `postgres-volume` | all clinical, billing and audit data | Railway **point-in-time recovery (PITR)**: continuous WAL archive into the Railway bucket `Postgres-PITR` plus a daily base backup; and a daily volume backup schedule | § 3.1 |
+| Keycloak DB | `hms-keycloak-prod-db`, PostgreSQL **18**, volume `postgres-volume-vFKN` | realms, clients, users, credentials | same as the application DB | § 3.1, then § 3.4 |
+| Uploads | Cloudflare R2, the bucket named by `S3_BUCKET` on `hms-backend-core` | documents, images, photos, attachments, FHIR exports (`object-storage.md`) | a second R2 bucket with a **90-day bucket lock**; one full copy taken 2026-11-26; the scheduled copy is `.github/workflows/uploads-backup-copy.yml` (§ 4.1, **not enabled yet**) | § 4.2 |
+| Scanner | `clamav-prod`, volume at `/var/lib/clamav` | **none**: signature files only, downloaded again by freshclam | none needed | § 5.1 |
+| Redis | `Redis` (Redis 8.2, volume `redis-volume`) | **none durable**: sign-out token blacklist, login-attempt counters, idle-session timestamps | none needed | § 5.2 |
+| Backend, frontend, Keycloak | `hms-backend-core`, `hms-frontend-prod`, `hms-keycloak-prod` | none: images built from `main` | git | § 6 |
+| Build and deploy settings | `.railway/railway.ts` | config | git | § 6.3, § 7 |
+| Variables and secrets | Railway dashboard (`railway.ts` declares `variables: { managed: false }`) | keys, credentials | the owner's escrow outside Railway (§ 8.1, **to be confirmed by the owner**) | § 8 |
+| Old uploads volume | `hospital-core-volume`, detached, about 1 GB | pre-R2 copies of uploads | none | not a backup; delete only with the owner's OK |
+
+Not durable by design: tenant purge archives (JVM temp directory) and
+in-flight FHIR bulk-export scratch files (`object-storage.md`).
+
+### 1.2 Read the state (read-only commands)
+
+```bash
+# PITR status, coverage and "Restorable up to"
+railway postgres pitr status        -s hms-Postgres-prod    -e prod
+railway postgres pitr status        -s hms-keycloak-prod-db -e prod
+# Automatic base-backup schedule and its retention
+railway postgres pitr schedule list -s hms-Postgres-prod    -e prod
+railway postgres pitr schedule list -s hms-keycloak-prod-db -e prod
+# Base backups that exist
+railway postgres pitr backup list   -s hms-Postgres-prod    -e prod
+railway postgres pitr backup list   -s hms-keycloak-prod-db -e prod
+# Services of the environment
+railway service list -e prod
+```
+
+What these showed on **2026-12-05, about 11:50 UTC**:
+
+| | `hms-Postgres-prod` | `hms-keycloak-prod-db` |
 |---|---|---|
-| **RPO** (max acceptable data loss) | ≤ 24 h | `docs/roadmap.md` v1.0 exit criterion #3 |
-| **RTO** (time to restore) | ≤ 30 min for service-level restore; ≤ 4 h for full project rebuild | Same. The 30-min figure is for **redeploy from a known-good build** plus DB restore from the latest hourly Railway snapshot. |
-| **Backup cadence — Postgres** | Continuous WAL archiving + automated base snapshots ≥ every 6 h (Railway Pro) | Railway Postgres add-on default. |
-| **Backup cadence — application code** | Per-commit, `origin` is the canonical store | GitHub. |
-| **Backup cadence — Keycloak realm** | Manual export weekly + before every realm config change | `keycloak/prod/Dockerfile` + `keycloak-cutover-runbook.md` § "Export realm before cutover". |
-| **Backup cadence — Splunk HEC events** | 365-day retention on the HEC index (Splunk Cloud default) | `docs/observability/splunk.md`. |
-| **Backup cadence — Grafana dashboards & alert rules** | File-provisioned (`grafana/provisioning/**`), `origin` is canonical | Repo. |
+| PITR | enabled, bucket wired, archiver enabled | enabled, bucket wired, archiver enabled |
+| Base backup sets | 9, latest 2026-12-04 21:03 UTC | 9, latest 2026-12-04 21:03 UTC |
+| Schedule | DAILY, retention 518,400 s (**6 days**) | DAILY, retention 6 days |
+| Restorable up to | about **1 minute** before the reading | the **last base backup**, about 15 h before the reading |
 
-> If a real incident exceeds either target, file a P1 post-mortem and
-> link it back to this runbook so the cadence / scripts can be tightened.
+Two consequences for § 2:
 
-## 2. DR drill — semi-annual checklist
+- The **recovery window is 6 days.** Damage noticed later cannot be rolled
+  back from Railway. Weekly (kept 27 days) and monthly (kept 89 days) volume
+  backup schedules can be added next to the daily one.
+- The Keycloak DB writes little, so its restorable point trails: at that
+  moment it was the daily base backup. The drill measures it; if the agreed
+  RPO is under a day, check the Keycloak DB's `Restorable up to` in every
+  drill.
 
-Run this **at least every 6 months** and within 14 days of any of:
-- Adding a new Railway service to the `hms` project.
-- Adding or changing a PHI-bearing column / encryption key.
-- Hiring or off-boarding anyone with access to the Railway / Splunk /
-  GitHub / Keycloak admin consoles.
+### 1.3 `.railway/railway.ts` and DR
 
-**Drill scope** (uncheck and reset before each run):
-
-- [ ] **§ 3.1 Postgres PITR to a fresh database** — restore the
-      production WAL stream into a *new* Railway Postgres instance
-      and confirm Liquibase `databasechangelog` ends at the changeset
-      that was current at the chosen restore point. Verify the latest
-      `id`, `author`, and `filename` values match what the production
-      backend reports on `/api/actuator/info` for the same release.
-      (HMS uses Liquibase exclusively; Flyway is disabled in every
-      profile and there is no `flyway_schema_history` table.)
-- [ ] **§ 4 Service redeploy** — pick the `hms-backend` service in
-      Railway, redeploy the last green build from one week prior, and
-      observe the `HmsErrorBudgetSlowBurn` alert reset within 5 min.
-- [ ] **§ 5 Full rebuild dry-run** — provision a `hms-dr-test`
-      Railway project, point the three services at the production
-      Dockerfiles, restore the test Postgres, and curl
-      `/api/actuator/health` returns `200 {"status":"UP"}`.
-- [ ] **§ 6 Observability rebuild** — re-provision Grafana from
-      `grafana/provisioning/**` against a fresh stack and confirm at
-      least the **SLO & Golden Signals** dashboard renders with data.
-- [ ] **§ 7 Encryption-key rotation rehearsal** — rotate
-      `APP_ENCRYPTION_KEY` in `hms-dr-test` per the offline
-      re-encryption procedure and confirm a sample patient row's
-      `address` field decrypts correctly post-rotation.
-
-Record the drill result + total wall-clock time in
-`docs/observability/dr-drill-log.md` (create on first run).
+- Railway does not read `railway.ts` during a deploy. It changes prod only
+  when someone runs `railway config apply` (`railway-config-as-code.md`;
+  never without the owner).
+- **Apply deletes every resource of the environment that the file does not
+  list.** So:
+  - a service created by a restore (`*-restored-*`) must be **deleted by
+    hand** at tear-down, or added to the file if it becomes the live
+    database. Never run apply while one exists that is not in the file;
+  - `clamav-prod` runs in prod but is **not** in `prodResources()` on
+    `develop` at the time of writing. Until it is added (with its volume), an
+    apply against prod would plan to delete it. Add it before the next prod
+    apply and treat any `Delete` line in `railway config plan` as a stop.
+- After a project loss (§ 7), `railway.ts` recreates services, databases,
+  volumes and buckets; data comes from the backups, variables from the escrow.
 
 ---
 
-## 3. Postgres restore (PITR)
+## 2. RPO / RTO: options (the owner decides)
 
-The most common DR scenario: a destructive query, a corrupt migration,
-or an attacker dropping rows. Railway's managed Postgres ships
-continuous WAL archiving + scheduled base backups; restore is
-non-destructive (always to a *new* database) so the live one stays
-intact for forensics.
+RPO = how much recent work may be lost. RTO = how long until staff work again
+on restored data. Measured so far: the 2026-11-26 dev drill restored a 29 MB
+database and its files into isolated containers in **3 min 29 s** of machine
+time. The prod database volume is about 1.2 GB, so the prod drill re-measures.
 
-### 3.1 Restore to a fresh Postgres
+| | **A. RPO 24 h / RTO 4 h** | **B. RPO 1 h / RTO 1 h** (recommended) | C. RPO ≈ 0 / RTO 15 min |
+|---|---|---|---|
+| Application DB | daily base backup | **PITR**, already on (restorable to about 1 min) | Railway HA cluster (replicas, automatic failover) plus PITR |
+| Keycloak DB | daily base backup | PITR, plus a drill check that `Restorable up to` stays within 1 h; otherwise its RPO is the daily backup (realm configuration is also in git) | HA cluster |
+| Uploads | copy job, **daily** | copy job, **hourly** (same workflow, `UPLOADS_BACKUP_CADENCE=hourly`) | bucket replication or dual writes in the application (code change) |
+| Retention | daily, 6 days | daily 6 days **+ weekly 27 days + monthly 89 days** | as B |
+| Restore | § 3.1 by an engineer, within a working day | § 3.1 rehearsed; the drill checklist timed and kept current | automatic failover; restores only for logical damage |
+| Who must be reachable | owner within a working day | owner or engineer within 15 minutes (the phone alert already set up in Grafana IRM) | a staffed on-call rota |
+| Running cost (estimate at today's sizes) | already paid: PITR archive and daily backups (incremental, billed at Railway's volume price); second R2 bucket of a few GB at R2's storage price; GitHub Actions minutes are free on a public repository | A + weekly/monthly backups (incremental, a few GB at volume price: a few USD a month); 24 short copy runs a day, still free; R2 operations far inside the free tier | at least doubles the two databases' compute and storage bill, plus days of development for file replication |
+| Work to reach it | enable the copy job | A + two schedules in the dashboard + one drill finishing under 45 min | days of work + a higher monthly bill |
 
-1. **Identify the restore point.** Open the Postgres service in the
-   Railway dashboard → **Data** tab → **Backups**. Pick the latest
-   automated snapshot **before** the destructive event. Confirm the
-   timestamp is within RPO (≤ 24 h ago).
-2. **Trigger the PITR restore.** Click **Restore** → **Point-in-time
-   restore** → set the target timestamp ≤ 1 minute before the bad
-   write. Railway provisions a *new* `hms-postgres-restore-<ts>`
-   instance with its own DATABASE_URL.
-3. **Validate the restored DB before cutover.** From a local shell:
-   ```bash
-   psql "$RESTORE_DB_URL" -c "SELECT COUNT(*) FROM clinical.patients WHERE is_deleted = FALSE;"
-   psql "$RESTORE_DB_URL" -c "SELECT id, author, filename, dateexecuted FROM databasechangelog ORDER BY dateexecuted DESC LIMIT 5;"
-   ```
-   The `databasechangelog` query confirms Liquibase state. If the most
-   recent entry is the migration *before* the bad one, you're good.
-4. **Cut over.** Two paths:
-   - **Hot-cutover (RTO ≤ 30 min):** in the `hms-backend` service
-     → **Variables** tab → update `DATABASE_URL` to the restored
-     instance. Railway redeploys automatically on env-var change.
-     Watch `/api/actuator/health` come back UP.
-   - **Cold-cutover (RTO ≤ 4 h):** if the issue is application-side
-     (bad migration, schema drift) re-tag the prior application
-     image first, then point at the restored DB. See § 4.
-5. **Decommission the corrupted DB** only after at least one full
-   business-day soak with the restored instance. Keep the corrupt
-   instance read-only for forensics.
+**Recommendation: B.** Most of it already runs (PITR on both databases, a
+locked second bucket). What remains is enabling the copy job hourly, adding
+the weekly and monthly schedules, and one drill that proves the restore ends
+well inside the hour. With A, a clinic could lose a full day of consultations,
+prescriptions and payments and have to re-enter them from paper. C costs more
+than a first hospital needs.
 
-### 3.2 If Liquibase changelog is ahead of the restored data
+Not covered by any option: loss of the **Railway account itself** (every
+Railway backup sits in the same account). § 7 relies on the monthly encrypted
+dump of § 3.6, kept by the owner outside Railway. It costs about 15 minutes of
+owner time a month and is recommended with every option.
 
-Symptom: `databasechangelog` references migrations whose tables don't
-exist in the restored data, or vice versa.
-
-Cause: the destructive event happened *during* a migration apply.
-
-Fix:
-1. Identify the offending changeset id (last entry in
-   `databasechangelog`).
-2. `DELETE FROM databasechangelog WHERE id = '<bad-id>';` on the
-   restored DB.
-3. Boot the application; Liquibase will replay the changeset on next
-   startup.
-4. If the migration is itself the bug, revert the changeset XML in a
-   hotfix branch off `main` and redeploy.
-
-### 3.3 Encrypted columns after restore
-
-The restored DB carries the same ciphertext as the source. As long as
-`APP_ENCRYPTION_KEY` on the cut-over backend matches the key used
-when the rows were *written*, decryption works transparently.
-
-If the key rotated between the write and the restore (rare, but
-possible during incident response): **§ 7**.
-
-### 3.4 Export-to-file (out-of-Railway backup)
-
-Used by **§ 5** (full project rebuild) when the Railway project itself
-is gone and you need a Postgres dump that lives outside Railway's
-managed snapshot store.
-
-**Cadence:** at least monthly, ideally weekly. Drop the resulting
-`backup.dump` file into the secret-manager / sealed offline store
-(same place that holds `APP_ENCRYPTION_KEY`).
-
-**Procedure:**
-
-1. Get the production `DATABASE_URL` from Railway → Postgres service →
-   **Variables**. The connection string already includes the password;
-   keep it in the on-call laptop's keychain, not the shell history.
-2. Run `pg_dump` from a machine with network reach to the Railway
-   Postgres (or via a Railway shell session):
-
-   ```bash
-   pg_dump --format=custom --no-owner --no-privileges \
-     --file "backup-$(date -u +%Y%m%dT%H%M%SZ).dump" \
-     "$DATABASE_URL"
-   ```
-
-   `--format=custom` produces the file `pg_restore` reads in § 5; the
-   `--no-owner --no-privileges` flags strip Railway-side role
-   ownership so the restore on a fresh project works without role
-   pre-creation.
-3. Verify the dump opens: `pg_restore --list backup-*.dump | head -50`
-   should show every schema (`billing`, `clinical`, `hospital`, `lab`,
-   `platform`, `reference`, `scheduling`, `security`, `support`,
-   `governance`, `empi`, `integration`).
-4. Hash the dump (`sha256sum backup-*.dump`) and record the hash
-   alongside the dump in the secret store so a tampered restore is
-   detectable later.
-5. Encrypt at rest before uploading to anywhere that isn't the secret
-   store — `gpg --symmetric --cipher-algo AES256 backup-*.dump` is
-   the project's documented baseline.
-
-**Restore back from the dump (during § 5 step 3):**
-```bash
-pg_restore --clean --no-owner --no-privileges \
-  --dbname "$NEW_DATABASE_URL" backup.dump
-```
-The `--clean` flag drops any pre-existing matching objects in the
-target so the new project starts identical to the source. Skip
-`--clean` if you're restoring into a known-empty database.
+**Decision (owner):** option ___ , agreed on ___ by ___ . Record it here and
+on scorecard line O3.
 
 ---
 
-## 4. Service-level redeploy
+## 3. Database restore
 
-Use when a single Railway service (backend / frontend / Keycloak) is
-unhealthy but the database is fine.
+### 3.1 Point-in-time restore into a NEW service (default path)
 
-### 4.1 Roll back to a known-good build
+The restore creates a **new** Postgres service in the same environment. The
+running database is not touched and stays up.
 
-1. Open the service in Railway → **Deployments** tab.
-2. Find the last deployment marked SUCCESS *before* the regression.
-3. Click the kebab menu → **Redeploy**.
-4. Watch the build progress. Healthcheck endpoints:
-   - `hms-backend`: `/api/actuator/health` → 200 `{"status":"UP"}`.
-   - `hospital-portal`: `/` → 200 (serves the SPA `index.html`).
-   - `hms-keycloak`: `/health/ready` → 200.
-5. Confirm the user-facing flow:
+1. **Pick the moment** just before the damage (UTC, RFC 3339). Check it lies
+   between the oldest base backup and `Restorable up to`
+   (`railway postgres pitr status`, § 1.2).
+2. **Restore** (same for `hms-keycloak-prod-db`):
+
    ```bash
-   curl -i https://<frontend-url>/api/auth/csrf-token
-   curl -i https://<frontend-url>/api/actuator/health
+   railway postgres pitr restore -s hms-Postgres-prod -e prod \
+     --at 2026-12-05T10:00:00Z \
+     --new-service-name hms-Postgres-restored-20261205-1000
    ```
 
-### 4.2 If the redeploy is also failing
+   Note the start time. Wait until the new service is SUCCESS
+   (`railway service list -e prod`). Add **no** TCP proxy and **no** public
+   domain to it.
+3. **Verify** with § 3.2 before anything points at it.
+4. **Cut over** (incident only, never in a drill): § 3.3.
+5. Keep the damaged database **stopped but not deleted** until the incident
+   review closes.
 
-The build cache may be poisoned (see **railway-services.md** §
-"When a build fails with the wrong Dockerfile"). Clear the cache via
-Railway dashboard → service settings → **Clear build cache** → then
-redeploy.
+### 3.2 Verification queries
 
-### 4.3 If the issue is the new image itself
-
-Redeploy from the **commit before** the regression. From local:
-```bash
-git checkout <last-good-sha>
-git push origin HEAD:hotfix/dr-rollback
-```
-Then point the Railway service's **Watch Branch** at
-`hotfix/dr-rollback` (temporary) and trigger a deploy. Revert the
-watch-branch back to `main` once the real fix lands.
-
----
-
-## 5. Full project rebuild
-
-Use when the entire Railway project is gone (deleted, root account
-compromised, org dispute).
-
-**Prerequisites** — these must be recoverable from outside Railway:
-- GitHub repo access (`origin = https://github.com/DevFaso/hms.git`).
-- The current production secrets (see § 7 for the inventory).
-- The latest Postgres backup file produced by **§ 3.4** (out-of-Railway
-  `pg_dump`), retrieved from the secret-manager / sealed offline store.
-- The latest Keycloak realm export (`keycloak/prod/realm-export.json`
-  in the repo, or the most recent manual export).
-
-**Steps:**
-1. **Provision a new Railway project** named `hms`.
-2. **Add the three services** per
-   [`railway-services.md`](./railway-services.md):
-   - `hms-backend` — repo root, `Dockerfile`.
-   - `hospital-portal` — root dir `hospital-portal`, its own
-     `Dockerfile`.
-   - `hms-keycloak` — repo root, `keycloak/prod/Dockerfile`.
-3. **Add the Postgres add-on**, then restore from the backup file:
-   ```bash
-   pg_restore --clean --no-owner --no-privileges \
-     --dbname "$NEW_DATABASE_URL" backup.dump
-   ```
-4. **Wire env vars** — every secret listed in § 7. Railway → service
-   → **Variables**. Spot-check `DATABASE_URL`, `JWT_SECRET`,
-   `APP_ENCRYPTION_KEY`, `OIDC_ISSUER_URI`, `KC_DB_URL`.
-5. **Boot Keycloak** and import the realm (the `entrypoint.sh` reads
-   `keycloak/prod/realm-export.json` automatically when the realm
-   is missing).
-6. **Boot the backend** — Liquibase reapplies any post-backup
-   migrations idempotently (every changeset is guarded by `IF NOT
-   EXISTS` / `pg_constraint` lookups; see V63, V92, V93 for the
-   pattern).
-7. **Boot the frontend** — env-var-only change, no DB.
-8. **Cut DNS over** to the new project's public domains.
-9. **Validate end-to-end** (login, doctor dashboard load, one
-   prescription create) before announcing recovery.
-
-Expected wall-clock: ~4 h with two on-call engineers, dominated by
-DNS propagation + Postgres restore time for a multi-GB backup.
-
----
-
-## 6. Observability stack rebuild
-
-Use when the Grafana / Splunk / OTel side is lost but the application
-is healthy. None of these are on the critical path for clinical
-operation; restore them on a normal-business-hours timeline.
-
-### 6.1 Grafana (file-provisioned)
+Run them **inside Railway** so no data leaves it, and read aggregates only.
+Open a shell in the restored service and start `psql` there; the connection
+string stays inside the container and is never printed:
 
 ```bash
-# Local stack (development) — used by the team for dashboard editing.
-cd grafana/
-docker compose up -d
+railway ssh -s hms-Postgres-restored-20261205-1000 -e prod
+# then, inside the container:
+psql "$DATABASE_URL" -X
 ```
 
-Production runs Grafana Cloud. Dashboards and alert rules live in the
-repo under [`grafana/provisioning/**`](../../grafana/provisioning) so
-the canonical source survives any incident. There is **no automated
-sync script** — re-applying after a Grafana-side loss is a manual
-import:
+```sql
+SET default_transaction_read_only = on;
 
-1. Open Grafana Cloud → **Dashboards** → **New** → **Import**.
-2. For each `*.json` file under `grafana/provisioning/dashboards/`,
-   click **Upload JSON file**, pick the file, then **Load** → set the
-   target folder to match the file's repo subdirectory (e.g.
-   `slo`, `api`, `postgres`) → **Import**.
-3. For alert rules, open **Alerting** → **Alert rules** → **New rule
-   from file** and upload each YAML under
-   `grafana/provisioning/alerting/`. The contact-point and
-   notification-policy YAMLs go through the same surface (**Contact
-   points** and **Notification policies** tabs).
-4. Smoke-test by opening the **SLO & Golden Signals** dashboard — it
-   should render with backend metrics within 1–2 minutes of the
-   re-import once the OTel exporter is also live (see § 6.3).
+-- 1. Liquibase: latest changesets equal the release that was live at the restore point; lock free
+SELECT id, filename, dateexecuted FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 3;
+SELECT locked FROM databasechangeloglock;
 
-If the team automates this later (a `grafana-sync.sh` driving the
-Grafana Cloud HTTP API would be the natural shape), update this
-section to point at the script and keep the manual fallback below it
-as a last resort.
+-- 2. Effective restore point: the newest audit event in the copy (measured RPO = --at minus this)
+SELECT max(event_timestamp) FROM support.audit_event_logs;
 
-### 6.2 Splunk HEC
+-- 3. Exact rows per table (table names and counts only)
+SELECT table_schema || '.' || table_name AS tbl,
+       (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I',
+              table_schema, table_name), false, true, '')))[1]::text::bigint AS row_count
+FROM information_schema.tables
+WHERE table_type = 'BASE TABLE' AND table_schema NOT IN ('pg_catalog', 'information_schema')
+ORDER BY 1;
 
-Backend logging fails open: with `SPLUNK_HEC_ENABLED=true` but the HEC
-endpoint unreachable, Logback drops the events to the local console
-appender. Application stays healthy.
+-- 4. Schema objects
+SELECT (SELECT count(*) FROM pg_indexes WHERE schemaname NOT IN ('pg_catalog','information_schema')) AS indexes,
+       (SELECT count(*) FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace
+         WHERE n.nspname NOT IN ('pg_catalog','information_schema')) AS constraints,
+       (SELECT count(*) FROM pg_sequences) AS sequences;
 
-Recovery:
-1. Confirm the HEC token is still valid (Splunk Cloud → **Data
-   Inputs** → **HTTP Event Collector**).
-2. Update `SPLUNK_HEC_TOKEN` and `SPLUNK_HEC_URL` env vars on
-   `hms-backend` if they rotated.
-3. Restart the backend service so the logback config re-resolves the
-   token.
+-- 5. Stored files the copy refers to (count per table; the keys themselves are not shown)
+SELECT 'clinical.patients.photo_file_path', count(photo_file_path) FROM clinical.patients;
+```
 
-### 6.3 OpenTelemetry
+Save the output of queries 1, 2 and 4 and the table of query 3 as evidence
+(table names and numbers only; no row content).
 
-OTel exporter pushes to Grafana Cloud OTLP endpoint. Same fail-open
-behaviour as Splunk. Re-validate the `OTEL_EXPORTER_OTLP_ENDPOINT`
-env var on `hms-backend`.
+How to judge them against the source (in a drill, the same read-only queries
+run on `hms-Postgres-prod`):
+
+- query 1 and 4: **equal**, unless a release went out after the restore point;
+- query 3: every count in the copy **≤** the source (prod kept writing); a
+  table that is larger in the copy, or empty in the copy and not in the
+  source, is a failure;
+- query 2: the gap to the chosen `--at` time is the measured RPO.
+
+Keycloak DB (same way, in the restored Keycloak service):
+
+```sql
+SET default_transaction_read_only = on;
+SELECT name, enabled FROM realm ORDER BY 1;
+SELECT count(*), to_timestamp(max(created_timestamp) / 1000) FROM user_entity;
+SELECT count(*) FROM client;
+```
+
+Encrypted fields: the copy carries the same ciphertext, readable only by a
+backend that has the **same** `APP_ENCRYPTION_KEY` and `TOTP_ENCRYPTION_KEY`
+(§ 8). The row-level proof is step C of the drill checklist.
+
+### 3.3 Cut-over (incident only)
+
+1. Announce the window (`incident-response.md`).
+2. On `hms-backend-core`, point `SPRING_DATASOURCE_URL` (and `LIQUIBASE_URL`
+   if it is set), `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD`
+   at the restored service with Railway **reference variables** to that
+   service, so no value is copied by hand. For Keycloak, the same with
+   `KC_DB_URL`, `KC_DB_USERNAME`, `KC_DB_PASSWORD` on `hms-keycloak-prod`.
+3. Deploy; wait for `/api/actuator/health` = UP and a staff sign-in.
+4. Add the restored database (and its volume) to `prodResources()` in
+   `.railway/railway.ts` before any later apply, so apply does not delete the
+   live database.
+
+**Rollback of the cut-over:** set the previous values back (the service's
+deployment history keeps them) and redeploy. Nothing was deleted, so the
+original database is still there.
+
+### 3.4 Keycloak after a database restore
+
+Accounts created and passwords changed after the Keycloak restore point are
+missing from Keycloak, while the application database may still have the
+accounts. Compare the application's users created after that point with
+`user_entity` and send those people a password reset. The realm configuration
+is also exported in git (`keycloak/prod/`); a realm that is wrong after a
+restore can be re-imported (`keycloak-realm-sync.md`).
+
+### 3.5 Volume backup (last resort: volume lost)
+
+Railway restores a volume backup **onto the same service**: it creates a new
+volume from the backup, mounts it in place of the current one (which is kept,
+unmounted, under its name) and stages a redeploy. It is therefore never used in
+a drill, and in prod only when the volume is lost or the database will not
+start and PITR cannot help.
+
+1. Service → **Backups** → the backup by date → **Restore**.
+2. Review the staged change (project canvas → **Details**), then **Deploy**.
+3. Verify with § 3.2 on that service.
+4. Rollback: mount the previous volume again and redeploy.
+
+### 3.6 Copy outside Railway (monthly, owner)
+
+Only for § 7. From a trusted machine, through the database's TCP proxy, with
+a PostgreSQL 17 client for the application DB and 18 for the Keycloak DB (an
+older client is refused):
+
+```bash
+pg_dump --format=custom --no-owner --no-privileges --file app-YYYYMMDD.dump "$APP_DB_URL"
+pg_restore --list app-YYYYMMDD.dump > /dev/null    # the archive opens
+sha256sum app-YYYYMMDD.dump > app-YYYYMMDD.dump.sha256
+age -r "$OWNER_AGE_PUBLIC_KEY" -o app-YYYYMMDD.dump.age app-YYYYMMDD.dump && rm app-YYYYMMDD.dump
+```
+
+`APP_DB_URL` is read into the shell from the Railway variables, never typed or
+echoed. Keep the `.age` file and its hash outside Railway and outside the R2
+account. `scripts/restore/restore_drill.py` restores such a dump into an
+isolated local container (`dr-drill-log.md`).
 
 ---
 
-## 7. Encryption-key recovery
+## 4. Uploads (Cloudflare R2)
 
-PHI-bearing columns (V53/V54/V55 — `dispenses.notes`, `prescription`
-PHI, `patient` PHI) are encrypted at rest with `APP_ENCRYPTION_KEY`
-via `EncryptedStringConverter`. Losing this key means **none of the
-ciphertext can be decrypted**, even from a clean DB snapshot.
+### 4.1 The copy job
 
-### 7.1 Inventory of encrypted columns (15 total — keep in sync with V53/V54/V55)
+`.github/workflows/uploads-backup-copy.yml` copies every object of the uploads
+bucket into the backup bucket with `rclone copy --immutable`:
 
-| Schema | Table | Column |
+- it **never deletes** in the backup bucket and never overwrites an object
+  there (the bucket lock refuses both for 90 days anyway);
+- it is scheduled every hour; with `UPLOADS_BACKUP_CADENCE=daily` only the
+  02:xx UTC run copies, the other runs end at once;
+- the public run log shows **counts only**: no object key (keys can carry a
+  patient's words), bucket name or credential;
+- the run fails (red, and GitHub e-mails the person who last changed the
+  workflow's schedule) when an object of the uploads bucket is still missing
+  from the backup after the copy, or when an object changed under the same key.
+
+**It is not enabled.** Enabling it (owner, once):
+
+1. Cloudflare R2 → Manage API tokens: one token **Object Read only** scoped to
+   the uploads bucket; one token **Object Read & Write** scoped to the backup
+   bucket.
+2. GitHub → Settings → Environments → new environment `uploads-backup`,
+   deployment branches limited to `main`, with these secrets (names only):
+   `UPLOADS_SRC_ENDPOINT`, `UPLOADS_SRC_BUCKET`, `UPLOADS_SRC_ACCESS_KEY_ID`,
+   `UPLOADS_SRC_SECRET_ACCESS_KEY`, `UPLOADS_DST_ENDPOINT`,
+   `UPLOADS_DST_BUCKET`, `UPLOADS_DST_ACCESS_KEY_ID`,
+   `UPLOADS_DST_SECRET_ACCESS_KEY`.
+3. GitHub → Settings → Variables (repository): `UPLOADS_BACKUP_ENABLED` =
+   `true`, and `UPLOADS_BACKUP_CADENCE` = `hourly` (option B) or `daily`
+   (option A).
+4. Actions → "Uploads backup copy" → **Run workflow** once. The run summary
+   shows the source and backup object counts, 0 missing, 0 changed.
+
+To stop it, set `UPLOADS_BACKUP_ENABLED` to anything other than `true`.
+Scheduled runs use the workflow file on the default branch (`main`), so the
+schedule starts after the next develop → main sync; a manual run works from
+`main` only, because the environment is limited to it.
+
+### 4.2 Restoring files
+
+Restore **only the keys that are missing or damaged**, never a bulk overwrite
+of the uploads bucket.
+
+1. Build the list of keys the database expects (storage columns listed in
+   `dr-drill-log.md`, "File references are discovered from …") and that the
+   uploads bucket lacks. Keep the list in a temporary folder; delete it after.
+2. Copy those keys back, with `rclone` remotes configured from environment
+   variables exactly as in the workflow (`BACKUP` read-only, `UPLOADS` read &
+   write):
+
+   ```bash
+   rclone copy "BACKUP:$BACKUP_BUCKET" "UPLOADS:$UPLOADS_BUCKET" \
+     --files-from missing-keys.txt --immutable --no-update-modtime \
+     --log-file "$TMPDIR/restore.log"
+   ```
+
+3. Open the affected documents through the application.
+
+Database and files go together: a database restored to time T refers to files
+up to T. Files uploaded after T stay in the bucket unused (harmless). Files
+deleted from the uploads bucket after the last copy run are lost: that interval
+is the uploads RPO.
+
+---
+
+## 5. Stateless services
+
+### 5.1 ClamAV (`clamav-prod`)
+
+Nothing to back up. If the service or its volume is lost, recreate it per
+`clamav.md` (image, 3 GB memory, private networking only, a volume at
+`/var/lib/clamav`, which may be new and empty), wait one to three minutes for
+freshclam to fetch the signatures, and check `/api/actuator/health/clamav` =
+UP. While it is down, uploads fail closed with a 503; everything else works.
+
+### 5.2 Redis
+
+Nothing to back up. If lost, recreate it from `railway.ts` (`redisDb`, the
+start command with `--requirepass`), keep the `REDIS_PASSWORD`/`REDIS_URL`
+wiring and redeploy the backend. Effect: tokens revoked by sign-out before the
+loss work again until they expire, and login-attempt counters reset. If that
+matters for the incident (a stolen session), rotate `JWT_SECRET` (§ 8) to end
+every session.
+
+---
+
+## 6. Service-level redeploy
+
+### 6.1 Roll back a broken release
+
+1. The service's **Deployments** tab → the last SUCCESS before the
+   regression → **Redeploy**.
+2. Health checks (as in `railway.ts`): backend `/api/actuator/health`,
+   frontend `/`, Keycloak `/realms/master/`.
+
+A code rollback does not roll back a migration. If the release ran a Liquibase
+change the older code cannot read, restore the database (§ 3).
+
+### 6.2 Build cache
+
+If redeploys keep failing with the wrong Dockerfile, clear the build cache
+(service settings) and redeploy (`railway-services.md`).
+
+### 6.3 Settings drift
+
+`railway config plan` (read-only) against `.railway/railway.ts` shows drift.
+Apply only with the owner, per `railway-config-as-code.md`.
+
+---
+
+## 7. Whole project or account lost
+
+Needs, from outside Railway: GitHub (code, `railway.ts`, realm export), the
+secrets escrow (§ 8.1), the latest dumps of § 3.6, and the R2 buckets (another
+provider, not affected).
+
+1. New Railway project; `railway config apply` of `.railway/railway.ts` for
+   `prod` (services, databases, volumes, buckets).
+2. Set the variables from the escrow.
+3. Restore the two dumps (`pg_restore --no-owner --no-privileges`; client 17
+   for the application DB, 18 for Keycloak).
+4. Point `S3_*` at the existing uploads bucket (or, if it is lost, restore it
+   from the backup bucket first, § 4.2).
+5. Deploy Keycloak, backend, frontend, ClamAV; move the custom domains.
+6. Verify (§ 3.2), then a staff sign-in, a patient chart and a document
+   download.
+
+RPO in this scenario = the age of the last § 3.6 dump.
+
+---
+
+## 8. Keys and secrets
+
+### 8.1 What a restore needs
+
+A restored database is useless without the keys that wrote it. The owner keeps
+these **outside Railway** (this public repository does not say where):
+
+| Variable | Service | Why |
 |---|---|---|
-| clinical | dispenses | notes |
-| clinical | prescriptions | notes |
-| clinical | prescriptions | override_reason |
-| clinical | prescriptions | instructions |
-| clinical | patients | address |
-| clinical | patients | address_line1 |
-| clinical | patients | address_line2 |
-| clinical | patients | emergency_contact_name |
-| clinical | patients | emergency_contact_phone |
-| clinical | patients | emergency_contact_relationship |
-| clinical | patients | allergies |
-| clinical | patients | medical_history_summary |
-| clinical | patients | care_team_notes |
-| clinical | patients | chronic_conditions |
-| security | user_mfa_enrollments | totp_secret |
+| `APP_ENCRYPTION_KEY` | backend | every attribute with `EncryptedStringConverter`; list them with `grep -rn "EncryptedStringConverter.class" hospital-core/src/main/java` (94 usages on 2026-12-05) |
+| `TOTP_ENCRYPTION_KEY` | backend | `security.user_mfa_enrollments.totp_secret` (`TotpSecretEncryptor`) |
+| `JWT_SECRET` | backend | session tokens; rotating it signs everyone out, no data loss |
+| `S3_*` | backend | uploads bucket access |
+| `KC_DB_*`, Keycloak admin credentials | Keycloak | database and admin access |
+| the eight `UPLOADS_*` secrets | GitHub environment `uploads-backup` | § 4.1 |
 
-(See `docs/security-hardening-plan.md` for the original column
-inventory and `EncryptedStringConverter` for the implementation.)
+### 8.2 Lost or wrongly rotated key
 
-### 7.2 Lost-key recovery
+1. Restore the previous value from the escrow and redeploy.
+2. If the key is gone for good, the encrypted fields of every row are gone;
+   the other columns remain. Treat it as a data-protection incident
+   (`incident-response.md`).
 
-1. **Check secret backups** — production secrets are mirrored to a
-   sealed offline store (refer to your team's secret-manager runbook;
-   this repo deliberately does not document where it is).
-2. **If the key is genuinely unrecoverable**, the affected columns
-   are gone. The non-PHI columns of every affected row are still
-   readable, but the encrypted ones must be re-collected from the
-   patient (re-intake) or zeroed out.
-3. **File a Tier-4 incident** per `docs/security-hardening-plan.md`
-   and notify the data-protection officer per Burkina Faso 2021 data
-   law / ANSSI requirements.
-
-### 7.3 Planned key rotation
-
-Single-key converter today. Rotation requires offline re-encryption:
-1. Stop the backend (maintenance window).
-2. Run a one-shot Spring Boot CommandLineRunner that reads every row
-   in the 15 columns above, decrypts with the OLD key, re-encrypts
-   with the NEW key, and writes back.
-3. Update `APP_ENCRYPTION_KEY` to the NEW key.
-4. Restart the backend.
-
-A multi-key converter (read OLD or NEW, write NEW) is the better
-design and is tracked in
-[`docs/security-hardening-plan.md`](../security-hardening-plan.md) as
-a follow-up. Do not attempt online rotation with the current
-single-key converter — the half-rotated state is unreadable.
-
----
-
-## 8. Tabletop scenarios
-
-Run one of these per drill (rotate through them):
-
-### Scenario A — Dropped patient table
-
-> "An ops engineer ran `DELETE FROM clinical.patients WHERE
-> hospital_id = '<uuid>';` on prod against the wrong tenant."
-
-**Expected response:** § 3.1 PITR to a timestamp 1 minute before the
-DELETE, validate row counts, hot-cutover. RTO target: 30 min.
-
-### Scenario B — Bad migration shipped to prod
-
-> "PR #X added a destructive ALTER TABLE that wiped a column."
-
-**Expected response:** § 3.2 (changelog ahead of data) — restore
-Postgres to before the migration applied, revert the migration in a
-hotfix branch off `main`, redeploy backend.
-
-### Scenario C — Railway project deleted
-
-> "An admin clicked 'Delete project' on the wrong Railway project."
-
-**Expected response:** § 5 full rebuild. RTO target: 4 h.
-
-### Scenario D — `APP_ENCRYPTION_KEY` rotated without re-encryption
-
-> "Operator rotated the key but forgot the offline re-encryption
-> step."
-
-**Expected response:** § 7.3 — roll back the key to the prior value
-from the secret store; PHI columns become readable again. If the
-prior key is gone, § 7.2 lost-key recovery (Tier-4 incident).
-
-### Scenario E — Splunk HEC down for 24 h
-
-> "Splunk Cloud had a regional outage."
-
-**Expected response:** § 6.2. Application stays healthy throughout
-(Logback fails open). After the outage, recent events are gone from
-HEC but local console logs remain in the Railway runtime — pull them
-from the Railway "Logs" tab if forensics are needed before retention
-expires.
+Rotation is offline only: stop the backend, re-encrypt every encrypted column
+with a one-off job, change the key, restart. A half-rotated database is
+unreadable.
 
 ---
 
 ## 9. Decision tree
 
 ```
-Is the application responding to /api/actuator/health?
-├── No → § 4 service redeploy.
-│        Still down after redeploy? → § 5 full rebuild.
-│
-├── Yes, but data looks wrong / recent rows missing / corrupted
-│   ├── Is the corruption < 24 h old?  → § 3.1 PITR.
-│   └── Is it a migration?              → § 3.2 changelog repair.
-│
-├── Yes, but PHI columns return ciphertext / 500 → § 7 key recovery.
-│
-├── Yes, but Grafana / Splunk dashboards empty → § 6 observability.
-│
-└── Yes, healthy across the board → not a DR scenario.
-                                   See grafana-observability.md.
+Is /api/actuator/health UP?
+├── No → § 6 redeploy. Database will not start? → § 3.1, else § 3.5.
+├── Yes, data wrong or missing
+│   ├── inside the 6-day window → § 3.1 PITR into a new service
+│   └── older                    → § 3.6 dump, if one exists
+├── Yes, documents or images missing → § 4.2
+├── Yes, encrypted fields unreadable → § 8
+└── Uploads answer 503 "security check" → § 5.1
 ```
 
----
+## 10. Drill history
 
-## 10. Drill log template
-
-Create `docs/observability/dr-drill-log.md` on the first drill run
-and append per-drill rows:
-
-```markdown
-| Date       | Drill type   | Operators       | RTO actual | RPO actual | Notes |
-|------------|--------------|-----------------|------------|------------|-------|
-| 2026-XX-XX | § 3.1 PITR   | dev-ops on-call | 22 min     | 17 min     | OK    |
-```
-
-If RTO or RPO exceeded targets, file a follow-up issue and link it in
-the **Notes** column.
+| Date | What | RTO measured | RPO measured |
+|---|---|---|---|
+| 2026-11-26 | dev: on-demand dump restored into isolated local containers; 302/302 tables identical by count and hash; encrypted values decrypt; files copied; backend healthy | 3 min 29 s (machine time) | 0 (dump taken on demand) |
+| _pending_ | prod: a real Railway backup restored into a new service (`dr-prod-restore-drill.md`) | | |

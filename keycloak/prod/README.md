@@ -164,7 +164,12 @@ drop objects.
 
 ### Backups
 
-Railway Postgres snapshots are automatic. Additionally, export the realm
+The Keycloak databases are not backed up by default on Railway. In prod,
+point-in-time recovery and a daily backup schedule are switched on for
+`hms-keycloak-prod-db`; check with
+`railway postgres pitr status -s hms-keycloak-prod-db -e prod` and restore
+per [disaster-recovery.md](../../docs/runbooks/disaster-recovery.md) § 3.1
+(into a new service, never over the running one). Additionally, export the realm
 from each env once per release with:
 
 ```bash
