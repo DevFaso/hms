@@ -494,7 +494,7 @@ public class ActingScopeResolver {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication != null) {
             SecurityContextHolder.getContext().setAuthentication(
-                SuperAdminAuthorities.reconcile(authentication, narrowed));
+                SuperAdminAuthorities.reconcileAt(authentication, narrowed));
         }
         return new ActingScope.Pinned(requestedHospitalId, ActingScope.Source.REQUESTED);
     }

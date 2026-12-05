@@ -456,7 +456,7 @@ public class AuthController {
             String preferredRole = jwtTokenProvider.resolvePreferredRole(effectiveRoles);
 
             // ── Hospital assignment context (source of truth: UserRoleHospitalAssignment) ──
-            var hospitalContext = resolveHospitalContext(user.getId());
+            var hospitalContext = resolveHospitalContext(user.getId(), effectiveRoles);
 
             var body = JwtResponse.builder()
                     .tokenType("Bearer")
@@ -1324,7 +1324,7 @@ public class AuthController {
                     .build());
 
             // Include fresh hospital context so the frontend can re-hydrate
-            var hospitalContext = resolveHospitalContext(user.getId());
+            var hospitalContext = resolveHospitalContext(user.getId(), roles);
 
             // S-01: rotate the HttpOnly refresh-token cookie
             writeRefreshCookie(response, newRefreshToken);
@@ -2130,10 +2130,6 @@ public class AuthController {
                                    List<UUID> hospitalIds) {}
 
     /**
-     * Resolve hospital context from the user's active tenant role assignments.
-     * Returns the primary hospital (first active assignment) and all permitted hospital IDs.
-     */
-    /**
      * A role the account holds requires a second factor
      * ({@link com.example.hms.security.SecondFactorRule}): all of its roles,
      * whichever one the session was opened with.
@@ -2216,9 +2212,12 @@ public class AuthController {
         }
     }
 
-    private HospitalContext resolveHospitalContext(UUID userId) {
+    /** QA D5204: the hospitals the session's roles are held at, the only ones it may act at. */
+    private HospitalContext resolveHospitalContext(UUID userId, List<String> sessionRoles) {
+        var carried = com.example.hms.security.ActingHospitalRoles.sessionRoles(sessionRoles);
         var assignments = assignmentRepository.findAllDetailedByUserId(userId).stream()
                 .filter(a -> Boolean.TRUE.equals(a.getActive()) && a.getHospital() != null)
+                .filter(a -> com.example.hms.security.ActingHospitalRoles.carries(a, carried))
                 .toList();
 
         List<UUID> ids = assignments.stream()

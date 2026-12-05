@@ -59,9 +59,11 @@ public final class ActingHospitalRoles {
      * narrow by: no authentication, or the MFA challenge token, which is confined to the MFA step
      * and carries no role.
      */
+    // null, not empty: "no session to narrow by" keeps every assignment, while an empty role set
+    // keeps none (ofSession).
+    @SuppressWarnings("java:S1168")
     public static Set<String> sessionRolesOf(Authentication authentication) {
-        if (authentication == null || authentication.getAuthorities() == null
-            || MfaChallengeScope.isChallengeSession(authentication)) {
+        if (authentication == null || MfaChallengeScope.isChallengeSession(authentication)) {
             return null;
         }
         Set<String> roles = new LinkedHashSet<>();
@@ -89,8 +91,32 @@ public final class ActingHospitalRoles {
             .toList();
     }
 
-    /** Whether a session carrying {@code sessionRoles} acts through an assignment in {@code assignmentRole}. */
-    static boolean carriedBy(String assignmentRole, Set<String> sessionRoles) {
+    /**
+     * The session role set of the roles a token was minted with (the sign-in's, a refresh's), widened
+     * as {@link JwtTokenProvider} widens them: what {@link #sessionRolesOf} reads from the request.
+     */
+    public static Set<String> sessionRoles(Collection<String> tokenRoles) {
+        Set<String> roles = new LinkedHashSet<>();
+        if (tokenRoles != null) {
+            for (String role : RoleExpansion.expand(tokenRoles.stream()
+                    .filter(Objects::nonNull)
+                    .map(ActingHospitalRoles::assignmentRoleCode)
+                    .filter(Objects::nonNull)
+                    .toList())) {
+                roles.add(role);
+            }
+        }
+        return roles;
+    }
+
+    /** Whether a session carrying {@code sessionRoles} acts through {@code assignment}. */
+    public static boolean carries(com.example.hms.model.UserRoleHospitalAssignment assignment,
+                                  Set<String> sessionRoles) {
+        return assignment != null && assignment.getRole() != null
+            && carriedBy(assignment.getRole().getCode(), sessionRoles);
+    }
+
+    private static boolean carriedBy(String assignmentRole, Set<String> sessionRoles) {
         String role = assignmentRoleCode(assignmentRole);
         if (role == null) {
             return false;
@@ -103,11 +129,17 @@ public final class ActingHospitalRoles {
     }
 
     /**
-     * {@code authorities} less every role the caller holds only at hospitals other than the one the
-     * request is pinned to. {@code verifiedSuperAdmin} is the context's live super-admin flag, as
-     * {@link SuperAdminAuthorities} read it. Unchanged for a verified super-admin, a request pinned to no hospital,
-     * a context without per-hospital roles, and every authority that is not a role or is a role
-     * bound to no hospital.
+     * {@code authorities} less every role that does not count where the request acts:
+     * <ul>
+     *   <li>pinned to a hospital: every role the caller holds only at other hospitals;</li>
+     *   <li>pinned to none while working at several (no hospital named): every role not held at
+     *       ALL of them, since the request may read any of them ({@link ClinicalActor} refuses the
+     *       same way). A session of one role held at each keeps it.</li>
+     * </ul>
+     * {@code verifiedSuperAdmin} is the context's live super-admin flag, as {@link SuperAdminAuthorities}
+     * read it. Unchanged for a verified super-admin, a caller who works nowhere (a patient, global view),
+     * a context without per-hospital roles, and every authority that is not a role, is the patient role
+     * (bounded by ownership, not by a hospital) or is a role bound to no hospital.
      */
     public static Set<String> authoritiesAt(Collection<String> authorities, HospitalContext context,
                                             boolean verifiedSuperAdmin) {
@@ -116,8 +148,11 @@ public final class ActingHospitalRoles {
             return current;
         }
         Map<UUID, Set<String>> byHospital = context.getHospitalRoles();
-        UUID acting = ActingScopeResolver.pinnedHospitalIdOf(context);
-        if (acting == null || byHospital == null || byHospital.isEmpty()) {
+        if (byHospital == null || byHospital.isEmpty()) {
+            return current;
+        }
+        Set<String> here = rolesCountingWhereTheRequestActs(context, byHospital);
+        if (here == null) {
             return current;
         }
         Set<String> global = widened(context.getGlobalRoles());
@@ -126,9 +161,35 @@ public final class ActingHospitalRoles {
             bound.addAll(widened(roles));
         }
         bound.removeAll(global);
-        Set<String> here = widened(byHospital.getOrDefault(acting, Set.of()));
+        bound.remove(ROLE_PATIENT);
         current.removeIf(authority -> bound.contains(authority) && !here.contains(authority));
         return current;
+    }
+
+    /**
+     * The hospital-bound roles that count for this request: those held at the pinned hospital, else
+     * those held at every hospital where the caller works; {@code null} when the caller works nowhere.
+     */
+    private static Set<String> rolesCountingWhereTheRequestActs(HospitalContext context,
+                                                               Map<UUID, Set<String>> byHospital) {
+        UUID acting = ActingScopeResolver.pinnedHospitalIdOf(context);
+        if (acting != null) {
+            return widened(byHospital.getOrDefault(acting, Set.of()));
+        }
+        Set<UUID> worksAt = context.getStaffHospitalIds();
+        if (worksAt == null || worksAt.isEmpty()) {
+            return null;
+        }
+        Set<String> everywhere = null;
+        for (UUID hospital : worksAt) {
+            Set<String> held = widened(byHospital.getOrDefault(hospital, Set.of()));
+            if (everywhere == null) {
+                everywhere = new HashSet<>(held);
+            } else {
+                everywhere.retainAll(held);
+            }
+        }
+        return everywhere;
     }
 
     /** Roles widened by the doctor equivalence only: a super-admin row never lends its inherited roles. */

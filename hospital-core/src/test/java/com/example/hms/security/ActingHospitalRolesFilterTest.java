@@ -101,7 +101,8 @@ class ActingHospitalRolesFilterTest {
         provider.init();
 
         ObjectProvider<CrossTenantReadAudit> auditProvider = mock(ObjectProvider.class);
-        when(auditProvider.getIfAvailable()).thenReturn(mock(CrossTenantReadAudit.class));
+        CrossTenantReadAudit audit = mock(CrossTenantReadAudit.class);
+        when(auditProvider.getIfAvailable()).thenReturn(audit);
         resolver = new ActingScopeResolver(accessor, assignmentRepository, auditProvider);
         HospitalLifecycleStatusService hospitalLifecycle = mock(HospitalLifecycleStatusService.class);
         OrganizationLifecycleStatusService organizationLifecycle = mock(OrganizationLifecycleStatusService.class);
@@ -224,15 +225,66 @@ class ActingHospitalRolesFilterTest {
     }
 
     @Test
-    @DisplayName("both roles, no hospital named, then the controller narrows to B: the doctor authority goes")
-    void aHospitalNamedByTheControllerNarrowsTheRolesToo() throws Exception {
+    @DisplayName("both roles held at different hospitals, no hospital named: neither role survives")
+    void bothRolesWithNoHospitalNamedKeepNeither() throws Exception {
         linkKeycloakAccount();
 
-        Outcome narrowed = throughKeycloakFilter(null, ignored -> resolver.narrowTo(HOSPITAL_B));
+        Outcome unpinned = throughKeycloakFilter(null, null);
 
+        assertThat(unpinned.status()).isEqualTo(200);
+        assertThat(ActingScopeResolver.pinnedHospitalIdOf(unpinned.context())).isNull();
+        assertThat(unpinned.authorities()).doesNotContain(ROLE_DOCTOR, ROLE_HOSPITAL_ADMIN);
+        assertThat(unpinned.labValueReaderHere()).isFalse();
+    }
+
+    @Test
+    @DisplayName("a role held at every hospital worked at survives with no hospital named")
+    void aRoleHeldEverywhereSurvivesUnpinned() throws Exception {
+        when(accessor.findAssignmentsForUser(USER_ID)).thenReturn(List.of(
+            at(HOSPITAL_A, ROLE_DOCTOR), at(HOSPITAL_B, ROLE_DOCTOR), at(HOSPITAL_B, ROLE_HOSPITAL_ADMIN)));
+        linkKeycloakAccount();
+
+        Outcome unpinned = throughKeycloakFilter(null, null);
+
+        assertThat(ActingScopeResolver.pinnedHospitalIdOf(unpinned.context())).isNull();
+        assertThat(unpinned.authorities()).contains(ROLE_DOCTOR).doesNotContain(ROLE_HOSPITAL_ADMIN);
+    }
+
+    @Test
+    @DisplayName("both roles, no hospital named, then the controller narrows to B: B's roles, from the session's")
+    void aHospitalNamedByTheControllerNarrowsTheRolesToo() throws Exception {
+        linkKeycloakAccount();
+        AtomicReference<Set<String>> beforeNarrowing = new AtomicReference<>();
+
+        Outcome narrowed = throughKeycloakFilter(null, ignored -> {
+            beforeNarrowing.set(authoritiesNow());
+            resolver.narrowTo(HOSPITAL_B);
+        });
+
+        assertThat(beforeNarrowing.get()).as("unpinned").doesNotContain(ROLE_DOCTOR, ROLE_HOSPITAL_ADMIN);
         assertThat(narrowed.authorities()).contains(ROLE_HOSPITAL_ADMIN).doesNotContain(ROLE_DOCTOR);
         assertThat(narrowed.administrativeLabReader()).isTrue();
         assertThat(narrowed.labValueReaderHere()).isFalse();
+    }
+
+    @Test
+    @DisplayName("header A, then the controller narrows to B: B's roles from the session's, not the empty set")
+    void aSecondHospitalStartsFromTheSessionsRoles() throws Exception {
+        linkKeycloakAccount();
+
+        Outcome narrowed = throughKeycloakFilter(HOSPITAL_A.toString(), ignored -> {
+            assertThat(authoritiesNow()).contains(ROLE_DOCTOR).doesNotContain(ROLE_HOSPITAL_ADMIN);
+            resolver.narrowTo(HOSPITAL_B);
+        });
+
+        assertThat(narrowed.authorities()).contains(ROLE_HOSPITAL_ADMIN).doesNotContain(ROLE_DOCTOR);
+    }
+
+    private static Set<String> authoritiesNow() {
+        Set<String> authorities = new java.util.LinkedHashSet<>();
+        SecurityContextHolder.getContext().getAuthentication().getAuthorities()
+            .forEach(a -> authorities.add(a.getAuthority()));
+        return authorities;
     }
 
     // ── helpers ────────────────────────────────────────────────────────
@@ -287,9 +339,7 @@ class ActingHospitalRolesFilterTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
         AtomicReference<Outcome> seen = new AtomicReference<>();
         FilterChain chain = (req, resp) -> {
-            org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
-                new org.springframework.web.context.request.ServletRequestAttributes(request));
-            try {
+            {
                 inChain.accept(null);
                 Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
                 Set<String> authorities = new java.util.LinkedHashSet<>();
@@ -297,11 +347,16 @@ class ActingHospitalRolesFilterTest {
                 seen.set(new Outcome(200, null, HospitalContextHolder.getContextOrEmpty(), authorities,
                     ClinicalActor.isAdministrativeLabReader(),
                     ClinicalActor.holdsOwnRoleWhereTheRequestActs(authentication, ClinicalActor.LAB_VALUE_READER_ROLES)));
-            } finally {
-                org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
             }
         };
-        call.run(new Chain(response, chain));
+        // As in the application: the request is bound before the security filters run.
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+            new org.springframework.web.context.request.ServletRequestAttributes(request));
+        try {
+            call.run(new Chain(response, chain));
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
         SecurityContextHolder.clearContext();
         HospitalContextHolder.clear();
         if (seen.get() != null) {

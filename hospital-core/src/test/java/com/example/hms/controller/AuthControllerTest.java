@@ -1036,6 +1036,42 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.hospitalIds[0]").value(hospitalId.toString()));
     }
 
+    /** QA D5204: the sign-in names only the hospitals where the role picked is held. */
+    @Test
+    void qaD5204_theSignInOffersOnlyTheSessionsHospitals() throws Exception {
+        java.util.UUID userId = java.util.UUID.randomUUID();
+        com.example.hms.model.User user = com.example.hms.model.User.builder()
+                .username("dual.hospitals").email("dualh@example.com").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(user, "id", userId);
+        com.example.hms.model.Hospital doctorAt = com.example.hms.model.Hospital.builder().name("Hospital A").code("HD-A").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(doctorAt, "id", java.util.UUID.randomUUID());
+        com.example.hms.model.Hospital adminAt = com.example.hms.model.Hospital.builder().name("Hospital B").code("HD-B").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(adminAt, "id", java.util.UUID.randomUUID());
+        var rows = java.util.List.of(
+                com.example.hms.model.UserRoleHospitalAssignment.builder().user(user).hospital(adminAt)
+                        .role(com.example.hms.model.Role.builder().code("ROLE_HOSPITAL_ADMIN").build())
+                        .active(true).assignedAt(java.time.LocalDateTime.now()).build(),
+                com.example.hms.model.UserRoleHospitalAssignment.builder().user(user).hospital(doctorAt)
+                        .role(com.example.hms.model.Role.builder().code("ROLE_DOCTOR").build())
+                        .active(true).assignedAt(java.time.LocalDateTime.now()).build());
+        givenAuthenticatedWith("ROLE_DOCTOR", "ROLE_HOSPITAL_ADMIN");
+        when(userRepository.findByUsername("dual.hospitals")).thenReturn(java.util.Optional.of(user));
+        when(assignmentRepository.findAllDetailedByUserId(userId)).thenReturn(rows);
+        when(jwtTokenProvider.generateAccessToken(any(com.example.hms.security.TokenUserDescriptor.class), any(), any()))
+                .thenReturn("mock.access.token");
+        when(jwtTokenProvider.generateRefreshToken(any(com.example.hms.security.TokenUserDescriptor.class), any(), any()))
+                .thenReturn("mock.refresh.token");
+
+        LoginRequest login = new LoginRequest("dual.hospitals", "Password1!", "ROLE_DOCTOR");
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(login)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.primaryHospitalId").value(doctorAt.getId().toString()))
+                .andExpect(jsonPath("$.hospitalIds", hasSize(1)))
+                .andExpect(jsonPath("$.hospitalIds[0]").value(doctorAt.getId().toString()));
+    }
+
     @Test
     void login_success_noAssignment_hospitalFieldsNull() throws Exception {
         java.util.UUID userId = java.util.UUID.randomUUID();

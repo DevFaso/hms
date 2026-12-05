@@ -44,6 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ActingHospitalRolesGuardTest {
 
     private static final Path MAIN = Paths.get("src/main/java/com/example/hms");
+    private static final List<String> SIGN_IN_DECIDERS = List.of("mfarequired", "challenged", "lapsedsecondfactor");
     private static final String METHOD_END = "\n    }\n";
     private static final Pattern LIVE_CONTEXT_CALL = Pattern.compile("(?<![\\w])liveContext\\(");
     private static final Pattern DECLARATION = Pattern.compile(
@@ -126,7 +127,7 @@ class ActingHospitalRolesGuardTest {
         String resolver = read(MAIN.resolve("security/tenant/ActingScopeResolver.java"));
         String narrowTo = resolver.substring(resolver.indexOf("public ActingScope narrowTo("));
         narrowTo = narrowTo.substring(0, narrowTo.indexOf(METHOD_END));
-        assertThat(narrowTo).contains("SuperAdminAuthorities.reconcile(");
+        assertThat(narrowTo).contains("SuperAdminAuthorities.reconcileAt(");
     }
 
     @Test
@@ -159,7 +160,7 @@ class ActingHospitalRolesGuardTest {
 
         List<String> roleListDeciders = Stream.of(AuthController.class.getDeclaredMethods())
             .filter(m -> !m.isSynthetic())
-            .filter(m -> m.getName().matches("(?i).*(mfarequired|challenged|lapsedsecondfactor).*"))
+            .filter(m -> SIGN_IN_DECIDERS.stream().anyMatch(m.getName().toLowerCase(java.util.Locale.ROOT)::contains))
             .filter(m -> Stream.of(m.getParameterTypes()).anyMatch(Collection.class::isAssignableFrom))
             .map(Method::getName)
             .toList();

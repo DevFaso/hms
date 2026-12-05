@@ -7,6 +7,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
 
 import java.util.List;
 import java.util.Objects;
@@ -29,22 +31,62 @@ public final class SuperAdminAuthorities {
     }
 
     /**
+     * The request attribute holding the authorities the filter started from, before any narrowing:
+     * a later {@link #reconcileAt} (a controller naming the hospital) starts from them again, so a
+     * role narrowed away for one hospital comes back for the one finally acted at.
+     */
+    static final String SESSION_AUTHORITIES = SuperAdminAuthorities.class.getName() + ".sessionAuthorities";
+
+    /**
      * {@code authentication} when its authorities already agree with
      * {@code context}; otherwise an equivalent token carrying the reconciled
      * authorities. Only the two token types the filters produce are rebuilt;
-     * any other is returned as is.
+     * any other is returned as is. The filters call this once per request.
      */
     public static Authentication reconcile(Authentication authentication, HospitalContext context) {
         if (authentication == null) {
             return null;
         }
-        List<String> current = authentication.getAuthorities().stream()
+        List<String> current = authoritiesOf(authentication);
+        RequestAttributes request = RequestContextHolder.getRequestAttributes();
+        if (request != null) {
+            request.setAttribute(SESSION_AUTHORITIES, current, RequestAttributes.SCOPE_REQUEST);
+        }
+        return rebuilt(authentication, current, context);
+    }
+
+    /**
+     * {@link #reconcile} again for a request whose hospital changed after the filter
+     * ({@code ActingScopeResolver.narrowTo}): from the authorities the filter started from, never
+     * from the already narrowed ones. Without them (no request, a test), from the current ones.
+     */
+    public static Authentication reconcileAt(Authentication authentication, HospitalContext context) {
+        if (authentication == null) {
+            return null;
+        }
+        RequestAttributes request = RequestContextHolder.getRequestAttributes();
+        Object started = request == null ? null
+            : request.getAttribute(SESSION_AUTHORITIES, RequestAttributes.SCOPE_REQUEST);
+        List<String> source = new java.util.ArrayList<>();
+        if (started instanceof List<?> list) {
+            list.forEach(item -> source.add(String.valueOf(item)));
+        } else {
+            source.addAll(authoritiesOf(authentication));
+        }
+        return rebuilt(authentication, source, context);
+    }
+
+    private static List<String> authoritiesOf(Authentication authentication) {
+        return authentication.getAuthorities().stream()
             .map(GrantedAuthority::getAuthority)
             .toList();
+    }
+
+    private static Authentication rebuilt(Authentication authentication, List<String> source, HospitalContext context) {
         boolean verifiedSuperAdmin = context.isSuperAdmin();
         Set<String> reconciled = ActingHospitalRoles.authoritiesAt(
-            RoleExpansion.reconcile(current, verifiedSuperAdmin, context.getAssignedRoles()), context, verifiedSuperAdmin);
-        if (reconciled.size() == current.size()) {
+            RoleExpansion.reconcile(source, verifiedSuperAdmin, context.getAssignedRoles()), context, verifiedSuperAdmin);
+        if (reconciled.equals(new java.util.LinkedHashSet<>(authoritiesOf(authentication)))) {
             return authentication;
         }
         List<GrantedAuthority> authorities = reconciled.stream()
