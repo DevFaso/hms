@@ -4372,4 +4372,11 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V496 (K4-M3): the patient's consent to an SMS offer to a partner pharmacy, and the prescriber's
+         "sensitive" tick that keeps a prescription off the SMS route. Additive. -->
+    <changeSet id="V496-partner-sms-consent" author="hms-team" runOnChange="false">
+        <sqlFile path="V496__partner_sms_consent.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
 </databaseChangeLog>

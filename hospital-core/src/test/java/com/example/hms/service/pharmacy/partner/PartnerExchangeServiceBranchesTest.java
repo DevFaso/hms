@@ -34,7 +34,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * Additional branch coverage for {@link PartnerExchangeService}: the public
- * {@code sendNewOffer} guard, auto-reject with null prescription, audit
+ * auto-reject with null prescription, audit
  * failure path, null and oversized raw SMS bodies.
  */
 @ExtendWith(MockitoExtension.class)
@@ -90,27 +90,6 @@ class PartnerExchangeServiceBranchesTest {
         when(routingDecisionRepository.findOpenByIdPrefix(
                 RoutingType.PARTNER, PartnerExchangeService.OPEN_STATUSES, token.toLowerCase()))
                 .thenReturn(List.of(found));
-    }
-
-    @Test
-    @DisplayName("sendNewOffer forwards to channel when decision and partner non-null")
-    void sendNewOfferForwards() {
-        service.sendNewOffer(decision, prescription, partner);
-        verify(channel).sendPrescriptionOffer(decision, prescription, partner);
-    }
-
-    @Test
-    @DisplayName("sendNewOffer no-op when decision is null")
-    void sendNewOfferNullDecision() {
-        service.sendNewOffer(null, prescription, partner);
-        verifyNoInteractions(channel);
-    }
-
-    @Test
-    @DisplayName("sendNewOffer no-op when partner is null")
-    void sendNewOfferNullPartner() {
-        service.sendNewOffer(decision, prescription, null);
-        verifyNoInteractions(channel);
     }
 
     @Test

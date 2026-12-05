@@ -1,3 +1,4 @@
+import { PartnerSmsConsentRequest } from '../shared/partner-sms-consent/partner-sms-consent';
 import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { STEP_UP_REQUEST } from './step-up';
 
@@ -98,6 +99,8 @@ export interface PrescriptionResponse {
   medicationCatalogItemId?: string | null;
   /** QA D757: a take-home order outlives its stay. */
   takeHome?: boolean;
+  /** K4-M3 rule (b): the prescriber's "sensitive" tick; never offered to a pharmacy by SMS. */
+  smsSensitive?: boolean;
   twoFactorVerifiedAt?: string | null;
   cosignedAt?: string | null;
   cosignedByStaffId?: string | null;
@@ -281,6 +284,11 @@ export interface PrescriptionRequest {
   medicationCatalogItemId?: string | null;
   /** QA D757: the order goes home with the patient; every other stay order ends at discharge. */
   takeHome?: boolean;
+  /**
+   * K4-M3 rule (b): the prescriber marks the prescription sensitive, so it is never offered to an outside
+   * pharmacy by SMS (the patient takes the printed copy). Set-only: the server refuses clearing it by edit.
+   */
+  smsSensitive?: boolean;
   /** QA D660: mandatory when a SIGNED prescription is cancelled or discontinued. */
   withdrawalReason?: string;
 }
@@ -503,6 +511,7 @@ export class PrescriptionService {
     id: string,
     pharmacyId: string,
     note?: string,
+    consent?: PartnerSmsConsentRequest,
   ): Observable<PrescriptionSmsDispatchResult> {
     return this.http
       .post<{
@@ -510,6 +519,8 @@ export class PrescriptionService {
       }>(`${this.baseUrl}/${id}/dispatch-sms`, {
         pharmacyId,
         note: note ?? null,
+        // K4-M3 rule (a): the patient's consent to this pharmacy, recorded before the SMS is built.
+        ...(consent ? { consent } : {}),
       })
       .pipe(map((r) => r.data));
   }

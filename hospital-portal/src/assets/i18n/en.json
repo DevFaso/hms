@@ -1959,6 +1959,7 @@
       "DOSE_LIMIT": "dose limits"
     },
     "DESC": {
+      "PARTNER_SMS_CONSENT_RECORDED": "Partner pharmacy SMS consent recorded",
       "UPLOAD_REFUSED_MALWARE_SCAN": "Upload refused by the malware scan",
       "PRICE_LIST_ITEM_CREATED": "Price list item {{item}} created with price {{version}}",
       "PRICE_LIST_ITEM_UPDATED": "Price list item {{item}} edited",
@@ -8679,6 +8680,7 @@
         "GENERAL": "General"
       },
       "AUDIT_ENTITY_TYPE": {
+        "PARTNER_SMS_CONSENT": "Partner pharmacy SMS consent",
         "UPLOAD": "Upload",
         "SMS": "SMS",
         "PUSH_DEVICE": "Notification device",
@@ -9224,7 +9226,7 @@
     "DISPATCH_PHARMACY": "Community pharmacy",
     "DISPATCH_PHARMACY_PLACEHOLDER": "Select a pharmacy",
     "DISPATCH_NOTE": "Note (optional)",
-    "DISPATCH_NOTE_PLACEHOLDER": "Optional note appended to the SMS body",
+    "DISPATCH_NOTE_PLACEHOLDER": "Optional note kept on the record (not sent in the SMS)",
     "DISPATCH_SEND": "Send SMS",
     "DISPATCH_SENDING": "Sending…",
     "DOSAGE": "Dosage",
@@ -9432,7 +9434,8 @@
     "REFILLS_LOCKED_HINT": "The number of refills cannot be changed after the signature.",
     "REFILLS_ALLOWED_INVALID": "The number of refills is a whole number, from 0 to {{max}}.",
     "PRINT_ORDONNANCE": "Print the prescription",
-    "ORDONNANCE_FAILED": "The prescription could not be printed. Try again."
+    "ORDONNANCE_FAILED": "The prescription could not be printed. Try again.",
+    "SMS_SENSITIVE": "Sensitive: never send to a pharmacy by SMS"
   },
   "PROFILE": {
     "RECOVERY_CONFIRM_TITLE": "Confirm your recovery contact",
@@ -18242,5 +18245,25 @@
       "TOP_UP_TITLE": "Top-up due",
       "TOP_UP_HINT": "the insurer’s share fell after the patient paid; this amount is still to collect."
     }
+  },
+  "PARTNER_SMS_CONSENT": {
+    "TITLE": "Patient consent (read aloud)",
+    "INTRO": "Read this to the patient before sending:",
+    "SCRIPT_FREE_CHOICE": "You are free to get your medicines at any pharmacy you choose. If you wish, we can send your prescription by SMS to {{pharmacy}}.",
+    "SCRIPT_RISK": "The SMS gives only a code and the medicine, without your name. An SMS is not encrypted and the pharmacy phone may be shared. Do you agree to this SMS?",
+    "NOTE_PAPER": "Allergies and the prescriber's notes are never sent by SMS: they are on the printed prescription the patient takes along.",
+    "CHECK_FREE_CHOICE": "I read the statement on the free choice of pharmacy",
+    "CHECK_RISK": "I read the statement on the SMS risk",
+    "CHECK_AGREED": "The patient agrees to this SMS to this pharmacy (I attest it)",
+    "LANGUAGE": "Language used",
+    "LANG_FR": "French",
+    "LANG_MOORE": "Mooré",
+    "LANG_DIOULA": "Dioula",
+    "LANG_FULFULDE": "Fulfuldé",
+    "LANG_OTHER": "Other",
+    "INTERPRETER": "An interpreter was used",
+    "REPRESENTATIVE": "Consent given by (if not the patient)",
+    "RELATIONSHIP": "Relationship to the patient",
+    "INCOMPLETE": "Read both statements to the patient and attest their agreement first."
   }
 }

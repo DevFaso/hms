@@ -2431,4 +2431,10 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Patient portal activation re-sent by the desk$/,
     params: [],
   },
+  // K4-M3: a patient's consent to send a prescription offer to a partner pharmacy by SMS (ids only).
+  {
+    key: 'AUDIT.DESC.PARTNER_SMS_CONSENT_RECORDED',
+    re: /^Partner pharmacy SMS consent recorded$/,
+    params: [],
+  },
 ];

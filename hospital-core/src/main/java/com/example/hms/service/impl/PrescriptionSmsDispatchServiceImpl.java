@@ -131,6 +131,8 @@ public class PrescriptionSmsDispatchServiceImpl implements PrescriptionSmsDispat
     private final PrescriptionQueueClaimService queueClaimService;
     /** QA D792: whether an order ended with a stay, whatever its shape (the V233 rule). */
     private final com.example.hms.service.EndedStayOrderGuard endedStayOrders;
+    /** K4-M3: no sensitive prescription by SMS, and none without the patient's consent on record. */
+    private final com.example.hms.service.pharmacy.partner.PartnerSmsPrivacyGate privacyGate;
 
     /** The work-queue gate: these roles take a claim over by acting on it (G13). */
     private static final List<String> QUEUE_ROLES = List.of(
@@ -195,6 +197,9 @@ public class PrescriptionSmsDispatchServiceImpl implements PrescriptionSmsDispat
         // CURRENT allergies before the SMS leaves; the acknowledgement is kept on the routing decision.
         com.example.hms.service.allergy.CurrentAllergyRecheck.Acknowledgement allergyAck = requireAllergyAcknowledged(rx);
         User decidedBy = resolveCurrentUser(auth);
+        // K4-M3 rules (b) then (a): a sensitive prescription never leaves by SMS, and none leaves without the
+        // patient's consent to THIS pharmacy (recorded from the request when it carries one).
+        privacyGate.requireOfferAllowed(rx, pharmacy, request.getConsent(), decidedBy);
         // Read before the new offer is saved (so it is not among them), but
         // only cancelled once the SMS has gone: if it fails, these pharmacies
         // still hold the order and nothing may take it from them.
@@ -220,7 +225,7 @@ public class PrescriptionSmsDispatchServiceImpl implements PrescriptionSmsDispat
                     rx.getHospital() != null ? rx.getHospital().getId() : null,
                     rx.getPatient() != null ? rx.getPatient().getId() : null, rx.getId());
         }
-        String body = buildSmsBody(decision, rx, request.getNote());
+        String body = buildSmsBody(decision, rx);
         PrescriptionTransmission transmission = sendAndPersist(rx, pharmacy, phone, body,
                 new DispatchAttempt(decision, openOffers, decidedBy));
 
@@ -562,55 +567,13 @@ public class PrescriptionSmsDispatchServiceImpl implements PrescriptionSmsDispat
     }
 
     /**
-     * The partner offer template (token, patient initials, reply codes) around
-     * the prescribing detail a community pharmacy needs to fill. The detail is
-     * what gets cut when the SMS budget runs out, never the token or the reply
-     * instructions.
+     * K4-M3 rule (c): the offer template (token, the line, reply codes) and nothing else. The route, the
+     * frequency, the instructions and the dispatching clinician's note used to be appended here; free text
+     * can carry anything, so they stay on the routing decision and the printed ordonnance. Capped as before,
+     * though the minimal body never reaches the cap.
      */
-    private String buildSmsBody(PrescriptionRoutingDecision decision, Prescription rx, String note) {
-        String details = medicationSummary(rx, note);
-        int frame = partnerChannel.prescriptionOfferBody(decision, rx, "").length();
-        int budget = Math.max(0, MAX_BODY_CHARS - frame);
-        if (details.length() > budget) {
-            details = details.substring(0, budget);
-        }
-        return partnerChannel.prescriptionOfferBody(decision, rx, details);
-    }
-
-    private static String medicationSummary(Prescription rx, String note) {
-        StringBuilder sb = new StringBuilder(safe(rx.getMedicationName()));
-        appendDose(sb, rx);
-        appendIfPresent(sb, rx.getRoute(), " ");
-        appendIfPresent(sb, rx.getFrequency(), " ");
-        appendIfPresent(sb, rx.getDuration(), " x ");
-        appendIfNotBlank(sb, rx.getInstructions(), ". ");
-        appendIfNotBlank(sb, note, ". Note: ");
-        return sb.toString();
-    }
-
-    private static void appendDose(StringBuilder sb, Prescription rx) {
-        if (rx.getDosage() == null) {
-            return;
-        }
-        sb.append(' ').append(rx.getDosage());
-        if (rx.getDoseUnit() != null) {
-            sb.append(rx.getDoseUnit());
-        }
-    }
-
-    private static void appendIfPresent(StringBuilder sb, String value, String prefix) {
-        if (value != null) {
-            sb.append(prefix).append(value);
-        }
-    }
-
-    private static void appendIfNotBlank(StringBuilder sb, String value, String prefix) {
-        if (value != null && !value.isBlank()) {
-            sb.append(prefix).append(value.trim());
-        }
-    }
-
-    private static String safe(String s) {
-        return s == null ? "" : s;
+    private String buildSmsBody(PrescriptionRoutingDecision decision, Prescription rx) {
+        String body = partnerChannel.prescriptionOfferBody(decision, rx);
+        return body.length() > MAX_BODY_CHARS ? body.substring(0, MAX_BODY_CHARS) : body;
     }
 }

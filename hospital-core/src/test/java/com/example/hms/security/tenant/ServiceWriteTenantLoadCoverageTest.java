@@ -119,6 +119,9 @@ class ServiceWriteTenantLoadCoverageTest {
         entry("FiveRightsVerificationService.catalogItemOf#findById", "QA D3302: the id is the order's own"
             + " medicationCatalogItemId, never a request value; the MAR row was tenant-checked by its caller, and the"
             + " item (the hospital's or the national list's) is read only to recognise the product scanned"),
+        entry("PartnerOfferLine.catalogItem#findById", "K4-M3: the id is the prescription's own"
+            + " medicationCatalogItemId, never a request value; the prescription was tenant-checked by the dispatch or"
+            + " routing service, and the item is read only for the offer's strength, form and ATC code"),
         entry("PatientNotificationLedger.eligibleChannels#findByIdUnscoped", "V312 queue: the patient of a booking or"
             + " release that was tenant-checked; reads contact presence and consent only"),
         entry("PatientNotificationRenderer.prepare#findById", "V312 sweep: the claimed ledger row and its hospital,"

@@ -71,6 +71,13 @@ import { PrintLabelService } from '../services/print-label.service';
 import { ListEscapeDirective } from '../shared/a11y/list-escape.directive';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { CountUnitPipe } from '../shared/pipes/count-unit.pipe';
+import { PartnerSmsConsentComponent } from '../shared/partner-sms-consent/partner-sms-consent.component';
+import {
+  PartnerSmsConsentForm,
+  emptyPartnerSmsConsent,
+  partnerSmsConsentComplete,
+  partnerSmsConsentPayload,
+} from '../shared/partner-sms-consent/partner-sms-consent';
 import {
   AllergyHold,
   allergyHoldRefusal,
@@ -251,6 +258,7 @@ const RX_FREQUENCY_IDS = ['rx-frequency'];
     PrescriptionClarificationComponent,
     RangePagerComponent,
     CountUnitPipe,
+    PartnerSmsConsentComponent,
   ],
   templateUrl: './prescriptions.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -900,6 +908,7 @@ export class PrescriptionsComponent implements OnInit {
       notes: p.notes ?? '',
       status: (p.status as PrescriptionRequest['status']) ?? 'DRAFT',
       takeHome: !!p.takeHome,
+      smsSensitive: !!p.smsSensitive,
       medicationCatalogItemId: p.medicationCatalogItemId ?? null,
     };
     this.selectedPatient.set({
@@ -2694,11 +2703,28 @@ export class PrescriptionsComponent implements OnInit {
   dispatchPharmacyId = '';
   dispatchNote = '';
   dispatching = signal(false);
+  /** K4-M3 rule (a): the patient's consent to the chosen pharmacy, read aloud and attested. */
+  dispatchConsent = signal<PartnerSmsConsentForm>(emptyPartnerSmsConsent());
+
+  dispatchConsentComplete(): boolean {
+    return partnerSmsConsentComplete(this.dispatchConsent());
+  }
+
+  dispatchPharmacyName(): string | null {
+    return this.pharmacyOptions().find((o) => o.id === this.dispatchPharmacyId)?.name ?? null;
+  }
+
+  /** Consent is per pharmacy: another choice is another consent, so the ticks start again. */
+  onDispatchPharmacyChange(id: string): void {
+    this.dispatchPharmacyId = id;
+    this.dispatchConsent.set(emptyPartnerSmsConsent());
+  }
 
   openDispatchModal(p: PrescriptionResponse): void {
     this.dispatchTarget.set(p);
     this.dispatchPharmacyId = '';
     this.dispatchNote = '';
+    this.dispatchConsent.set(emptyPartnerSmsConsent());
     this.showDispatchModal.set(true);
     const hospitalId = this.roleContext.activeHospitalId ?? undefined;
     this.communityPharmacyService.list(hospitalId).subscribe({
@@ -2712,14 +2738,26 @@ export class PrescriptionsComponent implements OnInit {
     this.dispatchTarget.set(null);
     this.dispatchPharmacyId = '';
     this.dispatchNote = '';
+    this.dispatchConsent.set(emptyPartnerSmsConsent());
   }
 
   submitDispatch(): void {
     const target = this.dispatchTarget();
-    if (!target || !this.dispatchPharmacyId || this.dispatching()) return;
+    if (
+      !target ||
+      !this.dispatchPharmacyId ||
+      !this.dispatchConsentComplete() ||
+      this.dispatching()
+    )
+      return;
     this.dispatching.set(true);
     this.prescriptionService
-      .dispatchSms(target.id, this.dispatchPharmacyId, this.dispatchNote || undefined)
+      .dispatchSms(
+        target.id,
+        this.dispatchPharmacyId,
+        this.dispatchNote || undefined,
+        partnerSmsConsentPayload(this.dispatchConsent()),
+      )
       .subscribe({
         next: (result) => {
           this.dispatching.set(false);

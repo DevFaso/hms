@@ -33,4 +33,11 @@ public class RoutingDecisionRequestDTO {
     private String reason;
 
     private LocalDate estimatedRestockDate;
+
+    /**
+     * K4-M3 rule (a): for a PARTNER route, the patient's consent to an SMS offer to the target pharmacy.
+     * Required unless one is already recorded for this prescription and pharmacy; ignored by other routes.
+     */
+    @jakarta.validation.Valid
+    private PartnerSmsConsentRequestDTO consent;
 }

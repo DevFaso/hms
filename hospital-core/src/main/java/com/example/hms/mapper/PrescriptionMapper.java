@@ -172,6 +172,7 @@ public class PrescriptionMapper {
             .requiresCosign(p.isRequiresCosign())
             .awaitingPhysicianSignature(awaitsPhysicianSignature(p, staff, resolveHospitalId(hospital, enc), drafters))
             .takeHome(p.isTakeHome())
+            .smsSensitive(p.isSmsSensitive())
             .twoFactorVerifiedAt(p.getTwoFactorVerifiedAt())
             .cosignedAt(p.getCosignedAt())
             // Tier 2 item 33. requiresPharmacistVerification mirrors
@@ -292,6 +293,10 @@ public class PrescriptionMapper {
         }
         // QA D757: a take-home order is marked as such by its prescriber.
         e.setTakeHome(Boolean.TRUE.equals(dto.getTakeHome()));
+        // K4-M3 rule (b): the prescriber's "sensitive" tick.
+        if (Boolean.TRUE.equals(dto.getSmsSensitive())) {
+            e.setSmsSensitive(true);
+        }
 
         return e;
     }
@@ -376,6 +381,9 @@ public class PrescriptionMapper {
         }
         if (dto.getTakeHome() != null) {
             target.setTakeHome(dto.getTakeHome());
+        }
+        if (Boolean.TRUE.equals(dto.getSmsSensitive())) {
+            target.setSmsSensitive(true);
         }
     }
 
