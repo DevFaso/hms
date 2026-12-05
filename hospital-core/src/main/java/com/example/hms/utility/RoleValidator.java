@@ -504,6 +504,16 @@ public class RoleValidator {
             BILLING_SPECIALIST_ROLE);
     }
 
+    /**
+     * Owner decision 2026-12-05: who may approve or reject a medicine refund at {@code hospitalId}: a pharmacist or
+     * a hospital admin on an assignment there. The pharmacist judges the listed reason (a dispensing error, a
+     * defective product, a recalled batch, an overcharge). The service also refuses the person who asked for it, and
+     * keeps an amount above the hospital's threshold for the administrator.
+     */
+    public boolean canApprovePharmacyRefund(UUID userId, UUID hospitalId) {
+        return hasAnyCode(userId, hospitalId, PHARMACIST_ROLE, HOSPITAL_ADMIN_ROLE);
+    }
+
     /** QA D2676: who hands an approved pharmacy refund to the patient. */
     public boolean canPayPharmacyRefund(UUID userId, UUID hospitalId) {
         return hasAnyCode(userId, hospitalId, PHARMACIST_ROLE, HOSPITAL_ADMIN_ROLE, BILLING_SPECIALIST_ROLE);

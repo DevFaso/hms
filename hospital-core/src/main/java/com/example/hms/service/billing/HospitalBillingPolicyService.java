@@ -66,8 +66,27 @@ public class HospitalBillingPolicyService {
         if (body != null && body.getAutoConsultationOnPlannedAdmission() != null) {
             policy.setAutoConsultationOnPlannedAdmission(body.getAutoConsultationOnPlannedAdmission());
         }
+        if (body != null && body.getMedicineRefundReasons() != null) {
+            // The reasons no hospital may switch off are kept whatever was sent.
+            policy.setMedicineRefundReasons(RefundPolicy.store(body.getMedicineRefundReasons()));
+        }
+        if (body != null && body.getRefundAdminThreshold() != null) {
+            policy.setRefundAdminThreshold(requireThreshold(body.getRefundAdminThreshold()));
+        }
         policy.setUpdatedBy(userId);
         return toDto(policyRepository.save(policy), hospitalId);
+    }
+
+    /** The largest threshold a hospital may set: above it the amount column would not hold the refund itself. */
+    static final java.math.BigDecimal MAX_REFUND_THRESHOLD = new java.math.BigDecimal("1000000000");
+
+    /** Whole francs, 0 or more. Zero means every refund is approved by an administrator. */
+    private static java.math.BigDecimal requireThreshold(java.math.BigDecimal threshold) {
+        if (threshold.signum() < 0 || threshold.stripTrailingZeros().scale() > 0
+                || threshold.compareTo(MAX_REFUND_THRESHOLD) > 0) {
+            throw new FieldBusinessException("refundAdminThreshold", "billing.policy.refundThresholdInvalid");
+        }
+        return threshold.setScale(2);
     }
 
     private UUID requireHospital() {
@@ -83,6 +102,11 @@ public class HospitalBillingPolicyService {
         return HospitalBillingPolicyDTO.builder()
                 .autoConsultationOnPlannedAdmission(policy != null && policy.isAutoConsultationOnPlannedAdmission())
                 .pharmacistExceptionalRenewal(policy != null && policy.isPharmacistExceptionalRenewal())
+                .medicineRefundReasons(java.util.List.copyOf(RefundPolicy.settingsOf(policy).medicineReasons()))
+                .alwaysAllowedRefundReasons(java.util.Arrays.stream(
+                        com.example.hms.enums.MedicineRefundReason.values())
+                    .filter(com.example.hms.enums.MedicineRefundReason::isAlwaysAllowed).toList())
+                .refundAdminThreshold(RefundPolicy.settingsOf(policy).adminThreshold())
                 .updatedAt(policy != null ? policy.getUpdatedAt() : null)
                 .canEdit(userId != null && roleValidator.canSetHospitalBillingPolicy(userId, hospitalId))
                 .build();

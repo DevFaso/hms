@@ -30,7 +30,9 @@
     "DRAWN_TOAST": "Recorded.",
     "LAST_DRAW": "Taken: {{quantity}} of {{medication}}. Left: {{left}}."
   },
-  "CLINICAL_OVERRIDE": { "MIN_REASON_HINT": "At least 10 non-whitespace characters." },
+  "CLINICAL_OVERRIDE": {
+    "MIN_REASON_HINT": "At least 10 non-whitespace characters."
+  },
   "API_TIMEOUT": {
     "TITLE": "The server is taking too long to respond",
     "MESSAGE": "The request timed out. Retry the action when the connection is available, or reload the page to load its data again.",
@@ -3121,7 +3123,8 @@
       "REFERENCE_AT_HANDOVER": "The transaction reference is asked for at hand-over, when the money is sent.",
       "HAND_OVER_TITLE": "Hand over the refund of {{amount}}",
       "RECEIPT_NUMBER": "Receipt no. {{number}}",
-      "REVERSAL_TAG": "Payment reversal"
+      "REVERSAL_TAG": "Payment reversal",
+      "ADMIN_ONLY": "Above the hospital's threshold: only an administrator can approve this refund."
     },
     "PAYERS": {
       "TITLE": "Payers",
@@ -16694,8 +16697,8 @@
     "REFUND": {
       "TITLE": "Refunds of returns to process",
       "PROMPT_TITLE": "Refund this return?",
-      "PROMPT_TEXT": "The server computes the amount from the price paid. A hospital administrator or an accountant other than you must approve it before it is handed to the patient.",
-      "REASON": "Reason for the refund",
+      "PROMPT_TEXT": "A sale of medicine is final: it is refunded only for one of the listed reasons. The server works out the amount from the price paid. A pharmacist or an administrator, other than you, must approve it before it is handed to the patient.",
+      "REASON": "Details of the reason",
       "REASON_REQUIRED": "Enter the reason.",
       "NO_REFUND": "No refund",
       "REQUEST": "Ask for the refund",
@@ -16717,7 +16720,18 @@
       "APPROVED": "Refund approved.",
       "REJECTED": "Refund rejected.",
       "PAID": "Refund handed to the patient.",
-      "REJECT_CONFIRM": "Reject this refund?"
+      "REJECT_CONFIRM": "Reject this refund?",
+      "REASON_CODE_LABEL": "Reason for the refund",
+      "REASON_CODE_CHOOSE": "Choose a reason",
+      "REASON_CODE_REQUIRED": "Choose the reason for the refund.",
+      "REASON_CODE": {
+        "DISPENSING_ERROR": "Dispensing error",
+        "DEFECTIVE_PRODUCT": "Defective product",
+        "RECALLED_BATCH": "Recalled batch",
+        "OVERCHARGE": "Overcharge",
+        "GOODWILL": "Goodwill gesture"
+      },
+      "ADMIN_ONLY": "Above the hospital's threshold: only an administrator can approve this refund."
     },
     "RECON": {
       "TITLE": "Pharmacy reconciliation",
@@ -16884,7 +16898,14 @@
       "PHARMACIST_RENEWAL_HINT": "Off and not available: no legal text allows it yet. Only an authorised prescriber approves a renewal.",
       "ADMIN_ONLY": "Only a hospital administrator can change this policy.",
       "SAVED": "Policy saved.",
-      "FAILED": "The policy could not be saved."
+      "FAILED": "The policy could not be saved.",
+      "REFUNDS_TITLE": "Refunds and returns",
+      "REFUNDS_FIXED": "Set for every hospital: a dispensed medicine never goes back on sale, an issued invoice is corrected only by a credit note, and every refund is approved by a second person.",
+      "REFUND_REASONS": "Reasons accepted for a medicine refund",
+      "REFUND_REASON_ALWAYS": "Always accepted",
+      "REFUND_THRESHOLD": "Amount above which only an administrator approves a refund (F CFA)",
+      "REFUND_THRESHOLD_HINT": "50,000 F CFA by default. At 0, an administrator approves every refund.",
+      "REFUND_THRESHOLD_INVALID": "Enter a whole amount in F CFA, 0 or more."
     }
   },
   "WARD_INBOX": {

@@ -67,7 +67,8 @@ import java.util.function.BiPredicate;
  *
  * <p><b>Steps.</b> REQUESTED (a cashier, a receptionist, an accountant or a hospital admin, with the method and the
  * reason), then APPROVED or REJECTED by ANOTHER person holding HOSPITAL_ADMIN or ACCOUNTANT (owner decision D-3, no
- * self-approval), then PAID when the cashier hands it over. A request not yet paid can be CANCELLED with a reason.
+ * self-approval), and only a HOSPITAL_ADMIN above the hospital's threshold (owner decision 2026-12-05,
+ * {@link RefundPolicy}), then PAID when the cashier hands it over. A request not yet paid can be CANCELLED with a reason.
  * Every move is a conditional UPDATE (decide, markPaid, markCancelled) under the invoice row lock, so a refund is decided
  * once and paid once, and two requests together never ask for more than is due.
  *
@@ -337,6 +338,8 @@ public class InvoiceRefundService {
         BillingInvoice invoice = lockInScope(invoiceId, actor.hospitalId());
         InvoiceRefund refund = loadRefund(refundId, invoice, actor.hospitalId());
         requireDecidable(refund, actor);
+        // Owner decision 2026-12-05: above the hospital's threshold only a hospital administrator approves.
+        RefundPolicy.requireTier(refundPolicy, roleValidator, actor.userId(), actor.hospitalId(), refund.getAmount());
         if (isReversal(refund)) {
             // QA D2702: the payment must still be counted, and its reversal still fit what refunds handed back.
             PaymentTransaction payment = loadPayment(refund.getReversedPaymentId(), invoice);
@@ -603,6 +606,17 @@ public class InvoiceRefundService {
 
     /** Who acts, at which hospital. */
     record Actor(UUID userId, UUID hospitalId) {
+    }
+
+    /**
+     * Owner decision 2026-12-05: the hospital's approval threshold. Setter-injected so the hand-built instances of
+     * the unit tests keep working; without it the default threshold applies, never no threshold.
+     */
+    private RefundPolicy refundPolicy;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setRefundPolicy(RefundPolicy refundPolicy) {
+        this.refundPolicy = refundPolicy;
     }
 
     /** The acting hospital (pinned, never global view) when the caller holds one of the step's roles there. */
@@ -880,6 +894,8 @@ public class InvoiceRefundService {
             .cancelledAt(r.getCancelledAt())
             .cancelReason(r.getCancelReason())
             .reversedPaymentId(r.getReversedPaymentId())
+            .needsAdministrator(RefundPolicy.needsAdministrator(r.getAmount(),
+                RefundPolicy.thresholdOf(refundPolicy, r.getHospitalId())))
             .build();
     }
 

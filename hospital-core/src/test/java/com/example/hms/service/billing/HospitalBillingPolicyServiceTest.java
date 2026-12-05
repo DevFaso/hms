@@ -93,7 +93,7 @@ class HospitalBillingPolicyServiceTest {
     void anAdminChangesTheConsultationDefault() {
         when(policyRepository.findByHospitalId(hospitalId)).thenReturn(Optional.empty());
 
-        HospitalBillingPolicyDTO updated = service.update(new HospitalBillingPolicyUpdateDTO(true, null));
+        HospitalBillingPolicyDTO updated = service.update(new HospitalBillingPolicyUpdateDTO(true, null, null, null));
 
         ArgumentCaptor<HospitalBillingPolicy> row = ArgumentCaptor.forClass(HospitalBillingPolicy.class);
         verify(policyRepository).save(row.capture());
@@ -110,7 +110,7 @@ class HospitalBillingPolicyServiceTest {
     @Test
     @DisplayName("the pharmacist-renewal flag stays off: turning it on is refused and nothing is written")
     void thePharmacistRenewalFlagStaysOff() {
-        assertThatThrownBy(updating(new HospitalBillingPolicyUpdateDTO(null, true)))
+        assertThatThrownBy(updating(new HospitalBillingPolicyUpdateDTO(null, true, null, null)))
                 .isInstanceOf(FieldBusinessException.class)
                 .extracting("field", "messageKey")
                 .containsExactly("pharmacistExceptionalRenewal", "billing.policy.pharmacistRenewalUnavailable");
@@ -125,11 +125,11 @@ class HospitalBillingPolicyServiceTest {
         stored.setUpdatedAt(LocalDateTime.now());
         when(policyRepository.findByHospitalId(hospitalId)).thenReturn(Optional.of(stored));
 
-        service.update(new HospitalBillingPolicyUpdateDTO(null, false));
+        service.update(new HospitalBillingPolicyUpdateDTO(null, false, null, null));
         assertThat(stored.isAutoConsultationOnPlannedAdmission()).as("left out: kept").isTrue();
 
         when(roleValidator.canSetHospitalBillingPolicy(admin, hospitalId)).thenReturn(false);
-        assertThatThrownBy(updating(new HospitalBillingPolicyUpdateDTO(false, null)))
+        assertThatThrownBy(updating(new HospitalBillingPolicyUpdateDTO(false, null, null, null)))
                 .isInstanceOf(ClientSafeAccessDeniedException.class);
         assertThat(stored.isAutoConsultationOnPlannedAdmission()).isTrue();
         assertThat(service.current().isCanEdit()).isFalse();
@@ -181,5 +181,65 @@ class HospitalBillingPolicyServiceTest {
         when(policyRepository.findByHospitalId(hospitalId)).thenReturn(Optional.empty());
 
         assertThat(consultationLines(AdmissionType.EMERGENCY)).hasSize(1);
+    }
+
+    // ── Owner decision 2026-12-05: the refund settings ──
+
+    @Test
+    @DisplayName("refund defaults: four listed reasons (goodwill off) and 50 000 F CFA for a hospital that never chose")
+    void theRefundDefaults() {
+        when(policyRepository.findByHospitalId(hospitalId)).thenReturn(Optional.empty());
+
+        HospitalBillingPolicyDTO policy = service.current();
+
+        assertThat(policy.getMedicineRefundReasons()).containsExactly(
+            com.example.hms.enums.MedicineRefundReason.DISPENSING_ERROR,
+            com.example.hms.enums.MedicineRefundReason.DEFECTIVE_PRODUCT,
+            com.example.hms.enums.MedicineRefundReason.RECALLED_BATCH,
+            com.example.hms.enums.MedicineRefundReason.OVERCHARGE);
+        assertThat(policy.getAlwaysAllowedRefundReasons()).containsExactly(
+            com.example.hms.enums.MedicineRefundReason.RECALLED_BATCH,
+            com.example.hms.enums.MedicineRefundReason.OVERCHARGE);
+        assertThat(policy.getRefundAdminThreshold()).isEqualByComparingTo("50000");
+    }
+
+    @Test
+    @DisplayName("a hospital admin sets the reasons and the threshold; a recall and an overcharge cannot be dropped")
+    void anAdminSetsTheRefundSettings() {
+        when(policyRepository.findByHospitalId(hospitalId)).thenReturn(Optional.empty());
+
+        HospitalBillingPolicyDTO updated = service.update(new HospitalBillingPolicyUpdateDTO(null, null,
+            java.util.EnumSet.of(com.example.hms.enums.MedicineRefundReason.GOODWILL), new java.math.BigDecimal("25000")));
+
+        ArgumentCaptor<HospitalBillingPolicy> row = ArgumentCaptor.forClass(HospitalBillingPolicy.class);
+        verify(policyRepository).save(row.capture());
+        assertThat(row.getValue().getMedicineRefundReasons()).isEqualTo("RECALLED_BATCH,OVERCHARGE,GOODWILL");
+        assertThat(row.getValue().getRefundAdminThreshold()).isEqualByComparingTo("25000");
+        assertThat(updated.getMedicineRefundReasons()).containsExactly(
+            com.example.hms.enums.MedicineRefundReason.RECALLED_BATCH,
+            com.example.hms.enums.MedicineRefundReason.OVERCHARGE,
+            com.example.hms.enums.MedicineRefundReason.GOODWILL);
+        // The consultation default was not sent: it keeps its value.
+        assertThat(row.getValue().isAutoConsultationOnPlannedAdmission()).isFalse();
+    }
+
+    @Test
+    @DisplayName("a threshold below zero, with centimes or beyond the column is refused on its field; nobody else sets it")
+    void aThresholdIsAWholeAmount() {
+        when(policyRepository.findByHospitalId(hospitalId)).thenReturn(Optional.empty());
+        for (String bad : new String[] {"-1", "100.50", "1000000001"}) {
+            assertThatThrownBy(updating(new HospitalBillingPolicyUpdateDTO(null, null, null,
+                new java.math.BigDecimal(bad))))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                .extracting("field").isEqualTo("refundAdminThreshold");
+        }
+        // Zero is a choice: every refund is then approved by an administrator.
+        assertThat(service.update(new HospitalBillingPolicyUpdateDTO(null, null, null, java.math.BigDecimal.ZERO))
+            .getRefundAdminThreshold()).isEqualByComparingTo("0");
+
+        when(roleValidator.canSetHospitalBillingPolicy(admin, hospitalId)).thenReturn(false);
+        assertThatThrownBy(updating(new HospitalBillingPolicyUpdateDTO(null, null, null,
+            new java.math.BigDecimal("10"))))
+            .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
     }
 }

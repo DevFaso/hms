@@ -38,6 +38,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.hms.service.billing.RefundPolicy;
+
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -63,8 +65,12 @@ import java.util.function.BiPredicate;
  * payment, {@link PharmacyPaymentVoider}), and the payout re-reads the source under its row lock: the payment must
  * still be counted and still hold the amount.
  *
- * <p><b>Steps.</b> REQUESTED (a pharmacist, a hospital admin, an accountant or a cashier, with a reason), APPROVED or
- * REJECTED by ANOTHER hospital admin or accountant (no self-approval; the V311 CHECK holds it in the database too),
+ * <p><b>Vente ferme.</b> Owner decision 2026-12-05: a sale of medicine is final. A refund gives a listed reason
+ * ({@code MedicineRefundReason}) that the hospital allows ({@link RefundPolicy}); any other request is refused.
+ *
+ * <p><b>Steps.</b> REQUESTED (a pharmacist, a hospital admin, an accountant or a cashier, with a listed reason),
+ * APPROVED or REJECTED by ANOTHER person, a pharmacist or a hospital admin, and only a hospital admin above the
+ * hospital's threshold (no self-approval; the V311 CHECK holds it in the database too),
  * PAID when handed to the patient (money out on {@code paid_at}, out of the payer's PHARMACY cash session: QA
  * D2950), or CANCELLED before payment. A sale whose live refunds reach its total becomes REFUNDED (the status had no
  * path before, plan finding 8).
@@ -80,6 +86,8 @@ public class PharmacyRefundService {
     static final String NOT_FOUND = "pharmacy.refund.notFound";
     private static final String FIELD_REASON = "reason";
     private static final String FIELD_RETURN = "returnTransactionId";
+    private static final String FIELD_REASON_CODE = "reasonCode";
+    private static final String APPROVERS_ONLY = "pharmacy.refund.approversOnly";
     private static final String REQUESTERS_ONLY = "pharmacy.refund.requestersOnly";
     private static final String FIELD_REFERENCE = "reference";
     private static final String FIELD_METHOD = "method";
@@ -124,9 +132,13 @@ public class PharmacyRefundService {
         RequiredFields.check()
                 .require(request.getReturnTransactionId() != null, FIELD_RETURN,
                         "pharmacy.refund.returnRequired")
+                .require(request.getReasonCode() != null, FIELD_REASON_CODE, "pharmacy.refund.reasonCodeRequired")
                 .require(reason != null, FIELD_REASON, "billing.refund.reasonRequired")
                 .orThrow();
         requireText(reason, FIELD_REASON);
+        // Owner decision 2026-12-05: a sale of medicine is final. It is refunded only for a reason the hospital
+        // allows; nothing is read or locked for a reason it does not.
+        requireAllowedReason(request.getReasonCode(), actor.hospitalId());
 
         StockTransaction ret = stockTransactionRepository.findById(request.getReturnTransactionId())
                 .filter(t -> t.getTransactionType() == StockTransactionType.RETURN)
@@ -176,6 +188,7 @@ public class PharmacyRefundService {
                 .mobileMoneyOperator(operator)
                 .reference(reference)
                 .reason(reason)
+                .reasonCode(request.getReasonCode())
                 .status(PharmacyRefundStatus.REQUESTED)
                 .requestedBy(actor.userId())
                 .requestedAt(now())
@@ -184,12 +197,16 @@ public class PharmacyRefundService {
         return toDto(refund, actor);
     }
 
-    /** Another hospital admin or accountant approves a requested refund (owner decision D-3). */
+    /**
+     * Another person approves a requested refund (owner decision D-3): a pharmacist or a hospital admin (owner
+     * decision 2026-12-05), and only a hospital admin above the hospital's threshold.
+     */
     @Transactional
     public PharmacyRefundDTO approve(UUID refundId) {
-        Actor actor = requireActor(roleValidator::canApproveRefund, "billing.refund.approversOnly");
+        Actor actor = requireActor(roleValidator::canApprovePharmacyRefund, APPROVERS_ONLY);
         PharmacyRefund refund = lock(refundId, actor);
         requireDecidable(refund, actor);
+        RefundPolicy.requireTier(refundPolicy, roleValidator, actor.userId(), actor.hospitalId(), refund.getAmount());
         refund.setStatus(PharmacyRefundStatus.APPROVED);
         refund.setDecidedBy(actor.userId());
         refund.setDecidedAt(now());
@@ -197,10 +214,10 @@ public class PharmacyRefundService {
         return toDto(refund, actor);
     }
 
-    /** Another hospital admin or accountant rejects a requested refund, with the reason. */
+    /** Another pharmacist or hospital admin rejects a requested refund, with the reason. */
     @Transactional
     public PharmacyRefundDTO reject(UUID refundId, PharmacyRefundReasonRequestDTO body) {
-        Actor actor = requireActor(roleValidator::canApproveRefund, "billing.refund.approversOnly");
+        Actor actor = requireActor(roleValidator::canApprovePharmacyRefund, APPROVERS_ONLY);
         PharmacyRefund refund = lock(refundId, actor);
         requireDecidable(refund, actor);
         String reason = trimToNull(body != null ? body.getReason() : null);
@@ -249,6 +266,28 @@ public class PharmacyRefundService {
      * on it.
      */
     private com.example.hms.service.billing.cash.CashSessionService cashSessions;
+
+    /**
+     * Owner decision 2026-12-05: the hospital's refund settings (the listed reasons, the approval threshold).
+     * Setter-injected so the hand-built instances of the unit tests keep working; without it the defaults apply,
+     * never no rule.
+     */
+    private RefundPolicy refundPolicy;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setRefundPolicy(RefundPolicy refundPolicy) {
+        this.refundPolicy = refundPolicy;
+    }
+
+    /** The reason must be one the hospital allows; the default list when the hospital never chose. */
+    private void requireAllowedReason(com.example.hms.enums.MedicineRefundReason reason, UUID hospitalId) {
+        java.util.Set<com.example.hms.enums.MedicineRefundReason> allowed = refundPolicy != null
+                ? refundPolicy.of(hospitalId).medicineReasons()
+                : RefundPolicy.Settings.DEFAULTS.medicineReasons();
+        if (!allowed.contains(reason)) {
+            throw new FieldBusinessException(FIELD_REASON_CODE, "pharmacy.refund.reasonNotAllowed");
+        }
+    }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setCashSessionService(com.example.hms.service.billing.cash.CashSessionService service) {
@@ -347,13 +386,13 @@ public class PharmacyRefundService {
     @Transactional
     public PharmacyRefundDTO cancel(UUID refundId, PharmacyRefundReasonRequestDTO body) {
         Actor actor = requireActor((user, hospital) -> roleValidator.canRequestPharmacyRefund(user, hospital)
-                || roleValidator.canApproveRefund(user, hospital), REQUESTERS_ONLY);
+                || roleValidator.canApprovePharmacyRefund(user, hospital), REQUESTERS_ONLY);
         PharmacyRefund refund = lock(refundId, actor);
         if (!CANCELLABLE_STATUSES.contains(refund.getStatus())) {
             throw new ConflictException(MessageUtil.resolve("billing.refund.notCancellable"));
         }
         boolean requester = actor.userId().equals(refund.getRequestedBy());
-        if (!requester && !roleValidator.canApproveRefund(actor.userId(), actor.hospitalId())) {
+        if (!requester && !roleValidator.canApprovePharmacyRefund(actor.userId(), actor.hospitalId())) {
             throw new ClientSafeAccessDeniedException(MessageUtil.resolve("billing.refund.cancelRequesterOnly"));
         }
         String reason = trimToNull(body != null ? body.getReason() : null);
@@ -373,7 +412,7 @@ public class PharmacyRefundService {
     @Transactional(readOnly = true)
     public List<PharmacyRefundDTO> list(Collection<PharmacyRefundStatus> statuses) {
         Actor actor = requireActor((user, hospital) -> roleValidator.canRequestPharmacyRefund(user, hospital)
-                || roleValidator.canApproveRefund(user, hospital), REQUESTERS_ONLY);
+                || roleValidator.canApprovePharmacyRefund(user, hospital), REQUESTERS_ONLY);
         Collection<PharmacyRefundStatus> wanted = statuses == null || statuses.isEmpty()
                 ? CANCELLABLE_STATUSES : statuses;
         return refundRepository.findByHospitalIdAndStatusInOrderByCreatedAtAsc(actor.hospitalId(), wanted).stream()
@@ -499,9 +538,13 @@ public class PharmacyRefundService {
                 .map(u -> ((u.getFirstName() != null ? u.getFirstName() : "") + " "
                         + (u.getLastName() != null ? u.getLastName() : "")).trim())
                 .orElse(null);
+        boolean needsAdministrator = RefundPolicy.needsAdministrator(r.getAmount(),
+                RefundPolicy.thresholdOf(refundPolicy, actor.hospitalId()));
+        // What the reader may decide: a pharmacist or an admin, never the requester; above the threshold, an admin.
         boolean canDecide = r.getStatus() == PharmacyRefundStatus.REQUESTED
                 && !actor.userId().equals(r.getRequestedBy())
-                && roleValidator.canApproveRefund(actor.userId(), actor.hospitalId());
+                && roleValidator.canApprovePharmacyRefund(actor.userId(), actor.hospitalId())
+                && (!needsAdministrator || roleValidator.isHospitalAdmin(actor.userId(), actor.hospitalId()));
         return PharmacyRefundDTO.builder()
                 .id(r.getId())
                 .pharmacyId(r.getPharmacyId())
@@ -515,6 +558,8 @@ public class PharmacyRefundService {
                 .mobileMoneyOperator(r.getMobileMoneyOperator() != null ? r.getMobileMoneyOperator().name() : null)
                 .reference(r.getReference())
                 .reason(r.getReason())
+                .reasonCode(r.getReasonCode() != null ? r.getReasonCode().name() : null)
+                .needsAdministrator(needsAdministrator)
                 .status(r.getStatus().name())
                 .requestedBy(r.getRequestedBy())
                 .requestedByName(requester)

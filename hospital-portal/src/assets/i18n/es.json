@@ -30,7 +30,9 @@
     "DRAWN_TOAST": "Retirada registrada.",
     "LAST_DRAW": "Retirado: {{quantity}} de {{medication}}. Queda: {{left}}."
   },
-  "CLINICAL_OVERRIDE": { "MIN_REASON_HINT": "Al menos 10 caracteres sin contar los espacios." },
+  "CLINICAL_OVERRIDE": {
+    "MIN_REASON_HINT": "Al menos 10 caracteres sin contar los espacios."
+  },
   "API_TIMEOUT": {
     "TITLE": "El servidor tarda demasiado en responder",
     "MESSAGE": "Se agotó el tiempo de espera. Vuelva a intentar la acción cuando haya conexión, o recargue la página para cargar sus datos.",
@@ -3121,7 +3123,8 @@
       "REFERENCE_AT_HANDOVER": "La referencia de la transacción se pide en la entrega, cuando se envía el dinero.",
       "HAND_OVER_TITLE": "Entregar el reembolso de {{amount}}",
       "RECEIPT_NUMBER": "Recibo n.º {{number}}",
-      "REVERSAL_TAG": "Payment reversal"
+      "REVERSAL_TAG": "Payment reversal",
+      "ADMIN_ONLY": "Por encima del umbral del establecimiento: solo un administrador puede aprobar este reembolso."
     },
     "PAYERS": {
       "TITLE": "Payers",
@@ -16694,8 +16697,8 @@
     "REFUND": {
       "TITLE": "Refunds of returns to process",
       "PROMPT_TITLE": "Refund this return?",
-      "PROMPT_TEXT": "The server computes the amount from the price paid. A hospital administrator or an accountant other than you must approve it before it is handed to the patient.",
-      "REASON": "Reason for the refund",
+      "PROMPT_TEXT": "La venta de un medicamento es firme: solo se reembolsa por uno de los motivos previstos. El servidor calcula el importe a partir del precio pagado. Un farmacéutico o un administrador, distinto de usted, deberá aprobarlo antes de entregarlo al paciente.",
+      "REASON": "Detalles del motivo",
       "REASON_REQUIRED": "Enter the reason.",
       "NO_REFUND": "No refund",
       "REQUEST": "Ask for the refund",
@@ -16717,7 +16720,18 @@
       "APPROVED": "Refund approved.",
       "REJECTED": "Refund rejected.",
       "PAID": "Refund handed to the patient.",
-      "REJECT_CONFIRM": "Reject this refund?"
+      "REJECT_CONFIRM": "Reject this refund?",
+      "REASON_CODE_LABEL": "Motivo del reembolso",
+      "REASON_CODE_CHOOSE": "Elegir un motivo",
+      "REASON_CODE_REQUIRED": "Elija el motivo del reembolso.",
+      "REASON_CODE": {
+        "DISPENSING_ERROR": "Error de dispensación",
+        "DEFECTIVE_PRODUCT": "Producto defectuoso",
+        "RECALLED_BATCH": "Lote retirado",
+        "OVERCHARGE": "Cobro en exceso",
+        "GOODWILL": "Gesto comercial"
+      },
+      "ADMIN_ONLY": "Por encima del umbral del establecimiento: solo un administrador puede aprobar este reembolso."
     },
     "RECON": {
       "TITLE": "Pharmacy reconciliation",
@@ -16884,7 +16898,14 @@
       "PHARMACIST_RENEWAL_HINT": "Off and not available: no legal text allows it yet. Only an authorised prescriber approves a renewal.",
       "ADMIN_ONLY": "Only a hospital administrator can change this policy.",
       "SAVED": "Policy saved.",
-      "FAILED": "The policy could not be saved."
+      "FAILED": "The policy could not be saved.",
+      "REFUNDS_TITLE": "Reembolsos y devoluciones",
+      "REFUNDS_FIXED": "Fijado para todos los establecimientos: un medicamento dispensado nunca vuelve a la venta, una factura emitida solo se corrige con una nota de crédito y todo reembolso lo aprueba una segunda persona.",
+      "REFUND_REASONS": "Motivos aceptados para el reembolso de un medicamento",
+      "REFUND_REASON_ALWAYS": "Siempre aceptado",
+      "REFUND_THRESHOLD": "Importe por encima del cual solo un administrador aprueba un reembolso (F CFA)",
+      "REFUND_THRESHOLD_HINT": "50 000 F CFA por defecto. Con 0, un administrador aprueba cada reembolso.",
+      "REFUND_THRESHOLD_INVALID": "Introduzca un importe entero en F CFA, 0 o más."
     }
   },
   "WARD_INBOX": {

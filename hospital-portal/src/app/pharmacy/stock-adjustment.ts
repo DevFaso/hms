@@ -7,6 +7,7 @@ import { refusalReason } from '../shared/refusal-reason';
 import { blankFields, refuseFields } from '../shared/forms/invalid-fields';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { PluralKeyPipe } from '../shared/i18n/plural-key';
+import { KeyLabelPipe } from '../shared/pipes/key-label.pipe';
 import {
   Component,
   ElementRef,
@@ -45,6 +46,11 @@ import { DashPipe } from '../shared/pipes/dash.pipe';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { missingRequiredMessage } from '../shared/required-fields';
 import { PharmacyMoneyService } from '../services/pharmacy-money.service';
+import {
+  BillingDeferralService,
+  DEFAULT_MEDICINE_REFUND_REASONS,
+  MedicineRefundReason,
+} from '../services/billing-deferral.service';
 /** The calendar day of an instant in the reader's zone, as `YYYY-MM-DD` (what a date input holds). */
 function localDay(d: Date): string {
   const mm = String(d.getMonth() + 1).padStart(2, '0');
@@ -161,6 +167,7 @@ import { CatalogFormPipe } from './catalog-label';
     TranslateModule,
     EnumLabelPipe,
     PluralKeyPipe,
+    KeyLabelPipe,
   ],
   templateUrl: './stock-adjustment.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -758,6 +765,8 @@ export class StockAdjustmentComponent implements OnInit {
         const txId = (res as { data?: { id?: string } } | null)?.data?.id;
         this.refundPrompt.set(returnedRef && txId ? { returnTransactionId: txId } : null);
         this.refundReason = '';
+        this.refundReasonCode = '';
+        if (this.refundPrompt()) this.loadRefundReasons();
         this.closeForm();
         this.saving.set(false);
         this.loadTransactions();
@@ -775,22 +784,56 @@ export class StockAdjustmentComponent implements OnInit {
   readonly refundPrompt = signal<{ returnTransactionId: string } | null>(null);
   readonly refundSaving = signal(false);
   refundReason = '';
+  refundReasonCode: MedicineRefundReason | '' = '';
+  /** The reasons this hospital refunds a medicine for; the server refuses any other. */
+  readonly refundReasons = signal<MedicineRefundReason[]>(DEFAULT_MEDICINE_REFUND_REASONS);
   private readonly money = inject(PharmacyMoneyService);
+  private readonly billingPolicy = inject(BillingDeferralService);
 
-  /** QA D2676: asks for the refund; another hospital admin or accountant approves it. */
+  /** The hospital's own list; the defaults when it cannot be read (the server still decides). */
+  private loadRefundReasons(): void {
+    this.billingPolicy.policy().subscribe({
+      next: (res) => {
+        const listed = res?.data?.medicineRefundReasons;
+        this.refundReasons.set(listed?.length ? listed : DEFAULT_MEDICINE_REFUND_REASONS);
+      },
+      error: () => this.refundReasons.set(DEFAULT_MEDICINE_REFUND_REASONS),
+    });
+  }
+
+  /** Asks for the refund: a listed reason, then a pharmacist or an administrator approves it. */
   requestRefund(): void {
     const prompt = this.refundPrompt();
     const reason = this.refundReason.trim();
+    const reasonCode = this.refundReasonCode;
     if (!prompt) return;
+    const refused: { id: string; message: string }[] = [];
+    if (!reasonCode) {
+      refused.push({
+        id: 'refundReasonCode',
+        message: this.translate.instant('PHARMACY_MONEY.REFUND.REASON_CODE_REQUIRED'),
+      });
+    }
     if (!reason) {
-      const message = this.translate.instant('PHARMACY_MONEY.REFUND.REASON_REQUIRED');
-      refuseFields(this.host.nativeElement, ['refundReason'], ['refundReason'], message);
-      this.toast.error(message);
+      refused.push({
+        id: 'refundReason',
+        message: this.translate.instant('PHARMACY_MONEY.REFUND.REASON_REQUIRED'),
+      });
+    }
+    refuseFields(this.host.nativeElement, refused, ['refundReasonCode', 'refundReason']);
+    if (!reasonCode || refused.length > 0) {
+      // Both blank fields are named in one message, and each is marked with its own.
+      this.toast.error(
+        missingRequiredMessage(this.translate, [
+          { labelKey: 'PHARMACY_MONEY.REFUND.REASON_CODE_LABEL', value: reasonCode },
+          { labelKey: 'PHARMACY_MONEY.REFUND.REASON', value: reason },
+        ]) ?? this.translate.instant('COMMON.SUBMIT_BLOCKED_REQUIRED'),
+      );
       return;
     }
     this.refundSaving.set(true);
     this.money
-      .requestRefund({ returnTransactionId: prompt.returnTransactionId, reason })
+      .requestRefund({ returnTransactionId: prompt.returnTransactionId, reasonCode, reason })
       .subscribe({
         next: (res) => {
           this.refundSaving.set(false);

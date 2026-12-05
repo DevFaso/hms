@@ -4383,4 +4383,18 @@
         <sqlFile path="V493__repeat_incompatible_monitoring.sql" relativeToChangelogFile="true"/>
     </changeSet>
 
+    <!-- =================================================================
+         V510 (owner decision 2026-12-05, refunds and returns): the refund
+         policy a hospital sets for itself (the listed reasons of a medicine
+         refund, the amount above which only an administrator approves), and
+         the listed reason on clinical.pharmacy_refunds. Additive, IF NOT
+         EXISTS, no DO block. V510 to V514 are reserved for this work.
+         ================================================================= -->
+    <changeSet id="V510-refund-policy-defaults" author="hms-team" runOnChange="false">
+        <sqlFile path="V510__refund_policy_defaults.sql"
+                 relativeToChangelogFile="true"
+                 splitStatements="true"
+                 stripComments="true"/>
+    </changeSet>
+
 </databaseChangeLog>

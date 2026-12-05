@@ -29,6 +29,8 @@ import {
   BillingDeferralDecision,
   BillingDeferralService,
   HospitalBillingPolicy,
+  MEDICINE_REFUND_REASONS,
+  MedicineRefundReason,
 } from '../services/billing-deferral.service';
 import { RuleStatusComponent } from '../shared/rule-status/rule-status.component';
 
@@ -288,9 +290,45 @@ export class BillingDeferralsComponent implements OnInit {
 
   /** Rule 6: the hospital's choice of a default consultation on planned admissions (a hospital admin). */
   setAutoConsultation(value: boolean): void {
+    this.savePolicy({ autoConsultationOnPlannedAdmission: value });
+  }
+
+  /** Every listed reason, in the order the settings show them. */
+  readonly refundReasonList = MEDICINE_REFUND_REASONS;
+
+  refundReasonAllowed(p: HospitalBillingPolicy, code: MedicineRefundReason): boolean {
+    return (p.medicineRefundReasons ?? []).includes(code);
+  }
+
+  /** A recalled batch and an overcharge are refunded at every hospital. */
+  refundReasonFixed(p: HospitalBillingPolicy, code: MedicineRefundReason): boolean {
+    return (p.alwaysAllowedRefundReasons ?? []).includes(code);
+  }
+
+  /** The hospital switches a listed medicine-refund reason on or off (a hospital admin). */
+  setRefundReason(code: MedicineRefundReason, allowed: boolean): void {
+    const current = this.policy();
+    if (!current) return;
+    const kept = (current.medicineRefundReasons ?? []).filter((c) => c !== code);
+    this.savePolicy({ medicineRefundReasons: allowed ? [...kept, code] : kept });
+  }
+
+  /** The amount above which only an administrator approves a refund: whole francs, 0 or more. */
+  saveRefundThreshold(raw: string | number | null): void {
+    const value = Number(raw);
+    if (raw === null || raw === '' || !Number.isInteger(value) || value < 0) {
+      const message = this.translate.instant('PHARMACY_MONEY.POLICY.REFUND_THRESHOLD_INVALID');
+      refuseFields(this.host.nativeElement, ['refundThreshold'], ['refundThreshold'], message);
+      this.toast.error(message);
+      return;
+    }
+    this.savePolicy({ refundAdminThreshold: value });
+  }
+
+  private savePolicy(body: Parameters<BillingDeferralService['updatePolicy']>[0]): void {
     if (this.policySaving() || !this.policy()?.canEdit) return;
     this.policySaving.set(true);
-    this.api.updatePolicy({ autoConsultationOnPlannedAdmission: value }).subscribe({
+    this.api.updatePolicy(body).subscribe({
       next: (res) => {
         this.policySaving.set(false);
         this.policy.set(res?.data ?? this.policy());

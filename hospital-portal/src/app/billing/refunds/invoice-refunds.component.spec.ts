@@ -221,6 +221,22 @@ describe('InvoiceRefundsComponent (QA D1900)', () => {
     ).not.toBeNull();
   });
 
+  it('above the threshold only an administrator is offered the decision', () => {
+    const large = { ...requested, needsAdministrator: true };
+    render(['ROLE_ACCOUNTANT'], invoice(), [large]);
+    expect(host().querySelector('[data-testid="refund-approve"]')).toBeNull();
+    expect(host().querySelector('[data-testid="refund-admin-only"]')).not.toBeNull();
+
+    TestBed.resetTestingModule();
+    render(['ROLE_HOSPITAL_ADMIN'], invoice(), [large]);
+    expect(host().querySelector('[data-testid="refund-approve"]')).not.toBeNull();
+
+    TestBed.resetTestingModule();
+    render(['ROLE_ACCOUNTANT'], invoice(), [requested]);
+    expect(host().querySelector('[data-testid="refund-approve"]')).not.toBeNull();
+    expect(host().querySelector('[data-testid="refund-admin-only"]')).toBeNull();
+  });
+
   it('a cashier hands over an approved refund but cannot approve one', () => {
     render(['ROLE_BILLING_SPECIALIST'], invoice(), [
       requested,

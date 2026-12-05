@@ -360,6 +360,57 @@
           <small>{{ 'PHARMACY_MONEY.POLICY.PHARMACIST_RENEWAL_HINT' | translate }}</small>
         </span>
       </label>
+      <h3 class="policy-subtitle">{{ 'PHARMACY_MONEY.POLICY.REFUNDS_TITLE' | translate }}</h3>
+      <p class="muted">{{ 'PHARMACY_MONEY.POLICY.REFUNDS_FIXED' | translate }}</p>
+      <fieldset class="policy-reasons" data-testid="policy-refund-reasons">
+        <legend>{{ 'PHARMACY_MONEY.POLICY.REFUND_REASONS' | translate }}</legend>
+        @for (code of refundReasonList; track code) {
+          <label class="policy-row">
+            <input
+              type="checkbox"
+              [attr.data-testid]="'policy-refund-reason-' + code"
+              [checked]="refundReasonAllowed(p, code)"
+              [disabled]="!p.canEdit || policySaving() || refundReasonFixed(p, code)"
+              (change)="setRefundReason(code, $any($event.target).checked)"
+            />
+            <span>
+              <strong>{{ code | keyLabel: 'PHARMACY_MONEY.REFUND.REASON_CODE.' }}</strong>
+              @if (refundReasonFixed(p, code)) {
+                {{ ' ' }}
+                <small>{{ 'PHARMACY_MONEY.POLICY.REFUND_REASON_ALWAYS' | translate }}</small>
+              }
+            </span>
+          </label>
+        }
+      </fieldset>
+      <form
+        class="policy-threshold"
+        (ngSubmit)="saveRefundThreshold(threshold.value)"
+        data-testid="policy-refund-threshold"
+      >
+        <label for="refundThreshold">{{
+          'PHARMACY_MONEY.POLICY.REFUND_THRESHOLD' | translate
+        }}</label>
+        <input
+          #threshold
+          id="refundThreshold"
+          name="refundThreshold"
+          type="number"
+          min="0"
+          step="1"
+          inputmode="numeric"
+          [value]="p.refundAdminThreshold ?? 50000"
+          [disabled]="!p.canEdit || policySaving()"
+        />
+        @if (p.canEdit) {
+          <button type="submit" class="btn-secondary btn-sm" [disabled]="policySaving()">
+            {{ 'COMMON.SAVE' | translate }}
+          </button>
+        }
+        <small class="policy-threshold-hint">{{
+          'PHARMACY_MONEY.POLICY.REFUND_THRESHOLD_HINT' | translate
+        }}</small>
+      </form>
       @if (!p.canEdit) {
         <p class="muted">{{ 'PHARMACY_MONEY.POLICY.ADMIN_ONLY' | translate }}</p>
       }

@@ -50,6 +50,21 @@ public class HospitalBillingPolicy extends BaseEntity {
     @Builder.Default
     private boolean pharmacistExceptionalRenewal = false;
 
+    /**
+     * Owner decision 2026-12-05 (V510): the reasons a medicine refund may give, as a comma-separated list of
+     * {@link com.example.hms.enums.MedicineRefundReason} names. Null: the default list. Read through
+     * {@code RefundPolicy}, which always adds the reasons no hospital may switch off.
+     */
+    @Column(name = "medicine_refund_reasons", length = 200)
+    private String medicineRefundReasons;
+
+    /**
+     * Owner decision 2026-12-05 (V510): the amount (whole francs CFA) above which only a hospital administrator
+     * approves a refund. Null: the default, 50 000.
+     */
+    @Column(name = "refund_admin_threshold", precision = 12, scale = 2)
+    private java.math.BigDecimal refundAdminThreshold;
+
     @Column(name = "updated_by")
     private UUID updatedBy;
 }

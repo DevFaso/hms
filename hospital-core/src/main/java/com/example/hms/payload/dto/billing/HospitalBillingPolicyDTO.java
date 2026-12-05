@@ -26,6 +26,18 @@ public class HospitalBillingPolicyDTO {
     /** Rule 1: « prolongation exceptionnelle par le pharmacien ». Always false: the service refuses true. */
     private Boolean pharmacistExceptionalRenewal;
 
+    /**
+     * Owner decision 2026-12-05: the reasons a medicine refund may give at this hospital. A sale of medicine is
+     * final; it is refunded only for one of these.
+     */
+    private java.util.List<com.example.hms.enums.MedicineRefundReason> medicineRefundReasons;
+
+    /** The reasons no hospital may switch off (a recalled batch, an overcharge). */
+    private java.util.List<com.example.hms.enums.MedicineRefundReason> alwaysAllowedRefundReasons;
+
+    /** Above this amount (whole francs CFA) only a hospital administrator approves a refund. */
+    private java.math.BigDecimal refundAdminThreshold;
+
     private LocalDateTime updatedAt;
 
     private boolean canEdit;

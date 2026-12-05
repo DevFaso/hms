@@ -161,6 +161,45 @@
   }
 }
 
+.policy-subtitle {
+  margin: 1rem 0 0;
+  font-size: 1rem;
+}
+
+.policy-reasons {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-color, #d7dce3);
+  border-radius: 6px;
+}
+
+.policy-threshold {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+
+  label {
+    flex: 1 1 16rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  input {
+    flex: 0 1 9rem;
+    min-width: 0;
+  }
+}
+
+.policy-threshold-hint {
+  flex: 1 1 100%;
+  color: var(--text-muted, #5b6472);
+}
+
 .policy-row-off {
   color: var(--text-muted, #5b6472);
 }
