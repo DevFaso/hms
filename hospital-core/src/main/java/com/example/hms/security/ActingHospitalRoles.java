@@ -151,10 +151,11 @@ public final class ActingHospitalRoles {
         if (byHospital == null || byHospital.isEmpty()) {
             return current;
         }
-        Set<String> here = rolesCountingWhereTheRequestActs(context, byHospital);
-        if (here == null) {
+        java.util.Optional<Set<String>> counting = rolesCountingWhereTheRequestActs(context, byHospital);
+        if (counting.isEmpty()) {
             return current;
         }
+        Set<String> here = counting.get();
         Set<String> global = widened(context.getGlobalRoles());
         Set<String> bound = new HashSet<>();
         for (Set<String> roles : byHospital.values()) {
@@ -168,17 +169,17 @@ public final class ActingHospitalRoles {
 
     /**
      * The hospital-bound roles that count for this request: those held at the pinned hospital, else
-     * those held at every hospital where the caller works; {@code null} when the caller works nowhere.
+     * those held at every hospital where the caller works; empty when the caller works nowhere.
      */
-    private static Set<String> rolesCountingWhereTheRequestActs(HospitalContext context,
+    private static java.util.Optional<Set<String>> rolesCountingWhereTheRequestActs(HospitalContext context,
                                                                Map<UUID, Set<String>> byHospital) {
         UUID acting = ActingScopeResolver.pinnedHospitalIdOf(context);
         if (acting != null) {
-            return widened(byHospital.getOrDefault(acting, Set.of()));
+            return java.util.Optional.of(widened(byHospital.getOrDefault(acting, Set.of())));
         }
         Set<UUID> worksAt = context.getStaffHospitalIds();
         if (worksAt == null || worksAt.isEmpty()) {
-            return null;
+            return java.util.Optional.empty();
         }
         Set<String> everywhere = null;
         for (UUID hospital : worksAt) {
@@ -189,7 +190,7 @@ public final class ActingHospitalRoles {
                 everywhere.retainAll(held);
             }
         }
-        return everywhere;
+        return java.util.Optional.ofNullable(everywhere);
     }
 
     /** Roles widened by the doctor equivalence only: a super-admin row never lends its inherited roles. */
