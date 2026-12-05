@@ -1959,6 +1959,7 @@
       "DOSE_LIMIT": "limites de dose"
     },
     "DESC": {
+      "UPLOAD_REFUSED_MALWARE_SCAN": "Envoi de fichier refusé par l’analyse antivirus",
       "PRICE_LIST_ITEM_CREATED": "Article de grille {{item}} créé avec le prix {{version}}",
       "PRICE_LIST_ITEM_UPDATED": "Article de grille {{item}} modifié",
       "PRICE_LIST_ITEM_DEACTIVATED": "Article de grille {{item}} désactivé, motif enregistré",
@@ -8644,6 +8645,7 @@
         "GENERAL": "Général"
       },
       "AUDIT_ENTITY_TYPE": {
+        "UPLOAD": "Envoi de fichier",
         "SMS": "Message SMS",
         "PUSH_DEVICE": "Appareil de notification",
         "CONTROLLED_STOCK_WITNESS": "Confirmation du témoin de stupéfiant",

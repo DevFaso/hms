@@ -26,9 +26,10 @@ import java.util.UUID;
  * The record of every stored upload and the state of its malware check.
  *
  * <p>A service that has put a file in the storage port calls {@link #record}:
- * the file is scanned ({@link UploadScanner}) and its record written, in a
- * transaction of its own so the record of a refused file outlives the request
- * that brought it. A path that serves a stored file calls
+ * its malware verdict is settled by {@link UploadScanGate} (already scanned in
+ * this request, or scanned now) and its record written, in a transaction of
+ * its own. With a scanner that enforces, a file that is not clean is removed
+ * from the store, gets no record, and the upload is refused. A path that serves a stored file calls
  * {@link #requireServable} first: a file whose check is pending, or that the
  * check refused, is kept and answered as not available.
  *
@@ -43,15 +44,17 @@ public class UploadLedger {
 
     private final UploadRecordRepository records;
     private final UploadScanner scanner;
+    private final UploadScanGate scanGate;
     private final FileStorage storage;
     private final TransactionTemplate ownTransaction;
     private final Clock clock;
 
-    public UploadLedger(UploadRecordRepository records, UploadScanner scanner, FileStorage storage,
-                        PlatformTransactionManager transactionManager, Clock clock) {
+    public UploadLedger(UploadRecordRepository records, UploadScanner scanner, UploadScanGate scanGate,
+                        FileStorage storage, PlatformTransactionManager transactionManager, Clock clock) {
         this.clock = clock;
         this.records = records;
         this.scanner = scanner;
+        this.scanGate = scanGate;
         this.storage = storage;
         this.ownTransaction = new TransactionTemplate(transactionManager);
         this.ownTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -71,13 +74,30 @@ public class UploadLedger {
      * Scan a stored file and write its record.
      *
      * @return the state it is kept in; the caller refuses the upload on
-     *         {@link UploadScanStatus#INFECTED} (the file stays, unserved)
+     *         {@link UploadScanStatus#INFECTED} (the file stays, unserved; only
+     *         with a scanner that does not enforce)
+     * @throws UploadRefusedException when an enforcing scanner refused the
+     *         file or it is too long to scan; the file was removed
+     * @throws UploadScanUnavailableException when an enforcing scanner gave
+     *         no answer; the file was removed
      */
     public UploadScanStatus record(StoredUpload upload) {
         HospitalContext context = HospitalContextHolder.getContextOrEmpty();
         UUID uploaderId = upload.uploaderId() != null ? upload.uploaderId() : context.getPrincipalUserId();
         UUID hospitalId = upload.hospitalId() != null ? upload.hospitalId() : ActingScopeResolver.pinnedHospitalIdOf(context);
-        UploadScanStatus status = statusOf(verdictOn(upload.storageKey(), upload.contentType(), upload.sizeBytes()));
+        UploadScanGate.Outcome outcome = scanGate.verdictForStored(storedUpload(upload.storageKey(),
+            upload.contentType(), upload.sizeBytes()), upload.sha256());
+        UploadScanStatus status = switch (outcome) {
+            case CLEAN -> UploadScanStatus.CLEAN;
+            case INFECTED -> UploadScanStatus.INFECTED;
+            case TOO_LARGE, UNAVAILABLE -> UploadScanStatus.PENDING;
+        };
+        boolean refuse = outcome != UploadScanGate.Outcome.CLEAN && scanGate.enforced();
+        if (refuse && removed(upload.storageKey())) {
+            // Fail closed: nothing of a file the scanner did not clear is kept.
+            throw scanGate.refusal(outcome, upload.kind(), UploadScanGate.hashOf(upload.storageKey()),
+                upload.sizeBytes());
+        }
         UploadRecord row = UploadRecord.builder()
             .storageKey(upload.storageKey())
             .uploadKind(upload.kind())
@@ -93,6 +113,11 @@ public class UploadLedger {
         ownTransaction.executeWithoutResult(tx -> records.save(row));
         if (status != UploadScanStatus.CLEAN) {
             log.warn("[UPLOAD] a {} upload is kept unserved: scan status {}", upload.kind(), status);
+        }
+        if (refuse) {
+            // It could not be removed: its record keeps it unserved, and the upload is refused all the same.
+            throw scanGate.refusal(outcome, upload.kind(), UploadScanGate.hashOf(upload.storageKey()),
+                upload.sizeBytes());
         }
         return status;
     }
@@ -159,12 +184,27 @@ public class UploadLedger {
         }
     }
 
+    private boolean removed(String storageKey) {
+        try {
+            storage.delete(storageKey);
+            return true;
+        } catch (IOException | RuntimeException failed) {
+            log.error("[UPLOAD] a file the scanner did not clear could not be removed from the store: {}",
+                failed.getMessage());
+            return false;
+        }
+    }
+
+    private UploadScanner.Upload storedUpload(String storageKey, String contentType, long sizeBytes) {
+        return new UploadScanner.Upload(storageKey, contentType, sizeBytes,
+            () -> storage.get(storageKey)
+                .orElseThrow(() -> new java.io.FileNotFoundException(storageKey))
+                .content());
+    }
+
     private UploadScanner.Verdict verdictOn(String storageKey, String contentType, long sizeBytes) {
         try {
-            UploadScanner.Verdict verdict = scanner.scan(new UploadScanner.Upload(storageKey, contentType, sizeBytes,
-                () -> storage.get(storageKey)
-                    .orElseThrow(() -> new java.io.FileNotFoundException(storageKey))
-                    .content()));
+            UploadScanner.Verdict verdict = scanner.scan(storedUpload(storageKey, contentType, sizeBytes));
             return verdict != null ? verdict : UploadScanner.Verdict.UNKNOWN;
         } catch (IOException | RuntimeException failed) {
             log.warn("[UPLOAD] the {} scanner could not answer: {}", scanner.engine(), failed.getMessage());
