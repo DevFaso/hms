@@ -55,7 +55,8 @@ for (const name of BLOOD_REQUEST_SCREENS) {
     const html = read(CLINICAL_SCREENS[name]);
     assert.match(
       html,
-      /<app-patient-safety-header\b[^>]*\[bloodRequest\]="true"/,
+      // The post-partum watch offers it on the mother's section only (on the newborn's it would be made out to her).
+      /<app-patient-safety-header\b[^>]*\[bloodRequest\]="(?:true|section\(\) === 'mother')"/,
       `${CLINICAL_SCREENS[name]} shows the blood group with no way to ask for blood`,
     );
   });
@@ -80,6 +81,90 @@ test('the request for blood opens the blood bank with the patient in the navigat
   );
   // And the blood bank opens its own request form for that patient.
   assert.match(read('../src/app/transfusion/transfusion.ts'), /takeBloodRequestPatient\(\)/);
+});
+
+/**
+ * The control-flow blocks (`@if (…) {`, `@for`, `@else`, …) still open at `index` of an Angular template, outermost
+ * first, each named by its opener. Interpolations, attribute values and comments are blanked first (same length,
+ * so the index still points at the same place), since their braces are not blocks.
+ */
+function openBlocksAt(html, index) {
+  const blank = (m) => m.replace(/[^\n]/g, ' ');
+  const code = html
+    .replace(/<!--[\s\S]*?-->/g, blank)
+    .replace(/\{\{[\s\S]*?\}\}/g, blank)
+    .replace(/"[^"]*"/g, blank);
+  const stack = [];
+  for (let i = 0; i < index; i++) {
+    if (code[i] === '{') {
+      const before = code.slice(0, i);
+      const at = before.lastIndexOf('@');
+      stack.push(at >= 0 ? before.slice(at).replace(/\s+/g, ' ').trim() : '?');
+    } else if (code[i] === '}') {
+      stack.pop();
+    }
+  }
+  return stack;
+}
+
+/**
+ * QA D3220 (remainder, r81/r82): the header sat inside the « in labour » branch only, so the delivered card (and the
+ * card of a labour closed by a transfer) showed no blood group and no allergies. The class: a mother's maternity
+ * record whose header lives inside one state of the record. Each record below carries ONE header directly under
+ * its `@if (patient())` block, outside every state, and every state of the record sits in that same block.
+ */
+const MOTHER_RECORDS = {
+  'labour and delivery card': {
+    path: CLINICAL_SCREENS['labour and delivery card'],
+    states: [
+      '@if (startFormOpen())',
+      '@if (activeEpisode(); as episode)',
+      '@if (closedByTransfer(); as episode)',
+      "@if (episode.status === 'DELIVERED' && delivery(); as record)",
+      '@if (episodes().length > 1)',
+    ],
+  },
+  'post-partum watch (mother and newborn sections)': {
+    path: CLINICAL_SCREENS['post-partum watch'],
+    states: ["@if (section() === 'mother')", "@if (section() === 'newborn')"],
+  },
+};
+
+for (const [name, { path, states }] of Object.entries(MOTHER_RECORDS)) {
+  test(`${name}: the safety header covers every state of the record (delivered, closed included)`, () => {
+    const html = read(path);
+    const headers = [...html.matchAll(/<app-patient-safety-header\b/g)];
+    assert.equal(headers.length, 1, `${path}: one header for the whole record, not one per state`);
+    assert.deepEqual(
+      openBlocksAt(html, headers[0].index),
+      ['@if (patient())'],
+      `${path}: the header is inside a state branch, so another state renders without it`,
+    );
+    for (const opener of states) {
+      const at = html.indexOf(opener);
+      assert.ok(at > headers[0].index, `${path}: « ${opener} » is gone or above the header`);
+      assert.equal(
+        openBlocksAt(html, at)[0],
+        '@if (patient())',
+        `${path}: « ${opener} » is outside the record the header covers`,
+      );
+    }
+  });
+}
+
+test('the newborn section names the mother on her header, so her group is never read as the baby’s', () => {
+  assert.match(
+    read(CLINICAL_SCREENS['post-partum watch']),
+    /<app-patient-safety-header\b[^>]*\[showName\]="section\(\) === 'newborn'"/,
+  );
+});
+
+test('the guard’s block reader sees a header nested in a state branch', () => {
+  const nested = `@if (patient()) {\n  @if (delivered()) {\n    <app-patient-safety-header [patientId]="p.id" />\n  }\n}`;
+  assert.deepEqual(openBlocksAt(nested, nested.indexOf('<app-patient-safety-header')), [
+    '@if (patient())',
+    '@if (delivered())',
+  ]);
 });
 
 test('the discharge summary shows the header where it is written and where it is read', () => {

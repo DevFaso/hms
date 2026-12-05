@@ -37,13 +37,16 @@
 }
 
 @if (patient()) {
+  <!-- QA D3220: the mother's blood group, allergies and « Demander du sang » beside the haemorrhage watch, and
+       on the newborn section too, where her group is read for the baby (named there, so it is never taken for
+       the baby's own, and with no request for blood there, which would be made out to her, not to the baby). -->
+  <app-patient-safety-header
+    data-testid="postpartum-safety-header"
+    [patientId]="patient()!.id"
+    [showName]="section() === 'newborn'"
+    [bloodRequest]="section() === 'mother'"
+  />
   @if (section() === 'mother') {
-    <!-- QA D3220: the mother's blood group, allergies and « Demander du sang » beside the haemorrhage watch. -->
-    <app-patient-safety-header
-      [patientId]="patient()!.id"
-      [showName]="false"
-      [bloodRequest]="true"
-    />
     @if (schedule(); as s) {
       <div class="view-section action-form schedule-banner">
         <p>
