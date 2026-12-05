@@ -306,7 +306,7 @@ public class FillCoverShare {
     /** What the patient is owed back of {@code paid} once {@code returned} units of a fill sold for {@code gross} are back. */
     private BigDecimal owedBackAt(Dispense fill, UUID hospitalId, BigDecimal gross, BigDecimal paid,
                                   BigDecimal returned) {
-        BigDecimal net = InsuredFillReturns.netOf(gross, returned, fill.getQuantityDispensed());
+        BigDecimal net = gross.subtract(InsuredFillReturns.returnedPart(gross, returned, fill.getQuantityDispensed()));
         BigDecimal owed = net.subtract(insurerShareAfter(fill, hospitalId, gross, returned).min(net))
                 .max(BigDecimal.ZERO);
         return paid.subtract(owed).max(BigDecimal.ZERO);
