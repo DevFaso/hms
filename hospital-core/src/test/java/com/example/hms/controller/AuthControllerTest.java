@@ -1036,6 +1036,42 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.hospitalIds[0]").value(hospitalId.toString()));
     }
 
+    /** QA D5204: the sign-in names only the hospitals where the role picked is held. */
+    @Test
+    void qaD5204_theSignInOffersOnlyTheSessionsHospitals() throws Exception {
+        java.util.UUID userId = java.util.UUID.randomUUID();
+        com.example.hms.model.User user = com.example.hms.model.User.builder()
+                .username("dual.hospitals").email("dualh@example.com").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(user, "id", userId);
+        com.example.hms.model.Hospital doctorAt = com.example.hms.model.Hospital.builder().name("Hospital A").code("HD-A").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(doctorAt, "id", java.util.UUID.randomUUID());
+        com.example.hms.model.Hospital adminAt = com.example.hms.model.Hospital.builder().name("Hospital B").code("HD-B").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(adminAt, "id", java.util.UUID.randomUUID());
+        var rows = java.util.List.of(
+                com.example.hms.model.UserRoleHospitalAssignment.builder().user(user).hospital(adminAt)
+                        .role(com.example.hms.model.Role.builder().code("ROLE_HOSPITAL_ADMIN").build())
+                        .active(true).assignedAt(java.time.LocalDateTime.now()).build(),
+                com.example.hms.model.UserRoleHospitalAssignment.builder().user(user).hospital(doctorAt)
+                        .role(com.example.hms.model.Role.builder().code("ROLE_DOCTOR").build())
+                        .active(true).assignedAt(java.time.LocalDateTime.now()).build());
+        givenAuthenticatedWith("ROLE_DOCTOR", "ROLE_HOSPITAL_ADMIN");
+        when(userRepository.findByUsername("dual.hospitals")).thenReturn(java.util.Optional.of(user));
+        when(assignmentRepository.findAllDetailedByUserId(userId)).thenReturn(rows);
+        when(jwtTokenProvider.generateAccessToken(any(com.example.hms.security.TokenUserDescriptor.class), any(), any()))
+                .thenReturn("mock.access.token");
+        when(jwtTokenProvider.generateRefreshToken(any(com.example.hms.security.TokenUserDescriptor.class), any(), any()))
+                .thenReturn("mock.refresh.token");
+
+        LoginRequest login = new LoginRequest("dual.hospitals", "Password1!", "ROLE_DOCTOR");
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(login)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.primaryHospitalId").value(doctorAt.getId().toString()))
+                .andExpect(jsonPath("$.hospitalIds", hasSize(1)))
+                .andExpect(jsonPath("$.hospitalIds[0]").value(doctorAt.getId().toString()));
+    }
+
     @Test
     void login_success_noAssignment_hospitalFieldsNull() throws Exception {
         java.util.UUID userId = java.util.UUID.randomUUID();
@@ -1912,6 +1948,95 @@ class AuthControllerTest {
         assertMintedRoles("ROLE_DOCTOR");
         verify(jwtTokenProvider).generateAccessToken(any(com.example.hms.security.TokenUserDescriptor.class),
                 org.mockito.ArgumentMatchers.eq(verified), any());
+    }
+
+    /** QA D5204: required-roles naming only the administrator role, restored after (the context is shared). */
+    private void withHospitalAdminRequiringMfa(org.junit.jupiter.api.function.Executable body) throws Throwable {
+        Object before = org.springframework.test.util.ReflectionTestUtils.getField(authControllerProperties, "mfaRequiredRoles");
+        org.springframework.test.util.ReflectionTestUtils.setField(authControllerProperties, "mfaRequiredRoles",
+                java.util.List.of("ROLE_HOSPITAL_ADMIN"));
+        try {
+            body.execute();
+        } finally {
+            org.springframework.test.util.ReflectionTestUtils.setField(authControllerProperties, "mfaRequiredRoles", before);
+        }
+    }
+
+    /**
+     * QA D5204: an account that administers one hospital and is a doctor at another, signing in
+     * with the doctor role (which requires no second factor here), is still challenged: the
+     * second factor is decided from every role the account holds.
+     */
+    @Test
+    void qaD5204_anAdministratorPickingARoleThatNeedsNoSecondFactor_isStillChallenged() throws Throwable {
+        givenAuthenticatedWith("ROLE_DOCTOR", "ROLE_HOSPITAL_ADMIN");
+        com.example.hms.model.User user = com.example.hms.model.User.builder()
+                .username("dual.account").email("dual@example.com").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(user, "id", java.util.UUID.randomUUID());
+        when(userRepository.findByUsername("dual.account")).thenReturn(java.util.Optional.of(user));
+        holds(user, "ROLE_DOCTOR", "ROLE_HOSPITAL_ADMIN");
+        when(jwtTokenProvider.generateMfaToken(eq("dual.account"), any())).thenReturn("mock.mfa.token");
+        LoginRequest login = new LoginRequest();
+        login.setUsername("dual.account");
+        login.setPassword("password123");
+        login.setSelectedRole("ROLE_DOCTOR");
+
+        withHospitalAdminRequiringMfa(() -> mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(login)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mfaRequired").value(true))
+                .andExpect(jsonPath("$.mfaToken").value("mock.mfa.token"))
+                .andExpect(jsonPath("$.accessToken").doesNotExist()));
+
+        // The challenge still carries only the role picked: the code changes nothing about the session's roles.
+        verify(jwtTokenProvider).generateMfaToken("dual.account", java.util.List.of("ROLE_DOCTOR"));
+        verify(jwtTokenProvider, never()).generateAccessToken(
+                any(com.example.hms.security.TokenUserDescriptor.class), any(), any());
+    }
+
+    /** Control: an account holding no role that requires it picks its role and gets its session. */
+    @Test
+    void qaD5204_anAccountHoldingNoRequiredRole_isNotChallenged() throws Throwable {
+        givenAuthenticatedWith("ROLE_DOCTOR", "ROLE_NURSE");
+        com.example.hms.model.User user = com.example.hms.model.User.builder()
+                .username("doc.nurse").email("docnurse@example.com").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(user, "id", java.util.UUID.randomUUID());
+        when(userRepository.findByUsername("doc.nurse")).thenReturn(java.util.Optional.of(user));
+        holds(user, "ROLE_DOCTOR", "ROLE_NURSE");
+        when(jwtTokenProvider.generateAccessToken(any(com.example.hms.security.TokenUserDescriptor.class), any(), any()))
+                .thenReturn("mock.access.token");
+        when(jwtTokenProvider.generateRefreshToken(any(com.example.hms.security.TokenUserDescriptor.class), any(), any()))
+                .thenReturn("mock.refresh.token");
+        LoginRequest login = new LoginRequest();
+        login.setUsername("doc.nurse");
+        login.setPassword("password123");
+        login.setSelectedRole("ROLE_DOCTOR");
+
+        withHospitalAdminRequiringMfa(() -> mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(login)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").value("mock.access.token")));
+    }
+
+    /**
+     * QA D5204, the role switch: there is no switch after sign-in, a session keeps its role
+     * (SessionRoles); switching is a new sign-in, challenged as above. A doctor session of an
+     * administrator account opened without a second factor is not continued on refresh.
+     */
+    @Test
+    void qaD5204_aDoctorSessionOfAnAdministratorAccountWithoutASecondFactor_isNeverRefreshed() throws Throwable {
+        com.example.hms.model.User user = refreshableUser("dual.nofactor");
+        holds(user, "ROLE_DOCTOR", "ROLE_HOSPITAL_ADMIN");
+        carries("session.refresh", "ROLE_DOCTOR");
+        when(jwtTokenProvider.secondFactorAt("session.refresh")).thenReturn(null);
+
+        withHospitalAdminRequiringMfa(() -> refreshSession().andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value(
+                        "Two-step verification is required. Please sign in again with your code.")));
+
+        assertNothingMinted();
     }
 
     @Test

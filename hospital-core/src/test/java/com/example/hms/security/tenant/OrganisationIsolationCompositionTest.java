@@ -128,7 +128,7 @@ class OrganisationIsolationCompositionTest {
             hospital.getId(), hospital.getOrganization().getId(), "DOCTOR", "DOCTOR", true, FacilityType.HOSPITAL)));
         var request = new MockHttpServletRequest("GET", "/api/admissions");
         if (requestedHospital != null) request.addHeader("X-Hospital-Id", requestedHospital);
-        HospitalContext context = resolver.withHeader(resolver.liveContext(USER, "cdx-doctor"), request);
+        HospitalContext context = resolver.withHeader(resolver.sessionContext(USER, "cdx-doctor", null), request);
         HospitalContextHolder.setContext(context);
         return context;
     }
@@ -211,7 +211,7 @@ class OrganisationIsolationCompositionTest {
         Hospital own = hospitals.get(name);
         when(assignments.findAssignmentsForUser(USER)).thenReturn(List.of(new TenantRoleAssignment(
             null, own.getOrganization().getId(), "HOSPITAL_ADMIN", "HOSPITAL_ADMIN", true, null)));
-        HospitalContext context = resolver.liveContext(USER, "cdx-org-only");
+        HospitalContext context = resolver.sessionContext(USER, "cdx-org-only", null);
         HospitalContextHolder.setContext(context);
         assertThat(ActingScopeResolver.readableHospitalIds(context)).isEmpty();
         assertThat(ActingScopeResolver.scopeOf(context)).isInstanceOf(ActingScope.Refused.class);

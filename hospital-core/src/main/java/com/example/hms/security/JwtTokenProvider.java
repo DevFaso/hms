@@ -693,8 +693,10 @@ public class JwtTokenProvider {
         }
         if (authentication != null && authentication.getPrincipal() instanceof HospitalUserDetails details
             && details.getUserId() != null) {
-            return ActingScopeResolver.liveContext(details.getUserId(), details.getUsername(),
-                tenantRoleAssignmentAccessor.findAssignmentsForUser(details.getUserId()));
+            // QA D5204: only the assignments the session acts through (ActingHospitalRoles).
+            return ActingScopeResolver.sessionContext(details.getUserId(), details.getUsername(),
+                tenantRoleAssignmentAccessor.findAssignmentsForUser(details.getUserId()),
+                ActingHospitalRoles.sessionRolesOf(authentication));
         }
         return ActingScopeResolver.unlinkedContext(authentication != null ? authentication.getName() : null);
     }

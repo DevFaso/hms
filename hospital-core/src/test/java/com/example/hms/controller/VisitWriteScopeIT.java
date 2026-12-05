@@ -269,7 +269,7 @@ class VisitWriteScopeIT extends BaseIT {
         write.setContextPath(API);
         write.addHeader("X-Hospital-Id", hospitalA.getId().toString());
         HospitalContext applied = actingScopeResolver.withHeader(
-            actingScopeResolver.liveContext(doctorB.user().getId(), doctorB.user().getUsername()), write);
+            actingScopeResolver.sessionContext(doctorB.user().getId(), doctorB.user().getUsername(), null), write);
         assertThat(com.example.hms.security.tenant.ActingScopeResolver.isRefusedHeader(applied))
             .as("a staff write naming a hospital where the caller is only a patient is not refused at the filter")
             .isFalse();
@@ -319,7 +319,7 @@ class VisitWriteScopeIT extends BaseIT {
                 request.addHeader("X-Hospital-Id", header.toString());
             }
             HospitalContextHolder.setContext(actingScopeResolver.withHeader(
-                actingScopeResolver.liveContext(user.getId(), user.getUsername()), request));
+                actingScopeResolver.sessionContext(user.getId(), user.getUsername(), null), request));
             request.setUserPrincipal(auth);
             return authentication(auth).postProcessRequest(request);
         };

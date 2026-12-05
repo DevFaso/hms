@@ -61,7 +61,7 @@ class KeycloakHospitalContextResolverTest {
             // Stale claims naming a hospital the table no longer grants: ignored.
             claims.put("hospital_id", HOSPITAL_B.toString());
             claims.put("role_assignments", List.of("ROLE_DOCTOR@" + HOSPITAL_B));
-        }), "dr.alice");
+        }), "dr.alice", null);
 
         assertThat(ctx.getPrincipalUserId()).isEqualTo(USER_ID);
         assertThat(ctx.getPermittedHospitalIds()).containsExactly(HOSPITAL_A);
@@ -77,7 +77,7 @@ class KeycloakHospitalContextResolverTest {
         when(assignments.findAssignmentsForUser(USER_ID)).thenReturn(List.of());
 
         HospitalContext ctx = resolver.resolve(jwt(claims -> claims.put("appUserId", USER_ID.toString())),
-            "ALICE@example.com");
+            "ALICE@example.com", null);
 
         assertThat(ctx.getPrincipalUserId()).isEqualTo(USER_ID);
         assertThat(ctx.getScopeRefusal()).isEqualTo(ActingScope.Reason.NO_HOSPITAL);
@@ -89,7 +89,7 @@ class KeycloakHospitalContextResolverTest {
         HospitalContext ctx = resolver.resolve(jwt(claims -> {
             claims.put("hospital_id", HOSPITAL_A.toString());
             claims.put("role_assignments", List.of("ROLE_DOCTOR@" + HOSPITAL_A));
-        }), "dr.alice");
+        }), "dr.alice", null);
 
         assertUnlinked(ctx);
         verify(userRepository, never()).findById(any());
@@ -102,7 +102,7 @@ class KeycloakHospitalContextResolverTest {
         localUser("dr.bob", "bob@example.com");
 
         HospitalContext ctx = resolver.resolve(jwt(claims -> claims.put("appUserId", USER_ID.toString())),
-            "dr.alice");
+            "dr.alice", null);
 
         assertUnlinked(ctx);
         verify(assignments, never()).findAssignmentsForUser(any());
@@ -111,14 +111,14 @@ class KeycloakHospitalContextResolverTest {
     @Test
     @DisplayName("an appUserId that is not a UUID, matches no row, or names a deleted account is unlinked")
     void unusableAppUserIdIsUnlinked() {
-        assertUnlinked(resolver.resolve(jwt(claims -> claims.put("appUserId", "not-a-uuid")), "dr.alice"));
+        assertUnlinked(resolver.resolve(jwt(claims -> claims.put("appUserId", "not-a-uuid")), "dr.alice", null));
 
         when(userRepository.findById(USER_ID)).thenReturn(Optional.empty());
-        assertUnlinked(resolver.resolve(jwt(claims -> claims.put("appUserId", USER_ID.toString())), "dr.alice"));
+        assertUnlinked(resolver.resolve(jwt(claims -> claims.put("appUserId", USER_ID.toString())), "dr.alice", null));
 
         User deleted = localUser("dr.alice", "alice@example.com");
         deleted.setDeleted(true);
-        assertUnlinked(resolver.resolve(jwt(claims -> claims.put("appUserId", USER_ID.toString())), "dr.alice"));
+        assertUnlinked(resolver.resolve(jwt(claims -> claims.put("appUserId", USER_ID.toString())), "dr.alice", null));
     }
 
     @Test
@@ -129,7 +129,7 @@ class KeycloakHospitalContextResolverTest {
             new TenantRoleAssignment(null, null, "ROLE_SUPER_ADMIN", "ROLE_SUPER_ADMIN", true, null),
             new TenantRoleAssignment(HOSPITAL_A, null, "ROLE_DOCTOR", "ROLE_DOCTOR", true, FacilityType.HOSPITAL)));
 
-        HospitalContext ctx = resolver.resolve(jwt(claims -> claims.put("appUserId", USER_ID.toString())), "root");
+        HospitalContext ctx = resolver.resolve(jwt(claims -> claims.put("appUserId", USER_ID.toString())), "root", null);
 
         assertThat(ctx.isSuperAdmin()).isTrue();
         assertThat(ActingScopeResolver.scopeOf(ctx)).isEqualTo(new ActingScope.Global(USER_ID));
