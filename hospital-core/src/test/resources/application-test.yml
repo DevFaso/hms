@@ -105,6 +105,9 @@ app:
     # EncryptedStringConverter applied to PHI columns on Patient, Prescription,
     # and Dispense. NEVER use this key in any non-test environment.
     key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    # No key-usage scan on every test context start; the tests of the check
+    # run it themselves.
+    startup-check: "off"
   mail:
     outbox:
       # The scheduled sweep is a no-op in tests: MailOutboxIT drives a

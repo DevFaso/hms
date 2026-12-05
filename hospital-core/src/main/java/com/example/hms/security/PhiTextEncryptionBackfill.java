@@ -17,7 +17,7 @@ import java.util.List;
  * rows were already written to them.
  *
  * <p>WHY: the converter encrypts FUTURE writes only - it deliberately returns
- * a value without the {@code gcm1:} prefix verbatim, so rows written before the
+ * a value without a {@code gcm1:} or {@code gcm2:} prefix verbatim, so rows written before the
  * annotation existed would stay plaintext at rest for as long as nobody
  * rewrote them (the item-45 lesson; see
  * {@code CredentialReferenceEncryptionBackfill}, the first of these). This
@@ -25,7 +25,7 @@ import java.util.List;
  * ciphertext back.
  *
  * <p>Idempotent and safe to run on every start and on several instances at
- * once: a row is selected only while it has no {@code gcm1:} prefix, and the
+ * once: a row is selected only while it has no {@code gcm1:} or {@code gcm2:} prefix, and the
  * UPDATE repeats that condition, so an instance that loses a race writes
  * nothing, and a row the application re-wrote in between (already through the
  * converter) is never overwritten with an older value.
@@ -51,7 +51,7 @@ import java.util.List;
  * system down over rows that are no worse off than they were yesterday.
  *
  * <p>Known edge, shared with every converted column: a legacy plaintext value
- * that itself begins with {@code gcm1:} is taken for ciphertext, skipped here
+ * that itself begins with {@code gcm1:} or {@code gcm2:} is taken for ciphertext, skipped here
  * and fails to decrypt on read.
  */
 @Component
@@ -66,71 +66,71 @@ public class PhiTextEncryptionBackfill {
     private static final List<Target> TARGETS = List.of(
         new Target("empi.merge_events.notes",
             "SELECT id, notes AS val FROM empi.merge_events"
-                + " WHERE notes IS NOT NULL AND notes <> '' AND notes NOT LIKE 'gcm1:%' LIMIT 500",
+                + " WHERE notes IS NOT NULL AND notes <> '' AND notes NOT LIKE 'gcm1:%' AND notes NOT LIKE 'gcm2:%' LIMIT 500",
             "UPDATE empi.merge_events SET notes = ?"
-                + " WHERE id = ? AND notes NOT LIKE 'gcm1:%'"),
+                + " WHERE id = ? AND notes NOT LIKE 'gcm1:%' AND notes NOT LIKE 'gcm2:%'"),
         new Target("clinical.integration_message_event.payload",
             "SELECT id, payload AS val FROM clinical.integration_message_event"
-                + " WHERE payload IS NOT NULL AND payload <> '' AND payload NOT LIKE 'gcm1:%' LIMIT 500",
+                + " WHERE payload IS NOT NULL AND payload <> '' AND payload NOT LIKE 'gcm1:%' AND payload NOT LIKE 'gcm2:%' LIMIT 500",
             "UPDATE clinical.integration_message_event SET payload = ?"
-                + " WHERE id = ? AND payload NOT LIKE 'gcm1:%'"),
+                + " WHERE id = ? AND payload NOT LIKE 'gcm1:%' AND payload NOT LIKE 'gcm2:%'"),
         // V300: the death family's narratives (death disputes, death records, fetal-death events).
         new Target("clinical.death_disputes.reason",
             "SELECT id, reason AS val FROM clinical.death_disputes"
-                + " WHERE reason IS NOT NULL AND reason <> '' AND reason NOT LIKE 'gcm1:%' LIMIT 500",
+                + " WHERE reason IS NOT NULL AND reason <> '' AND reason NOT LIKE 'gcm1:%' AND reason NOT LIKE 'gcm2:%' LIMIT 500",
             "UPDATE clinical.death_disputes SET reason = ?"
-                + " WHERE id = ? AND reason NOT LIKE 'gcm1:%'"),
+                + " WHERE id = ? AND reason NOT LIKE 'gcm1:%' AND reason NOT LIKE 'gcm2:%'"),
         new Target("clinical.death_disputes.resolution_reason",
             "SELECT id, resolution_reason AS val FROM clinical.death_disputes"
-                + " WHERE resolution_reason IS NOT NULL AND resolution_reason <> '' AND resolution_reason NOT LIKE 'gcm1:%' LIMIT 500",
+                + " WHERE resolution_reason IS NOT NULL AND resolution_reason <> '' AND resolution_reason NOT LIKE 'gcm1:%' AND resolution_reason NOT LIKE 'gcm2:%' LIMIT 500",
             "UPDATE clinical.death_disputes SET resolution_reason = ?"
-                + " WHERE id = ? AND resolution_reason NOT LIKE 'gcm1:%'"),
+                + " WHERE id = ? AND resolution_reason NOT LIKE 'gcm1:%' AND resolution_reason NOT LIKE 'gcm2:%'"),
         new Target("clinical.death_records.immediate_cause",
             "SELECT id, immediate_cause AS val FROM clinical.death_records"
-                + " WHERE immediate_cause IS NOT NULL AND immediate_cause <> '' AND immediate_cause NOT LIKE 'gcm1:%' LIMIT 500",
+                + " WHERE immediate_cause IS NOT NULL AND immediate_cause <> '' AND immediate_cause NOT LIKE 'gcm1:%' AND immediate_cause NOT LIKE 'gcm2:%' LIMIT 500",
             "UPDATE clinical.death_records SET immediate_cause = ?"
-                + " WHERE id = ? AND immediate_cause NOT LIKE 'gcm1:%'"),
+                + " WHERE id = ? AND immediate_cause NOT LIKE 'gcm1:%' AND immediate_cause NOT LIKE 'gcm2:%'"),
         new Target("clinical.death_records.underlying_cause",
             "SELECT id, underlying_cause AS val FROM clinical.death_records"
-                + " WHERE underlying_cause IS NOT NULL AND underlying_cause <> '' AND underlying_cause NOT LIKE 'gcm1:%' LIMIT 500",
+                + " WHERE underlying_cause IS NOT NULL AND underlying_cause <> '' AND underlying_cause NOT LIKE 'gcm1:%' AND underlying_cause NOT LIKE 'gcm2:%' LIMIT 500",
             "UPDATE clinical.death_records SET underlying_cause = ?"
-                + " WHERE id = ? AND underlying_cause NOT LIKE 'gcm1:%'"),
+                + " WHERE id = ? AND underlying_cause NOT LIKE 'gcm1:%' AND underlying_cause NOT LIKE 'gcm2:%'"),
         new Target("clinical.death_records.contributing_causes",
             "SELECT id, contributing_causes AS val FROM clinical.death_records"
-                + " WHERE contributing_causes IS NOT NULL AND contributing_causes <> '' AND contributing_causes NOT LIKE 'gcm1:%' LIMIT 500",
+                + " WHERE contributing_causes IS NOT NULL AND contributing_causes <> '' AND contributing_causes NOT LIKE 'gcm1:%' AND contributing_causes NOT LIKE 'gcm2:%' LIMIT 500",
             "UPDATE clinical.death_records SET contributing_causes = ?"
-                + " WHERE id = ? AND contributing_causes NOT LIKE 'gcm1:%'"),
+                + " WHERE id = ? AND contributing_causes NOT LIKE 'gcm1:%' AND contributing_causes NOT LIKE 'gcm2:%'"),
         new Target("clinical.death_records.amendment_reason",
             "SELECT id, amendment_reason AS val FROM clinical.death_records"
-                + " WHERE amendment_reason IS NOT NULL AND amendment_reason <> '' AND amendment_reason NOT LIKE 'gcm1:%' LIMIT 500",
+                + " WHERE amendment_reason IS NOT NULL AND amendment_reason <> '' AND amendment_reason NOT LIKE 'gcm1:%' AND amendment_reason NOT LIKE 'gcm2:%' LIMIT 500",
             "UPDATE clinical.death_records SET amendment_reason = ?"
-                + " WHERE id = ? AND amendment_reason NOT LIKE 'gcm1:%'"),
+                + " WHERE id = ? AND amendment_reason NOT LIKE 'gcm1:%' AND amendment_reason NOT LIKE 'gcm2:%'"),
         new Target("clinical.death_records.notes",
             "SELECT id, notes AS val FROM clinical.death_records"
-                + " WHERE notes IS NOT NULL AND notes <> '' AND notes NOT LIKE 'gcm1:%' LIMIT 500",
+                + " WHERE notes IS NOT NULL AND notes <> '' AND notes NOT LIKE 'gcm1:%' AND notes NOT LIKE 'gcm2:%' LIMIT 500",
             "UPDATE clinical.death_records SET notes = ?"
-                + " WHERE id = ? AND notes NOT LIKE 'gcm1:%'"),
+                + " WHERE id = ? AND notes NOT LIKE 'gcm1:%' AND notes NOT LIKE 'gcm2:%'"),
         new Target("clinical.death_records.entered_in_error_reason",
             "SELECT id, entered_in_error_reason AS val FROM clinical.death_records"
-                + " WHERE entered_in_error_reason IS NOT NULL AND entered_in_error_reason <> '' AND entered_in_error_reason NOT LIKE 'gcm1:%' LIMIT 500",
+                + " WHERE entered_in_error_reason IS NOT NULL AND entered_in_error_reason <> '' AND entered_in_error_reason NOT LIKE 'gcm1:%' AND entered_in_error_reason NOT LIKE 'gcm2:%' LIMIT 500",
             "UPDATE clinical.death_records SET entered_in_error_reason = ?"
-                + " WHERE id = ? AND entered_in_error_reason NOT LIKE 'gcm1:%'"),
+                + " WHERE id = ? AND entered_in_error_reason NOT LIKE 'gcm1:%' AND entered_in_error_reason NOT LIKE 'gcm2:%'"),
         new Target("clinical.fetal_death_events.creation_reason",
             "SELECT id, creation_reason AS val FROM clinical.fetal_death_events"
-                + " WHERE creation_reason IS NOT NULL AND creation_reason <> '' AND creation_reason NOT LIKE 'gcm1:%' LIMIT 500",
+                + " WHERE creation_reason IS NOT NULL AND creation_reason <> '' AND creation_reason NOT LIKE 'gcm1:%' AND creation_reason NOT LIKE 'gcm2:%' LIMIT 500",
             "UPDATE clinical.fetal_death_events SET creation_reason = ?"
-                + " WHERE id = ? AND creation_reason NOT LIKE 'gcm1:%'"),
+                + " WHERE id = ? AND creation_reason NOT LIKE 'gcm1:%' AND creation_reason NOT LIKE 'gcm2:%'"),
         new Target("clinical.fetal_death_events.supersede_reason",
             "SELECT id, supersede_reason AS val FROM clinical.fetal_death_events"
-                + " WHERE supersede_reason IS NOT NULL AND supersede_reason <> '' AND supersede_reason NOT LIKE 'gcm1:%' LIMIT 500",
+                + " WHERE supersede_reason IS NOT NULL AND supersede_reason <> '' AND supersede_reason NOT LIKE 'gcm1:%' AND supersede_reason NOT LIKE 'gcm2:%' LIMIT 500",
             "UPDATE clinical.fetal_death_events SET supersede_reason = ?"
-                + " WHERE id = ? AND supersede_reason NOT LIKE 'gcm1:%'"),
+                + " WHERE id = ? AND supersede_reason NOT LIKE 'gcm1:%' AND supersede_reason NOT LIKE 'gcm2:%'"),
         // V387 (scorecard K4): the in-app notification body.
         new Target("security.notifications.message",
             "SELECT id, message AS val FROM security.notifications"
-                + " WHERE message IS NOT NULL AND message <> '' AND message NOT LIKE 'gcm1:%' LIMIT 500",
+                + " WHERE message IS NOT NULL AND message <> '' AND message NOT LIKE 'gcm1:%' AND message NOT LIKE 'gcm2:%' LIMIT 500",
             "UPDATE security.notifications SET message = ?"
-                + " WHERE id = ? AND message NOT LIKE 'gcm1:%'"));
+                + " WHERE id = ? AND message NOT LIKE 'gcm1:%' AND message NOT LIKE 'gcm2:%'"));
 
     /**
      * V387: the notification's arguments, a JSON array before and the sealed document of
@@ -161,7 +161,7 @@ public class PhiTextEncryptionBackfill {
 
     /** The whole pass, synchronously, on the calling thread. */
     public void backfill() {
-        if (EncryptionKeyHolder.getKey() == null) {
+        if (!EncryptionKeyHolder.isConfigured()) {
             log.info("PHI text encryption backfill skipped: no encryption key configured");
             return;
         }
