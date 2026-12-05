@@ -41,7 +41,7 @@ public class CreditNoteNumberAllocator {
         // locked and advanced. All of it in the credit note's own transaction.
         sequenceRepository.ensureRow(hospital.getId(), year);
         CreditNoteNumberSequence sequence = sequenceRepository.findForUpdate(hospital.getId(), year)
-            .orElseThrow(() -> new IllegalStateException("credit-note counter row missing after it was ensured"));
+            .orElseThrow();
         long value = sequence.advance(hospital.getId(), year);
         sequenceRepository.saveAndFlush(sequence);
         return format(InvoiceNumberAllocator.prefixOf(hospital), year, value);
