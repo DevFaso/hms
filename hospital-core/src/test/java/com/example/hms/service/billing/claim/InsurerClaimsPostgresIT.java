@@ -426,7 +426,8 @@ class InsurerClaimsPostgresIT {
         // The CSV and the PDF: the same lines and totals; a name that starts like a formula is neutralised.
         String csv = new String(reports.bordereauCsv(draft.getId(), Locale.FRENCH).content(), StandardCharsets.UTF_8);
         assertThat(csv).startsWith("﻿").contains("\"'=CMD|calc").doesNotContain(";\"=CMD");
-        assertThat(csv.split("\r\n")).hasSize(1 + 3 + 1);
+        // the head, three lines, the total, and the fiscal notice row (an unknown attachment: « Document de gestion »)
+        assertThat(csv.split("\r\n")).hasSize(1 + 3 + 1 + 1).endsWith("\"Document de gestion\"");
         assertThat(csv).contains("\"TOTAL\"").contains(";17000;3400;13600;");
         assertThat(new String(reports.bordereauPdf(draft.getId(), Locale.FRENCH).content(), 0, 4,
             StandardCharsets.ISO_8859_1)).isEqualTo("%PDF");
