@@ -1,0 +1,1 @@
+ALTER TABLE clinical.incompatible_release_decisions ADD COLUMN monitoring_reminded_at timestamp;
