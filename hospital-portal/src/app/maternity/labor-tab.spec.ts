@@ -21,6 +21,7 @@ import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { PatientService, PatientResponse } from '../services/patient.service';
 import { HospitalService } from '../services/hospital.service';
+import { PatientStoryboard, StoryboardService } from '../services/storyboard.service';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
 
@@ -767,6 +768,59 @@ describe('LaborTabComponent', () => {
     expect(el.querySelector('[data-testid="delivery-notes"]')?.textContent).toContain(
       'Déchirure suturée, mère stable',
     );
+  });
+
+  it('QA D3220: the delivered card shows her blood group and allergies', () => {
+    const getStoryboard = spyOn(TestBed.inject(StoryboardService), 'getStoryboard').and.returnValue(
+      of({
+        patient: { id: 'p1', fullName: 'Awa Traore', bloodType: 'O-' },
+        allergies: [{ id: 'a1', allergenDisplay: 'Pénicilline', severity: 'SEVERE' }],
+        problems: [],
+        hasHighSeverityAllergy: true,
+        hasChronicProblem: false,
+      } as PatientStoryboard),
+    );
+    laborSpy.episodes.and.returnValue(
+      of([{ ...episode('e1', 'DELIVERED'), deliveryRecorded: true }]),
+    );
+    laborSpy.delivery.and.returnValue(
+      of({
+        id: 'd1',
+        episodeId: 'e1',
+        patientId: 'p1',
+        deliveredByStaffName: null,
+        birthDateTime: '2026-10-30T17:12:00',
+        deliveryMode: 'SPONTANEOUS_VAGINAL',
+        liveBirth: true,
+        numberOfInfants: 1,
+        infantSex: null,
+        birthWeightGrams: null,
+        gestationalAgeWeeksAtBirth: null,
+        apgarOneMinute: null,
+        apgarFiveMinute: null,
+        placentaDeliveredAt: null,
+        placentaComplete: null,
+        uterotonicGiven: null,
+        estimatedBloodLossMl: null,
+        perinealTear: null,
+        notes: null,
+        alerts: [],
+      } as unknown as DeliveryRecordResponse),
+    );
+    const fixture = TestBed.createComponent(LaborTabComponent);
+    fixture.componentInstance.onPatientChange({ id: 'p1' } as PatientResponse);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('LABOR.DELIVERY_SUMMARY');
+    expect(el.querySelector('[data-testid="labor-safety-header"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="patient-safety-blood-group"]')?.textContent).toContain(
+      'O-',
+    );
+    expect(el.querySelector('[data-testid="patient-safety-allergies"]')?.textContent).toContain(
+      'Pénicilline',
+    );
+    expect(getStoryboard).toHaveBeenCalledWith('p1', undefined);
   });
 
   it('QA D1068: the partograph lists the drugs and notes of each observation, and the risk notes', () => {
