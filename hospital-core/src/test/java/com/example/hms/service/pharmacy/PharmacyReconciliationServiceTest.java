@@ -667,6 +667,8 @@ class PharmacyReconciliationServiceTest {
                 .claimStatus(com.example.hms.enums.PharmacyClaimStatus.ACCEPTED).amount(new BigDecimal("2250"))
                 .vouchedBy(UUID.randomUUID()).build();
         when(claimRepository.findByDispenseIdAndClaimStatusIn(eq(insured.getId()), any())).thenReturn(List.of(claim));
+        when(claimRepository.findByDispenseIdAndClaimStatusNot(insured.getId(),
+                com.example.hms.enums.PharmacyClaimStatus.REJECTED)).thenReturn(List.of(claim));
         StockTransaction ret = patientReturn(insured.getId(), "4");
         when(stockTransactionRepository.findByReferenceIdAndTransactionTypeOrderByCreatedAtAscIdAsc(insured.getId(),
                 StockTransactionType.RETURN)).thenReturn(List.of(ret));

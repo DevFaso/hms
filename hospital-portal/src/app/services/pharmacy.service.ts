@@ -1084,6 +1084,15 @@ export interface PharmacyClaimResponse {
   returnedAmount?: number | null;
   /** QA D5041 (r83): what the payer still owes: amount less returnedAmount. */
   netAmount?: number | null;
+  /** QA D5041 (r83): the changes patient returns made to the claim (single read only). */
+  adjustments?: {
+    id: string;
+    returnTransactionId?: string | null;
+    amount: number;
+    claimStatus: PharmacyClaimStatus;
+    reason: 'PATIENT_RETURN' | 'FILL_CANCELLED' | 'RETURNS_BEFORE_CLAIM';
+    createdAt: string;
+  }[];
   currency: string;
   submittedAt?: string;
   submittedBy?: string;

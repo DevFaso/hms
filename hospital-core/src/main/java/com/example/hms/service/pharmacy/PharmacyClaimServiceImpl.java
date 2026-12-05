@@ -226,7 +226,30 @@ public class PharmacyClaimServiceImpl implements PharmacyClaimService {
     @Override
     @Transactional(readOnly = true)
     public PharmacyClaimResponseDTO getClaim(UUID id) {
-        return forReader(loadInScope(id));
+        PharmacyClaim claim = loadInScope(id);
+        PharmacyClaimResponseDTO dto = forReader(claim);
+        // QA D5041 (r83): what patient returns took off it, each with its reason.
+        if (dto != null && adjustmentRepository != null) {
+            dto.setAdjustments(adjustmentRepository.findByClaimIdOrderByCreatedAtAsc(claim.getId()).stream()
+                    .map(a -> com.example.hms.payload.dto.pharmacy.PharmacyClaimAdjustmentDTO.builder()
+                            .id(a.getId())
+                            .returnTransactionId(a.getReturnTransactionId())
+                            .amount(a.getAmount())
+                            .claimStatus(a.getClaimStatus() != null ? a.getClaimStatus().name() : null)
+                            .reason(a.getReason())
+                            .createdAt(a.getCreatedAt())
+                            .build())
+                    .toList());
+        }
+        return dto;
+    }
+
+    /** QA D5041 (r83): a claim's adjustments. Optional: a unit test built by hand may omit it. */
+    private com.example.hms.repository.pharmacy.PharmacyClaimAdjustmentRepository adjustmentRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setAdjustmentRepository(com.example.hms.repository.pharmacy.PharmacyClaimAdjustmentRepository repository) {
+        this.adjustmentRepository = repository;
     }
 
     @Override

@@ -191,6 +191,9 @@ class InsuredReturnSplitGuardTest {
                     Collection<PharmacyClaimStatus> wanted = call.getArgument(1);
                     return claims.stream().filter(c -> wanted.contains(c.getClaimStatus())).toList();
                 });
+        lenient().when(claimRepository.findByDispenseIdAndClaimStatusNot(fill.getId(), PharmacyClaimStatus.REJECTED))
+                .thenAnswer(call -> claims.stream()
+                        .filter(c -> c.getClaimStatus() != PharmacyClaimStatus.REJECTED).toList());
         lenient().when(claimRepository.sumLiveForDispense(fill.getId())).thenAnswer(call -> liveClaimsLeft());
         lenient().when(claimRepository.existsByDispenseIdAndClaimStatusNot(fill.getId(), PharmacyClaimStatus.REJECTED))
                 .thenAnswer(call -> claims.stream().anyMatch(c -> c.getClaimStatus() != PharmacyClaimStatus.REJECTED));

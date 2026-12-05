@@ -21,11 +21,9 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -60,13 +58,12 @@ import java.util.UUID;
 public class InsuredFillReturns {
 
     static final String AUDIT_ENTITY = "PHARMACY_CLAIM";
-    static final String REASON_RETURN = "Retour patient : part de l'assureur des unités rendues";
-    static final String REASON_CANCEL = "Délivrance annulée : rien n'est dû par l'assureur";
-    static final String REASON_LATE_CLAIM = "Retours enregistrés avant la demande";
-
-    /** A claim that still asks the payer for something: every status but REJECTED. */
-    static final Set<PharmacyClaimStatus> LIVE = EnumSet.of(PharmacyClaimStatus.DRAFT, PharmacyClaimStatus.SUBMITTED,
-            PharmacyClaimStatus.ACCEPTED, PharmacyClaimStatus.PAID);
+    /** The adjustment's reason, a code ({@code PharmacyClaimAdjustmentDTO}): a patient return. */
+    static final String REASON_RETURN = "PATIENT_RETURN";
+    /** The fill was cancelled: the insurer owes nothing of it. */
+    static final String REASON_CANCEL = "FILL_CANCELLED";
+    /** The claim was made after returns were recorded. */
+    static final String REASON_LATE_CLAIM = "RETURNS_BEFORE_CLAIM";
 
     private final DispenseRepository dispenseRepository;
     private final StockTransactionRepository stockTransactionRepository;
@@ -219,7 +216,7 @@ public class InsuredFillReturns {
             return;
         }
         for (PharmacyClaim claim : Objects.requireNonNullElse(
-                claimRepository.findByDispenseIdAndClaimStatusIn(fill.getId(), LIVE), List.<PharmacyClaim>of())) {
+                claimRepository.findByDispenseIdAndClaimStatusNot(fill.getId(), PharmacyClaimStatus.REJECTED), List.<PharmacyClaim>of())) {
             adjust(claim, fill, returnId, actorId, reason, everything);
         }
     }

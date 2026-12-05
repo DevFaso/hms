@@ -38,9 +38,9 @@ CREATE TABLE IF NOT EXISTS billing.pharmacy_claim_adjustments (
 
 CREATE INDEX IF NOT EXISTS idx_pca_claim ON billing.pharmacy_claim_adjustments (claim_id);
 CREATE INDEX IF NOT EXISTS idx_pca_dispense ON billing.pharmacy_claim_adjustments (dispense_id);
+-- One adjustment per claim and return movement (NULLs are distinct: a claim made after the returns, a cancel).
 CREATE UNIQUE INDEX IF NOT EXISTS uq_pca_claim_return
-    ON billing.pharmacy_claim_adjustments (claim_id, return_transaction_id)
-    WHERE return_transaction_id IS NOT NULL;
+    ON billing.pharmacy_claim_adjustments (claim_id, return_transaction_id);
 
 ALTER TABLE billing.pharmacy_payments ADD COLUMN IF NOT EXISTS insurer_share NUMERIC(12, 2);
 ALTER TABLE billing.pharmacy_payments ADD COLUMN IF NOT EXISTS previously_paid NUMERIC(12, 2);

@@ -36,6 +36,13 @@ public interface PharmacyClaimRepository extends JpaRepository<PharmacyClaim, UU
      */
     boolean existsByDispenseIdAndClaimStatusNot(UUID dispenseId, PharmacyClaimStatus status);
 
+    /**
+     * QA D5041 (r83): the claims of one dispense that still ask the payer for something (every status but the one
+     * given, REJECTED), to take a patient return off them. Not a cover read: what covers a fill at the counter is
+     * {@code FillClaimCover}'s question alone.
+     */
+    java.util.List<PharmacyClaim> findByDispenseIdAndClaimStatusNot(UUID dispenseId, PharmacyClaimStatus status);
+
     /** QA D4753 (r82): whether the payer rejected a claim of this dispense (a fill the patient then pays whole). */
     boolean existsByDispenseIdAndClaimStatus(UUID dispenseId, PharmacyClaimStatus status);
 

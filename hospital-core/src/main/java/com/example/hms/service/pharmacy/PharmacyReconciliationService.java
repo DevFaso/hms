@@ -396,7 +396,8 @@ public class PharmacyReconciliationService {
         BigDecimal claimsLeft = BigDecimal.ZERO;
         boolean claimRight = true;
         for (com.example.hms.model.pharmacy.PharmacyClaim claim : nzClaims(
-                claimRepository.findByDispenseIdAndClaimStatusIn(fill.getId(), InsuredFillReturns.LIVE))) {
+                claimRepository.findByDispenseIdAndClaimStatusNot(fill.getId(),
+                        com.example.hms.enums.PharmacyClaimStatus.REJECTED))) {
             BigDecimal asked = nz(claim.getAmount());
             BigDecimal owed = cancelled ? BigDecimal.ZERO
                     : asked.subtract(insuredFillReturns.insurerReturnedOf(fill, asked));

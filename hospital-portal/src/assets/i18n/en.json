@@ -2245,6 +2245,7 @@
       "PHARMACY_CLAIM_CREATED": "Pharmacy claim created ({{type}}): {{amount}} {{currency}} for dispense {{dispense}}",
       "PHARMACY_CLAIM_SUBMITTED": "Pharmacy claim sent to the payer: {{amount}} {{currency}}",
       "PHARMACY_CLAIM_STATUS": "Pharmacy claim {{verb}} ({{status}})",
+      "PHARMACY_CLAIM_ADJUSTED": "Pharmacy claim adjusted after a patient return ({{status}}): {{amount}} {{currency}}, now {{net}} for dispense {{dispense}}",
       "PARTNER_DECISION": "Partner pharmacy {{verb}} prescription {{rx}}",
       "PARTNER_SMS_DECISION": "Partner pharmacy (by SMS) {{verb}} prescription {{rx}}",
       "PARTNER_TIMEOUT_REJECTED": "Partner offer refused automatically after the deadline, prescription {{rx}}",

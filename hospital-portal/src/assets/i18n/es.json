@@ -2245,6 +2245,7 @@
       "PHARMACY_CLAIM_CREATED": "Reclamación de farmacia creada ({{type}}): {{amount}} {{currency}} por la dispensación {{dispense}}",
       "PHARMACY_CLAIM_SUBMITTED": "Reclamación de farmacia enviada al pagador: {{amount}} {{currency}}",
       "PHARMACY_CLAIM_STATUS": "Reclamación de farmacia {{verb}} ({{status}})",
+      "PHARMACY_CLAIM_ADJUSTED": "Reclamación de farmacia ajustada tras una devolución del paciente ({{status}}): {{amount}} {{currency}}, ahora {{net}} por la dispensación {{dispense}}",
       "PARTNER_DECISION": "La farmacia asociada {{verb}} la receta {{rx}}",
       "PARTNER_SMS_DECISION": "La farmacia asociada {{verb}} la receta {{rx}} por SMS",
       "PARTNER_TIMEOUT_REJECTED": "Oferta al socio rechazada automáticamente tras el plazo, receta {{rx}}",

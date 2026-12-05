@@ -2245,6 +2245,7 @@
       "PHARMACY_CLAIM_CREATED": "Demande de prise en charge pharmacie créée ({{type}}) : {{amount}} {{currency}} pour la délivrance {{dispense}}",
       "PHARMACY_CLAIM_SUBMITTED": "Demande de prise en charge pharmacie envoyée au payeur : {{amount}} {{currency}}",
       "PHARMACY_CLAIM_STATUS": "Demande de prise en charge pharmacie {{verb}} ({{status}})",
+      "PHARMACY_CLAIM_ADJUSTED": "Demande de prise en charge pharmacie ajustée après un retour patient ({{status}}) : {{amount}} {{currency}}, désormais {{net}} pour la délivrance {{dispense}}",
       "PARTNER_DECISION": "La pharmacie partenaire a {{verb}} l’ordonnance {{rx}}",
       "PARTNER_SMS_DECISION": "La pharmacie partenaire a {{verb}} l’ordonnance {{rx}} par SMS",
       "PARTNER_TIMEOUT_REJECTED": "Offre au partenaire refusée automatiquement après le délai, ordonnance {{rx}}",
