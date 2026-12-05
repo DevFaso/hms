@@ -256,7 +256,8 @@ public class DispenseController {
     @PostMapping("/{id}/cancel")
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'PHARMACIST','PHARMACY_VERIFIER','HOSPITAL_ADMIN')")
     @Operation(summary = "Cancel dispense",
-            description = "Cancel a dispense and reverse stock changes. QA D1069: a reason is required.")
+            description = "Cancel a dispense. Its units go to quarantine, never back on sale, unless a pharmacist "
+                    + "signs off that an inpatient dose never left the establishment. QA D1069: a reason is required.")
     @ApiResponse(responseCode = "200", description = "Dispense cancelled and stock reversed")
     @ApiResponse(responseCode = "400", description = "Cannot cancel this dispense")
     @ApiResponse(responseCode = "404", description = "Dispense record not found")
@@ -267,6 +268,7 @@ public class DispenseController {
         // QA D1069: an empty body is a cancel with no reason, which the service refuses in the reader's language.
         return ResponseEntity.ok(ApiResponseWrapper.success(
                 dispenseService.cancelDispense(id, request != null ? request.getWitnessedBy() : null,
-                        request != null ? request.getReason() : null)));
+                        request != null ? request.getReason() : null,
+                        request != null && Boolean.TRUE.equals(request.getClosedCircuit()))));
     }
 }

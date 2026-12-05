@@ -22,7 +22,7 @@ public class TwilioSmsServiceImpl implements TwilioSmsService {
         Message msg = Message.creator(
             new PhoneNumber(to),
             new PhoneNumber(props.getFromNumber()),
-            body
+            com.example.hms.service.integration.SmsTextNormalizer.normalize(body)
         ).create(client);
         log.info("Sent SMS sid={}", msg.getSid());
         return msg.getSid();

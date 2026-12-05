@@ -61,6 +61,14 @@ public class StockTransactionRequestDTO {
      */
     private com.example.hms.enums.ReturnedStockCondition stockCondition;
 
+    /**
+     * Owner decision 2026-12-05: medicine handed to a patient never goes back on sale. The one exception: a RETURN
+     * of an inpatient order's fill whose units never left the establishment. A pharmacist says so here (true), and
+     * intact units then go back on the shelf; the pharmacist is the movement's performer. Refused on any other
+     * return and from anyone who is not a pharmacist of the hospital.
+     */
+    private Boolean closedCircuit;
+
     // ── FU-2 (P-06 backend): first-class RECEIPT fields, optional for other types ──
 
     @Size(max = 120)

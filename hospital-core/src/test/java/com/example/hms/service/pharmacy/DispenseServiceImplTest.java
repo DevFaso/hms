@@ -2637,7 +2637,7 @@ class DispenseServiceImplTest {
         }
 
         @Test
-        @DisplayName("should cancel and reverse stock")
+        @DisplayName("should cancel and quarantine the stock: a handed-over fill never goes back on sale")
         void shouldCancelAndReverseStock() {
             Dispense dispense = buildDispense(DispenseStatus.COMPLETED);
             dispense.setStockLot(stockLot);
@@ -2656,13 +2656,53 @@ class DispenseServiceImplTest {
             DispenseResponseDTO result = service.cancelDispense(dispenseId, null, CANCEL_REASON);
 
             assertThat(result.getStatus()).isEqualTo("CANCELLED");
-            assertThat(stockLot.getRemainingQuantity()).isEqualByComparingTo(BigDecimal.valueOf(50));
-            assertThat(inventoryItem.getQuantityOnHand()).isEqualByComparingTo(BigDecimal.valueOf(100));
-            verify(stockLotRepository).incrementRemaining(eq(stockLotId), eq(BigDecimal.TEN), any());
-            verify(inventoryItemRepository).incrementOnHand(eq(inventoryItem.getId()), eq(BigDecimal.TEN), any());
-            verify(stockTransactionRepository).save(any());
+            assertThat(stockLot.getRemainingQuantity()).isEqualByComparingTo(BigDecimal.valueOf(40));
+            assertThat(inventoryItem.getQuantityOnHand()).isEqualByComparingTo(BigDecimal.valueOf(90));
+            verify(stockLotRepository, never()).incrementRemaining(any(), any(), any());
+            verify(inventoryItemRepository, never()).incrementOnHand(any(), any(), any());
+            // The RETURN that closes the fill, then the QUARANTINE of the same units.
+            org.mockito.ArgumentCaptor<com.example.hms.model.pharmacy.StockTransaction> rows =
+                    org.mockito.ArgumentCaptor.forClass(com.example.hms.model.pharmacy.StockTransaction.class);
+            verify(stockTransactionRepository, times(2)).save(rows.capture());
+            assertThat(rows.getAllValues()).extracting(com.example.hms.model.pharmacy.StockTransaction::getTransactionType)
+                    .containsExactly(StockTransactionType.RETURN, StockTransactionType.QUARANTINE);
+            assertThat(rows.getAllValues()).allSatisfy(row -> assertThat(row.getQuantity()).isEqualByComparingTo("10"));
             // Undoing a fill is bookkeeping, not a pharmacy outcome: nothing is announced.
             verify(prescriberNotifier, never()).notifyPrescriber(any(), any());
+        }
+
+        @Test
+        @DisplayName("closed circuit: the cancel of an inpatient fill signed off by a pharmacist puts intact units "
+                + "back on the shelf; the same sign-off on an outpatient fill is refused")
+        void aSignedOffInpatientFillGoesBackOnTheShelf() {
+            Dispense dispense = buildDispense(DispenseStatus.COMPLETED);
+            dispense.setStockLot(stockLot);
+            when(dispenseRepository.findById(dispenseId)).thenReturn(Optional.of(dispense));
+            when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+            when(roleValidator.getCurrentUserId()).thenReturn(userId);
+            org.mockito.Mockito.lenient().when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            org.mockito.Mockito.lenient().when(dispenseRepository.save(any(Dispense.class))).thenReturn(dispense);
+
+            // An outpatient fill: the sign-off does not apply, nothing moves.
+            prescription.setInpatientOrder(false);
+            assertThatThrownBy(() -> service.cancelDispense(dispenseId, null, CANCEL_REASON, true))
+                    .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                    .extracting("messageKey").isEqualTo(ClosedCircuitReturn.INPATIENT_ONLY_KEY);
+            verify(stockLotRepository, never()).incrementRemaining(any(), any(), any());
+
+            // An inpatient order, the hospital's own store, a pharmacist there.
+            dispense.setStatus(DispenseStatus.COMPLETED);
+            prescription.setInpatientOrder(true);
+            stockLot.getInventoryItem().getPharmacy().setPharmacyType(
+                    com.example.hms.enums.PharmacyType.HOSPITAL_DISPENSARY);
+            when(roleValidator.canSignOffClosedCircuitReturn(userId, hospitalId)).thenReturn(true);
+
+            service.cancelDispense(dispenseId, null, CANCEL_REASON, true);
+
+            verify(stockLotRepository).incrementRemaining(eq(stockLotId), eq(BigDecimal.TEN), any());
+            verify(stockTransactionRepository).save(org.mockito.ArgumentMatchers.argThat(
+                    row -> row.getTransactionType() == StockTransactionType.RETURN
+                            && row.getReason().endsWith(StockQuarantine.CLOSED_CIRCUIT_SIGN_OFF)));
         }
 
         /**
@@ -2811,7 +2851,7 @@ class DispenseServiceImplTest {
          * dispense so it counts as one of its returns.
          */
         @Test
-        @DisplayName("D604: a cancel puts back only what was not already returned against the fill")
+        @DisplayName("D604: a cancel takes back only what was not already returned against the fill")
         void cancelReturnsOnlyTheRemainder() {
             Dispense dispense = buildDispense(DispenseStatus.COMPLETED);
             dispense.setQuantityDispensed(new BigDecimal("4"));
@@ -2828,13 +2868,16 @@ class DispenseServiceImplTest {
 
             service.cancelDispense(dispenseId, null, CANCEL_REASON);
 
-            verify(stockLotRepository).incrementRemaining(eq(stockLotId), eq(new BigDecimal("2")), any());
-            verify(inventoryItemRepository).incrementOnHand(eq(inventoryItem.getId()), eq(new BigDecimal("2")), any());
+            verify(stockLotRepository, never()).incrementRemaining(any(), any(), any());
+            verify(inventoryItemRepository, never()).incrementOnHand(any(), any(), any());
             org.mockito.ArgumentCaptor<com.example.hms.model.pharmacy.StockTransaction> tx =
                     org.mockito.ArgumentCaptor.forClass(com.example.hms.model.pharmacy.StockTransaction.class);
-            verify(stockTransactionRepository).save(tx.capture());
-            assertThat(tx.getValue().getReferenceId()).isEqualTo(dispenseId);
-            assertThat(tx.getValue().getQuantity()).isEqualByComparingTo("2");
+            verify(stockTransactionRepository, times(2)).save(tx.capture());
+            assertThat(tx.getAllValues()).allSatisfy(row -> {
+                assertThat(row.getReferenceId()).isEqualTo(dispenseId);
+                assertThat(row.getQuantity()).isEqualByComparingTo("2");
+            });
+            assertThat(tx.getAllValues().get(0).getTransactionType()).isEqualTo(StockTransactionType.RETURN);
         }
 
         /**
@@ -2898,8 +2941,10 @@ class DispenseServiceImplTest {
 
             service.cancelDispense(dispenseId, null, CANCEL_REASON);
 
-            verify(stockLotRepository).incrementRemaining(eq(stockLotId), eq(new BigDecimal("4")), any());
-            verify(inventoryItemRepository).incrementOnHand(eq(inventoryItem.getId()), eq(new BigDecimal("4")), any());
+            verify(stockTransactionRepository).save(org.mockito.ArgumentMatchers.argThat(
+                    row -> row.getTransactionType() == StockTransactionType.RETURN
+                            && row.getQuantity().compareTo(new BigDecimal("4")) == 0));
+            verify(stockLotRepository, never()).incrementRemaining(any(), any(), any());
             assertThat(StockTransactionServiceImpl.ISSUED_TYPES).containsExactlyInAnyOrder(
                     StockTransactionType.DISPENSE, StockTransactionType.TRANSFER, StockTransactionType.SALE);
         }

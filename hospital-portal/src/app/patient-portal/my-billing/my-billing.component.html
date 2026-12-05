@@ -215,6 +215,7 @@
                     {{ downloadFailureReason() ?? ('PORTAL.BILLING.DOWNLOAD_FAILED' | translate) }}
                   </p>
                 }
+                <app-fiscal-notice [attachment]="inv.taxAttachment" />
                 @if (inv.facility) {
                   <p class="pli-meta" [attr.data-testid]="'invoice-detail-hospital-' + inv.id">
                     {{ 'PORTAL.BILLING.ISSUED_BY' | translate: { hospital: inv.facility } }}

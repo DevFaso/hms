@@ -1,0 +1,16 @@
+import org.gradle.api.artifacts.result.UnresolvedDependencyResult
+
+// Produce native Gradle lockfiles in the disposable CI checkout for Trivy.
+allprojects {
+    dependencyLocking { lockAllConfigurations() }
+    tasks.register('resolveSbomClasspath') {
+        doLast {
+            def configuration = configurations.getByName(providers.gradleProperty('sbomClasspath').get())
+            configuration.incoming.resolutionResult.allDependencies.each { dependency ->
+                if (dependency instanceof UnresolvedDependencyResult) {
+                    throw new GradleException("Unresolved SBOM dependency: ${dependency.requested}", dependency.failure)
+                }
+            }
+        }
+    }
+}

@@ -16,11 +16,23 @@ import java.util.List;
 @Component
 public class BillingInvoiceMapper {
 
+    /** Scorecard M6: where the hospital's tax attachment is read from; null in a mapper built by hand. */
+    private com.example.hms.service.billing.HospitalBillingPolicyService billingPolicy;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setBillingPolicy(com.example.hms.service.billing.HospitalBillingPolicyService billingPolicy) {
+        this.billingPolicy = billingPolicy;
+    }
+
     public BillingInvoiceResponseDTO toBillingInvoiceResponseDTO(BillingInvoice invoice) {
         if (invoice == null) return null;
 
         BillingInvoiceResponseDTO dto = new BillingInvoiceResponseDTO();
         dto.setId(invoice.getId() != null ? invoice.getId().toString() : null);
+        // Scorecard M6: the screen prints « not a certified invoice » from this, as the PDF does.
+        dto.setTaxAttachment(billingPolicy != null && invoice.getHospital() != null
+            ? billingPolicy.taxAttachment(invoice.getHospital().getId())
+            : com.example.hms.enums.TaxAttachment.UNKNOWN);
 
         // Patient info
         populatePatientInfo(dto, invoice.getPatient(),

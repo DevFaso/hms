@@ -1,3 +1,4 @@
+import { AuthService } from '../auth/auth.service';
 import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
 import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
 import { CountUnitPipe, countUnit } from '../shared/pipes/count-unit.pipe';
@@ -168,6 +169,7 @@ import { CatalogFormPipe } from './catalog-label';
 })
 export class StockAdjustmentComponent implements OnInit {
   private readonly svc = inject(PharmacyService);
+  private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -241,6 +243,11 @@ export class StockAdjustmentComponent implements OnInit {
    * sale; a controlled drug that comes back is quarantined whatever its state.
    */
   returnCondition: ReturnedStockCondition | null = null;
+  /**
+   * A dispensed medicine never goes back on sale. The one exception: a pharmacist signs off that
+   * an inpatient order's dose never left the establishment (the server checks both).
+   */
+  returnClosedCircuit = false;
   readonly returnedStockConditions = RETURNED_STOCK_CONDITIONS;
   readonly returnableDispenses = signal<ReturnableDispense[]>([]);
   readonly returnableTransfers = signal<ReturnableTransfer[]>([]);
@@ -508,6 +515,7 @@ export class StockAdjustmentComponent implements OnInit {
     this.returnDispenseId = '';
     this.returnTransferId = '';
     this.returnCondition = null;
+    this.returnClosedCircuit = false;
     this.returnableDispenses.set([]);
     this.returnableTransfers.set([]);
     this.returnableFailed.set(false);
@@ -520,6 +528,7 @@ export class StockAdjustmentComponent implements OnInit {
     this.itemLots.set([]);
     // QA D932: another item's fills are not this return's; choose again.
     this.returnDispenseId = '';
+    this.returnClosedCircuit = false;
     this.returnTransferId = '';
     this.returnableDispenses.set([]);
     this.returnableTransfers.set([]);
@@ -540,6 +549,8 @@ export class StockAdjustmentComponent implements OnInit {
 
   /** QA D3409: choosing a fill first takes its lot, so the stock goes back where it came from. */
   onReturnDispenseChange(): void {
+    // A sign-off is given for one fill: another fill asks for it again.
+    this.returnClosedCircuit = false;
     if (this.returnDispenseId) this.returnTransferId = '';
     const fill = this.selectedReturnDispense();
     if (fill?.stockLotId && this.form.stockLotId !== fill.stockLotId) {
@@ -548,7 +559,10 @@ export class StockAdjustmentComponent implements OnInit {
   }
 
   onReturnTransferChange(): void {
-    if (this.returnTransferId) this.returnDispenseId = '';
+    if (this.returnTransferId) {
+      this.returnDispenseId = '';
+      this.returnClosedCircuit = false;
+    }
     const transfer = this.selectedReturnTransfer();
     if (transfer?.stockLotId) this.form.stockLotId = transfer.stockLotId;
   }
@@ -559,17 +573,45 @@ export class StockAdjustmentComponent implements OnInit {
     );
   }
 
-  /** QA D3415: units that come back go to quarantine (not intact, or a controlled drug). */
+  /**
+   * QA D3415: units that come back go to quarantine: not intact, a controlled drug, or (owner
+   * decision 2026-12-05) anything that was dispensed, unless a pharmacist signs the closed circuit.
+   */
   returnGoesToQuarantine(): boolean {
     return (
       !!this.selectedItem()?.controlled ||
-      (!!this.returnCondition && this.returnCondition !== 'INTACT')
+      (!!this.returnCondition && this.returnCondition !== 'INTACT') ||
+      this.dispensedReturnQuarantined()
     );
+  }
+
+  /** The return names a fill and carries no closed-circuit sign-off: quarantined whatever its state. */
+  dispensedReturnQuarantined(): boolean {
+    return !!this.returnDispenseId && !(this.closedCircuitOffered() && this.returnClosedCircuit);
+  }
+
+  /** The sign-off is offered to a pharmacist, for an inpatient order's fill of a drug that is not controlled. */
+  closedCircuitOffered(): boolean {
+    return (
+      !!this.selectedReturnDispense()?.closedCircuitEligible &&
+      !this.selectedItem()?.controlled &&
+      this.auth.hasAnyRole(['ROLE_PHARMACIST'])
+    );
+  }
+
+  /** The line under the state of the returned units: where they go. */
+  returnFateKey(): string {
+    if (!this.returnGoesToQuarantine()) return 'PHARMACY.STOCK_CONDITION_BACK_ON_SALE';
+    if (this.selectedItem()?.controlled) return 'PHARMACY.STOCK_CONDITION_CONTROLLED_QUARANTINED';
+    return this.dispensedReturnQuarantined()
+      ? 'PHARMACY.STOCK_CONDITION_DISPENSED_QUARANTINED'
+      : 'PHARMACY.STOCK_CONDITION_QUARANTINED';
   }
 
   /** QA D932: a new lot names other fills; the return's dispense is chosen again. */
   onLotChange(): void {
     this.returnDispenseId = '';
+    this.returnClosedCircuit = false;
     this.returnTransferId = '';
     this.loadReturnableDispenses();
   }
@@ -929,8 +971,13 @@ export class StockAdjustmentComponent implements OnInit {
         (transfer ? transfer.destinationName : this.returnFillReference());
       this.form.reason = `RETURN ref ${ref}`;
       this.form.stockCondition = this.returnCondition ?? undefined;
+      this.form.closedCircuit =
+        !!this.returnDispenseId && this.closedCircuitOffered() && this.returnClosedCircuit
+          ? true
+          : undefined;
     } else {
       this.form.stockCondition = undefined;
+      this.form.closedCircuit = undefined;
     }
   }
 
@@ -963,6 +1010,16 @@ export class StockAdjustmentComponent implements OnInit {
     if (!reason) return '—';
     const t = (key: string, params?: Record<string, string>) =>
       this.translate.instant(`PHARMACY.${key}`, params);
+    // A return a pharmacist signed back onto the shelf (StockQuarantine.CLOSED_CIRCUIT_SIGN_OFF).
+    const signOff =
+      /^([\s\S]*?)(?: \| )?Closed circuit: never left the establishment, pharmacist sign-off$/.exec(
+        reason,
+      );
+    if (signOff) {
+      const closed = t('LEDGER_REASON_CLOSED_CIRCUIT');
+      const before = signOff[1].trim();
+      return before ? `${this.reasonLabel({ ...tx, reason: before })} · ${closed}` : closed;
+    }
     let m = /^Stock receipt: lot (.+)$/i.exec(reason);
     if (m) return t('LEDGER_REASON_RECEIPT_LOT', { lot: m[1] });
     if (/^RECEIPT$/i.test(reason)) return t('LEDGER_REASON_RECEIPT');

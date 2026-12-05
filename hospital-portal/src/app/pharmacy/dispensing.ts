@@ -280,6 +280,12 @@ export class DispensingComponent implements OnInit, OnDestroy {
   readonly cancelWitnessFor = signal<string | null>(null);
   readonly cancelNeedsWitness = signal(false);
   cancelWitnessId: string | undefined = undefined;
+  /**
+   * A cancelled fill goes to quarantine, never back on sale. For an inpatient order's fill, a
+   * pharmacist may sign that the dose never left the establishment (the server checks both).
+   */
+  readonly cancelClosedCircuitOffered = signal(false);
+  cancelClosedCircuit = false;
   /** QA D1069: why the fill is cancelled; it voids the payment and returns the stock. */
   dispenseCancelReason = '';
 
@@ -1535,6 +1541,12 @@ export class DispensingComponent implements OnInit, OnDestroy {
     this.cancelWitnessId = undefined;
     this.dispenseCancelReason = '';
     this.cancelNeedsWitness.set(!!fill && this.isControlledFill(fill));
+    this.cancelClosedCircuit = false;
+    this.cancelClosedCircuitOffered.set(
+      !!fill?.closedCircuitEligible &&
+        !this.isControlledFill(fill) &&
+        this.auth.hasAnyRole(['ROLE_PHARMACIST']),
+    );
     this.cancelWitnessFor.set(id);
   }
 
@@ -1570,7 +1582,8 @@ export class DispensingComponent implements OnInit, OnDestroy {
   }
 
   private sendCancel(id: string, reason: string, witnessedBy?: string): void {
-    this.svc.cancelDispense(id, reason, witnessedBy).subscribe({
+    const closedCircuit = this.cancelClosedCircuitOffered() && this.cancelClosedCircuit;
+    this.svc.cancelDispense(id, reason, witnessedBy, closedCircuit).subscribe({
       next: () => {
         this.cancelWitnessFor.set(null);
         this.toast.success(this.translate.instant('PHARMACY.DISPENSE_CANCELLED'));

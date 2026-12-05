@@ -18,6 +18,9 @@ public class BillingInvoiceResponseDTO {
 
     private String id;
 
+    /** Scorecard M6: the hospital's tax attachment; the screen prints the matching « not a certified invoice » notice. */
+    private com.example.hms.enums.TaxAttachment taxAttachment;
+
     // Patient
     private String patientId;
     private String patientFullName;

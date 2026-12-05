@@ -67,6 +67,13 @@ public interface DispenseService {
      */
     DispenseResponseDTO cancelDispense(UUID id, UUID witnessedBy, String reason);
 
+    /**
+     * Owner decision 2026-12-05: the cancel of a fill that was handed over sends its units to quarantine, never
+     * back on sale. {@code closedCircuit} is the pharmacist's sign-off that an inpatient order's dose never left
+     * the establishment; only then do intact units go back on the shelf.
+     */
+    DispenseResponseDTO cancelDispense(UUID id, UUID witnessedBy, String reason, boolean closedCircuit);
+
     /** Paginated list of prescriptions ready to dispense at the caller's active hospital. */
     default Page<WorkQueuePrescriptionDTO> getWorkQueue(Pageable pageable) {
         return getWorkQueue(pageable, QueueClaimFilter.ALL);

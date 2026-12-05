@@ -1325,6 +1325,25 @@
           ></textarea>
           <small class="field-hint">{{ 'PHARMACY.CANCEL_DISPENSE_CONFIRM' | translate }}</small>
         </div>
+        @if (cancelClosedCircuitOffered()) {
+          <div class="field">
+            <label class="checkbox-label" for="cancelClosedCircuit">
+              <input
+                id="cancelClosedCircuit"
+                type="checkbox"
+                name="cancelClosedCircuit"
+                data-testid="cancel-closed-circuit"
+                aria-describedby="cancel-closed-circuit-hint"
+                [(ngModel)]="cancelClosedCircuit"
+              />
+              {{ 'PHARMACY.RETURN_CLOSED_CIRCUIT' | translate }}
+            </label>
+            {{ ' '
+            }}<small id="cancel-closed-circuit-hint" class="field-hint">{{
+              'PHARMACY.RETURN_CLOSED_CIRCUIT_HINT' | translate
+            }}</small>
+          </div>
+        }
         @if (cancelNeedsWitness()) {
           <div class="field">
             <label for="cancelWitness">{{ 'PHARMACY.WITNESS' | translate }} *</label>

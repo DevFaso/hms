@@ -34,6 +34,8 @@
       }}</span>
     </div>
 
+    <app-fiscal-notice [attachment]="b.taxAttachment" />
+
     <section class="claims-panel" aria-labelledby="claim-batch-summary">
       <h2 id="claim-batch-summary">{{ 'INSURER_CLAIMS.BATCH.SUMMARY' | translate }}</h2>
       <dl class="claims-meta" data-testid="claim-batch-totals">

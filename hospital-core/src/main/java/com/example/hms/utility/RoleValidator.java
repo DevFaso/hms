@@ -504,6 +504,14 @@ public class RoleValidator {
             BILLING_SPECIALIST_ROLE);
     }
 
+    /**
+     * Owner decision 2026-12-05: who may say that an inpatient dose never left the establishment, so that it goes
+     * back on the shelf instead of to quarantine: a pharmacist on an assignment at {@code hospitalId}, nobody else.
+     */
+    public boolean canSignOffClosedCircuitReturn(UUID userId, UUID hospitalId) {
+        return userId != null && hospitalId != null && hasAnyCode(userId, hospitalId, PHARMACIST_ROLE);
+    }
+
     /** QA D2676: who hands an approved pharmacy refund to the patient. */
     public boolean canPayPharmacyRefund(UUID userId, UUID hospitalId) {
         return hasAnyCode(userId, hospitalId, PHARMACIST_ROLE, HOSPITAL_ADMIN_ROLE, BILLING_SPECIALIST_ROLE);

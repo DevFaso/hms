@@ -20,7 +20,7 @@
 #
 ARG BUILD_CONFIG=prod
 
-FROM quay.io/keycloak/keycloak:26.0.7 AS builder
+FROM quay.io/keycloak/keycloak:26.0.7@sha256:4388e2379b7e870a447adbe7b80bd61f5fbf04e925832b19669fda4957f05a81 AS builder
 
 ENV KC_DB=postgres \
     KC_HEALTH_ENABLED=true \
@@ -33,7 +33,7 @@ COPY keycloak/realm-export.json /opt/keycloak/data/import/realm-export.json
 RUN /opt/keycloak/bin/kc.sh build
 
 # --- Final image ---------------------------------------------------------
-FROM quay.io/keycloak/keycloak:26.0.7
+FROM quay.io/keycloak/keycloak:26.0.7@sha256:4388e2379b7e870a447adbe7b80bd61f5fbf04e925832b19669fda4957f05a81
 
 ARG BUILD_CONFIG
 LABEL com.bitnesttechs.hms.env="${BUILD_CONFIG}"

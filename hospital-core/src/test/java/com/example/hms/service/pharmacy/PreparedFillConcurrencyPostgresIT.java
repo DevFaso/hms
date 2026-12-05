@@ -294,6 +294,36 @@ class PreparedFillConcurrencyPostgresIT {
     }
 
     @Test
+    @DisplayName("a replayed dispense returns the recorded response: the row is mapped outside a transaction")
+    void replayOfAnExistingDispenseReturnsTheRecordedResponse() {
+        DispenseRequestDTO keyed = request();
+        keyed.setIdempotencyKey("replay-dispense-" + UUID.randomUUID());
+        UUID first = dispenseService.createDispense(keyed).getId();
+
+        var replayed = dispenseService.createDispense(keyed);
+
+        assertThat(replayed.getId()).isEqualTo(first);
+        assertThat(replayed.getPrescriptionId()).isEqualTo(prescription.getId());
+        assertThat(replayed.getPharmacyName()).isNotNull();
+        assertThat(statusesOfDispenses()).containsExactly("COMPLETED");
+    }
+
+    @Test
+    @DisplayName("a replayed preparation returns the recorded response: the row is mapped outside a transaction")
+    void replayOfAnExistingPreparationReturnsTheRecordedResponse() {
+        DispenseRequestDTO keyed = request();
+        keyed.setIdempotencyKey("replay-preparation-" + UUID.randomUUID());
+        UUID first = dispenseService.markReadyForCollection(keyed).getId();
+
+        var replayed = dispenseService.markReadyForCollection(keyed);
+
+        assertThat(replayed.getId()).isEqualTo(first);
+        assertThat(replayed.getPrescriptionId()).isEqualTo(prescription.getId());
+        assertThat(replayed.getPharmacyName()).isNotNull();
+        assertThat(statusesOfDispenses()).containsExactly("PENDING");
+    }
+
+    @Test
     @DisplayName("AC-5: two hand-overs: the second waits, then replays; the side effects run once")
     void handOverVersusHandOver() throws Exception {
         UUID dispenseId = prepare();

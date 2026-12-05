@@ -49,7 +49,11 @@ public interface DispenseRepository extends JpaRepository<Dispense, UUID> {
      * already-saved Dispense if the client-supplied idempotency key is on file,
      * empty otherwise. Backed by the partial UNIQUE index uq_disp_idempotency_key
      * (V94) so this is an indexed point-lookup even at table scale.
+     *
+     * <p>The replay is mapped outside a transaction (open-in-view is off), so what the response reads of the
+     * order, the patient and the pharmacy is loaded with the row.
      */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"prescription", "patient", "pharmacy"})
     Optional<Dispense> findByIdempotencyKey(String idempotencyKey);
 
     /** QA D1128: newest first (see {@link #NEWEST_FIRST}). */
