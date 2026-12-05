@@ -208,6 +208,9 @@ class DrugAllergyBrandEntryPointsTest {
         Map.entry("cdshooks/service/MedicationPrescribeRulesCdsService.java", "an INFO card with the item's tall-man"
             + " lettering: display, no safety decision"),
         Map.entry("cdshooks/service/OrderSelectRulesCdsService.java", "names the engine's resolver in a comment"),
+        Map.entry("service/pharmacy/partner/PartnerOfferLine.java", "K4-M3: reads the item's strength and form to"
+            + " write the partner offer SMS, and its ATC code only to REFUSE the SMS route; no dose, allergy or"
+            + " interaction is decided from it, and the typed name is checked too, so a code can only block more"),
         Map.entry("mapper/PrescriptionMapper.java", "copies the link and reads the controlled flag of a SAVED order,"
             + " whose name and item agree since the prescription service refuses a contradiction (an older row"
             + " is refused at signature and fails the dispense DRUG check)"),

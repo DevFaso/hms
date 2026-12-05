@@ -161,6 +161,8 @@ class QueueClaimConcurrencyPostgresIT {
     @MockitoBean private PrescriberPharmacyNotifier prescriberNotifier;
     @MockitoBean private PartnerNotificationChannel partnerChannel;
     @MockitoBean private WithdrawnOrderPartnerHandler withdrawnOrders;
+    /** K4-M3: the partner-SMS privacy gate; no offer is sent here. */
+    @MockitoBean private com.example.hms.service.pharmacy.partner.PartnerSmsPrivacyGate partnerSmsPrivacyGate;
     /** QA D156: the verification gate; a mock answers false, so it never blocks these fills. */
     @MockitoBean private PharmacistVerificationService pharmacistVerificationService;
     @MockitoBean private AuditEventLogService auditEventLogService;

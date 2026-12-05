@@ -33,7 +33,7 @@ import java.util.UUID;
 
 /**
  * K4-M3 — the gate every SMS offer of a prescription to an outside pharmacy passes before it is built
- * (provisional rules of 2026-12-05, pending a lawyer's confirmation):
+ * (rules decided 2026-12-05 on the K4-M3 research, pending a lawyer's confirmation):
  * <ol>
  *   <li>(b) a prescription in a sensitive category ({@link PartnerSmsSensitiveCatalogue}, or ticked
  *       sensitive by its prescriber) is never sent by SMS: refused, and staff are told to give the patient
@@ -147,22 +147,22 @@ public class PartnerSmsPrivacyGate {
                         PartnerSmsSensitiveCatalogue.Trigger trigger) {
         if (!Boolean.TRUE.equals(request.getFreeChoiceStatementRead())
             || !Boolean.TRUE.equals(request.getSmsRiskStatementRead())) {
-            throw new FieldBusinessException(FIELD_CONSENT, KEY_STATEMENTS_REQUIRED);
+            throw new FieldBusinessException("smsRiskStatementRead", KEY_STATEMENTS_REQUIRED);
         }
         PartnerSmsConsentMethod method = request.getMethod() != null
             ? request.getMethod() : PartnerSmsConsentMethod.VERBAL_ATTESTED;
         if (method != PartnerSmsConsentMethod.VERBAL_ATTESTED) {
             // The patient-reply flow is not built: nothing may claim it without a message we received.
-            throw new FieldBusinessException(FIELD_CONSENT, KEY_METHOD_UNSUPPORTED);
+            throw new FieldBusinessException("method", KEY_METHOD_UNSUPPORTED);
         }
         String language = request.getLanguage() != null ? request.getLanguage().trim().toUpperCase(Locale.ROOT) : "FR";
         if (!LANGUAGES.contains(language)) {
-            throw new FieldBusinessException(FIELD_CONSENT, KEY_LANGUAGE_INVALID);
+            throw new FieldBusinessException("language", KEY_LANGUAGE_INVALID);
         }
         String representative = blankToNull(request.getRepresentativeName());
         String relationship = blankToNull(request.getRepresentativeRelationship());
         if (representative != null && relationship == null) {
-            throw new FieldBusinessException(FIELD_CONSENT, KEY_RELATIONSHIP_REQUIRED);
+            throw new FieldBusinessException("representativeRelationship", KEY_RELATIONSHIP_REQUIRED);
         }
         PartnerSmsConsent saved = consents.save(PartnerSmsConsent.builder()
             .prescription(rx)

@@ -1,4 +1,4 @@
--- K4-M3: partner-pharmacy SMS privacy rules (provisional, 2026-12-05).
+-- K4-M3: partner-pharmacy SMS privacy rules (decided 2026-12-05, pending legal confirmation).
 -- (a) the patient's consent to one SMS offer of one prescription to one pharmacy;
 -- (b) the prescriber's "sensitive" tick, which keeps a prescription off the SMS route.
 -- Additive only.

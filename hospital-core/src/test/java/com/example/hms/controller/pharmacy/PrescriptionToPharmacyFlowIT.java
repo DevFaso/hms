@@ -119,6 +119,12 @@ class PrescriptionToPharmacyFlowIT extends BaseIT {
     private static final String WORK_QUEUE_IDS = "$.data.content[*].id";
     private static final String DISPENSE = API + "/pharmacy/dispense";
     private static final String ROUTE_TO_PARTNER = API + "/pharmacy/routing/route-to-partner";
+    /** K4-M3 rule (a): the patient's verbal consent to the SMS offer, attested by the staff member. */
+    private static final Map<String, Object> CONSENT = Map.of(
+            "freeChoiceStatementRead", true,
+            "smsRiskStatementRead", true,
+            "method", "VERBAL_ATTESTED",
+            "language", "FR");
     private static final String WEBHOOK = API + "/webhooks/partner-sms";
     private static final String SIGNATURE_HEADER = "X-HMS-Partner-Signature";
     private static final String ROLE_DOCTOR = "ROLE_DOCTOR";
@@ -152,6 +158,7 @@ class PrescriptionToPharmacyFlowIT extends BaseIT {
     @Autowired private PrescriptionRepository prescriptionRepository;
     @Autowired private EncounterRepository encounterRepository;
     @Autowired private PrescriptionRoutingDecisionRepository routingDecisionRepository;
+    @Autowired private com.example.hms.repository.pharmacy.PartnerSmsConsentRepository partnerSmsConsentRepository;
     @Autowired private PrescriptionTransmissionRepository transmissionRepository;
     @Autowired private DispenseRepository dispenseRepository;
     @Autowired private AuditEventLogRepository auditEventLogRepository;
@@ -424,7 +431,7 @@ class PrescriptionToPharmacyFlowIT extends BaseIT {
         mockMvc.perform(apiPost(API + "/prescriptions/{id}/dispatch-sms", rxId)
                         .with(doctor(doctorA, hospitalA))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("pharmacyId", communityA.getId(), "note", "urgent"))))
+                        .content(json(Map.of("pharmacyId", communityA.getId(), "note", "urgent", "consent", CONSENT))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("SENT"))
                 .andExpect(jsonPath("$.data.pharmacyId").value(communityA.getId().toString()));
@@ -573,7 +580,7 @@ class PrescriptionToPharmacyFlowIT extends BaseIT {
         mockMvc.perform(apiPost(API + "/prescriptions/{id}/dispatch-sms", rxId)
                         .with(doctor(doctorA, hospitalA))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("pharmacyId", communityA.getId()))))
+                        .content(json(Map.of("pharmacyId", communityA.getId(), "consent", CONSENT))))
                 .andExpect(status().isBadRequest());
 
         // The transaction rolled back: the partner still holds a live offer...
@@ -598,7 +605,7 @@ class PrescriptionToPharmacyFlowIT extends BaseIT {
         mockMvc.perform(apiPost(API + "/prescriptions/{id}/dispatch-sms", rxId)
                         .with(doctor(doctorA, hospitalA))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("pharmacyId", communityA.getId()))))
+                        .content(json(Map.of("pharmacyId", communityA.getId(), "consent", CONSENT))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message", not(containsString(COMMUNITY_A_PHONE))))
                 .andExpect(jsonPath("$.message", not(containsString("gateway"))))
@@ -674,7 +681,7 @@ class PrescriptionToPharmacyFlowIT extends BaseIT {
         mockMvc.perform(apiPost(API + "/prescriptions/{id}/dispatch-sms", rxId)
                         .with(pharmacist(pharmacistB, hospitalB))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("pharmacyId", communityA.getId()))))
+                        .content(json(Map.of("pharmacyId", communityA.getId(), "consent", CONSENT))))
                 .andExpect(status().isNotFound());
 
         mockMvc.perform(apiPost(ROUTE_TO_PARTNER)
@@ -683,7 +690,8 @@ class PrescriptionToPharmacyFlowIT extends BaseIT {
                         .content(json(Map.of(
                                 "prescriptionId", rxId,
                                 "routingType", "PARTNER",
-                                "targetPharmacyId", partnerB.getId()))))
+                                "targetPharmacyId", partnerB.getId(),
+                                "consent", CONSENT))))
                 .andExpect(status().isNotFound());
         assertThat(statusOf(rxId)).isEqualTo(PrescriptionStatus.SIGNED);
 
@@ -743,6 +751,9 @@ class PrescriptionToPharmacyFlowIT extends BaseIT {
                 .andReturn().getResponse().getContentAsString();
         UUID rxId = UUID.fromString(objectMapper.readTree(created).get("id").asString());
         cleanup.push(() -> {
+            partnerSmsConsentRepository.deleteAll(partnerSmsConsentRepository.findAll().stream()
+                    .filter(c -> c.getPrescription() != null && rxId.equals(c.getPrescription().getId()))
+                    .toList());
             routingDecisionRepository.deleteAll(routingDecisionRepository.findByPrescriptionId(rxId));
             dispenseRepository.deleteAll(dispenseRepository.findByPrescriptionId(
                     rxId, org.springframework.data.domain.Pageable.unpaged()).getContent());
@@ -780,7 +791,7 @@ class PrescriptionToPharmacyFlowIT extends BaseIT {
         mockMvc.perform(apiPost(API + "/prescriptions/{id}/dispatch-sms", rxId)
                         .with(doctor(doctorA, hospitalA))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(Map.of("pharmacyId", target.getId()))))
+                        .content(json(Map.of("pharmacyId", target.getId(), "consent", CONSENT))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("SENT"));
     }
@@ -792,7 +803,8 @@ class PrescriptionToPharmacyFlowIT extends BaseIT {
                         .content(json(Map.of(
                                 "prescriptionId", rxId,
                                 "routingType", "PARTNER",
-                                "targetPharmacyId", target.getId()))))
+                                "targetPharmacyId", target.getId(),
+                                "consent", CONSENT))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.status").value("PENDING"))
                 .andReturn().getResponse().getContentAsString();

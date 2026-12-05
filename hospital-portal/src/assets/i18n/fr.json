@@ -1959,6 +1959,7 @@
       "DOSE_LIMIT": "limites de dose"
     },
     "DESC": {
+      "PARTNER_SMS_CONSENT_RECORDED": "Consentement à l’envoi par SMS à une pharmacie partenaire enregistré",
       "PRICE_LIST_ITEM_CREATED": "Article de grille {{item}} créé avec le prix {{version}}",
       "PRICE_LIST_ITEM_UPDATED": "Article de grille {{item}} modifié",
       "PRICE_LIST_ITEM_DEACTIVATED": "Article de grille {{item}} désactivé, motif enregistré",
@@ -8632,6 +8633,7 @@
         "GENERAL": "Général"
       },
       "AUDIT_ENTITY_TYPE": {
+        "PARTNER_SMS_CONSENT": "Consentement SMS pharmacie partenaire",
         "PUSH_DEVICE": "Appareil de notification",
         "CONTROLLED_STOCK_WITNESS": "Confirmation du témoin de stupéfiant",
         "TRANSFUSION_BEDSIDE_VERIFIER": "Second contrôle au lit d’une transfusion",

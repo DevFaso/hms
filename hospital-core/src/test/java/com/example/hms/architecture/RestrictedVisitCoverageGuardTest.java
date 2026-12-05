@@ -97,6 +97,8 @@ class RestrictedVisitCoverageGuardTest {
     private static final Map<String, Kind> VISIT_RECORDS = Map.ofEntries(
         Map.entry("Prescription", Kind.follows("the visit it was written in")),
         Map.entry("PharmacyFill", Kind.follows("the prescription it fills")),
+        Map.entry("PartnerSmsConsent", Kind.notShared("K4-M3: the consent to one SMS offer, read only by the gate of"
+            + " the prescription's own hospital; no shared read returns it")),
         Map.entry("LabOrder", Kind.follows("the visit it was placed in")),
         Map.entry("LabResult", Kind.follows("its order")),
         Map.entry("ImagingOrder", Kind.follows("the visit it was placed in (encounterId)")),

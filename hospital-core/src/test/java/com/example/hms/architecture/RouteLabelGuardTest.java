@@ -39,9 +39,6 @@ class RouteLabelGuardTest {
 
     /** Known raw routes, per {@code "file#line-free site"}. Shrink only. */
     private static final Map<String, Allowance> ALLOWED = GuardAllowlist.allow(
-        "PrescriptionSmsDispatchServiceImpl rx.getRoute()", 1,
-        "SMS offer to a partner pharmacy, in the partner channel's own format (no reader locale); "
-            + "a pharmacist reads the prescribed code, not a translated label",
         "MedicationRequestFhirMapper src.getRoute()", 1,
         "FHIR dosage text, English by convention like every FHIR display (regression-guards.md)");
 

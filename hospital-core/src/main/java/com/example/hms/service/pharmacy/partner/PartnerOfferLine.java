@@ -8,6 +8,7 @@ import com.example.hms.service.pharmacy.FillAccounting;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -48,14 +49,21 @@ public class PartnerOfferLine {
         facts.add(rx.getMedicationCatalogItemId() != null ? rx.getMedicationCatalogItemId().toString() : "");
         facts.add(strength(rx, item));
         facts.add(item != null ? text(item.getForm()) : "");
-        facts.add(rx.getQuantity() != null ? rx.getQuantity().stripTrailingZeros().toPlainString() : "");
+        facts.add(rx.getQuantity() != null ? hashForm(rx.getQuantity()) : "");
         facts.add(text(rx.getQuantityUnit()));
         try {
             byte[] hash = MessageDigest.getInstance("SHA-256").digest(facts.toString().getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(hash);
         } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 unavailable", e);
+            // SHA-256 is part of every JRE.
+            throw new IllegalStateException(e);
         }
+    }
+
+    /** A quantity as a hash input only, never shown: 20, 20.0 and 20.00 give the same value. */
+    private static String hashForm(BigDecimal quantity) {
+        BigDecimal normal = quantity.stripTrailingZeros();
+        return normal.unscaledValue() + "e" + normal.scale();
     }
 
     /** The catalogue entry the line was prescribed from, when it was (its strength, form and ATC code). */
