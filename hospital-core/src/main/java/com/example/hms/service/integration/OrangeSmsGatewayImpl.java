@@ -285,7 +285,7 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
         for (int i = 0; i < allowed.size(); i++) {
             String target = allowed.get(i);
             try {
-                accepted.add(sendOne(target, message));
+                accepted.add(sendOne(target, SmsTextNormalizer.normalize(message)));
             } catch (IllegalStateException ex) {
                 if (i == 0) {
                     throw ex;

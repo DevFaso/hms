@@ -188,7 +188,7 @@ public class IkoddiGatewayImpl implements IkoddiGateway {
         boolean allSent = refused == 0;
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("sentTo", recipients);
-        body.put("message", smsSafe(message));
+        body.put("message", smsSafe(SmsTextNormalizer.normalize(message)));
         body.put("from", smsSender);
         if (StringUtils.hasText(campaignName)) {
             body.put("smsBroadCast", campaignName);
