@@ -1,5 +1,6 @@
 package com.example.hms.service.impl;
 
+import com.example.hms.security.context.ImpersonationContextHolder;
 import com.example.hms.service.recordaccess.RestrictedVisitScope;
 import com.example.hms.service.recordaccess.NeverSentRule;
 import com.example.hms.model.Encounter;
@@ -56,6 +57,8 @@ import com.example.hms.service.recordaccess.SensitivityClassifier;
 import com.example.hms.security.context.HospitalContextHolder;
 import java.util.Set;
 import com.example.hms.service.recordaccess.BreakGlassGate;
+import com.example.hms.security.ClinicalActor;
+import com.example.hms.service.support.LabValueRedaction;
 
 /**
  * Aggregates the six clinical sections shown in the Chart Review viewer
@@ -178,6 +181,12 @@ public class ChartReviewServiceImpl implements ChartReviewService {
         RestrictedVisitScope restricted = release || readable == null ? RestrictedVisitScope.none()
             : RestrictedVisitScope.of(recordAccessPolicy.withheldVisits(requesterUserId, patient.getId(), hospitalId));
         List<ResultEntryDTO> results = loadResults(patient.getId(), hospitalId, readable, sources, release, patientCopy, restricted);
+        // QA D5020 (class of D4152): an administrator's chart and record PDF list the tests, not the values, and
+        // the timeline's result line is built from these rows. A release copy belongs to the patient and keeps them,
+        // except in a support session, where the one downloading it is a super-admin acting as someone else.
+        if ((!release && ClinicalActor.isAdministrativeLabReader()) || ImpersonationContextHolder.isImpersonating()) {
+            LabValueRedaction.chartResults(results);
+        }
         List<MedicationEntryDTO> medications = loadMedications(patient.getId(), hospitalId, readable, sources, restricted);
         List<ImagingEntryDTO> imaging = loadImaging(patient.getId(), hospitalId, readable, sources, patientCopy, restricted);
         List<ProcedureEntryDTO> procedures = loadProcedures(patient.getId(), readable, sources, restricted);

@@ -309,9 +309,115 @@ class InstrumentOutboxServiceImplTest {
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
         when(outboxRepository.findById(row.getId())).thenReturn(Optional.of(row));
 
-        InstrumentOutboxResponseDTO dto = service.getMessage(row.getId());
+        signedInAs("ROLE_LAB_TECHNICIAN");
+        try {
+            InstrumentOutboxResponseDTO dto = service.getMessage(row.getId());
 
-        assertThat(dto.getPayload()).isEqualTo("MSH|...|OML^O21|...");
+            assertThat(dto.getPayload()).isEqualTo("MSH|...|OML^O21|...");
+            assertThat(dto.isPayloadWithheld()).isFalse();
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    /**
+     * QA D5020 (class of D4152): the HL7 text carries the result value (OBX-5). A hospital admin or a super-admin
+     * with no laboratory role of their own reads the routing facts of the message, never its text.
+     */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"ROLE_HOSPITAL_ADMIN", "ROLE_SUPER_ADMIN"})
+    void d5020_anAdministratorReadsTheRoutingFactsWithoutTheHl7Text(String role) {
+        InstrumentOutbox row = resultMessage();
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(outboxRepository.findById(row.getId())).thenReturn(Optional.of(row));
+
+        signedInAs(role);
+        try {
+            InstrumentOutboxResponseDTO dto = service.getMessage(row.getId());
+
+            assertThat(dto.getPayload()).isNull();
+            assertThat(dto.isPayloadWithheld()).isTrue();
+            assertThat(dto.getMessageType()).isEqualTo("ORU^R01");
+            assertThat(dto.getStatus()).isEqualTo("ACK");
+            assertThat(dto.getResultStatus()).isEqualTo("F");
+            assertThat(dto.getLabOrderId()).isEqualTo(labOrderId);
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"ROLE_LAB_TECHNICIAN", "ROLE_LAB_SCIENTIST",
+        "ROLE_LAB_MANAGER", "ROLE_LAB_DIRECTOR", "ROLE_QUALITY_MANAGER"})
+    void d5020_theLaboratoryStillReadsTheHl7Text(String role) {
+        InstrumentOutbox row = resultMessage();
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(outboxRepository.findById(row.getId())).thenReturn(Optional.of(row));
+
+        // An administrator who also holds a laboratory role of their own reads it as the laboratory.
+        signedInAs(role, "ROLE_HOSPITAL_ADMIN");
+        try {
+            assertThat(service.getMessage(row.getId()).getPayload()).isEqualTo(row.getPayload());
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    /** Review of #1481 (F1): the lab-scientist role a super-admin inherits is not a laboratory role of its own. */
+    @Test
+    void d5020_aSuperAdminsInheritedLabRoleDoesNotOpenTheHl7Text() {
+        InstrumentOutbox row = resultMessage();
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(outboxRepository.findById(row.getId())).thenReturn(Optional.of(row));
+
+        signedInAs(com.example.hms.security.RoleExpansion.expand(java.util.List.of("ROLE_SUPER_ADMIN"))
+            .toArray(String[]::new));
+        try {
+            assertThat(service.getMessage(row.getId()).isPayloadWithheld()).isTrue();
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    /** Review of #1481 (F4): a lab scientist at another hospital reads this hospital's outbox as its administrator. */
+    @Test
+    void d5020_aLaboratoryRoleAtAnotherHospitalDoesNotCountHere() {
+        InstrumentOutbox row = resultMessage();
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(outboxRepository.findById(row.getId())).thenReturn(Optional.of(row));
+        UUID elsewhere = UUID.randomUUID();
+
+        signedInAs("ROLE_LAB_SCIENTIST", "ROLE_HOSPITAL_ADMIN");
+        com.example.hms.security.context.HospitalContextHolder.setContext(
+            com.example.hms.security.context.HospitalContext.builder()
+                .activeHospitalId(hospitalId).headerOverridden(true)
+                .permittedHospitalIds(java.util.Set.of(hospitalId, elsewhere))
+                .hospitalRoles(java.util.Map.of(hospitalId, java.util.Set.of("ROLE_HOSPITAL_ADMIN"),
+                    elsewhere, java.util.Set.of("ROLE_LAB_SCIENTIST")))
+                .build());
+        try {
+            assertThat(service.getMessage(row.getId()).isPayloadWithheld()).isTrue();
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+            com.example.hms.security.context.HospitalContextHolder.clear();
+        }
+    }
+
+    private InstrumentOutbox resultMessage() {
+        InstrumentOutbox msg = InstrumentOutbox.builder()
+            .labOrder(labOrder)
+            .messageType("ORU^R01")
+            .payload("MSH|^~\\&|HMS|H|LAB|L|20261204195600||ORU^R01|X|P|2.5.1\r"
+                + "OBX|1|ST|K^Kaliemie||6.9|mmol/L|||||F\r")
+            .status(InstrumentOutboxStatus.ACK)
+            .build();
+        msg.setId(UUID.randomUUID());
+        return msg;
+    }
+
+    private static void signedInAs(String... roles) {
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+            new org.springframework.security.authentication.TestingAuthenticationToken("caller", "n/a", roles));
     }
 
     @Test
@@ -396,7 +502,11 @@ class InstrumentOutboxServiceImplTest {
             verify(outboxRepository, never()).save(any());
             when(breakGlass.liveSession(actor, patientId, hospitalId))
                 .thenReturn(Optional.of(new com.example.hms.model.BreakGlassSession()));
-            assertThat(service.getMessage(row.getId()).getPayload()).isEqualTo(row.getPayload());
+            // QA D5020: past the gate, a super-admin with no laboratory role reads the routing facts only.
+            InstrumentOutboxResponseDTO opened = service.getMessage(row.getId());
+            assertThat(opened.getId()).isEqualTo(row.getId());
+            assertThat(opened.isPayloadWithheld()).isTrue();
+            assertThat(opened.getPayload()).isNull();
         } finally {
             org.springframework.security.core.context.SecurityContextHolder.clearContext();
             com.example.hms.security.context.HospitalContextHolder.clear();

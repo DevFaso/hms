@@ -305,25 +305,31 @@
               {{ 'LAB_OUTBOX.UNPARSEABLE' | translate }}
             </p>
           }
-          <div class="payload-header">
-            <h3>{{ 'LAB_OUTBOX.PAYLOAD' | translate }}</h3>
-            <button
-              type="button"
-              class="btn-page btn-copy"
-              (click)="copyPayload()"
-              data-testid="outbox-detail-copy"
-            >
-              <span class="material-symbols-outlined" aria-hidden="true">content_copy</span>
-              {{ 'LAB_OUTBOX.COPY' | translate }}
-            </button>
-          </div>
-          <!-- One HL7 segment per line (the stored CR terminators render as
-               nothing in a <pre>); long values scroll sideways, never break. -->
-          <div class="payload" data-testid="outbox-detail-payload" tabindex="0">
-            @for (line of detailLines(); track $index) {
-              <code class="segment">{{ line }}</code>
-            }
-          </div>
+          @if (d.message.payloadWithheld) {
+            <p class="muted" data-testid="outbox-detail-payload-withheld">
+              {{ 'LAB_OUTBOX.PAYLOAD_WITHHELD' | translate }}
+            </p>
+          } @else {
+            <div class="payload-header">
+              <h3>{{ 'LAB_OUTBOX.PAYLOAD' | translate }}</h3>
+              <button
+                type="button"
+                class="btn-page btn-copy"
+                (click)="copyPayload()"
+                data-testid="outbox-detail-copy"
+              >
+                <span class="material-symbols-outlined" aria-hidden="true">content_copy</span>
+                {{ 'LAB_OUTBOX.COPY' | translate }}
+              </button>
+            </div>
+            <!-- One HL7 segment per line (the stored CR terminators render as
+                 nothing in a <pre>); long values scroll sideways, never break. -->
+            <div class="payload" data-testid="outbox-detail-payload" tabindex="0">
+              @for (line of detailLines(); track $index) {
+                <code class="segment">{{ line }}</code>
+              }
+            </div>
+          }
           @if (d.siblings.length > 0) {
             <h3>{{ 'LAB_OUTBOX.SIBLINGS' | translate }}</h3>
             <ul class="siblings">
