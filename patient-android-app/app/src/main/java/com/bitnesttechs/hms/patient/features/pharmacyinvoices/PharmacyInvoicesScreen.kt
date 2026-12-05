@@ -163,7 +163,7 @@ private fun ClaimRow(claim: PharmacyClaimDto) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(claim.coverageReference ?: stringResource(R.string.claim), fontWeight = FontWeight.SemiBold)
-                Text("${"%.0f".format(claim.amount)} ${claim.currency}", fontWeight = FontWeight.Bold)
+                Text("${"%.0f".format(claim.displayAmount)} ${claim.currency}", fontWeight = FontWeight.Bold)
             }
             Text(claim.statusDisplay, color = if (claim.claimStatus == "PAID") SuccessGreen else WarningAmber, style = MaterialTheme.typography.bodySmall)
             Text((claim.submittedAt ?: claim.createdAt).take(16).replace('T', ' '), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

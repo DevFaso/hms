@@ -19,6 +19,13 @@ class PharmacyModelsTest {
     }
 
     @Test
+    fun aClaimShowsWhatThePayerStillOwesAfterReturns() {
+        // QA D5041 (review of #1482): 180 F asked, 60 F taken off by a return.
+        assertEquals(120.0, PharmacyClaimDto(amount = 180.0, netAmount = 120.0).displayAmount, 0.0)
+        assertEquals(90.0, PharmacyClaimDto(amount = 90.0).displayAmount, 0.0)
+    }
+
+    @Test
     fun paymentsKeepTheirIndividualAmountsAndStatus() {
         val payments = listOf(
             PharmacyPaymentDto(amount = 1000.0, status = "POSTED"),

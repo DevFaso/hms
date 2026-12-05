@@ -47,6 +47,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -822,6 +823,20 @@ class StockTransactionServiceImplTest {
             assertThat(stockLot.getRemainingQuantity()).isEqualByComparingTo(new BigDecimal("58.00"));
             verify(stockLotRepository, never()).save(any(StockLot.class));
             verify(inventoryItemRepository, never()).save(any(InventoryItem.class));
+        }
+
+        @Test
+        @DisplayName("QA D5041: a return is handed to the insured-fill returns, so the claim drops in the same transaction")
+        void aReturnFollowsTheClaim() {
+            InsuredFillReturns insuredReturns = mock(InsuredFillReturns.class);
+            service.setInsuredFillReturns(insuredReturns);
+            StockTransactionRequestDTO dto = buildRequest(StockTransactionType.RETURN, new BigDecimal("8.00"));
+            stubCommonMocks(dto, true);
+            stubLotMovements(new BigDecimal("10.00"), new BigDecimal("2.00"));
+
+            service.recordTransaction(dto);
+
+            verify(insuredReturns).afterReturn(any(StockTransaction.class), any());
         }
 
         /** QA D3415: the rows the return saved, in order. */

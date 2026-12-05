@@ -85,6 +85,36 @@ class PharmacyClaimExportServiceTest {
     }
 
     @Test
+    @DisplayName("review of #1482: a claim a return took something off exports the amount asked, the amount taken off and the net, apart")
+    void aReturnAdjustmentIsExportedApart() {
+        claim.setAmount(new BigDecimal("180"));
+        claim.setReturnedAmount(new BigDecimal("60"));
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(claimRepository.findByHospitalIdAndClaimStatusIn(hospitalId,
+                List.of(PharmacyClaimStatus.SUBMITTED)))
+                .thenReturn(List.of(claim));
+
+        String[] csv = new String(service.exportCsv(List.of(PharmacyClaimStatus.SUBMITTED)),
+                StandardCharsets.UTF_8).split("\n");
+        assertThat(csv[0]).contains(",Amount claimed,Currency,Taken off by patient returns,Still owed by the payer,");
+        assertThat(csv[1]).contains(",180,XOF,60,120,");
+
+        String json = new String(service.exportFhirBundle(List.of(PharmacyClaimStatus.SUBMITTED)),
+                StandardCharsets.UTF_8);
+        assertThat(json)
+                .contains("{\"url\":\"" + PharmacyClaimExportService.EXT_ORIGINAL_AMOUNT
+                        + "\",\"valueMoney\":{\"value\":180,\"currency\":\"XOF\"}}")
+                .contains("{\"url\":\"" + PharmacyClaimExportService.EXT_RETURNED_AMOUNT
+                        + "\",\"valueMoney\":{\"value\":60,\"currency\":\"XOF\"}}")
+                .contains("\"total\":{\"value\":120,");
+
+        // No return: no adjustment carried.
+        claim.setReturnedAmount(BigDecimal.ZERO);
+        assertThat(new String(service.exportFhirBundle(List.of(PharmacyClaimStatus.SUBMITTED)), StandardCharsets.UTF_8))
+                .doesNotContain("extension");
+    }
+
+    @Test
     @DisplayName("FHIR export: produces a well-formed Claim bundle with currency + reference")
     void exportFhir() {
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);

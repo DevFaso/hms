@@ -811,10 +811,11 @@ public class DispenseServiceImpl implements DispenseService {
      * alone covered the whole fill).
      */
     private FillSettlement settlementOf(Dispense dispense, UUID handingOver) {
-        BigDecimal charge = DispenseCharge.of(dispense, inventoryItemRepository).orElse(BigDecimal.ZERO);
+        BigDecimal charge = netChargeOf(dispense).orElse(BigDecimal.ZERO);
+        // Review of #1482 (finding 3): the payments less the refunds asked ({@link #heldOf}), as the top-up reads them.
         BigDecimal paid = charge.signum() > 0 && paymentRepository != null
-                ? java.util.Objects.requireNonNullElse(paymentRepository.sumPostedForDispense(dispense.getId()),
-                        BigDecimal.ZERO)
+                ? heldOf(dispense, java.util.Objects.requireNonNullElse(
+                        paymentRepository.sumPostedForDispense(dispense.getId()), BigDecimal.ZERO))
                 : BigDecimal.ZERO;
         BigDecimal claimed = charge.signum() > 0
                 ? FillClaimCover.coveredFor(claimRepository, dispense.getId(), handingOver)
@@ -893,6 +894,14 @@ public class DispenseServiceImpl implements DispenseService {
      * always wires it; a service built by hand in a unit test has none and refuses such a fill.
      */
     private DispenseBillingDeferralService billingDeferrals;
+
+    /** QA D5041 (r83): the claim of a cancelled insured fill. Optional: a unit test built by hand may omit it. */
+    private InsuredFillReturns insuredFillReturns;
+
+    @Autowired(required = false)
+    public void setInsuredFillReturns(InsuredFillReturns insuredFillReturns) {
+        this.insuredFillReturns = insuredFillReturns;
+    }
 
     @Autowired
     public void setBillingDeferrals(DispenseBillingDeferralService billingDeferrals) {
@@ -1903,16 +1912,16 @@ public class DispenseServiceImpl implements DispenseService {
         enforceHospitalScope(dispense.getPharmacy());
         // QA D102 / D1058: the names are mapped by DispenseMapper for every read.
         DispenseResponseDTO dto = dispenseMapper.toResponseDTO(dispense);
-        // QA D264: the checkout takes the amount from here, not from a typed figure.
-        dto.setChargeAmount(DispenseCharge.of(dispense, inventoryItemRepository).orElse(null));
+        // QA D264: the checkout takes the amount from here, not from a typed figure. QA D5041 (r83): after returns.
+        dto.setChargeAmount(netChargeOf(dispense).orElse(null));
         // QA D3408 (r70): with an insurer share, the checkout takes the patient share, not the whole charge.
         withShares(dto, dispense);
         // QA D843: a paid fill was offered at the checkout with nothing saying so.
         dto.setPaid(paymentRepository.existsByDispense_IdAndStatus(
                 dispense.getId(), com.example.hms.enums.PharmacyPaymentStatus.POSTED));
         if (Boolean.TRUE.equals(dto.getPaid()) && dispense.getStatus() != DispenseStatus.CANCELLED) {
-            withPatientDue(dto, java.util.Objects.requireNonNullElse(
-                    paymentRepository.sumPostedForDispense(dispense.getId()), BigDecimal.ZERO));
+            withPatientDue(dto, heldOf(dispense, java.util.Objects.requireNonNullElse(
+                    paymentRepository.sumPostedForDispense(dispense.getId()), BigDecimal.ZERO)));
         }
         return dto;
     }
@@ -1937,8 +1946,9 @@ public class DispenseServiceImpl implements DispenseService {
      * Review of #1408: a paid fill of the checkout's list, priced and offered a top-up only when what was paid is
      * below its charge (an insured fill: only its patient's share was taken); a fill paid whole owes nothing more.
      */
-    private void withTopUpIfShort(DispenseResponseDTO dto, Dispense fill, BigDecimal paid) {
-        BigDecimal charge = DispenseCharge.of(fill, inventoryItemRepository).orElse(null);
+    private void withTopUpIfShort(DispenseResponseDTO dto, Dispense fill, BigDecimal posted) {
+        BigDecimal charge = netChargeOf(fill).orElse(null);
+        BigDecimal paid = heldOf(fill, posted);
         if (charge == null || paid.compareTo(charge) >= 0) {
             return;
         }
@@ -1985,6 +1995,24 @@ public class DispenseServiceImpl implements DispenseService {
             dto.setInsurerShareAmount(insurer);
             dto.setPatientShareAmount(dto.getChargeAmount().subtract(insurer).max(BigDecimal.ZERO));
         }
+    }
+
+    /**
+     * QA D5041 (r83): what a fill comes to after the patient's returns ({@link InsuredFillReturns#netCharge}); its
+     * charge when nothing came back, or when the service is built by hand without the returns reader.
+     */
+    private java.util.Optional<BigDecimal> netChargeOf(Dispense dispense) {
+        return insuredFillReturns != null ? insuredFillReturns.netCharge(dispense)
+                : DispenseCharge.of(dispense, inventoryItemRepository);
+    }
+
+    /**
+     * QA D5041 (r83): what the hospital holds from the patient on a fill (payments less the refunds asked for), so
+     * a top-up after a return and a rejected claim is the rest of the patient's share; {@code posted} when built by
+     * hand without the returns reader.
+     */
+    private BigDecimal heldOf(Dispense dispense, BigDecimal posted) {
+        return insuredFillReturns != null ? insuredFillReturns.heldFrom(dispense) : posted;
     }
 
     /** The hospital of the fill's pharmacy, or null. */
@@ -2112,7 +2140,7 @@ public class DispenseServiceImpl implements DispenseService {
             dto.setPaid(paid.contains(d.getId()));
             // QA D4186 (r81): the checkout's picker shows what each fill still to pay costs.
             if (!paid.contains(d.getId()) && d.getStatus() != DispenseStatus.CANCELLED) {
-                dto.setChargeAmount(DispenseCharge.of(d, inventoryItemRepository).orElse(null));
+                dto.setChargeAmount(netChargeOf(d).orElse(null));
                 // QA D4753 (r82): and the patient's share of it when a plan covers it.
                 withShares(dto, d);
             } else if (d.getStatus() != DispenseStatus.CANCELLED) {
@@ -2186,6 +2214,10 @@ public class DispenseServiceImpl implements DispenseService {
         // QA D404: the money follows the stock back, in this transaction.
         // QA D1069: the voided payment carries the pharmacist's reason, not a stock phrase.
         paymentVoider.voidForCancelledDispense(saved, why);
+        // QA D5041 (r83): nor does it owe its insurer anything: a live claim is adjusted to nothing (never edited).
+        if (insuredFillReturns != null) {
+            insuredFillReturns.afterCancel(saved, roleValidator.getCurrentUserId());
+        }
 
         // Recompute the prescription status from remaining non-cancelled
         // dispenses — but only from a fill state. A cancellation never

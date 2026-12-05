@@ -74,7 +74,8 @@
             <span class="date">{{
               c.submittedAt || c.createdAt | serverTime | date: 'short'
             }}</span>
-            <span class="amount">{{ c.amount | cfa: c.currency }}</span>
+            <!-- QA D5041 (review of #1482): what the payer still owes after the patient's returns. -->
+            <span class="amount">{{ c.netAmount ?? c.amount | cfa: c.currency }}</span>
           </div>
           <div class="row-meta">
             <span class="method">{{ statusLabel(c.claimStatus) }}</span>

@@ -69,6 +69,13 @@ final class PharmacyInvoicesTests: XCTestCase {
         XCTAssertEqual(claim.displayStatus, "Unknown")
     }
 
+    /// QA D5041 (review of #1482): the patient sees what the payer still owes after their returns.
+    func testAClaimShowsItsAmountAfterReturns() throws {
+        let rows = try JSONDecoder().decode([PharmacyClaimDTO].self, from:
+            Data(#"[{"amount":180,"netAmount":120,"currency":"XOF"},{"amount":90,"currency":"XOF"}]"#.utf8))
+        XCTAssertEqual(rows.map(\.displayAmount), [120, 90])
+    }
+
     func testPharmacyAmountsKeepTheirOwnCurrency() throws {
         let rows = try JSONDecoder().decode([PharmacyPaymentDTO].self, from:
             Data(#"[{"amount":1000,"currency":"XOF"},{"amount":5.50,"currency":"EUR"}]"#.utf8))
