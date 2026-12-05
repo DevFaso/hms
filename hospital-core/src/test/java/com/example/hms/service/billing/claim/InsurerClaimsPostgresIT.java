@@ -143,6 +143,7 @@ class InsurerClaimsPostgresIT {
     @MockitoBean private RoleValidator roles;
     @MockitoBean private ActingScopeResolver scope;
     @MockitoBean private AuditEventLogService audit;
+    @MockitoBean private com.example.hms.service.billing.HospitalBillingPolicyService billingPolicy;
 
     @Autowired private InsurerClaimBatchService batches;
     @Autowired private InsurerClaimSettlementService settlement;

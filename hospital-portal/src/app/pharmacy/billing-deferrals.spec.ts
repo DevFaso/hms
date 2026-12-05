@@ -323,28 +323,6 @@ describe('BillingDeferralsComponent (policy rule 6: the work list)', () => {
     expect(fixture.componentInstance.policy()?.autoConsultationOnPlannedAdmission).toBeTrue();
   });
 
-  it('the tax attachment: an admin picks it, a super-admin acting there too, nobody else', () => {
-    const host = render([], policy());
-    api.updatePolicy.and.returnValue(of({ data: policy({ taxAttachment: 'DME' }) }) as never);
-    const select = host.querySelector<HTMLSelectElement>('[data-testid="policy-tax-attachment"]')!;
-    expect(select.disabled).toBeFalse();
-    expect(select.value).toBe('UNKNOWN');
-    select.value = 'DME';
-    select.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
-    expect(api.updatePolicy).toHaveBeenCalledOnceWith({ taxAttachment: 'DME' });
-    expect(fixture.componentInstance.policy()?.taxAttachment).toBe('DME');
-  });
-
-  it('the tax attachment is read-only without the right to set it', () => {
-    const host = render([], policy({ canEditTaxAttachment: false }));
-    expect(
-      host.querySelector<HTMLSelectElement>('[data-testid="policy-tax-attachment"]')!.disabled,
-    ).toBeTrue();
-    fixture.componentInstance.setTaxAttachment('DGE');
-    expect(api.updatePolicy).not.toHaveBeenCalled();
-  });
-
   it('the policy is read-only for whoever is not a hospital admin', () => {
     const host = render([], policy({ canEdit: false }));
     expect(

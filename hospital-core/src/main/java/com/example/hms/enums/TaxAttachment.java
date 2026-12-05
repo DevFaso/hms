@@ -9,12 +9,14 @@ package com.example.hms.enums;
 public enum TaxAttachment {
     DGE, DME, RSI, CME, UNKNOWN;
 
-    /** The bundle key of the notice this attachment prints on an invoice, receipt or bordereau; null for none. */
-    public String noticeKey() {
+    /** How much a document printed for this attachment says about not being the certified invoice. */
+    public enum Notice { FULL, SOFT, NONE }
+
+    public Notice notice() {
         return switch (this) {
-            case DGE, DME -> "pdf.fiscalNotice.notCertified";
-            case UNKNOWN -> "pdf.fiscalNotice.managementDocument";
-            case RSI, CME -> null;
+            case DGE, DME -> Notice.FULL;
+            case UNKNOWN -> Notice.SOFT;
+            case RSI, CME -> Notice.NONE;
         };
     }
 

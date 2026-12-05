@@ -5772,6 +5772,7 @@
     "PHARMACY_RECONCILIATION": "Conciliación de farmacia",
     "PHARMACY_TILL_CLOSE": "Pharmacy till close",
     "PHARMACY_BILLING_DEFERRALS": "Deferred billing (pharmacy)",
+    "TAX_ATTACHMENT": "Adscripción fiscal",
     "CLINICAL_RULES": "Reglas clínicas",
     "PAYER_SHARES": "Partes de aseguradoras",
     "URGENT_INCIDENTS": "Alertas urgentes no resueltas",
@@ -8682,6 +8683,7 @@
         "GENERAL": "General"
       },
       "AUDIT_ENTITY_TYPE": {
+        "HOSPITAL_BILLING_POLICY": "Política de facturación del establecimiento",
         "PARTNER_SMS_CONSENT": "Consentimiento SMS farmacia asociada",
         "UPLOAD": "Envío de archivo",
         "SMS": "Mensaje SMS",
@@ -16888,6 +16890,7 @@
       "AUTO_CONSULTATION_HINT": "Off (recommended): a planned, day-case, newborn, labour or transfer admission is billed for its stay and the acts recorded, never for a consultation nobody recorded. One consultation is billed per visit where one took place.",
       "TAX_ATTACHMENT": "Adscripción fiscal",
       "TAX_ATTACHMENT_HINT": "La oficina de impuestos a la que está adscrito el establecimiento. Los establecimientos de la DGE y de las DME emiten facturas certificadas (FEC) desde su propia unidad de facturación homologada: cada factura, recibo y relación impresos aquí indica entonces que no lo es. « Desconocido » imprime « Documento de gestión »; RSI y CME no imprimen ninguna mención.",
+      "TAX_ATTACHMENT_LOAD_FAILED": "No se pudo cargar la adscripción fiscal del establecimiento. Un superadministrador debe actuar primero en un establecimiento.",
       "TAX_ATTACHMENT_DGE": "DGE (grandes contribuyentes)",
       "TAX_ATTACHMENT_DME": "DME (medianos contribuyentes)",
       "TAX_ATTACHMENT_RSI": "RSI (régimen simplificado)",

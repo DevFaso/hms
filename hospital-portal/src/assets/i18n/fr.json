@@ -5772,6 +5772,7 @@
     "PHARMACY_RECONCILIATION": "Rapprochement pharmacie",
     "PHARMACY_TILL_CLOSE": "Clôture de caisse pharmacie",
     "PHARMACY_BILLING_DEFERRALS": "Reports « à facturer »",
+    "TAX_ATTACHMENT": "Rattachement fiscal",
     "CLINICAL_RULES": "Règles cliniques",
     "PAYER_SHARES": "Parts assureurs",
     "URGENT_INCIDENTS": "Alertes urgentes non résolues",
@@ -8648,6 +8649,7 @@
         "GENERAL": "Général"
       },
       "AUDIT_ENTITY_TYPE": {
+        "HOSPITAL_BILLING_POLICY": "Politique de facturation de l’établissement",
         "PARTNER_SMS_CONSENT": "Consentement SMS pharmacie partenaire",
         "UPLOAD": "Envoi de fichier",
         "SMS": "Message SMS",
@@ -16888,6 +16890,7 @@
       "AUTO_CONSULTATION_HINT": "Désactivé (recommandé) : une admission programmée, en hôpital de jour, d’un nouveau-né, en travail ou par transfert est facturée pour son séjour et les actes enregistrés, jamais pour une consultation que personne n’a enregistrée. Une consultation est facturée par visite où elle a eu lieu.",
       "TAX_ATTACHMENT": "Rattachement fiscal",
       "TAX_ATTACHMENT_HINT": "Le service des impôts auquel l’établissement est rattaché. Les établissements de la DGE et des DME délivrent leurs factures certifiées (FEC) depuis leur propre unité de facturation homologuée : chaque facture, reçu et bordereau imprimé ici indique alors qu’il n’en est pas une. « Inconnu » imprime « Document de gestion » ; RSI et CME n’impriment aucune mention.",
+      "TAX_ATTACHMENT_LOAD_FAILED": "Impossible de charger le rattachement fiscal de l’établissement. Un super-administrateur doit d’abord agir dans un établissement.",
       "TAX_ATTACHMENT_DGE": "DGE (grandes entreprises)",
       "TAX_ATTACHMENT_DME": "DME (moyennes entreprises)",
       "TAX_ATTACHMENT_RSI": "RSI (régime simplifié)",

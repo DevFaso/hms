@@ -5772,6 +5772,7 @@
     "PHARMACY_RECONCILIATION": "Pharmacy reconciliation",
     "PHARMACY_TILL_CLOSE": "Pharmacy till close",
     "PHARMACY_BILLING_DEFERRALS": "Deferred billing (pharmacy)",
+    "TAX_ATTACHMENT": "Tax attachment",
     "CLINICAL_RULES": "Clinical rules",
     "PAYER_SHARES": "Insurer shares",
     "URGENT_INCIDENTS": "Unresolved urgent alerts",
@@ -8682,6 +8683,7 @@
         "GENERAL": "General"
       },
       "AUDIT_ENTITY_TYPE": {
+        "HOSPITAL_BILLING_POLICY": "Hospital billing policy",
         "PARTNER_SMS_CONSENT": "Partner pharmacy SMS consent",
         "UPLOAD": "Upload",
         "SMS": "SMS",
@@ -16888,6 +16890,7 @@
       "AUTO_CONSULTATION_HINT": "Off (recommended): a planned, day-case, newborn, labour or transfer admission is billed for its stay and the acts recorded, never for a consultation nobody recorded. One consultation is billed per visit where one took place.",
       "TAX_ATTACHMENT": "Tax attachment",
       "TAX_ATTACHMENT_HINT": "The tax office the hospital is attached to. DGE and DME hospitals issue certified invoices (FEC) from their own approved billing unit: every invoice, receipt and claim sheet printed here then says it is not one. Unknown prints « Management document »; RSI and CME print no notice.",
+      "TAX_ATTACHMENT_LOAD_FAILED": "Could not load the hospital’s tax attachment. A super-admin must act at a hospital first.",
       "TAX_ATTACHMENT_DGE": "DGE (large taxpayers)",
       "TAX_ATTACHMENT_DME": "DME (medium taxpayers)",
       "TAX_ATTACHMENT_RSI": "RSI (simplified regime)",

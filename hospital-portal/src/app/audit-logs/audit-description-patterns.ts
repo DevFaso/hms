@@ -2321,7 +2321,7 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
   },
   {
     key: 'AUDIT.DESC.HOSPITAL_TAX_ATTACHMENT_CHANGED',
-    re: /^Hospital tax attachment changed from ([A-Z]+) to ([A-Z]+)$/,
+    re: /^Hospital tax attachment changed from (.+) to (.+)$/,
     params: ['from', 'to'],
   },
   {
