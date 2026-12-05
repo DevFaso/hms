@@ -40,6 +40,8 @@ class UploadLedgerTest {
     private LocalFileStorage storage;
     private UploadScanner.Verdict verdict = UploadScanner.Verdict.CLEAN;
     private boolean scannerFails;
+    /** The ledger's own cases describe a scanner that keeps what it refuses; the fail-closed ones set this. */
+    private boolean enforcing;
     private byte[] scanned;
 
     /** A scanner that reads the stored bytes and answers what the test set. */
@@ -47,6 +49,11 @@ class UploadLedgerTest {
         @Override
         public String engine() {
             return "m16-test";
+        }
+
+        @Override
+        public boolean enforced() {
+            return enforcing;
         }
 
         @Override
@@ -68,8 +75,13 @@ class UploadLedgerTest {
         storage = new LocalFileStorage(tempDir);
         storage.put(KEY, new ByteArrayInputStream(new byte[] {1, 2, 3}), 3, "application/pdf");
         when(records.save(any(UploadRecord.class))).thenAnswer(call -> call.getArgument(0));
-        ledger = new UploadLedger(records, scanner, storage, mock(PlatformTransactionManager.class),
+        ledger = new UploadLedger(records, scanner, gate(scanner), storage, mock(PlatformTransactionManager.class),
             java.time.Clock.systemDefaultZone());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static UploadScanGate gate(UploadScanner scanner) {
+        return new UploadScanGate(scanner, mock(org.springframework.beans.factory.ObjectProvider.class));
     }
 
     private UploadLedger.StoredUpload upload() {
@@ -188,7 +200,8 @@ class UploadLedgerTest {
     @Test
     @DisplayName("with no scanner plugged in every upload is clean, under the engine name none")
     void theDefaultScannerAnswersClean() {
-        UploadLedger noScanner = new UploadLedger(records, new NoOpUploadScanner(), storage,
+        NoOpUploadScanner none = new NoOpUploadScanner();
+        UploadLedger noScanner = new UploadLedger(records, none, gate(none), storage,
             mock(PlatformTransactionManager.class), java.time.Clock.systemDefaultZone());
 
         assertThat(noScanner.record(upload())).isEqualTo(UploadScanStatus.CLEAN);
@@ -198,5 +211,75 @@ class UploadLedgerTest {
     private static UploadRecord row(UploadScanStatus status) {
         return UploadRecord.builder().storageKey(KEY).uploadKind(UploadKind.PATIENT_DOCUMENT)
             .contentType("application/pdf").sizeBytes(3).scanStatus(status).build();
+    }
+
+    @Test
+    @DisplayName("fail closed: an infected file is removed, gets no record, and the upload is refused")
+    void anEnforcingScannerRemovesAnInfectedFile() throws IOException {
+        enforcing = true;
+        verdict = UploadScanner.Verdict.INFECTED;
+
+        assertThatThrownBy(() -> ledger.record(upload())).isInstanceOf(UploadRefusedException.class);
+
+        assertThat(storage.get(KEY)).isEmpty();
+        verify(records, never()).save(any(UploadRecord.class));
+    }
+
+    @Test
+    @DisplayName("fail closed: a scanner that cannot answer gets the file removed and the upload refused")
+    void anEnforcingScannerThatCannotAnswerRefuses() throws IOException {
+        enforcing = true;
+        scannerFails = true;
+
+        assertThatThrownBy(() -> ledger.record(upload())).isInstanceOf(UploadScanUnavailableException.class);
+
+        assertThat(storage.get(KEY)).isEmpty();
+        verify(records, never()).save(any(UploadRecord.class));
+    }
+
+    @Test
+    @DisplayName("fail closed: a refused file that cannot be removed is recorded unserved, and still refused")
+    void aRefusedFileThatCannotBeRemovedStaysUnserved() throws IOException {
+        enforcing = true;
+        verdict = UploadScanner.Verdict.INFECTED;
+        com.example.hms.storage.FileStorage stuck = mock(com.example.hms.storage.FileStorage.class);
+        when(stuck.get(KEY)).thenAnswer(call -> storage.get(KEY));
+        org.mockito.Mockito.doThrow(new IOException("bucket unreachable")).when(stuck).delete(KEY);
+        UploadLedger stuckLedger = new UploadLedger(records, scanner, gate(scanner), stuck,
+            mock(PlatformTransactionManager.class), java.time.Clock.systemDefaultZone());
+
+        assertThatThrownBy(() -> stuckLedger.record(upload())).isInstanceOf(UploadRefusedException.class);
+
+        assertThat(saved().getScanStatus()).isEqualTo(UploadScanStatus.INFECTED);
+    }
+
+    @Test
+    @DisplayName("a file the request already cleared is not scanned a second time")
+    void aFileClearedInThisRequestIsNotScannedAgain() {
+        enforcing = true;
+        org.springframework.mock.web.MockHttpServletRequest request = new org.springframework.mock.web.MockHttpServletRequest();
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+            new org.springframework.web.context.request.ServletRequestAttributes(request));
+        try {
+            byte[] bytes = {1, 2, 3};
+            gate(scanner).admit(new org.springframework.mock.web.MockMultipartFile("file", "a.pdf",
+                "application/pdf", bytes), UploadKind.PATIENT_DOCUMENT);
+            scanned = null;
+            String sha = java.util.HexFormat.of().formatHex(sha256(bytes));
+
+            assertThat(ledger.record(new UploadLedger.StoredUpload(KEY, UploadKind.PATIENT_DOCUMENT,
+                "application/pdf", 3, sha, UUID.randomUUID(), UUID.randomUUID()))).isEqualTo(UploadScanStatus.CLEAN);
+            assertThat(scanned).as("no second scan").isNull();
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    private static byte[] sha256(byte[] bytes) {
+        try {
+            return java.security.MessageDigest.getInstance("SHA-256").digest(bytes);
+        } catch (java.security.NoSuchAlgorithmException missing) {
+            throw new IllegalStateException(missing);
+        }
     }
 }

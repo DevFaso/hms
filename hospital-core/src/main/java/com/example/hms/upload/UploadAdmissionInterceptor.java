@@ -28,25 +28,28 @@ import java.util.Set;
  * Every file of every multipart request is checked here, before its handler
  * runs: against the {@link UploadPolicy} the handler names (size, type by
  * content, name matching content), then against the caller's upload rate and
- * daily allowance ({@link UploadLimiter}). A file sent to a handler that names
- * no policy is refused, so a new multipart endpoint cannot take files
- * unchecked.
+ * daily allowance ({@link UploadLimiter}), then by the malware scanner
+ * ({@link UploadScanGate}), so a refused file is never stored nor parsed. A
+ * file sent to a handler that names no policy is refused, so a new multipart
+ * endpoint cannot take files unchecked.
  *
  * <p>What is checked is what the handler can read as a file: the parts bound
  * to its file parameters, or every file part when it takes the multipart
  * request itself. A part bound to a text or JSON parameter is a form field.
  *
- * <p>The limiter comes through an {@link ObjectProvider}: a controller slice
- * test has no such bean, and still gets the content check.
+ * <p>The limiter and the scan gate come through an {@link ObjectProvider}: a
+ * controller slice test has no such beans, and still gets the content check.
  */
 public class UploadAdmissionInterceptor implements HandlerInterceptor {
 
     private static final DefaultParameterNameDiscoverer PARAMETER_NAMES = new DefaultParameterNameDiscoverer();
 
     private final ObjectProvider<UploadLimiter> limiter;
+    private final ObjectProvider<UploadScanGate> scanGate;
 
-    public UploadAdmissionInterceptor(ObjectProvider<UploadLimiter> limiter) {
+    public UploadAdmissionInterceptor(ObjectProvider<UploadLimiter> limiter, ObjectProvider<UploadScanGate> scanGate) {
         this.limiter = limiter;
+        this.scanGate = scanGate;
     }
 
     @Override
@@ -83,6 +86,12 @@ public class UploadAdmissionInterceptor implements HandlerInterceptor {
         UploadLimiter limits = limiter.getIfAvailable();
         if (limits != null) {
             limits.admit(files.size(), bytes);
+        }
+        UploadScanGate scanner = scanGate.getIfAvailable();
+        if (scanner != null) {
+            for (MultipartFile file : files) {
+                scanner.admit(file, policy.value());
+            }
         }
         return true;
     }
