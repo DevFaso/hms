@@ -1,5 +1,20 @@
 # e-Keneya incident, escalation and recovery runbook
 
+## Prod down — 6 étapes (fiche d'une page)
+
+Pour une panne de prod (alerte « e-Keneya prod down » ou le personnel dit « le site ne s'ouvre pas »). Que des clics, pas de commande. Le détail est dans les § 2, § 3, § 7 et § 10.
+
+1. **Accuser réception** de l'alerte dans l'application IRM, et noter l'heure en **UTC**. C'est l'heure de début de l'incident.
+2. **Vérifier la santé**, dans un navigateur :
+   - ouvrir `https://api.e-keneya.com/api/actuator/health` : on attend `"status":"UP"` ;
+   - ouvrir `https://e-keneya.com` : on attend la page de connexion.
+3. **Vérifier la dernière synchronisation** : dans la ligne G2 du tableau de bord de la mise en production (`docs/qa/go-live-scorecard.md`) ou dans la dernière fiche `docs/releases/…-sync-N.md`, relever le point de retour (« rollback point ») et la ligne « migrations: additive only / destructive ».
+4. **Revenir en arrière** (§ 7) : seulement si la ligne migrations dit « additive only ». Si elle dit « destructive », ne pas revenir en arrière à l'aveugle : voir § 7 étape 3. Railway > projet prod > `hms-backend-core` > Deployments > ⋮ > Rollback.
+5. **Prévenir la clinique dans les 30 minutes** (messages prêts à envoyer au § 10), même sans connaître la cause.
+6. **Vérifier** : les deux contrôles de l'étape 2 passent ; dans Grafana, Testing & synthetics > Synthetics > Checks, les contrôles « e-Keneya prod » restent verts 10 minutes ; puis une vraie connexion sur la prod.
+
+Puis fermer avec la fiche d'incident (§ 11).
+
 > Feeds go-live scorecard line **O5** (« named support staff have tested the
 > incident, escalation and recovery runbooks », `docs/qa/go-live-scorecard.md`).
 > Named support person and incident commander: **the project owner**
@@ -24,8 +39,8 @@
 | Database | Postgres with point-in-time recovery and daily volume backups (on since 2026-11-26). Uploads are in an object-storage bucket with a lock, not on the backend disk once the storage cut-over is done on prod. | Railway > Postgres > Backups |
 | Monitoring | Grafana Cloud: synthetic checks « e-Keneya prod API health » and « e-Keneya prod portal », rules « e-Keneya prod down », « certificate expires soon », 5xx high, slow responses, « patient SMS/email sends failing ». | Grafana Cloud > Alerting |
 | Paging | Grafana IRM, integration « e-Keneya prod », chain to the owner's phone (important push). The default e-mail contact point is a placeholder: never rely on it. | IRM app on the phone |
-| SMS | Ikoddi, sender « e-keneya ». Manual fallback: the Orange gateway, selected with `SMS_PROVIDER`. Never send a real SMS to test. | Railway variables `IKODDI_*`, `SMS_PROVIDER` |
-| E-mail | SMTP from the backend (`spring.mail.*`, variables `MAIL_USER` / `MAIL_PASS`; today `smtp.gmail.com:587`). | Railway variables, backend logs |
+| SMS | Ikoddi, sender « e-keneya ». The Ikoddi account and its SMS balance are **shared with another of the owner's projects**. Manual fallback: the Orange gateway, selected with `SMS_PROVIDER`. Never send a real SMS to test. | Railway variables `IKODDI_*`, `SMS_PROVIDER` |
+| E-mail | Brevo, by SMTP from the backend: `SPRING_MAIL_HOST=smtp-relay.brevo.com`, port 587, with `MAIL_USER` / `MAIL_PASS`. The sending domain is authenticated (SPF, DKIM `brevo1` / `brevo2`, DMARC `p=none`). Free plan: 300 e-mails per day. | Brevo console, Railway variables, backend logs |
 | Rollback | Redeploy the previous `main` commit. Every sync to `main` records its rollback point (scorecard G2, e.g. sync #14 -> `850d305fd`). | `docs/qa/go-live-scorecard.md`, G2 row |
 | Maintenance switch | « Mode lecture seule (maintenance) » at `/super-admin/emergency` (scorecard O4): reads stay up, writes return 503. | portal, super-admin |
 
@@ -38,7 +53,7 @@ Placeholders to fill once, in the private copy of this file (never commit real v
 | Hospital administrator | `<HOSPITAL_ADMIN>` | `<PHONE>` | `<DEPUTY>` |
 | Railway account / billing owner | `<RAILWAY_OWNER>` | `<EMAIL>` | — |
 | Ikoddi account contact | `<IKODDI_CONTACT>` | `<PHONE_OR_EMAIL>` | — |
-| Mail provider account | `<MAIL_ACCOUNT_OWNER>` | `<EMAIL>` | — |
+| Brevo account | `<MAIL_ACCOUNT_OWNER>` | `<EMAIL>` | — |
 | Legal / data-protection adviser | `<ADVISER>` | `<PHONE>` | — |
 
 Secrets (Railway tokens, `APP_ENCRYPTION_KEY`, API keys) live in the sealed secret store, never in this file, a ticket, a chat or a PR.
@@ -111,26 +126,35 @@ Trigger: rule « e-Keneya prod server errors (5xx) high » (5xx above 5 % and at
 
 Trigger: rule « patient SMS/email sends failing », or users say « I got no code ». Level: SEV2 (activation and password codes block people).
 
-1. Scope it: all numbers or one operator or one number? Check the backend logs for the failed send lines (search `FAILED` and `sweep-failed`). The logs identify the number only by pattern; never paste a full number into a ticket.
-2. Check the Ikoddi side: account balance and sender « e-keneya », and Ikoddi's own status, with `<IKODDI_CONTACT>`. Check the backend variables are intact (`IKODDI_ENABLED`, `IKODDI_BASE_URL`, `IKODDI_SMS_SENDER`; read them, never print the API key).
-3. If Ikoddi is failing for everyone: **switch to the Orange fallback** by setting `SMS_PROVIDER=orange` (the Orange credentials are already on prod), then let Railway redeploy and watch the logs. This is a manual, deliberate switch: tell the owner before and after, and switch back when Ikoddi recovers.
+1. **Check the Ikoddi balance first.** The account and its balance are shared with another of the owner's projects, so a spike there drains e-Keneya. Sign in to the Ikoddi dashboard and read the balance. A plain SMS costs 12 XOF, an SMS with accents costs 24 XOF (French messages with accents cost double). If the balance is near zero, top up (the owner's call: spend) before anything else. There is no balance alert yet (see § 13).
+2. Scope it: all numbers or one operator or one number? Check the backend logs for the failed send lines (search `FAILED` and `sweep-failed`). The logs identify the number only by pattern; never paste a full number into a ticket.
+3. Check the rest of the Ikoddi side: sender « e-keneya », and Ikoddi's own status, with `<IKODDI_CONTACT>`. Check the backend variables are intact (`IKODDI_ENABLED`, `IKODDI_BASE_URL`, `IKODDI_SMS_SENDER`; read them, never print the API key).
+4. If Ikoddi is failing for everyone: **switch to the Orange fallback**. This is a manual, deliberate switch: tell the owner before and after.
+   - Railway > `hms-backend-core` > Variables > set `SMS_PROVIDER` = `orange` > deploy.
+   - Watch the logs (Deployments > View logs) for one successful send.
+   - Switch back (`SMS_PROVIDER` = `ikoddi`) when Ikoddi recovers.
+   - Alternative, CLI:
    ```bash
    railway variables -s hms-backend-core -e prod --set "SMS_PROVIDER=orange"
    ```
-4. Do not send real test SMS to patients. Use the owner's own allowlisted number only, and only with his word.
-5. While SMS is down, people locked out can still be helped: the registrar can hand over the 6-digit code in person (known gap D2764 in the QA reports: check whether it is closed), and e-mail codes still work if mail is healthy.
-6. Verify: the failing-sends rule clears, one code received on the owner's phone. Close with § 11.
+5. Do not send real test SMS to patients. Use the owner's own allowlisted number only, and only with his word.
+6. **Locked-out patients** while SMS is down: the registrar gives the 6-digit code in person, or the patient uses the e-mail code (works if mail is healthy, § 6).
+7. Verify: the failing-sends rule clears, one code received on the owner's phone. Close with § 11.
 
 ## 6. Playbook — e-mail not delivered
 
 Trigger: same rule as SMS (e-mail lines), or « I did not get the activation / reset e-mail ». Level: SEV2.
 
 1. Scope: all recipients or one domain? Check the logs for mail send errors (authentication failed, connection refused, rate limit reached).
-2. Check the mail account behind `MAIL_USER` / `MAIL_PASS`: is it blocked, over its daily sending limit, or did the app password expire or get revoked? Sign in to that account as `<MAIL_ACCOUNT_OWNER>`.
-3. Ask recipients to check spam and the sender address. A new sender or a spike can land in spam; do not resend in a loop (each resend counts against the limit).
-4. If the credentials changed, update the Railway variable and redeploy:
+2. Check the **Brevo console** as `<MAIL_ACCOUNT_OWNER>`:
+   - Transactional > Logs: is the message listed, delivered, deferred or bounced?
+   - Blocked contacts / blocklist: is the recipient blocked after a bounce or a complaint?
+   - Daily quota: the free plan allows **300 e-mails per day**; over that, sends are refused until the next day (upgrade is the owner's spend call).
+   - Is the SMTP key behind `MAIL_PASS` still active (not revoked or regenerated)?
+3. Ask recipients to check spam and the sender address. The domain is authenticated (SPF, DKIM, DMARC `p=none`), but a spike can still land in spam; do not resend in a loop (each resend counts against the 300 per day).
+4. If the credentials changed, update the Railway variable (Railway > `hms-backend-core` > Variables > `MAIL_PASS`) and redeploy. CLI alternative:
    ```bash
-   railway variables -s hms-backend-core -e prod --set "MAIL_PASS=<new-app-password>"
+   railway variables -s hms-backend-core -e prod --set "MAIL_PASS=<new-smtp-key>"
    ```
    Never type the real value into a document or chat.
 5. Workaround: SMS codes, or in-person hand-over of the code by the registrar.
@@ -144,12 +168,20 @@ Trigger: errors started right after a deploy or a sync to `main`. Level per impa
    ```bash
    git fetch origin && git log --oneline -n 5 origin/main
    ```
-2. In Railway, open `hms-backend-core` > Deployments, pick the last SUCCESS deployment built from the rollback commit, and **Redeploy** it. Do the same for `hms-frontend-prod` if the portal changed. If no such deployment is kept, redeploy from source at that commit (the CLI deploys the local checkout, so check out the commit in a clean worktree, not on the shared branch):
-   ```bash
-   git worktree add ../hms-rollback <rollback-sha>
-   cd ../hms-rollback && railway up -s hms-backend-core -e prod
-   ```
-3. **Check migrations first.** If the bad release ran a database migration, the old code may not match the new schema. Read the release's migration list: additive changes are safe to roll back over; a destructive or renaming migration is not. In that case do not roll back blindly: go to the database restore (§ 8bis) or fix forward.
+2. **Roll back in the Railway UI.**
+   - Railway prod project > `hms-backend-core` > Deployments. The top row is ACTIVE.
+   - Pick the first row below it that is **not** « SKIPPED »: skipped rows were never built (« No changes to watched files »).
+   - « REMOVED » only means the deployment was replaced by a newer one; it can still be restored.
+   - Match its commit to the G2 rollback point (step 1).
+   - Click ⋮ > **Rollback** (or **Redeploy**) and wait until the row shows ACTIVE (1-2 min).
+   - Do the same on `hms-frontend-prod` if the portal changed.
+   - Note: Ctrl+K in Railway only searches; it does not run actions.
+   - If no suitable deployment is kept, redeploy from source at that commit (the CLI deploys the local checkout, so check out the commit in a clean worktree, not on the shared branch):
+     ```bash
+     git worktree add ../hms-rollback <rollback-sha>
+     cd ../hms-rollback && railway up -s hms-backend-core -e prod
+     ```
+3. **Check migrations first.** Read the line « migrations: additive only / destructive » in the G2 sync note (the sync record `docs/releases/<date>-sync-<n>.md`, generated by the sync-evidence workflow). If the bad release ran a database migration, the old code may not match the new schema: additive changes are safe to roll back over; a destructive or renaming migration is not. A « destructive » flag is a conservative text scan (DROP, RENAME, ALTER … TYPE, DELETE), so read the listed files before deciding. In that case do not roll back blindly: go to the database restore (§ 8bis) or fix forward. Records written before this line existed list the added migrations under « Added migrations »; read those.
 4. Verify: health 200 on API and portal, one login, the synthetic checks green for 10 min. The scorecard G2 row shows this was rehearsed on 2026-11-26 (sync #13 back to #12 and forward).
 5. Record the bad commit and open the fix as a normal PR against `develop`. Do not re-sync until the fix is verified on dev.
 
@@ -170,22 +202,30 @@ Signs: a user sees another patient's or hospital's data; a credential or key see
 
 ## 8bis. Playbook — database restore
 
-Use only for data loss or corruption, after a rollback cannot fix it. Level: SEV1. The full procedure is `disaster-recovery.md` § 3 (point-in-time restore into a new database, never over the live one); the measured drill is `dr-drill-2026-11-26-dev.md`. Summary for the commander:
+Use only for data loss or corruption, after a rollback cannot fix it. Level: SEV1. Click path for the commander, at the same level as § 7. The full procedure is `disaster-recovery.md` § 3 (point-in-time restore into a new database, never over the live one); the measured drill is `dr-drill-2026-11-26-dev.md`.
 
-1. **Freeze writes**: read-only mode (`/super-admin/emergency`) so nothing new is written while you decide.
-2. **Choose the restore point**: the last moment before the bad event (PITR target, one minute before) or the latest daily volume backup. Decide with `<OWNER_NAME>` how much data loss is acceptable: RTO and RPO are **not yet agreed** by the owner (scorecard O3). Until agreed, the working targets are RPO up to 24 h with PITR much closer, RTO 30 min for a service-level restore.
-3. **Restore into a new Postgres service**, leave the damaged one untouched for forensics.
-4. **Validate before cutover**:
+**Targets (scorecard O3, decided as option B): RPO 1 h, RTO 1 h.** Point-in-time recovery normally loses far less than the RPO; the RTO covers the whole path below.
+
+1. **Freeze writes, only with the owner's word.** Portal > `/super-admin/emergency` > « Mode lecture seule (maintenance) ». Reads stay up, writes return 503. Tell the clinic (§ 10, read-only message).
+2. **Restore to a NEW Postgres service at a point in time one minute before the bad event.** Railway prod project > Postgres service > Backups > restore to a point in time (or the latest daily volume backup if the event time is unknown) into a **new** service. Never restore over the live one; leave the damaged one untouched.
+3. **Validate before cutover**, in the new service:
    ```bash
    psql "$RESTORE_DB_URL" -c "SELECT id, filename, dateexecuted FROM databasechangelog ORDER BY dateexecuted DESC LIMIT 5;"
    psql "$RESTORE_DB_URL" -c "SELECT COUNT(*) FROM clinical.patients WHERE is_deleted = FALSE;"
    ```
-   Compare with the expected release and with counts from before the incident.
-5. **Check encryption**: the backend must use the same `APP_ENCRYPTION_KEY` that wrote the data; otherwise protected columns read as garbage (`disaster-recovery.md` § 3.3 and § 7). Confirm the key is escrowed (open item in O3).
-6. **Cut over**: point `DATABASE_URL` of `hms-backend-core` to the restored instance; Railway redeploys. Check health, a login, one patient record, one uploaded document.
-7. **Reconcile the gap**: records written between the restore point and the incident are lost from the database. Ask the hospital which entries to re-enter; list them in the record.
-8. Keep the damaged instance read-only for at least one business day, then decommission with the owner's word.
-9. Lift read-only mode, tell the hospital (§ 10), close with § 11.
+   The latest changelog entry must match the release running on prod; the counts must match what you knew before the incident.
+4. **Check the encryption key is the same.** `hms-backend-core` must use the same `APP_ENCRYPTION_KEY` that wrote the data; otherwise protected columns read as garbage (`disaster-recovery.md` § 3.3 and § 7). Compare against the escrowed copy (escrow still unverified, § 13).
+5. **Switch `DATABASE_URL` over.** Railway > `hms-backend-core` > Variables > `DATABASE_URL` = the new service > deploy. Check health, one login, one patient record, one uploaded document.
+6. **Reconcile the gap with the clinic.** Records written between the restore point and the incident are not in the new database. Ask the clinic which entries to re-enter; list them in the record (§ 11).
+7. **Keep the damaged database for one business day** (read-only, untouched, for forensics), then decommission it only with the owner's word.
+8. Lift read-only mode (owner's word), tell the clinic (§ 10, restored message), close with § 11.
+
+## 8ter. Ce que Claude peut faire pendant un incident
+
+Claude (l'assistant de code) aide, mais ne décide ni n'agit sur la prod.
+
+- **Sans l'accord du propriétaire** : lancer les contrôles de santé, lire les journaux, trouver le commit de retour et ses migrations, préparer les commandes de restauration (sans les exécuter), rédiger le message à la clinique et la fiche d'incident.
+- **Seulement sur la parole du propriétaire** : retour en arrière (rollback), changement de variable, mode lecture seule, restauration et bascule. Claude ne déclenche jamais lui-même le mode lecture seule ni une action d'urgence.
 
 ## 9. Escalation (who, when)
 
@@ -196,7 +236,7 @@ Use only for data loss or corruption, after a rollback cannot fix it. Level: SEV
 | Any suspected personal-data exposure | `<ADVISER>` | phone, immediately |
 | Railway outage or account problem | `<RAILWAY_OWNER>`, Railway support | support ticket, status page |
 | SMS failing and Ikoddi is the cause | `<IKODDI_CONTACT>` | phone or e-mail |
-| E-mail account blocked | `<MAIL_ACCOUNT_OWNER>` | provider console |
+| E-mail account blocked or over quota | `<MAIL_ACCOUNT_OWNER>` | Brevo console |
 | Spend needed (scale, upgrade) | Owner decides | — |
 | Clinical impact or doubt | `<CLINICAL_LEAD>` at the hospital | phone |
 
@@ -209,6 +249,12 @@ Principes : dire ce qui ne marche pas, ce qui marche encore, ce que le personnel
 **Premier message (panne ou service dégradé)**
 > Objet : e-Keneya — incident en cours (niveau `<1/2>`)
 > Bonjour, à `<HEURE>` nous avons constaté que `<ce qui ne marche pas, en une phrase>`. Nous travaillons dessus. Ce qui fonctionne encore : `<…>`. **Ce que vous devez faire maintenant :** passez en procédure papier pour `<admissions, prescriptions, résultats…>`, notez l'heure de chaque acte, et conservez les feuilles pour la saisie ultérieure. En cas d'urgence vitale, ne dépendez pas du système. Prochain point à `<HEURE>`. Contact : `<OWNER_NAME>`, `<TÉLÉPHONE>`.
+
+**Version courte (SMS ou WhatsApp) — panne**
+> e-Keneya est indisponible depuis `HH:MM`. Nous rétablissons le service. Passez à la procédure papier. Prochain point dans 30 min.
+
+**Version courte (SMS ou WhatsApp) — rétabli**
+> e-Keneya est rétabli depuis `HH:MM`. Vous pouvez de nouveau enregistrer. Ressaisissez les actes notés sur papier. Merci de signaler toute anomalie.
 
 **Mode lecture seule activé**
 > Le système est en mode lecture seule : vous pouvez consulter les dossiers, mais pas enregistrer. Notez sur papier tout ce qui doit être enregistré, nous vous préviendrons dès que la saisie sera à nouveau possible.
@@ -290,10 +336,12 @@ Optional but stronger evidence (needs the owner present, off-peak, announced to 
 
 When the table is complete, update the O5 row of `docs/qa/go-live-scorecard.md` with the date and the result.
 
-## 13. Known gaps this runbook cannot close (as of 2026-12-04)
+## 13. Known gaps this runbook cannot close (as of 2026-12-05)
 
-- RTO and RPO are not agreed by the owner; no drill has restored a real prod backup (O3).
+- O3 is decided (option B: RPO 1 h, RTO 1 h), but no drill has restored a real prod backup, so the RTO is unproven on prod.
 - The daily copy job for uploads and the escrow of the encryption key are unverified (O3).
 - `disaster-recovery.md` still describes the older Railway backup state; correct it after the first real prod restore drill.
-- No named backup person yet; the whole chain depends on one phone.
+- A backup person is now named (`<BACKUP_PERSON>`, in the private copy only); until the chain is tested end to end, treat the setup as one phone plus one backup.
+- **New: the Ikoddi SMS balance is shared** with another of the owner's projects, and nothing alerts on a low balance. A follow-up is to read the balance from the Ikoddi API if it exposes one; no balance endpoint is documented publicly (the backend client only uses the send and OTP routes), so ask Ikoddi support. Until then, check the dashboard by hand (§ 5 step 1).
 - `SMS_PROVIDER` takes `ikoddi` (prod default since 2026-12-04) or `orange` (fallback). Add both to `railway-env-matrix.md`.
+- The `migrations:` line exists only in sync records generated after this change; earlier records need a manual read of « Added migrations ».

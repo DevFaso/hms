@@ -16,6 +16,7 @@ SYNC = re.compile(r'Sync develop ([0-9a-f]{7,40}) into main \(sync #(\d+)\)')
 PR = re.compile(r'^Merge pull request #(\d+) from ')
 MIGRATION = re.compile(r'^hospital-core/src/main/resources/db/migration/V\d+__[^/]+\.sql$')
 MIGRATION_ROOT = 'hospital-core/src/main/resources/db/migration/'
+DESTRUCTIVE = re.compile(r'\bDROP\b|\bRENAME\b|\bALTER\b[^;]*?\bTYPE\b|\bDELETE\b', re.IGNORECASE)
 EVIDENCE_START = '<!-- sync-evidence:start -->'
 EVIDENCE_END = '<!-- sync-evidence:end -->'
 PENDING = {'pending', 'queued', 'in_progress', 'waiting', 'requested'}
@@ -101,6 +102,17 @@ def commit(ref):
     return git('rev-parse', '--verify', ref + '^{commit}')
 
 
+def destructive_migrations(head, paths):
+    # Conservative text scan: a flagged file is a reason to read it before a
+    # rollback, not proof of data loss (an idempotent DROP IF EXISTS is flagged too).
+    flagged = []
+    for path in paths:
+        text = re.sub(r'--[^\n]*|/\*.*?\*/', ' ', git('show', f'{head}:{path}'), flags=re.DOTALL)
+        if DESTRUCTIVE.search(text):
+            flagged.append(path)
+    return flagged
+
+
 def inspect_sync(ref, number):
     head = commit(ref)
     parents = git('show', '-s', '--format=%P', head).split()
@@ -125,7 +137,7 @@ def inspect_sync(ref, number):
     # A stacked feature can introduce a merge older than previous main. Its
     # committer date, not just rollback date, bounds the PR inventory safely.
     since = min(datetime.fromisoformat(value) for value in dates).astimezone(timezone.utc).isoformat()
-    return dict(number=number, main=head, develop=develop, rollback=rollback, date=date, inventory_since=since, prs=sorted(pull_requests), migrations=sorted(migrations), migration_changes=[row for row in changes if not (row[0] == 'A' and MIGRATION.fullmatch(row[1]))], introduced=git('rev-list', f'{rollback}..{develop}').splitlines())
+    return dict(number=number, main=head, develop=develop, rollback=rollback, date=date, inventory_since=since, prs=sorted(pull_requests), migrations=sorted(migrations), destructive=destructive_migrations(head, sorted(migrations)), migration_changes=[row for row in changes if not (row[0] == 'A' and MIGRATION.fullmatch(row[1]))], introduced=git('rev-list', f'{rollback}..{develop}').splitlines())
 
 
 def included_prs(data):
@@ -283,6 +295,14 @@ def public_evidence_rows(rows, sha):
         yield name, public_state, safe_link
 
 
+def migration_line(data):
+    changed = [row for row in data.get('migration_changes', []) if not row[-1].endswith('/changelog.xml')]
+    flagged = list(data.get('destructive', [])) + [one_line(' → '.join(row)) for row in changed]
+    if not flagged:
+        return 'migrations: additive only'
+    return 'migrations: destructive — read before rolling back: ' + ', '.join(f'`{item}`' for item in flagged)
+
+
 def render(data, prs, evidence):
     url = f'https://github.com/{REPO}'
     lines = [f'# Sync #{data["number"]} — {data["date"]}', '',
@@ -291,6 +311,7 @@ def render(data, prs, evidence):
              f'- Develop commit included: [`{data["develop"]}`]({url}/commit/{data["develop"]})',
              f'- Rollback point (previous main): [`{data["rollback"]}`]({url}/commit/{data["rollback"]})', '',
              'The rollback point identifies code only. Database migrations and data changes require the reviewed recovery runbook; this record never reverses them.', '',
+             migration_line(data), '',
              '## Included pull requests', '']
     lines.extend(f'- [#{number}]({url}/pull/{number})' for number, title in prs)
     if not prs:
