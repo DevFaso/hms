@@ -16,7 +16,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Set;
@@ -34,6 +33,7 @@ public class BloodStockAlertScheduler {
     private final UserRoleHospitalAssignmentRepository assignments;
     private final InBasketService inbox;
     private final Clock clock;
+    private final BloodStockAlertOccurrences occurrences;
 
     @Value("${hms.transfusion.stock.minimum-units:2}")
     private int minimum = 2;
@@ -44,12 +44,16 @@ public class BloodStockAlertScheduler {
     @SchedulerLock(name = "BloodStockAlertScheduler.sweep", lockAtMostFor = "PT30M")
     public void sweep() {
         LocalDate today = LocalDate.now(clock);
-        var alerts = stock.findStockAlerts(today, today.plusDays(warningDays), minimum);
-        for (var group : alerts) {
+        var levels = stock.findStockLevels(today, today.plusDays(warningDays));
+        for (var group : levels) {
+            var occurrence = occurrences.observe(group, minimum);
+            if (occurrence == null) {
+                continue;
+            }
             var recipients = assignments.findLiveUsersAtHospitalWithRoleCodes(group.getHospitalId(), ROLES);
             for (var recipient : recipients) {
                 try {
-                    inbox.createItem(item(today, group, recipient.getId()));
+                    inbox.createItem(item(occurrence, group, recipient.getId()));
                 } catch (RuntimeException ex) {
                     log.error("Blood stock alert delivery failed at hospital {}", group.getHospitalId(), ex);
                 }
@@ -57,11 +61,9 @@ public class BloodStockAlertScheduler {
         }
     }
 
-    private CreateInBasketItemRequest item(LocalDate today, BloodUnitRepository.StockLevel group, UUID recipient) {
+    private CreateInBasketItemRequest item(UUID occurrence, BloodUnitRepository.StockLevel group, UUID recipient) {
         var item = new CreateInBasketItemRequest();
-        String cohort = String.join("/", group.getHospitalId().toString(), group.getProduct(), group.getAbo(), group.getRh());
-        String occurrence = today + "/" + cohort + "/" + group.getAvailable() + "/" + group.getExpiring();
-        item.setReferenceId(UUID.nameUUIDFromBytes(occurrence.getBytes(StandardCharsets.UTF_8)));
+        item.setReferenceId(occurrence);
         item.setReferenceType("BLOOD_STOCK_ALERT");
         item.setRecipientUserId(recipient);
         item.setHospitalId(group.getHospitalId());

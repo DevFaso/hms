@@ -27,7 +27,8 @@ class BloodStockAlertSchedulerTest {
         var assignments = mock(UserRoleHospitalAssignmentRepository.class);
         var inbox = mock(InBasketService.class);
         var clock = Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"), ZoneOffset.UTC);
-        var scheduler = new BloodStockAlertScheduler(stock, assignments, inbox, clock);
+        var occurrences = mock(BloodStockAlertOccurrences.class);
+        var scheduler = new BloodStockAlertScheduler(stock, assignments, inbox, clock, occurrences);
         var group = mock(BloodUnitRepository.StockLevel.class);
         var hospital = UUID.randomUUID();
         when(group.getHospitalId()).thenReturn(hospital);
@@ -37,7 +38,8 @@ class BloodStockAlertSchedulerTest {
         when(group.getAvailable()).thenReturn(2L);
         when(group.getExpiring()).thenReturn(1L);
         var today = LocalDate.now(clock);
-        when(stock.findStockAlerts(today, today.plusDays(7), 2)).thenReturn(List.of(group));
+        when(occurrences.observe(group, 2)).thenReturn(UUID.randomUUID());
+        when(stock.findStockLevels(today, today.plusDays(7))).thenReturn(List.of(group));
         var user = new User();
         user.setId(UUID.randomUUID());
         when(assignments.findLiveUsersAtHospitalWithRoleCodes(eq(hospital), anySet())).thenReturn(List.of(user));

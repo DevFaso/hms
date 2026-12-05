@@ -39,10 +39,8 @@ public interface BloodUnitRepository extends JpaRepository<BloodUnit, UUID> {
                count(*) FILTER (WHERE usable AND expires_on <= :through) AS expiring
         FROM inventory
         GROUP BY hospital_id, product_type, abo_group, rh_factor
-        HAVING count(*) FILTER (WHERE usable) <= :minimum OR count(*) FILTER (WHERE usable AND expires_on <= :through) > 0
         """, nativeQuery = true)
-    List<StockLevel> findStockAlerts(@Param("today") LocalDate today, @Param("through") LocalDate through,
-                                     @Param("minimum") int minimum);
+    List<StockLevel> findStockLevels(@Param("today") LocalDate today, @Param("through") LocalDate through);
 
     /** The label on the bag is unique per facility — enforced by uq_blood_unit_number. */
     Optional<BloodUnit> findByHospital_IdAndUnitNumber(UUID hospitalId, String unitNumber);
