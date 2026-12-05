@@ -18,6 +18,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.UUID;
+import com.example.hms.security.ClinicalActor;
+import com.example.hms.service.support.LabValueRedaction;
 
 /**
  * Patient-scoped culture reports for the chart's Microbiology tab (P3 #19).
@@ -56,7 +58,7 @@ public class PatientMicroCultureController {
         UUID scope = authUtils.resolveHospitalScope(auth, hospitalId, null, false);
         List<MicroCultureResponseDTO> cultures = microCultureService.getForPatient(patientId, scope);
         // QA D5020 (class of D4152): an administrator reads the report's routing facts, not its growth or organisms.
-        return ResponseEntity.ok(com.example.hms.security.ClinicalActor.isAdministrativeLabReader()
-            ? com.example.hms.service.support.LabValueRedaction.microCultures(cultures) : cultures);
+        return ResponseEntity.ok(ClinicalActor.isAdministrativeLabReader()
+            ? LabValueRedaction.microCultures(cultures) : cultures);
     }
 }

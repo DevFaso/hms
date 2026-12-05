@@ -1,5 +1,7 @@
 package com.example.hms.controller;
 
+import com.example.hms.service.support.LabValueRedaction;
+import com.example.hms.security.ClinicalActor;
 import com.example.hms.controller.support.ControllerAuthUtils;
 import com.example.hms.controller.support.RecordsWithheldHeaders;
 import com.example.hms.payload.dto.lab.PatientLabResultResponseDTO;
@@ -66,8 +68,8 @@ public class PatientLabResultController {
             .getLabResultsForPatient(patientId, resolvedHospitalId, safeLimit, isLaboratoryStaff(auth));
         // QA D504: a list narrowed by the patient's opt-out says so.
         // QA D5020 (class of D4152): an administrator reads which test, when and by whom, never the value.
-        if (com.example.hms.security.ClinicalActor.isAdministrativeLabReader()) {
-            results = com.example.hms.service.support.LabValueRedaction.patientLabResults(results);
+        if (ClinicalActor.isAdministrativeLabReader()) {
+            results = LabValueRedaction.patientLabResults(results);
         }
         return ResponseEntity.ok().headers(recordsWithheld.forRead(auth, patientId, resolvedHospitalId)).body(results);
     }
@@ -78,7 +80,8 @@ public class PatientLabResultController {
         "ROLE_LAB_DIRECTOR", "ROLE_QUALITY_MANAGER");
 
     static boolean isLaboratoryStaff(Authentication auth) {
-        return auth != null && auth.getAuthorities() != null && auth.getAuthorities().stream()
-            .anyMatch(a -> LAB_AUTHORITIES.contains(a.getAuthority()));
+        // QA D5020 review (F1): the laboratory role must be the caller's own where the request acts; a
+        // super-admin's inherited lab role never opens unreleased values.
+        return auth != null && ClinicalActor.holdsOwnRoleWhereTheRequestActs(auth, LAB_AUTHORITIES);
     }
 }

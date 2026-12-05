@@ -32,6 +32,8 @@ public final class LabResultAdministrativeView {
             .labTestCode(clinical.getLabTestCode())
             .labTestName(clinical.getLabTestName())
             .labTestDefinitionMissing(clinical.isLabTestDefinitionMissing())
+            // QA D5020: the screens print « Non affiché » where the value would be.
+            .valueWithheld(true)
             .patientId(clinical.getPatientId())
             .patientFullName(clinical.getPatientFullName())
             .patientMrn(clinical.getPatientMrn())

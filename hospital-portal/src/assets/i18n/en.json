@@ -3375,6 +3375,7 @@
     "DAYS": "{{days}} d {{hours}} h"
   },
   "COMMON": {
+    "VALUE_WITHHELD": "Withheld",
     "ACTION": "Action",
     "ACTIONS": "Actions",
     "ACTIVE": "Active",

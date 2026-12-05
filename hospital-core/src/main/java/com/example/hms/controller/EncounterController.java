@@ -501,10 +501,8 @@ public class EncounterController {
         @PathVariable UUID encounterId,
         Locale locale
     ) {
-        AfterVisitSummaryDTO avs = encounterService.getAfterVisitSummary(encounterId);
-        // QA D5020 (class of D4152): an administrator's copy names the tests ordered, not their values.
-        return ResponseEntity.ok(com.example.hms.security.ClinicalActor.isAdministrativeLabReader()
-            ? com.example.hms.service.support.LabValueRedaction.afterVisitSummary(avs) : avs);
+        // QA D5020: the service takes the values out for an administrator (EncounterServiceImpl).
+        return ResponseEntity.ok(encounterService.getAfterVisitSummary(encounterId));
     }
     @PostMapping(value = "/{encounterId}/notes", consumes = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR','NURSE','MIDWIFE')")

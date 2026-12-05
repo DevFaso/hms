@@ -12,6 +12,9 @@ import com.example.hms.payload.dto.LabResultResponseDTO;
 import com.example.hms.payload.dto.LabResultSignatureRequestDTO;
 import com.example.hms.service.CriticalValueNotificationService;
 import com.example.hms.service.LabResultService;
+import com.example.hms.security.ClinicalActor;
+import com.example.hms.service.support.LabResultAdministrativeView;
+import com.example.hms.service.support.LabValueRedaction;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -99,8 +102,11 @@ public class LabResultController {
             @PathVariable UUID id,
             @RequestHeader(name = "Accept-Language", required = false) Locale locale,
             org.springframework.security.core.Authentication auth) {
-        return ResponseEntity.ok(labResultService.getLabResultById(id, locale,
-            PatientLabResultController.isLaboratoryStaff(auth)));
+        LabResultResponseDTO result = labResultService.getLabResultById(id, locale,
+            PatientLabResultController.isLaboratoryStaff(auth));
+        // QA D5020 review (F1): a super-admin reaches this through inherited roles; an administrator reads no value.
+        return ResponseEntity.ok(ClinicalActor.isAdministrativeLabReader()
+            ? LabResultAdministrativeView.criticalResult(result) : result);
     }
 
     @GetMapping
@@ -117,10 +123,8 @@ public class LabResultController {
         Page<LabResultResponseDTO> results = labResultService.getLabResultsPage(
             pageable, locale, patientId, labOrderId, PatientLabResultController.isLaboratoryStaff(auth));
         // QA D5020 (class of D4152): a super-admin with no lab-value role of their own browses the rows, not values.
-        return ResponseEntity.ok(ApiResponseWrapper.success(
-            com.example.hms.security.ClinicalActor.isAdministrativeLabReader()
-                ? results.map(com.example.hms.service.support.LabResultAdministrativeView::criticalResult)
-                : results));
+        return ResponseEntity.ok(ApiResponseWrapper.success(ClinicalActor.isAdministrativeLabReader()
+            ? results.map(LabResultAdministrativeView::criticalResult) : results));
     }
 
     @GetMapping("/pending-release")
@@ -129,7 +133,10 @@ public class LabResultController {
     public ResponseEntity<ApiResponseWrapper<Page<LabResultResponseDTO>>> getPendingRelease(
             @PageableDefault(size = 20, sort = "resultDate") Pageable pageable,
             @RequestHeader(name = "Accept-Language", required = false) Locale locale) {
-        return ResponseEntity.ok(ApiResponseWrapper.success(labResultService.getPendingRelease(pageable, locale)));
+        Page<LabResultResponseDTO> pending = labResultService.getPendingRelease(pageable, locale);
+        // QA D5020 review (F1): the release worklist without values for an administrator (inherited lab role).
+        return ResponseEntity.ok(ApiResponseWrapper.success(ClinicalActor.isAdministrativeLabReader()
+            ? pending.map(LabResultAdministrativeView::criticalResult) : pending));
     }
 
     @PutMapping("/{id}")
@@ -249,8 +256,11 @@ public class LabResultController {
             @RequestHeader(name = "Accept-Language", required = false) Locale locale,
             org.springframework.security.core.Authentication auth) {
         // QA D211: the same released-only rule as GET /{id}.
-        return ResponseEntity.ok(labResultService.compareLabResults(id, locale,
-            PatientLabResultController.isLaboratoryStaff(auth)));
+        LabResultComparisonDTO comparison = labResultService.compareLabResults(id, locale,
+            PatientLabResultController.isLaboratoryStaff(auth));
+        // QA D5020 review (F1): an administrator reads which test and when, not the values or their change.
+        return ResponseEntity.ok(ClinicalActor.isAdministrativeLabReader()
+            ? LabValueRedaction.comparison(comparison) : comparison);
     }
 
     @GetMapping("/patient/{patientId}/test/{testDefinitionId}/compare-sequential")
@@ -261,8 +271,11 @@ public class LabResultController {
             @PathVariable UUID testDefinitionId,
             @RequestHeader(name = "Accept-Language", required = false) Locale locale,
             org.springframework.security.core.Authentication auth) {
-        return ResponseEntity.ok(labResultService.compareSequentialResults(patientId, testDefinitionId, locale,
-            PatientLabResultController.isLaboratoryStaff(auth)));
+        List<LabResultComparisonDTO> comparisons = labResultService.compareSequentialResults(patientId,
+            testDefinitionId, locale, PatientLabResultController.isLaboratoryStaff(auth));
+        // QA D5020 review (F1): an administrator reads which test and when, not the values or their change.
+        return ResponseEntity.ok(ClinicalActor.isAdministrativeLabReader()
+            ? LabValueRedaction.comparisons(comparisons) : comparisons);
     }
 
     @GetMapping("/hospital/{hospitalId}/critical")
@@ -287,22 +300,15 @@ public class LabResultController {
         return ResponseEntity.ok(forCaller(labResultService.getCriticalResultsRequiringAcknowledgment(hospitalId, locale)));
     }
 
-    /** The roles that read a critical value itself on the two critical lists. */
-    private static final String[] CRITICAL_VALUE_READERS =
-        {"DOCTOR", "LAB_SCIENTIST", "LAB_DIRECTOR", "QUALITY_MANAGER", "NURSE", "MIDWIFE"};
-
     /**
      * QA D4152 (coordinator's decision): an administrator (a hospital admin, or a super-admin, holding no clinical
      * or laboratory role of their own) reads the critical lists without the value: the test, the patient, the
-     * times, the acknowledgement and who gave it ({@link com.example.hms.service.support.LabResultAdministrativeView}).
+     * times, the acknowledgement and who gave it ({@link LabResultAdministrativeView}).
      */
     private static List<LabResultResponseDTO> forCaller(List<LabResultResponseDTO> results) {
-        org.springframework.security.core.Authentication auth =
-            org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
-        if (com.example.hms.security.ClinicalActor.holdsOwnRoleQuietly(auth, CRITICAL_VALUE_READERS)) {
-            return results;
-        }
-        return com.example.hms.service.support.LabResultAdministrativeView.criticalResults(results);
+        // QA D5020 review: the one predicate for every admin read (own roles where the request acts).
+        return ClinicalActor.isAdministrativeLabReader()
+            ? LabResultAdministrativeView.criticalResults(results) : results;
     }
 
     /** QA D429: the lab audit row names the event, the result and its patient. Ids only. */

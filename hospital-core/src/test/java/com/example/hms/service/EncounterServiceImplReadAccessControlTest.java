@@ -303,6 +303,33 @@ class EncounterServiceImplReadAccessControlTest {
         }
 
         @Test
+        @DisplayName("QA D5020 review (F5): a patient whose account is also a hospital admin keeps their own values")
+        void d5020_anAdministratorReadingTheirOwnSummaryKeepsTheValues() {
+            authenticateAs("ROLE_PATIENT", "ROLE_HOSPITAL_ADMIN");
+            Encounter mine = encounterAt(hospital, callerPatient, true);
+            AfterVisitSummarySections sections = org.mockito.Mockito.mock(AfterVisitSummarySections.class);
+            org.mockito.Mockito.doAnswer(call -> {
+                AfterVisitSummaryDTO target = call.getArgument(1);
+                target.setOrderedTests(new java.util.ArrayList<>(List.of(AfterVisitSummaryDTO.OrderedTest.builder()
+                    .kind("LAB").name("Glycémie")
+                    .results(new java.util.ArrayList<>(List.of(AfterVisitSummaryDTO.TestResult.builder()
+                        .value("1.4").unit("g/L").abnormalFlag("ABNORMAL_HIGH").build())))
+                    .build())));
+                return null;
+            }).when(sections).fill(any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
+            service.setAfterVisitSummarySections(sections);
+
+            AfterVisitSummaryDTO avs = service.getAfterVisitSummary(mine.getId());
+
+            assertThat(avs.getOrderedTests()).singleElement()
+                .satisfies(test -> assertThat(test.getResults()).singleElement().satisfies(result -> {
+                    assertThat(result.getValue()).isEqualTo("1.4");
+                    assertThat(result.getUnit()).isEqualTo("g/L");
+                    assertThat(result.getAbnormalFlag()).isEqualTo("ABNORMAL_HIGH");
+                }));
+        }
+
+        @Test
         @DisplayName("QA D224: a later read keeps the prescription summary and the education text")
         void laterReadKeepsTheCheckoutTexts() {
             authenticateAs("ROLE_PATIENT");

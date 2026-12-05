@@ -1,5 +1,7 @@
 package com.example.hms.fhir.provider;
 
+import com.example.hms.fhir.AdministrativeLabResourceView;
+import com.example.hms.security.ClinicalActor;
 import com.example.hms.security.tenant.ActingScopeResolver;
 import ca.uhn.fhir.rest.annotation.IdParam;
 import ca.uhn.fhir.rest.annotation.OptionalParam;
@@ -100,6 +102,8 @@ public class ObservationFhirResourceProvider implements IResourceProvider {
                 .filter(r -> ClinicalLabResultView.isReleasedAndCurrent(r,
                     labResultRepository.findByLabOrder_Id(r.getLabOrder().getId())))
                 .map(mapper::toFhir)
+                // QA D5020 review (F2): an administrator reads the Observation without its value.
+                .map(o -> ClinicalActor.isAdministrativeLabReader() ? AdministrativeLabResourceView.labObservation(o) : o)
                 .orElseThrow(() -> new ResourceNotFoundException(id));
         }
         if (idPart.startsWith(VITAL_PREFIX)) {
@@ -149,10 +153,15 @@ public class ObservationFhirResourceProvider implements IResourceProvider {
                 .forEach(v -> out.addAll(mapper.toFhir(v)));
         }
         if (wantsLabs) {
+            boolean administrative = ClinicalActor.isAdministrativeLabReader();
             ClinicalLabResultView.releasedAndCurrent(labResultRepository.findPageByLabOrder_Patient_IdAndLabOrder_Hospital_Id(
                     patientId, hospitalId, PageRequest.of(0, MAX_LAB_RESULTS_PER_PATIENT, LAB_NEWEST_FIRST)).getContent())
                 .forEach(r -> {
                     Observation mapped = mapper.toFhir(r);
+                    // QA D5020 review (F2): an administrator reads the Observation without its value.
+                    if (mapped != null && administrative) {
+                        AdministrativeLabResourceView.labObservation(mapped);
+                    }
                     if (mapped != null) out.add(mapped);
                 });
         }
@@ -226,6 +235,10 @@ public class ObservationFhirResourceProvider implements IResourceProvider {
         }
         LabResult saved = writeService.updateLabResult(idPart, resource);
         Observation rendered = mapper.toFhir(saved);
+        // QA D5020: a super-admin may write a note; the answer does not hand back the stored value.
+        if (ClinicalActor.isAdministrativeLabReader()) {
+            rendered = AdministrativeLabResourceView.labObservation(rendered);
+        }
         return new MethodOutcome()
             .setId(new IdType("Observation", rendered != null && rendered.getId() != null
                 ? rendered.getId() : idPart))

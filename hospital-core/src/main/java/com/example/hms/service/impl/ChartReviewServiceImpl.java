@@ -56,6 +56,8 @@ import com.example.hms.service.recordaccess.SensitivityClassifier;
 import com.example.hms.security.context.HospitalContextHolder;
 import java.util.Set;
 import com.example.hms.service.recordaccess.BreakGlassGate;
+import com.example.hms.security.ClinicalActor;
+import com.example.hms.service.support.LabValueRedaction;
 
 /**
  * Aggregates the six clinical sections shown in the Chart Review viewer
@@ -180,8 +182,8 @@ public class ChartReviewServiceImpl implements ChartReviewService {
         List<ResultEntryDTO> results = loadResults(patient.getId(), hospitalId, readable, sources, release, patientCopy, restricted);
         // QA D5020 (class of D4152): an administrator's chart (and its record PDF) lists the tests, not the values;
         // the timeline's result line is built from these rows. A release copy is the patient's, and keeps them.
-        if (!release && com.example.hms.security.ClinicalActor.isAdministrativeLabReader()) {
-            com.example.hms.service.support.LabValueRedaction.chartResults(results);
+        if (!release && ClinicalActor.isAdministrativeLabReader()) {
+            LabValueRedaction.chartResults(results);
         }
         List<MedicationEntryDTO> medications = loadMedications(patient.getId(), hospitalId, readable, sources, restricted);
         List<ImagingEntryDTO> imaging = loadImaging(patient.getId(), hospitalId, readable, sources, patientCopy, restricted);

@@ -29,6 +29,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.LocalDateTime;
 import java.util.Locale;
 import java.util.UUID;
+import com.example.hms.security.ClinicalActor;
+import com.example.hms.service.support.LabResultAdministrativeView;
 
 /**
  * Inbound HL7v2 adapter endpoint.
@@ -182,8 +184,8 @@ public class Hl7InboundController {
             labOrderId, observations.size());
         // QA D5020 (class of D4152): the stored result answers with its trend and read-back values; an administrator
         // sending a message gets the routing facts of what was recorded, not the patient's values.
-        if (com.example.hms.security.ClinicalActor.isAdministrativeLabReader()) {
-            created = com.example.hms.service.support.LabResultAdministrativeView.criticalResult(created);
+        if (ClinicalActor.isAdministrativeLabReader()) {
+            created = LabResultAdministrativeView.criticalResult(created);
         }
         return ResponseEntity.status(201).body(ApiResponseWrapper.success(created));
     }

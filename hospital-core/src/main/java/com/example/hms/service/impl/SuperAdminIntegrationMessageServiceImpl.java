@@ -29,6 +29,8 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import com.example.hms.utility.Hl7ObservationValueMask;
+import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
@@ -123,7 +125,7 @@ public class SuperAdminIntegrationMessageServiceImpl implements SuperAdminIntegr
     /**
      * QA D5020 (class of D4152): the console is an administrator's screen. A message that can carry a lab result
      * (an ORU/OUL, or any text with an OBX segment) shows its structure, ids and codes with the observation values
-     * and comments masked ({@link com.example.hms.utility.Hl7ObservationValueMask}); the stored row is unchanged,
+     * and comments masked ({@link Hl7ObservationValueMask}); the stored row is unchanged,
      * so a replay sends the original.
      */
     static String consolePayload(IntegrationMessageEvent event) {
@@ -131,9 +133,9 @@ public class SuperAdminIntegrationMessageServiceImpl implements SuperAdminIntegr
         if (payload == null) {
             return null;
         }
-        String type = event.getMessageType() == null ? "" : event.getMessageType().trim().toUpperCase(java.util.Locale.ROOT);
+        String type = event.getMessageType() == null ? "" : event.getMessageType().trim().toUpperCase(Locale.ROOT);
         boolean mayCarryResult = type.startsWith("ORU") || type.startsWith("OUL") || payload.contains("OBX");
-        return mayCarryResult ? com.example.hms.utility.Hl7ObservationValueMask.mask(payload) : payload;
+        return mayCarryResult ? Hl7ObservationValueMask.mask(payload) : payload;
     }
 
     private Map<UUID, String> organizationNames(List<IntegrationMessageEvent> events) {

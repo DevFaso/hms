@@ -1,8 +1,12 @@
 package com.example.hms.service.support;
 
+import com.example.hms.payload.dto.LabResultComparisonDTO;
+import com.example.hms.payload.dto.LabResultTrendPointDTO;
 import com.example.hms.payload.dto.MicroCultureResponseDTO;
 import com.example.hms.payload.dto.chartreview.ChartReviewDTO;
 import com.example.hms.payload.dto.clinical.AfterVisitSummaryDTO;
+import com.example.hms.payload.dto.clinical.DoctorResultQueueItemDTO;
+import com.example.hms.payload.dto.clinical.PatientSnapshotDTO;
 import com.example.hms.payload.dto.lab.PatientLabResultResponseDTO;
 
 import java.util.List;
@@ -31,6 +35,7 @@ public final class LabValueRedaction {
         for (PatientLabResultResponseDTO row : rows) {
             if (row != null) {
                 row.setValue(null);
+                row.setValueWithheld(true);
                 row.setUnit(null);
                 row.setReferenceRange(null);
                 row.setNotes(null);
@@ -53,6 +58,7 @@ public final class LabValueRedaction {
         for (ChartReviewDTO.ResultEntryDTO row : rows) {
             if (row != null) {
                 row.setResultValue(null);
+                row.setValueWithheld(true);
                 row.setResultUnit(null);
                 row.setAbnormalFlag(null);
                 row.setAbnormalDirection(null);
@@ -124,5 +130,70 @@ public final class LabValueRedaction {
 
     public static List<MicroCultureResponseDTO> microCultures(List<MicroCultureResponseDTO> clinical) {
         return clinical == null ? List.of() : clinical.stream().map(LabValueRedaction::microCulture).toList();
+    }
+
+    /**
+     * Review of #1481 (F1): a comparison is the values and their change. An administrator keeps which test, for
+     * whom, and the dates of the points; the values, units, flags, ranges and the change itself go.
+     */
+    public static LabResultComparisonDTO comparison(LabResultComparisonDTO comparison) {
+        if (comparison == null) {
+            return null;
+        }
+        trendPoint(comparison.getCurrentResult());
+        trendPoint(comparison.getPreviousResult());
+        if (comparison.getTrendHistory() != null) {
+            comparison.getTrendHistory().forEach(LabValueRedaction::trendPoint);
+        }
+        comparison.setComparison(null);
+        comparison.setReferenceRanges(null);
+        return comparison;
+    }
+
+    public static List<LabResultComparisonDTO> comparisons(List<LabResultComparisonDTO> comparisons) {
+        if (comparisons == null) {
+            return List.of();
+        }
+        comparisons.forEach(LabValueRedaction::comparison);
+        return comparisons;
+    }
+
+    private static void trendPoint(LabResultTrendPointDTO point) {
+        if (point != null) {
+            point.setResultValue(null);
+            point.setResultUnit(null);
+            point.setSeverityFlag(null);
+        }
+    }
+
+    /** Review of #1481 (F1): the result review queue's rows, without the value or its reading. */
+    public static List<DoctorResultQueueItemDTO> resultQueue(List<DoctorResultQueueItemDTO> items) {
+        if (items == null) {
+            return List.of();
+        }
+        for (DoctorResultQueueItemDTO item : items) {
+            if (item != null) {
+                item.setResultValue(null);
+                item.setResultUnit(null);
+                item.setAbnormalFlag(null);
+                item.setAbnormalDirection(null);
+            }
+        }
+        return items;
+    }
+
+    /** Review of #1481 (F1): the patient drawer's latest labs, by test and date only. */
+    public static PatientSnapshotDTO snapshot(PatientSnapshotDTO snapshot) {
+        if (snapshot != null && snapshot.getLatestLabs() != null) {
+            for (PatientSnapshotDTO.LabItem lab : snapshot.getLatestLabs()) {
+                if (lab != null) {
+                    lab.setValue(null);
+                    lab.setUnit(null);
+                    lab.setFlag(null);
+                    lab.setAbnormalDirection(null);
+                }
+            }
+        }
+        return snapshot;
     }
 }

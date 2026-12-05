@@ -34,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.Set;
 
 @Slf4j
 @Service
@@ -238,7 +239,9 @@ public class InstrumentOutboxServiceImpl implements InstrumentOutboxService {
         auditPayloadRead(message, hospitalId);
         // QA D5020 (class of D4152): the HL7 text carries the result value (OBX-5); a caller with no laboratory
         // role of their own reads the routing facts only.
-        if (!ClinicalActor.holdsOwnRoleQuietly(SecurityContextHolder.getContext().getAuthentication(),
+        // Review of #1481: the laboratory role must be the caller's own where the request acts (never inherited,
+        // never from another hospital, never during a support session).
+        if (!ClinicalActor.holdsOwnRoleWhereTheRequestActs(SecurityContextHolder.getContext().getAuthentication(),
                 PAYLOAD_READERS)) {
             return withCommonFields(message).payloadWithheld(true).build();
         }
@@ -246,8 +249,8 @@ public class InstrumentOutboxServiceImpl implements InstrumentOutboxService {
     }
 
     /** The roles that read an outbox message's HL7 text, and with it the result value. */
-    static final String[] PAYLOAD_READERS =
-        {"LAB_TECHNICIAN", "LAB_SCIENTIST", "LAB_MANAGER", "LAB_DIRECTOR", "QUALITY_MANAGER"};
+    static final Set<String> PAYLOAD_READERS = Set.of("ROLE_LAB_TECHNICIAN", "ROLE_LAB_SCIENTIST",
+        "ROLE_LAB_MANAGER", "ROLE_LAB_DIRECTOR", "ROLE_QUALITY_MANAGER");
 
     /**
      * One DATA_ACCESS row per payload read — the house pattern for a PHI

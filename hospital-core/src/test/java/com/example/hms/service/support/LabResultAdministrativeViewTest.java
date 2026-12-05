@@ -28,7 +28,9 @@ class LabResultAdministrativeViewTest {
         "performingHospitalId", "performingLabName", "orderedByName", "resultDate", "released", "releasedAt",
         "acknowledged", "acknowledgedAt", "acknowledgedBy", "criticalNotifiedAt", "criticalEscalatedAt",
         "criticalEscalationLevel", "criticalReadBackAt", "criticalReadBackBy", "criticalAckRole",
-        "criticalAckChannel", "createdAt", "updatedAt", "supersedesResultId");
+        "criticalAckChannel", "createdAt", "updatedAt", "supersedesResultId",
+        // QA D5020: the copy says so, for the « Non affiché » cell.
+        "valueWithheld");
 
     private static final Set<String> NEVER = Set.of(
         "resultValue", "resultUnit", "referenceRanges", "gradedReferenceRange", "severityFlag", "notes",

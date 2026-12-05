@@ -1,5 +1,7 @@
 package com.example.hms.fhir.everything;
 
+import com.example.hms.fhir.AdministrativeLabResourceView;
+import com.example.hms.security.ClinicalActor;
 import com.example.hms.service.recordaccess.RestrictedVisitScope;
 import com.example.hms.service.recordaccess.NeverSentRule;
 import com.example.hms.security.tenant.ActingScopeResolver;
@@ -34,6 +36,7 @@ import com.example.hms.security.SecurityUtils;
 import com.example.hms.security.context.HospitalContextHolder;
 import com.example.hms.service.AuditEventLogService;
 import org.hl7.fhir.r4.model.Bundle;
+import org.hl7.fhir.r4.model.Observation;
 import org.hl7.fhir.r4.model.OperationOutcome;
 import org.hl7.fhir.r4.model.Resource;
 import org.slf4j.Logger;
@@ -436,9 +439,12 @@ public class PatientEverythingService {
             .map(r -> r.getLabOrder() == null ? null : CrossHospitalReachRecorder.hospitalIdOf(r.getLabOrder().getHospital()))
             .toList());
         // QA D740/D741: released, current results only.
+        // QA D5020 review (F2): an administrator's bundle (and download) carries no lab value.
+        boolean administrative = ClinicalActor.isAdministrativeLabReader();
         ClinicalLabResultView.releasedAndCurrent(shownResults).forEach(r -> {
             if (ctx.passesSinceFilter(r.getUpdatedAt())) {
-                addEntry(bundle, observationMapper.toFhir(r));
+                Observation mapped = observationMapper.toFhir(r);
+                addEntry(bundle, administrative ? AdministrativeLabResourceView.labObservation(mapped) : mapped);
             }
         });
     }

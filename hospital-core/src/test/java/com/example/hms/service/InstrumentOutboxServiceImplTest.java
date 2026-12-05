@@ -363,6 +363,46 @@ class InstrumentOutboxServiceImplTest {
         }
     }
 
+    /** Review of #1481 (F1): the lab-scientist role a super-admin inherits is not a laboratory role of its own. */
+    @Test
+    void d5020_aSuperAdminsInheritedLabRoleDoesNotOpenTheHl7Text() {
+        InstrumentOutbox row = resultMessage();
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(outboxRepository.findById(row.getId())).thenReturn(Optional.of(row));
+
+        signedInAs(com.example.hms.security.RoleExpansion.expand(java.util.List.of("ROLE_SUPER_ADMIN"))
+            .toArray(String[]::new));
+        try {
+            assertThat(service.getMessage(row.getId()).isPayloadWithheld()).isTrue();
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    /** Review of #1481 (F4): a lab scientist at another hospital reads this hospital's outbox as its administrator. */
+    @Test
+    void d5020_aLaboratoryRoleAtAnotherHospitalDoesNotCountHere() {
+        InstrumentOutbox row = resultMessage();
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(outboxRepository.findById(row.getId())).thenReturn(Optional.of(row));
+        UUID elsewhere = UUID.randomUUID();
+
+        signedInAs("ROLE_LAB_SCIENTIST", "ROLE_HOSPITAL_ADMIN");
+        com.example.hms.security.context.HospitalContextHolder.setContext(
+            com.example.hms.security.context.HospitalContext.builder()
+                .activeHospitalId(hospitalId).headerOverridden(true)
+                .permittedHospitalIds(java.util.Set.of(hospitalId, elsewhere))
+                .hospitalRoles(java.util.Map.of(hospitalId, java.util.Set.of("ROLE_HOSPITAL_ADMIN"),
+                    elsewhere, java.util.Set.of("ROLE_LAB_SCIENTIST")))
+                .build());
+        try {
+            assertThat(service.getMessage(row.getId()).isPayloadWithheld()).isTrue();
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+            com.example.hms.security.context.HospitalContextHolder.clear();
+        }
+    }
+
     private InstrumentOutbox resultMessage() {
         InstrumentOutbox msg = InstrumentOutbox.builder()
             .labOrder(labOrder)

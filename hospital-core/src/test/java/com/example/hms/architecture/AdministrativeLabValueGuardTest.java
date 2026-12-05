@@ -1,5 +1,6 @@
 package com.example.hms.architecture;
 
+import com.example.hms.security.RoleExpansion;
 import com.example.hms.testsupport.ControllerMappingRegistry;
 import com.example.hms.testsupport.RoleExpression;
 import org.junit.jupiter.api.DisplayName;
@@ -50,7 +51,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("QA D5020: no lab result value reaches an administrator")
 class AdministrativeLabValueGuardTest {
 
-    private static final List<String> ADMIN_ROLES = List.of("ROLE_HOSPITAL_ADMIN", "ROLE_SUPER_ADMIN");
+    /**
+     * The administrators as their requests run. Review of #1481 (F1): a super-admin's token also carries every
+     * role {@link RoleExpansion#SUPER_ADMIN_INHERITS} adds (doctor, nurse, lab scientist, …), so a route gated on
+     * a clinical role reaches them too; evaluating {@code ROLE_SUPER_ADMIN} alone hid those routes.
+     */
+    static final List<Set<String>> ADMINISTRATORS = List.of(
+        Set.of("ROLE_HOSPITAL_ADMIN"),
+        RoleExpansion.expand(List.of("ROLE_SUPER_ADMIN")));
     private static final Path MAIN = Path.of("src/main/java/com/example/hms");
 
     /** Type#field holding a lab result value, or text that carries one (an HL7 message). */
@@ -76,17 +84,35 @@ class AdministrativeLabValueGuardTest {
         "MicroCultureResponseDTO.OtherReport#growthResult", "MicroCultureResponseDTO.Correction#gramStainBefore",
         "InstrumentOutboxResponseDTO#payload", "IntegrationMessageEventDTO#payload",
         "InstrumentOutboxController.ParsedObservationView#resultValue",
-        "InstrumentOutboxController.ParsedObservationView#resultUnit");
+        "InstrumentOutboxController.ParsedObservationView#resultUnit",
+        "InstrumentOutboxController.ParsedObservationView#abnormalFlag",
+        // Review of #1481 (F1): the routes a super-admin's inherited clinical roles reach.
+        "DoctorResultQueueItemDTO#abnormalFlag", "LabResultComparisonDTO#trendHistory",
+        "LabResultComparisonDTO.ComparisonMetadata#interpretation", "LabResultComponentResponseDTO#referenceRange",
+        "LabResultComponentResponseDTO#severityFlag", "LabResultComponentResponseDTO#unit",
+        "LabResultTrendPointDTO#severityFlag", "PatientSnapshotDTO.LabItem#value", "PatientSnapshotDTO.LabItem#unit",
+        "PatientSnapshotDTO.LabItem#flag");
 
     /** A field name that reads as a result value: it must be classified in {@link #VALUE_FIELDS} or {@link #NOT_A_RESULT}. */
     private static final Pattern VALUE_NAME = Pattern.compile(
         "(?i)(resultvalue|resultunit|readbackvalue|refusedvalue|micvalue|organism(name|code)|susceptibilit(y|ies)"
             + "|growthresult|gramstain|trendhistory)");
 
+    /** A type named for a result, whose plain {@code value}, {@code unit}, range or flag is the result's. */
+    private static final Pattern RESULT_TYPE = Pattern.compile("(?i)(lab|result|observation)");
+    private static final Pattern RESULT_PART = Pattern.compile(
+        "(?i)(value|unit|flag|abnormalflag|severityflag|referencerange|interpretation)");
+
     /** Fields whose name reads as a result value and is not one, with why. */
     private static final Map<String, String> NOT_A_RESULT = Map.ofEntries(
         entry("IsolationPrecautionResponseDTO#suspectedOrganism",
-            "the infection-control precaution's suspected organism: a bed-placement fact the ward boards show"));
+            "the infection-control precaution's suspected organism: a bed-placement fact the ward boards show"),
+        entry("LabInventoryItemResponseDTO#unit", "the stock unit of a reagent or consumable, not a patient's result"),
+        entry("LabResultReferenceRangeDTO#unit", "the unit of the test's configured normal range, the same for every patient"),
+        entry("LabTestComponentDTO#unit", "the catalogue unit of a test component, not a patient's result"),
+        entry("LabTestDefinitionResponseDTO#unit", "the catalogue unit of a test definition, not a patient's result"),
+        entry("LabTestReferenceRangeDTO#unit", "the unit of the test's configured normal range, the same for every patient"),
+        entry("StockCheckResultDTO.StoreStock#unit", "a pharmacy stock check's dispensing unit, not a lab result"));
 
     /** Where a route's value is taken out for an administrator: {@code file|call}. */
     private record Redaction(String file, String call) {
@@ -104,13 +130,22 @@ class AdministrativeLabValueGuardTest {
         entry("LabResultController#getUnacknowledgedCriticalResults", new Redaction(LAB_RESULT_CONTROLLER, "LabResultAdministrativeView.criticalResults(")),
         // QA D5020: the instrument outbox message, and the rest of the class.
         entry("InstrumentOutboxController#getMessage", new Redaction(OUTBOX_SERVICE, ".payloadWithheld(true)")),
-        entry("LabResultController#getAllLabResults", new Redaction(LAB_RESULT_CONTROLLER, "results.map(com.example.hms.service.support.LabResultAdministrativeView::criticalResult)")),
+        entry("LabResultController#getAllLabResults", new Redaction(LAB_RESULT_CONTROLLER, "results.map(LabResultAdministrativeView::criticalResult)")),
+        // Review of #1481 (F1): the routes a super-admin reaches through the roles it inherits.
+        entry("LabResultController#getLabResultById", new Redaction(LAB_RESULT_CONTROLLER, "LabResultAdministrativeView.criticalResult(result)")),
+        entry("LabResultController#getPendingRelease", new Redaction(LAB_RESULT_CONTROLLER, "pending.map(LabResultAdministrativeView::criticalResult)")),
+        entry("LabResultController#compareLabResult", new Redaction(LAB_RESULT_CONTROLLER, "LabValueRedaction.comparison(comparison)")),
+        entry("LabResultController#compareSequentialResults", new Redaction(LAB_RESULT_CONTROLLER, "LabValueRedaction.comparisons(comparisons)")),
+        entry("MeController#getResultReviewQueue", new Redaction("controller/MeController.java", "LabValueRedaction.resultQueue(items)")),
+        entry("MeController#getPatientSnapshot", new Redaction("controller/MeController.java", "LabValueRedaction.snapshot(snapshot)")),
+        entry("PatientController#getDoctorRecord", new Redaction("controller/PatientController.java", "LabResultAdministrativeView.results(response.getLabResults())")),
         entry("Hl7InboundController#inbound", new Redaction("controller/Hl7InboundController.java", "LabResultAdministrativeView.criticalResult(created)")),
         entry("PatientLabResultController#listLabResults", new Redaction("controller/PatientLabResultController.java", "LabValueRedaction.patientLabResults(results)")),
         entry("ChartReviewController#getChartReview", new Redaction("service/impl/ChartReviewServiceImpl.java", "LabValueRedaction.chartResults(results)")),
-        entry("EncounterController#getAfterVisitSummary", new Redaction("controller/EncounterController.java", "LabValueRedaction.afterVisitSummary(avs)")),
+        // Review of #1481 (F5): in the service, so the encounter's own patient keeps their values.
+        entry("EncounterController#getAfterVisitSummary", new Redaction("service/EncounterServiceImpl.java", "LabValueRedaction.afterVisitSummary(avs)")),
         entry("MicroCultureController#getCulture", new Redaction("controller/MicroCultureController.java", "LabValueRedaction.microCulture(culture)")),
-        entry("MicroCultureController#listCultures", new Redaction("controller/MicroCultureController.java", "cultures.map(com.example.hms.service.support.LabValueRedaction::microCulture)")),
+        entry("MicroCultureController#listCultures", new Redaction("controller/MicroCultureController.java", "cultures.map(LabValueRedaction::microCulture)")),
         entry("PatientMicroCultureController#getForPatient", new Redaction("controller/PatientMicroCultureController.java", "LabValueRedaction.microCultures(cultures)")),
         entry("SuperAdminDashboardController#getRecentLabResults", new Redaction(DASHBOARD, "LabResultAdministrativeView.results(")),
         entry("SuperAdminDashboardController#getRecentActivity", new Redaction(DASHBOARD, ".labResults(self.getRecentLabResults(limit, locale))")),
@@ -138,15 +173,23 @@ class AdministrativeLabValueGuardTest {
             "controller/PatientPortalController.java", "getProxyLabResults(")),
         entry("PatientPortalController#getProxyRecords", new Reason(
             "the caller's own family access: a grant the patient gave this person, checked per patient",
-            "controller/PatientPortalController.java", "getProxyRecords(")));
+            "controller/PatientPortalController.java", "getProxyRecords(")),
+        // Review of #1481 (F1): a super-admin inherits PATIENT, so the /me/patient routes admit it; they answer
+        // only the caller's own patient record, resolved from their own login.
+        entry("PatientPortalController#getHealthSummary", new Reason(
+            "the caller's own patient record, resolved from their own login",
+            "controller/PatientPortalController.java", "portalService.getHealthSummary(auth, locale)")),
+        entry("PatientPortalController#getMyLabResults", new Reason(
+            "the caller's own patient record, resolved from their own login",
+            "controller/PatientPortalController.java", "portalService.getMyLabResults(auth, limit)")));
 
-    private static String name(HandlerMethod handler) {
+    static String name(HandlerMethod handler) {
         return handler.getBeanType().getSimpleName() + "#" + handler.getMethod().getName();
     }
 
-    private static boolean reachedByAnAdministrator(HandlerMethod handler) {
-        for (String role : ADMIN_ROLES) {
-            if (!RoleExpression.NO.equals(RoleExpression.admits(handler, role))) {
+    static boolean reachedByAnAdministrator(HandlerMethod handler) {
+        for (Set<String> administrator : ADMINISTRATORS) {
+            if (!RoleExpression.NO.equals(RoleExpression.admits(handler, administrator))) {
                 return true;
             }
         }
@@ -207,7 +250,7 @@ class AdministrativeLabValueGuardTest {
         for (Map.Entry<String, Redaction> redacted : REDACTED.entrySet()) {
             String file = redacted.getValue().file();
             String text = source(file);
-            boolean asks = text.contains("isAdministrativeLabReader()") || text.contains("holdsOwnRoleQuietly(")
+            boolean asks = text.contains("isAdministrativeLabReader()") || text.contains("holdsOwnRoleWhereTheRequestActs(")
                 // The platform screens are administrators' screens only (hasRole('SUPER_ADMIN') alone).
                 || file.equals(DASHBOARD) || file.equals(CONSOLE);
             if (!asks) {
@@ -257,7 +300,8 @@ class AdministrativeLabValueGuardTest {
                 if (VALUE_FIELDS.contains(key)) {
                     values.add(key);
                 }
-                if (VALUE_NAME.matcher(field.getName()).find()) {
+                if (VALUE_NAME.matcher(field.getName()).find()
+                        || (RESULT_TYPE.matcher(owner).find() && RESULT_PART.matcher(field.getName()).matches())) {
                     named.add(key);
                 }
                 walk(field.getGenericType(), seen, values, named);

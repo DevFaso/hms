@@ -88,6 +88,8 @@ import com.example.hms.service.recordaccess.SensitivityClassifier;
 import com.example.hms.service.recordaccess.BreakGlassGate;
 import com.example.hms.service.i18n.NotificationLocales;
 import com.example.hms.service.i18n.PatientLocaleResolver;
+import com.example.hms.security.ClinicalActor;
+import com.example.hms.service.support.LabValueRedaction;
 
 
 @Slf4j
@@ -3603,6 +3605,12 @@ public class EncounterServiceImpl implements EncounterService {
                 .ifPresent(r -> avs.setFollowUpAppointmentDate(r.getDueDate().toString()));
         }
         fillSummarySections(encounter, avs);
+        // QA D5020 (class of D4152): an administrator's copy names the tests ordered, not their values. Review of
+        // #1481 (F5): the encounter's own patient keeps them, whatever other role their account holds.
+        if (ClinicalActor.isAdministrativeLabReader()
+                && !subjectReadGuard.callerOwns(encounter.getPatient())) {
+            LabValueRedaction.afterVisitSummary(avs);
+        }
         return avs;
     }
 

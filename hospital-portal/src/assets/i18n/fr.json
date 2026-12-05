@@ -3375,6 +3375,7 @@
     "DAYS": "{{days}} j {{hours}} h"
   },
   "COMMON": {
+    "VALUE_WITHHELD": "Non affiché",
     "ACTION": "Action",
     "ACTIONS": "Actions",
     "ACTIVE": "Actif",
@@ -5434,7 +5435,7 @@
     "DETAIL_ERROR": "Impossible de charger le message.",
     "DETAIL_TITLE": "Message de la boîte d’envoi",
     "PAYLOAD": "Contenu HL7",
-    "PAYLOAD_WITHHELD": "Le message HL7 et la valeur du résultat ne sont montrés qu’au laboratoire.",
+    "PAYLOAD_WITHHELD": "Le message HL7 et la valeur du résultat ne sont affichés qu’au laboratoire.",
     "SIBLINGS": "Autres messages de cette demande",
     "PAGE_OF": "Page {{page}} sur {{total}}",
     "SUMMARY": "Résumé",

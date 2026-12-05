@@ -1,5 +1,7 @@
 package com.example.hms.fhir.provider;
 
+import com.example.hms.fhir.AdministrativeLabResourceView;
+import com.example.hms.security.ClinicalActor;
 import ca.uhn.fhir.rest.annotation.IdParam;
 import ca.uhn.fhir.rest.annotation.OptionalParam;
 import ca.uhn.fhir.rest.annotation.Read;
@@ -112,6 +114,8 @@ public class DiagnosticReportFhirResourceProvider implements IResourceProvider {
             return microCultureRepository.findById(uuid)
                 .filter(c -> c.getHospital() != null && hospitalId.equals(c.getHospital().getId()))
                 .map(this::mapCulture)
+                // QA D5020 review (F2): an administrator reads the culture report without its findings.
+                .map(r -> ClinicalActor.isAdministrativeLabReader() ? AdministrativeLabResourceView.cultureReport(r) : r)
                 .orElseThrow(() -> new ResourceNotFoundException(id));
         }
         if (idPart.startsWith(IMAGING_PREFIX)) {
@@ -178,9 +182,14 @@ public class DiagnosticReportFhirResourceProvider implements IResourceProvider {
         List<MicroSusceptibility> susceptibilities = isolateIds.isEmpty()
             ? List.of()
             : microSusceptibilityRepository.findByIsolate_IdInOrderByAntibioticNameAsc(isolateIds);
+        boolean administrative = ClinicalActor.isAdministrativeLabReader();
         for (MicroCultureResult culture : cultures) {
             DiagnosticReport mapped = mapper.toFhir(culture,
                 isolatesByCulture.getOrDefault(culture.getId(), List.of()), susceptibilities);
+            // QA D5020 review (F2): an administrator reads the culture report without its findings.
+            if (mapped != null && administrative) {
+                AdministrativeLabResourceView.cultureReport(mapped);
+            }
             if (mapped != null) out.add(mapped);
         }
 
