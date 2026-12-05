@@ -27,6 +27,14 @@ class SmsTextNormalizerTest {
     }
 
     @Test
+    @DisplayName("a decomposed accent composes: e + acute stays é, o + circumflex becomes o, a lone mark is dropped")
+    void decomposedAccents() {
+        assertThat(SmsTextNormalizer.normalize("M" + "é" + "dical")).isEqualTo("Médical");
+        assertThat(SmsTextNormalizer.normalize("h" + "ô" + "pital")).isEqualTo("hopital");
+        assertThat(SmsTextNormalizer.normalize("á̧ ́x")).doesNotContain("?");
+    }
+
+    @Test
     @DisplayName("falls to the NFD base letter, then to '?'")
     void fallbacks() {
         assertThat(SmsTextNormalizer.normalize("\u0161 \u017e")).isEqualTo("s z");

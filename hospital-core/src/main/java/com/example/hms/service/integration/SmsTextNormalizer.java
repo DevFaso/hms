@@ -59,13 +59,18 @@ public final class SmsTextNormalizer {
         if (text == null) {
             return null;
         }
-        StringBuilder out = new StringBuilder(text.length() + 8);
+        // Compose first: a decomposed e + combining acute is the proven é, not a stray mark.
+        String composed = Normalizer.normalize(text, Normalizer.Form.NFC);
+        StringBuilder out = new StringBuilder(composed.length() + 8);
         int i = 0;
-        while (i < text.length()) {
-            int cp = text.codePointAt(i);
+        while (i < composed.length()) {
+            int cp = composed.codePointAt(i);
             i += Character.charCount(cp);
             if (isGsm7(cp)) {
                 out.appendCodePoint(cp);
+                continue;
+            }
+            if (isCombiningMark(cp)) {
                 continue;
             }
             String mapped = REPLACEMENTS.get(cp);
@@ -99,6 +104,13 @@ public final class SmsTextNormalizer {
             return cp != '`';
         }
         return cp <= 0xFFFF && PROVEN_ACCENTED.indexOf(cp) >= 0;
+    }
+
+    /** A combining mark left after composition (no base letter to attach to) is dropped, never sent as '?'. */
+    private static boolean isCombiningMark(int cp) {
+        int type = Character.getType(cp);
+        return type == Character.NON_SPACING_MARK || type == Character.COMBINING_SPACING_MARK
+            || type == Character.ENCLOSING_MARK;
     }
 
     /** The NFD base letter when the character is a letter plus accents that GSM-7 has; '?' otherwise. */
