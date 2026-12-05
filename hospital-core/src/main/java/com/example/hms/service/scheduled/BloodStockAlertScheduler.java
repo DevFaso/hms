@@ -32,8 +32,6 @@ public class BloodStockAlertScheduler {
     private static final String BODY_LOW = "transfusion.stock.alert.body.low";
     private static final String BODY_EXPIRING = "transfusion.stock.alert.body.expiring";
     private static final String BODY_BOTH = "transfusion.stock.alert.body.both";
-    private static final String PRODUCT_PREFIX = "transfusion.stock.alert.product.";
-    private static final String RH_PREFIX = "transfusion.stock.alert.rh.";
     static final String REFERENCE_TYPE = "BLOOD_STOCK_ALERT";
     private final BloodUnitRepository stock;
     private final UserRoleHospitalAssignmentRepository assignments;
@@ -58,7 +56,12 @@ public class BloodStockAlertScheduler {
                 inbox.removeOpenItemsForReference(recovered, REFERENCE_TYPE);
                 continue;
             }
+            var previous = occurrences.current(group);
             var occurrence = occurrences.observe(group, minimum);
+            if (previous != null && occurrence != null && !previous.equals(occurrence)) {
+                // A new risk rotated the occurrence: the earlier alert is superseded, not left open for ever.
+                inbox.removeOpenItemsForReference(previous, REFERENCE_TYPE);
+            }
             if (occurrence == null) {
                 continue;
             }
@@ -82,8 +85,8 @@ public class BloodStockAlertScheduler {
         item.setItemType(InBasketItemType.TASK);
         item.setPriority(InBasketPriority.URGENT);
         // D5700: the reader's language renders the product and the Rh factor; no enum name is stored in the text.
-        Object[] title = {NotificationLocalizer.key(PRODUCT_PREFIX + group.getProduct()),
-            group.getAbo(), NotificationLocalizer.key(RH_PREFIX + group.getRh())};
+        Object[] title = {NotificationLocalizer.key("transfusion.stock.alert.product." + group.getProduct()),
+            group.getAbo(), NotificationLocalizer.key("transfusion.stock.alert.rh." + group.getRh())};
         boolean low = group.getAvailable() <= minimum;
         boolean expiring = group.getExpiring() > 0;
         Object[] lowArgs = {group.getAvailable(), minimum};
@@ -106,28 +109,24 @@ public class BloodStockAlertScheduler {
         item.setTitle(titleFallback(group));
         item.setBodyKey(bodyKey);
         item.setBodyArgs(body);
-        item.setBody(MessageUtil.resolve(NotificationLocales.STAFF, bodyKey, localised(body)));
+        item.setBody(bodyFallback(low, expiring, lowArgs, expiringArgs));
         return item;
     }
 
     /** The stored staff-language copy of the title: the reader's own is rendered from the keys. */
     private String titleFallback(BloodUnitRepository.StockLevel group) {
-        Object[] args = {MessageUtil.resolve(NotificationLocales.STAFF, PRODUCT_PREFIX + group.getProduct()),
-            group.getAbo(), MessageUtil.resolve(NotificationLocales.STAFF, RH_PREFIX + group.getRh())};
+        Object[] args = {MessageUtil.resolve(NotificationLocales.STAFF, "transfusion.stock.alert.product." + group.getProduct()),
+            group.getAbo(), MessageUtil.resolve(NotificationLocales.STAFF, "transfusion.stock.alert.rh." + group.getRh())};
         return MessageUtil.resolve(NotificationLocales.STAFF, TITLE, args);
     }
 
-    /** Key arguments written out in the staff language, for the stored copy only. */
-    private Object[] localised(Object[] args) {
-        Object[] out = new Object[args.length];
-        for (int i = 0; i < args.length; i++) {
-            if (args[i] instanceof java.util.Map<?, ?> nested && nested.get("key") instanceof String key) {
-                Object[] inner = nested.get("args") instanceof java.util.List<?> list ? list.toArray() : new Object[0];
-                out[i] = MessageUtil.resolve(NotificationLocales.STAFF, key, inner);
-            } else {
-                out[i] = args[i];
-            }
+    /** The stored staff-language copy of the body: the reader's own is rendered from the keys. */
+    private String bodyFallback(boolean low, boolean expiring, Object[] lowArgs, Object[] expiringArgs) {
+        String lowText = MessageUtil.resolve(NotificationLocales.STAFF, BODY_LOW, lowArgs);
+        String expiringText = MessageUtil.resolve(NotificationLocales.STAFF, BODY_EXPIRING, expiringArgs);
+        if (low && expiring) {
+            return MessageUtil.resolve(NotificationLocales.STAFF, BODY_BOTH, lowText, expiringText);
         }
-        return out;
+        return low ? lowText : expiringText;
     }
 }

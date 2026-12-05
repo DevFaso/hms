@@ -99,7 +99,7 @@ class ServerComposedTextNoRawEnumGuardTest {
             .isEqualTo("Stock bas : 1 poche disponible (seuil : 2).");
         var expiring = stockItem("WHOLE_BLOOD", "NEGATIVE", 9, 2, clock);
         assertThat(localizer.render(expiring.getBodyKey(), asList(expiring.getBodyArgs()), Locale.FRENCH))
-            .isEqualTo("2 poches expirent dans les 7 jours.")
+            .isEqualTo("2 poches expirent dans un délai de 7 jours.")
             .doesNotContain("Délai en jours");
         var both = stockItem("WHOLE_BLOOD", "NEGATIVE", 0, 1, clock);
         assertThat(localizer.render(both.getBodyKey(), asList(both.getBodyArgs()), Locale.ENGLISH))
