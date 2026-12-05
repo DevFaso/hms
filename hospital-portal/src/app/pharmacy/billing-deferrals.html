@@ -360,6 +360,23 @@
           <small>{{ 'PHARMACY_MONEY.POLICY.PHARMACIST_RENEWAL_HINT' | translate }}</small>
         </span>
       </label>
+      <label class="policy-row">
+        <span>
+          <strong>{{ 'PHARMACY_MONEY.POLICY.TAX_ATTACHMENT' | translate }}</strong>
+          <small>{{ 'PHARMACY_MONEY.POLICY.TAX_ATTACHMENT_HINT' | translate }}</small>
+          <select
+            data-testid="policy-tax-attachment"
+            [disabled]="!p.canEditTaxAttachment || policySaving()"
+            (change)="setTaxAttachment($any($event.target).value)"
+          >
+            @for (option of taxAttachments; track option) {
+              <option [value]="option" [selected]="p.taxAttachment === option">
+                {{ 'PHARMACY_MONEY.POLICY.TAX_ATTACHMENT_' + option | translate }}
+              </option>
+            }
+          </select>
+        </span>
+      </label>
       @if (!p.canEdit) {
         <p class="muted">{{ 'PHARMACY_MONEY.POLICY.ADMIN_ONLY' | translate }}</p>
       }

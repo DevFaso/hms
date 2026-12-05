@@ -2379,6 +2379,7 @@
       "DISPENSE_BILLING_DEFERRAL_REJECTED": "Report « à facturer » refusé",
       "DISPENSE_BILLING_DEFERRAL_CANCELLED": "Report « à facturer » retiré",
       "DISPENSE_BILLING_URGENCY_OVERRIDE": "Délivrance remise sans paiement par dérogation d’urgence",
+      "HOSPITAL_TAX_ATTACHMENT_CHANGED": "Rattachement fiscal de l’établissement modifié : {{from}} → {{to}}",
       "DISPENSE_RELEASED_UNPRICED": "Délivrance remise sans prix de vente ; responsables du prix prévenus",
       "DISPENSE_BILLING_OVERRIDE_REVIEWED": "Dérogation d’urgence revue",
       "DISPENSE_POSTED_TO_ADMISSION_ACCOUNT": "Délivrance portée au compte du séjour",
@@ -8223,6 +8224,7 @@
         "DISPENSE_BILLING_DEFERRAL_REJECTED": "Report « à facturer » refusé",
         "DISPENSE_BILLING_DEFERRAL_CANCELLED": "Report « à facturer » retiré",
         "DISPENSE_BILLING_URGENCY_OVERRIDE": "Délivrance remise sans paiement par dérogation d’urgence",
+        "HOSPITAL_TAX_ATTACHMENT_CHANGED": "Rattachement fiscal modifié",
         "DISPENSE_RELEASED_UNPRICED": "Délivrance remise sans prix de vente ; responsables du prix prévenus",
         "DISPENSE_BILLING_OVERRIDE_REVIEWED": "Dérogation d’urgence revue",
         "DISPENSE_POSTED_TO_ADMISSION_ACCOUNT": "Délivrance portée au compte du séjour",
@@ -16643,6 +16645,10 @@
     "ESCALATION_SAVE_ERROR": "Les étapes de l’escalade n’ont pas pu être enregistrées.",
     "ESCALATION_LOAD_ERROR": "Les étapes de l’escalade n’ont pas pu être chargées."
   },
+  "FISCAL_NOTICE": {
+    "NOT_CERTIFIED": "Document de gestion — ne vaut pas facture certifiée (FEC). La facture certifiée est délivrée par la caisse de l’établissement.",
+    "MANAGEMENT_DOCUMENT": "Document de gestion"
+  },
   "PHARMACY_MONEY": {
     "HANDOVER": {
       "TITLE": "Paiement de la délivrance",
@@ -16880,6 +16886,13 @@
       "PROVISIONAL": "Règles provisoires, en attente d’approbation de la direction et du responsable financier de l’établissement, et de l’Ordre des pharmaciens pour les renouvellements.",
       "AUTO_CONSULTATION": "Facturer une consultation par défaut sur les admissions programmées",
       "AUTO_CONSULTATION_HINT": "Désactivé (recommandé) : une admission programmée, en hôpital de jour, d’un nouveau-né, en travail ou par transfert est facturée pour son séjour et les actes enregistrés, jamais pour une consultation que personne n’a enregistrée. Une consultation est facturée par visite où elle a eu lieu.",
+      "TAX_ATTACHMENT": "Rattachement fiscal",
+      "TAX_ATTACHMENT_HINT": "Le service des impôts auquel l’établissement est rattaché. Les établissements de la DGE et des DME délivrent leurs factures certifiées (FEC) depuis leur propre unité de facturation homologuée : chaque facture, reçu et bordereau imprimé ici indique alors qu’il n’en est pas une. « Inconnu » imprime « Document de gestion » ; RSI et CME n’impriment aucune mention.",
+      "TAX_ATTACHMENT_DGE": "DGE (grandes entreprises)",
+      "TAX_ATTACHMENT_DME": "DME (moyennes entreprises)",
+      "TAX_ATTACHMENT_RSI": "RSI (régime simplifié)",
+      "TAX_ATTACHMENT_CME": "CME (contribution des micro-entreprises)",
+      "TAX_ATTACHMENT_UNKNOWN": "Pas encore connu",
       "PHARMACIST_RENEWAL": "Prolongation exceptionnelle par le pharmacien",
       "PHARMACIST_RENEWAL_HINT": "Désactivée et non disponible : aucun texte ne l’autorise encore. Seul un prescripteur autorisé approuve un renouvellement.",
       "ADMIN_ONLY": "Seul un administrateur de l’établissement peut modifier cette politique.",

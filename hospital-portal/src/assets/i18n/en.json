@@ -2379,6 +2379,7 @@
       "DISPENSE_BILLING_DEFERRAL_REJECTED": "Deferred billing of a fill rejected",
       "DISPENSE_BILLING_DEFERRAL_CANCELLED": "Deferred billing of a fill withdrawn",
       "DISPENSE_BILLING_URGENCY_OVERRIDE": "Fill handed over unpaid on an urgency override",
+      "HOSPITAL_TAX_ATTACHMENT_CHANGED": "Hospital tax attachment changed from {{from}} to {{to}}",
       "DISPENSE_RELEASED_UNPRICED": "Fill handed over with no selling price; price roles notified",
       "DISPENSE_BILLING_OVERRIDE_REVIEWED": "Urgency override of a fill’s billing reviewed",
       "DISPENSE_POSTED_TO_ADMISSION_ACCOUNT": "Fill charged to the account of the hospital stay",
@@ -8257,6 +8258,7 @@
         "DISPENSE_BILLING_DEFERRAL_REJECTED": "Deferred billing of a fill rejected",
         "DISPENSE_BILLING_DEFERRAL_CANCELLED": "Deferred billing of a fill withdrawn",
         "DISPENSE_BILLING_URGENCY_OVERRIDE": "Fill handed over unpaid on an urgency override",
+        "HOSPITAL_TAX_ATTACHMENT_CHANGED": "Hospital Tax Attachment Changed",
         "DISPENSE_RELEASED_UNPRICED": "Fill handed over with no selling price; price roles notified",
         "DISPENSE_BILLING_OVERRIDE_REVIEWED": "Urgency override of a fill’s billing reviewed",
         "DISPENSE_POSTED_TO_ADMISSION_ACCOUNT": "Fill charged to the account of the hospital stay",
@@ -16643,6 +16645,10 @@
     "ESCALATION_SAVE_ERROR": "The escalation steps could not be saved.",
     "ESCALATION_LOAD_ERROR": "The escalation steps could not be loaded."
   },
+  "FISCAL_NOTICE": {
+    "NOT_CERTIFIED": "Management document - not a certified invoice (FEC). The certified invoice is issued by the establishment’s cash desk.",
+    "MANAGEMENT_DOCUMENT": "Management document"
+  },
   "PHARMACY_MONEY": {
     "HANDOVER": {
       "TITLE": "Payment of the fill",
@@ -16880,6 +16886,13 @@
       "PROVISIONAL": "Provisional rules, pending approval by the hospital’s director and finance manager, and by the pharmacists’ order for renewals.",
       "AUTO_CONSULTATION": "Bill a consultation by default on planned admissions",
       "AUTO_CONSULTATION_HINT": "Off (recommended): a planned, day-case, newborn, labour or transfer admission is billed for its stay and the acts recorded, never for a consultation nobody recorded. One consultation is billed per visit where one took place.",
+      "TAX_ATTACHMENT": "Tax attachment",
+      "TAX_ATTACHMENT_HINT": "The tax office the hospital is attached to. DGE and DME hospitals issue certified invoices (FEC) from their own approved billing unit: every invoice, receipt and claim sheet printed here then says it is not one. Unknown prints « Management document »; RSI and CME print no notice.",
+      "TAX_ATTACHMENT_DGE": "DGE (large taxpayers)",
+      "TAX_ATTACHMENT_DME": "DME (medium taxpayers)",
+      "TAX_ATTACHMENT_RSI": "RSI (simplified regime)",
+      "TAX_ATTACHMENT_CME": "CME (micro-enterprises)",
+      "TAX_ATTACHMENT_UNKNOWN": "Not known yet",
       "PHARMACIST_RENEWAL": "Exceptional renewal by the pharmacist",
       "PHARMACIST_RENEWAL_HINT": "Off and not available: no legal text allows it yet. Only an authorised prescriber approves a renewal.",
       "ADMIN_ONLY": "Only a hospital administrator can change this policy.",

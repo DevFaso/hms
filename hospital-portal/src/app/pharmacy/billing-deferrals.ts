@@ -286,6 +286,31 @@ export class BillingDeferralsComponent implements OnInit {
     this.toast.error(message);
   }
 
+  readonly taxAttachments = ['DGE', 'DME', 'RSI', 'CME', 'UNKNOWN'] as const;
+
+  /** Scorecard M6: the hospital's tax office (a hospital admin, or a super-admin acting there). */
+  setTaxAttachment(value: string): void {
+    const policy = this.policy();
+    if (this.policySaving() || !policy?.canEditTaxAttachment) return;
+    this.policySaving.set(true);
+    this.api
+      .updatePolicy({ taxAttachment: value as HospitalBillingPolicy['taxAttachment'] })
+      .subscribe({
+        next: (res) => {
+          this.policySaving.set(false);
+          this.policy.set(res?.data ?? this.policy());
+          this.toast.success(this.translate.instant('PHARMACY_MONEY.POLICY.SAVED'));
+        },
+        error: (err: unknown) => {
+          this.policySaving.set(false);
+          this.policy.set({ ...(this.policy() as HospitalBillingPolicy) });
+          this.toast.error(
+            refusalReason(err) ?? this.translate.instant('PHARMACY_MONEY.POLICY.FAILED'),
+          );
+        },
+      });
+  }
+
   /** Rule 6: the hospital's choice of a default consultation on planned admissions (a hospital admin). */
   setAutoConsultation(value: boolean): void {
     if (this.policySaving() || !this.policy()?.canEdit) return;

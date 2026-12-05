@@ -89,6 +89,10 @@ export interface HospitalBillingPolicy {
   autoConsultationOnPlannedAdmission: boolean;
   /** Always off: nothing is built behind it and the server refuses to turn it on. */
   pharmacistExceptionalRenewal: boolean;
+  /** Scorecard M6: the tax office the hospital is attached to; UNKNOWN until an admin says. */
+  taxAttachment: 'DGE' | 'DME' | 'RSI' | 'CME' | 'UNKNOWN';
+  /** A hospital admin there, or a super-admin acting there: may set the tax attachment. */
+  canEditTaxAttachment?: boolean;
   updatedAt?: string | null;
   canEdit: boolean;
 }
@@ -154,7 +158,9 @@ export class BillingDeferralService {
   }
 
   updatePolicy(
-    body: Partial<Pick<HospitalBillingPolicy, 'autoConsultationOnPlannedAdmission'>>,
+    body: Partial<
+      Pick<HospitalBillingPolicy, 'autoConsultationOnPlannedAdmission' | 'taxAttachment'>
+    >,
   ): Observable<ApiResponse<HospitalBillingPolicy>> {
     return this.http.put<ApiResponse<HospitalBillingPolicy>>('/billing/policy', body);
   }

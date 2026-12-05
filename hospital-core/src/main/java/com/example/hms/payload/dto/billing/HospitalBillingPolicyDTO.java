@@ -26,7 +26,13 @@ public class HospitalBillingPolicyDTO {
     /** Rule 1: « prolongation exceptionnelle par le pharmacien ». Always false: the service refuses true. */
     private Boolean pharmacistExceptionalRenewal;
 
+    /** Scorecard M6: the hospital's tax attachment; UNKNOWN until an admin says. */
+    private com.example.hms.enums.TaxAttachment taxAttachment;
+
     private LocalDateTime updatedAt;
 
     private boolean canEdit;
+
+    /** Scorecard M6: a hospital admin there, or a super-admin acting there, may set the tax attachment. */
+    private boolean canEditTaxAttachment;
 }

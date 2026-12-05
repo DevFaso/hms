@@ -1,3 +1,4 @@
+import { FiscalNoticeComponent } from '../../shared/fiscal-notice/fiscal-notice.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -79,6 +80,7 @@ export function wholeFrancs(raw: string | number | null | undefined): number | n
   selector: 'app-claim-batch-detail',
   standalone: true,
   imports: [
+    FiscalNoticeComponent,
     CommonModule,
     FormsModule,
     RouterLink,

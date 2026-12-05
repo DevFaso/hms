@@ -386,6 +386,8 @@ public enum AuditEventType {
     CASH_SESSION_REVIEWED,
     /** QA D2703: a draft line with no price-list price priced by hand, or set to 0, with a reason (ids only). */
     INVOICE_LINE_PRICED_MANUALLY,
+    /** Scorecard M6 (V520): a hospital's tax attachment (DGE, DME, RSI, CME, UNKNOWN) changed; the new value is in the description. */
+    HOSPITAL_TAX_ATTACHMENT_CHANGED,
     /** QA D2675 (r65, V311): a fill handed over unpaid, marked « à facturer » with a reason. */
     DISPENSE_BILLING_DEFERRED,
     /** QA D2676 (r65, V311): a pharmacy refund of a patient return asked for. */

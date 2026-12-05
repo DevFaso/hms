@@ -20,4 +20,7 @@ public class HospitalBillingPolicyUpdateDTO {
 
     /** Rule 1: « prolongation exceptionnelle par le pharmacien ». Off; true is refused. */
     private Boolean pharmacistExceptionalRenewal;
+
+    /** Scorecard M6: the hospital's tax attachment (DGE, DME, RSI, CME, UNKNOWN). Left out keeps the value. */
+    private com.example.hms.enums.TaxAttachment taxAttachment;
 }
