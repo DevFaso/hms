@@ -316,6 +316,7 @@
 
 .panel-body {
   padding: 1.5rem;
+  container: invoice-detail / inline-size;
 
   /* QA D2462 (r64): the payments table's Statut fits the drawer at 1024. */
   @media (max-width: 1279px) {
@@ -328,6 +329,20 @@
 .lines-section {
   max-width: 100%;
   overflow-x: auto;
+}
+
+.lines-table {
+  width: 100%;
+  border-collapse: collapse;
+
+  th,
+  td {
+    min-width: 80px;
+    padding: 0.625rem;
+    text-align: start;
+    vertical-align: top;
+    border-bottom: 1px solid var(--border, #e2e8f0);
+  }
 }
 
 /* QA D2230: a payment's actions (Reçu, Contre-passer…) stack in their cell. */

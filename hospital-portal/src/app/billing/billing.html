@@ -525,7 +525,7 @@
             } @else if (items().length === 0) {
               <p class="field-hint">{{ 'BILLING.NO_LINES' | translate }}</p>
             } @else {
-              <table class="lines-table">
+              <table class="lines-table" data-invoice-detail>
                 <thead>
                   <tr>
                     <th scope="col">{{ 'BILLING.LINE_DESCRIPTION' | translate }}</th>
@@ -1094,7 +1094,7 @@
             @if (payments().length === 0) {
               <p class="field-hint">{{ 'BILLING.NO_PAYMENTS' | translate }}</p>
             } @else {
-              <table class="lines-table">
+              <table class="lines-table" data-invoice-detail>
                 <thead>
                   <tr>
                     <th scope="col">{{ 'BILLING.PAYMENT_DATE' | translate }}</th>

@@ -21,6 +21,35 @@
   }
 }
 
+.portal-table-wrapper {
+  max-width: 100%;
+  overflow-x: auto;
+  margin-top: 1rem;
+}
+
+.portal-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+
+  th,
+  td {
+    min-width: 80px;
+    padding: 12px 16px;
+    text-align: start;
+    vertical-align: top;
+    border-bottom: 1px solid #e2e8f0;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+
+  th {
+    background: #f8fafc;
+    color: var(--text-secondary);
+    font-weight: 600;
+  }
+}
+
 .viewer-grant-info {
   display: flex;
   align-items: center;
