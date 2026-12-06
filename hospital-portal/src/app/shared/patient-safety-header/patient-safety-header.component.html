@@ -43,7 +43,7 @@
                 <span class="psh-muted">{{
                   'PATIENT_SAFETY.WEIGHED_ON'
                     | translate
-                      : { date: (p.latestWeightRecordedAt | serverTime | date: 'shortDate') }
+                      : { date: (p.latestWeightRecordedAt | serverTime | dateTime: 'tableDate') }
                 }}</span>
               }
             } @else {

@@ -7,7 +7,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import {
@@ -54,7 +54,6 @@ const FAMILY_SECTION_KEYS: Readonly<Record<string, string>> = {
     InlineDiscardAskComponent,
     ServerTimePipe,
     CommonModule,
-    DatePipe,
     EnumLabelPipe,
     FormsModule,
     TranslateModule,

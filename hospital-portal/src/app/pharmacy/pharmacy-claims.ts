@@ -1,7 +1,8 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { map } from 'rxjs';
 import { allRows } from '../shared/all-pages';
 import { PluralKeyPipe } from '../shared/i18n/plural-key';
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import {
   Component,
   OnInit,
@@ -39,12 +40,12 @@ interface StatusOption {
   selector: 'app-pharmacy-claims',
   standalone: true,
   imports: [
+    DateTimePipe,
     ReasonDialogComponent,
     ServerTimePipe,
     CommonModule,
     FormsModule,
     TranslateModule,
-    DatePipe,
     CfaPipe,
     PatientIdLineComponent,
     PluralKeyPipe,

@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -103,6 +104,7 @@ interface PriceForm {
   selector: 'app-price-list',
   standalone: true,
   imports: [
+    DateTimePipe,
     CommonModule,
     FormsModule,
     RouterLink,

@@ -780,7 +780,7 @@
                 class="field-value"
                 >{{
                   rep.patientDateOfBirth
-                    ? (rep.patientDateOfBirth | serverTime | date: 'mediumDate')
+                    ? (rep.patientDateOfBirth | serverTime | dateTime: 'date')
                     : '—'
                 }}
                 @if (rep.patientGender) {
@@ -1392,7 +1392,7 @@
                   >{{
                     sched.withTime
                       ? (sched.scheduledAt | dateTime)
-                      : (sched.scheduledAt | date: 'mediumDate')
+                      : (sched.scheduledAt | dateTime: 'date')
                   }}</span
                 >
               </div>

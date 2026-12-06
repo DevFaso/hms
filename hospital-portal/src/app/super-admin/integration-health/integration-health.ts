@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import {
   Component,
   OnInit,
@@ -6,7 +7,7 @@ import {
   signal,
   ChangeDetectionStrategy,
 } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { catchError, map, of } from 'rxjs';
@@ -61,12 +62,12 @@ interface HistoryState {
   selector: 'app-integration-health',
   standalone: true,
   imports: [
+    DateTimePipe,
     KeyLabelPipe,
     ServerTimePipe,
     CommonModule,
     RouterLink,
     TranslateModule,
-    DatePipe,
     OrgTextPipe,
     EnumLabelPipe,
   ],

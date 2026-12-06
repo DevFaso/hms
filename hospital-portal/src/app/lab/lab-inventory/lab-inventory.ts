@@ -1,5 +1,5 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
-import { DatePipe } from '@angular/common';
 import { EXPIRING_SOON_DAYS, isExpiringSoon } from './expiring-soon';
 import { CountUnitPipe } from '../../shared/pipes/count-unit.pipe';
 import {
@@ -49,10 +49,10 @@ const LOT_FIELD_LABELS: Readonly<Record<string, string>> = {
   selector: 'app-lab-inventory',
   standalone: true,
   imports: [
+    DateTimePipe,
     FormControlStyleDirective,
     SubmitGuardDirective,
     ModalDialogDirective,
-    DatePipe,
     ServerTimePipe,
     CountUnitPipe,
     RouterModule,

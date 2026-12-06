@@ -234,7 +234,7 @@
                 </td>
                 <td>
                   {{
-                    enc.encounterDate ? (enc.encounterDate | serverTime | date: 'mediumDate') : '—'
+                    enc.encounterDate ? (enc.encounterDate | serverTime | dateTime: 'date') : '—'
                   }}
                 </td>
                 <td>

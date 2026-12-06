@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import {
   Component,
   ElementRef,
@@ -58,6 +59,7 @@ interface RegistryLoad {
   selector: 'app-registries',
   standalone: true,
   imports: [
+    DateTimePipe,
     SubmitGuardDirective,
     ServerTimePipe,
     CommonModule,

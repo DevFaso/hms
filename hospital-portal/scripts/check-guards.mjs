@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { checkDisplayDates } from './check-display-dates.mjs';
 import { checkClinicalFormControls } from './check-clinical-form-controls.mjs';
 import { checkBrowserStorage } from './check-browser-storage.mjs';
 /**
@@ -48,6 +49,7 @@ const components = componentSources();
 const ctx = { components, templates: loadTemplates(components) };
 
 let failed = 0;
+if (!checkDisplayDates(ctx)) failed++;
 if (!checkClinicalFormControls(ctx)) failed++;
 if (!checkBrowserStorage(ctx)) failed++;
 for (const gate of [

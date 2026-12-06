@@ -160,7 +160,7 @@
             <td>
               {{
                 item.currentPrice
-                  ? (item.currentPrice.effectiveFrom | serverTime | date: 'mediumDate')
+                  ? (item.currentPrice.effectiveFrom | serverTime | dateTime: 'date')
                   : '—'
               }}
             </td>
@@ -171,7 +171,7 @@
                     | translate
                       : {
                           amount: (item.nextPrice.unitPrice | cfa),
-                          date: (item.nextPrice.effectiveFrom | serverTime | date: 'mediumDate'),
+                          date: (item.nextPrice.effectiveFrom | serverTime | dateTime: 'date'),
                         }
                 }}
               } @else {
@@ -279,16 +279,16 @@
             @for (p of item.history; track p.id) {
               <tr>
                 <td class="numeric">{{ p.unitPrice | cfa }}</td>
-                <td>{{ p.effectiveFrom | serverTime | date: 'mediumDate' }}</td>
+                <td>{{ p.effectiveFrom | serverTime | dateTime: 'date' }}</td>
                 <td>
-                  {{ p.effectiveTo ? (p.effectiveTo | serverTime | date: 'mediumDate') : '—' }}
+                  {{ p.effectiveTo ? (p.effectiveTo | serverTime | dateTime: 'date') : '—' }}
                 </td>
                 <td>{{ p.status | enumLabel: 'priceListPriceStatus' }}</td>
                 <td>{{ p.changeReason || '—' }}</td>
                 <td>
                   {{ p.createdByName || '—' }}
                   @if (p.createdAt) {
-                    · {{ p.createdAt | serverTime | date: 'short' }}
+                    · {{ p.createdAt | serverTime | dateTime: 'dateTime' }}
                   }
                 </td>
               </tr>

@@ -204,7 +204,9 @@
                     {{ lot.productName }} ·
                   }
                   {{ lot.lotNumber }} · {{ 'PHARMACY.EXP_SHORT' | translate }}
-                  {{ lot.expiryDate | serverTime | date: 'MMM yyyy' }} ({{ lot.remainingQuantity }})
+                  {{ lot.expiryDate | serverTime | dateTime: 'monthYear' }} ({{
+                    lot.remainingQuantity
+                  }})
                 </option>
               }
               @if (substituteLots().length > 0) {
@@ -213,7 +215,7 @@
                     <option [value]="lot.id">
                       {{ lot.productName }} · {{ lot.lotNumber }} ·
                       {{ 'PHARMACY.EXP_SHORT' | translate }}
-                      {{ lot.expiryDate | serverTime | date: 'MMM yyyy' }} ({{
+                      {{ lot.expiryDate | serverTime | dateTime: 'monthYear' }} ({{
                         lot.remainingQuantity
                       }})
                     </option>
@@ -261,7 +263,7 @@
                   | translate
                     : {
                         lot: earlier.lotNumber,
-                        date: (earlier.expiryDate | serverTime | date: 'mediumDate'),
+                        date: (earlier.expiryDate | serverTime | dateTime: 'date'),
                         left: earlier.remainingQuantity,
                       }
               }}</small>
@@ -290,7 +292,7 @@
                           : {
                               quantity: part.quantity,
                               lot: part.lot.lotNumber,
-                              date: (part.lot.expiryDate | serverTime | date: 'MMM yyyy'),
+                              date: (part.lot.expiryDate | serverTime | dateTime: 'monthYear'),
                             }
                     }}{{ last ? '' : ', ' }}
                   }
@@ -877,8 +879,7 @@
             | translate
               : {
                   name: claimShownFor(action.rx)?.claimedByName ?? '',
-                  time:
-                    (claimShownFor(action.rx)?.claimedAt | serverTime | date: 'shortTime') ?? '',
+                  time: (claimShownFor(action.rx)?.claimedAt | serverTime | dateTime: 'time') ?? '',
                 }
         }}
       </p>
@@ -1091,7 +1092,7 @@
                       ·
                       {{
                         'PHARMACY.QUEUE_CLAIM.SINCE'
-                          | translate: { time: (claim.claimedAt | serverTime | date: 'shortTime') }
+                          | translate: { time: (claim.claimedAt | serverTime | dateTime: 'time') }
                       }}
                     </span>
                   }

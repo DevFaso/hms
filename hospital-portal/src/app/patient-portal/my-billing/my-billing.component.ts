@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { PortalWriteDirective } from '../portal-write.directive';
 import { refusalReason } from '../../shared/refusal-reason';
 import { FiscalNoticeComponent } from '../../shared/fiscal-notice/fiscal-notice.component';
@@ -11,7 +12,7 @@ import {
   signal,
   ChangeDetectionStrategy,
 } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import {
@@ -50,12 +51,12 @@ const PAY_FIELDS = ['payAmount', 'payOperator', 'payRef'];
   selector: 'app-my-billing',
   standalone: true,
   imports: [
+    DateTimePipe,
     PortalWriteDirective,
     FiscalNoticeComponent,
     KeyLabelPipe,
     ServerTimePipe,
     CommonModule,
-    DatePipe,
     FormsModule,
     EnumLabelPipe,
     TranslateModule,

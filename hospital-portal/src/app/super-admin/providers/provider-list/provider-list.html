@@ -120,7 +120,7 @@
                   {{ provider.lifecycleState | enumLabel: 'hospitalLifecycleState' }}
                 }
               </td>
-              <td>{{ provider.submittedAt | serverTime | date: 'mediumDate' }}</td>
+              <td>{{ provider.submittedAt | serverTime | dateTime: 'date' }}</td>
             </tr>
           }
         </tbody>

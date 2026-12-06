@@ -272,10 +272,10 @@
                 <td>{{ inv.hospitalName || '—' }}</td>
               }
               <td class="date-cell">
-                {{ inv.invoiceDate ? (inv.invoiceDate | serverTime | date: 'mediumDate') : '—' }}
+                {{ inv.invoiceDate ? (inv.invoiceDate | serverTime | dateTime: 'date') : '—' }}
               </td>
               <td class="date-cell">
-                {{ inv.dueDate ? (inv.dueDate | serverTime | date: 'mediumDate') : '—' }}
+                {{ inv.dueDate ? (inv.dueDate | serverTime | dateTime: 'date') : '—' }}
               </td>
               <td class="amount">{{ formatCurrency(inv.totalAmount) }}</td>
               <td class="amount paid-amount">{{ formatCurrency(inv.amountPaid) }}</td>
@@ -451,13 +451,13 @@
             <div class="detail-field">
               <span class="field-label">{{ 'BILLING.INVOICE_DATE' | translate }}</span><span
                 class="field-value"
-                >{{ inv.invoiceDate | serverTime | date: 'mediumDate' }}</span
+                >{{ inv.invoiceDate | serverTime | dateTime: 'date' }}</span
               >
             </div>
             <div class="detail-field">
               <span class="field-label">{{ 'BILLING.DUE_DATE' | translate }}</span><span
                 class="field-value"
-                >{{ inv.dueDate | serverTime | date: 'mediumDate' }}</span
+                >{{ inv.dueDate | serverTime | dateTime: 'date' }}</span
               >
             </div>
             <div class="detail-field">
@@ -1111,9 +1111,7 @@
                   @for (p of payments(); track p.id) {
                     <tr>
                       <td>
-                        {{
-                          p.paymentDate ? (p.paymentDate | serverTime | date: 'mediumDate') : '—'
-                        }}
+                        {{ p.paymentDate ? (p.paymentDate | serverTime | dateTime: 'date') : '—' }}
                       </td>
                       <td>
                         {{ p.paymentMethod | keyLabel: 'BILLING.PAYMENT_METHODS.' }}

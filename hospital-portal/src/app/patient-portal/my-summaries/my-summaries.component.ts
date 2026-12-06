@@ -1,5 +1,6 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { TranslateModule } from '@ngx-translate/core';
 import { PatientPortalService, AfterVisitSummary } from '../../services/patient-portal.service';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
@@ -14,9 +15,9 @@ import {
   selector: 'app-my-summaries',
   standalone: true,
   imports: [
+    DateTimePipe,
     ServerTimePipe,
     CommonModule,
-    DatePipe,
     TranslateModule,
     EnumLabelPipe,
     VisitSummarySectionsComponent,

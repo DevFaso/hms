@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
@@ -80,7 +79,6 @@ const STEP_UP_FAILED_KEY = 'HOSPITAL_LIFECYCLE.ERROR.STEP_UP_FAILED';
     DateTimePipe,
     SubmitGuardDirective,
     ServerTimePipe,
-    DatePipe,
     FormsModule,
     RouterLink,
     KeyLabelPipe,

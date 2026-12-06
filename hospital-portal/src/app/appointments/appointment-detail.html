@@ -139,7 +139,7 @@
           <div class="field-row">
             <span class="field-label">{{ 'APPOINTMENTS.DATE' | translate }}</span>
             <span class="field-value">{{
-              appt.appointmentDate | serverTime | date: 'mediumDate'
+              appt.appointmentDate | serverTime | dateTime: 'date'
             }}</span>
           </div>
           <div class="field-row">

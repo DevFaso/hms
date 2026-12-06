@@ -243,17 +243,17 @@
                     </span>
                   </div>
                 </td>
-                <td>{{ row.enrolledOn | serverTime | date: 'mediumDate' }}</td>
+                <td>{{ row.enrolledOn | serverTime | dateTime: 'date' }}</td>
                 <td>{{ 'REGISTRIES.EVERY_N_DAYS' | translate: { days: row.visitCadenceDays } }}</td>
                 <td>
                   @if (row.lastVisitOn) {
-                    {{ row.lastVisitOn | serverTime | date: 'mediumDate' }}
+                    {{ row.lastVisitOn | serverTime | dateTime: 'date' }}
                   } @else {
                     <span class="muted">{{ 'REGISTRIES.NO_VISIT_YET' | translate }}</span>
                   }
                 </td>
                 <td>
-                  {{ row.nextExpectedVisit | serverTime | date: 'mediumDate' }}
+                  {{ row.nextExpectedVisit | serverTime | dateTime: 'date' }}
                   @if (row.overdueDays > 0) {
                     <span class="overdue-chip" data-testid="overdue-chip">
                       {{ 'REGISTRIES.OVERDUE_DAYS' | translate: { days: row.overdueDays } }}

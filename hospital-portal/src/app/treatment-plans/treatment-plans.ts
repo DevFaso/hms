@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { PersonNamePipe } from '../shared/pipes/person-name.pipe';
 import { textMatches, rankPeopleByName } from '../shared/person-search';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -44,6 +45,7 @@ import { ListEscapeDirective } from '../shared/a11y/list-escape.directive';
   selector: 'app-treatment-plans',
   standalone: true,
   imports: [
+    DateTimePipe,
     ListEscapeDirective,
     SubmitGuardDirective,
     PersonNamePipe,

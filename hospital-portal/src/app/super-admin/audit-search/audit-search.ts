@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import {
   Component,
   DestroyRef,
@@ -8,7 +9,7 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { RouterLink } from '@angular/router';
@@ -57,13 +58,13 @@ import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
   selector: 'app-super-admin-audit-search',
   standalone: true,
   imports: [
+    DateTimePipe,
     KeyLabelPipe,
     ServerTimePipe,
     CommonModule,
     FormsModule,
     RouterLink,
     TranslateModule,
-    DatePipe,
     EnumLabelPipe,
     RoleLabelPipe,
     AuditTabsComponent,

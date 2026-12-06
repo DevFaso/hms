@@ -1,3 +1,4 @@
+import { displayDate } from '../../shared/pipes/date-time.pipe';
 import { allRows } from '../../shared/all-pages';
 import {
   ChangeDetectionStrategy,
@@ -320,17 +321,7 @@ export class InBasketPanelComponent {
     // QA D662 (D647): the server sends a zone-less UTC wall time; read raw,
     // the browser took it for local time and showed the UTC clock.
     const d = new Date(SERVER_TIME.transform(iso));
-    // No hour12 override: the locale decides. Burkina Faso reads a 24-hour
-    // clock; forcing 12-hour produced "15 juil., 10:00 AM" — French date,
-    // American time.
-    return d.toLocaleString(currentLocale(), {
-      // QA D4161 (r81, r82): the lane screens' date and time — « 28 nov. 2026, 05:34 », with the year.
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    return displayDate(d, currentLocale());
   }
 
   trackById(_index: number, item: InBasketItem): string {

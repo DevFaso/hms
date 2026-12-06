@@ -87,8 +87,8 @@
                 }
               </td>
               <td>{{ entry.departmentName || ('ON_CALL.HOSPITAL_WIDE' | translate) }}</td>
-              <td>{{ entry.startTime | serverTime | date: 'short' }}</td>
-              <td>{{ entry.endTime | serverTime | date: 'short' }}</td>
+              <td>{{ entry.startTime | serverTime | dateTime: 'dateTime' }}</td>
+              <td>{{ entry.endTime | serverTime | dateTime: 'dateTime' }}</td>
               <td class="notes-cell" [title]="entry.notes ?? ''">{{ entry.notes || '—' }}</td>
               @if (canManage()) {
                 <td class="actions-cell">
@@ -237,8 +237,8 @@
         <h2 id="on-call-panel-2-title">{{ 'ON_CALL.DELETE_TITLE' | translate }}</h2>
         <p>
           <strong>{{ target.staffName || target.staffId }}</strong>
-          — {{ target.startTime | serverTime | date: 'short' }} →
-          {{ target.endTime | serverTime | date: 'short' }}
+          — {{ target.startTime | serverTime | dateTime: 'dateTime' }} →
+          {{ target.endTime | serverTime | dateTime: 'dateTime' }}
         </p>
         <div class="modal-actions">
           <button type="button" class="btn-secondary" (click)="cancelDelete()">

@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../pipes/date-time.pipe';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -8,7 +9,7 @@ import {
   input,
   signal,
 } from '@angular/core';
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TranslateModule } from '@ngx-translate/core';
 import { Subscription } from 'rxjs';
@@ -48,7 +49,7 @@ const SEVERE: ReadonlySet<AllergySeverity> = new Set(['SEVERE', 'LIFE_THREATENIN
   selector: 'app-patient-safety-header',
   standalone: true,
   imports: [
-    DatePipe,
+    DateTimePipe,
     DecimalPipe,
     TranslateModule,
     EnumLabelPipe,

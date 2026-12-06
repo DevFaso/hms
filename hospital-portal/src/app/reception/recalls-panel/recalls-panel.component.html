@@ -53,7 +53,7 @@
             </td>
             <td>
               <span class="due-date" [class.overdue]="isOverdue(recall)">
-                {{ recall.dueDate | serverTime | date: 'mediumDate' }}
+                {{ recall.dueDate | serverTime | dateTime: 'date' }}
               </span>
               @if (isOverdue(recall)) {
                 <span class="overdue-tag">{{ 'RECEPTION.OVERDUE' | translate }}</span>
@@ -70,7 +70,7 @@
               @if (recall.notifiedAt) {
                 <div class="notified-hint">
                   {{ 'RECEPTION.RECALL_NOTIFIED_ON' | translate }}
-                  {{ recall.notifiedAt | serverTime | date: 'short' }}
+                  {{ recall.notifiedAt | serverTime | dateTime: 'dateTime' }}
                 </div>
               }
             </td>
@@ -180,7 +180,7 @@
                   @if (p.dateOfBirth) {
                     {{ ' '
                     }}<span class="dob-hint"
-                      >({{ p.dateOfBirth | serverTime | date: 'mediumDate' }})</span
+                      >({{ p.dateOfBirth | serverTime | dateTime: 'date' }})</span
                     >
                   }
                 </li>

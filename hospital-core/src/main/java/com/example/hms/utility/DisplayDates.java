@@ -63,7 +63,8 @@ public final class DisplayDates {
         if (wallClock == null) {
             return NONE;
         }
-        return wallClock.format(DateTimeFormatter.ofLocalizedDate(dateStyle).withLocale(locale)) + ", "
+        return ordinal(wallClock.format(DateTimeFormatter.ofLocalizedDate(dateStyle).withLocale(locale)),
+            wallClock.getDayOfMonth(), dateStyle, locale) + ", "
             + wallClock.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale));
     }
 
@@ -77,7 +78,13 @@ public final class DisplayDates {
         if (day == null) {
             return NONE;
         }
-        return day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale));
+        return ordinal(day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)),
+            day.getDayOfMonth(), FormatStyle.MEDIUM, locale);
+    }
+
+    private static String ordinal(String date, int day, FormatStyle style, Locale locale) {
+        return day == 1 && style != FormatStyle.SHORT && "fr".equals(locale.getLanguage())
+            ? date.replaceFirst("^1 ", "1er ") : date;
     }
 
     /** A time of day in the request's language. */

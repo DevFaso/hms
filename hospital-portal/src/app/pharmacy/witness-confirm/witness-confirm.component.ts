@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -9,7 +10,6 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
 import {
@@ -35,7 +35,7 @@ import { serverDateOrInstant } from '../../shared/date-utils';
 @Component({
   selector: 'app-witness-confirm',
   standalone: true,
-  imports: [TranslateModule, DatePipe, ServerTimePipe, SubmitGuardDirective],
+  imports: [DateTimePipe, TranslateModule, ServerTimePipe, SubmitGuardDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './witness-confirm.component.html',
   styles: `

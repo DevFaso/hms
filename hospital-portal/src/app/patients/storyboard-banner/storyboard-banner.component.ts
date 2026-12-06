@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -48,6 +49,7 @@ const SEVERE_SEVERITIES: ReadonlySet<AllergySeverity> = new Set(['SEVERE', 'LIFE
   selector: 'app-storyboard-banner',
   standalone: true,
   imports: [
+    DateTimePipe,
     BloodGroupStatusComponent,
     DashPipe,
     KeyLabelPipe,

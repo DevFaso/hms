@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
@@ -8,7 +9,7 @@ import {
   signal,
   ChangeDetectionStrategy,
 } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -59,6 +60,7 @@ const DOWNTIME_MESSAGE_ID = 'emergency-downtime-message';
   selector: 'app-super-admin-emergency',
   standalone: true,
   imports: [
+    DateTimePipe,
     ListEscapeDirective,
     SubmitGuardDirective,
     ServerTimePipe,
@@ -66,7 +68,6 @@ const DOWNTIME_MESSAGE_ID = 'emergency-downtime-message';
     FormsModule,
     RouterLink,
     TranslateModule,
-    DatePipe,
     RoleLabelPipe,
   ],
   templateUrl: './emergency.html',

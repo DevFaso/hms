@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
@@ -64,6 +65,7 @@ import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.com
   selector: 'app-bed-board',
   standalone: true,
   imports: [
+    DateTimePipe,
     ConfirmDialogComponent,
     ReasonDialogComponent,
     SubmitGuardDirective,

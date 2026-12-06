@@ -251,7 +251,7 @@
           <h2>{{ 'BED_BOARD.WARD_OVERVIEW' | translate }}</h2>
           <p>
             {{ 'BED_BOARD.SNAPSHOT_AT' | translate }}
-            {{ b.generatedAt | serverTime | date: 'short' }}
+            {{ b.generatedAt | serverTime | dateTime: 'dateTime' }}
           </p>
         </div>
         <label class="board-search"
@@ -394,7 +394,7 @@
                               <div>
                                 <dt>{{ 'BED_BOARD.EDD' | translate }}</dt>
                                 <dd>
-                                  {{ o.expectedDischargeAt | serverTime | date: 'shortDate' }}
+                                  {{ o.expectedDischargeAt | serverTime | dateTime: 'tableDate' }}
                                 </dd>
                               </div>
                             }

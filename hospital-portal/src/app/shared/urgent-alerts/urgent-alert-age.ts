@@ -1,3 +1,5 @@
+import { displayDate } from '../pipes/date-time.pipe';
+import { currentLocale } from '../i18n/app-locale';
 import { serverInstant } from '../date-utils';
 
 /** The roles an urgent alert of the escalation ladder is filed to (GET /urgent-alerts/mine and /patients). */
@@ -13,7 +15,7 @@ export const URGENT_ALERT_READER_ROLES = [
 /** How long an alert has waited, as a translation key and its parameters. */
 export interface UrgentAlertAge {
   key: string;
-  params: { minutes: number; hours: number };
+  params: { minutes: number; hours: number; days?: number; date?: string };
 }
 
 /**
@@ -25,9 +27,20 @@ export function urgentAlertAge(
   now: Date,
 ): UrgentAlertAge | null {
   if (!raisedAt) return null;
-  const raised = serverInstant(raisedAt).getTime();
-  if (Number.isNaN(raised)) return null;
-  const total = Math.max(0, Math.floor((now.getTime() - raised) / 60000));
+  const raised = serverInstant(raisedAt);
+  if (Number.isNaN(raised.getTime())) return null;
+  const total = Math.max(0, Math.floor((now.getTime() - raised.getTime()) / 60000));
+  if (total >= 48 * 60) {
+    return {
+      key: 'URGENT_ALERTS.AGE_DAYS',
+      params: {
+        days: Math.floor(total / 1440),
+        hours: Math.floor((total % 1440) / 60),
+        minutes: total % 60,
+        date: displayDate(raised, currentLocale()),
+      },
+    };
+  }
   const hours = Math.floor(total / 60);
   const minutes = total % 60;
   return {

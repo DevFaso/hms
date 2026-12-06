@@ -27,7 +27,7 @@
                   >
                     {{
                       'ORDER_REVIEW.GIVEN_BEFORE_ROW'
-                        | translate: { at: (dose.givenAt | serverTime | date: 'short') }
+                        | translate: { at: (dose.givenAt | serverTime | dateTime: 'dateTime') }
                     }}
                     @if (dose.note) {
                       <div>{{ dose.note }}</div>
@@ -44,7 +44,8 @@
               </td>
               <td>
                 @if (row.decidedAt) {
-                  {{ row.decidedByName || '—' }}, {{ row.decidedAt | serverTime | date: 'short' }}
+                  {{ row.decidedByName || '—' }},
+                  {{ row.decidedAt | serverTime | dateTime: 'dateTime' }}
                   <div class="cell-secondary">
                     {{ 'COMMON.REASON_VALUE' | translate: { reason: row.reason } }}
                   </div>

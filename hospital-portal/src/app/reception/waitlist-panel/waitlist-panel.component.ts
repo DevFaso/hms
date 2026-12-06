@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ReasonDialogComponent } from '../../shared/reason-dialog/reason-dialog.component';
 import { focusWhenRendered } from '../../shared/a11y/focus-when-rendered';
 import { refusalReason } from '../../shared/refusal-reason';
@@ -61,6 +62,7 @@ const OFFER_SLOT_IDS = ['waitlist-offer-slots'];
   selector: 'app-waitlist-panel',
   standalone: true,
   imports: [
+    DateTimePipe,
     DashPipe,
     KeyLabelPipe,
     ListEscapeDirective,

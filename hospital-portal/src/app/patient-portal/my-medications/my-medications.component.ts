@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { PortalWriteDirective } from '../portal-write.directive';
 import {
   Component,
@@ -7,7 +8,7 @@ import {
   computed,
   ChangeDetectionStrategy,
 } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import {
   PatientPortalService,
@@ -34,10 +35,10 @@ import {
   selector: 'app-my-medications',
   standalone: true,
   imports: [
+    DateTimePipe,
     PortalWriteDirective,
     ServerTimePipe,
     CommonModule,
-    DatePipe,
     EnumLabelPipe,
     TranslateModule,
     PrescriptionDocumentComponent,

@@ -308,3 +308,52 @@ describe('AuditLogsComponent: the detail of a row (QA D4226, round 81)', () => {
     expect(host.querySelector('[data-testid="audit-detail"]')).toBeNull();
   });
 });
+
+describe('r94 audit count presentation', () => {
+  it('groups the KPI and renders a complete total sentence', () => {
+    TestBed.configureTestingModule({
+      imports: [AuditLogsComponent, TranslateModule.forRoot()],
+      providers: [
+        {
+          provide: AuditLogService,
+          useValue: {
+            list: () =>
+              of({
+                content: [
+                  {
+                    userName: 'Test',
+                    hospitalName: 'Hospital',
+                    roleName: 'ROLE_ADMIN',
+                    eventType: 'READ',
+                    eventDescription: 'Test',
+                    details: '',
+                    eventTimestamp: '2026-11-02T10:00:00',
+                    ipAddress: '',
+                    status: 'SUCCESS',
+                    resourceId: '',
+                    resourceName: '',
+                    entityType: '',
+                  },
+                ],
+                totalElements: 7363,
+                totalPages: 369,
+              }),
+            getEventTypeStatus: () => of([]),
+          },
+        },
+        { provide: ToastService, useValue: jasmine.createSpyObj('ToastService', ['error']) },
+      ],
+    });
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('en', {
+      AUDIT: { EVENTS_TOTAL_OTHER: '{{displayCount}} events in total' },
+    });
+    translate.use('en');
+    const fixture = TestBed.createComponent(AuditLogsComponent);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.card-value').textContent).toContain('7,363');
+    expect(fixture.nativeElement.querySelector('.pagination-info').textContent).toContain(
+      '7,363 events in total',
+    );
+  });
+});

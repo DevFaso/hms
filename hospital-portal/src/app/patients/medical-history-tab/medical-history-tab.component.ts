@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import {
   ElementRef,
   Component,
@@ -78,6 +79,7 @@ type FamilyFilter = 'all' | 'genetic' | 'screening-needed';
   selector: 'app-medical-history-tab',
   standalone: true,
   imports: [
+    DateTimePipe,
     DashPipe,
     KeyLabelPipe,
     SubmitGuardDirective,

@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { allRows } from '../../shared/all-pages';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -24,6 +25,7 @@ import { refusalReason } from '../../shared/refusal-reason';
   selector: 'app-order-set-list',
   standalone: true,
   imports: [
+    DateTimePipe,
     ReasonDialogComponent,
     ServerTimePipe,
     CommonModule,
@@ -83,7 +85,7 @@ import { refusalReason } from '../../shared/refusal-reason';
                 <td>{{ os.orderCount }}</td>
                 <!-- QA D859: ELECTIVE was shown raw in FR and ES -->
                 <td>{{ os.admissionType | enumLabel: 'admissionType' }}</td>
-                <td>{{ os.updatedAt | serverTime | date: 'short' }}</td>
+                <td>{{ os.updatedAt | serverTime | dateTime: 'dateTime' }}</td>
                 <td class="actions">
                   <a
                     class="action-link"

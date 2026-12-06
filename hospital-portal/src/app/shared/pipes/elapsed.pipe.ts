@@ -14,9 +14,10 @@ export class ElapsedPipe implements PipeTransform {
   private readonly translate = inject(TranslateService);
 
   transform(totalMinutes: number | null | undefined): string {
-    if (totalMinutes === null || totalMinutes === undefined) return '';
+    if (totalMinutes === null || totalMinutes === undefined || !Number.isFinite(totalMinutes))
+      return '';
     const total = Math.max(0, Math.floor(totalMinutes));
-    if (total >= MINUTES_PER_DAY) {
+    if (total >= 2 * MINUTES_PER_DAY) {
       return this.translate.instant('ELAPSED.DAYS', {
         days: Math.floor(total / MINUTES_PER_DAY),
         hours: Math.floor((total % MINUTES_PER_DAY) / MINUTES_PER_HOUR),

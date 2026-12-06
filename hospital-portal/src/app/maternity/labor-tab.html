@@ -326,7 +326,7 @@
         }
         @if (episode.activePhaseStartAt) {
           · {{ 'LABOR.ACTIVE_PHASE_SINCE' | translate }}{{ 'COMMON.COLON' | translate }}
-          {{ episode.activePhaseStartAt | serverTime | date: 'shortTime' }}
+          {{ episode.activePhaseStartAt | serverTime | dateTime: 'time' }}
         } @else {
           · {{ 'LABOR.LATENT_PHASE' | translate }}
         }
@@ -413,7 +413,7 @@
           }}
           @if (record.placentaDeliveredAt) {
             · {{ 'LABOR.PLACENTA_TIME' | translate }}
-            {{ record.placentaDeliveredAt | serverTime | date: 'shortTime' }}
+            {{ record.placentaDeliveredAt | serverTime | dateTime: 'time' }}
           }
           · {{ 'LABOR.UTEROTONIC_GIVEN' | translate }}{{ 'COMMON.COLON' | translate }}
           {{
@@ -1210,7 +1210,7 @@
       <tbody>
         @for (entry of rows; track entry.id) {
           <tr class="data-row {{ entryAlertClass(entry) }}">
-            <td>{{ entry.observationTime | serverTime | date: 'shortTime' }}</td>
+            <td>{{ entry.observationTime | serverTime | dateTime: 'time' }}</td>
             <td>{{ entry.fetalHeartRateBpm ?? '—' }}</td>
             <td>
               {{ entry.liquorColour ? ('LABOR.LIQUOR_' + entry.liquorColour | translate) : '—' }}

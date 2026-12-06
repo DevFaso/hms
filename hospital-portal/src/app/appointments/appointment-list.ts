@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { textMatches } from '../shared/person-search';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import {
@@ -35,6 +36,7 @@ type SortDir = 'asc' | 'desc';
   selector: 'app-appointment-list',
   standalone: true,
   imports: [
+    DateTimePipe,
     ClockTimePipe,
     ServerTimePipe,
     CommonModule,

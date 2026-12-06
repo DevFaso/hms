@@ -1,7 +1,7 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
-import { DatePipe } from '@angular/common';
 import { PluralPipe } from '../shared/i18n/plural';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -26,12 +26,12 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
   selector: 'app-gov-users-tab',
   standalone: true,
   imports: [
+    DateTimePipe,
     SubmitGuardDirective,
     ModalDialogDirective,
     FormsModule,
     ServerTimePipe,
     TranslateModule,
-    DatePipe,
     PluralPipe,
   ],
   templateUrl: './users-tab.html',

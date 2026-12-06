@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../../shared/pipes/date-time.pipe';
 import { FormControlStyleDirective } from '../../../shared/forms/form-control-style.directive';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -37,6 +38,7 @@ type Tab = 'config' | 'mappings' | 'exports';
   selector: 'app-dhis2-admin-page',
   standalone: true,
   imports: [
+    DateTimePipe,
     FormControlStyleDirective,
     SubmitGuardDirective,
     ServerTimePipe,
@@ -191,7 +193,7 @@ type Tab = 'config' | 'mappings' | 'exports';
           @if (loadedConfig(); as cfg) {
             <p class="dhis2-admin__last-export" data-testid="dhis2-config-last-export">
               {{ 'DHIS2.CONFIG.LAST_EXPORT' | translate }}{{ 'COMMON.COLON' | translate }}
-              {{ cfg.lastExportAt ? (cfg.lastExportAt | serverTime | date: 'short') : '—' }}
+              {{ cfg.lastExportAt ? (cfg.lastExportAt | serverTime | dateTime: 'dateTime') : '—' }}
               ·
               {{ 'DHIS2.CONFIG.SECRET_CONFIGURED' | translate }}{{ 'COMMON.COLON' | translate }}
               {{ cfg.authSecretConfigured ? '✓' : '✗' }}

@@ -231,7 +231,7 @@
                 <td>{{ patientName(h.patientId) }}</td>
                 <td>{{ h.recordedDate | serverTime | dateTime }}</td>
                 <td data-testid="history-edd-cell">
-                  {{ dueDateOf(h) ? (dueDateOf(h) | serverTime | date: 'mediumDate') : '—' }}
+                  {{ dueDateOf(h) ? (dueDateOf(h) | serverTime | dateTime: 'date') : '—' }}
                 </td>
                 <td data-testid="history-ga-cell">
                   @if (gestationalAgeOf(h); as ga) {
@@ -240,7 +240,7 @@
                     <!-- QA D1067: delivered, not a running term -->
                     <span data-testid="history-delivered">{{
                       'MATERNITY.DELIVERED_ON'
-                        | translate: { date: (delivered | serverTime | date: 'mediumDate') }
+                        | translate: { date: (delivered | serverTime | dateTime: 'date') }
                     }}</span>
                   } @else {
                     —
@@ -557,7 +557,7 @@
                 </td>
                 <td>{{ 'MATERNITY.TRANSFER_' + r.transferType | translate }}</td>
                 <td>
-                  {{ r.slaDueAt ? (r.slaDueAt | serverTime | date: 'short') : '—' }}
+                  {{ r.slaDueAt ? (r.slaDueAt | serverTime | dateTime: 'dateTime') : '—' }}
                   @if (isOverdue(r)) {
                     <span class="risk-badge risk-high">{{
                       'CARE_DASH.OVERDUE_BY' | translate: { duration: overdueMinutes(r) | elapsed }
@@ -687,13 +687,13 @@
               {{ 'MATERNITY.LMP' | translate }}{{ 'COMMON.COLON' | translate }}
               {{
                 h.menstrualHistory.lastMenstrualPeriod
-                  ? (h.menstrualHistory.lastMenstrualPeriod | serverTime | date: 'mediumDate')
+                  ? (h.menstrualHistory.lastMenstrualPeriod | serverTime | dateTime: 'date')
                   : '—'
               }}
               · {{ 'MATERNITY.EDD' | translate }}{{ 'COMMON.COLON' | translate }}
               {{
                 h.menstrualHistory.estimatedDueDate
-                  ? (h.menstrualHistory.estimatedDueDate | serverTime | date: 'mediumDate')
+                  ? (h.menstrualHistory.estimatedDueDate | serverTime | dateTime: 'date')
                   : '—'
               }}
             </p>
@@ -1461,7 +1461,8 @@
                     <strong>{{
                       m.senderDisplayName || ('MATERNITY.UNKNOWN_SENDER' | translate)
                     }}</strong>
-                    {{ ' ' }}<span class="muted">{{ m.sentAt | serverTime | date: 'short' }}</span>
+                    {{ ' '
+                    }}<span class="muted">{{ m.sentAt | serverTime | dateTime: 'dateTime' }}</span>
                   </div>
                   <p>{{ m.body }}</p>
                 </div>

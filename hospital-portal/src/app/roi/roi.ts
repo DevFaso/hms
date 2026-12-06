@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import {
   Component,
   ElementRef,
@@ -57,6 +58,7 @@ type DecisionKind = 'fulfil' | 'deny' | 'cancel';
   selector: 'app-roi',
   standalone: true,
   imports: [
+    DateTimePipe,
     SubmitGuardDirective,
     ServerTimePipe,
     CommonModule,

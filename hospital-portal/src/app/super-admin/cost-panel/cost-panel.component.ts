@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { FormControlStyleDirective } from '../../shared/forms/form-control-style.directive';
 import {
   ChangeDetectionStrategy,
@@ -7,7 +8,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { CommonModule, DatePipe, DecimalPipe } from '@angular/common';
+import { CommonModule, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
@@ -40,12 +41,12 @@ interface WindowState {
   selector: 'app-cost-panel',
   standalone: true,
   imports: [
+    DateTimePipe,
     FormControlStyleDirective,
     CommonModule,
     FormsModule,
     TranslateModule,
     DecimalPipe,
-    DatePipe,
     CfaPipe,
     ServerTimePipe,
   ],
@@ -120,8 +121,8 @@ interface WindowState {
               'COST_PANEL.PERIOD'
                 | translate
                   : {
-                      from: (r.from | serverTime | date: 'mediumDate'),
-                      to: (r.to | serverTime | date: 'mediumDate'),
+                      from: (r.from | serverTime | dateTime: 'date'),
+                      to: (r.to | serverTime | dateTime: 'date'),
                     }
             }}
           </p>

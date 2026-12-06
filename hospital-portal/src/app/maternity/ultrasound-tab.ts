@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { map } from 'rxjs';
 import { worklistCounts } from './worklist-counts';
 import { InlineDiscardAskComponent } from '../shared/a11y/inline-discard-ask.component';
@@ -285,6 +286,7 @@ export function noFetusContradictsObservation(
   selector: 'app-ultrasound-tab',
   standalone: true,
   imports: [
+    DateTimePipe,
     InlineDiscardAskComponent,
     InlineSubFormDirective,
     SubmitGuardDirective,

@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import {
   Component,
   OnInit,
@@ -6,7 +7,7 @@ import {
   signal,
   ChangeDetectionStrategy,
 } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { localizeDecimals } from '../../shared/i18n/app-locale';
 import { refusalReason } from '../../shared/refusal-reason';
@@ -31,9 +32,9 @@ interface VitalGroup {
   selector: 'app-my-vitals',
   standalone: true,
   imports: [
+    DateTimePipe,
     ServerTimePipe,
     CommonModule,
-    DatePipe,
     EnumLabelPipe,
     TranslateModule,
     RangePagerComponent,

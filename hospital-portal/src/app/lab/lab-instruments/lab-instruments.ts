@@ -1,5 +1,5 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
-import { DatePipe } from '@angular/common';
 import {
   Component,
   computed,
@@ -54,9 +54,9 @@ const INSTRUMENT_DATE_FIELDS = [
   selector: 'app-lab-instruments',
   standalone: true,
   imports: [
+    DateTimePipe,
     SubmitGuardDirective,
     ModalDialogDirective,
-    DatePipe,
     ServerTimePipe,
     RouterModule,
     FormsModule,

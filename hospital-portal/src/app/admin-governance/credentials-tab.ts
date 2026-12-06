@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -25,6 +26,7 @@ import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
   selector: 'app-gov-credentials-tab',
   standalone: true,
   imports: [
+    DateTimePipe,
     EnumLabelPipe,
     ModalDialogDirective,
     ServerTimePipe,

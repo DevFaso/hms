@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -48,6 +49,7 @@ import { refusalReason } from '../shared/refusal-reason';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    DateTimePipe,
     HospitalScopeChipComponent,
     SubmitGuardDirective,
     MeasurePipe,

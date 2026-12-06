@@ -10,7 +10,7 @@
         <p class="page-subtitle">
           {{
             'LAB_OPS.SNAPSHOT_AS_OF'
-              | translate: { date: summary()!.asOfDate | serverTime | date: 'mediumDate' }
+              | translate: { date: summary()!.asOfDate | serverTime | dateTime: 'date' }
           }}
         </p>
       }

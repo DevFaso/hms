@@ -388,7 +388,7 @@
                 </td>
                 <td>
                   {{
-                    row.lastEventDate ? (row.lastEventDate | serverTime | date: 'mediumDate') : '—'
+                    row.lastEventDate ? (row.lastEventDate | serverTime | dateTime: 'date') : '—'
                   }}
                 </td>
               </tr>
@@ -730,9 +730,7 @@
                   </td>
                   <td>
                     {{
-                      row.lastStudyDate
-                        ? (row.lastStudyDate | serverTime | date: 'mediumDate')
-                        : '—'
+                      row.lastStudyDate ? (row.lastStudyDate | serverTime | dateTime: 'date') : '—'
                     }}
                   </td>
                 </tr>

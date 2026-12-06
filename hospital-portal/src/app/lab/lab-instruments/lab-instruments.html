@@ -247,7 +247,7 @@
               <td>
                 {{
                   instr.nextCalibrationDate
-                    ? (instr.nextCalibrationDate | serverTime | date: 'mediumDate')
+                    ? (instr.nextCalibrationDate | serverTime | dateTime: 'date')
                     : '—'
                 }}
                 @if (instr.calibrationOverdue) {
@@ -257,7 +257,7 @@
               <td>
                 {{
                   instr.nextMaintenanceDate
-                    ? (instr.nextMaintenanceDate | serverTime | date: 'mediumDate')
+                    ? (instr.nextMaintenanceDate | serverTime | dateTime: 'date')
                     : '—'
                 }}
                 @if (instr.maintenanceOverdue) {

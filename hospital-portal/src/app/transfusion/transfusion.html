@@ -247,7 +247,7 @@
                 </td>
                 <td>{{ u.volumeMl ? u.volumeMl + ' mL' : '—' }}</td>
                 <td>
-                  {{ u.expiresOn | serverTime | date: 'mediumDate' }}
+                  {{ u.expiresOn | serverTime | dateTime: 'date' }}
                   @if (u.expired) {
                     <span class="expired-flag">{{ 'TRANSFUSION.EXPIRED' | translate }}</span>
                   }
@@ -333,7 +333,7 @@
                 )
                   | translate
                     : {
-                        date: (req.rhdPositiveExposedAt | serverTime | date: 'mediumDate') ?? '',
+                        date: (req.rhdPositiveExposedAt | serverTime | dateTime: 'date') ?? '',
                         hospital: req.rhdPositiveExposedHospitalName ?? '',
                       }
               }}
@@ -927,7 +927,7 @@
                               date:
                                 (known.severeTransfusionReactionAt
                                   | serverTime
-                                  | date: 'mediumDate') ?? '',
+                                  | dateTime: 'date') ?? '',
                               hospital: known.severeTransfusionReactionHospitalName ?? '',
                             }
                     }}
@@ -944,8 +944,7 @@
                         | translate
                           : {
                               date:
-                                (known.rhdPositiveExposedAt | serverTime | date: 'mediumDate') ??
-                                '',
+                                (known.rhdPositiveExposedAt | serverTime | dateTime: 'date') ?? '',
                               hospital: known.rhdPositiveExposedHospitalName ?? '',
                             }
                     }}
@@ -960,7 +959,7 @@
                             : {
                                 antibody: known.antibodySpecificities ?? '',
                                 hospital: known.identifiedHospitalName ?? '',
-                                date: (known.identifiedAt | serverTime | date: 'mediumDate') ?? '',
+                                date: (known.identifiedAt | serverTime | dateTime: 'date') ?? '',
                               }
                       }}
                     } @else {
@@ -970,7 +969,7 @@
                             : {
                                 hospital: known.positiveScreenHospitalName ?? '',
                                 date:
-                                  (known.positiveScreenAt | serverTime | date: 'mediumDate') ?? '',
+                                  (known.positiveScreenAt | serverTime | dateTime: 'date') ?? '',
                               }
                       }}
                     }

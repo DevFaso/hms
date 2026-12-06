@@ -38,7 +38,7 @@
             @if (oc.isOnCall && oc.shiftEnd) {
               <span class="oncall-until"
                 >{{ 'DASHBOARD.UNTIL' | translate }}
-                {{ oc.shiftEnd | serverTime | date: 'shortTime' }}</span
+                {{ oc.shiftEnd | serverTime | dateTime: 'time' }}</span
               >
             }
           </div>
@@ -540,7 +540,9 @@
                     auditTrendMax() > 0 ? (day.count / auditTrendMax()) * 70 + 4 : 4
                   "
                 ></div>
-                <span class="trend-day">{{ day.date | serverTime | date: 'EEE' }}</span>
+                <span class="trend-day">{{
+                  day.date | serverTime | dateTime: 'weekdayShort'
+                }}</span>
               </div>
             }
           </div>
@@ -1036,7 +1038,7 @@
                     >{{ 'CREDENTIALING.LICENSE_NUMBER' | translate
                     }}{{ 'COMMON.COLON' | translate }} {{ alert.licenseNumber }} —
                     {{ 'DASHBOARD.EXPIRES' | translate }}{{ 'COMMON.COLON' | translate }}
-                    {{ alert.licenseExpiryDate | serverTime | date: 'mediumDate' }}</span
+                    {{ alert.licenseExpiryDate | serverTime | dateTime: 'date' }}</span
                   >
                 </div>
                 <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 2px">
@@ -1251,7 +1253,7 @@
             @for (evt of hospitalAdminAuditEvents(); track evt.id) {
               <div class="audit-row">
                 <span class="audit-time">{{
-                  evt.eventTimestamp | serverTime | date: 'shortTime'
+                  evt.eventTimestamp | serverTime | dateTime: 'time'
                 }}</span>
                 <div class="audit-body">
                   <span class="audit-actor">{{
@@ -1578,7 +1580,7 @@
                         <span class="mrn-tag">{{ p.mrn }}</span>
                       }
                       @if (p.dateOfBirth) {
-                        <span>{{ p.dateOfBirth | serverTime | date: 'mediumDate' }}</span>
+                        <span>{{ p.dateOfBirth | serverTime | dateTime: 'date' }}</span>
                       }
                     </span>
                   </div>
@@ -1649,7 +1651,7 @@
                         >{{ alert.severity | enumLabel: 'alertSeverity' }}</span
                       >
                       <span class="alert-time">{{
-                        alert.timestamp | serverTime | date: 'shortTime'
+                        alert.timestamp | serverTime | dateTime: 'time'
                       }}</span>
                     </div>
                     <strong class="alert-title">{{ alert.title }}</strong>
@@ -1960,7 +1962,7 @@
                         >{{ alert.severity | enumLabel: 'alertSeverity' }}</span
                       >
                       <span class="alert-time">{{
-                        alert.timestamp | serverTime | date: 'shortTime'
+                        alert.timestamp | serverTime | dateTime: 'time'
                       }}</span>
                     </div>
                     <strong class="alert-title">{{ alert.title }}</strong>
@@ -3167,8 +3169,8 @@
             @for (appt of upcomingAppointments(); track appt.id) {
               <div class="patient-appt-card">
                 <div class="appt-date-badge">
-                  <span class="appt-month">{{ appt.date | serverTime | date: 'MMM' }}</span>
-                  <span class="appt-day">{{ appt.date | serverTime | date: 'd' }}</span>
+                  <span class="appt-month">{{ appt.date | serverTime | dateTime: 'month' }}</span>
+                  <span class="appt-day">{{ appt.date | serverTime | dateTime: 'day' }}</span>
                 </div>
                 <div class="appt-details">
                   <span class="appt-provider">{{
@@ -3352,7 +3354,7 @@
                       ? (inv.visitType | enumLabel: 'encounterType')
                       : inv.facility || ('DASHBOARD.MEDICAL_SERVICES' | translate)
                   }}</span>
-                  <span class="bill-date">{{ inv.date | serverTime | date: 'mediumDate' }}</span>
+                  <span class="bill-date">{{ inv.date | serverTime | dateTime: 'date' }}</span>
                 </div>
                 <div class="bill-amount-wrap">
                   <!-- QA D254 (dashboard): the invoice total, and what is left when anything is -->
@@ -3407,7 +3409,7 @@
                 @if (pcp.startDate) {
                   <span class="ctm-role">{{
                     'PORTAL.CARE_TEAM.SINCE'
-                      | translate: { date: pcp.startDate | serverTime | date: 'mediumDate' }
+                      | translate: { date: pcp.startDate | serverTime | dateTime: 'date' }
                   }}</span>
                 }
               </div>

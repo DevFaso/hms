@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../../shared/pipes/date-time.pipe';
 import { refusalReason } from '../../../shared/refusal-reason';
 import {
   ChangeDetectorRef,
@@ -47,6 +48,7 @@ const PHONE_FIELD_IDS = ['phone', 'ecPhone'];
   selector: 'app-pre-checkin-form',
   standalone: true,
   imports: [
+    DateTimePipe,
     PhoneFieldDirective,
     SubmitGuardDirective,
     ClockTimePipe,

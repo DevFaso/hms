@@ -1,5 +1,7 @@
 package com.example.hms.service.i18n;
 
+import com.example.hms.utility.DisplayDurations;
+
 import com.example.hms.model.Notification;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -172,7 +174,32 @@ public class NotificationLocalizer {
     }
 
     public String render(String messageKey, List<Object> args, Locale locale) {
-        return messageSource.getMessage(messageKey, resolve(args, locale, 0), locale);
+        Object[] resolved = resolve(args, locale, 0);
+        int durationIndex = switch (messageKey) {
+            case "urgent.alert.unresolved", "urgent.alert.step.cover", "urgent.alert.step.lead",
+                "urgent.alert.documenter.waiting" -> 3;
+            case "urgent.alert.step.grouped", "urgent.alert.documenter.grouped",
+                "urgent.alert.step.grouped.unresolved", "urgent.alert.documenter.grouped.unresolved",
+                "pro.screening.unresolved" -> 2;
+            case "urgent.alert.unresolved.admin" -> 0;
+            default -> -1;
+        };
+        if (durationIndex < 0 || durationIndex >= resolved.length
+            || !(resolved[durationIndex] instanceof Number minutes) || minutes.longValue() < 60) {
+            return messageSource.getMessage(messageKey, resolved, locale);
+        }
+        // Render only the duration placeholder through a marker. Never scan or rewrite clinical free text.
+        String marker = "__HMS_DURATION_VALUE__";
+        while (java.util.Arrays.toString(resolved).contains(marker)) marker += "_";
+        Object recordedMinutes = resolved[durationIndex];
+        resolved[durationIndex] = marker;
+        String rendered = messageSource.getMessage(messageKey, resolved, locale);
+        String unit = locale != null && "es".equals(locale.getLanguage()) ? " minutos" : " minutes";
+        if (!rendered.contains(marker + unit)) {
+            resolved[durationIndex] = recordedMinutes;
+            return messageSource.getMessage(messageKey, resolved, locale);
+        }
+        return rendered.replace(marker + unit, DisplayDurations.minutes(minutes.longValue(), locale));
     }
 
     /** Key arguments rendered in {@code locale}; nested ones at most two levels deep. */

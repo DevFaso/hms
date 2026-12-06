@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { allRows } from '../shared/all-pages';
 import {
   Component,
@@ -55,6 +56,7 @@ interface RevealedSecret {
   selector: 'app-webhooks',
   standalone: true,
   imports: [
+    DateTimePipe,
     PluralPipe,
     SubmitGuardDirective,
     ServerTimePipe,
