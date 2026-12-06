@@ -271,3 +271,15 @@
     width: 100%;
   }
 }
+
+/* Keep all columns visible beside the desktop navigation on small laptops. */
+@media (min-width: 769px) and (max-width: 1199px) {
+  .ip-cell,
+  .time-cell {
+    white-space: normal;
+  }
+  .data-table th,
+  .data-table td {
+    padding-inline: 0.5rem;
+  }
+}
