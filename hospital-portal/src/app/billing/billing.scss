@@ -330,6 +330,20 @@
   overflow-x: auto;
 }
 
+.lines-table {
+  width: 100%;
+  border-collapse: collapse;
+
+  th,
+  td {
+    min-width: 80px;
+    padding: 0.625rem;
+    text-align: start;
+    vertical-align: top;
+    border-bottom: 1px solid var(--border, #e2e8f0);
+  }
+}
+
 /* QA D2230: a payment's actions (Reçu, Contre-passer…) stack in their cell. */
 .payments-section td .btn-sm {
   display: block;
