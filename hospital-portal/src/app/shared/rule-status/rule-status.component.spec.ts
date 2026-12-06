@@ -6,7 +6,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
 import { RoleContextService } from '../../core/role-context.service';
 import { ClinicalRuleStatus, ClinicalRulesOverview } from '../../services/clinical-rules.service';
-import { RuleStatusComponent, withoutFinalStop } from './rule-status.component';
+import { RuleStatusComponent, withoutFinalStop, ruleDetailSentence } from './rule-status.component';
 import fr from '../../../assets/i18n/fr.json';
 import { useTestLanguage } from '../../testing/test-language';
 
@@ -161,5 +161,16 @@ describe('withoutFinalStop (QA D4758)', () => {
     );
     expect(withoutFinalStop('Décision de la plateforme. ')).toBe('Décision de la plateforme');
     expect(withoutFinalStop('art. 159, 274')).toBe('art. 159, 274');
+  });
+});
+
+describe('rule detail sentence boundaries', () => {
+  it('separates a definition from approval without changing its words', () => {
+    expect(ruleDetailSentence('Néonatals (jours 0 à 6)')).toBe('Néonatals (jours 0 à 6).');
+    for (const text of ['Definition.', 'Definition?', 'Definition!', 'Definition…']) {
+      expect(ruleDetailSentence(text)).toBe(text);
+    }
+    expect(ruleDetailSentence(' ')).toBeNull();
+    expect(ruleDetailSentence(null)).toBeNull();
   });
 });

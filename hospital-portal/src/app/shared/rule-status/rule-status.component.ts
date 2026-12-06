@@ -61,7 +61,7 @@ import { DayMonthPipe } from '../pipes/day-month.pipe';
         >
       } @else {
         @if (detail()) {
-          <span class="rule-status__detail">{{ detail() }}</span>
+          <span class="rule-status__detail">{{ detailSentence() }}</span>{{ ' ' }}
         }
         @if (rule.status === 'SIGNED' && rule.signoff) {
           <span
@@ -125,6 +125,7 @@ export class RuleStatusComponent {
   readonly ruleKey = input.required<string>();
   /** What the rule does, kept before the status once it is known (the fallback content says it otherwise). */
   readonly detail = input<string | null>(null);
+  protected readonly detailSentence = computed(() => ruleDetailSentence(this.detail()));
   /** A chip: the one word (« provisoire », « validée »), the full label in its tooltip. */
   readonly compact = input(false);
 
@@ -155,4 +156,10 @@ export class RuleStatusComponent {
 /** QA D4758: a text without its final full stop(s), for a label that writes its own. */
 export function withoutFinalStop(text: string): string {
   return text.replace(/[\s.]+$/u, '');
+}
+
+/** Separate the displayed definition from the following approval status. */
+export function ruleDetailSentence(detail: string | null): string | null {
+  const text = detail?.trim();
+  return text ? (/[.!?…]$/.test(text) ? text : text + '.') : null;
 }

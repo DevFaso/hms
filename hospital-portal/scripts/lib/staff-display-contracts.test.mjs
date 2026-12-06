@@ -38,3 +38,12 @@ test('French empty allergies describe recorded data and consent question keeps p
   const question = fr.BREAK_GLASS.PROMPT;
   assert.ok(question.includes('consentement\u00a0?'));
 });
+
+test('mobile status layout and maternal action describe their displayed purpose', () => {
+  assert.match(
+    read('src/app/dashboard/dashboard.scss'),
+    /@media \(max-width: 640px\)[\s\S]*?\.roomed-top\s*\{[^}]*flex-direction: column/,
+  );
+  const fr = JSON.parse(read('src/assets/i18n/fr.json'));
+  assert.equal(fr.MATERNITY.NEW_HISTORY, 'Enregistrer des antécédents maternels');
+});

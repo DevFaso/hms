@@ -2649,3 +2649,49 @@ test.describe('r94 staff reading controls', () => {
     });
   }
 });
+
+test.describe('r94 mobile roomed statuses', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`roomed status remains readable at ${width}`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_NURSE', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/me/clinical-dashboard', (r) =>
+        r.fulfill({
+          json: {
+            data: {
+              kpis: [],
+              alerts: [],
+              roomedPatients: ['Awa Démo', 'Aminata Démonstration-Sawadogo'].map(
+                (patientName, i) => ({
+                  id: 'roomed-' + i,
+                  encounterId: 'visit-' + i,
+                  patientName,
+                  mrn: 'MRN-DEMO',
+                  room: 'Salle A',
+                  triageStatus: 'WAITING',
+                  waitTimeMinutes: 12,
+                  flags: [],
+                  vitals: {},
+                }),
+              ),
+            },
+          },
+        }),
+      );
+      await page.goto('/dashboard');
+      const tops = page.locator('.roomed-top');
+      await expect(tops).toHaveCount(2);
+      if (width === 390) {
+        for (const top of await tops.all()) {
+          const name = await top.locator('strong').boundingBox();
+          const status = await top.locator('span').boundingBox();
+          expect(status!.y).toBeGreaterThanOrEqual(name!.y + name!.height);
+        }
+      }
+      const found = await auditLayout(page);
+      expect(found, formatOffenders(found)).toEqual([]);
+    });
+  }
+});
