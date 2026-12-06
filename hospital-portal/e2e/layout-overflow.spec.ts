@@ -2331,3 +2331,248 @@ test.describe('layout overflow: insurer claims screens (D3983)', () => {
     });
   }
 });
+
+// r94: populated narrow panels must remain readable even on a wide desktop.
+test.describe('r94 populated layout regressions', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  async function readable(page: Page, selector: string) {
+    const cells = page.locator(selector);
+    await expect(cells.first()).toBeVisible();
+    const narrow = await cells.evaluateAll((elements) =>
+      elements
+        .filter((element) => {
+          const box = element.getBoundingClientRect();
+          return box.height > 0 && box.width < 80;
+        })
+        .map((element) => ({
+          text: element.textContent,
+          width: element.getBoundingClientRect().width,
+        })),
+    );
+    expect(narrow, selector).toEqual([]);
+  }
+
+  for (const width of [390, 768, 1440]) {
+    test(`settings card text has room at ${width}`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await open(page, testInfo.project.use.baseURL as string, 'ROLE_DOCTOR', '/settings');
+      await readable(page, '.settings-card-body');
+      const found = await auditLayout(page);
+      expect(found, formatOffenders(found)).toEqual([]);
+    });
+
+    test(`long result values preserve the patient and test column at ${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_DOCTOR', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/me/clinical-dashboard*', (r) =>
+        r.fulfill({ json: { data: { kpis: [], alerts: [], roomedPatients: [] } } }),
+      );
+      await page.route('**/api/me/results/review-queue*', (r) =>
+        r.fulfill({
+          json: {
+            data: [
+              {
+                id: TEST_ID,
+                patientId: TEST_ID,
+                patientName: LONG_NAME,
+                testName: 'Numération formule sanguine complète',
+                resultValue: 'HB 12,5 g/dL; GB 7,5 10^9/L; PLT 250 10^9/L',
+                abnormalFlag: 'CRITICAL',
+                resultedAt: NOW,
+              },
+            ],
+          },
+        }),
+      );
+      await page.goto('/dashboard');
+      await readable(page, '.rp-row-info');
+      await readable(page, '.rp-test-name');
+      const found = await auditLayout(page);
+      expect(found, formatOffenders(found)).toEqual([]);
+    });
+
+    test(`blood request opens a styled visible drawer at ${width}`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_LAB_DIRECTOR', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      const request = {
+        id: TEST_ID,
+        patientId: TEST_ID,
+        hospitalId: TEST_ID,
+        patientName: LONG_NAME,
+        patientMrn: 'SYN-94',
+        productType: 'PACKED_RED_CELLS',
+        unitsRequested: 1,
+        indication: 'Demande synthétique',
+        units: [
+          {
+            id: 'unit-synthetic',
+            unitNumber: 'SYN-94-0001',
+            aboGroup: 'O',
+            rhFactor: 'POSITIVE',
+            status: 'RESERVED',
+          },
+        ],
+        urgency: 'ROUTINE',
+        status: 'REQUESTED',
+        requestedAt: NOW,
+        crossmatches: [],
+        emergencyReleases: [],
+      };
+      await page.route(/\/api\/transfusions\/requests(?:\?.*)?$/, (r) =>
+        r.fulfill({ json: [request] }),
+      );
+      await page.route(`**/api/transfusions/requests/${TEST_ID}`, (r) =>
+        r.fulfill({ json: request }),
+      );
+      await page.goto('/transfusions');
+      await page.locator('tbody .action-link').first().click();
+      const panel = page.locator('.detail-panel');
+      await expect(panel).toBeVisible();
+      const overlay = await page.locator('.detail-overlay').evaluate((el) => ({
+        position: getComputedStyle(el).position,
+        top: el.getBoundingClientRect().top,
+      }));
+      expect(overlay).toEqual({ position: 'fixed', top: 0 });
+      await readable(page, '.detail-field');
+      const found = await auditLayout(page);
+      expect(found, formatOffenders(found)).toEqual([]);
+      await page.keyboard.press('Escape');
+      await expect(panel).toHaveCount(0);
+    });
+
+    test(`invoice detail uses readable cards within its own width at ${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await seedBilling(page);
+      await page.route(`**/api/billing-invoices/${INVOICE_ID}/refunds**`, (r) =>
+        r.fulfill({
+          json: [
+            {
+              id: 'refund-synthetic',
+              amount: 3000,
+              method: 'CASH',
+              status: 'PAID',
+              reason: 'Trop-perçu de démonstration',
+              requestedAt: NOW,
+              requestedByName: LONG_NAME,
+              decidedByName: 'Comptable de démonstration',
+              paidAt: NOW,
+              paidByName: LONG_NAME,
+              receiptNumber: 'SYN-2026-000065-RB1',
+            },
+          ],
+        }),
+      );
+      await open(page, testInfo.project.use.baseURL as string, 'ROLE_HOSPITAL_ADMIN', '/billing');
+      await page.locator('.view-link').first().click();
+      const refund = page.locator('.refunds-table');
+      await refund.scrollIntoViewIfNeeded();
+      await expect(refund.locator('tbody')).toContainText('SYN-2026-000065-RB1');
+      await readable(page, '.detail-panel tbody td');
+      expect(await refund.locator('thead').evaluate((el) => getComputedStyle(el).display)).toBe(
+        'none',
+      );
+      const found = await auditLayout(page);
+      expect(found, formatOffenders(found)).toEqual([]);
+      await page.getByTestId('refund-request-open').click();
+      const backdrop = page.locator('.modal-backdrop').filter({ has: page.getByTestId('refund-request-dialog') });
+      await expect(backdrop).toBeVisible();
+      await expect.poll(() => backdrop.boundingBox()).toEqual({ x: 0, y: 0, width, height: 1000 });
+    });
+
+    test(`proxy appointments and medications have styled readable cells at ${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_PATIENT', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/me/patient/proxy-access', (r) =>
+        r.fulfill({
+          json: {
+            data: [
+              {
+                id: 'grant-synthetic',
+                grantorPatientId: TEST_ID,
+                grantorName: LONG_NAME,
+                permissions: 'ALL',
+                relationship: 'PARENT',
+                status: 'ACTIVE',
+              },
+            ],
+          },
+        }),
+      );
+      await page.route(`**/api/me/patient/proxy-access/${TEST_ID}/appointments`, (r) =>
+        r.fulfill({
+          json: {
+            data: [
+              {
+                id: 'appointment-synthetic',
+                appointmentDate: '2026-12-06',
+                startTime: '09:00',
+                staffName: LONG_NAME,
+                departmentName: 'Médecine générale',
+                status: 'COMPLETED',
+              },
+            ],
+          },
+        }),
+      );
+      await page.route(`**/api/me/patient/proxy-access/${TEST_ID}/medications/page*`, (r) =>
+        r.fulfill({
+          json: {
+            data: {
+              content: [
+                {
+                  id: 'medication-synthetic',
+                  medicationName: 'Amoxicilline 500 mg',
+                  dosage: '1 comprimé',
+                  frequency: '2 fois par jour',
+                  status: 'ACTIVE',
+                },
+              ],
+              totalPages: 1,
+              totalElements: 1,
+              number: 0,
+            },
+          },
+        }),
+      );
+      await page.goto(`/my-family-access/${TEST_ID}`);
+      for (const tab of ['appointments', 'medications']) {
+        await page.getByTestId(`proxy-tab-${tab}`).click();
+        const table = page.locator('.portal-table');
+        await expect(table.locator('tbody tr').first()).toBeVisible();
+        await readable(page, '.portal-table tbody td');
+        const padding = await table
+          .locator('tbody td')
+          .first()
+          .evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft));
+        if (width >= 600) expect(padding).toBeGreaterThanOrEqual(6);
+        const found = await auditLayout(page);
+        expect(found, formatOffenders(found)).toEqual([]);
+      }
+    });
+
+    test(`checkout step labels have a single number at ${width}`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await open(
+        page,
+        testInfo.project.use.baseURL as string,
+        'ROLE_PHARMACIST',
+        '/pharmacy/checkout',
+      );
+      const steps = page.locator('.workspace-steps');
+      await expect(steps).toBeVisible();
+      await expect(steps).not.toContainText(/1\. |2\. /);
+      const found = await auditLayout(page);
+      expect(found, formatOffenders(found)).toEqual([]);
+    });
+  }
+});
