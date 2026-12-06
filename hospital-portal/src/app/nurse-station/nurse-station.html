@@ -1790,6 +1790,7 @@
           <div class="vitals-glucose-entry">
             <input
               id="vf-glucose"
+              class="keneya-form-control"
               type="number"
               [step]="glucoseUnit() === 'MG_DL' ? 1 : glucoseUnit() === 'G_L' ? 0.01 : 0.1"
               min="0"
@@ -1801,6 +1802,7 @@
             <!-- QA D6100: the lab reports g/L or mmol/L; the unit is chosen, never assumed -->
             <select
               id="vf-glucose-unit"
+              class="keneya-form-control"
               [attr.aria-label]="'NURSE.BLOOD_GLUCOSE_UNIT' | translate"
               [value]="glucoseUnit()"
               (change)="setGlucoseUnit($any($event.target).value)"

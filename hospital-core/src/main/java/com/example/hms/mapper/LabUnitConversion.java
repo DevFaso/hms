@@ -124,7 +124,7 @@ public final class LabUnitConversion {
 
     /** Cells per litre written as a power of ten: 10^9/L, x10^9/L, 10*9/L, 10E9/L, 10^3/µL. */
     private static final Pattern COUNT_POWER =
-        Pattern.compile("^(?:[x×]\\s*)?10\\s*(?:\\^|\\*|e|E)\\s*(\\d{1,2})\\s*/\\s*([µμum]?)[lL]$");
+        Pattern.compile("^(?:[x×]\\s*)?10\\s*[\\^*eE]\\s*(\\d{1,2})\\s*/\\s*([µμum]?)[lL]$");
 
     /** Cells per litre written with an SI prefix: G/L (giga), T/L (tera). Upper case only. */
     private static final Pattern COUNT_PREFIX = Pattern.compile("^([GT])\\s*/\\s*[lL]$");
@@ -134,7 +134,8 @@ public final class LabUnitConversion {
 
     /** International units of activity: UI/L, U/L, IU/L, mUI/mL, µUI/mL. */
     private static final Pattern ACTIVITY =
-        Pattern.compile("^([mµμu]?)(?:UI|IU|U)\\s*/\\s*([dcmµμ]?)L$", Pattern.CASE_INSENSITIVE);
+        Pattern.compile("^([mµμu]?)(?:UI|IU|U)\\s*/\\s*([dcmµμ]?)L$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private static final Map<String, Integer> COUNT_VOLUME_PREFIX = Map.of(
         "", 0, "m", -3, "µ", -6, "μ", -6, "u", -6);
@@ -278,31 +279,29 @@ public final class LabUnitConversion {
         if (isMonovalentIon(testName, testCode)) {
             return Analyte.MONOVALENT_ION;
         }
+        java.util.List<String> words = wordsOf(testName, testCode);
+        if (words.stream().anyMatch(NOT_THE_ANALYTE_WORDS::contains)) {
+            return null;
+        }
+        String code = testCode == null || testCode.isBlank() ? "" : fold(testCode);
+        java.util.List<Analyte> named = Arrays.stream(Analyte.values())
+            .filter(analyte -> analyte.molarMass() != null)
+            .filter(analyte -> ANALYTE_CODES.get(analyte).contains(code)
+                || words.stream().anyMatch(ANALYTE_NAME_WORDS.get(analyte)::contains))
+            .toList();
+        // A name that names two analytes (urea / creatinine) is neither.
+        return named.size() == 1 ? named.get(0) : null;
+    }
+
+    /** The folded words of a test's name and code, together. */
+    private static java.util.List<String> wordsOf(String testName, String testCode) {
         java.util.List<String> words = new java.util.ArrayList<>();
         for (String text : new String[] {testName, testCode}) {
             if (text != null && !text.isBlank()) {
                 words.addAll(Arrays.asList(NOT_A_WORD.split(fold(text))));
             }
         }
-        if (words.stream().anyMatch(NOT_THE_ANALYTE_WORDS::contains)) {
-            return null;
-        }
-        String code = testCode == null || testCode.isBlank() ? "" : fold(testCode);
-        Analyte found = null;
-        for (Analyte analyte : Analyte.values()) {
-            if (analyte.molarMass() == null) {
-                continue;
-            }
-            boolean named = ANALYTE_CODES.get(analyte).contains(code)
-                || words.stream().anyMatch(ANALYTE_NAME_WORDS.get(analyte)::contains);
-            if (named) {
-                if (found != null) {
-                    return null;
-                }
-                found = analyte;
-            }
-        }
-        return found;
+        return words;
     }
 
     private static Optional<Unit> parseForGrading(String unit, boolean monovalentIon) {
