@@ -87,7 +87,7 @@ class BpaCardLocalizationTest {
         assertThat(card.detail()).contains("Critères qSOFA remplis au cours des 6 dernières heures : 2/3").contains("oui")
             .doesNotContain("English").doesNotContain("yes");
         // Surviving Sepsis Campaign 2021: qSOFA is never presented as the screen on its own.
-        assertThat(card.detail()).contains("Le qSOFA ne suffit pas seul au dépistage").contains("NEWS2");
+        assertThat(card.detail()).contains("Le qSOFA ne suffit pas seul au dépistage").contains("score d'alerte précoce");
     }
 
     @Test
