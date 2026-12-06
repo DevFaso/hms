@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { PortalWriteDirective } from '../patient-portal/portal-write.directive';
 import { ElapsedPipe } from '../shared/pipes/elapsed.pipe';
 import { LabValuePipe, LabRangePipe } from '../shared/pipes/lab-value.pipe';
@@ -15,7 +16,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { CfaPipe } from '../shared/pipes/cfa.pipe';
 import { Router, RouterLink, Routes } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
@@ -177,6 +178,7 @@ export function safetyAlertsCard(
   selector: 'app-dashboard',
   standalone: true,
   imports: [
+    DateTimePipe,
     PortalWriteDirective,
     ElapsedPipe,
     MeasurePipe,
@@ -189,7 +191,6 @@ export function safetyAlertsCard(
     ServerTimePipe,
     CommonModule,
     RouterLink,
-    DatePipe,
     TranslateModule,
     PluralKeyPipe,
     DoctorWorklistComponent,

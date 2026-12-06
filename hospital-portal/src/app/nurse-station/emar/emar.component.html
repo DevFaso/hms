@@ -120,7 +120,7 @@
                     {{
                       task.dueTime
                         | serverTime
-                        | date: (isDueToday(task.dueTime) ? 'HH:mm' : 'short')
+                        | dateTime: (isDueToday(task.dueTime) ? 'time' : 'dateTime')
                     }}
                   </span>
                   <!-- Marked in the queue, not only in the detail: a nurse

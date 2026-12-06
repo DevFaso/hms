@@ -41,7 +41,7 @@
                   <span class="ct-contact">
                     {{
                       'PORTAL.CARE_TEAM.SINCE'
-                        | translate: { date: pcp.startDate | serverTime | date: 'mediumDate' }
+                        | translate: { date: pcp.startDate | serverTime | dateTime: 'date' }
                     }}
                   </span>
                 }
@@ -72,7 +72,7 @@
                   <span class="ct-contact">
                     {{
                       'PORTAL.CARE_TEAM.VISIT_ON'
-                        | translate: { date: v.visitDate | serverTime | date: 'mediumDate' }
+                        | translate: { date: v.visitDate | serverTime | dateTime: 'date' }
                     }}
                   </span>
                 }
@@ -100,8 +100,8 @@
                   <span class="ct-role">{{ e.hospitalName }}</span>
                 }
                 <span class="ct-contact">
-                  {{ e.startDate ? (e.startDate | serverTime | date: 'mediumDate') : '—' }} –
-                  {{ shownEnd(e) ? (shownEnd(e) | serverTime | date: 'mediumDate') : '—' }}
+                  {{ e.startDate ? (e.startDate | serverTime | dateTime: 'date') : '—' }} –
+                  {{ shownEnd(e) ? (shownEnd(e) | serverTime | dateTime: 'date') : '—' }}
                 </span>
               </div>
             </div>

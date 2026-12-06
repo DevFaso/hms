@@ -1,5 +1,6 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { TranslateModule } from '@ngx-translate/core';
 import { forkJoin } from 'rxjs';
 import {
@@ -19,11 +20,11 @@ import { readPatientNote, writePatientNote } from '../../core/browser-storage';
   selector: 'app-my-medical-history',
   standalone: true,
   imports: [
+    DateTimePipe,
     InlineSubFormDirective,
     InlineDiscardAskComponent,
     ServerTimePipe,
     CommonModule,
-    DatePipe,
     TranslateModule,
   ],
   templateUrl: './my-medical-history.component.html',

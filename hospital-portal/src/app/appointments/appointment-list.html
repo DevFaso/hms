@@ -330,7 +330,7 @@
               <td>{{ appt.staffName }}</td>
               <td class="date-cell">
                 <span class="date-primary">{{
-                  appt.appointmentDate | serverTime | date: 'mediumDate'
+                  appt.appointmentDate | serverTime | dateTime: 'date'
                 }}</span>
                 <span class="date-time"
                   >{{ appt.startTime | clockTime }} – {{ appt.endTime | clockTime }}</span

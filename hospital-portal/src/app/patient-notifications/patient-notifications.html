@@ -112,7 +112,7 @@
               <td class="numeric">{{ row.attempts }}</td>
               <td [attr.data-testid]="'pn-next-attempt-' + row.id">
                 @if ((row.status === 'PENDING' || row.status === 'RETRYING') && row.nextAttemptAt) {
-                  {{ row.nextAttemptAt | serverTime | date: 'short' }}
+                  {{ row.nextAttemptAt | serverTime | dateTime: 'dateTime' }}
                 } @else {
                   —
                 }
@@ -134,7 +134,7 @@
               </td>
               <!-- QA D2402: an opt-out has no attempt: the day it was recorded is shown instead. -->
               <td [attr.data-testid]="'pn-date-' + row.id">
-                {{ rowDate(row) | serverTime | date: 'short' }}
+                {{ rowDate(row) | serverTime | dateTime: 'dateTime' }}
                 @if (row.errorCode === 'OPTED_OUT') {
                   <div class="cell-secondary" [attr.data-testid]="'pn-consent-recorder-' + row.id">
                     {{ 'PATIENT_NOTIFICATIONS.CONSENT_RECORDED_BY' | translate }}
@@ -144,7 +144,7 @@
                       {{ row.consentRecordedByName || ('COMMON.UNKNOWN' | translate) }}
                     }
                     @if (row.consentRecordedAt) {
-                      <div>{{ row.consentRecordedAt | serverTime | date: 'short' }}</div>
+                      <div>{{ row.consentRecordedAt | serverTime | dateTime: 'dateTime' }}</div>
                     }
                   </div>
                 }

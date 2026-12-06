@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { allRows } from '../shared/all-pages';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import {
@@ -40,6 +41,7 @@ const MTM_FIELD_IDS = ['mtmPatient'];
   selector: 'app-mtm-review',
   standalone: true,
   imports: [
+    DateTimePipe,
     SubmitGuardDirective,
     ServerTimePipe,
     CommonModule,

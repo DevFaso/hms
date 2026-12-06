@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { PortalWriteDirective } from '../portal-write.directive';
 import { refusalReason } from '../../shared/refusal-reason';
 import { createBookingRequestId } from '../../shared/booking-request-id';
@@ -11,7 +12,7 @@ import {
   ChangeDetectionStrategy,
   ElementRef,
 } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -45,11 +46,11 @@ const RESCHEDULE_FIELD_IDS = ['reschedDate', 'reschedStart'];
   selector: 'app-my-appointments',
   standalone: true,
   imports: [
+    DateTimePipe,
     PortalWriteDirective,
     ClockTimePipe,
     ServerTimePipe,
     CommonModule,
-    DatePipe,
     EnumLabelPipe,
     TranslateModule,
     FormsModule,

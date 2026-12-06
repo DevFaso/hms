@@ -363,14 +363,14 @@
             <li>
               {{ 'TRANSFUSION.OPOS.ANTIBODY_SCREEN' | translate }}{{ 'COMMON.COLON' | translate }}
               @if (r.antibodyScreenDoneAt) {
-                {{ r.antibodyScreenDoneAt | serverTime | date: 'mediumDate' }}
+                {{ r.antibodyScreenDoneAt | serverTime | dateTime: 'date' }}
               } @else {
                 {{
                   'TRANSFUSION.OPOS.SCREEN_WINDOW'
                     | translate
                       : {
-                          from: (r.antibodyScreenDueFrom | serverTime | date: 'mediumDate'),
-                          to: (r.antibodyScreenDueBy | serverTime | date: 'mediumDate'),
+                          from: (r.antibodyScreenDueFrom | serverTime | dateTime: 'date'),
+                          to: (r.antibodyScreenDueBy | serverTime | dateTime: 'date'),
                         }
                 }}
               }

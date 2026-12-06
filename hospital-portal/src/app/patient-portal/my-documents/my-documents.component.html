@@ -136,7 +136,7 @@
             @if (doc.collectionDate) {
               <span>
                 <span class="material-symbols-outlined detail-icon">calendar_today</span>
-                {{ doc.collectionDate | serverTime | date: 'mediumDate' }}
+                {{ doc.collectionDate | serverTime | dateTime: 'date' }}
               </span>
             }
             <span>

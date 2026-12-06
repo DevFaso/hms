@@ -177,9 +177,7 @@
                     </td>
                     <td>
                       {{
-                        row.effectiveDate
-                          ? (row.effectiveDate | serverTime | date: 'mediumDate')
-                          : ''
+                        row.effectiveDate ? (row.effectiveDate | serverTime | dateTime: 'date') : ''
                       }}
                     </td>
                     <td>{{ row.outcome | enumLabel: 'priceListImportRowOutcome' }}</td>

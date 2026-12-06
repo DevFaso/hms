@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -88,6 +89,7 @@ export function newRequestKey(): string {
   selector: 'app-invoice-refunds',
   standalone: true,
   imports: [
+    DateTimePipe,
     CommonModule,
     FormsModule,
     TranslateModule,

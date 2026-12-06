@@ -1,3 +1,4 @@
+import { PluralPipe } from '../shared/i18n/plural';
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, Subscription, debounceTime, distinctUntilChanged } from 'rxjs';
@@ -29,6 +30,7 @@ const SEARCH_DEBOUNCE_MS = 300;
   selector: 'app-audit-logs',
   standalone: true,
   imports: [
+    PluralPipe,
     DateTimePipe,
     ServerTimePipe,
     CommonModule,

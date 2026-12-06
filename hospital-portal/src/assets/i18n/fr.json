@@ -2754,7 +2754,9 @@
       "INSURER_CLAIM_WRITE_OFF_APPROVED": "Passage en perte approuvé",
       "INSURER_CLAIM_WRITE_OFF_REFUSED": "Passage en perte refusé",
       "INSURER_CLAIM_WRITE_OFF_CANCELLED": "Demande de passage en perte retirée"
-    }
+    },
+    "EVENTS_TOTAL_ONE": "{{displayCount}} événement au total",
+    "EVENTS_TOTAL_OTHER": "{{displayCount}} événements au total"
   },
   "BILLING": {
     "ADJUSTMENTS": "Remises, exonérations et avoirs",
@@ -18044,7 +18046,8 @@
     "MARK_MANY": "{{count}} alertes urgentes non acquittées, la plus ancienne en attente depuis {{age}}",
     "GROUP_ONE": "{{count}} alerte",
     "GROUP_MANY": "{{count}} alertes",
-    "NO_PATIENT": "Patient non précisé"
+    "NO_PATIENT": "Patient non précisé",
+    "AGE_DAYS": "{{days}} j {{hours}} h ({{date}})"
   },
   "URGENT_INCIDENTS": {
     "TITLE": "Alertes urgentes non résolues",
@@ -18362,7 +18365,7 @@
     "SCAN_HINT": "Une analyse lit toutes les tables chiffrées : elle ne se lance donc pas à l’ouverture de la page et peut prendre du temps. Lancez-la avant et après un rechiffrement.",
     "SCAN": "Analyser",
     "SCANNING": "Analyse en cours…",
-    "SCANNED_AT": "Analyse terminée à {{at}}.",
+    "SCANNED_AT": "Analyse terminée le {{at}}.",
     "SCAN_FAILED": "L’analyse n’a pas pu être lancée.",
     "ACTIVE": "Identifiant de la clé active",
     "CONFIGURED": "Identifiants de clés configurés",

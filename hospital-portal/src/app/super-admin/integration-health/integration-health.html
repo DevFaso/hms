@@ -212,14 +212,14 @@
                         <td>
                           {{
                             org.lastSuccessAt
-                              ? (org.lastSuccessAt | serverTime | date: 'short')
+                              ? (org.lastSuccessAt | serverTime | dateTime: 'dateTime')
                               : '—'
                           }}
                         </td>
                         <td>
                           {{
                             org.lastFailureAt
-                              ? (org.lastFailureAt | serverTime | date: 'short')
+                              ? (org.lastFailureAt | serverTime | dateTime: 'dateTime')
                               : '—'
                           }}
                           @if (org.lastErrorMessage) {

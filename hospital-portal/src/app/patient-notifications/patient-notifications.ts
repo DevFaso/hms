@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -6,7 +7,6 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
@@ -102,7 +102,7 @@ const ERROR_KEYS: Record<string, string> = {
 @Component({
   selector: 'app-patient-notifications',
   standalone: true,
-  imports: [DatePipe, FormsModule, TranslateModule, ServerTimePipe],
+  imports: [DateTimePipe, FormsModule, TranslateModule, ServerTimePipe],
   templateUrl: './patient-notifications.html',
   styleUrl: './patient-notifications.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

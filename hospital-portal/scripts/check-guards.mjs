@@ -2,6 +2,7 @@
 import { checkFrenchJargon } from './check-french-jargon.mjs';
 import { checkFrenchStatusAgreement } from './check-french-status-agreement.mjs';
 import { checkFrenchSentenceCase } from './check-french-sentence-case.mjs';
+import { checkDisplayDates } from './check-display-dates.mjs';
 import { checkClinicalFormControls } from './check-clinical-form-controls.mjs';
 import { checkBrowserStorage } from './check-browser-storage.mjs';
 import { checkFrenchApostrophes } from './check-french-apostrophes.mjs';
@@ -57,6 +58,7 @@ if (!checkFrenchApostrophes()) failed++;
 if (!checkFrenchJargon()) failed++;
 if (!checkFrenchStatusAgreement()) failed++;
 if (!checkFrenchSentenceCase()) failed++;
+if (!checkDisplayDates(ctx)) failed++;
 if (!checkFrenchGlossary()) failed++;
 if (!checkClinicalFormControls(ctx)) failed++;
 if (!checkBrowserStorage(ctx)) failed++;

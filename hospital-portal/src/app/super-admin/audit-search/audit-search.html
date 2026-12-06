@@ -268,7 +268,9 @@
             <tbody>
               @for (row of rows(); track row.id) {
                 <tr [class.row-impersonated]="row.impersonatorUserId">
-                  <td class="cell-time">{{ row.eventTimestamp | serverTime | date: 'short' }}</td>
+                  <td class="cell-time">
+                    {{ row.eventTimestamp | serverTime | dateTime: 'dateTime' }}
+                  </td>
                   <td>
                     <span class="event-type-badge">{{
                       row.eventType | enumLabel: 'auditEventType'
@@ -430,7 +432,7 @@
                     </span>
                   </td>
                   <td class="cell-time">
-                    {{ row.timestamp ? (row.timestamp | serverTime | date: 'short') : '—' }}
+                    {{ row.timestamp ? (row.timestamp | serverTime | dateTime: 'dateTime') : '—' }}
                   </td>
                   <td>
                     <!--

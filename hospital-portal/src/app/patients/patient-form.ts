@@ -1,5 +1,5 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
-import { DatePipe } from '@angular/common';
 import {
   Component,
   ElementRef,
@@ -91,6 +91,7 @@ export function matchBasisSuffix(matches: readonly Pick<RegistrationMatch, 'matc
   selector: 'app-patient-form',
   standalone: true,
   imports: [
+    DateTimePipe,
     NationalUniqueIdEditorComponent,
     ExistingAccountLinkComponent,
     DashPipe,
@@ -101,7 +102,6 @@ export function matchBasisSuffix(matches: readonly Pick<RegistrationMatch, 'matc
     FormsModule,
     RouterLink,
     TranslateModule,
-    DatePipe,
     ServerTimePipe,
   ],
   templateUrl: './patient-form.html',

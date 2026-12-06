@@ -258,7 +258,7 @@
                 <td>
                   {{
                     a.admissionDateTime
-                      ? (fromServerDateTime(a.admissionDateTime) | date: 'mediumDate')
+                      ? (fromServerDateTime(a.admissionDateTime) | dateTime: 'date')
                       : '—'
                   }}
                 </td>

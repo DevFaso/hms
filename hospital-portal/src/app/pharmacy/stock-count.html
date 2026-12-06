@@ -172,9 +172,7 @@
                       </td>
                       <td>
                         {{
-                          line.expiryDate
-                            ? (line.expiryDate | serverTime | date: 'mediumDate')
-                            : '—'
+                          line.expiryDate ? (line.expiryDate | serverTime | dateTime: 'date') : '—'
                         }}
                       </td>
                       <td class="num">{{ line.book | countUnit: line.unit }}</td>
@@ -624,7 +622,7 @@
                     {{ ' ' }}<small class="cell-sub">{{ item.medicationName }}</small>
                   </th>
                   <td>
-                    {{ lot.expiryDate ? (lot.expiryDate | serverTime | date: 'mediumDate') : '—' }}
+                    {{ lot.expiryDate ? (lot.expiryDate | serverTime | dateTime: 'date') : '—' }}
                   </td>
                   <td class="num">{{ lot.remainingQuantity | countUnit: item.unit }}</td>
                   <td>

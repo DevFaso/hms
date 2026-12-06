@@ -151,7 +151,7 @@
               }
               <div>
                 <dt>{{ 'ENCOUNTERS.ELIGIBILITY.CHECKED_AT' | translate }}</dt>
-                <dd>{{ r.completedAt ?? r.requestedAt | serverTime | date: 'short' }}</dd>
+                <dd>{{ r.completedAt ?? r.requestedAt | serverTime | dateTime: 'dateTime' }}</dd>
               </div>
             </dl>
           </article>

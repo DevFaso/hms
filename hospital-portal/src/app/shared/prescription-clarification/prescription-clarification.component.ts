@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../pipes/date-time.pipe';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -85,6 +86,7 @@ const HIDDEN_ANSWER = {
   selector: 'app-prescription-clarification',
   standalone: true,
   imports: [
+    DateTimePipe,
     ServerTimePipe,
     CommonModule,
     FormsModule,

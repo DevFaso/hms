@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DateTimePipe } from '../../../shared/pipes/date-time.pipe';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -35,7 +35,7 @@ const PAGE_SIZE = 20;
 @Component({
   selector: 'app-provider-list',
   standalone: true,
-  imports: [ServerTimePipe, DatePipe, FormsModule, RouterLink, TranslateModule, EnumLabelPipe],
+  imports: [DateTimePipe, ServerTimePipe, FormsModule, RouterLink, TranslateModule, EnumLabelPipe],
   templateUrl: './provider-list.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './provider-list.scss',

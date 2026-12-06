@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -23,6 +24,7 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
   selector: 'app-gov-security-tab',
   standalone: true,
   imports: [
+    DateTimePipe,
     GovernanceNamePipe,
     SubmitGuardDirective,
     ModalDialogDirective,

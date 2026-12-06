@@ -60,7 +60,7 @@
               {{ ' '
               }}<span>
                 {{ 'MICRO.CORRECTED_AT' | translate }}
-                {{ culture.correctedAt | serverTime | date: 'short' }}
+                {{ culture.correctedAt | serverTime | dateTime: 'dateTime' }}
                 @if (culture.correctedByName) {
                   ({{ culture.correctedByName }})
                 }
@@ -104,7 +104,7 @@
             @if (culture.collectedAt) {
               <span>
                 {{ 'MICRO.COLLECTED_AT' | translate }}{{ 'COMMON.COLON' | translate }}
-                {{ culture.collectedAt | serverTime | date: 'short' }}
+                {{ culture.collectedAt | serverTime | dateTime: 'dateTime' }}
               </span>
             }
             @if (culture.specimenAccessionNumber) {
@@ -122,7 +122,7 @@
             @if (culture.finalizedAt) {
               <span>
                 {{ 'MICRO.FINALIZED_AT' | translate }}{{ 'COMMON.COLON' | translate }}
-                {{ culture.finalizedAt | serverTime | date: 'short' }}
+                {{ culture.finalizedAt | serverTime | dateTime: 'dateTime' }}
                 @if (culture.finalizedByName) {
                   ({{ culture.finalizedByName }})
                 }

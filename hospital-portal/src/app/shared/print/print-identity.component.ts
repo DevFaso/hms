@@ -6,7 +6,6 @@ import {
   Input,
   inject,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { TranslateModule } from '@ngx-translate/core';
 import { EnumLabelPipe } from '../pipes/enum-label.pipe';
 import { ServerTimePipe } from '../pipes/server-time.pipe';
@@ -25,7 +24,7 @@ import { DateTimePipe } from '../pipes/date-time.pipe';
 @Component({
   selector: 'app-print-identity',
   standalone: true,
-  imports: [DatePipe, TranslateModule, EnumLabelPipe, ServerTimePipe, DateTimePipe],
+  imports: [TranslateModule, EnumLabelPipe, ServerTimePipe, DateTimePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="print-identity" data-testid="print-identity">
@@ -48,7 +47,7 @@ import { DateTimePipe } from '../pipes/date-time.pipe';
         <div>
           <dt>{{ 'PATIENTS.DATE_OF_BIRTH' | translate }}</dt>
           <dd data-testid="print-identity-dob">
-            {{ dateOfBirth ? (dateOfBirth | serverTime | date: 'mediumDate') : '—' }}
+            {{ dateOfBirth ? (dateOfBirth | serverTime | dateTime: 'date') : '—' }}
           </dd>
         </div>
         @if (sex) {

@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import {
   Component,
   ElementRef,
@@ -79,6 +80,7 @@ export function canOwnPanel(staff: StaffResponse): boolean {
   selector: 'app-panel',
   standalone: true,
   imports: [
+    DateTimePipe,
     SubmitGuardDirective,
     ModalDialogDirective,
     ServerTimePipe,

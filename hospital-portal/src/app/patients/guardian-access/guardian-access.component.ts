@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -13,7 +14,6 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { DatePipe } from '@angular/common';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
 import { RoleContextService } from '../../core/role-context.service';
@@ -116,7 +116,7 @@ interface HolderCodeSent {
 @Component({
   selector: 'app-guardian-access',
   standalone: true,
-  imports: [FormsModule, TranslateModule, DatePipe, ServerTimePipe, SubmitGuardDirective],
+  imports: [DateTimePipe, FormsModule, TranslateModule, ServerTimePipe, SubmitGuardDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (canManage && overview(); as o) {
@@ -178,7 +178,7 @@ interface HolderCodeSent {
                     }
                     @if (g.grantedAt) {
                       <time [attr.datetime]="g.grantedAt | serverTime">{{
-                        g.grantedAt | serverTime | date: 'mediumDate'
+                        g.grantedAt | serverTime | dateTime: 'date'
                       }}</time>
                     }
                   </div>
@@ -243,7 +243,7 @@ interface HolderCodeSent {
                     }}</span>
                     <span>{{ 'GUARDIAN_ACCESS.PROXY_' + w.relationship | translate }}</span>
                     @if (w.revokedAt) {
-                      {{ ' ' }}<span>{{ w.revokedAt | serverTime | date: 'mediumDate' }}</span>
+                      {{ ' ' }}<span>{{ w.revokedAt | serverTime | dateTime: 'date' }}</span>
                     }
                   </div>
                   @if (w.revocationReason) {

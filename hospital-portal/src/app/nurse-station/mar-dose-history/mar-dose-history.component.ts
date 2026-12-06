@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 
@@ -20,7 +20,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 @Component({
   selector: 'app-mar-dose-history',
   standalone: true,
-  imports: [DatePipe, TranslateModule, EnumLabelPipe, ServerTimePipe],
+  imports: [DateTimePipe, TranslateModule, EnumLabelPipe, ServerTimePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (doses().length) {
@@ -41,7 +41,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
               @if (d.recordedAt) {
                 {{ ' '
                 }}<span class="mar-history__time">{{
-                  d.recordedAt | serverTime | date: 'short'
+                  d.recordedAt | serverTime | dateTime: 'dateTime'
                 }}</span>
               }
               @if (d.administeredBy) {

@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { RoleContextService } from '../core/role-context.service';
 import {
   Component,
@@ -75,6 +76,7 @@ import { isFrontDeskOnly } from '../patients/patient-chart/chart-access';
   selector: 'app-patient-tracker',
   standalone: true,
   imports: [
+    DateTimePipe,
     ServerTimePipe,
     CommonModule,
     FormsModule,

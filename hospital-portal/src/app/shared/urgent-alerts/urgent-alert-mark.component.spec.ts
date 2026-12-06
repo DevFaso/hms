@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
 import { UrgentAlertMarkComponent } from './urgent-alert-mark.component';
 import { UrgentAlertsService } from '../../services/urgent-alerts.service';
@@ -20,6 +20,9 @@ describe('UrgentAlertMarkComponent (QA D4101)', () => {
         },
       ],
     });
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('fr', { URGENT_ALERTS: { AGE_HOURS: '{{hours}} h {{minutes}} min' } });
+    translate.use('fr');
     fixture = TestBed.createComponent(UrgentAlertMarkComponent);
     fixture.componentRef.setInput('patientId', patientId);
     fixture.componentRef.setInput('now', new Date('2026-11-27T06:22:30Z'));
@@ -34,7 +37,7 @@ describe('UrgentAlertMarkComponent (QA D4101)', () => {
 
     expect(mark()).not.toBeNull();
     expect(mark()?.textContent).toContain('2');
-    expect(mark()?.textContent).toContain('URGENT_ALERTS.AGE_HOURS');
+    expect(mark()?.textContent).toContain('1 h 1 min');
     // The accessible name says what the mark is; the glyph and the number alone would not.
     expect(mark()?.getAttribute('aria-label')).toContain('URGENT_ALERTS.MARK_MANY');
     expect(fixture.componentInstance.ageText()).toBe('1 h 1 min');

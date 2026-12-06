@@ -106,7 +106,7 @@
               @if (fetchedAskedAt()) {
                 <p class="clarify-stamp">
                   <span>{{ 'PRESCRIPTIONS.CLARIFICATION.ASKED_LABEL' | translate }}</span>
-                  <span>{{ fetchedAskedAt() | serverTime | date: 'short' }}</span>
+                  <span>{{ fetchedAskedAt() | serverTime | dateTime: 'dateTime' }}</span>
                 </p>
               }
               <h3>{{ 'PRESCRIPTIONS.CLARIFICATION.ANSWER_LABEL' | translate }}</h3>
@@ -120,7 +120,7 @@
               @if (fetchedAnsweredAt()) {
                 <p class="clarify-stamp">
                   <span>{{ 'PRESCRIPTIONS.CLARIFICATION.ANSWERED_LABEL' | translate }}</span>
-                  <span>{{ fetchedAnsweredAt() | serverTime | date: 'short' }}</span>
+                  <span>{{ fetchedAnsweredAt() | serverTime | dateTime: 'dateTime' }}</span>
                 </p>
               }
             </section>
@@ -141,7 +141,7 @@
             @if (askedAt()) {
               <p class="clarify-stamp">
                 <span>{{ 'PRESCRIPTIONS.CLARIFICATION.ASKED_LABEL' | translate }}</span>
-                <span>{{ askedAt() | serverTime | date: 'short' }}</span>
+                <span>{{ askedAt() | serverTime | dateTime: 'dateTime' }}</span>
               </p>
             }
           </section>

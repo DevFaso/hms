@@ -1,3 +1,4 @@
+import { DateTimePipe } from './pipes/date-time.pipe';
 import { FormControlStyleDirective } from './forms/form-control-style.directive';
 import {
   Component,
@@ -9,7 +10,6 @@ import {
   effect,
 } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { RoleContextService } from '../core/role-context.service';
@@ -31,11 +31,11 @@ interface VerificationStatus {
   selector: 'app-patient-recipient-verification',
   standalone: true,
   imports: [
+    DateTimePipe,
     FormControlStyleDirective,
     FormsModule,
     TranslateModule,
     SubmitGuardDirective,
-    DatePipe,
     ServerTimePipe,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -85,7 +85,7 @@ interface VerificationStatus {
                               time:
                                 (sentTo()?.expiresAt
                                 | serverTime
-                                | date: 'shortTime' : undefined : uiLocale()),
+                                | dateTime: 'time' : undefined : uiLocale()),
                             }
                     }}
                   }

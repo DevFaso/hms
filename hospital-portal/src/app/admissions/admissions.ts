@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { PersonNamePipe } from '../shared/pipes/person-name.pipe';
 import { textMatches, rankPeopleByName } from '../shared/person-search';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -92,6 +93,7 @@ const OPEN_STATUSES: ReadonlySet<string> = new Set([
   selector: 'app-admissions',
   standalone: true,
   imports: [
+    DateTimePipe,
     RuleStatusComponent,
     ListEscapeDirective,
     SubmitGuardDirective,

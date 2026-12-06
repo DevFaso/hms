@@ -1,3 +1,6 @@
+import { registerLocaleData } from '@angular/common';
+import localeFr from '@angular/common/locales/fr';
+
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
@@ -31,6 +34,8 @@ function item(id: string): InBasketItem {
     acknowledgedAt: null,
   };
 }
+
+registerLocaleData(localeFr);
 
 describe('UrgentAlertsBannerComponent (QA D4100, D4101)', () => {
   let fixture: ComponentFixture<UrgentAlertsBannerComponent>;
@@ -234,5 +239,21 @@ describe('urgentAlertAge', () => {
     expect(urgentAlertAge('2026-11-27T07:00:00', now)?.params.minutes).toBe(0);
     expect(urgentAlertAge(null, now)).toBeNull();
     expect(urgentAlertAge('not a date', now)).toBeNull();
+  });
+});
+
+describe('r94 long alert duration', () => {
+  it('switches at 48 hours and keeps the actual alert date', () => {
+    const raised = '2026-11-27T06:22:30Z';
+    const edge = new Date('2026-11-29T06:22:30Z');
+    expect(urgentAlertAge(raised, new Date(edge.getTime() - 60000))?.key).toBe(
+      'URGENT_ALERTS.AGE_HOURS',
+    );
+    const age = urgentAlertAge(raised, edge);
+    expect(age?.key).toBe('URGENT_ALERTS.AGE_DAYS');
+    expect(age?.params.days).toBe(2);
+    expect(age?.params.hours).toBe(0);
+    expect(age?.params.date).toBeTruthy();
+    expect(urgentAlertAge('2026-11-26T06:22:30Z', edge)?.params.date).not.toBe(age?.params.date);
   });
 });

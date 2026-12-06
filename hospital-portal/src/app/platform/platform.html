@@ -488,7 +488,7 @@
             <span class="material-icons">history</span>
             <div class="kpi-body">
               <span class="kpi-value snapshot-val">{{
-                s.actions.lastReleaseWindowChangeAt | serverTime | date: 'short'
+                s.actions.lastReleaseWindowChangeAt | serverTime | dateTime: 'dateTime'
               }}</span>
               <span class="kpi-label">{{ 'PLATFORM.LAST_RELEASE_WINDOW_CHANGE' | translate }}</span>
             </div>
@@ -542,8 +542,8 @@
               <div class="release-detail">
                 <span class="material-icons">schedule</span>
                 <span
-                  >{{ rel.startsAt | serverTime | date: 'short' }} →
-                  {{ rel.endsAt | serverTime | date: 'short' }}</span
+                  >{{ rel.startsAt | serverTime | dateTime: 'dateTime' }} →
+                  {{ rel.endsAt | serverTime | dateTime: 'dateTime' }}</span
                 >
               </div>
               @if (rel.ownerTeam) {
@@ -571,11 +571,11 @@
                 </div>
                 <div>
                   <dt>{{ 'PLATFORM.STARTS_AT' | translate }}</dt>
-                  <dd>{{ rel.startsAt | serverTime | date: 'short' }}</dd>
+                  <dd>{{ rel.startsAt | serverTime | dateTime: 'dateTime' }}</dd>
                 </div>
                 <div>
                   <dt>{{ 'PLATFORM.ENDS_AT' | translate }}</dt>
-                  <dd>{{ rel.endsAt | serverTime | date: 'short' }}</dd>
+                  <dd>{{ rel.endsAt | serverTime | dateTime: 'dateTime' }}</dd>
                 </div>
                 <div>
                   <dt>{{ 'PLATFORM.CHANGE_FREEZE' | translate }}</dt>
@@ -587,7 +587,7 @@
                 </div>
                 <div>
                   <dt>{{ 'PLATFORM.RELEASE_CREATED_AT' | translate }}</dt>
-                  <dd>{{ rel.createdAt | serverTime | date: 'short' }}</dd>
+                  <dd>{{ rel.createdAt | serverTime | dateTime: 'dateTime' }}</dd>
                 </div>
                 @if (rel.cancelReason) {
                   <div>
@@ -597,7 +597,7 @@
                 }
                 <div>
                   <dt>{{ 'PLATFORM.RELEASE_UPDATED_AT' | translate }}</dt>
-                  <dd>{{ rel.updatedAt | serverTime | date: 'short' }}</dd>
+                  <dd>{{ rel.updatedAt | serverTime | dateTime: 'dateTime' }}</dd>
                 </div>
               </dl>
             }

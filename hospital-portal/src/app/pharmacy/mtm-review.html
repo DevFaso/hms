@@ -162,7 +162,7 @@
                 }}</span>
               </td>
               <td>
-                {{ r.followUpDate ? (r.followUpDate | serverTime | date: 'mediumDate') : '—' }}
+                {{ r.followUpDate ? (r.followUpDate | serverTime | dateTime: 'date') : '—' }}
               </td>
               <td>
                 @if (canEdit(r)) {

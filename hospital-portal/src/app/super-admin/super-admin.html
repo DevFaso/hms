@@ -294,7 +294,7 @@
                       row.timestamp
                         ? (row.timestamp
                           | serverTime
-                          | date: (row.dateOnly ? 'shortDate' : 'short'))
+                          | dateTime: (row.dateOnly ? 'tableDate' : 'dateTime'))
                         : '—'
                     }}</span>
                   </div>
@@ -414,7 +414,7 @@
                   }}</span>
                   <span>{{
                     event.eventTimestamp
-                      ? (event.eventTimestamp | serverTime | date: 'short')
+                      ? (event.eventTimestamp | serverTime | dateTime: 'dateTime')
                       : ('SUPER_ADMIN.ACTIVITY.NOT_RECORDED' | translate)
                   }}</span>
                 </div>

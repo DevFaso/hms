@@ -99,7 +99,7 @@
         @if (s.dob) {
           <div class="snap-field">
             <span class="field-label">{{ 'PATIENTS.DATE_OF_BIRTH' | translate }}</span>
-            <span class="field-val">{{ s.dob | serverTime | date: 'mediumDate' }}</span>
+            <span class="field-val">{{ s.dob | serverTime | dateTime: 'date' }}</span>
           </div>
         }
         @if (s.phone) {
@@ -150,7 +150,7 @@
           <div class="snap-field">
             <span class="field-label">{{ 'RECEPTION.EXPIRES' | translate }}</span>
             <span class="field-val" [class.expired-val]="s.insurance.expired">
-              {{ s.insurance.expiresOn | serverTime | date: 'mediumDate' }}
+              {{ s.insurance.expiresOn | serverTime | dateTime: 'date' }}
               @if (s.insurance.expired) {
                 <span class="alert-chip danger small">{{ 'RECEPTION.EXPIRED' | translate }}</span>
               }
@@ -179,7 +179,7 @@
               @if (s.insurance.verifiedByName) {
                 {{ s.insurance.verifiedByName }} ·
               }
-              {{ s.insurance.verifiedAt | serverTime | date: 'mediumDate' }}
+              {{ s.insurance.verifiedAt | serverTime | dateTime: 'date' }}
             </span>
           </div>
         }

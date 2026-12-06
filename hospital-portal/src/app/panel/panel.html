@@ -104,7 +104,7 @@
                     <a [routerLink]="['/patients', row.patientId]">{{ row.patientName }}</a>
                   </td>
                   <td>{{ roleKey(row.panelRole) | translate }}</td>
-                  <td>{{ row.assignedOn | serverTime | date: 'mediumDate' }}</td>
+                  <td>{{ row.assignedOn | serverTime | dateTime: 'date' }}</td>
                   <td>
                     @if (canEmpanel()) {
                       <button type="button" class="btn-link danger" (click)="openEnd(row, $event)">
@@ -250,7 +250,7 @@
                   <td>
                     <a [routerLink]="['/patients', row.patientId]">{{ row.patientName }}</a>
                   </td>
-                  <td>{{ row.assignedOn | serverTime | date: 'mediumDate' }}</td>
+                  <td>{{ row.assignedOn | serverTime | dateTime: 'date' }}</td>
                   <td>
                     @if (canEmpanel()) {
                       <button

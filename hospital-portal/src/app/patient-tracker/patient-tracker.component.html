@@ -14,8 +14,7 @@
     <div class="tracker-meta">
       @if (lastRefreshed()) {
         <span class="meta-muted"
-          >{{ 'TRACKER.UPDATED' | translate }}
-          {{ lastRefreshed() | serverTime | date: 'shortTime' }}</span
+          >{{ 'TRACKER.UPDATED' | translate }} {{ lastRefreshed() | serverTime | dateTime }}</span
         >
       }
       <button type="button" class="btn-refresh" (click)="refresh()" [disabled]="loading()">
