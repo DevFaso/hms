@@ -194,12 +194,14 @@ public class NotificationLocalizer {
         Object recordedMinutes = resolved[durationIndex];
         resolved[durationIndex] = marker;
         String rendered = messageSource.getMessage(messageKey, resolved, locale);
-        String unit = locale != null && "es".equals(locale.getLanguage()) ? " minutos" : " minutes";
-        if (!rendered.contains(marker + unit)) {
-            resolved[durationIndex] = recordedMinutes;
-            return messageSource.getMessage(messageKey, resolved, locale);
+        // Some Spanish resources deliberately retain their English fallback. Read the unit actually rendered.
+        for (String unit : List.of(" minutes", " minutos")) {
+            if (rendered.contains(marker + unit)) {
+                return rendered.replace(marker + unit, DisplayDurations.minutes(minutes.longValue(), locale));
+            }
         }
-        return rendered.replace(marker + unit, DisplayDurations.minutes(minutes.longValue(), locale));
+        resolved[durationIndex] = recordedMinutes;
+        return messageSource.getMessage(messageKey, resolved, locale);
     }
 
     /** Key arguments rendered in {@code locale}; nested ones at most two levels deep. */

@@ -23,6 +23,7 @@ class NotificationDurationDisplayTest {
         assertThat(DisplayDurations.minutes(10617, Locale.FRENCH)).isEqualTo("7 j 8 h");
         assertThat(DisplayDurations.minutes(10617, Locale.ENGLISH)).isEqualTo("7 d 8 h");
         assertThat(DisplayDurations.minutes(-1, Locale.FRENCH)).isEqualTo("0 min");
+        assertThat(DisplayDurations.minutes(10617, null)).isEqualTo("7 d 8 h");
     }
     @Test void projectsOnlyTheRecordedMinuteArgumentOfKnownAlertMessages() {
         NotificationLocalizer localizer = new NotificationLocalizer(TestMessageSources.bundles());
@@ -63,6 +64,13 @@ class NotificationDurationDisplayTest {
         source.addMessage("urgent.alert.unresolved", Locale.FRENCH, "{3} min.");
         assertThat(localizer.render("urgent.alert.unresolved", List.of("A", "B", "C", 10617), Locale.FRENCH))
             .doesNotContain("__HMS_DURATION_VALUE__").endsWith(" min.");
+        Locale spanish = Locale.forLanguageTag("es");
+        source.addMessage("urgent.alert.unresolved", spanish, "Desde {3} minutos");
+        assertThat(localizer.render("urgent.alert.unresolved", List.of("A", "B", "C", 10617), spanish))
+            .isEqualTo("Desde 7 d 8 h");
+        source.addMessage("urgent.alert.unresolved", spanish, "For {3} minutes");
+        assertThat(localizer.render("urgent.alert.unresolved", List.of("A", "B", "C", 10617), spanish))
+            .isEqualTo("For 7 d 8 h");
         source.addMessage("urgent.alert.unresolved.admin", Locale.FRENCH, "Depuis {0} minutes");
         assertThat(localizer.render("urgent.alert.unresolved.admin", List.of(10617), Locale.FRENCH))
             .isEqualTo("Depuis 7 j 8 h");
