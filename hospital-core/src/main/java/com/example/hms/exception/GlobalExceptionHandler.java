@@ -231,6 +231,18 @@ public class GlobalExceptionHandler {
         return buildErrorResponse(HttpStatus.BAD_REQUEST, passThrough(ex.getMessage()), request);
     }
 
+    /**
+     * A stored value that cannot be encrypted or decrypted is a server fault, not something the caller did:
+     * a generic 500, and the reason (a property name or a key id, never a value or a key) stays in the log.
+     */
+    @ExceptionHandler(com.example.hms.security.crypto.EncryptionKeyRingException.class)
+    @SuppressWarnings("java:S2629")
+    public ResponseEntity<Object> handleEncryptionKeyRing(
+            com.example.hms.security.crypto.EncryptionKeyRingException ex, WebRequest request) {
+        log.error("Encryption key ring failure at path {}: {}", logPath(request), ex.getMessage());
+        return unexpectedErrorResponse(request);
+    }
+
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<Object> handleIllegalStateException(IllegalStateException ex, WebRequest request) {
         // Audit failures should never reach here (they are swallowed in the service layer),
@@ -1125,11 +1137,16 @@ public class GlobalExceptionHandler {
     // The exception text stays in the log (D53): it is an internal Java
     // message ("Cannot invoke ... because ... is null") no user can act on,
     // and it can carry identifiers.
-    Map<String, Object> body = errorBody(HttpStatus.INTERNAL_SERVER_ERROR,
-        localized("error.unexpected", "An unexpected error occurred. Please try again or contact support."),
-        request);
-    body.put(FIELD_CODE, CODE_UNEXPECTED_ERROR);
-    return new ResponseEntity<>(body, HttpStatus.INTERNAL_SERVER_ERROR);
+    return unexpectedErrorResponse(request);
+    }
+
+    /** The generic 500: the same body whatever went wrong, with the code clients key on. */
+    private ResponseEntity<Object> unexpectedErrorResponse(WebRequest request) {
+        Map<String, Object> body = errorBody(HttpStatus.INTERNAL_SERVER_ERROR,
+            localized("error.unexpected", "An unexpected error occurred. Please try again or contact support."),
+            request);
+        body.put(FIELD_CODE, CODE_UNEXPECTED_ERROR);
+        return new ResponseEntity<>(body, HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
     private ResponseEntity<Object> buildErrorResponse(HttpStatus status, String message, WebRequest request) {

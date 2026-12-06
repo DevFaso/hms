@@ -2,51 +2,74 @@ package com.example.hms.security.crypto;
 
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
-import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import javax.crypto.Cipher;
-import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
-import java.util.Base64;
-
 /**
- * JPA AttributeConverter that encrypts/decrypts TOTP secrets at rest using AES-256-GCM.
- * <p>
- * The encrypted value is stored as a Base64 string: {@code ENC:<base64(iv + ciphertext + tag)>}.
- * <p>
- * Configure via {@code app.security.totp-encryption-key} — a 32-byte hex-encoded key.
+ * JPA AttributeConverter that encrypts/decrypts TOTP secrets at rest using AES-256-GCM, under its own
+ * key ring (separate from the field-encryption ring).
+ *
+ * <h2>Stored formats</h2>
+ * <ul>
+ *   <li>{@code ENC2:<keyId>:<base64(iv + ciphertext + tag)>}: encrypted with the ring key of that id.</li>
+ *   <li>{@code ENC:<base64(iv + ciphertext + tag)>}: the format from before key ids. Read with the
+ *       {@code legacy} key ({@code app.security.totp-encryption-key}), and still written while that key
+ *       is the active one.</li>
+ * </ul>
+ *
+ * <h2>Configuration</h2>
+ * <ul>
+ *   <li>{@code app.security.totp-encryption-key} ({@code TOTP_ENCRYPTION_KEY}): a 32-byte hex-encoded
+ *       key, the legacy key. Required, unless the list below holds the active key.</li>
+ *   <li>{@code app.security.totp-encryption-keys} ({@code TOTP_ENCRYPTION_KEYS}): further keys,
+ *       {@code id:hex,id:hex}.</li>
+ *   <li>{@code app.security.totp-encryption-active-key-id} ({@code TOTP_ENCRYPTION_ACTIVE_KEY_ID}): the
+ *       id new secrets are encrypted under; blank means the legacy key.</li>
+ * </ul>
+ * See {@code docs/runbooks/key-rotation.md}.
  */
-@Slf4j
 @Component
 @Converter
 public class TotpSecretEncryptor implements AttributeConverter<String, String> {
 
-    private static final String ALGORITHM = "AES/GCM/NoPadding";
-    private static final int GCM_IV_LENGTH = 12;
-    private static final int GCM_TAG_LENGTH = 128;
-    private static final String PREFIX = "ENC:";
+    /** Prefix of the format from before key ids. */
+    public static final String PREFIX = "ENC:";
 
-    private final SecretKeySpec keySpec;
-    private final SecureRandom secureRandom = new SecureRandom();
+    /** Prefix of the format that carries a key id. */
+    public static final String KEYED_PREFIX = "ENC2:";
 
+    /** The one cipher of this family: every TOTP secret goes through it. */
+    public static final KeyRingCipher CIPHER = new KeyRingCipher(PREFIX, KEYED_PREFIX, "TOTP secret");
+
+    private static final String KEY_PROPERTY = "app.security.totp-encryption-key";
+
+    private final EncryptionKeyRing ring;
+
+    /** The single-key form: the legacy key alone, active. */
+    public TotpSecretEncryptor(String hexKey) {
+        this(hexKey, "", "");
+    }
+
+    @Autowired
     public TotpSecretEncryptor(
-            @Value("${app.security.totp-encryption-key}")
-            String hexKey) {
-        if (hexKey == null || hexKey.isBlank()) {
-            throw new IllegalStateException(
-                    "app.security.totp-encryption-key must be configured. "
+            @Value("${app.security.totp-encryption-key}") String hexKey,
+            @Value("${app.security.totp-encryption-keys:}") String keyList,
+            @Value("${app.security.totp-encryption-active-key-id:}") String activeKeyId) {
+        this.ring = EncryptionKeyRing.parse(KEY_PROPERTY, hexKey,
+            "app.security.totp-encryption-keys", keyList,
+            "app.security.totp-encryption-active-key-id", activeKeyId,
+            EncryptionKeyRing.Encoding.HEX);
+        if (ring.isEmpty()) {
+            throw new EncryptionKeyRingException(
+                    KEY_PROPERTY + " must be configured. "
                   + "Generate a 32-byte hex key: openssl rand -hex 32");
         }
-        byte[] keyBytes = hexStringToBytes(hexKey);
-        if (keyBytes.length != 32) {
-            throw new IllegalArgumentException("TOTP encryption key must be 32 bytes (64 hex chars)");
-        }
-        this.keySpec = new SecretKeySpec(keyBytes, "AES");
+    }
+
+    /** The TOTP key ring: ids and the active id, for the rotation tooling. */
+    public EncryptionKeyRing ring() {
+        return ring;
     }
 
     @Override
@@ -54,22 +77,7 @@ public class TotpSecretEncryptor implements AttributeConverter<String, String> {
         if (attribute == null || attribute.isBlank()) {
             return attribute;
         }
-        try {
-            byte[] iv = new byte[GCM_IV_LENGTH];
-            secureRandom.nextBytes(iv);
-
-            Cipher cipher = Cipher.getInstance(ALGORITHM);
-            cipher.init(Cipher.ENCRYPT_MODE, keySpec, new GCMParameterSpec(GCM_TAG_LENGTH, iv));
-            byte[] encrypted = cipher.doFinal(attribute.getBytes(StandardCharsets.UTF_8));
-
-            ByteBuffer buffer = ByteBuffer.allocate(iv.length + encrypted.length);
-            buffer.put(iv);
-            buffer.put(encrypted);
-
-            return PREFIX + Base64.getEncoder().encodeToString(buffer.array());
-        } catch (Exception e) {
-            throw new IllegalStateException("Failed to encrypt TOTP secret", e);
-        }
+        return CIPHER.encrypt(ring, attribute);
     }
 
     @Override
@@ -78,43 +86,9 @@ public class TotpSecretEncryptor implements AttributeConverter<String, String> {
             return dbData;
         }
         // Support reading plaintext secrets during migration
-        if (!dbData.startsWith(PREFIX)) {
+        if (!CIPHER.isCiphertext(dbData)) {
             return dbData;
         }
-        try {
-            byte[] decoded = Base64.getDecoder().decode(dbData.substring(PREFIX.length()));
-            ByteBuffer buffer = ByteBuffer.wrap(decoded);
-
-            byte[] iv = new byte[GCM_IV_LENGTH];
-            buffer.get(iv);
-            byte[] ciphertext = new byte[buffer.remaining()];
-            buffer.get(ciphertext);
-
-            Cipher cipher = Cipher.getInstance(ALGORITHM);
-            cipher.init(Cipher.DECRYPT_MODE, keySpec, new GCMParameterSpec(GCM_TAG_LENGTH, iv));
-            return new String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8);
-        } catch (Exception e) {
-            throw new IllegalStateException("Failed to decrypt TOTP secret", e);
-        }
-    }
-
-    private static byte[] hexStringToBytes(String hex) {
-        String s = hex.trim();
-        if (s.length() % 2 != 0) {
-            throw new IllegalArgumentException(
-                    "TOTP encryption key hex string must have even length, got " + s.length());
-        }
-        int len = s.length() / 2;
-        byte[] out = new byte[len];
-        for (int i = 0; i < len; i++) {
-            int hi = Character.digit(s.charAt(i * 2), 16);
-            int lo = Character.digit(s.charAt(i * 2 + 1), 16);
-            if (hi == -1 || lo == -1) {
-                throw new IllegalArgumentException(
-                        "TOTP encryption key contains invalid hex character at position " + (i * 2));
-            }
-            out[i] = (byte) ((hi << 4) + lo);
-        }
-        return out;
+        return CIPHER.decrypt(ring, dbData);
     }
 }

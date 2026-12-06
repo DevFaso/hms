@@ -12,9 +12,11 @@ HIPAA-equivalent posture (roadmap row 38) regresses.
 ## Field-level PHI encryption
 
 `EncryptedStringConverter` is an AES-256-GCM JPA `AttributeConverter`
-with per-row random IVs and a versioned wire format
-(`gcm1:<Base64(iv || ciphertext+tag)>`). The version prefix allows
-algorithm rotation without a destructive migration.
+with per-row random IVs, under a versioned key ring. Wire formats:
+`gcm2:<keyId>:<Base64(iv || ciphertext+tag)>` (encrypted with the ring key
+of that id) and `gcm1:<Base64(iv || ciphertext+tag)>` (from before key
+ids; read with the `legacy` key, and still written while that key is the
+active one). Writes use the active key; reads pick the key by id.
 
 ### When to apply
 
@@ -54,7 +56,7 @@ a follow-on referencing the gap doc).
   encryption.
 - `null` ↔ `null`, blank ↔ blank — never encrypted. Empty PHI columns
   stay readable in DB tooling.
-- On read, values **without** the `gcm1:` prefix pass through verbatim.
+- On read, values **without** a `gcm1:` or `gcm2:` prefix pass through verbatim.
   This is the rolling-migration path — legacy plaintext rows coexist
   with freshly-encrypted writes.
 
@@ -65,16 +67,32 @@ a follow-on referencing the gap doc).
 fast at startup if the env var is missing. Local dev runs with an
 empty key (converter loaded but inactive).
 
-Key rotation is a documented obligation in
-`docs/compliance/hipaa-baa-template.md` §4.4 (12-month cycle); the
-runbook is **pending** (`docs/runbooks/key-rotation.md` — P1 in
-[`hipaa-gap.md`](../../../docs/compliance/hipaa-gap.md)).
+`APP_ENCRYPTION_KEYS` (`id:base64,…`) and `APP_ENCRYPTION_ACTIVE_KEY_ID`
+add further keys and choose the active one; unset, the key above is the
+only key. Rotation procedure: `docs/runbooks/key-rotation.md` (the BAA
+§4.4 12-month cycle). The crypto-shred procedure is still pending.
+
+Rules that keep rotation working:
+
+- Encrypt and decrypt only through `EncryptedStringConverter` (or the
+  `TotpSecretEncryptor` for TOTP). Never build a `Cipher` from a
+  configured key, never call `EncryptionKeyHolder.getKey()` to encrypt,
+  never test for ciphertext with a prefix literal of your own.
+  `EncryptionCallSiteGuardTest` enforces this.
+- An entity field with the converter is picked up by the re-encryption
+  job on its own (`EncryptedColumnRegistry` reads the mappings). A column
+  written by SQL only, with no entity, must be added to
+  `EncryptedColumnRegistry.SQL_ONLY`.
+- A backfill that selects plaintext by prefix must exclude both
+  `gcm1:%` and `gcm2:%`.
 
 ### MFA TOTP secret
 
 Separate encryption: `UserMfaEnrollment.totp_secret` uses
 `TotpSecretEncryptor` (not `EncryptedStringConverter`). Different
-key derivation, different converter. Don't mix them.
+key ring (`TOTP_ENCRYPTION_KEY`, `TOTP_ENCRYPTION_KEYS`,
+`TOTP_ENCRYPTION_ACTIVE_KEY_ID`; formats `ENC:` and `ENC2:<keyId>:`),
+different converter. Don't mix them.
 
 ## Audit event emission
 
@@ -215,6 +233,9 @@ when activating a new event type that will see high volume.
 - `hospital-core/src/main/java/com/example/hms/security/EncryptedStringConverter.java`
 - `hospital-core/src/main/java/com/example/hms/security/EncryptionKeyHolder.java`
 - `hospital-core/src/main/java/com/example/hms/security/crypto/TotpSecretEncryptor.java`
+- `hospital-core/src/main/java/com/example/hms/security/crypto/KeyRingCipher.java` + `EncryptionKeyRing.java`
+- `hospital-core/src/main/java/com/example/hms/security/rotation/` — registry, usage scan, re-encryption job
+- `docs/runbooks/key-rotation.md`
 - `hospital-core/src/main/java/com/example/hms/model/AuditEventLog.java`
 - `hospital-core/src/main/java/com/example/hms/enums/AuditEventType.java`
 - `hospital-core/src/main/java/com/example/hms/enums/AuditStatus.java`

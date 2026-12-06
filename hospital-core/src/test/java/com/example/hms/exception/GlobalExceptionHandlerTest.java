@@ -473,6 +473,20 @@ class GlobalExceptionHandlerTest {
     class HandleIllegalStateException {
 
         @Test
+        @DisplayName("an encryption key ring failure is a generic 500 that does not quote its reason")
+        void keyRingFailureIsAGeneric500() {
+            var ex = new com.example.hms.security.crypto.EncryptionKeyRingException(
+                "Failed to decrypt PHI column: no key with id 'k7' is configured");
+            ResponseEntity<Object> response = handler.handleEncryptionKeyRing(ex, request);
+
+            @SuppressWarnings("unchecked")
+            Map<String, Object> body = (Map<String, Object>) response.getBody();
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+            assertThat(body).isNotNull().containsEntry("status", 500);
+            assertThat(String.valueOf(body.get("message"))).doesNotContain("k7").doesNotContain("decrypt");
+        }
+
+        @Test
         @DisplayName("returns 400 with the exception message")
         void returns400() {
             IllegalStateException ex = new IllegalStateException("Business rule violated");
