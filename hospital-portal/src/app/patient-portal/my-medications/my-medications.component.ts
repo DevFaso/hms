@@ -1,3 +1,4 @@
+import { PortalWriteDirective } from '../portal-write.directive';
 import {
   Component,
   OnInit,
@@ -33,6 +34,7 @@ import {
   selector: 'app-my-medications',
   standalone: true,
   imports: [
+    PortalWriteDirective,
     ServerTimePipe,
     CommonModule,
     DatePipe,

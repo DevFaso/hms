@@ -217,7 +217,7 @@ describe('RegistriesComponent', () => {
   it('describes the All order the merge really uses, in every locale', () => {
     const hints = [en, fr, es].map((t) => t.REGISTRIES.ALL_MERGED_HINT.toLowerCase());
     expect(hints[0]).toContain('next expected visit then enrolment date');
-    expect(hints[1]).toContain('prochaine visite attendue puis par date d’inscription');
+    expect(hints[1]).toContain('prochaine consultation attendue puis par date d’inscription');
     expect(hints[2]).toContain('próxima visita esperada y fecha de inscripción');
     for (const hint of hints) {
       expect(hint).not.toMatch(/overdue|retard|retraso|name|nom|nombre/);

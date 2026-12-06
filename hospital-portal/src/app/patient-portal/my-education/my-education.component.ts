@@ -1,3 +1,5 @@
+import { MinorReadOnlyService } from '../minor-read-only.service';
+import { PortalWriteDirective } from '../portal-write.directive';
 import {
   Component,
   ElementRef,
@@ -33,6 +35,7 @@ type EducationTab = 'assigned' | 'completed' | 'questions';
   selector: 'app-my-education',
   standalone: true,
   imports: [
+    PortalWriteDirective,
     DateTimePipe,
     ServerTimePipe,
     CommonModule,
@@ -106,11 +109,18 @@ export class MyEducationComponent implements OnInit {
 
   // ── Reading ──────────────────────────────────────────────────────
 
+  private readonly minorReadOnly = inject(MinorReadOnlyService);
+
   openReader(item: PatientEducationItem): void {
     this.reading.set(item);
     // Opening counts as starting: record it so staff can see engagement,
     // but never downgrade a resource the patient already finished.
-    if (!item.completedAt && (item.progressPercentage ?? 0) === 0) {
+    // QA D6403: a read-only minor's account records nothing (the server refuses the write).
+    if (
+      !this.minorReadOnly.readOnly() &&
+      !item.completedAt &&
+      (item.progressPercentage ?? 0) === 0
+    ) {
       this.saveProgress(item, { progressPercentage: 1 }, false);
     }
   }

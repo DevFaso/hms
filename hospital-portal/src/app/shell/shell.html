@@ -529,6 +529,10 @@
         <!-- The key advances on a scope change while the route is gated, so the
              page is rebuilt instead of trusting it to reload; it never changes on
              navigation alone (HospitalScopeGateService.outletKey). -->
+        <!-- QA D6403: a minor's read-only account says so on every page of the portal. -->
+        @if (patientView()) {
+          <app-minor-read-only-banner />
+        }
         @for (key of [scopeGate.outletKey()]; track key) {
           <router-outlet />
         }

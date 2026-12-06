@@ -13,7 +13,11 @@ import java.time.LocalDateTime;
  *
  * <ul>
  *   <li>under 13: no account of their own is activated; an account that already exists is read-only;</li>
- *   <li>13 and 14: read-only (no family access given or withdrawn, no sharing or contact-consent change);</li>
+ *   <li>13 and 14: read-only. The teen reads the record and manages only the account's own security and display
+ *       preferences (password, two-factor enrolment, language and notification display, signing out, marking a
+ *       notification read). Every other write on the portal ({@link Action#OWN_RECORD_WRITE}: an appointment,
+ *       a document, a request, a message, a payment, a profile change...) is done by a parent or at the desk;
+ *       no family access given or withdrawn, no sharing or contact-consent change;</li>
  *   <li>15 to 17: may close inter-hospital sharing, withdraw the SMS and e-mail consent, and withdraw a family
  *       access that is not a verified parent's or guardian's. Giving access, re-opening sharing and giving a
  *       consent back are done at the desk with a parent or the legal guardian;</li>
@@ -48,7 +52,13 @@ public final class MinorPortalRights {
         CLOSE_SHARING,
         REOPEN_SHARING,
         WITHDRAW_CONTACT_CONSENT,
-        GIVE_CONTACT_CONSENT
+        GIVE_CONTACT_CONSENT,
+        /**
+         * QA D6502 (r94): any other write a patient makes on the portal (appointments, documents, requests,
+         * messages, payments, the profile, vitals...). Applied to every write request by
+         * {@code MinorPortalWriteInterceptor}, except the account-security and display-preference actions it lists.
+         */
+        OWN_RECORD_WRITE
     }
 
     private MinorPortalRights() {
@@ -75,7 +85,8 @@ public final class MinorPortalRights {
             case UNDER_13 -> false;
             case AGE_13_14 -> action == Action.ACTIVATE_ACCOUNT;
             case AGE_15_17 -> action == Action.ACTIVATE_ACCOUNT || action == Action.CLOSE_SHARING
-                || action == Action.WITHDRAW_CONTACT_CONSENT || action == Action.REVOKE_FAMILY_ACCESS;
+                || action == Action.WITHDRAW_CONTACT_CONSENT || action == Action.REVOKE_FAMILY_ACCESS
+                || action == Action.OWN_RECORD_WRITE;
         };
     }
 
@@ -86,6 +97,9 @@ public final class MinorPortalRights {
         }
         if (action == Action.ACTIVATE_ACCOUNT) {
             return "portal.minor.noAccountUnder13";
+        }
+        if (action == Action.OWN_RECORD_WRITE) {
+            return "portal.minor.actionNeedsParent";
         }
         if (band == Band.UNDER_13) {
             return "portal.minor.under13";
@@ -115,13 +129,15 @@ public final class MinorPortalRights {
 
     /** What the account may do, for the screens that hide or explain an action. */
     public record Rights(Band band, boolean grantFamilyAccess, boolean revokeFamilyAccess, boolean closeSharing,
-                         boolean reopenSharing, boolean withdrawContactConsent, boolean giveContactConsent) {
+                         boolean reopenSharing, boolean withdrawContactConsent, boolean giveContactConsent,
+                         boolean writeOwnRecord) {
     }
 
     public static Rights rightsOf(LocalDate dateOfBirth, LocalDate today) {
         Band band = bandOf(dateOfBirth, today);
         return new Rights(band, permits(band, Action.GRANT_FAMILY_ACCESS), permits(band, Action.REVOKE_FAMILY_ACCESS),
             permits(band, Action.CLOSE_SHARING), permits(band, Action.REOPEN_SHARING),
-            permits(band, Action.WITHDRAW_CONTACT_CONSENT), permits(band, Action.GIVE_CONTACT_CONSENT));
+            permits(band, Action.WITHDRAW_CONTACT_CONSENT), permits(band, Action.GIVE_CONTACT_CONSENT),
+            permits(band, Action.OWN_RECORD_WRITE));
     }
 }

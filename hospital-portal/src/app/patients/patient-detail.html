@@ -905,7 +905,8 @@
                     <span class="material-symbols-outlined">glucose</span>
                     <div>
                       <strong>{{ glucoseMmol(v.bloodGlucoseMgDl) }}</strong><small>
-                        mmol/L ({{ v.bloodGlucoseMgDl }} mg/dL)</small
+                        mmol/L ({{ glucoseGramsPerLitre(v.bloodGlucoseMgDl) }} g/L ·
+                        {{ v.bloodGlucoseMgDl }} mg/dL)</small
                       >
                     </div>
                     <span class="vital-label">{{ 'PATIENTS.BLOOD_GLUCOSE' | translate }}</span>
