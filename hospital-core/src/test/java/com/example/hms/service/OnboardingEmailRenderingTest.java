@@ -155,7 +155,7 @@ class OnboardingEmailRenderingTest {
                 .isNotBlank();
         }
         assertThat(messages.getMessage("sms.activation.registrar.platform", new Object[] {"A", "X", "1"},
-            Locale.FRENCH)).contains("Code d’activation");
+            Locale.FRENCH)).contains("Code d'activation");
     }
 
     @Test
