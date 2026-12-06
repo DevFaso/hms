@@ -170,7 +170,7 @@ describe('ResultEvolutionComponent', () => {
 
   it('keeps mmol/L apart from mg/dL for a test whose molar mass is not listed', () => {
     const fixture = setup();
-    fixture.componentRef.setInput('testName', 'Créatinine');
+    fixture.componentRef.setInput('testName', 'Cholestérol total');
     fixture.componentRef.setInput('history', [
       { resultValue: '0.08', resultUnit: 'mmol/L', resultDate: '2026-11-08T09:00:00Z' },
       { resultValue: '9', resultUnit: 'mg/L', resultDate: '2026-11-07T09:00:00Z' },
