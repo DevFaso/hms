@@ -190,11 +190,15 @@ class LabResultMapperProvenanceTest {
 
     @Test
     void exponentUnitsAreDistinct() {
-        // A caret inside a unit is part of it: 10^6/uL is not 10^3/uL.
+        // A caret inside a unit is part of it: 10^6/uL is not 10^3/uL. QA D6100: it is
+        // a thousand times it, so the range is restated (0.15-0.4 x10^6/uL), never read
+        // as if the two were one unit: 250 x10^6/uL is far past it, not "normal".
         LabResult row = result("250", "10^6/uL", range(150, 400, "10^3/uL"));
 
-        assertThat(mapper.toResponseDTO(row).getSeverityFlag()).isEqualTo(LabResultMapper.FLAG_UNSPECIFIED);
-        assertThat(mapper.isUngradedForUnitMismatch(row)).isTrue();
+        assertThat(mapper.toResponseDTO(row).getSeverityFlag()).isEqualTo(LabResultMapper.FLAG_CRITICAL);
+        assertThat(mapper.isUngradedForUnitMismatch(row)).isFalse();
+        assertThat(mapper.gradedReferenceRange(row).getUnit()).isEqualTo("10^6/uL");
+        assertThat(mapper.gradedReferenceRange(row).getMaxValue()).isEqualTo(0.4);
     }
 
     @Test

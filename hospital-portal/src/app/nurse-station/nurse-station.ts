@@ -42,7 +42,14 @@ export interface VitalRefusal {
   id: string;
   message: string;
 }
-import { glucoseMmolToMgDl } from '../shared/glucose-units';
+import {
+  GLUCOSE_ENTRY_UNITS,
+  GLUCOSE_ENTRY_UNIT_LABELS,
+  GlucoseEntryUnit,
+  glucoseFromMgDl,
+  glucoseToMgDl,
+} from '../shared/glucose-units';
+import { formatDecimal } from '../shared/i18n/app-locale';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -1016,16 +1023,48 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   readonly vitalsPatientGender = signal<string | null>(null);
   readonly showVitalsMaternalConcerns = computed(() => !isRecordedMale(this.vitalsPatientGender()));
 
-  /** QA D530: glucose is typed in mmol/L, like the lab reports it; sent as mg/dL. */
+  /**
+   * QA D530: glucose is typed in the laboratory's unit; sent as mg/dL. QA D6100: the lab
+   * may report g/L as well as mmol/L, so the unit is chosen (mmol/L by default, as before),
+   * and the value is shown in the other two units so a slip read in g/L is not saved as mmol/L.
+   */
   readonly glucoseMmol = signal('');
+  readonly glucoseUnit = signal<GlucoseEntryUnit>('MMOL_L');
+  readonly glucoseUnits = GLUCOSE_ENTRY_UNITS;
+  readonly glucoseUnitLabels = GLUCOSE_ENTRY_UNIT_LABELS;
+
+  /** The typed glucose in the other units ("1,26 g/L · 126 mg/dL"), or null when nothing valid is typed. */
+  readonly glucoseEquivalents = computed(() => {
+    const mgDl = this.vitalsForm().bloodGlucoseMgDl;
+    if (mgDl === undefined || mgDl === null || Number.isNaN(mgDl)) return null;
+    const digits: Record<GlucoseEntryUnit, number> = { MMOL_L: 1, G_L: 2, MG_DL: 0 };
+    return this.glucoseUnits
+      .filter((u) => u !== this.glucoseUnit())
+      .map(
+        (u) => `${formatDecimal(glucoseFromMgDl(mgDl, u), digits[u])} ${this.glucoseUnitLabels[u]}`,
+      )
+      .join(' · ');
+  });
 
   updateGlucoseMmol(value: string): void {
     this.glucoseMmol.set(value);
-    const mmol = value === '' ? undefined : Number(value);
+    this.applyGlucose();
+  }
+
+  setGlucoseUnit(unit: GlucoseEntryUnit): void {
+    this.glucoseUnit.set(unit);
+    this.applyGlucose();
+  }
+
+  private applyGlucose(): void {
+    const raw = this.glucoseMmol();
+    const typed = raw === '' ? undefined : Number(raw);
     this.vitalsForm.update((f) => ({
       ...f,
       bloodGlucoseMgDl:
-        mmol === undefined || Number.isNaN(mmol) ? undefined : glucoseMmolToMgDl(mmol),
+        typed === undefined || Number.isNaN(typed)
+          ? undefined
+          : glucoseToMgDl(typed, this.glucoseUnit()),
     }));
   }
 

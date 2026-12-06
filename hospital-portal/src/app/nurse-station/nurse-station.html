@@ -1784,17 +1784,39 @@
           />
         </div>
         <div class="vitals-field">
-          <label for="vf-glucose">{{ 'NURSE.BLOOD_GLUCOSE' | translate }} (mmol/L)</label>
-          <input
-            id="vf-glucose"
-            type="number"
-            step="0.1"
-            min="0.5"
-            max="55"
-            [placeholder]="'NURSE.VITALS_PLACEHOLDER.GLUCOSE' | translate"
-            [value]="glucoseMmol()"
-            (input)="updateGlucoseMmol($any($event.target).value)"
-          />
+          <label for="vf-glucose"
+            >{{ 'NURSE.BLOOD_GLUCOSE' | translate }} ({{ glucoseUnitLabels[glucoseUnit()] }})</label
+          >
+          <div class="vitals-glucose-entry">
+            <input
+              id="vf-glucose"
+              type="number"
+              [step]="glucoseUnit() === 'MG_DL' ? 1 : glucoseUnit() === 'G_L' ? 0.01 : 0.1"
+              min="0"
+              [placeholder]="'NURSE.VITALS_PLACEHOLDER.GLUCOSE' | translate"
+              [value]="glucoseMmol()"
+              aria-describedby="vf-glucose-equivalents"
+              (input)="updateGlucoseMmol($any($event.target).value)"
+            />
+            <!-- QA D6100: the lab reports g/L or mmol/L; the unit is chosen, never assumed -->
+            <select
+              id="vf-glucose-unit"
+              [attr.aria-label]="'NURSE.BLOOD_GLUCOSE_UNIT' | translate"
+              [value]="glucoseUnit()"
+              (change)="setGlucoseUnit($any($event.target).value)"
+            >
+              @for (unit of glucoseUnits; track unit) {
+                <option [value]="unit" [selected]="unit === glucoseUnit()">
+                  {{ glucoseUnitLabels[unit] }}
+                </option>
+              }
+            </select>
+          </div>
+          <small id="vf-glucose-equivalents" class="field-hint" aria-live="polite">
+            @if (glucoseEquivalents(); as other) {
+              {{ 'NURSE.BLOOD_GLUCOSE_EQUIVALENT' | translate: { other: other } }}
+            }
+          </small>
         </div>
         <div class="vitals-field">
           <label for="vf-weight">{{ 'NURSE.WEIGHT' | translate }} (kg)</label>

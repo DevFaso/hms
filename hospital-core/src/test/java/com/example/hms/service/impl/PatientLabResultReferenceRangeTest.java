@@ -127,17 +127,28 @@ class PatientLabResultReferenceRangeTest {
     @Test
     void noRangeInTheResultsUnit_noRangeIsShownAndNothingGradedIt() {
         // Clinical decision 2026-10-04: limits in another unit grade nothing.
-        // 5.4 against 70-110 used to reach the patient as ABNORMAL_LOW.
-        PatientLabResultResponseDTO row = readOnly("5.4", "mmol/L", range(70, 110, "mg/dL"));
+        // 5.4 against 70-110 used to reach the patient as ABNORMAL_LOW. QA D6100:
+        // a unit that CONVERTS is restated (below); one that does not still grades nothing.
+        PatientLabResultResponseDTO row = readOnly("5.4", "mEq/L", range(70, 110, "mg/dL"));
 
         assertThat(row.getReferenceRange())
-            .as("5.4 mmol/L is never shown beside 70 - 110 mg/dL")
+            .as("5.4 mEq/L is never shown beside 70 - 110 mg/dL")
             .isNull();
-        assertThat(row.getUnit()).isEqualTo("mmol/L");
+        assertThat(row.getUnit()).isEqualTo("mEq/L");
         assertThat(row.isUnitMismatch()).as("readers label it not graded").isTrue();
         assertThat(row.getStatus())
             .as("no range-derived grade and no recorded flag: not interpreted (D31), never NORMAL")
             .isEqualTo("UNKNOWN");
+    }
+
+    /** QA D6100: a glucose in mmol/L is graded on a mg/dL range restated in mmol/L, never on 70 - 110. */
+    @Test
+    void aGlucoseInMmolOnAMgPerDecilitreRange_isGradedOnTheRestatedRange() {
+        PatientLabResultResponseDTO row = readOnly("5.4", "mmol/L", range(70, 110, "mg/dL"));
+
+        assertThat(row.isUnitMismatch()).isFalse();
+        assertThat(row.getReferenceRange()).isEqualTo("3.88 - 6.11 mmol/L");
+        assertThat(row.getStatus()).isEqualTo("NORMAL");
     }
 
     @Test

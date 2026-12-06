@@ -985,6 +985,32 @@ td.action-cell > .cell-box {
       color: var(--text-muted);
     }
   }
+
+  /* QA D6100: the glucose value and its unit side by side */
+  .vitals-glucose-entry {
+    display: flex;
+    gap: 0.4rem;
+
+    input {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    select {
+      flex: 0 0 auto;
+      padding: 0.4rem 0.5rem;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      font-size: 0.9rem;
+      background: #fff;
+    }
+  }
+
+  .field-hint {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    min-height: 1em;
+  }
 }
 
 /* Admissions row highlight */
