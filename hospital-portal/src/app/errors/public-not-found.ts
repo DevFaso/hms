@@ -21,7 +21,7 @@ import { BrandMarkComponent } from '../shared/brand-mark/brand-mark.component';
     <main class="nf-page">
       <a routerLink="/login" class="nf-brand">
         <app-brand-mark [size]="36" />
-        <span class="nf-logo-text">e-<span class="nf-logo-accent">Keneya</span></span>
+        <span class="brand-word">e-<span class="brand-accent">Keneya</span></span>
       </a>
       <div class="nf-card">
         <span class="material-symbols-outlined nf-icon" aria-hidden="true">search_off</span>
@@ -57,12 +57,12 @@ import { BrandMarkComponent } from '../shared/brand-mark/brand-mark.component';
       color: var(--text-primary);
       text-decoration: none;
     }
-    .nf-logo-text {
+    .brand-word {
       font-size: 1.5rem;
       font-weight: 700;
       letter-spacing: -0.02em;
     }
-    .nf-logo-accent {
+    .brand-accent {
       color: #e39a2b;
     }
     .nf-card {

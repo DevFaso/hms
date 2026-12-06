@@ -28,7 +28,7 @@ export const LEGAL_REVISION: Record<LegalLang, string> = {
       <header class="legal-header">
         <a routerLink="/login" class="legal-brand" data-testid="legal-home">
           <app-brand-mark [size]="32" />
-          <span class="legal-logo-text">e-<span class="legal-logo-accent">Keneya</span></span>
+          <span class="brand-word">e-<span class="brand-accent">Keneya</span></span>
         </a>
         <div
           class="lang-toggle"
@@ -121,12 +121,12 @@ export const LEGAL_REVISION: Record<LegalLang, string> = {
       color: var(--text-primary);
       text-decoration: none;
     }
-    .legal-logo-text {
+    .brand-word {
       font-size: 1.4rem;
       font-weight: 700;
       letter-spacing: -0.02em;
     }
-    .legal-logo-accent {
+    .brand-accent {
       color: #e39a2b;
     }
     .lang-toggle {
