@@ -240,13 +240,18 @@ class SyncRecordTest(unittest.TestCase):
                     'ALTER TABLE billing.invoices ALTER COLUMN payer_id SET NOT NULL;',
                     'ALTER TABLE a ADD CONSTRAINT c CHECK (b > 0);', 'ALTER TABLE a ADD COLUMN b varchar(10) NOT NULL;',
                     'ALTER TABLE a ADD COLUMN b numeric(10,2), ADD COLUMN c int NOT NULL;',
-                    'DO $$ BEGIN PERFORM 1; END $$;', 'DROP INDEX IF EXISTS i;']:
+                    'DO $$ BEGIN PERFORM 1; END $$;', 'DROP INDEX IF EXISTS i;',
+                    'ALTER TABLE billing.invoices ALTER amount TYPE numeric(14,2);',
+                    "UPDATE clinical.encounters SET status = 'IN_CONSULTATION' WHERE status = 'IN_PROGRESS';",
+                    'CREATE UNIQUE INDEX u ON a(b);',
+                    'ALTER TABLE a ADD COLUMN b int NOT NULL, ALTER COLUMN c SET DEFAULT 0;']:
             self.assertTrue(m.is_destructive(sql), sql)
         for sql in ['ALTER TABLE a ADD COLUMN b text;', 'CREATE INDEX i ON a(b);',
                     'ALTER TABLE a ADD COLUMN b varchar(10) NOT NULL DEFAULT \'P3\';',
                     'CREATE TABLE t (id uuid PRIMARY KEY, p uuid REFERENCES patients(id) ON DELETE CASCADE);',
                     'ALTER TABLE a ALTER COLUMN b DROP DEFAULT;', 'ALTER TABLE a ALTER COLUMN b DROP NOT NULL;',
-                    'ALTER TABLE a ADD COLUMN type_code text;', '-- DROP TABLE a;\nCREATE TABLE b (id int);']:
+                    'ALTER TABLE a ADD COLUMN type_code text;', '-- DROP TABLE a;\nCREATE TABLE b (id int);',
+                    'CREATE TABLE t (id int, p int REFERENCES a(id) ON UPDATE CASCADE);']:
             self.assertFalse(m.is_destructive(sql), sql)
 
     def test_a_record_written_before_the_migration_line_still_refreshes(self):
@@ -254,8 +259,13 @@ class SyncRecordTest(unittest.TestCase):
                 'migrations': [], 'destructive': [], 'migration_changes': []}
         new = m.render(data, [], {'a' * 40: [], 'b' * 40: []})
         old = new.replace(m.migration_line(data) + '\n\n', '')
-        self.assertNotEqual(old, new)
-        self.assertEqual(m.stable_content(old), m.stable_content(new))
+        self.assertNotEqual(m.stable_content(old), m.stable_content(new))
+        self.assertTrue(m.same_stable(old, new))
+        # A record that carries the line must carry exactly the generated one.
+        tampered = new.replace('migrations: additive only', 'migrations: destructive — read before rolling back: `x`')
+        self.assertFalse(m.same_stable(tampered, new))
+        self.assertFalse(m.same_stable(new, tampered))
+
 
     def test_flagged_paths_are_shown_verbatim_in_code_spans(self):
         line = m.migration_line({'destructive': [], 'migration_changes': [['M', m.MIGRATION_ROOT + 'V312__lab_results.sql']]})

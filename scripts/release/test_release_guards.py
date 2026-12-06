@@ -22,7 +22,7 @@ class ReleaseEvidenceGuardTest(unittest.TestCase):
         self.assertIn('--name-status', constants)
         self.assertIn('--diff-filter=ACDMR', constants)
         publisher = (root / 'publish_sync_record.py').read_text(encoding='utf-8')
-        self.assertIn('records.stable_content(saved)', publisher)
+        self.assertIn('records.same_stable(saved', publisher)
         self.assertIn("existing[0]['state'] == 'closed'", publisher)
         self.assertNotIn("'--force'", publisher)
 

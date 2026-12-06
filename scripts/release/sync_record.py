@@ -18,12 +18,13 @@ MIGRATION = re.compile(r'^hospital-core/src/main/resources/db/migration/V\d+__[^
 MIGRATION_ROOT = 'hospital-core/src/main/resources/db/migration/'
 # A change the previous code may not survive, or that loses data. Matched on
 # comment-free SQL with whitespace collapsed to single spaces. Relaxing changes
-# (DROP DEFAULT, DROP NOT NULL) and ON DELETE clauses are not flagged.
+# (DROP DEFAULT, DROP NOT NULL) and ON DELETE / ON UPDATE clauses are not flagged;
+# data rewrites (UPDATE) are, since the old code may not understand new values.
 DESTRUCTIVE = re.compile(
     r'\bDROP\b(?! (?:DEFAULT|NOT NULL)\b)'
     r'|\bRENAME\b|\bTRUNCATE\b'
-    r'|(?<!\bON )\bDELETE\b'
-    r'|\bALTER COLUMN (?:IF EXISTS )?"?\w+"? (?:SET DATA )?TYPE\b'
+    r'|(?<!\bON )\bDELETE\b|(?<!\bON )\bUPDATE\b|\bCREATE UNIQUE INDEX\b'
+    r'|\bALTER (?:COLUMN )?(?:IF EXISTS )?"?\w+"? (?:SET DATA )?TYPE\b'
     r'|\bSET NOT NULL\b'
     r'|\bADD (?:CONSTRAINT|PRIMARY KEY|UNIQUE|CHECK|FOREIGN KEY|EXCLUDE)\b'
     r'|\bDO \$',
@@ -37,11 +38,15 @@ def is_destructive(sql):
         return True
     # A NOT NULL column without a default breaks the previous code's inserts.
     for statement in text.split(';'):
-        for clause in re.split(r',\s*(?=ADD\b)', statement, flags=re.IGNORECASE):
+        # Split before every sub-command so a later « ALTER … SET DEFAULT » does not
+        # count as the added column's default.
+        for clause in re.split(r',\s*(?=(?:ADD|ALTER|DROP)\b)', statement, flags=re.IGNORECASE):
             added = ADD_COLUMN.search(clause)
             if added and re.search(r'\bNOT NULL\b', added.group(1), re.I) and not re.search(r'\bDEFAULT\b', added.group(1), re.I):
                 return True
     return False
+
+
 EVIDENCE_START = '<!-- sync-evidence:start -->'
 EVIDENCE_END = '<!-- sync-evidence:end -->'
 PENDING = {'pending', 'queued', 'in_progress', 'waiting', 'requested'}
@@ -250,10 +255,20 @@ def stable_content(content):
         raise ValueError('Record must contain exactly one evidence block')
     before, rest = content.split(EVIDENCE_START)
     _, after = rest.split(EVIDENCE_END)
-    # The derived « migrations: » line was added after some records were written;
-    # its presence or absence alone must not block an evidence refresh.
-    before = re.sub(r'^migrations: [^\n]*\n\n', '', before, flags=re.MULTILINE)
     return before + EVIDENCE_START + EVIDENCE_END + after
+
+
+MIGRATION_LINE = re.compile(r'^migrations: [^\n]*\n\n', re.MULTILINE)
+
+
+def same_stable(saved, generated):
+    # A record written before the « migrations: » line existed may gain it on
+    # refresh. A record that already carries the line must carry exactly the
+    # generated one: it is what the incident commander trusts before a rollback.
+    old, new = stable_content(saved), stable_content(generated)
+    if old == new:
+        return True
+    return not MIGRATION_LINE.search(old) and MIGRATION_LINE.sub('', new, count=1) == old
 
 
 def select_event(event_name, event, sync_ref='', sync_number='', execution_ref=None):
