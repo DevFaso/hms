@@ -218,8 +218,8 @@ class PrescriptionSmsDispatchServiceImplTest {
                 .doesNotContain("pour AD")
                 .doesNotContain("Alice")
                 // The pharmacy is told which reply to send, reference included.
-                .contains("« 1 " + REF_TOKEN + " »")
-                .endsWith("« 2 " + REF_TOKEN + " » pour refuser.");
+                .contains("\" 1 " + REF_TOKEN + " \"")
+                .endsWith("\" 2 " + REF_TOKEN + " \" pour refuser.");
 
         ArgumentCaptor<PrescriptionRoutingDecision> decisionCaptor =
                 ArgumentCaptor.forClass(PrescriptionRoutingDecision.class);
@@ -307,7 +307,7 @@ class PrescriptionSmsDispatchServiceImplTest {
                 .hasSizeLessThanOrEqualTo(480)
                 .doesNotContain("xxxxx")
                 .startsWith("HMS Rx " + REF_TOKEN)
-                .endsWith("« 2 " + REF_TOKEN + " » pour refuser.");
+                .endsWith("\" 2 " + REF_TOKEN + " \" pour refuser.");
     }
 
     @Test

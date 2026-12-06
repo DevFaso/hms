@@ -45,6 +45,6 @@ class R81LabWordingTest {
     void thePreAuthorisationTaskSaysWhoRecordsTheNumber() {
         assertThat(fr("imaging.preauth.followUp.body", "Scanner", "Awa"))
             .contains("transmettez le numéro au médecin prescripteur ou au radiologue")
-            .contains("l'enregistre");
+            .contains("l’enregistre");
     }
 }

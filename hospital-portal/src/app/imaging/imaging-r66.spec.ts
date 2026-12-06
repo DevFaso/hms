@@ -196,7 +196,7 @@ describe('ImagingComponent — r66 (D2912, D2913, D2914)', () => {
       fixture.detectChanges();
 
       const block = q('imaging-report-exam-record');
-      expect(block?.textContent).toContain("Enregistré lors de l'examen");
+      expect(block?.textContent).toContain('Enregistré lors de l’examen');
       expect(q('imaging-report-exam-contrast')?.textContent).toContain('Oui');
       expect(q('imaging-report-exam-contrast')?.textContent).toContain('Iohexol 80 mL IV');
       // D2913: French number format.
@@ -278,7 +278,7 @@ describe('ImagingComponent — r66 (D2912, D2913, D2914)', () => {
       fixture.detectChanges();
       expect(q('imaging-drawer-start')).toBeNull();
       expect(q('imaging-technician-awaits-preauth')?.textContent).toContain(
-        "un médecin ou un radiologue l'enregistre",
+        'un médecin ou un radiologue l’enregistre',
       );
 
       // Numbered, urgent or STAT (provisional rule 1): the exam starts.

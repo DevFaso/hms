@@ -182,10 +182,10 @@ public class StockTransferBooking {
     }
 
     /** The reason kept in the price history when a transfer gives its destination item the source's price. */
-    static final String TRANSFER_PRICE_REASON = "Prix repris de la pharmacie d'origine du transfert";
+    static final String TRANSFER_PRICE_REASON = "Prix repris de la pharmacie d’origine du transfert";
 
     /** The reason kept when a transfer creates its destination item documented as free, as its source is. */
-    static final String TRANSFER_FREE_REASON_PREFIX = "Gratuité reprise de la pharmacie d'origine du transfert : ";
+    static final String TRANSFER_FREE_REASON_PREFIX = "Gratuité reprise de la pharmacie d’origine du transfert : ";
 
     /**
      * QA D4181 (r81): gives {@code item} the selling price of {@code source} when it has no price at all (null) and

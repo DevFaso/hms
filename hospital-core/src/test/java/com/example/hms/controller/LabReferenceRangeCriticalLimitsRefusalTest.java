@@ -68,7 +68,7 @@ class LabReferenceRangeCriticalLimitsRefusalTest {
                 .content("[{\"minValue\":3.9,\"maxValue\":6.1,\"unit\":\"mmol/L\",\"gender\":\"ALL\",\"criticalHigh\":5.0}]"))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.message").value(
-                "Seuil critique haut : il doit être supérieur ou égal au maximum de l'intervalle de référence."))
+                "Seuil critique haut : il doit être supérieur ou égal au maximum de l’intervalle de référence."))
             .andExpect(jsonPath("$.fieldErrors['[0].criticalHigh']").value(containsString("Seuil critique haut")));
         verifyNoInteractions(service);
     }

@@ -94,7 +94,7 @@ class StaffFacingTextFrenchTest {
         var service = Mockito.mock(NewbornAssessmentServiceImpl.class, Mockito.CALLS_REAL_METHODS);
         ReflectionTestUtils.setField(service, "messageSource", messageSource);
         String text = ReflectionTestUtils.invokeMethod(service, "alertText", "newborn-apgar-1");
-        assertThat(text).isEqualTo("Score d'Apgar inférieur à 7 à 1 minute.");
+        assertThat(text).isEqualTo("Score d’Apgar inférieur à 7 à 1 minute.");
     }
 
     @Test
@@ -111,7 +111,7 @@ class StaffFacingTextFrenchTest {
         var service = Mockito.mock(PostpartumCareServiceImpl.class, Mockito.CALLS_REAL_METHODS);
         ReflectionTestUtils.setField(service, "messageSource", messageSource);
         String text = ReflectionTestUtils.invokeMethod(service, "alertText", "postpartum-hemorrhage");
-        assertThat(text).startsWith("Risque d'hémorragie détecté.");
+        assertThat(text).startsWith("Risque d’hémorragie détecté.");
     }
 
     @Test

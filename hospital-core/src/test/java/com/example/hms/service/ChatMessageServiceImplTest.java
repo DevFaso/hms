@@ -856,7 +856,7 @@ class ChatMessageServiceImplTest {
         // QA D1299: now a FieldBusinessException on "content" (still 400, same sentence).
         com.example.hms.exception.FieldBusinessException blank = assertThrows(
             com.example.hms.exception.FieldBusinessException.class, () -> service.sendMessage(empty, Locale.FRENCH));
-        assertEquals("Écrivez un message ou ajoutez une pièce jointe avant d'envoyer.", blank.getMessage());
+        assertEquals("Écrivez un message ou ajoutez une pièce jointe avant d’envoyer.", blank.getMessage());
     }
 
     @Test

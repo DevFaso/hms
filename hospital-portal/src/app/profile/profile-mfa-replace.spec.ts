@@ -327,7 +327,7 @@ describe('ProfileComponent — replacing the authenticator', () => {
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('Validation en deux étapes');
-    expect(text).toContain("Application d'authentification");
+    expect(text).toContain('Application d’authentification');
     expect(text).not.toMatch(/\bMFA\b/);
     expect(text).not.toContain('TOTP');
   });

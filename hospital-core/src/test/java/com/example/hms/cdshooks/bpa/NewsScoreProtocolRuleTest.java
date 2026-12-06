@@ -241,7 +241,7 @@ class NewsScoreProtocolRuleTest {
             assertThat(card.summary()).contains("MEWS").contains("provisoire");
             assertThat(card.detail())
                 .contains("MEWS : 6")
-                .contains("NEWS2 n'est pas validé en grossesse / post-partum")
+                .contains("NEWS2 n’est pas validé en grossesse / post-partum")
                 .contains("Revue médicale immédiate")
                 .contains("traitement supplémentaire (oxygène)")
                 .contains("tension artérielle sévère")

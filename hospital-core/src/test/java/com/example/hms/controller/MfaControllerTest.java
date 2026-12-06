@@ -295,7 +295,7 @@ class MfaControllerTest {
                         .content("{\"code\":\"000000\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(
-                    "Ce code n'a pas été accepté. Saisissez le code actuel de votre application d'authentification."));
+                    "Ce code n’a pas été accepté. Saisissez le code actuel de votre application d’authentification."));
     }
 
     @Test

@@ -746,7 +746,7 @@ class AdultParacetamolRuleTest {
                         .doesNotContain("nonprescription").doesNotContain("actual use").doesNotContain("set by");
                     assertThat(card.source().label()).doesNotContain("Check");
                     if (reader.equals(Locale.FRENCH)) {
-                        assertThat(card.source().label()).contains("l'adulte");
+                        assertThat(card.source().label()).contains("l’adulte");
                     }
                 });
             }

@@ -131,7 +131,7 @@ class AssignmentDeleteReferencedIT extends BaseIT {
                 .header("Accept-Language", "fr"))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.message",
-                startsWith("Impossible de supprimer l'affectation : elle est encore utilisée par des services")))
+                startsWith("Impossible de supprimer l’affectation : elle est encore utilisée par des services")))
             .andExpect(jsonPath("$.field").doesNotExist());
         mockMvc.perform(delete(API_CONTEXT + "/assignments/{id}", assignment.getId()).contextPath(API_CONTEXT)
                 .header("Accept-Language", "es"))

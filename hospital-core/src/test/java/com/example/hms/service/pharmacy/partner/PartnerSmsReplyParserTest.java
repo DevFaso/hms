@@ -60,6 +60,9 @@ class PartnerSmsReplyParserTest {
     @Test
     @DisplayName("the instructed form inside a short message of the pharmacy's own")
     void instructedFormInsideAMessage() {
+        assertThat(parser.parse("bonjour, \" 1 " + REF + " \", merci").orElseThrow().action())
+                .isEqualTo(PartnerSmsReplyParser.Action.ACCEPT);
+        assertThat(parser.parse("\" 1 " + REF + " \" ou \" 2 " + REF + " \"")).isEmpty();
         assertThat(parser.parse("bonjour, « 1 " + REF + " », merci").orElseThrow().action())
                 .isEqualTo(PartnerSmsReplyParser.Action.ACCEPT);
     }

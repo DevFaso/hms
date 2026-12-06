@@ -39,7 +39,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class FiscalNoticePdfTest {
 
     private static final String FR_FEC = "ne vaut pas facture certifiée (FEC)";
-    private static final String FR_CAISSE = "délivrée par la caisse de l'établissement";
+    private static final String FR_CAISSE = "délivrée par la caisse de l’établissement";
 
     private final HospitalBillingPolicyService policy = Mockito.mock(HospitalBillingPolicyService.class);
     private final PdfInvoiceService invoices = new PdfInvoiceService(TestMessageSources.bundles());

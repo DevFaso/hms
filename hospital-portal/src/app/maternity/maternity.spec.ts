@@ -331,7 +331,7 @@ describe('MaternityComponent — new history for a patient who already has one (
 
     expect(maternity.currentForPatient).toHaveBeenCalledWith('p-fatimata');
     expect(notice()?.textContent).toContain('Cette patiente a déjà un historique maternel');
-    expect(notice()?.textContent).toContain("Ouvrir et mettre à jour l'historique");
+    expect(notice()?.textContent).toContain('Ouvrir et mettre à jour l’historique');
     expect(isSubmitBlocked(saveButton())).toBeTrue();
 
     (notice()!.querySelector('button') as HTMLButtonElement).click();

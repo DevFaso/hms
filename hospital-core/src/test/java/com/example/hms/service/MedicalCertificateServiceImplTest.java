@@ -125,7 +125,7 @@ class MedicalCertificateServiceImplTest {
         assertThat(result.isIssuedByHospital()).isTrue();
 
         String text = pdfText();
-        assertThat(text).contains("CERTIFICAT D'ARRÊT DE TRAVAIL")
+        assertThat(text).contains("CERTIFICAT D’ARRÊT DE TRAVAIL")
             .contains("Fatimata Zongo")
             .contains("arrêt de travail de 3 jours")
             .contains("Aminata Ouédraogo")

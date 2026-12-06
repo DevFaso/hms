@@ -150,7 +150,7 @@ class AnnouncementControllerTest {
             .isEqualTo("Enter the text of the announcement.");
         org.assertj.core.api.Assertions.assertThat(
                 bundles.getMessage("announcement.text.required", null, java.util.Locale.FRENCH))
-            .isEqualTo("Saisissez le texte de l'annonce.");
+            .isEqualTo("Saisissez le texte de l’annonce.");
         org.assertj.core.api.Assertions.assertThat(
                 bundles.getMessage("announcement.text.required", null, java.util.Locale.forLanguageTag("es")))
             .isEqualTo("Escriba el texto del anuncio.");

@@ -101,7 +101,7 @@ class BillingTextRendererTest {
         assertThat(note.argsJson())
             .isEqualTo("[{\"code\":\"maternity.delivery.charge.caesarean\"},{\"date\":\"2026-11-05\"}]");
         assertThat(render(note, Locale.FRENCH)).isEqualTo("Frais de naissance : Accouchement (césarienne), né(e) le "
-            + "5 nov. 2026. À tarifer si l'établissement n'a pas de prestation d'accouchement tarifée.");
+            + "5 nov. 2026. À tarifer si l’établissement n’a pas de prestation d’accouchement tarifée.");
         assertThat(render(note, Locale.ENGLISH)).isEqualTo("Birth charge: Delivery (caesarean section), born "
             + "Nov 5, 2026. Price it if the hospital has no priced delivery service.");
         assertThat(render(note, ES)).startsWith("Cargo de nacimiento: Parto (cesárea), nacido el 5 nov 2026.");

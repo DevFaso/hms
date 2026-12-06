@@ -210,7 +210,7 @@ class SuperAdminContinuityIT extends BaseIT {
                 .header("Accept-Language", "fr").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"" + superAdmin.getName() + "\",\"code\":\"ROLE_PLATFORM_OWNER\"}"))
             .andExpect(status().isConflict())
-            .andExpect(jsonPath("$.message", startsWith("Le code d'autorité d'un rôle intégré")));
+            .andExpect(jsonPath("$.message", startsWith("Le code d’autorité d’un rôle intégré")));
         assertThat(roleRepository.findById(superAdmin.getId())).get()
             .extracting(Role::getCode).isEqualTo("ROLE_SUPER_ADMIN");
 

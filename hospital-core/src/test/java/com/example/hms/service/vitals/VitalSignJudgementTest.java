@@ -396,7 +396,7 @@ class VitalSignJudgementTest {
                 assertThat(a.getSeverity()).isEqualTo("WARNING");
                 assertThat(a.getType()).isEqualTo("HYPERTENSION");
                 assertThat(a.getMessage()).startsWith("Hypertension sévère — recontrôler la tension au repos")
-                    .contains("d'atteinte d'organe");
+                    .contains("d’atteinte d’organe");
             });
         } else {
             assertThat(judgement.hypertensionAlerts(j)).isEmpty();
@@ -683,7 +683,7 @@ class VitalSignJudgementTest {
 
         assertThat(alerts).extracting(NewbornVitalAlertDTO::getCode).containsExactly("mews-low-medium", "maternal-shock");
         assertThat(alerts.get(0).getSeverity()).isEqualTo("WARNING");
-        assertThat(alerts.get(0).getMessage()).contains("Score d'alerte précoce maternelle 2").contains("sous 30 min");
+        assertThat(alerts.get(0).getMessage()).contains("Score d’alerte précoce maternelle 2").contains("sous 30 min");
         assertThat(alerts.get(1).getMessage()).contains("Indice de choc").contains("zone jaune");
         assertThat(judgement.postpartumAlerts(judgement.judge(vital))).as("no severe pressure here").isEmpty();
 
@@ -787,9 +787,9 @@ class VitalSignJudgementTest {
         assertThat(alerts).singleElement().satisfies(a -> {
             // Not the plain « mews-low-medium » the portal reads as « l'équipe soignante a été prévenue ».
             assertThat(a.getCode()).isEqualTo("mews-low-medium-withheld");
-            assertThat(a.getMessage()).contains("Score d'alerte précoce maternelle 2")
+            assertThat(a.getMessage()).contains("Score d’alerte précoce maternelle 2")
                 .contains("a déjà été prévenue il y a moins de 30 min")
-                .contains("aucun nouvel appel n'a été envoyé");
+                .contains("aucun nouvel appel n’a été envoyé");
         });
         // The score is still computed and the set still flagged: only the page was withheld.
         assertThat(j.maternal().total()).isEqualTo(2);
@@ -833,7 +833,7 @@ class VitalSignJudgementTest {
 
         assertThat(alerts).singleElement().satisfies(a -> {
             assertThat(a.getCode()).isEqualTo("mews-low-medium-unsent");
-            assertThat(a.getMessage()).contains("personne n'a pu être prévenu").contains("Prévenir directement");
+            assertThat(a.getMessage()).contains("personne n’a pu être prévenu").contains("Prévenir directement");
         });
         // A page that was sent, or one nobody reported on, keeps the plain code and sentence.
         assertThat(judgement.maternalAlerts(j, MaternalEarlyWarningService.PageStatus.SENT))

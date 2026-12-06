@@ -198,7 +198,7 @@ class StaffSaveEveryRolePostgresIT {
 
     @ParameterizedTest(name = "{0} {1} {3}")
     @CsvSource(delimiter = '|', value = {
-        "fr|ROLE_NURSE|NURSE|employmentType|Les infirmiers doivent avoir un type d'emploi",
+        "fr|ROLE_NURSE|NURSE|employmentType|Les infirmiers doivent avoir un type d’emploi",
         "fr|ROLE_NURSE|NURSE|startDate|Les infirmiers doivent avoir une date de début",
         "es|ROLE_NURSE|NURSE|employmentType|Los enfermeros deben tener un tipo de empleo",
         "es|ROLE_NURSE|NURSE|startDate|Los enfermeros deben tener una fecha de inicio",
