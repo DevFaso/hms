@@ -132,6 +132,8 @@ class ServiceWriteTenantLoadCoverageTest {
         entry("PatientNotificationRenderer.resultStillReleased#findById", "V312 sweep: is the subject named by the"
             + " claimed row still released; nothing is returned"),
         entry("AppointmentServiceImpl.resolvePatient#findByIdUnscoped", PATIENT),
+        entry("MinorPortalWriteGate.requireOwnRecordWrite#findByIdUnscoped", "QA D6502: the caller's OWN rows "
+            + "(ids from findIdsByUserId), read for their date of birth; it refuses, never writes"),
         entry("AppointmentServiceImpl.resolveStaff#findById", ACTOR),
         entry("AppointmentServiceImpl.bookingTimeRefusal#findById", ACTOR + "; hasHospitalAccess answers another hospital's as unknown"),
         entry("AuditEventLogServiceImpl.resolveAssignment#findById", "the caller's own assignment, checked against the caller"),

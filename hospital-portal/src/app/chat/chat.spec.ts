@@ -236,10 +236,25 @@ describe('ChatComponent new-conversation picker', () => {
   it('uses the patient picker for a dual-role user acting as the patient', () => {
     setUp(['ROLE_NURSE', 'ROLE_PATIENT'], 'ROLE_PATIENT');
     openPicker();
+    // QA D6403: acting as the patient, the page asks once whether the account is a read-only minor's.
+    httpMock.expectOne('/me/patient/profile').flush({ data: { id: 'p-1', portalRights: null } });
     httpMock.expectNone((r) => r.url === '/users');
     flushCareTeam({ primaryCare: null, primaryCareHistory: [] });
     flushAppointments([]);
     expect(component.noRecipientsYet()).toBeTrue();
+  });
+
+  it('QA D6403: a 13-14-year-old patient reads the messages but is not offered to write one', () => {
+    setUp(['ROLE_PATIENT'], 'ROLE_PATIENT');
+    fixture.detectChanges();
+    httpMock.expectOne('/me/patient/profile').flush({
+      data: { id: 'p-1', portalRights: { band: 'AGE_13_14', writeOwnRecord: false } },
+    });
+    fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.querySelector('.btn-new-chat')).toBeNull();
+    expect(page.querySelector('.btn-start-chat')).toBeNull();
+    expect(page.querySelector('[data-testid="minor-action-note"]')).not.toBeNull();
   });
 
   describe('as staff', () => {

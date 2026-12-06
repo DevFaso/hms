@@ -17970,7 +17970,10 @@
     "UNDER_13": "This account belongs to a child under 13: it is read-only. A parent or the legal guardian does this at the reception desk of the facility.",
     "AGE_13_14": "At 13 and 14 your account is read-only. For this, go to the reception desk of the facility with a parent or your legal guardian.",
     "FAMILY_15_17": "Before 18, family access to your record is given only to a parent or your legal guardian, at the reception desk of the facility, in their presence and on an identity document. You can withdraw an access already given yourself, except a verified parent’s or guardian’s, which is withdrawn at the reception desk.",
-    "SHARING_15_17": "Before 18, you can close sharing with other hospitals yourself. To open it again, go to the reception desk of the facility with a parent or your legal guardian and an identity document."
+    "SHARING_15_17": "Before 18, you can close sharing with other hospitals yourself. To open it again, go to the reception desk of the facility with a parent or your legal guardian and an identity document.",
+    "READ_ONLY_BANNER": "At 13 and 14 your account is read-only: you can view your record, change your password and preferences, and read your notifications. Everything else (appointments, documents, requests, messages, payments) is done by your parent or at the reception desk of the facility.",
+    "READ_ONLY_BANNER_UNDER_13": "This account belongs to a child under 13: it is read-only. A parent or the legal guardian does everything at the reception desk of the facility.",
+    "ACTION_NEEDS_PARENT": "At your age, this action must be done by your parent or at the reception desk."
   },
   "RECORD_RIGHTS": {
     "TITLE": "Access or correct my record",
