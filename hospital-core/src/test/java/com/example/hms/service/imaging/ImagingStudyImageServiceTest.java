@@ -180,6 +180,9 @@ class ImagingStudyImageServiceTest {
         withdrawn.setWithdrawnAt(LocalDateTime.now());
         when(reportRepository.findByImagingOrder_IdIn(any())).thenReturn(reports);
         when(imageRepository.findForWorklistCounts(any())).thenReturn(images);
+        when(roleValidator.hasRole(callerId, hospitalId, "IMAGING_TECHNICIAN")).thenAnswer(call ->
+            SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_IMAGING_TECHNICIAN".equals(authority.getAuthority())));
         int roleIndex = 0;
         long[] expectedCounts = {3L, 3L, 1L, 2L, 2L};
         for (String[] roles : List.of(new String[]{"ROLE_DOCTOR"}, new String[]{"ROLE_RADIOLOGIST"},
@@ -206,9 +209,15 @@ class ImagingStudyImageServiceTest {
     void worklistCountsUseTwoBatchReadsAndKeepZeroForAnEmptyStudy() {
         when(reportRepository.findByImagingOrder_IdIn(any())).thenReturn(List.of());
         when(imageRepository.findForWorklistCounts(any())).thenReturn(List.of());
-        assertThat(service.visibleImageCounts(List.of(order))).containsEntry(order.getId(), 0L);
-        verify(reportRepository).findByImagingOrder_IdIn(java.util.Set.of(order.getId()));
-        verify(imageRepository).findForWorklistCounts(java.util.Set.of(order.getId()));
+        ImagingOrder other = new ImagingOrder();
+        other.setId(UUID.randomUUID());
+        other.setHospital(order.getHospital());
+        other.setPatient(patient);
+        assertThat(service.visibleImageCounts(List.of(order, other)))
+            .containsEntry(order.getId(), 0L).containsEntry(other.getId(), 0L);
+        var ids = java.util.Set.of(order.getId(), other.getId());
+        verify(reportRepository).findByImagingOrder_IdIn(ids);
+        verify(imageRepository).findForWorklistCounts(ids);
         verify(imageRepository, never()).findByImagingOrder_IdOrderByCreatedAtAsc(any());
     }
 
