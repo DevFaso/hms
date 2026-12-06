@@ -105,6 +105,15 @@
   <h2 class="sr-only" tabindex="-1" appFocusOnRender data-testid="labor-record-heading">
     {{ 'LABOR.WARD_RECORD_HEADING' | translate: { name: patientDisplayName() } }}
   </h2>
+  <!-- QA D3220 (owner priority): her blood group (confirmed or declared), her allergies and « Demander du
+       sang » above every state of her labour record (in labour, delivered, closed by a transfer, none yet),
+       where a haemorrhage is seen. One header for the record, so no state can be rendered without it. -->
+  <app-patient-safety-header
+    data-testid="labor-safety-header"
+    [patientId]="patient()!.id"
+    [showName]="false"
+    [bloodRequest]="true"
+  />
   @if (episodesLoading()) {
     <div class="loading-state">
       <div class="spinner"></div>
@@ -217,11 +226,6 @@
   <!-- ══ Active episode ══ -->
   @if (activeEpisode(); as episode) {
     <div class="view-section action-form">
-      <!-- QA D3220 (owner priority): her blood group (confirmed or declared), her allergies and « Demander du
-           sang » on the labour and delivery card, where a haemorrhage is seen. -->
-      @if (patient(); as p) {
-        <app-patient-safety-header [patientId]="p.id" [showName]="false" [bloodRequest]="true" />
-      }
       <!-- QA D2594 (r65): the woman in labour has a stay and a bed, so the ward sees her. -->
       @if (!activeEpisodeForeign() && patient(); as p) {
         <app-maternity-stay

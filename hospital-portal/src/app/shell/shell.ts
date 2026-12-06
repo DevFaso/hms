@@ -830,6 +830,7 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
           'ROLE_DOCTOR',
           'ROLE_NURSE',
           'ROLE_MIDWIFE',
+          'ROLE_LAB_SCIENTIST',
           'ROLE_LAB_TECHNICIAN',
           'ROLE_LAB_MANAGER',
           'ROLE_LAB_DIRECTOR',
@@ -973,6 +974,14 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
           'ROLE_BILLING_SPECIALIST',
           'ROLE_CLAIMS_REVIEWER',
         ],
+      },
+      {
+        // Scorecard M6: the hospital's tax attachment; mirrors the /billing/tax-attachment RoleGuard.
+        icon: 'account_balance',
+        label: 'Tax attachment',
+        translationKey: 'NAV.TAX_ATTACHMENT',
+        route: '/billing/tax-attachment',
+        roles: ['ROLE_SUPER_ADMIN', 'ROLE_HOSPITAL_ADMIN'],
       },
       {
         icon: 'science',

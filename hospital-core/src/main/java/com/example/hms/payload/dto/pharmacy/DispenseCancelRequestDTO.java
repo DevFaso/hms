@@ -33,4 +33,11 @@ public class DispenseCancelRequestDTO {
     // a malformed witness; the service keeps its own check for a missing body.
     @jakarta.validation.constraints.NotBlank(message = "{pharmacy.dispense.cancelReasonRequired}")
     private String reason;
+
+    /**
+     * Owner decision 2026-12-05: a cancelled fill's units go to quarantine, never back on sale. True is the
+     * pharmacist's sign-off that an inpatient order's dose never left the establishment: intact units then go back
+     * on the shelf. Refused for an outpatient fill and from anyone who is not a pharmacist of the hospital.
+     */
+    private Boolean closedCircuit;
 }

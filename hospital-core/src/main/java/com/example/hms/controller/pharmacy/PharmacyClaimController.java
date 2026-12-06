@@ -61,6 +61,14 @@ public class PharmacyClaimController {
     private static final String PAYER_DECISION_ROLES =
             "hasAnyRole('BILLING_SPECIALIST', 'CLAIMS_REVIEWER', 'ACCOUNTANT', 'HOSPITAL_ADMIN')";
 
+    /**
+     * Owner's decision of 2026-11-26, as for invoice claims ({@code InsurerClaimSettlementService}): an insurer
+     * payment (a claim PAID, a credit settled with the payer) is recorded by the hospital admin or the accountant
+     * only, never by a till or billing role. The service asks the same of the caller's assignment at the claim's
+     * hospital ({@code RoleValidator#canSettleInsurerClaims}).
+     */
+    static final String PAYMENT_ROLES = "hasAnyRole('ACCOUNTANT', 'HOSPITAL_ADMIN')";
+
     private final PharmacyClaimService claimService;
     private final PharmacyClaimExportService exportService;
 
@@ -104,7 +112,7 @@ public class PharmacyClaimController {
     }
 
     @PostMapping("/{id}/pay")
-    @PreAuthorize(PAYER_DECISION_ROLES)
+    @PreAuthorize(PAYMENT_ROLES)
     @Operation(summary = "Reconcile payer payment (status = PAID)")
     public ResponseEntity<ApiResponseWrapper<PharmacyClaimResponseDTO>> pay(
             @PathVariable UUID id,
@@ -114,7 +122,7 @@ public class PharmacyClaimController {
     }
 
     @PostMapping("/{id}/credit-cleared")
-    @PreAuthorize(PAYER_DECISION_ROLES)
+    @PreAuthorize(PAYMENT_ROLES)
     @Operation(summary = "Record what returns took off a PAID claim as settled with the payer")
     public ResponseEntity<ApiResponseWrapper<PharmacyClaimResponseDTO>> creditCleared(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponseWrapper.success(claimService.markCreditCleared(id)));

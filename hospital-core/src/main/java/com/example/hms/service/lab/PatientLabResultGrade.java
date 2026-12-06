@@ -1,5 +1,7 @@
 package com.example.hms.service.lab;
 
+import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
+import com.example.hms.service.clinicalrules.ProvisionalRule;
 import com.example.hms.enums.AbnormalFlag;
 import com.example.hms.mapper.LabResultMapper;
 import com.example.hms.model.LabResult;
@@ -20,6 +22,7 @@ import java.util.Set;
  * row's raw {@code abnormalFlag} and {@code referenceRange}, which are null
  * when the grade comes from the test definition's ranges.
  */
+@ProvisionalRule(ClinicalRuleSetKey.LAB_RESULT_GRADING)
 public final class PatientLabResultGrade {
 
     public static final String STATUS_NORMAL = "NORMAL";

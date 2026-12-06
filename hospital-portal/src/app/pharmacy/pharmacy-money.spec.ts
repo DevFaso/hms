@@ -1,3 +1,4 @@
+import { AuthService } from '../auth/auth.service';
 import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
@@ -171,6 +172,7 @@ describe('Stock return refund prompt (QA D2676)', () => {
         { provide: PharmacyService, useValue: svc },
         { provide: PharmacyMoneyService, useValue: m },
         { provide: ToastService, useValue: toast() },
+        { provide: AuthService, useValue: { hasAnyRole: () => false } },
       ],
     });
     const fixture = TestBed.createComponent(StockAdjustmentComponent);
@@ -180,6 +182,28 @@ describe('Stock return refund prompt (QA D2676)', () => {
     expectEmptySubmitRefusal(fixture, {
       button: '[data-testid="refund-request"]',
       sent: m.requestRefund,
+    });
+
+    // A medicine refund names one of the listed reasons: free text alone sends nothing.
+    const c = fixture.componentInstance;
+    c.refundReason = 'Le patient a changé d’avis';
+    c.requestRefund();
+    expect(m.requestRefund).not.toHaveBeenCalled();
+    const codes = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLOptionElement>(
+        '[data-testid="refund-reason-code"] option',
+      ),
+    ).map((o) => o.value);
+    expect(codes).withContext('the goodwill gesture is off by default').not.toContain('GOODWILL');
+
+    m.requestRefund.and.returnValue(of({ data: { amount: 500 } }) as never);
+    c.refundReasonCode = 'DISPENSING_ERROR';
+    c.refundReason = 'Mauvais dosage remis';
+    c.requestRefund();
+    expect(m.requestRefund).toHaveBeenCalledOnceWith({
+      returnTransactionId: 'tx-1',
+      reasonCode: 'DISPENSING_ERROR',
+      reason: 'Mauvais dosage remis',
     });
     fixture.nativeElement.remove();
   });
@@ -254,6 +278,21 @@ describe('Pharmacy reconciliation page (QA D2673)', () => {
             requestedAt: '2026-11-20T10:00:00',
             canDecide: true,
           },
+          {
+            id: 'rf-2',
+            pharmacyId: 'ph-1',
+            returnTransactionId: 'tx-2',
+            quantity: 40,
+            amount: 80000,
+            method: 'CASH',
+            reason: 'Lot rappelé par le fournisseur',
+            reasonCode: 'RECALLED_BATCH',
+            needsAdministrator: true,
+            status: 'REQUESTED',
+            requestedBy: 'u-1',
+            requestedAt: '2026-11-20T11:00:00',
+            canDecide: false,
+          },
         ],
       }) as never,
     );
@@ -272,6 +311,11 @@ describe('Pharmacy reconciliation page (QA D2673)', () => {
     expect(host.querySelectorAll('[data-testid="recon-differences"] tbody tr').length).toBe(1);
     expect(host.querySelector('[data-testid="recon-stock"] tr.row-ko')).not.toBeNull();
     expect(host.querySelector('[data-testid="refund-approve-rf-1"]')).not.toBeNull();
+    // Above the threshold: the reader who is not an administrator sees why there is no button.
+    expect(host.querySelector('[data-testid="refund-approve-rf-2"]')).toBeNull();
+    expect(host.querySelector('[data-testid="refund-admin-only-rf-2"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="refund-admin-only-rf-1"]')).toBeNull();
+    expect(host.querySelectorAll('[data-testid="refund-reason-code"]').length).toBe(1);
 
     // QA D2676: an empty rejection reason is marked and nothing is sent.
     document.body.appendChild(host);

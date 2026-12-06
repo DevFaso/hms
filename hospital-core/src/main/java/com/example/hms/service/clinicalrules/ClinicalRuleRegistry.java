@@ -56,6 +56,8 @@ public final class ClinicalRuleRegistry {
      * about, an incident closed when its result is amended or no longer critical.
      */
     private static final String DATE_2026_11_22_REVIEWED = "2026-11-22.2";
+    /** Go-live C1: the rules that alerted or blocked outside this list, registered as enforced that day. */
+    private static final String DATE_2026_12_05 = "2026-12-05.1";
 
     private static final List<ClinicalRuleSet> ALL = List.of(
         // 2026-11-25 (.1): who may receive O positive moved to EMERGENCY_O_POSITIVE_AUTHORITY; the role sets stay.
@@ -216,7 +218,39 @@ public final class ClinicalRuleRegistry {
         // QA D4140 (r81, V465): a nurse's or midwife's imaging request waits for a physician of the hospital.
         rule(ClinicalRuleSetKey.IMAGING_ORDER_PHYSICIAN_AUTHORISATION, "2026-11-27.1",
             "service.imaging.ImagingOrderAuthorisation",
-            "service.imaging.ImagingAuthorisationRequestFollowUp"));
+            "service.imaging.ImagingAuthorisationRequestFollowUp"),
+        // Go-live C1 (2026-12-05): the advisories, order checks and nurse-station rules that alerted or blocked
+        // without an entry here, so no approver could read or sign them. Registered as they are enforced.
+        rule(ClinicalRuleSetKey.MALARIA_FEVER_WORKUP, DATE_2026_12_05,
+            "cdshooks.bpa.MalariaFeverProtocolRule"),
+        rule(ClinicalRuleSetKey.NEWS2_SCORE, DATE_2026_12_05,
+            "cdshooks.bpa.NewsScoreProtocolRule", "utility.NewsScoreCalculator"),
+        rule(ClinicalRuleSetKey.POSTPARTUM_HAEMORRHAGE_ALERT, DATE_2026_12_05,
+            "cdshooks.bpa.ObHemorrhageProtocolRule"),
+        rule(ClinicalRuleSetKey.SEPSIS_QSOFA_ADVISORY, DATE_2026_12_05,
+            "cdshooks.bpa.SepsisQsofaProtocolRule"),
+        rule(ClinicalRuleSetKey.PREGNANCY_HYPERTENSION, DATE_2026_12_05,
+            "cdshooks.bpa.PregnancyHypertensionProtocolRule"),
+        rule(ClinicalRuleSetKey.DRUG_INTERACTIONS, DATE_2026_12_05,
+            "cdshooks.rules.DrugDrugInteractionRule"),
+        rule(ClinicalRuleSetKey.DUPLICATE_MEDICATION_ORDER, DATE_2026_12_05,
+            "cdshooks.rules.DuplicateMedicationOrderRule"),
+        rule(ClinicalRuleSetKey.ORDERED_DRUG_IDENTITY, DATE_2026_12_05,
+            "cdshooks.rules.OrderedDrugIdentityRule"),
+        rule(ClinicalRuleSetKey.VITAL_SIGN_LIMITS, DATE_2026_12_05,
+            "service.vitals.VitalSignJudgement"),
+        rule(ClinicalRuleSetKey.ROUTINE_VITALS_INTERVAL, DATE_2026_12_05,
+            "service.impl.NurseTaskServiceImpl"),
+        rule(ClinicalRuleSetKey.DOSE_MINIMUM_INTERVAL, DATE_2026_12_05,
+            "service.impl.MarDoseInterval"),
+        rule(ClinicalRuleSetKey.PATIENT_MEASURE_PLAUSIBILITY, DATE_2026_12_05,
+            "service.support.PatientMeasureRules"),
+        rule(ClinicalRuleSetKey.LAB_RESULT_GRADING, DATE_2026_12_05,
+            "service.LabResultValueRules", "service.lab.PatientLabResultGrade"),
+        rule(ClinicalRuleSetKey.CONTROLLED_SUBSTANCE_SAFEGUARDS, DATE_2026_12_05,
+            "service.pharmacy.ControlledSubstanceGuard"),
+        rule(ClinicalRuleSetKey.FEFO_LOT_SELECTION, DATE_2026_12_05,
+            "service.pharmacy.FefoLotPolicy"));
 
     private static final Map<ClinicalRuleSetKey, ClinicalRuleSet> BY_KEY = index();
 

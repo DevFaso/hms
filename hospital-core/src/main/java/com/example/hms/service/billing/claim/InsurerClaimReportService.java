@@ -144,6 +144,11 @@ public class InsurerClaimReportService {
         row(out, head(locale, "csv.claim.total"), "", "", "", "", "", "", "", "", "", "", "",
             "", "", "", "", francs(batch.getGrossTotal()), francs(batch.getPatientTotal()),
             francs(batch.getClaimedTotal()), "", "");
+        // Scorecard M6: the export says what the PDF says, that a bordereau is no certified invoice.
+        String notice = com.example.hms.service.FiscalNotice.text(locale, batch.getTaxAttachment());
+        if (notice != null) {
+            row(out, cell(notice));
+        }
         return new Rendered(bytes(out), fileNameOf(batch));
     }
 

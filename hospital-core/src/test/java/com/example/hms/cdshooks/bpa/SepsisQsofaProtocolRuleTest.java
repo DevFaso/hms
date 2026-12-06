@@ -105,6 +105,8 @@ class SepsisQsofaProtocolRuleTest {
         assertThat(cards).hasSize(1);
         assertThat(cards.get(0).indicator()).isEqualTo(CdsCard.Indicator.WARNING);
         assertThat(cards.get(0).detail()).contains("2/3");
+        // Surviving Sepsis Campaign 2021: qSOFA is never presented as the screen on its own.
+        assertThat(cards.get(0).detail()).contains("qSOFA is not a screening tool on its own");
     }
 
     @Test

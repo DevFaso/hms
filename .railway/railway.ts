@@ -19,7 +19,7 @@
 // - No variable is declared here (`variables: { managed: false }`): every variable and
 //   secret stays in the Railway dashboard, and apply never reads, writes or deletes one.
 
-import { bucket, database, defineRailway, github, project, service, volume } from "railway/iac";
+import { bucket, database, defineRailway, github, image, project, service, volume } from "railway/iac";
 
 const REPO = "DevFaso/hms";
 const REGION = "us-east4-eqdc4a";
@@ -200,6 +200,7 @@ function prodResources() {
   const appDbVolume = volume("postgres-volume", VOLUME_50_GB);
   const cacheVolume = volume("redis-volume", VOLUME_50_GB);
   const keycloakDbVolume = volume("postgres-volume-vFKN", VOLUME_50_GB);
+  const scannerVolume = volume("clamav-prod-volume", VOLUME_50_GB);
 
   // Buckets (uploads, database point-in-time recovery). Listed so that apply keeps them.
   const bucketCompactEnvelope = bucket("compact-envelope-9gjM", { region: "iad" });
@@ -229,6 +230,16 @@ function prodResources() {
     domains: ["e-keneya.com"],
   });
 
+  // Upload malware scanner (docs/runbooks/clamav.md). Stateless apart from the signature
+  // files on its volume, which freshclam downloads again. Private networking only: no
+  // domain and no TCP proxy, because clamd has no authentication. Listed so that apply
+  // keeps it; settings mirror the dashboard as read with `railway config pull` on 2026-12-05.
+  const scanner = service("clamav-prod", {
+    source: image("clamav/clamav:1.4"),
+    replicas: ONE_REPLICA,
+    volumeMounts: { "/var/lib/clamav": scannerVolume },
+  });
+
   const backend = service("hms-backend-core", {
     source: github(REPO, { branch: "main", checkSuites: false }),
     build: BACKEND_BUILD,
@@ -249,6 +260,8 @@ function prodResources() {
     appDbVolume,
     cacheVolume,
     keycloakDbVolume,
+    scanner,
+    scannerVolume,
     bucketCompactEnvelope,
     bucketPostgresPitr,
     bucketOptimizedSatchel,

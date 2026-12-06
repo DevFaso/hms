@@ -163,6 +163,7 @@ public class PharmacyClaimServiceImpl implements PharmacyClaimService {
     public PharmacyClaimResponseDTO markCreditCleared(UUID id) {
         PharmacyClaim claim = loadLockedInScope(id);
         requirePayerDecisionDesk(claim);
+        requirePaymentDesk(claim);
         BigDecimal due = claim.creditDue();
         if (due.signum() <= 0) {
             throw new BusinessException("pharmacy.claim.noCreditDue");
@@ -194,6 +195,9 @@ public class PharmacyClaimServiceImpl implements PharmacyClaimService {
                                                 String verb) {
         PharmacyClaim claim = loadLockedInScope(id);
         requirePayerDecisionDesk(claim);
+        if (target == PharmacyClaimStatus.PAID) {
+            requirePaymentDesk(claim);
+        }
         // QA D2925 (r66): a claim left ACCEPTED with nobody of a money desk behind it (the pharmacy recorded the
         // acceptance itself, before that was refused) is confirmed by a money desk, once: the voucher is written
         // and the claim covers its fill. A claim somebody already stands behind is not accepted twice.
@@ -248,6 +252,19 @@ public class PharmacyClaimServiceImpl implements PharmacyClaimService {
         }
     }
 
+    /**
+     * Owner's decision of 2026-11-26: the insurer's payment (a claim PAID, a credit settled with the payer) is
+     * recorded by the hospital admin or the accountant of the claim's own hospital, never by a billing role.
+     */
+    private void requirePaymentDesk(PharmacyClaim claim) {
+        UUID claimHospitalId = claim.getHospital() != null ? claim.getHospital().getId() : null;
+        if (claimHospitalId == null
+                || !roleValidator.canSettleInsurerClaims(roleValidator.getCurrentUserId(), claimHospitalId)) {
+            throw new com.example.hms.exception.ClientSafeAccessDeniedException(
+                    com.example.hms.utility.MessageUtil.resolve("pharmacy.claim.paymentDeskOnly"));
+        }
+    }
+
     @Override
     @Transactional(readOnly = true)
     public PharmacyClaimResponseDTO getClaim(UUID id) {
@@ -286,7 +303,8 @@ public class PharmacyClaimServiceImpl implements PharmacyClaimService {
             return claimRepository.findAll(pageable).map(claimMapper::toResponseDTO);
         }
         boolean desk = recordsPayerDecisionsAt(hospitalId);
-        return claimRepository.findByHospitalId(hospitalId, pageable).map(claim -> forReader(claim, desk));
+        boolean payments = recordsPaymentsAt(hospitalId);
+        return claimRepository.findByHospitalId(hospitalId, pageable).map(claim -> forReader(claim, desk, payments));
     }
 
     @Override
@@ -297,8 +315,9 @@ public class PharmacyClaimServiceImpl implements PharmacyClaimService {
             return claimRepository.findByDispenseId(dispenseId, pageable).map(claimMapper::toResponseDTO);
         }
         boolean desk = recordsPayerDecisionsAt(hospitalId);
+        boolean payments = recordsPaymentsAt(hospitalId);
         return claimRepository.findByDispenseIdAndHospitalId(dispenseId, hospitalId, pageable)
-                .map(claim -> forReader(claim, desk));
+                .map(claim -> forReader(claim, desk, payments));
     }
 
     @Override
@@ -309,8 +328,9 @@ public class PharmacyClaimServiceImpl implements PharmacyClaimService {
             return claimRepository.findByPatientId(patientId, pageable).map(claimMapper::toResponseDTO);
         }
         boolean desk = recordsPayerDecisionsAt(hospitalId);
+        boolean payments = recordsPaymentsAt(hospitalId);
         return claimRepository.findByPatientIdAndHospitalId(patientId, hospitalId, pageable)
-                .map(claim -> forReader(claim, desk));
+                .map(claim -> forReader(claim, desk, payments));
     }
 
     /**
@@ -333,13 +353,20 @@ public class PharmacyClaimServiceImpl implements PharmacyClaimService {
 
     /** The claim as its staff reader sees it: with whether they may record the payer's answer to it. */
     private PharmacyClaimResponseDTO forReader(PharmacyClaim claim) {
-        return forReader(claim, recordsPayerDecisionsAt(claim.getHospital() != null ? claim.getHospital().getId() : null));
+        UUID hospitalId = claim.getHospital() != null ? claim.getHospital().getId() : null;
+        return forReader(claim, recordsPayerDecisionsAt(hospitalId), recordsPaymentsAt(hospitalId));
     }
 
-    private PharmacyClaimResponseDTO forReader(PharmacyClaim claim, boolean desk) {
+    /** Whether the caller records the insurer's payment at {@code hospitalId}: hospital admin or accountant there. */
+    private boolean recordsPaymentsAt(UUID hospitalId) {
+        return hospitalId != null && roleValidator.canSettleInsurerClaims(roleValidator.getCurrentUserId(), hospitalId);
+    }
+
+    private PharmacyClaimResponseDTO forReader(PharmacyClaim claim, boolean desk, boolean payments) {
         PharmacyClaimResponseDTO dto = claimMapper.toResponseDTO(claim);
         if (dto != null) {
             dto.setCanRecordPayerDecision(desk);
+            dto.setCanRecordPayment(payments);
         }
         return dto;
     }

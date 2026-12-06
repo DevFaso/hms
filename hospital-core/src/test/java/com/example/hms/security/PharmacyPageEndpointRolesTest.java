@@ -91,9 +91,9 @@ class PharmacyPageEndpointRolesTest {
             // page offers the three steps when the server says the reader is one (never the pharmacy).
             Map.entry("pharmacy-claims#acceptClaim", "@if (c.canRecordPayerDecision)"),
             Map.entry("pharmacy-claims#rejectClaim", "@if (c.canRecordPayerDecision)"),
-            Map.entry("pharmacy-claims#payClaim", "@if (c.canRecordPayerDecision)"),
+            Map.entry("pharmacy-claims#payClaim", "c.canRecordPayment"),
             // QA D5041 (review of #1482): settling with the payer what returns took off a PAID claim, the same desk.
-            Map.entry("pharmacy-claims#clearClaimCredit", "@if (c.canRecordPayerDecision)"));
+            Map.entry("pharmacy-claims#clearClaimCredit", "c.canRecordPayment"));
 
     private static final Pattern PAGE_IMPORT = Pattern.compile("import\\('\\./pharmacy/([\\w-]+)'\\)");
     private static final Pattern ROLES = Pattern.compile("roles:\\s*\\[([^\\]]*)]");

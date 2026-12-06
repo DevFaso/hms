@@ -29,6 +29,7 @@ import com.example.hms.repository.InsurerPaymentAllocationRepository;
 import com.example.hms.repository.InvoicePayerShareRepository;
 import com.example.hms.repository.PayerRepository;
 import com.example.hms.service.billing.BillingTextRenderer;
+import com.example.hms.service.billing.HospitalBillingPolicyService;
 import com.example.hms.utility.MessageUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.i18n.LocaleContextHolder;
@@ -100,6 +101,7 @@ public class InsurerClaimBatchService {
     private final InsurerPaymentAllocationRepository allocationRepository;
     private final InsurerClaimLineReader reader;
     private final InsurerClaimAccess access;
+    private final HospitalBillingPolicyService billingPolicy;
 
     /* ------------------------------------------------------------------ draft */
 
@@ -565,6 +567,8 @@ public class InsurerClaimBatchService {
         int warnings = lines.stream().mapToInt(line -> line.getWarnings() == null ? 0 : line.getWarnings().size())
             .sum();
         return InsurerClaimBatchDTO.builder()
+            .taxAttachment(billingPolicy != null ? billingPolicy.taxAttachment(batch.getHospitalId())
+                : com.example.hms.enums.TaxAttachment.UNKNOWN)
             .id(summary.getId()).number(summary.getNumber()).payerId(summary.getPayerId())
             .payerName(summary.getPayerName()).payerType(summary.getPayerType()).status(summary.getStatus())
             .periodFrom(summary.getPeriodFrom()).periodTo(summary.getPeriodTo())

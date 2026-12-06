@@ -688,6 +688,26 @@ class IncompatibleReleaseDecisionsTest {
     // ── Monitoring ──────────────────────────────────────────────────────
 
     @Test
+    void monitoringRepeatsOnlyWhenDueAndStopsAfterClosure() {
+        typed(AboGroup.A, RhFactor.POSITIVE);
+        var request = request();
+        var unit = incompatibleBag(request, "A-1", AboGroup.A, RhFactor.POSITIVE, null, null);
+        var decision = release(request, unit, naming(doctor));
+        UUID id = decision.getId();
+        var notices = fixture.incompatibleNotices;
+        assertThat(notices.remindMonitoring(id)).isZero();
+        decision.setNoticesFiledAt(NOW.minusHours(2));
+        assertThat(notices.remindMonitoring(id)).isEqualTo(2);
+        assertThat(decision.getMonitoringRemindedAt()).isEqualTo(NOW);
+        assertThat(notices.remindMonitoring(id)).isZero();
+        decision.setMonitoringRemindedAt(NOW.minusHours(1));
+        assertThat(notices.remindMonitoring(id)).isEqualTo(2);
+        decision.setMonitoringRemindedAt(NOW.minusHours(2));
+        decision.setMonitoringOutcome(IncompatibleMonitoringOutcome.NOT_TRANSFUSED);
+        assertThat(notices.remindMonitoring(id)).isZero();
+    }
+
+    @Test
     @DisplayName("monitoring: checks add up, the outcome closes it once the bag was hung, the patient told afterwards is recorded")
     void monitoring() {
         typed(AboGroup.A, RhFactor.POSITIVE);

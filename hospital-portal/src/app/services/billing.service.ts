@@ -27,6 +27,8 @@ export const INVOICE_STATUSES: InvoiceStatus[] = [
 
 export interface BillingInvoiceResponse {
   id: string;
+  /** Scorecard M6: the hospital's tax attachment; drives the « not a certified invoice » notice. */
+  taxAttachment?: string | null;
   patientId?: string;
   patientFullName: string;
   patientName: string;
@@ -369,6 +371,8 @@ export interface InvoiceAdjustmentRow {
   reason: string;
   invoiceItemId?: string | null;
   invoiceItemDescription?: string | null;
+  /** A credit note's own sequential number; absent for a discount or a waiver. */
+  creditNoteNumber?: string | null;
   createdAt?: string | null;
   /** QA D1105: when the adjustment was reversed; null while it stands. */
   reversedAt?: string | null;
@@ -458,6 +462,8 @@ export interface InvoiceRefund {
   mobileMoneyOperator?: string | null;
   reference?: string | null;
   reason: string;
+  /** Above the hospital's threshold: only a hospital administrator approves it. */
+  needsAdministrator?: boolean;
   status: InvoiceRefundStatus;
   requestedBy?: string | null;
   requestedByName?: string | null;

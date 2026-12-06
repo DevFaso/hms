@@ -1,5 +1,7 @@
 package com.example.hms.cdshooks.bpa;
 
+import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
+import com.example.hms.service.clinicalrules.ProvisionalRule;
 import com.example.hms.cdshooks.CdsCardText;
 import com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard;
 import com.example.hms.cdshooks.dto.CdsHookDtos.CdsLink;
@@ -44,11 +46,14 @@ import java.util.Optional;
  * the nurse-facing worklists.
  */
 @Service
+@ProvisionalRule(ClinicalRuleSetKey.NEWS2_SCORE)
 public class NewsScoreProtocolRule implements BpaRule {
 
     public static final String PROTOCOL_CODE = "NEWS2_EWS";
     private static final Duration LOOKBACK = Duration.ofHours(12);
     private static final String PATIENT_REPORTED_SOURCE = "PATIENT_REPORTED";
+    /** RCP NEWS2 (2017): an aggregate of 5 or more with a known or suspected infection is « think sepsis ». */
+    static final int SEPSIS_PROMPT_SCORE = 5;
 
     private final BpaProtocolRepository protocolRepository;
     private final CdsCardText text;
@@ -237,6 +242,12 @@ public class NewsScoreProtocolRule implements BpaRule {
         if (score.anyParameterThree()) {
             detail.append("\n").append(text.get("cds.bpa.news2.parameterThree",
                 "At least one parameter scores 3 — urgent review per policy."));
+        }
+        // RCP NEWS2 (2017), recommendation 22: the score is the sepsis screen (Surviving Sepsis Campaign 2021
+        // recommends against qSOFA as the single tool). The card cannot know of an infection: it asks.
+        if (score.total() >= SEPSIS_PROMPT_SCORE) {
+            detail.append("\n").append(text.get("cds.bpa.news2.sepsis",
+                "NEWS2 of 5 or more with a known or suspected infection: think sepsis (RCP NEWS2, 2017)."));
         }
         List<CdsLink> links = protocol.getProtocolUrl() == null
             ? null

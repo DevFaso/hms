@@ -71,6 +71,9 @@ public interface InBasketService {
      */
     int removeOpenItemsForReference(java.util.UUID referenceId, String referenceType);
 
+    /** File a new occurrence after the caller locks the source and checks its persistent reminder deadline. */
+    InBasketItemDTO createRecurringItem(CreateInBasketItemRequest request);
+
     /**
      * Policy 4: removes every item filed for {@code referenceId}, acknowledged ones included, in the
      * caller's transaction: a notice whose record is kept elsewhere (an allergy conflict's review, on

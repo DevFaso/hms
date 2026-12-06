@@ -103,6 +103,30 @@ class DataSourceConfigTest {
     }
 
     @Test
+    @DisplayName("keeps the connection options in the query string (sslmode)")
+    void keepsQueryString() {
+        DataSourceProperties properties =
+            propertiesWithUrl("postgresql://hms_app:s3cret@db.internal:5432/hms?sslmode=require&connectTimeout=10");
+
+        DataSourceConfig.normalizeRailwayUrl(properties);
+
+        assertThat(properties.getUrl())
+            .isEqualTo("jdbc:postgresql://db.internal:5432/hms?sslmode=require&connectTimeout=10");
+        assertThat(properties.getPassword()).isEqualTo("s3cret");
+    }
+
+    @Test
+    @DisplayName("an empty query string adds no trailing question mark")
+    void emptyQueryAddsNothing() {
+        DataSourceProperties properties =
+            propertiesWithUrl("postgresql://hms_app:s3cret@db.internal:5432/hms?");
+
+        DataSourceConfig.normalizeRailwayUrl(properties);
+
+        assertThat(properties.getUrl()).isEqualTo("jdbc:postgresql://db.internal:5432/hms");
+    }
+
+    @Test
     @DisplayName("a malformed URL fails loudly, naming the offending value")
     void rejectsMalformedUrl() {
         // An illegal character is needed to make java.net.URI actually throw.

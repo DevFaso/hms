@@ -40,6 +40,8 @@ function policy(overrides: Partial<HospitalBillingPolicy> = {}): HospitalBilling
   return {
     autoConsultationOnPlannedAdmission: false,
     pharmacistExceptionalRenewal: false,
+    taxAttachment: 'UNKNOWN',
+    canEditTaxAttachment: true,
     canEdit: true,
     ...overrides,
   };
@@ -317,8 +319,98 @@ describe('BillingDeferralsComponent (policy rule 6: the work list)', () => {
     expect(consultation.checked).toBeFalse();
     consultation.click();
     fixture.detectChanges();
-    expect(api.updatePolicy).toHaveBeenCalledOnceWith({ autoConsultationOnPlannedAdmission: true });
+    expect(api.updatePolicy).toHaveBeenCalledOnceWith({
+      autoConsultationOnPlannedAdmission: true,
+      policyVersion: undefined,
+    });
     expect(fixture.componentInstance.policy()?.autoConsultationOnPlannedAdmission).toBeTrue();
+  });
+
+  it('the refund reasons: the hospital switches one on or off; the fixed ones cannot be switched off', () => {
+    const host = render(
+      [],
+      policy({
+        medicineRefundReasons: [
+          'DISPENSING_ERROR',
+          'DEFECTIVE_PRODUCT',
+          'RECALLED_BATCH',
+          'OVERCHARGE',
+        ],
+        alwaysAllowedRefundReasons: ['RECALLED_BATCH', 'OVERCHARGE'],
+        refundAdminThreshold: 50000,
+        policyVersion: 4,
+      }),
+    );
+    api.updatePolicy.and.returnValue(of({ data: policy() }) as never);
+    const box = (code: string) =>
+      host.querySelector<HTMLInputElement>(`[data-testid="policy-refund-reason-${code}"]`)!;
+    expect(box('DISPENSING_ERROR').checked).toBeTrue();
+    expect(box('GOODWILL').checked).withContext('off by default').toBeFalse();
+    expect(box('RECALLED_BATCH').disabled).toBeTrue();
+    expect(box('OVERCHARGE').disabled).toBeTrue();
+
+    box('DEFECTIVE_PRODUCT').click();
+    fixture.detectChanges();
+    expect(api.updatePolicy).toHaveBeenCalledOnceWith({
+      medicineRefundReasons: ['DISPENSING_ERROR', 'RECALLED_BATCH', 'OVERCHARGE'],
+      policyVersion: 4,
+    });
+  });
+
+  it('the refund threshold: a whole amount is saved, anything else is refused before it is sent', () => {
+    const host = render([], policy({ refundAdminThreshold: 50000 }));
+    api.updatePolicy.and.returnValue(
+      of({ data: policy({ refundAdminThreshold: 20000 }) }) as never,
+    );
+    const input = host.querySelector<HTMLInputElement>('#refundThreshold')!;
+    expect(input.value).toBe('50000');
+
+    fixture.componentInstance.saveRefundThreshold('-5');
+    fixture.componentInstance.saveRefundThreshold('12.5');
+    fixture.componentInstance.saveRefundThreshold('');
+    expect(api.updatePolicy).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledTimes(3);
+
+    // A blank threshold is marked on the field and nothing is sent.
+    input.value = '';
+    expectEmptySubmitRefusal(fixture, {
+      button: '[data-testid="policy-refund-threshold-save"]',
+      sent: api.updatePolicy,
+    });
+
+    fixture.componentInstance.saveRefundThreshold('20000');
+    expect(api.updatePolicy).toHaveBeenCalledOnceWith({
+      refundAdminThreshold: 20000,
+      policyVersion: undefined,
+    });
+  });
+
+  it('a policy changed by someone else: the screen reads the current one again', () => {
+    render([], policy({ refundAdminThreshold: 50000, policyVersion: 4 }));
+    api.updatePolicy.and.returnValue(
+      throwError(() => ({ status: 409, error: { message: 'Modifiée entre-temps' } })),
+    );
+    api.policy.and.returnValue(
+      of({ data: policy({ refundAdminThreshold: 20000, policyVersion: 5 }) }) as never,
+    );
+    fixture.componentInstance.saveRefundThreshold('90000');
+    expect(api.updatePolicy).toHaveBeenCalledOnceWith({
+      refundAdminThreshold: 90000,
+      policyVersion: 4,
+    });
+    expect(toast.error).toHaveBeenCalledWith('Modifiée entre-temps');
+    expect(fixture.componentInstance.policy()?.refundAdminThreshold).toBe(20000);
+    expect(fixture.componentInstance.policy()?.policyVersion).toBe(5);
+  });
+
+  it('a form opened on the defaults says so: the server refuses it once somebody has saved', () => {
+    render([], policy({ refundAdminThreshold: 50000, policyVersion: -1 }));
+    api.updatePolicy.and.returnValue(of({ data: policy({ policyVersion: 0 }) }) as never);
+    fixture.componentInstance.saveRefundThreshold('20000');
+    expect(api.updatePolicy).toHaveBeenCalledOnceWith({
+      refundAdminThreshold: 20000,
+      policyVersion: -1,
+    });
   });
 
   it('the policy is read-only for whoever is not a hospital admin', () => {
@@ -327,6 +419,8 @@ describe('BillingDeferralsComponent (policy rule 6: the work list)', () => {
       host.querySelector<HTMLInputElement>('[data-testid="policy-auto-consultation"]')!.disabled,
     ).toBeTrue();
     fixture.componentInstance.setAutoConsultation(true);
+    fixture.componentInstance.setRefundReason('GOODWILL', true);
+    fixture.componentInstance.saveRefundThreshold('0');
     expect(api.updatePolicy).not.toHaveBeenCalled();
   });
 

@@ -76,13 +76,14 @@ class MoneyOutApprovalGuardTest {
     /**
      * Pharmacy writers that hand money back only after a SECOND person's approval (combined r65 branch: billing
      * plan PR 13 arrived with #1239). PharmacyRefundService marks a counter sale REFUNDED only when its paid refunds
-     * reach the sale total, and a refund is paid only after approve() by another hospital admin or accountant
-     * (canApproveRefund; self-approval refused in the service and by the V311 CHECK).
+     * reach the sale total, and a refund is paid only after approve() by another person, a pharmacist or a hospital
+     * admin (canApprovePharmacyRefund; self-approval refused in the service and by the V311 CHECK; above the
+     * hospital's threshold only a hospital admin, RefundPolicy).
      */
     private static final java.util.Map<String, String> APPROVED_PHARMACY = java.util.Map.of(
         "service/pharmacy/PharmacyRefundService.java",
         "Sets a counter sale REFUNDED only once its PAID refunds reach the sale total; each refund is requested, "
-            + "approved by a second person (canApproveRefund, no self-approval: service check and V311 CHECK) and "
+            + "approved by a second person (canApprovePharmacyRefund, no self-approval: service check and V311 CHECK) and "
             + "only then paid out of the payer's PHARMACY till (stamped and counted as money out, QA r66 D2950), so "
             + "no single person can hand pharmacy money back.");
 

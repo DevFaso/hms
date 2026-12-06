@@ -73,7 +73,37 @@ public enum ClinicalRuleSetKey {
     /** QA D4140 (r81, V465): an imaging request placed by a nurse or a midwife waits for a physician's authorisation. */
     IMAGING_ORDER_PHYSICIAN_AUTHORISATION(ClinicalRuleArea.IMAGING),
     /** Review of #1380 (QA r81 D4181): an unpriced fill leaves only on an urgency override or an open stay. */
-    UNPRICED_FILL_RELEASE(ClinicalRuleArea.BILLING);
+    UNPRICED_FILL_RELEASE(ClinicalRuleArea.BILLING),
+    /** Go-live C1: a recorded fever with no malaria work-up shows an advisory (WHO threshold, 37.5 °C). */
+    MALARIA_FEVER_WORKUP(ClinicalRuleArea.VITALS),
+    /** Go-live C1: the adult NEWS2 score and the advisory it raises at 5 or more, or 3 on one parameter. */
+    NEWS2_SCORE(ClinicalRuleArea.VITALS),
+    /** Go-live C1: with an active postpartum problem on the list, tachycardia or low systolic pressure in the last 6 h shows the haemorrhage advisory. */
+    POSTPARTUM_HAEMORRHAGE_ALERT(ClinicalRuleArea.MATERNITY),
+    /** Go-live C1: the adult qSOFA advisory, read with the early-warning score (never the screening tool on its own). */
+    SEPSIS_QSOFA_ADVISORY(ClinicalRuleArea.VITALS),
+    /** Go-live C1: hypertension in pregnancy (140/90); the severe range is SEVERE_HYPERTENSION_OBSTETRIC. */
+    PREGNANCY_HYPERTENSION(ClinicalRuleArea.MATERNITY),
+    /** Go-live C1: the drug-drug interaction pairs of the catalogue (V63, V120) and their severity. */
+    DRUG_INTERACTIONS(ClinicalRuleArea.PRESCRIBING),
+    /** Go-live C1: the same medicine ordered again within 7 days warns (the window is a platform convention). */
+    DUPLICATE_MEDICATION_ORDER(ClinicalRuleArea.PRESCRIBING),
+    /** Go-live C1: the name and the code of an ordered medicine must be the same medicine. */
+    ORDERED_DRUG_IDENTITY(ClinicalRuleArea.PRESCRIBING),
+    /** Go-live C1: the nurse station’s per-vital limits (a platform convention, not a published scale). */
+    VITAL_SIGN_LIMITS(ClinicalRuleArea.VITALS),
+    /** Owner decision 2026-11-06: routine vitals of a stable inpatient are due every 2 hours. */
+    ROUTINE_VITALS_INTERVAL(ClinicalRuleArea.VITALS),
+    /** Owner decision 2026-11-02: the minimum gap between two doses; an as-needed order uses the prescriber’s interval. */
+    DOSE_MINIMUM_INTERVAL(ClinicalRuleArea.PRESCRIBING),
+    /** Go-live C1: which measures apply to which patient (fundal height, head circumference). */
+    PATIENT_MEASURE_PLAUSIBILITY(ClinicalRuleArea.VITALS),
+    /** Go-live C1: how a laboratory value is graded low, high or critical against its test’s ranges. */
+    LAB_RESULT_GRADING(ClinicalRuleArea.LAB),
+    /** Owner decision 2026-10-28: a controlled medicine needs two-factor verification and its co-signature. */
+    CONTROLLED_SUBSTANCE_SAFEGUARDS(ClinicalRuleArea.PRESCRIBING),
+    /** Go-live C1: first expired, first out; taking a later-dated lot needs a reason. */
+    FEFO_LOT_SELECTION(ClinicalRuleArea.PRESCRIBING);
 
     private final ClinicalRuleArea area;
 

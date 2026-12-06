@@ -54,6 +54,14 @@ public class InvoiceEmailService {
         this.coverageService = coverageService;
     }
 
+    /** Scorecard M6: where the hospital's tax attachment is read from; null in a service built by hand. */
+    private com.example.hms.service.billing.HospitalBillingPolicyService billingPolicy;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setBillingPolicy(com.example.hms.service.billing.HospitalBillingPolicyService billingPolicy) {
+        this.billingPolicy = billingPolicy;
+    }
+
     @Transactional(readOnly = true)
     public void emailInvoice(UUID invoiceId, EmailInvoiceRequest req) {
         var invoice = invoiceOfTheActingHospital(invoiceId);
@@ -207,8 +215,12 @@ public class InvoiceEmailService {
         String balance = messageSource.getMessage("email.invoice.balance",
             new Object[] {"<strong>" + PdfInvoiceService.money(InvoiceBalance.dueOf(inv), locale) + "</strong>"}, locale);
         String thanks = messageSource.getMessage("email.invoice.thanks", null, locale);
+        // Scorecard M6: the mail's body says what the attached PDF says, never the hospital's certified invoice.
+        String notice = FiscalNotice.text(messageSource, locale, billingPolicy != null && inv.getHospital() != null
+            ? billingPolicy.taxAttachment(inv.getHospital().getId()) : com.example.hms.enums.TaxAttachment.UNKNOWN);
         return "<!DOCTYPE html><html lang=\"" + locale.getLanguage() + "\"><body>"
             + "<h2>" + heading + "</h2>"
+            + (notice != null ? "<p><em>" + HtmlUtils.htmlEscape(notice) + "</em></p>" : "")
             + "<p>" + dates + "</p>"
             + "<p>" + total + "<br>" + balance + "</p>"
             + (custom != null && !custom.isBlank() ? "<p>" + HtmlUtils.htmlEscape(custom) + "</p>" : "")
@@ -232,7 +244,8 @@ public class InvoiceEmailService {
         // QA D1105: only what still lowers the bill; a reversed adjustment is not mailed.
         return adjustmentRepository.findByInvoice_IdAndReversedAtIsNullOrderByCreatedAtAsc(invoiceId).stream()
             .map(a -> com.example.hms.model.InvoiceAdjustment.builder().invoice(a.getInvoice())
-                .invoiceItem(a.getInvoiceItem()).type(a.getType()).amount(a.getAmount()).build())
+                .invoiceItem(a.getInvoiceItem()).type(a.getType()).amount(a.getAmount())
+                .creditNoteNumber(a.getCreditNoteNumber()).build())
             .toList();
     }
 }

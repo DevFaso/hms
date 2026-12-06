@@ -1,5 +1,7 @@
 package com.example.hms.service.impl;
 
+import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
+import com.example.hms.service.clinicalrules.ProvisionalRule;
 import com.example.hms.enums.MedicationAdministrationStatus;
 import com.example.hms.exception.FieldBusinessException;
 import com.example.hms.model.Hospital;
@@ -46,6 +48,7 @@ import java.util.UUID;
  * ({@code ControlledAdministrationWitness}). Pure functions; the caller passes
  * the clock reading and the order's rows.
  */
+@ProvisionalRule(ClinicalRuleSetKey.DOSE_MINIMUM_INTERVAL)
 public final class MarDoseInterval {
 
     /** The field the portal shows the refusal on and sends the reason in. */

@@ -185,6 +185,9 @@ public class IncompatibleReleaseDecision extends BaseEntity {
     @Column(name = "notices_filed_at")
     private LocalDateTime noticesFiledAt;
 
+    @Column(name = "monitoring_reminded_at")
+    private LocalDateTime monitoringRemindedAt;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "monitoring_outcome", length = 20)
     private IncompatibleMonitoringOutcome monitoringOutcome;

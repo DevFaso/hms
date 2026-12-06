@@ -106,6 +106,14 @@ final class ComputedKeys {
             keys.addAll(List.of("phoneVerification.providerRefused", "users.recovery.smsUnavailable", "users.recovery.smsFailed"));
             return keys;
         };
+        r.put("com/example/hms/service/scheduled/BloodStockAlertScheduler.java|\"transfusion.stock.alert.product.\" + group.getProduct()",
+            enumValues("transfusion.stock.alert.product.", BloodProductType.class));
+        r.put("com/example/hms/service/scheduled/BloodStockAlertScheduler.java|\"transfusion.stock.alert.product.\" + group.getProduct() #2",
+            enumValues("transfusion.stock.alert.product.", BloodProductType.class));
+        r.put("com/example/hms/service/scheduled/BloodStockAlertScheduler.java|\"transfusion.stock.alert.rh.\" + group.getRh()",
+            enumValues("transfusion.stock.alert.rh.", com.example.hms.enums.RhFactor.class));
+        r.put("com/example/hms/service/scheduled/BloodStockAlertScheduler.java|\"transfusion.stock.alert.rh.\" + group.getRh() #2",
+            enumValues("transfusion.stock.alert.rh.", com.example.hms.enums.RhFactor.class));
         r.put("com/example/hms/service/PhoneVerificationServiceImpl.java|SmsFailureKeys.reason(ex, \"phoneVerification.providerRefused\")", smsReasons);
         r.put("com/example/hms/service/PhoneVerificationServiceImpl.java|SmsFailureKeys.reason(ex, \"users.recovery.smsUnavailable\")", smsReasons);
         r.put("com/example/hms/service/UserCredentialLifecycleServiceImpl.java|SmsFailureKeys.reason(ex, \"users.recovery.smsFailed\")", smsReasons);

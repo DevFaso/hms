@@ -58,6 +58,33 @@ public class PdfInvoiceService {
 
     private final MessageSource messageSource;
 
+    /**
+     * Scorecard M6: where the hospital's tax attachment is read from. Set by Spring; a renderer built by hand (a
+     * test) has none and prints the notice of an unknown attachment.
+     */
+    private com.example.hms.service.billing.HospitalBillingPolicyService billingPolicy;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setBillingPolicy(com.example.hms.service.billing.HospitalBillingPolicyService billingPolicy) {
+        this.billingPolicy = billingPolicy;
+    }
+
+    /**
+     * Scorecard M6: « Document de gestion, ne vaut pas facture certifiée (FEC) » under the title of every invoice,
+     * receipt and refund receipt, whenever the hospital's attachment asks for it (DGE, DME; the softer
+     * « Document de gestion » when unknown; nothing for the RSI and the CME).
+     */
+    private void fiscalNotice(Writer w, PdfLabels t, BillingInvoice invoice) throws IOException {
+        java.util.UUID hospitalId = invoice.getHospital() != null ? invoice.getHospital().getId() : null;
+        com.example.hms.enums.TaxAttachment attachment = billingPolicy != null
+            ? billingPolicy.taxAttachment(hospitalId) : com.example.hms.enums.TaxAttachment.UNKNOWN;
+        String notice = FiscalNotice.text(messageSource, t.locale(), attachment);
+        if (notice != null) {
+            w.paragraph(BOLD, 9, MARGIN, notice);
+            w.down(15);
+        }
+    }
+
     public byte[] generateInvoicePdf(BillingInvoice invoice,
                                      List<InvoiceItem> items,
                                      Locale locale) {
@@ -121,6 +148,7 @@ public class PdfInvoiceService {
             w.logo();
             w.text(BOLD, 16, MARGIN, t.get("pdf.invoice.title", safe(invoice.getInvoiceNumber())));
             w.down(20);
+            fiscalNotice(w, t, invoice);
             w.text(BODY, 11, MARGIN, t.get(HOSPITAL, hospitalName(invoice)));
             w.down(15);
             hospitalContact(w, t, invoice);
@@ -160,6 +188,10 @@ public class PdfInvoiceService {
             for (var adjustment : adjustments) {
                 w.down(16);
                 String kind = t.get("pdf.invoice.adjustment." + adjustment.getType().name());
+                // Owner decision 2026-12-05: a credit note is printed with its own sequential number.
+                if (adjustment.getCreditNoteNumber() != null && !adjustment.getCreditNoteNumber().isBlank()) {
+                    kind = t.get("pdf.invoice.creditNoteNumbered", kind, adjustment.getCreditNoteNumber());
+                }
                 // QA D1091: the mandatory reason is printed whole, wrapped, never cut.
                 w.paragraph(BODY, 10, MARGIN, adjustment.getReason() == null || adjustment.getReason().isBlank()
                     ? t.get("pdf.invoice.adjustmentLineNoReason", kind, money(adjustment.getAmount(), t.locale()))
@@ -538,6 +570,7 @@ public class PdfInvoiceService {
             w.logo();
             w.text(BOLD, 16, MARGIN, t.get("pdf.receipt.title"));
             w.down(20);
+            fiscalNotice(w, t, invoice);
             w.text(BODY, 11, MARGIN, t.get(HOSPITAL, hospitalName(invoice)));
             w.down(15);
             hospitalContact(w, t, invoice);
@@ -641,6 +674,7 @@ public class PdfInvoiceService {
             w.logo();
             w.text(BOLD, 16, MARGIN, t.get(reversal != null ? "pdf.reversal.title" : "pdf.refund.title"));
             w.down(20);
+            fiscalNotice(w, t, invoice);
             w.text(BODY, 11, MARGIN, t.get(HOSPITAL, hospitalName(invoice)));
             w.down(15);
             hospitalContact(w, t, invoice);

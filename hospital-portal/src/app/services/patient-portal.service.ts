@@ -580,6 +580,8 @@ function signedNote(e: EncounterApiResponse): EncounterApiResponse['note'] | und
  */
 export interface InvoiceApiResponse {
   id: string;
+  /** Scorecard M6: the hospital's tax attachment. */
+  taxAttachment?: string | null;
   invoiceNumber?: string | null;
   invoiceDate?: string | null;
   dueDate?: string | null;
@@ -636,6 +638,7 @@ export function mapPortalInvoice(api: InvoiceApiResponse): PortalInvoice {
           : Math.max(total - paid, 0),
     status: api.status ?? '',
     facility: api.hospitalName ?? '',
+    taxAttachment: api.taxAttachment ?? null,
     visitType: api.encounterType ?? null,
     visitDate: api.encounterDate ?? null,
     refundDue: Number(api.refundDue ?? 0),
@@ -685,6 +688,8 @@ export interface PortalInvoiceDetail {
     type: string;
     amount: number;
     invoiceItemDescription?: string | null;
+    /** A credit note's own sequential number; absent for a discount or a waiver. */
+    creditNoteNumber?: string | null;
   }[];
   /** Billing-money plan PR 8 (QA D1900): money handed back to me ("Remboursé : 500 F CFA le …"). */
   refunds: PortalInvoiceRefund[];
@@ -701,6 +706,8 @@ export interface PortalInvoiceRefund {
 
 export interface PortalInvoice {
   id: string;
+  /** Scorecard M6: the hospital's tax attachment; null reads as unknown. */
+  taxAttachment?: string | null;
   invoiceNumber: string;
   date: string;
   dueDate: string;

@@ -555,6 +555,30 @@ class InvoiceRefundServiceTest {
             .isEqualTo("CANCELLED");
     }
 
+    @Test
+    @DisplayName("withdrawing an approved refund above the threshold needs the administrator; the requester still withdraws a request")
+    void cancelFollowsTheApprovalTier() {
+        invoice.setAmountPaid(new BigDecimal("61500"));
+        when(roles.isHospitalAdmin(ADMIN_A, HOSPITAL_A)).thenReturn(true);
+        InvoiceRefundDTO asked = requested("60000");
+        UUID invoiceId = invoice.getId();
+        UUID refundId = asked.getId();
+
+        actAs(ADMIN_A);
+        service.approve(invoiceId, refundId);
+        actAs(ACCOUNTANT_A);
+        assertThatThrownBy(() -> service.cancel(invoiceId, refundId, because("Erreur")))
+            .isInstanceOf(ClientSafeAccessDeniedException.class).hasMessageContaining("50 000");
+        assertThat(ledger.get(refundId).getStatus()).isEqualTo(InvoiceRefundStatus.APPROVED);
+
+        actAs(ADMIN_A);
+        assertThat(service.cancel(invoiceId, refundId, because("Erreur")).getStatus()).isEqualTo("CANCELLED");
+
+        InvoiceRefundDTO own = requested("1000");
+        assertThat(service.cancel(invoiceId, own.getId(), because("Saisie en double")).getStatus())
+            .isEqualTo("CANCELLED");
+    }
+
     // ───────────────────────── roles and tenancy ─────────────────────────
 
     @Test
@@ -729,5 +753,70 @@ class InvoiceRefundServiceTest {
             e.getEventType() == AuditEventType.SECURITY_ALERT_TRIGGERED
                 && e.getEventDescription().contains("(money)")));
         assertThat(ledger.get(refundId).getStatus()).isEqualTo(InvoiceRefundStatus.REQUESTED);
+    }
+
+    // ── Owner decision 2026-12-05: approval tiers ──
+
+    @Test
+    @DisplayName("approval tier: above 50 000 F CFA the accountant is refused and only the administrator approves")
+    void aboveTheThresholdOnlyTheAdministratorApproves() {
+        // 60 000 F held above a bill of 1 500 F.
+        invoice.setAmountPaid(new BigDecimal("61500"));
+        when(roles.isHospitalAdmin(ADMIN_A, HOSPITAL_A)).thenReturn(true);
+        InvoiceRefundDTO asked = requested("60000");
+        assertThat(asked.isNeedsAdministrator()).isTrue();
+        UUID invoiceId = invoice.getId();
+        UUID refundId = asked.getId();
+
+        actAs(ACCOUNTANT_A);
+        assertThatThrownBy(() -> service.approve(invoiceId, refundId))
+            .isInstanceOf(ClientSafeAccessDeniedException.class).hasMessageContaining("50 000");
+        assertThat(ledger.get(refundId).getStatus()).isEqualTo(InvoiceRefundStatus.REQUESTED);
+
+        actAs(ADMIN_A);
+        assertThat(service.approve(invoiceId, refundId).getStatus()).isEqualTo("APPROVED");
+    }
+
+    @Test
+    @DisplayName("approval tier: rejecting follows the same tier as approving")
+    void aboveTheThresholdOnlyTheAdministratorRejects() {
+        invoice.setAmountPaid(new BigDecimal("61500"));
+        when(roles.isHospitalAdmin(ADMIN_A, HOSPITAL_A)).thenReturn(true);
+        InvoiceRefundDTO asked = requested("60000");
+        UUID invoiceId = invoice.getId();
+        UUID refundId = asked.getId();
+
+        actAs(ACCOUNTANT_A);
+        assertThatThrownBy(() -> service.reject(invoiceId, refundId, because("Non justifié")))
+            .isInstanceOf(ClientSafeAccessDeniedException.class).hasMessageContaining("50 000");
+        assertThat(ledger.get(refundId).getStatus()).isEqualTo(InvoiceRefundStatus.REQUESTED);
+
+        actAs(ADMIN_A);
+        assertThat(service.reject(invoiceId, refundId, because("Non justifié")).getStatus()).isEqualTo("REJECTED");
+    }
+
+    @Test
+    @DisplayName("approval tier: at the threshold the accountant still approves; the hospital's own threshold applies")
+    void theThresholdIsTheHospitals() {
+        invoice.setAmountPaid(new BigDecimal("51500"));
+        InvoiceRefundDTO atThreshold = requested("50000");
+        assertThat(atThreshold.isNeedsAdministrator()).isFalse();
+        actAs(ACCOUNTANT_A);
+        assertThat(service.approve(invoice.getId(), atThreshold.getId()).getStatus()).isEqualTo("APPROVED");
+
+        // A hospital that set 100 F: the D1900 refund of 500 F now needs the administrator.
+        com.example.hms.repository.HospitalBillingPolicyRepository policies =
+            org.mockito.Mockito.mock(com.example.hms.repository.HospitalBillingPolicyRepository.class);
+        when(policies.findByHospitalId(HOSPITAL_A)).thenReturn(Optional.of(
+            com.example.hms.model.HospitalBillingPolicy.builder().hospitalId(HOSPITAL_A)
+                .refundAdminThreshold(new BigDecimal("100")).build()));
+        service.setRefundPolicy(new RefundPolicy(policies));
+        invoice = invoice(HOSPITAL_A, "1500", "2000");
+        InvoiceRefundDTO small = requested("500");
+        UUID invoiceId = invoice.getId();
+        UUID refundId = small.getId();
+        actAs(ACCOUNTANT_A);
+        assertThatThrownBy(() -> service.approve(invoiceId, refundId))
+            .isInstanceOf(ClientSafeAccessDeniedException.class);
     }
 }

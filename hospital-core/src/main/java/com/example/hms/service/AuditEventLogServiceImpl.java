@@ -361,7 +361,16 @@ public class AuditEventLogServiceImpl implements AuditEventLogService, RequiredA
         if (user == null) {
             return named;
         }
-        return named != null && reachesAsOrganisationAdmin(user, named) ? named : null;
+        return named != null && (reachesAsOrganisationAdmin(user, named) || superAdminActsAt(named)) ? named : null;
+    }
+
+    /**
+     * Scorecard M6: a super-admin acting at a hospital they hold no assignment at (the hospital is pinned by the
+     * server-resolved acting scope, never by the request) files the row at that hospital, so its administrators read
+     * what a super-admin changed there. A super-admin in global view, or pinned elsewhere, files nothing at it.
+     */
+    private static boolean superAdminActsAt(UUID hospitalId) {
+        return hospitalId.equals(com.example.hms.security.tenant.ActingScopeResolver.superAdminPinnedHospitalIdOrNull());
     }
 
     private boolean reachesAsOrganisationAdmin(User actor, UUID hospitalId) {

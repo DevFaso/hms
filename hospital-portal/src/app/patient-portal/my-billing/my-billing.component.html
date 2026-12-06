@@ -215,6 +215,7 @@
                     {{ downloadFailureReason() ?? ('PORTAL.BILLING.DOWNLOAD_FAILED' | translate) }}
                   </p>
                 }
+                <app-fiscal-notice [attachment]="inv.taxAttachment" />
                 @if (inv.facility) {
                   <p class="pli-meta" [attr.data-testid]="'invoice-detail-hospital-' + inv.id">
                     {{ 'PORTAL.BILLING.ISSUED_BY' | translate: { hospital: inv.facility } }}
@@ -251,6 +252,11 @@
                     @for (a of d.adjustments; track a.id) {
                       <li>
                         <span>{{ a.type | keyLabel: 'BILLING.ADJUSTMENT_TYPES.' }}</span>
+                        @if (a.creditNoteNumber) {
+                          <span data-testid="portal-credit-note-number">{{
+                            'BILLING.CREDIT_NOTE_NUMBER' | translate: { number: a.creditNoteNumber }
+                          }}</span>
+                        }
                         @if (a.invoiceItemDescription) {
                           <span>({{ a.invoiceItemDescription }})</span>
                         }

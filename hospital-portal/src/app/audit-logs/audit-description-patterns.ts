@@ -881,6 +881,11 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^PACS settings changed$/,
   },
   {
+    key: 'AUDIT.DESC.ENCRYPTION_KEYS_RE_ENCRYPTED',
+    re: /^Stored values re-encrypted under the active key: (\d+) moved$/,
+    params: ['count'],
+  },
+  {
     key: 'AUDIT.DESC.IMAGING_STUDY_VIEWED',
     re: /^Imaging study opened in the viewer \((\d+) instances\)$/,
     params: ['count'],
@@ -2318,6 +2323,11 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     key: 'AUDIT.DESC.DISPENSE_BILLING_URGENCY_OVERRIDE',
     re: /^Fill handed over unpaid on an urgency override$/,
     params: [],
+  },
+  {
+    key: 'AUDIT.DESC.HOSPITAL_TAX_ATTACHMENT_CHANGED',
+    re: /^Hospital tax attachment changed from (.+) to (.+)$/,
+    params: ['from', 'to'],
   },
   {
     key: 'AUDIT.DESC.DISPENSE_RELEASED_UNPRICED',

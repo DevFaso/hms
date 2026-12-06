@@ -84,11 +84,46 @@ export interface BillingDeferralCounter {
   open: BillingDeferral[];
 }
 
+/** The listed reasons a medicine refund may give (a sale of medicine is final otherwise). */
+export type MedicineRefundReason =
+  'DISPENSING_ERROR' | 'DEFECTIVE_PRODUCT' | 'RECALLED_BATCH' | 'OVERCHARGE' | 'GOODWILL';
+
+export const MEDICINE_REFUND_REASONS: MedicineRefundReason[] = [
+  'DISPENSING_ERROR',
+  'DEFECTIVE_PRODUCT',
+  'RECALLED_BATCH',
+  'OVERCHARGE',
+  'GOODWILL',
+];
+
+/** What a hospital that never chose allows: every listed reason but the commercial gesture. */
+export const DEFAULT_MEDICINE_REFUND_REASONS: MedicineRefundReason[] = [
+  'DISPENSING_ERROR',
+  'DEFECTIVE_PRODUCT',
+  'RECALLED_BATCH',
+  'OVERCHARGE',
+];
+
 /** Policy rules 1 and 6: the hospital's billing and dispensing choices. */
 export interface HospitalBillingPolicy {
   autoConsultationOnPlannedAdmission: boolean;
   /** Always off: nothing is built behind it and the server refuses to turn it on. */
   pharmacistExceptionalRenewal: boolean;
+  /** The reasons a medicine refund may give at this hospital. */
+  medicineRefundReasons?: MedicineRefundReason[] | null;
+  /** The reasons no hospital may switch off. */
+  alwaysAllowedRefundReasons?: MedicineRefundReason[] | null;
+  /** Above this amount (F CFA) only a hospital administrator approves a refund. */
+  refundAdminThreshold?: number | null;
+  /**
+   * The version of this copy; sent back with a change so a save made on an older copy is refused.
+   * -1 when the hospital has no stored policy yet (the defaults).
+   */
+  policyVersion?: number | null;
+  /** Scorecard M6: the tax office the hospital is attached to; UNKNOWN until an admin says. */
+  taxAttachment: 'DGE' | 'DME' | 'RSI' | 'CME' | 'UNKNOWN';
+  /** A hospital admin there, or a super-admin acting there: may set the tax attachment. */
+  canEditTaxAttachment?: boolean;
   updatedAt?: string | null;
   canEdit: boolean;
 }
@@ -154,7 +189,16 @@ export class BillingDeferralService {
   }
 
   updatePolicy(
-    body: Partial<Pick<HospitalBillingPolicy, 'autoConsultationOnPlannedAdmission'>>,
+    body: Partial<
+      Pick<
+        HospitalBillingPolicy,
+        | 'autoConsultationOnPlannedAdmission'
+        | 'medicineRefundReasons'
+        | 'refundAdminThreshold'
+        | 'policyVersion'
+        | 'taxAttachment'
+      >
+    >,
   ): Observable<ApiResponse<HospitalBillingPolicy>> {
     return this.http.put<ApiResponse<HospitalBillingPolicy>>('/billing/policy', body);
   }

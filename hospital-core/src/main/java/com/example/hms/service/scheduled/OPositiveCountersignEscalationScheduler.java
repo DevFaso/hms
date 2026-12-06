@@ -47,6 +47,9 @@ public class OPositiveCountersignEscalationScheduler {
             for (java.util.UUID id : incompatibleNotices.pendingIds()) {
                 delivered += deliverIncompatible(id);
             }
+            for (java.util.UUID id : incompatibleNotices.dueMonitoringIds()) {
+                delivered += remindMonitoring(id);
+            }
             for (java.util.UUID id : incompatibleNotices.overdueCountersignIds()) {
                 escalated += escalateIncompatible(id);
             }
@@ -76,6 +79,15 @@ public class OPositiveCountersignEscalationScheduler {
         } catch (RuntimeException ex) {
             log.error("Notices of incompatible release decision {} not delivered, left to the next sweep: {}",
                 decisionId, ex.getClass().getSimpleName());
+            return 0;
+        }
+    }
+
+    private int remindMonitoring(java.util.UUID decisionId) {
+        try {
+            return incompatibleNotices.remindMonitoring(decisionId);
+        } catch (RuntimeException ex) {
+            log.error("Monitoring reminder for decision {} deferred to next sweep", decisionId, ex);
             return 0;
         }
     }

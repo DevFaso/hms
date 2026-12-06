@@ -1395,6 +1395,7 @@ export const routes: Routes = [
             'ROLE_DOCTOR',
             'ROLE_NURSE',
             'ROLE_MIDWIFE',
+            'ROLE_LAB_SCIENTIST',
             'ROLE_LAB_TECHNICIAN',
             'ROLE_LAB_MANAGER',
             'ROLE_LAB_DIRECTOR',
@@ -1853,6 +1854,16 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./pharmacy/pharmacy-reconciliation').then(
             (m) => m.PharmacyReconciliationComponent,
+          ),
+      },
+      {
+        // Scorecard M6: the hospital's tax attachment, for its admin and for a super-admin acting there.
+        path: 'billing/tax-attachment',
+        canActivate: [RoleGuard],
+        data: { roles: ['ROLE_SUPER_ADMIN', 'ROLE_HOSPITAL_ADMIN'] },
+        loadComponent: () =>
+          import('./billing/tax-attachment/tax-attachment-settings.component').then(
+            (m) => m.TaxAttachmentSettingsComponent,
           ),
       },
       {

@@ -79,7 +79,9 @@
     "vite": {
       ".": "7.3.7",
       "esbuild": "^0.28.1"
-    }
+    },
+    "cross-spawn": "^7.1.2",
+    "websocket-driver": "^0.8.3"
   },
   "dependencies": {
     "@angular/cdk": "22.3.0",

@@ -145,22 +145,9 @@ public class IncompatibleReleaseNotices {
             signers.forEach(signer -> items.add(copyFor(signer, countersign, unitArg, args)));
         }
         if (decision.monitoringOwed()) {
-            Set<UUID> bedside = new LinkedHashSet<>();
-            if (requesterId != null) {
-                bedside.add(requesterId);
-            }
-            if (decision.getAuthoriserUserId() != null) {
-                bedside.add(decision.getAuthoriserUserId());
-            }
-            Collection<UUID> watchers = whoCanAct(bedside, hospitalId, MONITOR_ROLE_CODES);
+            Collection<UUID> watchers = monitoringRecipients(decision, requesterId, hospitalId);
             complete &= !watchers.isEmpty();
-            CreateInBasketItemRequest monitoring = notice(decision, patient, encounterId, MONITORING_REFERENCE_TYPE,
-                InBasketPriority.URGENT);
-            monitoring.setTitleKey(MONITORING_TITLE_KEY);
-            monitoring.setBodyKey(MONITORING_BODY_KEY);
-            Object[] monitoringArgs = {unit.getUnitNumber(), patientName, IncompatibleReleaseAuthority.SLOW_START_FIRST_ML,
-                IncompatibleReleaseAuthority.SLOW_START_SECOND_ML};
-            watchers.forEach(watcher -> items.add(copyFor(watcher, monitoring, unitArg, monitoringArgs)));
+            items.addAll(monitoringItems(decision, watchers));
 
             CreateInBasketItemRequest prompt = notice(decision, patient, encounterId, HAEMOVIGILANCE_REFERENCE_TYPE,
                 InBasketPriority.URGENT);
@@ -186,6 +173,69 @@ public class IncompatibleReleaseNotices {
         decision.setNoticesFiledAt(LocalDateTime.now(clock));
         incompatibleRows.save(decision);
         return items.size();
+    }
+
+    @org.springframework.beans.factory.annotation.Value("${hms.transfusion.monitoring-reminder-minutes:60}")
+    private long reminderMinutes = 60;
+
+    private LocalDateTime reminderCutoff() {
+        return LocalDateTime.now(clock).minusMinutes(Math.max(1, reminderMinutes));
+    }
+
+    public List<UUID> dueMonitoringIds() {
+        return incompatibleRows.findDueMonitoringIds(reminderCutoff());
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public int remindMonitoring(UUID decisionId) {
+        var decision = incompatibleRows.lockById(decisionId).orElse(null);
+        if (decision == null || !decision.monitoringOwed() || decision.getNoticesFiledAt() == null) {
+            return 0;
+        }
+        var last = decision.getMonitoringRemindedAt() == null ? decision.getNoticesFiledAt() : decision.getMonitoringRemindedAt();
+        if (last.isAfter(reminderCutoff())) {
+            return 0;
+        }
+        Staff requester = decision.getRelease().getRequest().getRequestedBy();
+        UUID requesterId = requester == null || requester.getUser() == null ? null : requester.getUser().getId();
+        var recipients = monitoringRecipients(decision, requesterId, decision.getHospital().getId());
+        if (recipients.isEmpty()) {
+            return 0;
+        }
+        var reminders = monitoringItems(decision, recipients);
+        inBasketService.removeOpenItemsForReference(decisionId, MONITORING_REFERENCE_TYPE);
+        reminders.forEach(inBasketService::createRecurringItem);
+        decision.setMonitoringRemindedAt(LocalDateTime.now(clock));
+        return reminders.size();
+    }
+
+    private Collection<UUID> monitoringRecipients(IncompatibleReleaseDecision decision, UUID requesterId, UUID hospitalId) {
+        Set<UUID> bedside = new LinkedHashSet<>();
+        if (requesterId != null) {
+            bedside.add(requesterId);
+        }
+        if (decision.getAuthoriserUserId() != null) {
+            bedside.add(decision.getAuthoriserUserId());
+        }
+        return whoCanAct(bedside, hospitalId, MONITOR_ROLE_CODES);
+    }
+
+    private List<CreateInBasketItemRequest> monitoringItems(IncompatibleReleaseDecision decision, Collection<UUID> watchers) {
+        var request = decision.getRelease().getRequest();
+        var unit = decision.getRelease().getBloodUnit();
+        var patient = request.getPatient();
+        String patientName = patient == null ? null : patient.getFullName();
+        UUID encounterId = request.getEncounter() == null ? null : request.getEncounter().getId();
+        Object[] unitArg = {unit.getUnitNumber()};
+        List<CreateInBasketItemRequest> items = new ArrayList<>();
+        CreateInBasketItemRequest monitoring = notice(decision, patient, encounterId, MONITORING_REFERENCE_TYPE,
+            InBasketPriority.URGENT);
+        monitoring.setTitleKey(MONITORING_TITLE_KEY);
+        monitoring.setBodyKey(MONITORING_BODY_KEY);
+        Object[] monitoringArgs = {unit.getUnitNumber(), patientName, IncompatibleReleaseAuthority.SLOW_START_FIRST_ML,
+            IncompatibleReleaseAuthority.SLOW_START_SECOND_ML};
+        watchers.forEach(watcher -> items.add(copyFor(watcher, monitoring, unitArg, monitoringArgs)));
+        return items;
     }
 
     /**

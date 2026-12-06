@@ -232,6 +232,7 @@ class StoredTextProseGuardTest {
         "cdshooks/bpa/NewsScoreProtocolRule.java::At least one parameter scores 3 — urgent review per policy.", 1, CDS_CARD,
         "cdshooks/bpa/NewsScoreProtocolRule.java::NEWS2: {0} ({1} risk) — vitals recorded {2}", 1, CDS_CARD,
         "cdshooks/bpa/NewsScoreProtocolRule.java::⚠ Score is INCOMPLETE — not recorded: {0}. The true score can only be equal or higher.", 1, CDS_CARD,
+        "cdshooks/bpa/NewsScoreProtocolRule.java::NEWS2 of 5 or more with a known or suspected infection: think sepsis (RCP NEWS2, 2017).", 1, CDS_CARD,
         "cdshooks/bpa/ObHemorrhageProtocolRule.java::Most recent triggering vitals at {0}: HR={1} bpm, sBP={2} mmHg.", 1, CDS_CARD,
         "fhir/mapper/DiagnosticReportFhirMapper.java::Gram stain: ", 1, FHIR_DISPLAY,
         "fhir/mapper/DiagnosticReportFhirMapper.java::Imaging report", 1, FHIR_DISPLAY,

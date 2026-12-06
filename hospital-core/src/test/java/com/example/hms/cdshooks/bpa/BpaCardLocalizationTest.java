@@ -73,6 +73,8 @@ class BpaCardLocalizationTest {
         assertThat(card.summary()).startsWith("NEWS2 — score d'alerte précoce");
         assertThat(card.detail()).contains("risque élevé").contains("non renseigné")
             .doesNotContain("English").doesNotContain("vitals recorded").doesNotContain("INCOMPLETE");
+        // RCP NEWS2 (2017): at 5 or more the card is the sepsis screen, in the reader's language.
+        assertThat(card.detail()).contains("penser au sepsis");
         assertThat(card.source().label()).isEqualTo("Alerte de bonnes pratiques e-Keneya");
     }
 
@@ -84,6 +86,8 @@ class BpaCardLocalizationTest {
         // not "currently" met - the score reads every reading in it.
         assertThat(card.detail()).contains("Critères qSOFA remplis au cours des 6 dernières heures : 2/3").contains("oui")
             .doesNotContain("English").doesNotContain("yes");
+        // Surviving Sepsis Campaign 2021: qSOFA is never presented as the screen on its own.
+        assertThat(card.detail()).contains("Le qSOFA ne suffit pas seul au dépistage").contains("score d'alerte précoce");
     }
 
     @Test
@@ -134,21 +138,21 @@ class BpaCardLocalizationTest {
     void malariaCardNamesTheFeverReadingAndShowsTheLaterOneAsTheLatest() {
         PatientVitalSign triage = PatientVitalSign.builder().temperatureCelsius(39.6)
             .recordedAt(LocalDateTime.now().minusMinutes(40)).source("TRIAGE").build();
-        PatientVitalSign ward = PatientVitalSign.builder().temperatureCelsius(38.4)
+        PatientVitalSign ward = PatientVitalSign.builder().temperatureCelsius(37.2)
             .recordedAt(LocalDateTime.now().minusMinutes(20)).source("NURSE_STATION").build();
         List<PatientVitalSign> newestFirst = List.of(ward, triage);
 
         CdsCard fr = new MalariaFeverProtocolRule(repo, text).evaluate(context(newestFirst)).get(0);
-        assertThat(fr.detail()).contains("Fièvre relevée : 39,6 °C").contains("Dernière température : 38,4 °C")
+        assertThat(fr.detail()).contains("Fièvre relevée : 39,6 °C").contains("Dernière température : 37,2 °C")
             .doesNotContain("Dernière température : 39,6");
 
         LocaleContextHolder.setLocale(Locale.ENGLISH);
         CdsCard en = new MalariaFeverProtocolRule(repo, text).evaluate(context(newestFirst)).get(0);
-        assertThat(en.detail()).contains("Fever recorded: 39.6 °C").contains("Latest temperature: 38.4 °C");
+        assertThat(en.detail()).contains("Fever recorded: 39.6 °C").contains("Latest temperature: 37.2 °C");
 
         LocaleContextHolder.setLocale(Locale.forLanguageTag("es"));
         CdsCard es = new MalariaFeverProtocolRule(repo, text).evaluate(context(newestFirst)).get(0);
-        assertThat(es.detail()).contains("Fiebre registrada: 39,6 °C").contains("Última temperatura: 38,4 °C");
+        assertThat(es.detail()).contains("Fiebre registrada: 39,6 °C").contains("Última temperatura: 37,2 °C");
     }
 
     @Test

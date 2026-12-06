@@ -1,5 +1,7 @@
 package com.example.hms.cdshooks.bpa;
 
+import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
+import com.example.hms.service.clinicalrules.ProvisionalRule;
 import com.example.hms.cdshooks.CdsCardText;
 import com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard;
 import com.example.hms.cdshooks.dto.CdsHookDtos.Source;
@@ -31,6 +33,7 @@ import java.util.Optional;
  * the bundle; a row an administrator switched off silences the rule.
  */
 @Service
+@ProvisionalRule(ClinicalRuleSetKey.PREGNANCY_HYPERTENSION)
 public class PregnancyHypertensionProtocolRule implements BpaRule {
 
     public static final String PROTOCOL_CODE = "PREGNANCY_HYPERTENSION";

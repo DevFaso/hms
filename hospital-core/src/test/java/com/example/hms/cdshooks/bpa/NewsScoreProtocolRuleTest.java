@@ -72,6 +72,8 @@ class NewsScoreProtocolRuleTest {
         assertThat(cards).hasSize(1);
         assertThat(cards.get(0).indicator()).isEqualTo(CdsCard.Indicator.WARNING);
         assertThat(cards.get(0).detail()).contains("NEWS2: 5").contains("MEDIUM");
+        // RCP NEWS2 (2017): the score is the sepsis screen, at 5 or more with a suspected infection.
+        assertThat(cards.get(0).detail()).contains("NEWS2 of 5 or more with a known or suspected infection: think sepsis");
         assertThat(cards.get(0).detail()).doesNotContain("INCOMPLETE");
     }
 

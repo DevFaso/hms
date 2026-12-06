@@ -44,6 +44,14 @@ public interface IncompatibleReleaseDecisionRepository extends JpaRepository<Inc
     @Query("SELECT d.id FROM IncompatibleReleaseDecision d WHERE d.noticesFiledAt IS NULL ORDER BY d.issuedAt")
     List<UUID> findPendingNoticeIds();
 
+    @Query("""
+        SELECT d.id FROM IncompatibleReleaseDecision d
+        WHERE d.monitoringOutcome IS NULL AND d.noticesFiledAt IS NOT NULL
+          AND COALESCE(d.monitoringRemindedAt, d.noticesFiledAt) <= :cutoff
+        ORDER BY d.issuedAt
+        """)
+    List<UUID> findDueMonitoringIds(@Param("cutoff") LocalDateTime cutoff);
+
     /** Countersignatures past their deadline that nobody was told about yet, at every hospital. */
     @Query("""
         SELECT d.id FROM IncompatibleReleaseDecision d
