@@ -999,6 +999,8 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     });
     this.vitalsForm.set({});
     this.glucoseMmol.set('');
+    // QA D6100 review: the unit never carries over to the next patient; each set starts in mmol/L.
+    this.glucoseUnit.set('MMOL_L');
     this.vitalsPatientDob.set(null);
     this.vitalsPatientGender.set(null);
     this.patientLookup
@@ -1072,6 +1074,8 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     this.vitalsCaptureFor.set(null);
     this.vitalsForm.set({});
     this.glucoseMmol.set('');
+    // QA D6100 review: the unit never carries over to the next patient; each set starts in mmol/L.
+    this.glucoseUnit.set('MMOL_L');
   }
 
   updateVitalsField(field: keyof NurseVitalCaptureRequest, value: string): void {

@@ -1788,6 +1788,30 @@ class LabResultServiceImplLifecycleTest {
         assertThat(order.getStatus()).isEqualTo(LabOrderStatus.RESULTED);
     }
 
+    /**
+     * QA D6100 review: the hand-entry refusal must never reach a machine message.
+     * An analyser result in a unit no range grades is stored (it cannot be sent
+     * back, and losing it could lose a critical value), never auto-released, and
+     * waits for the validator with the unit-mismatch flag.
+     */
+    @Test
+    @org.mockito.junit.jupiter.MockitoSettings(strictness = org.mockito.quality.Strictness.LENIENT)
+    @DisplayName("D6100 - an ingested value no range can grade is stored and held, never refused")
+    void anIngestedValueNoRangeCanGradeIsStoredAndHeld() {
+        ReflectionTestUtils.setField(service, "autoVerificationEnabled", true);
+        stubEntryPath();
+        bindHospitalContext(hospitalId);
+        when(labResultMapper.isUngradedForUnitMismatch(any(LabResult.class))).thenReturn(true);
+        when(labResultMapper.gradableUnitsOf(any(LabResult.class))).thenReturn(List.of("g/L"));
+
+        service.createIngestedLabResult(entryRequest(), hospitalId, Locale.ENGLISH);
+
+        ArgumentCaptor<LabResult> saved = ArgumentCaptor.forClass(LabResult.class);
+        verify(labResultRepository).save(saved.capture());
+        assertThat(saved.getValue().isReleased()).as("held for the validator").isFalse();
+        verify(labResultMapper, never()).gradableUnitsOf(any(LabResult.class));
+    }
+
     @Test
     @DisplayName("a scoped user at the ordering hospital still posts the performing laboratory's message")
     void aScopedCallerAtTheOrderingHospitalStillPostsThePerformingLabsMessage() {
