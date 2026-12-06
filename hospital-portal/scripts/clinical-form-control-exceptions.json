@@ -930,11 +930,6 @@
     "evidence": [".vitals-field input"],
     "control": "vf-spo2"
   },
-  "src/app/nurse-station/nurse-station.html::input::485bbb106d1ab05ca15d::0": {
-    "reason": "Existing module-specific control styling supplies padding via .vitals-field input. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".vitals-field input"],
-    "control": "vf-glucose"
-  },
   "src/app/nurse-station/nurse-station.html::input::e09e2d70a5ebfdb7d646::0": {
     "reason": "Existing module-specific control styling supplies padding via .vitals-field input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".vitals-field input"],

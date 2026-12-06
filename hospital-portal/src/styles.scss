@@ -1322,6 +1322,9 @@ textarea {
   @include card-mode('table[data-cards][data-cards-tablet]:not(.fc table, .fc)');
 }
 
+/* The invoice drawer is at most 640px wide, even on desktop. */
+@include card-mode('.detail-panel table[data-cards][data-invoice-detail]');
+
 /* ─────────────────────────────────────────────────────────────────────────
    QA D2805 (r65): printing a list or a record prints a DOCUMENT. The shell
    was already off paper; the page's own chrome was not: toolbars, filters,

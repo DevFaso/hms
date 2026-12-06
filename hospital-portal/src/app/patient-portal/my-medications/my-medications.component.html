@@ -187,6 +187,7 @@
                             : { date: (open.requestedAt | serverTime | date: 'mediumDate') }
                       }}</span>
                       <button
+                        *appPortalWrite
                         type="button"
                         class="refill-cancel-btn"
                         [attr.data-testid]="'med-refill-cancel-' + med.id"
@@ -203,6 +204,7 @@
                     }
                   } @else {
                     <button
+                      *appPortalWrite
                       class="refill-btn"
                       [attr.data-testid]="'med-refill-btn-' + med.id"
                       (click)="requestRefill(med); $event.stopPropagation()"
@@ -449,6 +451,7 @@
                     'PORTAL_REFILL.NEXT_STEP' | translate
                   }}</span>
                   <button
+                    *appPortalWrite
                     type="button"
                     class="refill-cancel-btn"
                     [attr.data-testid]="'refill-cancel-' + r.id"

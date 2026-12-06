@@ -1,3 +1,4 @@
+import { PortalWriteDirective } from '../portal-write.directive';
 import { refusalReason } from '../../shared/refusal-reason';
 import { FiscalNoticeComponent } from '../../shared/fiscal-notice/fiscal-notice.component';
 import { blobRefusalReason } from '../../shared/blob-refusal';
@@ -49,6 +50,7 @@ const PAY_FIELDS = ['payAmount', 'payOperator', 'payRef'];
   selector: 'app-my-billing',
   standalone: true,
   imports: [
+    PortalWriteDirective,
     FiscalNoticeComponent,
     KeyLabelPipe,
     ServerTimePipe,
