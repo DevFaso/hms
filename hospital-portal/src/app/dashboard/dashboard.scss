@@ -3482,28 +3482,3 @@ $shadow-md:
 .link-off {
   display: none !important;
 }
-
-.collection-values {
-  margin-top: 1rem;
-  font-size: 0.8125rem;
-  summary {
-    cursor: pointer;
-    color: var(--primary-deep);
-    font-weight: 600;
-  }
-  dl {
-    margin: 0.5rem 0 0;
-  }
-  dl > div {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 0.25rem 1rem;
-    padding: 0.375rem 0;
-    border-bottom: 1px solid var(--border);
-  }
-  dt,
-  dd {
-    margin: 0;
-  }
-}

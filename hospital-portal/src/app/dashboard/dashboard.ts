@@ -1,3 +1,4 @@
+import { CollectionValuesComponent } from './collection-values/collection-values.component';
 import { foldSearchText } from '../shared/person-search';
 import { PortalWriteDirective } from '../patient-portal/portal-write.directive';
 import { ElapsedPipe } from '../shared/pipes/elapsed.pipe';
@@ -178,6 +179,7 @@ export function safetyAlertsCard(
   selector: 'app-dashboard',
   standalone: true,
   imports: [
+    CollectionValuesComponent,
     PortalWriteDirective,
     ElapsedPipe,
     MeasurePipe,

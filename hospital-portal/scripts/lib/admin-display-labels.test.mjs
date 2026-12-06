@@ -21,14 +21,14 @@ test('r94: shared administration concepts keep one French display label', () => 
   assert.deepEqual(bad, []);
 });
 
-test('collection chart exposes every existing point with its date and amount', () => {
-  const html = readFileSync(
-    new URL('../../src/app/dashboard/dashboard.html', import.meta.url),
-    'utf8',
-  );
-  const details = html.match(/<details class="collection-values"[\s\S]*?<\/details>/)?.[0];
-  assert.ok(details);
-  assert.match(details, /@for \(point of paymentTrend\(\); track point.date\)/);
+test('collection chart passes unchanged points to its own small styled component', () => {
+  const read = (path) =>
+    readFileSync(new URL('../../src/app/dashboard/' + path, import.meta.url), 'utf8');
+  assert.match(read('dashboard.html'), /<app-collection-values \[points\]="paymentTrend\(\)" \/>/);
+  const details = read('collection-values/collection-values.component.html');
+  assert.match(details, /@for \(point of points\(\); track point.date\)/);
   assert.match(details, /point.amount \| cfa/);
   assert.match(details, /point.date \| dayMonth: undefined : true/);
+  assert.doesNotMatch(read('dashboard.scss'), /\.collection-values/);
+  assert.doesNotMatch(read('collection-values/collection-values.component.scss'), /@use|@import/);
 });
