@@ -20,11 +20,12 @@ below; this document sets the rules they follow.
 4. **Strong generation.** Symmetric keys are 256-bit random values from a
    cryptographically secure generator, in the format each key expects:
    `APP_ENCRYPTION_KEY` is Base64 (`openssl rand -base64 32`);
+   `APP_INDEX_KEY` is Base64 too, and a different value;
    `TOTP_ENCRYPTION_KEY` is 64 hexadecimal characters (`openssl rand -hex 32`),
    and the backend refuses to start with any other format. Passwords
    for services are at least 32 random characters.
 5. **Approved algorithms only.** AES-256-GCM for data encryption, HMAC-SHA256
-   for signatures and webhook bodies, HS256 or RS256 for session tokens,
+   for signatures, webhook bodies and the blind index of identifiers, HS256 or RS256 for session tokens,
    bcrypt for user passwords, TLS 1.2 or later in transit.
 6. **Rotation is planned, tested on dev first, and recorded.**
 
@@ -37,6 +38,7 @@ Variable names only; values live in the hosting provider.
 | Session token signing key | `JWT_SECRET` (or the RS256 key pair) | signs access and refresh tokens | yearly; on suspected exposure; when a holder leaves | every session ends; users sign in again |
 | Field-encryption key | `APP_ENCRYPTION_KEY` | AES-256-GCM encryption of sensitive columns | on suspected exposure; per the key-ring procedure | existing rows must stay readable: rotate only with the key-ring procedure, never by replacing the value |
 | TOTP secret encryption key | `TOTP_ENCRYPTION_KEY` | encrypts users' second-factor secrets | on suspected exposure | same rule as the field-encryption key |
+| Blind-index key | `APP_INDEX_KEY` (ring: `APP_INDEX_KEYS`, `APP_INDEX_ACTIVE_KEY_ID`) | HMAC-SHA256 of normalised identifiers (e-mail, phone, record and policy numbers): the keyed, one-way index that stands in for an encrypted identifier in lookups and unique constraints. Encrypts nothing. A key of its own: never the field-encryption key, never derived from it; the backend refuses to start when the two are equal | on suspected exposure | lookups and uniqueness depend on it: rotate only with the index-key procedure of the key-rotation runbook (stage, activate, rebuild the index, retire). Lost, nothing is decrypted or lost, but search and sign-in by e-mail or phone stop until the index is rebuilt under a new key |
 | Tenant archive key-encryption key | `HMS_TENANT_ARCHIVE_KEK` | wraps the keys of tenant export archives | on suspected exposure | archives made before rotation need the old key |
 | Database passwords | `SPRING_DATASOURCE_PASSWORD`, `LIQUIBASE_PASSWORD`, `KC_DB_PASSWORD` | application, migration and identity-server database accounts | yearly; when a holder leaves | short restart |
 | Cache password | `REDIS_PASSWORD` | Redis authentication | yearly | sessions held in Redis may end |

@@ -116,7 +116,8 @@ public class KeyRingReEncryptionService {
         boolean postgres = onPostgres();
         Map<EncryptedColumn.Family, String> activeIds = new EnumMap<>(EncryptedColumn.Family.class);
         for (EncryptedColumn.Family family : EncryptedColumn.Family.values()) {
-            String active = keyRings.ring(family).activeKeyId();
+            // The index family encrypts nothing: it is not part of a re-encryption run or of its report.
+            String active = family.encrypts() ? keyRings.ring(family).activeKeyId() : null;
             if (active != null) {
                 activeIds.put(family, active);
             }

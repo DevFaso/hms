@@ -204,6 +204,19 @@ public final class PatientMatchKeys {
         return code + national;
     }
 
+    /**
+     * The full international digits of a number as an exact lookup key: a number written with its country
+     * (a leading + or 00, or the deployment's calling code in front) is kept, a national one takes the
+     * deployment's calling code. {@code null} when no digit remains (not a phone number). A number of a
+     * hospital with another calling code must be given in its stored international form.
+     */
+    public static String internationalDigits(String value) {
+        if (value == null || digitsOf(value).length() < MIN_PHONE_DIGITS) {
+            return null;
+        }
+        return international(value, PhoneNumbers.DEFAULT_CALLING_CODE);
+    }
+
     /** Written with its country: a leading + or 00. */
     private static boolean isInternational(String value) {
         String trimmed = value.trim();
@@ -354,7 +367,7 @@ public final class PatientMatchKeys {
     }
 
     /** The folded name with its spaces, hyphens and apostrophes removed; null when blank. */
-    static String compactName(String value) {
+    public static String compactName(String value) {
         String folded = foldName(value);
         if (folded == null) {
             return null;
