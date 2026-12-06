@@ -4396,4 +4396,11 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V525 (go-live C1): the stored malaria advisory text names the WHO fever threshold of 37.5 °C the rule now
+         applies (it said 38.5 °C). Data only. -->
+    <changeSet id="V525-malaria-fever-who-threshold" author="hms-team" runOnChange="false">
+        <sqlFile path="V525__malaria_fever_who_threshold.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
 </databaseChangeLog>

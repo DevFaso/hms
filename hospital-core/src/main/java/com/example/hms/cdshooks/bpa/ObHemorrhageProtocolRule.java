@@ -1,5 +1,7 @@
 package com.example.hms.cdshooks.bpa;
 
+import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
+import com.example.hms.service.clinicalrules.ProvisionalRule;
 import com.example.hms.cdshooks.CdsCardText;
 import com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard;
 import com.example.hms.cdshooks.dto.CdsHookDtos.CdsLink;
@@ -34,6 +36,7 @@ import java.util.Optional;
  * <p>Advisory only — never blocks the chart load.
  */
 @Service
+@ProvisionalRule(ClinicalRuleSetKey.POSTPARTUM_HAEMORRHAGE_ALERT)
 public class ObHemorrhageProtocolRule implements BpaRule {
 
     public static final String PROTOCOL_CODE = "OB_HEMORRHAGE";

@@ -1,5 +1,7 @@
 package com.example.hms.service;
 
+import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
+import com.example.hms.service.clinicalrules.ProvisionalRule;
 import com.example.hms.enums.AbnormalFlag;
 import com.example.hms.exception.FieldBusinessException;
 import com.example.hms.model.LabTestDefinition;
@@ -24,6 +26,7 @@ import java.util.regex.Pattern;
  *       patient portal with a green check.</li>
  * </ul>
  */
+@ProvisionalRule(ClinicalRuleSetKey.LAB_RESULT_GRADING)
 public final class LabResultValueRules {
 
     /** Positive / detected / reactive in EN, FR and ES, as the whole answer or its first word. */

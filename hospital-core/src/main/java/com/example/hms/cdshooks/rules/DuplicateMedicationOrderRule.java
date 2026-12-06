@@ -1,5 +1,7 @@
 package com.example.hms.cdshooks.rules;
 
+import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
+import com.example.hms.service.clinicalrules.ProvisionalRule;
 import com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard;
 import com.example.hms.cdshooks.dto.CdsHookDtos.Source;
 import com.example.hms.model.Prescription;
@@ -35,6 +37,7 @@ import java.util.UUID;
  * no I/O.
  */
 @Component
+@ProvisionalRule(ClinicalRuleSetKey.DUPLICATE_MEDICATION_ORDER)
 public class DuplicateMedicationOrderRule implements CdsRule {
 
     private static final String ID = "duplicate-medication-order";

@@ -83,12 +83,27 @@ class MalariaFeverProtocolRuleTest {
 
     @Test
     void doesNotFireBelowFeverThreshold() {
+        when(repo.findByProtocolCodeAndActiveTrue("MALARIA_FEVER"))
+            .thenReturn(Optional.of(activeProtocol()));
         BpaRuleContext ctx = context(
-            List.of(vitals(38.4, LocalDateTime.now().minusHours(1))),
+            List.of(vitals(37.4, LocalDateTime.now().minusHours(1))),
             List.of(),
             List.of()
         );
         assertThat(rule.evaluate(ctx)).isEmpty();
+    }
+
+    /** WHO: malaria is suspected from a temperature of 37.5 °C (the rule read 38.5 °C and named WHO for it). */
+    @Test
+    void firesAtTheWhoFeverThresholdOf37_5() {
+        when(repo.findByProtocolCodeAndActiveTrue("MALARIA_FEVER"))
+            .thenReturn(Optional.of(activeProtocol()));
+        BpaRuleContext ctx = context(
+            List.of(vitals(37.5, LocalDateTime.now().minusHours(1))),
+            List.of(),
+            List.of()
+        );
+        assertThat(rule.evaluate(ctx)).hasSize(1);
     }
 
     @Test
