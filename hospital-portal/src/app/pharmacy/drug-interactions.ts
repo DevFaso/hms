@@ -1,3 +1,4 @@
+import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { refusalReason } from '../shared/refusal-reason';
 import {
   Component,
@@ -41,7 +42,13 @@ const DDI_FIELD_IDS = [
 @Component({
   selector: 'app-drug-interactions',
   standalone: true,
-  imports: [SubmitGuardDirective, ModalDialogDirective, FormsModule, TranslateModule],
+  imports: [
+    PharmacyEyebrowComponent,
+    SubmitGuardDirective,
+    ModalDialogDirective,
+    FormsModule,
+    TranslateModule,
+  ],
   templateUrl: './drug-interactions.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './drug-interactions.scss',

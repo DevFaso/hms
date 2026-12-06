@@ -1284,7 +1284,7 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
       ])
     ) {
       items.push({
-        icon: 'medication',
+        icon: 'pill',
         label: 'Medication Catalog',
         translationKey: 'NAV.MEDICATION_CATALOG',
         route: '/medication-catalog',
@@ -1535,7 +1535,7 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
       ])
     ) {
       items.push({
-        icon: 'medication_liquid',
+        icon: 'compare_arrows',
         label: 'Drug Interactions',
         translationKey: 'NAV.DRUG_INTERACTIONS',
         route: '/pharmacy/drug-interactions',

@@ -1,3 +1,4 @@
+import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
 import { map } from 'rxjs';
 import { allRows } from '../shared/all-pages';
@@ -43,6 +44,7 @@ import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.compo
   selector: 'app-goods-receipt',
   standalone: true,
   imports: [
+    PharmacyEyebrowComponent,
     HospitalOfPipe,
     WitnessConfirmComponent,
     DashPipe,

@@ -1,4 +1,5 @@
 import { fakeAsync, tick } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { expectKeyboardModal } from '../testing/modal-dialog-keyboard';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
@@ -76,6 +77,7 @@ describe('MaternityComponent — tabs', () => {
     TestBed.configureTestingModule({
       imports: [MaternityComponent, TranslateModule.forRoot()],
       providers: [
+        provideRouter([]),
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: MaternityService, useValue: maternity },

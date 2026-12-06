@@ -1,3 +1,4 @@
+import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -46,6 +47,7 @@ import { CatalogFormPipe, catalogFormLabel } from './catalog-label';
   selector: 'app-stock-consumption',
   standalone: true,
   imports: [
+    PharmacyEyebrowComponent,
     CatalogFormPipe,
     CommonModule,
     FormsModule,

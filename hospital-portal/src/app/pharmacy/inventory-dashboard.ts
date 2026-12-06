@@ -1,3 +1,4 @@
+import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
 import { allRows } from '../shared/all-pages';
 import { refusalReason } from '../shared/refusal-reason';
@@ -48,6 +49,7 @@ import { CatalogFormPipe } from './catalog-label';
   selector: 'app-inventory-dashboard',
   standalone: true,
   imports: [
+    PharmacyEyebrowComponent,
     HospitalOfPipe,
     CatalogFormPipe,
     DashPipe,
