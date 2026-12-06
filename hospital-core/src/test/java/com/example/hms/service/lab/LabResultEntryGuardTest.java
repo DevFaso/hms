@@ -83,7 +83,8 @@ class LabResultEntryGuardTest {
         enforcePointOfCare(true);
         authenticateAs("ROLE_MIDWIFE");
         assertThatThrownBy(() -> guard.requireMayEnterResult(test(false)))
-            .satisfies(e -> assertThat(rendered(e)).contains("point-of-care").contains("Glucose"));
+            .satisfies(e -> assertThat(rendered(e)).contains("point-of-care").contains("Glucose")
+                .contains("laboratory director"));
     }
 
     @Test
@@ -192,7 +193,8 @@ class LabResultEntryGuardTest {
         LabTestDefinition markedCulture = pointOfCare(culture);
         authenticateAs("ROLE_NURSE");
         assertThatThrownBy(() -> guard.requireMayEnterResult(markedCulture))
-            .isInstanceOf(UnauthorizedAccessException.class);
+            .isInstanceOf(UnauthorizedAccessException.class)
+            .satisfies(e -> assertThat(rendered(e)).contains("Only the laboratory enters").contains("ECBU"));
     }
 
     @Test

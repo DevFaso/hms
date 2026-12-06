@@ -85,7 +85,9 @@ public class LabResultEntryGuard {
         // whatever the catalogue flag or the emergency switch says (QA D3902,
         // D6501): checked first, so neither can let them through.
         if (test == null || isAlwaysLaboratory(test)) {
-            throw laboratoryOnly(test);
+            // A culture, a grouping or a compatibility test is never marked point-of-care: nobody to ask.
+            throw new UnauthorizedAccessException("lab.result.entryLaboratoryOnly",
+                test != null && test.getName() != null ? test.getName() : "-");
         }
         if (test.isPointOfCare() || !pointOfCareEnforcementEnabled) {
             return;
@@ -94,8 +96,9 @@ public class LabResultEntryGuard {
     }
 
     /**
-     * The refusal names the test, because the fix for an ordinary test is
-     * usually an administrator marking it point-of-care, not a permission change.
+     * The refusal names the test and the laboratory director, because the fix
+     * for an ordinary bedside test is the director marking it point-of-care,
+     * not a permission change.
      */
     private static UnauthorizedAccessException laboratoryOnly(LabTestDefinition test) {
         return new UnauthorizedAccessException("lab.result.entryLabStaffOnly",

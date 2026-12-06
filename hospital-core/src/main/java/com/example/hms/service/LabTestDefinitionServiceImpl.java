@@ -74,6 +74,9 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
         ROLE_HOSPITAL_ADMIN, ROLE_LAB_MANAGER, ROLE_SUPER_ADMIN, ROLE_LAB_SCIENTIST, ROLE_LAB_DIRECTOR, ROLE_QUALITY_MANAGER);
 
     @Override
+    // QA D6501 review: one transaction, so the point-of-care audit is built (hospital name read) inside it
+    // and written after its commit, never against a row committed on its own.
+    @org.springframework.transaction.annotation.Transactional
     public LabTestDefinitionResponseDTO create(LabTestDefinitionRequestDTO dto) {
         requireOrderedRanges(dto.getReferenceRanges(), REFERENCE_RANGES_FIELD);
         requireValidComponents(dto.getComponents());
