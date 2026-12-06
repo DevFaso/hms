@@ -1,0 +1,81 @@
+{
+  "rules": [
+    {
+      "concept": "clinical field, optional fields, contact channel and hospital services",
+      "forbidden": "\\b(?:genre|optionnell?e?s?|courriels?|départements?)\\b"
+    },
+    {
+      "concept": "care team",
+      "forbidden": "(?<!\\p{L})équipe de soins\\b"
+    },
+    {
+      "concept": "analysis results",
+      "forbidden": "\\brésultats? (?:de laboratoire|de labo|labo)\\b"
+    },
+    {
+      "concept": "blood pressure and rate units",
+      "forbidden": "\\bpression artérielle\\b|\\bbpm\\b|\\bcycles/min\\b"
+    },
+    {
+      "concept": "discharge report (distinct from patient visit summary)",
+      "forbidden": "\\brésumés? de sortie\\b"
+    },
+    {
+      "concept": "staff encounter",
+      "keys": "^(?!(?:PORTAL\\.|NAV\\.VISIT_|VISIT_SUMMARY\\.|PATIENT_NOTIFICATIONS\\.|PRE_CHECKIN\\.))",
+      "ignoreText": "\\brésumés? (?:de|après) visites?\\b",
+      "forbidden": "\\bvisites?\\b"
+    },
+    {
+      "concept": "specialist opinion requests",
+      "keys": "^CONSULTATIONS\\.",
+      "forbidden": "\\bconsultations?\\b"
+    },
+    {
+      "concept": "staff shifts",
+      "keys": "^(?:SCHEDULING|STAFF)\\.",
+      "forbidden": "\\bquarts?\\b|horaire hebdomadaire|\\bgardes?\\b",
+      "exceptKeys": "^SCHEDULING\\.ON_CALL$"
+    },
+    {
+      "concept": "practitioner column (external provider organisations keep their own label)",
+      "keys": "^(?:RECEPTION|APPOINTMENT_CALENDAR|REFERRALS|SCHEDULING)\\.",
+      "forbidden": "\\bprestataires?\\b"
+    },
+    {
+      "concept": "insurer claims (patient refunds remain remboursements)",
+      "keys": "CLAIM",
+      "forbidden": "\\bremboursements?\\b|\\bréclamations? (?:d[’']assurance|assureur)\\b|réclamation de pharmacie"
+    },
+    {
+      "concept": "nominal medication orders in pharmacy and patient UI",
+      "keys": "^(?:PHARMACY\\.|PORTAL\\.|DASHBOARD\\.)",
+      "exceptKeys": "CATALOG_APPROVAL|PRESCRIBED_DATE|ORDER_SET",
+      "forbidden": "\\bprescriptions?\\b"
+    },
+    {
+      "concept": "arrival status (distinct from recording a document)",
+      "keys": "(?:^|\\.)(?:COL_)?CHECKED_IN$",
+      "forbidden": "^enregistré"
+    },
+    {
+      "concept": "pagination",
+      "forbidden": "\\bpage \\{\\{[^}]+\\}\\} de \\{\\{"
+    },
+    {
+      "concept": "insurer claims outside claim lists",
+      "keys": "(?:ROLE_DESCRIPTIONS\\.BILLING_SPECIALIST|\\.OTHER_HINT)$",
+      "forbidden": "demandes? de remboursement"
+    },
+    {
+      "concept": "discharge report editing hint",
+      "keys": "\\.DIAGNOSIS_FROM_SUMMARY$",
+      "forbidden": "dans le résumé"
+    },
+    {
+      "concept": "closing an unseen encounter",
+      "keys": "\\.CLOSE_UNSEEN_TITLE$",
+      "forbidden": "sans consultation"
+    }
+  ]
+}
