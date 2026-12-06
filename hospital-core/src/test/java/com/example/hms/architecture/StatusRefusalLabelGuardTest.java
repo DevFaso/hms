@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * QA D825 guard (widened for QA D1090 to the billing and pharmacy services,
  * {@code ConflictException}, and the invoice and routing statuses): a refusal that names a visit's or an appointment's status
- * reads the status as people do ("Parti sans être vu"), never the raw code
+ * reads the status as people do ("Parti(e) sans être vu(e)"), never the raw code
  * ({@code LEFT_WITHOUT_BEING_SEEN}). Reopening a visit closed unseen answered
  * « Cette visite est déjà au statut LEFT_WITHOUT_BEING_SEEN » in French, and
  * nine sibling refusals of the encounter and reception workflows passed the
@@ -112,7 +112,7 @@ class StatusRefusalLabelGuardTest {
         }
         assertThat(problems).as("statuses that would reach a refusal as their raw code").isEmpty();
         LocaleContextHolder.setLocale(Locale.FRENCH);
-        assertThat(EncounterStatus.LEFT_WITHOUT_BEING_SEEN.localizedLabel()).isEqualTo("Parti sans être vu");
+        assertThat(EncounterStatus.LEFT_WITHOUT_BEING_SEEN.localizedLabel()).isEqualTo("Parti(e) sans être vu(e)");
         assertThat(EncounterStatus.labelOf(null)).isEqualTo("—");
     }
 
