@@ -30,8 +30,17 @@ describe('lab unit conversion', () => {
 
   it('never converts mass to molar without a listed molar mass', () => {
     expect(unitConversion('mmol/L', 'mg/dL', null)).toBeNull();
-    expect(knownAnalyte('Créatinine', 'CREA')).toBeNull();
     expect(knownAnalyte('Cholestérol total', 'CHOL')).toBeNull();
+    expect(knownAnalyte('Azote uréique', 'BUN')).toBeNull();
+    expect(knownAnalyte('Clairance de la créatinine')).toBeNull();
+    expect(knownAnalyte('Urée / créatinine')).toBeNull();
+  });
+
+  it('QA D6100: converts creatinine and urea with the server table', () => {
+    expect(knownAnalyte('Créatinine', 'CREA')).toBe('CREATININE');
+    expect(knownAnalyte('Urée sanguine')).toBe('UREA');
+    expect(convert(1, 'mg/dL', 'µmol/L', 'CREATININE')).toBe(88.4);
+    expect(convert(1, 'g/L', 'mmol/L', 'UREA')).toBe(16.65);
   });
 
   it('never parses a unit that is not a mass or molar concentration', () => {

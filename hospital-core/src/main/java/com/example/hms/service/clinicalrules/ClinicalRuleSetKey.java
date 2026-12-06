@@ -103,7 +103,9 @@ public enum ClinicalRuleSetKey {
     /** Owner decision 2026-10-28: a controlled medicine needs two-factor verification and its co-signature. */
     CONTROLLED_SUBSTANCE_SAFEGUARDS(ClinicalRuleArea.PRESCRIBING),
     /** Go-live C1: first expired, first out; taking a later-dated lot needs a reason. */
-    FEFO_LOT_SELECTION(ClinicalRuleArea.PRESCRIBING);
+    FEFO_LOT_SELECTION(ClinicalRuleArea.PRESCRIBING),
+    /** QA D6501 (2026-12-06): clinicians enter results only for bedside (point-of-care) tests; the rest is the laboratory's. */
+    LAB_RESULT_ENTRY_POINT_OF_CARE(ClinicalRuleArea.LAB);
 
     private final ClinicalRuleArea area;
 

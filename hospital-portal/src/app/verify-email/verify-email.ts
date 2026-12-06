@@ -1,4 +1,5 @@
 import { Location } from '@angular/common';
+import { LegalLinksComponent } from '../legal/legal-links';
 import { BrandMarkComponent } from '../shared/brand-mark/brand-mark.component';
 import { HttpClient } from '@angular/common/http';
 import {
@@ -42,7 +43,13 @@ export type VerifyEmailState = 'verifying' | 'verified' | 'failed' | 'missing';
 @Component({
   selector: 'app-verify-email',
   standalone: true,
-  imports: [SubmitGuardDirective, FormsModule, TranslateModule, BrandMarkComponent],
+  imports: [
+    SubmitGuardDirective,
+    FormsModule,
+    TranslateModule,
+    BrandMarkComponent,
+    LegalLinksComponent,
+  ],
   templateUrl: './verify-email.html',
   // The same public card as the password-reset landing page, on purpose: the
   // two links arrive in the same kind of e-mail and should land on the same

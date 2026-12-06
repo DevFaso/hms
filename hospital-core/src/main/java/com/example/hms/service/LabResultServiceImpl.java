@@ -357,6 +357,9 @@ public class LabResultServiceImpl implements LabResultService {
             result.setAbnormalFlag(LabResultValueRules.flagFor(result.getResultValue(), null, result.getAbnormalFlag()));
             // QA D1095: units come from the test definition; a blank one is the definition's.
             result.setResultUnit(LabResultMapper.unitOrTestUnit(result.getResultUnit(), labOrder.getLabTestDefinition()));
+            if (panelValues.isEmpty()) {
+                requireGradableUnit(result);
+            }
             if (!panelValues.isEmpty()) {
                 // r63: a panel's values are its components; the summary line carries no unit or flag of its own.
                 result.setComponents(panelValues);
@@ -936,6 +939,9 @@ public class LabResultServiceImpl implements LabResultService {
         }
         // QA D4150: nor is it edited by the laboratory that sent the order out.
         requireEnteredByPerformingLab(labOrder, activeHospitalId);
+        // QA D6501: the order the amended result now names is judged too, so a
+        // bedside result cannot be re-pointed at a laboratory test.
+        labResultEntryGuard.requireMayEnterResult(labOrder.getLabTestDefinition());
         request.setResultDate(plausibleResultDate(request.getResultDate(), labOrder));
         // r63: a panel's values are checked per component and summarised; a single value as before.
         java.util.List<com.example.hms.model.LabResultComponent> panelValues =
@@ -968,6 +974,10 @@ public class LabResultServiceImpl implements LabResultService {
         labResult.setLabOrder(labOrder);
         labResult.setResultValue(request.getResultValue());
         labResult.setResultUnit(request.getResultUnit());
+        if (panelValues.isEmpty()) {
+            // QA D6100: an amendment is an entry; the same unit rule.
+            requireGradableUnit(labResult);
+        }
         labResult.setResultDate(request.getResultDate());
         labResult.setNotes(request.getNotes());
         labResult.setAssignment(assignment);
@@ -1837,6 +1847,27 @@ public class LabResultServiceImpl implements LabResultService {
      */
     static final String CORRECTION_IN_BASKET_TITLE_KEY = "lab.result.correction.inBasketTitle";
     /** QA D1092: the 409 a release of an ungraded result answers until it is confirmed. */
+    static final String UNIT_NOT_GRADABLE_KEY = "lab.result.unit.notGradable";
+
+    /**
+     * QA D6100 (r94): a hand-entered value is refused when no reference range
+     * of its test can grade it - its unit is none of the ranges' and converts
+     * to none of them ({@link com.example.hms.mapper.LabUnitConversion}) - and
+     * the message names the unit(s) to type. Accepting it would store a value
+     * that can raise no abnormal flag and no critical alert: a glucose of 25
+     * mmol/L on a g/L test paged nobody. The technician is at the bench and can
+     * re-enter it in the right unit at once; a value that arrives by HL7 cannot
+     * be sent back, so it is still recorded, held from release and flagged for
+     * the validator (isUngradedForUnitMismatch) instead.
+     */
+    private void requireGradableUnit(LabResult result) {
+        if (labResultMapper.isUngradedForUnitMismatch(result)) {
+            List<String> units = labResultMapper.gradableUnitsOf(result);
+            throw new com.example.hms.exception.FieldBusinessException("resultUnit", UNIT_NOT_GRADABLE_KEY,
+                LabResultMapper.unitOf(result), units == null || units.isEmpty() ? "—" : String.join(", ", units));
+        }
+    }
+
     static final String UNGRADED_RELEASE_CONFIRM_KEY = "labresult.release.ungraded.confirmRequired";
     /** QA D1092: the in-basket body of a released result no range could grade. */
     static final String UNGRADED_IN_BASKET_BODY_KEY = "lab.result.ungraded.inBasketBody";

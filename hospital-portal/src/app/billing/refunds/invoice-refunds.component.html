@@ -28,7 +28,7 @@
   } @else if (refunds().length === 0) {
     <p class="field-hint" data-testid="refunds-empty">{{ 'BILLING.REFUNDS.EMPTY' | translate }}</p>
   } @else {
-    <table class="refunds-table">
+    <table class="refunds-table" data-invoice-detail>
       <caption class="sr-only">
         {{
           'BILLING.REFUNDS.TITLE' | translate

@@ -9,7 +9,12 @@
       booking form is open, so focus comes back to it on close; a second open is
       refused in openBookingForm() (re-opening would wipe the form, QA D1124).
     -->
-    <button class="booking-btn" data-testid="booking-open" (click)="openBookingForm()">
+    <button
+      *appPortalWrite="'note'"
+      class="booking-btn"
+      data-testid="booking-open"
+      (click)="openBookingForm()"
+    >
       <span class="material-symbols-outlined">add_circle</span>
       {{ 'PORTAL.APPOINTMENTS.BOOKING.TITLE' | translate }}
     </button>
@@ -351,6 +356,7 @@
                   ) {
                     @if (preCheckInOpen(appt)) {
                       <button
+                        *appPortalWrite
                         class="precheckin-btn"
                         data-testid="precheckin-open"
                         (click)="openPreCheckIn(appt); $event.stopPropagation()"
@@ -375,6 +381,7 @@
                   }
                   @if (canModify(appt)) {
                     <button
+                      *appPortalWrite
                       class="appt-reschedule-btn"
                       data-testid="appt-reschedule"
                       (click)="openReschedule(appt); $event.stopPropagation()"
@@ -383,6 +390,7 @@
                       {{ 'PORTAL.APPOINTMENTS.RESCHEDULE.BTN' | translate }}
                     </button>
                     <button
+                      *appPortalWrite
                       class="appt-cancel-btn"
                       data-testid="appt-cancel"
                       (click)="openCancel(appt); $event.stopPropagation()"

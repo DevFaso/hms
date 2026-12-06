@@ -1096,25 +1096,28 @@ class LabResultServiceImplLifecycleTest {
         assertThat(saved.getValue().isReleased()).isFalse();
     }
 
+    /**
+     * QA D6100 (r94): a hand-entered value no configured range can grade (its
+     * unit matches none and converts to none) used to be stored ungraded and
+     * held; it is now refused at entry, naming the unit to type, so it can
+     * never sit on the bench with no abnormal flag and no critical alert. (A
+     * value that arrives by HL7 is still recorded, held and flagged.)
+     */
     @Test
-    @DisplayName("Even switched on, a result no configured range could grade (units differ) is never auto-released")
-    void autoVerificationSkipsAResultUngradedForUnitMismatch() {
-        // UNSPECIFIED alone would read as "nothing abnormal found" and release;
-        // a result whose ranges are all in another unit was never graded.
+    @org.mockito.junit.jupiter.MockitoSettings(strictness = org.mockito.quality.Strictness.LENIENT)
+    @DisplayName("D6100 - a hand-entered value no range can grade is refused, naming the unit to type")
+    void aHandEnteredValueNoRangeCanGradeIsRefused() {
         ReflectionTestUtils.setField(service, "autoVerificationEnabled", true);
         stubEntryPath();
-        when(labResultMapper.toResponseDTO(any(LabResult.class)))
-            .thenReturn(LabResultResponseDTO.builder()
-                .severityFlag(LabResultMapper.FLAG_UNSPECIFIED).unitMismatch(true).build());
         when(labResultMapper.isUngradedForUnitMismatch(any(LabResult.class))).thenReturn(true);
+        when(labResultMapper.gradableUnitsOf(any(LabResult.class))).thenReturn(List.of("g/L"));
 
-        service.createLabResult(entryRequest(), Locale.ENGLISH);
-
-        ArgumentCaptor<LabResult> saved = ArgumentCaptor.forClass(LabResult.class);
-        verify(labResultRepository).save(saved.capture());
-        assertThat(saved.getValue().isReleased()).isFalse();
-        assertThat(saved.getValue().getReleasedByDisplay()).isNull();
-        assertThat(order.getStatus()).isEqualTo(LabOrderStatus.RESULTED);
+        assertThatThrownBy(() -> service.createLabResult(entryRequest(), Locale.ENGLISH))
+            .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class, e -> {
+                assertThat(e.getField()).isEqualTo("resultUnit");
+                assertThat(e.getMessageKey()).isEqualTo(LabResultServiceImpl.UNIT_NOT_GRADABLE_KEY);
+            });
+        verify(labResultRepository, never()).save(any(LabResult.class));
     }
 
     /** QA D1394: the analyser's or anyone's NORMAL aside, a value no bound settled is not auto-released. */
@@ -1783,6 +1786,30 @@ class LabResultServiceImplLifecycleTest {
 
         verify(labResultRepository).save(any(LabResult.class));
         assertThat(order.getStatus()).isEqualTo(LabOrderStatus.RESULTED);
+    }
+
+    /**
+     * QA D6100 review: the hand-entry refusal must never reach a machine message.
+     * An analyser result in a unit no range grades is stored (it cannot be sent
+     * back, and losing it could lose a critical value), never auto-released, and
+     * waits for the validator with the unit-mismatch flag.
+     */
+    @Test
+    @org.mockito.junit.jupiter.MockitoSettings(strictness = org.mockito.quality.Strictness.LENIENT)
+    @DisplayName("D6100 - an ingested value no range can grade is stored and held, never refused")
+    void anIngestedValueNoRangeCanGradeIsStoredAndHeld() {
+        ReflectionTestUtils.setField(service, "autoVerificationEnabled", true);
+        stubEntryPath();
+        bindHospitalContext(hospitalId);
+        when(labResultMapper.isUngradedForUnitMismatch(any(LabResult.class))).thenReturn(true);
+        when(labResultMapper.gradableUnitsOf(any(LabResult.class))).thenReturn(List.of("g/L"));
+
+        service.createIngestedLabResult(entryRequest(), hospitalId, Locale.ENGLISH);
+
+        ArgumentCaptor<LabResult> saved = ArgumentCaptor.forClass(LabResult.class);
+        verify(labResultRepository).save(saved.capture());
+        assertThat(saved.getValue().isReleased()).as("held for the validator").isFalse();
+        verify(labResultMapper, never()).gradableUnitsOf(any(LabResult.class));
     }
 
     @Test

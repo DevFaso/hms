@@ -15,8 +15,25 @@ import java.util.regex.Pattern;
 public record EncryptedColumn(Family family, String table, String idColumn, String column, Shape shape,
                               String entity) {
 
-    /** The two key rings. */
-    public enum Family { FIELD, TOTP }
+    /**
+     * The key rings. {@code FIELD} and {@code TOTP} hold encryption keys and have columns of ciphertext.
+     * {@code INDEX} holds the blind-index key ({@code BlindIndex}): it makes keyed hashes, encrypts nothing
+     * and has no column of ciphertext, so the re-encryption run never has anything to do for it.
+     */
+    public enum Family {
+        FIELD(true), TOTP(true), INDEX(false);
+
+        private final boolean encrypts;
+
+        Family(boolean encrypts) {
+            this.encrypts = encrypts;
+        }
+
+        /** Whether the family's keys encrypt stored values (and so can be re-encrypted). */
+        public boolean encrypts() {
+            return encrypts;
+        }
+    }
 
     /** {@code TEXT}: the column is the ciphertext. {@code SEALED_JSON}: a jsonb document {@code {"sealed": ciphertext}}. */
     public enum Shape { TEXT, SEALED_JSON }

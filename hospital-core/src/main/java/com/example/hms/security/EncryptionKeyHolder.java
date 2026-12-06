@@ -91,6 +91,22 @@ public class EncryptionKeyHolder {
         return RING_REF.get().legacyKey();
     }
 
+    /**
+     * Whether the field ring holds exactly this key material. For the start-up check that keeps the other
+     * key families (the blind-index key) separate from the encryption keys; nothing is returned but the
+     * answer.
+     */
+    public static boolean holdsKey(byte[] material) {
+        EncryptionKeyRing ring = RING_REF.get();
+        boolean held = false;
+        for (String id : ring.keyIds()) {
+            SecretKey key = ring.key(id).orElse(null);
+            // No early exit: every key is compared, in constant time each.
+            held |= key != null && java.security.MessageDigest.isEqual(key.getEncoded(), material);
+        }
+        return held;
+    }
+
     /** @return {@code true} when the ring has an active key, so values can be encrypted. */
     public static boolean isConfigured() {
         return !RING_REF.get().isEmpty();

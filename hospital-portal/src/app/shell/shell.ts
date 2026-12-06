@@ -1,3 +1,4 @@
+import { MinorReadOnlyBannerComponent } from '../patient-portal/minor-read-only-banner.component';
 import { HospitalNetworkWorkspaceComponent } from '../shared/hospital-network-workspace/hospital-network-workspace';
 import { EMPI_MATCHER_ROLES, EmpiStatusService } from '../reception/empi-status.service';
 import {
@@ -104,6 +105,7 @@ function isMobileViewport(): boolean {
     RoleLabelPipe,
     ModalDialogDirective,
     DrawerDialogDirective,
+    MinorReadOnlyBannerComponent,
   ],
   templateUrl: './shell.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -113,6 +115,8 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
   /** QA D423: critical alerts get their own icon and spoken label in the bell panel. */
   protected readonly notificationIcon = notificationIcon;
   protected readonly isCriticalNotification = isCriticalNotification;
+  /** QA D6403: the patient portal is on screen (the minors' read-only banner is shown above every page of it). */
+  protected readonly patientView = computed(() => this.roleContext.activeRole === 'ROLE_PATIENT');
   /**
    * v1.0 row 11: target for the skip-link and the programmatic focus
    * landing on every route change. Carries tabindex="-1" so it can
@@ -1128,6 +1132,18 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
             translationKey: 'NAV.FEATURE_FLAGS',
             route: isActiveSuperAdmin ? '/super-admin/feature-flags' : '/feature-flags',
           },
+          // Key rotation has no legacy path; a super-admin acting in another role has
+          // no entry (the route is super-admin only).
+          ...(isActiveSuperAdmin
+            ? [
+                {
+                  icon: 'vpn_key',
+                  label: 'Key ring',
+                  translationKey: 'NAV.KEY_RING',
+                  route: '/super-admin/key-ring',
+                },
+              ]
+            : []),
         );
       }
       // QA r65 D2760 (owner's request): no « Administration » entry any more.

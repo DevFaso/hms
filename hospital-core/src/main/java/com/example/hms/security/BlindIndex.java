@@ -1,0 +1,268 @@
+package com.example.hms.security;
+
+import com.example.hms.security.crypto.EncryptionKeyRing;
+import com.example.hms.security.crypto.EncryptionKeyRingException;
+import com.example.hms.utility.PatientMatchKeys;
+
+import javax.crypto.Mac;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * The blind index of an identifier: a keyed, one-way hash that is stored next to the encrypted value
+ * and stands in for it wherever the value is looked up, compared or made unique.
+ *
+ * <p>An encrypted value carries a random IV, so {@code =}, {@code LIKE}, {@code ORDER BY} and a unique constraint
+ * mean nothing on an encrypted column. The index is
+ * {@code HMAC-SHA256(indexKey, label ‖ 0x00 [‖ scope ‖ 0x00] ‖ normalised value)}:
+ * <ul>
+ *   <li>the <b>key</b> comes from the index key ring ({@link BlindIndexKeyHolder}), a key of its own,
+ *       never the encryption key;</li>
+ *   <li>the <b>label</b> ({@link Label}) says which identifier it is, so the same text indexed as an
+ *       e-mail address and as a record number gives unrelated entries;</li>
+ *   <li>the <b>scope</b>, for the labels that have one, is what the value is unique within (a record
+ *       number within a hospital);</li>
+ *   <li>the value is <b>normalised</b> first, with the one definition of how that identifier is
+ *       compared ({@link PatientMatchKeys} for names and phone numbers).</li>
+ * </ul>
+ *
+ * <h2>Stored form</h2>
+ * {@code <keyId>.<base64url of the 32 bytes, no padding>}, at most {@value #MAX_STORED_LENGTH}
+ * characters. The key id says which index key made the entry, so an index-key rotation can tell the
+ * entries still to rebuild.
+ *
+ * <h2>Writing and looking up</h2>
+ * {@link #of} makes the entry to store, under the active key. {@link #candidates} makes the entries to
+ * look up: one per key in the ring, the active one first, so a lookup keeps working while an index-key
+ * rotation is rebuilding the entries.
+ *
+ * <p>An entry is a stable pseudonym of its value: never log one. Nothing here logs, and no message
+ * carries a value.
+ */
+public final class BlindIndex {
+
+    /** Longest stored form: a 32-character key id, the separator, 43 characters of hash. */
+    public static final int MAX_STORED_LENGTH = 76;
+
+    private static final String HMAC = "HmacSHA256";
+    private static final char SEPARATOR = '.';
+    private static final byte DELIMITER = 0x00;
+
+    /** How a value is brought to the form it is compared in. */
+    private enum Form {
+        /** Trimmed, lower-cased. */
+        EMAIL,
+        /** Full international digits ({@link PatientMatchKeys#internationalDigits}). */
+        PHONE_INTERNATIONAL,
+        /** The national subscriber digits ({@link PatientMatchKeys#phoneKey}): narrows candidates only. */
+        PHONE_SUBSCRIBER,
+        /** Trimmed, upper-cased. */
+        CODE,
+        /** Upper-cased letters and digits only: spaces and separators removed. */
+        COMPACT_CODE,
+        /** The folded family name without spaces, hyphens or apostrophes ({@link PatientMatchKeys#compactName}). */
+        FAMILY_NAME
+    }
+
+    /**
+     * Which identifier an entry indexes. The text of a label is part of every hash made with it:
+     * <b>it never changes</b>, and a removed label's text is never reused ({@code BlindIndexTest} pins
+     * them).
+     */
+    public enum Label {
+        PATIENT_EMAIL("patient.email", Form.EMAIL, false),
+        /** A patient's phone number, primary or secondary: the whole number. */
+        PATIENT_PHONE_E164("patient.phone.e164", Form.PHONE_INTERNATIONAL, false),
+        /** A patient's phone number, primary or secondary: its eight national digits. */
+        PATIENT_PHONE_SUB8("patient.phone.sub8", Form.PHONE_SUBSCRIBER, false),
+        /** The family name as the duplicate check blocks on it. */
+        PATIENT_FAMILY_KEY("patient.family-key", Form.FAMILY_NAME, false),
+        /** A medical record number. Scope: the hospital id. */
+        REGISTRATION_MRN("registration.mrn", Form.CODE, true),
+        INSURANCE_POLICY_NUMBER("insurance.policy-number", Form.COMPACT_CODE, false),
+        /** An identifier another system knows the patient by. Scope: the alias type. */
+        EMPI_ALIAS("empi.alias", Form.CODE, true),
+        USER_EMAIL("user.email", Form.EMAIL, false),
+        USER_PHONE_E164("user.phone.e164", Form.PHONE_INTERNATIONAL, false),
+        RECOVERY_CONTACT_EMAIL("recovery-contact.email", Form.EMAIL, false),
+        RECOVERY_CONTACT_PHONE("recovery-contact.phone", Form.PHONE_INTERNATIONAL, false),
+        OTP_PHONE("otp.phone", Form.PHONE_INTERNATIONAL, false);
+
+        private final String text;
+        private final Form form;
+        private final boolean scoped;
+
+        Label(String text, Form form, boolean scoped) {
+            this.text = text;
+            this.form = form;
+            this.scoped = scoped;
+        }
+
+        /** The text hashed with every value of this label. */
+        public String text() {
+            return text;
+        }
+
+        /** Whether an entry of this label is made within a scope. */
+        public boolean scoped() {
+            return scoped;
+        }
+    }
+
+    private BlindIndex() {
+    }
+
+    /**
+     * The value as it is indexed, or {@code null} when there is nothing to index (a blank value, a phone
+     * number with no digit). Two values are the same identifier exactly when this gives the same text.
+     */
+    public static String normalise(Label label, String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return switch (label.form) {
+            case EMAIL -> value.trim().toLowerCase(Locale.ROOT);
+            case PHONE_INTERNATIONAL -> PatientMatchKeys.internationalDigits(value);
+            case PHONE_SUBSCRIBER -> PatientMatchKeys.phoneKey(value);
+            case CODE -> value.trim().toUpperCase(Locale.ROOT);
+            case COMPACT_CODE -> compactCode(value);
+            case FAMILY_NAME -> PatientMatchKeys.compactName(value);
+        };
+    }
+
+    private static String compactCode(String value) {
+        StringBuilder out = new StringBuilder(value.length());
+        value.codePoints().filter(Character::isLetterOrDigit).forEach(out::appendCodePoint);
+        return out.isEmpty() ? null : out.toString().toUpperCase(Locale.ROOT);
+    }
+
+    /**
+     * The entry to store for a value of a label without scope, under the active index key.
+     *
+     * @return the stored form, or {@code null} when there is nothing to index
+     * @throws EncryptionKeyRingException when no index key is configured, or when the label is one that
+     *                                    is indexed within a scope (a caller's mistake, never a user's)
+     */
+    public static String of(Label label, String value) {
+        requireScope(label, false);
+        return activeEntry(label, null, value);
+    }
+
+    /**
+     * The entry to store for a value of a scoped label, under the active index key.
+     *
+     * @param scope what the value is unique within, as the label says (a hospital id, an alias type);
+     *              compared exactly as given, apart from surrounding blanks
+     */
+    public static String of(Label label, String scope, String value) {
+        requireScope(label, true);
+        return activeEntry(label, cleanScope(scope), value);
+    }
+
+    /**
+     * The entries a lookup compares against, for a label without scope: one per key in the ring, the
+     * active key's first. Empty when there is nothing to look up.
+     */
+    public static List<String> candidates(Label label, String value) {
+        requireScope(label, false);
+        return everyEntry(label, null, value);
+    }
+
+    /** {@link #candidates(Label, String)} for a scoped label. */
+    public static List<String> candidates(Label label, String scope, String value) {
+        requireScope(label, true);
+        return everyEntry(label, cleanScope(scope), value);
+    }
+
+    /** The key id a stored entry names, or {@code null} when the text is not a stored entry. */
+    public static String keyIdOf(String stored) {
+        if (stored == null) {
+            return null;
+        }
+        int at = stored.indexOf(SEPARATOR);
+        if (at <= 0 || at == stored.length() - 1) {
+            return null;
+        }
+        String id = stored.substring(0, at);
+        return EncryptionKeyRing.isWellFormedId(id) ? id : null;
+    }
+
+    /** Whether a stored entry was made under the active index key: {@code false} means it is to rebuild. */
+    public static boolean isCurrent(String stored) {
+        String id = keyIdOf(stored);
+        return id != null && id.equals(BlindIndexKeyHolder.getRing().activeKeyId());
+    }
+
+    private static String activeEntry(Label label, String scope, String value) {
+        String normalised = normalise(label, value);
+        if (normalised == null) {
+            return null;
+        }
+        EncryptionKeyRing ring = requireRing();
+        return entry(ring.activeKeyId(), ring.activeKey(), label, scope, normalised);
+    }
+
+    private static List<String> everyEntry(Label label, String scope, String value) {
+        String normalised = normalise(label, value);
+        if (normalised == null) {
+            return List.of();
+        }
+        EncryptionKeyRing ring = requireRing();
+        List<String> entries = new ArrayList<>();
+        entries.add(entry(ring.activeKeyId(), ring.activeKey(), label, scope, normalised));
+        for (String id : ring.keyIds()) {
+            if (!id.equals(ring.activeKeyId())) {
+                entries.add(entry(id, ring.key(id).orElseThrow(), label, scope, normalised));
+            }
+        }
+        return List.copyOf(entries);
+    }
+
+    private static String entry(String keyId, SecretKey key, Label label, String scope, String normalised) {
+        try {
+            Mac mac = Mac.getInstance(HMAC);
+            mac.init(new SecretKeySpec(key.getEncoded(), HMAC));
+            mac.update(label.text.getBytes(StandardCharsets.UTF_8));
+            mac.update(DELIMITER);
+            if (scope != null) {
+                mac.update(scope.getBytes(StandardCharsets.UTF_8));
+                mac.update(DELIMITER);
+            }
+            byte[] hash = mac.doFinal(normalised.getBytes(StandardCharsets.UTF_8));
+            return keyId + SEPARATOR + Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
+        } catch (GeneralSecurityException ex) {
+            // The cause is dropped on purpose; nothing about the value goes into the message.
+            throw new EncryptionKeyRingException("The blind index could not be computed");
+        }
+    }
+
+    private static EncryptionKeyRing requireRing() {
+        EncryptionKeyRing ring = BlindIndexKeyHolder.getRing();
+        if (ring.isEmpty()) {
+            throw new EncryptionKeyRingException(BlindIndexKeyHolder.KEY_PROPERTY
+                + " is not configured: no blind index can be computed");
+        }
+        return ring;
+    }
+
+    private static void requireScope(Label label, boolean given) {
+        if (label.scoped != given) {
+            throw new EncryptionKeyRingException(label.scoped
+                ? "Label " + label.name() + " is indexed within a scope: pass it"
+                : "Label " + label.name() + " has no scope");
+        }
+    }
+
+    private static String cleanScope(String scope) {
+        if (scope == null || scope.isBlank() || scope.indexOf(DELIMITER) >= 0) {
+            throw new EncryptionKeyRingException("A blind-index scope is a non-blank text with no NUL character");
+        }
+        return scope.trim();
+    }
+}

@@ -8,7 +8,7 @@ import { SuperAdminRedirectGuard } from './auth/super-admin-redirect.guard';
 import { superAdminPathRewriteGuard } from './auth/super-admin-path-rewrite.guard';
 import { FacilityTypeGuard, ProviderHomeRedirectGuard } from './auth/facility-type.guard';
 import { AppointmentLinkGuard } from './patient-portal/my-appointments/appointment-link.guard';
-import { unknownAddressRedirect } from './errors/unknown-address.redirect';
+import { unknownAddressGuard } from './errors/unknown-address.guard';
 
 export const routes: Routes = [
   { path: '', redirectTo: 'login', pathMatch: 'full' },
@@ -41,6 +41,15 @@ export const routes: Routes = [
     path: 'privacy-policy',
     loadComponent: () =>
       import('./privacy-policy/privacy-policy').then((m) => m.PrivacyPolicyComponent),
+  },
+  {
+    // QA D6402 (r94): public legal notice and terms of use, linked from the sign-in page.
+    path: 'mentions-legales',
+    loadComponent: () => import('./legal/mentions-legales').then((m) => m.MentionsLegalesComponent),
+  },
+  {
+    path: 'cgu',
+    loadComponent: () => import('./legal/cgu').then((m) => m.CguComponent),
   },
   {
     path: 'onboarding/role-welcome',
@@ -2113,6 +2122,15 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./feature-flags/feature-flags').then((m) => m.FeatureFlagsComponent),
       },
+      // Key rotation (docs/runbooks/key-rotation.md): scan the key ring, re-encrypt under the
+      // active key. Super-admin only; no legacy top-level path.
+      {
+        path: 'super-admin/key-ring',
+        canActivate: [RoleGuard],
+        data: { roles: ['ROLE_SUPER_ADMIN'] },
+        loadComponent: () =>
+          import('./super-admin-key-ring/key-ring').then((m) => m.KeyRingComponent),
+      },
       {
         path: 'super-admin/analytics',
         canActivate: [RoleGuard],
@@ -2299,9 +2317,14 @@ export const routes: Routes = [
     ],
   },
 
-  // Catch-all. QA D2802 (r65): an unknown address opens the « page introuvable » page
-  // inside the shell (it used to go to /login, which bounced a signed-in user to the
-  // dashboard with no message). Signed out, it still goes to /login, with no return
-  // address: errors/unknown-address.redirect.ts.
-  { path: '**', redirectTo: unknownAddressRedirect },
+  // Catch-all. QA D2802 (r65): signed in, an unknown address opens the « page
+  // introuvable » page inside the shell. QA D6402 (r94): signed out, the public
+  // « page introuvable » page opens at that address (it used to go to /login without a
+  // word), with a link to the sign-in page and no return address:
+  // errors/unknown-address.guard.ts.
+  {
+    path: '**',
+    canActivate: [unknownAddressGuard],
+    loadComponent: () => import('./errors/public-not-found').then((m) => m.PublicNotFoundComponent),
+  },
 ];

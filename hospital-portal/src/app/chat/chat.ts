@@ -1,3 +1,4 @@
+import { PortalWriteDirective } from '../patient-portal/portal-write.directive';
 import { textMatches } from '../shared/person-search';
 import {
   Component,
@@ -160,6 +161,7 @@ function clinicianTarget(c: MessageableClinician): ChatTarget {
   selector: 'app-chat',
   standalone: true,
   imports: [
+    PortalWriteDirective,
     SubmitGuardDirective,
     FormsModule,
     TranslateModule,

@@ -1,0 +1,205 @@
+<div class="key-ring-page">
+  <div class="page-header">
+    <span class="material-icons header-icon" aria-hidden="true">vpn_key</span>
+    <div>
+      <h1>{{ 'KEY_RING.TITLE' | translate }}</h1>
+      <p class="subtitle">{{ 'KEY_RING.SUBTITLE' | translate }}</p>
+    </div>
+  </div>
+
+  <section class="card" aria-labelledby="key-ring-scan-title">
+    <h2 id="key-ring-scan-title">{{ 'KEY_RING.SCAN_TITLE' | translate }}</h2>
+    <p class="hint">{{ 'KEY_RING.SCAN_HINT' | translate }}</p>
+    <button
+      type="button"
+      class="btn-primary"
+      id="key-ring-scan"
+      [disabled]="scanning()"
+      (click)="scan()"
+    >
+      {{ (scanning() ? 'KEY_RING.SCANNING' : 'KEY_RING.SCAN') | translate }}
+    </button>
+
+    @if (scanError(); as error) {
+      <p class="error-text" role="alert">{{ isKey(error) ? (error | translate) : error }}</p>
+    }
+
+    @if (report(); as scan) {
+      <p class="hint scanned-at">
+        {{ 'KEY_RING.SCANNED_AT' | translate: { at: (scan.scannedAt | serverTime | dateTime) } }}
+      </p>
+
+      @for (ring of rings(); track ring.family) {
+        <div class="ring" [attr.data-family]="ring.family">
+          <h3>{{ ring.titleKey | translate }}</h3>
+          <dl>
+            <dt>{{ 'KEY_RING.ACTIVE' | translate }}</dt>
+            <dd class="active-id">{{ ring.usage.activeKeyId ?? ('KEY_RING.NONE' | translate) }}</dd>
+
+            <dt>{{ 'KEY_RING.CONFIGURED' | translate }}</dt>
+            <dd class="configured-ids">
+              {{ ring.usage.configuredKeyIds.join(', ') || ('KEY_RING.NONE' | translate) }}
+            </dd>
+
+            <dt>{{ 'KEY_RING.REFERENCED' | translate }}</dt>
+            <dd class="referenced-ids">
+              {{ ring.usage.referencedKeyIds.join(', ') || ('KEY_RING.NONE' | translate) }}
+            </dd>
+
+            <dt>{{ 'KEY_RING.STALE' | translate }}</dt>
+            <dd class="stale-ids">
+              {{ ring.usage.staleKeyIds.join(', ') || ('KEY_RING.NONE' | translate) }}
+            </dd>
+
+            <dt>{{ 'KEY_RING.COLUMNS_SCANNED' | translate }}</dt>
+            <dd>{{ ring.usage.columnsScanned }}</dd>
+          </dl>
+
+          @if (ring.usage.missingKeyIds.length > 0) {
+            <div class="alert alert-danger missing-ids" role="alert">
+              <strong>{{ 'KEY_RING.MISSING' | translate }}</strong>
+              <span class="ids">{{ ring.usage.missingKeyIds.join(', ') }}</span>
+              <p>{{ 'KEY_RING.MISSING_HELP' | translate }}</p>
+            </div>
+          }
+
+          @if (ring.usage.columnsNotScanned.length > 0) {
+            <div class="alert alert-warning not-scanned">
+              <strong>{{ 'KEY_RING.NOT_SCANNED' | translate }}</strong>
+              <ul>
+                @for (column of ring.usage.columnsNotScanned; track column) {
+                  <li>{{ column }}</li>
+                }
+              </ul>
+            </div>
+          }
+        </div>
+      }
+
+      @if (unsupportedMappings().length > 0) {
+        <div class="alert alert-warning unsupported">
+          <strong>{{ 'KEY_RING.UNSUPPORTED' | translate }}</strong>
+          <ul>
+            @for (mapping of unsupportedMappings(); track mapping) {
+              <li>{{ mapping }}</li>
+            }
+          </ul>
+        </div>
+      }
+    }
+  </section>
+
+  <section class="card" aria-labelledby="key-ring-run-title">
+    <h2 id="key-ring-run-title">{{ 'KEY_RING.RUN_TITLE' | translate }}</h2>
+    <p class="hint">{{ 'KEY_RING.RUN_HINT' | translate }}</p>
+    <div class="run-form">
+      <label for="key-ring-max-rows">{{ 'KEY_RING.MAX_ROWS' | translate }}</label>
+      <input
+        id="key-ring-max-rows"
+        class="keneya-form-control"
+        type="number"
+        min="1"
+        [max]="maxLimit"
+        step="1"
+        [ngModel]="maxRows()"
+        (ngModelChange)="maxRows.set($event)"
+        [attr.aria-invalid]="!maxRowsValid()"
+      />
+      <button
+        type="button"
+        class="btn-primary"
+        id="key-ring-reencrypt"
+        [disabled]="running()"
+        (click)="reEncrypt()"
+      >
+        {{ (running() ? 'KEY_RING.RUNNING' : 'KEY_RING.REENCRYPT') | translate }}
+      </button>
+    </div>
+    @if (!maxRowsValid()) {
+      <p class="error-text" role="alert">
+        {{ 'KEY_RING.MAX_ROWS_INVALID' | translate: { max: maxLimit } }}
+      </p>
+    }
+
+    @if (runError(); as error) {
+      <p class="error-text" role="alert">{{ isKey(error) ? (error | translate) : error }}</p>
+    }
+
+    @if (result(); as run) {
+      <div
+        class="alert outcome"
+        [class.alert-success]="run.outcome === 'COMPLETE'"
+        [class.alert-info]="run.outcome === 'PARTIAL'"
+        [class.alert-warning]="run.outcome === 'ALREADY_RUNNING'"
+        [class.alert-danger]="run.outcome === 'INCOMPLETE'"
+        [attr.data-outcome]="run.outcome"
+        role="status"
+      >
+        <strong>{{ outcomeKey(run.outcome) | translate }}</strong>
+        @switch (run.outcome) {
+          @case ('COMPLETE') {
+            <p>{{ 'KEY_RING.OUTCOME_COMPLETE_HELP' | translate }}</p>
+          }
+          @case ('PARTIAL') {
+            <p>{{ 'KEY_RING.OUTCOME_PARTIAL_HELP' | translate }}</p>
+          }
+          @case ('INCOMPLETE') {
+            <p>{{ 'KEY_RING.OUTCOME_INCOMPLETE_HELP' | translate }}</p>
+          }
+          @case ('ALREADY_RUNNING') {
+            <p>{{ 'KEY_RING.OUTCOME_ALREADY_RUNNING_HELP' | translate }}</p>
+          }
+        }
+      </div>
+
+      @if (run.outcome !== 'ALREADY_RUNNING') {
+        <dl class="counts">
+          <dt>{{ 'KEY_RING.EXAMINED' | translate }}</dt>
+          <dd class="count-examined">{{ run.examined }}</dd>
+          <dt>{{ 'KEY_RING.RE_ENCRYPTED' | translate }}</dt>
+          <dd class="count-reencrypted">{{ run.reEncrypted }}</dd>
+          <dt>{{ 'KEY_RING.CHANGED_MEANWHILE' | translate }}</dt>
+          <dd>{{ run.changedMeanwhile }}</dd>
+          <dt>{{ 'KEY_RING.MISSING_KEY' | translate }}</dt>
+          <dd class="count-missing">{{ run.missingKey }}</dd>
+          <dt>{{ 'KEY_RING.UNREADABLE' | translate }}</dt>
+          <dd class="count-unreadable">{{ run.unreadable }}</dd>
+        </dl>
+
+        @if (run.columns.length > 0) {
+          <div class="table-wrap">
+            <table class="columns-table">
+              <caption>
+                {{
+                  'KEY_RING.COLUMNS_CAPTION' | translate
+                }}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">{{ 'KEY_RING.COLUMN' | translate }}</th>
+                  <th scope="col">{{ 'KEY_RING.EXAMINED' | translate }}</th>
+                  <th scope="col">{{ 'KEY_RING.RE_ENCRYPTED' | translate }}</th>
+                  <th scope="col">{{ 'KEY_RING.MISSING_KEY' | translate }}</th>
+                  <th scope="col">{{ 'KEY_RING.UNREADABLE' | translate }}</th>
+                  <th scope="col">{{ 'KEY_RING.FAILED' | translate }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (col of run.columns; track col.column) {
+                  <tr [class.failed]="col.failed">
+                    <td>{{ col.column }}</td>
+                    <td>{{ col.examined }}</td>
+                    <td>{{ col.reEncrypted }}</td>
+                    <td>{{ col.missingKey }}</td>
+                    <td>{{ col.unreadable }}</td>
+                    <td>{{ (col.failed ? 'COMMON.YES' : 'COMMON.NO') | translate }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      }
+    }
+  </section>
+</div>

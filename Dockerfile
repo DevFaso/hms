@@ -1,6 +1,8 @@
 # syntax=docker/dockerfile:1
 # Multi-stage Dockerfile for Hospital Management System
-# Build stage
+# Build stage. Compiles with JDK 21, the toolchain the build targets (build.gradle languageVersion 21);
+# on a JDK 25 build image Lombok's annotation processing did not run and compileJava failed.
+# The runtime stage below may run a newer JRE: Java 21 bytecode runs unchanged on it.
 FROM eclipse-temurin:21-jdk-jammy@sha256:d8f38a1b0dd10ea48bfdd161614157d29ef6154ca86371446dcd54cadcda8faf AS build
 
 WORKDIR /app
@@ -34,7 +36,7 @@ COPY hospital-core/src hospital-core/src
 RUN ./gradlew :hospital-core:bootJar -x test --no-daemon
 
 # Runtime stage
-FROM eclipse-temurin:21-jre-jammy@sha256:a1f290685211bdddc1bae17d9de360807e6e2c21db84111d9420416786905e9c
+FROM eclipse-temurin:25-jre-jammy@sha256:1c6798886da1ae157e6c751cedb80eacf15d883e651ffe9acdcc534c19f482de
 
 WORKDIR /app
 

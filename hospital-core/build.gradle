@@ -20,7 +20,7 @@ dependencies {
     // OtlpMeterRegistry is ever built (see application.properties, OtlpMetricsExportTest).
     implementation 'org.springframework.boot:spring-boot-opentelemetry'
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
-    implementation 'com.google.auth:google-auth-library-oauth2-http:1.43.0'
+    implementation 'com.google.auth:google-auth-library-oauth2-http:1.58.0'
     implementation 'org.springframework.boot:spring-boot-starter-websocket'
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
 
@@ -28,7 +28,7 @@ dependencies {
     // Boot 4 runs Liquibase only through its starter (liquibase-core alone is inert).
     implementation 'org.springframework.boot:spring-boot-starter-liquibase'
     // Distributed scheduler locks: one instance runs a sweep, the others skip it.
-    implementation 'net.javacrumbs.shedlock:shedlock-spring:7.11.0'
+    implementation 'net.javacrumbs.shedlock:shedlock-spring:7.12.0'
     implementation 'net.javacrumbs.shedlock:shedlock-provider-jdbc-template:7.12.0'
 
     // Kafka
@@ -87,7 +87,7 @@ dependencies {
     // the old deploy before starting the new one). The URLConnection HTTP client,
     // not the default Apache 4 / Netty ones: no commons-logging (excluded below)
     // and no second async stack for a synchronous client.
-    implementation platform('software.amazon.awssdk:bom:2.59.15')
+    implementation platform('software.amazon.awssdk:bom:2.59.16')
     implementation('software.amazon.awssdk:s3') {
         exclude group: 'software.amazon.awssdk', module: 'apache-client'
         exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'

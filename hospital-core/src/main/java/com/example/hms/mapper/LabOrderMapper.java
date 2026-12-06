@@ -78,6 +78,8 @@ public class LabOrderMapper {
         .labTestDefinitionMissing(definitionMissing)
             .labTestCode(labTestDefinition != null ? labTestDefinition.getTestCode() : null)
             .labTestCulture(labTestDefinition != null && labTestDefinition.isCulture())
+            .labTestPointOfCare(labTestDefinition != null && labTestDefinition.isPointOfCare()
+                && !com.example.hms.service.lab.LabResultEntryGuard.isAlwaysLaboratory(labTestDefinition))
             // QA D1095: the unit a result of this test is entered in (prefilled on entry).
             .labTestUnit(labTestDefinition != null ? labTestDefinition.getUnit() : null)
             // r63 D2312 / NFS panels: what result entry needs to warn on a critical

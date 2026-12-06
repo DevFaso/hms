@@ -28,8 +28,9 @@ import java.util.concurrent.atomic.AtomicReference;
  * Every column that holds key-ring ciphertext.
  *
  * <p>Read from the entity mappings, so a field that gains
- * {@code @Convert(converter = EncryptedStringConverter.class)} (or the sealed
- * JSON or TOTP converter) is covered with no list to update. The few tables
+ * {@code @Convert(converter = EncryptedStringConverter.class)} (or a subclass
+ * of it such as {@code EncryptedIdentifierConverter}, or the sealed JSON or
+ * TOTP converter) is covered with no list to update. The few tables
  * the application writes by SQL only are listed in {@link #SQL_ONLY};
  * {@code EncryptionCallSiteGuardTest} holds that list to the code.
  *
@@ -123,7 +124,8 @@ public class EncryptedColumnRegistry {
         }
         EncryptedColumn.Family family;
         EncryptedColumn.Shape shape = EncryptedColumn.Shape.TEXT;
-        if (EncryptedStringConverter.class.equals(converter)) {
+        // A subclass counts: EncryptedIdentifierConverter writes the same ciphertext, behind its switch.
+        if (EncryptedStringConverter.class.isAssignableFrom(converter)) {
             family = EncryptedColumn.Family.FIELD;
         } else if (SealedJsonListConverter.class.equals(converter)) {
             family = EncryptedColumn.Family.FIELD;

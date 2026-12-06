@@ -74,6 +74,9 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
         ROLE_HOSPITAL_ADMIN, ROLE_LAB_MANAGER, ROLE_SUPER_ADMIN, ROLE_LAB_SCIENTIST, ROLE_LAB_DIRECTOR, ROLE_QUALITY_MANAGER);
 
     @Override
+    // QA D6501 review: one transaction, so the point-of-care audit is built (hospital name read) inside it
+    // and written after its commit, never against a row committed on its own.
+    @org.springframework.transaction.annotation.Transactional
     public LabTestDefinitionResponseDTO create(LabTestDefinitionRequestDTO dto) {
         requireOrderedRanges(dto.getReferenceRanges(), REFERENCE_RANGES_FIELD);
         requireValidComponents(dto.getComponents());
@@ -121,9 +124,18 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
         if (dto.getSensitivityCategory() != null) {
             assertMayClassify(currentUser, hospital != null ? hospital.getId() : null);
         }
+        // QA D6501: point-of-care decides who may enter this test's results - the lab director's call.
+        if (Boolean.TRUE.equals(dto.getPointOfCare())) {
+            assertMayMarkPointOfCare(currentUser, hospital != null ? hospital.getId() : null);
+        }
         LabTestDefinition entity = mapper.toEntity(dto, assignment);
+        requirePointOfCareAllowed(entity);
         entity.setHospital(hospital);
-        return mapper.toDto(repository.save(entity));
+        LabTestDefinition created = repository.save(entity);
+        if (created.isPointOfCare()) {
+            auditPointOfCareChange(currentUser, created, false, true);
+        }
+        return mapper.toDto(created);
     }
 
     /**
@@ -407,11 +419,21 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
         if (tagAfter != tagBefore) {
             assertMayClassify(currentUser, hospitalIdOf(existing));
         }
+        // QA D6501: who may enter this test's results is the lab director's call, and audited.
+        boolean pointOfCareBefore = existing.isPointOfCare();
+        boolean pointOfCareAfter = dto.getPointOfCare() != null ? dto.getPointOfCare() : pointOfCareBefore;
+        if (pointOfCareAfter != pointOfCareBefore) {
+            assertMayMarkPointOfCare(currentUser, hospitalIdOf(existing));
+        }
         mapper.updateEntityFromDto(dto, existing);
+        requirePointOfCareAllowed(existing);
         existing.setSensitivityCategory(tagAfter);
         LabTestDefinition saved = repository.save(existing);
         if (tagAfter != tagBefore) {
             auditSensitivityChange(currentUser, saved, tagBefore, tagAfter);
+        }
+        if (pointOfCareAfter != pointOfCareBefore) {
+            auditPointOfCareChange(currentUser, saved, pointOfCareBefore, pointOfCareAfter);
         }
         return mapper.toDto(saved);
     }
@@ -590,6 +612,54 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
             throw new com.example.hms.exception.ClientSafeAccessDeniedException(
                 com.example.hms.utility.MessageUtil.resolveOrRaw("lab.definition.sensitivityDirectorOnly"));
         }
+    }
+
+    /**
+     * QA D6501: marking a test point-of-care lets doctors, nurses and midwives enter its results, so it is
+     * the lab director's decision (or a super-admin's), like the sensitive category.
+     */
+    private void assertMayMarkPointOfCare(User user, UUID hospitalId) {
+        if (isSuperAdmin(user)) {
+            return;
+        }
+        if (hospitalId == null || !assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(
+                user.getId(), hospitalId, Set.of(ROLE_LAB_DIRECTOR))) {
+            throw new com.example.hms.exception.ClientSafeAccessDeniedException(
+                com.example.hms.utility.MessageUtil.resolveOrRaw("lab.definition.pointOfCareDirectorOnly"));
+        }
+    }
+
+    /** QA D6501: who changed the point-of-care flag, from what to what, after commit. */
+    private void auditPointOfCareChange(User actor, LabTestDefinition definition, boolean before, boolean after) {
+        if (auditEventLogService == null) {
+            return;
+        }
+        com.example.hms.model.Hospital hospital = definition.getHospital();
+        java.util.Map<String, Object> details = new java.util.LinkedHashMap<>();
+        details.put("from", before);
+        details.put("to", after);
+        details.put("testCode", definition.getTestCode());
+        com.example.hms.payload.dto.AuditEventRequestDTO request = com.example.hms.payload.dto.AuditEventRequestDTO.builder()
+            .eventType(com.example.hms.enums.AuditEventType.CONFIGURATION_CHANGED)
+            .status(com.example.hms.enums.AuditStatus.SUCCESS)
+            .userId(actor.getId())
+            .hospitalName(hospital != null ? hospital.getName() : null)
+            .hospitalId(hospital != null ? hospital.getId() : null)
+            .eventDescription(after ? "Lab test marked point-of-care" : "Lab test no longer point-of-care")
+            .entityType("LAB_TEST_DEFINITION_POINT_OF_CARE")
+            .resourceId(definition.getId() != null ? definition.getId().toString() : null)
+            .details(details)
+            .build();
+        UUID definitionId = definition.getId();
+        com.example.hms.utility.TransactionCallbacks.afterCommit(() -> {
+            try {
+                auditEventLogService.logEvent(request);
+            } catch (RuntimeException ex) {
+                org.slf4j.LoggerFactory.getLogger(LabTestDefinitionServiceImpl.class)
+                    .warn("Point-of-care audit not written for definition {}: {}", definitionId,
+                        ex.getClass().getSimpleName());
+            }
+        });
     }
 
     /** QA D2730: category names only, after commit - as the visit and problem tags are audited. */
@@ -1174,6 +1244,8 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
             return;
         }
         boolean changed = (dto.getCulture() != null && dto.getCulture() != definition.isCulture())
+            // QA D6501: who may enter the results is approved with the rest.
+            || (dto.getPointOfCare() != null && dto.getPointOfCare() != definition.isPointOfCare())
             || (dto.getBloodGrouping() != null && dto.getBloodGrouping() != definition.isBloodGrouping())
             || (dto.getTestCode() != null && !sameText(definition.getTestCode(), dto.getTestCode()))
             || !sameText(definition.getUnit(), dto.getUnit())
@@ -1184,6 +1256,19 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
         if (changed) {
             throw new IllegalStateException(com.example.hms.utility.MessageUtil.resolveOrRaw(
                 "lab.definition.clinicalFieldsLocked", statusLabel(definition.getApprovalStatus())));
+        }
+    }
+
+    /**
+     * QA D6501: a culture, a blood grouping or a compatibility test is never a
+     * bedside test, so it cannot be marked point-of-care (the entry gate would
+     * refuse a bedside result for it anyway; this keeps the catalogue honest).
+     */
+    private static void requirePointOfCareAllowed(LabTestDefinition definition) {
+        if (definition.isPointOfCare()
+                && com.example.hms.service.lab.LabResultEntryGuard.isAlwaysLaboratory(definition)) {
+            throw new com.example.hms.exception.FieldBusinessException("pointOfCare",
+                "lab.definition.pointOfCareLabOnly");
         }
     }
 

@@ -1,512 +1,667 @@
-import { Component, ChangeDetectionStrategy } from '@angular/core';
-import { explicitLangChoice } from '../shared/i18n/app-locale';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
+import { LegalPageComponent } from '../legal/legal-page';
+import { initialLegalLang } from '../legal/legal-lang';
+
+/**
+ * QA D6400 / D6401 (r94): the public privacy policy of e-Keneya, French first.
+ *
+ * It replaces a text written for the project's former name, dated April 2026,
+ * that ignored Burkina Faso law and contradicted the minors rule (it said the
+ * service was for people aged 17 and over). Its content follows the project's
+ * compliance inventory under law n° 037-2026/ALP: each health facility is the
+ * controller of its records and e-Keneya (BITNEST TECH) is its processor, and
+ * the controller of its own processing (patient portal and app accounts,
+ * technical monitoring). Minors follow the provisional rule of 2026-11-27
+ * (13 / 15 / 18). Security is described in general terms only.
+ *
+ * Provisional, pending legal review. The mobile apps open this page.
+ */
 @Component({
   selector: 'app-privacy-policy',
   standalone: true,
+  imports: [LegalPageComponent, RouterLink],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <main class="privacy-policy">
-      <div class="lang-toggle">
-        <button [class.active]="lang === 'en'" (click)="setLang('en')">English</button>
-        <button [class.active]="lang === 'fr'" (click)="setLang('fr')">Français</button>
-      </div>
-      <div class="container">
-        <!-- ═══ ENGLISH ═══ -->
-        @if (lang === 'en') {
-          <h1>Privacy Policy</h1>
-          <p class="last-updated">Last updated: April 3, 2026</p>
-
+    <main>
+      <app-legal-page
+        [(lang)]="lang"
+        titleFr="Politique de confidentialité"
+        titleEn="Privacy policy"
+      >
+        @if (lang() === 'fr') {
           <section>
-            <h2>1. Introduction</h2>
+            <h2>1. Qui sommes-nous</h2>
             <p>
-              Bitnest Technologies ("we", "us", or "our") operates the MediHub Patient mobile
-              application and the MediHub web platform (collectively, the "Service"). This Privacy
-              Policy explains how we collect, use, disclose, and safeguard your personal and health
-              information when you use our Service.
+              e-Keneya est une plateforme numérique de gestion hospitalière destinée aux cliniques
+              et établissements de santé du Burkina Faso. Elle réunit le dossier du patient, les
+              soins, le laboratoire, l'imagerie, la pharmacie et la facturation, ainsi qu'un portail
+              patient et des applications mobiles par lesquels le patient consulte son dossier.
+              e-Keneya est exploitée par la société BITNEST TECH.
             </p>
             <p>
-              By using the Service, you agree to the collection and use of information in accordance
-              with this policy. If you do not agree, please do not use the Service.
+              Cette politique explique quelles données personnelles sont traitées, pourquoi, par
+              qui, combien de temps, et comment exercer vos droits. Elle s'applique au portail web
+              e-Keneya et aux applications mobiles e-Keneya, qui utilisent le même service.
             </p>
           </section>
 
           <section>
-            <h2>2. Information We Collect</h2>
-
-            <h3>2.1 Personal Information</h3>
-            <ul>
-              <li>Full name, date of birth, gender</li>
-              <li>Email address and phone number</li>
-              <li>Postal address and zip code</li>
-              <li>Emergency contact information</li>
-            </ul>
-
-            <h3>2.2 Health &amp; Medical Information</h3>
-            <ul>
-              <li>Medical record number (MRN)</li>
-              <li>Blood type, allergies, and medical history</li>
-              <li>Appointments, encounters, and visit summaries</li>
-              <li>Lab results, imaging reports, and vital signs</li>
-              <li>Prescriptions and medication history</li>
-              <li>Immunization records and treatment plans</li>
-              <li>Referrals and consultation notes</li>
-            </ul>
-
-            <h3>2.3 Financial Information</h3>
-            <ul>
-              <li>Insurance provider and policy number</li>
-              <li>Billing invoices and payment history</li>
-            </ul>
-
-            <h3>2.4 Device &amp; Usage Information</h3>
-            <ul>
-              <li>Device type, operating system, and app version</li>
-              <li>Network connectivity status</li>
-              <li>
-                Biometric authentication status (fingerprint/face; biometric data is stored
-                on-device only and never transmitted to our servers)
-              </li>
-            </ul>
-
-            <h3>2.5 Communication Data</h3>
-            <ul>
-              <li>Messages exchanged with healthcare providers via the in-app chat</li>
-              <li>Notification preferences and history</li>
-            </ul>
-
-            <h3>2.6 Documents &amp; Files</h3>
-            <ul>
-              <li>Photos and documents you upload (e.g., insurance cards, medical documents)</li>
-            </ul>
-          </section>
-
-          <section>
-            <h2>3. How We Use Your Information</h2>
-            <p>We use the collected information to:</p>
-            <ul>
-              <li>Provide, operate, and maintain the Service</li>
-              <li>Display your medical records, appointments, and health data</li>
-              <li>Enable secure communication with your healthcare providers</li>
-              <li>Process billing and insurance information</li>
-              <li>Send appointment reminders and health-related notifications</li>
-              <li>Authenticate your identity via biometric or password login</li>
-              <li>Manage consent for inter-hospital record sharing</li>
-              <li>Maintain audit logs of who accesses your medical records</li>
-              <li>Improve and optimize the Service</li>
-            </ul>
-          </section>
-
-          <section>
-            <h2>4. Data Sharing &amp; Disclosure</h2>
-            <p>We do not sell your personal or health information. We may share data with:</p>
+            <h2>2. Qui est responsable de vos données</h2>
             <ul>
               <li>
-                <strong>Healthcare providers:</strong> Doctors, nurses, and staff involved in your
-                care at participating hospitals
+                <strong>L'établissement de santé</strong> qui vous soigne (clinique, hôpital,
+                cabinet) est le <strong>responsable du traitement</strong> de votre dossier médical,
+                de votre facturation et des accès de son personnel. C'est lui qui décide de l'usage
+                de ces données.
               </li>
               <li>
-                <strong>Inter-hospital sharing:</strong> Only when you grant explicit consent
-                through our consent management feature
+                <strong>e-Keneya (BITNEST TECH)</strong> agit comme
+                <strong>sous-traitant</strong> de l'établissement pour ces dossiers : elle les
+                héberge et en assure la maintenance, uniquement selon les instructions de
+                l'établissement, dans le cadre d'une convention écrite (article 10 de la loi n°
+                037-2026/ALP).
               </li>
               <li>
-                <strong>Service providers:</strong> Trusted third parties that assist in operating
-                the Service (hosting, infrastructure), bound by confidentiality agreements
-              </li>
-              <li>
-                <strong>Legal requirements:</strong> When required by law, regulation, or legal
-                process
+                e-Keneya est <strong>responsable du traitement</strong> de ses propres traitements :
+                les comptes du portail patient et des applications mobiles, la supervision technique
+                de la plateforme, la gestion de ses établissements clients et son site
+                d'information.
               </li>
             </ul>
           </section>
 
           <section>
-            <h2>5. Data Security</h2>
-            <p>We implement industry-standard security measures including:</p>
+            <h2>3. Les données traitées</h2>
             <ul>
-              <li>Encrypted data transmission (HTTPS/TLS)</li>
-              <li>Encrypted local storage (AES-256-GCM) for authentication tokens</li>
-              <li>Biometric authentication support</li>
-              <li>Automatic session token refresh and expiration</li>
-              <li>Role-based access control</li>
-              <li>Comprehensive audit logging of record access</li>
-            </ul>
-            <p>
-              While we strive to protect your information, no method of electronic transmission or
-              storage is 100% secure. We cannot guarantee absolute security.
-            </p>
-          </section>
-
-          <section>
-            <h2>6. Data Retention</h2>
-            <p>
-              We retain your personal and health information for as long as your account is active
-              or as needed to provide the Service. Medical records are retained in accordance with
-              applicable healthcare regulations. You may request deletion of your account by
-              contacting us.
-            </p>
-          </section>
-
-          <section>
-            <h2>7. Your Rights</h2>
-            <p>Depending on your jurisdiction, you may have the right to:</p>
-            <ul>
-              <li>Access and review your personal data</li>
-              <li>Correct inaccurate information</li>
-              <li>Request deletion of your data</li>
-              <li>Withdraw consent for data sharing</li>
-              <li>View an audit log of who has accessed your records</li>
-              <li>Export your health data</li>
+              <li>
+                <strong>Identité et coordonnées :</strong> nom, date de naissance, sexe, téléphone,
+                adresse électronique, adresse, contact d'urgence, photo d'identification.
+              </li>
+              <li>
+                <strong>Données de santé :</strong> consultations, diagnostics, allergies,
+                constantes, ordonnances et dispensations, résultats de laboratoire, imagerie et
+                comptes rendus, hospitalisations, soins infirmiers, suivi de grossesse et
+                d'accouchement, vaccinations, consentements aux soins, documents et images
+                médicales.
+              </li>
+              <li>
+                <strong>Données administratives et financières :</strong> numéro de dossier,
+                assurance ou mutuelle et numéro de police, factures, paiements.
+              </li>
+              <li>
+                <strong>Données de compte :</strong> identifiant, mot de passe (conservé sous forme
+                hachée, jamais lisible), préférences de notification, choix de partage, messages
+                échangés avec l'équipe soignante et documents que vous déposez.
+              </li>
+              <li>
+                <strong>Données techniques et de sécurité :</strong> journal des connexions et des
+                consultations de dossier (qui, quand, quelle action), adresse IP, type de
+                navigateur.
+              </li>
+              <li>
+                <strong>Données du personnel des établissements :</strong> identité, fonction,
+                numéro d'ordre professionnel, plannings et rattachements.
+              </li>
             </ul>
           </section>
 
           <section>
-            <h2>8. Children's Privacy</h2>
+            <h2>4. Pourquoi et sur quelle base légale</h2>
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Finalité</th>
+                  <th scope="col">Base légale (loi n° 037-2026/ALP)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Diagnostic, soins, continuité des soins, gestion du service de santé</td>
+                  <td>
+                    Soins par des professionnels de santé tenus au secret (art. 11) ; en urgence,
+                    sauvegarde des intérêts vitaux
+                  </td>
+                </tr>
+                <tr>
+                  <td>Facturation, encaissement, prise en charge par l'assurance ou la mutuelle</td>
+                  <td>Exécution du contrat de soins et obligations comptables légales (art. 11)</td>
+                </tr>
+                <tr>
+                  <td>Compte du portail patient et des applications mobiles</td>
+                  <td>Contrat (conditions générales d'utilisation) et votre consentement</td>
+                </tr>
+                <tr>
+                  <td>
+                    Partage de votre dossier avec un autre établissement, transmission d'une
+                    ordonnance à la pharmacie de votre choix par SMS
+                  </td>
+                  <td>Votre consentement exprès, que vous pouvez retirer</td>
+                </tr>
+                <tr>
+                  <td>
+                    Codes de vérification, rappels de rendez-vous, avis « résultat disponible »
+                  </td>
+                  <td>
+                    Sécurité du compte et soins ; ces messages ne contiennent aucune information
+                    médicale
+                  </td>
+                </tr>
+                <tr>
+                  <td>Traçabilité des accès, sécurité, supervision technique</td>
+                  <td>Obligation de sécurité (art. 23 et 31)</td>
+                </tr>
+              </tbody>
+            </table>
             <p>
-              The Service is intended for users aged 17 and older. We do not knowingly collect
-              personal information from children under 17. If we become aware that we have collected
-              data from a child under 17, we will take steps to delete that information.
+              Vos données ne sont <strong>jamais vendues</strong> ni utilisées pour de la publicité.
+              Aucun message de promotion ne vous est envoyé sans votre accord préalable. Les alertes
+              cliniques de la plateforme sont des aides : la décision appartient toujours au
+              professionnel de santé.
             </p>
           </section>
 
           <section>
-            <h2>9. Third-Party Services</h2>
+            <h2>5. Qui peut voir vos données</h2>
+            <ul>
+              <li>
+                <strong>Le personnel de l'établissement</strong> qui vous soigne, chacun selon son
+                rôle : l'accueil, par exemple, ne voit pas les notes cliniques. Chaque consultation
+                de votre dossier est enregistrée et vous pouvez voir qui l'a consulté depuis votre
+                espace patient.
+              </li>
+              <li>
+                <strong>Un autre établissement</strong> où vous êtes inscrit, seulement si vous
+                n'avez pas désactivé le partage de votre dossier. En cas d'urgence vitale, un accès
+                exceptionnel peut être ouvert ; il est justifié, limité dans le temps et contrôlé.
+              </li>
+              <li>
+                <strong>Votre assurance ou votre mutuelle</strong>, en cas de tiers payant : seules
+                les informations nécessaires à la prise en charge (identité, numéro d'assuré, actes
+                et montants facturés).
+              </li>
+              <li>
+                <strong>La pharmacie de votre choix</strong>, si vous acceptez qu'une ordonnance lui
+                soit transmise : un code de référence et le médicament, jamais votre nom ni votre
+                diagnostic. Les médicaments sensibles ne sont jamais transmis par SMS.
+              </li>
+              <li>
+                <strong>Les prestataires techniques</strong> d'e-Keneya, qui agissent sur ses
+                instructions et sont tenus à la confidentialité : hébergement, envoi des SMS
+                (opérateur de téléphonie), envoi des courriels (fournisseur de messagerie),
+                supervision technique.
+              </li>
+              <li>
+                <strong>Les autorités</strong>, lorsque la loi l'impose (par exemple les
+                déclarations sanitaires, sous forme de statistiques sans identité).
+              </li>
+            </ul>
+          </section>
+
+          <section>
+            <h2>6. Hébergement et transferts hors du Burkina Faso</h2>
             <p>
-              The app uses the following third-party libraries for functionality purposes only (not
-              for advertising or analytics tracking):
+              La plateforme est hébergée par des prestataires d'hébergement en nuage dont les
+              centres de données se trouvent hors du Burkina Faso, notamment aux États-Unis.
+              Certains prestataires d'envoi de SMS et de courriels et de supervision technique sont
+              également situés à l'étranger.
+            </p>
+            <p>
+              La loi n° 037-2026/ALP prévoit que les données de santé identifiantes sont hébergées
+              sur le territoire national sauf dérogation (art. 43), et que tout transfert vers
+              l'étranger est soumis à l'autorisation préalable de l'autorité de protection des
+              données (art. 37 et 46). Les données de patients ne sont hébergées hors du Burkina
+              Faso qu'avec ces autorisations ; à défaut, elles seront hébergées au Burkina Faso. Les
+              échanges sont chiffrés et les journaux envoyés à l'étranger pour la supervision ne
+              contiennent ni nom ni contenu clinique.
+            </p>
+          </section>
+
+          <section>
+            <h2>7. Durées de conservation</h2>
+            <p>
+              Les données sont conservées le temps nécessaire à leur finalité. Faute de durée fixée
+              par un texte burkinabè, e-Keneya retient les durées de référence suivantes, que
+              l'établissement peut adapter lorsqu'une règle l'impose :
             </p>
             <ul>
-              <li>URLSession / Retrofit &amp; OkHttp &mdash; secure API communication</li>
-              <li>iOS Keychain / AndroidX Security-Crypto &mdash; encrypted storage</li>
-              <li>Face ID &amp; Touch ID / AndroidX Biometric &mdash; biometric authentication</li>
+              <li>
+                dossier médical : 10 ans après le dernier contact avec l'établissement ; pour un
+                mineur, jusqu'à 10 ans après sa majorité ;
+              </li>
+              <li>pièces comptables et factures : 10 ans ;</li>
+              <li>journal des accès et de sécurité : 6 ans ;</li>
+              <li>
+                compte du portail patient : tant qu'il est utilisé, puis désactivé après 3 ans sans
+                connexion ;
+              </li>
+              <li>codes de vérification à usage unique : quelques minutes.</li>
             </ul>
             <p>
-              None of these libraries collect, transmit, or share personal data with third parties.
+              Le dossier médical ne peut pas être effacé avant la fin de sa durée de conservation ;
+              les données non médicales (compte, contacts, préférences) peuvent l'être à votre
+              demande.
             </p>
           </section>
 
           <section>
-            <h2>10. Changes to This Policy</h2>
+            <h2>8. Sécurité</h2>
             <p>
-              We may update this Privacy Policy from time to time. We will notify you of any changes
-              by updating the "Last updated" date at the top of this page. Continued use of the
-              Service after changes constitutes acceptance of the updated policy.
+              e-Keneya et les établissements mettent en œuvre des mesures techniques et
+              organisationnelles adaptées aux données de santé : échanges chiffrés, chiffrement des
+              informations les plus sensibles, mots de passe hachés, double authentification pour
+              les comptes d'administration, accès limité selon le rôle et l'établissement, journal
+              des accès, sauvegardes régulières, et personnel tenu au secret professionnel. En cas
+              de violation de données présentant un risque, l'établissement en informe l'autorité de
+              protection des données dans les 48 heures et vous prévient si le risque est élevé ;
+              e-Keneya l'alerte sans délai.
             </p>
           </section>
 
           <section>
-            <h2>11. Contact Us</h2>
-            <p>If you have questions about this Privacy Policy, please contact us at:</p>
+            <h2>9. Mineurs</h2>
+            <p>
+              La majorité est fixée à 18 ans. Le parent ou le représentant légal exerce le droit
+              d'accès d'un mineur (art. 14). Sur le portail et les applications :
+            </p>
             <ul>
-              <li><strong>Company:</strong> Bitnest Technologies</li>
-              <li><strong>Email:</strong> privacy&#64;bitnesttechs.com</li>
-              <li><strong>Website:</strong> https://bitnesttechs.com</li>
+              <li>
+                <strong>Moins de 13 ans :</strong> pas de compte personnel. Le dossier de l'enfant
+                est suivi par son parent ou son tuteur légal.
+              </li>
+              <li>
+                <strong>13 et 14 ans :</strong> un compte personnel en lecture seule peut être
+                ouvert à l'accueil avec un parent. L'adolescent ne peut ni accorder un accès, ni
+                modifier les partages ou les consentements.
+              </li>
+              <li>
+                <strong>15 à 17 ans :</strong> compte personnel. L'adolescent peut seul désactiver
+                un partage et retirer son accord aux SMS et courriels ; tout nouvel accès accordé à
+                un tiers et toute réactivation d'un partage exigent l'accord d'un parent.
+              </li>
+              <li>
+                <strong>18 ans :</strong> les liens avec les parents et les accès qu'ils avaient
+                accordés prennent fin automatiquement.
+              </li>
             </ul>
+            <p>
+              Les informations sensibles (VIH, infections sexuellement transmissibles, grossesse,
+              contraception, violences sexuelles, santé mentale, addictions) ne sont jamais montrées
+              aux mandataires, qu'il s'agisse de parents, de tuteurs ou de proches.
+            </p>
+          </section>
+
+          <section>
+            <h2>10. Vos droits</h2>
+            <p>Conformément à la loi n° 037-2026/ALP, vous disposez des droits suivants :</p>
+            <ul>
+              <li>droit d'être informé de l'usage de vos données (art. 13) ;</li>
+              <li>droit d'accès à vos données et d'en obtenir une copie (art. 14) ;</li>
+              <li>droit de connaître la logique d'un traitement qui vous concerne (art. 15) ;</li>
+              <li>droit d'opposition, pour un motif légitime (art. 16) ;</li>
+              <li>droit de rectification et d'effacement (art. 17) ;</li>
+              <li>droit à la portabilité de vos données (art. 19) ;</li>
+              <li>
+                droit de retirer à tout moment un consentement donné (partage, SMS, courriels), sans
+                effet sur ce qui a été fait auparavant ;
+              </li>
+              <li>
+                en matière médicale, droit de vous opposer à l'accès de vos proches à votre dossier
+                après votre décès, sauf intérêt légitime de vos héritiers (art. 14).
+              </li>
+            </ul>
+            <p>
+              <strong>Comment les exercer :</strong> depuis votre espace patient (rubrique « Accéder
+              à mon dossier ou le rectifier »), auprès de l'accueil ou du service des dossiers de
+              votre établissement de santé, ou en écrivant à e-Keneya à l'adresse
+              <a href="mailto:privacy&#64;bitnesttechs.com">privacy&#64;bitnesttechs.com</a>. Une
+              pièce d'identité peut vous être demandée. Une demande d'accès reçoit une réponse sous
+              30 jours, une demande de rectification sous deux mois au plus.
+            </p>
+            <p>
+              <strong>Réclamation :</strong> vous pouvez saisir l'Autorité de régulation de la
+              communication et du traitement des données à caractère personnel (ARCOD), autorité
+              burkinabè de protection des données qui a succédé à la Commission de l'informatique et
+              des libertés (CIL).
+            </p>
+          </section>
+
+          <section>
+            <h2>11. Navigateur et applications mobiles</h2>
+            <p>
+              Le portail enregistre dans votre navigateur ce qui est nécessaire à son fonctionnement
+              (session de connexion, langue choisie). Il n'utilise aucun cookie publicitaire. Des
+              mesures techniques de performance et d'erreurs sont collectées, après suppression des
+              identifiants. Les applications mobiles e-Keneya utilisent le même service, les mêmes
+              données et la même politique de confidentialité que le portail web.
+            </p>
+          </section>
+
+          <section>
+            <h2>12. Contact et modifications</h2>
+            <p>
+              Pour toute question sur vos données, adressez-vous d'abord à votre établissement de
+              santé, ou écrivez à e-Keneya à
+              <a href="mailto:privacy&#64;bitnesttechs.com">privacy&#64;bitnesttechs.com</a>. Voir
+              aussi les <a routerLink="/mentions-legales">mentions légales</a> et les
+              <a routerLink="/cgu">conditions générales d'utilisation</a>.
+            </p>
+            <p>
+              Cette politique peut évoluer, notamment après sa relecture juridique et les décisions
+              de l'ARCOD. La date de mise à jour figure en haut de la page ; toute modification
+              importante vous est signalée dans l'application.
+            </p>
+          </section>
+        } @else {
+          <section>
+            <h2>1. Who we are</h2>
+            <p>
+              e-Keneya is a digital hospital management platform for clinics and health facilities
+              in Burkina Faso. It brings together the patient record, care, the laboratory, imaging,
+              the pharmacy and billing, plus a patient portal and mobile apps through which patients
+              read their record. e-Keneya is operated by the company BITNEST TECH.
+            </p>
+            <p>
+              This policy explains which personal data is processed, why, by whom, for how long, and
+              how to exercise your rights. It applies to the e-Keneya web portal and to the e-Keneya
+              mobile apps, which use the same service. The French version is the reference text.
+            </p>
+          </section>
+
+          <section>
+            <h2>2. Who is responsible for your data</h2>
+            <ul>
+              <li>
+                <strong>The health facility</strong> that treats you (clinic, hospital, practice) is
+                the <strong>controller</strong> of your medical record, your billing and its staff's
+                access. It decides how this data is used.
+              </li>
+              <li>
+                <strong>e-Keneya (BITNEST TECH)</strong> acts as the facility's
+                <strong>processor</strong> for these records. It hosts and maintains them, only on
+                the facility's instructions, under a written agreement (article 10 of law n°
+                037-2026/ALP).
+              </li>
+              <li>
+                e-Keneya is the <strong>controller</strong> of its own processing, namely the
+                patient portal and mobile app accounts, the technical monitoring of the platform,
+                the management of its client facilities and its information website.
+              </li>
+            </ul>
+          </section>
+
+          <section>
+            <h2>3. The data we process</h2>
+            <ul>
+              <li>
+                <strong>Identity and contact details</strong> such as name, date of birth, sex,
+                phone, e-mail, address, emergency contact and identification photo.
+              </li>
+              <li>
+                <strong>Health data</strong> such as consultations, diagnoses, allergies, vital
+                signs, prescriptions and dispensing, laboratory results, imaging and reports,
+                hospital stays, nursing care, pregnancy and delivery follow-up, immunisations,
+                consents to care, documents and medical images.
+              </li>
+              <li>
+                <strong>Administrative and financial data</strong> such as the record number, the
+                insurer or mutual and policy number, invoices and payments.
+              </li>
+              <li>
+                <strong>Account data</strong> such as your username, your password (stored hashed,
+                never readable), notification preferences, sharing choices, messages exchanged with
+                the care team and documents you upload.
+              </li>
+              <li>
+                <strong>Technical and security data</strong> such as the log of sign-ins and record
+                views (who, when, which action), IP address and browser type.
+              </li>
+              <li>
+                <strong>Data about facility staff</strong> such as identity, job, professional
+                registration number, rosters and assignments.
+              </li>
+            </ul>
+          </section>
+
+          <section>
+            <h2>4. Why, and on what legal basis</h2>
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Purpose</th>
+                  <th scope="col">Legal basis (law n° 037-2026/ALP)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Diagnosis, care, continuity of care, management of the health service</td>
+                  <td>
+                    Care by health professionals bound by secrecy (art. 11), and in an emergency the
+                    protection of vital interests
+                  </td>
+                </tr>
+                <tr>
+                  <td>Billing, payment, cover by the insurer or mutual</td>
+                  <td>Performance of the care contract and legal accounting duties (art. 11)</td>
+                </tr>
+                <tr>
+                  <td>Patient portal and mobile app account</td>
+                  <td>Contract (terms of use) and your consent</td>
+                </tr>
+                <tr>
+                  <td>
+                    Sharing your record with another facility, sending a prescription to the
+                    pharmacy of your choice by SMS
+                  </td>
+                  <td>Your express consent, which you can withdraw</td>
+                </tr>
+                <tr>
+                  <td>Verification codes, appointment reminders, "result available" notices</td>
+                  <td>Account security and care. These messages contain no medical information</td>
+                </tr>
+                <tr>
+                  <td>Access tracing, security, technical monitoring</td>
+                  <td>Security obligation (art. 23 and 31)</td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              Your data is <strong>never sold</strong> and never used for advertising. No
+              promotional message is sent to you without your prior consent. The platform's clinical
+              alerts are aids only. The decision always belongs to the health professional.
+            </p>
+          </section>
+
+          <section>
+            <h2>5. Who can see your data</h2>
+            <ul>
+              <li>
+                <strong>The staff of the facility</strong> that treats you, each according to their
+                role (the front desk, for example, does not see clinical notes). Every view of your
+                record is logged, and you can see who viewed it from your patient space.
+              </li>
+              <li>
+                <strong>Another facility</strong> where you are registered, only if you have not
+                switched off the sharing of your record. In a life-threatening emergency an
+                exceptional access can be opened. It is justified, time-limited and reviewed.
+              </li>
+              <li>
+                <strong>Your insurer or mutual</strong>, when it pays the facility directly, and
+                only the information needed for cover (identity, member number, billed services and
+                amounts).
+              </li>
+              <li>
+                <strong>The pharmacy of your choice</strong>, if you agree that a prescription be
+                sent to it. It receives a reference code and the medicine, never your name or
+                diagnosis. Sensitive medicines are never sent by SMS.
+              </li>
+              <li>
+                <strong>e-Keneya's technical providers</strong>, acting on its instructions and
+                bound by confidentiality, for hosting, sending SMS (a telephone operator), sending
+                e-mail (an e-mail provider) and technical monitoring.
+              </li>
+              <li>
+                <strong>Public authorities</strong>, when the law requires it (for example public
+                health reporting, as statistics without identity).
+              </li>
+            </ul>
+          </section>
+
+          <section>
+            <h2>6. Hosting and transfers outside Burkina Faso</h2>
+            <p>
+              The platform is hosted by cloud providers whose data centres are outside Burkina Faso,
+              notably in the United States. Some SMS, e-mail and technical monitoring providers are
+              also located abroad.
+            </p>
+            <p>
+              Law n° 037-2026/ALP provides that identifiable health data is hosted in the national
+              territory unless an exemption is granted (art. 43), and that any transfer abroad needs
+              the prior authorisation of the data protection authority (art. 37 and 46). Patient
+              data is hosted outside Burkina Faso only with these authorisations. Failing them, it
+              will be hosted in Burkina Faso. Exchanges are encrypted, and the logs sent abroad for
+              monitoring contain neither names nor clinical content.
+            </p>
+          </section>
+
+          <section>
+            <h2>7. How long data is kept</h2>
+            <p>
+              Data is kept only as long as its purpose requires. As no Burkinabe text sets a period,
+              e-Keneya uses the following reference periods, which the facility may adapt where a
+              rule requires it.
+            </p>
+            <ul>
+              <li>
+                Medical record, 10 years after the last contact with the facility (for a minor,
+                until 10 years after coming of age).
+              </li>
+              <li>Accounting records and invoices, 10 years.</li>
+              <li>Access and security log, 6 years.</li>
+              <li>
+                Patient portal account, while in use, then deactivated after 3 years without
+                sign-in.
+              </li>
+              <li>One-time verification codes, a few minutes.</li>
+            </ul>
+            <p>
+              The medical record cannot be erased before the end of its retention period.
+              Non-medical data (account, contacts, preferences) can be erased at your request.
+            </p>
+          </section>
+
+          <section>
+            <h2>8. Security</h2>
+            <p>
+              e-Keneya and the facilities apply technical and organisational measures suited to
+              health data. Exchanges are encrypted, the most sensitive information is encrypted,
+              passwords are hashed, administration accounts use two-factor authentication, access is
+              limited by role and by facility, access is logged, backups are made regularly, and
+              staff are bound by professional secrecy. If a data breach creates a risk, the facility
+              informs the data protection authority within 48 hours and tells you if the risk is
+              high. e-Keneya alerts the facility without delay.
+            </p>
+          </section>
+
+          <section>
+            <h2>9. Minors</h2>
+            <p>
+              The age of majority is 18. A parent or legal representative exercises a minor's right
+              of access (art. 14). On the portal and the apps the following applies.
+            </p>
+            <ul>
+              <li>
+                <strong>Under 13</strong> - no personal account. The child's record is followed by a
+                parent or legal guardian.
+              </li>
+              <li>
+                <strong>Aged 13 and 14</strong> - a read-only personal account can be opened at the
+                front desk with a parent. The teenager can neither grant access nor change sharing
+                or consents.
+              </li>
+              <li>
+                <strong>Aged 15 to 17</strong> - a personal account. The teenager may alone switch
+                sharing off and withdraw consent to SMS and e-mail. Any new access granted to
+                someone else, and switching sharing back on, need a parent's approval.
+              </li>
+              <li>
+                <strong>At 18</strong> - links with parents, and the access they had granted, end
+                automatically.
+              </li>
+            </ul>
+            <p>
+              Sensitive information (HIV, sexually transmitted infections, pregnancy, contraception,
+              sexual violence, mental health, addiction) is never shown to proxies, whether parents,
+              guardians or relatives.
+            </p>
+          </section>
+
+          <section>
+            <h2>10. Your rights</h2>
+            <p>Under law n° 037-2026/ALP you have the following rights.</p>
+            <ul>
+              <li>To be informed of how your data is used (art. 13).</li>
+              <li>To access your data and obtain a copy (art. 14).</li>
+              <li>To know the logic of a processing that concerns you (art. 15).</li>
+              <li>To object, on legitimate grounds (art. 16).</li>
+              <li>To have your data corrected or erased (art. 17).</li>
+              <li>To data portability (art. 19).</li>
+              <li>
+                To withdraw a consent at any time (sharing, SMS, e-mail), without affecting what was
+                done before.
+              </li>
+              <li>
+                In medical matters, to object to your relatives accessing your record after your
+                death, unless your heirs have a legitimate interest (art. 14).
+              </li>
+            </ul>
+            <p>
+              <strong>How to exercise them.</strong> From your patient space ("Access or correct my
+              record"), at the front desk or records office of your health facility, or by writing
+              to e-Keneya at
+              <a href="mailto:privacy&#64;bitnesttechs.com">privacy&#64;bitnesttechs.com</a>. Proof
+              of identity may be requested. An access request is answered within 30 days, a
+              correction request within two months at most.
+            </p>
+            <p>
+              <strong>Complaints.</strong> You can refer the matter to the ARCOD (Autorité de
+              régulation de la communication et du traitement des données à caractère personnel),
+              the Burkinabe data protection authority that succeeded the CIL (Commission de
+              l'informatique et des libertés).
+            </p>
+          </section>
+
+          <section>
+            <h2>11. Browser and mobile apps</h2>
+            <p>
+              The portal stores in your browser what it needs to work (sign-in session, chosen
+              language). It uses no advertising cookies. Technical performance and error
+              measurements are collected after identifiers are removed. The e-Keneya mobile apps use
+              the same service, the same data and the same privacy policy as the web portal.
+            </p>
+          </section>
+
+          <section>
+            <h2>12. Contact and changes</h2>
+            <p>
+              For any question about your data, contact your health facility first, or write to
+              e-Keneya at
+              <a href="mailto:privacy&#64;bitnesttechs.com">privacy&#64;bitnesttechs.com</a>. See
+              also the <a routerLink="/mentions-legales">legal notice</a> and the
+              <a routerLink="/cgu">terms of use</a>.
+            </p>
+            <p>
+              This policy may change, in particular after its legal review and decisions of the
+              ARCOD. The date of the last update is shown at the top of the page, and any
+              significant change is announced in the application.
+            </p>
           </section>
         }
-
-        <!-- ═══ FRANÇAIS ═══ -->
-        @if (lang === 'fr') {
-          <h1>Politique de Confidentialité</h1>
-          <p class="last-updated">Dernière mise à jour : 3 avril 2026</p>
-
-          <section>
-            <h2>1. Introduction</h2>
-            <p>
-              Bitnest Technologies (« nous », « notre ») exploite l'application mobile MediHub
-              Patient et la plateforme web MediHub (collectivement, le « Service »). Cette Politique
-              de Confidentialité explique comment nous collectons, utilisons, divulguons et
-              protégeons vos informations personnelles et de santé lorsque vous utilisez notre
-              Service.
-            </p>
-            <p>
-              En utilisant le Service, vous acceptez la collecte et l'utilisation des informations
-              conformément à cette politique. Si vous n'êtes pas d'accord, veuillez ne pas utiliser
-              le Service.
-            </p>
-          </section>
-
-          <section>
-            <h2>2. Informations que Nous Collectons</h2>
-
-            <h3>2.1 Informations personnelles</h3>
-            <ul>
-              <li>Nom complet, date de naissance, genre</li>
-              <li>Adresse e-mail et numéro de téléphone</li>
-              <li>Adresse postale et code postal</li>
-              <li>Coordonnées du contact d'urgence</li>
-            </ul>
-
-            <h3>2.2 Informations médicales et de santé</h3>
-            <ul>
-              <li>Numéro de dossier médical (NIP)</li>
-              <li>Groupe sanguin, allergies et antécédents médicaux</li>
-              <li>Rendez-vous, consultations et résumés de visites</li>
-              <li>Résultats de laboratoire, rapports d'imagerie et signes vitaux</li>
-              <li>Ordonnances et historique des médicaments</li>
-              <li>Dossiers de vaccination et plans de traitement</li>
-              <li>Références et notes de consultation</li>
-            </ul>
-
-            <h3>2.3 Informations financières</h3>
-            <ul>
-              <li>Assureur et numéro de police</li>
-              <li>Factures et historique des paiements</li>
-            </ul>
-
-            <h3>2.4 Informations sur l'appareil et l'utilisation</h3>
-            <ul>
-              <li>Type d'appareil, système d'exploitation et version de l'application</li>
-              <li>État de la connectivité réseau</li>
-              <li>
-                État de l'authentification biométrique (empreinte/visage ; les données biométriques
-                sont stockées sur l'appareil uniquement et ne sont jamais transmises à nos serveurs)
-              </li>
-            </ul>
-
-            <h3>2.5 Données de communication</h3>
-            <ul>
-              <li>Messages échangés avec les prestataires de soins via le chat intégré</li>
-              <li>Préférences et historique des notifications</li>
-            </ul>
-
-            <h3>2.6 Documents et fichiers</h3>
-            <ul>
-              <li>
-                Photos et documents que vous téléchargez (ex. : cartes d'assurance, documents
-                médicaux)
-              </li>
-            </ul>
-          </section>
-
-          <section>
-            <h2>3. Comment Nous Utilisons Vos Informations</h2>
-            <p>Nous utilisons les informations collectées pour :</p>
-            <ul>
-              <li>Fournir, exploiter et maintenir le Service</li>
-              <li>Afficher vos dossiers médicaux, rendez-vous et données de santé</li>
-              <li>Permettre la communication sécurisée avec vos prestataires de soins</li>
-              <li>Traiter les informations de facturation et d'assurance</li>
-              <li>Envoyer des rappels de rendez-vous et des notifications de santé</li>
-              <li>Authentifier votre identité via connexion biométrique ou par mot de passe</li>
-              <li>Gérer le consentement pour le partage de dossiers inter-hospitalier</li>
-              <li>Maintenir les journaux d'audit des accès à vos dossiers médicaux</li>
-              <li>Améliorer et optimiser le Service</li>
-            </ul>
-          </section>
-
-          <section>
-            <h2>4. Partage et Divulgation des Données</h2>
-            <p>
-              Nous ne vendons pas vos informations personnelles ou de santé. Nous pouvons partager
-              des données avec :
-            </p>
-            <ul>
-              <li>
-                <strong>Prestataires de soins :</strong> Médecins, infirmiers et personnel impliqués
-                dans vos soins dans les hôpitaux participants
-              </li>
-              <li>
-                <strong>Partage inter-hospitalier :</strong> Uniquement lorsque vous donnez votre
-                consentement explicite via notre fonctionnalité de gestion du consentement
-              </li>
-              <li>
-                <strong>Prestataires de services :</strong> Tiers de confiance qui assistent dans
-                l'exploitation du Service (hébergement, infrastructure), liés par des accords de
-                confidentialité
-              </li>
-              <li>
-                <strong>Obligations légales :</strong> Lorsque requis par la loi, la réglementation
-                ou une procédure judiciaire
-              </li>
-            </ul>
-          </section>
-
-          <section>
-            <h2>5. Sécurité des Données</h2>
-            <p>
-              Nous mettons en œuvre des mesures de sécurité conformes aux normes de l'industrie :
-            </p>
-            <ul>
-              <li>Transmission de données chiffrée (HTTPS/TLS)</li>
-              <li>Stockage local chiffré (AES-256-GCM) pour les jetons d'authentification</li>
-              <li>Support de l'authentification biométrique</li>
-              <li>Rafraîchissement et expiration automatiques des jetons de session</li>
-              <li>Contrôle d'accès basé sur les rôles</li>
-              <li>Journalisation complète des audits d'accès aux dossiers</li>
-            </ul>
-            <p>
-              Bien que nous nous efforcions de protéger vos informations, aucune méthode de
-              transmission électronique ou de stockage n'est sécurisée à 100 %. Nous ne pouvons
-              garantir une sécurité absolue.
-            </p>
-          </section>
-
-          <section>
-            <h2>6. Conservation des Données</h2>
-            <p>
-              Nous conservons vos informations personnelles et de santé tant que votre compte est
-              actif ou aussi longtemps que nécessaire pour fournir le Service. Les dossiers médicaux
-              sont conservés conformément aux réglementations de santé applicables. Vous pouvez
-              demander la suppression de votre compte en nous contactant.
-            </p>
-          </section>
-
-          <section>
-            <h2>7. Vos Droits</h2>
-            <p>Selon votre juridiction, vous pouvez avoir le droit de :</p>
-            <ul>
-              <li>Accéder à vos données personnelles et les consulter</li>
-              <li>Corriger les informations inexactes</li>
-              <li>Demander la suppression de vos données</li>
-              <li>Retirer votre consentement au partage de données</li>
-              <li>Consulter un journal d'audit des accès à vos dossiers</li>
-              <li>Exporter vos données de santé</li>
-            </ul>
-          </section>
-
-          <section>
-            <h2>8. Vie Privée des Enfants</h2>
-            <p>
-              Le Service est destiné aux utilisateurs âgés de 17 ans et plus. Nous ne collectons pas
-              sciemment d'informations personnelles auprès d'enfants de moins de 17 ans. Si nous
-              apprenons que nous avons collecté des données d'un enfant de moins de 17 ans, nous
-              prendrons des mesures pour supprimer ces informations.
-            </p>
-          </section>
-
-          <section>
-            <h2>9. Services Tiers</h2>
-            <p>
-              L'application utilise les bibliothèques tierces suivantes à des fins de fonctionnalité
-              uniquement (pas pour la publicité ni le suivi analytique) :
-            </p>
-            <ul>
-              <li>URLSession / Retrofit &amp; OkHttp &mdash; communication API sécurisée</li>
-              <li>Trousseau iOS / AndroidX Security-Crypto &mdash; stockage chiffré</li>
-              <li>
-                Face ID &amp; Touch ID / AndroidX Biometric &mdash; authentification biométrique
-              </li>
-            </ul>
-            <p>
-              Aucune de ces bibliothèques ne collecte, ne transmet ni ne partage de données
-              personnelles avec des tiers.
-            </p>
-          </section>
-
-          <section>
-            <h2>10. Modifications de cette Politique</h2>
-            <p>
-              Nous pouvons mettre à jour cette Politique de Confidentialité de temps à autre. Nous
-              vous informerons de tout changement en mettant à jour la date de « Dernière mise à
-              jour » en haut de cette page. L'utilisation continue du Service après les
-              modifications constitue une acceptation de la politique mise à jour.
-            </p>
-          </section>
-
-          <section>
-            <h2>11. Nous Contacter</h2>
-            <p>
-              Si vous avez des questions sur cette Politique de Confidentialité, contactez-nous :
-            </p>
-            <ul>
-              <li><strong>Société :</strong> Bitnest Technologies</li>
-              <li><strong>E-mail :</strong> privacy&#64;bitnesttechs.com</li>
-              <li><strong>Site web :</strong> https://bitnesttechs.com</li>
-            </ul>
-          </section>
-        }
-      </div>
+      </app-legal-page>
     </main>
   `,
-  changeDetection: ChangeDetectionStrategy.Eager,
-  styles: [
-    `
-      .privacy-policy {
-        max-width: 800px;
-        margin: 0 auto;
-        padding: 40px 20px;
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-        color: #333;
-        line-height: 1.7;
-      }
-      .lang-toggle {
-        display: flex;
-        justify-content: flex-end;
-        gap: 8px;
-        margin-bottom: 8px;
-      }
-      .lang-toggle button {
-        padding: 6px 16px;
-        border: 1px solid #d1d5db;
-        border-radius: 6px;
-        background: #f9fafb;
-        color: var(--text-secondary);
-        font-size: 0.85rem;
-        cursor: pointer;
-        transition: all 0.2s;
-      }
-      .lang-toggle button.active {
-        background: var(--primary);
-        color: #fff;
-        border-color: var(--primary);
-      }
-      h1 {
-        font-size: 2rem;
-        margin-bottom: 4px;
-        color: #1a1a2e;
-      }
-      .last-updated {
-        color: #666;
-        font-size: 0.9rem;
-        margin-bottom: 32px;
-      }
-      h2 {
-        font-size: 1.3rem;
-        margin-top: 32px;
-        margin-bottom: 12px;
-        color: #1a1a2e;
-      }
-      h3 {
-        font-size: 1.1rem;
-        margin-top: 16px;
-        margin-bottom: 8px;
-        color: #444;
-      }
-      ul {
-        padding-left: 24px;
-      }
-      li {
-        margin-bottom: 6px;
-      }
-      section {
-        margin-bottom: 16px;
-      }
-    `,
-  ],
 })
 export class PrivacyPolicyComponent {
-  lang: 'en' | 'fr' = 'en';
-
-  constructor() {
-    this.lang = initialPolicyLang();
-  }
-
-  setLang(lang: 'en' | 'fr') {
-    this.lang = lang;
-  }
-}
-
-/**
- * QA D5008 (r82): the portal's language decides first: a user who chose English read
- * the whole policy in French because the browser's own language is French. The policy
- * exists in English and French; Spanish reads the English text. Without a choice made
- * in the portal, the browser's language decides, as before.
- */
-export function initialPolicyLang(
-  choice: string | null = explicitLangChoice(),
-  browserLang: string = typeof navigator === 'undefined' ? '' : navigator.language || '',
-): 'en' | 'fr' {
-  if (choice === 'fr') return 'fr';
-  if (choice === 'en' || choice === 'es') return 'en';
-  return browserLang.toLowerCase().startsWith('fr') ? 'fr' : 'en';
+  protected readonly lang = signal(initialLegalLang());
 }

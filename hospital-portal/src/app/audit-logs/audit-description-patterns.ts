@@ -902,6 +902,17 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     params: ['from', 'to'],
     localise: { from: 'enum', to: 'enum' },
   },
+  // QA D6501: who may enter a test's results changed (lab director only).
+  {
+    key: 'AUDIT.DESC.POINT_OF_CARE_SET',
+    re: /^Lab test marked point-of-care$/,
+    params: [],
+  },
+  {
+    key: 'AUDIT.DESC.POINT_OF_CARE_CLEARED',
+    re: /^Lab test no longer point-of-care$/,
+    params: [],
+  },
   {
     key: 'AUDIT.DESC.PATIENT_LINKED',
     re: /^Patient linked to hospital '(.*)'$/,
