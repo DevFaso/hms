@@ -2480,6 +2480,10 @@ test.describe('r94 populated layout regressions', () => {
       );
       const found = await auditLayout(page);
       expect(found, formatOffenders(found)).toEqual([]);
+      await page.getByTestId('refund-request-open').click();
+      const backdrop = page.locator('.modal-backdrop').filter({ has: page.getByTestId('refund-request-dialog') });
+      await expect(backdrop).toBeVisible();
+      await expect.poll(() => backdrop.boundingBox()).toEqual({ x: 0, y: 0, width, height: 1000 });
     });
 
     test(`proxy appointments and medications have styled readable cells at ${width}`, async ({

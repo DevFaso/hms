@@ -316,7 +316,6 @@
 
 .panel-body {
   padding: 1.5rem;
-  container: invoice-detail / inline-size;
 
   /* QA D2462 (r64): the payments table's Statut fits the drawer at 1024. */
   @media (max-width: 1279px) {
