@@ -4,6 +4,24 @@ import { storedLang } from './app-locale';
 import { FrenchPreposition } from './french-phrase';
 import { FrenchPhrasePipe } from '../pipes/french-phrase.pipe';
 
+// Translation parameters explicitly named for a place can contract an article.
+const PLACE_PARAMETERS = new Set([
+  'hospital',
+  'hospitalName',
+  'ward',
+  'wardName',
+  'service',
+  'serviceName',
+  'centre',
+  'centreName',
+  'facility',
+  'facilityName',
+  'pharmacy',
+  'pharmacyName',
+  'department',
+  'departmentName',
+]);
+
 @Injectable()
 export class FrenchTranslateParser extends TranslateDefaultParser {
   private readonly phrases = new FrenchPhrasePipe();
@@ -19,7 +37,11 @@ export class FrenchTranslateParser extends TranslateDefaultParser {
         const replacement = this.getInterpolationReplacement(params, preposition ? phraseKey : key);
         if (replacement === undefined) return original;
         return preposition
-          ? this.phrases.transform(replacement, preposition as FrenchPreposition)
+          ? this.phrases.transform(
+              replacement,
+              preposition as FrenchPreposition,
+              PLACE_PARAMETERS.has(phraseKey),
+            )
           : replacement;
       },
     );

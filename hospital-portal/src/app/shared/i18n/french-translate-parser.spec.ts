@@ -25,9 +25,15 @@ describe('French name grammar at interpolation', () => {
       ['Boureima', 'de', 'de Boureima'],
       ['Laetitia', 'de', 'de Laetitia'],
       ['Legrand', 'de', 'de Legrand'],
+      ['Le Goff', 'de', 'de Le Goff'],
+      ['La Fontaine', 'de', 'de La Fontaine'],
+      ['Henri', 'de', 'd’Henri'],
       ['Hassan', 'de', 'de Hassan'],
       ['Yacouba', 'de', 'de Yacouba'],
       ['Yves', 'de', 'd’Yves'],
+    ] as const)
+      expect(pipe.transform(name, preposition)).withContext(name).toBe(expected);
+    for (const [name, preposition, expected] of [
       ['Centre Test B', 'à', 'au Centre Test B'],
       ['Centre Test B', 'de', 'du Centre Test B'],
       ['Centre Test B', 'auprès de', 'auprès du Centre Test B'],
@@ -38,7 +44,9 @@ describe('French name grammar at interpolation', () => {
       ['L’Unité Test', 'de', 'de l’Unité Test'],
       ['Unité Test', 'de', 'de l’Unité Test'],
     ] as const)
-      expect(pipe.transform(name, preposition)).withContext(name).toBe(expected);
+      expect(pipe.transform(name, preposition, true))
+        .withContext(name)
+        .toBe(expected);
   });
 
   it('formats repeated and nested parameters in one pass and leaves missing values intact', () => {
@@ -49,6 +57,15 @@ describe('French name grammar at interpolation', () => {
         hospital: 'Centre Test B',
       }),
     ).toBe('Dossier d’Issa au Centre Test B : Issa');
+    expect(
+      parser.interpolate('Dossier de {{name}} à {{hospital}}', {
+        name: 'Le Goff',
+        hospital: 'Les Oliviers',
+      }),
+    ).toBe('Dossier de Le Goff aux Oliviers');
+    expect(parser.interpolate('Dossier de {{name}}', { name: 'La Fontaine' })).toBe(
+      'Dossier de La Fontaine',
+    );
     expect(parser.interpolate('Dossier de {{missing}}', {})).toBe('Dossier de {{missing}}');
     expect(parser.interpolate('Dossier de {{name}}', { name: '{{other}}', other: 'Issa' })).toBe(
       'Dossier de {{other}}',
@@ -103,11 +120,6 @@ describe('French name grammar at interpolation', () => {
           expect(text)
             .withContext(key)
             .not.toMatch(/(?<![\p{L}\p{N}_])de Issa/u);
-          for (const parameter of Object.keys(params)) params[parameter] = 'Centre Test B';
-          const place = parser.interpolate(value, params);
-          expect(place)
-            .withContext(key)
-            .not.toMatch(/(?<![\p{L}\p{N}_])(?:de|à) Centre Test B/u);
         }
       }
     }

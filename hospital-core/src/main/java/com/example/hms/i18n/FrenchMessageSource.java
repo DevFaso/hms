@@ -36,10 +36,10 @@ public class FrenchMessageSource extends ReloadableResourceBundleMessageSource {
         MessageFormat original = super.resolveCode(code, locale);
         Object[] args = formattingArguments.get();
         if (original == null || !locale.getLanguage().equals("fr") || args == null) return original;
-        return withNameGrammar(original, locale, args);
+        return withNameGrammar(code, original, locale, args);
     }
 
-    private MessageFormat withNameGrammar(MessageFormat original, Locale locale, Object[] args) {
+    private MessageFormat withNameGrammar(String code, MessageFormat original, Locale locale, Object[] args) {
         String message = original.toPattern();
         StringBuilder pattern = new StringBuilder();
         List<Replacement> replacements = new ArrayList<>();
@@ -53,7 +53,7 @@ public class FrenchMessageSource extends ReloadableResourceBundleMessageSource {
             if (prefix.find()) {
                 pattern.append(message, copied, copied + prefix.start());
                 pattern.append(argument.token());
-                replacements.add(new Replacement(argument.element(), prefix.group(1)));
+                replacements.add(new Replacement(argument.element(), prefix.group(1), isPlace(code, argumentIndex)));
                 copied = argument.end();
             }
         }
@@ -61,7 +61,7 @@ public class FrenchMessageSource extends ReloadableResourceBundleMessageSource {
         pattern.append(message, copied, message.length());
         MessageFormat result = super.createMessageFormat(pattern.toString(), locale);
         for (Replacement replacement : replacements) {
-            result.setFormat(replacement.element(), new NameFormat(replacement.preposition(), locale));
+            result.setFormat(replacement.element(), new NameFormat(replacement, locale, SmsTemplateKeys.isOutbound(code)));
         }
         return result;
     }
@@ -83,22 +83,38 @@ public class FrenchMessageSource extends ReloadableResourceBundleMessageSource {
     }
 
     private record Argument(int element, int start, int end, String token) { }
-    private record Replacement(int element, String preposition) { }
+    // Positional bundle arguments have no names. Mark only documented place slots.
+    private static boolean isPlace(String code, int index) {
+        return index == switch (code) {
+            case "sms.pharmacy.dispensed", "sms.pharmacy.readyForCollection", "sms.pharmacy.readyReminder",
+                "sms.pharmacy.readyCancelled", "sms.activation.staff" -> 1;
+            case "sms.activation.registrar", "sms.appointment.reminder", "sms.appointment.confirmation",
+                "sms.waitlist.offer", "email.patient.appointmentReminder.body" -> 2;
+            case "breakGlass.patient.optOutOverridden", "sms.recall.due", "sms.activation.patient",
+                "sms.pharmacy.outOfStock.partner", "email.patient.resultAvailable.body",
+                "labor.transfer.notice.in", "labor.transfer.notice.leftWithoutHandover" -> 0;
+            default -> -1;
+        };
+    }
+
+    private record Replacement(int element, String preposition, boolean place) { }
 
     private static final class NameFormat extends Format {
         private static final long serialVersionUID = 1L;
-        private final String preposition;
+        private final Replacement replacement;
+        private final char apostrophe;
         private final MessageFormat plain;
 
-        private NameFormat(String preposition, Locale locale) {
-            this.preposition = preposition;
+        private NameFormat(Replacement replacement, Locale locale, boolean sms) {
+            this.replacement = replacement;
+            this.apostrophe = sms ? '\'' : '’';
             this.plain = new MessageFormat("{0}", locale);
         }
 
         @Override
         public StringBuffer format(Object value, StringBuffer target, FieldPosition position) {
             String displayed = plain.format(new Object[]{value});
-            return target.append(FrenchPhrase.format(displayed, preposition));
+            return target.append(FrenchPhrase.format(displayed, replacement.preposition(), replacement.place(), apostrophe));
         }
 
         @Override

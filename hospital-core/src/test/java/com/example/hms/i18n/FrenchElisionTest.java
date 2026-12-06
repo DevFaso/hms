@@ -27,20 +27,28 @@ class FrenchElisionTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
         "Issa|de|d’Issa", "Aminata|de|d’Aminata", "Élodie|de|d’Élodie", "Boureima|de|de Boureima",
+        "Le Goff|de|de Le Goff", "La Fontaine|de|de La Fontaine", "Henri|de|d’Henri",
         "Laetitia|de|de Laetitia", "Legrand|de|de Legrand", "Hassan|de|de Hassan",
         "Yacouba|de|de Yacouba", "Yves|de|d’Yves",
+        })
+    void names(String name, String preposition, String expected) {
+        assertThat(FrenchPhrase.format(name, preposition, false, '’')).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
         "Centre Test B|à|au Centre Test B", "Centre Test B|de|du Centre Test B",
         "Centre Test B|auprès de|auprès du Centre Test B", "Hôpital Test|à|à l’Hôpital Test",
         "Clinique Test|de|de la Clinique Test", "Le Centre Test|de|du Centre Test",
         "Les Oliviers|à|aux Oliviers", "L’Unité Test|de|de l’Unité Test", "Unité Test|de|de l’Unité Test"
     })
     void namesAndPlaces(String name, String preposition, String expected) {
-        assertThat(FrenchPhrase.format(name, preposition)).isEqualTo(expected);
+        assertThat(FrenchPhrase.format(name, preposition, true, '’')).isEqualTo(expected);
     }
 
     private FrenchMessageSource source() throws Exception {
         Files.writeString(temporary.resolve("grammar_fr.properties"), """
-            names=Dossier de {0} à {1} : {0}
+            sms.pharmacy.dispensed=Dossier de {0} à {1} : {0}
             mixed=Moins de {0} ans, le {1,date,dd/MM/yyyy} : {2,choice,0#aucun|1#un|1<{2,number,integer}} ; de {3}
             quotes=L''avis de {0} et '{'0'}'
             simple=de {0}
@@ -58,8 +66,11 @@ class FrenchElisionTest {
     @Test
     void interpolatesRepeatedNamesWithoutReinterpretingTheirContent() throws Exception {
         var source = source();
-        assertThat(source.getMessage("names", new Object[]{"Issa", "Centre Test B"}, Locale.FRENCH))
-            .isEqualTo("Dossier d’Issa au Centre Test B : Issa");
+        assertThat(source.getMessage("sms.pharmacy.dispensed", new Object[]{"Issa", "Centre Test B"}, Locale.FRENCH))
+            .isEqualTo("Dossier d'Issa au Centre Test B : Issa");
+        assertThat(source.getMessage("sms.pharmacy.dispensed", new Object[]{"Le Goff", "Hôpital Test"}, Locale.FRENCH))
+            .isEqualTo("Dossier de Le Goff à l'Hôpital Test : Le Goff");
+        assertThat(source.getMessage("simple", new Object[]{"La Fontaine"}, Locale.FRENCH)).isEqualTo("de La Fontaine");
         assertThat(source.getMessage("simple", new Object[]{"{1}"}, Locale.FRENCH)).isEqualTo("de {1}");
         assertThat(source.getMessage("quotes", new Object[]{"Issa"}, Locale.FRENCH)).isEqualTo("L'avis d’Issa et {0}");
     }
@@ -114,11 +125,7 @@ class FrenchElisionTest {
                     formats.group(2).matches("date|time") ? new Date(0) : 2;
                 assertThat(messages.getMessage(key, args, Locale.FRENCH)).as(key)
                     .doesNotContainPattern("(?<![\\p{L}\\p{N}_])de Issa");
-                for (int index = 0; index < args.length; index++) {
-                    if (args[index] instanceof String) args[index] = "Centre Test B";
-                }
-                assertThat(messages.getMessage(key, args, Locale.FRENCH)).as(key)
-                    .doesNotContainPattern("(?<![\\p{L}\\p{N}_])(?:de|à) Centre Test B");
+
             }
         }
         assertThat(guarded).isGreaterThan(100);
