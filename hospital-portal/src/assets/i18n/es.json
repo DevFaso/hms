@@ -3367,7 +3367,7 @@
     "REMOVE_ATTACHMENT": "Quitar adjunto",
     "SEARCH_CONVERSATIONS": "Buscar conversaciones...",
     "SEARCH_USERS": "Buscar usuarios...",
-    "SELECT_CONVERSATION": "Seleccione una conversación",
+    "SELECT_CONVERSATION": "Choose a conversation",
     "SELECT_CONVERSATION_HINT": "Elija una conversación para empezar a chatear",
     "SEND_FAILED": "Error al enviar el mensaje",
     "START_CONVERSATION": "Iniciar conversación",
@@ -3654,7 +3654,7 @@
     "CANCELLED_THIS_WEEK": "Cancelados esta semana",
     "CHECKED_IN": "Registrado",
     "CLINICAL_ALERTS": "Alertas clínicas",
-    "CLINICAL_INBOX": "Bandeja clínica",
+    "CLINICAL_INBOX": "Inbox",
     "COLLECTION_RATE": "Tasa de cobro",
     "COMPLETED_TODAY": "Completados hoy",
     "CONSULTATION_BACKLOG": "Interconsultas pendientes",
@@ -3759,7 +3759,7 @@
     "ON_CALL": "De guardia",
     "ON_LEAVE_TODAY": "De permiso hoy",
     "ON_SHIFT_TODAY": "En turno hoy",
-    "OPEN": "Abrir",
+    "OPEN": "Open",
     "OPEN_BALANCE": "Saldo pendiente",
     "OPEN_BEDS": "Camas disponibles",
     "OPEN_CHART": "Abrir historia",
@@ -3883,7 +3883,7 @@
     "SAFETY_ALERTS": "Alertas de seguridad",
     "SCHEDULE": "Agenda",
     "SCHEDULE_NOW": "Programar ahora",
-    "SCHEDULE_PROGRESS": "Progreso del\nHorario",
+    "SCHEDULE_PROGRESS": "Schedule progress",
     "SEARCH_PATIENTS": "Buscar pacientes…",
     "SLA_OVERDUE": "SLA VENCIDO",
     "SNAPSHOT_LOAD_ERROR": "No se pudo abrir este resumen.",
@@ -4369,7 +4369,7 @@
     "REFRESH": "Actualizar",
     "LOADED_TOTAL": "Consultas cargadas",
     "VIEW_ALL": "Ver todos los registros",
-    "PATIENT_LIST": "Lista de pacientes",
+    "PATIENT_LIST": "Consultations",
     "RESULT_COUNT": "{{count}} consultas coincidentes",
     "ALL_TYPES": "Todos los tipos",
     "ALL_DEPARTMENTS": "Todos los servicios",
@@ -4395,7 +4395,9 @@
     "NOTE_STATUS_SIGNED": "Nota firmada",
     "NOTE_STATUS_UNSIGNED": "Nota sin firmar",
     "ADDENDUM_ATTEST": "I attest this addendum is accurate to the best of my knowledge.",
-    "ADDENDUM_ATTEST_HINT": "An attested addendum is signed and becomes visible to the patient in their visit summary. Leave it unticked for an internal addendum the care team only sees."
+    "ADDENDUM_ATTEST_HINT": "An attested addendum is signed and becomes visible to the patient in their visit summary. Leave it unticked for an internal addendum the care team only sees.",
+    "CANCELLED": "Cancelled",
+    "LEFT_WITHOUT_BEING_SEEN": "Left without being seen"
   },
   "FCP": {
     "CONFIRM_PASSWORD": "Confirmar contraseña",
@@ -9449,7 +9451,8 @@
     "REFILLS_ALLOWED_INVALID": "El número de renovaciones es un número entero, de 0 a {{max}}.",
     "PRINT_ORDONNANCE": "Imprimir la receta",
     "ORDONNANCE_FAILED": "No se pudo imprimir la receta. Inténtelo de nuevo.",
-    "SMS_SENSITIVE": "Sensible: no enviar nunca a una farmacia por SMS"
+    "SMS_SENSITIVE": "Sensible: no enviar nunca a una farmacia por SMS",
+    "CREATED_DATE": "Created on"
   },
   "PROFILE": {
     "RECOVERY_CONFIRM_TITLE": "Confirme su contacto de recuperación",
@@ -10152,7 +10155,9 @@
       "WOUND_CARE": "Cuidado de heridas"
     },
     "DRAFT_HINT": "La derivación se guarda como borrador. El hospital de destino la recibe solo después de « Enviar la derivación » en la lista.",
-    "CREATED_DRAFT": "Derivación guardada como borrador: aún no enviada. Envíela desde la lista."
+    "CREATED_DRAFT": "Derivación guardada como borrador: aún no enviada. Envíela desde la lista.",
+    "SCOPE_HELP": "Counts cover the referrals in this list. Drafts have not been sent yet.",
+    "DRAFTS": "Drafts"
   },
   "RESET": {
     "BACK_TO_LOGIN": "Volver al inicio de sesión",
@@ -17453,7 +17458,9 @@
       "PERINATAL_DEFINITION": "OMS: mortinatos a las {{weeks}} semanas completas o más y muertes neonatales precoces (días 0 a 6)",
       "STILLBIRTHS_WHO_DEFINITION": "Indicador OMS: sin signos de vida a las {{weeks}} semanas completas o más",
       "STILLBIRTHS_ICD_DEFINITION": "Nivel CIE: desde las {{weeks}} semanas completas"
-    }
+    },
+    "VERSION_REVISION": " · revision {{revision}}",
+    "VERSION_PROVISIONAL": " · provisional"
   },
   "PATIENT_SAFETY": {
     "ARIA_LABEL": "Cabecera de seguridad del paciente",

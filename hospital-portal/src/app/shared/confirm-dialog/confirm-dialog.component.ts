@@ -63,7 +63,8 @@ let nextId = 0;
           </button>
           <button
             type="button"
-            class="btn-danger"
+            [class.btn-danger]="tone() === 'danger'"
+            [class.btn-primary]="tone() === 'primary'"
             data-testid="confirm-dialog-confirm"
             [disabled]="busy()"
             (click)="confirmed.emit()"
@@ -88,6 +89,7 @@ export class ConfirmDialogComponent {
   readonly dismissKey = input('COMMON.CANCEL');
   /** A request is in flight: the confirm button waits. */
   readonly busy = input(false);
+  readonly tone = input<'danger' | 'primary'>('danger');
 
   readonly confirmed = output<void>();
   readonly cancelled = output<void>();

@@ -206,7 +206,8 @@ export async function switchLanguage(
 ): Promise<boolean> {
   if (!isSupportedLang(lang) || lang === storedLang()) return false;
   // QA D1229: the in-app confirmation, in the reader's language, never the browser's.
-  if (!(await confirmService.ask({ titleKey: 'COMMON.LANGUAGE_RELOAD_CONFIRM' }))) return false;
+  if (!(await confirmService.ask({ titleKey: 'COMMON.LANGUAGE_RELOAD_CONFIRM', tone: 'primary' })))
+    return false;
   translate.use(lang);
   if (applyLanguage(lang)) window.location.reload();
   return true;

@@ -51,9 +51,11 @@
                   </span>
                 }
                 <div class="flow-card-bottom">
-                  <span class="flow-elapsed" [class]="getElapsedClass(item.elapsedMinutes)">
-                    {{ item.elapsedMinutes | elapsed }}
-                  </span>
+                  @if (!['COMPLETED', 'CANCELLED', 'LEFT_WITHOUT_BEING_SEEN'].includes(col.key)) {
+                    <span class="flow-elapsed" [class]="getElapsedClass(item.elapsedMinutes)">
+                      {{ item.elapsedMinutes | elapsed }}
+                    </span>
+                  }
                   @if (item.nurseAssigned) {
                     <span class="flow-nurse">{{ item.nurseAssigned }}</span>
                   }

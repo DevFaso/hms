@@ -1,3 +1,4 @@
+import { RuleVersionPipe } from './rule-version.pipe';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -67,6 +68,7 @@ interface SignDraft {
   selector: 'app-clinical-rules',
   standalone: true,
   imports: [
+    RuleVersionPipe,
     FormsModule,
     TranslateModule,
     ModalDialogDirective,

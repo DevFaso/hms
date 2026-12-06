@@ -21,6 +21,8 @@ export interface ConfirmRequest {
   params?: Record<string, unknown> | null;
   /** The confirming button (defaults to "Confirmer"). */
   confirmKey?: string;
+  /** Danger remains the default for existing destructive operations. */
+  tone?: 'danger' | 'primary';
   /** The dismissing button (defaults to "Annuler"). */
   dismissKey?: string;
 }
@@ -62,6 +64,7 @@ export class ConfirmService {
       ref.setInput('messageKey', request.messageKey ?? null);
       ref.setInput('params', request.params ?? null);
       ref.setInput('messageText', request.message ?? null);
+      if (request.tone) ref.setInput('tone', request.tone);
       if (request.confirmKey) ref.setInput('confirmKey', request.confirmKey);
       if (request.dismissKey) ref.setInput('dismissKey', request.dismissKey);
       const finish = (answer: boolean): void => {

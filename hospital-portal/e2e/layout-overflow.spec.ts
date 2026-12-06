@@ -2481,7 +2481,9 @@ test.describe('r94 populated layout regressions', () => {
       const found = await auditLayout(page);
       expect(found, formatOffenders(found)).toEqual([]);
       await page.getByTestId('refund-request-open').click();
-      const backdrop = page.locator('.modal-backdrop').filter({ has: page.getByTestId('refund-request-dialog') });
+      const backdrop = page
+        .locator('.modal-backdrop')
+        .filter({ has: page.getByTestId('refund-request-dialog') });
       await expect(backdrop).toBeVisible();
       await expect.poll(() => backdrop.boundingBox()).toEqual({ x: 0, y: 0, width, height: 1000 });
     });
@@ -2573,6 +2575,90 @@ test.describe('r94 populated layout regressions', () => {
       await expect(steps).not.toContainText(/1\. |2\. /);
       const found = await auditLayout(page);
       expect(found, formatOffenders(found)).toEqual([]);
+    });
+  }
+});
+
+test.describe('r94 clinical status and recommendation presentation', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`r94 all consultation status tiles stay reachable @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_DOCTOR', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      const statuses = [
+        'SCHEDULED',
+        'ARRIVED',
+        'TRIAGE',
+        'WAITING_FOR_PHYSICIAN',
+        'IN_PROGRESS',
+        'AWAITING_RESULTS',
+        'READY_FOR_DISCHARGE',
+        'COMPLETED',
+        'CANCELLED',
+        'LEFT_WITHOUT_BEING_SEEN',
+      ];
+      await page.route('**/api/encounters?*', (route) =>
+        route.fulfill({
+          json: {
+            content: statuses.map((status, i) => ({
+              id: `r94-${i}`,
+              status,
+              patientId: TEST_ID,
+              patientName: `Patient démo ${i}`,
+              encounterDate: '2026-11-02T10:15:00Z',
+              hospitalId: TEST_ID,
+              hospitalName: HOSPITAL,
+            })),
+            totalElements: statuses.length,
+            totalPages: 1,
+            number: 0,
+            last: true,
+          },
+        }),
+      );
+      await page.goto('/encounters');
+      await expect(page.locator('.summary-card[data-status]')).toHaveCount(statuses.length);
+      await expect(page.locator('.summary-card[data-status="CANCELLED"] .card-value')).toHaveText(
+        '1',
+      );
+      await page.locator('.summary-card[data-status="CANCELLED"]').click();
+      await expect(page.locator('tbody tr')).toHaveCount(1);
+      await expect(page.locator('tbody')).toContainText('2026');
+      const found = await auditLayout(page);
+      expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+    });
+    test(`r94 long clinical recommendations are readable @${width}`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_DOCTOR', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      const recommendation = 'Recommandation clinique de démonstration. '.repeat(15);
+      await page.route('**/api/drug-interactions?*', (route) =>
+        route.fulfill({
+          json: [
+            {
+              id: TEST_ID,
+              drug1Code: 'test-a',
+              drug1Name: 'Médicament A',
+              drug2Code: 'test-b',
+              drug2Name: 'Médicament B',
+              severity: 'MAJOR',
+              recommendation,
+              active: true,
+            },
+          ],
+        }),
+      );
+      await page.goto('/pharmacy/drug-interactions');
+      const cell = page.locator('.recommendation-cell');
+      await expect(cell).toHaveText(recommendation.trim());
+      await expect(cell).toHaveCSS('white-space', 'normal');
+      expect(await cell.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      expect(await cell.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThan(40);
+      const found = await auditLayout(page);
+      expect(found, JSON.stringify(found, null, 2)).toEqual([]);
     });
   }
 });

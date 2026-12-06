@@ -25,6 +25,14 @@
       <span class="material-symbols-outlined" aria-hidden="true">monitoring</span>
     </div>
     <div class="summary-cards">
+      <div class="summary-card" data-testid="referral-draft-summary">
+        <span class="material-symbols-outlined card-icon draft">edit_note</span>
+        <div class="card-info">
+          <span class="card-value">{{
+            loading() || loadFailed() ? '—' : countByGroup('draft')
+          }}</span><span class="card-label">{{ 'REFERRALS.DRAFTS' | translate }}</span>
+        </div>
+      </div>
       <div class="summary-card">
         <span class="material-symbols-outlined card-icon pending">pending_actions</span>
         <div class="card-info">
@@ -58,7 +66,7 @@
         </div>
       </div>
     </div>
-    <p class="specialist-scope-note">{{ 'SPECIALIST_DASH.LOADED_SCOPE' | translate }}</p>
+    <p class="specialist-scope-note">{{ 'REFERRALS.SCOPE_HELP' | translate }}</p>
   </section>
   <div class="filter-bar">
     <div class="tabs">
@@ -97,6 +105,14 @@
         [title]="'COMMON.SHOW_COMPLETED' | translate"
       >
         {{ 'COMMON.COMPLETED' | translate }}
+      </button>
+      <button
+        class="tab-btn"
+        [class.active]="activeTab() === 'draft'"
+        [attr.aria-pressed]="activeTab() === 'draft'"
+        (click)="setTab('draft')"
+      >
+        {{ 'REFERRALS.DRAFTS' | translate }}
       </button>
     </div>
     <div class="search-box">

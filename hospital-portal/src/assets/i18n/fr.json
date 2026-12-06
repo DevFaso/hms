@@ -3367,7 +3367,7 @@
     "REMOVE_ATTACHMENT": "Retirer la pièce jointe",
     "SEARCH_CONVERSATIONS": "Rechercher des conversations…",
     "SEARCH_USERS": "Rechercher des utilisateurs…",
-    "SELECT_CONVERSATION": "Sélectionner une conversation",
+    "SELECT_CONVERSATION": "Choisissez une conversation",
     "SELECT_CONVERSATION_HINT": "Choisissez une conversation pour commencer",
     "SEND_FAILED": "Échec de l'envoi du message",
     "START_CONVERSATION": "Démarrer la conversation",
@@ -3759,7 +3759,7 @@
     "ON_CALL": "De garde",
     "ON_LEAVE_TODAY": "En congé aujourd'hui",
     "ON_SHIFT_TODAY": "En service aujourd'hui",
-    "OPEN": "Ouvert",
+    "OPEN": "Ouvrir",
     "OPEN_BALANCE": "Solde restant dû",
     "OPEN_BEDS": "Lits disponibles",
     "OPEN_CHART": "Ouvrir le dossier",
@@ -3883,7 +3883,7 @@
     "SAFETY_ALERTS": "Alertes de sécurité",
     "SCHEDULE": "Planning",
     "SCHEDULE_NOW": "Planifier maintenant",
-    "SCHEDULE_PROGRESS": "Progression du\nPlanning",
+    "SCHEDULE_PROGRESS": "Avancement du planning",
     "SEARCH_PATIENTS": "Rechercher des patients…",
     "SLA_OVERDUE": "SLA EN RETARD",
     "SNAPSHOT_LOAD_ERROR": "Impossible d'ouvrir cet aperçu.",
@@ -4369,7 +4369,7 @@
     "REFRESH": "Actualiser",
     "LOADED_TOTAL": "Consultations chargées",
     "VIEW_ALL": "Voir tous les dossiers",
-    "PATIENT_LIST": "Liste des patients",
+    "PATIENT_LIST": "Liste des consultations",
     "RESULT_COUNT": "{{count}} consultations correspondantes",
     "ALL_TYPES": "Tous les types",
     "ALL_DEPARTMENTS": "Tous les services",
@@ -4395,7 +4395,9 @@
     "NOTE_STATUS_SIGNED": "Note signée",
     "NOTE_STATUS_UNSIGNED": "Note non signée",
     "ADDENDUM_ATTEST": "J'atteste que cet addendum est exact à ma connaissance.",
-    "ADDENDUM_ATTEST_HINT": "Un addendum attesté est signé et devient visible par le patient dans son résumé de visite. Laissez la case décochée pour un addendum interne, visible par l'équipe soignante seulement."
+    "ADDENDUM_ATTEST_HINT": "Un addendum attesté est signé et devient visible par le patient dans son résumé de visite. Laissez la case décochée pour un addendum interne, visible par l'équipe soignante seulement.",
+    "CANCELLED": "Annulée",
+    "LEFT_WITHOUT_BEING_SEEN": "Partie sans consultation"
   },
   "FCP": {
     "CONFIRM_PASSWORD": "Confirmer le mot de passe",
@@ -9449,7 +9451,8 @@
     "REFILLS_ALLOWED_INVALID": "Le nombre de renouvellements est un nombre entier, de 0 à {{max}}.",
     "PRINT_ORDONNANCE": "Imprimer l’ordonnance",
     "ORDONNANCE_FAILED": "L’ordonnance n’a pas pu être imprimée. Réessayez.",
-    "SMS_SENSITIVE": "Sensible : ne jamais envoyer à une pharmacie par SMS"
+    "SMS_SENSITIVE": "Sensible : ne jamais envoyer à une pharmacie par SMS",
+    "CREATED_DATE": "Date de création"
   },
   "PROFILE": {
     "RECOVERY_CONFIRM_TITLE": "Confirmez votre contact de récupération",
@@ -10152,7 +10155,9 @@
       "WOUND_CARE": "Soins des plaies"
     },
     "DRAFT_HINT": "L’orientation est enregistrée comme brouillon. L’établissement de destination ne la reçoit qu’après « Envoyer l’orientation » dans la liste.",
-    "CREATED_DRAFT": "Orientation enregistrée en brouillon : pas encore envoyée. Envoyez-la depuis la liste."
+    "CREATED_DRAFT": "Orientation enregistrée en brouillon : pas encore envoyée. Envoyez-la depuis la liste.",
+    "SCOPE_HELP": "Les indicateurs portent sur les orientations de cette liste. Les brouillons ne sont pas encore envoyés.",
+    "DRAFTS": "Brouillons"
   },
   "RESET": {
     "BACK_TO_LOGIN": "Retour à la connexion",
@@ -17453,7 +17458,9 @@
       "PERINATAL_DEFINITION": "OMS : mortinaissances à {{weeks}} semaines révolues ou plus et décès néonatals précoces (jours 0 à 6)",
       "STILLBIRTHS_WHO_DEFINITION": "Indicateur OMS : sans signe de vie à {{weeks}} semaines d’aménorrhée révolues ou plus",
       "STILLBIRTHS_ICD_DEFINITION": "Niveau CIM : à partir de {{weeks}} semaines d’aménorrhée révolues"
-    }
+    },
+    "VERSION_REVISION": " · révision {{revision}}",
+    "VERSION_PROVISIONAL": " · provisoire"
   },
   "PATIENT_SAFETY": {
     "ARIA_LABEL": "Bandeau de sécurité du patient",

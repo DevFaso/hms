@@ -75,6 +75,27 @@ describe('TreatmentPlansComponent (QA D890)', () => {
     ]);
   });
 
+  it('r94: a cancelled plan is counted and reachable through its own filter', () => {
+    const statuses = [
+      'APPROVED',
+      'DRAFT',
+      'IN_REVIEW',
+      'REVISIONS_REQUIRED',
+      'ARCHIVED',
+      'CANCELLED',
+    ];
+    component.plans.set(
+      statuses.map((status, i) => ({ id: `r94-${i}`, status }) as TreatmentPlanResponse),
+    );
+    expect(
+      ['active', 'draft', 'completed', 'cancelled'].reduce(
+        (sum, group) => sum + component.countByGroup(group),
+        0,
+      ),
+    ).toBe(statuses.length);
+    component.setTab('cancelled');
+    expect(component.filtered().map((p) => p.status)).toEqual(['CANCELLED']);
+  });
   it('does not post an empty plan; the toast names the missing fields', () => {
     component.form = component.emptyForm();
     component.form.hospitalId = 'h1';
