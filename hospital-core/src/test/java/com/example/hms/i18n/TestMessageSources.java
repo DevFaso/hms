@@ -20,7 +20,7 @@ public final class TestMessageSources {
     }
 
     public static MessageSource bundles() {
-        ReloadableResourceBundleMessageSource messageSource = new ReloadableResourceBundleMessageSource();
+        ReloadableResourceBundleMessageSource messageSource = new FrenchMessageSource();
         messageSource.setBasenames(MessageBundles.basenames());
         messageSource.setDefaultEncoding("UTF-8");
         messageSource.setFallbackToSystemLocale(false);

@@ -31,7 +31,7 @@ class BreakGlassPatientNotifierTest {
 
     @InjectMocks private BreakGlassPatientNotifier notifier;
 
-    private static final String EXPECTED_FR = "Un accès d’urgence à votre dossier a été ouvert à Hôpital B, bien que vous ayez fermé le partage de votre dossier. Il est enregistré et figure dans l’historique des accès.";
+    private static final String EXPECTED_FR = "Un accès d’urgence à votre dossier a été ouvert à l’Hôpital B, bien que vous ayez fermé le partage de votre dossier. Il est enregistré et figure dans l’historique des accès.";
 
     private Patient patient;
     private Hospital hospital;
