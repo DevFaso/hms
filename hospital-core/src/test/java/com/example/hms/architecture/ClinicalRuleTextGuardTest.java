@@ -45,6 +45,18 @@ class ClinicalRuleTextGuardTest {
         assertThat(problems).as("clinician-facing rule texts with internal references or ISO prose dates").isEmpty();
     }
 
+    @Test
+    void maternityRoutingIsAttributedToThePlatform() {
+        var messages = TestMessageSources.bundles();
+        for (String rule : List.of("MATERNAL_EWS_ESCALATION", "URGENT_ALERT_ESCALATION")) {
+            String key = "clinicalRules.rule." + rule + ".description";
+            assertThat(messages.getMessage(key, null, Locale.FRENCH)).contains("décision de la plateforme du 28 novembre 2026");
+            assertThat(messages.getMessage(key, null, Locale.ENGLISH)).contains("platform decision of 28 November 2026");
+            assertThat(messages.getMessage(key, null, Locale.forLanguageTag("es")))
+                .contains("decisión de la plataforma del 28 de noviembre de 2026");
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"recette r77", "QA round r81", "D3862", "D4181", "fiche K4", "scorecard K4",
         "décision du coordinateur", "coordinator decision", "decisión del coordinador"})
