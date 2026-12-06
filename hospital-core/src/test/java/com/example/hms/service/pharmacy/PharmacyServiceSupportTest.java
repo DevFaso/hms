@@ -407,7 +407,7 @@ class PharmacyServiceSupportTest {
 
         verify(smsService).send("+22670000000",
                 "Bonjour Awa, un médicament de votre ordonnance n'est pas disponible à la pharmacie "
-                        + "de l'hopital. Votre ordonnance a été envoyée à la Pharmacie X.");
+                        + "de l'établissement. Votre ordonnance a été envoyée à la Pharmacie X.");
     }
 
     @Test
@@ -484,7 +484,7 @@ class PharmacyServiceSupportTest {
         p.setFirstName(null);
         support.notifyOutOfStock(rx, p, null);
         verify(smsService).send(anyString(),
-                eq("Bonjour , un médicament de votre ordonnance n'est pas disponible à la pharmacie de l'hopital."));
+                eq("Bonjour , un médicament de votre ordonnance n'est pas disponible à la pharmacie de l'établissement."));
     }
 
     // ---------- notifyRefillReminder (T-39, G14) ----------
