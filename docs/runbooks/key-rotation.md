@@ -148,7 +148,7 @@ Rules:
 - **Custody as for the field key**: in the secret store and in the custodian's backup, per environment.
   What its loss or exposure means is in `docs/security/key-management.md`.
 - **Unset is allowed** while `APP_ENCRYPTION_IDENTIFIERS_ENABLED` is not `true`: nothing is indexed.
-  With the switch on and no index key, the application refuses to start.
+  With the switch on and no index key, or no field-encryption key, the application refuses to start.
 - A malformed index key, a duplicate id or an unknown active id stops the start, with a message that
   names the variable and the id, never the key.
 
@@ -204,7 +204,8 @@ that is not configured:
 | Startup fails naming `…ACTIVE_KEY_ID` | The active id is not in the ring. | Add the key to the list, or correct the id. |
 | Startup fails with "must decode to exactly 32 bytes" | A key was truncated or pasted with extra characters. | Set the variable again from the secret store. |
 | Startup fails naming `APP_INDEX_KEY` or `APP_INDEX_KEYS` with "is also an encryption key" | The index key has the value of a field-encryption or TOTP key. | Generate a new index key; never copy an encryption key. |
-| Startup fails naming `app.encryption.identifiers.enabled` | The switch is on and no index key is configured. | Set `APP_INDEX_KEY`, or turn the switch off. |
+| Startup fails naming `app.encryption.identifiers.enabled` and `APP_INDEX_KEY` | The switch is on and no index key is configured. | Set `APP_INDEX_KEY`, or turn the switch off. |
+| Startup fails naming `app.encryption.identifiers.enabled` and `APP_ENCRYPTION_KEY` | The switch is on and no field-encryption key is configured: identifiers could not be encrypted. | Set `APP_ENCRYPTION_KEY` (or an active key in `APP_ENCRYPTION_KEYS`), or turn the switch off. |
 | `missingKeyIds` is not empty | A key was removed while values still name it. | Put the key back under the same id. |
 | `missingKeyIds` contains `(malformed)` | A stored value has a `gcm2:` / `ENC2:` prefix and no readable key id. It was not written by the application. | Find the rows by their prefix and correct them by hand. |
 | `unreadable` > 0 in a re-encryption run | The value does not decrypt with the key of its id: the key under that id is not the one that wrote it, or the value is damaged. | Check the key under that id. The run leaves such values untouched. |

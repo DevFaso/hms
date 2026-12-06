@@ -1,5 +1,7 @@
 package com.example.hms.architecture;
 
+import com.example.hms.model.BaseEntity;
+import com.example.hms.model.HospitalYearSequence;
 import com.example.hms.model.converter.SealedJsonListConverter;
 import com.example.hms.security.EncryptedStringConverter;
 import com.example.hms.security.crypto.TotpSecretEncryptor;
@@ -11,6 +13,7 @@ import jakarta.persistence.Transient;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.AnnotatedBeanDefinition;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
@@ -40,12 +43,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <ul>
  *   <li><b>encrypted</b>: {@code @Convert} with {@code EncryptedStringConverter}, a subclass of it
  *       ({@code EncryptedIdentifierConverter}) or one of the two other key-ring converters;</li>
- *   <li><b>pending</b> ({@link #PENDING}): one of the 44 columns the identifier-encryption work will
+ *   <li><b>pending</b> ({@link #PENDING}): one of the 47 columns the identifier-encryption work will
  *       encrypt. The list only shrinks: a field leaves it in the change that encrypts it, and nothing
  *       is added to it;</li>
  *   <li><b>allowed</b> ({@link #ALLOWED}): readable on purpose, with the reason next to it;</li>
- *   <li><b>undecided</b> ({@link #UNDECIDED}): found by this scan, not yet ruled on. Also only
- *       shrinks.</li>
  * </ul>
  * A new field with such a name is in none of them, so the build fails until it is encrypted or
  * justified. An entry that no longer matches a readable field fails too, so the lists stay true.
@@ -66,10 +67,7 @@ class IdentifierColumnEncryptionGuardTest {
     private static final Pattern WORD = Pattern.compile("[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])");
 
     /** How many columns were pending when the work started. The list only shrinks from here. */
-    private static final int PENDING_AT_START = 44;
-
-    /** How many fields were undecided when the guard was written. Only shrinks. */
-    private static final int UNDECIDED_AT_START = 3;
+    private static final int PENDING_AT_START = 47;
 
     /**
      * To encrypt, each with a blind index for its lookups: 17 columns. Then to encrypt with no index: 27
@@ -92,7 +90,11 @@ class IdentifierColumnEncryptionGuardTest {
         "ObgynReferral.patientContactSnapshot", "ObgynReferral.midwifeContactSnapshot",
         "HighRiskCareTeamMember.name", "HighRiskCareTeamMember.contact", "HighRiskSupportResource.name",
         "HighRiskSupportResource.contact", "EmpiMasterIdentity.mrnSnapshot", "EmailChangeRequest.pendingEmail",
-        "PrescriptionTransmission.payload");
+        "PrescriptionTransmission.payload",
+        // Found by this scan and ruled on: a patient's former city (as Patient.city), a readable copy of
+        // staff e-mail addresses (as User.email), and a free-text number typed on a discharge summary,
+        // which nothing holds to the facility's own.
+        "PatientAddressHistory.city", "ReportDefinition.recipients", "FollowUpAppointmentEntry.phoneNumber");
 
     private static final String STAFF_SNAPSHOT =
         "the professional or account holder who acted, kept on the record as it was signed; not a"
@@ -130,8 +132,6 @@ class IdentifierColumnEncryptionGuardTest {
         "already one-way or masked when it is written";
 
     private static final Map<String, String> ALLOWED = allowed();
-
-    private static final Map<String, String> UNDECIDED = undecided();
 
     private static Map<String, String> allowed() {
         Map<String, String> allowed = new LinkedHashMap<>();
@@ -304,20 +304,6 @@ class IdentifierColumnEncryptionGuardTest {
         return allowed;
     }
 
-    private static Map<String, String> undecided() {
-        Map<String, String> undecided = new LinkedHashMap<>();
-        undecided.put("PatientAddressHistory.city",
-            "a patient's former city, next to an address line that is already encrypted; of the same"
-            + " nature as Patient.city, which is pending");
-        undecided.put("ReportDefinition.recipients",
-            "the e-mail addresses a scheduled aggregate report is sent to: staff addresses, a"
-            + " readable copy of what User.email will hold encrypted");
-        undecided.put("FollowUpAppointmentEntry.phoneNumber",
-            "the number to call about a follow-up appointment: the clinic's by its neighbours"
-            + " (provider, location), to confirm it is never the patient's");
-        return undecided;
-    }
-
     /** Every persistent {@code String} field, as {@code Class.field}. */
     private static final Map<String, Field> STRING_FIELDS = new TreeMap<>();
 
@@ -325,7 +311,14 @@ class IdentifierColumnEncryptionGuardTest {
 
     @BeforeAll
     static void scan() throws ClassNotFoundException {
-        ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
+        // The stock provider keeps concrete classes only: an abstract @MappedSuperclass or abstract
+        // @Entity root, whose fields every subclass stores, would never be read.
+        ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false) {
+            @Override
+            protected boolean isCandidateComponent(AnnotatedBeanDefinition definition) {
+                return definition.getMetadata().isIndependent();
+            }
+        };
         scanner.addIncludeFilter(new AnnotationTypeFilter(Entity.class));
         scanner.addIncludeFilter(new AnnotationTypeFilter(Embeddable.class));
         scanner.addIncludeFilter(new AnnotationTypeFilter(MappedSuperclass.class));
@@ -334,6 +327,8 @@ class IdentifierColumnEncryptionGuardTest {
         }
         assertThat(MAPPED_CLASSES).as("the mapped classes are found, or the scan checks nothing")
             .hasSizeGreaterThan(250);
+        assertThat(MAPPED_CLASSES).as("abstract mapped classes are read too: their fields are stored by"
+            + " every subclass").contains(BaseEntity.class, HospitalYearSequence.class);
         List<String> clashes = new ArrayList<>();
         for (Class<?> type : MAPPED_CLASSES) {
             for (Field field : stringFields(type)) {
@@ -390,7 +385,7 @@ class IdentifierColumnEncryptionGuardTest {
         for (Class<?> type : types) {
             for (Field field : stringFields(type)) {
                 String key = key(field);
-                boolean listed = PENDING.contains(key) || ALLOWED.containsKey(key) || UNDECIDED.containsKey(key);
+                boolean listed = PENDING.contains(key) || ALLOWED.containsKey(key);
                 if (namesAnIdentifier(field.getName()) && !encrypted(field) && !listed) {
                     unlisted.add(key);
                 }
@@ -400,7 +395,7 @@ class IdentifierColumnEncryptionGuardTest {
     }
 
     @Test
-    @DisplayName("an identifier-named text field is encrypted, pending, allowed or undecided")
+    @DisplayName("an identifier-named text field is encrypted, pending or allowed")
     void everyIdentifierFieldIsAccountedFor() {
         assertThat(unlisted(MAPPED_CLASSES))
             .as("These fields are named like something that identifies a person and are stored readable."
@@ -437,7 +432,7 @@ class IdentifierColumnEncryptionGuardTest {
     }
 
     @Test
-    @DisplayName("the pending list is the 44 columns still to encrypt, and only shrinks")
+    @DisplayName("the pending list is the 47 columns still to encrypt, and only shrinks")
     void thePendingListOnlyShrinks() {
         assertThat(PENDING).as("nothing is added to the pending list: a new identifier field is encrypted"
             + " when it is added, or allowed with a reason").hasSizeLessThanOrEqualTo(PENDING_AT_START);
@@ -452,11 +447,10 @@ class IdentifierColumnEncryptionGuardTest {
     }
 
     @Test
-    @DisplayName("every allowed or undecided entry still names a readable identifier field")
+    @DisplayName("every allowed entry still names a readable identifier field")
     void noListEntryIsStale() {
         Set<String> stale = new TreeSet<>();
         Set<String> listed = new TreeSet<>(ALLOWED.keySet());
-        listed.addAll(UNDECIDED.keySet());
         for (String key : listed) {
             Field field = STRING_FIELDS.get(key);
             if (field == null || encrypted(field) || !namesAnIdentifier(field.getName())) {
@@ -464,17 +458,12 @@ class IdentifierColumnEncryptionGuardTest {
             }
         }
         assertThat(stale).as("remove these entries: the field is gone, renamed or encrypted").isEmpty();
-        assertThat(UNDECIDED).as("an undecided field is ruled on, never joined by another")
-            .hasSizeLessThanOrEqualTo(UNDECIDED_AT_START);
     }
 
     @Test
     @DisplayName("a field is on one list only, and every entry has its reason")
     void theListsAreDisjointAndReasoned() {
-        assertThat(ALLOWED.keySet()).doesNotContainAnyElementsOf(PENDING)
-            .doesNotContainAnyElementsOf(UNDECIDED.keySet());
-        assertThat(UNDECIDED.keySet()).doesNotContainAnyElementsOf(PENDING);
+        assertThat(ALLOWED.keySet()).doesNotContainAnyElementsOf(PENDING);
         assertThat(ALLOWED.values()).allMatch(reason -> reason != null && reason.length() > 20);
-        assertThat(UNDECIDED.values()).allMatch(reason -> reason != null && reason.length() > 20);
     }
 }

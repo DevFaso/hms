@@ -35,7 +35,9 @@ import java.util.concurrent.atomic.AtomicReference;
  *   <li>an index key that is also a field-encryption or TOTP key: the index key is a key of its own,
  *       never the encryption key and never derived from it;</li>
  *   <li>{@code app.encryption.identifiers.enabled=true} with no index key: encrypted identifiers could
- *       not be searched.</li>
+ *       not be searched;</li>
+ *   <li>{@code app.encryption.identifiers.enabled=true} with no field-encryption key: the first write
+ *       of an identifier would fail instead.</li>
  * </ul>
  * With nothing configured the ring is empty, nothing is indexed and the application starts as before.
  *
@@ -47,6 +49,8 @@ public class BlindIndexKeyHolder {
     static final String KEY_PROPERTY = "app.encryption.index.key (APP_INDEX_KEY)";
     static final String KEYS_PROPERTY = "app.encryption.index.keys (APP_INDEX_KEYS)";
     static final String ACTIVE_PROPERTY = "app.encryption.index.active-key-id (APP_INDEX_ACTIVE_KEY_ID)";
+
+    private static final String FIELD_KEY_PROPERTY = "app.encryption.key (APP_ENCRYPTION_KEY)";
 
     private static final AtomicReference<EncryptionKeyRing> RING_REF =
         new AtomicReference<>(EncryptionKeyRing.empty());
@@ -108,6 +112,10 @@ public class BlindIndexKeyHolder {
         if (identifierEncryptionOn && ring.isEmpty()) {
             throw new EncryptionKeyRingException(IdentifierEncryptionSwitch.PROPERTY + " is on but "
                 + KEY_PROPERTY + " is not configured: encrypted identifiers could not be searched");
+        }
+        if (identifierEncryptionOn && !EncryptionKeyHolder.isConfigured()) {
+            throw new EncryptionKeyRingException(IdentifierEncryptionSwitch.PROPERTY + " is on but "
+                + FIELD_KEY_PROPERTY + " is not configured: identifiers could not be encrypted");
         }
         RING_REF.set(ring);
     }

@@ -179,6 +179,28 @@ class BlindIndexKeyHolderTest {
             .hasMessageContaining("APP_INDEX_KEY");
     }
 
+    @Test
+    @DisplayName("identifier encryption switched on with no field-encryption key stops the start")
+    void theSwitchNeedsAFieldKey() {
+        BlindIndexKeyHolder holder = holder(b64(newKey()), "", "", true);
+        assertThatThrownBy(holder::init)
+            .isInstanceOf(EncryptionKeyRingException.class)
+            .hasMessageContaining(IdentifierEncryptionSwitch.PROPERTY)
+            .hasMessageContaining("APP_ENCRYPTION_KEY");
+        assertThat(BlindIndexKeyHolder.getRing().isEmpty()).as("a refused ring is not installed").isTrue();
+    }
+
+    @Test
+    @DisplayName("the application does not start with the switch on and no field-encryption key")
+    void theApplicationRefusesTheSwitchWithoutAFieldKey() {
+        application()
+            .withPropertyValues("app.encryption.index.key=" + b64(newKey()), "app.encryption.identifiers.enabled=true")
+            .run(context -> {
+                assertThat(context).hasFailed();
+                assertThat(context.getStartupFailure()).rootCause().hasMessageContaining("APP_ENCRYPTION_KEY");
+            });
+    }
+
     // ---- through Spring: what an operator sees when the application starts -------------------------
 
     private static ApplicationContextRunner application() {
