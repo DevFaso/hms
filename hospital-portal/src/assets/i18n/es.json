@@ -268,7 +268,7 @@
     "MATERNAL_CONDITION": "Estado materno",
     "MATERNAL_VITALS": "Signos vitales maternos",
     "MEMBRANE_ARTIFICIAL_RUPTURE": "Ruptura artificial",
-    "MEMBRANE_INTACT": "Intactas",
+    "MEMBRANE_INTACT": "Membranes intact",
     "MEMBRANE_SPONTANEOUS_RUPTURE": "Ruptura espontánea",
     "MEMBRANE_STATUS": "Membranas",
     "MODE_ASSISTED_BREECH": "Podálico asistido",
@@ -5168,7 +5168,9 @@
     "CULTURE": "Cultivo (informe de cultivo y antibiograma)",
     "CULTURE_HINT": "Los cambios siguen el proceso de aprobación del catálogo. Para una definición activa, cree una nueva versión.",
     "BLOOD_GROUPING": "Grupo sanguíneo (ABO y Rh)",
-    "BLOOD_GROUPING_HINT": "La solicitud se cierra con el agrupamiento registrado en el banco de sangre, donde el grupo se registra una sola vez. Los cambios siguen el circuito de aprobación del catálogo."
+    "BLOOD_GROUPING_HINT": "La solicitud se cierra con el agrupamiento registrado en el banco de sangre, donde el grupo se registra una sola vez. Los cambios siguen el circuito de aprobación del catálogo.",
+    "RANGE_COUNT_ONE": "{{count}} range",
+    "RANGE_COUNT_OTHER": "{{count}} ranges"
   },
   "LAB_RESULTS": {
     "SAVE_CORRECTION": "Guardar corrección",
@@ -5536,7 +5538,8 @@
     "SEARCH_PLACEHOLDER": "Nombre, código o lote",
     "NO_MATCH": "Ningún artículo corresponde a este filtro.",
     "SHOWN_ONE": "{{count}} artículo mostrado",
-    "SHOWN_OTHER": "{{count}} artículos mostrados"
+    "SHOWN_OTHER": "{{count}} artículos mostrados",
+    "READER_SUBTITLE": "View stock levels. The laboratory manager handles additions, receipts and adjustments."
   },
   "LANG": {
     "EN": "English",
@@ -13941,7 +13944,9 @@
     "PICK_HOSPITAL": "Seleccione un hospital para consultar el progreso de los pacientes.",
     "SEARCH_SCOPE": "La búsqueda y los filtros se aplican a los recursos cargados.",
     "NO_MATCHES": "Ningún recurso coincide con los filtros.",
-    "EMPTY_HELP": "Añada un recurso en el hospital seleccionado o borre los filtros para consultar la biblioteca disponible."
+    "EMPTY_HELP": "Añada un recurso en el hospital seleccionado o borre los filtros para consultar la biblioteca disponible.",
+    "FILTER_EMPTY_HELP": "Change or clear the filters to find resources.",
+    "READER_EMPTY_HELP": "No resources yet. The care team can add resources to the library."
   },
   "ON_CALL": {
     "TITLE": "Turnos de guardia",
@@ -14205,7 +14210,8 @@
     "SAVE_FAILED": "No se pudo guardar el cambio.",
     "CANCEL": "Cancelar",
     "CLOSE": "Cerrar",
-    "REMOVE": "Quitar"
+    "REMOVE": "Quitar",
+    "SUBTITLE": "View cultures and their results. Open a report to read it; editing depends on your permissions."
   },
   "PATIENT_PHOTO": {
     "EDIT": "Editar la foto del paciente",
@@ -16952,7 +16958,7 @@
     "NEWBORN_BY_DOCTOR": "Un médico, o la matrona que atendió el parto, ingresa al recién nacido.",
     "BY_CLINICIAN": "Un médico o una matrona la ingresa.",
     "IN_BED": "en la cama {{bed}}.",
-    "NO_BED": "ingresado(a), sin cama: no aparece en el tablero de camas.",
+    "NO_BED": "Admitted without an assigned bed: the stay does not appear on the bed board.",
     "BED": "Cama",
     "BED_PICK": "Elegir una cama",
     "ASSIGN_BED": "Asignar la cama",

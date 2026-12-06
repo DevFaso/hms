@@ -106,6 +106,17 @@ describe('ImagingComponent', () => {
     component = TestBed.createComponent(ImagingComponent).componentInstance;
   });
 
+  it('r94: radiologists start with drafts; other readers retain released results', () => {
+    const roles = TestBed.inject(RoleContextService);
+    const hasRole = spyOn(roles, 'hasAnyActiveRole');
+    for (const role of ['ROLE_RADIOLOGIST', 'ROLE_HOSPITAL_ADMIN', 'ROLE_DOCTOR']) {
+      hasRole.and.callFake((allowed) => allowed.includes(role));
+      const c = TestBed.createComponent(ImagingComponent).componentInstance;
+      expect(c.reportStatusFilter()).toBe(role === 'ROLE_RADIOLOGIST' ? 'DRAFT' : 'FINAL');
+      if (role === 'ROLE_HOSPITAL_ADMIN') expect(c.reportStatuses).not.toContain('DRAFT');
+    }
+  });
+
   it('should create', () => {
     expect(component).toBeTruthy();
   });
@@ -251,7 +262,7 @@ describe('ImagingComponent', () => {
     component.setView('results');
     const [hospitalId, params] = imagingSpy.getReportsByHospital.calls.mostRecent().args;
     expect(hospitalId).toBe('h1');
-    expect(params?.status).toBe('FINAL');
+    expect(params?.status).toBe('DRAFT');
     expect(component.reports().length).toBe(1);
 
     // Already loaded → switching back and forth does not re-fetch.

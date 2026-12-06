@@ -364,7 +364,9 @@ export class ImagingComponent implements OnInit {
   view = signal<'orders' | 'results' | 'catalogue'>('orders');
   reports = signal<ImagingReportResponse[]>([]);
   reportsLoading = signal(false);
-  reportStatusFilter = signal<ImagingReportStatus>('FINAL');
+  reportStatusFilter = signal<ImagingReportStatus>(
+    this.roleContext.hasAnyActiveRole(['ROLE_RADIOLOGIST']) ? 'DRAFT' : 'FINAL',
+  );
   reportModalityFilter = signal<ImagingModality | ''>('');
   criticalOnly = signal(false);
   selectedReport = signal<ImagingReportResponse | null>(null);

@@ -1067,7 +1067,7 @@ $sidebar-active-text: #23b79c; // 6.2:1 on the active row
 // Desktop width adjustment is independent of the mobile drawer and icon rail.
 .sidebar-resize-handle {
   position: absolute;
-  inset: 0 -4px 0 auto;
+  inset: 0 0 0 auto;
   width: 10px;
   cursor: col-resize;
   touch-action: none;

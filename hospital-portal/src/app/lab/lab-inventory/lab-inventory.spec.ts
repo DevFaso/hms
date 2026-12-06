@@ -93,6 +93,21 @@ describe('LabInventoryComponent', () => {
     req.flush(data);
   }
 
+  it('r94: a laboratory reader gets an explanation and no inventory-write invitation', () => {
+    authSpy.getRoles.and.returnValue(['ROLE_LAB_SCIENTIST']);
+    fixture = TestBed.createComponent(LabInventoryComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+    flushItems();
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('.page-subtitle')?.textContent).toContain(
+      'LAB_INVENTORY.READER_SUBTITLE',
+    );
+    expect(host.querySelector('.header-right .btn-primary')).toBeNull();
+    expect(component.canManage()).toBeFalse();
+  });
+
   it('should create the component', () => {
     expect(component).toBeTruthy();
     fixture.detectChanges();

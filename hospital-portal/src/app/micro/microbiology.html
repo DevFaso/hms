@@ -6,6 +6,7 @@
         ><span>{{ 'DIAGNOSTICS_WORKSPACE.LABEL' | translate }}</span>
       </p>
       <h1 class="page-title">{{ 'MICRO.PAGE_TITLE' | translate }}</h1>
+      <p class="page-subtitle">{{ 'MICRO.SUBTITLE' | translate }}</p>
     </div>
     <div class="header-actions">
       <div class="filter-switch" role="group" [attr.aria-label]="'MICRO.FILTER_LABEL' | translate">
@@ -94,6 +95,7 @@
               <th>{{ 'MICRO.COL_SOURCE' | translate }}</th>
               <th>{{ 'MICRO.COL_STATUS' | translate }}</th>
               <th>{{ 'MICRO.COL_GROWTH' | translate }}</th>
+              <th>{{ 'COMMON.ACTIONS' | translate }}</th>
             </tr>
           </thead>
           <tbody>
@@ -124,6 +126,7 @@
                   <span
                     class="growth-pill"
                     [class.growth]="culture.growthResult === 'GROWTH'"
+                    [class.contaminated]="culture.growthResult === 'CONTAMINATED'"
                     [class.no-growth]="culture.growthResult === 'NO_GROWTH'"
                     [class.pending]="culture.growthResult === null"
                   >
@@ -132,6 +135,15 @@
                   @if (organisms(culture); as found) {
                     <span class="cell-secondary" data-testid="culture-organisms">{{ found }}</span>
                   }
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    class="btn-secondary btn-small"
+                    (click)="select(culture); $event.stopPropagation()"
+                  >
+                    {{ 'COMMON.VIEW' | translate }}
+                  </button>
                 </td>
               </tr>
             }
@@ -166,7 +178,17 @@
             </p>
           </div>
           <div class="detail-header-actions">
-            @if (canFinalize() && culture.status === 'PRELIMINARY') {
+            @if (canEditSelected()) {
+              <button
+                type="button"
+                class="btn-secondary"
+                data-testid="edit-culture"
+                (click)="beginEdit()"
+              >
+                {{ 'COMMON.EDIT' | translate }}
+              </button>
+            }
+            @if (editing() && canFinalize() && culture.status === 'PRELIMINARY') {
               <button
                 type="button"
                 class="btn-primary"
@@ -204,6 +226,24 @@
             </span>
           </div>
         }
+        <dl class="culture-reading" data-testid="culture-reading">
+          <div>
+            <dt>{{ 'MICRO.COL_STATUS' | translate }}</dt>
+            <dd>{{ statusLabel(culture.status) }}</dd>
+          </div>
+          <div>
+            <dt>{{ 'MICRO.COL_GROWTH' | translate }}</dt>
+            <dd>{{ growthLabel(culture.growthResult) }}</dd>
+          </div>
+          <div>
+            <dt>{{ 'MICRO.GRAM_STAIN' | translate }}</dt>
+            <dd>{{ culture.gramStain || '—' }}</dd>
+          </div>
+          <div>
+            <dt>{{ 'MICRO.NOTES' | translate }}</dt>
+            <dd>{{ culture.notes || '—' }}</dd>
+          </div>
+        </dl>
         @if (culture.otherReportsOnOrder?.length) {
           <!-- QA r81 D4175: the other reports of the same order, so neither is read alone. -->
           <div class="other-reports" role="note" data-testid="other-reports">
@@ -275,7 +315,7 @@
             {{ 'MICRO.CORRECTION_LAB_ONLY' | translate }}
           </p>
         }
-        @if (canEditSelected() && selectedLocked()) {
+        @if (editing() && canEditSelected() && selectedLocked()) {
           <div class="form-field correction-field">
             <!-- QA D1305: shown only on a locked report, where it is required. -->
             <label for="correction-reason">{{ 'MICRO.CORRECTION_REASON' | translate }} *</label>
@@ -292,7 +332,7 @@
           </div>
         }
 
-        @if (canEditSelected()) {
+        @if (editing() && canEditSelected()) {
           <div class="edit-grid">
             <div class="form-field">
               <label for="edit-growth">{{ 'MICRO.FIELD_GROWTH' | translate }}</label>
@@ -346,7 +386,7 @@
 
         <div class="isolates-header">
           <h3>{{ 'MICRO.ISOLATES' | translate }} ({{ culture.isolates.length }})</h3>
-          @if (canEditSelected()) {
+          @if (editing() && canEditSelected()) {
             <button
               type="button"
               class="btn-secondary"
@@ -371,7 +411,7 @@
               @if (isolate.growthQuantity) {
                 <span class="quantity">{{ isolate.growthQuantity }}</span>
               }
-              @if (canEditSelected()) {
+              @if (editing() && canEditSelected()) {
                 <span class="isolate-actions">
                   <button
                     type="button"
@@ -403,7 +443,7 @@
                       <th>{{ 'MICRO.COL_METHOD' | translate }}</th>
                       <th>{{ 'MICRO.COL_MIC' | translate }}</th>
                       <th>{{ 'MICRO.COL_INTERPRETATION' | translate }}</th>
-                      @if (canEditSelected()) {
+                      @if (editing() && canEditSelected()) {
                         <th></th>
                       }
                     </tr>
@@ -424,7 +464,7 @@
                             {{ interpLabel(susc.interpretation) }}
                           </span>
                         </td>
-                        @if (canEditSelected()) {
+                        @if (editing() && canEditSelected()) {
                           <td class="row-actions">
                             <button
                               type="button"
