@@ -640,6 +640,27 @@ class PharmacyRefundServiceTest {
     }
 
     @Test
+    @DisplayName("approval tier: rejecting follows the same tier as approving")
+    void aboveTheThresholdOnlyAnAdministratorRejects() {
+        actAs(approver);
+        PharmacyRefund above = stored(PharmacyRefundStatus.REQUESTED, pharmacist);
+        above.setAmount(new BigDecimal("50001"));
+        UUID id = above.getId();
+        PharmacyRefundReasonRequestDTO why = new PharmacyRefundReasonRequestDTO("Produit entamé");
+        when(roleValidator.isHospitalAdmin(approver, hospitalId)).thenReturn(false);
+        assertThatThrownBy(() -> service.reject(id, why)).isInstanceOf(ClientSafeAccessDeniedException.class);
+        assertThat(above.getStatus()).isEqualTo(PharmacyRefundStatus.REQUESTED);
+
+        when(roleValidator.isHospitalAdmin(approver, hospitalId)).thenReturn(true);
+        assertThat(service.reject(id, why).getStatus()).isEqualTo("REJECTED");
+
+        PharmacyRefund below = stored(PharmacyRefundStatus.REQUESTED, pharmacist);
+        below.setAmount(new BigDecimal("50000"));
+        when(roleValidator.isHospitalAdmin(approver, hospitalId)).thenReturn(false);
+        assertThat(service.reject(below.getId(), why).getStatus()).isEqualTo("REJECTED");
+    }
+
+    @Test
     @DisplayName("approval tier: the hospital's own threshold applies, and the queue says who may decide")
     void theHospitalSetsItsThreshold() {
         policyOf(null, "1000");

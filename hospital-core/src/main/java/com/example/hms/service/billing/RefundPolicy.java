@@ -2,6 +2,7 @@ package com.example.hms.service.billing;
 
 import com.example.hms.enums.MedicineRefundReason;
 import com.example.hms.exception.ClientSafeAccessDeniedException;
+import com.example.hms.exception.FieldBusinessException;
 import com.example.hms.model.HospitalBillingPolicy;
 import com.example.hms.repository.HospitalBillingPolicyRepository;
 import com.example.hms.utility.MessageUtil;
@@ -88,7 +89,12 @@ public class RefundPolicy {
     public static Set<MedicineRefundReason> withAlwaysAllowed(Set<MedicineRefundReason> chosen) {
         EnumSet<MedicineRefundReason> reasons = EnumSet.noneOf(MedicineRefundReason.class);
         if (chosen != null) {
-            reasons.addAll(chosen);
+            for (MedicineRefundReason reason : chosen) {
+                if (reason == null) {
+                    throw new FieldBusinessException("medicineRefundReasons", "billing.policy.refundReasonInvalid");
+                }
+                reasons.add(reason);
+            }
         }
         for (MedicineRefundReason reason : MedicineRefundReason.values()) {
             if (reason.isAlwaysAllowed()) {

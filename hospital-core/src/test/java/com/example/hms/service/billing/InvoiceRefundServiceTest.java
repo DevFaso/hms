@@ -754,6 +754,24 @@ class InvoiceRefundServiceTest {
     }
 
     @Test
+    @DisplayName("approval tier: rejecting follows the same tier as approving")
+    void aboveTheThresholdOnlyTheAdministratorRejects() {
+        invoice.setAmountPaid(new BigDecimal("61500"));
+        when(roles.isHospitalAdmin(ADMIN_A, HOSPITAL_A)).thenReturn(true);
+        InvoiceRefundDTO asked = requested("60000");
+        UUID invoiceId = invoice.getId();
+        UUID refundId = asked.getId();
+
+        actAs(ACCOUNTANT_A);
+        assertThatThrownBy(() -> service.reject(invoiceId, refundId, because("Non justifié")))
+            .isInstanceOf(ClientSafeAccessDeniedException.class).hasMessageContaining("50 000");
+        assertThat(ledger.get(refundId).getStatus()).isEqualTo(InvoiceRefundStatus.REQUESTED);
+
+        actAs(ADMIN_A);
+        assertThat(service.reject(invoiceId, refundId, because("Non justifié")).getStatus()).isEqualTo("REJECTED");
+    }
+
+    @Test
     @DisplayName("approval tier: at the threshold the accountant still approves; the hospital's own threshold applies")
     void theThresholdIsTheHospitals() {
         invoice.setAmountPaid(new BigDecimal("51500"));

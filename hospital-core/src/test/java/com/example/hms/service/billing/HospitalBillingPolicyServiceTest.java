@@ -351,6 +351,35 @@ class HospitalBillingPolicyServiceTest {
     }
 
     @Test
+    void otherIntegrityFailureIsNotAConflict() {
+        when(policyRepository.findByHospitalId(hospitalId)).thenReturn(Optional.empty());
+        org.springframework.dao.DataIntegrityViolationException other =
+            new org.springframework.dao.DataIntegrityViolationException("not-null violation",
+                new java.sql.SQLException("null value in column", "23502"));
+        org.springframework.dao.DataIntegrityViolationException byState =
+            new org.springframework.dao.DataIntegrityViolationException("could not execute statement",
+                new java.sql.SQLException("duplicate key", "23505"));
+        when(policyRepository.saveAndFlush(any(HospitalBillingPolicy.class))).thenThrow(other).thenThrow(byState);
+
+        assertThatThrownBy(updating(new HospitalBillingPolicyUpdateDTO(true, null, null, null)))
+                .isSameAs(other);
+        assertThatThrownBy(updating(new HospitalBillingPolicyUpdateDTO(true, null, null, null)))
+                .isInstanceOf(com.example.hms.exception.ConflictException.class);
+    }
+
+    @Test
+    void aNullRefundReasonIsAFieldError() {
+        when(policyRepository.findByHospitalId(hospitalId)).thenReturn(Optional.empty());
+        java.util.Set<com.example.hms.enums.MedicineRefundReason> reasons = new java.util.HashSet<>();
+        reasons.add(com.example.hms.enums.MedicineRefundReason.GOODWILL);
+        reasons.add(null);
+
+        assertThatThrownBy(updating(new HospitalBillingPolicyUpdateDTO(null, null, reasons, null)))
+                .isInstanceOf(FieldBusinessException.class)
+                .extracting("field").isEqualTo("medicineRefundReasons");
+    }
+
+    @Test
     void aFormOpenedOnTheDefaultsNeverOverwritesAFirstSave() {
         // No row yet: the reader is given a version no stored row can hold.
         when(policyRepository.findByHospitalId(hospitalId)).thenReturn(Optional.empty());

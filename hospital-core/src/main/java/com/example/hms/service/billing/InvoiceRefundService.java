@@ -374,6 +374,8 @@ public class InvoiceRefundService {
         BillingInvoice invoice = lockInScope(invoiceId, actor.hospitalId());
         InvoiceRefund refund = loadRefund(refundId, invoice, actor.hospitalId());
         requireDecidable(refund, actor);
+        // Reject follows the same approval tier as approve: above the threshold only a hospital administrator decides.
+        RefundPolicy.requireTier(refundPolicy, roleValidator, actor.userId(), actor.hospitalId(), refund.getAmount());
         String reason = trimToNull(body != null ? body.getReason() : null);
         RequiredFields.check()
             .require(reason != null, FIELD_REASON, "billing.refund.rejectReasonRequired")

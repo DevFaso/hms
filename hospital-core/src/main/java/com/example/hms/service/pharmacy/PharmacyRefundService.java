@@ -220,6 +220,8 @@ public class PharmacyRefundService {
         Actor actor = requireActor(roleValidator::canApprovePharmacyRefund, APPROVERS_ONLY);
         PharmacyRefund refund = lock(refundId, actor);
         requireDecidable(refund, actor);
+        // Reject follows the same approval tier as approve: above the threshold only a hospital administrator decides.
+        RefundPolicy.requireTier(refundPolicy, roleValidator, actor.userId(), actor.hospitalId(), refund.getAmount());
         String reason = trimToNull(body != null ? body.getReason() : null);
         RequiredFields.check().require(reason != null, FIELD_REASON, "billing.refund.rejectReasonRequired").orThrow();
         requireText(reason, FIELD_REASON);
