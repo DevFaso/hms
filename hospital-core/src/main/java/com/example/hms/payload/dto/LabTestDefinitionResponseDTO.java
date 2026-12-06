@@ -38,6 +38,8 @@ public class LabTestDefinitionResponseDTO {
 
     private boolean culture;
     private boolean bloodGrouping;
+    /** QA D6501: bedside roles may enter this test's result. */
+    private boolean pointOfCare;
     private String unit;
     private String loincCode;
     private String loincDisplay;

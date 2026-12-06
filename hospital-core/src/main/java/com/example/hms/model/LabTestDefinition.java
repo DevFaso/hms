@@ -154,10 +154,16 @@ public class LabTestDefinition extends BaseEntity {
      * create, edit and release a result for a chemistry panel they had no
      * part in.
      *
-     * <p>Never seeded. Which tests are point-of-care varies by site, by the
-     * devices on hand and by local protocol, so each hospital's laboratory
-     * marks its own. Defaults false, which fails closed on an authority
-     * question.
+     * <p>V550 marked the common bedside rapid tests (QA D6501, platform
+     * decision of 2026-12-06, to be confirmed by each hospital's laboratory
+     * director - rule set LAB_RESULT_ENTRY_POINT_OF_CARE,
+     * enforced by LabResultEntryGuard; basis: rapid tests performed and read
+     * at the bedside). Only the lab director changes the flag, audited and
+     * locked with the clinical fields once under review. Beyond those,
+     * which tests are point-of-care varies by site, by the devices on hand and
+     * by local protocol, so each hospital's laboratory marks its own in the
+     * catalogue. Defaults false, which fails closed on an authority question.
+     * Never true for a culture or a blood grouping.
      */
     @Column(name = "point_of_care", nullable = false)
     @Builder.Default

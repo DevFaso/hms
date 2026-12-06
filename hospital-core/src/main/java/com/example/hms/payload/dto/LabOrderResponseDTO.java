@@ -48,6 +48,11 @@ public class LabOrderResponseDTO {
      * offers only such orders; the others were listed there and refused on saving.
      */
     private boolean labTestCulture;
+    /**
+     * QA D6501: a doctor, nurse or midwife may enter this test's result (it is marked point-of-care and is not
+     * a culture, a grouping or a compatibility test). The result form offers bedside roles only such orders.
+     */
+    private boolean labTestPointOfCare;
     /** QA D1095: the test definition's unit, which a result is entered in. */
     private String labTestUnit;
     /** r63 D2312: the test's reference ranges (critical limits included), for the warning at entry. */

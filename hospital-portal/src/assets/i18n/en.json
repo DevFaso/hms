@@ -2154,6 +2154,8 @@
       "PROVIDER_VERIFICATION": "Provider facility ({{type}}) verification: {{status}}",
       "RECORD_ACCESS_POSTURE": "Record-access setting changed from {{from}} to {{to}}",
       "SENSITIVITY_CHANGED": "Sensitivity category changed from {{from}} to {{to}}",
+      "POINT_OF_CARE_SET": "Lab test marked point-of-care (results entered at the bedside)",
+      "POINT_OF_CARE_CLEARED": "Lab test no longer point-of-care",
       "PATIENT_LINKED": "Patient registered at hospital “{{hospital}}”",
       "PATIENT_ADDRESS_CHANGED": "Patient address changed; the previous address is kept in the history ({{row}})",
       "SHARING_OPTED_OUT": "Patient refused record sharing between hospitals",
@@ -5170,7 +5172,9 @@
     "CULTURE": "Culture (culture and susceptibility report)",
     "CULTURE_HINT": "Changes follow the catalogue approval workflow. For an active definition, create a new version.",
     "BLOOD_GROUPING": "Blood group (ABO and Rh)",
-    "BLOOD_GROUPING_HINT": "The order is closed by the grouping recorded in the blood bank, where the group is entered once. Changes follow the catalogue approval workflow."
+    "BLOOD_GROUPING_HINT": "The order is closed by the grouping recorded in the blood bank, where the group is entered once. Changes follow the catalogue approval workflow.",
+    "POINT_OF_CARE": "Point-of-care test",
+    "POINT_OF_CARE_HINT": "Performed at the bedside (rapid test, glucometer, dipstick): doctors, nurses and midwives may enter its result. Never a culture or a blood grouping."
   },
   "LAB_RESULTS": {
     "SAVE_CORRECTION": "Save correction",
@@ -5191,6 +5195,7 @@
     "RELEASED": "Result released",
     "PENDING_RELEASE": "Pending Release",
     "NEW_RESULT": "New Result",
+    "BEDSIDE_ONLY_HINT": "Bedside entry: only point-of-care tests (rapid tests, capillary glucose, dipstick…) are listed. Other tests, cultures and blood grouping are entered by the laboratory.",
     "EDIT_RESULT": "Edit Result",
     "VIEW_DETAILS": "View Details",
     "DETAIL_TITLE": "Result Details",
@@ -8873,6 +8878,7 @@
         "CASH_SESSION": "Till",
         "PROBLEM_SENSITIVITY": "Diagnosis sensitivity",
         "LAB_TEST_DEFINITION_SENSITIVITY": "Lab test sensitivity",
+        "LAB_TEST_DEFINITION_POINT_OF_CARE": "Lab test point-of-care",
         "PROXY_SENSITIVE_RELEASE": "Release of a sensitive result to a parent",
         "PATIENT_PROXY": "Family access",
         "HOSPITAL_ADOLESCENT_CONFIDENTIALITY_AGE": "Adolescent confidentiality age",
