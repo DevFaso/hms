@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { checkFrenchJargon } from './check-french-jargon.mjs';
+import { checkFrenchStatusAgreement } from './check-french-status-agreement.mjs';
 import { checkClinicalFormControls } from './check-clinical-form-controls.mjs';
 import { checkBrowserStorage } from './check-browser-storage.mjs';
 import { checkFrenchApostrophes } from './check-french-apostrophes.mjs';
@@ -53,6 +54,7 @@ const ctx = { components, templates: loadTemplates(components) };
 let failed = 0;
 if (!checkFrenchApostrophes()) failed++;
 if (!checkFrenchJargon()) failed++;
+if (!checkFrenchStatusAgreement()) failed++;
 if (!checkFrenchGlossary()) failed++;
 if (!checkClinicalFormControls(ctx)) failed++;
 if (!checkBrowserStorage(ctx)) failed++;

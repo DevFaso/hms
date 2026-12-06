@@ -5303,7 +5303,8 @@
     "READ_BACK_CHANNEL": "How the result reached you",
     "READ_BACK_CHANNEL_IN_APP": "In the application",
     "READ_BACK_CHANNEL_PHONE": "By telephone",
-    "READ_BACK_CHANNEL_IN_PERSON": "In person"
+    "READ_BACK_CHANNEL_IN_PERSON": "In person",
+    "RELEASED_LIST": "Validated results"
   },
   "LAB_RELEASE": {
     "FLAG_ABNORMAL": "Abnormal",
@@ -10597,7 +10598,11 @@
     "LOAD_ERROR": "Unable to load signatures. Please try again.",
     "NO_MATCHES": "No signatures match these filters.",
     "EMPTY_HELP": "Signatures will appear here after reports are signed.",
-    "EMPTY_LOOKUP_HELP": "You can also check a report using its reference."
+    "EMPTY_LOOKUP_HELP": "You can also check a report using its reference.",
+    "SIGNED_COUNT_ONE": "{{count}} signed",
+    "SIGNED_COUNT_OTHER": "{{count}} signed",
+    "REVOKED_COUNT_ONE": "{{count}} revoked",
+    "REVOKED_COUNT_OTHER": "{{count}} revoked"
   },
   "STAFF": {
     "ADD_STAFF": "Add Staff",

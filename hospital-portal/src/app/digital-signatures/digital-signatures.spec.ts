@@ -1,5 +1,6 @@
+import fr from '../../assets/i18n/fr.json';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 
 import { DigitalSignaturesComponent } from './digital-signatures';
@@ -67,6 +68,21 @@ describe('DigitalSignaturesComponent sign picker (QA D627)', () => {
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
+
+  it('renders feminine singular and plural signature counts in the actual header', () => {
+    const host = setup([]);
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('fr', fr);
+    translate.use('fr');
+    fixture.detectChanges();
+    expect(host.querySelector('.pill.signed')?.textContent).toContain('0 signée');
+    fixture.componentInstance.signatures.set([
+      { id: 's1', status: 'SIGNED', reportType: 'DISCHARGE_SUMMARY' },
+      { id: 's2', status: 'SIGNED', reportType: 'DISCHARGE_SUMMARY' },
+    ] as SignatureResponse[]);
+    fixture.detectChanges();
+    expect(host.querySelector('.pill.signed')?.textContent).toContain('2 signées');
+  });
 
   it('cancels an obsolete lookup and separates an unavailable result from unsigned', () => {
     setup([]);

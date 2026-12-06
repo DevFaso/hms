@@ -1,0 +1,135 @@
+{
+  "inclusiveStyle": "parentheses",
+  "families": [
+    {
+      "group": "ENCOUNTER_STATUS",
+      "noun": "la consultation; arrivée et départ qualifient le patient (formes inclusives)",
+      "labels": {
+        "ARRIVED": "Arrivé(e)",
+        "AWAITING_RESULTS": "En attente des résultats",
+        "CANCELLED": "Annulée",
+        "COMPLETED": "Terminée",
+        "IN_PROGRESS": "En cours",
+        "READY_FOR_DISCHARGE": "Prête pour la sortie",
+        "SCHEDULED": "Planifiée",
+        "TRIAGE": "Triage",
+        "UNKNOWN": "Inconnue",
+        "WAITING_FOR_PHYSICIAN": "En attente du médecin",
+        "LEFT_WITHOUT_BEING_SEEN": "Parti(e) sans être vu(e)"
+      },
+      "server": {
+        "file": "messages-clinical_fr.properties",
+        "prefix": "encounter.statusLabel."
+      }
+    },
+    {
+      "group": "APPOINTMENT_STATUS",
+      "noun": "le rendez-vous; arrivée qualifie le patient",
+      "labels": {
+        "CANCELLED": "Annulé",
+        "CHECKED_IN": "Arrivé(e)",
+        "COMPLETED": "Terminé",
+        "CONFIRMED": "Confirmé",
+        "FAILED": "Échec",
+        "IN_PROGRESS": "En cours",
+        "NO_SHOW": "Absent",
+        "PENDING": "En attente",
+        "RESCHEDULED": "Reprogrammé",
+        "SCHEDULED": "Planifié",
+        "UNKNOWN": "Inconnu"
+      },
+      "server": {
+        "file": "messages-scheduling_fr.properties",
+        "prefix": "appointment.statusLabel."
+      }
+    },
+    {
+      "group": "PRESCRIPTION_STATUS",
+      "noun": "l’ordonnance",
+      "labels": {
+        "CANCELLED": "Annulée",
+        "DISCONTINUED": "Interrompue",
+        "DISPENSED": "Délivrée",
+        "DRAFT": "Brouillon",
+        "PARTIALLY_FILLED": "Partiellement délivrée",
+        "PARTNER_ACCEPTED": "Acceptée par le partenaire",
+        "PARTNER_DISPENSED": "Délivrée par le partenaire",
+        "PARTNER_REJECTED": "Refusée par le partenaire",
+        "PENDING_CLARIFICATION": "En attente de clarification",
+        "PENDING_SIGNATURE": "En attente de signature",
+        "PENDING_STOCK": "En attente de stock",
+        "PRINTED_FOR_PATIENT": "Imprimée pour le patient",
+        "SENT_TO_PARTNER": "Envoyée au partenaire",
+        "SIGNED": "Signée",
+        "TRANSMISSION_FAILED": "Échec de transmission",
+        "TRANSMITTED": "Transmise"
+      }
+    },
+    {
+      "group": "DISPENSE_STATUS",
+      "noun": "la délivrance",
+      "labels": {
+        "CANCELLED": "Annulée",
+        "COMPLETED": "Délivrée",
+        "PARTIAL": "Partiellement délivrée",
+        "PENDING": "Prête à retirer"
+      }
+    },
+    {
+      "group": "SIGNATURE_STATUS",
+      "noun": "la signature",
+      "labels": {
+        "EXPIRED": "Expirée",
+        "INVALID": "Invalide",
+        "PENDING": "En attente",
+        "REVOKED": "Révoquée",
+        "SIGNED": "Signée"
+      }
+    },
+    {
+      "group": "LAB_ORDER_PRIORITY",
+      "noun": "la priorité",
+      "labels": {
+        "ROUTINE": "Routine",
+        "STAT": "Immédiate (STAT)",
+        "URGENT": "Urgente"
+      }
+    },
+    {
+      "group": "IMAGING_ORDER_PRIORITY",
+      "noun": "la priorité",
+      "labels": {
+        "ROUTINE": "Routine",
+        "URGENT": "Urgente",
+        "STAT": "Immédiate (STAT)"
+      }
+    },
+    {
+      "group": "TASK_PRIORITY",
+      "noun": "la priorité",
+      "labels": {
+        "CRITICAL": "Critique",
+        "HIGH": "Élevée",
+        "LOW": "Faible",
+        "NORMAL": "Normale",
+        "ROUTINE": "Routine",
+        "URGENT": "Urgente",
+        "STAT": "Immédiate (STAT)"
+      }
+    }
+  ],
+  "aliases": {
+    "ENCOUNTERS.SCHEDULED": "Planifiée",
+    "ENCOUNTERS.ARRIVED": "Arrivé(e)",
+    "ENCOUNTERS.COMPLETED": "Terminée",
+    "ENCOUNTERS.READY_FOR_DISCHARGE": "Prête pour la sortie",
+    "SIGNATURES.SIGNED": "Signée",
+    "SIGNATURES.REVOKED": "Révoquée",
+    "NURSE.COMPLETE": "Terminer",
+    "NURSE.COMPLETED_PREFIX": "Terminée le",
+    "NURSE.STAT": "Immédiate (STAT)",
+    "LAB_RESULTS.RELEASED_LIST": "Résultats validés",
+    "TRANSFUSION.REQUEST_STATUS_CROSSMATCHED": "Compatibilité validée",
+    "TRANSFUSION.UNIT_STATUS_CROSSMATCHED": "Compatibilité validée"
+  }
+}

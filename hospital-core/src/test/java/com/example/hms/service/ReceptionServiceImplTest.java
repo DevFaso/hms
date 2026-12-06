@@ -2147,7 +2147,7 @@ class ReceptionServiceImplTest {
                 assertThatThrownBy(() -> service.updateEncounterStatus(
                         encounterId, EncounterStatus.ARRIVED, hospitalId, "receptionist1"))
                     .isInstanceOf(com.example.hms.exception.BusinessException.class)
-                    .hasMessage("Cette visite est déjà au statut Parti sans être vu ; elle ne se rouvre pas d’ici.");
+                    .hasMessage("Cette visite est déjà au statut Parti(e) sans être vu(e) ; elle ne se rouvre pas d’ici.");
                 org.springframework.context.i18n.LocaleContextHolder.setLocale(java.util.Locale.forLanguageTag("es"));
                 assertThatThrownBy(() -> service.updateEncounterStatus(
                         encounterId, EncounterStatus.ARRIVED, hospitalId, "receptionist1"))

@@ -6,8 +6,6 @@
   "src/app/bed-board/bed-board.html BED_BOARD.ORPHANED_BEDS",
   "src/app/bed-management/bed-management.html BEDS.MATCHING_WARDS",
   "src/app/dashboard/dashboard.html {{ expiredLicenseCount() }} DASHBOARD.EXPIRED",
-  "src/app/digital-signatures/digital-signatures.html {{ revokedCount() }} SIGNATURES.REVOKED",
-  "src/app/digital-signatures/digital-signatures.html {{ signedCount() }} SIGNATURES.SIGNED",
   "src/app/encounters/encounters.html ENCOUNTERS.RESULT_COUNT",
   "src/app/lab/lab-instruments/lab-instruments.html LAB_INSTRUMENTS.COUNT",
   "src/app/lab/lab-inventory/lab-inventory.html LAB_INVENTORY.COUNT",

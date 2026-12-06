@@ -1,3 +1,4 @@
+import { PluralPipe } from '../shared/i18n/plural';
 import { textMatches } from '../shared/person-search';
 import {
   Component,
@@ -41,6 +42,7 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
   standalone: true,
   imports: [
     SubmitGuardDirective,
+    PluralPipe,
     ModalDialogDirective,
     FormsModule,
     TranslateModule,
