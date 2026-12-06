@@ -2481,7 +2481,9 @@ test.describe('r94 populated layout regressions', () => {
       const found = await auditLayout(page);
       expect(found, formatOffenders(found)).toEqual([]);
       await page.getByTestId('refund-request-open').click();
-      const backdrop = page.locator('.modal-backdrop').filter({ has: page.getByTestId('refund-request-dialog') });
+      const backdrop = page
+        .locator('.modal-backdrop')
+        .filter({ has: page.getByTestId('refund-request-dialog') });
       await expect(backdrop).toBeVisible();
       await expect.poll(() => backdrop.boundingBox()).toEqual({ x: 0, y: 0, width, height: 1000 });
     });
@@ -2571,6 +2573,57 @@ test.describe('r94 populated layout regressions', () => {
       const steps = page.locator('.workspace-steps');
       await expect(steps).toBeVisible();
       await expect(steps).not.toContainText(/1\. |2\. /);
+      const found = await auditLayout(page);
+      expect(found, formatOffenders(found)).toEqual([]);
+    });
+  }
+});
+
+test.describe('r94 laboratory list display paging', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`every filtered request is reachable at ${width}`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_DOCTOR', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      const rows = Array.from({ length: 48 }, (_, i) => ({
+        id: 'lab-page-' + i,
+        labOrderCode: 'L-' + (i + 1),
+        patientId: TEST_ID,
+        patientFullName: 'Awa Démonstration',
+        patientMrn: 'MRN-DEMO',
+        hospitalId: TEST_ID,
+        hospitalName: 'Centre A',
+        labTestName: 'Analyse ' + (i + 1),
+        status: 'REQUESTED',
+        priority: 'ROUTINE',
+        orderedAt: '2026-12-06T10:00:00',
+        orderedByName: 'Praticien A',
+      }));
+      await page.route('**/api/lab-orders*', (r) =>
+        r.fulfill({
+          json: {
+            data: {
+              content: rows,
+              totalElements: rows.length,
+              totalPages: 1,
+              number: 0,
+              size: 200,
+            },
+          },
+        }),
+      );
+      await page.goto('/lab');
+      await expect(page.locator('app-lab tbody tr')).toHaveCount(20);
+      await page.getByTestId('lab-order-pages-next').click();
+      await expect(page.locator('app-lab tbody')).toContainText('Analyse 21');
+      await page.getByTestId('lab-order-pages-next').click();
+      await expect(page.locator('app-lab tbody tr')).toHaveCount(8);
+      await expect(page.getByTestId('lab-order-pages')).toContainText('48');
+      await page.locator('app-lab .search-box input').fill('Analyse 48');
+      await expect(page.locator('app-lab tbody tr')).toHaveCount(1);
+      await expect(page.locator('app-lab tbody')).toContainText('Analyse 48');
+      await expect(page.getByTestId('lab-order-pages-next')).toHaveCount(0);
       const found = await auditLayout(page);
       expect(found, formatOffenders(found)).toEqual([]);
     });
