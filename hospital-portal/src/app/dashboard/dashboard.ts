@@ -1,3 +1,4 @@
+import { PortalWriteDirective } from '../patient-portal/portal-write.directive';
 import { ElapsedPipe } from '../shared/pipes/elapsed.pipe';
 import { LabValuePipe, LabRangePipe } from '../shared/pipes/lab-value.pipe';
 import { DayMonthPipe } from '../shared/pipes/day-month.pipe';
@@ -176,6 +177,7 @@ export function safetyAlertsCard(
   selector: 'app-dashboard',
   standalone: true,
   imports: [
+    PortalWriteDirective,
     ElapsedPipe,
     MeasurePipe,
     LabValuePipe,

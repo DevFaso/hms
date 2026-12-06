@@ -1,3 +1,4 @@
+import { PortalWriteDirective } from '../portal-write.directive';
 import { refusalReason } from '../../shared/refusal-reason';
 import { createBookingRequestId } from '../../shared/booking-request-id';
 import { refuseFields } from '../../shared/forms/invalid-fields';
@@ -44,6 +45,7 @@ const RESCHEDULE_FIELD_IDS = ['reschedDate', 'reschedStart'];
   selector: 'app-my-appointments',
   standalone: true,
   imports: [
+    PortalWriteDirective,
     ClockTimePipe,
     ServerTimePipe,
     CommonModule,
