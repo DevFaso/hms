@@ -122,6 +122,7 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
             assertMayClassify(currentUser, hospital != null ? hospital.getId() : null);
         }
         LabTestDefinition entity = mapper.toEntity(dto, assignment);
+        requirePointOfCareAllowed(entity);
         entity.setHospital(hospital);
         return mapper.toDto(repository.save(entity));
     }
@@ -408,6 +409,7 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
             assertMayClassify(currentUser, hospitalIdOf(existing));
         }
         mapper.updateEntityFromDto(dto, existing);
+        requirePointOfCareAllowed(existing);
         existing.setSensitivityCategory(tagAfter);
         LabTestDefinition saved = repository.save(existing);
         if (tagAfter != tagBefore) {
@@ -1184,6 +1186,19 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
         if (changed) {
             throw new IllegalStateException(com.example.hms.utility.MessageUtil.resolveOrRaw(
                 "lab.definition.clinicalFieldsLocked", statusLabel(definition.getApprovalStatus())));
+        }
+    }
+
+    /**
+     * QA D6501: a culture, a blood grouping or a compatibility test is never a
+     * bedside test, so it cannot be marked point-of-care (the entry gate would
+     * refuse a bedside result for it anyway; this keeps the catalogue honest).
+     */
+    private static void requirePointOfCareAllowed(LabTestDefinition definition) {
+        if (definition.isPointOfCare()
+                && com.example.hms.service.lab.LabResultEntryGuard.isAlwaysLaboratory(definition)) {
+            throw new com.example.hms.exception.FieldBusinessException("pointOfCare",
+                "lab.definition.pointOfCareLabOnly");
         }
     }
 

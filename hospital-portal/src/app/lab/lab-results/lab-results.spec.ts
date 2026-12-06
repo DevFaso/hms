@@ -1727,6 +1727,59 @@ describe('LabResultsComponent — rendered delete gate and order picker', () => 
     expect(component.orders().map((o) => o.id)).toEqual(['o-glu']);
   });
 
+  describe('QA D6501: bedside roles enter point-of-care tests only', () => {
+    const orders: Partial<LabOrderResponse>[] = [
+      {
+        id: 'o-crp',
+        labOrderCode: 'o-crp',
+        patientId: 'p-1',
+        labTestName: 'CRP',
+        labTestCode: 'TWP-CRP',
+        status: 'COLLECTED',
+      },
+      {
+        id: 'o-tdr',
+        labOrderCode: 'o-tdr',
+        patientId: 'p-1',
+        labTestName: 'TDR paludisme',
+        labTestCode: 'TWP-TDR-PALU',
+        status: 'COLLECTED',
+        labTestPointOfCare: true,
+      },
+    ];
+
+    for (const role of ['ROLE_NURSE', 'ROLE_DOCTOR', 'ROLE_MIDWIFE']) {
+      it(`${role} is offered the point-of-care order only, with the reason`, () => {
+        setup([role]);
+        flushInit([], orders);
+        component.openCreate();
+        fixture.detectChanges();
+
+        expect(component.orders().map((o) => o.id)).toEqual(['o-tdr']);
+        const host = fixture.nativeElement as HTMLElement;
+        expect(host.querySelector('[data-testid="lr-bedside-only"]')).not.toBeNull();
+      });
+    }
+
+    it('a lab scientist is offered every order and no bedside hint', () => {
+      setup(['ROLE_LAB_SCIENTIST']);
+      flushInit([], orders);
+      component.openCreate();
+      fixture.detectChanges();
+
+      expect(component.orders().map((o) => o.id)).toEqual(['o-crp', 'o-tdr']);
+      const host = fixture.nativeElement as HTMLElement;
+      expect(host.querySelector('[data-testid="lr-bedside-only"]')).toBeNull();
+    });
+
+    it('a nurse who also holds a lab role is offered every order', () => {
+      setup(['ROLE_NURSE', 'ROLE_LAB_TECHNICIAN']);
+      flushInit([], orders);
+
+      expect(component.orders().map((o) => o.id)).toEqual(['o-crp', 'o-tdr']);
+    });
+  });
+
   it('QA D1204: "New result" offers no order whose specimen was never taken or was rejected', () => {
     setup(['ROLE_LAB_SCIENTIST']);
     const order = (id: string, status: string) => ({

@@ -936,6 +936,9 @@ public class LabResultServiceImpl implements LabResultService {
         }
         // QA D4150: nor is it edited by the laboratory that sent the order out.
         requireEnteredByPerformingLab(labOrder, activeHospitalId);
+        // QA D6501: the order the amended result now names is judged too, so a
+        // bedside result cannot be re-pointed at a laboratory test.
+        labResultEntryGuard.requireMayEnterResult(labOrder.getLabTestDefinition());
         request.setResultDate(plausibleResultDate(request.getResultDate(), labOrder));
         // r63: a panel's values are checked per component and summarised; a single value as before.
         java.util.List<com.example.hms.model.LabResultComponent> panelValues =

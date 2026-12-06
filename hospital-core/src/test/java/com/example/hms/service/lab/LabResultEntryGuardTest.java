@@ -68,7 +68,6 @@ class LabResultEntryGuardTest {
     void nurseMayNotRecordLaboratoryTest() {
         // THE REGRESSION. A nurse could create, edit and release a result for
         // a panel the laboratory ran and the nurse had no part in.
-        enforcePointOfCare(true);
         authenticateAs("ROLE_NURSE");
         assertThatThrownBy(() -> guard.requireMayEnterResult(test(false)))
             .isInstanceOf(UnauthorizedAccessException.class)
@@ -139,20 +138,107 @@ class LabResultEntryGuardTest {
     }
 
     @Test
-    @DisplayName("by default a ward is NOT blocked — enforcement is opt-in")
-    void defaultDoesNotBlockTheWard() {
-        // In a real ward a nurse takes a glucometer reading and charts it.
-        // Nobody waits for an administrator to tick a box first. Shipping the
-        // restriction on would have blocked every ward from recording anything
-        // until somebody marked a catalogue, which is a day-one capability
-        // regression for no clinical gain.
-        //
-        // This is only safe because the DANGEROUS half — a nurse releasing a
-        // laboratory result they never produced — is closed unconditionally by
-        // RELEASE_ROLES, not by this flag. See releaseIsTheLaboratorysCall.
+    @DisplayName("by default a bedside role enters only point-of-care tests (QA D6501)")
+    void defaultFollowsTheLabRolesRule() {
+        // D6501: with the restriction off by default and nothing marked, a nurse
+        // entered a CRP and a culture, and a doctor a blood group. It is on now.
+        LabResultEntryGuard fresh = new LabResultEntryGuard();
         authenticateAs("ROLE_NURSE");
-        assertThatCode(() -> guard.requireMayEnterResult(test(false)))
+        assertThatThrownBy(() -> fresh.requireMayEnterResult(named("CRP", "TWP-CRP")))
+            .isInstanceOf(UnauthorizedAccessException.class);
+        assertThatCode(() -> fresh.requireMayEnterResult(pointOfCare(named("TDR paludisme", "TWP-TDR-PALU"))))
             .doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("D6501: a nurse may not enter a CRP")
+    void nurseOnCrpIsRefused() {
+        authenticateAs("ROLE_NURSE");
+        assertThatThrownBy(() -> guard.requireMayEnterResult(named("Protéine C réactive", "TWP-CRP")))
+            .isInstanceOf(UnauthorizedAccessException.class)
+            .satisfies(e -> assertThat(rendered(e)).contains("Only laboratory staff"));
+    }
+
+    @Test
+    @DisplayName("D6501: a nurse may enter a TDR paludisme marked point-of-care")
+    void nurseOnMalariaRapidTestIsAllowed() {
+        authenticateAs("ROLE_NURSE");
+        assertThatCode(() -> guard.requireMayEnterResult(pointOfCare(named("TDR paludisme", "TWP-TDR-PALU"))))
+            .doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("D6501: a doctor may not enter a blood grouping, even one marked point-of-care")
+    void doctorOnBloodGroupingIsRefused() {
+        LabTestDefinition grouping = named("Groupe sanguin ABO-Rh", "TWP-GS-RH");
+        grouping.setBloodGrouping(true);
+        authenticateAs("ROLE_DOCTOR");
+        assertThatThrownBy(() -> guard.requireMayEnterResult(grouping))
+            .isInstanceOf(UnauthorizedAccessException.class);
+        assertThatThrownBy(() -> guard.requireMayEnterResult(pointOfCare(grouping)))
+            .isInstanceOf(UnauthorizedAccessException.class);
+    }
+
+    @Test
+    @DisplayName("D6501 / D3902: a nurse may not enter a culture, even one marked point-of-care")
+    void nurseOnCultureIsRefused() {
+        LabTestDefinition culture = named("ECBU", "TWP-ECBU");
+        culture.setCulture(true);
+        authenticateAs("ROLE_NURSE");
+        assertThatThrownBy(() -> guard.requireMayEnterResult(pointOfCare(culture)))
+            .isInstanceOf(UnauthorizedAccessException.class);
+    }
+
+    @Test
+    @DisplayName("a compatibility test is the laboratory's though it carries no flag")
+    void compatibilityIsLaboratoryOnly() {
+        authenticateAs("ROLE_MIDWIFE");
+        for (String name : List.of("Épreuve de compatibilité", "Crossmatch", "RAI", "Test de Coombs direct")) {
+            assertThatThrownBy(() -> guard.requireMayEnterResult(pointOfCare(named(name, "X"))))
+                .as(name).isInstanceOf(UnauthorizedAccessException.class);
+        }
+    }
+
+    @Test
+    @DisplayName("the emergency switch never reopens cultures or blood grouping")
+    void emergencySwitchKeepsCulturesAndGroupingLabOnly() {
+        enforcePointOfCare(false);
+        authenticateAs("ROLE_NURSE");
+        assertThatCode(() -> guard.requireMayEnterResult(named("CRP", "TWP-CRP")))
+            .doesNotThrowAnyException();
+        LabTestDefinition culture = named("ECBU", "TWP-ECBU");
+        culture.setCulture(true);
+        assertThatThrownBy(() -> guard.requireMayEnterResult(culture))
+            .isInstanceOf(UnauthorizedAccessException.class);
+        LabTestDefinition grouping = named("Groupe sanguin", "TWP-GS-RH");
+        grouping.setBloodGrouping(true);
+        assertThatThrownBy(() -> guard.requireMayEnterResult(grouping))
+            .isInstanceOf(UnauthorizedAccessException.class);
+    }
+
+    @Test
+    @DisplayName("a lab scientist enters cultures, groupings and ordinary tests")
+    void labScientistEntersEverything() {
+        authenticateAs("ROLE_LAB_SCIENTIST");
+        LabTestDefinition culture = named("ECBU", "TWP-ECBU");
+        culture.setCulture(true);
+        LabTestDefinition grouping = named("Groupe sanguin", "TWP-GS-RH");
+        grouping.setBloodGrouping(true);
+        for (LabTestDefinition t : List.of(culture, grouping, named("CRP", "TWP-CRP"))) {
+            assertThatCode(() -> guard.requireMayEnterResult(t)).doesNotThrowAnyException();
+        }
+    }
+
+    private static LabTestDefinition named(String name, String code) {
+        LabTestDefinition t = new LabTestDefinition();
+        t.setName(name);
+        t.setTestCode(code);
+        return t;
+    }
+
+    private static LabTestDefinition pointOfCare(LabTestDefinition t) {
+        t.setPointOfCare(true);
+        return t;
     }
 
     @Test

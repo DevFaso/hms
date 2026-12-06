@@ -5168,7 +5168,9 @@
     "CULTURE": "Culture (rapport de culture et antibiogramme)",
     "CULTURE_HINT": "Les modifications suivent le circuit d’approbation du catalogue. Pour une définition active, créez une nouvelle version.",
     "BLOOD_GROUPING": "Groupe sanguin (ABO et Rh)",
-    "BLOOD_GROUPING_HINT": "La demande est close par le groupage saisi à la banque de sang, où le groupe est saisi une seule fois. Les modifications suivent le circuit d’approbation du catalogue."
+    "BLOOD_GROUPING_HINT": "La demande est close par le groupage saisi à la banque de sang, où le groupe est saisi une seule fois. Les modifications suivent le circuit d’approbation du catalogue.",
+    "POINT_OF_CARE": "Examen délocalisé (au lit du patient)",
+    "POINT_OF_CARE_HINT": "Réalisé au lit du patient (TDR, glucomètre, bandelette) : médecins, infirmiers et sages-femmes peuvent en saisir le résultat. Jamais une culture ni un groupage sanguin."
   },
   "LAB_RESULTS": {
     "SAVE_CORRECTION": "Enregistrer la correction",
@@ -5189,6 +5191,7 @@
     "RELEASED": "Résultat validé",
     "PENDING_RELEASE": "En attente de validation",
     "NEW_RESULT": "Nouveau résultat",
+    "BEDSIDE_ONLY_HINT": "Saisie au lit du patient : seuls les examens délocalisés (TDR, glycémie capillaire, bandelette…) sont proposés. Les autres examens, les cultures et le groupage sont saisis par le laboratoire.",
     "EDIT_RESULT": "Modifier le résultat",
     "VIEW_DETAILS": "Voir les détails",
     "DETAIL_TITLE": "Détails du résultat",

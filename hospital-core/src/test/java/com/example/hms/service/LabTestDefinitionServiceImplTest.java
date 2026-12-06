@@ -1893,6 +1893,39 @@ class LabTestDefinitionServiceImplTest {
         }
     }
 
+    /** QA D6501: a culture or a blood grouping is never a bedside test, so it is never marked point-of-care. */
+    @Test
+    void d6501_aCultureOrAGroupingCannotBeMarkedPointOfCare() {
+        definition.setAssignment(assignment);
+        definition.setApprovalStatus(LabTestDefinitionApprovalStatus.DRAFT);
+        User director = userWithRole("ROLE_LAB_DIRECTOR");
+        managesHospital(director);
+        requestDTO.setReferenceRanges(null);
+        requestDTO.setPointOfCare(true);
+
+        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
+            sec.when(SecurityUtils::getCurrentUsername).thenReturn("tester");
+            when(userRepository.findByUsername("tester")).thenReturn(Optional.of(director));
+            when(repository.findById(defId)).thenReturn(Optional.of(definition));
+            // The mapper is a mock: the definition carries what the request would have set.
+            definition.setPointOfCare(true);
+            for (boolean culture : new boolean[] {true, false}) {
+                definition.setCulture(culture);
+                definition.setBloodGrouping(!culture);
+                assertThatThrownBy(() -> service.update(defId, requestDTO))
+                    .isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
+            }
+            verify(repository, never()).save(any());
+
+            definition.setCulture(false);
+            definition.setBloodGrouping(false);
+            definition.setName("TDR paludisme");
+            when(repository.save(definition)).thenReturn(definition);
+            when(mapper.toDto(definition)).thenReturn(responseDTO);
+            assertThat(service.update(defId, requestDTO)).isNotNull();
+        }
+    }
+
     // ── QA D159: reviewed ranges do not move without a new review ─────────
 
     private LabTestReferenceRangeDTO glucoseRangeDto(double max) {

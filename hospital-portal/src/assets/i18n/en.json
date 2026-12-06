@@ -5168,7 +5168,9 @@
     "CULTURE": "Culture (culture and susceptibility report)",
     "CULTURE_HINT": "Changes follow the catalogue approval workflow. For an active definition, create a new version.",
     "BLOOD_GROUPING": "Blood group (ABO and Rh)",
-    "BLOOD_GROUPING_HINT": "The order is closed by the grouping recorded in the blood bank, where the group is entered once. Changes follow the catalogue approval workflow."
+    "BLOOD_GROUPING_HINT": "The order is closed by the grouping recorded in the blood bank, where the group is entered once. Changes follow the catalogue approval workflow.",
+    "POINT_OF_CARE": "Point-of-care test",
+    "POINT_OF_CARE_HINT": "Performed at the bedside (rapid test, glucometer, dipstick): doctors, nurses and midwives may enter its result. Never a culture or a blood grouping."
   },
   "LAB_RESULTS": {
     "SAVE_CORRECTION": "Save correction",
@@ -5189,6 +5191,7 @@
     "RELEASED": "Result released",
     "PENDING_RELEASE": "Pending Release",
     "NEW_RESULT": "New Result",
+    "BEDSIDE_ONLY_HINT": "Bedside entry: only point-of-care tests (rapid tests, capillary glucose, dipstick…) are listed. Other tests, cultures and blood grouping are entered by the laboratory.",
     "EDIT_RESULT": "Edit Result",
     "VIEW_DETAILS": "View Details",
     "DETAIL_TITLE": "Result Details",
