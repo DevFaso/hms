@@ -35,7 +35,8 @@ class MinorPortalRightsTest {
         assertThat(allowed(Band.UNDER_13)).isEmpty();
         assertThat(allowed(Band.AGE_13_14)).containsExactly(Action.ACTIVATE_ACCOUNT);
         assertThat(allowed(Band.AGE_15_17)).containsExactlyInAnyOrder(Action.ACTIVATE_ACCOUNT,
-            Action.REVOKE_FAMILY_ACCESS, Action.CLOSE_SHARING, Action.WITHDRAW_CONTACT_CONSENT);
+            Action.REVOKE_FAMILY_ACCESS, Action.CLOSE_SHARING, Action.WITHDRAW_CONTACT_CONSENT,
+            Action.OWN_RECORD_WRITE);
         assertThat(allowed(Band.ADULT)).containsExactlyInAnyOrder(Action.values());
     }
 
@@ -54,6 +55,10 @@ class MinorPortalRightsTest {
         assertThat(MinorPortalRights.refusalKey(Band.UNDER_13, Action.ACTIVATE_ACCOUNT))
             .isEqualTo("portal.minor.noAccountUnder13");
         assertThat(MinorPortalRights.refusalKey(Band.AGE_13_14, Action.CLOSE_SHARING)).isEqualTo("portal.minor.readOnly");
+        assertThat(MinorPortalRights.refusalKey(Band.AGE_13_14, Action.OWN_RECORD_WRITE))
+            .isEqualTo("portal.minor.actionNeedsParent");
+        assertThat(MinorPortalRights.refusalKey(Band.UNDER_13, Action.OWN_RECORD_WRITE))
+            .isEqualTo("portal.minor.actionNeedsParent");
         assertThat(MinorPortalRights.refusalKey(Band.AGE_15_17, Action.GRANT_FAMILY_ACCESS))
             .isEqualTo("portal.minor.grantNeedsGuardian");
         assertThat(MinorPortalRights.refusalKey(Band.AGE_15_17, Action.REOPEN_SHARING))
@@ -74,6 +79,9 @@ class MinorPortalRightsTest {
         assertThat(sixteen.reopenSharing()).isFalse();
         assertThat(sixteen.withdrawContactConsent()).isTrue();
         assertThat(sixteen.giveContactConsent()).isFalse();
+        assertThat(sixteen.writeOwnRecord()).as("QA D6502: from 15 the portal's other writes are open").isTrue();
+        assertThat(MinorPortalRights.rightsOf(TODAY.minusYears(13), TODAY).writeOwnRecord())
+            .as("QA D6502: 13 and 14 read only").isFalse();
         MinorPortalRights.Rights nine = MinorPortalRights.rightsOf(LocalDate.of(2017, 9, 2), TODAY);
         assertThat(nine.closeSharing()).isFalse();
         assertThat(nine.grantFamilyAccess()).isFalse();
@@ -102,7 +110,7 @@ class MinorPortalRightsTest {
                 }
             }
         }
-        assertThat(keys).hasSize(7);
+        assertThat(keys).hasSize(8);
         for (String key : keys) {
             for (String language : new String[]{"fr", "en", "es"}) {
                 String text = bundles.getMessage(key, null, null, java.util.Locale.forLanguageTag(language));
@@ -117,6 +125,8 @@ class MinorPortalRightsTest {
         }
         assertThat(bundles.getMessage("portal.minor.grantNeedsGuardian", null, java.util.Locale.FRENCH))
             .contains("parent", "tuteur");
+        assertThat(bundles.getMessage("portal.minor.actionNeedsParent", null, java.util.Locale.FRENCH))
+            .isEqualTo("À votre âge, cette action doit être faite par votre parent ou à l’accueil.");
     }
 
     private static Set<Action> allowed(Band band) {
