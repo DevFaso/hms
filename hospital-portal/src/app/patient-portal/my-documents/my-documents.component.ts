@@ -1,3 +1,4 @@
+import { PortalWriteDirective } from '../portal-write.directive';
 import { allPages } from '../../shared/all-pages';
 import {
   ChangeDetectionStrategy,
@@ -69,6 +70,7 @@ const DOCUMENT_TYPES = ALL_TYPES.filter((t) => !ISSUED_ONLY.has(t.value));
   selector: 'app-my-documents',
   standalone: true,
   imports: [
+    PortalWriteDirective,
     SubmitGuardDirective,
     ServerTimePipe,
     CommonModule,

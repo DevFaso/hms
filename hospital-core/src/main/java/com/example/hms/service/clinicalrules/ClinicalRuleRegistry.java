@@ -208,10 +208,13 @@ public final class ClinicalRuleRegistry {
         // QA D4803 (r82): 2026-11-28.1 adds the desk path (a verified parent or guardian given access, sharing
         // re-opened with the parent present) the refusals name. 2026-11-28.2: the parent's account is proven by a code
         // to its own phone before a desk grant, the holder is an adult; from 15 re-opening sharing needs the patient's
-        // agreement too, and an administrator's opt-out is ended by an administrator only.
-        rule(ClinicalRuleSetKey.MINOR_PORTAL_RIGHTS, "2026-11-28.2",
+        // agreement too, and an administrator's opt-out is ended by an administrator only. QA D6502 (r94),
+        // 2026-12-06.1: read-only at 13-14 (and under 13) covers every portal write, not only family access,
+        // sharing and consent; only the account's own security and display preferences stay open.
+        rule(ClinicalRuleSetKey.MINOR_PORTAL_RIGHTS, "2026-12-06.1",
             "service.recordaccess.MinorPortalRights",
-            "service.recordaccess.GuardianAccessService"),
+            "service.recordaccess.GuardianAccessService",
+            "service.recordaccess.MinorPortalWriteGate"),
         // QA D4087 (r82): WHO AFRO IDSR guidelines (3rd ed., 2019) and IHR (2005) annex 2; the ICD-10 reading is ours.
         rule(ClinicalRuleSetKey.SURVEILLANCE_DISEASES, "2026-11-28.1",
             "service.analytics.SurveillanceDiseases"),

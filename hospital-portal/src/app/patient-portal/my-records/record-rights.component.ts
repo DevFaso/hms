@@ -1,3 +1,4 @@
+import { PortalWriteDirective } from '../portal-write.directive';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -29,7 +30,14 @@ import { blobRefusalReason } from '../../shared/blob-refusal';
 @Component({
   selector: 'app-record-rights',
   standalone: true,
-  imports: [FormsModule, TranslateModule, DatePipe, ServerTimePipe, SubmitGuardDirective],
+  imports: [
+    PortalWriteDirective,
+    FormsModule,
+    TranslateModule,
+    DatePipe,
+    ServerTimePipe,
+    SubmitGuardDirective,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (canRequest()) {
@@ -49,7 +57,7 @@ import { blobRefusalReason } from '../../shared/blob-refusal';
           </p>
         }
         <!-- QA D4025: the house form (.field, .btn-primary), not bare browser controls. -->
-        <form (ngSubmit)="submit()" novalidate>
+        <form *appPortalWrite="'note'" (ngSubmit)="submit()" novalidate>
           <div class="field">
             <label for="rights-hospital">{{ 'RECORD_RIGHTS.HOSPITAL' | translate }} *</label>
             <select id="rights-hospital" name="hospitalId" [(ngModel)]="hospitalId" required>

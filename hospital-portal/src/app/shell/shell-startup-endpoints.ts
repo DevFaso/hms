@@ -26,6 +26,8 @@ export const SHELL_STARTUP_ENDPOINTS: Readonly<
   'GET /chat/unread-count': ANY_AUTHENTICATED,
   'GET /super-admin/impersonation/active': ANY_AUTHENTICATED,
   'GET /downtime/status': ANY_AUTHENTICATED,
+  // QA D6403: the read-only banner of a minor's account reads the age band of the patient's own profile.
+  'GET /me/patient/profile': ['ROLE_PATIENT'],
   'GET /empi/candidates/status': [
     'ROLE_RECEPTIONIST',
     'ROLE_NURSE',
