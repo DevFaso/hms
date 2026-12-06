@@ -989,15 +989,23 @@ td.action-cell > .cell-box {
   /* QA D6100: the glucose value and its unit side by side */
   .vitals-glucose-entry {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.4rem;
+    min-width: 0;
+    max-width: 100%;
 
+    /* the design-system class sets width: 100%; in this row the value takes the rest */
     input {
-      flex: 1 1 auto;
+      flex: 1 1 6rem;
+      width: auto;
       min-width: 0;
     }
 
     select {
-      flex: 0 0 auto;
+      flex: 0 1 auto;
+      width: auto;
+      min-width: 0;
+      max-width: 100%;
       padding: 0.4rem 0.5rem;
       border: 1px solid #d1d5db;
       border-radius: 6px;
