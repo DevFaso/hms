@@ -15,6 +15,8 @@ Pour une panne de prod (alerte « e-Keneya prod down » ou le personnel dit « l
 
 Puis fermer avec la fiche d'incident (§ 11).
 
+Version imprimable (une page A4) : [`fiche-prod-down.pdf`](./fiche-prod-down.pdf), source [`fiche-prod-down.html`](./fiche-prod-down.html). Les numéros de téléphone ne sont que dans la fiche contacts privée.
+
 > Feeds go-live scorecard line **O5** (« named support staff have tested the
 > incident, escalation and recovery runbooks », `docs/qa/go-live-scorecard.md`).
 > Named support person and incident commander: **the project owner**
