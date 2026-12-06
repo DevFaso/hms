@@ -142,7 +142,7 @@ test('D1636: the sign-in form never shows without its words while the language f
   } finally {
     release();
   }
-  await expect(page.locator('label[for="username"]')).toContainText("Nom d'utilisateur");
+  await expect(page.locator('label[for="username"]')).toContainText('Nom d’utilisateur');
   await expect(page.locator('#boot-screen')).toHaveCount(0);
   expect(await wordless()).toEqual([]);
 });

@@ -304,7 +304,7 @@ class GlobalExceptionHandlerTest {
          */
         @org.junit.jupiter.params.ParameterizedTest
         @org.junit.jupiter.params.provider.ValueSource(strings = {
-            "Impossible de supprimer l'affectation : elle est encore utilisée par des services, des traductions de services. Désactivez-la plutôt pour conserver cet historique.",
+            "Impossible de supprimer l’affectation : elle est encore utilisée par des services, des traductions de services. Désactivez-la plutôt pour conserver cet historique.",
             "No se puede eliminar la asignación: todavía hay fichas de personal vinculadas. Reasigne o retire primero ese personal.",
             "Cannot delete assignment: encounters were recorded under it. Deactivate it instead to keep that history."
         })
@@ -436,7 +436,7 @@ class GlobalExceptionHandlerTest {
                     "x", new org.springframework.mock.http.MockHttpInputMessage(new byte[0]));
                 Map<String, Object> body = bodyOf(handler.handleHttpMessageNotReadable(ex, request));
                 assertThat((String) body.get("message"))
-                    .isEqualTo("La demande n'a pas pu être lue. Vérifiez les valeurs saisies et réessayez.");
+                    .isEqualTo("La demande n’a pas pu être lue. Vérifiez les valeurs saisies et réessayez.");
             } finally {
                 org.springframework.context.i18n.LocaleContextHolder.resetLocaleContext();
             }
@@ -730,7 +730,7 @@ class GlobalExceptionHandlerTest {
                 assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
                 @SuppressWarnings("unchecked")
                 Map<String, Object> body = (Map<String, Object>) response.getBody();
-                assertThat(body).containsEntry("message", "Le service hospitalier n'est rattaché à aucun hôpital.");
+                assertThat(body).containsEntry("message", "Le service hospitalier n’est rattaché à aucun hôpital.");
             } finally {
                 org.springframework.context.i18n.LocaleContextHolder.resetLocaleContext();
             }
@@ -765,7 +765,7 @@ class GlobalExceptionHandlerTest {
 
                 assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
                 assertThat(bodyOf(response)).containsEntry("message",
-                    "Cet enregistrement a été modifié par quelqu'un d'autre au même moment. Rechargez et réessayez.");
+                    "Cet enregistrement a été modifié par quelqu’un d’autre au même moment. Rechargez et réessayez.");
             });
         }
 
@@ -975,7 +975,7 @@ class GlobalExceptionHandlerTest {
                     com.example.hms.security.tenant.ActingScope.Reason.NOT_PERMITTED);
                 String json = response.getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
                 assertThat(new tools.jackson.databind.ObjectMapper().readTree(json).get("message").asString())
-                    .isEqualTo("Accès refusé : vous n'avez pas de rôle actif dans l'hôpital demandé.");
+                    .isEqualTo("Accès refusé : vous n’avez pas de rôle actif dans l’hôpital demandé.");
             } finally {
                 org.springframework.context.i18n.LocaleContextHolder.resetLocaleContext();
             }

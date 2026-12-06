@@ -756,7 +756,7 @@ const FRONT_DESK: {
       ),
     then: async (p) => {
       await p
-        .getByRole('button', { name: /Liste d'attente|Waitlist/i })
+        .getByRole('button', { name: /Liste d’attente|Waitlist/i })
         .first()
         .click();
       await expect(p.getByText(/sawadogo/i).first()).toBeVisible();

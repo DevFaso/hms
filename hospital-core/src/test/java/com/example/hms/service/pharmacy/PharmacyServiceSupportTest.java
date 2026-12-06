@@ -342,7 +342,7 @@ class PharmacyServiceSupportTest {
         support.notifyReadyReminder(rx, patient(), pharmacy("Pharmacie Centrale"));
 
         verify(smsService).send("+22670000000",
-                "Bonjour Awa, votre ordonnance n'est plus prête à être retirée à Pharmacie Centrale. "
+                "Bonjour Awa, votre ordonnance n’est plus prête à être retirée à Pharmacie Centrale. "
                         + "Veuillez contacter la pharmacie avant de vous déplacer.");
         verify(smsService).send("+22670000000",
                 "Bonjour Awa, votre ordonnance vous attend toujours à Pharmacie Centrale. Merci.");
@@ -406,8 +406,8 @@ class PharmacyServiceSupportTest {
                 PharmacyServiceSupport.OUT_OF_STOCK_PARTNER, "Pharmacie X");
 
         verify(smsService).send("+22670000000",
-                "Bonjour Awa, un médicament de votre ordonnance n'est pas disponible à la pharmacie "
-                        + "de l'hôpital. Votre ordonnance a été envoyée à Pharmacie X.");
+                "Bonjour Awa, un médicament de votre ordonnance n’est pas disponible à la pharmacie "
+                        + "de l’hôpital. Votre ordonnance a été envoyée à Pharmacie X.");
     }
 
     @Test
@@ -484,7 +484,7 @@ class PharmacyServiceSupportTest {
         p.setFirstName(null);
         support.notifyOutOfStock(rx, p, null);
         verify(smsService).send(anyString(),
-                eq("Bonjour , un médicament de votre ordonnance n'est pas disponible à la pharmacie de l'hôpital."));
+                eq("Bonjour , un médicament de votre ordonnance n’est pas disponible à la pharmacie de l’hôpital."));
     }
 
     // ---------- notifyRefillReminder (T-39, G14) ----------
@@ -495,7 +495,7 @@ class PharmacyServiceSupportTest {
         support.notifyRefillReminder(rx, patient(), 3);
 
         verify(smsService).send("+22670000000",
-                "Bonjour Awa, l'un de vos traitements se termine dans environ 3 jours. "
+                "Bonjour Awa, l’un de vos traitements se termine dans environ 3 jours. "
                         + "Pensez à renouveler votre ordonnance. Merci.");
     }
 

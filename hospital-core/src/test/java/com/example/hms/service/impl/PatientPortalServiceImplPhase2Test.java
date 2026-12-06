@@ -1192,7 +1192,7 @@ class PatientPortalServiceImplPhase2Test {
             verify(notificationService, never()).created(any(), eq("nurse.one"), any());
             verify(staffRepository, never()).findActiveProvidersByHospitalAndDepartment(any(), any());
             ArgumentCaptor<String> mail = ArgumentCaptor.forClass(String.class);
-            verify(emailService).sendHtml(eq(List.of("doctor.one@hms.test")), eq(List.of()), eq(List.of()), eq("Demande de renouvellement d'ordonnance en attente de revue"), mail.capture());
+            verify(emailService).sendHtml(eq(List.of("doctor.one@hms.test")), eq(List.of()), eq(List.of()), eq("Demande de renouvellement d’ordonnance en attente de revue"), mail.capture());
             verify(emailService, never()).sendHtml(eq(List.of("nurse.one@hms.test")), any(), any(), any(), any());
             // ... and neither names the medicine (the fixture's « Metformin 500mg »): the patient only.
             assertThat(bell.getValue()).isEqualTo("Demande de renouvellement pour " + patient.getFullName() + ".");
@@ -1305,7 +1305,7 @@ class PatientPortalServiceImplPhase2Test {
             doThrow(new RuntimeException("notification down"))
                     .when(notificationService).created(any(), any(), eq("MEDICATION_REFILL"));
             doThrow(new RuntimeException("smtp down"))
-                    .when(emailService).sendHtml(any(), any(), any(), eq("Demande de renouvellement d'ordonnance en attente de revue"), any());
+                    .when(emailService).sendHtml(any(), any(), any(), eq("Demande de renouvellement d’ordonnance en attente de revue"), any());
             when(refillRequestRepository.save(any(RefillRequest.class))).thenAnswer(inv -> {
                 RefillRequest saved = inv.getArgument(0);
                 saved.setId(UUID.randomUUID());
