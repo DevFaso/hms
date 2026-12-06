@@ -2791,3 +2791,36 @@ test.describe('r94 desk financial explanations and navigation', () => {
     });
   }
 });
+
+test.describe('r94 complete appointment read filters', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`arrived and pending appointments can be selected at ${width}`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_RECEPTIONIST', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/appointments*', (r) =>
+        r.fulfill({
+          json: [
+            { ...DESK, id: 'arrived-demo', patientName: 'Awa Arrivée', status: 'CHECKED_IN' },
+            { ...DESK, id: 'pending-demo', patientName: 'Aminata En attente', status: 'PENDING' },
+          ],
+        }),
+      );
+      await page.goto('/appointments');
+      await page.locator('.filter-toggle-btn').click();
+      const status = page.locator('#apptStatus');
+      await expect(status.locator('option')).toHaveCount(12);
+      for (const [value, name] of [
+        ['CHECKED_IN', 'Awa Arrivée'],
+        ['PENDING', 'Aminata En attente'],
+      ]) {
+        await status.selectOption(value);
+        await expect(page.locator('tbody tr')).toHaveCount(1);
+        await expect(page.locator('tbody')).toContainText(name);
+      }
+      const found = await auditLayout(page);
+      expect(found, formatOffenders(found)).toEqual([]);
+    });
+  }
+});

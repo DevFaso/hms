@@ -159,6 +159,21 @@
         </div>
       }
 
+      <div class="filter-group">
+        <label class="filter-label" for="apptStatus">{{ 'COMMON.STATUS' | translate }}</label>
+        <select
+          id="apptStatus"
+          class="filter-select"
+          [(ngModel)]="statusFilter"
+          (ngModelChange)="onFilterChange()"
+        >
+          <option value="">{{ 'COMMON.ALL' | translate }}</option>
+          @for (status of filterStatuses; track status) {
+            <option [value]="status">{{ status | enumLabel: 'appointmentStatus' }}</option>
+          }
+        </select>
+      </div>
+
       <!-- Today / This Week shortcuts -->
       <div class="filter-group date-shortcuts">
         <span class="filter-label" aria-hidden="true">{{

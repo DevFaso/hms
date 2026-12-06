@@ -6787,7 +6787,8 @@
     "DUPLICATE_REASON": "Motivo para mantener un expediente separado",
     "DUPLICATE_REASON_REQUIRED": "Indique un motivo antes de crear otro expediente.",
     "DUPLICATE_REASON_HELP": "Compruebe la identidad de la persona. El motivo se conserva con la decisión; no se fusionan expedientes.",
-    "CLINICAL_DETAILS_WITHHELD": "Clinical details are restricted to the care team."
+    "CLINICAL_DETAILS_WITHHELD": "Clinical details are restricted to the care team.",
+    "APPOINTMENT_HISTORY_SCOPE": "Esta lista muestra las citas programadas. Las consultas sin cita aparecen en la cola diaria de Recepción; su historial completo no se muestra aquí."
   },
   "PLATFORM": {
     "ACCESS_LOGS": "Registros de acceso",

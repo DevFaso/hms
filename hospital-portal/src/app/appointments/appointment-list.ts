@@ -12,7 +12,11 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { Subject, catchError, debounceTime, of, switchMap, takeUntil, tap } from 'rxjs';
-import { AppointmentService, AppointmentResponse } from '../services/appointment.service';
+import {
+  AppointmentService,
+  AppointmentResponse,
+  AppointmentStatus,
+} from '../services/appointment.service';
 import { HospitalService, HospitalResponse } from '../services/hospital.service';
 import { PermissionService } from '../core/permission.service';
 import { ToastService } from '../core/toast.service';
@@ -74,6 +78,19 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
   /* Filters */
   searchTerm = '';
   statusFilter = '';
+  readonly filterStatuses: readonly AppointmentStatus[] = [
+    'SCHEDULED',
+    'CONFIRMED',
+    'CHECKED_IN',
+    'PENDING',
+    'IN_PROGRESS',
+    'COMPLETED',
+    'CANCELLED',
+    'NO_SHOW',
+    'RESCHEDULED',
+    'FAILED',
+    'UNKNOWN',
+  ];
   dateFrom = '';
   dateTo = '';
   hospitalFilter = '';

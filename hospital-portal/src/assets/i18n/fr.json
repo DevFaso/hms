@@ -6787,7 +6787,8 @@
     "DUPLICATE_REASON": "Motif pour garder un dossier séparé",
     "DUPLICATE_REASON_REQUIRED": "Indiquez un motif avant de créer un autre dossier.",
     "DUPLICATE_REASON_HELP": "Vérifiez l’identité de la personne. Ce motif est conservé avec la décision ; aucun dossier n’est fusionné.",
-    "CLINICAL_DETAILS_WITHHELD": "Les détails cliniques sont réservés à l’équipe soignante."
+    "CLINICAL_DETAILS_WITHHELD": "Les détails cliniques sont réservés à l’équipe soignante.",
+    "APPOINTMENT_HISTORY_SCOPE": "Cette liste présente les rendez-vous planifiés. Les venues sans rendez-vous figurent dans la file du jour en Réception ; leur historique complet n’est pas présenté ici."
   },
   "PLATFORM": {
     "ACCESS_LOGS": "Journaux d'accès",

@@ -514,12 +514,14 @@
                   p.state | dash
                 }}</span>
               </div>
-              <div class="info-row">
-                <span class="label">{{ 'PATIENTS.ZIP_CODE' | translate }}</span><span
-                  class="value"
-                  >{{ p.zipCode || '—' }}</span
-                >
-              </div>
+              @if (p.zipCode?.trim()) {
+                <div class="info-row" data-testid="recorded-postcode">
+                  <span class="label">{{ 'PATIENTS.ZIP_CODE' | translate }}</span><span
+                    class="value"
+                    >{{ p.zipCode }}</span
+                  >
+                </div>
+              }
               <div class="info-row">
                 <span class="label">{{ 'PATIENTS.ADDRESS' | translate }}</span><span
                   class="value"
@@ -1035,6 +1037,11 @@
 
     <!-- ═══ Appointments Tab ═══ -->
     @if (activeTab() === 'appointments') {
+      @if (isFrontDeskOnly()) {
+        <p class="section-hint" data-testid="appointment-history-scope">
+          {{ 'PATIENTS.APPOINTMENT_HISTORY_SCOPE' | translate }}
+        </p>
+      }
       @if (appointmentsLoading()) {
         <div class="loading-state">
           <div class="spinner"></div>
