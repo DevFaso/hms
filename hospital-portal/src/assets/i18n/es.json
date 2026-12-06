@@ -2152,6 +2152,8 @@
       "PROVIDER_VERIFICATION": "Verificación del establecimiento proveedor ({{type}}): {{status}}",
       "RECORD_ACCESS_POSTURE": "Ajuste de acceso a historias cambiado de {{from}} a {{to}}",
       "SENSITIVITY_CHANGED": "Categoría de sensibilidad cambiada de {{from}} a {{to}}",
+      "POINT_OF_CARE_SET": "Prueba marcada en el punto de atención (resultado registrado a pie de cama)",
+      "POINT_OF_CARE_CLEARED": "La prueba ya no es en el punto de atención",
       "PATIENT_LINKED": "Paciente registrado en el hospital «{{hospital}}»",
       "PATIENT_ADDRESS_CHANGED": "Dirección del paciente modificada; la anterior se conserva en el historial ({{row}})",
       "SHARING_OPTED_OUT": "El paciente rechazó compartir su historia entre hospitales",
@@ -5168,7 +5170,9 @@
     "CULTURE": "Cultivo (informe de cultivo y antibiograma)",
     "CULTURE_HINT": "Los cambios siguen el proceso de aprobación del catálogo. Para una definición activa, cree una nueva versión.",
     "BLOOD_GROUPING": "Grupo sanguíneo (ABO y Rh)",
-    "BLOOD_GROUPING_HINT": "La solicitud se cierra con el agrupamiento registrado en el banco de sangre, donde el grupo se registra una sola vez. Los cambios siguen el circuito de aprobación del catálogo."
+    "BLOOD_GROUPING_HINT": "La solicitud se cierra con el agrupamiento registrado en el banco de sangre, donde el grupo se registra una sola vez. Los cambios siguen el circuito de aprobación del catálogo.",
+    "POINT_OF_CARE": "Prueba en el punto de atención",
+    "POINT_OF_CARE_HINT": "Se realiza a pie de cama (prueba rápida, glucómetro, tira reactiva): médicos, enfermeros y matronas pueden registrar su resultado. Nunca un cultivo ni un grupo sanguíneo."
   },
   "LAB_RESULTS": {
     "SAVE_CORRECTION": "Guardar corrección",
@@ -5189,6 +5193,7 @@
     "RELEASED": "Resultado validado",
     "PENDING_RELEASE": "Pendientes de validación",
     "NEW_RESULT": "Nuevo resultado",
+    "BEDSIDE_ONLY_HINT": "Registro a pie de cama: solo se muestran las pruebas en el punto de atención (pruebas rápidas, glucemia capilar, tira reactiva…). Las demás pruebas, los cultivos y el grupo sanguíneo los registra el laboratorio.",
     "EDIT_RESULT": "Editar resultado",
     "VIEW_DETAILS": "Ver detalles",
     "DETAIL_TITLE": "Detalles del resultado",
@@ -8865,6 +8870,7 @@
         "CASH_SESSION": "Caja",
         "PROBLEM_SENSITIVITY": "Sensibilidad del diagnóstico",
         "LAB_TEST_DEFINITION_SENSITIVITY": "Sensibilidad de la prueba de laboratorio",
+        "LAB_TEST_DEFINITION_POINT_OF_CARE": "Prueba en el punto de atención",
         "PROXY_SENSITIVE_RELEASE": "Comunicación de un resultado sensible a un progenitor",
         "PATIENT_PROXY": "Acceso familiar",
         "HOSPITAL_ADOLESCENT_CONFIDENTIALITY_AGE": "Edad de confidencialidad de los adolescentes",

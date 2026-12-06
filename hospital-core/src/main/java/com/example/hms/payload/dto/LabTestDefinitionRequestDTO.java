@@ -43,6 +43,12 @@ public class LabTestDefinitionRequestDTO {
 
     private Boolean bloodGrouping;
 
+    /**
+     * QA D6501: performed at the bedside (rapid test, glucometer, dipstick), so
+     * doctors, nurses and midwives may enter its result. Null leaves it as is.
+     */
+    private Boolean pointOfCare;
+
     @Size(max = 2048)
     private String description;
 

@@ -29,6 +29,11 @@ export interface LabOrderResponse {
   labTestCode: string;
   /** QA D4176: the test is resulted through the culture and antibiogram workflow. */
   labTestCulture?: boolean;
+  /**
+   * QA D6501: a doctor, nurse or midwife may enter this test's result (marked point-of-care, and not a
+   * culture, a grouping or a compatibility test). Everything else is entered by the laboratory.
+   */
+  labTestPointOfCare?: boolean;
   /** QA D645/D648: the test definition was deleted; labTestName is the "deleted test" label. */
   labTestDefinitionMissing?: boolean;
   /** QA D1095: the test definition's unit, prefilled when a result is entered. */
@@ -245,6 +250,8 @@ export interface LabTestDefinition {
   culture?: boolean;
   /** QA D3905: a blood-group test, whose order the blood-bank grouping closes. */
   bloodGrouping?: boolean;
+  /** QA D6501: a bedside test, whose result doctors, nurses and midwives may enter. */
+  pointOfCare?: boolean;
   id: string;
   testCode: string;
   testName: string;
@@ -510,6 +517,7 @@ export interface LabResultRequest {
 export interface LabTestDefinitionRequest {
   culture?: boolean;
   bloodGrouping?: boolean;
+  pointOfCare?: boolean;
   testCode: string;
   testName: string;
   category?: string;

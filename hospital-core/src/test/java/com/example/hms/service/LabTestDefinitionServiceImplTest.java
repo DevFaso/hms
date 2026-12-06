@@ -569,6 +569,71 @@ class LabTestDefinitionServiceImplTest {
     }
 
     @Test
+    void d6501_onlyTheLabDirectorMarksATestPointOfCare() {
+        User scientist = userWithRole("ROLE_LAB_SCIENTIST");
+        definition.setApprovalStatus(LabTestDefinitionApprovalStatus.DRAFT);
+        requestDTO.setPointOfCare(true);
+        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
+            updatingAs(scientist, sec);
+
+            assertThatThrownBy(() -> service.update(defId, requestDTO))
+                .isInstanceOf(AccessDeniedException.class);
+            verify(repository, never()).save(any());
+            verify(auditEventLogService, never()).logEvent(any());
+        }
+    }
+
+    @Test
+    void d6501_theLabDirectorMarksATestPointOfCare_andTheChangeIsAudited() {
+        User director = userWithRole("ROLE_LAB_DIRECTOR");
+        definition.setApprovalStatus(LabTestDefinitionApprovalStatus.DRAFT);
+        requestDTO.setPointOfCare(true);
+        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
+            updatingAs(director, sec);
+
+            service.update(defId, requestDTO);
+
+            org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> audit =
+                org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+            verify(auditEventLogService).logEvent(audit.capture());
+            assertThat(audit.getValue().getEventDescription())
+                .isEqualTo("Lab test marked point-of-care");
+            assertThat(audit.getValue().getEntityType()).isEqualTo("LAB_TEST_DEFINITION_POINT_OF_CARE");
+            assertThat(audit.getValue().getUserId()).isEqualTo(director.getId());
+        }
+    }
+
+    @Test
+    void d6501_pointOfCareOnALockedDefinitionChangesThroughANewVersion() {
+        User director = userWithRole("ROLE_LAB_DIRECTOR");
+        definition.setApprovalStatus(LabTestDefinitionApprovalStatus.ACTIVE);
+        requestDTO.setReferenceRanges(null);
+        requestDTO.setPointOfCare(true);
+        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
+            updatingAs(director, sec);
+
+            assertThatThrownBy(() -> service.update(defId, requestDTO))
+                .isInstanceOf(IllegalStateException.class);
+            verify(repository, never()).save(any());
+        }
+    }
+
+    @Test
+    void d6501_aBodyThatLeavesPointOfCareOutKeepsIt_whoeverSendsIt() {
+        User scientist = userWithRole("ROLE_LAB_SCIENTIST");
+        definition.setApprovalStatus(LabTestDefinitionApprovalStatus.DRAFT);
+        definition.setPointOfCare(true);
+        requestDTO.setPointOfCare(null);
+        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
+            updatingAs(scientist, sec);
+
+            service.update(defId, requestDTO);
+
+            verify(auditEventLogService, never()).logEvent(any());
+        }
+    }
+
+    @Test
     void d2730_aBodyThatLeavesTheTagOutKeepsIt_whoeverSendsIt() {
         User scientist = userWithRole("ROLE_LAB_SCIENTIST");
         definition.setSensitivityCategory(com.example.hms.enums.SensitivityCategory.REPRODUCTIVE_HEALTH);
@@ -1890,6 +1955,117 @@ class LabTestDefinitionServiceImplTest {
             assertThat(service.update(defId, requestDTO)).isNotNull();
             definition.setApprovalStatus(LabTestDefinitionApprovalStatus.REJECTED);
             assertThat(service.update(defId, requestDTO)).isNotNull();
+        }
+    }
+
+    /** QA D6501: a culture or a blood grouping is never a bedside test, so it is never marked point-of-care. */
+    @Test
+    void d6501_aCultureOrAGroupingCannotBeMarkedPointOfCare() {
+        definition.setAssignment(assignment);
+        definition.setApprovalStatus(LabTestDefinitionApprovalStatus.DRAFT);
+        User director = userWithRole("ROLE_LAB_DIRECTOR");
+        managesHospital(director);
+        requestDTO.setReferenceRanges(null);
+        requestDTO.setPointOfCare(true);
+        // The mapper applies the request, as the real one does: a real false -> true mark.
+        org.mockito.Mockito.doAnswer(inv -> {
+            LabTestDefinition target = inv.getArgument(1);
+            target.setPointOfCare(Boolean.TRUE.equals(requestDTO.getPointOfCare()));
+            return null;
+        }).when(mapper).updateEntityFromDto(any(), any());
+
+        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
+            sec.when(SecurityUtils::getCurrentUsername).thenReturn("tester");
+            when(userRepository.findByUsername("tester")).thenReturn(Optional.of(director));
+            when(repository.findById(defId)).thenReturn(Optional.of(definition));
+            for (boolean culture : new boolean[] {true, false}) {
+                definition.setPointOfCare(false);
+                definition.setCulture(culture);
+                definition.setBloodGrouping(!culture);
+                assertThatThrownBy(() -> service.update(defId, requestDTO))
+                    .isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
+            }
+            verify(repository, never()).save(any());
+            verify(auditEventLogService, never()).logEvent(any());
+
+            definition.setPointOfCare(false);
+            definition.setCulture(false);
+            definition.setBloodGrouping(false);
+            definition.setName("TDR paludisme");
+            when(repository.save(definition)).thenReturn(definition);
+            when(mapper.toDto(definition)).thenReturn(responseDTO);
+            assertThat(service.update(defId, requestDTO)).isNotNull();
+            assertThat(definition.isPointOfCare()).isTrue();
+        }
+    }
+
+    /** QA D6501: the same refusal on create, before anything is saved. */
+    @Test
+    void d6501_aNewCultureOrGroupingCannotBeMarkedPointOfCare() {
+        User director = userWithRole("ROLE_LAB_DIRECTOR");
+        requestDTO.setPointOfCare(true);
+        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
+            holdsRolesAtHospital(director);
+            sec.when(SecurityUtils::getCurrentUsername).thenReturn(director.getUsername());
+            when(userRepository.findByUsername(director.getUsername())).thenReturn(Optional.of(director));
+            when(assignmentRepository.findById(assignmentUUID)).thenReturn(Optional.of(assignment));
+            assignment.setUser(director);
+            when(mapper.toEntity(requestDTO, assignment)).thenReturn(definition);
+            definition.setPointOfCare(true);
+            for (boolean culture : new boolean[] {true, false}) {
+                definition.setCulture(culture);
+                definition.setBloodGrouping(!culture);
+                assertThatThrownBy(() -> service.create(requestDTO))
+                    .isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
+            }
+            verify(repository, never()).save(any());
+            verify(auditEventLogService, never()).logEvent(any());
+        }
+    }
+
+    /** QA D6501 review: a director's new point-of-care test is created and audited. */
+    @Test
+    void d6501_aDirectorCreatesAPointOfCareTest_andItIsAudited() {
+        User director = userWithRole("ROLE_LAB_DIRECTOR");
+        requestDTO.setPointOfCare(true);
+        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
+            holdsRolesAtHospital(director);
+            sec.when(SecurityUtils::getCurrentUsername).thenReturn(director.getUsername());
+            when(userRepository.findByUsername(director.getUsername())).thenReturn(Optional.of(director));
+            when(assignmentRepository.findById(assignmentUUID)).thenReturn(Optional.of(assignment));
+            assignment.setUser(director);
+            definition.setHospital(null);
+            definition.setPointOfCare(true);
+            definition.setName("TDR paludisme");
+            when(mapper.toEntity(requestDTO, assignment)).thenReturn(definition);
+            when(repository.save(definition)).thenReturn(definition);
+            when(mapper.toDto(definition)).thenReturn(responseDTO);
+
+            assertThat(service.create(requestDTO)).isNotNull();
+
+            org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> audit =
+                org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+            verify(auditEventLogService).logEvent(audit.capture());
+            assertThat(audit.getValue().getEventDescription()).isEqualTo("Lab test marked point-of-care");
+            assertThat(audit.getValue().getUserId()).isEqualTo(director.getId());
+            assertThat(audit.getValue().getHospitalId()).isEqualTo(hospitalId);
+        }
+    }
+
+    /** QA D6501: a new test is marked point-of-care by the lab director only. */
+    @Test
+    void d6501_aNonDirectorCannotCreateAPointOfCareTest() {
+        User scientist = userWithRole("ROLE_LAB_SCIENTIST");
+        requestDTO.setPointOfCare(true);
+        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
+            holdsRolesAtHospital(scientist);
+            sec.when(SecurityUtils::getCurrentUsername).thenReturn(scientist.getUsername());
+            when(userRepository.findByUsername(scientist.getUsername())).thenReturn(Optional.of(scientist));
+            when(assignmentRepository.findById(assignmentUUID)).thenReturn(Optional.of(assignment));
+            assignment.setUser(scientist);
+
+            assertThatThrownBy(() -> service.create(requestDTO)).isInstanceOf(AccessDeniedException.class);
+            verify(repository, never()).save(any());
         }
     }
 

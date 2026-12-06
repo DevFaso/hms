@@ -30,6 +30,7 @@ public class LabTestDefinitionMapper {
             .category(dto.getCategory())
             .culture(Boolean.TRUE.equals(dto.getCulture()))
             .bloodGrouping(Boolean.TRUE.equals(dto.getBloodGrouping()))
+            .pointOfCare(Boolean.TRUE.equals(dto.getPointOfCare()))
             .description(dto.getDescription())
             .sampleType(dto.getSampleType())
             .unit(dto.getUnit())
@@ -61,6 +62,7 @@ public class LabTestDefinitionMapper {
                 .category(entity.getCategory())
                 .culture(entity.isCulture())
                 .bloodGrouping(entity.isBloodGrouping())
+                .pointOfCare(entity.isPointOfCare())
                 .unit(entity.getUnit())
                 .loincCode(entity.getLoincCode())
                 .loincDisplay(entity.getLoincDisplay())
@@ -114,6 +116,9 @@ public class LabTestDefinitionMapper {
         }
         if (dto.getBloodGrouping() != null) {
             entity.setBloodGrouping(dto.getBloodGrouping());
+        }
+        if (dto.getPointOfCare() != null) {
+            entity.setPointOfCare(dto.getPointOfCare());
         }
         if (dto.getActive() != null) {
             entity.setActive(dto.getActive());
