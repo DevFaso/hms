@@ -282,7 +282,10 @@ public class LabResultMapper {
             return null;
         }
         String unit = value.getUnit() != null ? value.getUnit() : definition.getUnit();
-        return gradingOf(unit, definition.getUnit(), definition.getReferenceRanges(), patient, false).range();
+        // QA D6100: a panel's component is converted like a single test (an ionogram's
+        // K+ in mEq/L, a renal panel's creatinine in mg/L), identified by its own name or code.
+        return gradingOf(unit, definition.getUnit(), definition.getReferenceRanges(), patient,
+            LabUnitConversion.analyteOf(definition.getName(), definition.getCode())).range();
     }
 
     private static String componentSeverity(com.example.hms.model.LabResultComponent value, OrderContext context,
@@ -548,6 +551,31 @@ public class LabResultMapper {
     }
 
     /**
+     * QA D6100: the units this result's value can be graded in - the effective
+     * unit of every range that applies to the patient, as configured, in the
+     * applicability order, without repeats. What a technician is told to type
+     * when the unit they typed matches none of them and converts to none.
+     */
+    public List<String> gradableUnitsOf(LabResult result) {
+        if (result == null || result.getLabOrder() == null) {
+            return List.of();
+        }
+        OrderContext context = extractOrderContext(result.getLabOrder());
+        if (context.referenceRanges() == null || context.referenceRanges().isEmpty()) {
+            return List.of();
+        }
+        java.util.Map<String, String> byNormalised = new java.util.LinkedHashMap<>();
+        for (LabTestReferenceRange range : LabRangeApplicability.candidates(context.referenceRanges(),
+                demographicsOf(result))) {
+            String unit = range != null ? rawUnitOf(range.getUnit(), context.testUnit()) : null;
+            if (unit != null) {
+                byNormalised.putIfAbsent(normalisedUnit(unit), unit);
+            }
+        }
+        return List.copyOf(byNormalised.values());
+    }
+
+    /**
      * The range a result is graded against, or why there is none.
      * {@code unitMismatch} is true only when ranges exist and every candidate
      * is stated in a unit other than the result's.
@@ -559,7 +587,7 @@ public class LabResultMapper {
 
     private static Grading gradingOf(LabResult result, OrderContext context) {
         return gradingOf(result.getResultUnit(), context.testUnit(), context.referenceRanges(), demographicsOf(result),
-            LabUnitConversion.isMonovalentIon(context.labTestName(), context.labTestCode()));
+            LabUnitConversion.analyteOf(context.labTestName(), context.labTestCode()));
     }
 
     /**
@@ -575,7 +603,9 @@ public class LabResultMapper {
      *   <li>else (QA D1092) the first range whose effective unit converts to the
      *       result's without knowing the analyte (mg/dL and g/L, mmol/L and
      *       µmol/L), or (QA D1394) as mmol/L for mEq/L of a monovalent ion,
-     *       restated in the result's unit;</li>
+     *       or (QA D6100) between mass and molar through the molar mass of an
+     *       identified analyte (glucose, creatinine, urea), or between two
+     *       spellings of a cell count or an activity, restated in the result's unit;</li>
      *   <li>else the first range with no effective unit at all (neither the
      *       range nor the test states one: bare limits);</li>
      *   <li>else, when neither the result nor the test states a unit, the
@@ -585,7 +615,8 @@ public class LabResultMapper {
      */
     private static Grading gradingOf(String resultUnit, String testUnit,
                                      List<LabTestReferenceRange> configuredRanges,
-                                     LabRangeApplicability.Demographics patient, boolean monovalentIon) {
+                                     LabRangeApplicability.Demographics patient,
+                                     LabUnitConversion.Analyte analyte) {
         if (configuredRanges == null || configuredRanges.isEmpty()) {
             return NOT_GRADED;
         }
@@ -604,7 +635,7 @@ public class LabResultMapper {
             // knowing the analyte (g/L for a value in mg/dL), restated in the
             // value's own unit, so 510 mg/dL is graded on 0.45-5.0 g/L's
             // critical limits as 45-500 mg/dL.
-            chosen = firstConvertible(referenceRanges, rawUnitOf(resultUnit, testUnit), testUnit, monovalentIon);
+            chosen = firstConvertible(referenceRanges, rawUnitOf(resultUnit, testUnit), testUnit, analyte);
         }
         if (chosen == null) {
             chosen = firstWithoutUnit(referenceRanges, testUnit);
@@ -634,7 +665,7 @@ public class LabResultMapper {
      * every other field of the range (sex, age band, source).
      */
     private static LabTestReferenceRange firstConvertible(List<LabTestReferenceRange> ranges, String resultUnit,
-                                                          String testUnit, boolean monovalentIon) {
+                                                          String testUnit, LabUnitConversion.Analyte analyte) {
         if (resultUnit == null) {
             return null;
         }
@@ -643,7 +674,7 @@ public class LabResultMapper {
                 continue;
             }
             String rangeUnit = rawUnitOf(range.getUnit(), testUnit);
-            java.util.Optional<java.math.BigDecimal> factor = LabUnitConversion.gradingFactor(rangeUnit, resultUnit, monovalentIon);
+            java.util.Optional<java.math.BigDecimal> factor = LabUnitConversion.gradingFactor(rangeUnit, resultUnit, analyte);
             if (factor.isPresent()) {
                 java.math.BigDecimal f = factor.get();
                 return range.toBuilder()
