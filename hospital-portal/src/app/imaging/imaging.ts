@@ -365,6 +365,7 @@ export class ImagingComponent implements OnInit {
   reports = signal<ImagingReportResponse[]>([]);
   reportsLoading = signal(false);
   reportStatusFilter = signal<ImagingReportStatus>(
+    // rbac-inline-ok: Initial reading filter only; it does not authorize a write or a report read.
     this.roleContext.hasAnyActiveRole(['ROLE_RADIOLOGIST']) ? 'DRAFT' : 'FINAL',
   );
   reportModalityFilter = signal<ImagingModality | ''>('');
