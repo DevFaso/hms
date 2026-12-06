@@ -36,7 +36,7 @@ def publish(data, generated):
         saved = invoke('git', 'show', f'{parent}:{destination.as_posix()}')
         if saved != content.strip():
             try:
-                same_stable = records.stable_content(saved) == records.stable_content(content.strip())
+                same_stable = records.same_stable(saved, content.strip())
             except ValueError:
                 same_stable = False
             if not same_stable:
@@ -50,7 +50,7 @@ def publish(data, generated):
             saved = destination.read_text(encoding='utf-8')
             if saved.strip() == content.strip():
                 return f'https://github.com/{records.REPO}/blob/develop/{destination.as_posix()}'
-            if records.stable_content(saved) != records.stable_content(content):
+            if not records.same_stable(saved, content):
                 raise ValueError('Stable record differs; refusing to rewrite it')
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(content, encoding='utf-8', newline='\n')

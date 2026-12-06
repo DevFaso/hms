@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>e-Keneya — Prod down en 6 étapes</title>
+<style>
+@page { size: A4; margin: 14mm 16mm; }
+body { font-family: "Segoe UI", Arial, sans-serif; font-size: 11.5pt; color: #1a1a1a; line-height: 1.38; }
+h1 { font-size: 20pt; margin: 0 0 2mm; color: #b3261e; }
+.sub { font-size: 10.5pt; color: #555; margin-bottom: 5mm; }
+ol { padding-left: 0; list-style: none; counter-reset: s; margin: 0; }
+li { counter-increment: s; position: relative; padding: 3mm 3mm 3mm 14mm; margin-bottom: 2.6mm; border: 1px solid #ddd; border-radius: 2mm; }
+li::before { content: counter(s); position: absolute; left: 3mm; top: 3mm; width: 8mm; height: 8mm; border-radius: 50%; background: #b3261e; color: #fff; font-weight: 700; text-align: center; line-height: 8mm; }
+b.t { display: block; font-size: 12.5pt; margin-bottom: 1mm; }
+code { font-family: Consolas, monospace; font-size: 10.5pt; background: #f3f3f3; padding: 0 1mm; }
+.warn { background: #fff4e5; border-left: 3px solid #e08a00; padding: 1.5mm 3mm; margin-top: 1.5mm; }
+.box { border: 2px solid #1a1a1a; border-radius: 2mm; padding: 3mm 4mm; margin-top: 4mm; font-size: 10.5pt; }
+.foot { margin-top: 3mm; font-size: 9pt; color: #777; }
+</style></head><body>
+<h1>Prod en panne — 6 étapes</h1>
+<div class="sub">Quand l'alerte « e-Keneya prod down » arrive, ou quand le personnel dit « le site ne s'ouvre pas ». Que des clics, aucune commande.</div>
+<ol>
+<li><b class="t">Accuser réception</b>Acquitter l'alerte dans l'application IRM. Noter l'heure en <b>UTC</b> : c'est l'heure de début de l'incident.</li>
+<li><b class="t">Vérifier la santé (navigateur)</b>
+Ouvrir <code>https://api.e-keneya.com/api/actuator/health</code> → on attend <code>"status":"UP"</code>.<br>
+Ouvrir <code>https://e-keneya.com</code> → on attend la page de connexion.</li>
+<li><b class="t">Retrouver la dernière mise en production</b>Dans la dernière fiche de synchronisation (ligne G2 du tableau de bord), relever le <b>point de retour</b> (« rollback point ») et la ligne <b>« migrations : additive only / destructive »</b>.</li>
+<li><b class="t">Revenir en arrière</b>Railway › projet prod › <code>hms-backend-core</code> › Deployments › ⋮ › <b>Rollback</b> sur le déploiement d'avant la panne (ignorer les lignes SKIPPED).
+<div class="warn"><b>Seulement si la ligne dit « additive only ».</b> Si elle dit « destructive » : ouvrir les fichiers listés avant de décider (runbook § 7 étape 3) ; en cas de doute, appeler le responsable.</div></li>
+<li><b class="t">Prévenir la clinique dans les 30 minutes</b>Même sans connaître la cause. Message type : passer en <b>procédure papier</b> jusqu'à nouvel ordre.</li>
+<li><b class="t">Vérifier que c'est réparé</b>Les deux contrôles de l'étape 2 passent ; dans Grafana › Testing &amp; synthetics › Synthetics › Checks, les contrôles « e-Keneya prod » restent <b>verts 10 minutes</b> ; puis une vraie connexion sur la prod.</li>
+</ol>
+<div class="box"><b>Responsable de l'incident :</b> le propriétaire du projet (numéro dans la fiche contacts privée). Il détient les comptes Railway, Brevo et Ikoddi.<br>
+<b>Ensuite :</b> remplir la fiche d'incident (runbook § 11). Détails : runbook « incident-response », § 2, 3, 7 et 10.</div>
+<div class="foot">e-Keneya — fiche d'astreinte, version du 05/12/2026. Source : incident-response.md.</div>
+</body></html>
