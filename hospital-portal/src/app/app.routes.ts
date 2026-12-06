@@ -2113,6 +2113,15 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./feature-flags/feature-flags').then((m) => m.FeatureFlagsComponent),
       },
+      // Key rotation (docs/runbooks/key-rotation.md): scan the key ring, re-encrypt under the
+      // active key. Super-admin only; no legacy top-level path.
+      {
+        path: 'super-admin/key-ring',
+        canActivate: [RoleGuard],
+        data: { roles: ['ROLE_SUPER_ADMIN'] },
+        loadComponent: () =>
+          import('./super-admin-key-ring/key-ring').then((m) => m.KeyRingComponent),
+      },
       {
         path: 'super-admin/analytics',
         canActivate: [RoleGuard],

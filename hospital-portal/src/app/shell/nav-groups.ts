@@ -196,6 +196,7 @@ export const NAV_GROUP_BY_ROUTE: Readonly<Record<string, NavGroupId>> = {
   // the route the rewrite guard lands on; same groups as their legacy paths.
   '/super-admin/analytics': 'INSIGHTS',
   '/super-admin/feature-flags': 'ADMINISTRATION',
+  '/super-admin/key-ring': 'ADMINISTRATION',
 
   // ── FACILITY (provider shell) ────────────────────────────────────────
   '/provider': 'FACILITY',
