@@ -469,6 +469,33 @@ class PharmacyRefundServiceTest {
     }
 
     @Test
+    @DisplayName("withdrawing follows the approval tier: above the threshold a non-admin cannot, an admin may")
+    void cancelFollowsTheApprovalTier() {
+        PharmacyRefundReasonRequestDTO reason = new PharmacyRefundReasonRequestDTO("erreur");
+        actAs(approver);
+        when(roleValidator.isHospitalAdmin(approver, hospitalId)).thenReturn(false);
+        PharmacyRefund requested = stored(PharmacyRefundStatus.REQUESTED, UUID.randomUUID());
+        requested.setAmount(new BigDecimal("60000"));
+        UUID requestedId = requested.getId();
+        assertThatThrownBy(() -> service.cancel(requestedId, reason)).isInstanceOf(ClientSafeAccessDeniedException.class);
+        assertThat(requested.getStatus()).isEqualTo(PharmacyRefundStatus.REQUESTED);
+
+        PharmacyRefund approved = stored(PharmacyRefundStatus.APPROVED, UUID.randomUUID());
+        approved.setAmount(new BigDecimal("60000"));
+        UUID approvedId = approved.getId();
+        assertThatThrownBy(() -> service.cancel(approvedId, reason)).isInstanceOf(ClientSafeAccessDeniedException.class);
+        assertThat(approved.getStatus()).isEqualTo(PharmacyRefundStatus.APPROVED);
+
+        when(roleValidator.isHospitalAdmin(approver, hospitalId)).thenReturn(true);
+        assertThat(service.cancel(approvedId, reason).getStatus()).isEqualTo("CANCELLED");
+
+        actAs(pharmacist);
+        PharmacyRefund own = stored(PharmacyRefundStatus.REQUESTED, pharmacist);
+        own.setAmount(new BigDecimal("60000"));
+        assertThat(service.cancel(own.getId(), reason).getStatus()).isEqualTo("CANCELLED");
+    }
+
+    @Test
     @DisplayName("a mobile-money request checks its reference once across the tills; a return of another pharmacy's sale is refused")
     void mobileMoneyRequestAndForeignSale() {
         actAs(pharmacist);

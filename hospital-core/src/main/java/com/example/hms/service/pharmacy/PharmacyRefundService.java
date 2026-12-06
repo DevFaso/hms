@@ -394,8 +394,14 @@ public class PharmacyRefundService {
             throw new ConflictException(MessageUtil.resolve("billing.refund.notCancellable"));
         }
         boolean requester = actor.userId().equals(refund.getRequestedBy());
-        if (!requester && !roleValidator.canApprovePharmacyRefund(actor.userId(), actor.hospitalId())) {
+        // Another person withdraws only an approved refund, and only within their approval tier.
+        boolean approver = refund.getStatus() == PharmacyRefundStatus.APPROVED
+                && roleValidator.canApprovePharmacyRefund(actor.userId(), actor.hospitalId());
+        if (!requester && !approver) {
             throw new ClientSafeAccessDeniedException(MessageUtil.resolve("billing.refund.cancelRequesterOnly"));
+        }
+        if (!requester) {
+            RefundPolicy.requireTier(refundPolicy, roleValidator, actor.userId(), actor.hospitalId(), refund.getAmount());
         }
         String reason = trimToNull(body != null ? body.getReason() : null);
         RequiredFields.check().require(reason != null, FIELD_REASON, "billing.refund.cancelReasonRequired").orThrow();

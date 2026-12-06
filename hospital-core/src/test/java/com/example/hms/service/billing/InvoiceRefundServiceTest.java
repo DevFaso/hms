@@ -555,6 +555,30 @@ class InvoiceRefundServiceTest {
             .isEqualTo("CANCELLED");
     }
 
+    @Test
+    @DisplayName("withdrawing an approved refund above the threshold needs the administrator; the requester still withdraws a request")
+    void cancelFollowsTheApprovalTier() {
+        invoice.setAmountPaid(new BigDecimal("61500"));
+        when(roles.isHospitalAdmin(ADMIN_A, HOSPITAL_A)).thenReturn(true);
+        InvoiceRefundDTO asked = requested("60000");
+        UUID invoiceId = invoice.getId();
+        UUID refundId = asked.getId();
+
+        actAs(ADMIN_A);
+        service.approve(invoiceId, refundId);
+        actAs(ACCOUNTANT_A);
+        assertThatThrownBy(() -> service.cancel(invoiceId, refundId, because("Erreur")))
+            .isInstanceOf(ClientSafeAccessDeniedException.class).hasMessageContaining("50 000");
+        assertThat(ledger.get(refundId).getStatus()).isEqualTo(InvoiceRefundStatus.APPROVED);
+
+        actAs(ADMIN_A);
+        assertThat(service.cancel(invoiceId, refundId, because("Erreur")).getStatus()).isEqualTo("CANCELLED");
+
+        InvoiceRefundDTO own = requested("1000");
+        assertThat(service.cancel(invoiceId, own.getId(), because("Saisie en double")).getStatus())
+            .isEqualTo("CANCELLED");
+    }
+
     // ───────────────────────── roles and tenancy ─────────────────────────
 
     @Test

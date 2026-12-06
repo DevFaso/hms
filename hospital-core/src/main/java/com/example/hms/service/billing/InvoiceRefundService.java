@@ -500,6 +500,10 @@ public class InvoiceRefundService {
         if (!requester && !approver) {
             throw new ClientSafeAccessDeniedException(MessageUtil.resolve("billing.refund.cancelRequesterOnly"));
         }
+        if (!requester) {
+            // Another person withdraws an approved refund only within their approval tier.
+            RefundPolicy.requireTier(refundPolicy, roleValidator, actor.userId(), actor.hospitalId(), refund.getAmount());
+        }
         String reason = trimToNull(body != null ? body.getReason() : null);
         RequiredFields.check()
             .require(reason != null, FIELD_REASON, "billing.refund.cancelReasonRequired")
