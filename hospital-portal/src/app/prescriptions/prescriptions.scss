@@ -597,3 +597,29 @@
 .pharmacy-workspace app-range-pager {
   --text-secondary: #52657b;
 }
+
+/* r94: readable populated lists at desktop and phone widths. */
+td:has(> .action-group) {
+  width: 1%;
+}
+.action-group {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  width: max-content;
+  max-width: none;
+}
+.action-group .action-link {
+  flex: 0 0 32px;
+  justify-content: center;
+}
+
+/* r94: readable populated lists at desktop and phone widths. */
+.search-box {
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+.search-box input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}

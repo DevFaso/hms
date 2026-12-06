@@ -1,3 +1,4 @@
+import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
 import {
   Component,
   ElementRef,
@@ -58,6 +59,7 @@ interface RegistryLoad {
   selector: 'app-registries',
   standalone: true,
   imports: [
+    FormControlStyleDirective,
     SubmitGuardDirective,
     ServerTimePipe,
     CommonModule,

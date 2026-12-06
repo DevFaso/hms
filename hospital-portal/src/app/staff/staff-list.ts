@@ -1,3 +1,4 @@
+import { EmailAddressComponent } from '../shared/email-address.component';
 import { assignmentReactivationHref } from '../shared/assignment-reactivation';
 import { allRows } from '../shared/all-pages';
 import {
@@ -58,6 +59,7 @@ function canonicalJobTitle(title: string | null | undefined): string {
   selector: 'app-staff-list',
   standalone: true,
   imports: [
+    EmailAddressComponent,
     SubmitGuardDirective,
     FormsModule,
     TranslateModule,

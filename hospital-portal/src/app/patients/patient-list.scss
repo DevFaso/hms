@@ -436,3 +436,8 @@ select:focus-visible {
     padding: 16px;
   }
 }
+
+// Contact identifiers wrap at their explicit separators even in a nowrap table cell.
+.contact-cell .contact-secondary {
+  white-space: normal;
+}

@@ -10990,6 +10990,7 @@
     "EMAIL_INVALID": "Saisissez une adresse e-mail valide, ou laissez le champ vide."
   },
   "TRACKER": {
+    "SCROLL_STAGES": "Faites défiler horizontalement pour voir les étapes.",
     "WORKSPACE": "Flux des patients",
     "SUBTITLE": "Suivez chaque étape de prise en charge, de l’arrivée à la sortie.",
     "BOARD_TOTAL": "Patients sur le tableau complet",
@@ -16013,6 +16014,7 @@
     "RELOAD": "Recharger la page"
   },
   "CARE_DASH": {
+    "SEARCH_PLACEHOLDER": "Rechercher un patient",
     "UNASSIGNED": "Non attribué",
     "RECEIVING_TEAM": "Soignant destinataire",
     "OVERDUE_MINUTES": "En retard de {{count}} min",

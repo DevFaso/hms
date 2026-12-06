@@ -2331,3 +2331,577 @@ test.describe('layout overflow: insurer claims screens (D3983)', () => {
     });
   }
 });
+
+// r94 X-LOWS: populated UI guards, using the existing transport-blocked role fixture.
+test.describe('r94 low presentation classes', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  const name = 'Évelyne Démonstration Ouédraogo';
+  const email = 'evelyne.demonstration.ouedraogo@example.invalid';
+  const stamp = '2026-12-06T09:00:00Z';
+  const pageOf = (content: object[]) => ({
+    content,
+    totalElements: content.length,
+    totalPages: 1,
+    number: 0,
+    size: 20,
+  });
+  async function viewportFits(page: Page) {
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    ).toBeLessThanOrEqual(1);
+  }
+  async function fieldsReadable(page: Page, selector: string) {
+    await expect(page.locator(selector).first()).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const clipped = await page.locator(selector).evaluateAll((els) => {
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('2d')!;
+      return els.flatMap((el) => {
+        const box = el.getBoundingClientRect();
+        if (!box.height) return [];
+        const style = getComputedStyle(el);
+        const text =
+          el instanceof HTMLInputElement
+            ? el.placeholder
+            : ((el as HTMLSelectElement).selectedOptions[0]?.text ?? '');
+        context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        const needed =
+          context.measureText(text).width +
+          parseFloat(style.paddingLeft) +
+          parseFloat(style.paddingRight) +
+          (el instanceof HTMLSelectElement ? 24 : 0);
+        return text && needed > box.width + 1 ? [{ text, needed, width: box.width }] : [];
+      });
+    });
+    expect(clipped).toEqual([]);
+  }
+  async function setup(page: Page, baseURL: string, role: string, width: number) {
+    await page.setViewportSize({ width, height: 1000 });
+    await signInAs(page, role, baseURL);
+    await installLocalIconFonts(page);
+  }
+  for (const width of [390, 768, 1440]) {
+    test(`appointment cells and statuses remain aligned at ${width}`, async ({
+      page,
+    }, testInfo) => {
+      await setup(page, testInfo.project.use.baseURL as string, 'ROLE_HOSPITAL_ADMIN', width);
+      const rows = ['CHECKED_IN', 'PENDING'].map((status, n) => ({
+        id: `appt-${n}`,
+        patientId: TEST_ID,
+        patientName: name,
+        staffName: 'Praticien Test',
+        hospitalName: HOSPITAL,
+        hospitalId: TEST_ID,
+        appointmentDate: '2026-12-06',
+        startTime: '09:00',
+        endTime: '09:30',
+        status,
+        reason: 'Test',
+      }));
+      await page.route('**/api/appointments**', (r) => r.fulfill({ json: rows }));
+      await page.goto('/appointments');
+      const row = page.locator('tbody tr').first();
+      await expect(row).toBeVisible();
+      expect(
+        await row
+          .locator('td')
+          .first()
+          .evaluate((el) => getComputedStyle(el).display),
+      ).toBe(width < 640 ? 'table-row' : 'table-cell');
+      expect(await row.locator('.name-cell').evaluate((el) => getComputedStyle(el).display)).toBe(
+        'flex',
+      );
+      await expect(row.locator('.status-badge')).toBeVisible();
+      expect(
+        await row.locator('.date-primary').evaluate((el) => getComputedStyle(el).whiteSpace),
+      ).toBe('nowrap');
+      await page.locator('[data-testid=appointment-filter-pending]').click();
+      await expect(page.locator('tbody tr')).toHaveCount(1);
+      await page.locator('[data-testid=appointment-filter-arrived]').click();
+      await expect(page.locator('tbody tr')).toHaveCount(1);
+      await viewportFits(page);
+    });
+    test(`row actions keep a horizontal icon strip at ${width}`, async ({ page }, testInfo) => {
+      await setup(page, testInfo.project.use.baseURL as string, 'ROLE_DOCTOR', width);
+      await page.route('**/api/admissions**', (r) =>
+        r.fulfill({
+          json: [
+            {
+              id: TEST_ID,
+              patientId: TEST_ID,
+              patientName: name,
+              patientMrn: 'SYN-94',
+              hospitalId: TEST_ID,
+              hospitalName: HOSPITAL,
+              departmentId: TEST_ID,
+              departmentName: 'Médecine générale',
+              admittingProviderId: TEST_ID,
+              admittingProviderName: 'Praticien Test',
+              admissionType: 'ELECTIVE',
+              acuityLevel: 'LEVEL_1_MINIMAL',
+              status: 'ACTIVE',
+              admissionDateTime: stamp,
+              expectedDischargeDateTime: stamp,
+              chiefComplaint: 'Test',
+              bedId: TEST_ID,
+              bedNumber: 'A1',
+            },
+          ],
+        }),
+      );
+      await page.goto('/admissions');
+      const buttons = page.locator('tbody .action-group .action-link');
+      await expect(buttons.first()).toBeVisible();
+      expect(await buttons.count()).toBeGreaterThanOrEqual(3);
+      const tops = await buttons.evaluateAll((els) =>
+        els.map((el) => el.getBoundingClientRect().top),
+      );
+      expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(2);
+      await viewportFits(page);
+    });
+    test(`prescription row actions fit their cell at ${width}`, async ({ page }, testInfo) => {
+      await setup(page, testInfo.project.use.baseURL as string, 'ROLE_DOCTOR', width);
+      await page.route('**/api/prescriptions**', (r) =>
+        r.fulfill({
+          json: pageOf([
+            {
+              id: TEST_ID,
+              patientId: TEST_ID,
+              patientName: name,
+              hospitalId: TEST_ID,
+              hospitalName: HOSPITAL,
+              staffId: TEST_ID,
+              staffName: 'Praticien Test',
+              medicationName: 'Médicament Test',
+              dosage: 'Test',
+              frequency: 'Test',
+              route: 'ORAL',
+              status: 'DRAFT',
+              createdAt: stamp,
+            },
+          ]),
+        }),
+      );
+      await page.goto('/prescriptions');
+      const actions = page.locator('tbody .action-group').first();
+      await expect(actions).toBeVisible();
+      expect(await actions.evaluate((el) => getComputedStyle(el).flexWrap)).toBe('nowrap');
+      const children = actions.locator('.action-link');
+      expect(await children.count()).toBeGreaterThanOrEqual(2);
+      const tops = await children.evaluateAll((els) =>
+        els.map((el) => el.getBoundingClientRect().top),
+      );
+      expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(2);
+      await viewportFits(page);
+    });
+    test(`empty and populated flow stages share the same header layout at ${width}`, async ({
+      page,
+    }, testInfo) => {
+      await setup(page, testInfo.project.use.baseURL as string, 'ROLE_DOCTOR', width);
+      await page.route('**/api/me/clinical-dashboard**', (r) =>
+        r.fulfill({ json: { data: { kpis: [], alerts: [], roomedPatients: [] } } }),
+      );
+      await page.route('**/api/me/patient-flow**', (r) =>
+        r.fulfill({
+          json: {
+            data: {
+              ARRIVED: [
+                {
+                  patientId: TEST_ID,
+                  patientName: name,
+                  encounterId: TEST_ID,
+                  elapsedMinutes: 1,
+                  currentStatus: 'ARRIVED',
+                  sourceType: 'ENCOUNTER',
+                },
+              ],
+            },
+          },
+        }),
+      );
+      await page.goto('/dashboard');
+      const headers = page.locator('.flow-col-header');
+      await expect(headers.first()).toBeVisible();
+      const metrics = await headers.evaluateAll((els) =>
+        els.map((el) => ({
+          height: el.getBoundingClientRect().height,
+          countOrder: getComputedStyle(el.querySelector('.flow-col-count')!).order,
+          labelOrder: getComputedStyle(el.querySelector('.flow-col-label')!).order,
+        })),
+      );
+      expect(metrics.length).toBeGreaterThan(3);
+      expect(new Set(metrics.map((x) => x.countOrder + '/' + x.labelOrder)).size).toBe(1);
+      expect(
+        Math.max(...metrics.map((x) => x.height)) - Math.min(...metrics.map((x) => x.height)),
+      ).toBeLessThan(2);
+      await viewportFits(page);
+    });
+    test(`tracker stages stay reachable with an explicit scroll cue at ${width}`, async ({
+      page,
+    }, testInfo) => {
+      await setup(page, testInfo.project.use.baseURL as string, 'ROLE_DOCTOR', width);
+      await page.goto('/patient-tracker');
+      const board = page.locator('.tracker-board');
+      await expect(board).toBeVisible();
+      await expect(board).toHaveAttribute('tabindex', '0');
+      if (width < 1280) await expect(page.locator('.board-scroll-hint')).toBeVisible();
+      else
+        expect(await board.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(
+          1,
+        );
+      await board.evaluate((el) => {
+        el.scrollLeft = el.scrollWidth;
+      });
+      const last = page.locator('.tracker-column').last();
+      const right = await last.evaluate((el) => el.getBoundingClientRect().right);
+      expect(right).toBeLessThanOrEqual(width + 1);
+      await viewportFits(page);
+    });
+    test(`audit filters and key-ring values remain readable at ${width}`, async ({
+      page,
+    }, testInfo) => {
+      await setup(page, testInfo.project.use.baseURL as string, 'ROLE_SUPER_ADMIN', width);
+      await page.route('**/api/audit-logs**', (r) =>
+        r.fulfill({
+          json: r.request().url().includes('event-types')
+            ? []
+            : pageOf([
+                {
+                  id: TEST_ID,
+                  userName: 'Utilisateur Test',
+                  hospitalName: HOSPITAL,
+                  roleName: 'ROLE_DOCTOR',
+                  eventType: 'READ',
+                  eventDescription: 'Lecture synthétique',
+                  details: '',
+                  eventTimestamp: stamp,
+                  ipAddress: '192.0.2.1',
+                  status: 'SUCCESS',
+                  resourceId: '',
+                  resourceName: '',
+                  entityType: '',
+                },
+              ]),
+        }),
+      );
+      await page.goto('/audit-logs');
+      await expect(page.locator('.filter-controls')).toBeVisible();
+      expect(
+        await page.locator('.filter-controls').evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(1);
+      const ip = page.locator('.ip-cell').first();
+      await expect(ip).toHaveText('192.0.2.1');
+      expect(
+        await ip.evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return [...range.getClientRects()].filter((r) => r.width > 0).length;
+        }),
+      ).toBe(1);
+      await viewportFits(page);
+      await page.route('**/api/super-admin/encryption-keys/usage', (r) =>
+        r.fulfill({
+          json: {
+            scannedAt: stamp,
+            unsupportedMappings: [],
+            families: {
+              FIELD: {
+                activeKeyId: 'version-december',
+                configuredKeyIds: ['version-december', 'legacy-version'],
+                referencedKeyIds: ['version-december'],
+                missingKeyIds: [],
+                staleKeyIds: [],
+                columnsScanned: 2,
+                columnsNotScanned: [],
+              },
+            },
+          },
+        }),
+      );
+      await page.goto('/super-admin/key-ring');
+      await page.locator('#key-ring-scan').click();
+      const value = page.locator('.active-id');
+      await expect(value).toHaveText('version-december');
+      expect(await value.evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(100);
+      await viewportFits(page);
+    });
+    test(`staff contacts preserve the full e-mail without breaking mid-word at ${width}`, async ({
+      page,
+    }, testInfo) => {
+      await setup(page, testInfo.project.use.baseURL as string, 'ROLE_HOSPITAL_ADMIN', width);
+      await page.route('**/api/staff**', (r) =>
+        r.fulfill({
+          json: [
+            {
+              id: TEST_ID,
+              firstName: 'Évelyne',
+              lastName: 'Démonstration',
+              fullName: name,
+              email,
+              jobTitle: 'DOCTOR',
+              active: true,
+              hospitalId: TEST_ID,
+              hospitalName: HOSPITAL,
+              departmentId: TEST_ID,
+              departmentName: 'Médecine générale',
+            },
+          ],
+        }),
+      );
+      await page.goto('/staff');
+      const contact = page.locator('.staff-email').first();
+      await expect(contact).toHaveText(email);
+      expect(await contact.locator('wbr').count()).toBeGreaterThan(1);
+      expect(await contact.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe('normal');
+      const brokenParts = await contact.evaluate((el) => {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        const broken: string[] = [];
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if (!node.textContent?.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          if ([...range.getClientRects()].filter((r) => r.width > 0).length > 1)
+            broken.push(node.textContent);
+        }
+        return broken;
+      });
+      expect(brokenParts).toEqual([]);
+      await viewportFits(page);
+    });
+    test(`nursing help stays secondary to section headings at ${width}`, async ({
+      page,
+    }, testInfo) => {
+      await setup(page, testInfo.project.use.baseURL as string, 'ROLE_NURSE', width);
+      await page.goto('/nurse-station');
+      const help = page.locator('.board-help').first();
+      await expect(help).toBeVisible();
+      expect(
+        await help.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
+      ).toBeLessThanOrEqual(14);
+      await viewportFits(page);
+    });
+
+    test(`patient contacts and registry details fit at ${width}`, async ({ page }, testInfo) => {
+      await setup(page, testInfo.project.use.baseURL as string, 'ROLE_HOSPITAL_ADMIN', width);
+      await page.route('**/api/patients**', (r) =>
+        r.fulfill({
+          json: [
+            {
+              id: TEST_ID,
+              firstName: 'Évelyne',
+              lastName: 'Démonstration',
+              email,
+              phoneNumberPrimary: '+22670000000',
+              active: true,
+              mrn: 'SYN-94',
+              hospitalId: TEST_ID,
+            },
+          ],
+        }),
+      );
+      await page.goto('/patients');
+      const contact = page.locator('.contact-secondary').first();
+      await expect(contact).toHaveText(email);
+      expect(await contact.locator('wbr').count()).toBeGreaterThan(1);
+      expect(await contact.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe('normal');
+      await expect(page.locator('.contact-primary').first()).toHaveText('+226 70 00 00 00');
+      await viewportFits(page);
+      await page.route('**/api/pharmacy-registry**', (r) =>
+        r.fulfill({
+          json: pageOf([
+            {
+              id: TEST_ID,
+              name: 'Pharmacie Test',
+              city: 'Ouagadougou',
+              region: 'Centre',
+              phoneNumber: '+22670000000',
+              hospitalId: TEST_ID,
+              type: 'INTERNAL',
+              active: true,
+            },
+          ]),
+        }),
+      );
+      await page.goto('/pharmacy-registry');
+      await expect(page.locator('.pharmacy-card').first()).toBeVisible();
+      const overflow = await page
+        .locator('.pharmacy-detail')
+        .evaluateAll((els) =>
+          els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent),
+        );
+      expect(overflow).toEqual([]);
+      await viewportFits(page);
+    });
+    test(`mortality figures keep consistent rows at ${width}`, async ({ page }, testInfo) => {
+      await setup(page, testInfo.project.use.baseURL as string, 'ROLE_DOCTOR', width);
+      await page.route('**/api/mortality/register**', (r) =>
+        r.fulfill({
+          json: {
+            from: '2026-12-01',
+            to: '2026-12-06',
+            totalDeaths: 0,
+            deathsAfterLiveBirth: 0,
+            maternalDeaths: 0,
+            lateMaternalDeaths: 0,
+            perinatalDeaths: 0,
+            perinatalEligibilityUnknown: 0,
+            perinatalBelowGestation: 0,
+            stillbirths: 0,
+            stillbirthsWho: 0,
+            stillbirthsIcd: 0,
+            earlyNeonatalDeaths: 0,
+            lateNeonatalDeaths: 0,
+            deaths: [],
+            stillbirthRows: [],
+          },
+        }),
+      );
+      await page.goto('/mortality');
+      const cards = page.locator('.summary-cards .summary-card');
+      await expect(cards.first()).toBeVisible();
+      const metrics = await cards.evaluateAll((els) =>
+        els.map((el) => ({
+          top: el.getBoundingClientRect().top,
+          height: el.getBoundingClientRect().height,
+          value: el.querySelector('.card-value')!.getBoundingClientRect().top,
+        })),
+      );
+      for (const row of new Set(metrics.map((x) => Math.round(x.top)))) {
+        const cells = metrics.filter((x) => Math.round(x.top) === row);
+        expect(
+          Math.max(...cells.map((x) => x.height)) - Math.min(...cells.map((x) => x.height)),
+        ).toBeLessThan(2);
+        expect(
+          Math.max(...cells.map((x) => x.value)) - Math.min(...cells.map((x) => x.value)),
+        ).toBeLessThan(2);
+      }
+      await viewportFits(page);
+    });
+    test(`two beds fill their room instead of reserving empty columns at ${width}`, async ({
+      page,
+    }, testInfo) => {
+      await setup(page, testInfo.project.use.baseURL as string, 'ROLE_DOCTOR', width);
+      await page.route('**/api/bed-board**', (r) =>
+        r.fulfill({
+          json: {
+            hospitalId: TEST_ID,
+            generatedAt: stamp,
+            census: {
+              totalBeds: 2,
+              occupiedBeds: 0,
+              availableBeds: 2,
+              reservedBeds: 0,
+              outOfServiceBeds: 0,
+              occupancyRate: 0,
+              inpatientCount: 0,
+              orphanedOccupiedBeds: 0,
+              expectedDischargesToday: 0,
+              patientsOnIsolation: 0,
+            },
+            wards: [
+              {
+                wardId: TEST_ID,
+                wardName: 'Chirurgie',
+                wardCode: 'MED',
+                wardType: 'SURGICAL',
+                totalBeds: 2,
+                occupiedBeds: 0,
+                availableBeds: 2,
+                occupancyRate: 0,
+                isolationCapable: false,
+                rooms: [
+                  {
+                    roomNumber: 'Salle A1',
+                    beds: [1, 2].map((n) => ({
+                      bedId: `bed-${n}`,
+                      bedNumber: `A${n}`,
+                      status: 'AVAILABLE',
+                      occupant: null,
+                    })),
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      );
+      await page.goto('/bed-board');
+      const grid = page.locator('.bed-grid').first();
+      await expect(grid).toBeVisible();
+      await expect(page.locator('.room-title').first()).toHaveText('Salle A1');
+      await expect(page.locator('.ward-type')).toHaveCount(0);
+      const metrics = await grid.evaluate((el) => ({
+        right: el.getBoundingClientRect().right,
+        lastRight: el.lastElementChild!.getBoundingClientRect().right,
+      }));
+      expect(Math.abs(metrics.right - metrics.lastRight)).toBeLessThan(2);
+      await viewportFits(page);
+    });
+
+    test(`full-page inbox and lab list use the available width at ${width}`, async ({
+      page,
+    }, testInfo) => {
+      await setup(page, testInfo.project.use.baseURL as string, 'ROLE_LAB_SCIENTIST', width);
+      await page.goto('/in-basket');
+      const inbox = page.locator('.in-basket-page');
+      await expect(inbox).toBeVisible();
+      expect(await inbox.evaluate((el) => getComputedStyle(el).maxWidth)).toBe('none');
+      if (width === 1440)
+        expect(await inbox.evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(960);
+      await viewportFits(page);
+      await page.route('**/api/lab-orders**', (r) =>
+        r.fulfill({
+          json: {
+            data: pageOf([
+              {
+                id: TEST_ID,
+                patientId: TEST_ID,
+                patientFullName: name,
+                hospitalId: TEST_ID,
+                hospitalName: HOSPITAL,
+                labOrderCode: 'SYN-94',
+                labTestName: 'Numération formule sanguine complète',
+                orderingProviderName: 'Praticien Test',
+                orderDatetime: stamp,
+                status: 'ORDERED',
+                clinicalIndication: 'Contrôle synthétique',
+                priority: 'ROUTINE',
+              },
+            ]),
+          },
+        }),
+      );
+      await page.goto('/lab');
+      const row = page.locator('tbody .data-row').first();
+      await expect(row).toBeVisible();
+      expect(
+        await page
+          .locator('.diagnostics-workspace')
+          .evaluate((el) => getComputedStyle(el).maxWidth),
+      ).toBe('none');
+      if (width === 1440) {
+        const widths = await row
+          .locator('td:nth-child(2), td:nth-child(3)')
+          .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
+        expect(Math.min(...widths)).toBeGreaterThanOrEqual(80);
+      }
+      await viewportFits(page);
+    });
+
+    test(`clinical list search and selected filter text fit at ${width}`, async ({
+      page,
+    }, testInfo) => {
+      await setup(page, testInfo.project.use.baseURL as string, 'ROLE_DOCTOR', width);
+      for (const [path, selector] of [
+        ['/admissions', '.search-box input, .filter-options select'],
+        ['/prescriptions', '.search-box input'],
+        ['/registries', '.care-search input'],
+        ['/imaging', '.search-box input'],
+      ]) {
+        await page.goto(path);
+        await fieldsReadable(page, selector);
+        await viewportFits(page);
+      }
+    });
+  }
+});

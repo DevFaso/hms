@@ -53,3 +53,22 @@
     padding: 0.5rem 0.625rem;
   }
 }
+
+/* r94: readable populated lists at desktop and phone widths. */
+.date-cell {
+  min-width: 10rem;
+}
+// Override the mobile table-card wrapping rule for these short date/time lines only.
+td.date-cell .date-primary,
+td.date-cell .date-time {
+  white-space: nowrap !important;
+}
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.625rem;
+  border-radius: 999px;
+  background: var(--surface-muted, #f1f5f9);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}

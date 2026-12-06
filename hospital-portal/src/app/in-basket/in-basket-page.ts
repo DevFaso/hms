@@ -53,7 +53,7 @@ import { PlatformRequestComponent } from './platform-request/platform-request.co
   `,
   styles: `
     .in-basket-page {
-      max-width: 960px;
+      max-width: none;
       margin: 0 auto;
       padding: 24px 16px;
     }

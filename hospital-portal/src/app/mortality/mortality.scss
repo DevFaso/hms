@@ -274,3 +274,17 @@
   max-width: 760px;
   width: min(92vw, 760px);
 }
+
+/* r94: readable populated lists at desktop and phone widths. */
+.summary-card {
+  display: flex;
+  align-items: stretch;
+}
+.summary-card .card-info {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  width: 100%;
+}
+.summary-card .card-label {
+  min-height: 2.5em;
+}

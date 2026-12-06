@@ -402,7 +402,7 @@
                     <span class="contact-primary">{{ phone }}</span>
                   }
                   @if (displayEmail(patient); as email) {
-                    <span class="contact-secondary">{{ email }}</span>
+                    <span class="contact-secondary"><app-email-address [value]="email" /></span>
                   }
                   @if (!hasContact(patient)) {
                     <span class="contact-missing">{{ 'PATIENTS.NO_CONTACT' | translate }}</span>

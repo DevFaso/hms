@@ -10990,6 +10990,7 @@
     "EMAIL_INVALID": "Enter a valid e-mail address, or leave the field empty."
   },
   "TRACKER": {
+    "SCROLL_STAGES": "Scroll horizontally to see the stages.",
     "WORKSPACE": "Patient flow",
     "SUBTITLE": "Follow each stage of care, from arrival to discharge.",
     "BOARD_TOTAL": "Patients on the full board",
@@ -16013,6 +16014,7 @@
     "RELOAD": "Reload page"
   },
   "CARE_DASH": {
+    "SEARCH_PLACEHOLDER": "Search patients",
     "UNASSIGNED": "Not assigned",
     "RECEIVING_TEAM": "Receiving clinician",
     "OVERDUE_MINUTES": "Overdue by {{count}} min",
