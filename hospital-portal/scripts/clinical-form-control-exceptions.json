@@ -1046,16 +1046,6 @@
     "evidence": [".form-card input,\n.form-card select,\n.form-card textarea"],
     "control": "oncall-notes"
   },
-  "src/app/onboarding/role-welcome/role-welcome.html::input::8f56ab87fab3b53c5f79::0": {
-    "reason": "The rw-digit is one fixed-size cell in a segmented one-time-code entry, with its own border, font and focus styling. Full-width text-field styling would break the code group.",
-    "evidence": [".rw-input"],
-    "control": "rw-phone"
-  },
-  "src/app/onboarding/role-welcome/role-welcome.html::input::29c4ac09a6aa2dbcadd2::0": {
-    "reason": "The rw-digit is one fixed-size cell in a segmented one-time-code entry, with its own border, font and focus styling. Full-width text-field styling would break the code group.",
-    "evidence": [".rw-input"],
-    "control": "rw-phone-code"
-  },
   "src/app/onboarding/role-welcome/role-welcome.html::input::54f92d8c0859731cd3ed::0": {
     "reason": "The rw-digit is one fixed-size cell in a segmented one-time-code entry, with its own border, font and focus styling. Full-width text-field styling would break the code group.",
     "evidence": [".rw-digit"],
@@ -2030,11 +2020,6 @@
     "reason": "Existing module-specific control styling supplies padding via .search-bar input, .search-bar input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".search-bar input", ".search-bar input"],
     "control": "input"
-  },
-  "src/app/verify-email/verify-email.html::input::83be05d9ec81f357cb8d::0": {
-    "reason": "The resend form reuses reset-password.scss: rp-input-wrapper owns the icon layout and its input padding/border. Preserve the shared authentication design rather than introducing a second skin.",
-    "evidence": [".rp-input-wrapper input"],
-    "control": "verify-email"
   },
   "src/app/admissions/order-set-picker/order-set-picker.component.ts::OrderSetPickerComponent::input::361e82cdfd6e536ee84b::0": {
     "reason": "Existing module-specific control styling supplies padding via .order-set-picker__search. Preserve this established field layout rather than applying a second visual skin.",

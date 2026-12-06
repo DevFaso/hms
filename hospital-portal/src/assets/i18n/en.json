@@ -4474,8 +4474,8 @@
     "FAILED_MSG": "The link is invalid or has expired. Enter your e-mail address to receive a new one.",
     "MISSING_TITLE": "Incomplete activation link",
     "MISSING_MSG": "This link is incomplete. Enter your e-mail address to receive a new one.",
-    "RESEND": "Send a new activation link",
-    "RESENT": "If this address belongs to an account that is not yet active, a new activation link is on its way. It is valid for 24 hours.",
+    "RESEND": "Resend activation",
+    "RESENT": "If an account with these contact details is awaiting activation, a new link or code has been requested. Check your messages.",
     "BACK_TO_LOGIN": "Back to sign in"
   },
   "HOSPITAL_SCOPE": {
@@ -5599,7 +5599,7 @@
     "SSO_CONTINUE": "Continue with Single Sign-On",
     "SSO_OR_USERNAME": "or sign in with username",
     "SSO_UNAVAILABLE": "Single sign-on is temporarily unavailable. Please use your username and password to continue.",
-    "RESET_PASSWORD_TITLE": "Reset Password",
+    "RESET_PASSWORD_TITLE": "Reset password",
     "FP_INSTRUCTION": "Enter the e-mail address, username or phone number of your account. We will send a reset link to its e-mail address, or by SMS.",
     "FP_IDENTIFIER_LABEL": "E-mail, username or phone number",
     "ENTER_RESET_IDENTIFIER": "Please enter your e-mail address, username or phone number.",
@@ -5624,10 +5624,10 @@
     "LOCKED_FROM_LOCK_SCREEN": "Too many incorrect passwords: you have been signed out and the account is temporarily locked. Try again later.",
     "SESSION_LIFETIME_REACHED": "Your session has reached its maximum length. For your security, please sign in again.",
     "ENTER_EMAIL": "Please enter your email address.",
-    "RESEND_ACTIVATION": "Resend activation e-mail",
-    "RA_TITLE": "Activate your account",
+    "RESEND_ACTIVATION": "Resend activation",
+    "RA_TITLE": "Resend activation",
     "RA_INSTRUCTION": "Enter the e-mail address or the phone number of your account and we will send a new activation link or code. It is valid for 24 hours.",
-    "SEND_ACTIVATION_LINK": "Send activation link",
+    "SEND_ACTIVATION_LINK": "Resend activation",
     "ACTIVATION_LINK_SENT": "If this address or number belongs to an account that is not yet active, a new activation link or code is on its way. It is valid for 24 hours.",
     "RESET_LINK_SENT": "If that email or phone number is registered, a password reset link has been sent. Please check your inbox or your text messages.",
     "HAVE_A_CODE": "I have an activation code"

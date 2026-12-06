@@ -4474,8 +4474,8 @@
     "FAILED_MSG": "El enlace no es válido o ha caducado. Introduzca su dirección de correo para recibir uno nuevo.",
     "MISSING_TITLE": "Enlace de activación incompleto",
     "MISSING_MSG": "Este enlace está incompleto. Introduzca su dirección de correo para recibir uno nuevo.",
-    "RESEND": "Enviar un nuevo enlace de activación",
-    "RESENT": "Si esta dirección pertenece a una cuenta aún no activa, un nuevo enlace de activación está en camino. Es válido durante 24 horas.",
+    "RESEND": "Resend activation",
+    "RESENT": "If an account with these contact details is awaiting activation, a new link or code has been requested. Check your messages.",
     "BACK_TO_LOGIN": "Volver al inicio de sesión"
   },
   "HOSPITAL_SCOPE": {
@@ -5599,7 +5599,7 @@
     "SSO_CONTINUE": "Continuar con el inicio de sesión único",
     "SSO_OR_USERNAME": "o inicie sesión con nombre de usuario",
     "SSO_UNAVAILABLE": "El inicio de sesión único no está disponible temporalmente. Utilice su nombre de usuario y contraseña para continuar.",
-    "RESET_PASSWORD_TITLE": "Restablecer contraseña",
+    "RESET_PASSWORD_TITLE": "Reset password",
     "FP_INSTRUCTION": "Introduzca el correo electrónico, el nombre de usuario o el número de teléfono de su cuenta. Enviaremos un enlace de restablecimiento a su correo electrónico o por SMS.",
     "FP_IDENTIFIER_LABEL": "Correo electrónico, nombre de usuario o número de teléfono",
     "ENTER_RESET_IDENTIFIER": "Introduzca su correo electrónico, su nombre de usuario o su número de teléfono.",
@@ -5624,10 +5624,10 @@
     "LOCKED_FROM_LOCK_SCREEN": "Demasiadas contraseñas incorrectas: se ha cerrado su sesión y la cuenta está bloqueada temporalmente. Vuelva a intentarlo más tarde.",
     "SESSION_LIFETIME_REACHED": "Su sesión ha alcanzado su duración máxima. Por su seguridad, vuelva a iniciar sesión.",
     "ENTER_EMAIL": "Introduzca su dirección de correo electrónico.",
-    "RESEND_ACTIVATION": "Reenviar el correo de activación",
-    "RA_TITLE": "Activar su cuenta",
+    "RESEND_ACTIVATION": "Resend activation",
+    "RA_TITLE": "Resend activation",
     "RA_INSTRUCTION": "Introduzca la dirección de correo o el número de teléfono de su cuenta y le enviaremos un nuevo enlace o código de activación, válido durante 24 horas.",
-    "SEND_ACTIVATION_LINK": "Enviar el enlace de activación",
+    "SEND_ACTIVATION_LINK": "Resend activation",
     "ACTIVATION_LINK_SENT": "Si esta dirección o este número pertenece a una cuenta aún no activa, un nuevo enlace o código de activación está en camino. Es válido durante 24 horas.",
     "RESET_LINK_SENT": "Si ese correo o número de teléfono está registrado, se ha enviado un enlace de restablecimiento. Revise su bandeja de entrada o sus SMS.",
     "HAVE_A_CODE": "Tengo un código de activación"
@@ -6248,7 +6248,7 @@
     "ERR_GENERIC": "Algo salió mal. Inténtelo de nuevo.",
     "OTHER_ROLES_HINT": "Si su correo de bienvenida menciona otros roles, confirme cada uno con su propio código, usando el botón que aparece debajo de ese código.",
     "DIGIT_OF": "Dígito {{n}} de {{total}}",
-    "BY_PHONE_TITLE": "Active su cuenta",
+    "BY_PHONE_TITLE": "Activate your account",
     "BY_PHONE_INTRO": "Introduzca el número de teléfono que dio al inscribirse y el código de 6 dígitos recibido (por SMS, por correo o en persona).",
     "PHONE_LABEL": "Número de teléfono",
     "CODE_LABEL": "Código de activación (6 dígitos)",
@@ -6257,7 +6257,7 @@
     "ERR_CODE_FORMAT": "El código tiene 6 dígitos.",
     "ERR_PHONE_CODE_INCORRECT": "Este número y este código no coinciden. Revise el SMS e inténtelo de nuevo.",
     "CREDENTIALS_REISSUED": "Esta contraseña provisional sustituye a cualquier contraseña que se le haya entregado antes.",
-    "ENTER_CODE_TITLE": "Active su cuenta",
+    "ENTER_CODE_TITLE": "Activate your account",
     "ENTER_CODE_INTRO": "Introduzca el código de 6 dígitos recibido por SMS, por correo o en persona."
   },
   "ORGANIZATIONS": {

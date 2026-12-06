@@ -61,22 +61,27 @@
     <div class="rw-card" data-testid="activate-by-phone">
       <div class="rw-header">
         <div class="rw-logo-area">
-          <div class="rw-logo-badge">e-Keneya</div>
+          <app-brand-mark [size]="44" tone="onLight" /><span class="rw-brand-word"
+            >e-<span>Keneya</span></span
+          >
         </div>
         <h1 class="rw-title">{{ 'ONBOARDING.BY_PHONE_TITLE' | translate }}</h1>
         <p class="rw-subtitle">{{ 'ONBOARDING.BY_PHONE_INTRO' | translate }}</p>
       </div>
       <form class="rw-verify" novalidate (ngSubmit)="submitByPhone()">
         <div class="rw-field">
-          <label class="rw-info-label" for="rw-phone">{{
-            'ONBOARDING.PHONE_LABEL' | translate
-          }}</label>
+          <label class="rw-info-label" for="rw-phone"
+            >{{ 'ONBOARDING.PHONE_LABEL' | translate }} *</label
+          >
           <input
+            appFormControl
             id="rw-phone"
             class="rw-input"
             type="tel"
             appPhoneField
             name="phone"
+            required
+            aria-required="true"
             autocomplete="tel"
             [(ngModel)]="phone"
             [attr.aria-invalid]="phoneInvalid ? 'true' : null"
@@ -84,14 +89,17 @@
           />
         </div>
         <div class="rw-field">
-          <label class="rw-info-label" for="rw-phone-code">{{
-            'ONBOARDING.CODE_LABEL' | translate
-          }}</label>
+          <label class="rw-info-label" for="rw-phone-code"
+            >{{ 'ONBOARDING.CODE_LABEL' | translate }} *</label
+          >
           <input
+            appFormControl
             id="rw-phone-code"
             class="rw-input"
             type="text"
             name="code"
+            required
+            aria-required="true"
             inputmode="numeric"
             autocomplete="one-time-code"
             maxlength="6"
@@ -106,6 +114,8 @@
         <button
           type="submit"
           class="rw-btn rw-btn--primary rw-btn--full"
+          appSubmitGuard
+          submitGuardRequired
           data-testid="activate-by-phone-submit"
           [attr.aria-busy]="verifying"
         >
@@ -128,7 +138,9 @@
       <!-- Header -->
       <div class="rw-header">
         <div class="rw-logo-area">
-          <div class="rw-logo-badge">e-Keneya</div>
+          <app-brand-mark [size]="44" tone="onLight" /><span class="rw-brand-word"
+            >e-<span>Keneya</span></span
+          >
         </div>
         <!-- QA r70 review: the public read names nobody before the code is proven (no enumeration). -->
         <h1 class="rw-title">
