@@ -425,6 +425,41 @@ class KeyRingReEncryptionServiceTest {
     }
 
     @Test
+    @DisplayName("values that cannot be moved do not use the run's allowance: movable rows behind them, and later columns, still move")
+    void unmovableRowsDoNotStarveTheRun() {
+        use(RotationTestDb.fieldRing("k9", 9));
+        // Unmovable rows sort first (ids are the paging order); movable ones come after them.
+        for (int i = 0; i < 6; i++) {
+            db.jdbc.update("INSERT INTO clinical_notes (id, body) VALUES (?, ?)",
+                UUID.fromString("00000000-0000-0000-0000-00000000000" + i), FIELD.convertToDatabaseColumn(PLAIN));
+        }
+        use(RotationTestDb.fieldRing(""));
+        List<UUID> movable = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            UUID id = UUID.fromString("ffffffff-0000-0000-0000-00000000000" + i);
+            db.jdbc.update("INSERT INTO clinical_notes (id, body) VALUES (?, ?)", id,
+                FIELD.convertToDatabaseColumn(PLAIN + " #" + i));
+            movable.add(id);
+        }
+        UUID secret = db.secret(RotationTestDb.totp("").convertToDatabaseColumn(SECRET));
+        use(RotationTestDb.fieldRing("k2", 2));
+        TotpSecretEncryptor rotated = RotationTestDb.totp("t13", 13);
+
+        // The allowance (5) is smaller than the unmovable rows (6) in front of the movable ones.
+        ReEncryptionReport report = service(rotated).run(5, null);
+        assertThat(report.reEncrypted()).isEqualTo(4);
+
+        assertThat(report.missingKey()).isEqualTo(6);
+        for (UUID id : movable) {
+            assertThat(db.storedNote(id)).startsWith("gcm2:k2:");
+        }
+        assertThat(db.storedSecret(secret)).startsWith("ENC2:t13:");
+        assertThat(report.moreRemaining()).isFalse();
+        assertThat(report.outcome()).as("nothing movable is left, only values that cannot be moved")
+            .isEqualTo(ReEncryptionReport.Outcome.INCOMPLETE);
+    }
+
+    @Test
     @DisplayName("the row limit is held to a sane range")
     void rowLimitIsClamped() {
         use(RotationTestDb.fieldRing(""));

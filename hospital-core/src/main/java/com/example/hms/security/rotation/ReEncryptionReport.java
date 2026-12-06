@@ -8,12 +8,12 @@ import java.util.Map;
  *
  * @param outcome        how the run ended
  * @param activeKeyIds   the key id each ring encrypted under during the run
- * @param examined       values found on a key other than the active one
+ * @param examined       values found on a key other than the active one (moved or not)
  * @param reEncrypted    values moved to the active key
  * @param changedMeanwhile values the application rewrote during the run (left as they were; already current)
  * @param missingKey     values whose key id is not configured (left as they were)
  * @param unreadable     values that could not be decrypted with their key (left as they were)
- * @param moreRemaining  the row limit ended the run before every column was finished: run it again
+ * @param moreRemaining  the row limit (or a column's scan cap) ended the run early: run it again
  * @param columns        the columns in which something was found
  */
 public record ReEncryptionReport(Outcome outcome, Map<EncryptedColumn.Family, String> activeKeyIds, long examined,
@@ -23,9 +23,13 @@ public record ReEncryptionReport(Outcome outcome, Map<EncryptedColumn.Family, St
     public enum Outcome {
         /** Every value is on the active key. */
         COMPLETE,
-        /** The row limit was reached; run again to continue. */
+        /** The row limit was reached and more values remain to move: run again to continue. */
         PARTIAL,
-        /** Some values could not be moved; see {@code missingKey} and {@code unreadable}. */
+        /**
+         * Nothing more can be moved, yet some values could not be (see {@code missingKey} and
+         * {@code unreadable}), or a column's pass stopped on an error. Running again will not help until
+         * the key is restored or the value is repaired.
+         */
         INCOMPLETE,
         /** Another run was in progress on this instance; nothing was done. */
         ALREADY_RUNNING

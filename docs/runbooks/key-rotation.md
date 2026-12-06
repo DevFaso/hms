@@ -129,8 +129,12 @@ value (the variable itself must stay defined on prod and dev, where it has no de
 - After step 3: set `APP_ENCRYPTION_ACTIVE_KEY_ID` back to the previous id (or unset it for `legacy`)
   and **keep the new key in the list**: values already written with it still need it. Running the
   re-encryption then moves them back to the active key.
-- A build from before the key ring cannot read `gcm2:` or `ENC2:` values. Once step 3 has written
-  some, run the re-encryption back to `legacy` before deploying such a build.
+- **Hard precondition before rolling back past this release.** Once any value was written under the
+  key ring (after step 3), do not redeploy a build from before it until the re-encryption back to
+  `legacy` has reported `COMPLETE`. Such a build does not merely fail to read `gcm2:` and `ENC2:`
+  values: its startup backfill and any entity save wrap the new-format values a second time, which
+  damages them, and TOTP secrets stored in the new format stop working. Until the move back is
+  `COMPLETE`, roll back by setting the active key id back instead, never by redeploying the old build.
 
 ## Startup check
 

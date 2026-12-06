@@ -28,8 +28,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Moves stored values from older keys to the active key of their ring.
  *
  * <ul>
- *   <li><b>Bounded</b>: a run examines at most {@code maxRows} values, in pages of {@value #BATCH_SIZE},
- *       one transaction per page.</li>
+ *   <li><b>Bounded</b>: a run moves at most {@code maxRows} values, in pages of {@value #BATCH_SIZE},
+ *       one transaction per page. Values that cannot be moved do not use that allowance; they are bounded
+ *       by a separate scan cap of {@value #HARD_MAX_ROWS} values per column, so a run always gets past them
+ *       to the movable values behind and to the columns after.</li>
  *   <li><b>Resumable</b>: there is no cursor to lose. A value is selected only while it is on a key other
  *       than the active one, so the next run starts where this one stopped, on any instance, after any
  *       restart.</li>
@@ -56,6 +58,9 @@ public class KeyRingReEncryptionService {
 
     /** The most a single run may be asked to examine. */
     public static final int HARD_MAX_ROWS = 100_000;
+
+    /** The most values one column's pass looks at in a run, moved or not. */
+    static final int SCAN_CAP_PER_COLUMN = HARD_MAX_ROWS;
 
     static final String AUDIT_ENTITY = "ENCRYPTION_KEY_RING";
 
@@ -134,7 +139,7 @@ public class KeyRingReEncryptionService {
                 pass.failed = true;
                 log.error("Re-encryption of {} stopped ({})", column.label(), ex.getClass().getSimpleName());
             }
-            budget -= (int) pass.examined;
+            budget -= (int) (pass.moved + pass.changed);
             moreRemaining |= pass.cutShort;
             anyFailed |= pass.failed;
             if (pass.examined > 0 || pass.failed) {
@@ -166,10 +171,13 @@ public class KeyRingReEncryptionService {
             unreadable += result.unreadable();
         }
         ReEncryptionReport.Outcome outcome;
-        if (missing > 0 || unreadable > 0 || anyFailed) {
+        if (anyFailed) {
             outcome = ReEncryptionReport.Outcome.INCOMPLETE;
         } else if (moreRemaining) {
+            // More values can still be moved: run again. Any that cannot be moved are in the counts.
             outcome = ReEncryptionReport.Outcome.PARTIAL;
+        } else if (missing > 0 || unreadable > 0) {
+            outcome = ReEncryptionReport.Outcome.INCOMPLETE;
         } else {
             outcome = ReEncryptionReport.Outcome.COMPLETE;
         }
@@ -208,9 +216,11 @@ public class KeyRingReEncryptionService {
         private void run() {
             TransactionTemplate tx = new TransactionTemplate(transactionManager);
             while (true) {
-                int limit = (int) Math.min(BATCH_SIZE, budget - examined);
+                // Only values actually moved use the run's allowance; the scan cap bounds the rest.
+                long allowance = budget - moved - changed;
+                int limit = (int) Math.min(BATCH_SIZE, Math.min(allowance, SCAN_CAP_PER_COLUMN - examined));
                 if (limit <= 0) {
-                    // The budget ran out with a full last page: there may be more.
+                    // The allowance or the scan cap ran out with a full last page: there may be more.
                     cutShort = true;
                     return;
                 }
@@ -318,6 +328,7 @@ public class KeyRingReEncryptionService {
             auditEventLogService.logEvent(AuditEventRequestDTO.builder()
                 .eventType(AuditEventType.CONFIGURATION_CHANGED)
                 .status(report.outcome() == ReEncryptionReport.Outcome.INCOMPLETE
+                    || report.missingKey() > 0 || report.unreadable() > 0
                     ? AuditStatus.FAILURE : AuditStatus.SUCCESS)
                 .entityType(AUDIT_ENTITY)
                 .userId(actorId)
