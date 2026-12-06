@@ -253,7 +253,12 @@ public final class ClinicalRuleRegistry {
         rule(ClinicalRuleSetKey.CONTROLLED_SUBSTANCE_SAFEGUARDS, DATE_2026_12_05,
             "service.pharmacy.ControlledSubstanceGuard"),
         rule(ClinicalRuleSetKey.FEFO_LOT_SELECTION, DATE_2026_12_05,
-            "service.pharmacy.FefoLotPolicy"));
+            "service.pharmacy.FefoLotPolicy"),
+        // QA D6501 (platform decision 2026-12-06): doctors, nurses and midwives enter results only for the tests the
+        // catalogue marks point-of-care (V550 seeds the bedside rapid tests); cultures, grouping and compatibility
+        // are always the laboratory's. Each hospital's laboratory director confirms the list.
+        rule(ClinicalRuleSetKey.LAB_RESULT_ENTRY_POINT_OF_CARE, "2026-12-06.1",
+            "service.lab.LabResultEntryGuard"));
 
     private static final Map<ClinicalRuleSetKey, ClinicalRuleSet> BY_KEY = index();
 

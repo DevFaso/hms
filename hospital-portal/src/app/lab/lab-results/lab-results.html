@@ -862,6 +862,12 @@
             ></textarea>
           </div>
         } @else if (!editing()) {
+          @if (bedsideEntryOnly()) {
+            <!-- QA D6501: a bedside role is offered the point-of-care tests only. -->
+            <p class="field-hint" data-testid="lr-bedside-only">
+              {{ 'LAB_RESULTS.BEDSIDE_ONLY_HINT' | translate }}
+            </p>
+          }
           <div class="form-row">
             <div class="field">
               <label for="lr-orderId">{{ 'LAB.ORDER' | translate }} *</label>

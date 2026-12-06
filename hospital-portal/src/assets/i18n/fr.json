@@ -2152,6 +2152,8 @@
       "PROVIDER_VERIFICATION": "Vérification de l’établissement prestataire ({{type}}) : {{status}}",
       "RECORD_ACCESS_POSTURE": "Réglage d’accès aux dossiers changé de {{from}} à {{to}}",
       "SENSITIVITY_CHANGED": "Catégorie de sensibilité changée de {{from}} à {{to}}",
+      "POINT_OF_CARE_SET": "Examen marqué délocalisé (résultat saisi au lit du patient)",
+      "POINT_OF_CARE_CLEARED": "Examen qui n’est plus délocalisé",
       "PATIENT_LINKED": "Patient inscrit à l’hôpital « {{hospital}} »",
       "PATIENT_ADDRESS_CHANGED": "Adresse du patient modifiée ; l’ancienne adresse est conservée dans l’historique ({{row}})",
       "SHARING_OPTED_OUT": "Le patient a refusé le partage de son dossier entre hôpitaux",
@@ -5170,7 +5172,9 @@
     "BLOOD_GROUPING": "Groupe sanguin (ABO et Rh)",
     "BLOOD_GROUPING_HINT": "La demande est close par le groupage saisi à la banque de sang, où le groupe est saisi une seule fois. Les modifications suivent le circuit d’approbation du catalogue.",
     "RANGE_COUNT_ONE": "{{count}} plage",
-    "RANGE_COUNT_OTHER": "{{count}} plages"
+    "RANGE_COUNT_OTHER": "{{count}} plages",
+    "POINT_OF_CARE": "Examen délocalisé (au lit du patient)",
+    "POINT_OF_CARE_HINT": "Réalisé au lit du patient (TDR, glucomètre, bandelette) : médecins, infirmiers et sages-femmes peuvent en saisir le résultat. Jamais une culture ni un groupage sanguin."
   },
   "LAB_RESULTS": {
     "SAVE_CORRECTION": "Enregistrer la correction",
@@ -5191,6 +5195,7 @@
     "RELEASED": "Résultat validé",
     "PENDING_RELEASE": "En attente de validation",
     "NEW_RESULT": "Nouveau résultat",
+    "BEDSIDE_ONLY_HINT": "Saisie au lit du patient : seuls les examens délocalisés (TDR, glycémie capillaire, bandelette…) sont proposés. Les autres examens, les cultures et le groupage sont saisis par le laboratoire.",
     "EDIT_RESULT": "Modifier le résultat",
     "VIEW_DETAILS": "Voir les détails",
     "DETAIL_TITLE": "Détails du résultat",
@@ -8834,6 +8839,7 @@
         "CASH_SESSION": "Caisse",
         "PROBLEM_SENSITIVITY": "Sensibilité du diagnostic",
         "LAB_TEST_DEFINITION_SENSITIVITY": "Sensibilité de l’examen de laboratoire",
+        "LAB_TEST_DEFINITION_POINT_OF_CARE": "Examen délocalisé",
         "PROXY_SENSITIVE_RELEASE": "Communication d’un résultat sensible à un parent",
         "PATIENT_PROXY": "Accès famille",
         "HOSPITAL_ADOLESCENT_CONFIDENTIALITY_AGE": "Âge de confidentialité des adolescents",

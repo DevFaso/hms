@@ -4425,4 +4425,12 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V550 (QA D6501): result entry follows the lab roles rule by default; the bedside rapid tests (TDR, capillary
+         glucose / haemoglobin, urine pregnancy test, urine dipstick) are marked point-of-care so the ward keeps
+         charting them. Never a culture, a blood grouping or a compatibility test. Data only, one direction. -->
+    <changeSet id="V550-lab-point-of-care-bedside-tests" author="hms-team" runOnChange="false">
+        <sqlFile path="V550__lab_point_of_care_bedside_tests.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
 </databaseChangeLog>

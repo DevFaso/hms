@@ -81,8 +81,9 @@ const ORDER_STATUSES_WITHOUT_NEW_RESULT: ReadonlySet<string> = new Set([
  * (LabResultServiceImpl.requireSpecimenTaken: status ORDERED or PENDING,
  * "Aucun prélèvement n'a encore été enregistré…"). The picker offered them
  * and the refusal came only after "Créer". The server exempts point-of-care
- * tests, but that flag is neither sent with an order nor settable from the
- * portal, so no order the portal can show is exempt.
+ * tests (the bedside test is its own specimen), and QA D6501 sends that flag
+ * with the order (`labTestPointOfCare`), so a point-of-care order is offered
+ * in these statuses too.
  * `scripts/lib/lab-result-picker.test.mjs` holds this list to the server's.
  */
 export const ORDER_STATUSES_AWAITING_SPECIMEN: ReadonlySet<string> = new Set([
@@ -158,10 +159,9 @@ export class LabResultsComponent implements OnInit {
    * create endpoint does not permit. Those users got a 403 on submit from a
    * control the page had offered them.
    *
-   * <p>Bedside roles keep the button. Whether they may enter a result for a
-   * given TEST depends on that test's point-of-care flag and on whether the
-   * hospital has switched enforcement on — neither of which the browser
-   * knows. The backend decides, and its refusal explains itself.
+   * <p>Bedside roles keep the button, for point-of-care tests only (QA D6501):
+   * the order picker offers them just the orders whose test is marked
+   * point-of-care ({@link pickableOrders}); the backend makes the same call.
    */
   protected canEnterResults(): boolean {
     // Exactly, not with doctor equivalence: LabResultServiceImpl
@@ -173,6 +173,17 @@ export class LabResultsComponent implements OnInit {
       ...LabResultsComponent.POINT_OF_CARE_ROLES,
     ]);
   }
+  /**
+   * QA D6501: the laboratory (and a super-admin) enter a result for any test; a doctor, nurse or
+   * midwife only for a point-of-care test, never a culture, a grouping or a compatibility test.
+   */
+  protected bedsideEntryOnly(): boolean {
+    return (
+      !this.roleContext.hasAnyActiveRoleExactly([...LabResultsComponent.LABORATORY_ROLES]) &&
+      this.roleContext.hasAnyActiveRoleExactly([...LabResultsComponent.POINT_OF_CARE_ROLES])
+    );
+  }
+
   /** QA D616: the delete icon only for the roles DELETE /lab-results/{id} admits. */
   readonly canDeleteResult = computed(() =>
     this.roleContext.hasAnyActiveRoleExactly(actionRoles('labResultDelete')),
@@ -515,12 +526,15 @@ export class LabResultsComponent implements OnInit {
    * filled. Such orders are corrected from their released result instead.
    */
   private pickableOrders(keepOrderId?: string | null): LabOrderResponse[] {
+    const anyTest = !this.bedsideEntryOnly();
     return this.resultableOrders.filter(
       (o) =>
         o.id === keepOrderId ||
-        (!this.ordersWithSavedResults.has(o.id) &&
+        ((anyTest || !!o.labTestPointOfCare) &&
+          !this.ordersWithSavedResults.has(o.id) &&
           !ORDER_STATUSES_WITHOUT_NEW_RESULT.has(o.status) &&
-          !ORDER_STATUSES_AWAITING_SPECIMEN.has(o.status)),
+          // QA D6501: a point-of-care test has no specimen to wait for (the server exempts it too).
+          (!!o.labTestPointOfCare || !ORDER_STATUSES_AWAITING_SPECIMEN.has(o.status))),
     );
   }
 

@@ -64,6 +64,7 @@ const DEF_FIELD_IDS: Readonly<Record<string, string>> = {
   description: 'defDescription',
   preparationInstructions: 'defPrepInstructions',
   expectedResult: 'defExpectedResult',
+  pointOfCare: 'defPointOfCare',
 };
 const DEF_CONTROL_IDS = [...new Set(Object.values(DEF_FIELD_IDS))];
 @Component({
@@ -193,6 +194,7 @@ export class LabTestConfigComponent implements OnInit {
       category: '',
       culture: false,
       bloodGrouping: false,
+      pointOfCare: false,
       description: '',
       unit: '',
       loincCode: '',
@@ -419,6 +421,7 @@ export class LabTestConfigComponent implements OnInit {
       category: def.category ?? '',
       culture: def.culture ?? false,
       bloodGrouping: def.bloodGrouping ?? false,
+      pointOfCare: def.pointOfCare ?? false,
       description: def.description ?? '',
       unit: def.unit ?? '',
       loincCode: def.loincCode ?? '',
@@ -451,7 +454,12 @@ export class LabTestConfigComponent implements OnInit {
   submitDefForm(): void {
     refuseFields(this.host.nativeElement, [], DEF_CONTROL_IDS, '');
     this.savingDef.set(true);
-    const body = this.withSensitivity(this.defForm);
+    // QA D6501: a culture or a grouping is never a bedside test (the server refuses the pair).
+    const body = this.withSensitivity({
+      ...this.defForm,
+      pointOfCare:
+        !!this.defForm.pointOfCare && !this.defForm.culture && !this.defForm.bloodGrouping,
+    });
     const op = this.editingDefCrud()
       ? this.labService.updateTestDefinition(this.editingDefId()!, body)
       : this.labService.createTestDefinition(body);
