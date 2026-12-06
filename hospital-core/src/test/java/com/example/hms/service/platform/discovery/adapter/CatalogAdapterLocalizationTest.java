@@ -11,6 +11,7 @@ import org.springframework.context.MessageSource;
 import java.util.List;
 import java.util.Locale;
 
+import static com.example.hms.testsupport.RandomIds.withoutRandomIds;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** D12: the catalog's own text is resolved in the caller's language; configured overrides are shown as written. */
@@ -92,7 +93,7 @@ class CatalogAdapterLocalizationTest {
             var fr = adapter.describe(Locale.FRENCH);
             assertThat(fr.getProvider()).startsWith("Simulateur").doesNotContain("Stub");
             assertThat(fr.isStub()).isTrue();
-            assertThat(fr.getCapabilities().toString()).doesNotContain("837", "835", "ERA/EDI");
+            assertThat(withoutRandomIds(fr.getCapabilities())).doesNotContain("837", "835", "ERA/EDI");
         }
         properties.getInventory().setProvider("Fournisseur local");
         assertThat(new InventoryIntegrationAdapter(properties, messages).describe(Locale.FRENCH).getProvider())
