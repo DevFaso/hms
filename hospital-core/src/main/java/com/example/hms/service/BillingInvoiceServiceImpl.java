@@ -1544,7 +1544,8 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         if (!withReasons && adjustments != null) {
             adjustments = adjustments.stream()
                 .map(a -> com.example.hms.model.InvoiceAdjustment.builder().invoice(a.getInvoice())
-                    .invoiceItem(a.getInvoiceItem()).type(a.getType()).amount(a.getAmount()).build())
+                    .invoiceItem(a.getInvoiceItem()).type(a.getType()).amount(a.getAmount())
+                    .creditNoteNumber(a.getCreditNoteNumber()).build())
                 .toList();
         }
         // Billing-money plan PR 7: "Part assureur / Part patient" and any share the payer rejected, with its reason.

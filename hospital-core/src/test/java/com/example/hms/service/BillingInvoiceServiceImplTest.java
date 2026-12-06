@@ -3318,6 +3318,27 @@ class BillingInvoiceServiceImplTest {
     }
 
     @Test
+    void portalPdf_keepsTheCreditNoteNumberWhileStrippingTheReason() {
+        com.example.hms.repository.InvoiceAdjustmentRepository repo = adjustments();
+        UUID patientId = UUID.randomUUID();
+        BillingInvoice invoice = portalInvoice(patientId, InvoiceStatus.PAID);
+        when(repo.findByInvoice_IdAndReversedAtIsNullOrderByCreatedAtAsc(invoice.getId())).thenReturn(List.of(
+            com.example.hms.model.InvoiceAdjustment.builder().invoice(invoice)
+                .type(com.example.hms.enums.InvoiceAdjustmentType.WAIVER)
+                .amount(new BigDecimal("500")).reason("motif interne").creditNoteNumber("AV-2026-0007").build()));
+        when(pdfInvoiceService.generateInvoicePdf(any(), any(), any(), any(), any(), any())).thenReturn(new byte[] {1});
+
+        billingInvoiceService.getPortalInvoicePdf(invoice.getId(), patientId, Locale.FRENCH);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<com.example.hms.model.InvoiceAdjustment>> printed = ArgumentCaptor.forClass(List.class);
+        verify(pdfInvoiceService).generateInvoicePdf(any(), any(), any(), printed.capture(), any(), any());
+        assertEquals(1, printed.getValue().size());
+        assertEquals("AV-2026-0007", printed.getValue().get(0).getCreditNoteNumber());
+        assertNull(printed.getValue().get(0).getReason());
+    }
+
+    @Test
     void aCopayAlreadyFoldedIntoTheVisitInvoiceStillCountsAsTheVisitsCopay_D936() {
         com.example.hms.model.Encounter encounter = new com.example.hms.model.Encounter();
         encounter.setId(UUID.randomUUID());
