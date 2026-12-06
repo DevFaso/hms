@@ -49,4 +49,7 @@ public class InvoiceRefundDTO {
     private String cancelReason;
     /** QA D2702: set when the refund reverses this payment (a reversal goes through the same approval). */
     private UUID reversedPaymentId;
+
+    /** True when the amount is above the hospital's threshold: only a hospital administrator approves it. */
+    private boolean needsAdministrator;
 }

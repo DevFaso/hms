@@ -4383,6 +4383,28 @@
         <sqlFile path="V493__repeat_incompatible_monitoring.sql" relativeToChangelogFile="true"/>
     </changeSet>
 
+    <!-- =================================================================
+         V510 (owner decision 2026-12-05, refunds and returns): the refund
+         policy a hospital sets for itself (the listed reasons of a medicine
+         refund, the amount above which only an administrator approves), and
+         the listed reason on clinical.pharmacy_refunds. Additive, IF NOT
+         EXISTS, no DO block. V510 to V514 are reserved for this work.
+         ================================================================= -->
+    <changeSet id="V510-refund-policy-defaults" author="hms-team" runOnChange="false">
+        <sqlFile path="V510__refund_policy_defaults.sql"
+                 relativeToChangelogFile="true"
+                 splitStatements="true"
+                 stripComments="true"/>
+    </changeSet>
+
+    <!-- V511: a row version on the hospital billing policy, so two saves at once never overwrite each other. -->
+    <changeSet id="V511-billing-policy-version" author="hms-team" runOnChange="false">
+        <sqlFile path="V511__billing_policy_version.sql"
+                 relativeToChangelogFile="true"
+                 splitStatements="true"
+                 stripComments="true"/>
+    </changeSet>
+
     <!-- V514 (owner decision 2026-12-05): a credit note carries its own sequential number per hospital and year. -->
     <changeSet id="V514-credit-note-numbers" author="hms-team">
         <sqlFile path="V514__credit_note_numbers.sql" relativeToChangelogFile="true"

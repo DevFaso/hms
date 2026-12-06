@@ -129,6 +129,8 @@ export class InvoiceRefundsComponent {
     'ROLE_HOSPITAL_ADMIN',
     'ROLE_ACCOUNTANT',
   ]);
+  /** Above the hospital's threshold only an administrator approves (the server checks again). */
+  readonly isAdministrator = this.roleContext.hasAnyActiveRole(['ROLE_HOSPITAL_ADMIN']);
   readonly canPay = this.roleContext.hasAnyActiveRole([
     'ROLE_HOSPITAL_ADMIN',
     'ROLE_BILLING_SPECIALIST',
@@ -181,7 +183,17 @@ export class InvoiceRefundsComponent {
 
   /** Approve or reject: an approver who did not ask for it, while it waits for a decision. */
   canDecide(r: InvoiceRefund): boolean {
-    return this.canApprove && r.status === 'REQUESTED' && !r.requestedByMe;
+    return (
+      this.canApprove &&
+      r.status === 'REQUESTED' &&
+      !r.requestedByMe &&
+      (!r.needsAdministrator || this.isAdministrator)
+    );
+  }
+
+  /** Waiting for a decision that only an administrator may take. */
+  needsAdministrator(r: InvoiceRefund): boolean {
+    return r.status === 'REQUESTED' && !!r.needsAdministrator;
   }
 
   /** The approver sees why they cannot decide their own request. */

@@ -43,6 +43,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -78,7 +79,7 @@ class PharmacyRefundServiceTest {
 
     private final UUID hospitalId = UUID.randomUUID();
     private final UUID pharmacist = UUID.randomUUID();
-    private final UUID accountant = UUID.randomUUID();
+    private final UUID approver = UUID.randomUUID();
     private Pharmacy pharmacy;
     private StockLot lot;
     private PharmacySale sale;
@@ -129,14 +130,16 @@ class PharmacyRefundServiceTest {
 
     private void actAs(UUID userId) {
         when(roleValidator.getCurrentUserId()).thenReturn(userId);
-        boolean approver = userId.equals(accountant);
+        boolean decides = userId.equals(approver);
         when(roleValidator.canRequestPharmacyRefund(userId, hospitalId)).thenReturn(true);
-        when(roleValidator.canApproveRefund(userId, hospitalId)).thenReturn(approver);
-        when(roleValidator.canPayPharmacyRefund(userId, hospitalId)).thenReturn(!approver);
+        when(roleValidator.canApprovePharmacyRefund(userId, hospitalId)).thenReturn(decides);
+        when(roleValidator.canPayPharmacyRefund(userId, hospitalId)).thenReturn(!decides);
     }
 
     private PharmacyRefundRequestDTO body() {
-        return PharmacyRefundRequestDTO.builder().returnTransactionId(ret.getId()).reason("Erreur de produit").build();
+        return PharmacyRefundRequestDTO.builder().returnTransactionId(ret.getId())
+                .reasonCode(com.example.hms.enums.MedicineRefundReason.DISPENSING_ERROR)
+                .reason("Erreur de produit").build();
     }
 
     private PharmacyRefund stored(PharmacyRefundStatus status, UUID requestedBy) {
@@ -216,10 +219,10 @@ class PharmacyRefundServiceTest {
     }
 
     @Test
-    @DisplayName("two-person rule: the person who asked cannot approve, even as an accountant")
+    @DisplayName("two-person rule: the person who asked cannot approve, even holding an approver role")
     void noSelfApproval() {
-        actAs(accountant);
-        PharmacyRefund refund = stored(PharmacyRefundStatus.REQUESTED, accountant);
+        actAs(approver);
+        PharmacyRefund refund = stored(PharmacyRefundStatus.REQUESTED, approver);
 
         UUID id = refund.getId();
         assertThatThrownBy(() -> service.approve(id)).isInstanceOf(ConflictException.class);
@@ -227,7 +230,7 @@ class PharmacyRefundServiceTest {
     }
 
     @Test
-    @DisplayName("two-person rule: a pharmacist cannot approve")
+    @DisplayName("two-person rule: someone who holds no approver role there cannot approve")
     void approverRoleIsChecked() {
         actAs(pharmacist);
         PharmacyRefund refund = stored(PharmacyRefundStatus.REQUESTED, UUID.randomUUID());
@@ -237,14 +240,14 @@ class PharmacyRefundServiceTest {
     }
 
     @Test
-    @DisplayName("another accountant approves; the pharmacist pays it out; the fully refunded sale is REFUNDED")
+    @DisplayName("another person approves; the requester pays it out; the fully refunded sale is REFUNDED")
     void approveThenPay() {
-        actAs(accountant);
+        actAs(approver);
         PharmacyRefund refund = stored(PharmacyRefundStatus.REQUESTED, pharmacist);
         refund.setAmount(new BigDecimal("2500"));
 
         assertThat(service.approve(refund.getId()).getStatus()).isEqualTo("APPROVED");
-        assertThat(refund.getDecidedBy()).isEqualTo(accountant);
+        assertThat(refund.getDecidedBy()).isEqualTo(approver);
 
         actAs(pharmacist);
         // Nothing paid out yet when the payout re-checks the sale; the whole total once this refund is paid.
@@ -270,7 +273,7 @@ class PharmacyRefundServiceTest {
     @Test
     @DisplayName("a rejection needs its reason and keeps it")
     void rejectKeepsTheReason() {
-        actAs(accountant);
+        actAs(approver);
         PharmacyRefund refund = stored(PharmacyRefundStatus.REQUESTED, pharmacist);
 
         UUID id = refund.getId();
@@ -342,7 +345,7 @@ class PharmacyRefundServiceTest {
     @Test
     @DisplayName("the queue lists the hospital's open refunds; the approver may decide another's request")
     void listOpenRefunds() {
-        actAs(accountant);
+        actAs(approver);
         PharmacyRefund refund = stored(PharmacyRefundStatus.REQUESTED, pharmacist);
         when(refundRepository.findByHospitalIdAndStatusInOrderByCreatedAtAsc(eq(hospitalId), any()))
                 .thenReturn(java.util.List.of(refund));
@@ -457,12 +460,39 @@ class PharmacyRefundServiceTest {
         PharmacyRefundReasonRequestDTO reason = new PharmacyRefundReasonRequestDTO("erreur");
         assertThatThrownBy(() -> service.cancel(othersId, reason)).isInstanceOf(ClientSafeAccessDeniedException.class);
 
-        actAs(accountant);
+        actAs(approver);
         PharmacyRefund approved = stored(PharmacyRefundStatus.APPROVED, pharmacist);
         UUID approvedId = approved.getId();
         assertThatThrownBy(() -> service.approve(approvedId)).isInstanceOf(ConflictException.class);
         service.cancel(approvedId, reason);
         assertThat(approved.getStatus()).isEqualTo(PharmacyRefundStatus.CANCELLED);
+    }
+
+    @Test
+    @DisplayName("withdrawing follows the approval tier: above the threshold a non-admin cannot, an admin may")
+    void cancelFollowsTheApprovalTier() {
+        PharmacyRefundReasonRequestDTO reason = new PharmacyRefundReasonRequestDTO("erreur");
+        actAs(approver);
+        when(roleValidator.isHospitalAdmin(approver, hospitalId)).thenReturn(false);
+        PharmacyRefund requested = stored(PharmacyRefundStatus.REQUESTED, UUID.randomUUID());
+        requested.setAmount(new BigDecimal("60000"));
+        UUID requestedId = requested.getId();
+        assertThatThrownBy(() -> service.cancel(requestedId, reason)).isInstanceOf(ClientSafeAccessDeniedException.class);
+        assertThat(requested.getStatus()).isEqualTo(PharmacyRefundStatus.REQUESTED);
+
+        PharmacyRefund approved = stored(PharmacyRefundStatus.APPROVED, UUID.randomUUID());
+        approved.setAmount(new BigDecimal("60000"));
+        UUID approvedId = approved.getId();
+        assertThatThrownBy(() -> service.cancel(approvedId, reason)).isInstanceOf(ClientSafeAccessDeniedException.class);
+        assertThat(approved.getStatus()).isEqualTo(PharmacyRefundStatus.APPROVED);
+
+        when(roleValidator.isHospitalAdmin(approver, hospitalId)).thenReturn(true);
+        assertThat(service.cancel(approvedId, reason).getStatus()).isEqualTo("CANCELLED");
+
+        actAs(pharmacist);
+        PharmacyRefund own = stored(PharmacyRefundStatus.REQUESTED, pharmacist);
+        own.setAmount(new BigDecimal("60000"));
+        assertThat(service.cancel(own.getId(), reason).getStatus()).isEqualTo("CANCELLED");
     }
 
     @Test
@@ -549,5 +579,131 @@ class PharmacyRefundServiceTest {
         assertThat(refund.getCashSessionId()).isNull();
         assertThat(refund.getPaidAt()).isNull();
         verify(refundRepository, never()).save(any(PharmacyRefund.class));
+    }
+
+    // ── Owner decision 2026-12-05: vente ferme, listed reasons, approval tiers ──
+
+    private com.example.hms.service.billing.RefundPolicy policyOf(String reasons, String threshold) {
+        com.example.hms.repository.HospitalBillingPolicyRepository policies =
+                org.mockito.Mockito.mock(com.example.hms.repository.HospitalBillingPolicyRepository.class);
+        com.example.hms.model.HospitalBillingPolicy row = com.example.hms.model.HospitalBillingPolicy.builder()
+                .hospitalId(hospitalId).medicineRefundReasons(reasons)
+                .refundAdminThreshold(threshold == null ? null : new BigDecimal(threshold)).build();
+        when(policies.findByHospitalId(hospitalId)).thenReturn(Optional.of(row));
+        com.example.hms.service.billing.RefundPolicy policy = new com.example.hms.service.billing.RefundPolicy(policies);
+        service.setRefundPolicy(policy);
+        return policy;
+    }
+
+    @Test
+    @DisplayName("vente ferme: a request with no listed reason is refused on reasonCode, before anything is read")
+    void aRequestNeedsAListedReason() {
+        actAs(pharmacist);
+        PharmacyRefundRequestDTO request = body();
+        request.setReasonCode(null);
+
+        assertThatThrownBy(() -> service.request(request))
+                .isInstanceOf(FieldBusinessException.class).extracting("field").isEqualTo("reasonCode");
+        verify(refundRepository, never()).save(any());
+        verify(saleRepository, never()).findLockedById(any());
+    }
+
+    @Test
+    @DisplayName("vente ferme: the patient changing their mind is not a reason by default; a hospital may allow it")
+    void goodwillIsOffUnlessTheHospitalAllowsIt() {
+        actAs(pharmacist);
+        PharmacyRefundRequestDTO request = body();
+        request.setReasonCode(com.example.hms.enums.MedicineRefundReason.GOODWILL);
+
+        // No settings at all (a hand-built service) and a hospital that never chose: the default list.
+        assertThatThrownBy(() -> service.request(request))
+                .isInstanceOf(FieldBusinessException.class).extracting("messageKey")
+                .isEqualTo("pharmacy.refund.reasonNotAllowed");
+        policyOf(null, null);
+        assertThatThrownBy(() -> service.request(request)).isInstanceOf(FieldBusinessException.class);
+        verify(refundRepository, never()).save(any());
+
+        policyOf("GOODWILL", null);
+        PharmacyRefundDTO asked = service.request(request);
+        assertThat(asked.getReasonCode()).isEqualTo("GOODWILL");
+    }
+
+    @Test
+    @DisplayName("a hospital may drop a dispensing error from its list, never a recalled batch or an overcharge")
+    void aRecallAndAnOverchargeAreAlwaysRefundable() {
+        actAs(pharmacist);
+        policyOf("", null);
+        PharmacyRefundRequestDTO dropped = body();
+        assertThatThrownBy(() -> service.request(dropped)).isInstanceOf(FieldBusinessException.class);
+
+        for (com.example.hms.enums.MedicineRefundReason always : List.of(
+                com.example.hms.enums.MedicineRefundReason.RECALLED_BATCH,
+                com.example.hms.enums.MedicineRefundReason.OVERCHARGE)) {
+            when(refundRepository.existsByReturnTransactionIdAndStatusIn(any(), any())).thenReturn(false);
+            PharmacyRefundRequestDTO request = body();
+            request.setReasonCode(always);
+            assertThat(service.request(request).getReasonCode()).isEqualTo(always.name());
+        }
+    }
+
+    @Test
+    @DisplayName("approval tier: above 50 000 F CFA only a hospital administrator approves; at 50 000 the pharmacist does")
+    void aboveTheThresholdOnlyAnAdministratorApproves() {
+        actAs(approver);
+        PharmacyRefund atThreshold = stored(PharmacyRefundStatus.REQUESTED, pharmacist);
+        atThreshold.setAmount(new BigDecimal("50000"));
+        assertThat(service.approve(atThreshold.getId()).getStatus()).isEqualTo("APPROVED");
+
+        PharmacyRefund above = stored(PharmacyRefundStatus.REQUESTED, pharmacist);
+        above.setAmount(new BigDecimal("50001"));
+        UUID id = above.getId();
+        when(roleValidator.isHospitalAdmin(approver, hospitalId)).thenReturn(false);
+        assertThatThrownBy(() -> service.approve(id)).isInstanceOf(ClientSafeAccessDeniedException.class);
+        assertThat(above.getStatus()).isEqualTo(PharmacyRefundStatus.REQUESTED);
+        assertThat(service.list(null)).isNotNull();
+
+        when(roleValidator.isHospitalAdmin(approver, hospitalId)).thenReturn(true);
+        assertThat(service.approve(id).getStatus()).isEqualTo("APPROVED");
+    }
+
+    @Test
+    @DisplayName("approval tier: rejecting follows the same tier as approving")
+    void aboveTheThresholdOnlyAnAdministratorRejects() {
+        actAs(approver);
+        PharmacyRefund above = stored(PharmacyRefundStatus.REQUESTED, pharmacist);
+        above.setAmount(new BigDecimal("50001"));
+        UUID id = above.getId();
+        PharmacyRefundReasonRequestDTO why = new PharmacyRefundReasonRequestDTO("Produit entamé");
+        when(roleValidator.isHospitalAdmin(approver, hospitalId)).thenReturn(false);
+        assertThatThrownBy(() -> service.reject(id, why)).isInstanceOf(ClientSafeAccessDeniedException.class);
+        assertThat(above.getStatus()).isEqualTo(PharmacyRefundStatus.REQUESTED);
+
+        when(roleValidator.isHospitalAdmin(approver, hospitalId)).thenReturn(true);
+        assertThat(service.reject(id, why).getStatus()).isEqualTo("REJECTED");
+
+        PharmacyRefund below = stored(PharmacyRefundStatus.REQUESTED, pharmacist);
+        below.setAmount(new BigDecimal("50000"));
+        when(roleValidator.isHospitalAdmin(approver, hospitalId)).thenReturn(false);
+        assertThat(service.reject(below.getId(), why).getStatus()).isEqualTo("REJECTED");
+    }
+
+    @Test
+    @DisplayName("approval tier: the hospital's own threshold applies, and the queue says who may decide")
+    void theHospitalSetsItsThreshold() {
+        policyOf(null, "1000");
+        actAs(approver);
+        PharmacyRefund refund = stored(PharmacyRefundStatus.REQUESTED, pharmacist);
+        refund.setAmount(new BigDecimal("1001"));
+        when(refundRepository.findByHospitalIdAndStatusInOrderByCreatedAtAsc(eq(hospitalId), any()))
+                .thenReturn(List.of(refund));
+
+        UUID id = refund.getId();
+        assertThatThrownBy(() -> service.approve(id)).isInstanceOf(ClientSafeAccessDeniedException.class);
+        PharmacyRefundDTO listed = service.list(null).get(0);
+        assertThat(listed.isNeedsAdministrator()).isTrue();
+        assertThat(listed.isCanDecide()).isFalse();
+
+        when(roleValidator.isHospitalAdmin(approver, hospitalId)).thenReturn(true);
+        assertThat(service.list(null).get(0).isCanDecide()).isTrue();
     }
 }

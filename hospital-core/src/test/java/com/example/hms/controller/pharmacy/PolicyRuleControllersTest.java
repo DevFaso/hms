@@ -70,7 +70,7 @@ class PolicyRuleControllersTest {
         HospitalBillingPolicyController controller = new HospitalBillingPolicyController(service);
         HospitalBillingPolicyDTO dto = HospitalBillingPolicyDTO.builder().autoConsultationOnPlannedAdmission(false)
                 .pharmacistExceptionalRenewal(false).canEdit(true).build();
-        HospitalBillingPolicyUpdateDTO update = new HospitalBillingPolicyUpdateDTO(true, null, null);
+        HospitalBillingPolicyUpdateDTO update = new HospitalBillingPolicyUpdateDTO(true, null, null, null);
         when(service.current()).thenReturn(dto);
         when(service.update(update)).thenReturn(dto);
 

@@ -73,6 +73,10 @@ export interface PharmacyRefund {
   mobileMoneyOperator?: MobileMoneyOperator | null;
   reference?: string | null;
   reason: string;
+  /** The listed reason; absent on a refund asked before the list existed. */
+  reasonCode?: string | null;
+  /** Above the hospital's threshold: only a hospital administrator approves it. */
+  needsAdministrator?: boolean;
   status: PharmacyRefundStatus;
   requestedBy: string;
   requestedByName?: string | null;
@@ -86,6 +90,7 @@ export interface PharmacyRefund {
 
 export interface PharmacyRefundRequest {
   returnTransactionId: string;
+  reasonCode: string;
   reason: string;
   method?: 'CASH' | 'MOBILE_MONEY';
   mobileMoneyOperator?: MobileMoneyOperator;

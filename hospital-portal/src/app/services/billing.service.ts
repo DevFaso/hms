@@ -462,6 +462,8 @@ export interface InvoiceRefund {
   mobileMoneyOperator?: string | null;
   reference?: string | null;
   reason: string;
+  /** Above the hospital's threshold: only a hospital administrator approves it. */
+  needsAdministrator?: boolean;
   status: InvoiceRefundStatus;
   requestedBy?: string | null;
   requestedByName?: string | null;

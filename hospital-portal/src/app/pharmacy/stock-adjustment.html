@@ -48,6 +48,27 @@
       <p class="workspace-note">{{ 'PHARMACY_MONEY.REFUND.PROMPT_TEXT' | translate }}</p>
       <div class="form-row">
         <div class="field full-width">
+          <label for="refundReasonCode"
+            >{{ 'PHARMACY_MONEY.REFUND.REASON_CODE_LABEL' | translate }} *</label
+          >
+          <select
+            id="refundReasonCode"
+            name="refundReasonCode"
+            required
+            data-testid="refund-reason-code"
+            [(ngModel)]="refundReasonCode"
+          >
+            <option value="">{{ 'PHARMACY_MONEY.REFUND.REASON_CODE_CHOOSE' | translate }}</option>
+            @for (code of refundReasons(); track code) {
+              <option [value]="code">
+                {{ code | keyLabel: 'PHARMACY_MONEY.REFUND.REASON_CODE.' }}
+              </option>
+            }
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field full-width">
           <label for="refundReason">{{ 'PHARMACY_MONEY.REFUND.REASON' | translate }} *</label>
           <input
             id="refundReason"

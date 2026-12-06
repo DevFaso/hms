@@ -44,7 +44,9 @@ public class PharmacyRefundController {
     /** QA D2120: a write a pharmacist makes admits no super-admin on their own. */
     private static final String REQUESTERS = "T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, "
         + "'PHARMACIST','HOSPITAL_ADMIN','ACCOUNTANT','BILLING_SPECIALIST')";
-    private static final String APPROVERS = "hasAnyRole('HOSPITAL_ADMIN', 'ACCOUNTANT')";
+    /** Owner decision 2026-12-05: the pharmacist approves a medicine refund (the service checks the tier). */
+    private static final String APPROVERS = "T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, "
+        + "'HOSPITAL_ADMIN','PHARMACIST')";
     private static final String PAYERS = "T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, "
         + "'PHARMACIST','HOSPITAL_ADMIN','BILLING_SPECIALIST')";
 

@@ -333,10 +333,20 @@
             }}</span>
           </div>
           <p class="refund-meta">
+            @if (r.reasonCode) {
+              <strong data-testid="refund-reason-code">{{
+                r.reasonCode | keyLabel: 'PHARMACY_MONEY.REFUND.REASON_CODE.'
+              }}</strong>
+            }
             <em class="recon-reason">{{ r.reason }}</em>
             <span>{{ r.requestedByName | dash }}</span>
             <span>{{ r.requestedAt | serverTime | dateTime }}</span>
           </p>
+          @if (r.status === 'REQUESTED' && r.needsAdministrator) {
+            <p class="muted" [attr.data-testid]="'refund-admin-only-' + r.id">
+              {{ 'PHARMACY_MONEY.REFUND.ADMIN_ONLY' | translate }}
+            </p>
+          }
           <div class="refund-actions">
             @if (r.canDecide) {
               <button
