@@ -171,7 +171,9 @@
               </td>
               <td>{{ user.username }}</td>
               <td>
-                <span class="role-chip">{{ (user.roleName | roleLabel) || '—' }}</span>
+                <span class="role-chip">{{
+                  (user.roleName | roleLabel) || ('USERS.NO_ACTIVE_ROLE' | translate)
+                }}</span>
               </td>
               <td>{{ user.profileType ? (user.profileType | enumLabel: 'profileType') : '—' }}</td>
               <td>

@@ -168,6 +168,7 @@ export const NAV_GROUP_BY_ROUTE: Readonly<Record<string, NavGroupId>> = {
   '/webhooks': 'ADMINISTRATION',
   '/patient-notifications': 'ADMINISTRATION',
   '/admin/integrations/dhis2': 'ADMINISTRATION',
+  '/admin/order-sets': 'ADMINISTRATION',
   '/admin-governance': 'ADMINISTRATION',
   '/break-glass-review': 'ADMINISTRATION',
   // QA D4102 (r81): the register of unresolved urgent alerts.

@@ -1189,6 +1189,13 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
         route: '/admin/integrations/dhis2',
         roles: ['ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN'],
       });
+      items.push({
+        icon: 'list_alt',
+        label: 'Prescribing protocols',
+        translationKey: 'NAV.ORDER_SETS',
+        route: '/admin/order-sets',
+        roles: ['ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN'],
+      });
       // V312 (scorecard K3): failed patient SMS / email sends and their retry.
       // Same roles as the /patient-notifications RoleGuard.
       items.push({

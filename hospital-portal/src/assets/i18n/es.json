@@ -179,7 +179,7 @@
     "NO_DEPARTMENT": "Sin servicio",
     "NO_MATCHES": "Ningún resultado coincide con estos filtros",
     "CLEAR_FILTERS": "Borrar filtros",
-    "WORKSPACE": "Gestión de capacidad",
+    "WORKSPACE": "Hospital capacity",
     "CAPACITY_OVERVIEW": "Resumen de capacidad",
     "CAPACITY_HELP": "Solo unidades activas. Los contadores son independientes de la búsqueda e incluyen sus camas activas.",
     "OCCUPANCY_RATE": "Tasa de ocupación",
@@ -1429,7 +1429,7 @@
     "APPLIED_RESULT_ONE": "Aplicado. 1 orden creada ({{skipped}} omitida(s)).",
     "ITEM_ONE": "elemento",
     "ADD_ITEM": "Agregar elemento",
-    "ADMIN_TITLE": "Plantillas de conjuntos de órdenes",
+    "ADMIN_TITLE": "Prescribing protocols",
     "APPLIED_RESULT": "Aplicado. {{count}} órdenes creadas ({{skipped}} omitida(s)).",
     "APPLY": "Aplicar al ingreso",
     "COL_ITEM_COUNT": "Elementos",
@@ -3500,7 +3500,8 @@
     "QUESTION_MARK": "?",
     "EXCLAMATION_MARK": "!",
     "SUBMIT_BLOCKED_REQUIRED": "Complete primero los campos obligatorios (marcados con *).",
-    "REASON_VALUE": "Motivo: {{reason}}"
+    "REASON_VALUE": "Motivo: {{reason}}",
+    "BACK_TO_BILLING": "Back to billing"
   },
   "CONSULTATIONS": {
     "ACKNOWLEDGE": "Acusar recibo",
@@ -3853,7 +3854,7 @@
     "ROLE": {
       "PATIENT": "Paciente",
       "SUPER_ADMIN": "Superadministrador",
-      "HOSPITAL_ADMIN": "Administrador de hospital",
+      "HOSPITAL_ADMIN": "Administrador(a) de hospital",
       "DOCTOR": "Médico",
       "MIDWIFE": "Matrona",
       "NURSE": "Enfermero(a)",
@@ -5731,7 +5732,7 @@
     "PHARMACY_CHECKOUT": "Caja de farmacia",
     "MTM_REVIEW": "Revisión MTM",
     "INTEGRATION_MESSAGES": "Mensajes de integración",
-    "COST_CHARGEBACK": "Costos / Refacturación",
+    "COST_CHARGEBACK": "Costes por centro",
     "DRUG_INTERACTIONS": "Interacciones medicamentosas",
     "ON_CALL": "Guardias",
     "SLOT_ADMIN": "Administración de espacios",
@@ -5788,7 +5789,8 @@
     "STOCK_COUNT": "Stock count",
     "STOCK_CONSUMPTION": "Consumption report",
     "CLAIM_BATCHES": "Claim sheets",
-    "KEY_RING": "Llavero de claves"
+    "KEY_RING": "Llavero de claves",
+    "ORDER_SETS": "Prescribing protocols"
   },
   "NOTIFICATIONS": {
     "CRITICAL_ALERT": "Alerta crítica",
@@ -10847,7 +10849,8 @@
     "DEPARTMENT": "Departamento",
     "DEPARTMENT_HINT": "El departamento donde el profesional recibe citas. Se puede cambiar luego en « Personal ».",
     "ACCOUNT_RETAINED_NO_ACCESS": "Cuenta conservada; sin función activa en este ámbito.",
-    "REACTIVATE_ACCESS": "Reactivar el acceso al hospital"
+    "REACTIVATE_ACCESS": "Reactivar el acceso al hospital",
+    "NO_ACTIVE_ROLE": "No active role"
   },
   "TRIAGE": {
     "ACUITY": "Nivel de gravedad",
@@ -13854,7 +13857,8 @@
       "TPL_QUARANTINE": "Cuarentena de los dispositivos no conformes",
       "TPL_ADAPTIVE_MFA": "Doble autenticación adaptativa",
       "TPL_CREDENTIAL_ROTATION": "Renovación de las credenciales"
-    }
+    },
+    "CREDENTIAL_RATIO_HELP": "Two-factor authentication and recovery: verified methods / configured methods."
   },
   "EDUCATION": {
     "TITLE": "Educación del paciente",
@@ -15163,7 +15167,7 @@
     "TRANSFERS_LOAD_ERROR": "No se pudieron cargar los traslados pendientes.",
     "TRANSFER_CANCEL_CONFIRM": "Cancelar el traslado",
     "NO_OCCUPANT": "Sin paciente vinculado",
-    "WORKSPACE": "Capacidad hospitalaria",
+    "WORKSPACE": "Hospital capacity",
     "NETWORK_TITLE": "Resumen de camas de la red",
     "NETWORK_HELP": "Inventario de unidades activas de todos los hospitales. Abra un hospital para ver pacientes, precauciones y traslados.",
     "CONFIGURED_BEDS": "Camas configuradas",

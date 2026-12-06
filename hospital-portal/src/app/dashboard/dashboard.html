@@ -1195,9 +1195,11 @@
                   <tr style="border-bottom: 1px solid #f1f5f9">
                     <td style="padding: 8px 12px">
                       <div>{{ row.wardName }}</div>
-                      <div style="font-size: 11px; color: var(--text-secondary)">
-                        {{ row.wardType | enumLabel: 'wardType' }}
-                      </div>
+                      @if (showWardSubtype(row.wardName, row.wardType)) {
+                        <div style="font-size: 11px; color: var(--text-secondary)">
+                          {{ row.wardType | enumLabel: 'wardType' }}
+                        </div>
+                      }
                     </td>
                     <td style="padding: 8px 12px; text-align: center">{{ row.totalBeds }}</td>
                     <td style="padding: 8px 12px; text-align: center; color: var(--danger)">

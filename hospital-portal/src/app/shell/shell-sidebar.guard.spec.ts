@@ -116,6 +116,21 @@ describe('Sidebar entries (QA r65 D2760 / D2777 class guards)', () => {
     };
   }
 
+  for (const role of [
+    'ROLE_HOSPITAL_ADMIN',
+    'ROLE_SUPER_ADMIN',
+    'ROLE_DOCTOR',
+    'ROLE_RECEPTIONIST',
+  ]) {
+    it(`r94: prescribing-protocol navigation mirrors route admission for ${role}`, () => {
+      const { model } = bootAs(role);
+      expect(model.includes('/admin/order-sets')).toBe(
+        ['ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN'].includes(role),
+      );
+      expect(navGroupForRoute('/admin/order-sets')).toBe('ADMINISTRATION');
+    });
+  }
+
   afterEach(() => TestBed.resetTestingModule());
 
   /** The route-table entry a sidebar route opens, by walking the real routes. */

@@ -1,3 +1,4 @@
+import { PhonePipe } from '../shared/pipes/phone.pipe';
 import {
   Component,
   computed,
@@ -31,7 +32,14 @@ type TabType = 'overview' | 'employment' | 'department' | 'schedule';
 @Component({
   selector: 'app-staff-detail',
   standalone: true,
-  imports: [RouterLink, TranslateModule, EnumLabelPipe, CredentialRenewalComponent, RoleLabelPipe],
+  imports: [
+    PhonePipe,
+    RouterLink,
+    TranslateModule,
+    EnumLabelPipe,
+    CredentialRenewalComponent,
+    RoleLabelPipe,
+  ],
   templateUrl: './staff-detail.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './staff-detail.scss',

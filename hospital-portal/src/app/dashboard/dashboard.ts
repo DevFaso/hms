@@ -1,3 +1,4 @@
+import { foldSearchText } from '../shared/person-search';
 import { PortalWriteDirective } from '../patient-portal/portal-write.directive';
 import { ElapsedPipe } from '../shared/pipes/elapsed.pipe';
 import { LabValuePipe, LabRangePipe } from '../shared/pipes/lab-value.pipe';
@@ -209,6 +210,13 @@ export function safetyAlertsCard(
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DashboardComponent implements OnInit, OnDestroy {
+  private readonly wardLabels = inject(EnumLabelService);
+  showWardSubtype(name: string, type: string): boolean {
+    return (
+      !!type && foldSearchText(name) !== foldSearchText(this.wardLabels.transform(type, 'wardType'))
+    );
+  }
+
   // ── DI ───────────────────────────────────────────────────────
   private readonly auth = inject(AuthService);
   private readonly enumLabels = inject(EnumLabelService);

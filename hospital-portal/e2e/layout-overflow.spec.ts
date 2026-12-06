@@ -2481,7 +2481,9 @@ test.describe('r94 populated layout regressions', () => {
       const found = await auditLayout(page);
       expect(found, formatOffenders(found)).toEqual([]);
       await page.getByTestId('refund-request-open').click();
-      const backdrop = page.locator('.modal-backdrop').filter({ has: page.getByTestId('refund-request-dialog') });
+      const backdrop = page
+        .locator('.modal-backdrop')
+        .filter({ has: page.getByTestId('refund-request-dialog') });
       await expect(backdrop).toBeVisible();
       await expect.poll(() => backdrop.boundingBox()).toEqual({ x: 0, y: 0, width, height: 1000 });
     });
@@ -2573,6 +2575,118 @@ test.describe('r94 populated layout regressions', () => {
       await expect(steps).not.toContainText(/1\. |2\. /);
       const found = await auditLayout(page);
       expect(found, formatOffenders(found)).toEqual([]);
+    });
+  }
+});
+
+test.describe('r94 administration display contracts', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`r94 tax attachment is a labelled setting with saved feedback @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_HOSPITAL_ADMIN', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      const policy = { canEdit: false, canEditTaxAttachment: true, taxAttachment: 'UNKNOWN' };
+      await page.route('**/api/billing/policy', (route) =>
+        route.fulfill({
+          json: {
+            data: {
+              ...policy,
+              ...(route.request().method() === 'GET' ? {} : route.request().postDataJSON()),
+            },
+          },
+        }),
+      );
+      await page.goto('/billing/tax-attachment');
+      const select = page.getByTestId('policy-tax-attachment');
+      await expect(select).toHaveClass(/keneya-form-control/);
+      await expect(page.locator('.tax-setting-card label')).toBeVisible();
+      await select.selectOption('DGE');
+      await expect(page.getByTestId('tax-attachment-saved')).toBeVisible();
+      await expect(
+        page.getByTestId('tax-attachment-page').locator('a[href="/billing"]'),
+      ).toBeVisible();
+      const found = await auditLayout(page);
+      expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+    });
+    test(`r94 protocol menu and page share their title @${width}`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_HOSPITAL_ADMIN', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.goto('/admin/order-sets');
+      await expect(page.locator('h1')).toHaveText('Protocoles de prescription');
+      await expect(page.locator('.sidebar a[href="/admin/order-sets"]')).toHaveAttribute(
+        'aria-label',
+        'Protocoles de prescription',
+      );
+      const found = await auditLayout(page);
+      expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+    });
+    test(`r94 audit event choices follow French label order @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_HOSPITAL_ADMIN', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      const codes = ['USER_CREATED', 'PATIENT_UPDATED', 'APPOINTMENT_BOOKED'];
+      await page.route('**/api/audit-logs/event-types-summary', (route) =>
+        route.fulfill({ json: codes.map((eventType) => ({ eventType, count: 1 })) }),
+      );
+      await page.goto('/audit-logs');
+      const select = page
+        .locator('select')
+        .filter({ has: page.locator('option[value="USER_CREATED"]') });
+      await expect(select).toBeVisible();
+      const labels = await select
+        .locator('option')
+        .evaluateAll((els) =>
+          els.filter((el) => (el as HTMLOptionElement).value).map((el) => el.textContent!.trim()),
+        );
+      expect(labels).toHaveLength(3);
+      expect(labels).toEqual(
+        [...labels].sort(new Intl.Collator('fr', { sensitivity: 'base', numeric: true }).compare),
+      );
+      expect(
+        await select.locator('option').evaluateAll((els) =>
+          els
+            .map((el) => (el as HTMLOptionElement).value)
+            .filter(Boolean)
+            .sort(),
+        ),
+      ).toEqual([...codes].sort());
+    });
+    test(`r94 region display keeps its policy key and key-ring actions have distinct tones @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_SUPER_ADMIN', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/super-admin/data-residency/policies', (route) =>
+        route.fulfill({
+          json: [
+            {
+              region: 'ML_OAPI',
+              retentionDays: null,
+              defaultExportFormat: null,
+              targetDeploymentUrl: null,
+              updatedAt: '2026-11-02T10:00:00',
+              updatedBy: 'system',
+            },
+          ],
+        }),
+      );
+      await page.goto('/super-admin/data-residency/policy');
+      await expect(page.locator('.region-badge')).toHaveText('UEMOA / OAPI');
+      await expect(page.locator('[data-test="edit-ML_OAPI"]')).toBeVisible();
+      await page.goto('/super-admin/key-ring');
+      const scan = page.locator('#key-ring-scan');
+      const write = page.locator('#key-ring-reencrypt');
+      await expect(write).toHaveClass('btn-danger');
+      expect(await write.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(
+        await scan.evaluate((el) => getComputedStyle(el).backgroundColor),
+      );
     });
   }
 });

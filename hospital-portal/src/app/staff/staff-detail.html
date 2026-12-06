@@ -45,7 +45,7 @@
         </div>
         <p class="header-sub">{{ s.email }}</p>
         @if (s.phoneNumber) {
-          <p class="header-sub">{{ s.phoneNumber }}</p>
+          <p class="header-sub">{{ s.phoneNumber | appPhone }}</p>
         }
       </div>
     </div>
@@ -101,7 +101,7 @@
             </div>
             <div class="info-row">
               <span class="label">{{ 'PATIENTS.PHONE' | translate }}</span>
-              <span class="value">{{ s.phoneNumber ?? '—' }}</span>
+              <span class="value">{{ (s.phoneNumber | appPhone) || '—' }}</span>
             </div>
             <div class="info-row">
               <span class="label">{{ 'STAFF.ROLE' | translate }}</span>

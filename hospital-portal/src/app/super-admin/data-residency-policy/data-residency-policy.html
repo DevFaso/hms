@@ -54,7 +54,7 @@
               <td class="region-cell">
                 <div class="cell-box">
                   <span class="region-badge" [class]="'region-badge--' + row.region.toLowerCase()">
-                    {{ row.region }}
+                    {{ row.region === 'ML_OAPI' ? 'UEMOA / OAPI' : row.region }}
                   </span>
                   <span class="region-label">
                     {{ row.region | keyLabel: 'ORG_REGION.CODE.' }}

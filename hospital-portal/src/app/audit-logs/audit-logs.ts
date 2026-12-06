@@ -1,6 +1,14 @@
-import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subject, Subscription, debounceTime, distinctUntilChanged } from 'rxjs';
+import { EnumLabelService } from '../core/enum-label.service';
+import {
+  Component,
+  inject,
+  OnInit,
+  signal,
+  computed,
+  ChangeDetectionStrategy,
+} from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { Subject, Subscription, debounceTime, distinctUntilChanged, map } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
@@ -78,6 +86,23 @@ export class AuditLogsComponent implements OnInit {
 
   logs = signal<AuditEventLog[]>([]);
   eventTypes = signal<AuditEventTypeStatus[]>([]);
+  private readonly eventLabels = inject(EnumLabelService);
+  private readonly eventLanguage = toSignal(
+    this.translate.onLangChange.pipe(map((event) => event.lang)),
+    { initialValue: this.translate.getCurrentLang() || 'fr' },
+  );
+  readonly sortedEventTypes = computed(() => {
+    const collator = new Intl.Collator(this.eventLanguage() || 'fr', {
+      sensitivity: 'base',
+      numeric: true,
+    });
+    return [...this.eventTypes()].sort((a, b) =>
+      collator.compare(
+        this.eventLabels.transform(a.eventType, 'auditEventType'),
+        this.eventLabels.transform(b.eventType, 'auditEventType'),
+      ),
+    );
+  });
   loading = signal(true);
   currentPage = signal(0);
   totalElements = signal(0);
