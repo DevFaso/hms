@@ -78,9 +78,9 @@ public enum ClinicalRuleSetKey {
     MALARIA_FEVER_WORKUP(ClinicalRuleArea.VITALS),
     /** Go-live C1: the adult NEWS2 score and the advisory it raises at 5 or more, or 3 on one parameter. */
     NEWS2_SCORE(ClinicalRuleArea.VITALS),
-    /** Go-live C1: signs of shock within 6 h of a birth show the postpartum haemorrhage advisory. */
+    /** Go-live C1: with an active postpartum problem on the list, tachycardia or low systolic pressure in the last 6 h shows the haemorrhage advisory. */
     POSTPARTUM_HAEMORRHAGE_ALERT(ClinicalRuleArea.MATERNITY),
-    /** Go-live C1: the adult qSOFA advisory, read with NEWS2 (never the screening tool on its own). */
+    /** Go-live C1: the adult qSOFA advisory, read with the early-warning score (never the screening tool on its own). */
     SEPSIS_QSOFA_ADVISORY(ClinicalRuleArea.VITALS),
     /** Go-live C1: hypertension in pregnancy (140/90); the severe range is SEVERE_HYPERTENSION_OBSTETRIC. */
     PREGNANCY_HYPERTENSION(ClinicalRuleArea.MATERNITY),

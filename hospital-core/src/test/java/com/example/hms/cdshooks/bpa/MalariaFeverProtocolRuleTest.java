@@ -83,6 +83,8 @@ class MalariaFeverProtocolRuleTest {
 
     @Test
     void doesNotFireBelowFeverThreshold() {
+        when(repo.findByProtocolCodeAndActiveTrue("MALARIA_FEVER"))
+            .thenReturn(Optional.of(activeProtocol()));
         BpaRuleContext ctx = context(
             List.of(vitals(37.4, LocalDateTime.now().minusHours(1))),
             List.of(),

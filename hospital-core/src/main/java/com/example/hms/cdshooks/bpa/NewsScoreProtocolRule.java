@@ -246,7 +246,8 @@ public class NewsScoreProtocolRule implements BpaRule {
         // RCP NEWS2 (2017), recommendation 22: the score is the sepsis screen (Surviving Sepsis Campaign 2021
         // recommends against qSOFA as the single tool). The card cannot know of an infection: it asks.
         if (score.total() >= SEPSIS_PROMPT_SCORE) {
-            detail.append("\n").append(text.get("cds.bpa.news2.sepsis", "cds.bpa.news2.sepsis")); // the fallback is the key
+            detail.append("\n").append(text.get("cds.bpa.news2.sepsis",
+                "NEWS2 of 5 or more with a known or suspected infection: think sepsis (RCP NEWS2, 2017)."));
         }
         List<CdsLink> links = protocol.getProtocolUrl() == null
             ? null

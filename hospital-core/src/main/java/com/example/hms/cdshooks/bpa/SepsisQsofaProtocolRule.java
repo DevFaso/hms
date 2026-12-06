@@ -170,7 +170,8 @@ public class SepsisQsofaProtocolRule implements BpaRule {
             + BULLET + text.get("cds.bpa.qsofa.rr", "RR ≥ 22: {0}", BpaCardText.yesNo(text, score.rrHigh()))
             + BULLET + text.get("cds.bpa.qsofa.sbp", "sBP ≤ 100: {0}", BpaCardText.yesNo(text, score.sbpLow()))
             + BULLET + text.get("cds.bpa.qsofa.ams", "Altered mental status: {0}", BpaCardText.yesNo(text, score.ams()))
-            + "\n" + text.get("cds.bpa.qsofa.notAlone", "cds.bpa.qsofa.notAlone"); // the fallback is the key
+            + "\n" + text.get("cds.bpa.qsofa.notAlone",
+                "qSOFA is not a screening tool on its own (Surviving Sepsis Campaign 2021): fewer than 2 criteria does not rule out sepsis. Read it with the early-warning score.");
         List<CdsLink> links = protocol.getProtocolUrl() == null
             ? null
             : List.of(new CdsLink(
