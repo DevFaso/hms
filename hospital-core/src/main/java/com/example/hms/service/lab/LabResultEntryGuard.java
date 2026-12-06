@@ -81,18 +81,21 @@ public class LabResultEntryGuard {
         // Cultures and blood grouping / compatibility are never bedside tests,
         // whatever the catalogue flag or the emergency switch says (QA D3902,
         // D6501): checked first, so neither can let them through.
-        if (!isAlwaysLaboratory(test)) {
-            if (test != null && test.isPointOfCare()) {
-                return;
-            }
-            if (!pointOfCareEnforcementEnabled) {
-                return;
-            }
+        if (test == null || isAlwaysLaboratory(test)) {
+            throw laboratoryOnly(test);
         }
-        // The message names the test, because the fix for an ordinary test is
-        // usually an administrator marking it point-of-care, not a permission
-        // change.
-        throw new UnauthorizedAccessException("lab.result.entryLabStaffOnly",
+        if (test.isPointOfCare() || !pointOfCareEnforcementEnabled) {
+            return;
+        }
+        throw laboratoryOnly(test);
+    }
+
+    /**
+     * The refusal names the test, because the fix for an ordinary test is
+     * usually an administrator marking it point-of-care, not a permission change.
+     */
+    private static UnauthorizedAccessException laboratoryOnly(LabTestDefinition test) {
+        return new UnauthorizedAccessException("lab.result.entryLabStaffOnly",
             test != null && test.getName() != null ? test.getName() : "-");
     }
 

@@ -67,6 +67,22 @@ test('QA D1204: the result picker leaves out every status the server refuses for
   );
 });
 
+test('QA D6501: a point-of-care order is offered while awaiting a specimen, as the server accepts it', () => {
+  const java = readFileSync(SERVER, 'utf8');
+  const start = java.indexOf('void requireSpecimenTaken(');
+  const body = java.slice(start, java.indexOf('throw new BusinessException', start));
+  assert.match(
+    body,
+    /isPointOfCare\(\)\)\s*\{\s*return;/,
+    'the server exempts point-of-care tests',
+  );
+  assert.match(
+    readFileSync(PORTAL, 'utf8'),
+    /!!o\.labTestPointOfCare \|\| !ORDER_STATUSES_AWAITING_SPECIMEN\.has\(o\.status\)/,
+    'pickableOrders exempts point-of-care orders from the awaiting-specimen rule',
+  );
+});
+
 test('QA D1204 guard: the server rule is read as written', () => {
   const java = `
     private static void requireSpecimenTaken(LabOrderStatus committedStatus, LabOrder labOrder) {

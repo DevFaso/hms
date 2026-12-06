@@ -609,7 +609,8 @@
               'LAB_TEST_CONFIG.BLOOD_GROUPING_HINT' | translate
             }}</small>
           </div>
-          <!-- QA D6501: who may enter this test's result. Never a culture or a grouping. -->
+          <!-- QA D6501: who may enter this test's result. The lab director's call, approved with the
+               clinical fields (locked once the definition is under review); never a culture or a grouping. -->
           <div class="form-group">
             <label class="checkbox-label" for="defPointOfCare">
               <input
@@ -617,7 +618,12 @@
                 type="checkbox"
                 data-testid="def-point-of-care-input"
                 [(ngModel)]="defForm.pointOfCare"
-                [disabled]="!!defForm.culture || !!defForm.bloodGrouping"
+                [disabled]="
+                  clinicalFieldsLocked() ||
+                  !canClassifyTests ||
+                  !!defForm.culture ||
+                  !!defForm.bloodGrouping
+                "
                 aria-describedby="defPointOfCareHint"
               />
               {{ 'LAB_TEST_CONFIG.POINT_OF_CARE' | translate }}

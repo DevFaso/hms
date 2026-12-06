@@ -81,8 +81,9 @@ const ORDER_STATUSES_WITHOUT_NEW_RESULT: ReadonlySet<string> = new Set([
  * (LabResultServiceImpl.requireSpecimenTaken: status ORDERED or PENDING,
  * "Aucun prélèvement n'a encore été enregistré…"). The picker offered them
  * and the refusal came only after "Créer". The server exempts point-of-care
- * tests, but that flag is neither sent with an order nor settable from the
- * portal, so no order the portal can show is exempt.
+ * tests (the bedside test is its own specimen), and QA D6501 sends that flag
+ * with the order (`labTestPointOfCare`), so a point-of-care order is offered
+ * in these statuses too.
  * `scripts/lib/lab-result-picker.test.mjs` holds this list to the server's.
  */
 export const ORDER_STATUSES_AWAITING_SPECIMEN: ReadonlySet<string> = new Set([
@@ -532,7 +533,8 @@ export class LabResultsComponent implements OnInit {
         ((anyTest || !!o.labTestPointOfCare) &&
           !this.ordersWithSavedResults.has(o.id) &&
           !ORDER_STATUSES_WITHOUT_NEW_RESULT.has(o.status) &&
-          !ORDER_STATUSES_AWAITING_SPECIMEN.has(o.status)),
+          // QA D6501: a point-of-care test has no specimen to wait for (the server exempts it too).
+          (!!o.labTestPointOfCare || !ORDER_STATUSES_AWAITING_SPECIMEN.has(o.status))),
     );
   }
 

@@ -569,6 +569,71 @@ class LabTestDefinitionServiceImplTest {
     }
 
     @Test
+    void d6501_onlyTheLabDirectorMarksATestPointOfCare() {
+        User scientist = userWithRole("ROLE_LAB_SCIENTIST");
+        definition.setApprovalStatus(LabTestDefinitionApprovalStatus.DRAFT);
+        requestDTO.setPointOfCare(true);
+        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
+            updatingAs(scientist, sec);
+
+            assertThatThrownBy(() -> service.update(defId, requestDTO))
+                .isInstanceOf(AccessDeniedException.class);
+            verify(repository, never()).save(any());
+            verify(auditEventLogService, never()).logEvent(any());
+        }
+    }
+
+    @Test
+    void d6501_theLabDirectorMarksATestPointOfCare_andTheChangeIsAudited() {
+        User director = userWithRole("ROLE_LAB_DIRECTOR");
+        definition.setApprovalStatus(LabTestDefinitionApprovalStatus.DRAFT);
+        requestDTO.setPointOfCare(true);
+        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
+            updatingAs(director, sec);
+
+            service.update(defId, requestDTO);
+
+            org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> audit =
+                org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+            verify(auditEventLogService).logEvent(audit.capture());
+            assertThat(audit.getValue().getEventDescription())
+                .isEqualTo("Point-of-care flag changed from false to true");
+            assertThat(audit.getValue().getEntityType()).isEqualTo("LAB_TEST_DEFINITION_POINT_OF_CARE");
+            assertThat(audit.getValue().getUserId()).isEqualTo(director.getId());
+        }
+    }
+
+    @Test
+    void d6501_pointOfCareOnALockedDefinitionChangesThroughANewVersion() {
+        User director = userWithRole("ROLE_LAB_DIRECTOR");
+        definition.setApprovalStatus(LabTestDefinitionApprovalStatus.ACTIVE);
+        requestDTO.setReferenceRanges(null);
+        requestDTO.setPointOfCare(true);
+        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
+            updatingAs(director, sec);
+
+            assertThatThrownBy(() -> service.update(defId, requestDTO))
+                .isInstanceOf(IllegalStateException.class);
+            verify(repository, never()).save(any());
+        }
+    }
+
+    @Test
+    void d6501_aBodyThatLeavesPointOfCareOutKeepsIt_whoeverSendsIt() {
+        User scientist = userWithRole("ROLE_LAB_SCIENTIST");
+        definition.setApprovalStatus(LabTestDefinitionApprovalStatus.DRAFT);
+        definition.setPointOfCare(true);
+        requestDTO.setPointOfCare(null);
+        try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
+            updatingAs(scientist, sec);
+
+            service.update(defId, requestDTO);
+
+            verify(auditEventLogService, never()).logEvent(any());
+        }
+    }
+
+    @Test
     void d2730_aBodyThatLeavesTheTagOutKeepsIt_whoeverSendsIt() {
         User scientist = userWithRole("ROLE_LAB_SCIENTIST");
         definition.setSensitivityCategory(com.example.hms.enums.SensitivityCategory.REPRODUCTIVE_HEALTH);

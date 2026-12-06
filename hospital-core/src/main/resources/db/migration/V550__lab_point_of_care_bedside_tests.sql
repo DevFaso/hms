@@ -2,6 +2,13 @@
 -- V550 (QA D6501): mark the bedside rapid tests point-of-care.
 -- ============================================================
 --
+-- DECISION: platform decision of 2026-12-06, PROVISIONAL until each
+-- hospital's laboratory director confirms (or changes) the list in the
+-- catalogue, where only the director marks or unmarks a test (audited).
+-- Basis: these are the rapid tests performed and read at the bedside by
+-- the clinician (WHO-recommended RDTs, glucometer, urine dipstick, urine
+-- hCG, HemoCue); every other test is performed in the laboratory.
+--
 -- Result entry now follows the lab roles rule by default
 -- (hms.lab.point-of-care-enforcement.enabled=true): doctors, nurses and
 -- midwives enter results only for tests marked point-of-care, the

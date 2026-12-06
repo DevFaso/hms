@@ -78,11 +78,10 @@ class LabResultValueWritePathsGuardTest {
             if (file.startsWith("payload/")) {
                 return;
             }
-            Matcher m = VALUE_WRITE.matcher(code);
-            while (m.find()) {
-                // A setter on something other than a LabResult entity (DTOs, definitions) is listed by file.
+            // Listed once per file; a setter on something other than a LabResult entity (DTOs,
+            // definitions) is classified by file in WRITERS, and the guarded service method by method.
+            if (VALUE_WRITE.matcher(code).find()) {
                 writers.add(file);
-                break;
             }
         });
         assertThat(writers)

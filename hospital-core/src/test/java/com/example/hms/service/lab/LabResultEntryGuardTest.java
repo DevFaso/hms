@@ -143,18 +143,21 @@ class LabResultEntryGuardTest {
         // D6501: with the restriction off by default and nothing marked, a nurse
         // entered a CRP and a culture, and a doctor a blood group. It is on now.
         LabResultEntryGuard fresh = new LabResultEntryGuard();
+        LabTestDefinition crp = named("CRP", "TWP-CRP");
+        LabTestDefinition malaria = pointOfCare(named("TDR paludisme", "TWP-TDR-PALU"));
         authenticateAs("ROLE_NURSE");
-        assertThatThrownBy(() -> fresh.requireMayEnterResult(named("CRP", "TWP-CRP")))
+        assertThatThrownBy(() -> fresh.requireMayEnterResult(crp))
             .isInstanceOf(UnauthorizedAccessException.class);
-        assertThatCode(() -> fresh.requireMayEnterResult(pointOfCare(named("TDR paludisme", "TWP-TDR-PALU"))))
+        assertThatCode(() -> fresh.requireMayEnterResult(malaria))
             .doesNotThrowAnyException();
     }
 
     @Test
     @DisplayName("D6501: a nurse may not enter a CRP")
     void nurseOnCrpIsRefused() {
+        LabTestDefinition crp = named("Protéine C réactive", "TWP-CRP");
         authenticateAs("ROLE_NURSE");
-        assertThatThrownBy(() -> guard.requireMayEnterResult(named("Protéine C réactive", "TWP-CRP")))
+        assertThatThrownBy(() -> guard.requireMayEnterResult(crp))
             .isInstanceOf(UnauthorizedAccessException.class)
             .satisfies(e -> assertThat(rendered(e)).contains("Only laboratory staff"));
     }
@@ -163,7 +166,8 @@ class LabResultEntryGuardTest {
     @DisplayName("D6501: a nurse may enter a TDR paludisme marked point-of-care")
     void nurseOnMalariaRapidTestIsAllowed() {
         authenticateAs("ROLE_NURSE");
-        assertThatCode(() -> guard.requireMayEnterResult(pointOfCare(named("TDR paludisme", "TWP-TDR-PALU"))))
+        LabTestDefinition malaria = pointOfCare(named("TDR paludisme", "TWP-TDR-PALU"));
+        assertThatCode(() -> guard.requireMayEnterResult(malaria))
             .doesNotThrowAnyException();
     }
 
@@ -175,7 +179,8 @@ class LabResultEntryGuardTest {
         authenticateAs("ROLE_DOCTOR");
         assertThatThrownBy(() -> guard.requireMayEnterResult(grouping))
             .isInstanceOf(UnauthorizedAccessException.class);
-        assertThatThrownBy(() -> guard.requireMayEnterResult(pointOfCare(grouping)))
+        LabTestDefinition markedGrouping = pointOfCare(grouping);
+        assertThatThrownBy(() -> guard.requireMayEnterResult(markedGrouping))
             .isInstanceOf(UnauthorizedAccessException.class);
     }
 
@@ -184,8 +189,9 @@ class LabResultEntryGuardTest {
     void nurseOnCultureIsRefused() {
         LabTestDefinition culture = named("ECBU", "TWP-ECBU");
         culture.setCulture(true);
+        LabTestDefinition markedCulture = pointOfCare(culture);
         authenticateAs("ROLE_NURSE");
-        assertThatThrownBy(() -> guard.requireMayEnterResult(pointOfCare(culture)))
+        assertThatThrownBy(() -> guard.requireMayEnterResult(markedCulture))
             .isInstanceOf(UnauthorizedAccessException.class);
     }
 
@@ -194,7 +200,8 @@ class LabResultEntryGuardTest {
     void compatibilityIsLaboratoryOnly() {
         authenticateAs("ROLE_MIDWIFE");
         for (String name : List.of("Épreuve de compatibilité", "Crossmatch", "RAI", "Test de Coombs direct")) {
-            assertThatThrownBy(() -> guard.requireMayEnterResult(pointOfCare(named(name, "X"))))
+            LabTestDefinition marked = pointOfCare(named(name, "X"));
+            assertThatThrownBy(() -> guard.requireMayEnterResult(marked))
                 .as(name).isInstanceOf(UnauthorizedAccessException.class);
         }
     }
@@ -204,7 +211,8 @@ class LabResultEntryGuardTest {
     void emergencySwitchKeepsCulturesAndGroupingLabOnly() {
         enforcePointOfCare(false);
         authenticateAs("ROLE_NURSE");
-        assertThatCode(() -> guard.requireMayEnterResult(named("CRP", "TWP-CRP")))
+        LabTestDefinition crp = named("CRP", "TWP-CRP");
+        assertThatCode(() -> guard.requireMayEnterResult(crp))
             .doesNotThrowAnyException();
         LabTestDefinition culture = named("ECBU", "TWP-ECBU");
         culture.setCulture(true);

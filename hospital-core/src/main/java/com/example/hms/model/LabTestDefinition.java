@@ -154,7 +154,11 @@ public class LabTestDefinition extends BaseEntity {
      * create, edit and release a result for a chemistry panel they had no
      * part in.
      *
-     * <p>V550 marked the common bedside rapid tests (QA D6501); beyond those,
+     * <p>V550 marked the common bedside rapid tests (QA D6501, platform
+     * decision of 2026-12-06, provisional until each hospital's laboratory
+     * director confirms the list; basis: rapid tests performed and read at
+     * the bedside). Only the lab director changes the flag, audited and
+     * locked with the clinical fields once under review. Beyond those,
      * which tests are point-of-care varies by site, by the devices on hand and
      * by local protocol, so each hospital's laboratory marks its own in the
      * catalogue. Defaults false, which fails closed on an authority question.
