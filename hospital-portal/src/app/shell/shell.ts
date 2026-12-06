@@ -1128,6 +1128,18 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
             translationKey: 'NAV.FEATURE_FLAGS',
             route: isActiveSuperAdmin ? '/super-admin/feature-flags' : '/feature-flags',
           },
+          // Key rotation has no legacy path; a super-admin acting in another role has
+          // no entry (the route is super-admin only).
+          ...(isActiveSuperAdmin
+            ? [
+                {
+                  icon: 'vpn_key',
+                  label: 'Key ring',
+                  translationKey: 'NAV.KEY_RING',
+                  route: '/super-admin/key-ring',
+                },
+              ]
+            : []),
         );
       }
       // QA r65 D2760 (owner's request): no « Administration » entry any more.
