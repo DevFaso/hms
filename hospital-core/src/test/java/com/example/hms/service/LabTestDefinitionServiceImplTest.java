@@ -597,7 +597,7 @@ class LabTestDefinitionServiceImplTest {
                 org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
             verify(auditEventLogService).logEvent(audit.capture());
             assertThat(audit.getValue().getEventDescription())
-                .isEqualTo("Point-of-care flag changed from false to true");
+                .isEqualTo("Lab test marked point-of-care");
             assertThat(audit.getValue().getEntityType()).isEqualTo("LAB_TEST_DEFINITION_POINT_OF_CARE");
             assertThat(audit.getValue().getUserId()).isEqualTo(director.getId());
         }

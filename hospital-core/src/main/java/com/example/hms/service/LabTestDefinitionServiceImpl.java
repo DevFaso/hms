@@ -642,7 +642,7 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
             .userId(actor.getId())
             .hospitalName(hospital != null ? hospital.getName() : null)
             .hospitalId(hospital != null ? hospital.getId() : null)
-            .eventDescription("Point-of-care flag changed from " + before + " to " + after)
+            .eventDescription(after ? "Lab test marked point-of-care" : "Lab test no longer point-of-care")
             .entityType("LAB_TEST_DEFINITION_POINT_OF_CARE")
             .resourceId(definition.getId() != null ? definition.getId().toString() : null)
             .details(details)

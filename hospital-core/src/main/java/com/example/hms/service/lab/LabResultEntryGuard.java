@@ -2,6 +2,8 @@ package com.example.hms.service.lab;
 
 import com.example.hms.exception.UnauthorizedAccessException;
 import com.example.hms.model.LabTestDefinition;
+import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
+import com.example.hms.service.clinicalrules.ProvisionalRule;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
@@ -25,6 +27,7 @@ import java.util.stream.Collectors;
  * call once the row is in hand.
  */
 @Component
+@ProvisionalRule(ClinicalRuleSetKey.LAB_RESULT_ENTRY_POINT_OF_CARE)
 public class LabResultEntryGuard {
 
     /**
