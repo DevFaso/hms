@@ -34,7 +34,8 @@
     {
       "concept": "staff shifts",
       "keys": "^(?:SCHEDULING|STAFF)\\.",
-      "forbidden": "\\bquarts?\\b|horaire hebdomadaire"
+      "forbidden": "\\bquarts?\\b|horaire hebdomadaire|\\bgardes?\\b",
+      "exceptKeys": "^SCHEDULING\\.ON_CALL$"
     },
     {
       "concept": "practitioner column (external provider organisations keep their own label)",
@@ -44,7 +45,7 @@
     {
       "concept": "insurer claims (patient refunds remain remboursements)",
       "keys": "CLAIM",
-      "forbidden": "\\bremboursements?\\b|\\bréclamations? (?:d[’']assurance|assureur)\\b"
+      "forbidden": "\\bremboursements?\\b|\\bréclamations? (?:d[’']assurance|assureur)\\b|réclamation de pharmacie"
     },
     {
       "concept": "nominal medication orders in pharmacy and patient UI",
@@ -60,6 +61,21 @@
     {
       "concept": "pagination",
       "forbidden": "\\bpage \\{\\{[^}]+\\}\\} de \\{\\{"
+    },
+    {
+      "concept": "insurer claims outside claim lists",
+      "keys": "(?:ROLE_DESCRIPTIONS\\.BILLING_SPECIALIST|\\.OTHER_HINT)$",
+      "forbidden": "demandes? de remboursement"
+    },
+    {
+      "concept": "discharge report editing hint",
+      "keys": "\\.DIAGNOSIS_FROM_SUMMARY$",
+      "forbidden": "dans le résumé"
+    },
+    {
+      "concept": "closing an unseen encounter",
+      "keys": "\\.CLOSE_UNSEEN_TITLE$",
+      "forbidden": "sans consultation"
     }
   ]
 }
