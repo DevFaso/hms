@@ -1860,7 +1860,7 @@ test.describe('D3943 paired transfer return form', () => {
 test.describe('r77 diagnostic worklist controls', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  for (const width of [390, 1440]) {
+  for (const width of [390, 768, 1440]) {
     test(`D3904: culture catalogue setting is visible and governed at ${width}`, async ({
       page,
     }, testInfo) => {
