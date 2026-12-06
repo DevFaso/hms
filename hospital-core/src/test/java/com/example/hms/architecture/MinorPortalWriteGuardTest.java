@@ -1,20 +1,36 @@
 package com.example.hms.architecture;
 
+import com.example.hms.config.MinorPortalWriteConfig;
 import com.example.hms.security.MinorPortalWriteInterceptor;
+import com.example.hms.security.context.HospitalContext;
+import com.example.hms.security.context.HospitalContextHolder;
+import com.example.hms.service.recordaccess.MinorPortalWriteGate;
+import jakarta.servlet.DispatcherType;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.HandlerMapping;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import com.example.hms.testsupport.ControllerMappingRegistry;
-import com.example.hms.testsupport.SourceScan;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.UUID;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockingDetails;
+import static org.mockito.Mockito.when;
 
 /**
  * QA D6502 (r94), the class: a 13- or 14-year-old's account is read-only on EVERY write, not only on family
@@ -26,6 +42,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("QA D6502: every patient-portal write asks the minors' rule, except a reviewed allow-list")
 class MinorPortalWriteGuardTest {
 
+    private static final UUID PATIENT_USER = UUID.randomUUID();
     private static final Set<String> WRITE_VERBS = Set.of("POST", "PUT", "PATCH", "DELETE");
 
     /**
@@ -83,25 +100,57 @@ class MinorPortalWriteGuardTest {
             "POST /files/chat-attachments", "POST /auth/me/change-password");
     }
 
+    /**
+     * Review of #1533: driven through the interceptor itself with a mocked gate, never through its own predicate,
+     * so a shortcut in the interceptor that skips a route (a prefix, a verb) fails here.
+     */
     @Test
-    void everyWriteMappingIsCoveredOrOnTheAllowList() {
-        List<String> neither = writeMappings().stream()
-            .filter(endpoint -> {
-                String[] parts = endpoint.split(" ", 2);
-                return !MinorPortalWriteInterceptor.covers(parts[0], parts[1])
-                    && !MinorPortalWriteInterceptor.ALLOWED.containsKey(endpoint);
-            })
-            .toList();
-        assertThat(neither).as("a write the minors' rule neither covers nor allows").isEmpty();
+    void everyWriteMappingAsksTheGateUnlessItIsOnTheAllowList() throws Exception {
+        List<String> skipped = new ArrayList<>();
+        List<String> askedThoughAllowed = new ArrayList<>();
+        for (String endpoint : writeMappings()) {
+            boolean asked = gateAsked(endpoint);
+            boolean allowed = MinorPortalWriteInterceptor.ALLOWED.containsKey(endpoint);
+            if (!asked && !allowed) {
+                skipped.add(endpoint);
+            } else if (asked && allowed) {
+                askedThoughAllowed.add(endpoint);
+            }
+        }
+        assertThat(skipped).as("a write that does not ask the minors' rule and is not on the allow-list").isEmpty();
+        assertThat(askedThoughAllowed).as("an allow-listed route the interceptor still refuses").isEmpty();
+    }
+
+    private static boolean gateAsked(String endpoint) throws Exception {
+        String[] parts = endpoint.split(" ", 2);
+        MinorPortalWriteGate gate = mock(MinorPortalWriteGate.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<MinorPortalWriteGate> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(gate);
+        MockHttpServletRequest request = new MockHttpServletRequest(parts[0], "/api" + parts[1]);
+        request.setDispatcherType(DispatcherType.REQUEST);
+        request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, parts[1]);
+        HospitalContextHolder.setContext(HospitalContext.builder().principalUserId(PATIENT_USER)
+            .principalUsername("teen").build());
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("teen", null,
+            List.of(new SimpleGrantedAuthority("ROLE_PATIENT"))));
+        try {
+            new MinorPortalWriteInterceptor(provider).preHandle(request, new MockHttpServletResponse(),
+                new HandlerMethod(new Object(), Object.class.getMethod("toString")));
+        } finally {
+            SecurityContextHolder.clearContext();
+            HospitalContextHolder.clear();
+        }
+        return mockingDetails(gate).getInvocations().stream()
+            .anyMatch(call -> call.getMethod().getName().equals("requireOwnRecordWrite"));
     }
 
     @Test
-    void theD6502WritesAndTheirSiblingsAreCovered() {
+    void theD6502WritesAndTheirSiblingsAreCovered() throws Exception {
         Set<String> writes = writeMappings();
         for (String endpoint : D6502_WRITES) {
             assertThat(writes).as("the route still exists: " + endpoint).contains(endpoint);
-            String[] parts = endpoint.split(" ", 2);
-            assertThat(MinorPortalWriteInterceptor.covers(parts[0], parts[1])).as(endpoint).isTrue();
+            assertThat(gateAsked(endpoint)).as(endpoint).isTrue();
         }
     }
 
@@ -126,10 +175,23 @@ class MinorPortalWriteGuardTest {
         });
     }
 
+    /** Registered bare: no include or exclude pattern narrows the routes it sees. */
     @Test
-    void theInterceptorIsRegisteredOnEveryRoute() throws Exception {
-        String config = SourceScan.stripComments(Files.readString(
-            Path.of("src/main/java/com/example/hms/config/MinorPortalWriteConfig.java")));
-        assertThat(config).contains("registry.addInterceptor(interceptor);").doesNotContain("PathPatterns");
+    void theInterceptorIsRegisteredOnEveryRoute() {
+        MinorPortalWriteInterceptor interceptor = new MinorPortalWriteInterceptor(null);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<MinorPortalWriteInterceptor> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(interceptor);
+        OpenRegistry registry = new OpenRegistry();
+        new MinorPortalWriteConfig(provider).addInterceptors(registry);
+        assertThat(registry.registered()).as("the interceptor itself, not a MappedInterceptor with patterns")
+            .containsExactly(interceptor);
+    }
+
+    /** Exposes what was registered. */
+    private static final class OpenRegistry extends InterceptorRegistry {
+        List<Object> registered() {
+            return getInterceptors();
+        }
     }
 }
