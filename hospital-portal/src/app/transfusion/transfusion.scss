@@ -1,6 +1,63 @@
 @use '../shared/styles/diagnostics-header' as lane-header;
 @use '../shared/styles/page-common';
 
+.detail-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(15, 23, 42, 0.4);
+}
+
+.detail-panel {
+  width: min(100vw, 800px);
+  height: 100%;
+  background: var(--surface, #fff);
+  box-shadow: -4px 0 24px rgba(0, 0, 0, 0.12);
+  overflow-y: auto;
+}
+
+.detail-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem;
+  border-bottom: 1px solid var(--border, #e2e8f0);
+
+  h2 {
+    margin: 0;
+  }
+}
+
+.detail-body {
+  padding: 1rem;
+}
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 1rem;
+  margin: 1rem 0;
+}
+
+.detail-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.detail-body .data-table {
+  max-width: 100%;
+  overflow-x: auto;
+
+  th,
+  td {
+    min-width: 80px;
+  }
+}
+
 /* ── Blood group and unit identity ── */
 
 .group-badge {
@@ -135,6 +192,7 @@
 
 .section-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;

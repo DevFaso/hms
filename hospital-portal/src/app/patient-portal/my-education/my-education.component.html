@@ -4,7 +4,12 @@
       <span class="material-symbols-outlined">school</span>
       {{ 'PORTAL.EDUCATION.TITLE' | translate }}
     </h1>
-    <button class="btn-primary" data-testid="ask-general" (click)="openAsk(null)">
+    <button
+      *appPortalWrite="'note'"
+      class="btn-primary"
+      data-testid="ask-general"
+      (click)="openAsk(null)"
+    >
       <span class="material-symbols-outlined">help</span>
       {{ 'PORTAL.EDUCATION.ASK_QUESTION' | translate }}
     </button>
@@ -112,7 +117,7 @@
                 >
                   {{ 'PORTAL.EDUCATION.OPEN' | translate }}
                 </button>
-                <button class="btn-ghost" (click)="openAsk(item)">
+                <button *appPortalWrite class="btn-ghost" (click)="openAsk(item)">
                   {{ 'PORTAL.EDUCATION.ASK' | translate }}
                 </button>
               </div>
@@ -253,7 +258,7 @@
             <p class="edu-no-content">{{ 'PORTAL.EDUCATION.NO_CONTENT' | translate }}</p>
           }
 
-          <div class="edu-reader-rate">
+          <div *appPortalWrite class="edu-reader-rate">
             <span class="edu-rate-label">{{ 'PORTAL.EDUCATION.RATE_PROMPT' | translate }}</span>
             <div class="edu-stars">
               @for (star of stars; track star) {
@@ -271,11 +276,12 @@
           </div>
 
           <div class="booking-actions">
-            <button class="booking-cancel-btn" (click)="openAsk(item)">
+            <button *appPortalWrite class="booking-cancel-btn" (click)="openAsk(item)">
               {{ 'PORTAL.EDUCATION.ASK' | translate }}
             </button>
             @if (!item.completedAt) {
               <button
+                *appPortalWrite
                 class="booking-submit-btn"
                 data-testid="edu-mark-complete"
                 [disabled]="savingProgress()"
@@ -285,6 +291,7 @@
               </button>
             } @else if (!item.confirmedUnderstanding) {
               <button
+                *appPortalWrite
                 class="booking-submit-btn"
                 data-testid="edu-confirm-understanding"
                 [disabled]="savingProgress()"

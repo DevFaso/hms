@@ -1487,6 +1487,43 @@ describe('NurseStationComponent — two-tier polling', () => {
     });
   });
 
+  it('QA D6100: glucose may be typed in g/L or mg/dL like the lab reports it, and shows the other units', () => {
+    nurseServiceSpy.captureVitals.and.returnValue(of({}));
+    component.recordVitals('p1', 'Awa');
+    component.setGlucoseUnit('G_L');
+    component.updateGlucoseMmol('1.26');
+    expect(component.vitalsForm().bloodGlucoseMgDl).toBe(126);
+    expect(component.glucoseEquivalents()).toContain('mmol/L');
+    expect(component.glucoseEquivalents()).toContain('mg/dL');
+    expect(component.glucoseEquivalents()).not.toContain('g/L ·');
+    component.setGlucoseUnit('MMOL_L');
+    expect(component.vitalsForm().bloodGlucoseMgDl)
+      .withContext('changing the unit re-reads the typed value')
+      .toBe(23);
+    component.setGlucoseUnit('MG_DL');
+    component.updateGlucoseMmol('126');
+    component.submitVitals();
+    expect(nurseServiceSpy.captureVitals).toHaveBeenCalledWith('p1', {
+      bloodGlucoseMgDl: 126,
+      onOxygen: false,
+    });
+  });
+
+  it('QA D6100: the glucose unit chosen for one patient never carries over to the next', () => {
+    nurseServiceSpy.captureVitals.and.returnValue(of({}));
+    component.recordVitals('p1', 'Awa');
+    component.setGlucoseUnit('G_L');
+    component.closeVitalsDialog();
+    component.recordVitals('p2', 'Moussa');
+    expect(component.glucoseUnit()).toBe('MMOL_L');
+    component.setGlucoseUnit('MG_DL');
+    component.updateGlucoseMmol('126');
+    component.submitVitals();
+    expect(component.glucoseUnit()).withContext('after a save').toBe('MMOL_L');
+    component.recordVitals('p3', 'Fanta');
+    expect(component.glucoseUnit()).toBe('MMOL_L');
+  });
+
   it('QA D530: the vitals modal names the patient, never the English word Patient', () => {
     component.recordVitals('p1', 'Awa Kabore');
     expect(component.vitalsCaptureFor()?.patientName).toBe('Awa Kabore');

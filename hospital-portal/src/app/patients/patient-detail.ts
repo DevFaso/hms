@@ -1,6 +1,6 @@
 import { LocaleNumberPipe } from '../shared/pipes/lab-value.pipe';
 import { MeasurePipe } from '../shared/pipes/measure.pipe';
-import { glucoseMgDlToMmol } from '../shared/glucose-units';
+import { glucoseFromMgDl, glucoseMgDlToMmol } from '../shared/glucose-units';
 import { formatDecimal } from '../shared/i18n/app-locale';
 import {
   Component,
@@ -925,6 +925,11 @@ export class PatientDetailComponent implements OnInit {
   /** QA D530: glucose shown in mmol/L, the unit the lab reports. */
   glucoseMmol(mgDl: number | null | undefined): string {
     return mgDl == null ? '' : formatDecimal(glucoseMgDlToMmol(mgDl), 1);
+  }
+
+  /** QA D6100: and in g/L, the other unit French laboratories report glycaemia in. */
+  glucoseGramsPerLitre(mgDl: number | null | undefined): string {
+    return mgDl == null ? '' : formatDecimal(glucoseFromMgDl(mgDl, 'G_L'), 2);
   }
 
   hasValue(value: number | null | undefined): boolean {

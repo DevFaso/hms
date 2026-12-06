@@ -163,6 +163,7 @@
               }
               @if (canDeclare(inv)) {
                 <button
+                  *appPortalWrite
                   class="pay-btn"
                   [attr.data-testid]="'pay-btn-' + inv.id"
                   (click)="openPayDialog(inv)"

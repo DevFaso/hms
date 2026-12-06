@@ -1,0 +1,55 @@
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { TranslateModule } from '@ngx-translate/core';
+
+/**
+ * QA D6402 (r94): the public pages (sign-in, password reset, e-mail
+ * verification, « page introuvable ») link to the privacy policy, the legal
+ * notice and the terms of use. The labels follow the portal's language.
+ */
+@Component({
+  selector: 'app-legal-links',
+  standalone: true,
+  imports: [RouterLink, TranslateModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <nav
+      class="legal-links"
+      [class.on-dark]="tone() === 'onDark'"
+      [attr.aria-label]="'LEGAL.NAV_LABEL' | translate"
+      data-testid="legal-links"
+    >
+      <a routerLink="/privacy-policy">{{ 'LEGAL.PRIVACY' | translate }}</a>
+      <span aria-hidden="true">·</span>
+      <a routerLink="/mentions-legales">{{ 'LEGAL.NOTICE' | translate }}</a>
+      <span aria-hidden="true">·</span>
+      <a routerLink="/cgu">{{ 'LEGAL.TERMS' | translate }}</a>
+    </nav>
+  `,
+  styles: `
+    .legal-links {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.25rem 0.5rem;
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+    .legal-links a {
+      color: var(--text-secondary);
+      text-decoration: underline;
+    }
+    .legal-links a:hover {
+      color: var(--text-primary);
+    }
+    .legal-links.on-dark,
+    .legal-links.on-dark a,
+    .legal-links.on-dark a:hover {
+      color: rgba(255, 255, 255, 0.85);
+    }
+  `,
+})
+export class LegalLinksComponent {
+  /** `onDark` for the dark gradient of the reset and verification pages. */
+  readonly tone = input<'onLight' | 'onDark'>('onLight');
+}
