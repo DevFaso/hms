@@ -136,7 +136,7 @@ class PharmacyServiceSupportTest {
         support.notifyDispensed(rx, patient(), pharmacy("Pharmacie Centrale"));
 
         verify(smsService).send("+22670000000",
-                "Bonjour Awa, votre ordonnance a été délivrée à Pharmacie Centrale. Merci.");
+                "Bonjour Awa, votre ordonnance a été délivrée à la Pharmacie Centrale. Merci.");
     }
 
     @Test
@@ -313,7 +313,7 @@ class PharmacyServiceSupportTest {
         support.notifyReadyForCollection(rx, patient(), pharmacy("Pharmacie Centrale"));
 
         verify(smsService).send("+22670000000",
-                "Bonjour Awa, votre ordonnance est prête à être retirée à Pharmacie Centrale. Merci.");
+                "Bonjour Awa, votre ordonnance est prête à être retirée à la Pharmacie Centrale. Merci.");
     }
 
     @Test
@@ -342,10 +342,10 @@ class PharmacyServiceSupportTest {
         support.notifyReadyReminder(rx, patient(), pharmacy("Pharmacie Centrale"));
 
         verify(smsService).send("+22670000000",
-                "Bonjour Awa, votre ordonnance n'est plus prête à être retirée à Pharmacie Centrale. "
+                "Bonjour Awa, votre ordonnance n'est plus prête à être retirée à la Pharmacie Centrale. "
                         + "Veuillez contacter la pharmacie avant de vous déplacer.");
         verify(smsService).send("+22670000000",
-                "Bonjour Awa, votre ordonnance vous attend toujours à Pharmacie Centrale. Merci.");
+                "Bonjour Awa, votre ordonnance vous attend toujours à la Pharmacie Centrale. Merci.");
     }
 
     @Test
@@ -407,7 +407,7 @@ class PharmacyServiceSupportTest {
 
         verify(smsService).send("+22670000000",
                 "Bonjour Awa, un médicament de votre ordonnance n'est pas disponible à la pharmacie "
-                        + "de l'hôpital. Votre ordonnance a été envoyée à Pharmacie X.");
+                        + "de l'hôpital. Votre ordonnance a été envoyée à la Pharmacie X.");
     }
 
     @Test
