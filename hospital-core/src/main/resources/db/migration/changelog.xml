@@ -4405,6 +4405,12 @@
                  stripComments="true"/>
     </changeSet>
 
+    <!-- V514 (owner decision 2026-12-05): a credit note carries its own sequential number per hospital and year. -->
+    <changeSet id="V514-credit-note-numbers" author="hms-team">
+        <sqlFile path="V514__credit_note_numbers.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
     <!-- V520 (scorecard M6): the hospital's tax attachment (DGE, DME, RSI, CME, UNKNOWN), which decides the
          « document de gestion, ne vaut pas facture certifiée » notice on every invoice, receipt and bordereau. Additive. -->
     <changeSet id="V520-hospital-tax-attachment" author="hms-team" runOnChange="false">

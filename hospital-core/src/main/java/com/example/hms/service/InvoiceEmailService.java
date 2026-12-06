@@ -244,7 +244,8 @@ public class InvoiceEmailService {
         // QA D1105: only what still lowers the bill; a reversed adjustment is not mailed.
         return adjustmentRepository.findByInvoice_IdAndReversedAtIsNullOrderByCreatedAtAsc(invoiceId).stream()
             .map(a -> com.example.hms.model.InvoiceAdjustment.builder().invoice(a.getInvoice())
-                .invoiceItem(a.getInvoiceItem()).type(a.getType()).amount(a.getAmount()).build())
+                .invoiceItem(a.getInvoiceItem()).type(a.getType()).amount(a.getAmount())
+                .creditNoteNumber(a.getCreditNoteNumber()).build())
             .toList();
     }
 }

@@ -783,6 +783,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
             .amount(amount)
             .reason(reason)
             .createdBy(staffId)
+            .creditNoteNumber(creditNote ? creditNoteNumber(invoice) : null)
             .build());
         invoice.setTotalAmount(newTotal);
         if (creditNote) {
@@ -807,6 +808,25 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
 
     private static BigDecimal nz(BigDecimal value) {
         return value != null ? value : BigDecimal.ZERO;
+    }
+
+    /** Owner decision 2026-12-05 (V514): the credit notes' own series. Setter-injected, like the other late additions. */
+    private CreditNoteNumberAllocator creditNoteNumberAllocator;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setCreditNoteNumberAllocator(CreditNoteNumberAllocator creditNoteNumberAllocator) {
+        this.creditNoteNumberAllocator = creditNoteNumberAllocator;
+    }
+
+    /**
+     * The next number of the hospital's credit-note series, taken inside this write: a credit note refused further
+     * down rolls the counter back, so the series has no gap. Null only on a service built by hand in a unit test.
+     */
+    private String creditNoteNumber(BillingInvoice invoice) {
+        if (creditNoteNumberAllocator == null || invoice.getHospital() == null) {
+            return null;
+        }
+        return creditNoteNumberAllocator.next(invoice.getHospital(), LocalDate.now(java.time.ZoneId.systemDefault()));
     }
 
     /** Billing-money plan PR 7: a credit note made or reversed changes a line, so the payer's share is computed again. */
@@ -1046,7 +1066,8 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
                 .map(com.example.hms.payload.dto.InvoiceAdjustmentResponseDTO::from)
                 // QA D1105: the patient sees what still lowers the bill, never the clerk's reasons.
                 .map(a -> new com.example.hms.payload.dto.InvoiceAdjustmentResponseDTO(a.id(), a.type(), a.amount(),
-                    null, a.invoiceItemId(), a.invoiceItemDescription(), a.createdAt(), null, null))
+                    null, a.invoiceItemId(), a.invoiceItemDescription(), a.createdAt(), null, null,
+                    a.creditNoteNumber()))
                 .toList();
         // Billing-money plan PR 8: the money handed back, as the patient sees it (amount, how, when).
         List<com.example.hms.payload.dto.portal.PortalRefundDTO> refunds = refundRepository == null
@@ -1523,7 +1544,8 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         if (!withReasons && adjustments != null) {
             adjustments = adjustments.stream()
                 .map(a -> com.example.hms.model.InvoiceAdjustment.builder().invoice(a.getInvoice())
-                    .invoiceItem(a.getInvoiceItem()).type(a.getType()).amount(a.getAmount()).build())
+                    .invoiceItem(a.getInvoiceItem()).type(a.getType()).amount(a.getAmount())
+                    .creditNoteNumber(a.getCreditNoteNumber()).build())
                 .toList();
         }
         // Billing-money plan PR 7: "Part assureur / Part patient" and any share the payer rejected, with its reason.
