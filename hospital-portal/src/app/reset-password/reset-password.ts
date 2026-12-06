@@ -1,4 +1,5 @@
 import { isPlatformBrowser, Location } from '@angular/common';
+import { LegalLinksComponent } from '../legal/legal-links';
 import { BrandMarkComponent } from '../shared/brand-mark/brand-mark.component';
 import { HttpClient } from '@angular/common/http';
 import {
@@ -19,7 +20,14 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 @Component({
   selector: 'app-reset-password',
   standalone: true,
-  imports: [SubmitGuardDirective, FormsModule, RouterModule, TranslateModule, BrandMarkComponent],
+  imports: [
+    SubmitGuardDirective,
+    FormsModule,
+    RouterModule,
+    TranslateModule,
+    BrandMarkComponent,
+    LegalLinksComponent,
+  ],
   templateUrl: './reset-password.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./reset-password.scss'],

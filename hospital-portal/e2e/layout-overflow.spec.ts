@@ -42,6 +42,8 @@ const PUBLIC = new Set([
   '/reset-password',
   '/verify',
   '/privacy-policy',
+  '/mentions-legales',
+  '/cgu',
   '/onboarding/role-welcome',
 ]);
 

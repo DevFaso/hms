@@ -17344,7 +17344,15 @@
   "ERROR_404": {
     "TITLE": "Página no encontrada",
     "BODY": "Esta página no existe o se ha movido. Compruebe la dirección o vuelva a su panel.",
-    "BACK": "Volver al panel"
+    "BACK": "Volver al panel",
+    "PUBLIC_BODY": "Esta página no existe o se ha movido. Compruebe la dirección o vaya a la página de inicio de sesión.",
+    "SIGN_IN": "Ir a la página de inicio de sesión"
+  },
+  "LEGAL": {
+    "NAV_LABEL": "Información legal",
+    "PRIVACY": "Política de privacidad",
+    "NOTICE": "Aviso legal",
+    "TERMS": "Condiciones de uso"
   },
   "CARD_SORT": {
     "GROUP": "Ordenar la lista",
