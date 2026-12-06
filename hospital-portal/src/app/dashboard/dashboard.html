@@ -1,4 +1,7 @@
-<div class="dashboard">
+<div
+  class="dashboard"
+  [attr.data-language-reload-readonly]="activeView() === 'patient' ? '' : null"
+>
   <!-- ═══════════════════════════════════════════════════════════════════════
        HERO HEADER — role-adaptive gradient via heroGradientClass()
        ═══════════════════════════════════════════════════════════════════════ -->

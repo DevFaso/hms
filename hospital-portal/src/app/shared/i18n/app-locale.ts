@@ -194,6 +194,19 @@ export function applyLanguage(lang: SupportedLang): boolean {
   return persisted;
 }
 
+/** Only explicitly read-only views omit the possible-unsaved-changes warning. */
+export function languageReloadTitleKey(doc: Document | null): string {
+  const warning = 'COMMON.LANGUAGE_RELOAD_CONFIRM';
+  const view = doc?.querySelector('[data-language-reload-readonly]');
+  if (!doc || !view) return warning;
+  const editors =
+    'input:not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not(:disabled):not([readonly]), textarea:not(:disabled):not([readonly]), select:not(:disabled), [contenteditable]:not([contenteditable="false"])';
+  const contexts = [view, ...doc.querySelectorAll('[role="dialog"], .modal-backdrop')];
+  return contexts.some((context) => context.matches(editors) || context.querySelector(editors))
+    ? warning
+    : 'COMMON.LANGUAGE_RELOAD_READONLY_CONFIRM';
+}
+
 /**
  * The single language-switch sequence, shared by the shell menu and Settings.
  * Reloading discards unsaved forms, so the user is asked first; a refusal
@@ -206,7 +219,7 @@ export async function switchLanguage(
 ): Promise<boolean> {
   if (!isSupportedLang(lang) || lang === storedLang()) return false;
   // QA D1229: the in-app confirmation, in the reader's language, never the browser's.
-  if (!(await confirmService.ask({ titleKey: 'COMMON.LANGUAGE_RELOAD_CONFIRM', tone: 'primary' })))
+  if (!(await confirmService.ask({ titleKey: languageReloadTitleKey(document), tone: 'primary' })))
     return false;
   translate.use(lang);
   if (applyLanguage(lang)) window.location.reload();

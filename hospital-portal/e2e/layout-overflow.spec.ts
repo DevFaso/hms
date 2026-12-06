@@ -2662,3 +2662,30 @@ test.describe('r94 clinical status and recommendation presentation', () => {
     });
   }
 });
+
+test.describe('r94 contextual language reload', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`r94 patient read-only language confirmation @${width}`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_PATIENT', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.goto('/dashboard');
+      await expect(page.locator('[data-language-reload-readonly]')).toBeVisible();
+      const originalLanguage = await page.evaluate(() => localStorage.getItem('lang'));
+      if (await page.getByTestId('lang-select').isVisible()) {
+        await page.getByTestId('lang-select').selectOption('en');
+      } else {
+        await page.locator('.lang-switcher button').filter({ hasText: 'EN' }).click();
+      }
+      const dialog = page.getByTestId('confirm-dialog');
+      await expect(dialog).toBeVisible();
+      await expect(dialog.locator('h2')).toHaveText('Changer de langue et recharger cette page ?');
+      await expect(page.getByTestId('confirm-dialog-confirm')).toHaveClass(/btn-primary/);
+      await page.getByTestId('confirm-dialog-cancel').click();
+      await expect(dialog).toBeHidden();
+      expect(await page.evaluate(() => localStorage.getItem('lang'))).toBe(originalLanguage);
+      await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+    });
+  }
+});
