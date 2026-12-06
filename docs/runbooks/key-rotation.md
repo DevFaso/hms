@@ -156,7 +156,8 @@ that is not configured:
 | `missingKeyIds` is not empty | A key was removed while values still name it. | Put the key back under the same id. |
 | `missingKeyIds` contains `(malformed)` | A stored value has a `gcm2:` / `ENC2:` prefix and no readable key id. It was not written by the application. | Find the rows by their prefix and correct them by hand. |
 | `unreadable` > 0 in a re-encryption run | The value does not decrypt with the key of its id: the key under that id is not the one that wrote it, or the value is damaged. | Check the key under that id. The run leaves such values untouched. |
-| Log line "Encryption key ring failure at path …" and a 500 | A read met a value whose key is missing or wrong. | As above; the log names the key id. |
+| Log line "Encryption key ring failure at path …" and a 500 | A direct read (backfill, push service) met a value whose key is missing or wrong. | As above; the log names the key id. |
+| 500s on screens that load records, log line "Unhandled runtime exception … Error attempting to apply AttributeConverter" | An entity read met a value whose key is missing or wrong (Hibernate wraps the key-ring error, so the line above does not appear). | Look for `EncryptionKeyRingException` among the stack trace's causes; it names the key id. Then as above. |
 
 ## What is logged
 
