@@ -702,4 +702,28 @@ describe('MyBillingComponent', () => {
       expect(text('.pay-submit-btn')).not.toContain('Payer');
     });
   });
+  it('shows actual insurer share status separately from patient payment and keeps the fiscal notice', () => {
+    TestBed.inject(TranslateService).setTranslation('fr', fr, true);
+    create([
+      invoice({ taxAttachment: 'UNKNOWN', status: 'PAID', amount: 3000, paid: 750, balance: 0 }),
+    ]);
+    component.openDetailId.set('inv1');
+    component.detail.set({
+      invoice: {
+        ...component.invoices()[0],
+        payerShares: [
+          { id: 'share-1', payerName: 'Mutuelle démo', amount: 2250, status: 'CLAIMED' },
+        ],
+      },
+      lines: [],
+      adjustments: [],
+      payments: [],
+      refunds: [],
+    });
+    fixture.detectChanges();
+    expect(text('[data-testid="portal-payer-statuses"]')).toContain('Mutuelle démo');
+    expect(text('[data-testid="portal-payer-statuses"]')).toContain('Réclamée');
+    expect(host().querySelector('[data-testid="fiscal-notice"]')).not.toBeNull();
+    expect(text('.invoice-detail')).toContain('Détail de la facture');
+  });
 });

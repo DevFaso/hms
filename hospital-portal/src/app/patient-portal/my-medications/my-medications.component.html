@@ -45,7 +45,10 @@
               </div>
               <div class="pli-body">
                 <span class="pli-title">{{ med.medicationName }}</span>
-                {{ ' ' }}<span class="pli-sub">{{ med.dosage }} · {{ med.frequency }}</span>
+                {{ ' '
+                }}<span class="pli-sub"
+                  >{{ med.dosage }} · {{ med.frequency | frequencyLabel }}</span
+                >
                 @if (med.asNeeded) {
                   <!-- QA D1398: taken at home, so "q6h" alone reads as a fixed schedule -->
                   {{ ' '
@@ -99,7 +102,7 @@
                   </div>
                   <div class="detail-item">
                     <span class="dl">{{ 'PORTAL.MEDICATIONS.FREQUENCY' | translate }}</span>
-                    <span class="dv">{{ med.frequency }}</span>
+                    <span class="dv">{{ med.frequency | frequencyLabel }}</span>
                   </div>
                   @if (med.asNeeded) {
                     <div class="detail-item">
@@ -265,7 +268,8 @@
               </div>
               <div class="pli-body">
                 <span class="pli-title">{{ rx.medicationName }}</span>
-                {{ ' ' }}<span class="pli-sub">{{ rx.dosage }} · {{ rx.frequency }}</span>
+                {{ ' '
+                }}<span class="pli-sub">{{ rx.dosage }} · {{ rx.frequency | frequencyLabel }}</span>
                 @if (rx.asNeeded) {
                   <!-- QA D1398 -->
                   {{ ' '
@@ -328,7 +332,7 @@
                   </div>
                   <div class="detail-item">
                     <span class="dl">{{ 'PORTAL.MEDICATIONS.FREQUENCY' | translate }}</span>
-                    <span class="dv">{{ rx.frequency }}</span>
+                    <span class="dv">{{ rx.frequency | frequencyLabel }}</span>
                   </div>
                   <div class="detail-item">
                     <span class="dl">{{ 'PORTAL.MEDICATIONS.PRESCRIBED_BY' | translate }}</span>

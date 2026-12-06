@@ -124,4 +124,11 @@ describe('NotificationSettingsComponent consent preservation', () => {
       ),
     ).toBeTrue();
   });
+  it('explains saved choices separately from delivery eligibility and keeps opt-out available', () => {
+    const fixture = render();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="saved-notification-choices"]'),
+    ).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('input[type="checkbox"]').disabled).toBeFalse();
+  });
 });

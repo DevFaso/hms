@@ -3434,7 +3434,7 @@
     "IMPORT": "Importer",
     "INACTIVE": "Inactif",
     "KEEP": "Garder",
-    "LANGUAGE_RELOAD_CONFIRM": "Changer de langue recharge la page. Les modifications non enregistrées seront perdues. Continuer ?",
+    "LANGUAGE_RELOAD_CONFIRM": "Changer de langue et recharger cette page ? Les éventuelles modifications non enregistrées seront perdues.",
     "LOADING": "Chargement…",
     "MORE": "Plus",
     "MORE_FILTERS": "Plus de filtres",
@@ -5831,7 +5831,8 @@
     "UNREAD_COUNT_OTHER": "{{count}} notifications non lues",
     "VIEW_ALL": "Voir tout",
     "SETTINGS_SECURITY_NOTE": "Les messages de sécurité de votre compte (réinitialisation du mot de passe, codes de vérification) sont toujours envoyés, quel que soit votre choix.",
-    "PREFERENCES_LOAD_FAILED": "Impossible de charger les choix de communication. Réessayez avant de les modifier."
+    "PREFERENCES_LOAD_FAILED": "Impossible de charger les choix de communication. Réessayez avant de les modifier.",
+    "SAVED_CHOICES_HINT": "Ces interrupteurs enregistrent vos choix. Les SMS et e-mails cliniques restent suspendus jusqu’à la vérification du canal ; les messages de sécurité suivent leurs propres règles."
   },
   "NURSE": {
     "OVERSIGHT": {
@@ -7278,7 +7279,8 @@
       "REFUNDED": "Remboursé : {{amount}} le {{date}}",
       "PAYER_SHARE": "Part assureur",
       "PATIENT_SHARE": "Votre part",
-      "PAYER_SHARE_REJECTED": "Refusé par l’assureur ({{amount}}) : {{reason}}. Ce montant est désormais à votre charge."
+      "PAYER_SHARE_REJECTED": "Refusé par l’assureur ({{amount}}) : {{reason}}. Ce montant est désormais à votre charge.",
+      "DETAIL_TITLE": "Détail de la facture"
     },
     "CARE_TEAM": {
       "TITLE": "Équipe soignante",
@@ -9683,7 +9685,10 @@
     "MFA_REMOVED": "La validation en deux étapes a été retirée de votre compte.",
     "MFA_REMOVE_FAILED": "La validation en deux étapes n'a pas pu être retirée. Réessayez.",
     "MFA_LOST_PHONE_HINT": "Téléphone perdu et plus de codes de secours ? Demandez à l'administrateur de votre établissement de réinitialiser votre validation en deux étapes.",
-    "MFA_REMOVE_ASK": "Votre compte ne demandera plus de code à la connexion, sauf si votre rôle l’exige. Continuer ?"
+    "MFA_REMOVE_ASK": "Votre compte ne demandera plus de code à la connexion, sauf si votre rôle l’exige. Continuer ?",
+    "IMAGING_SELF_READ": "Vous avez consulté vos comptes rendus d’imagerie.",
+    "SIMILAR_ACCESSES_ONE": "{{count}} autre accès similaire",
+    "SIMILAR_ACCESSES_OTHER": "{{count}} autres accès similaires"
   },
   "RECEPTION": {
     "MORE_INVOICES_ONE": "+ {{count}} autre facture",

@@ -2481,7 +2481,9 @@ test.describe('r94 populated layout regressions', () => {
       const found = await auditLayout(page);
       expect(found, formatOffenders(found)).toEqual([]);
       await page.getByTestId('refund-request-open').click();
-      const backdrop = page.locator('.modal-backdrop').filter({ has: page.getByTestId('refund-request-dialog') });
+      const backdrop = page
+        .locator('.modal-backdrop')
+        .filter({ has: page.getByTestId('refund-request-dialog') });
       await expect(backdrop).toBeVisible();
       await expect.poll(() => backdrop.boundingBox()).toEqual({ x: 0, y: 0, width, height: 1000 });
     });
@@ -2573,6 +2575,128 @@ test.describe('r94 populated layout regressions', () => {
       await expect(steps).not.toContainText(/1\. |2\. /);
       const found = await auditLayout(page);
       expect(found, formatOffenders(found)).toEqual([]);
+    });
+  }
+});
+
+test.describe('r94 patient record explanations', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`r94 patient invoice separates insurer status from patient payment @${width}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_PATIENT', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      const invoice = {
+        id: TEST_ID,
+        invoiceNumber: 'DEMO-001',
+        invoiceDate: '2026-12-06',
+        taxAttachment: 'UNKNOWN',
+        totalAmount: 3000,
+        amountPaid: 750,
+        balanceDue: 0,
+        status: 'PAID',
+        insuranceCoverageAmount: 2250,
+        patientResponsibilityAmount: 750,
+        payerShares: [{ id: 'share', payerName: 'Mutuelle démo', amount: 2250, status: 'CLAIMED' }],
+      };
+      await page.route('**/api/me/patient/billing/invoices?*', (r) =>
+        r.fulfill({
+          json: {
+            data: { content: [invoice], totalPages: 1, totalElements: 1, number: 0, last: true },
+          },
+        }),
+      );
+      await page.route(`**/api/me/patient/billing/invoices/${TEST_ID}`, (r) =>
+        r.fulfill({
+          json: {
+            data: {
+              invoice,
+              items: [],
+              adjustments: [],
+              refunds: [],
+              payments: [
+                {
+                  id: 'pay',
+                  amount: 750,
+                  paymentMethod: 'MOBILE_MONEY',
+                  mobileMoneyOperator: 'ORANGE_MONEY',
+                  status: 'CONFIRMED',
+                },
+              ],
+            },
+          },
+        }),
+      );
+      await page.goto('/my-billing');
+      await page.getByTestId('detail-btn-' + TEST_ID).click();
+      await expect(page.getByTestId('portal-payer-statuses')).toContainText('Mutuelle démo');
+      await expect(page.getByTestId('portal-payer-statuses')).toContainText('Réclamée');
+      await expect(page.getByTestId('fiscal-notice')).toBeVisible();
+      const method = page.getByTestId('payment-method-summary');
+      await expect(method).toContainText('Orange Money');
+      await expect(method).not.toContainText(/[/·]/);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      ).toBeLessThanOrEqual(1);
+    });
+    test(`r94 notification choices explain verification and permit opt-out @${width}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_PATIENT', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/notifications/preferences', (r) =>
+        r.fulfill({ json: [{ notificationType: 'LAB_RESULT', channel: 'SMS', enabled: true }] }),
+      );
+      await page.goto('/notification-settings');
+      await expect(page.getByTestId('saved-notification-choices')).toContainText('vérification');
+      const choice = page.locator('.pref-table input').first();
+      await expect(choice).toBeEnabled();
+      await page.locator('.pref-table .toggle').first().click();
+      await expect(choice).not.toBeChecked();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      ).toBeLessThanOrEqual(1);
+    });
+    test(`r94 English medication display translates only canonical phrases @${width}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_PATIENT', info.project.use.baseURL as string);
+      await page.addInitScript(() => localStorage.setItem('lang', 'en'));
+      await installLocalIconFonts(page);
+      await page.route('**/api/me/patient/prescriptions', (r) =>
+        r.fulfill({
+          json: {
+            data: [
+              {
+                id: 'rx-1',
+                medicationName: 'Médicament démo A',
+                dosage: '250 mg',
+                frequency: '3 fois par jour',
+                status: 'SIGNED',
+              },
+              {
+                id: 'rx-2',
+                medicationName: 'Médicament démo B',
+                dosage: '250 mg',
+                frequency: 'toutes les 3 heures, pendant 3 jours',
+                status: 'SIGNED',
+              },
+            ],
+          },
+        }),
+      );
+      await page.goto('/my-medications');
+      await expect(page.locator('.portal-page')).toContainText('3 times a day');
+      await expect(page.locator('.portal-page')).toContainText(
+        'toutes les 3 heures, pendant 3 jours',
+      );
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      ).toBeLessThanOrEqual(1);
     });
   }
 });

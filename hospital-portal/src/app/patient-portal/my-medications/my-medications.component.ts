@@ -1,3 +1,4 @@
+import { FrequencyLabelPipe } from '../../shared/pipes/frequency-label.pipe';
 import { PortalWriteDirective } from '../portal-write.directive';
 import {
   Component,
@@ -34,6 +35,7 @@ import {
   selector: 'app-my-medications',
   standalone: true,
   imports: [
+    FrequencyLabelPipe,
     PortalWriteDirective,
     ServerTimePipe,
     CommonModule,

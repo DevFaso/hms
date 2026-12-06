@@ -216,7 +216,24 @@
                     {{ downloadFailureReason() ?? ('PORTAL.BILLING.DOWNLOAD_FAILED' | translate) }}
                   </p>
                 }
+                <h2 class="detail-title">{{ 'PORTAL.BILLING.DETAIL_TITLE' | translate }}</h2>
                 <app-fiscal-notice [attachment]="inv.taxAttachment" />
+                @if (d.invoice.payerShares?.length) {
+                  <ul class="detail-payments" data-testid="portal-payer-statuses">
+                    @for (share of d.invoice.payerShares; track share.id) {
+                      <li>
+                        <span
+                          >{{ 'PORTAL.BILLING.PAYER_SHARE' | translate
+                          }}{{ 'COMMON.COLON' | translate }} {{ share.payerName || '—' }} —
+                          {{ share.amount | cfa }}</span
+                        >
+                        <span class="pli-status">{{
+                          share.status | keyLabel: 'BILLING.PAYER_SHARES.STATUSES.'
+                        }}</span>
+                      </li>
+                    }
+                  </ul>
+                }
                 @if (inv.facility) {
                   <p class="pli-meta" [attr.data-testid]="'invoice-detail-hospital-' + inv.id">
                     {{ 'PORTAL.BILLING.ISSUED_BY' | translate: { hospital: inv.facility } }}
@@ -275,14 +292,17 @@
                       <li [attr.data-testid]="'payment-' + p.id">
                         <span>{{ p.amount | cfa }}</span>
                         @if (p.paymentMethod) {
-                          <span
-                            >· {{ p.paymentMethod | keyLabel: 'BILLING.PAYMENT_METHODS.' }}</span
-                          >
-                        }
-                        @if (isMobileMoney(p.paymentMethod)) {
-                          <span data-testid="payment-operator"
-                            >· {{ operatorLabelKey(p.mobileMoneyOperator) | translate }}</span
-                          >
+                          <span data-testid="payment-method-summary"
+                            >—
+                            @if (isMobileMoney(p.paymentMethod) && p.mobileMoneyOperator) {
+                              <span data-testid="payment-operator">{{
+                                operatorLabelKey(p.mobileMoneyOperator) | translate
+                              }}</span>
+                              ({{ p.paymentMethod | keyLabel: 'BILLING.PAYMENT_METHODS.' }})
+                            } @else {
+                              {{ p.paymentMethod | keyLabel: 'BILLING.PAYMENT_METHODS.' }}
+                            }
+                          </span>
                         }
                         <span class="pli-status" [attr.data-status]="p.status">{{
                           p.status | keyLabel: 'BILLING.PAYMENT_STATUSES.'
