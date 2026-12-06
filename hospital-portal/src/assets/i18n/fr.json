@@ -30,7 +30,9 @@
     "DRAWN_TOAST": "Prélèvement enregistré.",
     "LAST_DRAW": "Prélevé : {{quantity}} de {{medication}}. Reste : {{left}}."
   },
-  "CLINICAL_OVERRIDE": { "MIN_REASON_HINT": "Au moins 10 caractères hors espaces." },
+  "CLINICAL_OVERRIDE": {
+    "MIN_REASON_HINT": "Au moins 10 caractères hors espaces."
+  },
   "API_TIMEOUT": {
     "TITLE": "Le serveur met trop de temps à répondre",
     "MESSAGE": "Le délai de la requête est dépassé. Réessayez l’action lorsque la connexion est disponible, ou rechargez la page pour charger ses données.",
@@ -3331,7 +3333,8 @@
     "LINE_PRICE_LIST_ITEM_HINT": "La ligne prend le libellé et le prix de la grille, et l’assurance du patient applique ses règles à cet acte (exclusions, plafonds).",
     "LINE_NOT_COVERED_HINT": "Sans acte de la grille, cette ligne n’est pas prise en charge par l’assurance : le patient la paie en entier.",
     "LINE_GRID_PRICE": "Prix de la grille à la date de la facture : {{price}}",
-    "LINE_GRID_PRICE_NONE": "Aucun prix de la grille à la date de la facture : saisissez le prix."
+    "LINE_GRID_PRICE_NONE": "Aucun prix de la grille à la date de la facture : saisissez le prix.",
+    "CREDIT_NOTE_NUMBER": "n° {{number}}"
   },
   "CHAT": {
     "ACCESS_DENIED": "Vous n'avez pas l'autorisation d'accéder à la messagerie.",

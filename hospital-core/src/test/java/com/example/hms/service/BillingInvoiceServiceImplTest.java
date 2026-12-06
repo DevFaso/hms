@@ -2899,6 +2899,39 @@ class BillingInvoiceServiceImplTest {
     }
 
     @Test
+    void addAdjustment_aCreditNoteCarriesTheNextNumberOfItsSeries_aDiscountCarriesNone() {
+        com.example.hms.repository.InvoiceAdjustmentRepository repo = adjustments();
+        CreditNoteNumberAllocator allocator = org.mockito.Mockito.mock(CreditNoteNumberAllocator.class);
+        billingInvoiceService.setCreditNoteNumberAllocator(allocator);
+        BillingInvoice invoice = issued("10000", "0");
+        Hospital hospital = new Hospital();
+        hospital.setId(UUID.randomUUID());
+        invoice.setHospital(hospital);
+        when(allocator.next(org.mockito.ArgumentMatchers.eq(invoice.getHospital()), any()))
+            .thenReturn("HOP-AV-2026-000007");
+        com.example.hms.model.InvoiceItem line = new com.example.hms.model.InvoiceItem();
+        line.setId(UUID.randomUUID());
+        line.setBillingInvoice(invoice);
+        line.setTotalPrice(new BigDecimal("3000"));
+        when(invoiceItemRepository.findById(line.getId())).thenReturn(Optional.of(line));
+
+        billingInvoiceService.addAdjustment(invoice.getId(),
+            adjustment(com.example.hms.enums.InvoiceAdjustmentType.CREDIT_NOTE, null, "Acte non réalisé", line.getId()),
+            UUID.randomUUID(), Locale.FRENCH);
+        billingInvoiceService.addAdjustment(invoice.getId(),
+            adjustment(com.example.hms.enums.InvoiceAdjustmentType.DISCOUNT, "1000", "Remise", null),
+            UUID.randomUUID(), Locale.FRENCH);
+
+        org.mockito.ArgumentCaptor<com.example.hms.model.InvoiceAdjustment> saved =
+            org.mockito.ArgumentCaptor.forClass(com.example.hms.model.InvoiceAdjustment.class);
+        org.mockito.Mockito.verify(repo, org.mockito.Mockito.times(2)).save(saved.capture());
+        assertEquals("HOP-AV-2026-000007", saved.getAllValues().get(0).getCreditNoteNumber());
+        assertEquals(null, saved.getAllValues().get(1).getCreditNoteNumber());
+        // One number for one credit note: the discount took none from the series.
+        org.mockito.Mockito.verify(allocator, org.mockito.Mockito.times(1)).next(any(), any());
+    }
+
+    @Test
     void addAdjustment_aLowerTotalTakesTheVisitsCopay_D936() {
         adjustments();
         BillingInvoice invoice = issued("10000", "0");
@@ -3281,6 +3314,27 @@ class BillingInvoiceServiceImplTest {
         ArgumentCaptor<List<com.example.hms.model.InvoiceAdjustment>> printed = ArgumentCaptor.forClass(List.class);
         verify(pdfInvoiceService).generateInvoicePdf(any(), any(), any(), printed.capture(), any(), any());
         assertEquals(1, printed.getValue().size());
+        assertNull(printed.getValue().get(0).getReason());
+    }
+
+    @Test
+    void portalPdf_keepsTheCreditNoteNumberWhileStrippingTheReason() {
+        com.example.hms.repository.InvoiceAdjustmentRepository repo = adjustments();
+        UUID patientId = UUID.randomUUID();
+        BillingInvoice invoice = portalInvoice(patientId, InvoiceStatus.PAID);
+        when(repo.findByInvoice_IdAndReversedAtIsNullOrderByCreatedAtAsc(invoice.getId())).thenReturn(List.of(
+            com.example.hms.model.InvoiceAdjustment.builder().invoice(invoice)
+                .type(com.example.hms.enums.InvoiceAdjustmentType.WAIVER)
+                .amount(new BigDecimal("500")).reason("motif interne").creditNoteNumber("AV-2026-0007").build()));
+        when(pdfInvoiceService.generateInvoicePdf(any(), any(), any(), any(), any(), any())).thenReturn(new byte[] {1});
+
+        billingInvoiceService.getPortalInvoicePdf(invoice.getId(), patientId, Locale.FRENCH);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<com.example.hms.model.InvoiceAdjustment>> printed = ArgumentCaptor.forClass(List.class);
+        verify(pdfInvoiceService).generateInvoicePdf(any(), any(), any(), printed.capture(), any(), any());
+        assertEquals(1, printed.getValue().size());
+        assertEquals("AV-2026-0007", printed.getValue().get(0).getCreditNoteNumber());
         assertNull(printed.getValue().get(0).getReason());
     }
 

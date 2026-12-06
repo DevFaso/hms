@@ -134,6 +134,7 @@ class ReceptionistClinicalReadGuardTest {
         Map.entry("InvoiceItemResponseDTO#overrideReason",
             "why the cashier changed a price-list price on a draft line (billing-money plan PR 3, D-2)"),
         Map.entry("InvoiceAdjustmentResponseDTO#reversalReason", "why a discount was reversed"),
+        Map.entry("InvoiceAdjustmentResponseDTO#creditNoteNumber", "a credit note's own document number: money"),
         Map.entry("AppointmentCalendarEventDTO#reason", "the visit reason on the desk's calendar"),
         Map.entry("BedResponseDTO#notes", "a note about the bed, not the patient"),
         Map.entry("BillingInvoiceResponseDTO#cancelReason", "why the invoice was cancelled"),

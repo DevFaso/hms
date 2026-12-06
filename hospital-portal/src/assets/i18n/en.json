@@ -30,7 +30,9 @@
     "DRAWN_TOAST": "Recorded.",
     "LAST_DRAW": "Taken: {{quantity}} of {{medication}}. Left: {{left}}."
   },
-  "CLINICAL_OVERRIDE": { "MIN_REASON_HINT": "At least 10 non-whitespace characters." },
+  "CLINICAL_OVERRIDE": {
+    "MIN_REASON_HINT": "At least 10 non-whitespace characters."
+  },
   "API_TIMEOUT": {
     "TITLE": "The server is taking too long to respond",
     "MESSAGE": "The request timed out. Retry the action when the connection is available, or reload the page to load its data again.",
@@ -3331,7 +3333,8 @@
     "LINE_PRICE_LIST_ITEM_HINT": "The line takes the price list's label and price, and the patient's insurance applies its rules to this act (exclusions, ceilings).",
     "LINE_NOT_COVERED_HINT": "Without a price-list item, this line is not covered by insurance: the patient pays all of it.",
     "LINE_GRID_PRICE": "Price-list price on the invoice date: {{price}}",
-    "LINE_GRID_PRICE_NONE": "No price-list price on the invoice date: type the price."
+    "LINE_GRID_PRICE_NONE": "No price-list price on the invoice date: type the price.",
+    "CREDIT_NOTE_NUMBER": "no. {{number}}"
   },
   "CHAT": {
     "ACCESS_DENIED": "You do not have permission to access chat.",

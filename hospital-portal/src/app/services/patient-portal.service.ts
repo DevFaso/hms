@@ -688,6 +688,8 @@ export interface PortalInvoiceDetail {
     type: string;
     amount: number;
     invoiceItemDescription?: string | null;
+    /** A credit note's own sequential number; absent for a discount or a waiver. */
+    creditNoteNumber?: string | null;
   }[];
   /** Billing-money plan PR 8 (QA D1900): money handed back to me ("Remboursé : 500 F CFA le …"). */
   refunds: PortalInvoiceRefund[];

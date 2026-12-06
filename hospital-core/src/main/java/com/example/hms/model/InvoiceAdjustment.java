@@ -65,6 +65,13 @@ public class InvoiceAdjustment extends BaseEntity {
     private UUID createdBy;
 
     /**
+     * Owner decision 2026-12-05 (V514): a credit note's own number, sequential per hospital and year
+     * ({@code CODE-AV-YYYY-000001}). Null for a discount or a waiver. Never reused: a reversed credit note keeps it.
+     */
+    @Column(name = "credit_note_number", length = 40, updatable = false)
+    private String creditNoteNumber;
+
+    /**
      * QA D1105 (V254): when the adjustment was reversed (a mistaken waiver
      * undone), by whom and why. A reversed row stays on the ledger and no
      * longer lowers the total. Null while the adjustment stands.
