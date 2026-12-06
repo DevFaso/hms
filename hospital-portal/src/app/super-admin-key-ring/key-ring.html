@@ -26,7 +26,7 @@
 
     @if (report(); as scan) {
       <p class="hint scanned-at">
-        {{ 'KEY_RING.SCANNED_AT' | translate: { at: (scan.scannedAt | date: 'medium') } }}
+        {{ 'KEY_RING.SCANNED_AT' | translate: { at: (scan.scannedAt | serverTime | dateTime) } }}
       </p>
 
       @for (ring of rings(); track ring.family) {

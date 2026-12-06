@@ -18334,7 +18334,7 @@
     "NOT_SCANNED": "Columnas no analizadas (el resultado no las cubre):",
     "UNSUPPORTED": "Atributos cifrados que el análisis no alcanza (el resultado no los cubre):",
     "RUN_TITLE": "Recifrar",
-    "RUN_HINT": "Mueve hasta el número de valores elegido a la clave activa. Se puede repetir sin riesgo: ejecútelo de nuevo hasta que el resultado sea Completo y luego analice para confirmar.",
+    "RUN_HINT": "Mueve hasta el número de valores elegido a la clave activa. Se puede repetir sin riesgo: ejecútelo de nuevo hasta que no queden valores por mover y luego analice para confirmar.",
     "MAX_ROWS": "Máximo de valores por ejecución",
     "MAX_ROWS_INVALID": "Introduzca un número entero de 1 a {{max}}.",
     "REENCRYPT": "Recifrar",

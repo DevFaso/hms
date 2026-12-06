@@ -1,8 +1,9 @@
-import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
+import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { refusalReason } from '../shared/refusal-reason';
 import {
   FamilyUsage,
@@ -33,7 +34,7 @@ const RINGS: readonly { family: KeyRingFamily; titleKey: string }[] = [
 @Component({
   selector: 'app-key-ring',
   standalone: true,
-  imports: [DatePipe, FormsModule, TranslateModule],
+  imports: [DateTimePipe, FormsModule, ServerTimePipe, TranslateModule],
   templateUrl: './key-ring.html',
   styleUrl: './key-ring.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
