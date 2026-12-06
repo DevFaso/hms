@@ -1292,7 +1292,7 @@
     "HIGH_SEVERITY": "Severe",
     "CHRONIC_PRESENT": "Chronic",
     "CHRONIC": "chronic",
-    "NO_KNOWN_ALLERGIES": "No known allergies on file.",
+    "NO_KNOWN_ALLERGIES": "No allergies recorded",
     "NO_ACTIVE_PROBLEMS": "No active problems on file.",
     "NO_ACTIVE_ENCOUNTER": "No active encounter.",
     "LAST_VISIT": "Last visit: {{date}} ({{department}}).",
@@ -3737,7 +3737,7 @@
     "NO_ACTIVE_MEDICATIONS": "No active medications",
     "NO_APPOINTMENTS": "No upcoming appointments",
     "NO_APPOINTMENTS_TODAY": "No appointments scheduled for today",
-    "NO_KNOWN_ALLERGIES": "No known allergies",
+    "NO_KNOWN_ALLERGIES": "No allergies recorded",
     "NO_OUTSTANDING_BILLS": "No outstanding bills",
     "NO_PATIENTS": "No recent patients",
     "NO_PATIENTS_IN_VIEW": "No patients in view",
@@ -6175,7 +6175,8 @@
     "CLEAR_FILTERS": "Clear filters",
     "NO_MATCHES": "No tasks match these filters",
     "WORKLIST_UNAVAILABLE": "This care worklist is unavailable. Refresh to retry.",
-    "MEDS_OVERDUE_METRIC": "Overdue medications"
+    "MEDS_OVERDUE_METRIC": "Overdue medications",
+    "SECTION_VIEW": "Nursing station view"
   },
   "ONBOARDING": {
     "ABILITIES_TITLE": "Your Abilities",

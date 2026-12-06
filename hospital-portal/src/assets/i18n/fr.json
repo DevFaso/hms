@@ -1292,7 +1292,7 @@
     "HIGH_SEVERITY": "Sévère",
     "CHRONIC_PRESENT": "Chronique",
     "CHRONIC": "chronique",
-    "NO_KNOWN_ALLERGIES": "Aucune allergie connue au dossier.",
+    "NO_KNOWN_ALLERGIES": "Aucune allergie enregistrée",
     "NO_ACTIVE_PROBLEMS": "Aucun problème actif au dossier.",
     "NO_ACTIVE_ENCOUNTER": "Aucune consultation active.",
     "LAST_VISIT": "Dernière consultation : {{date}} ({{department}}).",
@@ -3737,7 +3737,7 @@
     "NO_ACTIVE_MEDICATIONS": "Aucun médicament actif",
     "NO_APPOINTMENTS": "Aucun rendez-vous à venir",
     "NO_APPOINTMENTS_TODAY": "Aucun rendez-vous prévu aujourd'hui",
-    "NO_KNOWN_ALLERGIES": "Aucune allergie connue",
+    "NO_KNOWN_ALLERGIES": "Aucune allergie enregistrée",
     "NO_OUTSTANDING_BILLS": "Aucune facture en suspens",
     "NO_PATIENTS": "Aucun patient récent",
     "NO_PATIENTS_IN_VIEW": "Aucun patient en vue",
@@ -6175,7 +6175,8 @@
     "CLEAR_FILTERS": "Effacer les filtres",
     "NO_MATCHES": "Aucune tâche ne correspond à ces filtres",
     "WORKLIST_UNAVAILABLE": "Cette file de soins est indisponible. Actualisez pour réessayer.",
-    "MEDS_OVERDUE_METRIC": "Médicaments en retard"
+    "MEDS_OVERDUE_METRIC": "Médicaments en retard",
+    "SECTION_VIEW": "Vue du poste de soins"
   },
   "ONBOARDING": {
     "ABILITIES_TITLE": "Vos capacités",

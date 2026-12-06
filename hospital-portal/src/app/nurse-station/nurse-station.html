@@ -186,7 +186,7 @@
       <span class="material-symbols-outlined" aria-hidden="true">clinical_notes</span>
     </div>
     <label class="section-picker">
-      {{ 'NURSE.WORKBOARD' | translate }}
+      {{ 'NURSE.SECTION_VIEW' | translate }}
       <select [ngModel]="activeSection()" (ngModelChange)="setSection($event)">
         @for (section of sectionLabels | keyvalue; track section.key) {
           <option [value]="section.key">{{ section.value | translate }}</option>

@@ -114,6 +114,16 @@ describe('StoryboardBannerComponent', () => {
     expect(text).not.toContain('DO_NOT_RESUSCITATE');
   });
 
+  it('never describes withheld empty allergies as an absence of recorded allergies', () => {
+    storyboardSpy.getStoryboard.and.returnValue(
+      of({ ...populatedSummary(), allergies: [], allergiesWithheld: true }),
+    );
+    setPatient('p-123');
+    const text: string = fixture.nativeElement.textContent;
+    expect(text).toContain('CHART.ALLERGIES_WITHHELD');
+    expect(text).not.toContain('STORYBOARD.NO_KNOWN_ALLERGIES');
+  });
+
   it('QA D504 — says when the opt-out held other hospitals’ allergies back', () => {
     storyboardSpy.getStoryboard.and.returnValue(
       of({ ...populatedSummary(), allergiesWithheld: true }),

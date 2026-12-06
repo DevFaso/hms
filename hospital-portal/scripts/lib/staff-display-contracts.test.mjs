@@ -32,7 +32,9 @@ test('admission cancellation keeps its reason and never presents a delete action
 });
 test('French empty allergies describe recorded data and consent question keeps punctuation attached', () => {
   const fr = JSON.parse(read('src/assets/i18n/fr.json'));
-  assert.equal(fr.PATIENT_SAFETY.NO_KNOWN_ALLERGIES, 'Aucune allergie enregistrée');
+  for (const section of ['PATIENT_SAFETY', 'STORYBOARD', 'DASHBOARD'])
+    assert.equal(fr[section].NO_KNOWN_ALLERGIES, 'Aucune allergie enregistrée');
+  assert.match(read('src/app/nurse-station/nurse-station.html'), /NURSE.SECTION_VIEW/);
   const question = fr.BREAK_GLASS.PROMPT;
   assert.ok(question.includes('consentement\u00a0?'));
 });
