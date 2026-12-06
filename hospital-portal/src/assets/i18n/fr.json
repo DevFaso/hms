@@ -4014,7 +4014,8 @@
       "ITEM": "En stock : {{held}} · seuil : {{threshold}}",
       "NONE": "Aucun article n’est sous son seuil.",
       "PAGES": "Gestion du stock"
-    }
+    },
+    "COLLECTION_VALUES": "Dates et montants des recouvrements"
   },
   "DELIVERY": {
     "ACTIVATION_EMAIL_QUEUED": "L'e-mail d'activation (avec le code de chaque rôle) est en file d'envoi.",

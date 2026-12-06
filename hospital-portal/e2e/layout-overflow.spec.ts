@@ -2690,3 +2690,35 @@ test.describe('r94 administration display contracts', () => {
     });
   }
 });
+
+test.describe('r94 collection chart reading', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`every collection point has a readable value at ${width}`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_HOSPITAL_ADMIN', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/dashboard/hospital-admin/summary*', (r) =>
+        r.fulfill({
+          json: {
+            paymentTrend: [
+              { date: '2026-11-25', amount: 1250 },
+              { date: '2026-11-26', amount: 0 },
+              { date: '2026-11-28', amount: 300000 },
+            ],
+          },
+        }),
+      );
+      await page.goto('/dashboard');
+      const values = page.getByTestId('collection-values');
+      await values.locator('summary').click();
+      await expect(values.locator('dl > div')).toHaveCount(3);
+      await expect(values.locator('dd').nth(0)).toHaveText(/1\s250\sF\sCFA/);
+      await expect(values.locator('dd').nth(1)).toHaveText(/0\sF\sCFA/);
+      await expect(values.locator('dd').nth(2)).toHaveText(/300\s000\sF\sCFA/);
+      await expect(values.locator('dt').first()).toContainText('2026');
+      const found = await auditLayout(page);
+      expect(found, formatOffenders(found)).toEqual([]);
+    });
+  }
+});

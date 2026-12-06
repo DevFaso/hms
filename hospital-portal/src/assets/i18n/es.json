@@ -4014,7 +4014,8 @@
       "ITEM": "In stock: {{held}} · threshold: {{threshold}}",
       "NONE": "No item is under its threshold.",
       "PAGES": "Stock pages"
-    }
+    },
+    "COLLECTION_VALUES": "Fechas e importes de los cobros"
   },
   "DELIVERY": {
     "ACTIVATION_EMAIL_QUEUED": "El correo de activación (con el código de cada rol) está en cola de envío.",

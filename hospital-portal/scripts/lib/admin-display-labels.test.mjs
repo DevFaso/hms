@@ -20,3 +20,15 @@ test('r94: shared administration concepts keep one French display label', () => 
   visit(fr);
   assert.deepEqual(bad, []);
 });
+
+test('collection chart exposes every existing point with its date and amount', () => {
+  const html = readFileSync(
+    new URL('../../src/app/dashboard/dashboard.html', import.meta.url),
+    'utf8',
+  );
+  const details = html.match(/<details class="collection-values"[\s\S]*?<\/details>/)?.[0];
+  assert.ok(details);
+  assert.match(details, /@for \(point of paymentTrend\(\); track point.date\)/);
+  assert.match(details, /point.amount \| cfa/);
+  assert.match(details, /point.date \| dayMonth: undefined : true/);
+});

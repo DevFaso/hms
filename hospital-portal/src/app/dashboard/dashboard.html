@@ -804,6 +804,17 @@
                 paymentTrend()[paymentTrend().length - 1]?.date | serverTime | dayMonth
               }}</span>
             </div>
+            <details class="collection-values" data-testid="collection-values">
+              <summary>{{ 'DASHBOARD.COLLECTION_VALUES' | translate }}</summary>
+              <dl>
+                @for (point of paymentTrend(); track point.date) {
+                  <div>
+                    <dt>{{ point.date | dayMonth: undefined : true }}</dt>
+                    <dd>{{ point.amount | cfa }}</dd>
+                  </div>
+                }
+              </dl>
+            </details>
           </div>
         </section>
       }
