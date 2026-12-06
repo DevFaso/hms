@@ -17960,7 +17960,10 @@
     "UNDER_13": "Ce compte est celui d’un enfant de moins de 13 ans : il est en lecture seule. Un parent ou le tuteur légal effectue cette démarche à l’accueil de l’établissement.",
     "AGE_13_14": "À 13 et 14 ans, votre compte est en lecture seule. Pour cette démarche, adressez-vous à l’accueil de l’établissement avec un parent ou votre tuteur légal.",
     "FAMILY_15_17": "Avant 18 ans, l’accès familial à votre dossier n’est donné qu’à un parent ou à votre tuteur légal, à l’accueil de l’établissement, en sa présence et sur présentation d’une pièce justificative. Vous pouvez retirer vous-même un accès déjà donné, sauf celui d’un parent ou d’un tuteur vérifié, qui se retire à l’accueil.",
-    "SHARING_15_17": "Avant 18 ans, vous pouvez fermer vous-même le partage avec les autres hôpitaux. Pour le rouvrir, adressez-vous à l’accueil de l’établissement avec un parent ou votre tuteur légal muni d’une pièce justificative."
+    "SHARING_15_17": "Avant 18 ans, vous pouvez fermer vous-même le partage avec les autres hôpitaux. Pour le rouvrir, adressez-vous à l’accueil de l’établissement avec un parent ou votre tuteur légal muni d’une pièce justificative.",
+    "READ_ONLY_BANNER": "À 13 et 14 ans, votre compte est en lecture seule : vous consultez votre dossier, vous changez votre mot de passe et vos préférences, et vous lisez vos notifications. Les autres démarches (rendez-vous, documents, demandes, messages, paiements) sont faites par votre parent ou à l’accueil de l’établissement.",
+    "READ_ONLY_BANNER_UNDER_13": "Ce compte est celui d’un enfant de moins de 13 ans : il est en lecture seule. Les démarches sont faites par un parent ou le tuteur légal, à l’accueil de l’établissement.",
+    "ACTION_NEEDS_PARENT": "À votre âge, cette action doit être faite par votre parent ou à l’accueil."
   },
   "RECORD_RIGHTS": {
     "TITLE": "Accéder à mon dossier ou le rectifier",
