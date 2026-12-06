@@ -17344,7 +17344,15 @@
   "ERROR_404": {
     "TITLE": "Page not found",
     "BODY": "This page does not exist or has moved. Check the address, or go back to your dashboard.",
-    "BACK": "Back to the dashboard"
+    "BACK": "Back to the dashboard",
+    "PUBLIC_BODY": "This page does not exist or has moved. Check the address, or go to the sign-in page.",
+    "SIGN_IN": "Go to the sign-in page"
+  },
+  "LEGAL": {
+    "NAV_LABEL": "Legal information",
+    "PRIVACY": "Privacy policy",
+    "NOTICE": "Legal notice",
+    "TERMS": "Terms of use"
   },
   "CARD_SORT": {
     "GROUP": "Sort the list",

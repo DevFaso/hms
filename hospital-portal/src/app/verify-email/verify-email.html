@@ -88,6 +88,9 @@
       }
     </div>
 
-    <p class="rp-footer">{{ 'COMMON.COPYRIGHT_FOOTER' | translate: { year: currentYear } }}</p>
+    <div class="rp-footer">
+      <app-legal-links tone="onDark" />
+      <p>{{ 'COMMON.COPYRIGHT_FOOTER' | translate: { year: currentYear } }}</p>
+    </div>
   </div>
 </main>

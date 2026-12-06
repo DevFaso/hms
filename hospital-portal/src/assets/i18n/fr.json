@@ -17344,7 +17344,15 @@
   "ERROR_404": {
     "TITLE": "Page introuvable",
     "BODY": "Cette page n'existe pas ou a été déplacée. Vérifiez l'adresse, ou revenez à votre tableau de bord.",
-    "BACK": "Retour au tableau de bord"
+    "BACK": "Retour au tableau de bord",
+    "PUBLIC_BODY": "Cette page n'existe pas ou a été déplacée. Vérifiez l'adresse, ou allez à la page de connexion.",
+    "SIGN_IN": "Aller à la page de connexion"
+  },
+  "LEGAL": {
+    "NAV_LABEL": "Informations légales",
+    "PRIVACY": "Politique de confidentialité",
+    "NOTICE": "Mentions légales",
+    "TERMS": "Conditions générales d'utilisation"
   },
   "CARD_SORT": {
     "GROUP": "Trier la liste",
