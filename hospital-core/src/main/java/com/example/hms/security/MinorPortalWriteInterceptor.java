@@ -44,6 +44,11 @@ public class MinorPortalWriteInterceptor implements HandlerInterceptor {
 
     private static final Set<String> WRITES = Set.of("POST", "PUT", "PATCH", "DELETE");
     private static final String ROLE_PATIENT = "ROLE_PATIENT";
+    private static final String FORGOTTEN_PASSWORD = "a forgotten password";
+    private static final String TWO_FACTOR = "two-factor enrolment";
+    private static final String SEARCH_READS_ONLY = "a search: reads only";
+    private static final String MARKS_ONE_READ = "marks a notification read";
+    private static final String MARKS_ALL_READ = "marks the notifications read";
 
     /**
      * The writes a 13- or 14-year-old still makes alone, as {@code "METHOD /route"} (the matched route, without the
@@ -65,29 +70,29 @@ public class MinorPortalWriteInterceptor implements HandlerInterceptor {
         // The password (account security).
         Map.entry("POST /auth/me/change-password", "the account's own password"),
         Map.entry("POST /auth/me/complete-setup", "the first sign-in's password, without which nothing is read"),
-        Map.entry("POST /auth/password/request", "a forgotten password"),
-        Map.entry("POST /auth/password/request-reset", "a forgotten password"),
-        Map.entry("POST /auth/password/confirm", "a forgotten password"),
-        Map.entry("POST /auth/password/reset-password", "a forgotten password"),
+        Map.entry("POST /auth/password/request", FORGOTTEN_PASSWORD),
+        Map.entry("POST /auth/password/request-reset", FORGOTTEN_PASSWORD),
+        Map.entry("POST /auth/password/confirm", FORGOTTEN_PASSWORD),
+        Map.entry("POST /auth/password/reset-password", FORGOTTEN_PASSWORD),
         Map.entry("POST /auth/request-reset", "a forgotten password (legacy route)"),
         Map.entry("POST /auth/reset-password", "a forgotten password (legacy route)"),
         // Account activation: the age rule is applied in the service (MinorPortalRightsGuard.requireActivatable).
         Map.entry("POST /auth/verify-email", "the account's activation, age-ruled in the service"),
         Map.entry("POST /auth/resend-verification", "the account's activation link, age-ruled in the service"),
         // Two-factor enrolment (account security).
-        Map.entry("POST /auth/mfa/enroll", "two-factor enrolment"),
-        Map.entry("POST /auth/mfa/verify-enrollment", "two-factor enrolment"),
-        Map.entry("PUT /auth/credentials/mfa", "two-factor enrolment"),
+        Map.entry("POST /auth/mfa/enroll", TWO_FACTOR),
+        Map.entry("POST /auth/mfa/verify-enrollment", TWO_FACTOR),
+        Map.entry("PUT /auth/credentials/mfa", TWO_FACTOR),
         // Notifications: reading them, and their display preferences.
-        Map.entry("PUT /me/patient/notifications/{notificationId}/read", "marks a notification read"),
-        Map.entry("PUT /me/patient/notifications/read-all", "marks the notifications read"),
-        Map.entry("POST /me/patient/notifications/term-search", "a search: reads only"),
+        Map.entry("PUT /me/patient/notifications/{notificationId}/read", MARKS_ONE_READ),
+        Map.entry("PUT /me/patient/notifications/read-all", MARKS_ALL_READ),
+        Map.entry("POST /me/patient/notifications/term-search", SEARCH_READS_ONLY),
         Map.entry("PUT /me/patient/notification-preferences",
             "notification display preferences; a contact-consent change is still refused at 13-14 by "
                 + "NotificationServiceImpl.requireMinorMayChangeContactConsent"),
-        Map.entry("PUT /notifications/{id}/read", "marks a notification read"),
-        Map.entry("PATCH /notifications/read-all", "marks the notifications read"),
-        Map.entry("POST /notifications/term-search", "a search: reads only"),
+        Map.entry("PUT /notifications/{id}/read", MARKS_ONE_READ),
+        Map.entry("PATCH /notifications/read-all", MARKS_ALL_READ),
+        Map.entry("POST /notifications/term-search", SEARCH_READS_ONLY),
         Map.entry("PUT /notifications/preferences",
             "notification display preferences; a contact-consent change is still refused at 13-14 by "
                 + "NotificationServiceImpl.requireMinorMayChangeContactConsent"),
@@ -95,11 +100,11 @@ public class MinorPortalWriteInterceptor implements HandlerInterceptor {
         Map.entry("DELETE /me/push-devices/{installationId}", "signing out on this phone"),
         // Messages: reading them (writing one is refused).
         Map.entry("PUT /chat/mark-read/{senderId}/{recipientId}", "marks messages read"),
-        Map.entry("POST /chat/history/{user1Id}/{user2Id}/search", "a search: reads only"),
-        Map.entry("POST /chat/messages/by-sender-email", "a search: reads only"),
-        Map.entry("POST /chat/messages/by-recipient-email", "a search: reads only"),
-        Map.entry("POST /chat/messages/by-sender-username", "a search: reads only"),
-        Map.entry("POST /chat/messages/by-recipient-username", "a search: reads only"),
+        Map.entry("POST /chat/history/{user1Id}/{user2Id}/search", SEARCH_READS_ONLY),
+        Map.entry("POST /chat/messages/by-sender-email", SEARCH_READS_ONLY),
+        Map.entry("POST /chat/messages/by-recipient-email", SEARCH_READS_ONLY),
+        Map.entry("POST /chat/messages/by-sender-username", SEARCH_READS_ONLY),
+        Map.entry("POST /chat/messages/by-recipient-username", SEARCH_READS_ONLY),
         // The portal's own error telemetry: nothing of the record.
         Map.entry("POST /frontend-audit", "the portal's error telemetry, nothing of the record"));
 
@@ -111,22 +116,23 @@ public class MinorPortalWriteInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        requireAllowedFor(request, handler);
+        return true;
+    }
+
+    /** Refuses (403, audited) a covered write by a read-only minor's own account; anything else passes. */
+    void requireAllowedFor(HttpServletRequest request, Object handler) {
         if (!(handler instanceof HandlerMethod) || request.getDispatcherType() != DispatcherType.REQUEST
             || !covers(request.getMethod(), patternOf(request))) {
-            return true;
+            return;
         }
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         HospitalContext context = HospitalContextHolder.getContextOrEmpty();
-        if (!holdsPatientRole(authentication, context)) {
-            return true;
-        }
         MinorPortalWriteGate gate = gateProvider.getIfAvailable();
-        if (gate == null) {
-            return true;
+        if (gate != null && holdsPatientRole(authentication, context)) {
+            UUID userId = PrincipalUserIds.of(authentication).orElse(context.getPrincipalUserId());
+            gate.requireOwnRecordWrite(userId);
         }
-        UUID userId = PrincipalUserIds.of(authentication).orElse(context.getPrincipalUserId());
-        gate.requireOwnRecordWrite(userId);
-        return true;
     }
 
     /** Whether a request of this verb to this matched route asks the minors' rule. */
@@ -144,7 +150,7 @@ public class MinorPortalWriteInterceptor implements HandlerInterceptor {
         if (authentication == null || !authentication.isAuthenticated()) {
             return false;
         }
-        return authentication.getAuthorities() != null && authentication.getAuthorities().stream()
+        return authentication.getAuthorities().stream()
             .map(GrantedAuthority::getAuthority).anyMatch(ROLE_PATIENT::equals);
     }
 

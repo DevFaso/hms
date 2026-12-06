@@ -41,6 +41,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -127,7 +129,7 @@ class MinorPortalWriteInterceptorTest {
                 .isInstanceOf(ClientSafeAccessDeniedException.class);
         }
         ArgumentCaptor<AuditEventRequestDTO> row = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
-        verify(audit, org.mockito.Mockito.times(REFUSED_AT_13.size())).logEvent(row.capture());
+        verify(audit, times(REFUSED_AT_13.size())).logEvent(row.capture());
         assertThat(row.getValue().getEventType()).isEqualTo(AuditEventType.MINOR_PORTAL_ACTION_REFUSED);
         assertThat(row.getValue().getDetails()).isEqualTo(
             java.util.Map.of("action", "OWN_RECORD_WRITE", "ageBand", "AGE_13_14"));
@@ -185,5 +187,61 @@ class MinorPortalWriteInterceptorTest {
             com.example.hms.service.recordaccess.MinorPortalRights.Band.AGE_13_14,
             com.example.hms.service.recordaccess.MinorPortalRights.Action.OWN_RECORD_WRITE))
             .isEqualTo("portal.minor.actionNeedsParent");
+    }
+
+    @Test
+    void notAControllerCallAnErrorDispatchOrAnAnonymousCallerIsNeverAsked() throws Exception {
+        signedInPatientAged(13);
+        MockHttpServletRequest resource = new MockHttpServletRequest("POST", "/api/me/patient/documents");
+        resource.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/me/patient/documents");
+        assertThat(interceptor.preHandle(resource, new MockHttpServletResponse(), new Object())).isTrue();
+
+        MockHttpServletRequest error = new MockHttpServletRequest("POST", "/api/error");
+        error.setDispatcherType(DispatcherType.ERROR);
+        assertThat(interceptor.preHandle(error, new MockHttpServletResponse(),
+            new HandlerMethod(new Object(), Object.class.getMethod("toString")))).isTrue();
+
+        SecurityContextHolder.clearContext();
+        HospitalContextHolder.clear();
+        assertThat(call("POST", "/me/patient/documents")).isTrue();
+        verify(patients, never()).existsByUserIdBornAfter(any(), any());
+    }
+
+    @Test
+    void aPatientOnlyContextIsASubjectWithoutTheAuthority() {
+        signedInPatientAged(13, "ROLE_SOMETHING_ELSE");
+        HospitalContextHolder.setContext(HospitalContext.builder().principalUserId(USER_ID).patientOwned(true).build());
+        assertThatThrownBy(() -> call("POST", "/me/patient/refills"))
+            .isInstanceOf(ClientSafeAccessDeniedException.class);
+    }
+
+    @Test
+    void aSliceWithoutTheGatePassesEverything() throws Exception {
+        @SuppressWarnings("unchecked")
+        ObjectProvider<MinorPortalWriteGate> none = mock(ObjectProvider.class);
+        signedInPatientAged(13);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/chat/send");
+        request.setDispatcherType(DispatcherType.REQUEST);
+        request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/chat/send");
+        assertThat(new MinorPortalWriteInterceptor(none).preHandle(request, new MockHttpServletResponse(),
+            new HandlerMethod(new Object(), Object.class.getMethod("toString")))).isTrue();
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void theConfigWithoutTheInterceptorRegistersNothing() {
+        @SuppressWarnings("unchecked")
+        ObjectProvider<MinorPortalWriteInterceptor> none = mock(ObjectProvider.class);
+        org.springframework.web.servlet.config.annotation.InterceptorRegistry registry =
+            mock(org.springframework.web.servlet.config.annotation.InterceptorRegistry.class);
+        new com.example.hms.config.MinorPortalWriteConfig(none).addInterceptors(registry);
+        verifyNoInteractions(registry);
+    }
+
+    @Test
+    void aVerbOrRouteTheRuleDoesNotCoverIsNotCovered() {
+        assertThat(MinorPortalWriteInterceptor.covers(null, "/me/patient/documents")).isFalse();
+        assertThat(MinorPortalWriteInterceptor.covers("OPTIONS", "/me/patient/documents")).isFalse();
+        assertThat(MinorPortalWriteInterceptor.covers("post", null)).isTrue();
     }
 }
