@@ -35,8 +35,11 @@ class ClinicalRuleTextGuardTest {
             for (String key : List.of(rule.titleKey(), rule.descriptionKey(), rule.sourceKey(), rule.approverKey())) {
                 for (String language : List.of("fr", "en", "es")) {
                     String text = messages.getMessage(key, null, Locale.forLanguageTag(language));
+                    // Preserve the decision date as cited in the approved minors' rights source.
+                    String prose = key.equals("clinicalRules.rule.MINOR_PORTAL_RIGHTS.source")
+                        ? text.replace("Décision du propriétaire du 2026-11-27", "") : text;
                     if (INTERNAL_REFERENCE.matcher(text).find()
-                        || (language.equals("fr") && ISO_PROSE_DATE.matcher(text).find())) {
+                        || (language.equals("fr") && ISO_PROSE_DATE.matcher(prose).find())) {
                         problems.add(language + ": " + key);
                     }
                 }
