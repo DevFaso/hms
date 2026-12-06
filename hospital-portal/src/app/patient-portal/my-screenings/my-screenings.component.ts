@@ -1,3 +1,4 @@
+import { PortalWriteDirective } from '../portal-write.directive';
 import {
   Component,
   ElementRef,
@@ -55,6 +56,7 @@ function itemIds(instrument: ProInstrumentView, only?: readonly number[]): strin
   selector: 'app-my-screenings',
   standalone: true,
   imports: [
+    PortalWriteDirective,
     DateTimePipe,
     SubmitGuardDirective,
     ServerTimePipe,

@@ -36,6 +36,7 @@
         <div class="conv-header">
           <h3>{{ 'CHAT.CONVERSATIONS' | translate }}</h3>
           <button
+            *appPortalWrite
             class="btn-new-chat"
             (click)="openNewConversation()"
             [title]="'CHAT.NEW_CONVERSATION' | translate"
@@ -82,7 +83,7 @@
           <div class="conv-empty">
             <span class="material-symbols-outlined">chat_bubble_outline</span>
             <p>{{ 'CHAT.NO_CONVERSATIONS' | translate }}</p>
-            <button class="btn-start-chat" (click)="openNewConversation()">
+            <button *appPortalWrite="'note'" class="btn-start-chat" (click)="openNewConversation()">
               <span class="material-symbols-outlined">add</span>
               {{ 'CHAT.START_CONVERSATION' | translate }}
             </button>
@@ -284,7 +285,7 @@
             </div>
           }
 
-          <div class="msg-input-area">
+          <div *appPortalWrite="'note'" class="msg-input-area">
             <input
               type="file"
               #photoInput
@@ -343,7 +344,7 @@
             <span class="material-symbols-outlined">chat</span>
             <h3>{{ 'CHAT.SELECT_CONVERSATION' | translate }}</h3>
             <p>{{ 'CHAT.SELECT_CONVERSATION_HINT' | translate }}</p>
-            <button class="btn-primary" (click)="openNewConversation()">
+            <button *appPortalWrite="'note'" class="btn-primary" (click)="openNewConversation()">
               <span class="material-symbols-outlined">add</span>
               {{ 'CHAT.NEW_CONVERSATION' | translate }}
             </button>

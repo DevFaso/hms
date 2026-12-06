@@ -199,6 +199,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
   padding: 10px 16px;
   border-bottom: 1px solid #f8fafc;
   cursor: pointer;
@@ -226,8 +227,8 @@
 .rp-row-info {
   display: flex;
   flex-direction: column;
-  flex: 1;
-  min-width: 0;
+  flex: 1 0 100px;
+  min-width: 100px;
 }
 
 .rp-patient-name {
@@ -248,7 +249,10 @@
   font-size: 12px;
   font-weight: 600;
   color: #0f172a;
-  white-space: nowrap;
+  flex: 1 1 120px;
+  min-width: 80px;
+  white-space: normal;
+  overflow-wrap: break-word;
 
   &.rp-value-critical {
     color: var(--danger);

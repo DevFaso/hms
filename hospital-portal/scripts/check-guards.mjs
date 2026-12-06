@@ -2,6 +2,7 @@
 import { checkFrenchJargon } from './check-french-jargon.mjs';
 import { checkClinicalFormControls } from './check-clinical-form-controls.mjs';
 import { checkBrowserStorage } from './check-browser-storage.mjs';
+import { checkFrenchGlossary } from './check-french-glossary.mjs';
 /**
  * The round-16 regression gates (and the round-17 person-search and translate-params gates, and
  * the round-18 required-refusal gate, the round-29 form-behaviour gate, the
@@ -50,6 +51,7 @@ const ctx = { components, templates: loadTemplates(components) };
 
 let failed = 0;
 if (!checkFrenchJargon()) failed++;
+if (!checkFrenchGlossary()) failed++;
 if (!checkClinicalFormControls(ctx)) failed++;
 if (!checkBrowserStorage(ctx)) failed++;
 for (const gate of [
