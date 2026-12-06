@@ -15700,7 +15700,7 @@
   "PHARMACY_CHECKOUT": {
     "TITLE": "Cobro en farmacia",
     "SUBTITLE": "Buscar una dispensación y registrar el pago",
-    "STEP_LOOKUP": "1. Buscar una dispensación",
+    "STEP_LOOKUP": "Buscar una dispensación",
     "DISPENSE_ID": "Identificador de la dispensación",
     "DISPENSE_ID_PLACEHOLDER": "Identificador de la dispensación",
     "LOAD": "Cargar",
@@ -15708,7 +15708,7 @@
     "QTY_DISPENSED": "Cantidad dispensada",
     "PATIENT": "Paciente",
     "PHARMACY": "Farmacia",
-    "STEP_PAYMENT": "2. Registrar el pago",
+    "STEP_PAYMENT": "Registrar el pago",
     "AMOUNT_XOF": "Importe (F CFA)",
     "PAYMENT_METHOD": "Método de pago",
     "REFERENCE": "Referencia",
