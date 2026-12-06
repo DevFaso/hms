@@ -4204,7 +4204,7 @@
     "ADD_ADDENDUM": "Ajouter un addendum",
     "ADD_NOTE": "Ajouter une note",
     "APPOINTMENT": "Rendez-vous",
-    "ARRIVED": "Arrivé",
+    "ARRIVED": "Arrivé(e)",
     "AVS_DIAGNOSES": "Diagnostics de sortie",
     "AVS_EDUCATION": "Éducation du patient",
     "AVS_FOLLOW_UP": "Consignes de suivi",
@@ -4328,7 +4328,7 @@
     "NO_HOSPITAL": "Aucun hôpital n'est associé à votre compte. Veuillez contacter un administrateur.",
     "PATIENT_SEARCH": "Rechercher un patient…",
     "PROVIDER": "Praticien",
-    "READY_FOR_DISCHARGE": "Prêt pour la sortie",
+    "READY_FOR_DISCHARGE": "Prête pour la sortie",
     "SAVE_FAILED": "Échec de l'enregistrement de la consultation",
     "SCHEDULED": "Planifiée",
     "SEARCH": "Rechercher des consultations…",
@@ -5303,7 +5303,8 @@
     "READ_BACK_CHANNEL": "Comment le résultat vous est parvenu",
     "READ_BACK_CHANNEL_IN_APP": "Dans l’application",
     "READ_BACK_CHANNEL_PHONE": "Par téléphone",
-    "READ_BACK_CHANNEL_IN_PERSON": "En personne"
+    "READ_BACK_CHANNEL_IN_PERSON": "En personne",
+    "RELEASED_LIST": "Résultats validés"
   },
   "LAB_RELEASE": {
     "FLAG_ABNORMAL": "Anormal",
@@ -5900,7 +5901,7 @@
     "CM": "cm",
     "CODE_STATUS": "Consignes de réanimation",
     "COMMUNICATION_INBOX": "Boîte de réception",
-    "COMPLETE": "Terminé",
+    "COMPLETE": "Terminer",
     "COMPLETE_HANDOFF": "Terminer la transmission",
     "COMPLETE_TASK": "Terminer la tâche",
     "CONFIRM": "Confirmer",
@@ -6048,7 +6049,7 @@
     "SHIFT_SUMMARY": "Résumé du poste",
     "SPO2": "SpO₂",
     "STABLE": "Stable",
-    "STAT": "Immédiat (STAT)",
+    "STAT": "Immédiate (STAT)",
     "SUBJECTIVE": "Subjectif",
     "SUBJECTIVE_PLACEHOLDER": "Saisir le subjectif...",
     "SUBMIT_HANDOFF": "Enregistrer la transmission",
@@ -6080,7 +6081,7 @@
     "MIN_UNIT": "min",
     "DUE_LABEL": "Échéance :",
     "OVERDUE_BADGE": "EN RETARD",
-    "COMPLETED_PREFIX": "Terminé",
+    "COMPLETED_PREFIX": "Terminée le",
     "BY_PREFIX": "par",
     "VITALS_PLACEHOLDER": {
       "TEMP": "ex. 37,2",
@@ -7520,8 +7521,8 @@
       },
       "LAB_ORDER_PRIORITY": {
         "ROUTINE": "Routine",
-        "STAT": "Immédiat (STAT)",
-        "URGENT": "Urgent"
+        "STAT": "Immédiate (STAT)",
+        "URGENT": "Urgente"
       },
       "LAB_SPECIMEN_STATUS": {
         "COLLECTED": "Prélevé",
@@ -7781,7 +7782,7 @@
       },
       "APPOINTMENT_STATUS": {
         "CANCELLED": "Annulé",
-        "CHECKED_IN": "Enregistré",
+        "CHECKED_IN": "Arrivé(e)",
         "COMPLETED": "Terminé",
         "CONFIRMED": "Confirmé",
         "FAILED": "Échec",
@@ -7793,17 +7794,17 @@
         "UNKNOWN": "Inconnu"
       },
       "ENCOUNTER_STATUS": {
-        "ARRIVED": "Arrivé",
+        "ARRIVED": "Arrivé(e)",
         "AWAITING_RESULTS": "En attente des résultats",
-        "CANCELLED": "Annulé",
-        "COMPLETED": "Terminé",
+        "CANCELLED": "Annulée",
+        "COMPLETED": "Terminée",
         "IN_PROGRESS": "En cours",
-        "READY_FOR_DISCHARGE": "Prêt pour la sortie",
-        "SCHEDULED": "Planifié",
+        "READY_FOR_DISCHARGE": "Prête pour la sortie",
+        "SCHEDULED": "Planifiée",
         "TRIAGE": "Triage",
-        "UNKNOWN": "Inconnu",
+        "UNKNOWN": "Inconnue",
         "WAITING_FOR_PHYSICIAN": "En attente du médecin",
-        "LEFT_WITHOUT_BEING_SEEN": "Parti sans être vu"
+        "LEFT_WITHOUT_BEING_SEEN": "Parti(e) sans être vu(e)"
       },
       "LEAVE_STATUS": {
         "APPROVED": "Approuvé",
@@ -7882,9 +7883,9 @@
         "RESERVED": "Réservé"
       },
       "DISPENSE_STATUS": {
-        "CANCELLED": "Annulé",
-        "COMPLETED": "Délivré",
-        "PARTIAL": "Partiel",
+        "CANCELLED": "Annulée",
+        "COMPLETED": "Délivrée",
+        "PARTIAL": "Partiellement délivrée",
         "PENDING": "Prête à retirer"
       },
       "IMAGING_ORDER_STATUS": {
@@ -8577,8 +8578,8 @@
       },
       "IMAGING_ORDER_PRIORITY": {
         "ROUTINE": "Routine",
-        "URGENT": "Urgent",
-        "STAT": "Immédiat (STAT)"
+        "URGENT": "Urgente",
+        "STAT": "Immédiate (STAT)"
       },
       "PROCEDURE_URGENCY": {
         "ROUTINE": "Routine",
@@ -10516,7 +10517,7 @@
     "SEARCH_PLACEHOLDER": "Rechercher des signatures...",
     "SELECT_DOCUMENT": "Sélectionner un type de document",
     "SIGNATURE_VALUE": "Valeur de la signature",
-    "SIGNED": "Signé",
+    "SIGNED": "Signée",
     "SIGNED_AT": "Signé le",
     "SIGNED_BY": "Signé par",
     "SIGNER": "Signataire",
@@ -10574,7 +10575,11 @@
     "LOAD_ERROR": "Impossible de charger les signatures. Veuillez réessayer.",
     "NO_MATCHES": "Aucune signature ne correspond à ces filtres.",
     "EMPTY_HELP": "Les signatures apparaîtront ici après la signature des rapports.",
-    "EMPTY_LOOKUP_HELP": "Vous pouvez aussi consulter un rapport avec sa référence."
+    "EMPTY_LOOKUP_HELP": "Vous pouvez aussi consulter un rapport avec sa référence.",
+    "SIGNED_COUNT_ONE": "{{count}} signée",
+    "SIGNED_COUNT_OTHER": "{{count}} signées",
+    "REVOKED_COUNT_ONE": "{{count}} révoquée",
+    "REVOKED_COUNT_OTHER": "{{count}} révoquées"
   },
   "STAFF": {
     "ADD_STAFF": "Ajouter un membre",
@@ -14858,12 +14863,12 @@
     "REACTION_HYPOTENSIVE": "Hypotensive",
     "REACTION_OTHER": "Autre",
     "REQUEST_STATUS_REQUESTED": "Demandée",
-    "REQUEST_STATUS_CROSSMATCHED": "Compatibilisée",
+    "REQUEST_STATUS_CROSSMATCHED": "Compatibilité validée",
     "REQUEST_STATUS_ISSUED": "Délivrée",
     "REQUEST_STATUS_COMPLETED": "Terminée",
     "REQUEST_STATUS_CANCELLED": "Annulée",
     "UNIT_STATUS_AVAILABLE": "Disponible",
-    "UNIT_STATUS_CROSSMATCHED": "Compatibilisée",
+    "UNIT_STATUS_CROSSMATCHED": "Compatibilité validée",
     "UNIT_STATUS_ISSUED": "Délivrée",
     "UNIT_STATUS_TRANSFUSED": "Transfusée",
     "UNIT_STATUS_RETURNED": "Retournée",
