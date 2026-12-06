@@ -177,8 +177,8 @@ class SmsPartnerNotificationChannelTest {
         String body = channel.prescriptionOfferBody(decision, prescription);
 
         assertThat(body)
-                .isEqualTo("HMS Rx " + token + " : Amoxicilline 500mg 500 mg, qté 21 gélules. Répondez « 1 " + token
-                        + " » pour accepter, « 2 " + token + " » pour refuser.");
+                .isEqualTo("HMS Rx " + token + " : Amoxicilline 500mg 500 mg, qté 21 gélules. Répondez \" 1 " + token
+                        + " \" pour accepter, \" 2 " + token + " \" pour refuser.");
         verifyNoInteractions(smsServiceProvider);
     }
 

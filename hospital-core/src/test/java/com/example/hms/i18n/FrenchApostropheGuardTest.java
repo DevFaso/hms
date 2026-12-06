@@ -29,7 +29,9 @@ class FrenchApostropheGuardTest {
                 values.load(reader);
             }
             for (String key : values.stringPropertyNames()) {
-                if (hasStraightApostrophe(values.getProperty(key))) problems.add(area + ": " + key);
+                if (!SmsTemplateKeys.isOutbound(key) && hasStraightApostrophe(values.getProperty(key))) {
+                    problems.add(area + ": " + key);
+                }
             }
         }
         assertThat(problems).as("French displayed prose uses U+2019, including escaped literal apostrophes").isEmpty();
