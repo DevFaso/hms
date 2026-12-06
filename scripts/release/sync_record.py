@@ -16,7 +16,32 @@ SYNC = re.compile(r'Sync develop ([0-9a-f]{7,40}) into main \(sync #(\d+)\)')
 PR = re.compile(r'^Merge pull request #(\d+) from ')
 MIGRATION = re.compile(r'^hospital-core/src/main/resources/db/migration/V\d+__[^/]+\.sql$')
 MIGRATION_ROOT = 'hospital-core/src/main/resources/db/migration/'
-DESTRUCTIVE = re.compile(r'\bDROP\b|\bRENAME\b|\bALTER\b[^;]*?\bTYPE\b|\bDELETE\b', re.IGNORECASE)
+# A change the previous code may not survive, or that loses data. Matched on
+# comment-free SQL with whitespace collapsed to single spaces. Relaxing changes
+# (DROP DEFAULT, DROP NOT NULL) and ON DELETE clauses are not flagged.
+DESTRUCTIVE = re.compile(
+    r'\bDROP\b(?! (?:DEFAULT|NOT NULL)\b)'
+    r'|\bRENAME\b|\bTRUNCATE\b'
+    r'|(?<!\bON )\bDELETE\b'
+    r'|\bALTER COLUMN (?:IF EXISTS )?"?\w+"? (?:SET DATA )?TYPE\b'
+    r'|\bSET NOT NULL\b'
+    r'|\bADD (?:CONSTRAINT|PRIMARY KEY|UNIQUE|CHECK|FOREIGN KEY|EXCLUDE)\b'
+    r'|\bDO \$',
+    re.IGNORECASE)
+ADD_COLUMN = re.compile(r'\bADD (?:COLUMN )?(?:IF NOT EXISTS )?"?\w+"?\b(.*)', re.IGNORECASE)
+
+
+def is_destructive(sql):
+    text = re.sub(r'\s+', ' ', re.sub(r'--[^\n]*|/\*.*?\*/', ' ', sql, flags=re.DOTALL))
+    if DESTRUCTIVE.search(text):
+        return True
+    # A NOT NULL column without a default breaks the previous code's inserts.
+    for statement in text.split(';'):
+        for clause in re.split(r',\s*(?=ADD\b)', statement, flags=re.IGNORECASE):
+            added = ADD_COLUMN.search(clause)
+            if added and re.search(r'\bNOT NULL\b', added.group(1), re.I) and not re.search(r'\bDEFAULT\b', added.group(1), re.I):
+                return True
+    return False
 EVIDENCE_START = '<!-- sync-evidence:start -->'
 EVIDENCE_END = '<!-- sync-evidence:end -->'
 PENDING = {'pending', 'queued', 'in_progress', 'waiting', 'requested'}
@@ -104,11 +129,10 @@ def commit(ref):
 
 def destructive_migrations(head, paths):
     # Conservative text scan: a flagged file is a reason to read it before a
-    # rollback, not proof of data loss (an idempotent DROP IF EXISTS is flagged too).
+    # rollback, not proof that rollback is unsafe (DROP IF EXISTS is flagged too).
     flagged = []
     for path in paths:
-        text = re.sub(r'--[^\n]*|/\*.*?\*/', ' ', git('show', f'{head}:{path}'), flags=re.DOTALL)
-        if DESTRUCTIVE.search(text):
+        if is_destructive(git('show', f'{head}:{path}')):
             flagged.append(path)
     return flagged
 
@@ -226,6 +250,9 @@ def stable_content(content):
         raise ValueError('Record must contain exactly one evidence block')
     before, rest = content.split(EVIDENCE_START)
     _, after = rest.split(EVIDENCE_END)
+    # The derived « migrations: » line was added after some records were written;
+    # its presence or absence alone must not block an evidence refresh.
+    before = re.sub(r'^migrations: [^\n]*\n\n', '', before, flags=re.MULTILINE)
     return before + EVIDENCE_START + EVIDENCE_END + after
 
 
@@ -297,10 +324,11 @@ def public_evidence_rows(rows, sha):
 
 def migration_line(data):
     changed = [row for row in data.get('migration_changes', []) if not row[-1].endswith('/changelog.xml')]
-    flagged = list(data.get('destructive', [])) + [one_line(' → '.join(row)) for row in changed]
+    # Code spans show text verbatim, so paths are not Markdown-escaped; only backticks are removed.
+    flagged = list(data.get('destructive', [])) + [' → '.join(row) for row in changed]
     if not flagged:
         return 'migrations: additive only'
-    return 'migrations: destructive — read before rolling back: ' + ', '.join(f'`{item}`' for item in flagged)
+    return 'migrations: destructive — read before rolling back: ' + ', '.join(f'`{item.replace(chr(96), "")}`' for item in flagged)
 
 
 def render(data, prs, evidence):

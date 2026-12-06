@@ -9,7 +9,7 @@ Pour une panne de prod (alerte « e-Keneya prod down » ou le personnel dit « l
    - ouvrir `https://api.e-keneya.com/api/actuator/health` : on attend `"status":"UP"` ;
    - ouvrir `https://e-keneya.com` : on attend la page de connexion.
 3. **Vérifier la dernière synchronisation** : dans la ligne G2 du tableau de bord de la mise en production (`docs/qa/go-live-scorecard.md`) ou dans la dernière fiche `docs/releases/…-sync-N.md`, relever le point de retour (« rollback point ») et la ligne « migrations: additive only / destructive ».
-4. **Revenir en arrière** (§ 7) : seulement si la ligne migrations dit « additive only ». Si elle dit « destructive », ne pas revenir en arrière à l'aveugle : voir § 7 étape 3. Railway > projet prod > `hms-backend-core` > Deployments > ⋮ > Rollback.
+4. **Revenir en arrière** (§ 7) : seulement si la ligne migrations dit « additive only ». Si elle dit « destructive », ouvrir les fichiers listés avant de décider (§ 7 étape 3) ; en cas de doute, appeler le responsable. Railway > projet prod > `hms-backend-core` > Deployments > ⋮ > Rollback.
 5. **Prévenir la clinique dans les 30 minutes** (messages prêts à envoyer au § 10), même sans connaître la cause.
 6. **Vérifier** : les deux contrôles de l'étape 2 passent ; dans Grafana, Testing & synthetics > Synthetics > Checks, les contrôles « e-Keneya prod » restent verts 10 minutes ; puis une vraie connexion sur la prod.
 
@@ -41,8 +41,8 @@ Version imprimable (une page A4) : [`fiche-prod-down.pdf`](./fiche-prod-down.pdf
 | Database | Postgres with point-in-time recovery and daily volume backups (on since 2026-11-26). Uploads are in an object-storage bucket with a lock, not on the backend disk once the storage cut-over is done on prod. | Railway > Postgres > Backups |
 | Monitoring | Grafana Cloud: synthetic checks « e-Keneya prod API health » and « e-Keneya prod portal », rules « e-Keneya prod down », « certificate expires soon », 5xx high, slow responses, « patient SMS/email sends failing ». | Grafana Cloud > Alerting |
 | Paging | Grafana IRM, integration « e-Keneya prod », chain to the owner's phone (important push). The default e-mail contact point is a placeholder: never rely on it. | IRM app on the phone |
-| SMS | Ikoddi, sender « e-keneya ». The Ikoddi account and its SMS balance are **shared with another of the owner's projects**. Manual fallback: the Orange gateway, selected with `SMS_PROVIDER`. Never send a real SMS to test. | Railway variables `IKODDI_*`, `SMS_PROVIDER` |
-| E-mail | Brevo, by SMTP from the backend: `SPRING_MAIL_HOST=smtp-relay.brevo.com`, port 587, with `MAIL_USER` / `MAIL_PASS`. The sending domain is authenticated (SPF, DKIM `brevo1` / `brevo2`, DMARC `p=none`). Free plan: 300 e-mails per day. | Brevo console, Railway variables, backend logs |
+| SMS | Ikoddi, sender « e-keneya ». Balance, pricing and account notes are in the private copy. Manual fallback: the Orange gateway, selected with `SMS_PROVIDER`. Never send a real SMS to test. | Railway variables `IKODDI_*`, `SMS_PROVIDER` |
+| E-mail | Brevo, by SMTP from the backend: `SPRING_MAIL_HOST=smtp-relay.brevo.com`, port 587, with `MAIL_USER` / `MAIL_PASS`. The sending domain is authenticated (SPF, DKIM `brevo1` / `brevo2`, DMARC `p=none`). Plan and quota: see the private copy. | Brevo console, Railway variables, backend logs |
 | Rollback | Redeploy the previous `main` commit. Every sync to `main` records its rollback point (scorecard G2, e.g. sync #14 -> `850d305fd`). | `docs/qa/go-live-scorecard.md`, G2 row |
 | Maintenance switch | « Mode lecture seule (maintenance) » at `/super-admin/emergency` (scorecard O4): reads stay up, writes return 503. | portal, super-admin |
 
@@ -128,7 +128,7 @@ Trigger: rule « e-Keneya prod server errors (5xx) high » (5xx above 5 % and at
 
 Trigger: rule « patient SMS/email sends failing », or users say « I got no code ». Level: SEV2 (activation and password codes block people).
 
-1. **Check the Ikoddi balance first.** The account and its balance are shared with another of the owner's projects, so a spike there drains e-Keneya. Sign in to the Ikoddi dashboard and read the balance. A plain SMS costs 12 XOF, an SMS with accents costs 24 XOF (French messages with accents cost double). If the balance is near zero, top up (the owner's call: spend) before anything else. There is no balance alert yet (see § 13).
+1. **Check the Ikoddi balance first.** Sign in to the Ikoddi dashboard and read the balance (account notes in the private copy). If it is near zero, top up (the owner's call: spend) before anything else.
 2. Scope it: all numbers or one operator or one number? Check the backend logs for the failed send lines (search `FAILED` and `sweep-failed`). The logs identify the number only by pattern; never paste a full number into a ticket.
 3. Check the rest of the Ikoddi side: sender « e-keneya », and Ikoddi's own status, with `<IKODDI_CONTACT>`. Check the backend variables are intact (`IKODDI_ENABLED`, `IKODDI_BASE_URL`, `IKODDI_SMS_SENDER`; read them, never print the API key).
 4. If Ikoddi is failing for everyone: **switch to the Orange fallback**. This is a manual, deliberate switch: tell the owner before and after.
@@ -151,9 +151,9 @@ Trigger: same rule as SMS (e-mail lines), or « I did not get the activation / r
 2. Check the **Brevo console** as `<MAIL_ACCOUNT_OWNER>`:
    - Transactional > Logs: is the message listed, delivered, deferred or bounced?
    - Blocked contacts / blocklist: is the recipient blocked after a bounce or a complaint?
-   - Daily quota: the free plan allows **300 e-mails per day**; over that, sends are refused until the next day (upgrade is the owner's spend call).
+   - Daily quota: is the plan's daily sending limit reached? (limit in the private copy; an upgrade is the owner's spend call).
    - Is the SMTP key behind `MAIL_PASS` still active (not revoked or regenerated)?
-3. Ask recipients to check spam and the sender address. The domain is authenticated (SPF, DKIM, DMARC `p=none`), but a spike can still land in spam; do not resend in a loop (each resend counts against the 300 per day).
+3. Ask recipients to check spam and the sender address. The domain is authenticated (SPF, DKIM, DMARC `p=none`), but a spike can still land in spam; do not resend in a loop (each resend counts against the daily quota).
 4. If the credentials changed, update the Railway variable (Railway > `hms-backend-core` > Variables > `MAIL_PASS`) and redeploy. CLI alternative:
    ```bash
    railway variables -s hms-backend-core -e prod --set "MAIL_PASS=<new-smtp-key>"
@@ -183,7 +183,7 @@ Trigger: errors started right after a deploy or a sync to `main`. Level per impa
      git worktree add ../hms-rollback <rollback-sha>
      cd ../hms-rollback && railway up -s hms-backend-core -e prod
      ```
-3. **Check migrations first.** Read the line « migrations: additive only / destructive » in the G2 sync note (the sync record `docs/releases/<date>-sync-<n>.md`, generated by the sync-evidence workflow). If the bad release ran a database migration, the old code may not match the new schema: additive changes are safe to roll back over; a destructive or renaming migration is not. A « destructive » flag is a conservative text scan (DROP, RENAME, ALTER … TYPE, DELETE), so read the listed files before deciding. In that case do not roll back blindly: go to the database restore (§ 8bis) or fix forward. Records written before this line existed list the added migrations under « Added migrations »; read those.
+3. **Check migrations first.** Read the line « migrations: additive only / destructive » in the G2 sync note (the sync record `docs/releases/<date>-sync-<n>.md`, generated by the sync-evidence workflow). If the bad release ran a database migration, the old code may not match the new schema: additive changes are safe to roll back over; a destructive or renaming migration is not. A « destructive » flag is a conservative text scan (DROP, RENAME, TRUNCATE, DELETE, column type changes, SET NOT NULL, new constraints, a NOT NULL column without default, DO blocks), so open the listed files before deciding: if every flagged statement only relaxes the schema (for example a DROP … IF EXISTS of something the old code never used), roll back; otherwise do not roll back blindly: go to the database restore (§ 8bis) or fix forward, and call the incident commander if you cannot tell. Records written before this line existed list the added migrations under « Added migrations »; read those.
 4. Verify: health 200 on API and portal, one login, the synthetic checks green for 10 min. The scorecard G2 row shows this was rehearsed on 2026-11-26 (sync #13 back to #12 and forward).
 5. Record the bad commit and open the fix as a normal PR against `develop`. Do not re-sync until the fix is verified on dev.
 
@@ -344,6 +344,6 @@ When the table is complete, update the O5 row of `docs/qa/go-live-scorecard.md` 
 - The daily copy job for uploads and the escrow of the encryption key are unverified (O3).
 - `disaster-recovery.md` still describes the older Railway backup state; correct it after the first real prod restore drill.
 - A backup person is now named (`<BACKUP_PERSON>`, in the private copy only); until the chain is tested end to end, treat the setup as one phone plus one backup.
-- **New: the Ikoddi SMS balance is shared** with another of the owner's projects, and nothing alerts on a low balance. A follow-up is to read the balance from the Ikoddi API if it exposes one; no balance endpoint is documented publicly (the backend client only uses the send and OTP routes), so ask Ikoddi support. Until then, check the dashboard by hand (§ 5 step 1).
+- SMS and e-mail provider limits (balance, quota) are tracked in the private copy; until they are monitored, check them by hand (§ 5 step 1, § 6 step 2).
 - `SMS_PROVIDER` takes `ikoddi` (prod default since 2026-12-04) or `orange` (fallback). Add both to `railway-env-matrix.md`.
 - The `migrations:` line exists only in sync records generated after this change; earlier records need a manual read of « Added migrations ».

@@ -234,12 +234,33 @@ class SyncRecordTest(unittest.TestCase):
         self.assertIn('destructive', m.migration_line({'destructive': ['V9__x.sql'], 'migration_changes': []}))
         self.assertIn('destructive', m.migration_line({'destructive': [], 'migration_changes': [['D', m.MIGRATION_ROOT + 'V2__delete.sql']]}))
 
-    def test_destructive_pattern_flags_drop_rename_alter_type_delete_only(self):
-        for sql in ['DROP TABLE a;', 'ALTER TABLE a RENAME COLUMN b TO c;', 'ALTER TABLE a ALTER COLUMN b TYPE text;', 'delete from a;']:
-            self.assertTrue(m.DESTRUCTIVE.search(sql), sql)
-        for sql in ['ALTER TABLE a ADD COLUMN b text;', 'CREATE INDEX i ON a(b);']:
-            self.assertFalse(m.DESTRUCTIVE.search(sql), sql)
+    def test_destructive_scan_flags_changes_the_previous_code_may_not_survive(self):
+        for sql in ['DROP TABLE a;', 'ALTER TABLE a RENAME COLUMN b TO c;', 'ALTER TABLE a ALTER COLUMN b TYPE text;',
+                    'ALTER TABLE a ALTER COLUMN b SET DATA TYPE text;', 'delete from a;', 'TRUNCATE a;',
+                    'ALTER TABLE billing.invoices ALTER COLUMN payer_id SET NOT NULL;',
+                    'ALTER TABLE a ADD CONSTRAINT c CHECK (b > 0);', 'ALTER TABLE a ADD COLUMN b varchar(10) NOT NULL;',
+                    'ALTER TABLE a ADD COLUMN b numeric(10,2), ADD COLUMN c int NOT NULL;',
+                    'DO $$ BEGIN PERFORM 1; END $$;', 'DROP INDEX IF EXISTS i;']:
+            self.assertTrue(m.is_destructive(sql), sql)
+        for sql in ['ALTER TABLE a ADD COLUMN b text;', 'CREATE INDEX i ON a(b);',
+                    'ALTER TABLE a ADD COLUMN b varchar(10) NOT NULL DEFAULT \'P3\';',
+                    'CREATE TABLE t (id uuid PRIMARY KEY, p uuid REFERENCES patients(id) ON DELETE CASCADE);',
+                    'ALTER TABLE a ALTER COLUMN b DROP DEFAULT;', 'ALTER TABLE a ALTER COLUMN b DROP NOT NULL;',
+                    'ALTER TABLE a ADD COLUMN type_code text;', '-- DROP TABLE a;\nCREATE TABLE b (id int);']:
+            self.assertFalse(m.is_destructive(sql), sql)
 
+    def test_a_record_written_before_the_migration_line_still_refreshes(self):
+        data = {'number': 1, 'date': '2026-12-01', 'main': 'a' * 40, 'develop': 'b' * 40, 'rollback': 'c' * 40,
+                'migrations': [], 'destructive': [], 'migration_changes': []}
+        new = m.render(data, [], {'a' * 40: [], 'b' * 40: []})
+        old = new.replace(m.migration_line(data) + '\n\n', '')
+        self.assertNotEqual(old, new)
+        self.assertEqual(m.stable_content(old), m.stable_content(new))
+
+    def test_flagged_paths_are_shown_verbatim_in_code_spans(self):
+        line = m.migration_line({'destructive': [], 'migration_changes': [['M', m.MIGRATION_ROOT + 'V312__lab_results.sql']]})
+        self.assertIn('V312__lab_results.sql`', line)
+        self.assertNotIn('\\_', line)
 
 if __name__ == '__main__':
     unittest.main()
