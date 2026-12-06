@@ -38,6 +38,27 @@ import { refusalReason, refusedFieldReasons } from '../../shared/refusal-reason'
 import { saveResponse } from '../../shared/download-file';
 import { PriceListImportComponent } from './price-list-import.component';
 
+const IMAGING_LINK_PREFIX =
+  /^(XRAY|CT|MRI|ULTRASOUND|US|MAMMOGRAPHY|MAMMO|FLUOROSCOPY|PET|NUCLEAR_MEDICINE|INTERVENTIONAL_RADIOLOGY|DEXA|OTHER):\s*/i;
+
+/** Retain modality as a translated label rather than exposing its machine prefix. */
+export function imagingLinkModality(
+  item: Pick<PriceListItem, 'linkType' | 'linkKey' | 'linkLabel'>,
+): string {
+  if (item.linkType !== 'IMAGING_STUDY') return '';
+  const modality =
+    IMAGING_LINK_PREFIX.exec(item.linkLabel || item.linkKey || '')?.[1].toUpperCase() || '';
+  return modality === 'US' ? 'ULTRASOUND' : modality === 'MAMMO' ? 'MAMMOGRAPHY' : modality;
+}
+
+/** The prefix is displayed separately through the locale-aware modality label. */
+export function imagingLinkLabel(
+  item: Pick<PriceListItem, 'linkType' | 'linkKey' | 'linkLabel'>,
+): string {
+  const label = item.linkLabel || item.linkKey || '';
+  return item.linkType === 'IMAGING_STUDY' ? label.replace(IMAGING_LINK_PREFIX, '') : label;
+}
+
 /**
  * Today as YYYY-MM-DD in the reader's calendar: the hospital's business day
  * (Africa/Ouagadougou, UTC+0) at the desk. The server refuses a past date by
@@ -120,6 +141,8 @@ interface PriceForm {
   styleUrl: './price-list.component.scss',
 })
 export class PriceListComponent implements OnInit {
+  readonly displayLinkLabel = imagingLinkLabel;
+  readonly displayLinkModality = imagingLinkModality;
   private readonly api = inject(PriceListService);
   private readonly roleContext = inject(RoleContextService);
   private readonly toast = inject(ToastService);

@@ -21,6 +21,9 @@ export interface DrugInteractionEntry {
   drug1Name: string;
   drug2Code: string;
   drug2Name: string;
+  /** Reader-language catalogue names; never copied over the stored edit names. */
+  displayDrug1Name?: string;
+  displayDrug2Name?: string;
   severity: InteractionSeverity;
   description?: string;
   recommendation: string;

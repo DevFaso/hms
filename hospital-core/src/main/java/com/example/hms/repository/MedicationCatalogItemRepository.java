@@ -14,6 +14,12 @@ import java.util.UUID;
 @Repository
 public interface MedicationCatalogItemRepository extends JpaRepository<MedicationCatalogItem, UUID> {
 
+    /** Display names for the platform-wide interaction catalogue; never read another hospital's formulary. */
+    @Query("SELECT m FROM MedicationCatalogItem m WHERE m.hospital IS NULL AND m.active = true "
+        + "AND m.rxnormCode IN :codes ORDER BY m.nameFr, m.id")
+    java.util.List<MedicationCatalogItem> findActivePlatformByRxnormCodeIn(
+        @Param("codes") java.util.Collection<String> codes);
+
     /**
      * Go-live D2 (V385): the entry, locked for a write. An approval applies a version to the row while an
      * administrator may be editing or withdrawing it; each takes the row lock first, so the second reads what

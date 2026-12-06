@@ -1,3 +1,4 @@
+import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { DatePipe } from '@angular/common';
 import { EXPIRING_SOON_DAYS, isExpiringSoon } from './expiring-soon';
@@ -55,6 +56,7 @@ const LOT_FIELD_LABELS: Readonly<Record<string, string>> = {
     DatePipe,
     ServerTimePipe,
     CountUnitPipe,
+    EnumLabelPipe,
     RouterModule,
     FormsModule,
     TranslateModule,

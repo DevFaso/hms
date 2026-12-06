@@ -51,7 +51,7 @@ class CatalogAdapterLocalizationTest {
         IntegrationDescriptor fr = new EhrIntegrationAdapter(properties, messages).describe(Locale.FRENCH);
 
         assertThat(fr.getServiceType()).isEqualTo(PlatformServiceType.EHR);
-        assertThat(fr.getDisplayName()).isEqualTo("Interopérabilité DPI (EHR Core)");
+        assertThat(fr.getDisplayName()).isEqualTo("Échange de dossiers patients");
         assertThat(fr.getCapabilities()).contains("Réplication des événements ADT HL7 v2");
         assertThat(fr.getDefaultOwnership().getServiceLevel()).isEqualTo("24 h/24, 7 j/7");
     }
@@ -86,4 +86,17 @@ class CatalogAdapterLocalizationTest {
 
         assertThat(new BillingIntegrationAdapter(properties, messages).describe(Locale.FRENCH).isStub()).isFalse();
     }
+    @Test
+    void frenchReferenceProvidersAreExplicitSimulatorsAndKeepTheirStubFlag() {
+        for (var adapter : adapters()) {
+            var fr = adapter.describe(Locale.FRENCH);
+            assertThat(fr.getProvider()).startsWith("Simulateur").doesNotContain("Stub");
+            assertThat(fr.isStub()).isTrue();
+            assertThat(fr.getCapabilities().toString()).doesNotContain("837", "835", "ERA/EDI");
+        }
+        properties.getInventory().setProvider("Fournisseur local");
+        assertThat(new InventoryIntegrationAdapter(properties, messages).describe(Locale.FRENCH).getProvider())
+            .isEqualTo("Fournisseur local");
+    }
+
 }

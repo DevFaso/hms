@@ -15,6 +15,8 @@ export const GOVERNANCE_DEFAULT_NAMES: Readonly<Record<string, string>> = {
   'Default Data Protection Policy': 'ADMIN_GOV.DEFAULT_NAME.DATA_PROTECTION',
   'Default Audit Logging Policy': 'ADMIN_GOV.DEFAULT_NAME.AUDIT_LOGGING',
   'Audit Sensitive Operations': 'ADMIN_GOV.DEFAULT_NAME.AUDIT_SENSITIVE',
+  'Standard Security Password Policy': 'ADMIN_GOV.DEFAULT_NAME.PASSWORD_POLICY',
+  'Basic password requirements for private practice': 'ADMIN_GOV.DEFAULT_NAME.DESC_PASSWORD_POLICY',
   'Default Password Policy': 'ADMIN_GOV.DEFAULT_NAME.PASSWORD_POLICY',
   'Password Minimum Length': 'ADMIN_GOV.DEFAULT_NAME.PASSWORD_MIN_LENGTH',
   'Default Session Management Policy': 'ADMIN_GOV.DEFAULT_NAME.SESSION_MANAGEMENT',

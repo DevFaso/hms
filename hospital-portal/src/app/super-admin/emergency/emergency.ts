@@ -46,11 +46,7 @@ interface HospitalsOutcome {
   failed: boolean;
 }
 
-/**
- * Typed confirmation for a platform-wide MFA reset. Deliberately NOT
- * translated — like FORCE LOGOUT ALL, it must match exactly in every
- * locale (EMERGENCY.FORCE_MFA.RESET_ALL_PLACEHOLDER shows it).
- */
+/** Fallback for tests or an unavailable translation bundle; the displayed locale phrase takes precedence. */
 export const RESET_ALL_PHRASE = 'RESET ALL MFA';
 
 const DOWNTIME_MESSAGE_ID = 'emergency-downtime-message';
@@ -270,12 +266,16 @@ export class EmergencyComponent {
   readonly broadcastSeverity = signal<'INFO' | 'WARN' | 'CRITICAL'>('INFO');
   readonly broadcastMfa = signal('');
 
+  private confirmationPhrase(key: string, fallback: string): string {
+    const phrase = this.translate.instant(key);
+    return typeof phrase === 'string' && phrase.trim() && phrase !== key ? phrase : fallback;
+  }
+
   forceLogoutAll(): void {
-    if (this.logoutConfirm() !== 'FORCE LOGOUT ALL') {
-      // The literal 'FORCE LOGOUT ALL' phrase is intentionally NOT translated —
-      // it is a global confirmation token that must match exactly across locales,
-      // matching the placeholder shown in emergency.html
-      // (EMERGENCY.FORCE_LOGOUT.CONFIRM_PLACEHOLDER).
+    if (
+      this.logoutConfirm() !==
+      this.confirmationPhrase('EMERGENCY.FORCE_LOGOUT.CONFIRM_PLACEHOLDER', 'FORCE LOGOUT ALL')
+    ) {
       this.logoutPanel.set({
         ...FRESH_PANEL,
         error: this.translate.instant('EMERGENCY.CONFIRM_TYPED'),
@@ -314,7 +314,11 @@ export class EmergencyComponent {
   async forceMfaReenrol(): Promise<void> {
     const ids = this.mfaSelected().map((u) => u.id);
     const resetAll = ids.length === 0;
-    if (resetAll && this.mfaResetAllConfirm() !== RESET_ALL_PHRASE) {
+    if (
+      resetAll &&
+      this.mfaResetAllConfirm() !==
+        this.confirmationPhrase('EMERGENCY.FORCE_MFA.RESET_ALL_PLACEHOLDER', RESET_ALL_PHRASE)
+    ) {
       this.mfaPanel.set({
         ...FRESH_PANEL,
         error: this.translate.instant('EMERGENCY.FORCE_MFA.RESET_ALL_CONFIRM_TYPED'),

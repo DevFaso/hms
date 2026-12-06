@@ -38,7 +38,7 @@ public class BillingIntegrationAdapter extends AbstractToggleableIntegrationAdap
 
     @Override
     protected String defaultProvider(Locale locale) {
-        return "RevenueCycle Stub";
+        return text("platform.catalog.billing.provider", locale);
     }
 
     @Override

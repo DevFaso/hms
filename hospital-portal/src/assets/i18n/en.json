@@ -7052,7 +7052,12 @@
     "RELEASE_UPDATED_AT": "Last changed",
     "CANCEL_RELEASE_REASON": "Reason for cancelling",
     "CANCEL_RELEASE_KEEP": "Keep the window",
-    "CANCEL_RELEASE_TITLE": "Cancel this release window?"
+    "CANCEL_RELEASE_TITLE": "Cancel this release window?",
+    "REFERENCE_PROVIDER": {
+      "INVENTORY": "Inventory simulator",
+      "BILLING": "Billing simulator",
+      "EHR": "Patient-record simulator"
+    }
   },
   "PORTAL": {
     "VITALS": {
@@ -9070,6 +9075,24 @@
         "IN_FORCE": "In force",
         "ENDED": "Ended",
         "CANCELLED": "Withdrawn before it applied"
+      },
+      "LAB_INVENTORY_CATEGORY": {
+        "REAGENT": "Reagents",
+        "CONSUMABLE": "Consumables",
+        "SUPPLY": "Supplies",
+        "SUPPLIES": "Supplies",
+        "EQUIPMENT": "Equipment",
+        "CONTROL": "Controls",
+        "CALIBRATOR": "Calibrators",
+        "OTHER": "Other"
+      },
+      "RELEASE_ENVIRONMENT": {
+        "staging": "Staging",
+        "uat": "Acceptance testing",
+        "prod": "Production",
+        "production": "Production",
+        "dev": "Development",
+        "development": "Development"
       }
     },
     "DOCUMENTS": {

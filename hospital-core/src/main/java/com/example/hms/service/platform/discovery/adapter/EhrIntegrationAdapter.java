@@ -38,7 +38,7 @@ public class EhrIntegrationAdapter extends AbstractToggleableIntegrationAdapter 
 
     @Override
     protected String defaultProvider(Locale locale) {
-        return "FHIR Reference Sandbox";
+        return text("platform.catalog.ehr.provider", locale);
     }
 
     @Override

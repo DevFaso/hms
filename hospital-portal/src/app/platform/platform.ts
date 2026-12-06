@@ -1,3 +1,4 @@
+import { ReferenceProviderPipe } from './reference-provider.pipe';
 import { allRows } from '../shared/all-pages';
 import { InlineDiscardAskComponent } from '../shared/a11y/inline-discard-ask.component';
 import { InlineSubFormDirective } from '../shared/a11y/inline-sub-form.directive';
@@ -193,6 +194,7 @@ const RELEASE_FIELD_IDS = ['relName', 'relEnvironment', 'relStartsAt', 'relEndsA
     TranslateModule,
     EnumLabelPipe,
     OrgTextPipe,
+    ReferenceProviderPipe,
     SubmitGuardDirective,
     ModalDialogDirective,
   ],

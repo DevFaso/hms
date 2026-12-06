@@ -38,7 +38,7 @@ public class InventoryIntegrationAdapter extends AbstractToggleableIntegrationAd
 
     @Override
     protected String defaultProvider(Locale locale) {
-        return "InventoryBridge Stub";
+        return text("platform.catalog.inventory.provider", locale);
     }
 
     @Override
