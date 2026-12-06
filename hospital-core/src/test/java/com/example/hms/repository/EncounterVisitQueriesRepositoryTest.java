@@ -145,6 +145,22 @@ class EncounterVisitQueriesRepositoryTest {
             .containsExactlyInAnyOrder(visitWithoutNote.getId(), visitWithNote.getId());
     }
 
+    @Test
+    void frontDeskHistoryProjectsOnlyRealVisitsWithStableBoundedPaging() {
+        var first = encounterRepository.findFrontDeskVisitHistory(patient.getId(), hospital.getId(), PageRequest.of(0, 1));
+        assertThat(first.getContent()).extracting(com.example.hms.payload.dto.FrontDeskVisitDTO::id)
+            .containsExactly(visitWithoutNote.getId());
+        assertThat(first.hasNext()).isTrue();
+        var next = encounterRepository.findFrontDeskVisitHistory(patient.getId(), hospital.getId(), PageRequest.of(1, 1));
+        assertThat(next.getContent()).extracting(com.example.hms.payload.dto.FrontDeskVisitDTO::id)
+            .containsExactly(visitWithNote.getId());
+        assertThat(next.hasNext()).isFalse();
+        assertThat(encounterRepository.findFrontDeskVisitHistory(patient.getId(), UUID.randomUUID(), PageRequest.of(0, 25)))
+            .isEmpty();
+        assertThat(encounterRepository.findFrontDeskVisitHistory(UUID.randomUUID(), hospital.getId(), PageRequest.of(0, 25)))
+            .isEmpty();
+    }
+
     private Encounter encounter(String notes, LocalDateTime at) {
         sequence++;
         return em.persist(Encounter.builder()

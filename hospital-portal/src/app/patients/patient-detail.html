@@ -1028,6 +1028,9 @@
 
     <!-- ═══ Appointments Tab ═══ -->
     @if (activeTab() === 'appointments') {
+      @if (isFrontDeskOnly()) {
+        <app-front-desk-visit-history [patientId]="patientId" [hospitalId]="scopedHospitalId()" />
+      }
       @if (appointmentsLoading()) {
         <div class="loading-state">
           <div class="spinner"></div>
