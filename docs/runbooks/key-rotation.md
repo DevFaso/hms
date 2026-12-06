@@ -9,6 +9,10 @@ How to rotate the two application encryption keys with the versioned key ring:
 
 The two rings are independent: rotate one, the other, or both.
 
+A third ring, the **index key** ring, holds no encryption key and protects no ciphertext: its keys make
+the blind index of identifiers (a keyed hash). It is configured the same way and rotated differently;
+see "Index key" below.
+
 This runbook names variables only. Never paste a key value into a ticket, a pull request, a chat, a
 log or this file.
 
@@ -34,6 +38,10 @@ log or this file.
 | `TOTP_ENCRYPTION_KEYS` | TOTP | Further keys: `id:hex,id:hex`. Optional. |
 | `TOTP_ENCRYPTION_ACTIVE_KEY_ID` | TOTP | The id new secrets are encrypted under. Blank means `legacy`. Optional. |
 | `APP_ENCRYPTION_STARTUP_CHECK` | both | `warn` (default), `strict` or `off`. See "Startup check". |
+| `APP_INDEX_KEY` | index | The index key (Base64 of 32 bytes). Its id is `legacy`. Optional until identifier encryption is switched on. |
+| `APP_INDEX_KEYS` | index | Further index keys: `id:base64,id:base64`. Optional. |
+| `APP_INDEX_ACTIVE_KEY_ID` | index | The id new index entries are made under. Blank means `legacy`. Optional. |
+| `APP_ENCRYPTION_IDENTIFIERS_ENABLED` | field | `true` writes the identifier columns encrypted. Default `false`. Requires an index key. |
 
 Key ids: 1 to 32 letters, digits or hyphens (for example `2026-12` or `k2`). `legacy` is reserved.
 An id is never reused for a different key.
@@ -46,6 +54,7 @@ Generate a key on your own machine and put it straight into the secret store:
 ```bash
 openssl rand -base64 32   # one field-encryption key
 openssl rand -hex 32      # one TOTP key
+openssl rand -base64 32   # one index key: a new value, never a copy of an encryption key
 ```
 
 ## Endpoints
@@ -123,6 +132,47 @@ value (the variable itself must stay defined on prod and dev, where it has no de
 `TOTP_ENCRYPTION_ACTIVE_KEY_ID` names a key of `TOTP_ENCRYPTION_KEYS`. The same holds for
 `APP_ENCRYPTION_KEY` on prod once the national-identifier index no longer needs it.
 
+### Index key
+
+The index key (`APP_INDEX_KEY`) is not an encryption key. Identifier columns (names, phone numbers,
+e-mail addresses, record and policy numbers) are encrypted with the field ring like every other
+column; because ciphertext cannot be compared, each identifier that is looked up or must be unique
+also gets a **blind index**: `HMAC-SHA256(index key, label, normalised value)`, stored next to it as
+`<keyId>.<hash>`. The index key is the key of that hash.
+
+Rules:
+
+- **A key of its own.** Never the value of `APP_ENCRYPTION_KEY`, of a key in `APP_ENCRYPTION_KEYS` or
+  of a TOTP key, and never derived from one. The application refuses to start when an index key equals
+  an encryption key.
+- **Custody as for the field key**: in the secret store and in the custodian's backup, per environment.
+  What its loss or exposure means is in `docs/security/key-management.md`.
+- **Unset is allowed** while `APP_ENCRYPTION_IDENTIFIERS_ENABLED` is not `true`: nothing is indexed.
+  With the switch on and no index key, or no field-encryption key, the application refuses to start.
+- A malformed index key, a duplicate id or an unknown active id stops the start, with a message that
+  names the variable and the id, never the key.
+
+What rotating each ring does to the other:
+
+- **Rotating the field key** (the procedure above) re-encrypts the identifier columns with the rest:
+  they are found through the entity mappings. It does not touch the index: the index is made from the
+  plain value, which re-encryption does not change.
+- **Rotating the index key is a rebuild**, not a re-encryption: a hash cannot be moved to another key
+  without the value it was made from. The steps are the same four words, with a different third one:
+  1. **Stage**: add the new key to `APP_INDEX_KEYS`, deploy. The old key stays active.
+  2. **Activate**: set `APP_INDEX_ACTIVE_KEY_ID`, deploy. New entries are made under the new key;
+     lookups compute the hash under every key in the ring, so search and sign-in keep working.
+  3. **Rebuild**: rewrite every index entry under the active key, from the decrypted value.
+  4. **Retire**: when no entry names the old key, remove it from the ring.
+
+  Keep the window between 2 and 4 short and run it in a quiet period: during it, a unique index cannot
+  see a duplicate written under the other key, and only the application's own checks cover that.
+
+Status: the index key ring, the `<keyId>.<hash>` format and the lookup under every key exist. No column
+carries an index entry yet, so there is nothing to rebuild; the rebuild run and its report arrive with
+the first indexed columns, and this section gains their endpoint then. Until then, an index key can be
+replaced by setting a new value (dev first).
+
 ### Rolling back
 
 - Before step 3: remove the staged entry. Nothing was written with it.
@@ -153,6 +203,9 @@ that is not configured:
 |---|---|---|
 | Startup fails naming `…ACTIVE_KEY_ID` | The active id is not in the ring. | Add the key to the list, or correct the id. |
 | Startup fails with "must decode to exactly 32 bytes" | A key was truncated or pasted with extra characters. | Set the variable again from the secret store. |
+| Startup fails naming `APP_INDEX_KEY` or `APP_INDEX_KEYS` with "is also an encryption key" | The index key has the value of a field-encryption or TOTP key. | Generate a new index key; never copy an encryption key. |
+| Startup fails naming `app.encryption.identifiers.enabled` and `APP_INDEX_KEY` | The switch is on and no index key is configured. | Set `APP_INDEX_KEY`, or turn the switch off. |
+| Startup fails naming `app.encryption.identifiers.enabled` and `APP_ENCRYPTION_KEY` | The switch is on and no field-encryption key is configured: identifiers could not be encrypted. | Set `APP_ENCRYPTION_KEY` (or an active key in `APP_ENCRYPTION_KEYS`), or turn the switch off. |
 | `missingKeyIds` is not empty | A key was removed while values still name it. | Put the key back under the same id. |
 | `missingKeyIds` contains `(malformed)` | A stored value has a `gcm2:` / `ENC2:` prefix and no readable key id. It was not written by the application. | Find the rows by their prefix and correct them by hand. |
 | `unreadable` > 0 in a re-encryption run | The value does not decrypt with the key of its id: the key under that id is not the one that wrote it, or the value is damaged. | Check the key under that id. The run leaves such values untouched. |

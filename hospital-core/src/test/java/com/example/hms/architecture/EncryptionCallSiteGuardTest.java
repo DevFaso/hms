@@ -39,6 +39,10 @@ class EncryptionCallSiteGuardTest {
     private static final String TOTP = BASE + "security/crypto/TotpSecretEncryptor.java";
     private static final String KEY_RINGS = BASE + "security/rotation/KeyRings.java";
     private static final String NATIONAL_ID = BASE + "security/PatientNationalUniqueId.java";
+    private static final String BLIND_INDEX = BASE + "security/BlindIndex.java";
+    private static final String INDEX_KEY_HOLDER = BASE + "security/BlindIndexKeyHolder.java";
+    /** Signs outgoing webhook bodies with the subscriber's own secret: no key ring involved. */
+    private static final String WEBHOOK_SIGNER = BASE + "service/webhook/WebhookSigner.java";
     /** The tenant archive export: its own envelope and its own key, not a stored column. */
     private static final String TENANT_ARCHIVE = BASE + "service/tenant/TenantArchiveEncryptionServiceImpl.java";
 
@@ -97,6 +101,35 @@ class EncryptionCallSiteGuardTest {
             .containsExactly(NATIONAL_ID);
         assertThat(SOURCES.get(NATIONAL_ID)).as("a keyed hash, not a cipher").contains("Mac.getInstance")
             .doesNotContain("Cipher");
+    }
+
+    @Test
+    @DisplayName("the index key ring is read only by the blind index and the rotation tooling")
+    void theIndexRingIsNotReadDirectly() {
+        assertThat(filesMatching("BlindIndexKeyHolder\\s*\\.\\s*getRing\\s*\\("))
+            .as("A keyed hash of an identifier is made by BlindIndex, with the label and the normalised form"
+                + " it defines; a second call site would index the same value differently")
+            .containsExactlyInAnyOrder(BLIND_INDEX, KEY_RINGS);
+        assertThat(SOURCES.get(BLIND_INDEX)).as("a keyed hash, not a cipher, and never the encryption key")
+            .contains("Mac.getInstance").doesNotContain("Cipher").doesNotContain("EncryptionKeyHolder");
+    }
+
+    @Test
+    @DisplayName("nobody else computes a keyed hash")
+    void onlyKnownFilesComputeAnHmac() {
+        assertThat(filesMatching("Mac\\s*\\.\\s*getInstance\\s*\\("))
+            .as("An index of an identifier goes through BlindIndex and the index key ring")
+            .containsExactlyInAnyOrder(BLIND_INDEX, NATIONAL_ID, WEBHOOK_SIGNER);
+    }
+
+    @Test
+    @DisplayName("the index key properties are injected only into their holder")
+    void theIndexKeyPropertiesAreReadInOnePlace() {
+        assertThat(filesMatching("\\$\\{app\\.encryption\\.index\\.")).containsExactly(INDEX_KEY_HOLDER);
+        assertThat(filesMatching("getenv\\s*\\(\\s*\"APP_INDEX_"))
+            .as("no index key read straight from the environment").isEmpty();
+        assertThat(filesMatching("getProperty\\s*\\(\\s*\"app\\.encryption\\.index\\."))
+            .as("no index key read straight from the Environment").isEmpty();
     }
 
     @Test
