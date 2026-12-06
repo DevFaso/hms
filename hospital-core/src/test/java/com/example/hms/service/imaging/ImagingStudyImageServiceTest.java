@@ -169,6 +169,49 @@ class ImagingStudyImageServiceTest {
         return captor.getAllValues();
     }
 
+    @Test
+    void worklistCountsMatchReadableListAcrossStaffRolesAndNeverCountWithdrawnImages() {
+        ImagingReport draft = report(false, ImagingReportStatus.PRELIMINARY);
+        ImagingReport released = report(true, ImagingReportStatus.FINAL);
+        image(draft, callerId);
+        image(released, callerId);
+        image(null, callerId);
+        ImagingStudyImage withdrawn = image(null, callerId);
+        withdrawn.setWithdrawnAt(LocalDateTime.now());
+        when(reportRepository.findByImagingOrder_IdIn(any())).thenReturn(reports);
+        when(imageRepository.findForWorklistCounts(any())).thenReturn(images);
+        int roleIndex = 0;
+        long[] expectedCounts = {3L, 3L, 1L, 2L, 2L};
+        for (String[] roles : List.of(new String[]{"ROLE_DOCTOR"}, new String[]{"ROLE_RADIOLOGIST"},
+                new String[]{"ROLE_IMAGING_TECHNICIAN"}, new String[]{"ROLE_HOSPITAL_ADMIN"},
+                new String[]{"ROLE_IMAGING_TECHNICIAN", "ROLE_HOSPITAL_ADMIN"})) {
+            as(roles);
+            assertThat(service.visibleImageCounts(List.of(order)).get(order.getId())).isEqualTo(expectedCounts[roleIndex++]);
+            assertThat(service.visibleImageCounts(List.of(order)).get(order.getId()))
+                .as("same visible images as the drawer for %s", Arrays.toString(roles))
+                .isEqualTo((long) service.list(order.getId()).size());
+        }
+    }
+
+    @Test
+    void worklistCountsCheckEveryReachBeforeLoadingImageMetadata() {
+        anotherHospital();
+        assertThatThrownBy(() -> service.visibleImageCounts(List.of(order)))
+            .isInstanceOf(ResourceNotFoundException.class);
+        verify(imageRepository, never()).findForWorklistCounts(any());
+        verify(reportRepository, never()).findByImagingOrder_IdIn(any());
+    }
+
+    @Test
+    void worklistCountsUseTwoBatchReadsAndKeepZeroForAnEmptyStudy() {
+        when(reportRepository.findByImagingOrder_IdIn(any())).thenReturn(List.of());
+        when(imageRepository.findForWorklistCounts(any())).thenReturn(List.of());
+        assertThat(service.visibleImageCounts(List.of(order))).containsEntry(order.getId(), 0L);
+        verify(reportRepository).findByImagingOrder_IdIn(java.util.Set.of(order.getId()));
+        verify(imageRepository).findForWorklistCounts(java.util.Set.of(order.getId()));
+        verify(imageRepository, never()).findByImagingOrder_IdOrderByCreatedAtAsc(any());
+    }
+
     @Nested
     @DisplayName("reading follows the report")
     class Reading {

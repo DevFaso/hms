@@ -285,6 +285,11 @@
                       >{{ o.status | enumLabel: 'imagingOrderStatus' }}</span
                     >
                   }
+                  @if (o.visibleImageCount !== undefined && o.visibleImageCount !== null) {
+                    <span class="image-availability" data-testid="imaging-row-images">{{
+                      'IMAGING.VISIBLE_IMAGES' | translate: { count: o.visibleImageCount }
+                    }}</span>
+                  }
                   @if (o.authorizationPending) {
                     {{ ' '
                     }}<span

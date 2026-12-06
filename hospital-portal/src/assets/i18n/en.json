@@ -4794,7 +4794,7 @@
       "PLACED_PENDING": "Your request is recorded and waits for a physician’s authorisation. Tell the physician: the exam does not start before."
     },
     "PREAUTH_PENDING": {
-      "FLAG": "Pre-authorisation pending",
+      "FLAG": "Administrative pre-authorisation to complete",
       "BODY": "Urgent study done without its pre-authorisation number. Billing has been asked to obtain it; record the number as soon as it is known.",
       "RECORD": "Record the number",
       "RECORDED": "Pre-authorisation number recorded.",
@@ -4802,7 +4802,8 @@
       "NUMBER_REQUIRED": "Enter the pre-authorisation number."
     },
     "ORDER_VISIT": "Visit",
-    "ORDER_NO_OPEN_VISIT": "No open visit for this patient here: the order will not be linked to a visit."
+    "ORDER_NO_OPEN_VISIT": "No open visit for this patient here: the order will not be linked to a visit.",
+    "VISIBLE_IMAGES": "Viewable images: {{count}}"
   },
   "LAB": {
     "SPECIMEN_SCROLL_HINT": "Scroll horizontally to see the specimen status and all actions.",

@@ -36,6 +36,8 @@ export interface ImagingExamRecordRequest {
 }
 
 export interface ImagingOrderResponse {
+  /** Images this caller can open, not hidden attachment totals. */
+  visibleImageCount?: number | null;
   /** QA D1081: the user the server's author check compares with (shared/authorship.service). */
   authorUserId?: string | null;
 

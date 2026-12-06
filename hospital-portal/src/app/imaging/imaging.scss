@@ -809,3 +809,11 @@
   align-items: center;
   gap: 4px 6px;
 }
+
+.image-availability {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}

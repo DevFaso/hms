@@ -36,6 +36,10 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.Set;
+import java.util.HashSet;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -92,6 +96,36 @@ public class ImagingStudyImageService {
     }
 
     // ── Upload ───────────────────────────────────────────────────────────
+
+    /**
+     * Staff worklist metadata, with exactly list()'s visibility. All reaches are checked before
+     * the batch reads; hidden and withdrawn attachments are never exposed through a count.
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, Long> visibleImageCounts(List<ImagingOrder> orders) {
+        Map<UUID, Long> counts = new HashMap<>();
+        if (orders.isEmpty()) return counts;
+        Map<UUID, Reach> reaches = new HashMap<>();
+        Map<UUID, ImagingOrder> byId = new HashMap<>();
+        for (ImagingOrder order : orders) {
+            reaches.put(order.getId(), reachOf(order, MSG_ORDER_NOT_FOUND, order.getId()));
+            byId.put(order.getId(), order);
+            counts.put(order.getId(), 0L);
+        }
+        Set<UUID> releasedStudies = new HashSet<>();
+        for (ImagingReport report : reportRepository.findByImagingOrder_IdIn(byId.keySet())) {
+            if (report.isReleasedToPatient()) releasedStudies.add(report.getImagingOrder().getId());
+        }
+        for (ImagingStudyImage image : imageRepository.findForWorklistCounts(byId.keySet())) {
+            UUID orderId = image.getImagingOrder().getId();
+            ImagingOrder order = byId.get(orderId);
+            if (order != null && !image.isWithdrawn()
+                    && readable(reaches.get(orderId), image, releasedStudies.contains(orderId), order)) {
+                counts.merge(orderId, 1L, Long::sum);
+            }
+        }
+        return counts;
+    }
 
     /**
      * Attach one image to a study, or to one of its unsigned reports.
