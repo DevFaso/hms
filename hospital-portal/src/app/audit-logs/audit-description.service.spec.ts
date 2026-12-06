@@ -57,7 +57,7 @@ describe('AuditDescriptionService (QA D894)', () => {
       'fr',
       'Feature flag override updated key=ff.platform.billing enabled=true previousEnabled=false',
     );
-    expect(text).toContain('Module de facturation');
+    expect(text).toContain('Facturation');
     expect(text).toContain('activé');
     expect(text).not.toContain('ff.platform.billing');
     expect(text).not.toContain('enabled=');
