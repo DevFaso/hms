@@ -19,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ClinicalRuleTextGuardTest {
 
     private static final Pattern INTERNAL_REFERENCE = Pattern.compile(
-        "\\bD[0-9]{3,5}\\b|\\br[0-9]{2,}\\b|\\bQA\\b|"
+        "\\bD[0-9]{3,5}\\b|\\b(?-i:r)[0-9]{2,}\\b|\\bQA\\b|"
             + "\\b(?:fiche|scorecard)\\s+K[0-9]+\\b|"
             + "\\b(?:coordinateur|coordinator|coordinador)\\b",
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
@@ -54,7 +54,7 @@ class ClinicalRuleTextGuardTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"OMS LQSI", "HAS 2014", "ISO 15189:2022 §7.4.1.3", "BSH G158",
-        "Décision locale de la plateforme, provisoire", "28 novembre 2026", "version 2026-11-28.1"})
+        "CSP R4351-2", "Décision locale de la plateforme, provisoire", "28 novembre 2026", "version 2026-11-28.1"})
     void preservesSourcesLocalPolicyQualificationsAndVersionIdentifiers(String text) {
         assertThat(INTERNAL_REFERENCE.matcher(text).find()).isFalse();
         assertThat(ISO_PROSE_DATE.matcher(text).find()).isFalse();
