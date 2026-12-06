@@ -2481,7 +2481,9 @@ test.describe('r94 populated layout regressions', () => {
       const found = await auditLayout(page);
       expect(found, formatOffenders(found)).toEqual([]);
       await page.getByTestId('refund-request-open').click();
-      const backdrop = page.locator('.modal-backdrop').filter({ has: page.getByTestId('refund-request-dialog') });
+      const backdrop = page
+        .locator('.modal-backdrop')
+        .filter({ has: page.getByTestId('refund-request-dialog') });
       await expect(backdrop).toBeVisible();
       await expect.poll(() => backdrop.boundingBox()).toEqual({ x: 0, y: 0, width, height: 1000 });
     });
@@ -2571,6 +2573,46 @@ test.describe('r94 populated layout regressions', () => {
       const steps = page.locator('.workspace-steps');
       await expect(steps).toBeVisible();
       await expect(steps).not.toContainText(/1\. |2\. /);
+      const found = await auditLayout(page);
+      expect(found, formatOffenders(found)).toEqual([]);
+    });
+  }
+});
+
+test.describe('r94 hospital reading overview', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`hospital administrator reads scoped contacts at ${width}`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_HOSPITAL_ADMIN', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      const hospital = {
+        id: TEST_ID,
+        name: 'Centre hospitalier de démonstration',
+        code: 'CHD',
+        currencyCode: 'XOF',
+        effectiveTimeZone: 'Africa/Ouagadougou',
+        email: 'coordination.hospitaliere.demonstration@example.invalid',
+        phoneNumber: '+22670202020',
+        city: 'Ouagadougou',
+        country: 'BF',
+        address: 'Avenue de démonstration',
+        active: true,
+      };
+      await page.route(/\/api\/hospitals(?:\?.*)?$/, (r) => r.fulfill({ json: [hospital] }));
+      await page.route(`**/api/hospitals/${TEST_ID}`, (r) => r.fulfill({ json: hospital }));
+      await page.goto('/hospitals');
+      await page.locator('a.hospital-name').click();
+      await expect(page).toHaveURL(new RegExp(`/hospitals/${TEST_ID}/overview$`));
+      const facts = page.locator('.hospital-facts');
+      await expect(facts).toContainText('XOF');
+      await expect(facts).toContainText('Africa/Ouagadougou');
+      await expect(facts).toContainText(hospital.email);
+      await expect(
+        page.locator(
+          'app-hospital-overview input, app-hospital-overview form, app-hospital-overview button',
+        ),
+      ).toHaveCount(0);
       const found = await auditLayout(page);
       expect(found, formatOffenders(found)).toEqual([]);
     });

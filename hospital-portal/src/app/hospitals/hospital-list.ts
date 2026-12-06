@@ -1,6 +1,7 @@
 import { allRows } from '../shared/all-pages';
 import {
   Component,
+  computed,
   ElementRef,
   inject,
   OnInit,
@@ -111,6 +112,9 @@ export class HospitalListComponent implements OnInit {
    * for other roles to avoid a click that would always 403.
    */
   readonly isSuperAdmin = this.roleContext.isSuperAdmin;
+  readonly canReadOverview = computed(
+    () => !this.isSuperAdmin() && this.roleContext.hasAnyActiveRoleExactly(['ROLE_HOSPITAL_ADMIN']),
+  );
 
   hospitals = signal<HospitalResponse[]>([]);
   filtered = signal<HospitalResponse[]>([]);

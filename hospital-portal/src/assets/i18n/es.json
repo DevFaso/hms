@@ -4547,7 +4547,12 @@
     "UPDATE_FAILED": "Error al actualizar el hospital",
     "US_CANADA_ONLY": "Solo US/Canadá",
     "WEBSITE": "Sitio web",
-    "ZIP_CODE": "Código postal"
+    "ZIP_CODE": "Código postal",
+    "OVERVIEW": {
+      "TITLE": "Ficha del hospital",
+      "SUBTITLE": "Contactos y configuración del hospital en modo de lectura.",
+      "BACK": "Volver a los hospitales"
+    }
   },
   "IMAGING_IMAGES": {
     "TITLE": "Imágenes clave",

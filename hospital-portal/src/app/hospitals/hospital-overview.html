@@ -1,0 +1,58 @@
+<div class="page-container">
+  <app-page-header
+    [title]="state().hospital?.name || ('HOSPITALS.OVERVIEW.TITLE' | translate)"
+    [subtitle]="'HOSPITALS.OVERVIEW.SUBTITLE' | translate"
+    icon="local_hospital"
+    backLink="/hospitals"
+    [backLabel]="'HOSPITALS.OVERVIEW.BACK' | translate"
+  />
+  @if (state().status === 'loading') {
+    <p role="status">{{ 'HOSPITALS.LOADING' | translate }}</p>
+  }
+  @if (state().status === 'error') {
+    <div role="alert">
+      <p>{{ 'HOSPITALS.LOAD_FAILED' | translate }}</p>
+      <button class="btn-secondary" (click)="retry()">{{ 'COMMON.RETRY' | translate }}</button>
+    </div>
+  }
+  @if (state().hospital; as hospital) {
+    <dl class="hospital-facts">
+      <div>
+        <dt>{{ 'HOSPITALS.CODE' | translate }}</dt>
+        <dd>{{ hospital.code || '—' }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'PLATFORM_SETUP.HOSPITAL.CURRENCY' | translate }}</dt>
+        <dd>{{ hospital.currencyCode || '—' }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'PLATFORM_SETUP.HOSPITAL.TIME_ZONE' | translate }}</dt>
+        <dd>{{ hospital.effectiveTimeZone || hospital.timeZone || '—' }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'PATIENTS.PHONE' | translate }}</dt>
+        <dd>{{ (hospital.phoneNumber | appPhone) || '—' }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'PATIENTS.EMAIL' | translate }}</dt>
+        <dd>{{ hospital.email || '—' }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'HOSPITALS.WEBSITE' | translate }}</dt>
+        <dd>{{ hospital.website || '—' }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'HOSPITALS.ADDRESS' | translate }}</dt>
+        <dd>{{ hospital.address || '—' }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'HOSPITALS.CITY' | translate }}</dt>
+        <dd>{{ hospital.city || '—' }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'HOSPITALS.COUNTRY' | translate }}</dt>
+        <dd>{{ hospital.country || '—' }}</dd>
+      </div>
+    </dl>
+  }
+</div>

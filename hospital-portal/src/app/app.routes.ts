@@ -1103,6 +1103,15 @@ export const routes: Routes = [
           import('./hospitals/hospital-list').then((m) => m.HospitalListComponent),
       },
 
+      // Reading only; the lifecycle management route retains its own role gate.
+      {
+        path: 'hospitals/:id/overview',
+        canActivate: [RoleGuard],
+        data: { roles: ['ROLE_HOSPITAL_ADMIN'] },
+        loadComponent: () =>
+          import('./hospitals/hospital-overview').then((m) => m.HospitalOverviewComponent),
+      },
+
       // Hospital detail with Lifecycle panel (MVP-c2-frontend — see
       // docs/super-admin-gaps.md). Super-admin-only because the
       // panel can suspend / archive / schedule purge.
