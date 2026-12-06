@@ -36,6 +36,21 @@ class LegacyBloodStockAlertTextTest {
     }
 
     @Test
+    void aOneDayWindowAndOneUnitUseSingularWordingInEachLanguage() {
+        var old = "Unités disponibles : 1. Unités proches de la péremption : 1. Délai en jours : 1.";
+        for (var locale : List.of(Locale.FRENCH, Locale.ENGLISH, Locale.forLanguageTag("es"))) {
+            LocaleContextHolder.setLocale(locale);
+            var body = mapper.toDto(item("Alerte de stock sanguin : WHOLE_BLOOD, B NEGATIVE", old)).getBody();
+            String day = switch (locale.getLanguage()) {
+                case "fr" -> "1 jour";
+                case "es" -> "1 día";
+                default -> "1 day";
+            };
+            assertThat(body).contains(day).doesNotContain("les 1", "1 jours", "1 days", "1 días", "{2}");
+        }
+    }
+
+    @Test
     void theNewerFrenchStoredProductLabelAlsoChangesWithTheReader() {
         LocaleContextHolder.setLocale(Locale.ENGLISH);
         var dto = mapper.toDto(item("Alerte de stock sanguin : Concentré de globules rouges, AB négatif", BODY));

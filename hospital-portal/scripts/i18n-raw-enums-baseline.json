@@ -95,7 +95,6 @@
     "src/app/pharmacy/medication-catalog-approvals.html::version.decisionReason",
     "src/app/pharmacy/medication-catalog-approvals.html::entry.refusalReason",
     "src/app/pharmacy/medication-catalog.html::entry.refusalReason",
-    "src/app/lab/lab-inventory/lab-inventory.html::item.category",
     "src/app/lab/lab-outbox/lab-outbox.html::d.message.messageType",
     "src/app/lab/lab-outbox/lab-outbox.html::row.messageType",
     "src/app/lab/lab-outbox/lab-outbox.html::sibling.messageType",

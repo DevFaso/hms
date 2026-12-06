@@ -27,13 +27,13 @@ final class LegacyBloodStockAlertText {
         if (product == null) return stored;
         if (title) {
             String rh = List.of("POSITIVE", "positif").contains(match.group(3)) ? "POSITIVE" : "NEGATIVE";
-            return localizer.render(PREFIX + "title", List.of(NotificationLocalizer.key(PREFIX + "product." + product),
+            return localizer.render("transfusion.stock.alert.title", List.of(NotificationLocalizer.key(PREFIX + "product." + product),
                 match.group(2), NotificationLocalizer.key(PREFIX + "rh." + rh)), locale);
         }
         if (stored == null) return null;
         var body = BODY.matcher(stored);
         if (!body.matches()) return stored;
-        return localizer.render(PREFIX + "legacy.body", List.of(Integer.parseInt(body.group(1)),
+        return localizer.render("transfusion.stock.alert.legacy.body", List.of(Integer.parseInt(body.group(1)),
             Integer.parseInt(body.group(2)), Integer.parseInt(body.group(3))), locale);
     }
 
