@@ -277,8 +277,24 @@
               <td class="date-cell">
                 {{ inv.dueDate ? (inv.dueDate | serverTime | date: 'mediumDate') : '—' }}
               </td>
-              <td class="amount">{{ formatCurrency(inv.totalAmount) }}</td>
-              <td class="amount paid-amount">{{ formatCurrency(inv.amountPaid) }}</td>
+              <td class="amount">
+                {{ formatCurrency(inv.totalAmount) }}
+                @if (inv.insuranceCoverageAmount > 0) {
+                  <span class="invoice-row-breakdown" data-testid="invoice-insurer-share">{{
+                    'BILLING.INSURER_SHARE_ROW'
+                      | translate: { amount: formatCurrency(inv.insuranceCoverageAmount) }
+                  }}</span>
+                }
+              </td>
+              <td class="amount paid-amount">
+                {{ formatCurrency(inv.amountPaid) }}
+                @if ((inv.amountRefunded ?? 0) > 0) {
+                  <span class="invoice-row-breakdown" data-testid="invoice-refunded">{{
+                    'BILLING.REFUNDED_ROW'
+                      | translate: { amount: formatCurrency(inv.amountRefunded ?? 0) }
+                  }}</span>
+                }
+              </td>
               <td class="amount balance-amount">
                 {{ formatCurrency(inv.balanceDue) }}
                 @if (inv.refundDue) {

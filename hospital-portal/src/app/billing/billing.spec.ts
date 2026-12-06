@@ -147,6 +147,39 @@ describe('BillingComponent', () => {
     component = fixture.componentInstance;
   });
 
+  it('r94: the invoice list exposes insurer allocation and refunded cash without changing amounts', () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('fr', frenchCatalog);
+    translate.use('fr');
+    const insured = mockInvoice({
+      id: 'insured',
+      totalAmount: 2000,
+      amountPaid: 0,
+      balanceDue: 500,
+      insuranceCoverageAmount: 1500,
+      amountRefunded: 0,
+    });
+    const refunded = mockInvoice({
+      id: 'refunded',
+      totalAmount: 2000,
+      amountPaid: 5000,
+      balanceDue: 0,
+      insuranceCoverageAmount: 0,
+      amountRefunded: 3000,
+    });
+    billingSpy.searchInvoices.and.returnValue(of(mockPage([insured, refunded])));
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-testid="invoice-insurer-share"]')?.textContent).toContain(
+      component.formatCurrency(1500),
+    );
+    expect(root.querySelector('[data-testid="invoice-refunded"]')?.textContent).toContain(
+      component.formatCurrency(3000),
+    );
+    expect(refunded.amountPaid).toBe(5000);
+    expect(insured.balanceDue).toBe(500);
+  });
+
   it('should create', () => {
     expect(component).toBeTruthy();
   });

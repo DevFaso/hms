@@ -3073,7 +3073,8 @@
         "TOO_LARGE": "The file is larger than 1 MB. Split the price list into several files.",
         "CONCURRENT_ERROR": "Someone else has just created this code (or link) in the price list: nothing was applied. Check the file again."
       },
-      "LINK_RETIRED": "This test has no active version any more: this price no longer applies. Link it to the current test."
+      "LINK_RETIRED": "This test has no active version any more: this price no longer applies. Link it to the current test.",
+      "UNIT_PRICE_COLUMN": "Unit price"
     },
     "REFUNDS": {
       "TITLE": "Refund requests",
@@ -3336,7 +3337,9 @@
     "LINE_NOT_COVERED_HINT": "Without a price-list item, this line is not covered by insurance: the patient pays all of it.",
     "LINE_GRID_PRICE": "Price-list price on the invoice date: {{price}}",
     "LINE_GRID_PRICE_NONE": "No price-list price on the invoice date: type the price.",
-    "CREDIT_NOTE_NUMBER": "n.º {{number}}"
+    "CREDIT_NOTE_NUMBER": "n.º {{number}}",
+    "INSURER_SHARE_ROW": "Insurer share: {{amount}}",
+    "REFUNDED_ROW": "Refunded to patient: {{amount}}"
   },
   "CHAT": {
     "ACCESS_DENIED": "No tiene permiso para acceder a la mensajería.",
@@ -5776,7 +5779,7 @@
     "LAB_CRITICAL_PENDING": "Resultados críticos por repetir",
     "PHARMACY_RECONCILIATION": "Conciliación de farmacia",
     "PHARMACY_TILL_CLOSE": "Pharmacy till close",
-    "PHARMACY_BILLING_DEFERRALS": "Deferred billing (pharmacy)",
+    "PHARMACY_BILLING_DEFERRALS": "Dispenses to invoice",
     "TAX_ATTACHMENT": "Adscripción fiscal",
     "CLINICAL_RULES": "Reglas clínicas",
     "PAYER_SHARES": "Partes de aseguradoras",
@@ -6783,7 +6786,8 @@
     "MEWS_ALERT_SEVERE_SHOCK": "Índice de choque: zona roja",
     "DUPLICATE_REASON": "Motivo para mantener un expediente separado",
     "DUPLICATE_REASON_REQUIRED": "Indique un motivo antes de crear otro expediente.",
-    "DUPLICATE_REASON_HELP": "Compruebe la identidad de la persona. El motivo se conserva con la decisión; no se fusionan expedientes."
+    "DUPLICATE_REASON_HELP": "Compruebe la identidad de la persona. El motivo se conserva con la decisión; no se fusionan expedientes.",
+    "CLINICAL_DETAILS_WITHHELD": "Clinical details are restricted to the care team."
   },
   "PLATFORM": {
     "ACCESS_LOGS": "Registros de acceso",
@@ -9978,7 +9982,8 @@
     "CONSENT_GIVEN_AT_PRE_CHECK_IN": "Dado por el paciente en el registro previo; se traslada a esta visita.",
     "PHARMACY_CREDIT_DUE_CHIP": "Pharmacy credit due: {{amount}}",
     "INVOICE_BALANCE_DUE": "of which invoices",
-    "PHARMACY_CREDIT_DUE": "of which pharmacy credit « to bill » ({{count}})"
+    "PHARMACY_CREDIT_DUE": "of which pharmacy credit « to bill » ({{count}})",
+    "FLOW_LEGEND": "Indicators"
   },
   "REFERRALS": {
     "ACCEPTED": "Aceptada",

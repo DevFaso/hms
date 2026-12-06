@@ -496,7 +496,7 @@
                     class="patient-avatar"
                     [style.background]="getAvatarColor(p.firstName + p.lastName)"
                   >
-                    {{ p.firstName.charAt(0) }}{{ p.lastName.charAt(0) }}
+                    {{ getPatientInitials(p.firstName + ' ' + p.lastName) }}
                   </div>
                   <div class="patient-info">
                     <span class="patient-name">{{ p | personName }}</span>
@@ -1568,7 +1568,7 @@
                     class="patient-avatar"
                     [style.background]="getAvatarColor(p.firstName + p.lastName)"
                   >
-                    {{ p.firstName.charAt(0) }}{{ p.lastName.charAt(0) }}
+                    {{ getPatientInitials(p.firstName + ' ' + p.lastName) }}
                   </div>
                   <div class="patient-info">
                     <span class="patient-name">{{ p | personName }}</span>
@@ -2003,7 +2003,7 @@
                     class="patient-avatar"
                     [style.background]="getAvatarColor(p.firstName + p.lastName)"
                   >
-                    {{ p.firstName.charAt(0) }}{{ p.lastName.charAt(0) }}
+                    {{ getPatientInitials(p.firstName + ' ' + p.lastName) }}
                   </div>
                   <div class="patient-info">
                     <span class="patient-name">{{ p | personName }}</span>
@@ -2022,7 +2022,7 @@
        ⑤ RECEPTIONIST DASHBOARD
        ══════════════════════════════════════════ -->
   @if (!loading() && activeView() === 'receptionist') {
-    <section class="stat-strip">
+    <section class="stat-strip receptionist-stat-strip">
       <a class="stat-card" [routerLink]="linkFor('/appointments')">
         <div class="stat-icon-wrap">
           <span class="material-symbols-outlined stat-icon">calendar_today</span>
@@ -2177,7 +2177,7 @@
                     class="patient-avatar"
                     [style.background]="getAvatarColor(p.firstName + p.lastName)"
                   >
-                    {{ p.firstName.charAt(0) }}{{ p.lastName.charAt(0) }}
+                    {{ getPatientInitials(p.firstName + ' ' + p.lastName) }}
                   </div>
                   <div class="patient-info">
                     <span class="patient-name">{{ p | personName }}</span>
@@ -2822,7 +2822,7 @@
                     class="patient-avatar"
                     [style.background]="getAvatarColor(p.firstName + p.lastName)"
                   >
-                    {{ p.firstName.charAt(0) }}{{ p.lastName.charAt(0) }}
+                    {{ getPatientInitials(p.firstName + ' ' + p.lastName) }}
                   </div>
                   <div class="patient-info">
                     <span class="patient-name">{{ p | personName }}</span>
@@ -2960,7 +2960,7 @@
                     class="patient-avatar"
                     [style.background]="getAvatarColor(p.firstName + p.lastName)"
                   >
-                    {{ p.firstName.charAt(0) }}{{ p.lastName.charAt(0) }}
+                    {{ getPatientInitials(p.firstName + ' ' + p.lastName) }}
                   </div>
                   <div class="patient-info">
                     <span class="patient-name">{{ p | personName }}</span>
@@ -3098,7 +3098,7 @@
                     class="patient-avatar"
                     [style.background]="getAvatarColor(p.firstName + p.lastName)"
                   >
-                    {{ p.firstName.charAt(0) }}{{ p.lastName.charAt(0) }}
+                    {{ getPatientInitials(p.firstName + ' ' + p.lastName) }}
                   </div>
                   <div class="patient-info">
                     <span class="patient-name">{{ p | personName }}</span>
@@ -3730,7 +3730,7 @@
                   class="patient-avatar"
                   [style.background]="getAvatarColor(p.firstName + p.lastName)"
                 >
-                  {{ p.firstName.charAt(0) }}{{ p.lastName.charAt(0) }}
+                  {{ getPatientInitials(p.firstName + ' ' + p.lastName) }}
                 </div>
                 <div class="patient-info">
                   <span class="patient-name">{{ p | personName }}</span>

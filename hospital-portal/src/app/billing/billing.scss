@@ -844,3 +844,16 @@ td.line-actions > .cell-box {
   font-size: 0.8125rem;
   color: var(--danger-text, #a40e26);
 }
+
+/* r94: the list exposes existing payer/refund components without changing totals. */
+.invoice-row-breakdown {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  white-space: normal;
+}
+.detail-field > .status-badge {
+  align-self: flex-start;
+  width: fit-content;
+  max-width: 100%;
+}

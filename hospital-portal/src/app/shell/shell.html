@@ -128,7 +128,9 @@
               "
               [routerLink]="entry.item.route"
               routerLinkActive="active"
-              [routerLinkActiveOptions]="{ exact: entry.item.route === '/dashboard' }"
+              [routerLinkActiveOptions]="{
+                exact: entry.item.route === '/dashboard' || entry.item.route === '/billing',
+              }"
               draggable="true"
               [attr.aria-grabbed]="dragIndex() === entry.flatIndex"
               aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"

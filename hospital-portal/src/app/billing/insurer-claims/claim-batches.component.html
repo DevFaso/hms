@@ -163,6 +163,18 @@
                 <dt>{{ 'INSURER_CLAIMS.BATCHES.PAID' | translate }}</dt>
                 <dd class="claims-amount">{{ row.paidTotal | cfa: 'XOF' }}</dd>
               </div>
+              @if (row.rebilledTotal > 0) {
+                <div data-testid="batch-rebilled">
+                  <dt>{{ 'INSURER_CLAIMS.BATCH.REBILLED' | translate }}</dt>
+                  <dd class="claims-amount">{{ row.rebilledTotal | cfa: 'XOF' }}</dd>
+                </div>
+              }
+              @if (row.writtenOffTotal > 0) {
+                <div data-testid="batch-written-off">
+                  <dt>{{ 'INSURER_CLAIMS.BATCH.WRITTEN_OFF' | translate }}</dt>
+                  <dd class="claims-amount">{{ row.writtenOffTotal | cfa: 'XOF' }}</dd>
+                </div>
+              }
               <div>
                 <dt>{{ 'INSURER_CLAIMS.BATCHES.OUTSTANDING' | translate }}</dt>
                 <dd class="claims-amount">{{ row.outstandingTotal | cfa: 'XOF' }}</dd>

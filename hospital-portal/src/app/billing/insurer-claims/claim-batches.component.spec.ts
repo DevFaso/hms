@@ -94,6 +94,14 @@ describe('ClaimBatchesComponent (QA D3983)', () => {
     (fixture?.nativeElement as HTMLElement | undefined)?.remove();
   });
 
+  it('r94: a batch card names existing patient rebilling and write-off components', () => {
+    render(['ROLE_CLAIMS_REVIEWER'], [{ ...sent, rebilledTotal: 4200, writtenOffTotal: 240 }]);
+    expect(host().querySelector('[data-testid="batch-rebilled"]')?.textContent).toMatch(
+      /4[\s\u00a0\u202f]?200/,
+    );
+    expect(host().querySelector('[data-testid="batch-written-off"]')?.textContent).toContain('240');
+  });
+
   it('review of #1421 (F2): a deactivated payer is offered, marked, only while it still owes open shares', () => {
     render(
       ['ROLE_ACCOUNTANT'],

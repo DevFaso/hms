@@ -3038,7 +3038,7 @@
       "SAVE_FAILED": "L’enregistrement a échoué.",
       "DEACTIVATE_REASON": "Motif de la désactivation",
       "IMPORT_BUTTON": "Importer une grille (CSV)",
-      "EXPORT_BUTTON": "Exporter la grille (CSV)",
+      "EXPORT_BUTTON": "Exporter la grille en CSV",
       "EXPORT_FAILED": "La grille n’a pas pu être exportée.",
       "IMPORT": {
         "TITLE": "Importer une grille (CSV)",
@@ -3073,7 +3073,8 @@
         "TOO_LARGE": "Le fichier dépasse 1 Mo. Découpez la grille en plusieurs fichiers.",
         "CONCURRENT_ERROR": "Un autre utilisateur vient de créer ce code (ou ce lien) dans la grille : rien n’a été appliqué. Relancez la vérification."
       },
-      "LINK_RETIRED": "Ce test n’a plus de version active : ce prix ne s’applique plus. Liez-le au test actuel."
+      "LINK_RETIRED": "Ce test n’a plus de version active : ce prix ne s’applique plus. Liez-le au test actuel.",
+      "UNIT_PRICE_COLUMN": "Prix unitaire"
     },
     "REFUNDS": {
       "TITLE": "Remboursements",
@@ -3336,7 +3337,9 @@
     "LINE_NOT_COVERED_HINT": "Sans acte de la grille, cette ligne n’est pas prise en charge par l’assurance : le patient la paie en entier.",
     "LINE_GRID_PRICE": "Prix de la grille à la date de la facture : {{price}}",
     "LINE_GRID_PRICE_NONE": "Aucun prix de la grille à la date de la facture : saisissez le prix.",
-    "CREDIT_NOTE_NUMBER": "n° {{number}}"
+    "CREDIT_NOTE_NUMBER": "n° {{number}}",
+    "INSURER_SHARE_ROW": "Part assureur : {{amount}}",
+    "REFUNDED_ROW": "Remboursé au patient : {{amount}}"
   },
   "CHAT": {
     "ACCESS_DENIED": "Vous n'avez pas l'autorisation d'accéder à la messagerie.",
@@ -4120,7 +4123,7 @@
     "COL_GRAFANA": "Séries de supervision",
     "COL_STORAGE_GIB": "Stockage (Gio)",
     "COL_AMOUNT": "Montant refacturé",
-    "EXPORT_CSV": "Exporter (CSV)",
+    "EXPORT_CSV": "Exporter en CSV",
     "EXPORT_FILE": "couts-par-etablissement",
     "PERIOD": "Période affichée : du {{ from }} au {{ to }}",
     "RATE": "Tarif appliqué : {{ amount }} par événement enregistré (tarif provisoire, réglable par l’exploitant de la plateforme).",
@@ -5056,9 +5059,9 @@
     "EDIT_DEFINITION": "Modifier la définition de test",
     "EDIT_RANGES": "Modifier les plages de référence",
     "EDIT_RANGES_FOR": "Plages de référence — {{name}}",
-    "EXPORT_CSV": "Exporter CSV",
+    "EXPORT_CSV": "Exporter en CSV",
     "EXPORT_ERROR": "Échec de l'exportation. Veuillez réessayer.",
-    "EXPORT_PDF": "Exporter PDF",
+    "EXPORT_PDF": "Exporter en PDF",
     "GENDER": "Sexe",
     "GENDER_ALL": "Tous",
     "GENDER_FEMALE": "Féminin",
@@ -5776,7 +5779,7 @@
     "LAB_CRITICAL_PENDING": "Résultats critiques à relire",
     "PHARMACY_RECONCILIATION": "Rapprochement pharmacie",
     "PHARMACY_TILL_CLOSE": "Clôture de caisse pharmacie",
-    "PHARMACY_BILLING_DEFERRALS": "Reports « à facturer »",
+    "PHARMACY_BILLING_DEFERRALS": "Délivrances à facturer",
     "TAX_ATTACHMENT": "Rattachement fiscal",
     "CLINICAL_RULES": "Règles cliniques",
     "PAYER_SHARES": "Parts assureurs",
@@ -6783,7 +6786,8 @@
     "MEWS_ALERT_SEVERE_SHOCK": "Indice de choc : zone rouge",
     "DUPLICATE_REASON": "Motif pour garder un dossier séparé",
     "DUPLICATE_REASON_REQUIRED": "Indiquez un motif avant de créer un autre dossier.",
-    "DUPLICATE_REASON_HELP": "Vérifiez l’identité de la personne. Ce motif est conservé avec la décision ; aucun dossier n’est fusionné."
+    "DUPLICATE_REASON_HELP": "Vérifiez l’identité de la personne. Ce motif est conservé avec la décision ; aucun dossier n’est fusionné.",
+    "CLINICAL_DETAILS_WITHHELD": "Les détails cliniques sont réservés à l’équipe soignante."
   },
   "PLATFORM": {
     "ACCESS_LOGS": "Journaux d'accès",
@@ -9978,7 +9982,8 @@
     "CONSENT_GIVEN_AT_PRE_CHECK_IN": "Donné par le patient au pré-enregistrement ; il est reporté sur cette consultation.",
     "PHARMACY_CREDIT_DUE_CHIP": "Crédit pharmacie à facturer : {{amount}}",
     "INVOICE_BALANCE_DUE": "dont factures",
-    "PHARMACY_CREDIT_DUE": "dont crédit pharmacie « à facturer » ({{count}})"
+    "PHARMACY_CREDIT_DUE": "dont crédit pharmacie « à facturer » ({{count}})",
+    "FLOW_LEGEND": "Indicateurs"
   },
   "REFERRALS": {
     "ACCEPTED": "Acceptée",
@@ -14310,7 +14315,7 @@
     "WEEK_LABEL": "Semaine {{week}} ({{from}} – {{to}})",
     "HOSPITAL_FILTER": "Établissement",
     "HOSPITAL_FILTER_DEFAULT": "Périmètre actuel",
-    "EXPORT": "Exporter (CSV)",
+    "EXPORT": "Exporter en CSV",
     "IMMEDIATE": "Déclaration immédiate",
     "NOTIFIABLE_TITLE": "Maladies à déclaration immédiate",
     "NOTIFIABLE_CASES_ONE": "{{disease}} : {{count}} cas enregistré",
@@ -15666,7 +15671,7 @@
     "STATUS_FILTER": "Statut :",
     "ALL": "Tous",
     "REFRESH": "Actualiser",
-    "EXPORT_CSV": "Exporter CSV",
+    "EXPORT_CSV": "Exporter en CSV",
     "EXPORT_FHIR": "Exporter FHIR",
     "EMPTY": "Aucune demande à afficher.",
     "COL_CREATED": "Créée le",
@@ -16755,7 +16760,7 @@
     "RECON": {
       "TITLE": "Rapprochement de la pharmacie",
       "SUBTITLE": "Ventes, délivrances, retours, réceptions et ajustements du jour, face aux mouvements de stock et à l’argent encaissé.",
-      "EXPORT": "Exporter (CSV)",
+      "EXPORT": "Exporter en CSV",
       "EXPORT_FAILED": "L’export n’a pas pu être produit.",
       "DATE": "Jour",
       "LOAD_FAILED": "Le rapprochement n’a pas pu être chargé.",
@@ -16819,7 +16824,7 @@
       "REASON_REQUIRED": "Indiquez le motif de ce changement de prix : il est conservé dans l’historique des prix."
     },
     "DEFERRAL": {
-      "PAGE_TITLE": "Reports « à facturer »",
+      "PAGE_TITLE": "Délivrances à facturer",
       "PAGE_SUBTITLE": "Une délivrance ne sort non payée de la pharmacie que sur un report approuvé par une autre personne, sur le compte d’un séjour ouvert, ou par une dérogation d’urgence journalisée. Approuvez, refusez et revoyez-les ici.",
       "PROVISIONAL": "Règle provisoire, en attente d’approbation de la direction et du responsable financier de l’établissement.",
       "INTRO": "Cette délivrance n’est pas payée. Le pharmacien n’accorde pas de crédit : choisissez sur quelle base elle sort.",
@@ -16827,7 +16832,7 @@
       "LEGEND": "Base de la remise sans paiement",
       "OPEN_STAY": "Patient hospitalisé : le montant dû est porté au compte du séjour. Aucune approbation n’est nécessaire.",
       "UNPRICED_OPEN_STAY": "Patient hospitalisé : la délivrance sort sur le compte du séjour, sans montant tant que le prix n’est pas fixé. Le responsable du magasin est prévenu pour fixer le prix.",
-      "LOAD_FAILED": "Les reports n’ont pas pu être chargés.",
+      "LOAD_FAILED": "Les délivrances à facturer n’ont pas pu être récupérées.",
       "USE_APPROVED": "Utiliser le report approuvé",
       "APPROVED_BY": "approuvé par {{name}}",
       "ASKED_BY": "demandé par {{name}}",
@@ -18180,7 +18185,7 @@
     "MEDICINE": "Médicament",
     "MEDICINE_PLACEHOLDER": "Filtrer par nom",
     "EXPLAIN": "Un an au plus. Les transferts entre magasins ne sont pas comptés : ce ne sont pas des consommations.",
-    "EXPORT": "Exporter (CSV)",
+    "EXPORT": "Exporter en CSV",
     "NOTHING_TO_EXPORT": "Rien à exporter pour cette période.",
     "LOAD_FAILED": "Le rapport n’a pas pu être chargé.",
     "EMPTY": "Aucune sortie sur cette période.",

@@ -602,6 +602,20 @@ describe('PatientDetailComponent', () => {
     expect(component.canViewAppointments()).toBeTrue();
   });
 
+  it('r94: the empty medical-details card explains the existing front-desk restriction', () => {
+    roleContextSpy.hasAnyActiveRole.and.callFake((roles: string[]) =>
+      roles.includes('ROLE_RECEPTIONIST'),
+    );
+    fixture.detectChanges();
+    component.activeTab.set('medical');
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="medical-details-withheld"]')?.textContent).toContain(
+      'PATIENTS.CLINICAL_DETAILS_WITHHELD',
+    );
+    expect(host.querySelector('[data-testid="details-blood-group"]')).toBeNull();
+  });
+
   it('RCPT-CLIN: the front desk has no chart review and no clinical summary, and the storyboard is not asked for', () => {
     roleContextSpy.hasAnyActiveRole.and.callFake((roles: string[]) =>
       roles.includes('ROLE_RECEPTIONIST'),

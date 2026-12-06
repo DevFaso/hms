@@ -2481,7 +2481,9 @@ test.describe('r94 populated layout regressions', () => {
       const found = await auditLayout(page);
       expect(found, formatOffenders(found)).toEqual([]);
       await page.getByTestId('refund-request-open').click();
-      const backdrop = page.locator('.modal-backdrop').filter({ has: page.getByTestId('refund-request-dialog') });
+      const backdrop = page
+        .locator('.modal-backdrop')
+        .filter({ has: page.getByTestId('refund-request-dialog') });
       await expect(backdrop).toBeVisible();
       await expect.poll(() => backdrop.boundingBox()).toEqual({ x: 0, y: 0, width, height: 1000 });
     });
@@ -2573,6 +2575,219 @@ test.describe('r94 populated layout regressions', () => {
       await expect(steps).not.toContainText(/1\. |2\. /);
       const found = await auditLayout(page);
       expect(found, formatOffenders(found)).toEqual([]);
+    });
+  }
+});
+
+test.describe('r94 desk financial explanations and navigation', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`r94 invoice list explains source allocations and status stays compact @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_BILLING_SPECIALIST', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await seedBilling(page);
+      const rows = [
+        invoice(1, {
+          totalAmount: 2000,
+          amountPaid: 0,
+          balanceDue: 500,
+          insuranceCoverageAmount: 1500,
+          patientResponsibilityAmount: 500,
+          amountRefunded: 0,
+        }),
+        invoice(2, {
+          totalAmount: 2000,
+          amountPaid: 5000,
+          balanceDue: 0,
+          insuranceCoverageAmount: 0,
+          patientResponsibilityAmount: 2000,
+          amountRefunded: 3000,
+        }),
+      ];
+      await page.route('**/api/billing-invoices/search**', (route) =>
+        route.fulfill({
+          json: { content: rows, totalElements: 2, totalPages: 1, number: 0, size: 20 },
+        }),
+      );
+      await page.goto('/billing');
+      await expect(page.getByTestId('invoice-insurer-share')).toContainText('1');
+      await expect(page.getByTestId('invoice-refunded')).toContainText('3');
+      await page.locator('.view-link').first().click();
+      const badge = page.locator('.detail-panel .detail-field > .status-badge');
+      await expect(badge).toBeVisible();
+      const widths = await badge.evaluate((el) => ({
+        badge: el.getBoundingClientRect().width,
+        parent: el.parentElement!.getBoundingClientRect().width,
+      }));
+      expect(widths.badge).toBeLessThan(widths.parent - 10);
+      const found = await auditLayout(page);
+      expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+    });
+    test(`r94 batch cards expose rebilling and write-off and select one menu @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_ACCOUNTANT', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      const batch = {
+        id: TEST_ID,
+        number: 'BORD-DEMO',
+        payerId: TEST_ID,
+        payerName: 'Organisme démo',
+        status: 'PARTIALLY_SETTLED',
+        periodFrom: '2026-11-01',
+        periodTo: '2026-11-30',
+        lineCount: 1,
+        claimedTotal: 25840,
+        paidTotal: 15000,
+        outstandingTotal: 6400,
+        rebilledTotal: 4200,
+        writtenOffTotal: 240,
+        writeOffPendingTotal: 0,
+        lines: [],
+      };
+      await page.route('**/api/billing-invoices/insurer-claims/batches?*', (route) =>
+        route.fulfill({
+          json: { content: [batch], totalElements: 1, totalPages: 1, page: 0, size: 25 },
+        }),
+      );
+      await page.route(`**/api/billing-invoices/insurer-claims/batches/${TEST_ID}`, (route) =>
+        route.fulfill({ json: batch }),
+      );
+      await page.goto('/billing/bordereaux');
+      await expect(page.getByTestId('batch-rebilled')).toContainText('4');
+      await expect(page.getByTestId('batch-written-off')).toContainText('240');
+      await page.getByTestId(`claim-batch-open-${TEST_ID}`).click();
+      await expect(page.getByTestId('claim-batch-title')).toContainText('BORD-DEMO');
+      await expect(page.locator('.sidebar a.nav-item.active[href="/billing"]')).toHaveCount(0);
+      await expect(
+        page.locator('.sidebar a.nav-item.active[href="/billing/bordereaux"]'),
+      ).toHaveCount(1);
+      const found = await auditLayout(page);
+      expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+    });
+    test(`r94 price-list search and currency labels stay readable @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_BILLING_SPECIALIST', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/billing/price-list?*', (route) =>
+        route.fulfill({
+          json: [
+            {
+              id: TEST_ID,
+              hospitalId: TEST_ID,
+              code: 'DEMO',
+              label: 'Acte démo',
+              category: 'PROCEDURE',
+              active: true,
+              currentPrice: {
+                id: TEST_ID,
+                unitPrice: 150000,
+                effectiveFrom: '2026-11-01',
+                status: 'IN_FORCE',
+              },
+            },
+          ],
+        }),
+      );
+      await page.goto('/billing/tarifs');
+      await expect(page.locator('tbody tr')).toHaveCount(1);
+      await expect(page.locator('thead')).not.toContainText('Prix unitaire (F CFA)');
+      if (width === 390) {
+        const input = page.locator('#pl-filter-search');
+        const delta = await input.evaluate(
+          (el) =>
+            el.parentElement!.getBoundingClientRect().width - el.getBoundingClientRect().width,
+        );
+        expect(delta).toBeLessThanOrEqual(2);
+      }
+      const found = await auditLayout(page);
+      expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+    });
+    test(`r94 reception legends, check-in metadata and waitlist spacing @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_RECEPTIONIST', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      const item = {
+        ...DESK,
+        id: TEST_ID,
+        patientId: TEST_ID,
+        appointmentId: TEST_ID,
+        encounterId: null,
+        status: 'SCHEDULED',
+      };
+      await page.route('**/api/reception/queue**', (route) => route.fulfill({ json: [item] }));
+      await page.route('**/api/reception/flow-board**', (route) =>
+        route.fulfill({
+          json: {
+            scheduled: [item],
+            confirmed: [],
+            arrived: [],
+            inProgress: [],
+            completed: [],
+            noShow: [],
+          },
+        }),
+      );
+      await page.route('**/api/reception/waitlist**', (route) =>
+        route.fulfill({ json: [{ ...item, status: 'WAITING', departmentId: TEST_ID }] }),
+      );
+      await page.goto('/reception');
+      await page.locator('.btn-checkin').first().click();
+      const rows = page.locator('.checkin-dialog__patient-info .info-row');
+      await expect(rows.first()).toBeVisible();
+      const lefts = await rows
+        .locator('.value')
+        .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().left));
+      expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThanOrEqual(1);
+      await page.locator('.checkin-dialog .btn-close').click();
+      await page.locator('.tab-bar button').filter({ hasText: 'Tableau de flux' }).click();
+      await expect(page.locator('.flow-legend')).toContainText('assurance');
+      await expect(page.locator('.card-no-drag .material-symbols-outlined')).toHaveText('lock');
+      await page
+        .locator('.tab-bar button')
+        .filter({ hasText: /Liste d.attente/ })
+        .click();
+      const filters = page.locator('.waitlist-filters');
+      await expect(filters).toBeVisible();
+      const inset = await filters.evaluate(
+        (el) =>
+          el.getBoundingClientRect().left -
+          el.closest('.waitlist-panel')!.getBoundingClientRect().left,
+      );
+      expect(inset).toBeGreaterThanOrEqual(12);
+      const close = page
+        .locator('.waitlist-panel .actions-cell button')
+        .filter({ hasText: 'Fermer' });
+      await expect(close).toHaveClass(/btn-secondary/);
+      const found = await auditLayout(page);
+      expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+    });
+    test(`r94 reception dashboard uses all four indicator columns @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_RECEPTIONIST', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.goto('/dashboard');
+      const strip = page.locator('.receptionist-stat-strip');
+      await expect(strip.locator('.stat-card')).toHaveCount(4);
+      if (width === 1440) {
+        const gap = await strip.evaluate(
+          (el) =>
+            el.getBoundingClientRect().right - el.lastElementChild!.getBoundingClientRect().right,
+        );
+        expect(gap).toBeLessThanOrEqual(1);
+      }
+      const found = await auditLayout(page);
+      expect(found, JSON.stringify(found, null, 2)).toEqual([]);
     });
   }
 });
