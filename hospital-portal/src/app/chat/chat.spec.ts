@@ -85,6 +85,22 @@ describe('ChatComponent new-conversation picker', () => {
   describe('as a patient', () => {
     beforeEach(() => setUp(['ROLE_PATIENT']));
 
+    it('returns to the mobile list without discarding the active conversation or its unsent text', () => {
+      const conversation = {
+        conversationUserId: 'doctor-read',
+        conversationUserName: 'Praticien Test',
+      } as never;
+      component.activeConversation.set(conversation);
+      component.mobileListVisible.set(false);
+      component.messageText = 'Unsent text';
+      component.showConversationList();
+      fixture.detectChanges();
+      expect(component.mobileListVisible()).toBeTrue();
+      expect(component.activeConversation()).toBe(conversation);
+      expect(component.messageText).toBe('Unsent text');
+      httpMock.expectNone((r) => r.url === '/chat/send');
+    });
+
     it('lists the care team then the appointment clinicians, deduped, without self or /users', () => {
       openPicker();
       httpMock.expectNone((r) => r.url === '/users');

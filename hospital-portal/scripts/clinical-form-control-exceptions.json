@@ -1313,26 +1313,6 @@
     "evidence": [".form-grid input,\n.form-grid select"],
     "control": "input"
   },
-  "src/app/patient-portal/my-medical-history/my-medical-history.component.html::textarea::a1090f0c2031582b4439::0": {
-    "reason": "Existing module-specific control styling supplies padding via .notes-textarea. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".notes-textarea"],
-    "control": "textarea"
-  },
-  "src/app/patient-portal/my-medical-history/my-medical-history.component.html::textarea::0b6abeadf2c5524b9295::0": {
-    "reason": "Existing module-specific control styling supplies padding via .notes-textarea. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".notes-textarea"],
-    "control": "textarea"
-  },
-  "src/app/patient-portal/my-medical-history/my-medical-history.component.html::textarea::f630d21fa1acf58cf3e7::0": {
-    "reason": "Existing module-specific control styling supplies padding via .notes-textarea. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".notes-textarea"],
-    "control": "textarea"
-  },
-  "src/app/patient-portal/my-medical-history/my-medical-history.component.html::textarea::6dd019dcf30273f10a6f::0": {
-    "reason": "Existing module-specific control styling supplies padding via .notes-textarea. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".notes-textarea"],
-    "control": "textarea"
-  },
   "src/app/patient-portal/my-screenings/my-screenings.component.html::select::e085675f385e7689f803::0": {
     "reason": "Existing module-specific control styling supplies padding via .screen-field select. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".screen-field select"],

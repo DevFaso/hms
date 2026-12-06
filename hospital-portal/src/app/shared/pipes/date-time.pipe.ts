@@ -23,12 +23,16 @@ import { LOCALE_ID, Pipe, PipeTransform, inject } from '@angular/core';
 export class DateTimePipe implements PipeTransform {
   private readonly locale = inject(LOCALE_ID);
 
-  transform(value: Date | string | number | null | undefined): string {
+  transform(
+    value: Date | string | number | null | undefined,
+    style: 'dateTime' | 'date' = 'dateTime',
+  ): string {
     if (value === null || value === undefined || value === '') return '';
     // The date pipe's own parsing (a zone-less ISO string is local time), so a
     // value reads here exactly as it did under `date: 'medium'`.
     try {
       const day = formatDate(value, 'mediumDate', this.locale);
+      if (style === 'date') return day;
       return `${day}, ${formatDate(value, 'shortTime', this.locale)}`;
     } catch {
       return '';

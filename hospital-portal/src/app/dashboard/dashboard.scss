@@ -3482,3 +3482,21 @@ $shadow-md:
 .link-off {
   display: none !important;
 }
+
+/* r94: every patient card keeps its action beside a wrapping title. */
+.patient-dashboard-grid .card-head {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+.patient-dashboard-grid .card-title-group {
+  flex: 1;
+  min-width: 0;
+}
+.patient-dashboard-grid .card-title {
+  min-width: 0;
+  overflow-wrap: normal;
+}
+.patient-dashboard-grid .card-link {
+  flex-shrink: 0;
+  white-space: nowrap;
+}

@@ -41,4 +41,9 @@ describe('DateTimePipe (QA D1340: no seconds in a displayed date-time)', () => {
     expect(pipe.transform('')).toBe('');
     expect(pipe.transform('not a date')).toBe('');
   });
+  it('displays a date-only medication field without inventing a midnight time', () => {
+    expect(pipeFor('fr').transform('2026-11-02', 'date')).toBe('2 nov. 2026');
+    expect(pipeFor('en-US').transform('2026-11-02', 'date')).toBe('Nov 2, 2026');
+    expect(pipeFor('es').transform('2026-11-02', 'date')).toBe('2 nov 2026');
+  });
 });

@@ -1,3 +1,4 @@
+import { PluralPipe } from '../../shared/i18n/plural';
 import { BloodGroupStatusComponent } from '../../shared/blood-group-status/blood-group-status.component';
 import {
   Component,
@@ -33,6 +34,7 @@ export const CONDITION_CARD_ROWS = 5;
   selector: 'app-my-records',
   standalone: true,
   imports: [
+    PluralPipe,
     BloodGroupStatusComponent,
     ServerTimePipe,
     CommonModule,

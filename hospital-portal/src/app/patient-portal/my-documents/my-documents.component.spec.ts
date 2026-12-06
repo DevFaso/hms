@@ -55,6 +55,30 @@ describe('MyDocumentsComponent', () => {
     fixture.detectChanges();
   });
 
+  it('keeps every document reachable while drawing twenty at a time and resets after filtering', () => {
+    const docs = Array.from({ length: 60 }, (_, i) => ({
+      ...mockDoc,
+      id: `doc-${i + 1}`,
+      displayName: `Document ${i + 1}`,
+    }));
+    portalService.listDocuments.and.returnValue(of({ content: docs, totalElements: 60 }));
+    component.loadDocuments();
+    fixture.detectChanges();
+    const cards = () => fixture.nativeElement.querySelectorAll('.doc-card').length;
+    expect(cards()).toBe(20);
+    for (const expected of [40, 60]) {
+      fixture.nativeElement.querySelector('[data-testid="documents-show-more"]').click();
+      fixture.detectChanges();
+      expect(cards()).toBe(expected);
+    }
+    expect(fixture.nativeElement.textContent).toContain('Document 60');
+    expect(fixture.nativeElement.querySelector('[data-testid="documents-show-more"]')).toBeNull();
+    component.onFilterChange();
+    fixture.detectChanges();
+    expect(cards()).toBe(20);
+    expect(component.totalElements()).toBe(60);
+  });
+
   it('should create', () => {
     expect(component).toBeTruthy();
   });

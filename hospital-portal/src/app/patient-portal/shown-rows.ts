@@ -17,6 +17,10 @@ export class ShownRows<T> {
 
   constructor(private readonly rows: Signal<T[]>) {}
 
+  reset(): void {
+    this.count.set(SHOWN_ROWS_STEP);
+  }
+
   showMore(): void {
     this.count.update((n) => n + SHOWN_ROWS_STEP);
   }

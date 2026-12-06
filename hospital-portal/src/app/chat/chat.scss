@@ -788,3 +788,35 @@
     border-color: #991b1b;
   }
 }
+
+/* r94: a phone shows either the conversation list or the message pane. */
+.mobile-conv-back {
+  display: none;
+}
+@media (max-width: 768px) {
+  .chat-layout {
+    display: block;
+    height: auto;
+  }
+  .chat-layout.mobile-list .msg-area {
+    display: none;
+  }
+  .chat-layout:not(.mobile-list) .conv-sidebar {
+    display: none;
+  }
+  .conv-sidebar {
+    width: 100%;
+    max-width: 100%;
+    max-height: none;
+    height: max(24rem, calc(100dvh - 15rem));
+  }
+  .conv-empty {
+    padding: 24px 16px;
+  }
+  .msg-area {
+    height: max(24rem, calc(100dvh - 15rem));
+  }
+  .mobile-conv-back {
+    display: inline-flex;
+  }
+}
