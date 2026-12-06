@@ -106,6 +106,12 @@ final class ComputedKeys {
             keys.addAll(List.of("phoneVerification.providerRefused", "users.recovery.smsUnavailable", "users.recovery.smsFailed"));
             return keys;
         };
+        r.put("com/example/hms/mapper/LegacyBloodStockAlertText.java|PREFIX + \"product.\" + code",
+            enumValues("transfusion.stock.alert.product.", BloodProductType.class));
+        r.put("com/example/hms/mapper/LegacyBloodStockAlertText.java|PREFIX + \"product.\" + product",
+            enumValues("transfusion.stock.alert.product.", BloodProductType.class));
+        r.put("com/example/hms/mapper/LegacyBloodStockAlertText.java|PREFIX + \"rh.\" + rh",
+            enumValues("transfusion.stock.alert.rh.", com.example.hms.enums.RhFactor.class));
         r.put("com/example/hms/service/scheduled/BloodStockAlertScheduler.java|\"transfusion.stock.alert.product.\" + group.getProduct()",
             enumValues("transfusion.stock.alert.product.", BloodProductType.class));
         r.put("com/example/hms/service/scheduled/BloodStockAlertScheduler.java|\"transfusion.stock.alert.product.\" + group.getProduct() #2",

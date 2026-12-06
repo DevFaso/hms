@@ -686,8 +686,14 @@
     @case ('TRANSFUSION_PRODUCT') {
       {{ item.linkKey | enumLabel: 'bloodProductType' }}
     }
+    @case ('IMAGING_STUDY') {
+      @if (displayLinkModality(item); as modality) {
+        {{ modality | enumLabel: 'imagingModality' }} ·
+      }
+      {{ displayLinkLabel(item) }}
+    }
     @default {
-      {{ item.linkLabel || item.linkKey }}
+      {{ displayLinkLabel(item) }}
     }
   }
   <!-- QA D2700: a lab test with no active version left prices nothing: say so on the row. -->

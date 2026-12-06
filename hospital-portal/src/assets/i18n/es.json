@@ -7054,7 +7054,12 @@
     "RELEASE_UPDATED_AT": "Modificada el",
     "CANCEL_RELEASE_REASON": "Motivo de la cancelación",
     "CANCEL_RELEASE_KEEP": "Conservar la ventana",
-    "CANCEL_RELEASE_TITLE": "¿Cancelar esta ventana de despliegue?"
+    "CANCEL_RELEASE_TITLE": "¿Cancelar esta ventana de despliegue?",
+    "REFERENCE_PROVIDER": {
+      "INVENTORY": "Simulador de gestión de inventario",
+      "BILLING": "Simulador de facturación",
+      "EHR": "Simulador de historia clínica"
+    }
   },
   "PORTAL": {
     "VITALS": {
@@ -9072,6 +9077,24 @@
         "IN_FORCE": "In force",
         "ENDED": "Ended",
         "CANCELLED": "Withdrawn before it applied"
+      },
+      "LAB_INVENTORY_CATEGORY": {
+        "REAGENT": "Reactivos",
+        "CONSUMABLE": "Consumibles",
+        "SUPPLY": "Suministros",
+        "SUPPLIES": "Suministros",
+        "EQUIPMENT": "Equipamiento",
+        "CONTROL": "Controles",
+        "CALIBRATOR": "Calibradores",
+        "OTHER": "Otro"
+      },
+      "RELEASE_ENVIRONMENT": {
+        "staging": "Preproducción",
+        "uat": "Pruebas de aceptación",
+        "prod": "Producción",
+        "production": "Producción",
+        "dev": "Desarrollo",
+        "development": "Desarrollo"
       }
     },
     "DOCUMENTS": {

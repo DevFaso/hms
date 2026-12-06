@@ -26,7 +26,6 @@
     "ASSIGN_ADMIN.MESSAGE": "Message",
     "ASSIGN_ADMIN.OK": "OK",
     "AUDIT.DESCRIPTION": "Description",
-    "AUDIT_SEARCH.FILTER.RESOURCE_ID_PLACEHOLDER": "UUID",
     "BEDS.DESCRIPTION": "Description",
     "BEDS.NOTES": "Notes",
     "BED_BOARD.TYPE": "Type",
@@ -110,8 +109,6 @@
     "ELAPSED.HOURS": "{{hours}} h {{minutes}} min",
     "ELAPSED.MINUTES": "{{minutes}} min",
     "EMERGENCY.BROADCAST.MESSAGE": "Message",
-    "EMERGENCY.FORCE_LOGOUT.CONFIRM_PLACEHOLDER": "FORCE LOGOUT ALL",
-    "EMERGENCY.FORCE_MFA.RESET_ALL_PLACEHOLDER": "RESET ALL MFA",
     "EMPI.COL_PATIENT": "Patient",
     "EMPI.COL_SCORE": "Score",
     "ENCOUNTERS.DATE": "Date",
@@ -328,7 +325,6 @@
     "PLATFORM.PLACEHOLDER.URL": "https://...",
     "PLATFORM.PRODUCTION": "Production",
     "PLATFORM.SERVICES": "Services",
-    "PLATFORM.UAT": "UAT",
     "PLATFORM.VERSION": "Version",
     "PLATFORM.WEBHOOKS": "Webhooks",
     "PORTAL.APPOINTMENTS.DATE": "Date",
@@ -496,7 +492,9 @@
     "inBasket.labNormal": "Normal",
     "inBasket.messages": "Messages",
     "inBasket.resultActions.column": "Actions",
-    "inBasket.urgent": "Urgent"
+    "inBasket.urgent": "Urgent",
+    "PORTAL.ENUM.RELEASE_ENVIRONMENT.prod": "Production",
+    "PORTAL.ENUM.RELEASE_ENVIRONMENT.production": "Production"
   },
   "es": {
     "CHART.LAB_STATUS_NORMAL": "Normal",

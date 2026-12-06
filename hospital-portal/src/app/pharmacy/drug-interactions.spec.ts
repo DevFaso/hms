@@ -61,6 +61,24 @@ describe('DrugInteractionsComponent', () => {
     fixture.detectChanges();
   }
 
+  it('shows and searches catalogue display names while the edit form preserves recorded names', () => {
+    const row = entry({
+      displayDrug1Name: 'Warfarine',
+      displayDrug2Name: 'Acide acétylsalicylique',
+    });
+    setup(['ROLE_PHARMACIST'], [row]);
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="ddi-row-i-1"]').textContent,
+    ).toContain('Acide acétylsalicylique');
+    component.searchTerm.set('acétylsalicylique');
+    expect(component.filtered()).toEqual([row]);
+    component.searchTerm.set('aspirin');
+    expect(component.filtered()).toEqual([row]);
+    component.openEdit(row);
+    expect(component.form.drug1Name).toBe('warfarin');
+    expect(component.form.drug2Name).toBe('aspirin');
+  });
+
   it('loads the KB and renders a row per pair', () => {
     setup(['ROLE_PHARMACIST'], [entry({ id: 'i-1' }), entry({ id: 'i-2', severity: 'MODERATE' })]);
 

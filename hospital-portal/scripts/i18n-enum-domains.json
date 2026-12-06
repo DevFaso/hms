@@ -323,5 +323,11 @@
   },
   "referenceSource": {
     "reason": "LabTestReferenceRangeDTO.source is a free-text String (maximum 500 characters), stored as LabTestReferenceRange.source. It contains the entered guideline citation, not an enum. The asTyped pipe preserves that citation exactly; no translation vocabulary is invented."
+  },
+  "labInventoryCategory": {
+    "reason": "LabInventoryItem.category is free text. The r94 curated REAGENT/CONSUMABLE/SUPPLY/SUPPLIES/EQUIPMENT/CONTROL/CALIBRATOR/OTHER codes are labelled; asTyped preserves custom categories."
+  },
+  "releaseEnvironment": {
+    "reason": "ReleaseWindow.environment is a String; the platform picker uses staging, production, development, uat. The legacy aliases prod/dev are labelled; asTyped preserves custom environment names."
   }
 }

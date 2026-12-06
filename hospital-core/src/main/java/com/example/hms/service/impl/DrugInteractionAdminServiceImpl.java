@@ -7,6 +7,7 @@ import com.example.hms.model.medication.DrugInteraction;
 import com.example.hms.payload.dto.medication.DrugInteractionDTO;
 import com.example.hms.repository.DrugInteractionRepository;
 import com.example.hms.service.DrugInteractionAdminService;
+import com.example.hms.service.support.DrugInteractionNames;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -25,6 +26,7 @@ public class DrugInteractionAdminServiceImpl implements DrugInteractionAdminServ
 
     private final DrugInteractionRepository repository;
     private final DrugInteractionMapper mapper;
+    private final DrugInteractionNames names;
 
     @Override
     @Transactional(readOnly = true)
@@ -37,16 +39,16 @@ public class DrugInteractionAdminServiceImpl implements DrugInteractionAdminServ
         List<DrugInteraction> rows = severity != null
             ? repository.findBySeverityOrderByDrug1NameAsc(severity)
             : repository.findAll();
-        return rows.stream()
+        return names.apply(rows.stream()
             .filter(row -> !activeOnly || row.isActive())
             .map(mapper::toDTO)
-            .toList();
+            .toList());
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<DrugInteractionDTO> findForDrug(String drugCode) {
-        return repository.findInteractionsForDrug(drugCode).stream().map(mapper::toDTO).toList();
+        return names.apply(repository.findInteractionsForDrug(drugCode).stream().map(mapper::toDTO).toList());
     }
 
     @Override
@@ -68,7 +70,7 @@ public class DrugInteractionAdminServiceImpl implements DrugInteractionAdminServ
         DrugInteraction entity = new DrugInteraction();
         apply(entity, request);
         entity.setActive(true);
-        return mapper.toDTO(repository.save(entity));
+        return names.apply(mapper.toDTO(repository.save(entity)));
     }
 
     @Override
@@ -78,7 +80,7 @@ public class DrugInteractionAdminServiceImpl implements DrugInteractionAdminServ
         DrugInteraction entity = repository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException(DRUG_INTERACTION_NOT_FOUND_KEY, id));
         apply(entity, request);
-        return mapper.toDTO(repository.save(entity));
+        return names.apply(mapper.toDTO(repository.save(entity)));
     }
 
     @Override
@@ -87,7 +89,7 @@ public class DrugInteractionAdminServiceImpl implements DrugInteractionAdminServ
         DrugInteraction entity = repository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException(DRUG_INTERACTION_NOT_FOUND_KEY, id));
         entity.setActive(false);
-        return mapper.toDTO(repository.save(entity));
+        return names.apply(mapper.toDTO(repository.save(entity)));
     }
 
     @Override
@@ -96,7 +98,7 @@ public class DrugInteractionAdminServiceImpl implements DrugInteractionAdminServ
         DrugInteraction entity = repository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException(DRUG_INTERACTION_NOT_FOUND_KEY, id));
         entity.setActive(true);
-        return mapper.toDTO(repository.save(entity));
+        return names.apply(mapper.toDTO(repository.save(entity)));
     }
 
     private void validate(DrugInteractionDTO request) {

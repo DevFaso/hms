@@ -276,11 +276,11 @@
                     }}</span>
                     <div>
                       <span class="type-name">{{ serviceTypeLabel(svc.serviceType) }}</span>
-                      <span class="type-code">{{ svc.serviceType }}</span>
+                      <span class="type-code">{{ serviceTypeLabel(svc.serviceType) }}</span>
                     </div>
                   </div>
                 </td>
-                <td>{{ svc.provider || '—' }}</td>
+                <td>{{ svc.provider || '—' | referenceProvider }}</td>
                 <td>
                   <span class="status-pill" [ngClass]="serviceStatusClass(svc.status)">{{
                     svc.status | enumLabel: 'platformServiceStatus'
@@ -376,7 +376,7 @@
               }}</span>
               <div class="catalog-title-wrap">
                 <h3>{{ item.displayName }}</h3>
-                <span class="catalog-type">{{ item.serviceType }}</span>
+                <span class="catalog-type">{{ serviceTypeLabel(item.serviceType) }}</span>
               </div>
               @if (item.enabled) {
                 <span class="enabled-badge">{{ 'PLATFORM.ENABLED' | translate }}</span>
@@ -397,7 +397,8 @@
             <div class="catalog-meta">
               @if (item.provider) {
                 <span class="meta-item"
-                  ><span class="material-icons">business</span> {{ item.provider }}</span
+                  ><span class="material-icons">business</span>
+                  {{ item.provider | referenceProvider }}</span
                 >
               }
               @if (item.autoProvision) {
@@ -536,7 +537,7 @@
             <div class="release-details">
               <div class="release-detail">
                 <span class="material-icons">dns</span>
-                <span>{{ rel.environment }}</span>
+                <span>{{ rel.environment | enumLabel: 'releaseEnvironment' : 'asTyped' }}</span>
               </div>
               <div class="release-detail">
                 <span class="material-icons">schedule</span>
@@ -566,7 +567,7 @@
               <dl class="release-meta" [attr.data-test]="'release-detail-' + rel.id">
                 <div>
                   <dt>{{ 'PLATFORM.ENVIRONMENT' | translate }}</dt>
-                  <dd>{{ rel.environment }}</dd>
+                  <dd>{{ rel.environment | enumLabel: 'releaseEnvironment' : 'asTyped' }}</dd>
                 </div>
                 <div>
                   <dt>{{ 'PLATFORM.STARTS_AT' | translate }}</dt>
@@ -698,7 +699,7 @@
             <div class="detail-grid">
               <div class="detail-item">
                 <span class="detail-label">{{ 'COMMON.TYPE' | translate }}</span>
-                <span>{{ selectedService()!.serviceType }}</span>
+                <span>{{ serviceTypeLabel(selectedService()!.serviceType) }}</span>
               </div>
               <div class="detail-item">
                 <span class="detail-label">{{ 'COMMON.STATUS' | translate }}</span>
@@ -711,7 +712,7 @@
               </div>
               <div class="detail-item">
                 <span class="detail-label">{{ 'PLATFORM.PROVIDER' | translate }}</span>
-                <span>{{ selectedService()!.provider || '—' }}</span>
+                <span>{{ selectedService()!.provider || '—' | referenceProvider }}</span>
               </div>
               <div class="detail-item">
                 <span class="detail-label">{{ 'PLATFORM.BASE_URL' | translate }}</span>
@@ -1092,7 +1093,7 @@
               required
             >
               @for (t of serviceTypes; track t) {
-                <option [value]="t">{{ serviceTypeLabel(t) }} ({{ t }})</option>
+                <option [value]="t">{{ serviceTypeLabel(t) }}</option>
               }
             </select>
           </div>
@@ -1278,11 +1279,11 @@
           <div class="detail-grid">
             <div class="detail-item">
               <span class="detail-label">{{ 'PLATFORM.SERVICE_TYPE' | translate }}</span>
-              <span>{{ item.serviceType }}</span>
+              <span>{{ serviceTypeLabel(item.serviceType) }}</span>
             </div>
             <div class="detail-item">
               <span class="detail-label">{{ 'PLATFORM.PROVIDER' | translate }}</span>
-              <span>{{ item.provider || '—' }}</span>
+              <span>{{ item.provider || '—' | referenceProvider }}</span>
             </div>
             <div class="detail-item">
               <span class="detail-label">{{ 'PLATFORM.ENABLED' | translate }}</span>
