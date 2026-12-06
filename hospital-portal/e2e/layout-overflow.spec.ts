@@ -2481,7 +2481,9 @@ test.describe('r94 populated layout regressions', () => {
       const found = await auditLayout(page);
       expect(found, formatOffenders(found)).toEqual([]);
       await page.getByTestId('refund-request-open').click();
-      const backdrop = page.locator('.modal-backdrop').filter({ has: page.getByTestId('refund-request-dialog') });
+      const backdrop = page
+        .locator('.modal-backdrop')
+        .filter({ has: page.getByTestId('refund-request-dialog') });
       await expect(backdrop).toBeVisible();
       await expect.poll(() => backdrop.boundingBox()).toEqual({ x: 0, y: 0, width, height: 1000 });
     });
@@ -2573,6 +2575,77 @@ test.describe('r94 populated layout regressions', () => {
       await expect(steps).not.toContainText(/1\. |2\. /);
       const found = await auditLayout(page);
       expect(found, formatOffenders(found)).toEqual([]);
+    });
+  }
+});
+
+test.describe('r94 staff reading controls', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`r94 admission cancellation and filters @${width}`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_DOCTOR', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/admissions**', (route) =>
+        route.fulfill({
+          json: [
+            {
+              id: TEST_ID,
+              patientId: TEST_ID,
+              patientName: LONG_NAME,
+              hospitalId: TEST_ID,
+              status: 'ACTIVE',
+              admissionType: 'EMERGENCY',
+              acuityLevel: 'LEVEL_3_URGENT',
+              admissionDateTime: '2026-12-06T08:00:00Z',
+            },
+          ],
+        }),
+      );
+      await page.goto('/admissions');
+      for (const select of await page.locator('.filter-options select').all()) {
+        const size = await select.boundingBox();
+        expect(size!.width).toBeGreaterThanOrEqual(180);
+        expect(size!.x + size!.width).toBeLessThanOrEqual(width + 1);
+      }
+      const action = page.getByRole('button', { name: 'Annuler l’admission', exact: true });
+      await expect(action).toBeVisible();
+      await action.click();
+      await expect(page.getByRole('dialog')).toContainText('Annuler');
+      await expect(page.locator('#admission-cancel-reason')).toBeVisible();
+      await expect(
+        page.getByRole('dialog').getByRole('button', { name: 'Annuler l’admission', exact: true }),
+      ).toBeVisible();
+      // Confirmation is inspected; the destructive operation is never sent.
+    });
+    test(`r94 compact mobile patient identity retains safety facts @${width}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_DOCTOR', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route(`**/api/patients/${TEST_ID}*`, (route) =>
+        route.fulfill({
+          json: {
+            id: TEST_ID,
+            firstName: 'Patient',
+            lastName: 'Démo',
+            fullName: 'Patient Démo',
+            mrn: 'TEST-123',
+            gender: 'FEMALE',
+            dateOfBirth: '1990-01-01',
+            active: true,
+            bloodType: 'O+',
+          },
+        }),
+      );
+      await page.goto(`/patients/${TEST_ID}`);
+      const header = page.locator('.detail-header');
+      await expect(header).toContainText('Patient');
+      await expect(header).toContainText('TEST-123');
+      await expect(header.getByTestId('header-blood-type')).toBeVisible();
+      if (width === 390) expect((await header.boundingBox())!.height).toBeLessThan(550);
+      expect(await header.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     });
   }
 });

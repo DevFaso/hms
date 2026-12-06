@@ -2617,8 +2617,6 @@ export class DashboardComponent implements OnInit, OnDestroy {
     // Title prefix
     if (this.auth.hasAnyRole(['ROLE_DOCTOR', 'ROLE_PHYSICIAN', 'ROLE_SURGEON'])) {
       this.userTitle.set(this.t('DASHBOARD.TITLE_DOCTOR'));
-    } else if (this.auth.hasAnyRole(['ROLE_MIDWIFE'])) {
-      this.userTitle.set(this.t('DASHBOARD.TITLE_MIDWIFE'));
     } else {
       this.userTitle.set('');
     }

@@ -479,4 +479,16 @@ describe('CoverageTabComponent (P3 #21 additions)', () => {
       fixture.nativeElement.querySelector('[data-testid="other-hospital-policies"]'),
     ).toBeNull();
   });
+  it('shows one empty validity marker when both dates are absent, preserving doctor edit rights', () => {
+    fixture.detectChanges();
+    component.insurances.set([
+      { id: 'insurance-1', effectiveDate: null, expirationDate: null } as never,
+    ]);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('[data-testid="coverage-validity-empty"]')?.textContent?.trim()).toBe(
+      '—',
+    );
+    expect(component.canEdit).toBeTrue();
+  });
 });

@@ -270,7 +270,7 @@
   label {
     display: grid;
     gap: 6px;
-    flex: 1 1 140px;
+    flex: 1 1 224px;
     min-width: 0;
     font-size: 0.7rem;
     color: #52667b;
@@ -856,4 +856,14 @@ select:focus-visible {
     font-weight: 600;
     font-size: 0.88rem;
   }
+}
+
+// Keep the selected label readable without forcing the entire filter row wider.
+.filter-options label {
+  min-width: 0;
+  max-width: 100%;
+}
+.filter-options select {
+  min-width: min(100%, 14rem);
+  max-width: 100%;
 }

@@ -80,7 +80,7 @@
                   </li>
                 }
               </ul>
-            } @else {
+            } @else if (!summary()?.allergiesWithheld) {
               {{ 'PATIENT_SAFETY.NO_KNOWN_ALLERGIES' | translate }}
             }
             @if (summary()?.allergiesWithheld) {

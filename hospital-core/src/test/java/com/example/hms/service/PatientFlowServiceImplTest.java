@@ -151,6 +151,7 @@ class PatientFlowServiceImplTest {
         assertEquals("John Doe", item.getPatientName());
         assertEquals(patientId, item.getPatientId());
         assertEquals(encId, item.getEncounterId());
+        assertEquals(enc.getEncounterDate(), item.getStartedAt());
         assertEquals("IN_PROGRESS", item.getState());
         assertTrue(item.getElapsedMinutes() >= 0);
     }
@@ -507,6 +508,7 @@ class PatientFlowServiceImplTest {
         assertFalse(inProgress.isEmpty());
         PatientFlowItemDTO item = inProgress.get(0);
         assertEquals(admId, item.getAdmissionId());
+        assertEquals(adm.getAdmissionDateTime(), item.getStartedAt());
         assertEquals(admPatientId, item.getPatientId());
         assertEquals("Jane Smith", item.getPatientName());
         assertEquals("3B", item.getRoom());
