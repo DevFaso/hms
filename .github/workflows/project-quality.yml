@@ -52,8 +52,10 @@ jobs:
           fi
           files=$(git diff --name-only "$BASE...$HEAD")
           echo "$files"
-          # Backend runs unless EVERY changed file is portal-only or docs.
-          if echo "$files" | grep -qvE '^(hospital-portal/|docs/)|\.md$'; then
+          # Backend runs unless EVERY changed file is docs. Portal changes run it too: backend
+          # guard tests read portal source (i18n, routes, templates, shared constants), and a
+          # portal-only PR once merged a label one of them refuses (r94, WardTerminologyTest).
+          if echo "$files" | grep -qvE '^docs/|\.md$'; then
             echo "backend=true" >> "$GITHUB_OUTPUT"
           else
             echo "backend=false" >> "$GITHUB_OUTPUT"

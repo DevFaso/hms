@@ -28,6 +28,12 @@ class WardTerminologyTest {
     private static final Pattern SERVICE = Pattern.compile("\\bservices?\\b", Pattern.CASE_INSENSITIVE);
     private static final Path BUNDLES = Path.of("src", "main", "resources", "i18n");
     private static final Path PORTAL_FR = Path.of("..", "hospital-portal", "src", "assets", "i18n", "fr.json");
+    /**
+     * WARD keys whose "service" names the ward's parent department (the glossary's word
+     * for a department), never the ward itself. Each must say so unambiguously.
+     */
+    private static final java.util.Map<String, String> PARENT_DEPARTMENT_MENTIONS = java.util.Map.of(
+        "SEARCH_WARDS", "Rechercher une unité par nom, code ou service de rattachement");
 
     @Test
     void frenchBackendMessagesAboutAWardSayUnite() throws Exception {
@@ -61,6 +67,7 @@ class WardTerminologyTest {
         while (entry.find()) {
             if (!entry.group(1).contains("WARD")) continue;
             seen++;
+            if (entry.group(2).equals(PARENT_DEPARTMENT_MENTIONS.get(entry.group(1)))) continue;
             if (SERVICE.matcher(entry.group(2)).find()) offenders.add(entry.group(1) + "=" + entry.group(2));
         }
         assertThat(seen).as("WARD keys found in %s", PORTAL_FR.toAbsolutePath()).isGreaterThan(5);
