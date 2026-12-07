@@ -140,9 +140,6 @@ public class SensitivityTaggingServiceImpl implements SensitivityTaggingService 
     }
 
     private SensitivityTagResponseDTO describe(Encounter encounter) {
-        if (encounter == null) {
-            throw new ResourceNotFoundException(MSG_ENCOUNTER_NOT_FOUND);
-        }
         SensitivityCategory effective = classifier.effectiveCategory(encounter);
         Department department = encounter.getDepartment();
         SensitivityCategory deptDefault = department == null
