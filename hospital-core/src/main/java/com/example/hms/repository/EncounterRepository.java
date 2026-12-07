@@ -311,6 +311,13 @@ public interface EncounterRepository
         @Param("patientId") UUID patientId, @Param("hospitalId") UUID hospitalId, Pageable pageable);
 
     /**
+     * r94: the inputs of {@code SensitivityClassifier.effectiveCategory(explicit, department)}
+     * for the visits of one desk history page: [encounter id, explicit category, department].
+     */
+    @Query("SELECT e.id, e.sensitivityCategory, d FROM Encounter e LEFT JOIN e.department d WHERE e.id IN :ids")
+    List<Object[]> findSensitivityInputsByIdIn(@Param("ids") Collection<UUID> ids);
+
+    /**
      * Paged variant for the chart-review aggregator. Eagerly fetches the few
      * associations the chart-review DTO needs (staff/user, department,
      * hospital) so we avoid N+1 lookups on the rendered rows. Sort + limit

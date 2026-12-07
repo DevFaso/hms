@@ -1095,7 +1095,8 @@ export class LabComponent implements OnInit {
       next: (list) => {
         this.orders.set(list);
         this.computeStats(list);
-        this.applyFilter();
+        // A reload after an action keeps the page the user is on (clamped to the new list).
+        this.applyFilter(false);
         this.loading.set(false);
         this.openLinkedOrder(list);
       },
@@ -1132,7 +1133,7 @@ export class LabComponent implements OnInit {
     this.applyFilter();
   }
 
-  applyFilter(): void {
+  applyFilter(resetPage = true): void {
     let list = this.orders();
     const tab = this.activeTab();
     if (tab === 'pending') {
@@ -1153,7 +1154,8 @@ export class LabComponent implements OnInit {
     const priorityRank = (order: LabOrderResponse): number =>
       order.priority === 'STAT' ? 0 : order.priority === 'URGENT' ? 1 : 2;
     this.filtered.set([...list].sort((a, b) => priorityRank(a) - priorityRank(b)));
-    this.orderPage.set(0);
+    const lastPage = Math.max(0, Math.ceil(this.filtered().length / this.orderPageSize) - 1);
+    this.orderPage.set(resetPage ? 0 : Math.min(this.orderPage(), lastPage));
   }
 
   setOrderPage(page: number): void {

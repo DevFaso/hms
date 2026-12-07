@@ -22,7 +22,8 @@ public class FrontDeskVisitHistoryController {
     @GetMapping("/reception/patients/{patientId}/visit-history")
     @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_RECEPTIONIST')")
     @RestrictedChartPolicy(value = RestrictedChartPolicy.Mode.MASK,
-        reason = "D6219: administrative visit dates, types, services and statuses; no clinical content")
+        reason = "D6219: administrative visit dates, types, services and statuses; no clinical content. "
+            + "The rows carry no patient id, so the service neutralises restricted charts and sensitive visits")
     public FrontDeskVisitPageDTO read(@PathVariable UUID patientId,
                                      @RequestParam(defaultValue = "0") @Min(0) int page) {
         return history.read(patientId, page);

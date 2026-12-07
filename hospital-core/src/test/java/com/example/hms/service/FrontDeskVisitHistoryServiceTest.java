@@ -26,6 +26,9 @@ class FrontDeskVisitHistoryServiceTest {
     @Mock ActingScopeResolver scopes;
     @Mock PatientHospitalRegistrationRepository registrations;
     @Mock EncounterRepository encounters;
+    @Mock com.example.hms.repository.PatientRepository patients;
+    @Mock com.example.hms.security.chart.RestrictedChartGate chartGate;
+    @org.mockito.Spy com.example.hms.service.recordaccess.SensitivityClassifierImpl classifier;
     @InjectMocks FrontDeskVisitHistoryService history;
     private final UUID patientId = UUID.randomUUID();
     private final UUID hospitalId = UUID.randomUUID();
@@ -67,5 +70,77 @@ class FrontDeskVisitHistoryServiceTest {
             .isEqualTo("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_RECEPTIONIST')");
         assertThat(method.getAnnotation(com.example.hms.security.chart.RestrictedChartPolicy.class).value())
             .isEqualTo(com.example.hms.security.chart.RestrictedChartPolicy.Mode.MASK);
+    }
+
+    private FrontDeskVisitDTO visit(String department) {
+        return new FrontDeskVisitDTO(UUID.randomUUID(), java.time.LocalDateTime.of(2026, 12, 1, 9, 0),
+            com.example.hms.enums.EncounterType.CONSULTATION, com.example.hms.enums.EncounterStatus.COMPLETED,
+            department);
+    }
+
+    private void pageOf(FrontDeskVisitDTO... rows) {
+        when(scopes.requirePinned()).thenReturn(hospitalId);
+        when(registrations.existsByPatientIdAndHospitalId(patientId, hospitalId)).thenReturn(true);
+        var page = PageRequest.of(0, 25);
+        when(encounters.findFrontDeskVisitHistory(patientId, hospitalId, page))
+            .thenReturn(new SliceImpl<>(List.of(rows), page, false));
+    }
+
+    private static void assertNeutral(FrontDeskVisitDTO original, FrontDeskVisitDTO shown) {
+        assertThat(shown.id()).isEqualTo(original.id());
+        assertThat(shown.occurredAt()).isEqualTo(original.occurredAt());
+        assertThat(shown.status()).isEqualTo(original.status());
+        assertThat(shown.encounterType()).isNull();
+        assertThat(shown.departmentName()).isNull();
+    }
+
+    @Test
+    void aRestrictedChartReadAtTheDeskShowsOnlyWhenAndStatus() {
+        var row = visit("Service A");
+        pageOf(row);
+        when(patients.findChartRestrictedById(patientId)).thenReturn(java.util.Optional.of(true));
+        when(chartGate.isSubject()).thenReturn(false); // the receptionist is outside the restriction
+        var answer = history.read(patientId, 0);
+        assertThat(answer.items()).hasSize(1);
+        assertNeutral(row, answer.items().get(0));
+    }
+
+    @Test
+    void aRestrictedChartReadByAnAdministratorWithoutSessionIsNeutral() {
+        var row = visit("Service A");
+        pageOf(row);
+        when(patients.findChartRestrictedById(patientId)).thenReturn(java.util.Optional.of(true));
+        when(chartGate.isSubject()).thenReturn(true);
+        when(chartGate.isBlocked(patientId)).thenReturn(true);
+        assertNeutral(row, history.read(patientId, 0).items().get(0));
+    }
+
+    @Test
+    void aRestrictedChartUnderALiveSessionKeepsTheAdministrativeRow() {
+        var row = visit("Service A");
+        pageOf(row);
+        when(patients.findChartRestrictedById(patientId)).thenReturn(java.util.Optional.of(true));
+        when(chartGate.isSubject()).thenReturn(true);
+        when(chartGate.isBlocked(patientId)).thenReturn(false);
+        assertThat(history.read(patientId, 0).items()).containsExactly(row);
+    }
+
+    @Test
+    void aSensitiveVisitIsNeutralAndAnOrdinaryVisitIsUnchanged() {
+        var hiv = visit("Service A");
+        var byDepartment = visit("Service B");
+        var ordinary = visit("Service C");
+        pageOf(hiv, byDepartment, ordinary);
+        var sensitiveDepartment = new com.example.hms.model.Department();
+        sensitiveDepartment.setDefaultSensitivityCategory(com.example.hms.enums.SensitivityCategory.BEHAVIOURAL_HEALTH);
+        when(encounters.findSensitivityInputsByIdIn(List.of(hiv.id(), byDepartment.id(), ordinary.id())))
+            .thenReturn(List.of(
+                new Object[] {hiv.id(), com.example.hms.enums.SensitivityCategory.HIV, null},
+                new Object[] {byDepartment.id(), null, sensitiveDepartment},
+                new Object[] {ordinary.id(), null, new com.example.hms.model.Department()}));
+        var items = history.read(patientId, 0).items();
+        assertNeutral(hiv, items.get(0));
+        assertNeutral(byDepartment, items.get(1));
+        assertThat(items.get(2)).isEqualTo(ordinary);
     }
 }

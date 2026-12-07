@@ -6837,7 +6837,8 @@
       "LOADING": "Loading encounter history…",
       "ERROR": "Could not load encounter history.",
       "EMPTY": "No encounter recorded at this hospital.",
-      "SELECT_HOSPITAL": "Select a hospital to read this history."
+      "SELECT_HOSPITAL": "Select a hospital to read this history.",
+      "NEUTRAL_TYPE": "Visit"
     }
   },
   "PLATFORM": {

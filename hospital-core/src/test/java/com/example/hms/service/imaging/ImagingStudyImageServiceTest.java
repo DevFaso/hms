@@ -169,6 +169,35 @@ class ImagingStudyImageServiceTest {
         return captor.getAllValues();
     }
 
+    /** The count queries' predicates (see ImagingStudyImageRepository), applied to the in-memory images. */
+    private void countQueriesOverTheImages() {
+        when(imageRepository.countWorklistAll(any())).thenAnswer(call -> grouped(call.getArgument(0), "ALL"));
+        when(imageRepository.countWorklistStudyOrReleasedReport(any()))
+            .thenAnswer(call -> grouped(call.getArgument(0), "STUDY_OR_RELEASED_REPORT"));
+        when(imageRepository.countWorklistStudyOnly(any())).thenAnswer(call -> grouped(call.getArgument(0), "STUDY_ONLY"));
+        when(imageRepository.countWorklistReleased(any())).thenAnswer(call -> grouped(call.getArgument(0), "RELEASED"));
+    }
+
+    private List<Object[]> grouped(java.util.Collection<UUID> orderIds, String rule) {
+        java.util.Map<UUID, Long> counts = new java.util.HashMap<>();
+        for (ImagingStudyImage image : images) {
+            UUID orderId = image.getImagingOrder().getId();
+            if (!orderIds.contains(orderId) || image.isWithdrawn()) continue;
+            ImagingReport r = image.getImagingReport();
+            boolean studyReleased = reports.stream().anyMatch(ImagingReport::isReleasedToPatient);
+            boolean counted = switch (rule) {
+                case "ALL" -> true;
+                case "STUDY_OR_RELEASED_REPORT" -> r == null || r.isReleasedToPatient();
+                case "STUDY_ONLY" -> r == null;
+                default -> r != null ? r.isReleasedToPatient() : studyReleased;
+            };
+            if (counted) counts.merge(orderId, 1L, Long::sum);
+        }
+        List<Object[]> rows = new ArrayList<>();
+        counts.forEach((id, n) -> rows.add(new Object[] {id, n}));
+        return rows;
+    }
+
     @Test
     void worklistCountsMatchReadableListAcrossStaffRolesAndNeverCountWithdrawnImages() {
         ImagingReport draft = report(false, ImagingReportStatus.PRELIMINARY);
@@ -178,8 +207,7 @@ class ImagingStudyImageServiceTest {
         image(null, callerId);
         ImagingStudyImage withdrawn = image(null, callerId);
         withdrawn.setWithdrawnAt(LocalDateTime.now());
-        when(reportRepository.findByImagingOrder_IdIn(any())).thenReturn(reports);
-        when(imageRepository.findForWorklistCounts(any())).thenReturn(images);
+        countQueriesOverTheImages();
         when(roleValidator.hasRole(callerId, hospitalId, "IMAGING_TECHNICIAN")).thenAnswer(call ->
             SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
                 .anyMatch(authority -> "ROLE_IMAGING_TECHNICIAN".equals(authority.getAuthority())));
@@ -197,28 +225,51 @@ class ImagingStudyImageServiceTest {
     }
 
     @Test
-    void worklistCountsCheckEveryReachBeforeLoadingImageMetadata() {
+    void worklistCountsCheckEveryReachBeforeAnyCountQuery() {
         anotherHospital();
         assertThatThrownBy(() -> service.visibleImageCounts(List.of(order)))
             .isInstanceOf(ResourceNotFoundException.class);
-        verify(imageRepository, never()).findForWorklistCounts(any());
-        verify(reportRepository, never()).findByImagingOrder_IdIn(any());
+        org.mockito.Mockito.verifyNoInteractions(imageRepository);
     }
 
     @Test
-    void worklistCountsUseTwoBatchReadsAndKeepZeroForAnEmptyStudy() {
-        when(reportRepository.findByImagingOrder_IdIn(any())).thenReturn(List.of());
-        when(imageRepository.findForWorklistCounts(any())).thenReturn(List.of());
+    void worklistCountsAreOneAggregateQueryAndKeepZeroForAnEmptyStudy() {
         ImagingOrder other = new ImagingOrder();
         other.setId(UUID.randomUUID());
         other.setHospital(order.getHospital());
         other.setPatient(patient);
         assertThat(service.visibleImageCounts(List.of(order, other)))
             .containsEntry(order.getId(), 0L).containsEntry(other.getId(), 0L);
-        var ids = java.util.Set.of(order.getId(), other.getId());
-        verify(reportRepository).findByImagingOrder_IdIn(ids);
-        verify(imageRepository).findForWorklistCounts(ids);
+        verify(imageRepository).countWorklistAll(List.of(order.getId(), other.getId()));
         verify(imageRepository, never()).findByImagingOrder_IdOrderByCreatedAtAsc(any());
+        verify(reportRepository, never()).findByImagingOrder_IdIn(any());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void worklistCountsBindOnlyTheRenderedIdsInChunksUnderTheBindLimit() {
+        List<ImagingOrder> rendered = new ArrayList<>();
+        for (int i = 0; i < 2 * ImagingStudyImageService.WORKLIST_COUNT_CHUNK + 1; i++) {
+            ImagingOrder study = new ImagingOrder();
+            study.setId(UUID.randomUUID());
+            study.setHospital(order.getHospital());
+            rendered.add(study);
+        }
+        UUID counted = rendered.get(ImagingStudyImageService.WORKLIST_COUNT_CHUNK + 5).getId();
+        when(imageRepository.countWorklistAll(any())).thenAnswer(call ->
+            ((java.util.Collection<UUID>) call.getArgument(0)).contains(counted)
+                ? List.<Object[]>of(new Object[] {counted, 4L}) : List.<Object[]>of());
+
+        var counts = service.visibleImageCounts(rendered);
+
+        ArgumentCaptor<java.util.Collection<UUID>> bound = ArgumentCaptor.forClass(java.util.Collection.class);
+        verify(imageRepository, org.mockito.Mockito.times(3)).countWorklistAll(bound.capture());
+        assertThat(bound.getAllValues()).extracting(java.util.Collection::size)
+            .containsExactly(ImagingStudyImageService.WORKLIST_COUNT_CHUNK, ImagingStudyImageService.WORKLIST_COUNT_CHUNK, 1);
+        assertThat(bound.getAllValues().stream().flatMap(java.util.Collection::stream).toList())
+            .containsExactlyElementsOf(rendered.stream().map(ImagingOrder::getId).toList());
+        assertThat(counts).hasSize(rendered.size()).containsEntry(counted, 4L);
+        assertThat(counts.values().stream().mapToLong(Long::longValue).sum()).isEqualTo(4L);
     }
 
     @Test
@@ -245,8 +296,6 @@ class ImagingStudyImageServiceTest {
             study.setHospital(i % 2 == 0 ? order.getHospital() : secondHospital);
             orders.add(study);
         }
-        when(reportRepository.findByImagingOrder_IdIn(any())).thenReturn(List.of());
-        when(imageRepository.findForWorklistCounts(any())).thenReturn(List.of());
 
         assertThat(reader.visibleImageCounts(orders)).hasSize(40).allSatisfy((id, count) -> assertThat(count).isZero());
 
@@ -254,8 +303,7 @@ class ImagingStudyImageServiceTest {
         verify(assignments).existsActiveByUserAndHospitalAndAnyRoleCode(eq(callerId), eq(secondHospitalId), any());
         org.mockito.Mockito.verifyNoMoreInteractions(assignments);
         verify(resolver).current();
-        verify(reportRepository).findByImagingOrder_IdIn(any());
-        verify(imageRepository).findForWorklistCounts(any());
+        verify(imageRepository).countWorklistAll(any());
     }
 
     @Test
@@ -268,19 +316,20 @@ class ImagingStudyImageServiceTest {
         other.setHospital(order.getHospital());
         other.setPerformedByUserId(UUID.randomUUID());
         ImagingReport released = report(true, ImagingReportStatus.FINAL);
-        ImagingStudyImage mine = image(released, callerId);
+        image(released, callerId);
         ImagingStudyImage theirs = image(released, callerId);
         theirs.setImagingOrder(other);
-        when(reportRepository.findByImagingOrder_IdIn(any())).thenReturn(List.of());
-        when(imageRepository.findForWorklistCounts(any())).thenReturn(List.of(mine, theirs));
+        countQueriesOverTheImages();
 
         assertThat(service.visibleImageCounts(List.of(order, other)))
             .containsEntry(order.getId(), 1L).containsEntry(other.getId(), 0L);
+        verify(imageRepository).countWorklistStudyOrReleasedReport(List.of(order.getId()));
+        verify(imageRepository).countWorklistStudyOnly(List.of(other.getId()));
         verify(roleValidator).hasRole(callerId, hospitalId, "IMAGING_TECHNICIAN");
     }
 
     @Test
-    void worklistPatientOwnershipRemainsPerStudyBeforeBatchReads() {
+    void worklistPatientOwnershipRemainsPerStudyBeforeAnyCountQuery() {
         as("ROLE_PATIENT");
         when(subjectReadGuard.isPatientOnly(any())).thenReturn(true);
         when(subjectReadGuard.callerOwns(patient)).thenReturn(true);
@@ -294,8 +343,7 @@ class ImagingStudyImageServiceTest {
             .isInstanceOf(ResourceNotFoundException.class);
         verify(subjectReadGuard).callerOwns(patient);
         verify(subjectReadGuard).callerOwns(somebodyElse);
-        verify(imageRepository, never()).findForWorklistCounts(any());
-        verify(reportRepository, never()).findByImagingOrder_IdIn(any());
+        org.mockito.Mockito.verifyNoInteractions(imageRepository);
     }
 
     @Nested

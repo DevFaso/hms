@@ -161,6 +161,16 @@ class EncounterVisitQueriesRepositoryTest {
             .isEmpty();
     }
 
+    @Test
+    void frontDeskSensitivityInputsAreTheExplicitTagAndTheDepartment() {
+        var rows = encounterRepository.findSensitivityInputsByIdIn(java.util.List.of(visitWithNote.getId()));
+        assertThat(rows).singleElement().satisfies(row -> {
+            assertThat(row[0]).isEqualTo(visitWithNote.getId());
+            assertThat(row[1]).isNull();
+            assertThat(row[2]).isNull();
+        });
+    }
+
     private Encounter encounter(String notes, LocalDateTime at) {
         sequence++;
         return em.persist(Encounter.builder()

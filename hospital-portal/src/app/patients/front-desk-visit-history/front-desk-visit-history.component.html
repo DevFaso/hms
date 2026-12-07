@@ -22,7 +22,13 @@
               </div>
               <div>
                 <dt>{{ 'COMMON.TYPE' | translate }}</dt>
-                <dd>{{ visit.encounterType | enumLabel: 'encounterType' }}</dd>
+                <dd>
+                  @if (visit.encounterType) {
+                    {{ visit.encounterType | enumLabel: 'encounterType' }}
+                  } @else {
+                    {{ 'PATIENTS.VISIT_HISTORY.NEUTRAL_TYPE' | translate }}
+                  }
+                </dd>
               </div>
               <div>
                 <dt>{{ 'RECEPTION.DEPARTMENT' | translate }}</dt>

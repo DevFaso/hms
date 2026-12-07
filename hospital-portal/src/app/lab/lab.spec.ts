@@ -211,6 +211,17 @@ describe('LabComponent — performing laboratory', () => {
     expect(component.pagedOrders().length).toBe(20);
   });
 
+  it('keeps the display page across a reload after an action, clamped to the new list', async () => {
+    const rows = Array.from({ length: 45 }, (_, i) => order({ id: 'reload-' + i }));
+    await setup(['ROLE_DOCTOR'], rows);
+    component.setOrderPage(1);
+    component.loadOrders();
+    expect(component.orderPage()).toBe(1);
+    labService.listOrders.and.returnValue(of(rows.slice(0, 5)));
+    component.loadOrders();
+    expect(component.orderPage()).toBe(0);
+  });
+
   it('reveals a deep-linked order on its display page before opening the drawer', async () => {
     const rows = Array.from({ length: 45 }, (_, i) => order({ id: 'linked-' + i }));
     await setup(['ROLE_DOCTOR'], rows, HOSPITAL_A, { order: 'linked-43' });

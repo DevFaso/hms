@@ -35,11 +35,11 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
-import java.util.Set;
-import java.util.HashSet;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -97,35 +97,59 @@ public class ImagingStudyImageService {
 
     // ── Upload ───────────────────────────────────────────────────────────
 
+    /** Ids bound per count query: well under every database's bind-parameter limit. */
+    static final int WORKLIST_COUNT_CHUNK = 1000;
+
+    /** Which of readable()'s rules a reader applies to one study's images (r94: counted in the database). */
+    enum WorklistCount { ALL, STUDY_OR_RELEASED_REPORT, STUDY_ONLY, RELEASED }
+
     /**
      * Staff worklist metadata, with exactly list()'s visibility. All reaches are checked before
-     * the batch reads; hidden and withdrawn attachments are never exposed through a count.
+     * any count query; hidden and withdrawn attachments are never exposed through a count.
+     * r94: the counts are aggregated in the database (one GROUP BY per rule, at most
+     * {@link #WORKLIST_COUNT_CHUNK} ids per query), never by loading the images.
      */
     @Transactional(readOnly = true)
     public Map<UUID, Long> visibleImageCounts(List<ImagingOrder> orders) {
         Map<UUID, Long> counts = new HashMap<>();
         if (orders.isEmpty()) return counts;
         ReadScope readScope = readScope();
-        Map<UUID, Reach> reaches = new HashMap<>();
-        Map<UUID, ImagingOrder> byId = new HashMap<>();
+        Map<WorklistCount, List<UUID>> byRule = new EnumMap<>(WorklistCount.class);
         for (ImagingOrder order : orders) {
-            reaches.put(order.getId(), reachWithinScope(order, MSG_ORDER_NOT_FOUND, order.getId(), readScope));
-            byId.put(order.getId(), order);
+            Reach reach = reachWithinScope(order, MSG_ORDER_NOT_FOUND, order.getId(), readScope);
+            byRule.computeIfAbsent(worklistCount(reach, order), ignored -> new ArrayList<>()).add(order.getId());
             counts.put(order.getId(), 0L);
         }
-        Set<UUID> releasedStudies = new HashSet<>();
-        for (ImagingReport report : reportRepository.findByImagingOrder_IdIn(byId.keySet())) {
-            if (report.isReleasedToPatient()) releasedStudies.add(report.getImagingOrder().getId());
-        }
-        for (ImagingStudyImage image : imageRepository.findForWorklistCounts(byId.keySet())) {
-            UUID orderId = image.getImagingOrder().getId();
-            ImagingOrder order = byId.get(orderId);
-            if (order != null && !image.isWithdrawn()
-                    && readable(reaches.get(orderId), image, releasedStudies.contains(orderId), order)) {
-                counts.merge(orderId, 1L, Long::sum);
+        for (Map.Entry<WorklistCount, List<UUID>> rule : byRule.entrySet()) {
+            List<UUID> ids = rule.getValue();
+            for (int from = 0; from < ids.size(); from += WORKLIST_COUNT_CHUNK) {
+                List<UUID> chunk = List.copyOf(ids.subList(from, Math.min(from + WORKLIST_COUNT_CHUNK, ids.size())));
+                for (Object[] row : countQuery(rule.getKey(), chunk)) {
+                    counts.put((UUID) row[0], ((Number) row[1]).longValue());
+                }
             }
         }
         return counts;
+    }
+
+    /** readable(), per study: the rule depends on the reach and, for a technician, on who performed it. */
+    private WorklistCount worklistCount(Reach reach, ImagingOrder order) {
+        return switch (reach) {
+            case CLINICAL -> WorklistCount.ALL;
+            case TECHNICIAN_ADMIN -> WorklistCount.STUDY_OR_RELEASED_REPORT;
+            case TECHNICIAN -> performedByCaller(order)
+                ? WorklistCount.STUDY_OR_RELEASED_REPORT : WorklistCount.STUDY_ONLY;
+            case ADMIN, AS_PATIENT -> WorklistCount.RELEASED;
+        };
+    }
+
+    private List<Object[]> countQuery(WorklistCount rule, List<UUID> ids) {
+        return switch (rule) {
+            case ALL -> imageRepository.countWorklistAll(ids);
+            case STUDY_OR_RELEASED_REPORT -> imageRepository.countWorklistStudyOrReleasedReport(ids);
+            case STUDY_ONLY -> imageRepository.countWorklistStudyOnly(ids);
+            case RELEASED -> imageRepository.countWorklistReleased(ids);
+        };
     }
 
     /**

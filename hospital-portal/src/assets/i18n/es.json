@@ -4828,7 +4828,7 @@
       "PLACED_PENDING": "Su solicitud queda registrada y espera la autorización de un médico. Avise al médico: el examen no comienza antes."
     },
     "PREAUTH_PENDING": {
-      "FLAG": "Administrative pre-authorisation to complete",
+      "FLAG": "Autorización previa administrativa por completar",
       "BODY": "Estudio urgente realizado sin su número de autorización previa. Facturación debe obtenerla; registre el número en cuanto se conozca.",
       "RECORD": "Registrar el número",
       "RECORDED": "Número de autorización previa registrado.",
@@ -4837,7 +4837,7 @@
     },
     "ORDER_VISIT": "Visita",
     "ORDER_NO_OPEN_VISIT": "No hay ninguna visita abierta para este paciente aquí: la solicitud no se vinculará a ninguna visita.",
-    "VISIBLE_IMAGES": "Viewable images: {{count}}"
+    "VISIBLE_IMAGES": "Imágenes consultables: {{count}}"
   },
   "LAB": {
     "SPECIMEN_SCROLL_HINT": "Desplácese horizontalmente para ver el estado de la muestra y todas las acciones.",
@@ -6837,7 +6837,8 @@
       "LOADING": "Cargando el historial de consultas…",
       "ERROR": "No se pudo cargar el historial de consultas.",
       "EMPTY": "No hay consultas registradas en este centro.",
-      "SELECT_HOSPITAL": "Seleccione un centro para consultar este historial."
+      "SELECT_HOSPITAL": "Seleccione un centro para consultar este historial.",
+      "NEUTRAL_TYPE": "Visita"
     }
   },
   "PLATFORM": {
