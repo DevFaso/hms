@@ -90,6 +90,10 @@ describe('EmergencyComponent — MFA-reset picker', () => {
     component.logoutConfirm.set('FORCE LOGOUT ALL');
     component.forceLogoutAll();
     expect(controls.forceLogoutAll).not.toHaveBeenCalled();
+    component.logoutConfirm.set('  deconnecter   tout le monde ');
+    component.forceLogoutAll();
+    expect(controls.forceLogoutAll).toHaveBeenCalledTimes(1);
+    controls.forceLogoutAll.calls.reset();
     component.logoutConfirm.set(fr.EMERGENCY.FORCE_LOGOUT.CONFIRM_PLACEHOLDER);
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('#emergency-logout-confirm').placeholder).toBe(

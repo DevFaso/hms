@@ -50,6 +50,17 @@ interface HospitalsOutcome {
 /** Fallback for tests or an unavailable translation bundle; the displayed locale phrase takes precedence. */
 export const RESET_ALL_PHRASE = 'RESET ALL MFA';
 
+/** Accents, case, apostrophe style and spacing removed: what a typed confirmation is compared on. */
+export function comparablePhrase(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[\u2019\u02BC]/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toUpperCase();
+}
+
 const DOWNTIME_MESSAGE_ID = 'emergency-downtime-message';
 
 @Component({
@@ -272,10 +283,21 @@ export class EmergencyComponent {
     return typeof phrase === 'string' && phrase.trim() && phrase !== key ? phrase : fallback;
   }
 
+  /**
+   * The typed phrase must match the one on screen, but not its accents, case or spacing:
+   * a capital É or a typographic apostrophe is hard to type during an incident.
+   */
+  private typedPhraseMatches(typed: string, key: string, fallback: string): boolean {
+    return comparablePhrase(typed) === comparablePhrase(this.confirmationPhrase(key, fallback));
+  }
+
   forceLogoutAll(): void {
     if (
-      this.logoutConfirm() !==
-      this.confirmationPhrase('EMERGENCY.FORCE_LOGOUT.CONFIRM_PLACEHOLDER', 'FORCE LOGOUT ALL')
+      !this.typedPhraseMatches(
+        this.logoutConfirm(),
+        'EMERGENCY.FORCE_LOGOUT.CONFIRM_PLACEHOLDER',
+        'FORCE LOGOUT ALL',
+      )
     ) {
       this.logoutPanel.set({
         ...FRESH_PANEL,
@@ -317,8 +339,11 @@ export class EmergencyComponent {
     const resetAll = ids.length === 0;
     if (
       resetAll &&
-      this.mfaResetAllConfirm() !==
-        this.confirmationPhrase('EMERGENCY.FORCE_MFA.RESET_ALL_PLACEHOLDER', RESET_ALL_PHRASE)
+      !this.typedPhraseMatches(
+        this.mfaResetAllConfirm(),
+        'EMERGENCY.FORCE_MFA.RESET_ALL_PLACEHOLDER',
+        RESET_ALL_PHRASE,
+      )
     ) {
       this.mfaPanel.set({
         ...FRESH_PANEL,
