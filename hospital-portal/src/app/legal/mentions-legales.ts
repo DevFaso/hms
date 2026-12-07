@@ -25,7 +25,7 @@ import { initialLegalLang } from './legal-lang';
               par la société <strong>BITNEST TECH</strong>.
             </p>
             <ul>
-              <li>Forme juridique : société à responsabilité limitée (SARL) au capital de 1 000 000 FCFA</li>
+              <li>Forme juridique : société à responsabilité limitée (SARL)</li>
               <li>RCCM : BF-OUA-01-2025-B12-13359 (Tribunal de commerce de Ouagadougou)</li>
               <li>IFU : 00281850N</li>
               <li>
@@ -101,7 +101,7 @@ import { initialLegalLang } from './legal-lang';
               company <strong>BITNEST TECH</strong>.
             </p>
             <ul>
-              <li>Legal form: limited liability company (SARL) with a share capital of 1,000,000 FCFA</li>
+              <li>Legal form: limited liability company (SARL)</li>
               <li>RCCM: BF-OUA-01-2025-B12-13359 (Ouagadougou Commercial Court)</li>
               <li>IFU (tax identification number): 00281850N</li>
               <li>
