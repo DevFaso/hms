@@ -64,10 +64,8 @@ public class SensitivityTaggingServiceImpl implements SensitivityTaggingService 
             return describe(encounter);
         }
         encounter.setSensitivityCategory(category);
-        Encounter saved = encounterRepository.save(encounter);
-        if (saved != null) {
-            encounter = saved;
-        }
+        // The loaded entity is managed: save() returns this same instance, so keep describing it.
+        encounterRepository.save(encounter);
         audit(AuditEventType.DATA_UPDATE, "ENCOUNTER_SENSITIVITY", encounterId, actorUserId,
             encounter.getPatient() == null ? null : encounter.getPatient().getId(), before, category);
         log.info("[sensitivity] encounter {} tag {} -> {}", encounterId, before, category);
