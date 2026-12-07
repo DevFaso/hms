@@ -5854,7 +5854,8 @@
     "UNREAD_COUNT_OTHER": "{{count}} notificaciones no leídas",
     "VIEW_ALL": "Ver todo",
     "SETTINGS_SECURITY_NOTE": "Los mensajes de seguridad de su cuenta (restablecimiento de contraseña, códigos de verificación) se envían siempre, sea cual sea su elección.",
-    "PREFERENCES_LOAD_FAILED": "No se pudieron cargar las preferencias de contacto. Reintente antes de modificarlas."
+    "PREFERENCES_LOAD_FAILED": "No se pudieron cargar las preferencias de contacto. Reintente antes de modificarlas.",
+    "SAVED_CHOICES_HINT": "Estos interruptores guardan sus preferencias. Los SMS y correos clínicos permanecen suspendidos hasta verificar el canal; los mensajes de seguridad siguen sus propias reglas."
   },
   "NURSE": {
     "OVERSIGHT": {
@@ -7187,7 +7188,7 @@
       "MEDICATION": "Medicamento",
       "DOSAGE": "Posología",
       "FREQUENCY": "Frecuencia",
-      "PRESCRIBED_BY": "Recetado por",
+      "PRESCRIBED_BY": "Prescrito por",
       "START_DATE": "Fecha de inicio",
       "PRESCRIBED_DATE": "Fecha de prescripción",
       "STATUS": "Estado",
@@ -7312,7 +7313,8 @@
       "REFUNDED": "Refunded: {{amount}} on {{date}}",
       "PAYER_SHARE": "Insurer's share",
       "PATIENT_SHARE": "Your share",
-      "PAYER_SHARE_REJECTED": "Rejected by your insurer ({{amount}}): {{reason}}. You now owe this amount."
+      "PAYER_SHARE_REJECTED": "Rejected by your insurer ({{amount}}): {{reason}}. You now owe this amount.",
+      "DETAIL_TITLE": "Detalle de la factura"
     },
     "CARE_TEAM": {
       "TITLE": "Mi equipo de atención",
@@ -9741,7 +9743,10 @@
     "MFA_REMOVE_FAILED": "No se pudo quitar la verificación en dos pasos. Inténtelo de nuevo.",
     "MFA_LOST_PHONE_HINT": "¿Perdió su teléfono y no le quedan códigos de respaldo? Pida al administrador de su establecimiento que restablezca su verificación en dos pasos.",
     "MFA_REMOVE_ASK": "Su cuenta ya no pedirá un código al iniciar sesión, salvo que su rol lo exija. ¿Continuar?",
-    "RECOVERY_CONTACT_SCOPE": "Los contactos de recuperación se configuran y verifican por separado en la seguridad de la cuenta."
+    "RECOVERY_CONTACT_SCOPE": "Los contactos de recuperación se configuran y verifican por separado en la seguridad de la cuenta.",
+    "IMAGING_SELF_READ": "Ha consultado sus informes de imagenología.",
+    "SIMILAR_ACCESSES_ONE": "{{count}} acceso similar",
+    "SIMILAR_ACCESSES_OTHER": "{{count}} accesos similares"
   },
   "RECEPTION": {
     "MORE_INVOICES_ONE": "+ {{count}} factura más",

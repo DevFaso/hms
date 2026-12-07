@@ -5854,7 +5854,8 @@
     "UNREAD_COUNT_OTHER": "{{count}} unread notifications",
     "VIEW_ALL": "View all",
     "SETTINGS_SECURITY_NOTE": "Your account's security messages (password reset, verification codes) are always sent, whatever you choose here.",
-    "PREFERENCES_LOAD_FAILED": "Channel choices could not be loaded. Retry before making changes."
+    "PREFERENCES_LOAD_FAILED": "Channel choices could not be loaded. Retry before making changes.",
+    "SAVED_CHOICES_HINT": "These switches save your choices. Clinical SMS and e-mail delivery stays suspended until the channel is verified; security messages follow their own rules."
   },
   "NURSE": {
     "OVERSIGHT": {
@@ -7187,7 +7188,7 @@
       "MEDICATION": "Medication",
       "DOSAGE": "Dosage",
       "FREQUENCY": "Frequency",
-      "PRESCRIBED_BY": "Prescribed By",
+      "PRESCRIBED_BY": "Prescribed by",
       "START_DATE": "Start Date",
       "PRESCRIBED_DATE": "Prescribed Date",
       "STATUS": "Status",
@@ -7312,7 +7313,8 @@
       "REFUNDED": "Refunded: {{amount}} on {{date}}",
       "PAYER_SHARE": "Insurer's share",
       "PATIENT_SHARE": "Your share",
-      "PAYER_SHARE_REJECTED": "Rejected by your insurer ({{amount}}): {{reason}}. You now owe this amount."
+      "PAYER_SHARE_REJECTED": "Rejected by your insurer ({{amount}}): {{reason}}. You now owe this amount.",
+      "DETAIL_TITLE": "Invoice details"
     },
     "CARE_TEAM": {
       "TITLE": "My Care Team",
@@ -9741,7 +9743,10 @@
     "MFA_REMOVE_FAILED": "Two-step verification could not be turned off. Try again.",
     "MFA_LOST_PHONE_HINT": "Lost your phone and have no backup codes left? Ask your facility's administrator to reset your two-step verification.",
     "MFA_REMOVE_ASK": "Your account will no longer ask for a code at sign-in, unless your role requires it. Continue?",
-    "RECOVERY_CONTACT_SCOPE": "Recovery contacts are configured and verified separately in account security."
+    "RECOVERY_CONTACT_SCOPE": "Recovery contacts are configured and verified separately in account security.",
+    "IMAGING_SELF_READ": "You viewed your imaging reports.",
+    "SIMILAR_ACCESSES_ONE": "{{count}} similar access",
+    "SIMILAR_ACCESSES_OTHER": "{{count}} similar accesses"
   },
   "RECEPTION": {
     "MORE_INVOICES_ONE": "+ {{count}} more invoice",

@@ -1275,7 +1275,8 @@
                 </div>
               } @else {
                 <div class="activity-timeline">
-                  @for (event of activityLog(); track $index) {
+                  @for (group of activityGroups(); track $index) {
+                    @let event = group.event;
                     <div class="timeline-item">
                       <div
                         class="timeline-marker"
@@ -1294,9 +1295,29 @@
                             formatTimestamp(event.eventTimestamp)
                           }}</span>
                         </div>
-                        <p class="timeline-desc" [title]="event.eventDescription || ''">
+                        <p
+                          class="timeline-desc"
+                          [title]="
+                            isPatientOnly() ? describeActivity(event) : event.eventDescription || ''
+                          "
+                        >
                           {{ describeActivity(event) }}
                         </p>
+                        @if (group.repeats.length) {
+                          <details class="activity-repeats" data-testid="similar-activity">
+                            <summary>
+                              {{ 'PROFILE.SIMILAR_ACCESSES' | plural: group.repeats.length }}
+                            </summary>
+                            <ol>
+                              @for (repeat of group.repeats; track $index) {
+                                <li>
+                                  {{ formatTimestamp(repeat.eventTimestamp) }} —
+                                  {{ describeActivity(repeat) }}
+                                </li>
+                              }
+                            </ol>
+                          </details>
+                        }
                         <div class="timeline-meta">
                           @if (activityDevice(event); as device) {
                             <span class="meta-tag" data-testid="activity-device">
