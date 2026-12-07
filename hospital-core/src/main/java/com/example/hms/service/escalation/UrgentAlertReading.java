@@ -62,7 +62,6 @@ public final class UrgentAlertReading {
 
     /** A value of the kind that was not measured on this reading. */
     private static final String NOT_MEASURED = "–";
-    private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
     /** What {@link #timeOf} returns: the day and the clock time of the reading, read back by this class only. */
     private static final DateTimeFormatter DAY_AND_CLOCK = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
     private static final java.util.regex.Pattern DATED =

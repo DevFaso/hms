@@ -318,9 +318,11 @@ public class HospitalAdminDashboardServiceImpl implements HospitalAdminDashboard
      * two Sundays, no Monday or Wednesday, under a « 7 j » title.
      */
     private List<HospitalAdminSummaryDTO.AuditDayCount> buildAuditTrend(UUID hospitalId) {
-        return auditTrend(LocalDate.now(),
+        // The server's day, as the audit rows' timestamps are stored.
+        LocalDate today = LocalDate.now(java.time.ZoneId.systemDefault());
+        return auditTrend(today,
             auditEventLogRepository.countDailyByHospital(hospitalId,
-                LocalDate.now().minusDays(AUDIT_TREND_DAYS - 1L).atStartOfDay()));
+                today.minusDays(AUDIT_TREND_DAYS - 1L).atStartOfDay()));
     }
 
     /** The {@link #AUDIT_TREND_DAYS} days ending {@code today}, each with its count from {@code rows} (0 if none). */
