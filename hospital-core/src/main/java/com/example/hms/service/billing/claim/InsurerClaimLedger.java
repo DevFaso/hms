@@ -12,6 +12,8 @@ import com.example.hms.repository.InvoicePayerShareRepository;
 import com.example.hms.utility.MessageUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -70,6 +72,7 @@ public class InsurerClaimLedger {
      * whose bordereau was cancelled, answers as a missing one; a line of a bordereau not sent yet, or already
      * closed to changes, is refused.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     public Locked lock(Collection<UUID> lineIds, UUID hospitalId) {
         Set<UUID> wanted = new HashSet<>(lineIds);
         List<InsurerClaimLineRepository.Ref> refs = lineRepository.refsAtHospital(wanted, hospitalId);

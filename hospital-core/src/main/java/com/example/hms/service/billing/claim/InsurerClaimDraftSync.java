@@ -10,6 +10,8 @@ import com.example.hms.repository.InsurerClaimLineRepository;
 import com.example.hms.repository.InvoicePayerShareLineRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -38,6 +40,7 @@ public class InsurerClaimDraftSync {
      * {@code previousShareId} was replaced by {@code current} (the same share when only its split moved; null when
      * nothing replaces it): every draft holding the previous share now holds the current one's acts instead.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     public void follow(UUID previousShareId, InvoicePayerShare current, UUID hospitalId) {
         if (previousShareId == null || hospitalId == null) {
             return;
@@ -64,6 +67,7 @@ public class InsurerClaimDraftSync {
      * (bordereau, then share): a credit note and a sending of the same share wait on each other instead of
      * deadlocking, and the second one reads what the first one left.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     public void lockBatchesOf(Collection<UUID> shareIds, UUID hospitalId) {
         if (shareIds == null || shareIds.isEmpty() || hospitalId == null) {
             return;

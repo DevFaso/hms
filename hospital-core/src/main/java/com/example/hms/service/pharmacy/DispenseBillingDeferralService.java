@@ -31,6 +31,7 @@ import com.example.hms.utility.MessageUtil;
 import com.example.hms.utility.RoleValidator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -582,6 +583,7 @@ public class DispenseBillingDeferralService {
      * computed on that fill; a fill prepared again must be asked for and approved again. The open covers of the
      * prescription are withdrawn, with the reason. Called in the transaction of the cancel.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     public void withdrawCoversOfCancelledFill(Prescription prescription, UUID hospitalId) {
         if (prescription == null || prescription.getId() == null || hospitalId == null) {
             return;

@@ -42,6 +42,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -378,6 +379,7 @@ public class PriceListService {
      * the fields, that the code is free and that the link is free; a concurrent insert of the same code or link is
      * still refused here, naming it. {@code importId} is the CSV import that writes it, null on the screen.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     public PriceListPrice insertItem(Maintainer actor, NewItem fields, BigDecimal unitPrice, LocalDate from, String reason,
                               UUID importId) {
         itemRepository.lockHospitalWhilePricing(actor.hospitalId());

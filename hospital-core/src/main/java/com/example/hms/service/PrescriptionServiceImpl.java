@@ -2488,6 +2488,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
      * any other value is refused before anything is written.
      */
     @Override
+    @Transactional
     public void stopHeldOrder(UUID id, String reason) {
         UUID actingHospitalId = roleValidator.requireActiveHospitalId();
         Prescription existing = lockForUpdateInActingHospital(id, actingHospitalId);
