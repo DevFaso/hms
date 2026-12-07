@@ -426,4 +426,38 @@ describe('ChatComponent opened from a chat notification (QA D983)', () => {
     expect(fixture.componentInstance.activeConversation()?.conversationUserId).toBe('nurse-a');
     httpMock.match(() => true).forEach((req) => req.flush([]));
   });
+
+  it('QA D6408 (r94): « Écrire » from the care team opens a new conversation with that clinician', () => {
+    const auth = jasmine.createSpyObj('AuthService', ['getUserId', 'getUserProfile', 'getRoles']);
+    auth.getUserId.and.returnValue('user-self');
+    auth.getRoles.and.returnValue(['ROLE_PATIENT']);
+    TestBed.configureTestingModule({
+      imports: [ChatComponent, TranslateModule.forRoot()],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: AuthService, useValue: auth },
+        {
+          provide: ToastService,
+          useValue: jasmine.createSpyObj('ToastService', ['error', 'warning', 'success', 'info']),
+        },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: {
+              queryParamMap: convertToParamMap({ with: 'dr-9', name: 'Dr Issa Ouédraogo' }),
+            },
+          },
+        },
+      ],
+    });
+    const httpMock = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(ChatComponent);
+    fixture.detectChanges();
+    httpMock.expectOne((r) => r.url === '/chat/conversations/user-self').flush([]);
+    const active = fixture.componentInstance.activeConversation();
+    expect(active?.conversationUserId).toBe('dr-9');
+    expect(active?.conversationUserName).toBe('Dr Issa Ouédraogo');
+    httpMock.match(() => true).forEach((req) => req.flush([]));
+  });
 });

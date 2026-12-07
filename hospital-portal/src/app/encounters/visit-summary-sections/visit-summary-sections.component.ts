@@ -207,6 +207,16 @@ export class VisitSummarySectionsComponent {
     (this.summary().orderedTests ?? []).filter((t) => t.kind === 'IMAGING'),
   );
 
+  /**
+   * QA D6407 (r94): « a result appears here once validated » only while a test still waits for one; under a
+   * result already shown it contradicted it.
+   */
+  readonly testsAwaitResult = computed(
+    () =>
+      this.labTests().some((t) => !t.results?.length) ||
+      this.imagingTests().some((t) => !t.impression),
+  );
+
   readonly hasHistory = computed(() => {
     const s = this.summary();
     return !!(

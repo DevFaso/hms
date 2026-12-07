@@ -34,6 +34,8 @@ const GRANT_FIELDS = [GRANT_USERNAME_ID, GRANT_RELATIONSHIP_ID];
 const EXPIRES_FIELD = 'proxy-expires';
 /** Policy 2026-11-20: the explicit grant scope that opens tuberculosis (restricted) records. */
 const TUBERCULOSIS_SCOPE = 'VIEW_TUBERCULOSIS';
+/** QA D6503: the relationships staff verify at the desk. */
+const GUARDIAN_RELATIONSHIPS: ReadonlySet<string> = new Set(['PARENT', 'LEGAL_GUARDIAN']);
 
 @Component({
   selector: 'app-my-family-access',
@@ -61,6 +63,8 @@ export class MyFamilyAccessComponent implements OnInit {
 
   proxies = signal<ProxyResponse[]>([]);
   proxyAccess = signal<ProxyResponse[]>([]);
+  /** QA D6405: the accesses that were withdrawn or ended, so a read in the access history has its basis. */
+  endedProxies = signal<ProxyResponse[]>([]);
   loading = signal(true);
   loadingReceived = signal(false);
   granting = signal(false);
@@ -112,19 +116,65 @@ export class MyFamilyAccessComponent implements OnInit {
    */
   canRevokeRow(proxy: ProxyResponse): boolean {
     if (!this.canRevoke()) return false;
+    // The server's own answer, when it sent one, decides.
+    if (proxy.revocableByMe === false) return false;
+    return !this.withdrawnAtDesk(proxy);
+  }
+
+  /**
+   * QA D6404: a verified parent's or guardian's access on a minor's account is withdrawn at the desk; the row says
+   * so instead of offering « Révoquer ».
+   */
+  withdrawnAtDesk(proxy: ProxyResponse): boolean {
     const band = this.rights()?.band;
-    return !(proxy.verifiedParentOrGuardian === true && band !== undefined && band !== 'ADULT');
+    return proxy.verifiedParentOrGuardian === true && band !== undefined && band !== 'ADULT';
+  }
+
+  /**
+   * QA D6503: the marker of a parent's or guardian's access, verified by staff or not; null for any other
+   * relationship (a spouse or a caregiver is never « verified »).
+   */
+  verificationKey(proxy: ProxyResponse): string | null {
+    if (proxy.verifiedParentOrGuardian) return 'PORTAL.FAMILY.MARK_VERIFIED_PARENT';
+    return GUARDIAN_RELATIONSHIPS.has(proxy.relationship)
+      ? 'PORTAL.FAMILY.MARK_NOT_VERIFIED'
+      : null;
+  }
+
+  /** QA D6503: who gave the access: the desk, after an in-person check, or the patient on the portal (or a birth). */
+  originKey(proxy: ProxyResponse): string {
+    return proxy.grantedAtDesk ? 'PORTAL.FAMILY.ORIGIN_DESK' : 'PORTAL.FAMILY.ORIGIN_PORTAL';
+  }
+
+  /** QA D6405: an ended access is said withdrawn or ended, with its date. */
+  endedKey(proxy: ProxyResponse): string {
+    return proxy.status === 'REVOKED'
+      ? 'PORTAL.FAMILY.ENDED_REVOKED'
+      : 'PORTAL.FAMILY.ENDED_EXPIRED';
+  }
+
+  endedOn(proxy: ProxyResponse): string | null {
+    return proxy.status === 'REVOKED' ? proxy.revokedAt : proxy.expiresAt;
   }
   readonly minorNotice = computed(() => minorNoticeKey(this.rights(), 'family'));
 
   ngOnInit(): void {
     this.loadProxies();
+    this.loadEndedProxies();
     this.portalService.getMyProfile().subscribe({
       next: (profile) => {
         this.rights.set(profile.portalRights ?? null);
         if (!this.canGrant()) this.showGrantForm.set(false);
       },
       // Unknown rights hide nothing: the server refuses what the age does not allow, in its own words.
+      error: () => void 0,
+    });
+  }
+
+  loadEndedProxies(): void {
+    this.portalService.getMyEndedProxies().subscribe({
+      next: (list) => this.endedProxies.set(list),
+      // A history that cannot be read hides nothing the patient must act on.
       error: () => void 0,
     });
   }
@@ -264,6 +314,7 @@ export class MyFamilyAccessComponent implements OnInit {
         this.revokeBusy.set(false);
         this.revoking.set(null);
         this.proxies.update((list) => list.filter((p) => p.id !== proxyId));
+        this.loadEndedProxies();
         this.toast.success(this.translate.instant('PORTAL.FAMILY.ACCESS_REVOKED'));
       },
       error: (err: unknown) => {

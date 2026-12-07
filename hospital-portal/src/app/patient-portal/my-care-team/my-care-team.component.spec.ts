@@ -1,4 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { MyCareTeamComponent } from './my-care-team.component';
@@ -46,7 +49,12 @@ describe('MyCareTeamComponent', () => {
     portal = jasmine.createSpyObj<PatientPortalService>('PatientPortalService', ['getMyCareTeam']);
     TestBed.configureTestingModule({
       imports: [MyCareTeamComponent, TranslateModule.forRoot()],
-      providers: [{ provide: PatientPortalService, useValue: portal }],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: PatientPortalService, useValue: portal },
+      ],
     });
     const translate = TestBed.inject(TranslateService);
     translate.setFallbackLang('fr');
@@ -58,7 +66,8 @@ describe('MyCareTeamComponent', () => {
           PRIMARY_PROVIDER: 'Médecin traitant',
           SINCE: 'Depuis le {{date}}',
           HISTORY_TITLE: 'Médecins traitants précédents',
-          VISITS_TITLE: 'Soignants de vos consultations en cours',
+          RECENT_VISITS_TITLE: 'Soignants de vos consultations récentes',
+          WRITE: 'Écrire un message',
           LOAD_ERROR: 'Impossible de charger votre équipe soignante. Réessayez.',
         },
       },
@@ -166,8 +175,12 @@ describe('MyCareTeamComponent', () => {
     });
     expect(host().querySelector('[data-testid="care-team-empty"]')).toBeNull();
     const section = host().querySelector('[data-testid="care-team-visits"]');
-    expect(section?.textContent).toContain('Soignants de vos consultations en cours');
+    expect(section?.textContent).toContain('Soignants de vos consultations récentes');
     expect(section?.textContent).toContain('Dr Issa Ouédraogo');
+    // QA D6408 (r94): each clinician has a link to Messages, opening a conversation with them.
+    const write = host().querySelector<HTMLAnchorElement>('[data-testid="care-team-write-d-9"]');
+    expect(write?.textContent).toContain('Écrire un message');
+    expect(write?.getAttribute('href')).toContain('/chat?with=d-9');
   });
 
   it('shows the translated empty state when there is no primary care on file', () => {

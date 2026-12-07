@@ -7,6 +7,10 @@ import com.example.hms.enums.ProxyRelationship;
 import com.example.hms.model.AuditEventLog;
 import com.example.hms.payload.dto.AuditEventRequestDTO;
 import com.example.hms.payload.dto.portal.AccessLogEntryDTO;
+import com.example.hms.enums.ProxyStatus;
+import com.example.hms.model.Patient;
+import com.example.hms.model.PatientProxy;
+import com.example.hms.repository.PatientProxyRepository;
 import com.example.hms.service.AuditEventLogService;
 import com.example.hms.service.recordaccess.ProxyReadAudit;
 import org.junit.jupiter.api.DisplayName;
@@ -20,7 +24,9 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -93,10 +99,71 @@ class FamilyAccessDisclosureTest {
         row.setDetails("{\"grantId\":\"" + UUID.randomUUID() + "\",\"section\":\"LAB_RESULTS\",\"relationship\":\"PARENT\"}");
         AccessLogEntryDTO entry = AccessLogEntryDTO.builder().category(DisclosureCategory.FAMILY_ACCESS).build();
 
-        new FamilyAccessDisclosure(new ObjectMapper()).describe(row, entry);
+        new FamilyAccessDisclosure(new ObjectMapper(), mock(PatientProxyRepository.class)).describe(row, entry);
 
         assertThat(entry.getRecipientRelationship()).isEqualTo("PARENT");
         assertThat(entry.getAccessedSection()).isEqualTo("LAB_RESULTS");
+    }
+
+    @Test
+    @DisplayName("QA D6405: the entry names the grant it was read under, read from the row's own details")
+    void describedWithItsGrant() {
+        UUID grantId = UUID.randomUUID();
+        AuditEventLog row = new AuditEventLog();
+        row.setDetails("{\"grantId\":\"" + grantId + "\",\"section\":\"LAB_RESULTS\",\"relationship\":\"PARENT\"}");
+        AccessLogEntryDTO entry = AccessLogEntryDTO.builder().category(DisclosureCategory.FAMILY_ACCESS).build();
+
+        new FamilyAccessDisclosure(new ObjectMapper(), mock(PatientProxyRepository.class)).describe(row, entry);
+
+        assertThat(entry.getGrantId()).isEqualTo(grantId);
+    }
+
+    @Test
+    @DisplayName("QA D6405: a read under a since-withdrawn desk grant says when it was given, withdrawn and verified")
+    void withdrawnGrantStillExplainsTheRead() {
+        PatientProxyRepository proxies = mock(PatientProxyRepository.class);
+        Patient patient = new Patient();
+        patient.setId(patientId);
+        PatientProxy grant = PatientProxy.builder().grantorPatient(patient).status(ProxyStatus.REVOKED)
+            .relationship(ProxyRelationship.PARENT)
+            .relationshipVerifiedAt(LocalDateTime.of(2026, 11, 1, 9, 0))
+            .grantedByStaffUserId(UUID.randomUUID())
+            .revokedAt(LocalDateTime.of(2026, 12, 1, 9, 0)).build();
+        UUID grantId = UUID.randomUUID();
+        grant.setId(grantId);
+        grant.setCreatedAt(LocalDateTime.of(2026, 11, 1, 9, 0));
+        when(proxies.findAllById(any())).thenReturn(List.of(grant));
+        AccessLogEntryDTO entry = AccessLogEntryDTO.builder().category(DisclosureCategory.FAMILY_ACCESS)
+            .grantId(grantId).build();
+
+        new FamilyAccessDisclosure(new ObjectMapper(), proxies).attachGrants(patientId, List.of(entry));
+
+        assertThat(entry.getGrantStatus()).isEqualTo("REVOKED");
+        assertThat(entry.getGrantGivenAt()).isEqualTo(LocalDateTime.of(2026, 11, 1, 9, 0));
+        assertThat(entry.getGrantEndedAt()).isEqualTo(LocalDateTime.of(2026, 12, 1, 9, 0));
+        assertThat(entry.getGrantVerifiedParentOrGuardian()).isTrue();
+        assertThat(entry.getGrantGivenAtDesk()).isTrue();
+    }
+
+    @Test
+    @DisplayName("QA D6405: another patient's grant is never described, and its id leaves the row")
+    void anotherPatientsGrantIsNotDescribed() {
+        PatientProxyRepository proxies = mock(PatientProxyRepository.class);
+        Patient other = new Patient();
+        other.setId(UUID.randomUUID());
+        PatientProxy grant = PatientProxy.builder().grantorPatient(other).status(ProxyStatus.ACTIVE)
+            .relationship(ProxyRelationship.PARENT).build();
+        UUID grantId = UUID.randomUUID();
+        grant.setId(grantId);
+        when(proxies.findAllById(any())).thenReturn(List.of(grant));
+        AccessLogEntryDTO entry = AccessLogEntryDTO.builder().category(DisclosureCategory.FAMILY_ACCESS)
+            .grantId(grantId).build();
+
+        new FamilyAccessDisclosure(new ObjectMapper(), proxies).attachGrants(patientId, List.of(entry));
+
+        assertThat(entry.getGrantId()).isNull();
+        assertThat(entry.getGrantStatus()).isNull();
+        assertThat(entry.getGrantGivenAtDesk()).isNull();
     }
 
     @Test

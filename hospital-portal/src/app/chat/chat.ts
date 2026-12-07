@@ -316,6 +316,13 @@ export class ChatComponent implements OnInit, OnDestroy {
         this.selectConversation(conversation);
         return;
       }
+      // QA D6408 (r94): « Écrire » on the care team opens a new conversation with that clinician. The send
+      // still checks who the patient may write to.
+      const withName = this.route?.snapshot?.queryParamMap?.get('name')?.trim();
+      if (withName) {
+        this.startConversationWith({ id: withUser, name: withName, searchFields: [withName] });
+        return;
+      }
     }
     if (this.route?.snapshot?.queryParamMap?.get('open') !== 'unread') {
       return;

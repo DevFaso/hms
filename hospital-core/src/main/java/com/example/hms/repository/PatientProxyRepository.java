@@ -19,6 +19,10 @@ public interface PatientProxyRepository extends JpaRepository<PatientProxy, UUID
 
     List<PatientProxy> findByGrantorPatient_IdAndStatus(UUID grantorPatientId, ProxyStatus status);
 
+    /** QA D6405: a patient's grants in any of these states (the ended ones, for their history). */
+    List<PatientProxy> findByGrantorPatient_IdAndStatusIn(UUID grantorPatientId,
+                                                          java.util.Collection<ProxyStatus> statuses);
+
     /** Proxies granted TO a user (I can view someone else's data) */
     Page<PatientProxy> findByProxyUser_IdAndStatus(UUID proxyUserId, ProxyStatus status, Pageable pageable);
 

@@ -180,8 +180,8 @@ public class DisclosureAccountingServiceImpl implements DisclosureAccountingServ
                                                   LocalDateTime from, LocalDateTime to, Pageable pageable,
                                                   Page<AccessLogEntryDTO> readWindow) {
         if (pageable.isUnpaged()) {
-            return new org.springframework.data.domain.PageImpl<>(
-                foldRepeats(queryEntries(patientId, accountable, from, to, pageable).getContent()));
+            return new org.springframework.data.domain.PageImpl<>(withGrants(patientId,
+                foldRepeats(queryEntries(patientId, accountable, from, to, pageable).getContent())));
         }
         Page<AccessLogEntryDTO> window = readWindow != null
             ? readWindow
@@ -199,7 +199,15 @@ public class DisclosureAccountingServiceImpl implements DisclosureAccountingServ
             content.addAll(olderRows(patientId, accountable, from, to,
                 PATIENT_FOLD_WINDOW + Math.max(0, start - lines.size()), PATIENT_FOLD_WINDOW + (end - lines.size())));
         }
-        return new org.springframework.data.domain.PageImpl<>(content, pageable, total);
+        return new org.springframework.data.domain.PageImpl<>(withGrants(patientId, content), pageable, total);
+    }
+
+    /** QA D6405 (r94): the page the patient reads says under which grant each family-access read was made. */
+    private List<AccessLogEntryDTO> withGrants(UUID patientId, List<AccessLogEntryDTO> content) {
+        if (familyAccessDisclosure != null) {
+            familyAccessDisclosure.attachGrants(patientId, content);
+        }
+        return content;
     }
 
     /** Audit rows [fromRow, toRow) past the fold window, in audit order, a window-sized page at a time. */

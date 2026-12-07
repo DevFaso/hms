@@ -671,6 +671,14 @@ public class PatientPortalController {
         return ResponseEntity.ok(ApiResponseWrapper.success(proxies));
     }
 
+    @Operation(summary = "List my ended proxy grants",
+            description = "Accesses I gave that were withdrawn or ended, the most recent first")
+    @GetMapping("/proxies/ended")
+    @PreAuthorize("hasAuthority('ROLE_PATIENT')")
+    public ResponseEntity<ApiResponseWrapper<List<ProxyResponseDTO>>> getMyEndedProxies(Authentication auth) {
+        return ResponseEntity.ok(ApiResponseWrapper.success(portalService.getMyEndedProxies(auth)));
+    }
+
     @Operation(summary = "Grant proxy access",
             description = "Allow another user (family member/caregiver) to view your portal data")
     @PostMapping("/proxies")

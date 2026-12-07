@@ -345,6 +345,35 @@ class PatientPortalServiceImplProxyTest {
             assertThat(result).hasSize(1);
             assertThat(result.get(0).getStatus()).isEqualTo(ProxyStatus.EXPIRED);
         }
+
+        @Test
+        @DisplayName("QA D6405/D6503: ended grants list newest first, with who gave them, and none is revocable")
+        void myEndedProxies_newestFirstWithOrigin() {
+            grantor.setUser(new User());
+            PatientProxy older = buildGrant("ALL", null);
+            older.setStatus(ProxyStatus.REVOKED);
+            older.setRevokedAt(LocalDateTime.now().minusDays(10));
+            PatientProxy newer = buildGrant("ALL", null);
+            newer.setStatus(ProxyStatus.REVOKED);
+            newer.setRevokedAt(LocalDateTime.now().minusDays(1));
+            newer.setGrantedByStaffUserId(UUID.randomUUID());
+            newer.setRelationshipVerifiedAt(LocalDateTime.now().minusDays(20));
+            service.setMinorPortalRights(new com.example.hms.service.recordaccess.MinorPortalRightsGuard(
+                mock(com.example.hms.service.AuditEventLogService.class), java.time.Clock.systemUTC()));
+            when(authUtils.resolveUserId(auth)).thenReturn(Optional.of(proxyUserId));
+            when(patientRepository.findByUserId(proxyUserId)).thenReturn(Optional.of(grantor));
+            when(patientProxyRepository.findByGrantorPatient_IdAndStatusIn(org.mockito.ArgumentMatchers.eq(grantorPatientId),
+                    org.mockito.ArgumentMatchers.anyCollection()))
+                    .thenReturn(List.of(older, newer));
+
+            List<ProxyResponseDTO> result = service.getMyEndedProxies(auth);
+
+            assertThat(result).extracting(ProxyResponseDTO::getId).containsExactly(newer.getId(), older.getId());
+            assertThat(result.get(0).isGrantedAtDesk()).isTrue();
+            assertThat(result.get(0).getRelationshipVerifiedAt()).isNotNull();
+            assertThat(result.get(1).isGrantedAtDesk()).isFalse();
+            assertThat(result).noneMatch(ProxyResponseDTO::isRevocableByMe);
+        }
     }
 
     @Nested

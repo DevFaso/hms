@@ -1904,16 +1904,26 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         return r.getProviderNotes();
     }
 
+    /** QA D6408: how far back a completed visit puts its clinician on the care team. */
+    private static final java.time.Period RECENT_VISIT_WINDOW = java.time.Period.ofYears(1);
+
     /**
      * The clinicians holding the patient's open visits, newest visit first,
      * one entry each. Without them a patient seen on a walk-in had an empty
      * care team and nobody to write to (QA D115).
      */
     private List<CareTeamDTO.VisitClinicianEntry> visitClinicians(UUID patientId) {
-        List<com.example.hms.model.Encounter> open = encounterRepository.findOpenWithClinicianByPatientId(
-                patientId, com.example.hms.enums.EncounterStatus.CLOSED);
+        List<com.example.hms.model.Encounter> visits = new java.util.ArrayList<>(
+                encounterRepository.findOpenWithClinicianByPatientId(
+                        patientId, com.example.hms.enums.EncounterStatus.CLOSED));
+        // QA D6408 (r94): a patient seen and checked out had nobody on the care team. The clinicians of the
+        // visits completed in the last year follow the open ones (a cancelled visit, or one left unseen, is no
+        // consultation). The send still applies its own checks (role, shared hospital).
+        visits.addAll(encounterRepository.findCompletedWithClinicianByPatientIdSince(patientId,
+                com.example.hms.enums.EncounterStatus.COMPLETED,
+                java.time.LocalDateTime.now().minus(RECENT_VISIT_WINDOW)));
         Map<UUID, CareTeamDTO.VisitClinicianEntry> byUser = new java.util.LinkedHashMap<>();
-        for (com.example.hms.model.Encounter encounter : open) {
+        for (com.example.hms.model.Encounter encounter : visits) {
             com.example.hms.model.User clinician = encounter.getStaff().getUser();
             // Only someone the patient can actually write to: a live account
             // holding a clinical-care role, the same test the send applies.
@@ -1962,6 +1972,30 @@ public class PatientPortalServiceImpl implements PatientPortalService {
                 .stream().map(proxy -> toProxyResponseDTO(proxy, true)).toList();
         // Expired-but-ACTIVE rows still list for the grantor (with EXPIRED shown
         // as the effective status in the DTO) so they can see and clean them up.
+    }
+
+    /**
+     * QA D6405 (r94): the accesses the patient gave that were withdrawn or ended, the most recent first. The access
+     * history names reads made under them; without this list the patient could not tell on which basis.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public List<ProxyResponseDTO> getMyEndedProxies(Authentication auth) {
+        UUID patientId = resolvePatientId(auth);
+        return patientProxyRepository.findByGrantorPatient_IdAndStatusIn(patientId,
+                java.util.EnumSet.of(ProxyStatus.REVOKED, ProxyStatus.EXPIRED))
+                .stream()
+                .sorted(java.util.Comparator.comparing(PatientPortalServiceImpl::endedOn,
+                    java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())))
+                .map(proxy -> toProxyResponseDTO(proxy, true)).toList();
+    }
+
+    /** When a grant ended: withdrawn, or its end date, or (neither recorded) when it was given. */
+    private static java.time.LocalDateTime endedOn(PatientProxy proxy) {
+        if (proxy.getRevokedAt() != null) {
+            return proxy.getRevokedAt();
+        }
+        return proxy.getExpiresAt() != null ? proxy.getExpiresAt() : proxy.getCreatedAt();
     }
 
     @Override
@@ -2095,8 +2129,11 @@ public class PatientPortalServiceImpl implements PatientPortalService {
                 .notes(p.getNotes())
                 .createdAt(p.getCreatedAt())
                 .verifiedParentOrGuardian(p.isVerifiedParentOrGuardian())
-                .revocableByMe(asGrantor && minorPortalRights != null
+                .revocableByMe(asGrantor && p.getStatus() == ProxyStatus.ACTIVE && minorPortalRights != null
                     && minorPortalRights.revocable(grantor, p.isVerifiedParentOrGuardian()))
+                // QA D6503 (r94): who gave the access and whether the parent was verified, on every list.
+                .grantedAtDesk(p.getGrantedByStaffUserId() != null)
+                .relationshipVerifiedAt(p.getRelationshipVerifiedAt())
                 .build();
     }
 

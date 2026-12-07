@@ -137,6 +137,25 @@ public interface EncounterRepository
     List<Encounter> findOpenWithClinicianByPatientId(@Param("patientId") UUID patientId,
                                                      @Param("closed") Collection<EncounterStatus> closed);
 
+    /**
+     * QA D6408 (r94): the patient's completed visits since a date, with the clinician who held each. A patient
+     * seen and checked out had an empty care team: only open visits were read. Ownership is the bound, as above.
+     */
+    @Query("""
+        SELECT e FROM Encounter e
+        JOIN FETCH e.staff s
+        JOIN FETCH s.user su
+        LEFT JOIN FETCH su.patientProfile
+        LEFT JOIN FETCH e.hospital
+        WHERE e.patient.id = :patientId
+          AND e.status = :completed
+          AND e.encounterDate >= :since
+        ORDER BY e.encounterDate DESC
+    """)
+    List<Encounter> findCompletedWithClinicianByPatientIdSince(@Param("patientId") UUID patientId,
+                                                               @Param("completed") EncounterStatus completed,
+                                                               @Param("since") java.time.LocalDateTime since);
+
     // Find the most recent encounter for a patient at a hospital in a given status
     Optional<Encounter> findFirstByPatient_IdAndHospital_IdAndStatusOrderByEncounterDateDesc(
         UUID patientId, UUID hospitalId, EncounterStatus status);

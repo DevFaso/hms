@@ -3303,7 +3303,12 @@
                       <app-lab-correction-badge [corrected]="lab.corrected" audience="patient" />
                       @if (lab.referenceRange) {
                         <!-- QA D1140: the space is inside the span; between elements Angular drops it -->
-                        <span class="lab-range">&ngsp;({{ lab.referenceRange | labRange }})</span>
+                        <!-- QA D6406 (r94): the range says it is the normal one, as on the results page;
+                             « Positif (Négatif) » read as both at once. -->
+                        <span class="lab-range"
+                          >&ngsp;({{ 'PORTAL.LAB_RESULTS.NORMAL_PREFIX' | translate }}
+                          {{ lab.referenceRange | labRange }})</span
+                        >
                       }
                       @if (lab.isUngraded) {
                         <!-- QA D1394: a value nothing graded never reads as a plain one -->
