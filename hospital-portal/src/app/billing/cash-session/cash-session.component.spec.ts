@@ -59,13 +59,15 @@ function session(overrides: Partial<CashSession> = {}): CashSession {
 }
 
 describe('CashSessionComponent (billing plan PR 10)', () => {
-  function render(rows: CashSession[], confirmed = true) {
+  function render(rows: CashSession[], confirmed = true, leftOpen: CashSession[] = []) {
     const api = jasmine.createSpyObj<CashSessionService>('CashSessionService', [
       'mine',
+      'leftOpen',
       'close',
       'sessionPdf',
     ]);
     api.mine.and.returnValue(of(rows));
+    api.leftOpen.and.returnValue(of(leftOpen));
     api.close.and.callFake((id, counts) =>
       of(
         session({
@@ -241,6 +243,24 @@ describe('CashSessionComponent (billing plan PR 10)', () => {
     expect(c.earlierCounts(again).map((x) => x.closeRound)).toEqual([1]);
   });
 
+  it("QA D6207 (r94): the cashier's own till left open on an earlier day is flagged, and opens that day", () => {
+    const stale = session({ id: 'old', till: 'RECEPTION', businessDate: '2026-11-12' });
+    const { fixture, api, el } = render([], true, [stale]);
+    const banner = el.querySelector('[data-testid="cash-left-open"]');
+    expect(banner).not.toBeNull();
+    expect(banner?.getAttribute('role')).toBe('alert');
+    expect(el.querySelector('[data-testid="cash-left-open-old"]')).not.toBeNull();
+    (el.querySelector('[data-testid="cash-left-open-show-old"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.date()).toBe('2026-11-12');
+    expect(api.mine).toHaveBeenCalledWith('2026-11-12');
+  });
+
+  it('QA D6207 (r94): no till left open, no flag', () => {
+    const { el } = render([session()]);
+    expect(el.querySelector('[data-testid="cash-left-open"]')).toBeNull();
+  });
+
   it('shows only the PHARMACY till on the pharmacy page', () => {
     const { fixture } = render([session(), session({ id: 's2', till: 'PHARMACY' })]);
     fixture.componentRef.setInput('till', 'PHARMACY');
@@ -250,9 +270,14 @@ describe('CashSessionComponent (billing plan PR 10)', () => {
 });
 
 describe('CashSupervisorComponent (billing plan PR 10, QA D2326)', () => {
-  function render(rows: CashSession[], removedLines: RemovedInvoiceLine[] = []) {
+  function render(
+    rows: CashSession[],
+    removedLines: RemovedInvoiceLine[] = [],
+    leftOpen: CashSession[] = [],
+  ) {
     const api = jasmine.createSpyObj<CashSessionService>('CashSessionService', [
       'list',
+      'leftOpen',
       'removedLines',
       'reopen',
       'review',
@@ -261,6 +286,7 @@ describe('CashSupervisorComponent (billing plan PR 10, QA D2326)', () => {
     ]);
     api.list.and.returnValue(of(rows));
     api.removedLines.and.returnValue(of(removedLines));
+    api.leftOpen.and.returnValue(of(leftOpen));
     api.reopen.and.callFake((id) => of(session({ id, mine: false, status: 'OPEN' })));
     const toast = jasmine.createSpyObj<ToastService>('ToastService', [
       'success',
@@ -405,6 +431,23 @@ describe('CashSupervisorComponent (billing plan PR 10, QA D2326)', () => {
     c.toggle(s);
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="cash-history-round-1"]')).not.toBeNull();
+  });
+
+  it('QA D6207 (r94): every till left open on an earlier day is flagged with its cashier, whatever day is shown', () => {
+    const stale = session({
+      id: 'old',
+      till: 'RECEPTION',
+      mine: false,
+      businessDate: '2026-11-28',
+      cashierName: 'Test Accueil A',
+      cashToCount: 8000,
+    });
+    const { fixture, api, el } = render([], [], [stale]);
+    const row = el.querySelector('[data-testid="cash-left-open-old"]');
+    expect(row?.textContent).toContain('Test Accueil A');
+    (el.querySelector('[data-testid="cash-left-open-show-old"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(api.list).toHaveBeenCalledWith('2026-11-28');
   });
 
   it('reopening needs a reason', () => {

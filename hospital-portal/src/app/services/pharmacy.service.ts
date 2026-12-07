@@ -1,3 +1,4 @@
+import type { TaxAttachment } from '../shared/fiscal-notice/fiscal-notice.component';
 import { PartnerSmsConsentRequest } from '../shared/partner-sms-consent/partner-sms-consent';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
@@ -1036,6 +1037,8 @@ export interface PharmacyPaymentResponse {
   updatedAt: string;
   /** QA D2310: the receipt's lines, read on the server; on the checkout's answer and a single payment read. */
   receipt?: PharmacyReceiptDetails | null;
+  /** QA D6204 (r94): the hospital's tax office, for the receipt's fiscal notice (absent: the soft notice). */
+  taxAttachment?: TaxAttachment | null;
 }
 
 /** QA D2310: quantity, unit price, record number, cashier and pharmacy of a pharmacy receipt. */

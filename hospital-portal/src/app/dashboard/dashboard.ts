@@ -24,6 +24,8 @@ import { HospitalService } from '../services/hospital.service';
 import { PermissionService } from '../core/permission.service';
 import { AppointmentService, AppointmentResponse } from '../services/appointment.service';
 import { BillingService, BillingInvoiceResponse } from '../services/billing.service';
+import { CashSessionService } from '../services/cash-session.service';
+import { actionRoles } from '../core/action-permissions';
 import { PatientService, PatientResponse } from '../services/patient.service';
 import {
   DashboardService,
@@ -217,6 +219,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   readonly permissions = inject(PermissionService);
   private readonly appointmentService = inject(AppointmentService);
   private readonly billingService = inject(BillingService);
+  private readonly cashSessions = inject(CashSessionService);
   private readonly patientService = inject(PatientService);
   private readonly router = inject(Router);
   private readonly dashboardService = inject(DashboardService);
@@ -527,6 +530,16 @@ export class DashboardComponent implements OnInit, OnDestroy {
   billingOverdueCount = signal(0);
   billingOverdueTotal = signal(0);
   billingSnapshotLoaded = signal(false);
+  /**
+   * QA D6207 (r94): tills still open from a business day already over, for the roles that supervise
+   * the tills (« Caisses du jour »); null until read, or when the role does not supervise them.
+   */
+  tillsLeftOpen = signal<number | null>(null);
+  /** QA D6200 (r94): the overdue worklist is read only by the roles its endpoint admits. */
+  readonly canReadOverdue = (): boolean =>
+    this.roleContext.hasAnyActiveRole(actionRoles('billingOverdueList'));
+  private readonly canSuperviseTills = (): boolean =>
+    this.roleContext.hasAnyActiveRole(actionRoles('cashSessionsSupervise'));
 
   // ── Patient Portal data ──────────────────────────────────────
   healthSummary = signal<HealthSummaryDTO | null>(null);
@@ -1237,6 +1250,23 @@ export class DashboardComponent implements OnInit, OnDestroy {
     return tiles.filter((tile) => this.canOpen(tile.route));
   });
 
+  /** QA D6207 (r94): the count of tills left open past their day, once read; none before. */
+  private tillsLeftOpenCards(): StatCard[] {
+    const count = this.tillsLeftOpen();
+    if (count === null) return [];
+    return [
+      {
+        key: 'tills_left_open',
+        label: this.t('DASHBOARD.TILLS_LEFT_OPEN'),
+        value: count,
+        icon: 'point_of_sale',
+        color: count > 0 ? '#dc2626' : '#64748b',
+        bgColor: count > 0 ? '#fee2e2' : '#f1f5f9',
+        route: '/billing/caisses',
+      },
+    ];
+  }
+
   // ── Hospital Admin stat cards (from summary API) ────────────
   hospitalAdminStatCards = computed<StatCard[]>(() => {
     this.langTick();
@@ -1369,6 +1399,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
         bgColor: s.billing.overdueInvoices > 0 ? '#fee2e2' : '#f1f5f9',
         route: '/billing',
       },
+      ...this.tillsLeftOpenCards(),
       {
         key: 'open_balance',
         label: this.t('DASHBOARD.OPEN_BALANCE'),
@@ -2420,6 +2451,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.billingOverdueCount.set(0);
     this.billingOverdueTotal.set(0);
     this.billingSnapshotLoaded.set(false);
+    this.tillsLeftOpen.set(null);
     // The open snapshot is one patient's record at the hospital just left.
     this.closePatientSnapshot();
     // The tracker socket is subscribed per hospital
@@ -2896,14 +2928,28 @@ export class DashboardComponent implements OnInit, OnDestroy {
         },
         error: () => done(),
       });
+      if (this.canReadOverdue()) {
+        pending++;
+        this.billingService.getOverdue().subscribe({
+          next: (overdue) => {
+            this.billingOverdueCount.set(overdue.length);
+            this.billingOverdueTotal.set(
+              overdue.reduce((sum, inv) => sum + (inv.balanceDue ?? 0), 0),
+            );
+            this.billingSnapshotLoaded.set(true);
+            done();
+          },
+          error: () => done(),
+        });
+      }
+    }
+
+    // QA D6207 (r94): the tills left open past their day, counted for whoever supervises the tills.
+    if (this.canSuperviseTills()) {
       pending++;
-      this.billingService.getOverdue().subscribe({
-        next: (overdue) => {
-          this.billingOverdueCount.set(overdue.length);
-          this.billingOverdueTotal.set(
-            overdue.reduce((sum, inv) => sum + (inv.balanceDue ?? 0), 0),
-          );
-          this.billingSnapshotLoaded.set(true);
+      this.cashSessions.leftOpen().subscribe({
+        next: (rows) => {
+          this.tillsLeftOpen.set(rows.length);
           done();
         },
         error: () => done(),

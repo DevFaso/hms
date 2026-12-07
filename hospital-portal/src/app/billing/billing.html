@@ -162,14 +162,17 @@
     >
       {{ 'BILLING.PAID' | translate }} ({{ statsUnknown() ? '—' : stats().paid }})
     </button>
-    <button
-      class="tab"
-      [class.active]="activeTab() === 'overdue'"
-      (click)="setTab('overdue')"
-      [title]="'BILLING.TAB_OVERDUE_TITLE' | translate"
-    >
-      {{ 'BILLING.OVERDUE' | translate }} ({{ statsUnknown() ? '—' : stats().overdue }})
-    </button>
+    <!-- QA D6200 (r94): only for the roles GET /billing-invoices/overdue admits. -->
+    @if (canSeeOverdue) {
+      <button
+        class="tab"
+        [class.active]="activeTab() === 'overdue'"
+        (click)="setTab('overdue')"
+        [title]="'BILLING.TAB_OVERDUE_TITLE' | translate"
+      >
+        {{ 'BILLING.OVERDUE' | translate }} ({{ statsUnknown() ? '—' : stats().overdue }})
+      </button>
+    }
   </div>
 
   <div class="search-box">

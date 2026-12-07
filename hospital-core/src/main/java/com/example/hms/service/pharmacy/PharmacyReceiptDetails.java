@@ -141,6 +141,18 @@ public final class PharmacyReceiptDetails {
         return StringUtils.hasText(mrn) ? mrn : null;
     }
 
+    /**
+     * QA D6204 (r94), scorecard M6: the tax office of the hospital a pharmacy receipt is printed for, so the receipt
+     * carries {@link com.example.hms.service.FiscalNotice}'s notice like every other money document. UNKNOWN (the
+     * « Document de gestion » notice) when the policy cannot be read: a receipt is never printed with no notice by
+     * omission.
+     */
+    public static com.example.hms.enums.TaxAttachment taxAttachmentOf(
+            com.example.hms.service.billing.HospitalBillingPolicyService billingPolicy, UUID hospitalId) {
+        return billingPolicy != null ? billingPolicy.taxAttachment(hospitalId)
+                : com.example.hms.enums.TaxAttachment.UNKNOWN;
+    }
+
     private static String addressOf(Pharmacy pharmacy) {
         StringJoiner address = new StringJoiner(", ");
         for (String part : new String[] {pharmacy.getAddressLine1(), pharmacy.getAddressLine2(), pharmacy.getCity()}) {

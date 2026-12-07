@@ -10,8 +10,11 @@ import java.time.LocalDate;
  * QA D4850, D4851 (r82): the one place every date typed on the claims path is checked against the care it covers.
  *
  * <ul>
- *   <li>A bordereau is <b>sent</b> on or after the end of its period and the last care it claims (the discharge day
- *       of a stay), never in the future: on submission and when finance corrects the send date.</li>
+ *   <li>A bordereau is <b>sent</b> once its period is over, so from the day after its last day (QA D6206, D6311:
+ *       care is still given on that last day), on or after the last care it claims (the discharge day of a stay),
+ *       never in the future: on submission and when finance corrects the send date.</li>
+ *   <li>Every act it claims is dated in its period ({@link #inPeriod}): the period is that of the care (the service
+ *       date; the discharge day of a stay), never the invoice date.</li>
  *   <li>The payer <b>receives</b> it, <b>pays</b> for it and <b>decides</b> a refusal on or after the day it was sent,
  *       never in the future.</li>
  * </ul>
@@ -28,14 +31,15 @@ final class InsurerClaimDates {
 
     /**
      * A send date for a bordereau of period [.., {@code periodTo}] whose latest care is {@code lastCare} (null when
-     * none is known): refused under {@code field} when it is in the future, before the period ends or before that care.
+     * none is known): refused under {@code field} when it is in the future, on or before the period's last day (the
+     * period is not over until that day is) or before that care.
      */
     static void requireSendDate(LocalDate submittedOn, LocalDate today, LocalDate periodTo, LocalDate lastCare,
                                 String field) {
         if (submittedOn.isAfter(today)) {
             throw new FieldBusinessException(field, IN_FUTURE);
         }
-        if (periodTo != null && submittedOn.isBefore(periodTo)) {
+        if (periodTo != null && !submittedOn.isAfter(periodTo)) {
             throw new FieldBusinessException(field, "billing.claim.sentBeforePeriodEnd", DisplayDates.date(periodTo));
         }
         if (lastCare != null && submittedOn.isBefore(lastCare)) {
@@ -57,6 +61,15 @@ final class InsurerClaimDates {
             throw new FieldBusinessException(field, beforeSentKey, batch.getNumber(),
                 DisplayDates.date(batch.getSubmittedOn()));
         }
+    }
+
+    /**
+     * QA D6206, D6311 (r94): whether the claim day of an act ({@code claimDay}, the service date; the discharge day of
+     * a stay) is in the period [{@code periodFrom}, {@code periodTo}]. An act with no claim day is not.
+     */
+    static boolean inPeriod(LocalDate claimDay, LocalDate periodFrom, LocalDate periodTo) {
+        return claimDay != null && periodFrom != null && periodTo != null
+            && !claimDay.isBefore(periodFrom) && !claimDay.isAfter(periodTo);
     }
 
     /** The later of two days, either may be null. */

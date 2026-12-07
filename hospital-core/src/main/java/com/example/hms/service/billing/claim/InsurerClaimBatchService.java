@@ -30,6 +30,7 @@ import com.example.hms.repository.InvoicePayerShareRepository;
 import com.example.hms.repository.PayerRepository;
 import com.example.hms.service.billing.BillingTextRenderer;
 import com.example.hms.service.billing.HospitalBillingPolicyService;
+import com.example.hms.utility.DisplayDates;
 import com.example.hms.utility.MessageUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.i18n.LocaleContextHolder;
@@ -74,8 +75,9 @@ import java.util.stream.Collectors;
  *       OPEN again. A draft is deleted ({@link #deleteDraft}).</li>
  * </ul>
  *
- * Warnings (a missing policy number, a coverage not verified or expired, a missing pre-authorisation, a date outside
- * the period) never block sending. Everything is at the acting hospital, audited after commit with ids only.
+ * Warnings (a missing policy number, a coverage not verified or expired, a missing pre-authorisation) never block
+ * sending. An act dated outside the period (QA D6206, D6311, r94) is never added to it and stops the sending of a
+ * draft that still holds one; the warning stays for the bordereaux sent before that rule. Everything is at the acting hospital, audited after commit with ids only.
  */
 @Service
 @RequiredArgsConstructor
@@ -151,8 +153,7 @@ public class InsurerClaimBatchService {
             LocaleContextHolder.getLocale());
         List<InsurerClaimLine> lines = new ArrayList<>();
         for (InsurerClaimLineReader.ShareFacts share : facts.values()) {
-            LocalDate day = share.claimDate();
-            boolean inPeriod = day != null && !day.isBefore(body.getPeriodFrom()) && !day.isAfter(body.getPeriodTo());
+            boolean inPeriod = InsurerClaimDates.inPeriod(share.claimDate(), body.getPeriodFrom(), body.getPeriodTo());
             if (inPeriod && !share.stayOpen() && share.complete()) {
                 lines.addAll(draftLines(batch, share));
             }
@@ -194,6 +195,12 @@ public class InsurerClaimBatchService {
                 }
                 if (!known.complete()) {
                     throw new FieldBusinessException("add", "billing.claim.shareLinesMissing");
+                }
+                // QA D6206, D6311 (r94): a bordereau claims the care of its period only (the service date, the
+                // discharge day of a stay), never an act of another period added by hand.
+                if (!InsurerClaimDates.inPeriod(known.claimDate(), batch.getPeriodFrom(), batch.getPeriodTo())) {
+                    throw new FieldBusinessException("add", "billing.claim.shareOutsidePeriod",
+                        DisplayDates.date(batch.getPeriodFrom()), DisplayDates.date(batch.getPeriodTo()));
                 }
                 lines.addAll(draftLines(batch, known));
             }
@@ -260,8 +267,13 @@ public class InsurerClaimBatchService {
         Map<UUID, InsurerClaimLineReader.ShareFacts> facts = reader.read(shares, actor.hospitalId(),
             BillingTextRenderer.STORED_LOCALE);
         // QA D4850: never sent before the period ends nor before the last care it claims, never in the future.
+        // QA D6206, D6311 (r94): and never with an act of another period (a draft written before that rule).
         LocalDate lastCare = null;
         for (InsurerClaimLineReader.ShareFacts share : facts.values()) {
+            if (!InsurerClaimDates.inPeriod(share.claimDate(), batch.getPeriodFrom(), batch.getPeriodTo())) {
+                throw new ConflictException(MessageUtil.resolve("billing.claim.lineOutsidePeriod",
+                    DisplayDates.date(batch.getPeriodFrom()), DisplayDates.date(batch.getPeriodTo())));
+            }
             lastCare = InsurerClaimDates.latest(lastCare,
                 InsurerClaimDates.latest(share.serviceDate(), share.dischargeDate()));
         }

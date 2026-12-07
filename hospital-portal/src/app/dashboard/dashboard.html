@@ -3651,15 +3651,35 @@
             >
           </div>
           <div class="schedule-list">
-            <div class="sched-row">
-              <div class="sched-info">
-                <span class="sched-name">{{ 'DASHBOARD.BILLING_OVERDUE' | translate }}</span>
-                <span class="sched-reason">
-                  {{ billingOverdueCount() }} ·
-                  {{ formatInvoiceAmount(billingOverdueTotal()) }}
-                </span>
+            @if (canReadOverdue()) {
+              <div class="sched-row">
+                <div class="sched-info">
+                  <span class="sched-name">{{ 'DASHBOARD.BILLING_OVERDUE' | translate }}</span>
+                  <span class="sched-reason">
+                    {{ billingOverdueCount() }} ·
+                    {{ formatInvoiceAmount(billingOverdueTotal()) }}
+                  </span>
+                </div>
               </div>
-            </div>
+            }
+            <!-- QA D6207 (r94): tills still open from a day already over. -->
+            @if (tillsLeftOpen(); as count) {
+              <a
+                [routerLink]="linkFor('/billing/caisses')"
+                class="sched-row"
+                data-testid="dashboard-tills-left-open"
+              >
+                <div class="sched-info">
+                  <span class="sched-name"
+                    >{{ 'DASHBOARD.TILLS_LEFT_OPEN' | translate }} · {{ count }}</span
+                  >
+                  <span class="sched-reason">{{
+                    'DASHBOARD.TILLS_LEFT_OPEN_HINT' | translate
+                  }}</span>
+                </div>
+                <span class="material-symbols-outlined chevron">chevron_right</span>
+              </a>
+            }
             @for (inv of billingRecentInvoices(); track inv.id) {
               <a [routerLink]="linkFor('/billing')" class="sched-row">
                 <div class="sched-info">

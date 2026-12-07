@@ -14,6 +14,8 @@
     </div>
   </div>
 
+  <app-tills-left-open [sessions]="leftOpen()" (show)="pick($event)" />
+
   @if (loading()) {
     <p class="field-hint" role="status">{{ 'BILLING.CASH_CLOSING.LOADING' | translate }}</p>
   } @else if (failed()) {

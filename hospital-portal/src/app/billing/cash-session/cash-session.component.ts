@@ -1,3 +1,4 @@
+import { TillsLeftOpenComponent } from './tills-left-open.component';
 import { FormControlStyleDirective } from '../../shared/forms/form-control-style.directive';
 import {
   ChangeDetectionStrategy,
@@ -69,6 +70,7 @@ interface Typed {
     ServerTimePipe,
     KeyLabelPipe,
     DateTimePipe,
+    TillsLeftOpenComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './cash-session.component.html',
@@ -101,6 +103,13 @@ export class CashSessionComponent {
   readonly sessions = computed(() => {
     const only = this.till();
     return this.all().filter((s) => !only || s.till === only);
+  });
+
+  /** QA D6207 (r94): the cashier's own tills still open from a day already over. */
+  private readonly allLeftOpen = signal<CashSession[]>([]);
+  readonly leftOpen = computed(() => {
+    const only = this.till();
+    return this.allLeftOpen().filter((s) => !only || s.till === only);
   });
 
   private request = 0;
@@ -297,6 +306,17 @@ export class CashSessionComponent {
     const seq = ++this.request;
     this.loading.set(true);
     this.failed.set(false);
+    this.api
+      .leftOpen()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (rows) => {
+          if (seq === this.request) this.allLeftOpen.set(rows ?? []);
+        },
+        error: () => {
+          if (seq === this.request) this.allLeftOpen.set([]);
+        },
+      });
     this.api
       .mine(this.date())
       .pipe(takeUntilDestroyed(this.destroyRef))

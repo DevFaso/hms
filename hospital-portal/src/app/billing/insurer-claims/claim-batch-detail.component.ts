@@ -45,6 +45,13 @@ import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive'
 import { localDateString } from '../../shared/date-utils';
 import { ClaimsNavComponent } from './claims-nav.component';
 
+/** The calendar day after {@code day} (yyyy-MM-dd), or null when there is none. */
+export function dayAfter(day: string | null | undefined): string | null {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})/.exec(day ?? '');
+  if (!parts) return null;
+  return localDateString(new Date(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]) + 1));
+}
+
 /** A whole number of francs typed in a field, or null when it is not one. */
 /** The controls a server field names, by the field (QA D1341). */
 const FIELD_IDS: Readonly<Record<string, readonly string[]>> = {
@@ -164,6 +171,16 @@ export class ClaimBatchDetailComponent {
   readonly sendDateReason = signal('');
   /** The latest day a date field takes: no date of a claim is in the future. */
   readonly today = localDateString();
+  /**
+   * QA D6206, D6311 (r94): the first day a bordereau may be sent: the day after its period, since care is still
+   * given on the period's last day. The server refuses an earlier send date (InsurerClaimDates).
+   */
+  readonly earliestSendDate = computed(() => dayAfter(this.batch()?.periodTo));
+  /** The period is not over yet: the bordereau cannot be sent today. */
+  readonly periodNotOver = computed(() => {
+    const earliest = this.earliestSendDate();
+    return !!earliest && this.today < earliest;
+  });
 
   /* The payer's answer on one line. */
   readonly acting = signal<{ lineId: string; mode: 'refuse' | 'writeOff' } | null>(null);
@@ -323,6 +340,20 @@ export class ClaimBatchDetailComponent {
     if (!batch) return;
     if (!this.submittedOn()) {
       this.refuse(['claim-submitted-on'], 'INSURER_CLAIMS.BATCH.DATE_REQUIRED');
+      return;
+    }
+    // QA D6206, D6311 (r94): a bordereau waits for its period to be over (the server refuses it too).
+    if (this.periodNotOver()) {
+      const problem = this.translate.instant('INSURER_CLAIMS.BATCH.PERIOD_NOT_OVER', {
+        date: new DayMonthPipe().transform(this.earliestSendDate(), undefined, true),
+      });
+      refuseFields(
+        this.host.nativeElement,
+        ['claim-submitted-on'],
+        ['claim-submitted-on'],
+        problem,
+      );
+      this.toast.error(problem);
       return;
     }
     const sure = await this.confirm.ask({

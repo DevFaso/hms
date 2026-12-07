@@ -41,15 +41,22 @@ class InsurerClaimDatesTest {
         assertThatThrownBy(() -> InsurerClaimDates.requireSendDate(LocalDate.of(2026, 8, 15), TODAY, PERIOD_END,
                 CARE, "submittedOn"))
             .isInstanceOf(FieldBusinessException.class)
-            .hasMessage("Un bordereau ne peut pas être envoyé avant la fin de sa période (27 nov. 2026).");
-        assertThatThrownBy(() -> InsurerClaimDates.requireSendDate(LocalDate.of(2026, 11, 27), TODAY, PERIOD_END,
-                LocalDate.of(2026, 11, 28), "submittedOn"))
+            .hasMessage("Un bordereau ne peut être envoyé qu’une fois sa période terminée : ses soins courent "
+                + "jusqu’au 27 nov. 2026 inclus.");
+        // QA D6206, D6311 (r94): the last day of the period is still in it, so the bordereau waits for the next day.
+        assertThatThrownBy(() -> InsurerClaimDates.requireSendDate(PERIOD_END, TODAY, PERIOD_END, CARE,
+                "submittedOn"))
+            .isInstanceOf(FieldBusinessException.class)
+            .hasMessageContaining("27 nov. 2026 inclus");
+        assertThatThrownBy(() -> InsurerClaimDates.requireSendDate(TODAY, TODAY, PERIOD_END,
+                LocalDate.of(2026, 11, 29), "submittedOn"))
             .hasMessage("Un bordereau ne peut pas être envoyé avant les soins qu’il réclame (derniers soins le "
-                + "28 nov. 2026).");
+                + "29 nov. 2026).");
         assertThatThrownBy(() -> InsurerClaimDates.requireSendDate(TODAY.plusDays(1), TODAY, PERIOD_END, CARE,
                 "submittedOn"))
             .hasMessage("Cette date est dans le futur.");
-        assertThatCode(() -> InsurerClaimDates.requireSendDate(PERIOD_END, TODAY, PERIOD_END, CARE, "submittedOn"))
+        assertThatCode(() -> InsurerClaimDates.requireSendDate(PERIOD_END.plusDays(1), TODAY, PERIOD_END, CARE,
+                "submittedOn"))
             .doesNotThrowAnyException();
         assertThatCode(() -> InsurerClaimDates.requireSendDate(TODAY, TODAY, PERIOD_END, null, "submittedOn"))
             .doesNotThrowAnyException();
@@ -57,7 +64,20 @@ class InsurerClaimDatesTest {
         LocaleContextHolder.setLocale(Locale.ENGLISH);
         assertThatThrownBy(() -> InsurerClaimDates.requireSendDate(LocalDate.of(2026, 11, 1), TODAY, PERIOD_END,
                 CARE, "submittedOn"))
-            .hasMessage("A claim sheet cannot be sent before its period ends (Nov 27, 2026).");
+            .hasMessage("A claim sheet can only be sent once its period is over: its care runs to Nov 27, 2026 "
+                + "included.");
+    }
+
+    @Test
+    @DisplayName("r94 D6206, D6311: an act is in the period by its care day, both ends included")
+    void anActIsInThePeriodByItsCareDay() {
+        LocalDate from = LocalDate.of(2026, 11, 1);
+        LocalDate to = LocalDate.of(2026, 11, 30);
+        org.assertj.core.api.Assertions.assertThat(InsurerClaimDates.inPeriod(from, from, to)).isTrue();
+        org.assertj.core.api.Assertions.assertThat(InsurerClaimDates.inPeriod(to, from, to)).isTrue();
+        org.assertj.core.api.Assertions.assertThat(InsurerClaimDates.inPeriod(from.minusDays(1), from, to)).isFalse();
+        org.assertj.core.api.Assertions.assertThat(InsurerClaimDates.inPeriod(to.plusDays(1), from, to)).isFalse();
+        org.assertj.core.api.Assertions.assertThat(InsurerClaimDates.inPeriod(null, from, to)).isFalse();
     }
 
     @Test

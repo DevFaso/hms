@@ -2195,6 +2195,39 @@ describe('BillingComponent', () => {
       expect(reception.canRecordPayment).toBeTrue();
       expect(reception.canReversePayment).toBeFalse();
     });
+
+    it('QA D6200 (r94): is not offered the overdue tab its endpoint refuses, and is never sent to it', async () => {
+      TestBed.resetTestingModule();
+      const roleCtx = {
+        hasAnyActiveRole: (roles: string[]) => roles.includes('ROLE_RECEPTIONIST'),
+      } as unknown as RoleContextService;
+      const permissionSpy = jasmine.createSpyObj('PermissionService', ['hasAnyPermission']);
+      permissionSpy.hasAnyPermission.and.returnValue(false);
+      await TestBed.configureTestingModule({
+        imports: [BillingComponent, TranslateModule.forRoot()],
+        providers: [
+          provideHttpClient(withXhr()),
+          provideHttpClientTesting(),
+          provideRouter([]),
+          { provide: BillingService, useValue: billingSpy },
+          { provide: ToastService, useValue: toastSpy },
+          { provide: PermissionService, useValue: permissionSpy },
+          { provide: RoleContextService, useValue: roleCtx },
+        ],
+      }).compileComponents();
+      const fixture = TestBed.createComponent(BillingComponent);
+      fixture.detectChanges();
+      const reception = fixture.componentInstance;
+      expect(reception.canSeeOverdue).toBeFalse();
+      const tabs = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.tab')).map(
+        (tab) => tab.getAttribute('title'),
+      );
+      expect(tabs).not.toContain('BILLING.TAB_OVERDUE_TITLE');
+      billingSpy.getOverdue.calls.reset();
+      reception.setTab('overdue');
+      expect(reception.activeTab()).not.toBe('overdue');
+      expect(billingSpy.getOverdue).not.toHaveBeenCalled();
+    });
   });
 
   describe('price list link (billing-money plan PR 2)', () => {
