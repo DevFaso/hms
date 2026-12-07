@@ -170,6 +170,9 @@ function escapeRegExp(value: string): string {
  * section is hidden when it has nothing; the backend decides what may be
  * shown (the desk receives no clinical field).
  */
+/** QA D6407: a test that was cancelled or voided waits for no result; the release note is not for it. */
+const ENDED_UNRESULTED: ReadonlySet<string> = new Set(['CANCELLED', 'ENTERED_IN_ERROR']);
+
 @Component({
   selector: 'app-visit-summary-sections',
   standalone: true,
@@ -213,8 +216,8 @@ export class VisitSummarySectionsComponent {
    */
   readonly testsAwaitResult = computed(
     () =>
-      this.labTests().some((t) => !t.results?.length) ||
-      this.imagingTests().some((t) => !t.impression),
+      this.labTests().some((t) => !t.results?.length && !ENDED_UNRESULTED.has(t.status ?? '')) ||
+      this.imagingTests().some((t) => !t.impression && !ENDED_UNRESULTED.has(t.status ?? '')),
   );
 
   readonly hasHistory = computed(() => {

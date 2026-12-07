@@ -316,11 +316,14 @@ export class ChatComponent implements OnInit, OnDestroy {
         this.selectConversation(conversation);
         return;
       }
-      // QA D6408 (r94): « Écrire » on the care team opens a new conversation with that clinician. The send
-      // still checks who the patient may write to.
-      const withName = this.route?.snapshot?.queryParamMap?.get('name')?.trim();
-      if (withName) {
-        this.startConversationWith({ id: withUser, name: withName, searchFields: [withName] });
+      // QA D6408 (r94): « Écrire » on the care team asks for a new conversation with that clinician. Nothing of
+      // the link is trusted but the id: the picker loads the caller's own recipient list (the care team and the
+      // clinicians of their visits and appointments) and the conversation opens only when the id is in it, under
+      // the name that list gives. An id not in it leaves the picker open.
+      // An inbox link (no `compose`) keeps its old behaviour below.
+      if (this.route?.snapshot?.queryParamMap?.get('compose') === '1') {
+        this.pendingRecipientId = withUser;
+        this.openNewConversation();
         return;
       }
     }
@@ -572,6 +575,18 @@ export class ChatComponent implements OnInit, OnDestroy {
     setTimeout(() => restoreFocus(opener), 0);
   }
 
+  /** QA D6408: the recipient a deep link asked for, opened once the trusted recipient list holds it. */
+  private pendingRecipientId: string | null = null;
+
+  /** Opens the conversation a deep link asked for, if the caller's own recipient list holds that id. */
+  private openPendingRecipient(): void {
+    const id = this.pendingRecipientId;
+    this.pendingRecipientId = null;
+    if (!id) return;
+    const target = this.availableUsers().find((u) => u.id === id);
+    if (target) this.startConversationWith(target);
+  }
+
   loadUsers(): void {
     this.loadingUsers.set(true);
     this.noRecipientsYet.set(false);
@@ -603,10 +618,12 @@ export class ChatComponent implements OnInit, OnDestroy {
         });
         this.availableUsers.set(filtered.map(staffTarget));
         this.loadingUsers.set(false);
+        this.openPendingRecipient();
       },
       error: () => {
         this.toast.error(this.translate.instant('CHAT.USERS_LOAD_FAILED'));
         this.loadingUsers.set(false);
+        this.pendingRecipientId = null;
       },
     });
   }
@@ -656,6 +673,7 @@ export class ChatComponent implements OnInit, OnDestroy {
         .map(clinicianTarget);
       this.availableUsers.set(targets);
       this.loadingUsers.set(false);
+      this.openPendingRecipient();
       if (failures === 2) {
         this.toast.error(this.translate.instant('CHAT.RECIPIENTS_LOAD_FAILED'));
       } else if (failures === 1) {

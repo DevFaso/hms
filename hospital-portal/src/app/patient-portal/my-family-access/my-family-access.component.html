@@ -211,11 +211,17 @@
                 </td>
                 <td>{{ p.createdAt | serverTime | date: 'mediumDate' }}</td>
                 <td>
-                  {{
-                    p.expiresAt
-                      ? (p.expiresAt | serverTime | date: 'mediumDate')
-                      : ('PORTAL.FAMILY.NEVER' | translate)
-                  }}
+                  <!-- QA D6405: an access that lapsed at 18 shows its end, not « Jamais ». -->
+                  @if (p.status === 'EXPIRED' && endedOn(p); as on) {
+                    {{ 'PORTAL.FAMILY.ENDED_EXPIRED' | translate }}
+                    {{ on | serverTime | date: 'mediumDate' }}
+                  } @else {
+                    {{
+                      p.expiresAt
+                        ? (p.expiresAt | serverTime | date: 'mediumDate')
+                        : ('PORTAL.FAMILY.NEVER' | translate)
+                    }}
+                  }
                 </td>
                 <td>
                   @if (canRevokeRow(p)) {

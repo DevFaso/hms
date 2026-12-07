@@ -132,6 +132,7 @@ public interface EncounterRepository
         LEFT JOIN FETCH e.hospital
         WHERE e.patient.id = :patientId
           AND e.status NOT IN :closed
+          AND """ + NOT_PRESCRIPTION_ANCHOR + """
         ORDER BY e.encounterDate DESC
     """)
     List<Encounter> findOpenWithClinicianByPatientId(@Param("patientId") UUID patientId,
@@ -140,6 +141,7 @@ public interface EncounterRepository
     /**
      * QA D6408 (r94): the patient's completed visits since a date, with the clinician who held each. A patient
      * seen and checked out had an empty care team: only open visits were read. Ownership is the bound, as above.
+     * A prescription's anchor (always COMPLETED) is not a visit and names no clinician the patient saw.
      */
     @Query("""
         SELECT e FROM Encounter e
@@ -150,6 +152,7 @@ public interface EncounterRepository
         WHERE e.patient.id = :patientId
           AND e.status = :completed
           AND e.encounterDate >= :since
+          AND """ + NOT_PRESCRIPTION_ANCHOR + """
         ORDER BY e.encounterDate DESC
     """)
     List<Encounter> findCompletedWithClinicianByPatientIdSince(@Param("patientId") UUID patientId,

@@ -7455,7 +7455,7 @@
       "MARK_NOT_VERIFIED": "Relationship not verified by the facility",
       "ORIGIN_DESK": "Given at the front desk",
       "ORIGIN_PORTAL": "Given on the portal or at birth",
-      "WITHDRAW_AT_DESK": "Withdrawn at the front desk",
+      "WITHDRAW_AT_DESK": "Withdrawal at the front desk only",
       "ENDED_TITLE": "Ended accesses",
       "ENDED_COLUMN": "Ended",
       "ENDED_REVOKED": "Withdrawn on",

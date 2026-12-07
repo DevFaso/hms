@@ -43,4 +43,9 @@ public class ProxyResponseDTO {
     private boolean grantedAtDesk;
     /** QA D6503: when staff verified the parent's or guardian's relationship; null when not verified. */
     private LocalDateTime relationshipVerifiedAt;
+    /**
+     * When the access ended: withdrawn, past its end date, or (given during minority) the patient's 18th birthday.
+     * Null while it is open, and for an ended access whose end was not recorded.
+     */
+    private LocalDateTime endedAt;
 }

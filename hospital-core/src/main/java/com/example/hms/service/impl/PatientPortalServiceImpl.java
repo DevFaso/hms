@@ -1985,17 +1985,29 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         return patientProxyRepository.findByGrantorPatient_IdAndStatusIn(patientId,
                 java.util.EnumSet.of(ProxyStatus.REVOKED, ProxyStatus.EXPIRED))
                 .stream()
-                .sorted(java.util.Comparator.comparing(PatientPortalServiceImpl::endedOn,
+                .map(proxy -> toProxyResponseDTO(proxy, true))
+                // Newest end first; an end not recorded last.
+                .sorted(java.util.Comparator.comparing(ProxyResponseDTO::getEndedAt,
                     java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())))
-                .map(proxy -> toProxyResponseDTO(proxy, true)).toList();
+                .toList();
     }
 
-    /** When a grant ended: withdrawn, or its end date, or (neither recorded) when it was given. */
+    /**
+     * When a grant ended: withdrawn, past its end date, or given during minority to a patient now 18 (the 18th
+     * birthday). Null for a grant still open, and for an ended one whose end was not recorded.
+     */
     private static java.time.LocalDateTime endedOn(PatientProxy proxy) {
-        if (proxy.getRevokedAt() != null) {
+        if (proxy.getStatus() == ProxyStatus.REVOKED && proxy.getRevokedAt() != null) {
             return proxy.getRevokedAt();
         }
-        return proxy.getExpiresAt() != null ? proxy.getExpiresAt() : proxy.getCreatedAt();
+        if (proxy.getExpiresAt() != null && proxy.getExpiresAt().isBefore(java.time.LocalDateTime.now())) {
+            return proxy.getExpiresAt();
+        }
+        if (lapsedAtMajority(proxy)) {
+            return proxy.getGrantorPatient().getDateOfBirth()
+                .plusYears(com.example.hms.service.recordaccess.MinorPortalRights.AGE_OF_MAJORITY).atStartOfDay();
+        }
+        return proxy.getStatus() == ProxyStatus.ACTIVE ? null : proxy.getExpiresAt();
     }
 
     @Override
@@ -2134,6 +2146,7 @@ public class PatientPortalServiceImpl implements PatientPortalService {
                 // QA D6503 (r94): who gave the access and whether the parent was verified, on every list.
                 .grantedAtDesk(p.getGrantedByStaffUserId() != null)
                 .relationshipVerifiedAt(p.getRelationshipVerifiedAt())
+                .endedAt(endedOn(p))
                 .build();
     }
 

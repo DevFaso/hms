@@ -1167,6 +1167,8 @@ export interface ProxyResponse {
   grantedAtDesk?: boolean;
   /** QA D6503: when staff verified the parent's or guardian's relationship; null when not verified. */
   relationshipVerifiedAt?: string | null;
+  /** When the access ended (withdrawn, past its end date, or the 18th birthday); null while open. */
+  endedAt?: string | null;
 }
 
 export interface ProxyGrantRequest {

@@ -153,7 +153,9 @@ export class MyFamilyAccessComponent implements OnInit {
       : 'PORTAL.FAMILY.ENDED_EXPIRED';
   }
 
+  /** The server's end date (the 18th birthday for an access that lapsed at majority), else the recorded one. */
   endedOn(proxy: ProxyResponse): string | null {
+    if (proxy.endedAt) return proxy.endedAt;
     return proxy.status === 'REVOKED' ? proxy.revokedAt : proxy.expiresAt;
   }
   readonly minorNotice = computed(() => minorNoticeKey(this.rights(), 'family'));

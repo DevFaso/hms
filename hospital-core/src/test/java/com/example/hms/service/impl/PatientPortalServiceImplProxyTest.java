@@ -374,6 +374,25 @@ class PatientPortalServiceImplProxyTest {
             assertThat(result.get(1).isGrantedAtDesk()).isFalse();
             assertThat(result).noneMatch(ProxyResponseDTO::isRevocableByMe);
         }
+
+        @Test
+        @DisplayName("QA D6405: a grant given during minority ends on the 18th birthday, and says so")
+        void endedGrantLapsedAtMajorityCarriesTheBirthday() {
+            grantor.setUser(new User());
+            java.time.LocalDate born = java.time.LocalDate.now().minusYears(20);
+            grantor.setDateOfBirth(born);
+            PatientProxy lapsed = buildGrant("ALL", null);
+            lapsed.setStatus(ProxyStatus.EXPIRED);
+            lapsed.setCreatedAt(LocalDateTime.now().minusYears(5));
+            when(authUtils.resolveUserId(auth)).thenReturn(Optional.of(proxyUserId));
+            when(patientRepository.findByUserId(proxyUserId)).thenReturn(Optional.of(grantor));
+            when(patientProxyRepository.findByGrantorPatient_IdAndStatusIn(org.mockito.ArgumentMatchers.eq(grantorPatientId),
+                    org.mockito.ArgumentMatchers.anyCollection()))
+                    .thenReturn(List.of(lapsed));
+
+            assertThat(service.getMyEndedProxies(auth).getFirst().getEndedAt())
+                .isEqualTo(born.plusYears(18).atStartOfDay());
+        }
     }
 
     @Nested

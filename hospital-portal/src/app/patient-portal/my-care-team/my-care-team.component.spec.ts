@@ -180,7 +180,7 @@ describe('MyCareTeamComponent', () => {
     // QA D6408 (r94): each clinician has a link to Messages, opening a conversation with them.
     const write = host().querySelector<HTMLAnchorElement>('[data-testid="care-team-write-d-9"]');
     expect(write?.textContent).toContain('Écrire un message');
-    expect(write?.getAttribute('href')).toContain('/chat?with=d-9');
+    expect(write?.getAttribute('href')).toBe('/chat?with=d-9&compose=1');
   });
 
   it('shows the translated empty state when there is no primary care on file', () => {

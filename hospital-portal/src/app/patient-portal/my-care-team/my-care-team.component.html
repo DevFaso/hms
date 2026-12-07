@@ -85,7 +85,7 @@
                   class="ct-contact ct-write"
                   [attr.data-testid]="'care-team-write-' + v.userId"
                   routerLink="/chat"
-                  [queryParams]="{ with: v.userId, name: v.displayName }"
+                  [queryParams]="{ with: v.userId, compose: '1' }"
                   >{{ 'PORTAL.CARE_TEAM.WRITE' | translate }}</a
                 >
               </div>
