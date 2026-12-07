@@ -1025,12 +1025,14 @@
                   <!-- QA D6103 (r94): with a fill prepared, the remainder counts it as given; the row says it
                        waits at the counter instead of « reste 0 à délivrer ». -->
                   @if (rx.readyForCollection?.quantity; as readyQty) {
-                    <span class="cell-sub" [attr.data-testid]="'rx-ready-qty-' + rx.id">{{
+                    {{ ' '
+                    }}<span class="cell-sub" [attr.data-testid]="'rx-ready-qty-' + rx.id">{{
                       'PHARMACY.QTY_READY_TO_HAND_OVER' | translate: { qty: readyQty }
                     }}</span>
                   }
                   @if (isPartlyDispensed(rx) && !(rx.readyForCollection && !rx.remainingQuantity)) {
-                    <span class="cell-sub" [attr.data-testid]="'rx-remaining-' + rx.id">{{
+                    {{ ' '
+                    }}<span class="cell-sub" [attr.data-testid]="'rx-remaining-' + rx.id">{{
                       'PHARMACY.QTY_REMAINING' | translate: { qty: rx.remainingQuantity }
                     }}</span>
                   }

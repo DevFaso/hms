@@ -11761,7 +11761,7 @@
     "QTY_RECEIVED_LABEL": "Qty Received",
     "QTY_REQUESTED": "Qty Requested",
     "QTY_REMAINING": "{{qty}} still to dispense",
-    "QTY_READY_TO_HAND_OVER": "{{qty}} prepared, to hand over",
+    "QTY_READY_TO_HAND_OVER": "Prepared: {{qty}}, to hand over",
     "ROUTED_QUANTITY": "Quantity: {{qty}}",
     "QUANTITY": "Quantity",
     "QUANTITY_RECEIVED": "Quantity Received",
