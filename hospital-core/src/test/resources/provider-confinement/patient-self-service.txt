@@ -53,6 +53,7 @@ GET /me/patient/pro-instruments/{code}
 GET /me/patient/pro-screenings
 GET /me/patient/profile
 GET /me/patient/proxies
+GET /me/patient/proxies/ended
 GET /me/patient/proxy-access
 GET /me/patient/proxy-access/{patientId}/appointments
 GET /me/patient/proxy-access/{patientId}/billing
