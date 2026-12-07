@@ -36,4 +36,16 @@ public class ProxyResponseDTO {
      */
     private boolean verifiedParentOrGuardian;
     private boolean revocableByMe;
+    /**
+     * QA D6503 (r94): the access was given by staff at the desk, after an in-person check (otherwise by the patient
+     * on the portal, or at a recorded birth). Shown wherever accesses are listed, with the verified-parent marker.
+     */
+    private boolean grantedAtDesk;
+    /** QA D6503: when staff verified the parent's or guardian's relationship; null when not verified. */
+    private LocalDateTime relationshipVerifiedAt;
+    /**
+     * When the access ended: withdrawn, past its end date, or (given during minority) the patient's 18th birthday.
+     * Null while it is open, and for an ended access whose end was not recorded.
+     */
+    private LocalDateTime endedAt;
 }

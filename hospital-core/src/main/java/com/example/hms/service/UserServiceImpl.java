@@ -1613,6 +1613,34 @@ public class UserServiceImpl implements UserService {
     @Transactional(readOnly = true)
     public Page<UserSummaryDTO> getAllUsers(int page, int size, boolean includeDeleted,
                                             boolean onlyDeleted) {
+        return listDirectory(page, size, includeDeleted, onlyDeleted, null);
+    }
+
+    /**
+     * QA D6302 (r94): ACTIVE or INACTIVE, as UserRepository.DIRECTORY_STATUS reads them; anything else is the whole
+     * list. The deleted worklist has no status of its own: a deleted account is neither active nor inactive there.
+     */
+    static String directoryStatus(String status) {
+        if (status == null) {
+            return UserRepository.DIRECTORY_STATUS_ALL;
+        }
+        String normalised = status.trim().toUpperCase(java.util.Locale.ROOT);
+        return UserRepository.DIRECTORY_STATUS_ACTIVE.equals(normalised)
+            || UserRepository.DIRECTORY_STATUS_INACTIVE.equals(normalised)
+            ? normalised : UserRepository.DIRECTORY_STATUS_ALL;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<UserSummaryDTO> getAllUsers(int page, int size, boolean includeDeleted,
+                                            boolean onlyDeleted, String status) {
+        return listDirectory(page, size, includeDeleted, onlyDeleted, status);
+    }
+
+    private Page<UserSummaryDTO> listDirectory(int page, int size, boolean includeDeleted,
+                                               boolean onlyDeleted, String status) {
+        String directoryStatus = onlyDeleted ? UserRepository.DIRECTORY_STATUS_ALL : directoryStatus(status);
+        boolean filtered = !UserRepository.DIRECTORY_STATUS_ALL.equals(directoryStatus);
         DirectoryScope scope = accountAccess.requireDirectoryAccess();
         Pageable pageable = PageRequest.of(page, size, Sort.by(DIRECTORY_SORT).descending());
         if (!scope.everyone() && scope.hospitalIds().isEmpty()) {
@@ -1627,18 +1655,49 @@ public class UserServiceImpl implements UserService {
             return Page.empty(pageable);
         }
         // QA D430: a non-administrator lists colleagues only, never patient accounts.
-        Page<User> users = scope.seesPatientContacts()
-            ? userRepository.findAllPaged(
-                !scoped && includeDeleted, !scoped && onlyDeleted, scoped, directoryHospitals(scope), pageable)
-            : userRepository.findStaffDirectoryPaged(
-                scoped, directoryHospitals(scope), !scoped && includeDeleted, !scoped && onlyDeleted, pageable);
+        Page<User> users = filtered
+            ? directoryPageByStatus(scope, !scoped && includeDeleted, directoryStatus, pageable)
+            : directoryPageAll(scope, !scoped && includeDeleted, !scoped && onlyDeleted, pageable);
         Set<UUID> manageable = accountAccess.manageableAmong(users.getContent());
         return directoryPage(users, scope, manageable);
+    }
+
+    /** The directory's page with no status filter: the lists as they were before the filter existed. */
+    private Page<User> directoryPageAll(DirectoryScope scope, boolean includeDeleted, boolean onlyDeleted,
+                                        Pageable pageable) {
+        boolean scoped = !scope.everyone();
+        return scope.seesPatientContacts()
+            ? userRepository.findAllPaged(includeDeleted, onlyDeleted, scoped, directoryHospitals(scope), pageable)
+            : userRepository.findStaffDirectoryPaged(scoped, directoryHospitals(scope), includeDeleted, onlyDeleted,
+                pageable);
+    }
+
+    /** QA D6302 (r94): the directory's page filtered in the query by UserRepository.DIRECTORY_STATUS. */
+    private Page<User> directoryPageByStatus(DirectoryScope scope, boolean includeDeleted, String directoryStatus,
+                                             Pageable pageable) {
+        boolean scoped = !scope.everyone();
+        return scope.seesPatientContacts()
+            ? userRepository.findAllPagedByStatus(includeDeleted, false, scoped, directoryHospitals(scope),
+                directoryStatus, pageable)
+            : userRepository.findStaffDirectoryPagedByStatus(scoped, directoryHospitals(scope), includeDeleted,
+                false, directoryStatus, pageable);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Page<UserSummaryDTO> getUsersAtHospital(UUID hospitalId, int page, int size) {
+        return listAtHospital(hospitalId, page, size, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<UserSummaryDTO> getUsersAtHospital(UUID hospitalId, int page, int size, String status) {
+        return listAtHospital(hospitalId, page, size, status);
+    }
+
+    private Page<UserSummaryDTO> listAtHospital(UUID hospitalId, int page, int size, String status) {
+        String directoryStatus = directoryStatus(status);
+        boolean filtered = !UserRepository.DIRECTORY_STATUS_ALL.equals(directoryStatus);
         DirectoryScope scope = accountAccess.requireDirectoryAccess();
         Pageable pageable = PageRequest.of(page, size, Sort.by(DIRECTORY_SORT).descending());
         if (hospitalId == null || (!scope.everyone() && !scope.hospitalIds().contains(hospitalId))) {
@@ -1647,9 +1706,16 @@ public class UserServiceImpl implements UserService {
         // Scoped to the one hospital, whoever asks: the same clause a hospital's
         // own administrator reads through (live accounts, no platform super-admin).
         Set<UUID> one = Set.of(hospitalId);
-        Page<User> users = scope.seesPatientContacts()
-            ? userRepository.findAllPaged(false, false, true, one, pageable)
-            : userRepository.findStaffDirectoryPaged(true, one, false, false, pageable);
+        Page<User> users;
+        if (filtered) {
+            users = scope.seesPatientContacts()
+                ? userRepository.findAllPagedByStatus(false, false, true, one, directoryStatus, pageable)
+                : userRepository.findStaffDirectoryPagedByStatus(true, one, false, false, directoryStatus, pageable);
+        } else {
+            users = scope.seesPatientContacts()
+                ? userRepository.findAllPaged(false, false, true, one, pageable)
+                : userRepository.findStaffDirectoryPaged(true, one, false, false, pageable);
+        }
         Set<UUID> manageable = accountAccess.manageableAmong(users.getContent());
         return directoryPage(users, new DirectoryScope(false, one, scope.seesPatientContacts()), manageable);
     }
@@ -1658,6 +1724,22 @@ public class UserServiceImpl implements UserService {
     @Transactional(readOnly = true)
     public Page<UserSummaryDTO> searchUsers(String name, String role, String email, int page, int size,
                                             boolean includeDeleted, boolean onlyDeleted) {
+        return searchDirectory(name, role, email, page, size, includeDeleted, onlyDeleted, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @SuppressWarnings("java:S107")
+    public Page<UserSummaryDTO> searchUsers(String name, String role, String email, int page, int size,
+                                            boolean includeDeleted, boolean onlyDeleted, String status) {
+        return searchDirectory(name, role, email, page, size, includeDeleted, onlyDeleted, status);
+    }
+
+    @SuppressWarnings("java:S107")
+    private Page<UserSummaryDTO> searchDirectory(String name, String role, String email, int page, int size,
+                                                 boolean includeDeleted, boolean onlyDeleted, String status) {
+        String directoryStatus = onlyDeleted ? UserRepository.DIRECTORY_STATUS_ALL : directoryStatus(status);
+        boolean filtered = !UserRepository.DIRECTORY_STATUS_ALL.equals(directoryStatus);
         DirectoryScope scope = accountAccess.requireDirectoryAccess();
         Pageable pageable = PageRequest.of(page, size, Sort.by(DIRECTORY_SORT).descending());
         if (!scope.everyone() && scope.hospitalIds().isEmpty()) {
@@ -1671,13 +1753,35 @@ public class UserServiceImpl implements UserService {
         // phones are stored in E.164, so "70 20 20 20" is matched on its digits.
         // QA D198: a caller who cannot read contact details cannot search on them either.
         // QA D430: a non-administrator searches colleagues only, never patient accounts.
-        Page<User> users = scope.seesPatientContacts()
-            ? userRepository.searchUsers(name, phoneDigits(name), role, email, true,
-                !scoped && includeDeleted, !scoped && onlyDeleted, scoped, directoryHospitals(scope), pageable)
-            : userRepository.searchStaffDirectory(name, phoneDigits(name), role, email, false,
-                !scoped && includeDeleted, !scoped && onlyDeleted, scoped, directoryHospitals(scope), pageable);
+        Page<User> users = filtered
+            ? searchPageByStatus(scope, name, role, email, !scoped && includeDeleted, directoryStatus, pageable)
+            : searchPageAll(scope, name, role, email, !scoped && includeDeleted, !scoped && onlyDeleted, pageable);
         Set<UUID> manageable = accountAccess.manageableAmong(users.getContent());
         return directoryPage(users, scope, manageable);
+    }
+
+    /** The directory search with no status filter, as it was before the filter existed. */
+    @SuppressWarnings("java:S107")
+    private Page<User> searchPageAll(DirectoryScope scope, String name, String role, String email,
+                                     boolean includeDeleted, boolean onlyDeleted, Pageable pageable) {
+        boolean scoped = !scope.everyone();
+        return scope.seesPatientContacts()
+            ? userRepository.searchUsers(name, phoneDigits(name), role, email, true,
+                includeDeleted, onlyDeleted, scoped, directoryHospitals(scope), pageable)
+            : userRepository.searchStaffDirectory(name, phoneDigits(name), role, email, false,
+                includeDeleted, onlyDeleted, scoped, directoryHospitals(scope), pageable);
+    }
+
+    /** QA D6302 (r94): the directory search filtered in the query by UserRepository.DIRECTORY_STATUS. */
+    @SuppressWarnings("java:S107")
+    private Page<User> searchPageByStatus(DirectoryScope scope, String name, String role, String email,
+                                          boolean includeDeleted, String directoryStatus, Pageable pageable) {
+        boolean scoped = !scope.everyone();
+        return scope.seesPatientContacts()
+            ? userRepository.searchUsersByStatus(name, phoneDigits(name), role, email, true,
+                includeDeleted, false, scoped, directoryHospitals(scope), directoryStatus, pageable)
+            : userRepository.searchStaffDirectoryByStatus(name, phoneDigits(name), role, email, false,
+                includeDeleted, false, scoped, directoryHospitals(scope), directoryStatus, pageable);
     }
 
     @Override

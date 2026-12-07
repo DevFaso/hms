@@ -426,4 +426,72 @@ describe('ChatComponent opened from a chat notification (QA D983)', () => {
     expect(fixture.componentInstance.activeConversation()?.conversationUserId).toBe('nurse-a');
     httpMock.match(() => true).forEach((req) => req.flush([]));
   });
+
+  function composeFixture(params: Record<string, string>) {
+    const auth = jasmine.createSpyObj('AuthService', ['getUserId', 'getUserProfile', 'getRoles']);
+    auth.getUserId.and.returnValue('user-self');
+    auth.getRoles.and.returnValue(['ROLE_PATIENT']);
+    TestBed.configureTestingModule({
+      imports: [ChatComponent, TranslateModule.forRoot()],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: AuthService, useValue: auth },
+        {
+          provide: ToastService,
+          useValue: jasmine.createSpyObj('ToastService', ['error', 'warning', 'success', 'info']),
+        },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap: convertToParamMap(params) } },
+        },
+      ],
+    });
+    const httpMock = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(ChatComponent);
+    fixture.detectChanges();
+    httpMock.expectOne((r) => r.url === '/chat/conversations/user-self').flush([]);
+    httpMock
+      .expectOne((r) => r.url === '/me/patient/care-team')
+      .flush({
+        data: {
+          primaryCareHistory: [],
+          visitClinicians: [
+            { userId: 'dr-9', displayName: 'Dr Issa Ouédraogo', hospitalName: 'CHU Yalgado' },
+          ],
+        },
+      });
+    httpMock.expectOne((r) => r.url === '/me/patient/appointments').flush({ data: [] });
+    return { fixture, httpMock };
+  }
+
+  it('QA D6408 (r94): « Écrire » opens a conversation only with a clinician of the trusted list, under its name', () => {
+    const { fixture, httpMock } = composeFixture({
+      with: 'dr-9',
+      compose: '1',
+      name: 'Somebody Else',
+    });
+    const active = fixture.componentInstance.activeConversation();
+    expect(active?.conversationUserId).toBe('dr-9');
+    // The link's own `name` is never used.
+    expect(active?.conversationUserName).toBe('Dr Issa Ouédraogo');
+    expect(fixture.componentInstance.showNewConversation()).toBe(false);
+    httpMock.match(() => true).forEach((req) => req.flush([]));
+  });
+
+  it('QA D6408 (r94): an id not in the trusted list opens the picker and no conversation', () => {
+    const { fixture, httpMock } = composeFixture({
+      with: 'not-my-clinician',
+      compose: '1',
+      name: 'Dr Faux',
+    });
+    expect(fixture.componentInstance.activeConversation()).toBeNull();
+    expect(fixture.componentInstance.showNewConversation()).toBe(true);
+    expect(
+      fixture.componentInstance
+        .conversations()
+        .some((c) => c.conversationUserId === 'not-my-clinician'),
+    ).toBe(false);
+    httpMock.match(() => true).forEach((req) => req.flush([]));
+  });
 });

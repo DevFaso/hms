@@ -75,7 +75,7 @@
             </div>
             <div class="info-row">
               <span class="label">{{ 'DEPARTMENTS.HEAD' | translate }}</span><span class="value">{{
-                dept.headOfDepartmentName ?? '—'
+                dept.headOfDepartmentName || ('DEPARTMENTS.HEAD_NOT_ASSIGNED' | translate)
               }}</span>
             </div>
             <div class="info-row">
@@ -123,20 +123,16 @@
             </h3>
             <div class="stat-grid">
               <div class="stat-item">
-                <span class="stat-value">{{ s.totalStaff }}</span>
+                <span class="stat-value">{{ s.totalStaff ?? 0 }}</span>
                 <span class="stat-label">{{ 'DEPARTMENTS.TOTAL_STAFF' | translate }}</span>
               </div>
               <div class="stat-item">
-                <span class="stat-value">{{ s.activeStaff }}</span>
-                <span class="stat-label">{{ 'DEPARTMENTS.ACTIVE_STAFF' | translate }}</span>
+                <span class="stat-value">{{ s.totalDoctors ?? 0 }}</span>
+                <span class="stat-label">{{ 'DEPARTMENTS.DOCTORS' | translate }}</span>
               </div>
               <div class="stat-item">
-                <span class="stat-value">{{ s.totalPatients }}</span>
-                <span class="stat-label">{{ 'DEPARTMENTS.PATIENTS' | translate }}</span>
-              </div>
-              <div class="stat-item">
-                <span class="stat-value">{{ s.totalAppointments }}</span>
-                <span class="stat-label">{{ 'DEPARTMENTS.APPOINTMENTS' | translate }}</span>
+                <span class="stat-value">{{ s.totalNurses ?? 0 }}</span>
+                <span class="stat-label">{{ 'DEPARTMENTS.NURSES' | translate }}</span>
               </div>
             </div>
           </div>
@@ -157,7 +153,13 @@
             <tbody>
               @for (s of staff(); track s.id) {
                 <tr>
-                  <td class="name-cell">{{ s.fullName || '—' }}</td>
+                  <td class="name-cell">
+                    @if (canOpenStaff()) {
+                      <a [routerLink]="['/staff', s.id]">{{ s.fullName || '—' }}</a>
+                    } @else {
+                      {{ s.fullName || '—' }}
+                    }
+                  </td>
                   <td>{{ s.jobTitle ? (s.jobTitle | enumLabel: 'jobTitle') : '—' }}</td>
                 </tr>
               }
@@ -179,29 +181,22 @@
           <div class="stat-card">
             <span class="material-symbols-outlined stat-icon staff-icon">group</span>
             <div>
-              <h4>{{ s.totalStaff }}</h4>
+              <h4>{{ s.totalStaff ?? 0 }}</h4>
               <p>{{ 'DEPARTMENTS.TOTAL_STAFF' | translate }}</p>
             </div>
           </div>
           <div class="stat-card">
-            <span class="material-symbols-outlined stat-icon active-icon">how_to_reg</span>
+            <span class="material-symbols-outlined stat-icon active-icon">stethoscope</span>
             <div>
-              <h4>{{ s.activeStaff }}</h4>
-              <p>{{ 'DEPARTMENTS.ACTIVE_STAFF' | translate }}</p>
+              <h4>{{ s.totalDoctors ?? 0 }}</h4>
+              <p>{{ 'DEPARTMENTS.DOCTORS' | translate }}</p>
             </div>
           </div>
           <div class="stat-card">
-            <span class="material-symbols-outlined stat-icon patient-icon">people</span>
+            <span class="material-symbols-outlined stat-icon patient-icon">medical_services</span>
             <div>
-              <h4>{{ s.totalPatients }}</h4>
-              <p>{{ 'DEPARTMENTS.PATIENTS_SERVED' | translate }}</p>
-            </div>
-          </div>
-          <div class="stat-card">
-            <span class="material-symbols-outlined stat-icon appt-icon">calendar_month</span>
-            <div>
-              <h4>{{ s.totalAppointments }}</h4>
-              <p>{{ 'DEPARTMENTS.APPOINTMENTS' | translate }}</p>
+              <h4>{{ s.totalNurses ?? 0 }}</h4>
+              <p>{{ 'DEPARTMENTS.NURSES' | translate }}</p>
             </div>
           </div>
         </div>

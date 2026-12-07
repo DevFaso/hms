@@ -140,7 +140,8 @@
       (click)="activeTab.set('granted')"
     >
       <span class="material-symbols-outlined">person_add</span>
-      {{ 'PORTAL.FAMILY.GRANTED_TAB' | translate }}
+      <!-- QA D6404: the list holds every access to the record, given by the patient or at the desk. -->
+      {{ 'PORTAL.FAMILY.ACCESS_TO_MY_RECORD_TAB' | translate }}
     </button>
     <button
       class="rec-tab"
@@ -162,7 +163,7 @@
     } @else if (!proxies().length) {
       <div class="portal-empty">
         <span class="material-symbols-outlined empty-icon">person_off</span>
-        <p>{{ 'PORTAL.FAMILY.NO_GRANTS' | translate }}</p>
+        <p>{{ 'PORTAL.FAMILY.NO_ACCESS_TO_MY_RECORD' | translate }}</p>
       </div>
     } @else {
       <div class="portal-table-wrapper">
@@ -185,6 +186,19 @@
                 </td>
                 <td>
                   <span class="badge">{{ p.relationship | enumLabel: 'relationship' }}</span>
+                  <!-- QA D6503: whether staff verified the parent, and who gave the access. -->
+                  @if (verificationKey(p); as markKey) {
+                    {{ ' '
+                    }}<span
+                      class="badge"
+                      [class.verified]="p.verifiedParentOrGuardian"
+                      [attr.data-testid]="'proxy-verification-' + p.id"
+                      >{{ markKey | translate }}</span
+                    >
+                  }
+                  <span class="grant-origin" [attr.data-testid]="'proxy-origin-' + p.id">{{
+                    originKey(p) | translate
+                  }}</span>
                 </td>
                 <td>
                   {{ baseScopes(p.permissions) | enumLabel: 'permissions' }}
@@ -197,11 +211,17 @@
                 </td>
                 <td>{{ p.createdAt | serverTime | date: 'mediumDate' }}</td>
                 <td>
-                  {{
-                    p.expiresAt
-                      ? (p.expiresAt | serverTime | date: 'mediumDate')
-                      : ('PORTAL.FAMILY.NEVER' | translate)
-                  }}
+                  <!-- QA D6405: an access that lapsed at 18 shows its end, not « Jamais ». -->
+                  @if (p.status === 'EXPIRED' && endedOn(p); as on) {
+                    {{ 'PORTAL.FAMILY.ENDED_EXPIRED' | translate }}
+                    {{ on | serverTime | date: 'mediumDate' }}
+                  } @else {
+                    {{
+                      p.expiresAt
+                        ? (p.expiresAt | serverTime | date: 'mediumDate')
+                        : ('PORTAL.FAMILY.NEVER' | translate)
+                    }}
+                  }
                 </td>
                 <td>
                   @if (canRevokeRow(p)) {
@@ -213,6 +233,54 @@
                       <span class="material-symbols-outlined">block</span>
                       {{ 'PORTAL.FAMILY.REVOKE' | translate }}
                     </button>
+                  } @else if (withdrawnAtDesk(p)) {
+                    <!-- QA D6404: a verified parent's access on a minor's account ends at the desk. -->
+                    <span class="grant-origin" [attr.data-testid]="'withdraw-at-desk-' + p.id">{{
+                      'PORTAL.FAMILY.WITHDRAW_AT_DESK' | translate
+                    }}</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+    <!-- QA D6405: the accesses that were withdrawn or ended stay listed, so a read in the access history
+         (« Qui a consulté mon dossier ») has its basis even after the access ended. -->
+    @if (endedProxies().length) {
+      <h3 class="ended-title">{{ 'PORTAL.FAMILY.ENDED_TITLE' | translate }}</h3>
+      <div class="portal-table-wrapper">
+        <table class="portal-table" data-testid="ended-proxies">
+          <thead>
+            <tr>
+              <th>{{ 'PORTAL.FAMILY.PERSON' | translate }}</th>
+              <th>{{ 'PORTAL.FAMILY.RELATIONSHIP' | translate }}</th>
+              <th>{{ 'PORTAL.FAMILY.GRANTED_DATE' | translate }}</th>
+              <th>{{ 'PORTAL.FAMILY.ENDED_COLUMN' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (p of endedProxies(); track p.id) {
+              <tr [attr.data-testid]="'ended-proxy-' + p.id">
+                <td>
+                  <strong>{{ p.proxyUsername }}</strong>
+                </td>
+                <td>
+                  <span class="badge">{{ p.relationship | enumLabel: 'relationship' }}</span>
+                  @if (verificationKey(p); as markKey) {
+                    {{ ' '
+                    }}<span class="badge" [class.verified]="p.verifiedParentOrGuardian">{{
+                      markKey | translate
+                    }}</span>
+                  }
+                  <span class="grant-origin">{{ originKey(p) | translate }}</span>
+                </td>
+                <td>{{ p.createdAt | serverTime | date: 'mediumDate' }}</td>
+                <td>
+                  {{ endedKey(p) | translate }}
+                  @if (endedOn(p); as on) {
+                    {{ on | serverTime | date: 'mediumDate' }}
                   }
                 </td>
               </tr>
@@ -256,6 +324,17 @@
                 </td>
                 <td>
                   <span class="badge">{{ p.relationship | enumLabel: 'relationship' }}</span>
+                  <!-- QA D6503: the holder sees too whether the desk verified the relationship. -->
+                  @if (verificationKey(p); as markKey) {
+                    {{ ' '
+                    }}<span
+                      class="badge"
+                      [class.verified]="p.verifiedParentOrGuardian"
+                      [attr.data-testid]="'received-verification-' + p.id"
+                      >{{ markKey | translate }}</span
+                    >
+                  }
+                  <span class="grant-origin">{{ originKey(p) | translate }}</span>
                 </td>
                 <td>
                   {{ baseScopes(p.permissions) | enumLabel: 'permissions' }}

@@ -164,6 +164,29 @@ public interface LabResultRepository extends JpaRepository<LabResult, UUID> {
     List<LabResult> findByLabOrder_IdIn(Collection<UUID> labOrderIds);
 
     /**
+     * QA D6001 (r94): every result of {@code labOrderIds} in ONE query, each with its order's id
+     * ({@code [UUID orderId, LabResult row]}), so a worklist over many orders groups them without a query per order.
+     */
+    @Query("SELECT r.labOrder.id, r FROM LabResult r WHERE r.labOrder.id IN :labOrderIds")
+    List<Object[]> findWithOrderIdByLabOrderIds(@Param("labOrderIds") Collection<UUID> labOrderIds);
+
+    /**
+     * QA D6001 (r94): the orders of one physician at one hospital, in the given statuses, that still hold a
+     * result nobody has acknowledged: the only orders that can put a row before the physician for review.
+     * The critical tile builds its rows from these, not from the physician's whole order history.
+     */
+    @Query("""
+        SELECT DISTINCT r.labOrder.id FROM LabResult r
+        WHERE r.labOrder.orderingStaff.id = :staffId
+          AND r.labOrder.hospital.id = :hospitalId
+          AND r.labOrder.status IN :statuses
+          AND r.acknowledged = false
+        """)
+    List<UUID> findOrderIdsAwaitingAcknowledgement(@Param("staffId") UUID staffId,
+                                                   @Param("hospitalId") UUID hospitalId,
+                                                   @Param("statuses") Collection<com.example.hms.enums.LabOrderStatus> statuses);
+
+    /**
      * A patient's results that a hospital may read, sorted and limited by
      * {@code pageable} (pass {@link Pageable#unpaged()} for all of them).
      *

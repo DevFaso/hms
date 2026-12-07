@@ -7,6 +7,7 @@ import { DepartmentDetailComponent } from './department-detail';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { roleContextStub } from '../testing/role-context.stub';
+import { NavAccessService } from '../core/nav-access.service';
 
 /**
  * The staff tab read `res.staff` with {name, email, active}; the backend's
@@ -20,7 +21,10 @@ describe('DepartmentDetailComponent — staff tab', () => {
 
   const host = (): HTMLElement => fixture.nativeElement as HTMLElement;
 
-  function open(withStaff: object): void {
+  function open(
+    withStaff: object,
+    opts: { sidebar?: string[]; dept?: object; stats?: object } = {},
+  ): void {
     TestBed.configureTestingModule({
       imports: [DepartmentDetailComponent, TranslateModule.forRoot()],
       providers: [
@@ -44,14 +48,25 @@ describe('DepartmentDetailComponent — staff tab', () => {
     translate.use('fr');
     translate.setTranslation('fr', {
       PORTAL: { ENUM: { JOB_TITLE: { NURSE: 'Infirmier(ère)' } } },
-      DEPARTMENTS: { NO_STAFF_ASSIGNED: 'Aucun personnel affecté' },
+      DEPARTMENTS: {
+        NO_STAFF_ASSIGNED: 'Aucun personnel affecté',
+        HEAD_NOT_ASSIGNED: 'Non désigné',
+        DOCTORS: 'Médecins',
+        NURSES: 'Infirmiers et infirmières',
+        TOTAL_STAFF: 'Personnel total',
+      },
     });
+    if (opts.sidebar) TestBed.inject(NavAccessService).publish(opts.sidebar);
     fixture = TestBed.createComponent(DepartmentDetailComponent);
     http = TestBed.inject(HttpTestingController);
     fixture.detectChanges();
-    http.expectOne('/departments/d-1').flush({ id: 'd-1', name: 'Pédiatrie', active: true });
+    http
+      .expectOne('/departments/d-1')
+      .flush(opts.dept ?? { id: 'd-1', name: 'Pédiatrie', active: true });
     http.expectOne('/departments/d-1/with-staff').flush(withStaff);
-    http.expectOne('/departments/d-1/stats').flush({ totalStaff: 1, activeStaff: 1 });
+    http
+      .expectOne('/departments/d-1/stats')
+      .flush(opts.stats ?? { totalStaff: 1, totalDoctors: 0, totalNurses: 1 });
     fixture.componentInstance.setTab('staff');
     fixture.detectChanges();
   }
@@ -83,5 +98,54 @@ describe('DepartmentDetailComponent — staff tab', () => {
     expect(host().querySelector('.empty-state h3')?.textContent?.trim()).toBe(
       'Aucun personnel affecté',
     );
+  });
+
+  // QA D6301 (r94): a department's staff open their record, where the role may open /staff.
+  it('links each member to their staff record when the sidebar offers /staff', () => {
+    open(
+      {
+        departmentId: 'd-1',
+        staffMembers: [{ id: 's-1', fullName: 'Awa Traoré', jobTitle: 'NURSE' }],
+      },
+      { sidebar: ['/staff', '/departments'] },
+    );
+    const link = host().querySelector<HTMLAnchorElement>('.data-table tbody a');
+    expect(link?.getAttribute('href')).toBe('/staff/s-1');
+  });
+
+  it('shows the name without a link to a role that cannot open /staff', () => {
+    open(
+      {
+        departmentId: 'd-1',
+        staffMembers: [{ id: 's-1', fullName: 'Awa Traoré', jobTitle: 'NURSE' }],
+      },
+      { sidebar: ['/departments'] },
+    );
+    expect(host().querySelector('.data-table tbody a')).toBeNull();
+    expect(host().querySelector('.data-table tbody td')?.textContent?.trim()).toBe('Awa Traoré');
+  });
+
+  // QA D6306 (r94): the head reads « Non désigné » when blank, and every tile shows the server's counts.
+  it('names an unassigned head and shows the counts the server sends', () => {
+    open(
+      { departmentId: 'd-1', staffMembers: [] },
+      {
+        dept: { id: 'd-1', name: 'Laboratoire', active: true, headOfDepartmentName: '' },
+        stats: { totalStaff: 5, totalDoctors: 0, totalNurses: 2 },
+      },
+    );
+    fixture.componentInstance.setTab('overview');
+    fixture.detectChanges();
+    expect(host().textContent).toContain('Non désigné');
+    const values = Array.from(host().querySelectorAll('.stat-item .stat-value')).map((e) =>
+      e.textContent?.trim(),
+    );
+    expect(values).toEqual(['5', '0', '2']);
+    fixture.componentInstance.setTab('stats');
+    fixture.detectChanges();
+    const cards = Array.from(host().querySelectorAll('.stat-card h4')).map((e) =>
+      e.textContent?.trim(),
+    );
+    expect(cards).toEqual(['5', '0', '2']);
   });
 });

@@ -325,6 +325,8 @@ export interface HospitalAdminAdmissionMetrics {
   admittedToday: number;
   dischargedToday: number;
   awaitingDischarge: number;
+  /** QA D6304 (r94): of the active stays, those with no bed assigned. */
+  withoutBed?: number;
 }
 
 export interface HospitalAdminConsultationMetrics {

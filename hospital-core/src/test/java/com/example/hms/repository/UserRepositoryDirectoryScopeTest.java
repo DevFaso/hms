@@ -216,6 +216,50 @@ class UserRepositoryDirectoryScopeTest {
             .map(User::getId).getContent();
     }
 
+    /**
+     * QA D6302 (r94): the Actif / Inactif filter is the query's, and it is the row's own rule: every account the
+     * unfiltered directory lists falls in exactly one of the two, and the one whose summary row reads active
+     * (UserMapper: account on and an active role in the scope shown). Scoped to A and unscoped.
+     */
+    @Test
+    void directoryStatusFilterPartitionsThePageByTheRowsOwnRule_D6302() {
+        var mapper = new com.example.hms.mapper.UserMapper();
+        for (boolean scoped : List.of(true, false)) {
+            Set<UUID> hospitals = scoped ? Set.of(a.getId()) : UserRepository.DIRECTORY_UNSCOPED;
+            var all = userRepository.findAllPaged(false, false, scoped, hospitals, PageRequest.of(0, 50));
+            var active = userRepository.findAllPagedByStatus(false, false, scoped, hospitals,
+                UserRepository.DIRECTORY_STATUS_ACTIVE, PageRequest.of(0, 50));
+            var inactive = userRepository.findAllPagedByStatus(false, false, scoped, hospitals,
+                UserRepository.DIRECTORY_STATUS_INACTIVE, PageRequest.of(0, 50));
+
+            assertThat(active.getTotalElements() + inactive.getTotalElements())
+                .as("scoped=%s: the two chips split the list", scoped).isEqualTo(all.getTotalElements());
+            Set<UUID> ids = all.stream().map(User::getId).collect(java.util.stream.Collectors.toSet());
+            var assignments = assignmentRepository.findDirectoryAssignments(ids, !scoped, hospitals).stream()
+                .collect(java.util.stream.Collectors.groupingBy(row -> row.getUser().getId()));
+            Set<UUID> activeIds = active.stream().map(User::getId).collect(java.util.stream.Collectors.toSet());
+            for (User u : all) {
+                var row = mapper.toSummaryDTO(u, assignments.getOrDefault(u.getId(), List.of()));
+                boolean rowActive = row.isActive() && !Boolean.FALSE.equals(row.getAccessActive());
+                assertThat(activeIds.contains(u.getId())).as("scoped=%s, %s", scoped, u.getUsername())
+                    .isEqualTo(rowActive);
+            }
+        }
+        // The fixture's facts: at A only the account active there is « Actif »; the pending one is « Inactif ».
+        assertThat(userRepository.findAllPagedByStatus(false, false, true, Set.of(a.getId()),
+                UserRepository.DIRECTORY_STATUS_ACTIVE, PageRequest.of(0, 50)))
+            .extracting(User::getId).containsExactly(activeAtA);
+        assertThat(userRepository.findAllPagedByStatus(false, false, true, Set.of(a.getId()),
+                UserRepository.DIRECTORY_STATUS_INACTIVE, PageRequest.of(0, 50)))
+            .extracting(User::getId).containsExactly(pending);
+        assertThat(userRepository.findStaffDirectoryPagedByStatus(false, UserRepository.DIRECTORY_UNSCOPED, false,
+                false, UserRepository.DIRECTORY_STATUS_ACTIVE, PageRequest.of(0, 50)))
+            .extracting(User::getId).containsExactlyInAnyOrder(moved, activeAtA);
+        assertThat(userRepository.searchUsersByStatus("user", null, null, null, true, false, false, true,
+                Set.of(a.getId()), UserRepository.DIRECTORY_STATUS_INACTIVE, PageRequest.of(0, 50)))
+            .extracting(User::getId).containsExactly(pending);
+    }
+
     private User user(String username) {
         return userRepository.save(User.builder()
             .username(username)

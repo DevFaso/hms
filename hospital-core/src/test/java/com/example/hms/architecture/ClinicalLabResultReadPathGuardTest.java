@@ -89,6 +89,8 @@ class ClinicalLabResultReadPathGuardTest {
         Map.entry("com/example/hms/service/LabResultServiceImpl.java#findRecordedMessage", "HL7 replay lookup"),
         Map.entry("com/example/hms/service/LabResultServiceImpl.java#completeOrderIfAllReleased", "order completion"),
         Map.entry("com/example/hms/service/impl/MicroCultureServiceImpl.java#saveCulture", "internal order completion after a released culture; no result leaves the service"),
+        Map.entry("com/example/hms/service/ResultReviewServiceImpl.java#countCriticalAwaitingReview",
+            "order ids only; the rows it counts are built by queueRows, through the clinical view"),
         Map.entry("com/example/hms/service/LabResultServiceImpl.java#getAllLabResults", "no endpoint; laboratory list"),
         Map.entry("com/example/hms/service/LabResultServiceImpl.java#getPendingRelease", "the laboratory's release worklist"),
         Map.entry("com/example/hms/service/LabResultServiceImpl.java#updateLabResult", "laboratory write"),

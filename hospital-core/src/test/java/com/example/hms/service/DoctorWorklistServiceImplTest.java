@@ -69,6 +69,7 @@ class DoctorWorklistServiceImplTest {
     @Mock private com.example.hms.repository.EncounterNoteRepository encounterNoteRepository;
     @Mock private PatientVitalSignRepository patientVitalSignRepository;
     @Mock private AdmissionRepository admissionRepository;
+    @Mock private ResultReviewService resultReviewService;
 
     @InjectMocks
     private DoctorWorklistServiceImpl service;
@@ -178,6 +179,25 @@ class DoctorWorklistServiceImplTest {
         assertEquals(3, result.getUnsignedNotesCount());
         assertEquals(3, result.getPendingOrderReviewCount());
         assertEquals(5, result.getActiveSafetyAlertsCount()); // mirrors criticalLabs
+    }
+
+    /**
+     * QA D6001 (r94): at the acting hospital the critical tile counts what the review panel lists under
+     * « Critique » and still waits on the physician, by the panel's rule (ResultReviewServiceImpl, where the
+     * rule, the paged-but-ABNORMAL case and the bulk read are pinned); the tile's old repository count is not consulted.
+     */
+    @Test
+    void getCriticalStrip_criticalTileCountsTheReviewPanelsCriticalRows_D6001() {
+        UUID userId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        givenStaffFor(userId, stubStaff(UUID.randomUUID()));
+        when(resultReviewService.countCriticalAwaitingReview(userId, hospitalId)).thenReturn(2L);
+
+        CriticalStripDTO strip = service.getCriticalStrip(userId, hospitalId);
+
+        assertEquals(2, strip.getCriticalLabsCount());
+        assertEquals(2, strip.getActiveSafetyAlertsCount());
+        verify(labResultRepository, never()).countUnacknowledgedCriticalForOrderingStaff(any(), any());
     }
 
     @Test

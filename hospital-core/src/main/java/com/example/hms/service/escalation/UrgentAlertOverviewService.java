@@ -145,6 +145,15 @@ public class UrgentAlertOverviewService {
     }
 
     /**
+     * QA D6007 (r94): whether the caller reads the register at the acting hospital, so the menu offers it only to
+     * those it opens for: the hospital administrator, and among the doctors the médecin-chef only.
+     */
+    @Transactional(readOnly = true)
+    public boolean canReadRegister(UUID userId, UUID hospitalId, boolean administrator, boolean doctor) {
+        return hospitalId != null && (administrator || (doctor && isMedicalLead(userId, hospitalId)));
+    }
+
+    /**
      * The register of unresolved urgent alerts of the hospital, the newest first.
      *
      * @param administrator the caller holds the hospital administrator's role there

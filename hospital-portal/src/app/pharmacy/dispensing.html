@@ -1022,16 +1022,33 @@
                 <td>
                   {{ rx.quantity | countUnit: rx.quantityUnit }}
                   <!-- QA D1001: a partly filled order says what is still owed -->
-                  @if (isPartlyDispensed(rx)) {
-                    <span class="cell-sub" [attr.data-testid]="'rx-remaining-' + rx.id">{{
+                  <!-- QA D6103 (r94): with a fill prepared, the remainder counts it as given; the row says it
+                       waits at the counter instead of « reste 0 à délivrer ». -->
+                  @if (rx.readyForCollection?.quantity; as readyQty) {
+                    {{ ' '
+                    }}<span class="cell-sub" [attr.data-testid]="'rx-ready-qty-' + rx.id">{{
+                      'PHARMACY.QTY_READY_TO_HAND_OVER' | translate: { qty: readyQty }
+                    }}</span>
+                  }
+                  @if (isPartlyDispensed(rx) && !(rx.readyForCollection && !rx.remainingQuantity)) {
+                    {{ ' '
+                    }}<span class="cell-sub" [attr.data-testid]="'rx-remaining-' + rx.id">{{
                       'PHARMACY.QTY_REMAINING' | translate: { qty: rx.remainingQuantity }
                     }}</span>
                   }
                 </td>
                 <td>
-                  <span class="badge badge-info">{{
-                    rx.status | enumLabel: 'prescriptionStatus'
-                  }}</span>
+                  <!-- QA D6103 (r94): one main state. A fill waiting at the counter is the state the
+                       pharmacist acts on; the order's own status then reads as a discreet line. -->
+                  @if (rx.readyForCollection) {
+                    <span class="cell-sub" [attr.data-testid]="'rx-status-sub-' + rx.id">{{
+                      rx.status | enumLabel: 'prescriptionStatus'
+                    }}</span>
+                  } @else {
+                    <span class="badge badge-info">{{
+                      rx.status | enumLabel: 'prescriptionStatus'
+                    }}</span>
+                  }
                   <!-- Gap G3 — the row says why it is not a plain fill. The
                        backend had reported `needsAttention` since the queue
                        gained it and no template read it, so a back order, a
@@ -1056,10 +1073,13 @@
                       "
                       >{{ 'PHARMACY.READY_FOR_COLLECTION' | translate }}</span
                     >
-                    <span class="refill-note">{{
-                      'PHARMACY.READY_SINCE'
-                        | translate: { date: (ready.readyAt | serverTime | dateTime) }
-                    }}</span>
+                    <!-- QA D6103 (r94): the « waiting N days » note already says since when. -->
+                    @if (rx.attentionReason !== 'READY_UNCOLLECTED') {
+                      <span class="refill-note">{{
+                        'PHARMACY.READY_SINCE'
+                          | translate: { date: (ready.readyAt | serverTime | dateTime) }
+                      }}</span>
+                    }
                     @if (preparedAsOther(rx)) {
                       <!-- QA D3942: the queue says what was prepared when it is not the order's name. -->
                       {{ ' '

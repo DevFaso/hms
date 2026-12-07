@@ -107,6 +107,15 @@ public class SessionTemplate extends BaseEntity {
         this.dayOfWeek = (short) day.getValue();
     }
 
+    /**
+     * QA D6305 (r94): the template's validity ended before {@code date}. The ONE rule behind the « Expiré » state of
+     * the template list and the onboarding checklist's count: a template switched on whose last day is behind us
+     * produces no slot ({@link #appliesOn}) and is not in use, whatever its {@code active} flag says.
+     */
+    public boolean isExpiredOn(LocalDate date) {
+        return date != null && effectiveTo != null && date.isAfter(effectiveTo);
+    }
+
     /** Whether this template should produce slots on the given date. */
     public boolean appliesOn(LocalDate date) {
         if (!active || date == null) {
@@ -115,7 +124,7 @@ public class SessionTemplate extends BaseEntity {
         if (date.isBefore(effectiveFrom)) {
             return false;
         }
-        if (effectiveTo != null && date.isAfter(effectiveTo)) {
+        if (isExpiredOn(date)) {
             return false;
         }
         return date.getDayOfWeek().getValue() == dayOfWeek;

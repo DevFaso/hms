@@ -54,7 +54,10 @@
 
     @if (visitClinicians().length) {
       <section class="portal-section" data-testid="care-team-visits">
-        <h2 class="portal-section-title">{{ 'PORTAL.CARE_TEAM.VISITS_TITLE' | translate }}</h2>
+        <!-- QA D6408 (r94): the clinicians of open visits and of the visits completed this past year. -->
+        <h2 class="portal-section-title">
+          {{ 'PORTAL.CARE_TEAM.RECENT_VISITS_TITLE' | translate }}
+        </h2>
         <div class="care-team-list">
           @for (v of visitClinicians(); track v.userId) {
             <div class="ct-card">
@@ -76,6 +79,15 @@
                     }}
                   </span>
                 }
+                <!-- QA D6408: a link to Messages; hidden where the account may not write (13–14). -->
+                <a
+                  *appPortalWrite
+                  class="ct-contact ct-write"
+                  [attr.data-testid]="'care-team-write-' + v.userId"
+                  routerLink="/chat"
+                  [queryParams]="{ with: v.userId, compose: '1' }"
+                  >{{ 'PORTAL.CARE_TEAM.WRITE' | translate }}</a
+                >
               </div>
             </div>
           }

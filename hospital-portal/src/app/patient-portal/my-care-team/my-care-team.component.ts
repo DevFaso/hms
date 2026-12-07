@@ -16,6 +16,8 @@ import {
   VisitClinicianEntry,
 } from '../../services/patient-portal.service';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
+import { RouterLink } from '@angular/router';
+import { PortalWriteDirective } from '../portal-write.directive';
 
 /**
  * The patient's care team, as GET /me/patient/care-team defines it: the
@@ -26,7 +28,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 @Component({
   selector: 'app-my-care-team',
   standalone: true,
-  imports: [DateTimePipe, ServerTimePipe, TranslateModule],
+  imports: [DateTimePipe, ServerTimePipe, TranslateModule, RouterLink, PortalWriteDirective],
   templateUrl: './my-care-team.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrls: ['./my-care-team.component.scss', '../patient-portal-pages.scss'],

@@ -152,6 +152,12 @@
     background: #d1fae5;
     color: #065f46;
   }
+
+  // QA D6305 (r94): switched on, past its last day.
+  &.state-expired {
+    background: #fef3c7;
+    color: #92400e;
+  }
 }
 
 .status-badge {

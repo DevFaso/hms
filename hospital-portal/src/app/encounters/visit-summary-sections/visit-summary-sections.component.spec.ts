@@ -511,4 +511,23 @@ describe('VisitSummarySectionsComponent', () => {
     expect(age('2026-01-31', '2026-02-28T09:00:00')).toContain('(28 jours)');
     expect(age('1970-11-12', '2026-11-12T09:00:00')).toContain('(56 ans)');
   });
+
+  it('QA D6407: the release note shows only while a test still waits for its result', () => {
+    const note = (root: HTMLElement) =>
+      root.querySelector('[data-testid="avs-tests-release-note"]');
+    expect(note(render(full))).not.toBeNull();
+    const resulted: Partial<AfterVisitSummary> = {
+      orderedTests: [
+        {
+          kind: 'LAB',
+          name: 'NFS',
+          status: 'COMPLETED',
+          results: [{ value: '11.2', unit: 'g/dL' }],
+        },
+        { kind: 'LAB', name: 'Glycémie', status: 'CANCELLED', results: [] },
+        { kind: 'IMAGING', name: 'Radio', status: 'CANCELLED' },
+      ],
+    };
+    expect(note(render(resulted))).toBeNull();
+  });
 });

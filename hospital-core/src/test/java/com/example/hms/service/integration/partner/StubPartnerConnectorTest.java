@@ -52,6 +52,22 @@ class StubPartnerConnectorTest {
     }
 
     @Test
+    void cnamuReportsExpectedIntegrationId() {
+        assertThat(new CnamuConnector(recorder, messageRecorder).integrationId()).isEqualTo("partner.cnamu");
+    }
+
+    /** QA D6308 (r94): the console lists the market's payers only, never another country's schemes. */
+    @Test
+    void onlyTheMarketsPartnerConnectorsAreBeans() {
+        assertThat(CnamuConnector.class).hasAnnotation(org.springframework.stereotype.Component.class);
+        assertThat(MutuelleConnector.class).hasAnnotation(org.springframework.stereotype.Component.class);
+        for (Class<?> foreign : java.util.List.of(NhisConnector.class, NhiaConnector.class, CnamgsConnector.class)) {
+            assertThat(foreign.isAnnotationPresent(org.springframework.stereotype.Component.class))
+                .as("%s is another country's scheme", foreign.getSimpleName()).isFalse();
+        }
+    }
+
+    @Test
     void probeReturnsStubModeFailureWithActionableMessage() {
         NhisConnector nhis = new NhisConnector(recorder, messageRecorder);
         Probe probe = nhis.probe();
