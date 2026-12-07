@@ -23,7 +23,7 @@ android {
 
     defaultConfig {
         applicationId = "com.bitnesttechs.hms.patient"
-        minSdk = 23
+        minSdk = 24
         targetSdk = 36
         // Overridable from CI: every AAB uploaded to Play burns a version
         // code, so a second publish of a hard-coded one is rejected outright.
