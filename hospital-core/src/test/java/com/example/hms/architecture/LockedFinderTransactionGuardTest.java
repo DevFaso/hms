@@ -144,6 +144,21 @@ class LockedFinderTransactionGuardTest {
             }
             """;
         assertThat(offendersIn("S.java", classLevel, locked)).isEmpty();
+
+        String classLevelOverridden = """
+            @Service
+            @Transactional
+            public class S {
+                public void delete(UUID id) { repo.findWithLockById(id); }
+                @Transactional(readOnly = true)
+                public void readOnlyOverride(UUID id) { repo.findWithLockById(id); }
+                @Transactional(propagation = Propagation.SUPPORTS)
+                public void supportsOverride(UUID id) { repo.findWithLockById(id); }
+            }
+            """;
+        assertThat(offendersIn("S.java", classLevelOverridden, locked))
+            .as("a method's own non-writable @Transactional overrides the class's")
+            .containsExactlyInAnyOrder("S.java#readOnlyOverride", "S.java#supportsOverride");
     }
 
     @Test
@@ -194,7 +209,7 @@ class LockedFinderTransactionGuardTest {
     }
 
     /** One method of the scanned class: its annotations, signature and body. */
-    private record Method(String name, boolean isPublic, boolean transactional, String body,
+    private record Method(String name, boolean isPublic, boolean ownTransactional, boolean writable, String body,
                           Map<String, String> parameterTypes) {
     }
 
@@ -220,7 +235,10 @@ class LockedFinderTransactionGuardTest {
         Set<String> takesLock = takesLock(methods, lockCalls, own);
         List<String> out = new ArrayList<>();
         for (Method m : methods) {
-            if (m.isPublic() && !m.transactional() && !classTransactional && takesLock.contains(m.name())
+            // The method's own @Transactional overrides the class's: a readOnly or SUPPORTS method in a
+            // @Transactional class gets no writable transaction from the class.
+            boolean covered = m.ownTransactional() ? m.writable() : classTransactional;
+            if (m.isPublic() && !covered && takesLock.contains(m.name())
                 && !PROGRAMMATIC_TX.matcher(m.body()).find()) {
                 out.add(file + "#" + m.name());
             }
@@ -332,14 +350,17 @@ class LockedFinderTransactionGuardTest {
         }
         String modifiers = header.substring(0, paren);
         boolean isPublic = containsWord(modifiers, "public");
-        boolean transactional = writableTransaction(code.substring(start, signature));
+        String annotations = code.substring(start, signature);
+        boolean ownTransactional = TRANSACTIONAL.matcher(annotations).find();
+        boolean writable = writableTransaction(annotations);
         Map<String, String> parameterTypes = new HashMap<>();
         int parenInCode = signature + paren;
         String parameters = code.substring(parenInCode + 1, SourceScan.closingParen(code, parenInCode));
         for (String parameter : splitTopLevel(parameters)) {
             recordField(parameter.replace("final ", "").trim(), parameterTypes);
         }
-        return new Method(name, isPublic, transactional, code.substring(open, close + 1), parameterTypes);
+        return new Method(name, isPublic, ownTransactional, writable, code.substring(open, close + 1),
+            parameterTypes);
     }
 
     /** The comma-separated parts of a parameter list, commas inside {@code <>} or {@code ()} kept. */
