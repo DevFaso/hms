@@ -319,6 +319,32 @@ describe('ChatComponent new-conversation picker', () => {
       expect(toast.error).toHaveBeenCalledOnceWith('CHAT.USERS_LOAD_FAILED');
     });
 
+    it('a draft never follows the user to another conversation', () => {
+      setUp(['ROLE_DOCTOR']);
+      const conv = (id: string) => ({
+        conversationUserId: id,
+        conversationUserName: id,
+        lastMessageContent: '',
+        lastMessageTimestamp: '',
+        lastMessageRead: true,
+        unreadCount: 0,
+      });
+      component.activeConversation.set(conv('n1'));
+      component.messageText = 'Résultats de Mme A';
+      component.pendingAttachments.set([{ fileName: 'a.pdf' } as never]);
+
+      component.selectConversation(conv('n1'));
+      httpMock.expectOne((r) => r.url.startsWith('/chat/history/')).flush([]);
+      httpMock.expectOne((r) => r.url.startsWith('/chat/mark-read/')).flush({});
+      expect(component.messageText).toBe('Résultats de Mme A');
+
+      component.selectConversation(conv('n2'));
+      httpMock.expectOne((r) => r.url.startsWith('/chat/history/')).flush([]);
+      httpMock.expectOne((r) => r.url.startsWith('/chat/mark-read/')).flush({});
+      expect(component.messageText).toBe('');
+      expect(component.pendingAttachments()).toEqual([]);
+    });
+
     it('QA D877: a refused send shows the server reason, not a generic failure', () => {
       setUp(['ROLE_DOCTOR']);
       component.activeConversation.set({

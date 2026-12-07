@@ -360,6 +360,13 @@ export class ChatComponent implements OnInit, OnDestroy {
   }
 
   selectConversation(conv: ChatConversation): void {
+    // A draft belongs to the conversation it was typed in: switching to another person must never
+    // carry the text or the attachments over, or they would go to the wrong recipient.
+    if (this.activeConversation()?.conversationUserId !== conv.conversationUserId) {
+      this.messageText = '';
+      this.pendingAttachments.set([]);
+      this.attachmentError.set(null);
+    }
     this.mobileListVisible.set(false);
     this.focusVisibleChatControl('.mobile-conv-back');
     this.activeConversation.set(conv);
