@@ -616,6 +616,18 @@ class AfterVisitSummarySectionsTest {
     }
 
     @Test
+    @DisplayName("QA D6407: a visit closed without a checkout time ends with its own day")
+    void aClosedVisitWithoutCheckoutEndsWithItsDay() {
+        encounter.setCheckoutTimestamp(null);
+        encounter.setStatus(com.example.hms.enums.EncounterStatus.COMPLETED);
+        Prescription later = prescription("Paracétamol", PrescriptionStatus.SIGNED);
+        later.setSignedAt(LocalDateTime.of(2026, 11, 13, 9, 0));
+        when(prescriptions.findByPatient_IdAndHospital_Id(patientId, hospitalId)).thenReturn(List.of(later));
+
+        assertThat(fill().getCurrentMedications()).isEmpty();
+    }
+
+    @Test
     @DisplayName("QA D6407: a visit still open shows every course running today")
     void anOpenVisitShowsEveryRunningCourse() {
         encounter.setCheckoutTimestamp(null);

@@ -17,6 +17,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -83,21 +84,22 @@ public class FamilyAccessDisclosure {
             }
         }
         for (AccessLogEntryDTO entry : entries) {
-            if (entry.getGrantId() == null) {
-                continue;
-            }
-            PatientProxy grant = own.get(entry.getGrantId());
-            if (grant == null) {
+            PatientProxy grant = entry.getGrantId() == null ? null : own.get(entry.getGrantId());
+            if (grant != null) {
+                describeGrant(entry, grant);
+            } else {
                 entry.setGrantId(null);
-                continue;
             }
-            ProxyStatus status = effectiveStatus(grant);
-            entry.setGrantStatus(status.name());
-            entry.setGrantGivenAt(grant.getCreatedAt());
-            entry.setGrantEndedAt(endedAt(grant, status));
-            entry.setGrantVerifiedParentOrGuardian(grant.isVerifiedParentOrGuardian());
-            entry.setGrantGivenAtDesk(grant.getGrantedByStaffUserId() != null);
         }
+    }
+
+    private static void describeGrant(AccessLogEntryDTO entry, PatientProxy grant) {
+        ProxyStatus status = effectiveStatus(grant);
+        entry.setGrantStatus(status.name());
+        entry.setGrantGivenAt(grant.getCreatedAt());
+        entry.setGrantEndedAt(endedAt(grant, status));
+        entry.setGrantVerifiedParentOrGuardian(grant.isVerifiedParentOrGuardian());
+        entry.setGrantGivenAtDesk(grant.getGrantedByStaffUserId() != null);
     }
 
     /**
@@ -112,7 +114,7 @@ public class FamilyAccessDisclosure {
     }
 
     private static boolean pastEndDate(PatientProxy grant) {
-        return grant.getExpiresAt() != null && grant.getExpiresAt().isBefore(LocalDateTime.now());
+        return grant.getExpiresAt() != null && grant.getExpiresAt().isBefore(LocalDateTime.now(ZoneId.systemDefault()));
     }
 
     /** The 18th birthday that ended a grant given during minority; null when it did not end that way. */
@@ -120,7 +122,7 @@ public class FamilyAccessDisclosure {
         Patient grantor = grant.getGrantorPatient();
         LocalDate dateOfBirth = grantor == null ? null : grantor.getDateOfBirth();
         if (dateOfBirth == null
-            || !MinorPortalRights.lapsedAtMajority(dateOfBirth, grant.getCreatedAt(), LocalDate.now())) {
+            || !MinorPortalRights.lapsedAtMajority(dateOfBirth, grant.getCreatedAt(), LocalDate.now(ZoneId.systemDefault()))) {
             return null;
         }
         return dateOfBirth.plusYears(MinorPortalRights.AGE_OF_MAJORITY).atStartOfDay();

@@ -156,6 +156,8 @@ class ProxyReadSensitivityGuardTest {
             "QA D6405: the PATIENT's own disclosure list: not a proxy read"),
         Map.entry("service/disclosure/FamilyAccessDisclosure.java#attachGrants",
             "QA D6405: the grant a family-access read was made under, the patient's own grants only; no record row"),
+        Map.entry("service/disclosure/FamilyAccessDisclosure.java#describeGrant",
+            "QA D6405: copies a grant's state, dates and markers onto the patient's own access row; no record row"),
         Map.entry("service/disclosure/FamilyAccessDisclosure.java#effectiveStatus", "reads a grant's state and end date"),
         Map.entry("service/disclosure/FamilyAccessDisclosure.java#pastEndDate", "reads a grant's end date"),
         Map.entry("service/disclosure/FamilyAccessDisclosure.java#majorityOf",

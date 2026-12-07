@@ -1921,7 +1921,7 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         // consultation). The send still applies its own checks (role, shared hospital).
         visits.addAll(encounterRepository.findCompletedWithClinicianByPatientIdSince(patientId,
                 com.example.hms.enums.EncounterStatus.COMPLETED,
-                java.time.LocalDateTime.now().minus(RECENT_VISIT_WINDOW)));
+                java.time.LocalDateTime.now(java.time.ZoneId.systemDefault()).minus(RECENT_VISIT_WINDOW)));
         Map<UUID, CareTeamDTO.VisitClinicianEntry> byUser = new java.util.LinkedHashMap<>();
         for (com.example.hms.model.Encounter encounter : visits) {
             com.example.hms.model.User clinician = encounter.getStaff().getUser();
@@ -2000,7 +2000,7 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         if (proxy.getStatus() == ProxyStatus.REVOKED && proxy.getRevokedAt() != null) {
             return proxy.getRevokedAt();
         }
-        if (proxy.getExpiresAt() != null && proxy.getExpiresAt().isBefore(java.time.LocalDateTime.now())) {
+        if (proxy.getExpiresAt() != null && proxy.getExpiresAt().isBefore(java.time.LocalDateTime.now(java.time.ZoneId.systemDefault()))) {
             return proxy.getExpiresAt();
         }
         if (lapsedAtMajority(proxy)) {
