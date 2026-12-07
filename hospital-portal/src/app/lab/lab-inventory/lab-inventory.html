@@ -7,7 +7,11 @@
           ><span>{{ 'DIAGNOSTICS_WORKSPACE.LABEL' | translate }}</span>
         </p>
         <h1 class="page-title">{{ 'LAB_INVENTORY.TITLE' | translate }}</h1>
-        <p class="page-subtitle">{{ 'LAB_INVENTORY.SUBTITLE' | translate }}</p>
+        <p class="page-subtitle">
+          {{
+            (canManage() ? 'LAB_INVENTORY.SUBTITLE' : 'LAB_INVENTORY.READER_SUBTITLE') | translate
+          }}
+        </p>
       </div>
     </div>
     <div class="header-right">

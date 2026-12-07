@@ -268,7 +268,7 @@
     "MATERNAL_CONDITION": "Estado materno",
     "MATERNAL_VITALS": "Signos vitales maternos",
     "MEMBRANE_ARTIFICIAL_RUPTURE": "Ruptura artificial",
-    "MEMBRANE_INTACT": "Intactas",
+    "MEMBRANE_INTACT": "Membranas íntegras",
     "MEMBRANE_SPONTANEOUS_RUPTURE": "Ruptura espontánea",
     "MEMBRANE_STATUS": "Membranas",
     "MODE_ASSISTED_BREECH": "Podálico asistido",
@@ -5178,7 +5178,9 @@
     "BLOOD_GROUPING": "Grupo sanguíneo (ABO y Rh)",
     "BLOOD_GROUPING_HINT": "La solicitud se cierra con el agrupamiento registrado en el banco de sangre, donde el grupo se registra una sola vez. Los cambios siguen el circuito de aprobación del catálogo.",
     "POINT_OF_CARE": "Prueba en el punto de atención",
-    "POINT_OF_CARE_HINT": "Se realiza a pie de cama (prueba rápida, glucómetro, tira reactiva): médicos, enfermeros y matronas pueden registrar su resultado. Nunca un cultivo ni un grupo sanguíneo."
+    "POINT_OF_CARE_HINT": "Se realiza a pie de cama (prueba rápida, glucómetro, tira reactiva): médicos, enfermeros y matronas pueden registrar su resultado. Nunca un cultivo ni un grupo sanguíneo.",
+    "RANGE_COUNT_ONE": "{{count}} intervalo",
+    "RANGE_COUNT_OTHER": "{{count}} intervalos"
   },
   "LAB_RESULTS": {
     "SAVE_CORRECTION": "Guardar corrección",
@@ -5548,7 +5550,8 @@
     "SEARCH_PLACEHOLDER": "Nombre, código o lote",
     "NO_MATCH": "Ningún artículo corresponde a este filtro.",
     "SHOWN_ONE": "{{count}} artículo mostrado",
-    "SHOWN_OTHER": "{{count}} artículos mostrados"
+    "SHOWN_OTHER": "{{count}} artículos mostrados",
+    "READER_SUBTITLE": "Consulte las existencias. La persona responsable del laboratorio gestiona las altas, las recepciones y los ajustes."
   },
   "LANG": {
     "EN": "English",
@@ -13992,7 +13995,9 @@
     "PICK_HOSPITAL": "Seleccione un hospital para consultar el progreso de los pacientes.",
     "SEARCH_SCOPE": "La búsqueda y los filtros se aplican a los recursos cargados.",
     "NO_MATCHES": "Ningún recurso coincide con los filtros.",
-    "EMPTY_HELP": "Añada un recurso en el hospital seleccionado o borre los filtros para consultar la biblioteca disponible."
+    "EMPTY_HELP": "Añada un recurso en el hospital seleccionado o borre los filtros para consultar la biblioteca disponible.",
+    "FILTER_EMPTY_HELP": "Cambie o borre los filtros para encontrar recursos.",
+    "READER_EMPTY_HELP": "Todavía no hay recursos. El equipo asistencial puede añadirlos a la biblioteca."
   },
   "ON_CALL": {
     "TITLE": "Turnos de guardia",
@@ -14256,7 +14261,8 @@
     "SAVE_FAILED": "No se pudo guardar el cambio.",
     "CANCEL": "Cancelar",
     "CLOSE": "Cerrar",
-    "REMOVE": "Quitar"
+    "REMOVE": "Quitar",
+    "SUBTITLE": "Consulte los cultivos y sus resultados. Abra un informe para leerlo. La edición depende de sus permisos."
   },
   "PATIENT_PHOTO": {
     "EDIT": "Editar la foto del paciente",
@@ -17004,7 +17010,7 @@
     "NEWBORN_BY_DOCTOR": "Un médico, o la matrona que atendió el parto, ingresa al recién nacido.",
     "BY_CLINICIAN": "Un médico o una matrona la ingresa.",
     "IN_BED": "en la cama {{bed}}.",
-    "NO_BED": "ingresado(a), sin cama: no aparece en el tablero de camas.",
+    "NO_BED": "Ingreso sin cama asignada: la estancia no aparece en el tablero de camas.",
     "BED": "Cama",
     "BED_PICK": "Elegir una cama",
     "ASSIGN_BED": "Asignar la cama",

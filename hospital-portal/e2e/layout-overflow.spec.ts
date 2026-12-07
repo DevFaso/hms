@@ -1860,7 +1860,7 @@ test.describe('D3943 paired transfer return form', () => {
 test.describe('r77 diagnostic worklist controls', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  for (const width of [390, 1440]) {
+  for (const width of [390, 768, 1440]) {
     test(`D3904: culture catalogue setting is visible and governed at ${width}`, async ({
       page,
     }, testInfo) => {
@@ -3386,6 +3386,154 @@ test.describe('r94 contextual language reload', () => {
       await expect(dialog).toBeHidden();
       expect(await page.evaluate(() => localStorage.getItem('lang'))).toBe(originalLanguage);
       await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+    });
+  }
+});
+
+test.describe('r94 service reading and default worklists', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  async function fit(page: Page) {
+    const found = await auditLayout(page);
+    expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+  }
+  for (const width of [390, 768, 1440]) {
+    test(`r94 microbiology opens for reading before editing @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_LAB_SCIENTIST', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/micro-cultures?*', (route) =>
+        route.fulfill({
+          json: {
+            content: [
+              {
+                id: TEST_ID,
+                labOrderId: TEST_ID,
+                labOrderCode: 'LAB-DEMO',
+                labTestName: 'Culture démo',
+                patientId: TEST_ID,
+                patientName: 'Patient démo',
+                hospitalId: TEST_ID,
+                specimenSource: 'Prélèvement démo',
+                status: 'PRELIMINARY',
+                growthResult: 'CONTAMINATED',
+                gramStain: 'Observation démo',
+                notes: 'Note de lecture',
+                isolates: [],
+                createdAt: '2026-11-02T10:00:00Z',
+              },
+            ],
+            totalElements: 1,
+            totalPages: 1,
+            number: 0,
+            last: true,
+          },
+        }),
+      );
+      await page.goto('/microbiology');
+      await expect(page.locator('.growth-pill.contaminated')).toBeVisible();
+      await page.locator('tbody .btn-secondary').click();
+      await expect(page.getByTestId('culture-reading')).toContainText('Observation démo');
+      await expect(page.getByTestId('save-culture')).toHaveCount(0);
+      await expect(page.getByTestId('finalize-culture')).toHaveCount(0);
+      await page.getByTestId('edit-culture').click();
+      await expect(page.getByTestId('save-culture')).toBeVisible();
+      await fit(page);
+    });
+    test(`r94 maternity opens all records and keeps filters readable @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_MIDWIFE', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/maternal-history/hospital/**', (route) => {
+        const search = new URL(route.request().url()).pathname.endsWith('/search');
+        return route.fulfill({
+          json: {
+            content: search
+              ? [
+                  {
+                    id: TEST_ID,
+                    patientId: TEST_ID,
+                    hospitalId: TEST_ID,
+                    recordedDate: '2026-11-02',
+                    versionNumber: 1,
+                    riskCategory: 'LOW',
+                    dataComplete: true,
+                    reviewedByProvider: false,
+                  },
+                ]
+              : [],
+            totalElements: search ? 1 : 0,
+            totalPages: 1,
+            number: 0,
+            size: 20,
+          },
+        });
+      });
+      await page.goto('/maternity');
+      await expect(page.locator('tbody tr').first()).toBeVisible();
+      await expect(page.locator('.tab-btn.active').filter({ hasText: 'Tous' })).toBeVisible();
+      const search = page.locator('.workspace-tools input[type="search"]');
+      await expect(search).toBeVisible();
+      expect(await search.evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(140);
+      await fit(page);
+    });
+    test(`r94 pharmacy stock controls and cards share a readable layout @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_PHARMACIST', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/pharmacy-registry?*', (route) =>
+        route.fulfill({
+          json: {
+            content: [{ id: TEST_ID, name: 'Pharmacie démo', hospitalId: TEST_ID }],
+            totalElements: 1,
+            totalPages: 1,
+            number: 0,
+            last: true,
+          },
+        }),
+      );
+      await page.route('**/api/pharmacy/inventory/items/pharmacy/**', (route) =>
+        route.fulfill({
+          json: {
+            data: {
+              content: [
+                {
+                  id: TEST_ID,
+                  medicationName: 'Médicament démo',
+                  medicationCatalogId: TEST_ID,
+                  unit: 'comprimé',
+                  quantityOnHand: 100,
+                  reorderLevel: 10,
+                  reorderThreshold: 10,
+                  unitPrice: 0,
+                  controlled: false,
+                  active: true,
+                },
+              ],
+              totalElements: 1,
+              totalPages: 1,
+              number: 0,
+            },
+          },
+        }),
+      );
+      await page.goto('/pharmacy/inventory');
+      const pack = page.getByTestId(`pack-size-${TEST_ID}`);
+      await expect(pack).toBeVisible();
+      await expect(pack).toHaveClass(/btn-secondary/);
+      await expect(page.locator('.stock-badge')).toHaveCSS('white-space', 'nowrap');
+      const cards = page.locator('.workspace-stat');
+      await expect(cards).toHaveCount(4);
+      const columns = await cards.evaluateAll((els) =>
+        els.map((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length),
+      );
+      expect(columns).toEqual([2, 2, 2, 2]);
+      await fit(page);
     });
   }
 });

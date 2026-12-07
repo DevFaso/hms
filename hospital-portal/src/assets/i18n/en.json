@@ -268,7 +268,7 @@
     "MATERNAL_CONDITION": "Maternal condition",
     "MATERNAL_VITALS": "Maternal vitals",
     "MEMBRANE_ARTIFICIAL_RUPTURE": "Artificial rupture",
-    "MEMBRANE_INTACT": "Intact",
+    "MEMBRANE_INTACT": "Membranes intact",
     "MEMBRANE_SPONTANEOUS_RUPTURE": "Spontaneous rupture",
     "MEMBRANE_STATUS": "Membranes",
     "MODE_ASSISTED_BREECH": "Assisted breech",
@@ -5178,7 +5178,9 @@
     "BLOOD_GROUPING": "Blood group (ABO and Rh)",
     "BLOOD_GROUPING_HINT": "The order is closed by the grouping recorded in the blood bank, where the group is entered once. Changes follow the catalogue approval workflow.",
     "POINT_OF_CARE": "Point-of-care test",
-    "POINT_OF_CARE_HINT": "Performed at the bedside (rapid test, glucometer, dipstick): doctors, nurses and midwives may enter its result. Never a culture or a blood grouping."
+    "POINT_OF_CARE_HINT": "Performed at the bedside (rapid test, glucometer, dipstick): doctors, nurses and midwives may enter its result. Never a culture or a blood grouping.",
+    "RANGE_COUNT_ONE": "{{count}} range",
+    "RANGE_COUNT_OTHER": "{{count}} ranges"
   },
   "LAB_RESULTS": {
     "SAVE_CORRECTION": "Save correction",
@@ -5548,7 +5550,8 @@
     "SEARCH_PLACEHOLDER": "Name, code or lot",
     "NO_MATCH": "No item matches this filter.",
     "SHOWN_ONE": "{{count}} item shown",
-    "SHOWN_OTHER": "{{count}} items shown"
+    "SHOWN_OTHER": "{{count}} items shown",
+    "READER_SUBTITLE": "View stock levels. The laboratory manager handles additions, receipts and adjustments."
   },
   "LANG": {
     "EN": "English",
@@ -13992,7 +13995,9 @@
     "PICK_HOSPITAL": "Select a hospital to view patient progress.",
     "SEARCH_SCOPE": "Search and filters apply to the loaded resources.",
     "NO_MATCHES": "No resources match these filters.",
-    "EMPTY_HELP": "Add a resource at the selected hospital, or clear the filters to see the available library."
+    "EMPTY_HELP": "Add a resource at the selected hospital, or clear the filters to see the available library.",
+    "FILTER_EMPTY_HELP": "Change or clear the filters to find resources.",
+    "READER_EMPTY_HELP": "No resources yet. The care team can add resources to the library."
   },
   "ON_CALL": {
     "TITLE": "On-Call Rota",
@@ -14256,7 +14261,8 @@
     "SAVE_FAILED": "The change could not be saved.",
     "CANCEL": "Cancel",
     "CLOSE": "Close",
-    "REMOVE": "Remove"
+    "REMOVE": "Remove",
+    "SUBTITLE": "View cultures and their results. Open a report to read it; editing depends on your permissions."
   },
   "PATIENT_PHOTO": {
     "EDIT": "Edit patient photo",
@@ -17004,7 +17010,7 @@
     "NEWBORN_BY_DOCTOR": "A doctor, or the midwife who attended the delivery, admits the newborn.",
     "BY_CLINICIAN": "A doctor or midwife admits her.",
     "IN_BED": "in bed {{bed}}.",
-    "NO_BED": "admitted, no bed yet: not on the bed board.",
+    "NO_BED": "Admitted without an assigned bed: the stay does not appear on the bed board.",
     "BED": "Bed",
     "BED_PICK": "Choose a bed",
     "ASSIGN_BED": "Assign the bed",

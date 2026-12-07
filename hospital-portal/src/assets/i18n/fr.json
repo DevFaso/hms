@@ -268,7 +268,7 @@
     "MATERNAL_CONDITION": "État maternel",
     "MATERNAL_VITALS": "Signes vitaux maternels",
     "MEMBRANE_ARTIFICIAL_RUPTURE": "Rupture artificielle",
-    "MEMBRANE_INTACT": "Intactes",
+    "MEMBRANE_INTACT": "Membranes intactes",
     "MEMBRANE_SPONTANEOUS_RUPTURE": "Rupture spontanée",
     "MEMBRANE_STATUS": "Membranes",
     "MODE_ASSISTED_BREECH": "Siège assisté",
@@ -5178,7 +5178,9 @@
     "BLOOD_GROUPING": "Groupe sanguin (ABO et Rh)",
     "BLOOD_GROUPING_HINT": "La demande est close par le groupage saisi à la banque de sang, où le groupe est saisi une seule fois. Les modifications suivent le circuit d’approbation du catalogue.",
     "POINT_OF_CARE": "Examen délocalisé (au lit du patient)",
-    "POINT_OF_CARE_HINT": "Réalisé au lit du patient (TDR, glucomètre, bandelette) : médecins, infirmiers et sages-femmes peuvent en saisir le résultat. Jamais une culture ni un groupage sanguin."
+    "POINT_OF_CARE_HINT": "Réalisé au lit du patient (TDR, glucomètre, bandelette) : médecins, infirmiers et sages-femmes peuvent en saisir le résultat. Jamais une culture ni un groupage sanguin.",
+    "RANGE_COUNT_ONE": "{{count}} plage",
+    "RANGE_COUNT_OTHER": "{{count}} plages"
   },
   "LAB_RESULTS": {
     "SAVE_CORRECTION": "Enregistrer la correction",
@@ -5548,7 +5550,8 @@
     "SEARCH_PLACEHOLDER": "Nom, code ou lot",
     "NO_MATCH": "Aucun article ne correspond à ce filtre.",
     "SHOWN_ONE": "{{count}} article affiché",
-    "SHOWN_OTHER": "{{count}} articles affichés"
+    "SHOWN_OTHER": "{{count}} articles affichés",
+    "READER_SUBTITLE": "Consultez les stocks. Les ajouts, réceptions et ajustements sont effectués par le responsable du laboratoire."
   },
   "LANG": {
     "EN": "English",
@@ -13992,7 +13995,9 @@
     "PICK_HOSPITAL": "Sélectionnez un établissement pour consulter la progression des patients.",
     "SEARCH_SCOPE": "La recherche et les filtres portent sur les ressources de cette liste.",
     "NO_MATCHES": "Aucune ressource ne correspond aux filtres.",
-    "EMPTY_HELP": "Ajoutez une ressource dans l’établissement sélectionné ou effacez les filtres pour consulter la bibliothèque disponible."
+    "EMPTY_HELP": "Ajoutez une ressource dans l’établissement sélectionné ou effacez les filtres pour consulter la bibliothèque disponible.",
+    "FILTER_EMPTY_HELP": "Modifiez ou effacez les filtres pour retrouver les ressources.",
+    "READER_EMPTY_HELP": "Aucune ressource pour le moment. L’équipe soignante peut enrichir la bibliothèque."
   },
   "ON_CALL": {
     "TITLE": "Gardes",
@@ -14256,7 +14261,8 @@
     "SAVE_FAILED": "La modification n’a pas pu être enregistrée.",
     "CANCEL": "Annuler",
     "CLOSE": "Fermer",
-    "REMOVE": "Retirer"
+    "REMOVE": "Retirer",
+    "SUBTITLE": "Consultez les cultures et leurs résultats. Ouvrez un rapport pour le lire ; sa modification dépend de vos droits."
   },
   "PATIENT_PHOTO": {
     "EDIT": "Modifier la photo du patient",
@@ -17004,7 +17010,7 @@
     "NEWBORN_BY_DOCTOR": "Un médecin, ou la sage-femme qui a participé à l’accouchement, admet le nouveau-né.",
     "BY_CLINICIAN": "Un médecin ou une sage-femme l’admet.",
     "IN_BED": "au lit {{bed}}.",
-    "NO_BED": "admis(e), sans lit : n’apparaît pas au tableau des lits.",
+    "NO_BED": "Hospitalisation sans lit attribué : le séjour n’apparaît pas au tableau des lits.",
     "BED": "Lit",
     "BED_PICK": "Choisir un lit",
     "ASSIGN_BED": "Attribuer le lit",

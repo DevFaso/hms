@@ -99,6 +99,7 @@ export class MicrobiologyComponent implements OnInit {
   readonly cultures = signal<MicroCultureResponse[]>([]);
   readonly statusFilter = signal<MicroCultureStatus | ''>('');
   readonly selected = signal<MicroCultureResponse | null>(null);
+  readonly editing = signal(false);
 
   /** Correction reason for mutations on a FINAL/CORRECTED report. */
   readonly correctionReason = signal('');
@@ -238,7 +239,12 @@ export class MicrobiologyComponent implements OnInit {
     this.load();
   }
 
+  beginEdit(): void {
+    if (this.canEditSelected()) this.editing.set(true);
+  }
+
   select(culture: MicroCultureResponse): void {
+    this.editing.set(false);
     this.selected.set(culture);
     this.correctionReason.set('');
     this.editGrowthResult.set(culture.growthResult ?? '');
@@ -247,6 +253,7 @@ export class MicrobiologyComponent implements OnInit {
   }
 
   closeDetail(): void {
+    this.editing.set(false);
     this.selected.set(null);
   }
 

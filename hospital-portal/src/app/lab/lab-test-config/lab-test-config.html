@@ -229,7 +229,7 @@
                       | translate: { value: def.expectedResult }
                   }}</span>
                 } @else {
-                  {{ def.referenceRanges?.length ?? 0 }}
+                  {{ 'LAB_TEST_CONFIG.RANGE_COUNT' | plural: def.referenceRanges?.length ?? 0 }}
                 }
               </td>
               <td>

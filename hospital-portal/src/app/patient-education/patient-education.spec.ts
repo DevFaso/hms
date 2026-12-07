@@ -65,6 +65,22 @@ describe('PatientEducationComponent dashboard metrics', () => {
     return Array.from(root.querySelectorAll('.care-metric strong'), (el) => el.textContent!.trim());
   }
 
+  it('r94: a library reader is not told to use an unavailable create action', () => {
+    fixture.destroy();
+    (TestBed.inject(RoleContextService) as ReturnType<typeof roleContextStub>).set({
+      roles: ['ROLE_MIDWIFE'],
+    });
+    service.listResources.and.returnValue(of([]));
+    fixture = TestBed.createComponent(PatientEducationComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('.empty-state')?.textContent).toContain(
+      'EDUCATION.READER_EMPTY_HELP',
+    );
+    expect(host.querySelector('.empty-state')?.textContent).not.toContain('EDUCATION.EMPTY_HELP');
+    expect(host.querySelector('.empty-state button')).toBeNull();
+  });
+
   for (const operation of ['create', 'delete', 'assign', 'progress'] as const) {
     for (const saved of [true, false]) {
       it(`reports ${operation} ${saved ? 'success' : 'failure'} after leaving its hospital without touching a new operation`, () => {

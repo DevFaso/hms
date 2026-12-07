@@ -1901,15 +1901,19 @@
                   <div class="roomed-info">
                     <div class="roomed-top">
                       <strong class="roomed-name">{{ pt.patientName }}</strong>
-                      <span [class]="getTriageClass(pt.triageStatus)">{{
-                        pt.triageStatus | enumLabel
-                      }}</span>
+                      @if (pt.triageStatus) {
+                        <span [class]="getTriageClass(pt.triageStatus)">{{
+                          pt.triageStatus | enumLabel
+                        }}</span>
+                      }
                     </div>
                     <div class="roomed-meta">
-                      <span
-                        ><span class="material-symbols-outlined">meeting_room</span
-                        >{{ pt.room }}</span
-                      >
+                      @if (pt.room) {
+                        <span
+                          ><span class="material-symbols-outlined">meeting_room</span
+                          >{{ pt.room }}</span
+                        >
+                      }
                       <span class="mrn-tag">{{ pt.mrn }}</span>
                     </div>
                     @if (pt.chiefComplaint) {
