@@ -41,22 +41,50 @@ public final class UrgentAlertReading {
     public static final String GLUCOSE_KEY = "urgentAlert.reading.glucose";
     public static final String APGAR_KEY = "urgentAlert.reading.apgar";
 
+    /**
+     * QA D6005 (r94): the same two sentences with the DAY of the reading: {0} the alert sentence, {1} the measured
+     * values, {2} the time, {3} the day (a {@code NotificationLocalizer.date}, written the reader's way). An alert
+     * still open a week later was reminded every day as « Mesuré à 17:11 », which read as today's 17:11. The two
+     * keys above stay: the notices already sent are rendered with them.
+     */
+    public static final String WITH_READING_ON_KEY = "urgentAlert.withReadingOn";
+    /** QA D6005 (r94): {0} the alert sentence, {1} the time, {2} the day of the reading. */
+    public static final String WITH_TIME_ON_KEY = "urgentAlert.withTimeOn";
+
     /** Every key of this class: each has its text in every language ({@code UrgentAlertReadingGuardTest}). */
-    public static final List<String> KEYS = List.of(WITH_READING_KEY, WITH_TIME_KEY, BLOOD_PRESSURE_KEY,
-        HAEMORRHAGE_KEY, TEMPERATURE_KEY, HEART_RATE_KEY, RESPIRATORY_KEY, OXYGENATION_KEY, GLUCOSE_KEY, APGAR_KEY);
+    public static final List<String> KEYS = List.of(WITH_READING_KEY, WITH_TIME_KEY, WITH_READING_ON_KEY,
+        WITH_TIME_ON_KEY, BLOOD_PRESSURE_KEY, HAEMORRHAGE_KEY, TEMPERATURE_KEY, HEART_RATE_KEY, RESPIRATORY_KEY,
+        OXYGENATION_KEY, GLUCOSE_KEY, APGAR_KEY);
+
+    /** The wrapping keys: the alert sentence is their first argument. */
+    private static final List<String> WRAPPING_KEYS =
+        List.of(WITH_READING_KEY, WITH_TIME_KEY, WITH_READING_ON_KEY, WITH_TIME_ON_KEY);
 
     /** A value of the kind that was not measured on this reading. */
     private static final String NOT_MEASURED = "–";
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
+    /** What {@link #timeOf} returns: the day and the clock time of the reading, read back by this class only. */
+    private static final DateTimeFormatter DAY_AND_CLOCK = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+    private static final java.util.regex.Pattern DATED =
+        java.util.regex.Pattern.compile("(\\d{4}-\\d{2}-\\d{2}) (\\d{2}:\\d{2})");
 
     private final String valuesKey;
     private final Object[] values;
     private final String time;
+    /** QA D6005 (r94): the day of the reading, when the caller gave it ({@link #timeOf}); null for a bare time. */
+    private final java.time.LocalDate day;
 
     private UrgentAlertReading(String valuesKey, Object[] values, String time) {
         this.valuesKey = valuesKey;
         this.values = values;
-        this.time = time == null ? "" : time;
+        java.util.regex.Matcher dated = DATED.matcher(time == null ? "" : time.trim());
+        if (dated.matches()) {
+            this.day = java.time.LocalDate.parse(dated.group(1));
+            this.time = dated.group(2);
+        } else {
+            this.day = null;
+            this.time = time == null ? "" : time;
+        }
     }
 
     /** The alert sentence as it travels: its key and the arguments a row may store. */
@@ -124,7 +152,8 @@ public final class UrgentAlertReading {
         }
         ZoneId server = ZoneId.systemDefault();
         ZoneId zone = hospital == null ? server : HospitalCalendar.zoneOf(hospital, Clock.system(server));
-        return takenAt.atZone(server).withZoneSameInstant(zone).format(CLOCK);
+        // QA D6005 (r94): the day travels with the time; the sentence writes both (« le 28/11/2026 à 17:11 »).
+        return takenAt.atZone(server).withZoneSameInstant(zone).format(DAY_AND_CLOCK);
     }
 
     /** The sentence {@code ruleKey} with this reading. An alert with no key has none to wrap: null. */
@@ -133,6 +162,13 @@ public final class UrgentAlertReading {
             return null;
         }
         Object rule = NotificationLocalizer.key(ruleKey, ruleArgs);
+        if (day != null) {
+            Object on = NotificationLocalizer.date(day);
+            Object[] args = valuesKey == null ? new Object[]{rule, time, on}
+                : new Object[]{rule, NotificationLocalizer.key(valuesKey, values), time, on};
+            return new Sentence(valuesKey == null ? WITH_TIME_ON_KEY : WITH_READING_ON_KEY,
+                NotificationLocalizer.storable(args));
+        }
         Object[] args = valuesKey == null ? new Object[]{rule, time}
             : new Object[]{rule, NotificationLocalizer.key(valuesKey, values), time};
         return new Sentence(valuesKey == null ? WITH_TIME_KEY : WITH_READING_KEY, NotificationLocalizer.storable(args));
@@ -143,7 +179,7 @@ public final class UrgentAlertReading {
      * key itself for an alert that was never wrapped. For a reader that tells alerts apart by their rule.
      */
     public static String ruleKey(String messageKey, List<Object> messageArgs) {
-        boolean wrapped = WITH_READING_KEY.equals(messageKey) || WITH_TIME_KEY.equals(messageKey);
+        boolean wrapped = WRAPPING_KEYS.contains(messageKey);
         if (wrapped && messageArgs != null && !messageArgs.isEmpty()
                 && messageArgs.get(0) instanceof java.util.Map<?, ?> rule && rule.get("key") instanceof String key) {
             return key;
@@ -154,10 +190,15 @@ public final class UrgentAlertReading {
     /** The same sentence as text in {@code locale}, around the rule's sentence already rendered in it. */
     public String text(MessageSource messages, Locale locale, String ruleSentence) {
         String sentence = ruleSentence == null ? "" : ruleSentence;
-        if (valuesKey == null) {
-            return messages.getMessage(WITH_TIME_KEY, new Object[]{sentence, time}, locale);
+        String reading = valuesKey == null ? null : messages.getMessage(valuesKey, values, locale);
+        if (day != null) {
+            String on = com.example.hms.utility.DisplayDates.date(day, locale);
+            return reading == null
+                ? messages.getMessage(WITH_TIME_ON_KEY, new Object[]{sentence, time, on}, locale)
+                : messages.getMessage(WITH_READING_ON_KEY, new Object[]{sentence, reading, time, on}, locale);
         }
-        return messages.getMessage(WITH_READING_KEY,
-            new Object[]{sentence, messages.getMessage(valuesKey, values, locale), time}, locale);
+        return reading == null
+            ? messages.getMessage(WITH_TIME_KEY, new Object[]{sentence, time}, locale)
+            : messages.getMessage(WITH_READING_KEY, new Object[]{sentence, reading, time}, locale);
     }
 }

@@ -28,10 +28,11 @@ class UserDirectoryAuthorizationTest {
     @DisplayName("GET /users and POST /users/search admit the administrators only")
     void directoryEndpointsAreAdminOnly() throws NoSuchMethodException {
         for (Method m : List.of(
-                UserController.class.getMethod("getAllUsers", int.class, int.class, boolean.class, boolean.class, java.util.UUID.class),
+                UserController.class.getMethod("getAllUsers", int.class, int.class, boolean.class, boolean.class,
+                    java.util.UUID.class, String.class),
                 UserController.class.getMethod("searchUsers",
                     com.example.hms.payload.dto.identifiersearch.UserSearchRequestDTO.class,
-                    int.class, int.class, boolean.class, boolean.class))) {
+                    int.class, int.class, boolean.class, boolean.class, String.class))) {
             PreAuthorize gate = m.getAnnotation(PreAuthorize.class);
             assertThat(gate).as("%s must carry @PreAuthorize", m.getName()).isNotNull();
             assertThat(gate.value()).isEqualTo("hasAnyAuthority(" + SecurityConstants.USER_DIRECTORY_AUTHORITIES + ")");
@@ -45,7 +46,7 @@ class UserDirectoryAuthorizationTest {
     @DisplayName("the annotation value reads the shared constant, so the two cannot drift")
     void annotationReadsTheConstant() throws NoSuchMethodException {
         PreAuthorize gate = UserController.class
-            .getMethod("getAllUsers", int.class, int.class, boolean.class, boolean.class, java.util.UUID.class)
+            .getMethod("getAllUsers", int.class, int.class, boolean.class, boolean.class, java.util.UUID.class, String.class)
             .getAnnotation(PreAuthorize.class);
         // Constant folding: the compiled annotation carries the constant's text.
         assertThat(gate.value()).isEqualTo("hasAnyAuthority(" + SecurityConstants.USER_DIRECTORY_AUTHORITIES + ")");

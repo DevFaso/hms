@@ -201,6 +201,8 @@ public class SessionTemplateServiceImpl implements SessionTemplateService {
             .effectiveFrom(entity.getEffectiveFrom())
             .effectiveTo(entity.getEffectiveTo())
             .active(entity.isActive())
+            // QA D6305 (r94): on the hospital's own calendar day, as the slot generator and the checklist judge it.
+            .expired(entity.isExpiredOn(com.example.hms.utility.HospitalCalendar.today(entity.getHospital())))
             .notes(entity.getNotes())
             .build();
     }

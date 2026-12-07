@@ -45,6 +45,22 @@ public interface UserService {
     Page<UserSummaryDTO> getUsersAtHospital(java.util.UUID hospitalId, int page, int size);
 
     /**
+     * QA D6302 (r94): the directory narrowed to one status, ACTIVE or INACTIVE
+     * ({@code UserRepository.DIRECTORY_STATUS}), in the query: the page, its total and its pager are the filtered
+     * set. Any other value (null, ALL) is the unfiltered list.
+     */
+    Page<UserSummaryDTO> getAllUsers(int page, int size, boolean includeDeleted, boolean onlyDeleted,
+                                     String status);
+
+    /** {@link #searchUsers} narrowed to one status (QA D6302). */
+    @SuppressWarnings("java:S107")
+    Page<UserSummaryDTO> searchUsers(String name, String role, String email, int page, int size,
+                                     boolean includeDeleted, boolean onlyDeleted, String status);
+
+    /** {@link #getUsersAtHospital} narrowed to one status (QA D6302). */
+    Page<UserSummaryDTO> getUsersAtHospital(java.util.UUID hospitalId, int page, int size, String status);
+
+    /**
      * QA D790: the chat's colleague picker. Active, live staff accounts at the
      * caller's hospitals (every one for a super-admin), id, name and role only.
      * Refused (403) for a caller with no active non-patient assignment.

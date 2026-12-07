@@ -49,6 +49,16 @@ const TPL_FIELD_IDS = [
 ] as const;
 
 /**
+ * QA D6305 (r94): the state a template row shows, from the server's own rule: retired when switched off, expired
+ * when switched on past its last day (`expired`, `SessionTemplate.isExpiredOn`), active otherwise. Two templates
+ * that had ended the day before read « Actif ».
+ */
+export function templateStateKey(tpl: Pick<SessionTemplateResponse, 'active' | 'expired'>): string {
+  if (!tpl.active) return 'SLOT_ADMIN.RETIRED';
+  return tpl.expired ? 'SLOT_ADMIN.EXPIRED' : 'SLOT_ADMIN.ACTIVE';
+}
+
+/**
  * Slot-inventory administration (P2 #11).
  *
  * PR #459 shipped the model with no way in: no CRUD for visit_types or
@@ -76,6 +86,8 @@ const TPL_FIELD_IDS = [
   styleUrl: './slot-admin.scss',
 })
 export class SlotAdminComponent implements OnInit {
+  /** QA D6305 (r94): see {@link templateStateKey}. */
+  readonly templateStateKey = templateStateKey;
   private readonly destroyRef = inject(DestroyRef);
   private readonly slotService = inject(SlotInventoryService);
   private readonly staffService = inject(StaffService);

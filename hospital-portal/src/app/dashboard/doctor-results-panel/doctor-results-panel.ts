@@ -18,6 +18,24 @@ const LOCALE_MAP: Record<string, string> = {
   es: 'es-ES',
 };
 
+/**
+ * QA D6001 (r94): a released result still waiting on its physician: not yet acknowledged. The panel lists only
+ * these, under « Résultats à examiner »; a row the physician has acknowledged is reviewed and leaves it (the
+ * in-basket copy of the queue keeps it, with its state).
+ */
+export function awaitsReview(item: DoctorResultQueueItem): boolean {
+  return !item.acknowledged;
+}
+
+/**
+ * QA D6001 (r94): the « Critique » rows of the panel, and the ONE rule the dashboard's « Résultats critiques à
+ * examiner » tile counts by on the server (`ResultReviewService.criticalAwaitingReview`): graded CRITICAL, not
+ * acknowledged. The tile read 0 above ten critical rows when it was counted by a query of its own.
+ */
+export function criticalAwaitingReview(item: DoctorResultQueueItem): boolean {
+  return awaitsReview(item) && item.abnormalFlag === 'CRITICAL';
+}
+
 @Component({
   selector: 'app-doctor-results-panel',
   standalone: true,
@@ -71,7 +89,9 @@ export class DoctorResultsPanelComponent {
   resultAcknowledged = output<string>();
   reloadRequested = output<void>();
 
-  criticalResults = computed(() => this.results().filter((r) => r.abnormalFlag === 'CRITICAL'));
+  /** QA D6001 (r94): what is still to review; the sections and the header count read only these. */
+  toReview = computed(() => this.results().filter(awaitsReview));
+  criticalResults = computed(() => this.results().filter(criticalAwaitingReview));
   /**
    * Abnormal, plus anything this panel does not recognise.
    *
@@ -88,9 +108,9 @@ export class DoctorResultsPanelComponent {
    * in-basket copy of this queue, which has one, gives such a row its own.
    */
   abnormalResults = computed(() =>
-    this.results().filter((r) => r.abnormalFlag !== 'CRITICAL' && r.abnormalFlag !== 'NORMAL'),
+    this.toReview().filter((r) => r.abnormalFlag !== 'CRITICAL' && r.abnormalFlag !== 'NORMAL'),
   );
-  normalResults = computed(() => this.results().filter((r) => r.abnormalFlag === 'NORMAL'));
+  normalResults = computed(() => this.toReview().filter((r) => r.abnormalFlag === 'NORMAL'));
 
   selectPatient(patientId: string): void {
     this.patientSelected.emit(patientId);

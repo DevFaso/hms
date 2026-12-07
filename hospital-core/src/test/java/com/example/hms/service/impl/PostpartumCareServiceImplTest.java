@@ -265,7 +265,7 @@ class PostpartumCareServiceImplTest {
             assertTrue(severe.get(0).getMessage().contains("avis obstétrical urgent"), severe.get(0).getMessage());
             verify(obstetricAlertEscalation).raiseAfterCommit(org.mockito.ArgumentMatchers.argThat(a ->
                 // QA D4105: the rule's sentence travels inside the sentence that adds the measured pressure.
-                com.example.hms.service.escalation.UrgentAlertReading.WITH_READING_KEY.equals(a.alertMessageKey())
+                com.example.hms.service.escalation.UrgentAlertReading.WITH_READING_ON_KEY.equals(a.alertMessageKey())
                     && com.example.hms.service.vitals.SevereHypertension.MESSAGE_KEY.equals(
                         com.example.hms.service.escalation.UrgentAlertReading.ruleKey(a.alertMessageKey(), a.alertMessageArgs()))));
         } else {

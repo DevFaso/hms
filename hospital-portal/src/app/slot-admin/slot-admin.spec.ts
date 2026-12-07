@@ -5,7 +5,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
-import { SlotAdminComponent } from './slot-admin';
+import { SlotAdminComponent, templateStateKey } from './slot-admin';
 import {
   AppointmentSlotResponse,
   SessionTemplateResponse,
@@ -289,5 +289,14 @@ describe('SlotAdminComponent', () => {
     expect(ask).toHaveBeenCalledTimes(2);
     expect(slotService.deactivateVisitType).not.toHaveBeenCalled();
     expect(slotService.deactivateTemplate).not.toHaveBeenCalled();
+  });
+});
+
+describe('templateStateKey (QA D6305)', () => {
+  it('a switched-on template past its last day reads « Expiré », by the server flag', () => {
+    expect(templateStateKey({ active: true, expired: true })).toBe('SLOT_ADMIN.EXPIRED');
+    expect(templateStateKey({ active: true, expired: false })).toBe('SLOT_ADMIN.ACTIVE');
+    expect(templateStateKey({ active: true })).toBe('SLOT_ADMIN.ACTIVE');
+    expect(templateStateKey({ active: false, expired: true })).toBe('SLOT_ADMIN.RETIRED');
   });
 });

@@ -66,6 +66,8 @@ public class DoctorWorklistServiceImpl implements DoctorWorklistService {
     private final com.example.hms.repository.EncounterNoteRepository encounterNoteRepository;
     private final PatientVitalSignRepository patientVitalSignRepository;
     private final AdmissionRepository admissionRepository;
+    /** QA D6001 (r94): the critical tile counts the review panel's own rows. */
+    private final ResultReviewService resultReviewService;
 
     private static final int LONG_WAIT_THRESHOLD_MINUTES = 30;
 
@@ -121,8 +123,15 @@ public class DoctorWorklistServiceImpl implements DoctorWorklistService {
         // which clock it is read from must be stated, not inherited.
         LocalDateTime safetyAlertFloor = LocalDateTime.now(java.time.ZoneId.systemDefault())
                 .minusDays(SAFETY_ALERT_WINDOW_DAYS);
-        long criticalLabs = labResultRepository
-                .countUnacknowledgedCriticalForOrderingStaff(staffId, safetyAlertFloor);
+        //
+        // QA D6001 (r94): at an acting hospital the tile counts the rows the « Résultats à examiner » panel shows
+        // under « Critique » (ResultReviewServiceImpl.criticalAwaitingReview), from the same read. Counted by a
+        // second query of its own, it read 0 above ten critical values on the panel.
+        long criticalLabs = hospitalId != null
+                ? resultReviewService.getResultReviewQueue(userId, hospitalId).stream()
+                    .filter(ResultReviewServiceImpl::criticalAwaitingReview)
+                    .count()
+                : labResultRepository.countUnacknowledgedCriticalForOrderingStaff(staffId, safetyAlertFloor);
 
         // Waiting > threshold: active encounters whose elapsed time > 30 min
         List<Encounter> activeEncounters = encounterRepository.findByStaff_IdAndStatus(staffId, EncounterStatus.IN_PROGRESS);

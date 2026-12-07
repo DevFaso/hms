@@ -2,7 +2,11 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 
-import { DoctorResultsPanelComponent } from './doctor-results-panel';
+import {
+  DoctorResultsPanelComponent,
+  awaitsReview,
+  criticalAwaitingReview,
+} from './doctor-results-panel';
 import { DoctorResultQueueItem } from '../../services/dashboard.service';
 
 /**
@@ -33,6 +37,34 @@ describe('DoctorResultsPanelComponent', () => {
     }).compileComponents();
 
     fixture = TestBed.createComponent(DoctorResultsPanelComponent);
+  });
+
+  it('QA D6001: lists and counts only what still awaits review, by the rule the critical tile counts with', () => {
+    const rows: DoctorResultQueueItem[] = [
+      { ...item(), id: 'c1' },
+      { ...item(), id: 'c2' },
+      { ...item(), id: 'c3', acknowledged: true },
+      { ...item(), id: 'a1', abnormalFlag: 'ABNORMAL' },
+      { ...item(), id: 'n1', abnormalFlag: 'NORMAL', acknowledged: true },
+    ];
+    fixture.componentRef.setInput('results', rows);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+
+    expect(component.criticalResults().map((r) => r.id)).toEqual(['c1', 'c2']);
+    expect(rows.filter(criticalAwaitingReview).map((r) => r.id)).toEqual(['c1', 'c2']);
+    expect(component.toReview().map((r) => r.id)).toEqual(['c1', 'c2', 'a1']);
+    expect(rows.filter(awaitsReview).length).toBe(3);
+    expect(fixture.nativeElement.querySelector('.count-badge').textContent.trim()).toBe('3');
+    expect(component.normalResults().length).toBe(0);
+  });
+
+  it('QA D6001: a queue of acknowledged rows only is all reviewed', () => {
+    fixture.componentRef.setInput('results', [{ ...item(), acknowledged: true }]);
+    fixture.componentRef.setInput('loadError', false);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.rp-empty')).not.toBeNull();
   });
 
   it('QA D731 sibling: reads the zone-less server time as UTC', () => {

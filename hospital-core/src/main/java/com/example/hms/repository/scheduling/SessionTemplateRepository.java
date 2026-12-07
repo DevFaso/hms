@@ -15,6 +15,16 @@ public interface SessionTemplateRepository extends JpaRepository<SessionTemplate
     /** QA r65 D2731 (onboarding checklist): how many active rota templates one hospital has. */
     long countByHospital_IdAndActiveTrue(UUID hospitalId);
 
+    /**
+     * QA D6305 (r94): the templates still in use on {@code today}: switched on and not expired
+     * ({@code SessionTemplate.isExpiredOn}). The onboarding checklist counted every switched-on template, so two
+     * that had ended the day before read « Modèles de séance actifs : 2 » while no slot could be generated.
+     */
+    @org.springframework.data.jpa.repository.Query("SELECT COUNT(t) FROM SessionTemplate t WHERE t.hospital.id = :hospitalId "
+        + "AND t.active = true AND (t.effectiveTo IS NULL OR t.effectiveTo >= :today)")
+    long countInUseByHospital(@org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
+                              @org.springframework.data.repository.query.Param("today") java.time.LocalDate today);
+
     List<SessionTemplate> findByStaff_IdAndActiveTrue(UUID staffId);
 
     /** Admin list including retired rows, in rota order. */

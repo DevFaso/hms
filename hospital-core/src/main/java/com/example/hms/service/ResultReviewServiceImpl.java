@@ -47,6 +47,18 @@ import java.util.Locale;
 @Transactional(readOnly = true)
 public class ResultReviewServiceImpl implements ResultReviewService {
 
+    /**
+     * QA D6001 (r94): the ONE rule of a critical result still waiting on its physician. The dashboard's
+     * « Résultats critiques » tile counted the rows {@code LabResultRepository.countUnacknowledgedCriticalForOrderingStaff}
+     * matched (every hospital, the analyzer flag or a paging stamp, 30 days) and read 0 above a review panel listing
+     * ten critical values graded from the reference ranges at the acting hospital. Both now read this queue and
+     * this predicate: graded CRITICAL here, not yet acknowledged.
+     */
+    public static boolean criticalAwaitingReview(DoctorResultQueueItemDTO item) {
+        return item != null && !item.isAcknowledged()
+            && AbnormalFlag.CRITICAL.name().equals(item.getAbnormalFlag());
+    }
+
     private static final String URGENCY_NORMAL = "NORMAL";
     /** Inbox action for an item the clinician opens and reads. */
     private static final String ACTION_REVIEW = "REVIEW";

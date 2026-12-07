@@ -69,6 +69,7 @@ class DoctorWorklistServiceImplTest {
     @Mock private com.example.hms.repository.EncounterNoteRepository encounterNoteRepository;
     @Mock private PatientVitalSignRepository patientVitalSignRepository;
     @Mock private AdmissionRepository admissionRepository;
+    @Mock private ResultReviewService resultReviewService;
 
     @InjectMocks
     private DoctorWorklistServiceImpl service;
@@ -178,6 +179,30 @@ class DoctorWorklistServiceImplTest {
         assertEquals(3, result.getUnsignedNotesCount());
         assertEquals(3, result.getPendingOrderReviewCount());
         assertEquals(5, result.getActiveSafetyAlertsCount()); // mirrors criticalLabs
+    }
+
+    /**
+     * QA D6001 (r94): at the acting hospital the critical tile counts what the review panel lists under
+     * « Critique » and still waits on the physician: the same read, the same rule. Acknowledged and abnormal rows
+     * do not count, and the tile's own repository count is not consulted.
+     */
+    @Test
+    void getCriticalStrip_criticalTileCountsTheReviewPanelsCriticalRows_D6001() {
+        UUID userId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        givenStaffFor(userId, stubStaff(UUID.randomUUID()));
+        java.util.function.BiFunction<String, Boolean, com.example.hms.payload.dto.clinical.DoctorResultQueueItemDTO> row =
+            (flag, acknowledged) -> com.example.hms.payload.dto.clinical.DoctorResultQueueItemDTO.builder()
+                .id(UUID.randomUUID()).abnormalFlag(flag).acknowledged(acknowledged).build();
+        when(resultReviewService.getResultReviewQueue(userId, hospitalId)).thenReturn(List.of(
+            row.apply("CRITICAL", false), row.apply("CRITICAL", false), row.apply("CRITICAL", true),
+            row.apply("ABNORMAL", false), row.apply("NORMAL", false)));
+
+        CriticalStripDTO strip = service.getCriticalStrip(userId, hospitalId);
+
+        assertEquals(2, strip.getCriticalLabsCount());
+        assertEquals(2, strip.getActiveSafetyAlertsCount());
+        verify(labResultRepository, never()).countUnacknowledgedCriticalForOrderingStaff(any(), any());
     }
 
     @Test

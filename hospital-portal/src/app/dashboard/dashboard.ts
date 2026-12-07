@@ -105,6 +105,7 @@ import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { ClockTimePipe } from '../shared/pipes/clock-time.pipe';
 import { MeasurePipe } from '../shared/pipes/measure.pipe';
 import { patientSearchState } from '../shared/patient-search-handoff';
+import { countLabOrdersIn, isOpenLabOrderState } from '../lab/shared/lab-order-state';
 // ── Local interfaces ────────────────────────────────────────────────────────
 
 interface QuickAction {
@@ -151,6 +152,19 @@ interface NavTile {
 // ────────────────────────────────────────────────────────────────────────────
 
 export { currentMedications };
+
+/** QA D6105 (r94): the lab-ops summary's per-status counts, keyed by the order status they count. */
+export function labOpsStatusCounts(s: LabOpsSummary): Record<string, number> {
+  return {
+    ORDERED: s.statusOrdered ?? 0,
+    PENDING: s.statusPending ?? 0,
+    COLLECTED: s.statusCollected ?? 0,
+    RECEIVED: s.statusReceived ?? 0,
+    IN_PROGRESS: s.statusInProgress ?? 0,
+    RESULTED: s.statusResulted ?? 0,
+    VERIFIED: s.statusVerified ?? 0,
+  };
+}
 
 /**
  * QA D4906 (r82): the « Alertes de sécurité » tile counts the critical laboratory results AND the urgent alerts of
@@ -313,12 +327,15 @@ export class DashboardComponent implements OnInit, OnDestroy {
   readonly labPendingCount = computed(() => {
     const s = this.labOpsSummary();
     if (!s) return null;
-    return (
-      (s.statusOrdered ?? 0) +
-      (s.statusPending ?? 0) +
-      (s.statusCollected ?? 0) +
-      (s.statusReceived ?? 0)
-    );
+    // QA D6105 (r94): the lab page's « En cours »: every state the laboratory still owes, validation included,
+    // read through the lab page's own state vocabulary (it read 21 here and 24 there).
+    return countLabOrdersIn(labOpsStatusCounts(s), isOpenLabOrderState);
+  });
+  /** QA D6105 (r94): the lab page's « En attente de validation » card, by the same rule. */
+  readonly labAwaitingValidationCount = computed(() => {
+    const s = this.labOpsSummary();
+    if (!s) return null;
+    return countLabOrdersIn(labOpsStatusCounts(s), (state) => state === 'AWAITING_VALIDATION');
   });
 
   // ── Work-queue counts (role audit D1 + D2) ────────────────
@@ -524,6 +541,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   // ── Billing snapshot (fallback view: accountant / billing specialist) ──
   billingRecentInvoices = signal<BillingInvoiceResponse[]>([]);
+  /** QA D6202 (r94): the overdue invoices themselves, listed under the « Factures en retard » count. */
+  billingOverdueInvoices = signal<BillingInvoiceResponse[]>([]);
   billingOverdueCount = signal(0);
   billingOverdueTotal = signal(0);
   billingSnapshotLoaded = signal(false);
@@ -1280,6 +1299,17 @@ export class DashboardComponent implements OnInit, OnDestroy {
         bgColor: '#ede9fe',
         route: '/admissions',
       },
+      // QA D6304 (r94): of the active stays, those with no bed: why « 20 admissions actives » sits beside the
+      // bed board's « 10 patients hospitalisés ».
+      {
+        key: 'admissions_without_bed',
+        label: this.t('DASHBOARD.ADMISSIONS_WITHOUT_BED'),
+        value: s.admissions.withoutBed ?? 0,
+        icon: 'airline_seat_flat',
+        color: (s.admissions.withoutBed ?? 0) > 0 ? '#d97706' : '#64748b',
+        bgColor: (s.admissions.withoutBed ?? 0) > 0 ? '#fef3c7' : '#f1f5f9',
+        route: '/admissions',
+      },
       {
         key: 'admissions_today',
         label: this.t('DASHBOARD.ADMITTED_TODAY'),
@@ -1371,7 +1401,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
       },
       {
         key: 'open_balance',
-        label: this.t('DASHBOARD.OPEN_BALANCE'),
+        // QA D6312 (r94): the billing screen's « En suspens », by its own query and under its own word.
+        label: this.t('BILLING.OUTSTANDING'),
         // XOF through the same formatter as every other amount on this page — the
         // tile used to hard-code a dollar sign on a CFA franc balance.
         value: this.formatInvoiceAmount(s.billing.openBalanceTotal ?? 0),
@@ -2417,6 +2448,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.imagingPendingCount.set(null);
     this.imagingAwaitingReportCount.set(null);
     this.billingRecentInvoices.set([]);
+    this.billingOverdueInvoices.set([]);
     this.billingOverdueCount.set(0);
     this.billingOverdueTotal.set(0);
     this.billingSnapshotLoaded.set(false);
@@ -2899,6 +2931,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
       pending++;
       this.billingService.getOverdue().subscribe({
         next: (overdue) => {
+          // QA D6202 (r94): the count and the rows under it are the same list.
+          this.billingOverdueInvoices.set(overdue);
           this.billingOverdueCount.set(overdue.length);
           this.billingOverdueTotal.set(
             overdue.reduce((sum, inv) => sum + (inv.balanceDue ?? 0), 0),

@@ -96,3 +96,24 @@ export function labOrderStateClass(state: LabOrderState | null): string {
       return 'status-badge';
   }
 }
+
+/**
+ * QA D6105 (r94): how many orders of a per-status count are in the states `inState` accepts, read through the ONE
+ * state vocabulary above. The lab dashboard counted « en attente » as four raw statuses and « en traitement » as
+ * IN_PROGRESS alone (21 · 0) beside the lab page's « En cours » of 24 and « En attente de validation » of 3: the
+ * same orders, sorted by two rules. Both now read `labOrderState`.
+ */
+export function countLabOrdersIn(
+  countsByStatus: Readonly<Record<string, number | null | undefined>>,
+  inState: (state: LabOrderState | null) => boolean,
+): number {
+  return Object.entries(countsByStatus).reduce(
+    (sum, [status, count]) => (inState(labOrderState(status)) ? sum + (count ?? 0) : sum),
+    0,
+  );
+}
+
+/** QA D6105 (r94): the states the lab page's « En cours » card and tab hold. */
+export function isOpenLabOrderState(state: LabOrderState | null): boolean {
+  return state != null && OPEN_STATES.has(state);
+}
