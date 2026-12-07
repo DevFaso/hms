@@ -57,7 +57,8 @@ describe('AuditDescriptionService (QA D894)', () => {
       'fr',
       'Feature flag override updated key=ff.platform.billing enabled=true previousEnabled=false',
     );
-    expect(text).toContain('Facturation');
+    // QA D6309 (r94): the flag is named for what it switches, the integration catalogue entry.
+    expect(text).toContain('Intégration externe : facturation');
     expect(text).toContain('activé');
     expect(text).not.toContain('ff.platform.billing');
     expect(text).not.toContain('enabled=');

@@ -2,6 +2,7 @@ package com.example.hms.security;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Primary;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -34,6 +35,7 @@ import java.util.concurrent.atomic.AtomicLong;
 @Slf4j
 @Component
 @ConditionalOnProperty(name = "app.redis.token-blacklist.enabled", havingValue = "true")
+@Primary
 public class RedisLoginAttemptStore implements LoginAttemptStore {
 
     static final String FAIL_PREFIX = "hms:login:fail:";

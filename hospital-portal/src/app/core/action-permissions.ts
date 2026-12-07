@@ -537,6 +537,44 @@ export const ACTION_PERMISSIONS = {
     endpoint: 'MinorResultReleaseController#release',
     roles: ['ROLE_DOCTOR', 'ROLE_MIDWIFE'],
   },
+  // QA D6200 (r94): the billing page's tabs and actions, read and write, mirrored so a role is never offered
+  // one its endpoint refuses (the « En retard » tab sent the front desk to a 403 page).
+  billingOverdueList: {
+    endpoint: 'BillingInvoiceController#getOverdueInvoices',
+    roles: [
+      'ROLE_SUPER_ADMIN',
+      'ROLE_HOSPITAL_ADMIN',
+      'ROLE_BILLING_SPECIALIST',
+      'ROLE_ACCOUNTANT',
+    ],
+  },
+  billingPaymentRecord: {
+    endpoint: 'BillingInvoiceController#recordStaffPayment',
+    roles: [
+      'ROLE_HOSPITAL_ADMIN',
+      'ROLE_BILLING_SPECIALIST',
+      'ROLE_ACCOUNTANT',
+      'ROLE_RECEPTIONIST',
+    ],
+  },
+  billingAdjustmentAdd: {
+    endpoint: 'BillingInvoiceController#addAdjustment',
+    roles: ['ROLE_SUPER_ADMIN', 'ROLE_HOSPITAL_ADMIN', 'ROLE_BILLING_SPECIALIST'],
+  },
+  billingPaymentReverse: {
+    endpoint: 'BillingInvoiceController#reversePayment',
+    roles: [
+      'ROLE_SUPER_ADMIN',
+      'ROLE_HOSPITAL_ADMIN',
+      'ROLE_BILLING_SPECIALIST',
+      'ROLE_ACCOUNTANT',
+    ],
+  },
+  // QA D6207 (r94): « Caisses du jour » and the count of tills left open on the dashboard.
+  cashSessionsSupervise: {
+    endpoint: 'CashSessionController#list',
+    roles: ['ROLE_SUPER_ADMIN', 'ROLE_HOSPITAL_ADMIN', 'ROLE_ACCOUNTANT'],
+  },
 } as const satisfies Record<string, ActionPermission>;
 
 /**

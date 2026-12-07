@@ -60,4 +60,8 @@ public class ReceptionQueueItemDTO {
     private boolean preCheckedIn;
     private java.time.LocalDateTime preCheckinTimestamp;
     private boolean preCheckInConsent;
+    /** QA D6201 (r94): the visit's own day (the appointment's, or a walk-in's arrival). */
+    private LocalDate visitDate;
+    /** QA D6201 (r94): a visit of an earlier day, still open, carried on today's queue. */
+    private boolean carriedOver;
 }

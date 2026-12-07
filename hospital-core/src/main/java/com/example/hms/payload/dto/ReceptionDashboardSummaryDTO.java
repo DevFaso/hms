@@ -22,4 +22,6 @@ public class ReceptionDashboardSummaryDTO {
     private long noShowCount;
     private long completedCount;
     private long walkInCount;
+    /** QA D6201 (r94): the rows of this day that are visits still open from an earlier day. */
+    private long carriedOverCount;
 }

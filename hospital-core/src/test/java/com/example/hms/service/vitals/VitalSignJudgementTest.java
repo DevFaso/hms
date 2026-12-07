@@ -449,7 +449,7 @@ class VitalSignJudgementTest {
         // The threshold and the sentence are the rule's own: nothing new decides what is urgent.
         // QA D4105: the rule's sentence travels inside the sentence that adds the measured pressure.
         assertThat(alert.alertMessageKey())
-            .isEqualTo(com.example.hms.service.escalation.UrgentAlertReading.WITH_READING_KEY);
+            .isEqualTo(com.example.hms.service.escalation.UrgentAlertReading.WITH_READING_ON_KEY);
         assertThat(com.example.hms.service.escalation.UrgentAlertReading.ruleKey(alert.alertMessageKey(), alert.alertMessageArgs()))
             .isEqualTo(judgement.judge(vital).bloodPressure().messageKey());
         // Those the bell reached get their item, never a second bell.

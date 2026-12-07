@@ -230,6 +230,27 @@ public class CashSessionService {
         return rows.stream().map(s -> toDto(s, me, names, false)).toList();
     }
 
+    /**
+     * QA D6207 (r94): the tills still OPEN from a business day already over (the day ends at midnight,
+     * Africa/Ouagadougou): every one of the acting hospital for a supervisor or the platform reader, the caller's own
+     * for a cashier, and the caller's own only when {@code mineOnly} (« Ma caisse », whoever holds it: a supervisor's
+     * own till view never lists another cashier's till it cannot close). Nothing is closed automatically: the cashier
+     * counts and closes, a supervisor follows up.
+     */
+    @Transactional(readOnly = true)
+    public List<CashSessionDTO> leftOpen(boolean mineOnly) {
+        UUID hospitalId = actingScopeResolver.requirePinned();
+        UUID me = requireUser();
+        boolean everyTill = !mineOnly && (actingScopeResolver.isVerifiedSuperAdmin()
+            || roleValidator.canSuperviseTills(me, hospitalId));
+        List<CashSession> rows = sessionRepository
+            .findByHospitalIdAndStatusAndBusinessDateBeforeOrderByBusinessDateAscTillAscOpenedAtAsc(
+                hospitalId, CashSessionStatus.OPEN, businessDays.today())
+            .stream().filter(s -> everyTill || me.equals(s.getCashierUserId())).toList();
+        Map<UUID, String> names = names(rows);
+        return rows.stream().map(s -> toDto(s, me, names, false)).toList();
+    }
+
     /** One session, with its movements: its cashier or a supervisor of its hospital. */
     @Transactional(readOnly = true)
     public CashSessionDTO get(UUID id) {

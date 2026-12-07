@@ -127,8 +127,12 @@ public class HospitalAdminDashboardServiceImpl implements HospitalAdminDashboard
             .count();
 
         long awaitingDischarge = admissionRepository.findAwaitingDischarge(hospitalId).size();
+        // QA D6304 (r94): the active stays with no bed, so « 20 admissions actives » beside the bed board's
+        // « 10 patients hospitalisés » says where the other ten are.
+        long withoutBed = admissionRepository.countActiveAdmissionsWithoutBedByHospital(hospitalId);
 
         return HospitalAdminSummaryDTO.AdmissionMetrics.builder()
+            .withoutBed(withoutBed)
             .active(active).admittedToday(admittedToday)
             .dischargedToday(dischargedToday).awaitingDischarge(awaitingDischarge)
             .build();
@@ -199,20 +203,34 @@ public class HospitalAdminDashboardServiceImpl implements HospitalAdminDashboard
             .filter(inv -> inv.getHospital().getId().equals(hospitalId))
             .count();
 
-        // Open balance = sum(totalAmount - money kept) for non-PAID, non-CANCELLED invoices at this hospital (the
-        // payers' shares included: still owed to the hospital). QA D3981 class: net of the refunds paid out.
-        var allHospitalInvoices = billingInvoiceRepository.findByHospital_Id(
-            hospitalId, PageRequest.of(0, Integer.MAX_VALUE));
-        BigDecimal openBalance = allHospitalInvoices.getContent().stream()
-            .filter(inv -> inv.getStatus() != InvoiceStatus.PAID && inv.getStatus() != InvoiceStatus.CANCELLED)
-            .map(HospitalAdminDashboardServiceImpl::stillOwed)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        // QA D6312 (r94): the open balance is the billing screen's « En suspens », read by the same query
+        // (BillingInvoiceRepository.summarize, its balance column): what patients still owe on issued invoices.
+        // It was a second sum of its own (drafts and the payers' shares included), so the dashboard read
+        // 1 110 551 F where the billing screen read 656 501 F for the same hospital, both called « dû ». The
+        // payers' shares stay on the aging card, under their own label.
+        BigDecimal openBalance = billingBalance(
+            billingInvoiceRepository.summarize(hospitalId, LocalDate.now(java.time.ZoneId.systemDefault())));
 
         return HospitalAdminSummaryDTO.BillingMetrics.builder()
             .overdueInvoices(hospitalOverdue)
             .openBalanceTotal(openBalance)
             .build();
     }
+
+    /** The balance column of {@code BillingInvoiceRepository.summarize}'s one row; 0 when the hospital has none. */
+    static BigDecimal billingBalance(List<Object[]> rows) {
+        if (rows == null || rows.isEmpty() || rows.get(0) == null || rows.get(0).length <= SUMMARY_BALANCE_COLUMN) {
+            return BigDecimal.ZERO;
+        }
+        Object balance = rows.get(0)[SUMMARY_BALANCE_COLUMN];
+        if (balance instanceof BigDecimal amount) {
+            return amount;
+        }
+        return balance instanceof Number number ? new BigDecimal(number.toString()) : BigDecimal.ZERO;
+    }
+
+    /** {@code BillingInvoiceRepository.summarize}: {total, paid, outstanding, overdue, revenue, balance, ...}. */
+    static final int SUMMARY_BALANCE_COLUMN = 5;
 
     private List<HospitalAdminSummaryDTO.AuditSnippet> buildAuditSnippets(UUID hospitalId, int limit) {
         var page = auditEventLogRepository.findAnchoredAtHospital(
@@ -291,20 +309,48 @@ public class HospitalAdminDashboardServiceImpl implements HospitalAdminDashboard
 
     // ── MVP 17: Audit trend (last 7 days) ───────────────────────
 
+    /** The days of the audit trend: today and the six before it. */
+    static final int AUDIT_TREND_DAYS = 7;
+
+    /**
+     * QA D6303 (r94): seven consecutive days ending today, a day with no event included at 0. The window started
+     * eight days back and only the days with events came back, so the card drew « DIM. MAR. JEU. VEN. SAM. DIM. »:
+     * two Sundays, no Monday or Wednesday, under a « 7 j » title.
+     */
     private List<HospitalAdminSummaryDTO.AuditDayCount> buildAuditTrend(UUID hospitalId) {
-        LocalDateTime sevenDaysAgo = LocalDate.now().minusDays(7).atStartOfDay();
-        List<Object[]> rows = auditEventLogRepository.countDailyByHospital(hospitalId, sevenDaysAgo);
-        return rows.stream().map(r -> HospitalAdminSummaryDTO.AuditDayCount.builder()
-            .date(asLocalDate(r[0]))
-            .count((Long) r[1])
-            .build()
-        ).toList();
+        // The server's day, as the audit rows' timestamps are stored.
+        LocalDate today = LocalDate.now(java.time.ZoneId.systemDefault());
+        return auditTrend(today,
+            auditEventLogRepository.countDailyByHospital(hospitalId,
+                today.minusDays(AUDIT_TREND_DAYS - 1L).atStartOfDay()));
+    }
+
+    /** The {@link #AUDIT_TREND_DAYS} days ending {@code today}, each with its count from {@code rows} (0 if none). */
+    public static List<HospitalAdminSummaryDTO.AuditDayCount> auditTrend(LocalDate today, List<Object[]> rows) {
+        Map<LocalDate, Long> byDay = new java.util.HashMap<>();
+        for (Object[] r : rows) {
+            LocalDate day = asLocalDate(r[0]);
+            if (day != null) {
+                byDay.merge(day, ((Number) r[1]).longValue(), Long::sum);
+            }
+        }
+        List<HospitalAdminSummaryDTO.AuditDayCount> days = new java.util.ArrayList<>(AUDIT_TREND_DAYS);
+        for (int back = AUDIT_TREND_DAYS - 1; back >= 0; back--) {
+            LocalDate day = today.minusDays(back);
+            days.add(HospitalAdminSummaryDTO.AuditDayCount.builder()
+                .date(day)
+                .count(byDay.getOrDefault(day, 0L))
+                .build());
+        }
+        return days;
     }
 
     // ── MVP 18: Invoice aging buckets ───────────────────────────
 
     private HospitalAdminSummaryDTO.InvoiceAgingBuckets buildInvoiceAging(UUID hospitalId) {
-        var openStatuses = List.of(InvoiceStatus.DRAFT, InvoiceStatus.SENT, InvoiceStatus.PARTIALLY_PAID);
+        // QA D6312 (r94): issued invoices only. A draft is not owed by anyone yet (it is not issued), and counted
+        // here it aged « overdue » and swelled the « total à encaisser » beside the billing screen's figures.
+        var openStatuses = List.of(InvoiceStatus.SENT, InvoiceStatus.PARTIALLY_PAID);
         var allInvoices = billingInvoiceRepository.findByHospital_Id(hospitalId, PageRequest.of(0, Integer.MAX_VALUE));
         List<BillingInvoice> open = allInvoices.getContent().stream()
             .filter(inv -> openStatuses.contains(inv.getStatus()))

@@ -196,7 +196,7 @@ class EarlyWarningEscalationGuardTest {
             assertThat(alert.sourceId()).isEqualTo(vital.getId());
             // QA D4105: the rule's sentence travels inside the sentence that adds the measured value.
             assertThat(alert.alertMessageKey())
-                .isEqualTo(com.example.hms.service.escalation.UrgentAlertReading.WITH_READING_KEY);
+                .isEqualTo(com.example.hms.service.escalation.UrgentAlertReading.WITH_READING_ON_KEY);
             assertThat(com.example.hms.service.escalation.UrgentAlertReading.ruleKey(alert.alertMessageKey(), alert.alertMessageArgs())).startsWith("newborn.alert.msg.");
             assertThat(alert.alreadyNotified()).contains("dr_a");
         });

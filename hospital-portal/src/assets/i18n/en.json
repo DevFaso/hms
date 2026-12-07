@@ -435,6 +435,7 @@
       "REASON": "Reason",
       "SUSPENDED_AT": "Suspended at",
       "SUSPENSION_REASON": "Suspension reason",
+      "PREVIOUS_SUSPENSION": "Previous suspension",
       "ARCHIVED_AT": "Archived at",
       "ARCHIVE_REASON": "Archive reason",
       "PURGE_AT": "Purge scheduled for",
@@ -899,6 +900,7 @@
     "META": {
       "SUSPENDED_AT": "Suspended at",
       "SUSPENSION_REASON": "Suspension reason",
+      "PREVIOUS_SUSPENSION": "Previous suspension",
       "ARCHIVED_AT": "Archived at",
       "PURGE_SCHEDULED_FOR": "Purge scheduled for",
       "PURGED_AT": "Purged at"
@@ -1719,6 +1721,7 @@
       "SPARKLINE_ARIA": "{{label}} trend, {{count}} data points",
       "NO_DATA_IN_WINDOW": "No data in this period",
       "NO_APPOINTMENTS_IN_WINDOW": "No appointments in this period",
+      "PICK_HOSPITAL": "Select a hospital to compute this indicator",
       "SAMPLE_SIZE": "{{count}} measurements",
       "NO_SHOW_RATIO": "{{noShow}} no-shows out of {{total}} appointments"
     },
@@ -3326,7 +3329,10 @@
       "CASH_DIFFERENCE_VALUE": "Cash difference: {{ amount }}",
       "HISTORY_TITLE": "Earlier closes (history)",
       "HISTORY_ROUND": "Close {{round}}: cash expected {{expected}}, counted {{counted}}, difference {{difference}}; {{lines}} lines with a difference",
-      "HISTORY_ROUND_NO_CASH": "Close {{round}}: total difference {{difference}}; {{lines}} lines with a difference"
+      "HISTORY_ROUND_NO_CASH": "Close {{round}}: total difference {{difference}}; {{lines}} lines with a difference",
+      "LEFT_OPEN_TITLE": "Tills still open from a previous day",
+      "LEFT_OPEN_HINT": "Their business day is over: open the day, count the till and close it. A till is never closed automatically.",
+      "LEFT_OPEN_SHOW": "Open this day"
     },
     "UNPRICED_LINES_REASON": "Reason for the lines at 0 F CFA",
     "UNPRICED_LINES_REASON_PLACEHOLDER": "Why are these lines issued free of charge?",
@@ -3641,8 +3647,9 @@
     "ACTIVE_STAFF": "Active Staff",
     "ACTIVE_TEST_DEFINITIONS": "Active Test Definitions",
     "ACTIVE_USERS": "Active Users",
-    "ACTIVITY_TREND_7D": "Activity Trend (7d)",
+    "ACTIVITY_TREND_7D": "Audit log events (7 days)",
     "ADMITTED_TODAY": "Admitted Today",
+    "ADMISSIONS_WITHOUT_BED": "Active admissions without a bed",
     "ALERTS": "Alerts",
     "ALERT_ACK_FAILED": "Could not acknowledge the alert. Please try again.",
     "ALLERGIES": "Allergies",
@@ -3661,6 +3668,8 @@
     "BED_OCCUPANCY": "Bed Occupancy",
     "BILLING": "Billing",
     "BILLING_OVERDUE": "Overdue invoices",
+    "BILLING_NO_OVERDUE": "No overdue invoice",
+    "BILLING_RECENT_INVOICES": "Latest invoices",
     "BILLING_SNAPSHOT": "Billing Snapshot",
     "CANCELLED_INVOICES": "Cancelled Invoices",
     "CANCELLED_THIS_WEEK": "Cancelled This Week",
@@ -3674,7 +3683,7 @@
     "CONSULTS_PENDING": "Consults Pending",
     "CONSULT_REQUESTS": "Consult Requests",
     "CRITICAL": "CRITICAL",
-    "CRITICAL_LABS": "Critical Labs",
+    "CRITICAL_LABS": "Critical results to review",
     "CRITICAL_RESULTS": "Critical Results",
     "CURRENT_MEDICATIONS": "Current Medications",
     "DAILY_COLLECTIONS_30D": "Daily Collections (30d)",
@@ -3961,7 +3970,7 @@
     "TODAYS_SCHEDULE": "Today's Schedule",
     "TOTAL": "Total",
     "TOTAL_COLLECTED": "Total Collected",
-    "TOTAL_OUTSTANDING": "Total Outstanding",
+    "TOTAL_OUTSTANDING": "Total to collect (payer shares included)",
     "TOTAL_PATIENTS": "Total Patients",
     "UNSIGNED_NOTES": "Unsigned Notes",
     "UNTIL": "until",
@@ -4026,7 +4035,9 @@
       "NONE": "No item is under its threshold.",
       "PAGES": "Stock pages"
     },
-    "COLLECTION_VALUES": "Collection dates and amounts"
+    "COLLECTION_VALUES": "Collection dates and amounts",
+    "TILLS_LEFT_OPEN": "Tills left open",
+    "TILLS_LEFT_OPEN_HINT": "Still open from a day already over: to count and close"
   },
   "DELIVERY": {
     "ACTIVATION_EMAIL_QUEUED": "The activation e-mail (with each role's code) is queued for sending.",
@@ -4079,6 +4090,9 @@
     "SUBTITLE": "Manage hospital departments and divisions",
     "TITLE": "Departments",
     "TOTAL_STAFF": "Total Staff",
+    "DOCTORS": "Doctors",
+    "NURSES": "Nurses",
+    "HEAD_NOT_ASSIGNED": "Not assigned",
     "PLACEHOLDER": {
       "NAME": "e.g., Cardiology",
       "CODE": "e.g., CARDIO-01",
@@ -4431,12 +4445,12 @@
   },
   "FLAGS": {
     "CATALOG": {
-      "BILLING_TITLE": "Billing module",
-      "BILLING_DESCRIPTION": "Platform feature flag for the billing module.",
-      "EHR_TITLE": "Electronic health record",
-      "EHR_DESCRIPTION": "Platform feature flag for the electronic health record module.",
-      "INVENTORY_TITLE": "Inventory module",
-      "INVENTORY_DESCRIPTION": "Platform feature flag for the inventory module."
+      "BILLING_TITLE": "External integration: billing",
+      "BILLING_DESCRIPTION": "Lists billing in the platform catalogue of integrations with outside systems. It does not switch the billing module on or off: the module works either way.",
+      "EHR_TITLE": "External integration: medical record",
+      "EHR_DESCRIPTION": "Lists the medical record in the platform catalogue of integrations with outside systems. It does not switch the medical record on or off: it works either way.",
+      "INVENTORY_TITLE": "External integration: stock",
+      "INVENTORY_DESCRIPTION": "Lists stock management in the platform catalogue of integrations with outside systems. It does not switch the stock module on or off: the module works either way."
     },
     "NO_DESCRIPTION": "No description supplied.",
     "SELECT_DECLARED": "Select a declared flag",
@@ -7338,6 +7352,8 @@
       "PRIMARY_PROVIDER": "Primary Care Provider",
       "SINCE": "Since {{date}}",
       "VISITS_TITLE": "Clinicians of your current visits",
+      "RECENT_VISITS_TITLE": "Clinicians from your recent visits",
+      "WRITE": "Write a message",
       "VISIT_ON": "Visit of {{date}}",
       "HISTORY_TITLE": "Previous primary care providers",
       "LOAD_ERROR": "Your care team could not be loaded. Try again."
@@ -7486,6 +7502,17 @@
       "REQUIRED_FIELDS": "Username and relationship are required",
       "RECORDS_ONLY": "Health Records Only",
       "VIEW_DATA": "View Data",
+      "ACCESS_TO_MY_RECORD_TAB": "Access to my record",
+      "NO_ACCESS_TO_MY_RECORD": "No one has access to your record.",
+      "MARK_VERIFIED_PARENT": "Verified parent or guardian",
+      "MARK_NOT_VERIFIED": "Relationship not verified by the facility",
+      "ORIGIN_DESK": "Given at the front desk",
+      "ORIGIN_PORTAL": "Given on the portal or at birth",
+      "WITHDRAW_AT_DESK": "Withdrawal at the front desk only",
+      "ENDED_TITLE": "Ended accesses",
+      "ENDED_COLUMN": "Ended",
+      "ENDED_REVOKED": "Withdrawn on",
+      "ENDED_EXPIRED": "Ended on",
       "VIEWER": {
         "ALLERGIES": "Allergies",
         "AMOUNT": "Amount",
@@ -10037,6 +10064,8 @@
     "WORKSPACE": "Front desk operations",
     "WORKSPACE_HELP": "Coordinate arrivals, appointments and administrative follow-up.",
     "DAILY_OVERVIEW": "Daily overview",
+    "CARRIED_OVER_ROW": "From {{date}}",
+    "CARRIED_OVER_BANNER": "Visits still open from previous days: {{count}}. They are listed here with their date; close them or mark them as left without being seen.",
     "WORKLISTS": "Front desk worklists",
     "STATUS_FILTERS": "Filter queue by status",
     "SEARCH_QUEUE": "Search patient, MRN, provider or reason",
@@ -11809,6 +11838,7 @@
     "QTY_RECEIVED_LABEL": "Qty Received",
     "QTY_REQUESTED": "Qty Requested",
     "QTY_REMAINING": "{{qty}} still to dispense",
+    "QTY_READY_TO_HAND_OVER": "Prepared: {{qty}}, to hand over",
     "ROUTED_QUANTITY": "Quantity: {{qty}}",
     "QUANTITY": "Quantity",
     "QUANTITY_RECEIVED": "Quantity Received",
@@ -14495,6 +14525,7 @@
     "VT_RETIRE_CONFIRM": "Retire the visit type {{name}}?",
     "ACTIONS": "Actions",
     "ACTIVE": "Active",
+    "EXPIRED": "Expired",
     "ALL": "All",
     "ANY_VISIT_TYPE": "Any visit type",
     "BLOCK": "Block",
@@ -17230,6 +17261,10 @@
     "RELEASED_TO_UNNAMED": "Released to a parent or guardian",
     "RESULT_CATEGORY": "Category of the result: {{category}}",
     "FAMILY_SECTION_READ": "Part opened: {{section}}",
+    "FAMILY_GRANT_ACTIVE": "Under the access given on {{given}}, still active",
+    "FAMILY_GRANT_REVOKED": "Under the access given on {{given}}, withdrawn on {{ended}}",
+    "FAMILY_GRANT_EXPIRED": "Under the access given on {{given}}, ended on {{ended}}",
+    "ROLE_NOT_RECORDED": "role not recorded",
     "FAMILY_SECTION_APPOINTMENTS": "appointments",
     "FAMILY_SECTION_MEDICATIONS": "medications",
     "FAMILY_SECTION_LAB_RESULTS": "lab results",
@@ -17763,7 +17798,9 @@
       "DOCUMENT_REQUIRED": "Enter the reference of the supporting document.",
       "REMOVE_CONFIRM": "Remove invoice {{invoice}} from this claim sheet?",
       "CANCEL_CONFIRM": "Cancel claim sheet {{number}}? Its shares will have to be claimed again.",
-      "ACTION_REQUIRED": "Fill in the fields marked."
+      "ACTION_REQUIRED": "Fill in the fields marked.",
+      "PERIOD_NOT_OVER": "The period is not over yet: this claim sheet can be sent from {{date}}.",
+      "AVAILABLE_PERIOD_HINT": "Only shares whose care is dated from {{from}} to {{to}} can go on this claim sheet; put the others on a claim sheet of their own period."
     },
     "BATCH_STATUS": {
       "DRAFT": "Draft",

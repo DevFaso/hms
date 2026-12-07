@@ -213,7 +213,9 @@
             {{ getInitials(member.name) }}
           </div>
           <div class="staff-info">
-            <h4>{{ member.name }}</h4>
+            <h4>
+              <a class="card-link" [routerLink]="['/staff', member.id]">{{ member.name }}</a>
+            </h4>
             @if (member.hospitalName) {
               <p class="staff-dept">
                 <span class="material-symbols-outlined dept-icon">local_hospital</span>
@@ -226,7 +228,13 @@
             @if (member.departmentName) {
               <p class="staff-dept">
                 <span class="material-symbols-outlined dept-icon">domain</span>
-                {{ member.departmentName }}
+                @if (member.departmentId && canOpenDepartments()) {
+                  <a class="card-link" [routerLink]="['/departments', member.departmentId]">{{
+                    member.departmentName
+                  }}</a>
+                } @else {
+                  {{ member.departmentName }}
+                }
               </p>
             }
           </div>

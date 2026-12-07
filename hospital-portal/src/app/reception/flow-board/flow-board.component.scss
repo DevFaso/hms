@@ -243,3 +243,8 @@
 .card-no-drag .material-symbols-outlined {
   font-size: 16px;
 }
+// QA D6201 (r94): a visit carried from an earlier day.
+.card-carried-over {
+  color: #92400e;
+  font-weight: 600;
+}

@@ -1125,6 +1125,28 @@ describe('DispensingComponent', () => {
     expect(byTestId('ready-substitution')?.textContent).toContain('Rupture du 400 mg');
   });
 
+  it('QA D6103: a prepared, uncollected fill reads as one state, not « partly given, 0 left »', () => {
+    showQueue([
+      {
+        ...preparedRow,
+        status: 'PARTIALLY_FILLED',
+        remainingQuantity: 0,
+        needsAttention: true,
+        attentionReason: 'READY_UNCOLLECTED',
+      },
+    ]);
+    // The ready badge is the one badge; the order's status is a discreet line.
+    expect(byTestId('rx-ready-rx-ready')).not.toBeNull();
+    expect(byTestId('rx-status-sub-rx-ready')).not.toBeNull();
+    const row = fixture.debugElement.query(By.css('tbody tr')).nativeElement as HTMLElement;
+    expect(row.querySelectorAll('.badge-info').length).toBe(0);
+    // The prepared quantity waits to be handed over; no « 0 left to dispense ».
+    expect(byTestId('rx-ready-qty-rx-ready')).not.toBeNull();
+    expect(byTestId('rx-remaining-rx-ready')).toBeNull();
+    // « Waiting N days » already says since when: no second « ready since ».
+    expect(row.textContent).not.toContain('PHARMACY.READY_SINCE');
+  });
+
   it('QA D3942: a fill of the prescribed product carries no substitution mark', () => {
     showQueue([preparedRow]);
     expect(byTestId('rx-ready-sub-rx-ready')).toBeNull();

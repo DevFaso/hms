@@ -315,6 +315,20 @@ class DisclosureAccountingServiceImplTest {
     }
 
     @Test
+    @DisplayName("QA D6405: the page the patient reads, paged or not, has its family-access grants described")
+    void patientPagesHaveTheirGrantsDescribed() {
+        FamilyAccessDisclosure grants = org.mockito.Mockito.mock(FamilyAccessDisclosure.class);
+        service.setFamilyAccessDisclosure(grants);
+        when(auditRepository.findDisclosuresForPatient(any(), any(), any(), any(), any()))
+            .thenReturn(new PageImpl<>(List.of(row(AuditEventType.RECORD_SHARE, "PATIENT", "Dr Lu"))));
+
+        service.getEntriesAsPatientSees(patientId, null, null, PageRequest.of(0, 20));
+        service.getEntriesAsPatientSees(patientId, null, null, Pageable.unpaged());
+
+        verify(grants, org.mockito.Mockito.times(2)).attachGrants(eq(patientId), any());
+    }
+
+    @Test
     @DisplayName("QA D979: unpaged, the patient's list folds every row, and its counts are the lines shown")
     void theUnpagedPatientListFoldsEveryRow() {
         LocalDateTime now = LocalDateTime.now();

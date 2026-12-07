@@ -191,8 +191,14 @@
                     {{ tpl.effectiveTo ? (tpl.effectiveTo | serverTime | dateTime: 'date') : '∞' }}
                   </td>
                   <td>
-                    <span class="state-chip" [class.state-active]="tpl.active">
-                      {{ (tpl.active ? 'SLOT_ADMIN.ACTIVE' : 'SLOT_ADMIN.RETIRED') | translate }}
+                    <!-- QA D6305 (r94): the server's state, never « Actif » past the last day. -->
+                    <span
+                      class="state-chip"
+                      [class.state-active]="tpl.active && !tpl.expired"
+                      [class.state-expired]="tpl.active && tpl.expired"
+                      [attr.data-testid]="'tpl-state-' + tpl.id"
+                    >
+                      {{ templateStateKey(tpl) | translate }}
                     </span>
                   </td>
                   <td class="actions-cell">

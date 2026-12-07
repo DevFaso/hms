@@ -70,6 +70,14 @@ public class PharmacyPaymentServiceImpl implements PharmacyPaymentService {
         this.receiptNumberAllocator = receiptNumberAllocator;
     }
 
+    /** QA D6204 (r94): the hospital's tax office, for the notice the receipt prints. Setter-injected, as above. */
+    private com.example.hms.service.billing.HospitalBillingPolicyService billingPolicy;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setBillingPolicy(com.example.hms.service.billing.HospitalBillingPolicyService billingPolicy) {
+        this.billingPolicy = billingPolicy;
+    }
+
     private Dispense loadDispenseForPayment(PharmacyPaymentRequestDTO dto, UUID hospitalId) {
         Dispense dispense = dispenseRepository.findLockedById(dto.getDispenseId())
                 .orElseThrow(() -> new ResourceNotFoundException("dispense.notfound"));
@@ -381,6 +389,9 @@ public class PharmacyPaymentServiceImpl implements PharmacyPaymentService {
         if (dto != null) {
             dto.setReceipt(PharmacyReceiptDetails.of(payment, inventoryItemRepository, withPrices, duplicate,
                     previouslyPaidOf(payment)));
+            // QA D6204 (r94): every receipt carries the hospital's fiscal notice (FiscalNoticeCoverageTest).
+            dto.setTaxAttachment(PharmacyReceiptDetails.taxAttachmentOf(billingPolicy,
+                    payment.getHospital() != null ? payment.getHospital().getId() : null));
         }
         return dto;
     }

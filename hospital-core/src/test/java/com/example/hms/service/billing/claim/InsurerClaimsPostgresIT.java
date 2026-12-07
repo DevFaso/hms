@@ -357,11 +357,14 @@ class InsurerClaimsPostgresIT {
         assertThatThrownBy(() -> batches.changeShares(secondId, add))
             .isInstanceOfSatisfying(FieldBusinessException.class,
                 refused -> assertThat(refused.getFieldErrors()).containsOnlyKeys("add"));
-        // The October share of the same payer can be added by hand (flagged out of the period).
-        InsurerClaimBatchDTO withOctober = batches.changeShares(secondId,
-            InsurerClaimBatchSharesRequestDTO.builder().add(List.of(october.share())).build());
-        assertThat(withOctober.getLines()).singleElement()
-            .satisfies(line -> assertThat(line.getWarnings()).contains("OUT_OF_PERIOD"));
+        // QA D6206, D6311 (r94): the October share of the same payer is not added by hand to the November
+        // bordereau: a bordereau claims the care of its own period only.
+        InsurerClaimBatchSharesRequestDTO addOctober = InsurerClaimBatchSharesRequestDTO.builder()
+            .add(List.of(october.share())).build();
+        refusedOn(() -> batches.changeShares(secondId, addOctober), "add", "au 30 nov. 2026");
+        assertThat(batches.get(secondId).getLines()).isEmpty();
+        // The draft screen is offered only the shares it accepts: never the October one.
+        assertThat(batches.addableShareIds(secondId)).doesNotContain(october.share());
         batches.deleteDraft(secondId);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM billing.insurer_claim_lines WHERE batch_id = ?",
             Integer.class, secondId)).isZero();
@@ -388,6 +391,8 @@ class InsurerClaimsPostgresIT {
             .getPayerReceivedOn()).isEqualTo(TODAY);
         assertThat(batches.get(draft.getId()).getPayerReference()).isEqualTo("REC-981");
         assertThat(submitted.getStatus()).isEqualTo("SUBMITTED");
+        // A sent bordereau takes no more shares: none is offered to add.
+        assertThat(batches.addableShareIds(draft.getId())).isEmpty();
         // QA D4856 (r82): one invoice's acts are listed in the invoice's own order (posted 09:01, then 09:02).
         assertThat(submitted.getLines()).filteredOn(line -> line.getInvoiceId().equals(sawadogo.invoice()))
             .extracting(line -> line.getGrossAmount().intValue()).containsExactly(2000, 5000);
@@ -877,19 +882,31 @@ class InsurerClaimsPostgresIT {
         + "payer receives, pays and refuses it on or after that day; finance corrects a wrong send date with a "
         + "reason, never after the payer answered, the amounts unchanged, and the ageing runs from the new day")
     void claimDatesFollowTheCare() {
-        issued("Novembre", planP, NOVEMBER, "10000");
+        issued("Novembre", planP, NOVEMBER, "10000", "5000");
         Issued december = issued("Decembre", planP, LocalDate.of(2026, 12, 15), "5000");
         InsurerClaimBatchDTO draft = draft(payerP);
         UUID batchId = draft.getId();
-        // A December act added by hand to the November bordereau: the bordereau goes after it.
-        batches.changeShares(batchId, InsurerClaimBatchSharesRequestDTO.builder()
-            .add(List.of(december.share())).build());
+        // QA D6206, D6311 (r94): a December act is never added by hand to the November bordereau.
+        InsurerClaimBatchSharesRequestDTO addDecember = InsurerClaimBatchSharesRequestDTO.builder()
+            .add(List.of(december.share())).build();
+        refusedOn(() -> batches.changeShares(batchId, addDecember), "add", "au 30 nov. 2026");
 
         refusedOn(() -> batches.submit(batchId, sendOn(LocalDate.of(2026, 11, 1))), "submittedOn",
-            "avant la fin de sa période (30 nov. 2026)");
-        refusedOn(() -> batches.submit(batchId, sendOn(LocalDate.of(2026, 12, 10))), "submittedOn",
-            "avant les soins qu’il réclame (derniers soins le 15 déc. 2026)");
+            "jusqu’au 30 nov. 2026 inclus");
+        // r94: the last day of the period is still in it; the bordereau goes from the next day.
+        refusedOn(() -> batches.submit(batchId, sendOn(LocalDate.of(2026, 11, 30))), "submittedOn",
+            "jusqu’au 30 nov. 2026 inclus");
         refusedOn(() -> batches.submit(batchId, sendOn(TODAY.plusDays(1))), "submittedOn", "dans le futur");
+        assertThat(text("SELECT status FROM billing.insurer_claim_batches WHERE id = ?", batchId)).isEqualTo("DRAFT");
+
+        // r94: a draft written before that rule, still holding an act of another period, is not sent either.
+        jdbc.update("UPDATE billing.insurer_claim_batches SET period_to = ? WHERE id = ?",
+            java.sql.Date.valueOf(LocalDate.of(2026, 11, 5)), batchId);
+        InsurerClaimBatchSubmitRequestDTO onFifth = sendOn(LocalDate.of(2027, 1, 5));
+        assertThatThrownBy(() -> batches.submit(batchId, onFifth))
+            .isInstanceOf(ConflictException.class).hasMessageContaining("hors de sa période");
+        jdbc.update("UPDATE billing.insurer_claim_batches SET period_to = ? WHERE id = ?", java.sql.Date.valueOf(TO),
+            batchId);
         assertThat(text("SELECT status FROM billing.insurer_claim_batches WHERE id = ?", batchId)).isEqualTo("DRAFT");
 
         // Sent on 5 January (a typo for 16 December): 15 days old, the ageing puts it in 0-30.
@@ -932,8 +949,8 @@ class InsurerClaimsPostgresIT {
         assertThatThrownBy(() -> batches.cancel(batchId, "Mauvaise date")).isInstanceOf(ConflictException.class);
         refusedOn(() -> batches.correctSendDate(batchId, correction(LocalDate.of(2027, 1, 9), "Faute de frappe")),
             "submittedOn", "première réponse de l’organisme sur ce bordereau (8 janv. 2027)");
-        refusedOn(() -> batches.correctSendDate(batchId, correction(LocalDate.of(2026, 12, 14), "Faute de frappe")),
-            "submittedOn", "derniers soins le 15 déc. 2026");
+        refusedOn(() -> batches.correctSendDate(batchId, correction(LocalDate.of(2026, 11, 30), "Faute de frappe")),
+            "submittedOn", "jusqu’au 30 nov. 2026 inclus");
         refusedOn(() -> batches.correctSendDate(batchId, correction(LocalDate.of(2026, 12, 16), " ")), "reason",
             "");
         when(roles.canSettleInsurerClaims(any(), any())).thenReturn(false);

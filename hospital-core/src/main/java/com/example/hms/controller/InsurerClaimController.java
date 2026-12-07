@@ -108,6 +108,13 @@ public class InsurerClaimController {
         return ResponseEntity.ok(batchService.get(batchId));
     }
 
+    @GetMapping("/batches/{batchId}/addable-shares")
+    @PreAuthorize(BUILDERS)
+    @Operation(summary = "QA D6206 (r94): the payer shares a draft bordereau accepts (care dated in its period)")
+    public ResponseEntity<List<UUID>> addableShares(@PathVariable UUID batchId) {
+        return ResponseEntity.ok(batchService.addableShareIds(batchId));
+    }
+
     @PutMapping("/batches/{batchId}/shares")
     @PreAuthorize(BUILDERS)
     @Operation(summary = "Add payer shares to a draft bordereau, or take shares off it")

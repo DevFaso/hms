@@ -279,6 +279,8 @@
               | translate: { date: (r.createdAt | serverTime | dateTime) }
           }}
         </p>
+        <!-- QA D6204 (r94): the notice every money document carries (« Document de gestion »). -->
+        <app-fiscal-notice [attachment]="r.taxAttachment" />
       </header>
       <div class="receipt-body">
         <dl>

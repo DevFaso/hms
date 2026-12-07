@@ -13,7 +13,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { Observable, map } from 'rxjs';
+import { Observable, catchError, forkJoin, map, of } from 'rxjs';
 
 import { FormControlStyleDirective } from '../../shared/forms/form-control-style.directive';
 import { RoleContextService } from '../../core/role-context.service';
@@ -44,6 +44,13 @@ import { newPaymentRequestKey } from '../../shared/payment-request-key';
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
 import { localDateString } from '../../shared/date-utils';
 import { ClaimsNavComponent } from './claims-nav.component';
+
+/** The calendar day after {@code day} (yyyy-MM-dd), or null when there is none. */
+export function dayAfter(day: string | null | undefined): string | null {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})/.exec(day ?? '');
+  if (!parts) return null;
+  return localDateString(new Date(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]) + 1));
+}
 
 /** A whole number of francs typed in a field, or null when it is not one. */
 /** The controls a server field names, by the field (QA D1341). */
@@ -164,6 +171,16 @@ export class ClaimBatchDetailComponent {
   readonly sendDateReason = signal('');
   /** The latest day a date field takes: no date of a claim is in the future. */
   readonly today = localDateString();
+  /**
+   * QA D6206, D6311 (r94): the first day a bordereau may be sent: the day after its period, since care is still
+   * given on the period's last day. The server refuses an earlier send date (InsurerClaimDates).
+   */
+  readonly earliestSendDate = computed(() => dayAfter(this.batch()?.periodTo));
+  /** The period is not over yet: the bordereau cannot be sent today. */
+  readonly periodNotOver = computed(() => {
+    const earliest = this.earliestSendDate();
+    return !!earliest && this.today < earliest;
+  });
 
   /* The payer's answer on one line. */
   readonly acting = signal<{ lineId: string; mode: 'refuse' | 'writeOff' } | null>(null);
@@ -221,16 +238,25 @@ export class ClaimBatchDetailComponent {
 
   private loadAvailable(batch: ClaimBatch): void {
     // Every page of the payer's open shares: a share on the second page can be claimed too.
-    allPages<OpenPayerShare>(
+    const open = allPages<OpenPayerShare>(
       (page, size) =>
         this.billing
           .searchHospitalPayerShares({ statuses: ['OPEN'], payerId: batch.payerId, page, size })
           .pipe(map((result) => ({ ...result, number: result?.page }))),
       100,
-    )
+    );
+    // QA D6206, D6311 (r94): only the shares the draft accepts (care dated in its period) are
+    // offered; one the server would always refuse is never a button.
+    const addable = this.claims.addableShares(this.batchId).pipe(catchError(() => of([])));
+    forkJoin({ all: open, addable })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (all) => this.available.set(all.rows.filter((share) => !share.claimBatchId)),
+        next: ({ all, addable: ids }) => {
+          const accepted = new Set(ids ?? []);
+          this.available.set(
+            all.rows.filter((share) => !share.claimBatchId && accepted.has(share.id)),
+          );
+        },
         error: () => this.available.set([]),
       });
   }
@@ -323,6 +349,20 @@ export class ClaimBatchDetailComponent {
     if (!batch) return;
     if (!this.submittedOn()) {
       this.refuse(['claim-submitted-on'], 'INSURER_CLAIMS.BATCH.DATE_REQUIRED');
+      return;
+    }
+    // QA D6206, D6311 (r94): a bordereau waits for its period to be over (the server refuses it too).
+    if (this.periodNotOver()) {
+      const problem = this.translate.instant('INSURER_CLAIMS.BATCH.PERIOD_NOT_OVER', {
+        date: new DayMonthPipe().transform(this.earliestSendDate(), undefined, true),
+      });
+      refuseFields(
+        this.host.nativeElement,
+        ['claim-submitted-on'],
+        ['claim-submitted-on'],
+        problem,
+      );
+      this.toast.error(problem);
       return;
     }
     const sure = await this.confirm.ask({

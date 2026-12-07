@@ -8,6 +8,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
+import { NavAccessService } from '../core/nav-access.service';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { refusalReason } from '../shared/refusal-reason';
@@ -44,11 +45,15 @@ interface DepartmentSensitivity {
 export type SensitivityCategory = SharedSensitivityCategory;
 export const SENSITIVITY_CATEGORIES: readonly SensitivityCategory[] = SHARED_SENSITIVITY_CATEGORIES;
 
+/**
+ * The backend's DepartmentStatsDTO. QA D6306 (r94): the page read `activeStaff` and `totalPatients`,
+ * which the server never sends, so their tiles were blank; the server counts the staff, its doctors
+ * and its nurses (patients and appointments are not counted per department, so no tile claims them).
+ */
 interface DepartmentStats {
   totalStaff: number;
-  activeStaff: number;
-  totalPatients: number;
-  totalAppointments: number;
+  totalDoctors: number;
+  totalNurses: number;
 }
 
 @Component({
@@ -66,6 +71,12 @@ export class DepartmentDetailComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly roleContext = inject(RoleContextService);
+  private readonly navAccess = inject(NavAccessService);
+
+  /** QA D6301 (r94): a staff member's row opens their record where the role may open /staff. */
+  canOpenStaff(): boolean {
+    return this.navAccess.canOpen('/staff');
+  }
 
   /**
    * E9 #63 — a hospital admin classifies the department once; every untagged

@@ -1122,7 +1122,11 @@ const DIALOGS: {
     route: '/billing',
     focus: '[data-testid="cash-session-methods-BILLING"]',
     role: 'ROLE_BILLING_SPECIALIST',
-    seed: (p) => p.route('**/api/cash-sessions/mine**', (r) => r.fulfill({ json: [CASH_SESSION] })),
+    seed: async (p) => {
+      // QA D6207 (r94): no till left open from an earlier day.
+      await p.route('**/api/cash-sessions/left-open**', (r) => r.fulfill({ json: [] }));
+      await p.route('**/api/cash-sessions/mine**', (r) => r.fulfill({ json: [CASH_SESSION] }));
+    },
     then: async (p) => {
       await p.locator('[data-testid="cash-closing-toggle"]').click();
       await expect(p.locator('[data-testid="cash-to-count"]')).toBeVisible();

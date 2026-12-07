@@ -83,4 +83,14 @@ class UrgentAlertControllerTest {
         controller.incidents(auth);
         verify(overview).incidents(eq(USER), eq(HOSPITAL_A), eq(true), anyBoolean());
     }
+
+    @Test
+    void theMenuProbeAsksTheServiceWithTheRolesHeldAtTheActingHospital() {
+        // QA D6007 (r94): an administrator at B acting at A, a nurse there: not offered A's register.
+        when(overview.canReadRegister(USER, HOSPITAL_A, false, false)).thenReturn(false);
+
+        org.assertj.core.api.Assertions.assertThat(controller.incidentsAccess(auth).getBody())
+            .containsEntry("canRead", false);
+        verify(overview).canReadRegister(USER, HOSPITAL_A, false, false);
+    }
 }

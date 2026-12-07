@@ -30,5 +30,7 @@ public class SessionTemplateResponseDTO {
     private LocalDate effectiveFrom;
     private LocalDate effectiveTo;
     private boolean active;
+    /** QA D6305 (r94): switched on, but its validity ended before the hospital's today ({@code SessionTemplate.isExpiredOn}). */
+    private boolean expired;
     private String notes;
 }

@@ -162,6 +162,8 @@ public class ReceptionServiceImpl implements ReceptionService {
                 .noShowCount(countOpenedBy(rows, STATUS_NO_SHOW))
                 .completedCount(countOpenedBy(rows, STATUS_COMPLETED))
                 .walkInCount(countOpenedBy(rows, STATUS_WALK_IN))
+                // QA D6201 (r94): of these rows, the visits still open from an earlier day, by the queue's rule.
+                .carriedOverCount(rows.stream().filter(row -> row.carriedOverFrom(date)).count())
                 .build();
     }
 
@@ -177,9 +179,13 @@ public class ReceptionServiceImpl implements ReceptionService {
         List<ReceptionQueueItemDTO> items = new ArrayList<>();
         for (VisitRow row : visitRows(date, hospitalId, departmentId, providerId)) {
             if (ReceptionQueueFilters.opens(status, row.filters())) {
-                items.add(row.isWalkIn()
+                ReceptionQueueItemDTO item = row.isWalkIn()
                         ? buildWalkInQueueItem(row)
-                        : buildQueueItem(row, hospitalId));
+                        : buildQueueItem(row, hospitalId);
+                // QA D6201 (r94): a carried-over visit says its own day; its time alone read as today's.
+                item.setVisitDate(row.visitDate());
+                item.setCarriedOver(row.carriedOverFrom(date));
+                items.add(item);
             }
         }
         items.sort(Comparator.comparing(i -> i.getAppointmentTime() == null ? "" : i.getAppointmentTime()));
@@ -195,6 +201,24 @@ public class ReceptionServiceImpl implements ReceptionService {
     private record VisitRow(Appointment appointment, Encounter encounter, String status, Set<String> filters) {
         boolean isWalkIn() {
             return appointment == null;
+        }
+
+        /** The day of the visit: its appointment's, or a walk-in's arrival day. */
+        LocalDate visitDate() {
+            if (appointment != null && appointment.getAppointmentDate() != null) {
+                return appointment.getAppointmentDate();
+            }
+            return encounter != null && encounter.getEncounterDate() != null
+                    ? encounter.getEncounterDate().toLocalDate() : null;
+        }
+
+        /**
+         * QA D6201 (r94): a visit of an earlier day the queue carries because it is still open (QA D1021). The
+         * ONE rule the row's flag, its shown date and the summary's count read.
+         */
+        boolean carriedOverFrom(LocalDate day) {
+            LocalDate visit = visitDate();
+            return day != null && visit != null && visit.isBefore(day);
         }
     }
 

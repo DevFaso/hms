@@ -16,7 +16,12 @@ import { focusFirstInvalid, refuseFields } from '../shared/forms/invalid-fields'
 import { FormsModule } from '@angular/forms';
 import { Subject, takeUntil } from 'rxjs';
 import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
-import { UserService, UserSummary, AdminRegisterRequest } from '../services/user.service';
+import {
+  UserService,
+  UserSummary,
+  AdminRegisterRequest,
+  DirectoryStatus,
+} from '../services/user.service';
 import { grantableRoles } from '../core/grantable-roles';
 import { roleDescriptionKey } from '../roles/role-description';
 import { RoleService, RoleResponse } from '../services/role.service';
@@ -148,6 +153,13 @@ export const USER_ACCOUNT_ADMIN_ROLES: readonly string[] = [
   'ROLE_SUPER_ADMIN',
   'ROLE_HOSPITAL_ADMIN',
 ];
+
+/** QA D6302 (r94): the server's status for the directory's status chip, or null for « tous » / « supprimé ». */
+export function directoryStatusOf(statusFilter: string): DirectoryStatus | null {
+  if (statusFilter === 'active') return 'ACTIVE';
+  if (statusFilter === 'inactive') return 'INACTIVE';
+  return null;
+}
 
 @Component({
   selector: 'app-user-list',
@@ -412,12 +424,14 @@ export class UserListComponent implements OnInit, OnDestroy {
     // mixed 20-row page client-side could show "no matches" while the ghost
     // sat on a later page - the invisible-ghost bug wearing a new hat.
     const deletedView = this.statusFilter === 'deleted' && this.canSeeDeleted();
+    const status = directoryStatusOf(this.statusFilter);
     const request$ = hasServerFilter
       ? this.userService.search(page, 20, {
           ...(this.roleFilter ? { role: this.roleFilter } : {}),
           ...(term ? { name: term } : {}),
           includeDeleted: this.canSeeDeleted(),
           ...(deletedView ? { onlyDeleted: true } : {}),
+          ...(status ? { status } : {}),
         })
       : this.userService.list(
           page,
@@ -425,6 +439,7 @@ export class UserListComponent implements OnInit, OnDestroy {
           this.canSeeDeleted(),
           deletedView,
           deletedView ? null : this.hospitalScope(),
+          status,
         );
 
     request$.subscribe({
@@ -433,8 +448,7 @@ export class UserListComponent implements OnInit, OnDestroy {
         this.currentPage.set(res.number);
         this.totalPages.set(res.totalPages);
         this.totalElements.set(res.totalElements);
-        // Client-side status filter (active/inactive/deleted) is still applied
-        // locally because the search endpoint doesn't expose those params.
+        // QA D6302 (r94): every status is the server's now (status=, onlyDeleted=).
         this.applyFilter();
         this.loading.set(false);
       },
@@ -504,18 +518,10 @@ export class UserListComponent implements OnInit, OnDestroy {
   }
 
   applyFilter(): void {
-    // Role and search-term filtering is handled server-side via loadUsers().
-    // Here we only apply the client-side status filter on the already-loaded page.
-    let result = this.users();
-    if (this.statusFilter === 'active') {
-      result = result.filter((u) => this.isDirectoryActive(u) && !u.deleted);
-    } else if (this.statusFilter === 'inactive') {
-      result = result.filter((u) => !this.isDirectoryActive(u) && !u.deleted);
-    }
-    // 'deleted' needs no client-side filtering: the page itself is the
-    // server-side ghost worklist (onlyDeleted).
-
-    this.filtered.set(result);
+    // QA D6302 (r94): role, term AND status are filtered by the server (status=ACTIVE|INACTIVE, onlyDeleted),
+    // so the page, « N au total » and the pager describe the same set. The Actif / Inactif chips used to
+    // filter the 20 loaded rows here: « 1 utilisateur · 210 au total », « Page 1 sur 11 ».
+    this.filtered.set(this.users());
   }
 
   /** Called when the role filter dropdown changes — reloads from backend page 0. */
@@ -524,11 +530,9 @@ export class UserListComponent implements OnInit, OnDestroy {
     this.loadUsers(0);
   }
 
-  /** Called when the status filter dropdown changes — client-side only re-filter. */
+  /** Called when the status filter changes: a server-side query, restarted at page 0 (QA D6302). */
   onStatusFilterChange(): void {
-    // The Deleted view is a different server-side query, so entering or
-    // leaving it restarts at page 0; active/inactive remain client-side
-    // refinements of the loaded page.
+    this.currentPage.set(0);
     this.loadUsers(0);
   }
 

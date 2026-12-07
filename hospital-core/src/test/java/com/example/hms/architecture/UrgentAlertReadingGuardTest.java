@@ -143,4 +143,37 @@ class UrgentAlertReadingGuardTest {
         assertThat(sign.key()).isEqualTo(UrgentAlertReading.WITH_TIME_KEY);
         assertThat(localizer.render(sign.key(), sign.args(), Locale.FRENCH)).contains("06:02");
     }
+
+    /**
+     * QA D6005 (r94): a reading's notice says the DAY as well as the time, so a reminder sent a week later does not
+     * read as today's « 17:11 ». {@code timeOf} gives both; the sentence writes the day the reader's way.
+     */
+    @Test
+    void aDatedReadingWritesItsDayInEveryLanguage_D6005() {
+        ResourceBundleMessageSource messages = new ResourceBundleMessageSource();
+        messages.setBasenames("i18n/messages-clinical", "i18n/messages-maternity");
+        messages.setDefaultEncoding("UTF-8");
+        messages.setFallbackToSystemLocale(false);
+        NotificationLocalizer localizer = new NotificationLocalizer(messages);
+        String when = UrgentAlertReading.timeOf(java.time.LocalDateTime.of(2026, 11, 28, 17, 11), null);
+
+        UrgentAlertReading.Sentence cold = UrgentAlertReading
+            .newborn("THERMOREGULATION", 35.4, null, null, null, null, null, when)
+            .wrap("newborn.alert.msg.newborn-temperature-critical", null);
+        assertThat(cold.key()).isEqualTo(UrgentAlertReading.WITH_READING_ON_KEY);
+        assertThat(UrgentAlertReading.ruleKey(cold.key(), cold.args()))
+            .isEqualTo("newborn.alert.msg.newborn-temperature-critical");
+        String french = localizer.render(cold.key(), cold.args(), Locale.FRENCH);
+        assertThat(french).contains("le 28 nov. 2026 à 17:11").contains("35,4 °C").doesNotContain("2026-11-28");
+        assertThat(localizer.render(cold.key(), cold.args(), Locale.ENGLISH))
+            .contains("Measured on ").contains("2026 at 17:11").contains("35.4 °C");
+
+        UrgentAlertReading.Sentence sign = UrgentAlertReading.none(when)
+            .wrap("newborn.alert.msg.newborn-danger-convulsions", null);
+        assertThat(sign.key()).isEqualTo(UrgentAlertReading.WITH_TIME_ON_KEY);
+        assertThat(localizer.render(sign.key(), sign.args(), Locale.FRENCH)).contains("le 28 nov. 2026 à 17:11");
+        // The text form (an SMS, a log line) says the same day.
+        assertThat(UrgentAlertReading.none(when).text(messages, Locale.FRENCH, "Signe de danger."))
+            .contains("le 28 nov. 2026 à 17:11");
+    }
 }

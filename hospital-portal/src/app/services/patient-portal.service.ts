@@ -965,6 +965,15 @@ export interface AccessLogEntry {
   resultCategory?: string | null;
   /** QA D3451 (r77): on a family-access read, the part of the record opened (MEDICATIONS, RECORDS, …). */
   accessedSection?: string | null;
+  /** QA D6405 (r94): on a family-access read, the patient's own grant it was made under; absent otherwise. */
+  grantId?: string | null;
+  /** The grant's state today: ACTIVE, EXPIRED or REVOKED. */
+  grantStatus?: 'ACTIVE' | 'EXPIRED' | 'REVOKED' | null;
+  grantGivenAt?: string | null;
+  /** When the grant was withdrawn or ended; null while it is active. */
+  grantEndedAt?: string | null;
+  grantVerifiedParentOrGuardian?: boolean | null;
+  grantGivenAtDesk?: boolean | null;
 }
 
 export interface DisclosureAccounting {
@@ -1152,6 +1161,14 @@ export interface ProxyResponse {
   createdAt: string;
   /** QA D4269: a verified parent's or guardian's access, which a 15–17 year old does not withdraw alone. */
   verifiedParentOrGuardian?: boolean;
+  /** The server's answer: the signed-in grantor may withdraw this access alone (age rule included). */
+  revocableByMe?: boolean;
+  /** QA D6503: given by staff at the desk after an in-person check (otherwise by the patient, or at a birth). */
+  grantedAtDesk?: boolean;
+  /** QA D6503: when staff verified the parent's or guardian's relationship; null when not verified. */
+  relationshipVerifiedAt?: string | null;
+  /** When the access ended (withdrawn, past its end date, or the 18th birthday); null while open. */
+  endedAt?: string | null;
 }
 
 export interface ProxyGrantRequest {
@@ -1967,6 +1984,14 @@ export class PatientPortalService {
   }
 
   // ── Proxy / Family Access ─────────────────────────────────────────
+
+  /** QA D6405: the accesses I gave that were withdrawn or ended, the most recent first. */
+  getMyEndedProxies(): Observable<ProxyResponse[]> {
+    return this.http.get<ApiWrapper<ProxyResponse[]>>(`${this.base}/proxies/ended`).pipe(
+      map((r) => r.data ?? []),
+      catchError(() => of([])),
+    );
+  }
 
   getMyProxies(): Observable<ProxyResponse[]> {
     return this.http.get<ApiWrapper<ProxyResponse[]>>(`${this.base}/proxies`).pipe(

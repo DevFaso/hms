@@ -1,3 +1,4 @@
+import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
@@ -171,6 +172,7 @@ describe('StaffListComponent — no deactivate on your own card (QA D916)', () =
     TestBed.configureTestingModule({
       imports: [StaffListComponent, TranslateModule.forRoot()],
       providers: [
+        provideRouter([]),
         { provide: StaffService, useValue: staffService },
         { provide: HospitalService, useValue: { getMyHospitalAsResponse: () => of(null) } },
         { provide: UserService, useValue: { list: () => of({ content: [] }) } },
@@ -234,6 +236,7 @@ describe('D4021: staff deactivation is visible and reactivation follows the assi
     TestBed.configureTestingModule({
       imports: [StaffListComponent, TranslateModule.forRoot()],
       providers: [
+        provideRouter([]),
         { provide: StaffService, useValue: staff },
         { provide: HospitalService, useValue: { getMyHospitalAsResponse: () => of(null) } },
         { provide: UserService, useValue: { list: () => of({ content: [] }) } },

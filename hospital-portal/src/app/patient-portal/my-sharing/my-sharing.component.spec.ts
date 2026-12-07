@@ -330,6 +330,41 @@ describe('MySharingComponent', () => {
     expect(el('released-to-family')).toBeNull();
   });
 
+  it('QA D6405 (r94): a family-access read names the access it was made under, even once withdrawn', () => {
+    disclosureResponse = () =>
+      of(
+        accounting([
+          entry({
+            category: 'FAMILY_ACCESS',
+            externalDisclosure: true,
+            recipientRelationship: 'PARENT',
+            accessedSection: 'LAB_RESULTS',
+            grantId: 'g-1',
+            grantStatus: 'REVOKED',
+            grantGivenAt: '2026-11-01T09:00:00',
+            grantEndedAt: '2026-12-01T09:00:00',
+            grantVerifiedParentOrGuardian: true,
+            grantGivenAtDesk: true,
+          }),
+        ]),
+      );
+    fixture.detectChanges();
+
+    const grant = el('family-access-grant')!;
+    expect(grant.textContent).toContain('R70_PRIVACY.FAMILY_GRANT_REVOKED');
+    expect(grant.textContent).toContain('PORTAL.FAMILY.MARK_VERIFIED_PARENT');
+    expect(grant.textContent).toContain('PORTAL.FAMILY.ORIGIN_DESK');
+  });
+
+  it('QA D6405 (r94): a read with no recorded role says so instead of naming no basis', () => {
+    disclosureResponse = () => of(accounting([entry({ actorRole: null })]));
+    fixture.detectChanges();
+
+    const row = (fixture.nativeElement as HTMLElement).querySelector('.portal-list-item')!;
+    expect(row.textContent).toContain('R70_PRIVACY.ROLE_NOT_RECORDED');
+    expect(el('family-access-grant')).toBeNull();
+  });
+
   it('QA D3451 (r77): an unknown part of the record is not printed as a code', () => {
     disclosureResponse = () =>
       of(

@@ -1,4 +1,5 @@
 import { EmpiStatusService } from '../reception/empi-status.service';
+import { UrgentRegisterAccessService } from '../urgent-alerts/urgent-register-access.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { provideHttpClient, withXhr } from '@angular/common/http';
@@ -56,6 +57,8 @@ describe('ShellComponent — MVP-5 nav role filter', () => {
     empiEnabled?: boolean | null;
     /** Review round 16: the status read failed. */
     empiFailed?: boolean;
+    /** QA D6007 (r94): the server's answer on the urgent-alert register (default closed). */
+    urgentRegister?: boolean;
   }): { items: NavItem[]; component: ShellComponent } {
     const authStub = jasmine.createSpyObj<AuthService>('AuthService', [
       'getUserProfile',
@@ -122,6 +125,10 @@ describe('ShellComponent — MVP-5 nav role filter', () => {
             failed: signal(opts.empiFailed ?? false),
             load: () => of(true),
           },
+        },
+        {
+          provide: UrgentRegisterAccessService,
+          useValue: { canRead: signal(opts.urgentRegister ?? false), load: () => undefined },
         },
       ],
     });
@@ -427,6 +434,34 @@ describe('ShellComponent — MVP-5 nav role filter', () => {
   // The /refills queue and its backend were complete, but nothing in the
   // portal linked to them — a prescriber notified about a refill had no way
   // to reach the approval screen. These pin the sidebar entry in place.
+
+  // QA D6007 (r94): among the doctors the register opens for the médecin-chef only, whom the
+  // server names; the entry follows its answer. The administrator always has it.
+  it('offers the urgent-alert register to a doctor only when the server says it opens', () => {
+    const closed = createComponent({
+      activeRole: 'ROLE_DOCTOR',
+      roles: ['ROLE_DOCTOR'],
+      wildcardPermission: false,
+    });
+    expect(closed.items.map((i) => i.route)).not.toContain('/urgent-alerts/incidents');
+    TestBed.resetTestingModule();
+
+    const lead = createComponent({
+      activeRole: 'ROLE_DOCTOR',
+      roles: ['ROLE_DOCTOR'],
+      wildcardPermission: false,
+      urgentRegister: true,
+    });
+    expect(lead.items.map((i) => i.route)).toContain('/urgent-alerts/incidents');
+    TestBed.resetTestingModule();
+
+    const admin = createComponent({
+      activeRole: 'ROLE_HOSPITAL_ADMIN',
+      roles: ['ROLE_HOSPITAL_ADMIN'],
+      wildcardPermission: false,
+    });
+    expect(admin.items.map((i) => i.route)).toContain('/urgent-alerts/incidents');
+  });
 
   it('shows the refill queue to a prescriber', () => {
     const { items } = createComponent({
@@ -1942,6 +1977,8 @@ describe('ShellComponent — route-level hospital scope gate', () => {
         'pharmacy/stock-count',
         'pharmacy/consumption',
         'pharmacy/checkout',
+        // QA D6300 (r94): the acting hospital's tax attachment (GET /billing/policy).
+        'billing/tax-attachment',
       ].sort(),
     );
   });

@@ -4433,4 +4433,11 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V554 (QA D6104): imaging reports written before the service numbered them get a report number. Data
+         only; a number already given is kept. -->
+    <changeSet id="V554-imaging-report-numbers-backfill" author="hms-team" runOnChange="false">
+        <sqlFile path="V554__imaging_report_numbers_backfill.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
 </databaseChangeLog>

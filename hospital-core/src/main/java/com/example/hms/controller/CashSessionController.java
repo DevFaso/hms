@@ -73,6 +73,15 @@ public class CashSessionController {
         return ResponseEntity.ok(sessions.list(date, till));
     }
 
+    @GetMapping("/left-open")
+    @PreAuthorize(TILL_HOLDERS)
+    @Operation(summary = "QA D6207: tills still open from a day already over (every till for a supervisor, "
+        + "one's own for a cashier or with mine=true)")
+    public ResponseEntity<List<CashSessionDTO>> leftOpen(
+        @RequestParam(name = "mine", defaultValue = "false") boolean mine) {
+        return ResponseEntity.ok(sessions.leftOpen(mine));
+    }
+
     @GetMapping("/{id}")
     @PreAuthorize(TILL_HOLDERS)
     @Operation(summary = "One session with its movements")

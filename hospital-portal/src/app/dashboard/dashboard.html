@@ -1455,28 +1455,26 @@
       <!-- RIGHT RAIL -->
       <aside class="workspace-right">
         <!-- ── Clinical Inbox (accordion-style) ── -->
-        <section class="card inbox-card">
-          <div class="card-head">
-            <div class="card-title-group">
-              <span class="material-symbols-outlined card-title-icon">mark_email_unread</span>
-              <h2 class="card-title">{{ 'DASHBOARD.CLINICAL_INBOX' | translate }}</h2>
-              @if (inboxItems().length > 0) {
-                <span class="count-badge count-badge-red">{{ inboxItems().length }}</span>
-              }
+        <!-- QA D6002 (r94): shown only with items. Empty, it said « Boîte de réception vide » beside the
+             in-basket panel below counting 9 unread: the in-basket is the inbox of record and carries the
+             all-clear itself. -->
+        @if (inboxItems().length > 0) {
+          <section class="card inbox-card">
+            <div class="card-head">
+              <div class="card-title-group">
+                <span class="material-symbols-outlined card-title-icon">mark_email_unread</span>
+                <h2 class="card-title">{{ 'DASHBOARD.CLINICAL_INBOX' | translate }}</h2>
+                @if (inboxItems().length > 0) {
+                  <span class="count-badge count-badge-red">{{ inboxItems().length }}</span>
+                }
+              </div>
+              <a
+                [routerLink]="linkFor('/chat')"
+                [class.link-off]="!canOpen('/chat')"
+                class="card-link"
+                >{{ 'DASHBOARD.OPEN' | translate }}</a
+              >
             </div>
-            <a
-              [routerLink]="linkFor('/chat')"
-              [class.link-off]="!canOpen('/chat')"
-              class="card-link"
-              >{{ 'DASHBOARD.OPEN' | translate }}</a
-            >
-          </div>
-          @if (inboxItems().length === 0) {
-            <div class="inbox-empty">
-              <span class="material-symbols-outlined">drafts</span>
-              <p>{{ 'DASHBOARD.INBOX_CLEAR' | translate }}</p>
-            </div>
-          } @else {
             <div class="inbox-items">
               @for (group of inboxGrouped(); track group.category) {
                 <div class="inbox-group">
@@ -1529,8 +1527,8 @@
                 </div>
               }
             </div>
-          }
-        </section>
+          </section>
+        }
 
         <!-- ── Results Awaiting Review ── -->
         <app-doctor-results-panel
@@ -2712,7 +2710,7 @@
         </div>
         <div class="stat-body">
           <span class="stat-value">{{ labPendingCount() ?? '—' }}</span><span class="stat-label">{{
-            'DASHBOARD.PENDING_LAB_ORDERS' | translate
+            'LAB.STATE_GROUP.OPEN' | translate
           }}</span>
         </div>
       </a>
@@ -2729,12 +2727,13 @@
       </a>
       <a class="stat-card" [routerLink]="linkFor('/lab')">
         <div class="stat-icon-wrap">
-          <span class="material-symbols-outlined stat-icon">biotech</span>
+          <span class="material-symbols-outlined stat-icon">hourglass_top</span>
         </div>
         <div class="stat-body">
-          <span class="stat-value">{{ labOpsSummary()?.statusInProgress ?? '—' }}</span><span
+          <!-- QA D6105 (r94): the lab page's own cards and words: « En cours », « En attente de validation ». -->
+          <span class="stat-value">{{ labAwaitingValidationCount() ?? '—' }}</span><span
             class="stat-label"
-            >{{ 'DASHBOARD.IN_PROCESSING' | translate }}</span
+            >{{ 'LAB.STATE.AWAITING_VALIDATION' | translate }}</span
           >
         </div>
       </a>
@@ -3313,7 +3312,12 @@
                       <app-lab-correction-badge [corrected]="lab.corrected" audience="patient" />
                       @if (lab.referenceRange) {
                         <!-- QA D1140: the space is inside the span; between elements Angular drops it -->
-                        <span class="lab-range">&ngsp;({{ lab.referenceRange | labRange }})</span>
+                        <!-- QA D6406 (r94): the range says it is the normal one, as on the results page;
+                             « Positif (Négatif) » read as both at once. -->
+                        <span class="lab-range"
+                          >&ngsp;({{ 'PORTAL.LAB_RESULTS.NORMAL_PREFIX' | translate }}
+                          {{ lab.referenceRange | labRange }})</span
+                        >
                       }
                       @if (lab.isUngraded) {
                         <!-- QA D1394: a value nothing graded never reads as a plain one -->
@@ -3661,15 +3665,58 @@
             >
           </div>
           <div class="schedule-list">
-            <div class="sched-row">
-              <div class="sched-info">
-                <span class="sched-name">{{ 'DASHBOARD.BILLING_OVERDUE' | translate }}</span>
-                <span class="sched-reason">
-                  {{ billingOverdueCount() }} ·
-                  {{ formatInvoiceAmount(billingOverdueTotal()) }}
-                </span>
+            @if (canReadOverdue()) {
+              <div class="sched-row">
+                <div class="sched-info">
+                  <span class="sched-name">{{ 'DASHBOARD.BILLING_OVERDUE' | translate }}</span>
+                  <span class="sched-reason">
+                    {{ billingOverdueCount() }} ·
+                    {{ formatInvoiceAmount(billingOverdueTotal()) }}
+                  </span>
+                </div>
               </div>
-            </div>
+              <!-- QA D6202 (r94): under the overdue count, the overdue invoices themselves; the latest
+                   invoices follow under their own heading, never read as overdue. -->
+              @for (inv of billingOverdueInvoices().slice(0, 5); track inv.id) {
+                <a
+                  [routerLink]="linkFor('/billing')"
+                  class="sched-row"
+                  data-testid="billing-overdue-row"
+                >
+                  <div class="sched-info">
+                    <span class="sched-name"
+                      >{{ inv.invoiceNumber }} — {{ inv.patientFullName }}</span
+                    >
+                    <span class="sched-reason">
+                      {{ formatInvoiceAmount(inv.balanceDue ?? inv.totalAmount) }} ·
+                      {{ (inv.status | enumLabel: 'invoiceStatus') || '—' }}
+                    </span>
+                  </div>
+                  <span class="material-symbols-outlined chevron">chevron_right</span>
+                </a>
+              } @empty {
+                <p class="sched-reason">{{ 'DASHBOARD.BILLING_NO_OVERDUE' | translate }}</p>
+              }
+            }
+            <!-- QA D6207 (r94): tills still open from a day already over. -->
+            @if (tillsLeftOpen(); as count) {
+              <a
+                [routerLink]="linkFor('/billing/caisses')"
+                class="sched-row"
+                data-testid="dashboard-tills-left-open"
+              >
+                <div class="sched-info">
+                  <span class="sched-name"
+                    >{{ 'DASHBOARD.TILLS_LEFT_OPEN' | translate }} · {{ count }}</span
+                  >
+                  <span class="sched-reason">{{
+                    'DASHBOARD.TILLS_LEFT_OPEN_HINT' | translate
+                  }}</span>
+                </div>
+                <span class="material-symbols-outlined chevron">chevron_right</span>
+              </a>
+            }
+            <h3 class="sched-subheading">{{ 'DASHBOARD.BILLING_RECENT_INVOICES' | translate }}</h3>
             @for (inv of billingRecentInvoices(); track inv.id) {
               <a [routerLink]="linkFor('/billing')" class="sched-row">
                 <div class="sched-info">

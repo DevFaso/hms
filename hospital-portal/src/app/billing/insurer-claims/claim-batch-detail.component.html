@@ -143,6 +143,14 @@
     @if (isDraft() && canBuild) {
       <section class="claims-panel" aria-labelledby="claim-batch-send">
         <h2 id="claim-batch-send">{{ 'INSURER_CLAIMS.BATCH.SEND_TITLE' | translate }}</h2>
+        @if (periodNotOver()) {
+          <p class="claims-warning" role="note" data-testid="claim-batch-period-not-over">
+            {{
+              'INSURER_CLAIMS.BATCH.PERIOD_NOT_OVER'
+                | translate: { date: (earliestSendDate() | dayMonth: undefined : true) }
+            }}
+          </p>
+        }
         @if (b.warningCount) {
           <p class="claims-warning" data-testid="claim-batch-warnings">
             {{ 'INSURER_CLAIMS.BATCH.WARNINGS' | translate: { count: b.warningCount } }}
@@ -159,7 +167,7 @@
               id="claim-submitted-on"
               name="submittedOn"
               required
-              [attr.min]="b.periodTo || null"
+              [attr.min]="earliestSendDate()"
               [attr.max]="today"
               [ngModel]="submittedOn()"
               (ngModelChange)="submittedOn.set($event ?? '')"
@@ -186,7 +194,12 @@
               data-testid="claim-batch-submit"
               [disabled]="busy()"
               [appSubmitGuard]="
-                b.lineCount === 0 ? ('INSURER_CLAIMS.BATCH.NO_LINES' | translate) : false
+                b.lineCount === 0
+                  ? ('INSURER_CLAIMS.BATCH.NO_LINES' | translate)
+                  : periodNotOver()
+                    ? ('INSURER_CLAIMS.BATCH.PERIOD_NOT_OVER'
+                      | translate: { date: (earliestSendDate() | dayMonth: undefined : true) })
+                    : false
               "
               submitGuardRequired
             >
@@ -314,7 +327,7 @@
                 name="sendDateNew"
                 required
                 data-testid="claim-send-date-new"
-                [attr.min]="b.periodTo || null"
+                [attr.min]="earliestSendDate()"
                 [attr.max]="today"
                 [ngModel]="sendDateNew()"
                 (ngModelChange)="sendDateNew.set($event ?? '')"
@@ -776,6 +789,16 @@
     @if (isDraft() && canBuild) {
       <section class="claims-panel" aria-labelledby="claim-batch-available">
         <h2 id="claim-batch-available">{{ 'INSURER_CLAIMS.BATCH.AVAILABLE_TITLE' | translate }}</h2>
+        <p class="muted" data-testid="claim-batch-available-period">
+          {{
+            'INSURER_CLAIMS.BATCH.AVAILABLE_PERIOD_HINT'
+              | translate
+                : {
+                    from: (b.periodFrom | dayMonth: undefined : true),
+                    to: (b.periodTo | dayMonth: undefined : true),
+                  }
+          }}
+        </p>
         @if (available().length === 0) {
           <p class="muted" data-testid="claim-batch-no-available">
             {{ 'INSURER_CLAIMS.BATCH.NO_AVAILABLE' | translate }}

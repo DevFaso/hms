@@ -447,10 +447,14 @@ final class ComputedKeys {
             "NewbornAssessmentServiceImpl.java|newborn.alert.msg.");
         r.put("com/example/hms/service/vitals/VitalSignJudgement.java|sentence.key()",
             values("", List.of(com.example.hms.service.escalation.UrgentAlertReading.WITH_READING_KEY,
-                com.example.hms.service.escalation.UrgentAlertReading.WITH_TIME_KEY)));
+                com.example.hms.service.escalation.UrgentAlertReading.WITH_TIME_KEY,
+                com.example.hms.service.escalation.UrgentAlertReading.WITH_READING_ON_KEY,
+                com.example.hms.service.escalation.UrgentAlertReading.WITH_TIME_ON_KEY)));
         r.put("com/example/hms/service/escalation/UrgentAlertReading.java|valuesKey",
             values("", com.example.hms.service.escalation.UrgentAlertReading.KEYS));
         r.put("com/example/hms/service/escalation/UrgentAlertReading.java|valuesKey #2",
+            values("", com.example.hms.service.escalation.UrgentAlertReading.KEYS));
+        r.put("com/example/hms/service/escalation/UrgentAlertReading.java|valuesKey #3",
             values("", com.example.hms.service.escalation.UrgentAlertReading.KEYS));
         // QA D4102 (r81): the kind of record behind a line of the incident register.
         r.put("com/example/hms/service/escalation/UrgentAlertOverviewService.java|SOURCE_LABEL_PREFIX + source",

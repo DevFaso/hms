@@ -3,6 +3,7 @@ package com.example.hms.security;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Primary;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -35,6 +36,7 @@ import java.util.concurrent.atomic.AtomicLong;
 @Slf4j
 @Service
 @ConditionalOnProperty(name = "app.auth.idle-tracking.enabled", havingValue = "true")
+@Primary
 public class RedisIdleSessionTracker implements IdleSessionTracker {
 
     private static final String KEY_PREFIX = "hms:idle:user:";

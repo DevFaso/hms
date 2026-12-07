@@ -111,7 +111,7 @@ class HospitalOnboardingReadinessServiceTest {
         when(staffRepository.findDepartmentIdsWithActiveProviders(hospitalId)).thenReturn(Set.of(medicine));
         // Slots exist, but in a department nobody bookable is attached to.
         when(slotPolicy.departmentsWithOpenSlots(eq(hospitalId), any())).thenReturn(Set.of(maternity));
-        when(sessionTemplateRepository.countByHospital_IdAndActiveTrue(hospitalId)).thenReturn(5L);
+        when(sessionTemplateRepository.countInUseByHospital(eq(hospitalId), any())).thenReturn(5L);
 
         HospitalOnboardingReadinessDTO readiness = service.readiness(hospitalId);
 
@@ -156,7 +156,7 @@ class HospitalOnboardingReadinessServiceTest {
         verify(departmentRepository).countByHospitalId(hospitalId);
         verify(staffRepository).countActiveNonAdministratorsByHospitalId(hospitalId);
         verify(staffRepository).findDepartmentIdsWithActiveProviders(hospitalId);
-        verify(sessionTemplateRepository).countByHospital_IdAndActiveTrue(hospitalId);
+        verify(sessionTemplateRepository).countInUseByHospital(eq(hospitalId), any());
         verify(slotPolicy).departmentsWithOpenSlots(eq(hospitalId), any());
         verify(bedRepository).countByWard_Hospital_IdAndActiveTrue(hospitalId);
         verify(priceListItemRepository).countByHospitalIdAndActiveTrue(hospitalId);

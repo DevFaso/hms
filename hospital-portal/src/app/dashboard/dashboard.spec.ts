@@ -370,17 +370,23 @@ describe('Dashboard navigation & RBAC', () => {
     expect(c.tasksToComplete()).toBe(4);
   });
 
-  it('the lab pending card counts every order still waiting on the bench (D107)', () => {
+  it('the lab « En cours » card counts every order the lab page shows in progress (D107, D6105)', () => {
     const c = createComponent(['ROLE_LAB_SCIENTIST'], []);
     expect(c.labPendingCount()).toBeNull();
+    expect(c.labAwaitingValidationCount()).toBeNull();
     c.labOpsSummary.set({
       statusOrdered: 3,
       statusPending: 0,
       statusCollected: 2,
       statusReceived: 1,
       statusInProgress: 5,
+      statusResulted: 2,
+      statusVerified: 1,
     } as Parameters<typeof c.labOpsSummary.set>[0]);
-    expect(c.labPendingCount()).toBe(6);
+    // QA D6105 (r94): the lab page's « En cours » (collection, analysis and validation) and its
+    // « En attente de validation », by its own state rule.
+    expect(c.labPendingCount()).toBe(14);
+    expect(c.labAwaitingValidationCount()).toBe(3);
   });
 
   // ── Hero hospital chip ──────────────────────────────────────
@@ -1072,7 +1078,11 @@ describe('Dashboard i18n refactor coverage', () => {
       licenseAlerts: [{ severity: 'EXPIRED' }],
       billing: { overdueInvoices: 2, openBalanceTotal: 1234 },
     } as any);
-    expect(c.hospitalAdminStatCards().length).toBe(14);
+    // QA D6304 (r94): plus the active admissions without a bed.
+    expect(c.hospitalAdminStatCards().length).toBe(15);
+    expect(
+      c.hospitalAdminStatCards().find((card) => card.key === 'admissions_without_bed'),
+    ).toBeTruthy();
   });
 
   it('hospitalAdminStatCards is empty when summary missing', () => {

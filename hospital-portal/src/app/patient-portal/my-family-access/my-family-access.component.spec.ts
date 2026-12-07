@@ -19,6 +19,7 @@ describe('MyFamilyAccessComponent', () => {
 
   const mockPortalService = {
     getMyProxies: () => of([]),
+    getMyEndedProxies: () => of([]),
     getMyProfile: () => of({ id: 'p-1' }),
     getMyProxyAccess: () => of([]),
     grantProxy: () => of({}),
@@ -106,6 +107,7 @@ describe('MyFamilyAccessComponent — proxy scopes and drill-in', () => {
   beforeEach(async () => {
     portal = jasmine.createSpyObj<PatientPortalService>('PatientPortalService', [
       'getMyProxies',
+      'getMyEndedProxies',
       'getMyProfile',
       'getMyProxyAccess',
       'grantProxy',
@@ -113,6 +115,7 @@ describe('MyFamilyAccessComponent — proxy scopes and drill-in', () => {
     ]);
     portal.getMyProfile.and.returnValue(of({ id: 'p-1' } as PatientProfileDTO));
     portal.getMyProxies.and.returnValue(of([]));
+    portal.getMyEndedProxies.and.returnValue(of([]));
     portal.getMyProxyAccess.and.returnValue(of([received]));
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'info']);
 
@@ -394,5 +397,65 @@ describe('MyFamilyAccessComponent — proxy scopes and drill-in', () => {
     fixture.detectChanges();
     expect(testId('grant-access-toggle')).not.toBeNull();
     expect(testId('minor-rights-notice')).toBeNull();
+  });
+  it('QA D6404/D6503: each access says who gave it and whether the parent was verified; a verified one ends at the desk', () => {
+    portal.getMyProxies.and.returnValue(
+      of([
+        { ...received, id: 'g-1', relationship: 'PARENT' },
+        {
+          ...received,
+          id: 'g-2',
+          relationship: 'PARENT',
+          verifiedParentOrGuardian: true,
+          grantedAtDesk: true,
+          relationshipVerifiedAt: '2026-11-25T10:00:00',
+        },
+        { ...received, id: 'g-3' },
+      ]),
+    );
+    portal.getMyProfile.and.returnValue(
+      of({ id: 'p-1', portalRights: rightsOf('AGE_15_17', true) } as PatientProfileDTO),
+    );
+    fixture.detectChanges();
+
+    expect(testId('proxy-verification-g-1')?.textContent).toContain(
+      'PORTAL.FAMILY.MARK_NOT_VERIFIED',
+    );
+    expect(testId('proxy-verification-g-2')?.textContent).toContain(
+      'PORTAL.FAMILY.MARK_VERIFIED_PARENT',
+    );
+    // A caregiver is never « verified » or « not verified »: the desk checks parents and guardians only.
+    expect(testId('proxy-verification-g-3')).toBeNull();
+    expect(testId('proxy-origin-g-1')?.textContent).toContain('PORTAL.FAMILY.ORIGIN_PORTAL');
+    expect(testId('proxy-origin-g-2')?.textContent).toContain('PORTAL.FAMILY.ORIGIN_DESK');
+    // The unverified parent's access is the teen's to withdraw; the verified one is withdrawn at the desk.
+    expect(testId('revoke-proxy-g-1')).not.toBeNull();
+    expect(testId('revoke-proxy-g-2')).toBeNull();
+    expect(testId('withdraw-at-desk-g-2')).not.toBeNull();
+  });
+
+  it("QA D6404: the server's own « not revocable by me » hides the withdrawal", () => {
+    portal.getMyProxies.and.returnValue(of([{ ...received, id: 'g-1', revocableByMe: false }]));
+    fixture.detectChanges();
+    expect(testId('revoke-proxy-g-1')).toBeNull();
+  });
+
+  it('QA D6405: the accesses that were withdrawn or ended stay listed with their dates', () => {
+    portal.getMyEndedProxies.and.returnValue(
+      of([
+        {
+          ...received,
+          id: 'g-9',
+          relationship: 'PARENT',
+          status: 'REVOKED',
+          revokedAt: '2026-12-01T09:00:00',
+        },
+      ]),
+    );
+    fixture.detectChanges();
+    const row = testId('ended-proxy-g-9');
+    expect(row).not.toBeNull();
+    expect(row?.textContent).toContain('PORTAL.FAMILY.ENDED_REVOKED');
+    expect(row?.textContent).toContain('caregiver.sam');
   });
 });

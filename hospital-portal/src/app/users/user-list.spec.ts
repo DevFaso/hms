@@ -111,12 +111,41 @@ describe('UserListComponent registration', () => {
     } as never;
     const working = { id: 'working', active: true, accessActive: true, deleted: false } as never;
     component.users.set([retired, working]);
-    component.statusFilter = 'inactive';
     component.applyFilter();
-    expect(component.filtered()).toEqual([retired]);
     expect(component.isDirectoryActive(retired)).toBeFalse();
+    expect(component.isDirectoryActive(working)).toBeTrue();
     expect(component.reactivationHref(retired)).toContain('/admin-assignments?reactivate=');
     expect(component.reactivationHref(working)).toBeNull();
+  });
+
+  it('QA D6302: the Actif / Inactif chips are the server query, so the page, total and pager agree', () => {
+    users.list.calls.reset();
+    users.search.calls.reset();
+    component.statusFilter = 'active';
+    component.onStatusFilterChange();
+    expect(users.list.calls.mostRecent().args[5]).toBe('ACTIVE');
+
+    component.statusFilter = 'inactive';
+    component.onStatusFilterChange();
+    expect(users.list.calls.mostRecent().args[5]).toBe('INACTIVE');
+
+    component.searchTerm = 'awa';
+    component.loadUsers(0);
+    expect(users.search.calls.mostRecent().args[2]).toEqual(
+      jasmine.objectContaining({ name: 'awa', status: 'INACTIVE' }),
+    );
+
+    component.searchTerm = '';
+    component.statusFilter = '';
+    component.onStatusFilterChange();
+    expect(users.list.calls.mostRecent().args[5]).toBeNull();
+
+    // The loaded page is shown as the server sent it: no second, client-side status filter.
+    const row = { id: 'r', active: true, accessActive: false, deleted: false } as never;
+    component.statusFilter = 'active';
+    component.users.set([row]);
+    component.applyFilter();
+    expect(component.filtered()).toEqual([row]);
   });
 
   it('offers scoped assignment recovery independently of global account edit rights', () => {
