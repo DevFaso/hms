@@ -486,6 +486,69 @@ class PharmacySaleServiceImplTest {
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 
+    @Test
+    @DisplayName("QA D6204 (r94): a sale read back for its receipt carries the hospital's tax office")
+    void d6204_aSaleReadCarriesTheTaxAttachment() {
+        com.example.hms.service.billing.HospitalBillingPolicyService policy =
+                org.mockito.Mockito.mock(com.example.hms.service.billing.HospitalBillingPolicyService.class);
+        when(policy.taxAttachment(hospitalId)).thenReturn(com.example.hms.enums.TaxAttachment.DGE);
+        service.setBillingPolicy(policy);
+        UUID id = UUID.randomUUID();
+        PharmacySale sale = PharmacySale.builder().hospital(hospital).build();
+        sale.setId(id);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(saleRepository.findById(id)).thenReturn(Optional.of(sale));
+        when(mapper.toResponseDTO(sale)).thenReturn(PharmacySaleResponseDTO.builder().id(id).build());
+
+        assertThat(service.getSale(id).getTaxAttachment()).isEqualTo(com.example.hms.enums.TaxAttachment.DGE);
+    }
+
+    @Test
+    @DisplayName("QA D6204 (r94): every sale of the day lists (the reprint source) carries the tax office, read "
+            + "once per page")
+    void d6204_everyListedSaleCarriesTheTaxAttachment() {
+        com.example.hms.service.billing.HospitalBillingPolicyService policy =
+                org.mockito.Mockito.mock(com.example.hms.service.billing.HospitalBillingPolicyService.class);
+        when(policy.taxAttachment(hospitalId)).thenReturn(com.example.hms.enums.TaxAttachment.RSI);
+        service.setBillingPolicy(policy);
+        PharmacySale first = PharmacySale.builder().hospital(hospital).build();
+        PharmacySale second = PharmacySale.builder().hospital(hospital).build();
+        when(mapper.toResponseDTO(any(PharmacySale.class)))
+                .thenAnswer(call -> PharmacySaleResponseDTO.builder().build());
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        org.springframework.data.domain.Pageable page = org.springframework.data.domain.PageRequest.of(0, 20);
+        org.springframework.data.domain.Page<PharmacySale> rows =
+                new org.springframework.data.domain.PageImpl<>(List.of(first, second));
+        UUID patientId = UUID.randomUUID();
+        when(saleRepository.findByHospital_Id(hospitalId, page)).thenReturn(rows);
+        when(saleRepository.findByPharmacy_IdAndHospital_Id(pharmacyId, hospitalId, page)).thenReturn(rows);
+        when(saleRepository.findByPatient_IdAndHospital_Id(patientId, hospitalId, page)).thenReturn(rows);
+
+        for (org.springframework.data.domain.Page<PharmacySaleResponseDTO> listed : List.of(
+                service.listByHospital(hospitalId, page),
+                service.listByPharmacy(pharmacyId, page),
+                service.listByPatient(patientId, page))) {
+            assertThat(listed.getContent()).hasSize(2).allSatisfy(dto ->
+                    assertThat(dto.getTaxAttachment()).isEqualTo(com.example.hms.enums.TaxAttachment.RSI));
+        }
+        // One policy read per list, never one per row.
+        verify(policy, org.mockito.Mockito.times(3)).taxAttachment(hospitalId);
+    }
+
+    @Test
+    @DisplayName("QA D6204 (r94): without a billing policy the receipt still prints the soft notice (UNKNOWN)")
+    void d6204_noPolicyMeansTheSoftNotice() {
+        UUID id = UUID.randomUUID();
+        PharmacySale sale = PharmacySale.builder().hospital(hospital).build();
+        sale.setId(id);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(saleRepository.findById(id)).thenReturn(Optional.of(sale));
+        when(mapper.toResponseDTO(sale)).thenReturn(PharmacySaleResponseDTO.builder().id(id).build());
+
+        assertThat(service.getSale(id).getTaxAttachment())
+                .isEqualTo(com.example.hms.enums.TaxAttachment.UNKNOWN);
+    }
+
     /* PR11-idempotency */
     @Test
     @DisplayName("PR 11 (QA D2430): a keyed sale locks its pharmacy, stores the key, and is flushed")
