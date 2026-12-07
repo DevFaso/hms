@@ -72,6 +72,8 @@ public class HospitalAdminSummaryDTO {
         private long admittedToday;
         private long dischargedToday;
         private long awaitingDischarge;
+        /** QA D6304 (r94): of {@link #active}, the stays with no bed assigned. */
+        private long withoutBed;
     }
 
     @Data

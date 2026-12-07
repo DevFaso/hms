@@ -212,7 +212,9 @@ class HospitalAdminDashboardServiceImplTest {
         assertThat(result.getRecentAuditEvents()).isEmpty();
         assertThat(result.getStaffingByDepartment()).isEmpty();
         assertThat(result.getConsultBacklog()).isEmpty();
-        assertThat(result.getAuditTrend()).isEmpty();
+        // QA D6303 (r94): a quiet week is seven days at 0, not an empty chart.
+        assertThat(result.getAuditTrend()).hasSize(7)
+            .allSatisfy(day -> assertThat(day.getCount()).isZero());
         assertThat(result.getInvoiceAging()).isNotNull();
         assertThat(result.getInvoiceAging().getGrandTotal()).isEqualByComparingTo(BigDecimal.ZERO);
         assertThat(result.getIntegrations()).isEmpty();
@@ -263,10 +265,47 @@ class HospitalAdminDashboardServiceImplTest {
                 invoice(InvoiceStatus.PAID, BigDecimal.valueOf(500), BigDecimal.valueOf(500), TODAY.minusDays(10))
             )));
 
+        // QA D6312 (r94): the billing screen's own query, its balance column (index 5).
+        when(billingInvoiceRepository.summarize(eq(HOSPITAL_ID), any(LocalDate.class)))
+            .thenReturn(java.util.Collections.singletonList(new Object[]{
+                2L, 1L, 1L, 1L, BigDecimal.valueOf(700), BigDecimal.valueOf(650), BigDecimal.valueOf(700), BigDecimal.ZERO}));
+
         HospitalAdminSummaryDTO result = service.getSummary(HOSPITAL_ID, TODAY, 5);
 
         assertThat(result.getBilling().getOverdueInvoices()).isEqualTo(1);
-        assertThat(result.getBilling().getOpenBalanceTotal()).isEqualByComparingTo(BigDecimal.valueOf(800));
+        assertThat(result.getBilling().getOpenBalanceTotal()).isEqualByComparingTo(BigDecimal.valueOf(650));
+    }
+
+    /**
+     * QA D6312 (r94): the dashboard's open balance IS the billing screen's « En suspens »: the same repository
+     * query and column, never a second sum over the invoices (which counted drafts and the payers' shares).
+     */
+    @Test
+    void getSummary_openBalanceIsTheBillingScreensBalance_D6312() {
+        stubMinimal();
+        when(billingInvoiceRepository.summarize(eq(HOSPITAL_ID), any(LocalDate.class))).thenReturn(List.of());
+        when(billingInvoiceRepository.findByHospital_Id(eq(HOSPITAL_ID), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(
+                invoice(InvoiceStatus.DRAFT, BigDecimal.valueOf(5000), BigDecimal.ZERO, TODAY.plusDays(30)))));
+
+        HospitalAdminSummaryDTO result = service.getSummary(HOSPITAL_ID, TODAY, 5);
+
+        assertThat(result.getBilling().getOpenBalanceTotal()).isEqualByComparingTo(BigDecimal.ZERO);
+        // A draft is not issued: it neither ages nor adds to the total still to collect.
+        assertThat(result.getInvoiceAging().getGrandTotal()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    /** QA D6304 (r94): the active stays with no bed travel with the active count. */
+    @Test
+    void getSummary_admissionsWithoutBedAreCounted_D6304() {
+        stubMinimal();
+        when(admissionRepository.countActiveAdmissionsByHospital(HOSPITAL_ID)).thenReturn(20L);
+        when(admissionRepository.countActiveAdmissionsWithoutBedByHospital(HOSPITAL_ID)).thenReturn(10L);
+
+        HospitalAdminSummaryDTO result = service.getSummary(HOSPITAL_ID, TODAY, 5);
+
+        assertThat(result.getAdmissions().getActive()).isEqualTo(20);
+        assertThat(result.getAdmissions().getWithoutBed()).isEqualTo(10);
     }
 
     @Test
@@ -338,9 +377,35 @@ class HospitalAdminDashboardServiceImplTest {
 
         HospitalAdminSummaryDTO result = service.getSummary(HOSPITAL_ID, TODAY, 5);
 
-        assertThat(result.getAuditTrend()).hasSize(1);
-        assertThat(result.getAuditTrend().get(0).getCount()).isEqualTo(15);
-        assertThat(result.getAuditTrend().get(0).getDate()).isEqualTo(TODAY.minusDays(1));
+        // QA D6303 (r94): seven consecutive days ending today, the quiet ones at 0.
+        LocalDate today = LocalDate.now();
+        assertThat(result.getAuditTrend()).hasSize(7);
+        assertThat(result.getAuditTrend().get(0).getDate()).isEqualTo(today.minusDays(6));
+        assertThat(result.getAuditTrend().get(6).getDate()).isEqualTo(today);
+        assertThat(result.getAuditTrend())
+            .filteredOn(d -> d.getDate().equals(TODAY.minusDays(1)))
+            .singleElement()
+            .extracting(HospitalAdminSummaryDTO.AuditDayCount::getCount)
+            .isEqualTo(15L);
+        assertThat(result.getAuditTrend().stream().mapToLong(HospitalAdminSummaryDTO.AuditDayCount::getCount).sum())
+            .isEqualTo(15L);
+    }
+
+    /** QA D6303 (r94): the trend is the seven days ending today, never eight, never only the days with events. */
+    @Test
+    void auditTrend_isSevenConsecutiveDaysWithZeros_D6303() {
+        LocalDate today = LocalDate.of(2026, 12, 6);
+        List<Object[]> rows = List.of(
+            new Object[]{java.sql.Date.valueOf(today.minusDays(5)), 1038L},
+            new Object[]{java.sql.Date.valueOf(today), 4L});
+
+        var trend = HospitalAdminDashboardServiceImpl.auditTrend(today, rows);
+
+        assertThat(trend).extracting(HospitalAdminSummaryDTO.AuditDayCount::getDate)
+            .containsExactly(today.minusDays(6), today.minusDays(5), today.minusDays(4), today.minusDays(3),
+                today.minusDays(2), today.minusDays(1), today);
+        assertThat(trend).extracting(HospitalAdminSummaryDTO.AuditDayCount::getCount)
+            .containsExactly(0L, 1038L, 0L, 0L, 0L, 0L, 4L);
     }
 
     // ── MVP 18 Tests ────────────────────────────────────────────

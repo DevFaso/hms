@@ -561,7 +561,7 @@ class NewbornAssessmentServiceImplTest {
         verify(obstetricAlertEscalation).raiseAfterCommit(raised.capture());
         assertEquals("DANGER_SIGN", raised.getValue().alertType());
         // QA D4105: a danger sign has no number behind it; its sentence travels with the time of the assessment.
-        assertEquals(com.example.hms.service.escalation.UrgentAlertReading.WITH_TIME_KEY,
+        assertEquals(com.example.hms.service.escalation.UrgentAlertReading.WITH_TIME_ON_KEY,
             raised.getValue().alertMessageKey());
         assertEquals("newborn.alert.msg." + code,
             com.example.hms.service.escalation.UrgentAlertReading.ruleKey(raised.getValue().alertMessageKey(), raised.getValue().alertMessageArgs()));

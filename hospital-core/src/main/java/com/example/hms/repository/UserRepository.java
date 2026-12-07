@@ -385,6 +385,94 @@ public interface UserRepository extends JpaRepository<User, UUID> {
                                     @Param("hospitalIds") Collection<UUID> hospitalIds,
                                     Pageable pageable);
 
+    /*
+     * QA D6302 (r94): the Actif / Inactif chips of the directory, as a filter of the query, so the page, its count
+     * and its pager are the filtered set. They filtered the 20 rows of the loaded page in the browser: « 1
+     * utilisateur · 210 au total », « Page 1 sur 11 », while the platform had 63 active accounts.
+     *
+     * The rule is the row's own (UserMapper.toSummaryDTO(user, visibleAssignments) and the portal's
+     * isDirectoryActive): the ACCOUNT is on (u.isActive) and it holds an ACTIVE assignment with a role in the
+     * scope the row is shown in (UserRoleHospitalAssignmentRepository.findDirectoryAssignments: every hospital
+     * unscoped, the caller's hospitals scoped). Inactive is exactly its negation; a deleted account is neither.
+     * :directoryStatus is ALL, ACTIVE or INACTIVE; ALL leaves the list as it was.
+     */
+    String DIRECTORY_STATUS = """
+          AND ( :directoryStatus = 'ALL'
+                OR ( :directoryStatus = 'ACTIVE' AND u.isDeleted = false AND u.isActive = true
+                     AND EXISTS (SELECT 1 FROM UserRoleHospitalAssignment da LEFT JOIN da.hospital dh
+                                 WHERE da.user = u AND da.active = true AND da.role IS NOT NULL
+                                   AND (:scoped = false OR dh.id IN :hospitalIds)) )
+                OR ( :directoryStatus = 'INACTIVE' AND u.isDeleted = false
+                     AND ( u.isActive = false
+                           OR NOT EXISTS (SELECT 1 FROM UserRoleHospitalAssignment di LEFT JOIN di.hospital dih
+                                          WHERE di.user = u AND di.active = true AND di.role IS NOT NULL
+                                            AND (:scoped = false OR dih.id IN :hospitalIds)) ) )
+              )
+        """;
+
+    /** The values of {@code :directoryStatus}. */
+    String DIRECTORY_STATUS_ALL = "ALL";
+    String DIRECTORY_STATUS_ACTIVE = "ACTIVE";
+    String DIRECTORY_STATUS_INACTIVE = "INACTIVE";
+
+    /** {@link #findAllPaged} narrowed to the accounts of one directory status (QA D6302). */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"staffProfile", "patientProfile"})
+    @Query(value = "SELECT u FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_STATUS,
+        countQuery = "SELECT COUNT(u) FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_STATUS)
+    Page<User> findAllPagedByStatus(@Param("includeDeleted") boolean includeDeleted,
+                                    @Param("onlyDeleted") boolean onlyDeleted,
+                                    @Param("scoped") boolean scoped,
+                                    @Param("hospitalIds") Collection<UUID> hospitalIds,
+                                    @Param("directoryStatus") String directoryStatus,
+                                    Pageable pageable);
+
+    /** {@link #findStaffDirectoryPaged} narrowed to one directory status (QA D6302). */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"staffProfile", "patientProfile"})
+    @Query(value = "SELECT u FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_STAFF_ONLY + DIRECTORY_STATUS,
+        countQuery = "SELECT COUNT(u) FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_STAFF_ONLY + DIRECTORY_STATUS)
+    Page<User> findStaffDirectoryPagedByStatus(@Param("scoped") boolean scoped,
+                                               @Param("hospitalIds") Collection<UUID> hospitalIds,
+                                               @Param("includeDeleted") boolean includeDeleted,
+                                               @Param("onlyDeleted") boolean onlyDeleted,
+                                               @Param("directoryStatus") String directoryStatus,
+                                               Pageable pageable);
+
+    /** {@link #searchUsers} narrowed to one directory status (QA D6302). */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"staffProfile", "patientProfile"})
+    @Query(value = "SELECT u FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_SEARCH_FILTERS + DIRECTORY_STATUS,
+        countQuery = "SELECT COUNT(u) FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_SEARCH_FILTERS + DIRECTORY_STATUS)
+    @SuppressWarnings("java:S107") // JPQL search: one bind parameter per filter, mirrors searchUsers
+    Page<User> searchUsersByStatus(@Param("name") String name,
+                                   @Param("phoneDigits") String phoneDigits,
+                                   @Param("role") String role,
+                                   @Param("email") String email,
+                                   @Param("contactSearch") boolean contactSearch,
+                                   @Param("includeDeleted") boolean includeDeleted,
+                                   @Param("onlyDeleted") boolean onlyDeleted,
+                                   @Param("scoped") boolean scoped,
+                                   @Param("hospitalIds") Collection<UUID> hospitalIds,
+                                   @Param("directoryStatus") String directoryStatus,
+                                   Pageable pageable);
+
+    /** {@link #searchStaffDirectory} narrowed to one directory status (QA D6302). */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"staffProfile", "patientProfile"})
+    @Query(value = "SELECT u FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_SEARCH_FILTERS + DIRECTORY_STAFF_ONLY
+        + DIRECTORY_STATUS,
+        countQuery = "SELECT COUNT(u) FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_SEARCH_FILTERS + DIRECTORY_STAFF_ONLY
+        + DIRECTORY_STATUS)
+    @SuppressWarnings("java:S107") // JPQL search: one bind parameter per filter, mirrors searchUsers
+    Page<User> searchStaffDirectoryByStatus(@Param("name") String name,
+                                            @Param("phoneDigits") String phoneDigits,
+                                            @Param("role") String role,
+                                            @Param("email") String email,
+                                            @Param("contactSearch") boolean contactSearch,
+                                            @Param("includeDeleted") boolean includeDeleted,
+                                            @Param("onlyDeleted") boolean onlyDeleted,
+                                            @Param("scoped") boolean scoped,
+                                            @Param("hospitalIds") Collection<UUID> hospitalIds,
+                                            @Param("directoryStatus") String directoryStatus,
+                                            Pageable pageable);
+
   List<User> findByIsDeletedFalse();
 
     /* ---------- Data-quality helpers ---------- */

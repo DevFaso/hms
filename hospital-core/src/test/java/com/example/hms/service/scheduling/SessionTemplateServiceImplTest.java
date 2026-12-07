@@ -255,4 +255,29 @@ class SessionTemplateServiceImplTest {
         assertThatThrownBy(() -> service.deactivate(foreignId))
             .isInstanceOf(ResourceNotFoundException.class);
     }
+
+    /**
+     * QA D6305 (r94): a template switched on whose validity has ended is shown « Expiré », by the same rule that
+     * stops it producing slots ({@code SessionTemplate.isExpiredOn} under {@code appliesOn}).
+     */
+    @Test
+    void aTemplatePastItsLastDayIsExpiredAndProducesNoSlot_D6305() {
+        SessionTemplate ended = template(hospital, true);
+        // Relative to the hospital's today (the day toDto judges by), so the test holds on any clock.
+        LocalDate lastDay = com.example.hms.utility.HospitalCalendar.today(hospital).minusDays(7);
+        ended.setEffectiveTo(lastDay);
+        LocalDate dayAfter = lastDay.plusDays(1);
+
+        assertThat(ended.isExpiredOn(lastDay)).isFalse();
+        assertThat(ended.isExpiredOn(dayAfter)).isTrue();
+        // Every later date of its weekday is refused by the generator: expired and in use cannot both be true.
+        for (int d = 0; d < 14; d++) {
+            assertThat(ended.appliesOn(dayAfter.plusDays(d))).isFalse();
+        }
+        SessionTemplate open = template(hospital, true);
+        assertThat(open.isExpiredOn(dayAfter.plusYears(50))).isFalse();
+
+        when(templateRepository.findById(ended.getId())).thenReturn(java.util.Optional.of(ended));
+        assertThat(service.deactivate(ended.getId()).isExpired()).isTrue();
+    }
 }

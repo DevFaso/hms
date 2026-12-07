@@ -167,6 +167,14 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
     Long countActiveAdmissionsByHospital(@Param("hospitalId") UUID hospitalId);
 
     /**
+     * QA D6304 (r94): of {@link #countActiveAdmissionsByHospital}'s stays, those with no bed assigned: the
+     * difference between the dashboard's active admissions and the bed board's occupied beds.
+     */
+    @Query("SELECT COUNT(a) FROM Admission a WHERE a.hospital.id = :hospitalId AND a.status IN ('ACTIVE', 'ON_LEAVE') "
+        + "AND a.bed IS NULL")
+    long countActiveAdmissionsWithoutBedByHospital(@Param("hospitalId") UUID hospitalId);
+
+    /**
      * Count admissions by hospital and date range
      */
     @Query("SELECT COUNT(a) FROM Admission a WHERE a.hospital.id = :hospitalId " +

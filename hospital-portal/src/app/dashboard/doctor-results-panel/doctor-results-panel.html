@@ -3,9 +3,9 @@
     <div class="card-title-group">
       <span class="material-symbols-outlined card-title-icon">science</span>
       <h2 class="card-title">{{ 'DASHBOARD.RESULTS_TO_REVIEW' | translate }}</h2>
-      @if (results().length > 0) {
+      @if (toReview().length > 0) {
         <span class="count-badge" [class.count-badge-red]="criticalResults().length > 0">
-          {{ results().length }}
+          {{ toReview().length }}
         </span>
       }
     </div>
@@ -43,12 +43,12 @@
   -->
   @if (!scoped()) {
     <app-hospital-scope-hint />
-  } @else if (loading() && results().length === 0) {
+  } @else if (loading() && toReview().length === 0) {
     <div class="rp-loading" aria-live="polite">
       <span class="rp-spinner"></span>
       <span>{{ 'common.loading' | translate }}</span>
     </div>
-  } @else if (loadError() && results().length === 0) {
+  } @else if (loadError() && toReview().length === 0) {
     <div class="rp-error">
       <span class="material-symbols-outlined">error</span>
       <p>{{ 'DASHBOARD.RESULTS_LOAD_ERROR' | translate }}</p>
@@ -56,7 +56,7 @@
         {{ 'COMMON.RETRY' | translate }}
       </button>
     </div>
-  } @else if (results().length === 0) {
+  } @else if (toReview().length === 0) {
     <div class="rp-empty">
       <span class="material-symbols-outlined">check_circle</span>
       <p>{{ 'DASHBOARD.ALL_RESULTS_REVIEWED' | translate }}</p>

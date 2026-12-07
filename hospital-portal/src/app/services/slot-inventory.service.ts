@@ -78,6 +78,11 @@ export interface SessionTemplateResponse {
   effectiveFrom: string;
   effectiveTo?: string;
   active: boolean;
+  /**
+   * QA D6305 (r94): switched on, but its validity ended before the hospital's today: the server's
+   * `SessionTemplate.isExpiredOn`, the rule the slot generator and the onboarding checklist use.
+   */
+  expired?: boolean;
   notes?: string;
 }
 

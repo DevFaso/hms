@@ -14,6 +14,8 @@ export interface ReceptionDashboardSummary {
   noShowCount: number;
   completedCount: number;
   walkInCount: number;
+  /** QA D6201 (r94): of these rows, the visits still open from an earlier day. */
+  carriedOverCount?: number;
 }
 
 export type QueueStatus =
@@ -57,6 +59,10 @@ export interface ReceptionQueueItem {
   preCheckedIn?: boolean;
   preCheckinTimestamp?: string | null;
   preCheckInConsent?: boolean;
+  /** QA D6201 (r94): the visit's own day (its appointment's, or a walk-in's arrival). */
+  visitDate?: string | null;
+  /** QA D6201 (r94): a visit of an earlier day, still open, carried on today's queue. */
+  carriedOver?: boolean;
 }
 
 export interface InsuranceSummary {
