@@ -1012,32 +1012,42 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     if (!this.canDocumentCare()) return;
     const returnTo = query?.get('returnTo') ?? '';
     this.recordReturnUrl = RECORD_RETURN_PATTERN.test(returnTo) ? returnTo : null;
-    const open = (name?: string) =>
-      action === 'vitals'
-        ? this.recordVitals(patientId, name)
-        : this.openCareNote(
-            patientId,
-            name?.trim() || this.translate.instant('NURSE.THIS_PATIENT'),
-          );
+    // Read once: the link leaves the URL and the history, so Back or a reload never reopens the form.
+    void this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
+    // The patient is read in the acting hospital; a form opened from a link always names its patient,
+    // so a failed read opens nothing.
     this.patientLookup
-      .getById(patientId, this.hospitalId() ?? undefined)
+      .getById(patientId, this.roleContext.effectiveHospitalIdForRequest() ?? undefined)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (p) =>
-          open(
-            [p?.firstName, p?.middleName, p?.lastName].filter((part) => !!part?.trim()).join(' '),
-          ),
-        // The server still decides; a failed name read opens the form with « ce patient ».
-        error: () => open(),
+        next: (p) => {
+          const name = [p?.firstName, p?.middleName, p?.lastName]
+            .map((part) => part?.trim() ?? '')
+            .filter(Boolean)
+            .join(' ');
+          if (!name) {
+            this.refuseRecordLink();
+          } else if (action === 'vitals') {
+            this.recordVitals(patientId, name);
+          } else {
+            this.openCareNote(patientId, name);
+          }
+        },
+        error: () => this.refuseRecordLink(),
       });
   }
 
-  /** Back to the patient record the form was opened from, if it was. */
+  private refuseRecordLink(): void {
+    this.recordReturnUrl = null;
+    this.toast.error(this.translate.instant('NURSE.RECORD_PATIENT_LOAD_FAILED'));
+  }
+
+  /** Back to the patient record the form was opened from, if it was (replacing the station's entry). */
   private returnToPatientRecord(): void {
     const url = this.recordReturnUrl;
     if (!url) return;
     this.recordReturnUrl = null;
-    void this.router.navigateByUrl(url);
+    void this.router.navigateByUrl(url, { replaceUrl: true });
   }
 
   /* ── Vitals: open inline capture dialog ────────────────── */

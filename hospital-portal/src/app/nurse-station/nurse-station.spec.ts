@@ -1111,17 +1111,55 @@ describe('NurseStationComponent — two-tier polling', () => {
     const PID = '11111111-2222-4333-8444-555555555555';
     const RETURN = `/patients/${PID}?tab=vitals`;
 
-    async function openWith(query: string) {
+    async function openWith(
+      query: string,
+      patient: ReturnType<PatientService['getById']> = of({
+        id: PID,
+        firstName: 'Awa',
+        lastName: 'Sanou',
+      } as PatientResponse),
+    ) {
       const router = TestBed.inject(Router);
       await router.navigateByUrl('/?' + query);
-      spyOn(TestBed.inject(PatientService), 'getById').and.returnValue(
-        of({ id: PID, firstName: 'Awa', lastName: 'Sanou' } as PatientResponse),
-      );
+      const lookup = spyOn(TestBed.inject(PatientService), 'getById').and.returnValue(patient);
+      const navigate = router.navigate as jasmine.Spy;
+      navigate.calls.reset();
       const fresh = TestBed.createComponent(NurseStationComponent);
       fresh.componentInstance.ngOnInit();
       const back = spyOn(router, 'navigateByUrl').and.resolveTo(true);
-      return { station: fresh.componentInstance, back };
+      return { station: fresh.componentInstance, back, navigate, lookup };
     }
+
+    it('clears the link from the URL and the history once read, so Back never reopens the form', async () => {
+      const { station, navigate } = await openWith(
+        `record=vitals&patientId=${PID}&returnTo=${encodeURIComponent(RETURN)}`,
+      );
+      const clear = navigate.calls
+        .allArgs()
+        .find(([commands, extras]) => commands.length === 0 && extras?.replaceUrl);
+      expect(clear)
+        .withContext('router.navigate([], { queryParams: {}, replaceUrl })')
+        .toBeDefined();
+      expect(clear![1].queryParams).toEqual({});
+      station.ngOnDestroy();
+    });
+
+    it('reads the patient in the acting hospital', async () => {
+      const { station, lookup } = await openWith(`record=vitals&patientId=${PID}`);
+      expect(lookup.calls.mostRecent().args).toEqual([PID, 'h1']);
+      station.ngOnDestroy();
+    });
+
+    it('opens no form, and says so, when the patient cannot be read', async () => {
+      const { station } = await openWith(
+        `record=care-note&patientId=${PID}&returnTo=${encodeURIComponent(RETURN)}`,
+        throwError(() => new Error('403')),
+      );
+      expect(station.careNoteFor()).toBeNull();
+      expect(station.vitalsCaptureFor()).toBeNull();
+      expect(toastSpy.error).toHaveBeenCalledWith('NURSE.RECORD_PATIENT_LOAD_FAILED');
+      station.ngOnDestroy();
+    });
 
     it("opens this station's vitals form for that patient, then goes back to the record", async () => {
       const { station, back } = await openWith(
@@ -1129,7 +1167,7 @@ describe('NurseStationComponent — two-tier polling', () => {
       );
       expect(station.vitalsCaptureFor()).toEqual({ patientId: PID, patientName: 'Awa Sanou' });
       station.closeVitalsDialog();
-      expect(back).toHaveBeenCalledWith(RETURN);
+      expect(back).toHaveBeenCalledWith(RETURN, { replaceUrl: true });
       station.ngOnDestroy();
     });
 
@@ -1140,7 +1178,7 @@ describe('NurseStationComponent — two-tier polling', () => {
       );
       expect(station.careNoteFor()).toEqual({ patientId: PID, patientName: 'Awa Sanou' });
       station.closeCareNote();
-      expect(back).toHaveBeenCalledWith(ret);
+      expect(back).toHaveBeenCalledWith(ret, { replaceUrl: true });
       station.ngOnDestroy();
     });
 

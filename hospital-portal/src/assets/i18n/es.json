@@ -5906,6 +5906,7 @@
     "BALANCE": "Balance",
     "BED": "Cama",
     "BEDS_AVAILABLE": "Camas disponibles",
+    "RECORD_PATIENT_LOAD_FAILED": "No se pudo cargar el paciente: el formulario no se abrió.",
     "THIS_PATIENT": "este paciente",
     "BLOOD_GLUCOSE": "Glucosa en sangre",
     "BLOOD_GLUCOSE_UNIT": "Unidad de glucemia",

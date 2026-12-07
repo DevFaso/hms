@@ -5906,6 +5906,7 @@
     "BALANCE": "Bilan",
     "BED": "Lit",
     "BEDS_AVAILABLE": "Lits disponibles",
+    "RECORD_PATIENT_LOAD_FAILED": "Le patient n’a pas pu être chargé : le formulaire n’a pas été ouvert.",
     "THIS_PATIENT": "ce patient",
     "BLOOD_GLUCOSE": "Glycémie",
     "BLOOD_GLUCOSE_UNIT": "Unité de glycémie",

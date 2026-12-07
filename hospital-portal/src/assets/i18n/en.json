@@ -5906,6 +5906,7 @@
     "BALANCE": "Balance",
     "BED": "Bed",
     "BEDS_AVAILABLE": "Beds Available",
+    "RECORD_PATIENT_LOAD_FAILED": "The patient could not be loaded: the form was not opened.",
     "THIS_PATIENT": "this patient",
     "BLOOD_GLUCOSE": "Blood Glucose",
     "BLOOD_GLUCOSE_UNIT": "Glucose unit",
