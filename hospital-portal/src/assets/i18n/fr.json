@@ -4562,7 +4562,12 @@
     "UPDATE_FAILED": "Échec de la mise à jour de l’hôpital",
     "US_CANADA_ONLY": "US/Canada uniquement",
     "WEBSITE": "Site web",
-    "ZIP_CODE": "Code postal"
+    "ZIP_CODE": "Code postal",
+    "OVERVIEW": {
+      "TITLE": "Fiche de l’hôpital",
+      "SUBTITLE": "Coordonnées et paramètres de l’hôpital en lecture seule.",
+      "BACK": "Retour aux hôpitaux"
+    }
   },
   "IMAGING_IMAGES": {
     "TITLE": "Images clés",

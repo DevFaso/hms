@@ -4562,7 +4562,12 @@
     "UPDATE_FAILED": "Failed to update hospital",
     "US_CANADA_ONLY": "US/Canada only",
     "WEBSITE": "Website",
-    "ZIP_CODE": "Zip Code"
+    "ZIP_CODE": "Zip Code",
+    "OVERVIEW": {
+      "TITLE": "Hospital overview",
+      "SUBTITLE": "Read-only hospital contacts and settings.",
+      "BACK": "Back to hospitals"
+    }
   },
   "IMAGING_IMAGES": {
     "TITLE": "Key images",

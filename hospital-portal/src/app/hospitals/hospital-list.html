@@ -61,7 +61,13 @@
                     <span class="material-symbols-outlined">local_hospital</span>
                   </div>
                   <div>
-                    <span class="hospital-name">{{ h.name }}</span>
+                    @if (canReadOverview()) {
+                      <a class="hospital-name" [routerLink]="['/hospitals', h.id, 'overview']">{{
+                        h.name
+                      }}</a>
+                    } @else {
+                      <span class="hospital-name">{{ h.name }}</span>
+                    }
                     @if (h.email) {
                       <span class="hospital-email">{{ h.email }}</span>
                     }
