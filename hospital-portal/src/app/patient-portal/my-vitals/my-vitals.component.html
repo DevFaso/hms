@@ -37,9 +37,9 @@
               [attr.aria-expanded]="isExpanded(group.id)"
             >
               <div class="ah-left">
-                <span class="material-symbols-outlined ah-icon">event</span>
+                <span class="material-symbols-outlined ah-icon">monitor_heart</span>
                 <div class="ah-meta">
-                  <span class="ah-title">{{ 'PORTAL.VITALS.APPOINTMENT' | translate }}</span>
+                  <span class="ah-title">{{ 'PORTAL.VITALS.RECORD_GROUP' | translate }}</span>
                   <span class="ah-subtitle"
                     >{{ group.recordedAt | serverTime | dateTime: 'dateTime' }} ·
                     {{ group.source | enumLabel: 'vitalSource' }}</span

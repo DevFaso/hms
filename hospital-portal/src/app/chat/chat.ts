@@ -2,6 +2,9 @@ import { PortalWriteDirective } from '../patient-portal/portal-write.directive';
 import { textMatches } from '../shared/person-search';
 import {
   Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
   inject,
   OnDestroy,
   OnInit,
@@ -174,6 +177,8 @@ function clinicianTarget(c: MessageableClinician): ChatTarget {
 })
 export class ChatComponent implements OnInit, OnDestroy {
   private readonly chatService = inject(ChatService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   private readonly userService = inject(UserService);
   private readonly patientPortal = inject(PatientPortalService);
   private readonly auth = inject(AuthService);
@@ -189,6 +194,8 @@ export class ChatComponent implements OnInit, OnDestroy {
   error = signal<string | null>(null);
 
   activeConversation = signal<ChatConversation | null>(null);
+  readonly mobileListVisible = signal(true);
+  private newConversationFromList = true;
   messageText = '';
   sendingMessage = signal(false);
 
@@ -324,7 +331,27 @@ export class ChatComponent implements OnInit, OnDestroy {
     if (unread) this.selectConversation(unread);
   }
 
+  showConversationList(): void {
+    this.mobileListVisible.set(true);
+    this.focusVisibleChatControl('.conv-item.active');
+  }
+
+  private focusVisibleChatControl(selector: string): void {
+    afterNextRender(
+      () => {
+        const host = this.host.nativeElement;
+        const target =
+          host.querySelector<HTMLElement>(selector) ??
+          host.querySelector<HTMLElement>('.conv-sidebar');
+        if (target?.getClientRects().length) target.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
   selectConversation(conv: ChatConversation): void {
+    this.mobileListVisible.set(false);
+    this.focusVisibleChatControl('.mobile-conv-back');
     this.activeConversation.set(conv);
     this.showNewConversation.set(false);
     this.messages.set([]);
@@ -546,6 +573,8 @@ export class ChatComponent implements OnInit, OnDestroy {
   private newConversationOpener: HTMLElement | null = null;
 
   openNewConversation(): void {
+    this.newConversationFromList = this.mobileListVisible();
+    this.mobileListVisible.set(false);
     this.newConversationOpener = captureOpener();
     this.showNewConversation.set(true);
     this.userSearchTerm.set('');
@@ -559,6 +588,7 @@ export class ChatComponent implements OnInit, OnDestroy {
    * was left on the message area).
    */
   closeNewConversation(): void {
+    this.mobileListVisible.set(this.newConversationFromList);
     this.showNewConversation.set(false);
     const opener = this.newConversationOpener;
     this.newConversationOpener = null;

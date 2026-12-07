@@ -3152,3 +3152,129 @@ test.describe('r94 populated layout regressions', () => {
     });
   }
 });
+
+test.describe('r94 patient reading and conversation panes', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`r94 patient documents remain reachable @${width}`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_PATIENT', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      const docs = Array.from({ length: 60 }, (_, i) => ({
+        id: `doc-${i}`,
+        displayName: `Document médical ${i + 1}`,
+        documentType: 'OTHER',
+        fileSizeBytes: 1024,
+        createdAt: '2026-11-02T10:00:00',
+        uploadedByDisplayName: 'Équipe soignante',
+      }));
+      await page.route('**/api/me/patient/documents?*', (route) =>
+        route.fulfill({
+          json: {
+            data: { content: docs, totalElements: 60, totalPages: 1, number: 0, last: true },
+          },
+        }),
+      );
+      await page.goto('/my-documents');
+      await expect(page.locator('.doc-card')).toHaveCount(20);
+      await page.getByTestId('documents-show-more').click();
+      await expect(page.locator('.doc-card')).toHaveCount(40);
+      await page.getByTestId('documents-show-more').click();
+      await expect(page.locator('.doc-card')).toHaveCount(60);
+      await expect(page.getByText('Document médical 60', { exact: true })).toBeVisible();
+      await expect(page.getByTestId('documents-show-more')).toHaveCount(0);
+      const found = await auditLayout(page);
+      expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+    });
+
+    test(`r94 conversation list returns without losing a draft @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_PATIENT', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/chat/conversations/**', (route) =>
+        route.fulfill({
+          json: [
+            {
+              conversationUserId: TEST_ID,
+              conversationUserName: 'Praticien de démonstration',
+              lastMessageContent: 'Message de démonstration',
+              lastMessageTimestamp: '2026-11-02T10:00:00',
+              lastMessageRead: true,
+              unreadCount: 0,
+            },
+          ],
+        }),
+      );
+      await page.route('**/api/chat/history/**', (route) => route.fulfill({ json: [] }));
+      await page.route('**/api/chat/mark-read/**', (route) => route.fulfill({ status: 204 }));
+      let sent = 0;
+      await page.route('**/api/chat/send', (route) => {
+        sent++;
+        return route.abort();
+      });
+      await page.goto('/chat');
+      await page.locator('.conv-item').click();
+      const input = page.locator('.msg-input-area input[type="text"]');
+      await input.fill('Brouillon local de démonstration');
+      if (width <= 768) {
+        await expect(page.locator('.conv-sidebar')).toBeHidden();
+        await page.locator('.mobile-conv-back').click();
+        await expect(page.locator('.conv-sidebar')).toBeVisible();
+        await expect(page.locator('.msg-area')).toBeHidden();
+        await page.locator('.conv-item').click();
+        await expect(input).toHaveValue('Brouillon local de démonstration');
+      } else {
+        await expect(page.locator('.conv-sidebar')).toBeVisible();
+        await expect(page.locator('.mobile-conv-back')).toBeHidden();
+      }
+      expect(sent).toBe(0);
+      const found = await auditLayout(page);
+      expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+    });
+    test(`r94 vital readings reserve alert colours for flagged values @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_PATIENT', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/me/patient/vitals/history?*', (route) =>
+        route.fulfill({
+          json: {
+            data: {
+              content: [
+                {
+                  id: TEST_ID,
+                  source: 'NURSE_STATION',
+                  recordedAt: '2026-11-02T10:00:00',
+                  heartRateBpm: 72,
+                  spo2Percent: 98,
+                  temperatureCelsius: 39,
+                },
+              ],
+              totalElements: 1,
+              number: 0,
+              size: 10,
+            },
+          },
+        }),
+      );
+      await page.goto('/my-vitals');
+      await expect(page.locator('.vital-card')).toHaveCount(3);
+      await expect(page.locator('.out-of-range')).toHaveCount(1);
+      const ordinary = page.locator('.vital-card:not(.out-of-range) .vc-icon').first();
+      const alert = page.locator('.out-of-range .vc-icon');
+      expect(await ordinary.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(
+        await alert.evaluate((el) => getComputedStyle(el).backgroundColor),
+      );
+      await expect(page.locator('.ah-title')).toHaveText('Relevé de constantes');
+      await expect(page.locator('.vc-type').filter({ hasText: 'SpO₂' })).toHaveCSS(
+        'text-transform',
+        'none',
+      );
+      const found = await auditLayout(page);
+      expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+    });
+  }
+});

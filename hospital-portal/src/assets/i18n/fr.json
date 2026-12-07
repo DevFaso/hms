@@ -1757,7 +1757,8 @@
     },
     "CREATE_FIRST": "Créez votre première annonce.",
     "NONE_YET": "Aucune annonce pour le moment.",
-    "TEXT_LIMIT": "{{ count }} / {{ max }} caractères"
+    "TEXT_LIMIT": "{{ count }} / {{ max }} caractères",
+    "READER_SUBTITLE": "Annonces de votre établissement"
   },
   "APP": {
     "TITLE": "e-Keneya"
@@ -7087,7 +7088,8 @@
       "NORMAL_PREFIX": "Normal",
       "NORMAL_RANGE": "Plage normale",
       "UNIT_BREATHS_MIN": "/min",
-      "FASTING": "à jeun"
+      "FASTING": "à jeun",
+      "RECORD_GROUP": "Relevé de constantes"
     },
     "APPOINTMENTS": {
       "TITLE": "Mes rendez-vous",
@@ -7153,7 +7155,7 @@
         "TITLE": "Reprogrammer le rendez-vous"
       },
       "DURATION_NOTE": "La durée de votre rendez-vous est fixée par les créneaux de la clinique.",
-      "CHOOSE_SLOT": "Choisissez un créneau libre",
+      "CHOOSE_SLOT": "Choisir un créneau",
       "NO_SLOTS": "Aucun créneau libre ce jour-là. Choisissez une autre date ou un autre soignant.",
       "SLOTS_FAILED": "Les créneaux libres n’ont pas pu être chargés. Réessayez."
     },
@@ -7192,7 +7194,9 @@
       "READY_SINCE": "Depuis le {{date}}",
       "NOT_REFILLABLE_CONTROLLED": "Ce médicament est un médicament contrôlé : il ne peut pas être renouvelé depuis le portail. Contactez votre équipe soignante pour une nouvelle ordonnance.",
       "PRINTED_COPY": "Télécharger l’ordonnance imprimée",
-      "PRINTED_COPY_FAILED": "L’ordonnance imprimée n’a pas pu être ouverte."
+      "PRINTED_COPY_FAILED": "L’ordonnance imprimée n’a pas pu être ouverte.",
+      "RECORDED_END": "Fin",
+      "END_NOT_RECORDED": "non précisée"
     },
     "LAB_RESULTS": {
       "RESULT_PREFIX": "Résultat :",
@@ -7352,7 +7356,9 @@
       "MEDICAL_HISTORY": "Antécédents médicaux et familiaux",
       "CARE_TEAM": "Équipe soignante",
       "RECORD_NUMBERS": "Mes numéros de dossier",
-      "UNKNOWN_HOSPITAL": "Hôpital sans nom"
+      "UNKNOWN_HOSPITAL": "Hôpital sans nom",
+      "MORE_COUNT_ONE": "+ {{count}} autre",
+      "MORE_COUNT_OTHER": "+ {{count}} autres"
     },
     "SHARING": {
       "TITLE": "Qui a consulté mon dossier",
@@ -9108,7 +9114,8 @@
       "TYPE_OTHER": "Autre",
       "UPLOADED_BY": "Téléversé par",
       "DOWNLOAD": "Voir / Télécharger",
-      "DOWNLOAD_FAILED": "Échec du téléchargement du document"
+      "DOWNLOAD_FAILED": "Échec du téléchargement du document",
+      "ISSUED_CERTIFICATE_HINT": "Les certificats médicaux sont émis par votre équipe soignante."
     },
     "NOTIFICATIONS": {
       "TITLE": "Mes notifications",
@@ -9715,7 +9722,8 @@
     "MFA_REMOVED": "La validation en deux étapes a été retirée de votre compte.",
     "MFA_REMOVE_FAILED": "La validation en deux étapes n’a pas pu être retirée. Réessayez.",
     "MFA_LOST_PHONE_HINT": "Téléphone perdu et plus de codes de secours ? Demandez à l’administrateur de votre établissement de réinitialiser votre validation en deux étapes.",
-    "MFA_REMOVE_ASK": "Votre compte ne demandera plus de code à la connexion, sauf si votre rôle l’exige. Continuer ?"
+    "MFA_REMOVE_ASK": "Votre compte ne demandera plus de code à la connexion, sauf si votre rôle l’exige. Continuer ?",
+    "RECOVERY_CONTACT_SCOPE": "Les contacts de récupération sont configurés et vérifiés séparément dans la sécurité du compte."
   },
   "RECEPTION": {
     "MORE_INVOICES_ONE": "+ {{count}} autre facture",
@@ -13430,7 +13438,7 @@
       "SUBMITTED": "Merci — vos réponses ont été envoyées à votre équipe soignante.",
       "SUBMIT_ERROR": "Vos réponses n’ont pas pu être envoyées. Veuillez réessayer.",
       "NONE_OPEN_TITLE": "Aucun dépistage ouvert pour le moment",
-      "NONE_OPEN_DESC": "Votre équipe soignante ouvre un dépistage pour vous pendant le suivi post-partum.",
+      "NONE_OPEN_DESC": "Vos dépistages apparaîtront ici lorsque votre équipe soignante en ouvrira un.",
       "HISTORY": "Vos réponses",
       "CARE_TEAM_ALERTED": "Votre équipe soignante a été alertée et vous contactera.",
       "FOLLOW_UP_PLANNED": "Votre équipe soignante assurera un suivi avec vous.",
@@ -18022,7 +18030,7 @@
     "CORRECTION": "Rectification du dossier",
     "PURPOSE": "Motif de la demande",
     "DESCRIPTION": "Document, date et rectification demandée",
-    "FULL_RECORD": "Dossier complet",
+    "FULL_RECORD": "La copie porte sur l’ensemble du dossier de l’établissement choisi.",
     "SUBMIT": "Envoyer la demande",
     "SENT": "Votre demande a été enregistrée.",
     "HISTORY": "Mes demandes",

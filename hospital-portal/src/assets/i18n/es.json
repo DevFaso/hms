@@ -1757,7 +1757,8 @@
     },
     "CREATE_FIRST": "Cree su primer anuncio.",
     "NONE_YET": "Aún no hay anuncios.",
-    "TEXT_LIMIT": "{{ count }} / {{ max }} characters"
+    "TEXT_LIMIT": "{{ count }} / {{ max }} characters",
+    "READER_SUBTITLE": "Anuncios de su centro"
   },
   "APP": {
     "TITLE": "e-Keneya"
@@ -7087,7 +7088,8 @@
       "NORMAL_PREFIX": "Normal",
       "NORMAL_RANGE": "Rango normal",
       "UNIT_BREATHS_MIN": "resp./min",
-      "FASTING": "en ayunas"
+      "FASTING": "en ayunas",
+      "RECORD_GROUP": "Registro de constantes vitales"
     },
     "APPOINTMENTS": {
       "TITLE": "Mis citas",
@@ -7153,7 +7155,7 @@
         "TITLE": "Reprogramar la cita"
       },
       "DURATION_NOTE": "La duración de su cita la fijan los turnos de la clínica.",
-      "CHOOSE_SLOT": "Elija un horario libre",
+      "CHOOSE_SLOT": "Elegir una franja",
       "NO_SLOTS": "No hay horarios libres ese día. Elija otra fecha u otro profesional.",
       "SLOTS_FAILED": "No se pudieron cargar los horarios libres. Inténtelo de nuevo."
     },
@@ -7192,7 +7194,9 @@
       "READY_SINCE": "Desde el {{date}}",
       "NOT_REFILLABLE_CONTROLLED": "Este es un medicamento controlado: no se puede renovar desde el portal. Póngase en contacto con su equipo de atención para obtener una nueva receta.",
       "PRINTED_COPY": "Descargar la receta impresa",
-      "PRINTED_COPY_FAILED": "No se pudo abrir la receta impresa."
+      "PRINTED_COPY_FAILED": "No se pudo abrir la receta impresa.",
+      "RECORDED_END": "Fin",
+      "END_NOT_RECORDED": "no registrada"
     },
     "LAB_RESULTS": {
       "RESULT_PREFIX": "Resultado:",
@@ -7352,7 +7356,9 @@
       "MEDICAL_HISTORY": "Antecedentes médicos y familiares",
       "CARE_TEAM": "Mi equipo de atención",
       "RECORD_NUMBERS": "Mis números de historia clínica",
-      "UNKNOWN_HOSPITAL": "Hospital sin nombre"
+      "UNKNOWN_HOSPITAL": "Hospital sin nombre",
+      "MORE_COUNT_ONE": "+ {{count}} más",
+      "MORE_COUNT_OTHER": "+ {{count}} más"
     },
     "SHARING": {
       "TITLE": "Quién consultó mi historial",
@@ -9142,7 +9148,8 @@
       "TYPE_OTHER": "Otro",
       "UPLOADED_BY": "Subido por",
       "DOWNLOAD": "Ver / Descargar",
-      "DOWNLOAD_FAILED": "Error al descargar el documento"
+      "DOWNLOAD_FAILED": "Error al descargar el documento",
+      "ISSUED_CERTIFICATE_HINT": "Los certificados médicos los emite su equipo asistencial."
     },
     "NOTIFICATIONS": {
       "TITLE": "Mis notificaciones",
@@ -9715,7 +9722,8 @@
     "MFA_REMOVED": "La verificación en dos pasos se quitó de su cuenta.",
     "MFA_REMOVE_FAILED": "No se pudo quitar la verificación en dos pasos. Inténtelo de nuevo.",
     "MFA_LOST_PHONE_HINT": "¿Perdió su teléfono y no le quedan códigos de respaldo? Pida al administrador de su establecimiento que restablezca su verificación en dos pasos.",
-    "MFA_REMOVE_ASK": "Su cuenta ya no pedirá un código al iniciar sesión, salvo que su rol lo exija. ¿Continuar?"
+    "MFA_REMOVE_ASK": "Su cuenta ya no pedirá un código al iniciar sesión, salvo que su rol lo exija. ¿Continuar?",
+    "RECOVERY_CONTACT_SCOPE": "Los contactos de recuperación se configuran y verifican por separado en la seguridad de la cuenta."
   },
   "RECEPTION": {
     "MORE_INVOICES_ONE": "+ {{count}} factura más",
@@ -13430,7 +13438,7 @@
       "SUBMITTED": "Gracias — sus respuestas se han enviado a su equipo asistencial.",
       "SUBMIT_ERROR": "No se pudieron enviar sus respuestas. Inténtelo de nuevo.",
       "NONE_OPEN_TITLE": "No hay ningún cribado abierto ahora",
-      "NONE_OPEN_DESC": "Su equipo asistencial abre un cribado para usted durante el seguimiento posparto.",
+      "NONE_OPEN_DESC": "Los cribados aparecerán aquí cuando su equipo asistencial abra uno para usted.",
       "HISTORY": "Sus respuestas",
       "CARE_TEAM_ALERTED": "Se alertó a su equipo asistencial y se pondrán en contacto con usted.",
       "FOLLOW_UP_PLANNED": "Su equipo asistencial hará un seguimiento con usted.",
@@ -18022,7 +18030,7 @@
     "CORRECTION": "Corrección del expediente",
     "PURPOSE": "Motivo de la solicitud",
     "DESCRIPTION": "Documento, fecha y corrección solicitada",
-    "FULL_RECORD": "Expediente completo",
+    "FULL_RECORD": "La copia incluye su historia en el centro seleccionado.",
     "SUBMIT": "Enviar solicitud",
     "SENT": "Su solicitud se ha registrado.",
     "HISTORY": "Mis solicitudes",

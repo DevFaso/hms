@@ -1,4 +1,5 @@
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
+import { CountUnitPipe } from '../../shared/pipes/count-unit.pipe';
 import { PortalWriteDirective } from '../portal-write.directive';
 import {
   Component,
@@ -36,6 +37,7 @@ import {
   standalone: true,
   imports: [
     DateTimePipe,
+    CountUnitPipe,
     PortalWriteDirective,
     ServerTimePipe,
     CommonModule,

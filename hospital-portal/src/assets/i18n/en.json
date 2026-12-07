@@ -1757,7 +1757,8 @@
     },
     "CREATE_FIRST": "Create your first announcement.",
     "NONE_YET": "No announcements yet.",
-    "TEXT_LIMIT": "{{ count }} / {{ max }} characters"
+    "TEXT_LIMIT": "{{ count }} / {{ max }} characters",
+    "READER_SUBTITLE": "Announcements from your facility"
   },
   "APP": {
     "TITLE": "e-Keneya"
@@ -7087,7 +7088,8 @@
       "NORMAL_PREFIX": "Normal",
       "NORMAL_RANGE": "Normal Range",
       "UNIT_BREATHS_MIN": "breaths/min",
-      "FASTING": "fasting"
+      "FASTING": "fasting",
+      "RECORD_GROUP": "Vital signs record"
     },
     "APPOINTMENTS": {
       "TITLE": "My Appointments",
@@ -7153,7 +7155,7 @@
         "TITLE": "Reschedule Appointment"
       },
       "DURATION_NOTE": "The clinic's appointment slots set how long your visit lasts.",
-      "CHOOSE_SLOT": "Choose a free slot",
+      "CHOOSE_SLOT": "Choose a slot",
       "NO_SLOTS": "No free slot on this day. Choose another date or another clinician.",
       "SLOTS_FAILED": "The free slots could not be loaded. Try again."
     },
@@ -7192,7 +7194,9 @@
       "READY_SINCE": "Since {{date}}",
       "NOT_REFILLABLE_CONTROLLED": "This is a controlled medicine: it cannot be renewed from the portal. Please contact your care team for a new prescription.",
       "PRINTED_COPY": "Download the printed prescription",
-      "PRINTED_COPY_FAILED": "The printed prescription could not be opened."
+      "PRINTED_COPY_FAILED": "The printed prescription could not be opened.",
+      "RECORDED_END": "End",
+      "END_NOT_RECORDED": "not recorded"
     },
     "LAB_RESULTS": {
       "RESULT_PREFIX": "Result:",
@@ -7352,7 +7356,9 @@
       "MEDICAL_HISTORY": "Medical & Family History",
       "CARE_TEAM": "My Care Team",
       "RECORD_NUMBERS": "My record numbers",
-      "UNKNOWN_HOSPITAL": "Unnamed hospital"
+      "UNKNOWN_HOSPITAL": "Unnamed hospital",
+      "MORE_COUNT_ONE": "+ {{count}} more",
+      "MORE_COUNT_OTHER": "+ {{count}} more"
     },
     "SHARING": {
       "TITLE": "Who accessed my record",
@@ -9142,7 +9148,8 @@
       "TYPE_OTHER": "Other",
       "UPLOADED_BY": "Uploaded by",
       "DOWNLOAD": "View / Download",
-      "DOWNLOAD_FAILED": "Failed to download the document"
+      "DOWNLOAD_FAILED": "Failed to download the document",
+      "ISSUED_CERTIFICATE_HINT": "Medical certificates are issued by your care team."
     },
     "NOTIFICATIONS": {
       "TITLE": "My Notifications",
@@ -9715,7 +9722,8 @@
     "MFA_REMOVED": "Two-step verification was turned off on your account.",
     "MFA_REMOVE_FAILED": "Two-step verification could not be turned off. Try again.",
     "MFA_LOST_PHONE_HINT": "Lost your phone and have no backup codes left? Ask your facility's administrator to reset your two-step verification.",
-    "MFA_REMOVE_ASK": "Your account will no longer ask for a code at sign-in, unless your role requires it. Continue?"
+    "MFA_REMOVE_ASK": "Your account will no longer ask for a code at sign-in, unless your role requires it. Continue?",
+    "RECOVERY_CONTACT_SCOPE": "Recovery contacts are configured and verified separately in account security."
   },
   "RECEPTION": {
     "MORE_INVOICES_ONE": "+ {{count}} more invoice",
@@ -13430,7 +13438,7 @@
       "SUBMITTED": "Thank you — your answers have been sent to your care team.",
       "SUBMIT_ERROR": "Your answers could not be sent. Please try again.",
       "NONE_OPEN_TITLE": "No screening open right now",
-      "NONE_OPEN_DESC": "Your care team opens a screening for you during postpartum follow-up.",
+      "NONE_OPEN_DESC": "Screenings will appear here when your care team opens one for you.",
       "HISTORY": "Your answers",
       "CARE_TEAM_ALERTED": "Your care team was alerted and will reach out to you.",
       "FOLLOW_UP_PLANNED": "Your care team will follow up with you.",
@@ -18022,7 +18030,7 @@
     "CORRECTION": "Record correction",
     "PURPOSE": "Reason for the request",
     "DESCRIPTION": "Record, date and correction requested",
-    "FULL_RECORD": "Full record",
+    "FULL_RECORD": "The copy covers your record at the selected facility.",
     "SUBMIT": "Send request",
     "SENT": "Your request has been recorded.",
     "HISTORY": "My requests",

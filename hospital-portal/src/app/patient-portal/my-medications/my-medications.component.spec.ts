@@ -49,6 +49,41 @@ describe('MyMedicationsComponent', () => {
     fixture.detectChanges();
   });
 
+  it('shows recorded prescription metadata before expansion and never invents an end date', () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('fr', fr);
+    translate.use('fr');
+    component.prescriptions.set([
+      {
+        id: 'meta',
+        medicationName: 'Test',
+        dosage: 'Test',
+        frequency: 'Test',
+        prescribedDate: '2026-11-02',
+        duration: '7 jours',
+        quantity: 14,
+        quantityUnit: 'comprimé',
+        status: 'SIGNED',
+      } as never,
+    ]);
+    component.medications.set([
+      {
+        id: 'active',
+        medicationName: 'Test actif',
+        startDate: '2026-11-02',
+        endDate: '',
+        status: 'ACTIVE',
+      } as MedicationSummary,
+    ]);
+    fixture.detectChanges();
+    const meta = fixture.nativeElement.querySelector('[data-testid="rx-summary-metadata-meta"]');
+    expect(meta.textContent).toContain('2026');
+    expect(meta.textContent).toContain('7 jours');
+    expect(meta.textContent).toContain('14 comprimés');
+    expect(fixture.nativeElement.textContent).toContain('non précisée');
+    expect(component.expandedRxId()).toBeNull();
+  });
+
   it('should create', () => {
     expect(component).toBeTruthy();
   });
