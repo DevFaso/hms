@@ -64,7 +64,10 @@ public class SensitivityTaggingServiceImpl implements SensitivityTaggingService 
             return describe(encounter);
         }
         encounter.setSensitivityCategory(category);
-        encounter = encounterRepository.save(encounter);
+        Encounter saved = encounterRepository.save(encounter);
+        if (saved != null) {
+            encounter = saved;
+        }
         audit(AuditEventType.DATA_UPDATE, "ENCOUNTER_SENSITIVITY", encounterId, actorUserId,
             encounter.getPatient() == null ? null : encounter.getPatient().getId(), before, category);
         log.info("[sensitivity] encounter {} tag {} -> {}", encounterId, before, category);
@@ -137,6 +140,9 @@ public class SensitivityTaggingServiceImpl implements SensitivityTaggingService 
     }
 
     private SensitivityTagResponseDTO describe(Encounter encounter) {
+        if (encounter == null) {
+            throw new ResourceNotFoundException(MSG_ENCOUNTER_NOT_FOUND);
+        }
         SensitivityCategory effective = classifier.effectiveCategory(encounter);
         Department department = encounter.getDepartment();
         SensitivityCategory deptDefault = department == null

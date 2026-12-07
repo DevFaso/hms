@@ -2,6 +2,7 @@ package com.example.hms.security;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
@@ -21,6 +22,7 @@ import java.time.Duration;
 @Slf4j
 @Service
 @ConditionalOnProperty(name = "app.redis.token-blacklist.enabled", havingValue = "true")
+@Primary
 public class RedisTokenBlacklistService implements TokenBlacklistService {
 
     private static final String KEY_PREFIX = "hms:blacklist:jti:";
