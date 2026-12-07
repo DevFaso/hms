@@ -4028,3 +4028,67 @@ test.describe('r94 patient record explanations', () => {
     });
   }
 });
+
+test.describe('r94 imaging attachment visibility', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`r94 viewable images and administrative preauthorisation @${width}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_RADIOLOGIST', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/imaging/orders**', (route) =>
+        route.fulfill({
+          json: [
+            {
+              id: 'study-empty',
+              patientId: TEST_ID,
+              patientDisplayName: LONG_NAME,
+              hospitalId: TEST_ID,
+              modality: 'CT',
+              studyType: 'Scanner démo',
+              priority: 'ROUTINE',
+              status: 'RESULTS_AVAILABLE',
+              visibleImageCount: 0,
+              authorizationPending: true,
+            },
+            {
+              id: 'study-two',
+              patientId: TEST_ID,
+              patientDisplayName: LONG_NAME,
+              hospitalId: TEST_ID,
+              modality: 'CT',
+              studyType: 'Scanner démo',
+              priority: 'ROUTINE',
+              status: 'RESULTS_AVAILABLE',
+              visibleImageCount: 2,
+            },
+            {
+              id: 'study-old',
+              patientId: TEST_ID,
+              patientDisplayName: LONG_NAME,
+              hospitalId: TEST_ID,
+              modality: 'CT',
+              studyType: 'Scanner démo',
+              priority: 'ROUTINE',
+              status: 'RESULTS_AVAILABLE',
+            },
+          ],
+        }),
+      );
+      await page.goto('/imaging');
+      const counts = page.getByTestId('imaging-row-images');
+      await expect(counts).toHaveCount(2);
+      await expect(counts.nth(0)).toHaveText('Images consultables : 0');
+      await expect(counts.nth(1)).toHaveText('Images consultables : 2');
+      await expect(page.getByTestId('imaging-row-preauth-pending')).toHaveText(
+        'Préautorisation administrative à compléter',
+      );
+      await expect(page.getByTestId('imaging-row-status')).toHaveCount(3);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      ).toBeLessThanOrEqual(1);
+    });
+  }
+});

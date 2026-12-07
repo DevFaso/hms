@@ -4809,7 +4809,7 @@
       "PLACED_PENDING": "Su solicitud queda registrada y espera la autorización de un médico. Avise al médico: el examen no comienza antes."
     },
     "PREAUTH_PENDING": {
-      "FLAG": "Autorización previa pendiente",
+      "FLAG": "Administrative pre-authorisation to complete",
       "BODY": "Estudio urgente realizado sin su número de autorización previa. Facturación debe obtenerla; registre el número en cuanto se conozca.",
       "RECORD": "Registrar el número",
       "RECORDED": "Número de autorización previa registrado.",
@@ -4817,7 +4817,8 @@
       "NUMBER_REQUIRED": "Introduzca el número de autorización previa."
     },
     "ORDER_VISIT": "Visita",
-    "ORDER_NO_OPEN_VISIT": "No hay ninguna visita abierta para este paciente aquí: la solicitud no se vinculará a ninguna visita."
+    "ORDER_NO_OPEN_VISIT": "No hay ninguna visita abierta para este paciente aquí: la solicitud no se vinculará a ninguna visita.",
+    "VISIBLE_IMAGES": "Viewable images: {{count}}"
   },
   "LAB": {
     "SPECIMEN_SCROLL_HINT": "Desplácese horizontalmente para ver el estado de la muestra y todas las acciones.",

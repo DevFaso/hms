@@ -222,6 +222,7 @@ class PatientSubjectReadOwnershipTest {
     class ImagingOrders {
         @Mock private ImagingOrderRepository imagingOrderRepository;
         @Mock private ImagingOrderMapper imagingOrderMapper;
+    @Mock private com.example.hms.service.imaging.ImagingStudyImageService imagingStudyImageService;
         @Mock private RoleValidator roleValidator;
         @Spy private PatientSubjectReadGuard subjectReadGuard = realGuard();
         @InjectMocks private ImagingOrderServiceImpl service;

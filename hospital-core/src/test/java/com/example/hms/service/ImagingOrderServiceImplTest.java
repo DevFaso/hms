@@ -64,6 +64,7 @@ class ImagingOrderServiceImplTest {
     private HospitalRepository hospitalRepository;
     @Mock
     private ImagingOrderMapper imagingOrderMapper;
+    @Mock private com.example.hms.service.imaging.ImagingStudyImageService imagingStudyImageService;
     @Mock
     private com.example.hms.utility.RoleValidator roleValidator;
     @Mock
@@ -3125,4 +3126,17 @@ class ImagingOrderServiceImplTest {
 
         verify(followUp, never()).requestPlaced(any());
     }
+    @Test
+    void worklistAddsOnlyCallerVisibleImageMetadataAfterTheExistingHospitalReadCheck() {
+        ImagingOrder existing = new ImagingOrder();
+        existing.setId(orderId);
+        ImagingOrderResponseDTO dto = ImagingOrderResponseDTO.builder().id(orderId).build();
+        when(imagingOrderRepository.findByHospital_IdOrderByOrderedAtDesc(hospitalId)).thenReturn(List.of(existing));
+        when(imagingOrderMapper.toResponseDTO(existing)).thenReturn(dto);
+        when(imagingStudyImageService.visibleImageCounts(List.of(existing))).thenReturn(java.util.Map.of(orderId, 2L));
+        assertThat(imagingOrderService.getOrdersByHospital(hospitalId, null))
+            .singleElement().extracting(ImagingOrderResponseDTO::getVisibleImageCount).isEqualTo(2L);
+        verify(imagingStudyImageService).visibleImageCounts(List.of(existing));
+    }
+
 }

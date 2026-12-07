@@ -4809,7 +4809,7 @@
       "PLACED_PENDING": "Votre demande est enregistrée et attend l’autorisation d’un médecin. Prévenez le médecin : l’examen ne démarre pas avant."
     },
     "PREAUTH_PENDING": {
-      "FLAG": "Préautorisation en attente",
+      "FLAG": "Préautorisation administrative à compléter",
       "BODY": "Examen urgent réalisé sans son numéro de préautorisation. La facturation est chargée de l’obtenir ; enregistrez le numéro dès qu’il est connu.",
       "RECORD": "Enregistrer le numéro",
       "RECORDED": "Numéro de préautorisation enregistré.",
@@ -4817,7 +4817,8 @@
       "NUMBER_REQUIRED": "Saisissez le numéro de préautorisation."
     },
     "ORDER_VISIT": "Consultation",
-    "ORDER_NO_OPEN_VISIT": "Aucune consultation ouverte pour ce patient ici : la demande ne sera rattachée à aucune consultation."
+    "ORDER_NO_OPEN_VISIT": "Aucune consultation ouverte pour ce patient ici : la demande ne sera rattachée à aucune consultation.",
+    "VISIBLE_IMAGES": "Images consultables : {{count}}"
   },
   "LAB": {
     "SPECIMEN_SCROLL_HINT": "Faites défiler horizontalement pour voir le statut du prélèvement et toutes les actions.",

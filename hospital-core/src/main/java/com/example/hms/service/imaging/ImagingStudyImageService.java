@@ -36,6 +36,10 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.Set;
+import java.util.HashSet;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -92,6 +96,37 @@ public class ImagingStudyImageService {
     }
 
     // ── Upload ───────────────────────────────────────────────────────────
+
+    /**
+     * Staff worklist metadata, with exactly list()'s visibility. All reaches are checked before
+     * the batch reads; hidden and withdrawn attachments are never exposed through a count.
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, Long> visibleImageCounts(List<ImagingOrder> orders) {
+        Map<UUID, Long> counts = new HashMap<>();
+        if (orders.isEmpty()) return counts;
+        ReadScope readScope = readScope();
+        Map<UUID, Reach> reaches = new HashMap<>();
+        Map<UUID, ImagingOrder> byId = new HashMap<>();
+        for (ImagingOrder order : orders) {
+            reaches.put(order.getId(), reachWithinScope(order, MSG_ORDER_NOT_FOUND, order.getId(), readScope));
+            byId.put(order.getId(), order);
+            counts.put(order.getId(), 0L);
+        }
+        Set<UUID> releasedStudies = new HashSet<>();
+        for (ImagingReport report : reportRepository.findByImagingOrder_IdIn(byId.keySet())) {
+            if (report.isReleasedToPatient()) releasedStudies.add(report.getImagingOrder().getId());
+        }
+        for (ImagingStudyImage image : imageRepository.findForWorklistCounts(byId.keySet())) {
+            UUID orderId = image.getImagingOrder().getId();
+            ImagingOrder order = byId.get(orderId);
+            if (order != null && !image.isWithdrawn()
+                    && readable(reaches.get(orderId), image, releasedStudies.contains(orderId), order)) {
+                counts.merge(orderId, 1L, Long::sum);
+            }
+        }
+        return counts;
+    }
 
     /**
      * Attach one image to a study, or to one of its unsigned reports.
@@ -391,28 +426,41 @@ public class ImagingStudyImageService {
      * as a missing id ({@code missingKey}), before any other check can answer differently.
      */
     private Reach reachOf(ImagingOrder order, String missingKey, UUID requestedId) {
-        if (subjectReadGuard.isPatientOnly(PatientSubjectReaderRoles.IMAGING_REPORT_READS)) {
+        return reachWithinScope(order, missingKey, requestedId, readScope());
+    }
+
+    /** Per read invocation, never cached across requests or callers. */
+    private record ReadScope(boolean patientOnly, UUID hospitalId, Map<UUID, Reach> staffReaches) { }
+
+    private ReadScope readScope() {
+        boolean patientOnly = subjectReadGuard.isPatientOnly(PatientSubjectReaderRoles.IMAGING_REPORT_READS);
+        return new ReadScope(patientOnly, patientOnly ? null : roleValidator.requireActiveHospitalId(), new HashMap<>());
+    }
+
+    private Reach reachWithinScope(ImagingOrder order, String missingKey, UUID requestedId, ReadScope scope) {
+        if (scope.patientOnly()) {
             if (!subjectReadGuard.callerOwns(order.getPatient())) {
                 throw new ResourceNotFoundException(missingKey, requestedId);
             }
             return Reach.AS_PATIENT;
         }
-        if (!orderInScope(order)) {
-            // Staff who are also patients read their own study elsewhere, as its patient.
+        if (!orderInScope(order, scope.hospitalId())) {
+            // Ownership belongs to each order, never to the cached staff role.
             if (!subjectReadGuard.ownsAsItsPatient(order.getPatient())) {
                 throw new ResourceNotFoundException(missingKey, requestedId);
             }
             return Reach.AS_PATIENT;
         }
-        // QA D2915: staff read as what they are at the order's hospital, never as their token names.
-        // Policy rule 3: an imaging technician reads the study's images and, of a report's, only
-        // those of the reports they read (readable), whatever administrative role they also hold.
-        return switch (roles().reader(order)) {
+        UUID hospitalId = order.getHospital() != null && order.getHospital().getId() != null
+            ? order.getHospital().getId() : scope.hospitalId();
+        // Assignment-backed role checks are identical for every study of this
+        // hospital in this read. Performed-by and release checks remain per image.
+        return scope.staffReaches().computeIfAbsent(hospitalId, ignored -> switch (roles().reader(order)) {
             case CLINICAL -> Reach.CLINICAL;
             case TECHNICIAN -> Reach.TECHNICIAN;
             case TECHNICIAN_ADMINISTRATOR -> Reach.TECHNICIAN_ADMIN;
             case ADMINISTRATOR -> Reach.ADMIN;
-        };
+        });
     }
 
     private ImagingOrder loadOrderInScope(UUID orderId) {
@@ -425,7 +473,10 @@ public class ImagingStudyImageService {
     }
 
     private boolean orderInScope(ImagingOrder order) {
-        UUID scope = roleValidator.requireActiveHospitalId();
+        return orderInScope(order, roleValidator.requireActiveHospitalId());
+    }
+
+    private boolean orderInScope(ImagingOrder order, UUID scope) {
         return scope == null || order.getHospital() == null || scope.equals(order.getHospital().getId());
     }
 

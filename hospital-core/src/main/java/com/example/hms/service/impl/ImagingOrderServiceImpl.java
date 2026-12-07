@@ -77,6 +77,7 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
     private final PatientRepository patientRepository;
     private final HospitalRepository hospitalRepository;
     private final ImagingOrderMapper imagingOrderMapper;
+    private final com.example.hms.service.imaging.ImagingStudyImageService imagingStudyImageService;
     private final RoleValidator roleValidator;
     private final RecordAccessPolicy recordAccessPolicy;
     private final CrossHospitalReachRecorder reachRecorder;
@@ -1004,9 +1005,7 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         } else {
             orders = imagingOrderRepository.findByHospital_IdOrderByOrderedAtDesc(hospitalId);
         }
-        return orders.stream()
-            .map(imagingOrderMapper::toResponseDTO)
-            .toList();
+        return worklistResponses(orders);
     }
 
     @Override
@@ -1025,9 +1024,17 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         } else {
             orders = imagingOrderRepository.findAllByOrderByOrderedAtDesc();
         }
-        return orders.stream()
-            .map(imagingOrderMapper::toResponseDTO)
-            .toList();
+        return worklistResponses(orders);
+    }
+
+    private List<ImagingOrderResponseDTO> worklistResponses(List<ImagingOrder> orders) {
+        if (orders.isEmpty()) return List.of();
+        var counts = imagingStudyImageService.visibleImageCounts(orders);
+        return orders.stream().map(order -> {
+            ImagingOrderResponseDTO response = imagingOrderMapper.toResponseDTO(order);
+            response.setVisibleImageCount(counts.getOrDefault(order.getId(), 0L));
+            return response;
+        }).toList();
     }
 
     @Override

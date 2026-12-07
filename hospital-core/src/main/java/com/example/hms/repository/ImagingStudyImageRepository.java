@@ -27,6 +27,11 @@ public interface ImagingStudyImageRepository extends JpaRepository<ImagingStudyI
         + "group by i.imagingOrder.id")
     List<Object[]> countByOrderIds(@Param("orderIds") Collection<UUID> orderIds);
 
+    /** Worklist metadata: fetch each image's report once so visibility uses the same rule as list(). */
+    @Query("select i from ImagingStudyImage i left join fetch i.imagingReport "
+        + "where i.imagingOrder.id in :orderIds")
+    List<ImagingStudyImage> findForWorklistCounts(@Param("orderIds") Collection<UUID> orderIds);
+
     /** D2342: the key images of several studies at once (the patient's imaging page). */
     List<ImagingStudyImage> findByImagingOrder_IdInOrderByCreatedAtAsc(Collection<UUID> imagingOrderIds);
 }
