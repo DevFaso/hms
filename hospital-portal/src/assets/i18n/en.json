@@ -11074,7 +11074,8 @@
     "ALL_ACUITIES": "All urgency levels",
     "LONGEST_FIRST": "Longest elapsed first",
     "ELAPSED": "Since arrival / encounter date",
-    "STAGE_TIME_UNAVAILABLE": "Time in the current stage is unavailable."
+    "STAGE_TIME_UNAVAILABLE": "Time in the current stage is unavailable.",
+    "SCROLL_STAGES": "Scroll horizontally to see the stages."
   },
   "CHECKOUT": {
     "TITLE": "Check-Out Patient",
@@ -16087,7 +16088,8 @@
     "DOSE_QUEUE": "Dose queue",
     "SELECTED_DOSE_HIDDEN": "Selected dose for {{patient}} · {{medication}} is hidden by your search. The bedside form still applies to this dose.",
     "MATERNITY_GUIDE": "A clear view of the maternal care journey",
-    "MATERNITY_HINT": "Choose a care area, then a worklist. Risk flags and review requirements are shown in each record."
+    "MATERNITY_HINT": "Choose a care area, then a worklist. Risk flags and review requirements are shown in each record.",
+    "SEARCH_PLACEHOLDER": "Search patients"
   },
   "SPECIALIST_DASH": {
     "CONSULT_EYEBROW": "SPECIALIST CARE",

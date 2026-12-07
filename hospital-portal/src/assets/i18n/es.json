@@ -11074,7 +11074,8 @@
     "ALL_ACUITIES": "Todos los niveles de urgencia",
     "LONGEST_FIRST": "Mayor tiempo transcurrido primero",
     "ELAPSED": "Desde la llegada / fecha de consulta",
-    "STAGE_TIME_UNAVAILABLE": "El tiempo en la etapa actual no está disponible."
+    "STAGE_TIME_UNAVAILABLE": "El tiempo en la etapa actual no está disponible.",
+    "SCROLL_STAGES": "Desplácese horizontalmente para ver las etapas."
   },
   "CHECKOUT": {
     "TITLE": "Alta del paciente",
@@ -16087,7 +16088,8 @@
     "SELECTED_DOSE_HIDDEN": "La dosis seleccionada para {{patient}} · {{medication}} está oculta por la búsqueda. El formulario de administración sigue correspondiendo a esta dosis.",
     "MATERNITY_GUIDE": "Una vista clara del recorrido de atención materna",
     "CLEAR_SEARCH": "Borrar la búsqueda",
-    "MATERNITY_HINT": "Elija un área de atención y una lista de trabajo. Las alertas de riesgo y los requisitos de revisión se muestran en cada expediente."
+    "MATERNITY_HINT": "Elija un área de atención y una lista de trabajo. Las alertas de riesgo y los requisitos de revisión se muestran en cada expediente.",
+    "SEARCH_PLACEHOLDER": "Buscar pacientes"
   },
   "SPECIALIST_DASH": {
     "CONSULT_EYEBROW": "ATENCIÓN ESPECIALIZADA",

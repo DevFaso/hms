@@ -11074,7 +11074,8 @@
     "ALL_ACUITIES": "Tous les niveaux d’urgence",
     "LONGEST_FIRST": "Durées les plus longues en premier",
     "ELAPSED": "Depuis l’arrivée / la date de consultation",
-    "STAGE_TIME_UNAVAILABLE": "La durée dans l’étape actuelle n’est pas renseignée."
+    "STAGE_TIME_UNAVAILABLE": "La durée dans l’étape actuelle n’est pas renseignée.",
+    "SCROLL_STAGES": "Faites défiler horizontalement pour voir les étapes."
   },
   "CHECKOUT": {
     "TITLE": "Sortie du patient",
@@ -16087,7 +16088,8 @@
     "SELECTED_DOSE_HIDDEN": "La dose sélectionnée pour {{patient}} · {{medication}} est masquée par votre recherche. Le formulaire au chevet concerne toujours cette dose.",
     "MATERNITY_GUIDE": "Une vue claire du parcours de soins maternels",
     "CLEAR_SEARCH": "Effacer la recherche",
-    "MATERNITY_HINT": "Choisissez un domaine de soins, puis une liste de travail. Les indicateurs de risque et les exigences de revue sont affichés dans chaque dossier."
+    "MATERNITY_HINT": "Choisissez un domaine de soins, puis une liste de travail. Les indicateurs de risque et les exigences de revue sont affichés dans chaque dossier.",
+    "SEARCH_PLACEHOLDER": "Rechercher un patient"
   },
   "SPECIALIST_DASH": {
     "CONSULT_EYEBROW": "SOINS SPÉCIALISÉS",

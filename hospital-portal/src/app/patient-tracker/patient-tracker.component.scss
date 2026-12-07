@@ -747,3 +747,26 @@ select:focus-visible,
 .patient-card.acuity-moderate {
   border-left-color: #208779;
 }
+
+/* r94: readable populated lists at desktop and phone widths. */
+.tracker-board {
+  scrollbar-width: auto;
+  scrollbar-gutter: stable;
+  border-bottom: 2px solid var(--border-color, #dfe7ef);
+}
+@media (min-width: 1280px) {
+  .tracker-column {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
+.board-scroll-hint {
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+@media (min-width: 1280px) {
+  .board-scroll-hint {
+    display: none;
+  }
+}
