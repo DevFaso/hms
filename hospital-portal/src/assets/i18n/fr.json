@@ -6838,7 +6838,7 @@
       "ERROR": "Impossible de charger l’historique des consultations.",
       "EMPTY": "Aucune consultation enregistrée dans cet établissement.",
       "SELECT_HOSPITAL": "Sélectionnez un établissement pour consulter cet historique.",
-      "NEUTRAL_TYPE": "Visite"
+      "NEUTRAL_TYPE": "Consultation"
     }
   },
   "PLATFORM": {
