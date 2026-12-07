@@ -101,12 +101,14 @@ import { initialLegalLang } from './legal-lang';
               company <strong>BITNEST TECH</strong>.
             </p>
             <ul>
-              <li>Legal form: limited liability company (SARL)</li>
-              <li>RCCM: BF-OUA-01-2025-B12-13359 (Ouagadougou Commercial Court)</li>
-              <li>IFU (tax identification number): 00281850N</li>
+              <li>A limited liability company (SARL)</li>
               <li>
-                Registered office: Ouagadougou, sector 24, section TK, lot 20, plot 01 — 09 BP 1555
-                Ouagadougou 09, Burkina Faso
+                Registered in the RCCM under BF-OUA-01-2025-B12-13359 (Ouagadougou Commercial Court)
+              </li>
+              <li>Tax identification number (IFU) 00281850N</li>
+              <li>
+                Registered office at Ouagadougou, sector 24, section TK, lot 20, plot 01 — 09 BP
+                1555 Ouagadougou 09, Burkina Faso
               </li>
             </ul>
           </section>
