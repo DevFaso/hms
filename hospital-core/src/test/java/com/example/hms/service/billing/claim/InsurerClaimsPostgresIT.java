@@ -900,7 +900,8 @@ class InsurerClaimsPostgresIT {
         // r94: a draft written before that rule, still holding an act of another period, is not sent either.
         jdbc.update("UPDATE billing.insurer_claim_batches SET period_to = ? WHERE id = ?",
             java.sql.Date.valueOf(LocalDate.of(2026, 11, 5)), batchId);
-        assertThatThrownBy(() -> batches.submit(batchId, sendOn(LocalDate.of(2027, 1, 5))))
+        InsurerClaimBatchSubmitRequestDTO onFifth = sendOn(LocalDate.of(2027, 1, 5));
+        assertThatThrownBy(() -> batches.submit(batchId, onFifth))
             .isInstanceOf(ConflictException.class).hasMessageContaining("hors de sa période");
         jdbc.update("UPDATE billing.insurer_claim_batches SET period_to = ? WHERE id = ?", java.sql.Date.valueOf(TO),
             batchId);
