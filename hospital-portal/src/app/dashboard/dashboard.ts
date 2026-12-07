@@ -2949,7 +2949,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       pending++;
       this.cashSessions.leftOpen().subscribe({
         next: (rows) => {
-          this.tillsLeftOpen.set(rows.length);
+          this.tillsLeftOpen.set(Array.isArray(rows) ? rows.length : null);
           done();
         },
         error: () => done(),

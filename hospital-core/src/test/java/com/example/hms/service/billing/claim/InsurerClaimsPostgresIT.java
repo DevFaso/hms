@@ -363,6 +363,8 @@ class InsurerClaimsPostgresIT {
             .add(List.of(october.share())).build();
         refusedOn(() -> batches.changeShares(secondId, addOctober), "add", "au 30 nov. 2026");
         assertThat(batches.get(secondId).getLines()).isEmpty();
+        // The draft screen is offered only the shares it accepts: never the October one.
+        assertThat(batches.addableShareIds(secondId)).doesNotContain(october.share());
         batches.deleteDraft(secondId);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM billing.insurer_claim_lines WHERE batch_id = ?",
             Integer.class, secondId)).isZero();

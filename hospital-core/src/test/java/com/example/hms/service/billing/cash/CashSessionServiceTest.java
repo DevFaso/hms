@@ -331,9 +331,13 @@ class CashSessionServiceTest {
             HOSPITAL, CashSessionStatus.OPEN, DAY)).thenReturn(List.of(stale, other));
 
         actAs(ACCOUNTANT);
-        assertThat(service.leftOpen()).extracting(CashSessionDTO::getId).containsExactly(stale.getId(), other.getId());
+        assertThat(service.leftOpen(false)).extracting(CashSessionDTO::getId)
+            .containsExactly(stale.getId(), other.getId());
+        // Review of #1564: the accountant's own till view (« Ma caisse ») lists only the accountant's own tills.
+        assertThat(service.leftOpen(true)).isEmpty();
         actAs(CASHIER);
-        assertThat(service.leftOpen()).extracting(CashSessionDTO::getId).containsExactly(stale.getId());
+        assertThat(service.leftOpen(false)).extracting(CashSessionDTO::getId).containsExactly(stale.getId());
+        assertThat(service.leftOpen(true)).extracting(CashSessionDTO::getId).containsExactly(stale.getId());
         assertThat(stale.getStatus()).isEqualTo(CashSessionStatus.OPEN);
         verify(sessionRepo, never()).save(any());
     }

@@ -105,11 +105,14 @@ export class CashSessionComponent {
     return this.all().filter((s) => !only || s.till === only);
   });
 
-  /** QA D6207 (r94): the cashier's own tills still open from a day already over. */
+  /**
+   * QA D6207 (r94): the caller's own tills still open from a day already over: « Ma caisse » is one's
+   * own till, so a supervisor sees other cashiers' tills on « Caisses du jour » only (review of #1564).
+   */
   private readonly allLeftOpen = signal<CashSession[]>([]);
   readonly leftOpen = computed(() => {
     const only = this.till();
-    return this.allLeftOpen().filter((s) => !only || s.till === only);
+    return this.allLeftOpen().filter((s) => s.mine && (!only || s.till === only));
   });
 
   private request = 0;
@@ -307,11 +310,11 @@ export class CashSessionComponent {
     this.loading.set(true);
     this.failed.set(false);
     this.api
-      .leftOpen()
+      .leftOpen(true)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (rows) => {
-          if (seq === this.request) this.allLeftOpen.set(rows ?? []);
+          if (seq === this.request) this.allLeftOpen.set(Array.isArray(rows) ? rows : []);
         },
         error: () => {
           if (seq === this.request) this.allLeftOpen.set([]);

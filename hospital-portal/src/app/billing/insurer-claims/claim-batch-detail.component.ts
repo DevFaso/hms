@@ -13,7 +13,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { Observable, map } from 'rxjs';
+import { Observable, catchError, forkJoin, map, of } from 'rxjs';
 
 import { FormControlStyleDirective } from '../../shared/forms/form-control-style.directive';
 import { RoleContextService } from '../../core/role-context.service';
@@ -238,16 +238,25 @@ export class ClaimBatchDetailComponent {
 
   private loadAvailable(batch: ClaimBatch): void {
     // Every page of the payer's open shares: a share on the second page can be claimed too.
-    allPages<OpenPayerShare>(
+    const open = allPages<OpenPayerShare>(
       (page, size) =>
         this.billing
           .searchHospitalPayerShares({ statuses: ['OPEN'], payerId: batch.payerId, page, size })
           .pipe(map((result) => ({ ...result, number: result?.page }))),
       100,
-    )
+    );
+    // QA D6206, D6311 (r94): only the shares the draft accepts (care dated in its period) are
+    // offered; one the server would always refuse is never a button.
+    const addable = this.claims.addableShares(this.batchId).pipe(catchError(() => of([])));
+    forkJoin({ all: open, addable })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (all) => this.available.set(all.rows.filter((share) => !share.claimBatchId)),
+        next: ({ all, addable: ids }) => {
+          const accepted = new Set(ids ?? []);
+          this.available.set(
+            all.rows.filter((share) => !share.claimBatchId && accepted.has(share.id)),
+          );
+        },
         error: () => this.available.set([]),
       });
   }

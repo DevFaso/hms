@@ -290,6 +290,11 @@ export class InsurerClaimsService {
     return this.http.get<ClaimBatch>(`${BASE}/batches/${id}`);
   }
 
+  /** QA D6206, D6311 (r94): the ids of the payer shares this draft accepts (care dated in its period). */
+  addableShares(id: string): Observable<string[]> {
+    return this.http.get<string[]>(`${BASE}/batches/${id}/addable-shares`);
+  }
+
   changeShares(id: string, body: { add?: string[]; remove?: string[] }): Observable<ClaimBatch> {
     return this.http.put<ClaimBatch>(`${BASE}/batches/${id}/shares`, body);
   }

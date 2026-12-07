@@ -86,9 +86,14 @@ describe('ClaimBatchDetailComponent (QA D3983)', () => {
     lines: [line],
   };
 
-  function render(roles: string[], batch: ClaimBatch): void {
+  function render(
+    roles: string[],
+    batch: ClaimBatch,
+    addable: string[] = ['share-2', 'share-3'],
+  ): void {
     claims = jasmine.createSpyObj<InsurerClaimsService>('InsurerClaimsService', [
       'getBatch',
+      'addableShares',
       'submitBatch',
       'changeShares',
       'refuseLine',
@@ -96,6 +101,7 @@ describe('ClaimBatchDetailComponent (QA D3983)', () => {
       'cancelBatch',
     ]);
     claims.getBatch.and.returnValue(of(batch));
+    claims.addableShares.and.returnValue(of(addable));
     claims.submitBatch.and.returnValue(of(sent));
     claims.refuseLine.and.returnValue(of(sent));
     claims.changeShares.and.returnValue(of(draft));
@@ -208,6 +214,13 @@ describe('ClaimBatchDetailComponent (QA D3983)', () => {
     expect(host().querySelector('[data-testid="claim-batch-period-not-over"]')).toBeNull();
     expect(host().querySelector('#claim-submitted-on')!.getAttribute('min')).toBe('2026-12-01');
     expect(host().querySelector('[data-testid="claim-batch-available-period"]')).not.toBeNull();
+  });
+
+  it('QA D6206 (r94), review of #1564: a share the draft does not accept is never offered', () => {
+    render(['ROLE_CLAIMS_REVIEWER'], draft, []);
+    expect(claims.addableShares).toHaveBeenCalledWith('batch-1');
+    expect(host().querySelector('[data-testid="claim-share-add-share-2"]')).toBeNull();
+    expect(host().querySelector('[data-testid="claim-batch-no-available"]')).not.toBeNull();
   });
 
   it('a draft sent without its date is refused on the date and nothing is sent', async () => {

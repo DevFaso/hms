@@ -220,7 +220,7 @@ export class CashSupervisorComponent {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (rows) => {
-          if (seq === this.request) this.leftOpen.set(rows ?? []);
+          if (seq === this.request) this.leftOpen.set(Array.isArray(rows) ? rows : []);
         },
         error: () => {
           if (seq === this.request) this.leftOpen.set([]);

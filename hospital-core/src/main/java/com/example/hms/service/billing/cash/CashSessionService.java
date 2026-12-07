@@ -233,14 +233,16 @@ public class CashSessionService {
     /**
      * QA D6207 (r94): the tills still OPEN from a business day already over (the day ends at midnight,
      * Africa/Ouagadougou): every one of the acting hospital for a supervisor or the platform reader, the caller's own
-     * for a cashier. Nothing is closed automatically: the cashier counts and closes, a supervisor follows up.
+     * for a cashier, and the caller's own only when {@code mineOnly} (« Ma caisse », whoever holds it: a supervisor's
+     * own till view never lists another cashier's till it cannot close). Nothing is closed automatically: the cashier
+     * counts and closes, a supervisor follows up.
      */
     @Transactional(readOnly = true)
-    public List<CashSessionDTO> leftOpen() {
+    public List<CashSessionDTO> leftOpen(boolean mineOnly) {
         UUID hospitalId = actingScopeResolver.requirePinned();
         UUID me = requireUser();
-        boolean everyTill = actingScopeResolver.isVerifiedSuperAdmin()
-            || roleValidator.canSuperviseTills(me, hospitalId);
+        boolean everyTill = !mineOnly && (actingScopeResolver.isVerifiedSuperAdmin()
+            || roleValidator.canSuperviseTills(me, hospitalId));
         List<CashSession> rows = sessionRepository
             .findByHospitalIdAndStatusAndBusinessDateBeforeOrderByBusinessDateAscTillAscOpenedAtAsc(
                 hospitalId, CashSessionStatus.OPEN, businessDays.today())

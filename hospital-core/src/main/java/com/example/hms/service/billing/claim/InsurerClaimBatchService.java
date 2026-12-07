@@ -211,6 +211,30 @@ public class InsurerClaimBatchService {
         return detailOf(batch);
     }
 
+    /**
+     * QA D6206, D6311 (r94): the payer's open shares {@link #changeShares} would add to this draft: care dated in its
+     * period, the stay discharged, every act known. The draft screen offers only these; a sent bordereau takes none.
+     */
+    @Transactional(readOnly = true)
+    public List<UUID> addableShareIds(UUID batchId) {
+        InsurerClaimAccess.Actor actor = access.requireBuilder();
+        InsurerClaimBatch batch = batchRepository.findByIdAndHospitalId(batchId, actor.hospitalId())
+            .orElseThrow(() -> new ResourceNotFoundException(BATCH_NOT_FOUND));
+        if (batch.getStatus() != InsurerClaimBatchStatus.DRAFT) {
+            return List.of();
+        }
+        List<InvoicePayerShare> open = shareRepository.findClaimableOfPayer(batch.getPayerId(), actor.hospitalId());
+        if (open.isEmpty()) {
+            return List.of();
+        }
+        return reader.read(open, actor.hospitalId(), LocaleContextHolder.getLocale()).values().stream()
+            .filter(share -> share.share().getStatus() == PayerShareStatus.OPEN && !share.stayOpen()
+                && share.complete()
+                && InsurerClaimDates.inPeriod(share.claimDate(), batch.getPeriodFrom(), batch.getPeriodTo()))
+            .map(share -> share.share().getId())
+            .toList();
+    }
+
     /** The documents sent with one act of a draft, as a short list typed by the clerk; blank clears it. */
     @Transactional
     public InsurerClaimBatchDTO setLineDocuments(UUID batchId, UUID lineId, String documents) {

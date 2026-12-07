@@ -256,6 +256,13 @@ describe('CashSessionComponent (billing plan PR 10)', () => {
     expect(api.mine).toHaveBeenCalledWith('2026-11-12');
   });
 
+  it("review of #1564: « Ma caisse » asks for the caller's own tills and never lists another cashier's", () => {
+    const others = session({ id: 'other', mine: false, businessDate: '2026-11-12' });
+    const { api, el } = render([], true, [others]);
+    expect(api.leftOpen).toHaveBeenCalledWith(true);
+    expect(el.querySelector('[data-testid="cash-left-open"]')).toBeNull();
+  });
+
   it('QA D6207 (r94): no till left open, no flag', () => {
     const { el } = render([session()]);
     expect(el.querySelector('[data-testid="cash-left-open"]')).toBeNull();
