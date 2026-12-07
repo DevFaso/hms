@@ -203,6 +203,19 @@ class UrgentAlertOverviewServiceTest {
     }
 
     @Test
+    void theMenuOffersTheRegisterToTheAdministratorAndTheMedicalLeadOnly() {
+        // QA D6007 (r94): the same rule as the register itself, without reading it.
+        when(ladder.medicalLead(HOSPITAL)).thenReturn(Set.of("dr.other"));
+        assertThat(service.canReadRegister(READER, HOSPITAL, false, true)).isFalse();
+        assertThat(service.canReadRegister(READER, HOSPITAL, true, false)).isTrue();
+        assertThat(service.canReadRegister(READER, null, true, false)).isFalse();
+        when(ladder.medicalLead(HOSPITAL)).thenReturn(Set.of("DR.CHEF"));
+        assertThat(service.canReadRegister(READER, HOSPITAL, false, true)).isTrue();
+        assertThat(service.canReadRegister(READER, HOSPITAL, false, false)).isFalse();
+        verify(incidents, never()).findRegister(any(), any());
+    }
+
+    @Test
     void anAlertOfAnotherHospitalIsNeverDescribed() {
         // The incident says this hospital, its alert row another: nothing of the row is read out.
         ObstetricAlertEscalation foreign = alert(OTHER_HOSPITAL);

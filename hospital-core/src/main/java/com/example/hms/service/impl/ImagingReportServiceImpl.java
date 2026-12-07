@@ -53,6 +53,15 @@ import java.util.UUID;
 @Transactional
 public class ImagingReportServiceImpl implements ImagingReportService {
 
+    /** QA D6104 (r94): the shape of a report number the service assigns. */
+    private static final java.time.format.DateTimeFormatter REPORT_NUMBER_DAY =
+        java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd");
+    /** No 0/O or 1/I: the number is read aloud and copied by hand. */
+    private static final String REPORT_NUMBER_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+    private static final int REPORT_NUMBER_SUFFIX_LENGTH = 5;
+    private static final int REPORT_NUMBER_ATTEMPTS = 10;
+    private static final java.security.SecureRandom REPORT_NUMBER_RNG = new java.security.SecureRandom();
+
     /**
      * Message KEYS, not prose. {@code ResourceNotFoundException}'s first
      * argument is resolved through {@code MessageUtil.resolve}, which falls
@@ -158,6 +167,7 @@ public class ImagingReportServiceImpl implements ImagingReportService {
         applyCriticalFlag(report, request);
         requireReportFindings(report);
 
+        assignReportNumberIfMissing(report, hospital.getId());
         enforceUniqueReportNumber(report.getReportNumber(), hospital.getId(), null);
         assignVersioningForCreate(report, imagingOrder.getId());
 
@@ -242,7 +252,12 @@ public class ImagingReportServiceImpl implements ImagingReportService {
             report.setDepartment(resolveDepartment(request.getDepartmentId(), hospital));
         }
         applyStaffAssociations(report, request, hospital);
+        String numberBefore = report.getReportNumber();
         imagingReportMapper.updateReportFromRequest(report, request);
+        // QA D6104 (r94): a revision never takes the report's number away.
+        if (!StringUtils.hasText(report.getReportNumber())) {
+            report.setReportNumber(numberBefore);
+        }
         applyAuthoredStatus(report, request, imagingOrder, false);
         applyCriticalFlag(report, request);
         // QA D1182 class (round 22): the edit replaces the text of the read, so
@@ -944,6 +959,30 @@ public class ImagingReportServiceImpl implements ImagingReportService {
                 existing.setLatestVersion(false);
                 imagingReportRepository.save(existing);
             });
+    }
+
+    /**
+     * QA D6104 (r94): every report carries a number to be cited by (a complaint, a second opinion, the patient's
+     * copy). The authoring form never asked for one, so every report read « Non spécifié ». A number given by the
+     * request is kept; otherwise {@code CR-<yyyyMMdd>-<5 characters>}, unique within the hospital.
+     */
+    private void assignReportNumberIfMissing(ImagingReport report, UUID hospitalId) {
+        if (StringUtils.hasText(report.getReportNumber())) {
+            return;
+        }
+        String day = LocalDateTime.now().format(REPORT_NUMBER_DAY);
+        for (int attempt = 0; attempt < REPORT_NUMBER_ATTEMPTS; attempt++) {
+            StringBuilder suffix = new StringBuilder(REPORT_NUMBER_SUFFIX_LENGTH);
+            for (int i = 0; i < REPORT_NUMBER_SUFFIX_LENGTH; i++) {
+                suffix.append(REPORT_NUMBER_ALPHABET.charAt(REPORT_NUMBER_RNG.nextInt(REPORT_NUMBER_ALPHABET.length())));
+            }
+            String candidate = "CR-" + day + "-" + suffix;
+            if (imagingReportRepository.findByReportNumberAndHospital_Id(candidate, hospitalId).isEmpty()) {
+                report.setReportNumber(candidate);
+                return;
+            }
+        }
+        throw new BusinessException("imaging.report.numberRetry");
     }
 
     private void enforceUniqueReportNumber(String reportNumber, UUID hospitalId, UUID currentReportId) {

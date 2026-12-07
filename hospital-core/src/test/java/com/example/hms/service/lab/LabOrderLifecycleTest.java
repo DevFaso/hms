@@ -183,4 +183,21 @@ class LabOrderLifecycleTest {
         assertThat(LabOrderLifecycle.acceptsSpecimenReceipt(status))
             .isEqualTo(status != LabOrderStatus.CANCELLED && status != LabOrderStatus.ENTERED_IN_ERROR);
     }
+
+    @Test
+    @DisplayName("QA D6504: the last result deleted sends a resulted order back to analysis, and nothing else")
+    void lastResultDeletedVerdicts() {
+        assertThat(LabOrderLifecycle.statusAfterLastResultDeleted(LabOrderStatus.RESULTED))
+            .isEqualTo(LabOrderStatus.IN_PROGRESS);
+        assertThat(LabOrderLifecycle.statusAfterLastResultDeleted(LabOrderStatus.VERIFIED))
+            .isEqualTo(LabOrderStatus.IN_PROGRESS);
+        for (LabOrderStatus other : java.util.EnumSet.complementOf(
+                java.util.EnumSet.of(LabOrderStatus.RESULTED, LabOrderStatus.VERIFIED))) {
+            assertThat(LabOrderLifecycle.statusAfterLastResultDeleted(other)).as("%s", other).isNull();
+        }
+        assertThat(LabOrderLifecycle.statusAfterLastResultDeleted(null)).isNull();
+        // The order takes a result again from where it lands.
+        assertThat(LabOrderLifecycle.statusAfterNewResult(LabOrderStatus.IN_PROGRESS))
+            .isEqualTo(LabOrderStatus.RESULTED);
+    }
 }

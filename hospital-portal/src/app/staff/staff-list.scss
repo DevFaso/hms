@@ -363,3 +363,15 @@
     background: #fff0f0;
   }
 }
+
+// QA D6301 (r94): the record opens from the list (and the list of a department's staff).
+.card-link,
+.name-cell a {
+  color: inherit;
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    text-decoration: underline;
+  }
+}

@@ -1099,7 +1099,28 @@ public class LabResultServiceImpl implements LabResultService {
             throw new BusinessException("labresult.signed.noDelete");
         }
         clearSupersededBackLink(labResult);
+        LabOrder labOrder = labResult.getLabOrder();
+        // QA D6504 (r94): the order's row is locked before the result goes, so a concurrent entry or release
+        // on it is serialised with the step back below.
+        if (labOrder != null && labOrder.getId() != null) {
+            labOrderRepository.findWithLockById(labOrder.getId());
+        }
         labResultRepository.deleteById(id);
+        // QA D6504 (r94): deleting a result left the order at « Résultat saisi » with no result on it, so nobody
+        // could see it was waiting again. The order now follows what is left on it, decided from the status the
+        // database holds under the lock: no result left, back to analysis (IN_PROGRESS); results left that are
+        // all released (an unreleased correction deleted, its released original kept), completed again;
+        // otherwise unchanged (another unreleased result still makes it RESULTED). Status only, no value read.
+        if (labOrder == null || labOrder.getId() == null) {
+            return;
+        }
+        UUID orderId = labOrder.getId();
+        if (labResultRepository.findByLabOrder_Id(orderId).isEmpty()) {
+            LabOrderStatus committedStatus = labOrderRepository.findStatusById(orderId);
+            moveStatus(orderId, committedStatus, LabOrderLifecycle.statusAfterLastResultDeleted(committedStatus));
+            return;
+        }
+        completeOrderIfAllReleased(labOrder);
     }
 
     private static void withdrawSignature(LabResult labResult) {

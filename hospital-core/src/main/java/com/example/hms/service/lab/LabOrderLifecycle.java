@@ -174,6 +174,19 @@ public final class LabOrderLifecycle {
     }
 
     /**
+     * QA D6504 (r94): what deleting the order's LAST result moves {@code current} to, or {@code null} when it
+     * should not move. A result is deleted only before release, so the order sits at RESULTED (or VERIFIED, by
+     * auto-verification); with no result left it is back in analysis: IN_PROGRESS, from which a result may be
+     * entered again (its specimen is not un-taken) and a new specimen still accepted. Any other state is left
+     * alone: a terminal order stays terminal, an earlier one was never moved by the result. The second backward
+     * step of the workflow after {@link #statusAfterSpecimenRejected}, a verdict like it.
+     */
+    public static LabOrderStatus statusAfterLastResultDeleted(LabOrderStatus current) {
+        return current == LabOrderStatus.RESULTED || current == LabOrderStatus.VERIFIED
+            ? LabOrderStatus.IN_PROGRESS : null;
+    }
+
+    /**
      * States a specimen rejection sends back to awaiting collection (QA D962):
      * the specimen is on its way or in the laboratory, and no result exists.
      */

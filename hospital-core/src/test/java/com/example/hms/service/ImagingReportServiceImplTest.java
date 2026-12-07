@@ -240,6 +240,34 @@ class ImagingReportServiceImplTest {
     }
 
     @Test
+    void qaD6104_aReportWrittenWithoutANumberIsNumberedAndAGivenNumberIsKept() {
+        when(imagingReportRepository.findTopByImagingOrder_IdOrderByReportVersionDesc(orderId)).thenReturn(Optional.empty());
+        when(imagingReportRepository.findFirstByImagingOrder_IdAndLatestVersionIsTrue(orderId)).thenReturn(Optional.empty());
+
+        imagingReportService.createReport(ImagingReportUpsertRequestDTO.builder()
+            .imagingOrderId(orderId)
+            .findings("No acute intracranial abnormality.")
+            .build());
+
+        assertThat(capturedNewReport().getReportNumber()).matches("CR-[0-9]{8}-[2-9A-HJ-NP-Z]{5}");
+    }
+
+    @Test
+    void qaD6104_aNumberTakenInTheHospitalIsNotAssignedTwice() {
+        when(imagingReportRepository.findTopByImagingOrder_IdOrderByReportVersionDesc(orderId)).thenReturn(Optional.empty());
+        when(imagingReportRepository.findFirstByImagingOrder_IdAndLatestVersionIsTrue(orderId)).thenReturn(Optional.empty());
+        when(imagingReportRepository.findByReportNumberAndHospital_Id(org.mockito.ArgumentMatchers.startsWith("CR-"),
+            org.mockito.ArgumentMatchers.eq(hospitalId))).thenReturn(Optional.of(new ImagingReport()));
+
+        assertThatThrownBy(() -> imagingReportService.createReport(ImagingReportUpsertRequestDTO.builder()
+            .imagingOrderId(orderId)
+            .findings("No acute intracranial abnormality.")
+            .build()))
+            .isInstanceOf(com.example.hms.exception.BusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "imaging.report.numberRetry");
+    }
+
+    @Test
     void createReportRefusesFinalBecauseSigningIsTheOnlyPathToIt() {
         assertThatThrownBy(() -> imagingReportService.createReport(ImagingReportUpsertRequestDTO.builder()
             .imagingOrderId(orderId)

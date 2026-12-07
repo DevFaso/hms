@@ -2175,4 +2175,48 @@ class LabResultServiceImplLifecycleTest {
             .hasFieldOrPropertyWithValue("messageKey", "labresult.signed.noDelete");
         verify(labResultRepository, never()).deleteById(any());
     }
+
+    /** QA D6504 (r94): deleting the order's last result sends it back to analysis, not left at RESULTED. */
+    @Test
+    @org.mockito.junit.jupiter.MockitoSettings(strictness = org.mockito.quality.Strictness.LENIENT)
+    void qaD6504_deletingTheLastResultStepsTheOrderBackToAnalysis() {
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        order.setStatus(LabOrderStatus.RESULTED);
+        LabResult existing = resultOn(order, false);
+        when(labResultRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
+        when(labResultRepository.findByLabOrder_Id(order.getId())).thenReturn(java.util.List.of());
+        when(labOrderRepository.findStatusById(order.getId())).thenReturn(LabOrderStatus.RESULTED);
+        when(labOrderRepository.updateStatusFrom(order.getId(), LabOrderStatus.RESULTED,
+            LabOrderStatus.IN_PROGRESS)).thenReturn(1);
+
+        service.deleteLabResult(existing.getId(), Locale.ENGLISH);
+
+        verify(labResultRepository).deleteById(existing.getId());
+        verify(labOrderRepository).findWithLockById(order.getId());
+        verify(labOrderRepository).updateStatusFrom(order.getId(), LabOrderStatus.RESULTED,
+            LabOrderStatus.IN_PROGRESS);
+    }
+
+    /** QA D6504 (r94): an unreleased correction deleted over a released original: the order is completed again. */
+    @Test
+    @org.mockito.junit.jupiter.MockitoSettings(strictness = org.mockito.quality.Strictness.LENIENT)
+    void qaD6504_deletingAnUnreleasedCorrectionCompletesTheOrderAgain() {
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        order.setStatus(LabOrderStatus.RESULTED);
+        LabResult released = resultOn(order, true);
+        LabResult correction = resultOn(order, false);
+        correction.setSupersedesResultId(released.getId());
+        when(labResultRepository.findById(correction.getId())).thenReturn(Optional.of(correction));
+        when(labResultRepository.findById(released.getId())).thenReturn(Optional.of(released));
+        when(labResultRepository.findByLabOrder_Id(order.getId())).thenReturn(java.util.List.of(released));
+        when(labOrderRepository.findStatusById(order.getId())).thenReturn(LabOrderStatus.RESULTED);
+        when(labOrderRepository.updateStatusFrom(any(), any(), any())).thenReturn(1);
+
+        service.deleteLabResult(correction.getId(), Locale.ENGLISH);
+
+        verify(labOrderRepository).updateStatusFrom(order.getId(), LabOrderStatus.RESULTED,
+            LabOrderStatus.COMPLETED);
+        verify(labOrderRepository, never()).updateStatusFrom(order.getId(), LabOrderStatus.RESULTED,
+            LabOrderStatus.IN_PROGRESS);
+    }
 }

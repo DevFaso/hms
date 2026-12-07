@@ -10,6 +10,8 @@ import {
 } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { NavAccessService } from '../core/nav-access.service';
 import { StaffService, StaffResponse, StaffUpsertRequest } from '../services/staff.service';
 import {
   HospitalService,
@@ -58,6 +60,7 @@ function canonicalJobTitle(title: string | null | undefined): string {
   selector: 'app-staff-list',
   standalone: true,
   imports: [
+    RouterLink,
     SubmitGuardDirective,
     FormsModule,
     TranslateModule,
@@ -79,6 +82,12 @@ export class StaffListComponent implements OnInit {
   private readonly permissions = inject(PermissionService);
   private readonly translate = inject(TranslateService);
   private readonly auth = inject(AuthService);
+  private readonly navAccess = inject(NavAccessService);
+
+  /** QA D6301 (r94): a member's department opens its record where the role may open /departments. */
+  canOpenDepartments(): boolean {
+    return this.navAccess.canOpen('/departments');
+  }
 
   /** True when the user can create/edit/delete staff (admin roles only). */
   readonly canManageStaff = this.permissions.hasPermission('Manage Staff');
