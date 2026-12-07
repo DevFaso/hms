@@ -10,11 +10,15 @@ interface ChartPoint {
 }
 
 /**
- * WHO partograph cervicogram: cervical dilation (● solid line) and head
- * descent in fifths (○ dashed line) plotted against hours since the
- * active-phase anchor, with the WHO alert line (1 cm/h from 4 cm) and the
- * action line (4 h to its right). Inline SVG, zero dependencies — same
- * approach as the analytics KPI sparkline.
+ * WHO partograph: the fetal heart rate strip (normal band 110–160 /min) above
+ * the cervicogram — cervical dilation (● solid line) and head descent in
+ * fifths (○ dashed line) with the WHO alert line (1 cm/h from 4 cm) and the
+ * action line (4 h to its right) — and the contractions per 10 minutes
+ * below, all against hours since the active-phase anchor. Inline SVG, zero
+ * dependencies — same approach as the analytics KPI sparkline.
+ *
+ * QA D6101: the frame is drawn even with nothing to plot, with a sentence
+ * saying when the curves appear, so a new labour record shows its partograph.
  */
 @Component({
   selector: 'app-partograph-chart',
@@ -34,15 +38,31 @@ interface ChartPoint {
         @for (line of hourGrid; track line.hour) {
           <line
             [attr.x1]="line.x"
+            [attr.y1]="fhrTop"
+            [attr.x2]="line.x"
+            [attr.y2]="fhrTop + fhrHeight"
+            stroke="#e5e7eb"
+            stroke-width="1"
+          />
+          <line
+            [attr.x1]="line.x"
             [attr.y1]="padTop"
             [attr.x2]="line.x"
-            [attr.y2]="height - padBottom"
+            [attr.y2]="cervixBottom"
+            stroke="#e5e7eb"
+            stroke-width="1"
+          />
+          <line
+            [attr.x1]="line.x"
+            [attr.y1]="contractionTop"
+            [attr.x2]="line.x"
+            [attr.y2]="contractionTop + contractionHeight"
             stroke="#e5e7eb"
             stroke-width="1"
           />
           <text
             [attr.x]="line.x"
-            [attr.y]="height - padBottom + 14"
+            [attr.y]="contractionTop + contractionHeight + 14"
             text-anchor="middle"
             class="axis-text"
           >
@@ -62,6 +82,88 @@ interface ChartPoint {
             {{ line.cm }}
           </text>
         }
+
+        <!-- fetal heart rate strip: normal band 110–160 /min -->
+        <rect
+          class="fhr-band"
+          [attr.x]="padLeft"
+          [attr.y]="fhrYFor(fhrNormalHigh)"
+          [attr.width]="width - padLeft - padRight"
+          [attr.height]="fhrYFor(fhrNormalLow) - fhrYFor(fhrNormalHigh)"
+          fill="#ecfdf5"
+        />
+        @for (tick of fhrTicks; track tick.bpm) {
+          <line
+            [attr.x1]="padLeft"
+            [attr.y1]="tick.y"
+            [attr.x2]="width - padRight"
+            [attr.y2]="tick.y"
+            stroke="#e5e7eb"
+            stroke-width="1"
+          />
+          <text [attr.x]="padLeft - 6" [attr.y]="tick.y + 3" text-anchor="end" class="axis-text">
+            {{ tick.bpm }}
+          </text>
+        }
+        <text [attr.x]="padLeft + 4" [attr.y]="fhrTop + 9" class="panel-title">
+          {{ 'LABOR.FHR' | translate }}
+        </text>
+        @if (fhrPointsAttr().length > 0) {
+          <polyline
+            [attr.points]="fhrPolyline()"
+            fill="none"
+            stroke="#be185d"
+            stroke-width="1.5"
+            stroke-linejoin="round"
+          />
+          @for (p of fhrPointsAttr(); track $index) {
+            <circle class="fhr-point" [attr.cx]="p.x" [attr.cy]="p.y" r="3" fill="#be185d" />
+          }
+        }
+
+        <!-- contractions per 10 minutes: one bar per observation -->
+        @for (tick of contractionTicks; track tick.count) {
+          <line
+            [attr.x1]="padLeft"
+            [attr.y1]="tick.y"
+            [attr.x2]="width - padRight"
+            [attr.y2]="tick.y"
+            stroke="#e5e7eb"
+            stroke-width="1"
+          />
+          <text [attr.x]="padLeft - 6" [attr.y]="tick.y + 3" text-anchor="end" class="axis-text">
+            {{ tick.count }}
+          </text>
+        }
+        <text [attr.x]="padLeft + 4" [attr.y]="contractionTop + 9" class="panel-title">
+          {{ 'LABOR.CONTRACTIONS_TEN' | translate }}
+        </text>
+        @for (p of contractionPointsAttr(); track $index) {
+          <rect
+            class="contraction-bar"
+            [attr.x]="p.x - 3"
+            [attr.y]="p.y"
+            width="6"
+            [attr.height]="contractionTop + contractionHeight - p.y"
+            fill="#0369a1"
+          />
+          @if (contractionTop + contractionHeight - p.y < 1) {
+            <!-- A recorded zero is an observation: mark it on the baseline, never leave it blank. -->
+            <line
+              class="contraction-zero"
+              [attr.x1]="p.x - 4"
+              [attr.x2]="p.x + 4"
+              [attr.y1]="contractionTop + contractionHeight - 1"
+              [attr.y2]="contractionTop + contractionHeight - 1"
+              stroke="#0369a1"
+              stroke-width="2"
+            />
+          }
+        }
+
+        <text [attr.x]="padLeft + 4" [attr.y]="padTop + 9" class="panel-title">
+          {{ 'LABOR.DILATION' | translate }}
+        </text>
 
         <!-- WHO alert + action lines -->
         <line
@@ -152,12 +254,24 @@ interface ChartPoint {
           ><span class="swatch swatch-descent"></span>{{ 'LABOR.DESCENT' | translate }}</span
         >
         <span class="legend-item"
+          ><span class="swatch swatch-fhr"></span>{{ 'LABOR.FHR' | translate }}</span
+        >
+        <span class="legend-item"
+          ><span class="swatch swatch-contractions"></span
+          >{{ 'LABOR.CONTRACTIONS_TEN' | translate }}</span
+        >
+        <span class="legend-item"
           ><span class="swatch swatch-alert"></span>{{ 'LABOR.ALERT_LINE' | translate }}</span
         >
         <span class="legend-item"
           ><span class="swatch swatch-action"></span>{{ 'LABOR.ACTION_LINE' | translate }}</span
         >
       </figcaption>
+      @if (isEmpty()) {
+        <p class="partograph-empty" data-testid="partograph-empty">
+          {{ 'LABOR.PARTOGRAPH_EMPTY' | translate }}
+        </p>
+      }
     </figure>
   `,
   styles: [
@@ -182,6 +296,16 @@ interface ChartPoint {
         fill: #6b7280;
         text-transform: uppercase;
         letter-spacing: 0.05em;
+      }
+      .panel-title {
+        font-size: 8px;
+        fill: #374151;
+        font-weight: 600;
+      }
+      .partograph-empty {
+        margin: 0.4rem 0 0;
+        font-size: 0.8rem;
+        color: var(--text-secondary);
       }
       .line-label {
         font-size: 8px;
@@ -217,6 +341,12 @@ interface ChartPoint {
       .swatch-descent {
         background: #6366f1;
       }
+      .swatch-fhr {
+        background: #be185d;
+      }
+      .swatch-contractions {
+        background: #0369a1;
+      }
       .swatch-alert {
         background: #d97706;
       }
@@ -233,11 +363,28 @@ export class PartographChartComponent {
   entries = input.required<PartographEntryResponse[]>();
 
   readonly width = 480;
-  readonly height = 240;
   readonly padLeft = 28;
   readonly padRight = 12;
-  readonly padTop = 12;
-  readonly padBottom = 32;
+
+  /** Fetal heart rate strip (top). */
+  readonly fhrTop = 12;
+  readonly fhrHeight = 56;
+  readonly fhrMin = 80;
+  readonly fhrMax = 200;
+  readonly fhrNormalLow = 110;
+  readonly fhrNormalHigh = 160;
+
+  /** Cervicogram (middle): padTop is its top edge, cervixBottom its bottom edge. */
+  readonly padTop = this.fhrTop + this.fhrHeight + 14;
+  readonly cervixHeight = 180;
+  readonly cervixBottom = this.padTop + this.cervixHeight;
+
+  /** Contractions strip (bottom): 0–5 per 10 minutes. */
+  readonly contractionTop = this.cervixBottom + 14;
+  readonly contractionHeight = 40;
+  readonly maxContractions = 5;
+
+  readonly height = this.contractionTop + this.contractionHeight + 32;
 
   /** X axis spans 0–12 h of active phase; Y axis 0–10 cm (descent shares 0–5). */
   readonly maxHours = 12;
@@ -250,6 +397,14 @@ export class PartographChartComponent {
   readonly cmGrid = Array.from({ length: this.maxCm + 1 }, (_, cm) => ({
     cm,
     y: this.yFor(cm),
+  }));
+
+  readonly fhrTicks = [this.fhrMin, this.fhrNormalLow, this.fhrNormalHigh, this.fhrMax].map(
+    (bpm) => ({ bpm, y: this.fhrYFor(bpm) }),
+  );
+  readonly contractionTicks = [0, this.maxContractions].map((count) => ({
+    count,
+    y: this.contractionYFor(count),
   }));
 
   /** Alert line: (0 h, 4 cm) → (6 h, 10 cm). */
@@ -280,6 +435,29 @@ export class PartographChartComponent {
     this.pointsFor((entry) => entry.descentFifths),
   );
 
+  readonly fhrPointsAttr = computed<ChartPoint[]>(() =>
+    this.pointsFor(
+      (entry) => entry.fetalHeartRateBpm,
+      (bpm) => this.fhrYFor(bpm),
+    ),
+  );
+  readonly contractionPointsAttr = computed<ChartPoint[]>(() =>
+    this.pointsFor(
+      (entry) => entry.contractionsPerTenMinutes,
+      (count) => this.contractionYFor(count),
+    ),
+  );
+
+  /** QA D6101: nothing plotted yet — the frame stays, with a sentence saying when curves appear. */
+  readonly isEmpty = computed(
+    () =>
+      this.dilationPointsAttr().length === 0 &&
+      this.descentPointsAttr().length === 0 &&
+      this.fhrPointsAttr().length === 0 &&
+      this.contractionPointsAttr().length === 0,
+  );
+
+  readonly fhrPolyline = computed(() => this.toPolyline(this.fhrPointsAttr()));
   readonly dilationPolyline = computed(() => this.toPolyline(this.dilationPointsAttr()));
   readonly descentPolyline = computed(() => this.toPolyline(this.descentPointsAttr()));
 
@@ -291,7 +469,10 @@ export class PartographChartComponent {
     }),
   );
 
-  private pointsFor(value: (entry: PartographEntryResponse) => number | null): ChartPoint[] {
+  private pointsFor(
+    value: (entry: PartographEntryResponse) => number | null,
+    yOf: (value: number) => number = (cm) => this.yFor(cm),
+  ): ChartPoint[] {
     return this.entries()
       .filter(
         (entry) =>
@@ -303,7 +484,7 @@ export class PartographChartComponent {
         hours: entry.hoursSinceActivePhaseStart as number,
         value: value(entry) as number,
         x: this.xFor(entry.hoursSinceActivePhaseStart as number),
-        y: this.yFor(value(entry) as number),
+        y: yOf(value(entry) as number),
       }))
       .sort((a, b) => a.hours - b.hours);
   }
@@ -318,7 +499,19 @@ export class PartographChartComponent {
   }
 
   private yFor(cm: number): number {
-    const plotHeight = this.height - this.padTop - this.padBottom;
-    return this.padTop + (1 - cm / this.maxCm) * plotHeight;
+    return this.padTop + (1 - cm / this.maxCm) * this.cervixHeight;
+  }
+
+  /** Clamped to the strip so an out-of-range reading stays visible at its edge. */
+  fhrYFor(bpm: number): number {
+    const clamped = Math.min(this.fhrMax, Math.max(this.fhrMin, bpm));
+    return (
+      this.fhrTop + (1 - (clamped - this.fhrMin) / (this.fhrMax - this.fhrMin)) * this.fhrHeight
+    );
+  }
+
+  private contractionYFor(count: number): number {
+    const clamped = Math.min(this.maxContractions, Math.max(0, count));
+    return this.contractionTop + (1 - clamped / this.maxContractions) * this.contractionHeight;
   }
 }

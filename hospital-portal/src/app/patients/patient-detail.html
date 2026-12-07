@@ -735,6 +735,20 @@
     <!-- ═══ Chart Review Tab ═══ -->
     <!-- QA D2583 (r65): the nursing care notes on the chart, each open to an addendum. -->
     @if (activeTab() === 'nursing-notes' && canReadNursingNotes()) {
+      <!-- QA D6008: the care note is written from the record, in the nurse station's own form. -->
+      @if (canCreateIn('nursing-notes')) {
+        <div class="tab-toolbar">
+          <a
+            class="btn-primary"
+            routerLink="/nurse-station"
+            [queryParams]="nurseStationQuery('care-note', 'nursing-notes')"
+            data-testid="record-care-note"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">edit_note</span>
+            {{ 'NURSING_NOTES.NEW' | translate }}
+          </a>
+        </div>
+      }
       <app-nursing-notes-panel
         [patientId]="p.id"
         [hospitalId]="scopedHospitalId()"
@@ -758,6 +772,20 @@
       </div>
     }
     @if (activeTab() === 'vitals' && canViewVitals() && vitalsScoped()) {
+      <!-- QA D6008: the vitals are recorded from the record, in the nurse station's own form. -->
+      @if (canCreateIn('vitals')) {
+        <div class="tab-toolbar">
+          <a
+            class="btn-primary"
+            routerLink="/nurse-station"
+            [queryParams]="nurseStationQuery('vitals', 'vitals')"
+            data-testid="record-vitals"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">monitor_heart</span>
+            {{ 'NURSE.RECORD_VITALS' | translate }}
+          </a>
+        </div>
+      }
       @if (vitalsWithheld()) {
         <p class="info-row" role="note" data-testid="vitals-withheld">
           {{ 'CHART.LIST_WITHHELD' | translate }}

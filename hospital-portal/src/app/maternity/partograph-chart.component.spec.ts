@@ -8,6 +8,8 @@ function point(
   hours: number | null,
   dilation: number | null,
   descent: number | null = null,
+  fhr: number | null = null,
+  contractions: number | null = null,
 ): PartographEntryResponse {
   return {
     id: 'pe-' + hours,
@@ -17,12 +19,12 @@ function point(
     documentedAt: '2026-08-20T08:00:00',
     lateEntry: false,
     recordedByStaffName: null,
-    fetalHeartRateBpm: null,
+    fetalHeartRateBpm: fhr,
     liquorColour: null,
     mouldingDegree: null,
     cervicalDilationCm: dilation,
     descentFifths: descent,
-    contractionsPerTenMinutes: null,
+    contractionsPerTenMinutes: contractions,
     contractionDurationSeconds: null,
     oxytocinDropsPerMinute: null,
     drugsGiven: null,
@@ -100,5 +102,50 @@ describe('PartographChartComponent', () => {
     const fixture = create([point(1, 6, 3)]);
     expect(fixture.componentInstance.descentPointsAttr().length).toBe(1);
     expect(fixture.componentInstance.descentPointsAttr()[0].value).toBe(3);
+  });
+
+  it('QA D6101: with nothing to plot, the frame, the WHO lines and a hint are drawn', () => {
+    const fixture = create([point(null, 3, null, 140, 2)]); // latent phase only
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('svg')).not.toBeNull();
+    expect(host.querySelector('text.alert-label')).not.toBeNull();
+    expect(host.querySelector('text.action-label')).not.toBeNull();
+    expect(host.querySelector('rect.fhr-band')).not.toBeNull();
+    expect(host.querySelector('[data-testid="partograph-empty"]')).not.toBeNull();
+    expect(fixture.componentInstance.isEmpty()).toBeTrue();
+  });
+
+  it('a recorded zero contractions is drawn, not left blank', () => {
+    const fixture = create([point(1, 5, 4, 150, 0)]);
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelectorAll('line.contraction-zero').length).toBe(1);
+  });
+
+  it('QA D6101: plots the fetal heart rate and the contractions on their own strips', () => {
+    const fixture = create([point(1, 5, 4, 150, 3), point(2, 6, 3, 100, 4)]);
+    const chart = fixture.componentInstance;
+    const host = fixture.nativeElement as HTMLElement;
+    expect(chart.fhrPointsAttr().length).toBe(2);
+    expect(chart.contractionPointsAttr().length).toBe(2);
+    expect(host.querySelectorAll('circle.fhr-point').length).toBe(2);
+    expect(host.querySelectorAll('rect.contraction-bar').length).toBe(2);
+    expect(host.querySelector('[data-testid="partograph-empty"]')).toBeNull();
+    // The heart-rate strip sits above the cervicogram, the contractions below it.
+    for (const p of chart.fhrPointsAttr()) {
+      expect(p.y).toBeGreaterThanOrEqual(chart.fhrTop);
+      expect(p.y).toBeLessThanOrEqual(chart.fhrTop + chart.fhrHeight);
+    }
+    for (const p of chart.contractionPointsAttr()) {
+      expect(p.y).toBeGreaterThanOrEqual(chart.contractionTop);
+    }
+    // A bradycardia reads below the normal band.
+    const slow = chart.fhrPointsAttr().find((p) => p.value === 100);
+    expect(slow!.y).toBeGreaterThan(chart.fhrYFor(chart.fhrNormalLow));
+  });
+
+  it('QA D6101: a heart rate off the strip is drawn at its edge, never outside the frame', () => {
+    const chart = create([]).componentInstance;
+    expect(chart.fhrYFor(300)).toBe(chart.fhrTop);
+    expect(chart.fhrYFor(20)).toBe(chart.fhrTop + chart.fhrHeight);
   });
 });

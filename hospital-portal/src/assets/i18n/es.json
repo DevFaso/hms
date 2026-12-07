@@ -307,6 +307,7 @@
     "OXYTOCIN_DROPS": "Oxitocina (gotas/min)",
     "PARTOGRAPH": "Partograma",
     "PARTOGRAPH_ARIA": "Partograma OMS con {{count}} mediciones de dilatación frente a las líneas de alerta y acción",
+    "PARTOGRAPH_EMPTY": "Todavía no hay nada trazado. Las curvas (frecuencia cardiaca fetal, dilatación, descenso, contracciones) y las líneas de alerta y acción empiezan en la primera dilatación de 4 cm o más, inicio de la fase activa. Las observaciones anteriores permanecen en la tabla.",
     "PERINEUM": "Periné",
     "PLACENTA_COMPLETE": "Placenta completa",
     "PLACENTA_TIME": "Alumbramiento de la placenta a las",
@@ -5927,6 +5928,7 @@
     "BALANCE": "Balance",
     "BED": "Cama",
     "BEDS_AVAILABLE": "Camas disponibles",
+    "RECORD_PATIENT_LOAD_FAILED": "No se pudo cargar el paciente: el formulario no se abrió.",
     "THIS_PATIENT": "este paciente",
     "BLOOD_GLUCOSE": "Glucosa en sangre",
     "BLOOD_GLUCOSE_UNIT": "Unidad de glucemia",
@@ -15985,6 +15987,7 @@
     "ADDENDUM_SAVED": "Complemento guardado bajo la nota de cuidados.",
     "ADDENDUM_FAILED": "No se pudo guardar el complemento.",
     "EMPTY_PATIENT": "Aún no hay notas de cuidados para este paciente.",
+    "NEW": "Nueva nota de cuidados",
     "TAB": "Notas de cuidados",
     "OPEN": "Notas"
   },
