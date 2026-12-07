@@ -43,8 +43,8 @@ public class InBasketMapper {
                 .itemType(item.getItemType() != null ? item.getItemType().name() : null)
                 .priority(item.getPriority() != null ? item.getPriority().name() : null)
                 .status(item.getStatus() != null ? item.getStatus().name() : null)
-                .title(rendered(item, item.getTitleKey(), item.getTitleArgs(), item.getTitle(), locale))
-                .body(rendered(item, item.getBodyKey(), item.getBodyArgs(), item.getBody(), locale))
+                .title(rendered(item, item.getTitleKey(), item.getTitleArgs(), item.getTitle(), locale, true))
+                .body(rendered(item, item.getBodyKey(), item.getBodyArgs(), item.getBody(), locale, false))
                 .referenceId(item.getReferenceId())
                 .referenceType(item.getReferenceType())
                 .encounterId(item.getEncounter() != null ? item.getEncounter().getId() : null)
@@ -58,11 +58,12 @@ public class InBasketMapper {
                 .build();
     }
 
-    private String rendered(InBasketItem item, String key, List<Object> args, String stored, Locale locale) {
-        if (key == null || localizer == null || locale == null) {
+    private String rendered(InBasketItem item, String key, List<Object> args, String stored, Locale locale, boolean title) {
+        if (localizer == null || locale == null) {
             return stored;
         }
         try {
+            if (key == null) return LegacyBloodStockAlertText.render(item, stored, title, localizer, locale);
             return localizer.render(key, args, locale);
         } catch (RuntimeException ex) {
             log.warn("In-basket item {} kept its stored text: key {} did not render ({})",

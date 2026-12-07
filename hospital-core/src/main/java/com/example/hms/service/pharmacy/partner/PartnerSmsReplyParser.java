@@ -52,6 +52,8 @@ public class PartnerSmsReplyParser {
     /** The instructed reply as the offer prints it, inside a longer message. */
     private static final Pattern INSTRUCTED_FORM = Pattern.compile("«\\s*([123])\\s+" + REF + "\\s*»");
 
+    private static final Pattern GSM_QUOTED_REPLY = Pattern.compile("\"\\s*([123])\\s+" + REF + "\\s*\"");
+
     /** The offer's own prefix, used only to work out which prescription a message is about. */
     private static final Pattern OFFER_REFERENCE = Pattern.compile("(?i)hms\\s+rx\\s+" + REF);
 
@@ -112,7 +114,8 @@ public class PartnerSmsReplyParser {
      * offer carries both codes for the same reference, so it decides nothing.
      */
     private static Optional<ParsedReply> instructedForm(String rawBody) {
-        Matcher m = INSTRUCTED_FORM.matcher(rawBody);
+        String pairedQuotes = GSM_QUOTED_REPLY.matcher(rawBody).replaceAll("« $1 $2 »");
+        Matcher m = INSTRUCTED_FORM.matcher(pairedQuotes);
         ParsedReply found = null;
         while (m.find()) {
             ParsedReply candidate = reply(m.group(1), m.group(2));

@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { PortalWriteDirective } from '../portal-write.directive';
 import {
   Component,
@@ -11,7 +12,6 @@ import {
   signal,
 } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { RoiRequest, RoiRequestKind } from '../../services/roi.service';
@@ -31,10 +31,10 @@ import { blobRefusalReason } from '../../shared/blob-refusal';
   selector: 'app-record-rights',
   standalone: true,
   imports: [
+    DateTimePipe,
     PortalWriteDirective,
     FormsModule,
     TranslateModule,
-    DatePipe,
     ServerTimePipe,
     SubmitGuardDirective,
   ],
@@ -136,12 +136,12 @@ import { blobRefusalReason } from '../../shared/blob-refusal';
             </h4>
             <p>
               {{ statusKey(request.status) | translate }} ·
-              {{ request.requestedOn | serverTime | date: 'mediumDate' }}
+              {{ request.requestedOn | serverTime | dateTime: 'date' }}
             </p>
             @if (request.dueOn) {
               <p>
                 {{ 'RECORD_RIGHTS.TARGET' | translate }}
-                {{ request.dueOn | serverTime | date: 'mediumDate' }}
+                {{ request.dueOn | serverTime | dateTime: 'date' }}
               </p>
             }
             <p>{{ request.purpose }}</p>
@@ -153,7 +153,7 @@ import { blobRefusalReason } from '../../shared/blob-refusal';
             }
             @if (request.decidedAt) {
               <p>
-                {{ request.decidedAt | serverTime | date: 'short' }} ·
+                {{ request.decidedAt | serverTime | dateTime: 'dateTime' }} ·
                 {{ request.decidedByName || ('COMMON.UNKNOWN' | translate) }}
               </p>
             }
@@ -170,7 +170,7 @@ import { blobRefusalReason } from '../../shared/blob-refusal';
               @if (request.copyAvailableUntil) {
                 <p>
                   {{ 'RECORD_RIGHTS.DOWNLOAD_UNTIL' | translate }}
-                  {{ request.copyAvailableUntil | serverTime | date: 'mediumDate' }}
+                  {{ request.copyAvailableUntil | serverTime | dateTime: 'date' }}
                 </p>
               }
             } @else if (request.copyDownloadable === false) {

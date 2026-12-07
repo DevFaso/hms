@@ -886,9 +886,7 @@
                                   | translate
                                     : {
                                         date:
-                                          (r.estimatedRestockDate
-                                          | serverTime
-                                          | date: 'mediumDate'),
+                                          (r.estimatedRestockDate | serverTime | dateTime: 'date'),
                                       }
                               }}</span>
                             }

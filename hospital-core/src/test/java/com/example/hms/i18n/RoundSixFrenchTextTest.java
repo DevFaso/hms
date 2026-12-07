@@ -70,7 +70,7 @@ class RoundSixFrenchTextTest {
         // QA D825: the status as people read it, as ReceptionServiceImpl now passes it.
         assertThat(new BusinessException("reception.checkin.notEligible",
                 com.example.hms.enums.AppointmentStatus.labelOf(com.example.hms.enums.AppointmentStatus.COMPLETED)).getMessage())
-            .isEqualTo("Enregistrement de l'arrivée impossible : le rendez-vous est au statut Terminé. "
+            .isEqualTo("Enregistrement de l’arrivée impossible : le rendez-vous est au statut Terminé. "
                 + "Seuls les rendez-vous planifiés ou confirmés peuvent être enregistrés.");
     }
 
@@ -90,7 +90,7 @@ class RoundSixFrenchTextTest {
         ConflictException phone = ReflectionTestUtils.invokeMethod(UserServiceImpl.class, "conflictFor", "phone", "+22670000000", live);
         assertThat(email).isNotNull();
         assertThat(phone).isNotNull();
-        assertThat(email.getMessage()).isEqualTo("email:L'e-mail « a@b.test » est déjà enregistré.");
+        assertThat(email.getMessage()).isEqualTo("email:L’e-mail « a@b.test » est déjà enregistré.");
         assertThat(phone.getMessage()).isEqualTo("phone:Le numéro de téléphone « +22670000000 » est déjà enregistré.");
     }
 

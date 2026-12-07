@@ -1,3 +1,5 @@
+import { ReferenceProviderPipe } from './reference-provider.pipe';
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { allRows } from '../shared/all-pages';
 import { InlineDiscardAskComponent } from '../shared/a11y/inline-discard-ask.component';
 import { InlineSubFormDirective } from '../shared/a11y/inline-sub-form.directive';
@@ -183,6 +185,7 @@ const RELEASE_FIELD_IDS = ['relName', 'relEnvironment', 'relStartsAt', 'relEndsA
   selector: 'app-platform',
   standalone: true,
   imports: [
+    DateTimePipe,
     PluralPipe,
     InlineDiscardAskComponent,
     InlineSubFormDirective,
@@ -193,6 +196,7 @@ const RELEASE_FIELD_IDS = ['relName', 'relEnvironment', 'relStartsAt', 'relEndsA
     TranslateModule,
     EnumLabelPipe,
     OrgTextPipe,
+    ReferenceProviderPipe,
     SubmitGuardDirective,
     ModalDialogDirective,
   ],

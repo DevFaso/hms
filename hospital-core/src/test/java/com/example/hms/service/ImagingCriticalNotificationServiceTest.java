@@ -143,7 +143,7 @@ class ImagingCriticalNotificationServiceTest {
         ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
         verify(notificationService).created(
             message.capture(), eq("dr.ordering"), eq("CRITICAL_IMAGING_FINDING"));
-        assertThat(message.getValue()).contains("Résultat d'imagerie critique");
+        assertThat(message.getValue()).contains("Résultat d’imagerie critique");
         assertThat(report.getCriticalNotifiedAt()).isNotNull();
     }
 
@@ -170,7 +170,7 @@ class ImagingCriticalNotificationServiceTest {
 
         ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
         verify(notificationService).created(message.capture(), anyString(), anyString());
-        assertThat(message.getValue()).contains("Examen d'imagerie").doesNotContain("null");
+        assertThat(message.getValue()).contains("Examen d’imagerie").doesNotContain("null");
     }
 
     @Test
@@ -381,7 +381,7 @@ class ImagingCriticalNotificationServiceTest {
         verify(notificationService, times(2)).created(toPrescriber.capture(), eq("dr.ordering"),
             eq("CRITICAL_IMAGING_FINDING_ESCALATION"));
         assertThat(toPrescriber.getAllValues()).allSatisfy(text -> assertThat(text)
-            .startsWith("ESCALADE — résultat d'imagerie critique non acquitté :")
+            .startsWith("ESCALADE — résultat d’imagerie critique non acquitté :")
             .doesNotContain("couverture"));
     }
 

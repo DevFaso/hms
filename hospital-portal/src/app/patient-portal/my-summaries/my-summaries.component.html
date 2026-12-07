@@ -30,8 +30,10 @@
           >
             <div class="avs-header-left">
               <div class="avs-date-badge">
-                <span class="avs-month">{{ s.encounterDate | serverTime | date: 'MMM' }}</span>
-                <span class="avs-day">{{ s.encounterDate | serverTime | date: 'd' }}</span>
+                <span class="avs-month">{{
+                  s.encounterDate | serverTime | dateTime: 'month'
+                }}</span>
+                <span class="avs-day">{{ s.encounterDate | serverTime | dateTime: 'day' }}</span>
               </div>
               <div class="avs-header-info">
                 <span class="avs-provider">{{ s.providerName }}</span>
@@ -196,7 +198,7 @@
                   <h4>{{ 'PORTAL.SUMMARIES.FOLLOW_UP' | translate }}</h4>
                   <p>
                     {{ 'PORTAL.SUMMARIES.SCHEDULED_FOR' | translate }}
-                    {{ s.followUpDate | serverTime | date: 'mediumDate' }}
+                    {{ s.followUpDate | serverTime | dateTime: 'date' }}
                   </p>
                 </div>
               }

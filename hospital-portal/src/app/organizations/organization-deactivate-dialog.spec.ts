@@ -56,7 +56,7 @@ describe('Super-admin confirmations that keep the record (QA r82 D4705)', () => 
       it(`${language} ${key} is present and promises no permanent deletion`, () => {
         const text = lookup(bundle as Bundle, key);
         expect(text).withContext(`${language} ${key}`).not.toBe('');
-        // "Rien n'est supprimé" / "Nothing is deleted" say the opposite: drop them first.
+        // "Rien n’est supprimé" / "Nothing is deleted" say the opposite: drop them first.
         const claims = text.replace(
           /rien n'est supprimé|nothing is deleted|no se elimina nada/gi,
           '',
@@ -108,7 +108,7 @@ describe('OrganizationListComponent — the deactivate dialog says what happens 
 
     const dialog = (fixture.nativeElement as HTMLElement).querySelector('dialog') as HTMLElement;
     const text = dialog.textContent ?? '';
-    expect(text).toContain("Rien n'est supprimé");
+    expect(text).toContain('Rien n’est supprimé');
     expect(text).not.toMatch(/définitivement|irréversible/);
     expect(dialog.querySelector('.btn-danger')?.textContent?.trim()).toBe('Désactiver');
     const link = dialog.querySelector<HTMLAnchorElement>(

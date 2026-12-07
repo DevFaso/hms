@@ -1,3 +1,6 @@
+import { registerLocaleData } from '@angular/common';
+import localeFr from '@angular/common/locales/fr';
+
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -48,6 +51,8 @@ function mockPage(items: InBasketItem[] = [mockItem()]): InBasketPage {
 
 import { UrgentAlertsService } from '../../services/urgent-alerts.service';
 import { UrgentAlertsStub, urgentAlertsStub } from '../../testing/urgent-alerts.stub';
+
+registerLocaleData(localeFr);
 
 describe('InBasketPanelComponent', () => {
   let component: InBasketPanelComponent;

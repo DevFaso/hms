@@ -195,7 +195,7 @@
                 'STORYBOARD.LAST_VISIT'
                   | translate
                     : {
-                        date: (last.encounterDate | serverTime | date: 'shortDate' | dash),
+                        date: (last.encounterDate | serverTime | dateTime: 'tableDate' | dash),
                         department: (last.departmentName | dash),
                       }
               }}
@@ -232,7 +232,7 @@
                     }
                     @if (d.effectiveDate) {
                       <span class="storyboard__chip-detail">{{
-                        d.effectiveDate | serverTime | date: 'mediumDate'
+                        d.effectiveDate | serverTime | dateTime: 'date'
                       }}</span>
                     }
                   </li>

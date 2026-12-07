@@ -17,7 +17,7 @@
             | translate
               : {
                   name: confirmation.displayName || candidate()?.displayName || '',
-                  time: (confirmation.expiresAt | serverTime | date: 'shortTime'),
+                  time: (confirmation.expiresAt | serverTime | dateTime: 'time'),
                 }
         }}
       </p>

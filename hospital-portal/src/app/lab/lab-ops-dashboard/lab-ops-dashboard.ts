@@ -1,5 +1,5 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
-import { DatePipe } from '@angular/common';
 import {
   Component,
   computed,
@@ -36,7 +36,7 @@ interface StatusRow {
 @Component({
   selector: 'app-lab-ops-dashboard',
   standalone: true,
-  imports: [MeasurePipe, DatePipe, ServerTimePipe, RouterModule, TranslateModule],
+  imports: [DateTimePipe, MeasurePipe, ServerTimePipe, RouterModule, TranslateModule],
   templateUrl: './lab-ops-dashboard.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './lab-ops-dashboard.scss',

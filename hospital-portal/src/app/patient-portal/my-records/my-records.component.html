@@ -21,7 +21,7 @@
           @if (summary()!.profile.dateOfBirth) {
             <span class="profile-stat"
               >{{ 'PORTAL.RECORDS.DATE_OF_BIRTH' | translate }}{{ 'COMMON.COLON' | translate }}
-              {{ summary()!.profile.dateOfBirth | serverTime | date: 'mediumDate' }}</span
+              {{ summary()!.profile.dateOfBirth | serverTime | dateTime: 'date' }}</span
             >
           }
           <!-- QA D3901: the laboratory's group; a typed one is labelled « non vérifié ». -->
@@ -106,7 +106,7 @@
               <div class="card-item" [class.card-item-abnormal]="l.isAbnormal">
                 <span class="card-item-name">{{ l.testName }}</span>
                 <span class="card-item-detail">{{
-                  l.collectedDate | serverTime | date: 'mediumDate'
+                  l.collectedDate | serverTime | dateTime: 'date'
                 }}</span>
               </div>
             }
@@ -169,7 +169,7 @@
               <div class="card-item">
                 <span class="card-item-name">{{ im.vaccineName }}</span>
                 <span class="card-item-detail">{{
-                  im.dateAdministered | serverTime | date: 'mediumDate'
+                  im.dateAdministered | serverTime | dateTime: 'date'
                 }}</span>
               </div>
             }

@@ -69,7 +69,7 @@
       @if (logoutPanel().result; as r) {
         <p class="result-success" data-test="logout-success">
           {{ r.message }}
-          <em>({{ r.takenAt | serverTime | date: 'short' }})</em>
+          <em>({{ r.takenAt | serverTime | dateTime: 'dateTime' }})</em>
         </p>
       }
     </section>

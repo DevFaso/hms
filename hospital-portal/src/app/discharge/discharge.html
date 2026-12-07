@@ -176,7 +176,7 @@
                 <tr>
                   <td>{{ a.patientName }}</td>
                   <td>{{ a.nurseName }}</td>
-                  <td>{{ a.requestedAt | serverTime | date: 'short' }}</td>
+                  <td>{{ a.requestedAt | serverTime | dateTime: 'dateTime' }}</td>
                   <td class="note-cell">
                     @if (a.nurseSummary) {
                       <details>
@@ -350,7 +350,7 @@
               @for (s of visibleSummaries(); track s.id) {
                 <tr>
                   <td>{{ s.patientName }}</td>
-                  <td>{{ s.dischargeDate | serverTime | date: 'mediumDate' }}</td>
+                  <td>{{ s.dischargeDate | serverTime | dateTime: 'date' }}</td>
                   <td>{{ 'DISCHARGE.DISPOSITION_' + s.disposition | translate }}</td>
                   <td>{{ s.dischargingProviderName }}</td>
                   <td>
@@ -983,7 +983,7 @@
         <div class="view-section">
           <h4>{{ 'DISCHARGE.DISCHARGE_DATE' | translate }}</h4>
           <p>
-            {{ s.dischargeDate | serverTime | date: 'mediumDate' }} —
+            {{ s.dischargeDate | serverTime | dateTime: 'date' }} —
             {{ 'DISCHARGE.DISPOSITION_' + s.disposition | translate }}
             @if (s.isFinalized) {
               <span class="finalized-badge">{{ 'DISCHARGE.FINALIZED' | translate }}</span>
@@ -1035,7 +1035,7 @@
                 <li>
                   {{ t.testType }}{{ 'COMMON.COLON' | translate }} {{ t.testName }}
                   @if (t.expectedResultDate) {
-                    ({{ t.expectedResultDate | serverTime | date: 'mediumDate' }})
+                    ({{ t.expectedResultDate | serverTime | dateTime: 'date' }})
                   }
                 </li>
               }
@@ -1057,7 +1057,7 @@
                     · {{ f.providerName }}
                   }
                   @if (f.appointmentDate) {
-                    ({{ f.appointmentDate | serverTime | date: 'mediumDate' }})
+                    ({{ f.appointmentDate | serverTime | dateTime: 'date' }})
                   }
                 </li>
               }
@@ -1067,7 +1067,9 @@
         @if (s.providerSignature) {
           <div class="view-section">
             <h4>{{ 'DISCHARGE.SIGNED_BY' | translate }}</h4>
-            <p>{{ s.providerSignature }} — {{ s.finalizedAt | serverTime | date: 'short' }}</p>
+            <p>
+              {{ s.providerSignature }} — {{ s.finalizedAt | serverTime | dateTime: 'dateTime' }}
+            </p>
           </div>
         }
       </div>

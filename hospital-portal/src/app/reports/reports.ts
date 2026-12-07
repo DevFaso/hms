@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import {
   Component,
   ElementRef,
@@ -107,6 +108,7 @@ export interface RunNotice {
   selector: 'app-reports',
   standalone: true,
   imports: [
+    DateTimePipe,
     SubmitGuardDirective,
     ServerTimePipe,
     PluralKeyPipe,

@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { refusalReason } from '../../shared/refusal-reason';
 import {
   Component,
@@ -7,7 +8,6 @@ import {
   signal,
   ChangeDetectionStrategy,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { TranslateModule } from '@ngx-translate/core';
 import {
   CareTeamDTO,
@@ -26,7 +26,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 @Component({
   selector: 'app-my-care-team',
   standalone: true,
-  imports: [ServerTimePipe, DatePipe, TranslateModule],
+  imports: [DateTimePipe, ServerTimePipe, TranslateModule],
   templateUrl: './my-care-team.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrls: ['./my-care-team.component.scss', '../patient-portal-pages.scss'],

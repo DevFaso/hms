@@ -84,7 +84,7 @@
             <td>
               {{
                 p.introduction?.expectedDueDate
-                  ? (p.introduction.expectedDueDate | serverTime | date: 'mediumDate')
+                  ? (p.introduction.expectedDueDate | serverTime | dateTime: 'date')
                   : '—'
               }}
             </td>
@@ -206,7 +206,7 @@
             {{ 'MATERNITY.EDD' | translate }}{{ 'COMMON.COLON' | translate }}
             {{
               p.introduction?.expectedDueDate
-                ? (p.introduction.expectedDueDate | serverTime | date: 'mediumDate')
+                ? (p.introduction.expectedDueDate | serverTime | dateTime: 'date')
                 : '—'
             }}
             · {{ 'BIRTH_PLAN.PLACE' | translate }}{{ 'COMMON.COLON' | translate }}

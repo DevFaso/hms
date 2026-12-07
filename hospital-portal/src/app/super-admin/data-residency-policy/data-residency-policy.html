@@ -81,7 +81,7 @@
                 {{ row.targetDeploymentUrl || ('REGION_POLICY.LOCAL_DEPLOYMENT' | translate) }}
               </td>
               <td class="updated-cell">
-                <div>{{ row.updatedAt | serverTime | date: 'short' }}</div>
+                <div>{{ row.updatedAt | serverTime | dateTime: 'dateTime' }}</div>
                 <small>{{
                   isSystemActor(row.updatedBy)
                     ? ('REGION_POLICY.SYSTEM_ACTOR' | translate)

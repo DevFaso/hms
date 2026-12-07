@@ -92,7 +92,7 @@
               <td>{{ 'ULTRASOUND.TYPE_' + o.scanType | translate }}</td>
               <td>{{ o.gestationalAgeAtOrder ?? '—' }}</td>
               <td>
-                {{ o.scheduledDate ? (o.scheduledDate | serverTime | date: 'mediumDate') : '—' }}
+                {{ o.scheduledDate ? (o.scheduledDate | serverTime | dateTime: 'date') : '—' }}
                 {{ o.scheduledTime || '' }}
               </td>
               <td>{{ o.priority || 'ROUTINE' | enumLabel: 'imagingOrderPriority' }}</td>
@@ -163,7 +163,7 @@
         <tbody>
           @for (r of reports(); track r.id) {
             <tr class="data-row">
-              <td>{{ r.scanDate ? (r.scanDate | serverTime | date: 'mediumDate') : '—' }}</td>
+              <td>{{ r.scanDate ? (r.scanDate | serverTime | dateTime: 'date') : '—' }}</td>
               <td>{{ r.gestationalAgeAtScan ?? '—' }}</td>
               <td>
                 <span class="{{ findingClass(r.findingCategory) }}">
@@ -280,7 +280,7 @@
                 }}
               </span>
               @if (rep.scanDate) {
-                · {{ rep.scanDate | serverTime | date: 'mediumDate' }}
+                · {{ rep.scanDate | serverTime | dateTime: 'date' }}
               }
               @if (rep.fetalHeartRate) {
                 · FHR {{ rep.fetalHeartRate }}

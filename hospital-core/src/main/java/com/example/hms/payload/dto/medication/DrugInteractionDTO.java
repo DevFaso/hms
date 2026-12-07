@@ -48,6 +48,13 @@ public class DrugInteractionDTO {
     @Size(max = 255)
     private String drug2Name;
 
+    /** Reader-language catalogue names. Stored names above remain the edit payload. */
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    private String displayDrug1Name;
+
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    private String displayDrug2Name;
+
     // Interaction details
     @NotNull(message = "{drugInteraction.severity.required}")
     private InteractionSeverity severity;

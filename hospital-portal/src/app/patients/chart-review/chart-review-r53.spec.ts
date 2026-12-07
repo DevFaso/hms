@@ -21,7 +21,7 @@ import fr from '../../../assets/i18n/fr.json';
  * QA r53 imaging, the patient chart (D1924, D1926): an addendum hid the
  * signed conclusion and the report could not be opened; the card showed
  * « Sans objet », dropped the exam's time and said « Urgente » and
- * « Impression » where Imagerie says « Urgent » and « Conclusion ».
+ * « Impression » where Imagerie says « Urgente » and « Conclusion ».
  */
 function imagingChart(entry: Partial<ChartReviewImaging>): ChartReview {
   return {
@@ -168,7 +168,7 @@ describe('ChartReviewComponent — r53 imaging card', () => {
   });
 
   describe('D1926: the card reads as Imagerie does', () => {
-    it('hides « Sans objet », keeps the time, and says « Urgent »', () => {
+    it('hides « Sans objet », keeps the time, and says « Urgente »', () => {
       const panel = setUp(
         imagingChart({ scheduledFor: '2026-11-20T10:00:00', scheduledTime: '10:00' }),
       );
@@ -178,7 +178,7 @@ describe('ChartReviewComponent — r53 imaging card', () => {
       expect(scheduled.textContent).toContain('10:00');
       expect(scheduled.textContent).toContain('20 nov. 2026');
       const priority = panel.querySelector('[data-testid="chart-review-imaging-priority"]')!;
-      expect(priority.textContent!.trim()).toBe('· Urgent');
+      expect(priority.textContent!.trim()).toBe('· Urgente');
     });
 
     it('a day with no time is a day', () => {

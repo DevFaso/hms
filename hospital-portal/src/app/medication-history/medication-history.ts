@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { CountUnitPipe } from '../shared/pipes/count-unit.pipe';
 import {
   ChangeDetectionStrategy,
@@ -45,6 +46,7 @@ import { missingRequiredMessage } from '../shared/required-fields';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    DateTimePipe,
     CountUnitPipe,
     PhoneFieldDirective,
     SubmitGuardDirective,

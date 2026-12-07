@@ -121,7 +121,11 @@
                 </span>
               </td>
               <td>
-                {{ o.scheduledDatetime ? (o.scheduledDatetime | serverTime | date: 'short') : '—' }}
+                {{
+                  o.scheduledDatetime
+                    ? (o.scheduledDatetime | serverTime | dateTime: 'dateTime')
+                    : '—'
+                }}
               </td>
               <td>
                 @if (o.consentObtained) {

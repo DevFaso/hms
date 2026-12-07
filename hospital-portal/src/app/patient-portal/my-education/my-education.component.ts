@@ -9,7 +9,7 @@ import {
   signal,
   ChangeDetectionStrategy,
 } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import {
@@ -39,7 +39,6 @@ type EducationTab = 'assigned' | 'completed' | 'questions';
     DateTimePipe,
     ServerTimePipe,
     CommonModule,
-    DatePipe,
     FormsModule,
     EnumLabelPipe,
     TranslateModule,

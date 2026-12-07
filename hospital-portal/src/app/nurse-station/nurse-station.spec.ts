@@ -1,3 +1,4 @@
+import { displayDate } from '../shared/pipes/date-time.pipe';
 import { RoleContextService } from '../core/role-context.service';
 import { formatDate } from '@angular/common';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -1830,7 +1831,7 @@ describe('NurseStationComponent — two-tier polling', () => {
     fixture.detectChanges();
     component.activeSection.set('admissions');
     fixture.detectChanges();
-    const expected = formatDate(new Date(Date.UTC(2026, 9, 23, 2, 30)), 'short', 'en-US');
+    const expected = displayDate(new Date(Date.UTC(2026, 9, 23, 2, 30)), 'en-US');
     const cells = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('td')).map(
       (td) => td.textContent?.trim(),
     );

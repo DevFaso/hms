@@ -93,7 +93,7 @@
               </td>
               <td>
                 {{
-                  doc.collectionDate ? (doc.collectionDate | serverTime | date: 'mediumDate') : '—'
+                  doc.collectionDate ? (doc.collectionDate | serverTime | dateTime: 'date') : '—'
                 }}
               </td>
               <td>

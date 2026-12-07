@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -142,6 +143,7 @@ function numberOrNull(value: number | string | null | undefined): number | null 
   selector: 'app-payers',
   standalone: true,
   imports: [
+    DateTimePipe,
     CommonModule,
     FormsModule,
     RouterLink,

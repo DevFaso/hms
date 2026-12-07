@@ -70,10 +70,12 @@
                     </span>
                   </td>
                   <td>
-                    {{ key.expiresOn ? (key.expiresOn | serverTime | date: 'mediumDate') : '—' }}
+                    {{ key.expiresOn ? (key.expiresOn | serverTime | dateTime: 'date') : '—' }}
                   </td>
                   <td>
-                    {{ key.lastUsedAt ? (key.lastUsedAt | serverTime | date: 'short') : '—' }}
+                    {{
+                      key.lastUsedAt ? (key.lastUsedAt | serverTime | dateTime: 'dateTime') : '—'
+                    }}
                   </td>
                   <td class="actions-cell">
                     <div class="cell-box row-actions">
@@ -268,7 +270,7 @@
                                 <td data-testid="delivery-last-attempt">
                                   {{
                                     d.lastAttemptAt
-                                      ? (d.lastAttemptAt | serverTime | date: 'short')
+                                      ? (d.lastAttemptAt | serverTime | dateTime: 'dateTime')
                                       : '—'
                                   }}
                                 </td>
@@ -276,7 +278,9 @@
                                   {{ d.lastError || '—' }}
                                 </td>
                                 <td>
-                                  {{ d.sentAt ? (d.sentAt | serverTime | date: 'short') : '—' }}
+                                  {{
+                                    d.sentAt ? (d.sentAt | serverTime | dateTime: 'dateTime') : '—'
+                                  }}
                                 </td>
                               </tr>
                             }

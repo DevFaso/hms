@@ -52,7 +52,7 @@ import static org.mockito.Mockito.when;
 /**
  * QA D3865 (r77): amoxicilline signed over a documented severe penicillin allergy, with the prescriber's reasoned
  * override, printed as a plain prescription. Every rendering a pharmacy can dispense from now carries the patient's
- * known allergies and, for a line prescribed despite one, « Allergie signalée — prescrit malgré l'allergie : motif ».
+ * known allergies and, for a line prescribed despite one, « Allergie signalée — prescrit malgré l’allergie : motif ».
  *
  * <p>The class, not the instance: each render path is exercised here (the prescriber's ordonnance, the pharmacy's
  * printed copy, the partner pharmacy's offer), in French and English, and a source scan requires every class that
@@ -142,7 +142,7 @@ class PrescriptionRenderAllergyGuardTest {
         String fr = textOf(ordonnance.render(rx, List.of(rx), Locale.FRENCH));
         assertThat(fr)
             .contains("Allergies connues : Pénicilline (sévère)")
-            .contains("Allergie signalée — prescrit malgré l'allergie : " + REASON)
+            .contains("Allergie signalée — prescrit malgré l’allergie : " + REASON)
             .doesNotContain("Latex");
         String en = textOf(ordonnance.render(rx, List.of(rx), Locale.ENGLISH));
         assertThat(en)
@@ -164,7 +164,7 @@ class PrescriptionRenderAllergyGuardTest {
         String fr = textOf(copy.render(rx, Locale.FRENCH));
         assertThat(fr)
             .contains("Allergies connues : Pénicilline (sévère)")
-            .contains("Allergie signalée — prescrit malgré l'allergie : " + REASON);
+            .contains("Allergie signalée — prescrit malgré l’allergie : " + REASON);
         String en = textOf(copy.render(rx, Locale.ENGLISH));
         assertThat(en).contains("Known allergies: Pénicilline (severe)")
             .contains("Allergy flagged — prescribed despite the allergy: " + REASON);
@@ -221,7 +221,7 @@ class PrescriptionRenderAllergyGuardTest {
         rx.setAllergyReviewDecision(AllergyReviewDecision.CONTINUE);
         rx.setAllergyReviewRationale("Tolérance documentée en 2024");
         assertThat(PrescriptionAllergyNotice.overrideLine(rx, Locale.FRENCH))
-            .isEqualTo("Allergie signalée — prescrit malgré l'allergie : Tolérance documentée en 2024");
+            .isEqualTo("Allergie signalée — prescrit malgré l’allergie : Tolérance documentée en 2024");
     }
 
     @Test
@@ -231,7 +231,7 @@ class PrescriptionRenderAllergyGuardTest {
         PrescriptionAllergyNotice.KnownAllergies known = notice.knownAllergies(rx, Locale.FRENCH);
         assertThat(notice.allergiesValue(known, Locale.FRENCH))
             .startsWith("Aucune enregistrée")
-            .contains("d'autres établissements ne sont pas affichées");
+            .contains("d’autres établissements ne sont pas affichées");
     }
 
     @Test

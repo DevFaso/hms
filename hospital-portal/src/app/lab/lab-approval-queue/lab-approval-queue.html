@@ -390,7 +390,7 @@
                     <span
                       ><strong>{{ 'LAB_APPROVAL.STUDIES.DATE_LABEL' | translate }}</strong>
                       {{
-                        study.studyDate ? (study.studyDate | serverTime | date: 'mediumDate') : '—'
+                        study.studyDate ? (study.studyDate | serverTime | dateTime: 'date') : '—'
                       }}</span
                     >
                     @if (study.performedByDisplay) {

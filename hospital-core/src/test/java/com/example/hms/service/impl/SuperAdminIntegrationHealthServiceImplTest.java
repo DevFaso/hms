@@ -164,11 +164,11 @@ class SuperAdminIntegrationHealthServiceImplTest {
         org.springframework.context.i18n.LocaleContextHolder.setLocale(Locale.FRENCH);
         try {
             IntegrationHealthRowDTO row = service.getIntegration("eligibility");
-            assertThat(row.getDisplayName()).isEqualTo("Éligibilité à l'assurance et accord préalable");
+            assertThat(row.getDisplayName()).isEqualTo("Éligibilité à l’assurance et accord préalable");
             assertThat(row.getProvider()).isEqualTo("Connecteur assureur")
                 .doesNotContain("Stub").doesNotContain("Provider");
             assertThat(row.getCapabilities())
-                .containsExactly("Vérification de la couverture", "Demande d'accord préalable");
+                .containsExactly("Vérification de la couverture", "Demande d’accord préalable");
         } finally {
             org.springframework.context.i18n.LocaleContextHolder.resetLocaleContext();
         }

@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { refusalReason } from '../../shared/refusal-reason';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable } from 'rxjs';
@@ -59,6 +60,7 @@ function todayIso(): string {
   selector: 'app-reception-cockpit',
   standalone: true,
   imports: [
+    DateTimePipe,
     DashPipe,
     KeyLabelPipe,
     CommonModule,

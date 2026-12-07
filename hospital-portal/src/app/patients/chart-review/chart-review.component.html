@@ -68,9 +68,9 @@
                 <li class="chart-review__timeline-item">
                   <time class="chart-review__timeline-date" [attr.datetime]="event.occurredAt">
                     @if (event.occurredAt) {
-                      {{ event.occurredAt | serverTime | date: 'mediumDate' }}
+                      {{ event.occurredAt | serverTime | dateTime: 'date' }}
                       <span class="chart-review__timeline-time">{{
-                        event.occurredAt | serverTime | date: 'shortTime'
+                        event.occurredAt | serverTime | dateTime: 'time'
                       }}</span>
                     } @else {
                       —
@@ -170,7 +170,7 @@
               <tbody>
                 @for (e of c.encounters; track e.id) {
                   <tr>
-                    <td>{{ e.encounterDate | serverTime | date: 'mediumDate' }}</td>
+                    <td>{{ e.encounterDate | serverTime | dateTime: 'date' }}</td>
                     <td>
                       {{ e.encounterType ? (e.encounterType | enumLabel: 'encounterType') : '—' }}
                     </td>
@@ -378,7 +378,7 @@
               <tbody>
                 @for (m of c.medications; track m.id) {
                   <tr>
-                    <td>{{ m.createdAt | serverTime | date: 'mediumDate' }}</td>
+                    <td>{{ m.createdAt | serverTime | dateTime: 'date' }}</td>
                     <td>
                       {{ m.medicationName || '—' }}
                       @if (m.controlledSubstance) {
@@ -462,7 +462,7 @@
                       <span data-testid="chart-review-imaging-scheduled">
                         · {{ 'CHART_REVIEW.SCHEDULED' | translate }}{{ 'COMMON.COLON' | translate }}
                         {{
-                          i.scheduledTime ? (sched | dateTime) : (sched | date: 'mediumDate')
+                          i.scheduledTime ? (sched | dateTime) : (sched | dateTime: 'date')
                         }}</span
                       >
                     }
@@ -547,7 +547,7 @@
               <tbody>
                 @for (p of c.procedures; track p.id) {
                   <tr>
-                    <td>{{ p.orderedAt | serverTime | date: 'mediumDate' }}</td>
+                    <td>{{ p.orderedAt | serverTime | dateTime: 'date' }}</td>
                     <td>
                       {{ p.procedureName || '—' }}
                       @if (p.procedureCategory) {

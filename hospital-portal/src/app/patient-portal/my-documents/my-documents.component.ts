@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { PortalWriteDirective } from '../portal-write.directive';
 import { allPages } from '../../shared/all-pages';
 import {
@@ -8,7 +9,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import {
@@ -70,11 +71,11 @@ const DOCUMENT_TYPES = ALL_TYPES.filter((t) => !ISSUED_ONLY.has(t.value));
   selector: 'app-my-documents',
   standalone: true,
   imports: [
+    DateTimePipe,
     PortalWriteDirective,
     SubmitGuardDirective,
     ServerTimePipe,
     CommonModule,
-    DatePipe,
     FormsModule,
     TranslateModule,
   ],

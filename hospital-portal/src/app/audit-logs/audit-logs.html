@@ -11,7 +11,7 @@
     <div class="summary-card">
       <span class="material-symbols-outlined card-icon total">receipt_long</span>
       <div class="card-info">
-        <span class="card-value">{{ totalElements() }}</span>{{ ' ' }}
+        <span class="card-value">{{ totalElements() | number }}</span>{{ ' ' }}
         <span class="card-label">{{ 'AUDIT.TOTAL_EVENTS' | translate }}</span>
       </div>
     </div>
@@ -217,7 +217,10 @@
       </button>
       <span class="pagination-info">
         {{ 'AUDIT.PAGE_OF' | translate: { current: currentPage() + 1, total: totalPages() } }}
-        &nbsp;({{ totalElements() }} {{ 'AUDIT.TOTAL_EVENTS' | translate | lowercase }})
+        &nbsp;({{
+          'AUDIT.EVENTS_TOTAL'
+            | plural: totalElements() : { displayCount: (totalElements() | number) }
+        }})
       </span>
       <button
         class="btn-secondary btn-sm"

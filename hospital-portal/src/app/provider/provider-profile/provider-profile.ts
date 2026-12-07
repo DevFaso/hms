@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -32,10 +32,10 @@ import { PhoneFieldDirective } from '../../shared/forms/phone-field.directive';
   selector: 'app-provider-profile',
   standalone: true,
   imports: [
+    DateTimePipe,
     PhoneFieldDirective,
     SubmitGuardDirective,
     ServerTimePipe,
-    DatePipe,
     FormsModule,
     TranslateModule,
     EnumLabelPipe,

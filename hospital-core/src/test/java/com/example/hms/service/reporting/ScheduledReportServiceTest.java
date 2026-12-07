@@ -158,7 +158,7 @@ class ScheduledReportServiceTest {
             // A French admin reading the history reads French; an English one, English.
             LocaleContextHolder.setLocale(Locale.FRENCH);
             assertThat(ReportRunReason.resolve(run.getErrorMessage()))
-                .contains("accueil.clinique@@example", "n'est pas une adresse e-mail valide");
+                .contains("accueil.clinique@@example", "n’est pas une adresse e-mail valide");
             LocaleContextHolder.setLocale(Locale.ENGLISH);
             assertThat(ReportRunReason.resolve(run.getErrorMessage()))
                 .isEqualTo("\"accueil.clinique@@example\" is not a valid email address.");

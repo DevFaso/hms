@@ -70,10 +70,10 @@
           @for (s of sessions(); track s.id) {
             <tr [attr.data-testid]="'session-' + s.id" [class.unreviewed]="!s.reviewed">
               <td>
-                {{ s.startedAt | serverTime | date: 'short' }}
+                {{ s.startedAt | serverTime | dateTime: 'dateTime' }}
                 <div class="muted">
                   {{ 'BREAK_GLASS_REVIEW.EXPIRES' | translate }}
-                  {{ s.expiresAt | serverTime | date: 'short' }}
+                  {{ s.expiresAt | serverTime | dateTime: 'dateTime' }}
                 </div>
               </td>
               <!-- QA D839: the declarer's name and the patient's name with this
@@ -153,7 +153,8 @@
                     'BREAK_GLASS_REVIEW.OUTCOME_' + s.reviewOutcome | translate
                   }}</span>
                   <div class="muted">
-                    {{ s.reviewedByUserName }} · {{ s.reviewedAt | serverTime | date: 'short' }}
+                    {{ s.reviewedByUserName }} ·
+                    {{ s.reviewedAt | serverTime | dateTime: 'dateTime' }}
                   </div>
                   @if (s.reviewNote) {
                     <div class="muted note">{{ s.reviewNote }}</div>

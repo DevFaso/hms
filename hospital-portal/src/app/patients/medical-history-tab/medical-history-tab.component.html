@@ -144,7 +144,7 @@
           <p class="notes-block">{{ s.additionalNotes }}</p>
         }
         <p class="muted">
-          v{{ s.versionNumber ?? 1 }} — {{ s.recordedDate | serverTime | date: 'mediumDate' }}
+          v{{ s.versionNumber ?? 1 }} — {{ s.recordedDate | serverTime | dateTime: 'date' }}
           @if (s.recordedByName) {
             — {{ s.recordedByName }}
           }
@@ -311,7 +311,7 @@
                 <td>
                   {{
                     im.administrationDate
-                      ? (im.administrationDate | serverTime | date: 'mediumDate')
+                      ? (im.administrationDate | serverTime | dateTime: 'date')
                       : '—'
                   }}
                   @if (im.sourceOfRecord && im.sourceOfRecord !== 'GIVEN_HERE') {
@@ -326,9 +326,7 @@
                 <td>{{ (im.status | enumLabel: 'immunizationStatus') || '—' }}</td>
                 <td>
                   {{
-                    im.nextDoseDueDate
-                      ? (im.nextDoseDueDate | serverTime | date: 'mediumDate')
-                      : '—'
+                    im.nextDoseDueDate ? (im.nextDoseDueDate | serverTime | dateTime: 'date') : '—'
                   }}
                   @if (isOverdue(im)) {
                     <span class="flag-badge danger">{{ 'MED_HISTORY.OVERDUE' | translate }}</span>

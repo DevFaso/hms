@@ -310,7 +310,7 @@
               'PRE_CHECKIN.DATE_AT_TIME'
                 | translate
                   : {
-                      date: (appointment?.date | serverTime | date: 'fullDate'),
+                      date: (appointment?.date | serverTime | dateTime: 'fullDate'),
                       time: (appointment?.startTime | clockTime),
                     }
             }}

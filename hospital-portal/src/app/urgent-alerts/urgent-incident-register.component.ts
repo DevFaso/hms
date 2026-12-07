@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -7,7 +8,6 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { RoleContextService } from '../core/role-context.service';
@@ -101,7 +101,7 @@ export function groupCases(lines: UrgentAlertIncident[]): IncidentCase[] {
 @Component({
   selector: 'app-urgent-incident-register',
   standalone: true,
-  imports: [TranslateModule, DatePipe, RouterLink, PageHeaderComponent, ServerTimePipe],
+  imports: [DateTimePipe, TranslateModule, RouterLink, PageHeaderComponent, ServerTimePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="incident-page" data-testid="urgent-incident-register">
@@ -210,7 +210,7 @@ export function groupCases(lines: UrgentAlertIncident[]): IncidentCase[] {
                     <div>
                       <dt>{{ 'URGENT_INCIDENTS.OPENED_AT' | translate }}</dt>
                       <dd>
-                        {{ line.openedAt | serverTime | date: 'short' }}
+                        {{ line.openedAt | serverTime | dateTime: 'dateTime' }}
                         ·
                         {{
                           'URGENT_INCIDENTS.UNACKNOWLEDGED_FOR'
@@ -228,7 +228,7 @@ export function groupCases(lines: UrgentAlertIncident[]): IncidentCase[] {
                           {{ part.key | translate: part.params }}{{ last ? '' : ', ' }}
                         }
                         @if (line.lastStepAt) {
-                          ({{ line.lastStepAt | serverTime | date: 'shortTime' }})
+                          ({{ line.lastStepAt | serverTime | dateTime: 'time' }})
                         }
                         ·
                         {{
@@ -247,7 +247,7 @@ export function groupCases(lines: UrgentAlertIncident[]): IncidentCase[] {
                             'URGENT_INCIDENTS.NOT_CLOSED' | translate
                           }}</strong>
                         } @else {
-                          {{ line.closedAt | serverTime | date: 'short' }}
+                          {{ line.closedAt | serverTime | dateTime: 'dateTime' }}
                           ·
                           @if (line.resolution === 'NO_LONGER_URGENT') {
                             {{ 'URGENT_INCIDENTS.RESOLVED_BY_RECORD' | translate }}

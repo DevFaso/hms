@@ -73,7 +73,7 @@
               }
               {{ ' '
               }}<span class="pli-meta"
-                >{{ lab.collectedDate | serverTime | date: 'mediumDate' }} ·
+                >{{ lab.collectedDate | serverTime | dateTime: 'date' }} ·
                 <!-- QA D1394: never "Inconnu", which reads as if nothing were wrong -->
                 {{
                   lab.isUngraded

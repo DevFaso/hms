@@ -1,6 +1,11 @@
 #!/usr/bin/env node
+import { checkFrenchJargon } from './check-french-jargon.mjs';
+import { checkFrenchStatusAgreement } from './check-french-status-agreement.mjs';
+import { checkFrenchSentenceCase } from './check-french-sentence-case.mjs';
+import { checkDisplayDates } from './check-display-dates.mjs';
 import { checkClinicalFormControls } from './check-clinical-form-controls.mjs';
 import { checkBrowserStorage } from './check-browser-storage.mjs';
+import { checkFrenchApostrophes } from './check-french-apostrophes.mjs';
 import { checkFrenchGlossary } from './check-french-glossary.mjs';
 /**
  * The round-16 regression gates (and the round-17 person-search and translate-params gates, and
@@ -49,6 +54,11 @@ const components = componentSources();
 const ctx = { components, templates: loadTemplates(components) };
 
 let failed = 0;
+if (!checkFrenchApostrophes()) failed++;
+if (!checkFrenchJargon()) failed++;
+if (!checkFrenchStatusAgreement()) failed++;
+if (!checkFrenchSentenceCase()) failed++;
+if (!checkDisplayDates(ctx)) failed++;
 if (!checkFrenchGlossary()) failed++;
 if (!checkClinicalFormControls(ctx)) failed++;
 if (!checkBrowserStorage(ctx)) failed++;

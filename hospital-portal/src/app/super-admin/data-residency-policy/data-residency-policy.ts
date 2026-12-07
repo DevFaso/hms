@@ -1,5 +1,5 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
@@ -35,11 +35,11 @@ interface EditState {
   selector: 'app-data-residency-policy',
   standalone: true,
   imports: [
+    DateTimePipe,
     KeyLabelPipe,
     FormsModule,
     RouterLink,
     TranslateModule,
-    DatePipe,
     ServerTimePipe,
     InlineSubFormDirective,
     InlineDiscardAskComponent,

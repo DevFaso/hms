@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -7,7 +8,6 @@ import {
   OnInit,
   signal,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
@@ -46,7 +46,7 @@ const CLINICIAN_ROLES = [...BLOOD_ROLES, 'ROLE_NURSE'];
   selector: 'app-order-review-panel',
   standalone: true,
   imports: [
-    DatePipe,
+    DateTimePipe,
     FormsModule,
     TranslateModule,
     BackdropCloseDirective,

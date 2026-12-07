@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import {
   Component,
   DestroyRef,
@@ -83,6 +84,7 @@ export function isRosterable(staff: StaffResponse): boolean {
   selector: 'app-on-call',
   standalone: true,
   imports: [
+    DateTimePipe,
     SubmitGuardDirective,
     ModalDialogDirective,
     ServerTimePipe,

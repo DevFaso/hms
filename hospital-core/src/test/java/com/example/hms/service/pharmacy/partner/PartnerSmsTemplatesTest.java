@@ -20,7 +20,7 @@ class PartnerSmsTemplatesTest {
     void offerContainsRefAndTheLineOnly() {
         String msg = templates.prescriptionOffer("ABC12", "Paracétamol 500mg");
         assertThat(msg).isEqualTo(
-                "HMS Rx ABC12 : Paracétamol 500mg. Répondez « 1 ABC12 » pour accepter, « 2 ABC12 » pour refuser.");
+                "HMS Rx ABC12 : Paracétamol 500mg. Répondez \" 1 ABC12 \" pour accepter, \" 2 ABC12 \" pour refuser.");
     }
 
     @Test
@@ -28,7 +28,7 @@ class PartnerSmsTemplatesTest {
         String msg = templates.prescriptionOfferPartial("ABC12", "Paracétamol 500mg", "6 comprimés");
         assertThat(msg).isEqualTo(
                 "HMS Rx ABC12 : Paracétamol 500mg (reste 6 comprimés). "
-                        + "Répondez « 1 ABC12 » pour accepter, « 2 ABC12 » pour refuser.");
+                        + "Répondez \" 1 ABC12 \" pour accepter, \" 2 ABC12 \" pour refuser.");
     }
 
     @Test
@@ -36,8 +36,8 @@ class PartnerSmsTemplatesTest {
         String msg = templates.prescriptionOffer("ABC12", "Paracétamol 500mg");
         // The parser drops a reply with no reference, so the offer must show one.
         assertThat(msg)
-                .contains("« 1 ABC12 »")
-                .contains("« 2 ABC12 »");
+                .contains("\" 1 ABC12 \"")
+                .contains("\" 2 ABC12 \"");
     }
 
     @Test
@@ -46,12 +46,12 @@ class PartnerSmsTemplatesTest {
         String msg = templates.prescriptionOffer("ABC12", "Paracétamol 500mg");
 
         // Feed back the literal strings the pharmacy is told to send, lifted out
-        // of the message itself — guillemets included. Hand-stripping them here
+        // of the message itself — quotation marks included. Hand-stripping them here
         // would test a reply nobody was asked to send.
         String accept = quoted(msg, 0);
         String reject = quoted(msg, 1);
-        assertThat(accept).isEqualTo("« 1 ABC12 »");
-        assertThat(reject).isEqualTo("« 2 ABC12 »");
+        assertThat(accept).isEqualTo("\" 1 ABC12 \"");
+        assertThat(reject).isEqualTo("\" 2 ABC12 \"");
 
         assertThat(parser.parse(accept)).hasValueSatisfying(r -> {
             assertThat(r.action()).isEqualTo(PartnerSmsReplyParser.Action.ACCEPT);
@@ -65,7 +65,7 @@ class PartnerSmsTemplatesTest {
 
     /** The n-th « … » run of the message, as the pharmacy would copy it. */
     private static String quoted(String message, int index) {
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("«[^»]*»").matcher(message);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"[^\"]*\"").matcher(message);
         for (int i = 0; i <= index; i++) {
             assertThat(m.find()).as("quoted reply #%d present", index).isTrue();
         }
@@ -83,7 +83,7 @@ class PartnerSmsTemplatesTest {
     @Test
     void reminderContainsRef() {
         assertThat(templates.reminder("ABC12")).contains("ABC12").contains("rappel");
-        assertThat(templates.reminder("ABC12")).contains("« 1 ABC12 »");
+        assertThat(templates.reminder("ABC12")).contains("\" 1 ABC12 \"");
     }
 
     @Test

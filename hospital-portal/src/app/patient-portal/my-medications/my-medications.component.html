@@ -69,7 +69,7 @@
                     {{
                       'PORTAL.MEDICATIONS.READY_SINCE'
                         | translate
-                          : { date: (med.readyForCollectionAt | serverTime | date: 'short') }
+                          : { date: (med.readyForCollectionAt | serverTime | dateTime: 'dateTime') }
                     }}
                   </span>
                 }
@@ -78,7 +78,7 @@
                   >{{ 'PORTAL.MEDICATIONS.PRESCRIBED_BY' | translate }}
                   {{ med.prescribedBy || ('PORTAL.MEDICATIONS.PROVIDER' | translate) }} ·
                   {{ 'PORTAL.MEDICATIONS.STARTED' | translate }}
-                  {{ med.startDate | serverTime | date: 'mediumDate' }}</span
+                  {{ med.startDate | serverTime | dateTime: 'date' }}</span
                 >
               </div>
               <span class="portal-status-chip" [attr.data-status]="med.status">{{
@@ -120,7 +120,7 @@
                   </div>
                   <div class="detail-item">
                     <span class="dl">{{ 'PORTAL.MEDICATIONS.START_DATE' | translate }}</span>
-                    <span class="dv">{{ med.startDate | serverTime | date: 'mediumDate' }}</span>
+                    <span class="dv">{{ med.startDate | serverTime | dateTime: 'date' }}</span>
                   </div>
                   <div class="detail-item">
                     <span class="dl">{{ 'PORTAL.MEDICATIONS.STATUS' | translate }}</span>
@@ -183,8 +183,7 @@
                       {{ ' '
                       }}<span class="pli-meta" [attr.data-testid]="'med-refill-since-' + med.id">{{
                         'PORTAL_REFILL.WAITING_SINCE'
-                          | translate
-                            : { date: (open.requestedAt | serverTime | date: 'mediumDate') }
+                          | translate: { date: (open.requestedAt | serverTime | dateTime: 'date') }
                       }}</span>
                       <button
                         *appPortalWrite
@@ -288,7 +287,7 @@
                     {{
                       'PORTAL.MEDICATIONS.READY_SINCE'
                         | translate
-                          : { date: (rx.readyForCollectionAt | serverTime | date: 'short') }
+                          : { date: (rx.readyForCollectionAt | serverTime | dateTime: 'dateTime') }
                     }}
                   </span>
                 }
@@ -338,9 +337,7 @@
                   </div>
                   <div class="detail-item">
                     <span class="dl">{{ 'PORTAL.MEDICATIONS.PRESCRIBED_DATE' | translate }}</span>
-                    <span class="dv">{{
-                      rx.prescribedDate | serverTime | date: 'mediumDate'
-                    }}</span>
+                    <span class="dv">{{ rx.prescribedDate | serverTime | dateTime: 'date' }}</span>
                   </div>
                   @if (rx.duration) {
                     <!-- QA D2353: how long, and how much, as the pharmacist reads it -->
@@ -438,10 +435,10 @@
                 {{ ' '
                 }}<span class="pli-meta">
                   {{ 'PORTAL.MEDICATIONS.REQUESTED' | translate }}
-                  {{ r.requestedAt | serverTime | date: 'mediumDate' }}
+                  {{ r.requestedAt | serverTime | dateTime: 'date' }}
                   @if (r.updatedAt && r.status !== 'REQUESTED' && r.status !== 'PAUSED') {
                     · {{ 'PORTAL.MEDICATIONS.COMPLETED' | translate }}
-                    {{ r.updatedAt | serverTime | date: 'mediumDate' }}
+                    {{ r.updatedAt | serverTime | dateTime: 'date' }}
                   }
                 </span>
                 @if (isPendingRefill(r)) {

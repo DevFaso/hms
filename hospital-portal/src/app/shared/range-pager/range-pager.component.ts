@@ -1,3 +1,4 @@
+import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 
@@ -13,13 +14,21 @@ import { TranslateModule } from '@ngx-translate/core';
 @Component({
   selector: 'app-range-pager',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslateModule, DecimalPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (total() > 0) {
       <nav class="range-pager" [attr.aria-label]="label() || null" [attr.data-testid]="testId()">
         <span class="range-pager__info" aria-live="polite">
-          {{ 'COMMON.SHOWING_RANGE' | translate: { from: from(), to: to(), total: total() } }}
+          {{
+            'COMMON.SHOWING_RANGE'
+              | translate
+                : {
+                    from: (from() | number: '1.0-0'),
+                    to: (to() | number: '1.0-0'),
+                    total: (total() | number: '1.0-0'),
+                  }
+          }}
         </span>
         @if (totalPages() > 1) {
           <span class="range-pager__controls">

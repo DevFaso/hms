@@ -19,7 +19,8 @@
     "",
     "CODE_STATUS (QA D1148): Patient.codeStatus is free text that carries",
     "either the short DNR or the directive type's name DO_NOT_RESUSCITATE for",
-    "the same order; one label is the honest answer."
+    "the same order; one label is the honest answer.",
+    "r94: SUPPLY/SUPPLIES are spelling variants of the same free-text stock category; prod/production and dev/development are aliases of the same environment, not different workflow states."
   ],
   "allowed": [
     "CODE_STATUS[en]:DNR+DO_NOT_RESUSCITATE",
@@ -44,6 +45,15 @@
     "PERMISSIONS[fr]:BILLING+VIEW_BILLING",
     "PERMISSIONS[fr]:LAB_RESULTS+VIEW_LAB_RESULTS",
     "PERMISSIONS[fr]:MEDICATIONS+VIEW_MEDICATIONS",
-    "STATUS[fr]:DENIED+REJECTED"
+    "STATUS[fr]:DENIED+REJECTED",
+    "LAB_INVENTORY_CATEGORY[en]:SUPPLIES+SUPPLY",
+    "RELEASE_ENVIRONMENT[en]:prod+production",
+    "RELEASE_ENVIRONMENT[en]:dev+development",
+    "LAB_INVENTORY_CATEGORY[fr]:SUPPLIES+SUPPLY",
+    "RELEASE_ENVIRONMENT[fr]:prod+production",
+    "RELEASE_ENVIRONMENT[fr]:dev+development",
+    "LAB_INVENTORY_CATEGORY[es]:SUPPLIES+SUPPLY",
+    "RELEASE_ENVIRONMENT[es]:prod+production",
+    "RELEASE_ENVIRONMENT[es]:dev+development"
   ]
 }

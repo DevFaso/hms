@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ModalDialogDirective } from '../../shared/a11y/modal-dialog.directive';
 import {
   Component,
@@ -23,6 +24,7 @@ import { refusalReason } from '../../shared/refusal-reason';
   selector: 'app-patient-snapshot-drawer',
   standalone: true,
   imports: [
+    DateTimePipe,
     ModalDialogDirective,
     ServerTimePipe,
     CfaPipe,

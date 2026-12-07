@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { PatientRecipientVerificationComponent } from '../../shared/patient-recipient-verification.component';
 import {
   ChangeDetectionStrategy,
@@ -13,7 +14,6 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { DatePipe } from '@angular/common';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
@@ -50,10 +50,10 @@ export interface ChannelChoice {
   selector: 'app-patient-channel-preferences',
   standalone: true,
   imports: [
+    DateTimePipe,
     PatientRecipientVerificationComponent,
     FormsModule,
     TranslateModule,
-    DatePipe,
     ServerTimePipe,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -114,7 +114,7 @@ export interface ChannelChoice {
                                 {{ storedChoice.recordedByName || ('COMMON.UNKNOWN' | translate) }}
                               }
                               <time [attr.datetime]="storedChoice.recordedAt | serverTime">{{
-                                storedChoice.recordedAt | serverTime | date: 'short'
+                                storedChoice.recordedAt | serverTime | dateTime: 'dateTime'
                               }}</time>
                             </small>
                           }

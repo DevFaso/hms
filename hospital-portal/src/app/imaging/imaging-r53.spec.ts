@@ -366,7 +366,7 @@ describe('ImagingComponent — r53 imaging', () => {
       component.viewDetail(flagged);
       fixture.detectChanges();
       const notice = q('[data-testid="imaging-order-duplicate"]')!;
-      expect(notice.textContent).toContain("Doublon possible d'une demande récente");
+      expect(notice.textContent).toContain('Doublon possible d’une demande récente');
       expect(notice.textContent).toContain('Radiographie bassin');
     });
   });
@@ -440,10 +440,10 @@ describe('ImagingComponent — r53 imaging', () => {
       fillNewOrder();
       component.form.scheduledTime = '10:00';
       component.submitForm();
-      expect(component.formError()).toBe("Indiquez la date de l'examen pour cette heure.");
+      expect(component.formError()).toBe('Indiquez la date de l’examen pour cette heure.');
       component.form.scheduledDate = '2001-01-01';
       component.submitForm();
-      expect(component.formError()).toBe("La date de l'examen ne peut pas être dans le passé.");
+      expect(component.formError()).toBe('La date de l’examen ne peut pas être dans le passé.');
       expect(imaging.checkDuplicates).not.toHaveBeenCalled();
       expect(imaging.createOrder).not.toHaveBeenCalled();
     });

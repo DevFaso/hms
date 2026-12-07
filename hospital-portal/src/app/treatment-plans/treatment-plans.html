@@ -186,9 +186,7 @@
               <td>{{ p.authorStaffName || '—' }}</td>
               <td>
                 {{
-                  p.timelineStartDate
-                    ? (p.timelineStartDate | serverTime | date: 'mediumDate')
-                    : '—'
+                  p.timelineStartDate ? (p.timelineStartDate | serverTime | dateTime: 'date') : '—'
                 }}
               </td>
               <td>
@@ -277,7 +275,7 @@
                 class="field-value"
                 >{{
                   plan.timelineStartDate
-                    ? (plan.timelineStartDate | serverTime | date: 'mediumDate')
+                    ? (plan.timelineStartDate | serverTime | dateTime: 'date')
                     : '—'
                 }}</span
               >
@@ -287,7 +285,7 @@
                 class="field-value"
                 >{{
                   plan.timelineReviewDate
-                    ? (plan.timelineReviewDate | serverTime | date: 'mediumDate')
+                    ? (plan.timelineReviewDate | serverTime | dateTime: 'date')
                     : '—'
                 }}</span
               >
@@ -325,7 +323,7 @@
               @for (f of plan.followUps; track f.id) {
                 <div class="followup-item">
                   <strong>{{ f.label }}</strong><span>{{
-                    f.dueOn ? (f.dueOn | serverTime | date: 'mediumDate') : '—'
+                    f.dueOn ? (f.dueOn | serverTime | dateTime: 'date') : '—'
                   }}</span
                   >{{ ' '
                   }}<span

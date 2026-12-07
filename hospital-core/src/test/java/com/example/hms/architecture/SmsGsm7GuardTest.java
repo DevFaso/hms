@@ -1,5 +1,6 @@
 package com.example.hms.architecture;
 
+import com.example.hms.i18n.SmsTemplateKeys;
 import com.example.hms.service.integration.SmsTextNormalizer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -88,6 +89,26 @@ class SmsGsm7GuardTest {
         }
         assertThat(senders).as("provider send implementations found").isGreaterThanOrEqualTo(3);
         assertThat(missing).as("provider sends that skip SmsTextNormalizer").isEmpty();
+    }
+
+    @Test
+    void outboundTemplatesAreGsm7BeforeFormattingOrGatewayNormalization() throws IOException {
+        String nonAscii = "£¥èéùìòÇØøÅåΔΦΓΛΩΠΨΣΘΞÆæßÉ¤¡ÄÖÑÜ§¿äöñüà€";
+        try (Stream<Path> files = Files.list(BUNDLES)) {
+            for (Path file : files.filter(p -> p.toString().endsWith(".properties")).toList()) {
+                Properties bundle = new Properties();
+                try (Reader in = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+                    bundle.load(in);
+                }
+                for (String key : bundle.stringPropertyNames()) {
+                    if (SmsTemplateKeys.isOutbound(key)) {
+                        assertThat(bundle.getProperty(key).codePoints().allMatch(c ->
+                            c == '\n' || c == '\r' || (c >= 32 && c <= 126 && c != 96)
+                            || nonAscii.indexOf(c) >= 0)).as("%s %s", file, key).isTrue();
+                    }
+                }
+            }
+        }
     }
 
     private static int count(String text, char c) {

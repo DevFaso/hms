@@ -121,8 +121,8 @@
             | translate
               : {
                   count: visible().length,
-                  from: (report()?.from | serverTime | date: 'mediumDate'),
-                  to: (report()?.to | serverTime | date: 'mediumDate'),
+                  from: (report()?.from | serverTime | dateTime: 'date'),
+                  to: (report()?.to | serverTime | dateTime: 'date'),
                 }
         }}
       </p>

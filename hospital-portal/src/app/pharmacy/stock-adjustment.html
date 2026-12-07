@@ -206,7 +206,7 @@
                 @for (lot of itemLots(); track lot.id) {
                   <option [ngValue]="lot.id">
                     {{ lot.lotNumber }} ({{ lot.remainingQuantity }},
-                    {{ lot.expiryDate | serverTime | date: 'mediumDate' }})
+                    {{ lot.expiryDate | serverTime | dateTime: 'date' }})
                   </option>
                 }
               </select>
@@ -221,7 +221,7 @@
                     | translate
                       : {
                           lot: earlier.lotNumber,
-                          date: (earlier.expiryDate | serverTime | date: 'mediumDate'),
+                          date: (earlier.expiryDate | serverTime | dateTime: 'date'),
                           left: earlier.remainingQuantity,
                         }
                 }}</small>

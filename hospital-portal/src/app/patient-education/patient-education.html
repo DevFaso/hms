@@ -337,7 +337,9 @@
                   }
                 </td>
                 <td>
-                  {{ p.lastAccessedAt ? (p.lastAccessedAt | serverTime | date: 'short') : '—' }}
+                  {{
+                    p.lastAccessedAt ? (p.lastAccessedAt | serverTime | dateTime: 'dateTime') : '—'
+                  }}
                 </td>
                 <td>{{ p.rating ? '★ ' + p.rating : '—' }}</td>
                 <td class="actions-cell">

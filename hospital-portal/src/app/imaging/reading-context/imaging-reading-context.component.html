@@ -33,7 +33,7 @@
             <strong>{{
               'IMAGING_COMPLETION.CONTEXT.PREGNANCY_RECORDED'
                 | translate
-                  : { date: ctx.pregnancy!.estimatedDueDate | serverTime | date: 'mediumDate' }
+                  : { date: ctx.pregnancy!.estimatedDueDate | serverTime | dateTime: 'date' }
             }}</strong>
           } @else {
             {{ 'IMAGING_COMPLETION.CONTEXT.PREGNANCY_NONE' | translate }}

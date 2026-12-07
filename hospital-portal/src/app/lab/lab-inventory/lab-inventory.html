@@ -299,7 +299,7 @@
             >
               <td>{{ item.name }}</td>
               <td>{{ item.itemCode }}</td>
-              <td>{{ item.category ?? '—' }}</td>
+              <td>{{ item.category ?? '—' | enumLabel: 'labInventoryCategory' : 'asTyped' }}</td>
               <td>{{ item.quantity | countUnit: item.unit }}</td>
               <td>{{ item.reorderThreshold | countUnit: item.unit }}</td>
               <td data-test="inventory-lot">
@@ -316,9 +316,7 @@
               </td>
               <td>
                 {{
-                  item.expirationDate
-                    ? (item.expirationDate | serverTime | date: 'mediumDate')
-                    : '—'
+                  item.expirationDate ? (item.expirationDate | serverTime | dateTime: 'date') : '—'
                 }}
               </td>
               <td>

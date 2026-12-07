@@ -266,7 +266,7 @@ describe('ImagingComponent — r51 study workflow and labels', () => {
       setUp({ role: 'ROLE_DOCTOR', orders: [order()], lang: 'fr' });
       component.viewDetail(order());
       fixture.detectChanges();
-      expect(q('[data-testid="imaging-drawer-start"]')!.textContent).toContain("Démarrer l'examen");
+      expect(q('[data-testid="imaging-drawer-start"]')!.textContent).toContain('Démarrer l’examen');
       expect(q('[data-testid="imaging-drawer-complete"]')).toBeNull();
       expect(q('[data-testid="imaging-drawer-author"]')).toBeNull();
 
@@ -274,7 +274,7 @@ describe('ImagingComponent — r51 study workflow and labels', () => {
       fixture.detectChanges();
       expect(q('[data-testid="imaging-drawer-start"]')).toBeNull();
       expect(q('[data-testid="imaging-drawer-complete"]')!.textContent).toContain(
-        "Terminer l'examen",
+        'Terminer l’examen',
       );
       expect(q('[data-testid="imaging-drawer-author"]')!.textContent).toContain(
         'Rédiger le compte rendu',

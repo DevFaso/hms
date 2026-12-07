@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { reasonFieldRefusal } from '../../shared/reason-dialog/reason-refusal';
 import { RoleContextService } from '../../core/role-context.service';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -84,6 +85,7 @@ const FIVE_RIGHTS_LABEL_KEYS: Record<FiveRightsCheck, string> = {
   selector: 'app-emar',
   standalone: true,
   imports: [
+    DateTimePipe,
     SubmitGuardDirective,
     CommonModule,
     FormsModule,

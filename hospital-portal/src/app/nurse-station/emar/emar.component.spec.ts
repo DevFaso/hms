@@ -1,3 +1,4 @@
+import { displayDate } from '../../shared/pipes/date-time.pipe';
 import { RoleContextService } from '../../core/role-context.service';
 import { formatDate } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -115,7 +116,7 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
 
     const text =
       root().querySelector(`[data-testid="emar-task-${sampleTask.id}"]`)?.textContent ?? '';
-    expect(text).toContain(`${pad(local.getHours())}:${pad(local.getMinutes())}`);
+    expect(text).toContain(formatDate(local, 'shortTime', 'en-US'));
   });
 
   it('QA D949: an overdue dose of another day shows its date, not the time alone', () => {
@@ -125,7 +126,7 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
     fixture.detectChanges();
     const text =
       root().querySelector(`[data-testid="emar-task-${sampleTask.id}"]`)?.textContent ?? '';
-    expect(text).toContain(formatDate(new Date(Date.UTC(2026, 3, 30, 8)), 'short', 'en-US'));
+    expect(text).toContain(displayDate(new Date(Date.UTC(2026, 3, 30, 8)), 'en-US'));
   });
 
   describe('QA D799: the beta-lactam cross-reactivity advisory reaches the nurse', () => {

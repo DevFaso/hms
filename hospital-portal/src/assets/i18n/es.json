@@ -1928,6 +1928,8 @@
     "SUBTITLE": "Ver el historial de auditoría del sistema",
     "TIMESTAMP": "Fecha y hora",
     "TITLE": "Registros de auditoría",
+    "EVENTS_TOTAL_ONE": "{{displayCount}} evento en total",
+    "EVENTS_TOTAL_OTHER": "{{displayCount}} eventos en total",
     "TOTAL_EVENTS": "Total de eventos",
     "USER": "Usuario",
     "WRITE_POST": "Creación: {{entity}}",
@@ -5308,7 +5310,8 @@
     "READ_BACK_CHANNEL": "Cómo le llegó el resultado",
     "READ_BACK_CHANNEL_IN_APP": "En la aplicación",
     "READ_BACK_CHANNEL_PHONE": "Por teléfono",
-    "READ_BACK_CHANNEL_IN_PERSON": "En persona"
+    "READ_BACK_CHANNEL_IN_PERSON": "En persona",
+    "RELEASED_LIST": "Resultados validados"
   },
   "LAB_RELEASE": {
     "FLAG_ABNORMAL": "Anormal",
@@ -7059,7 +7062,12 @@
     "RELEASE_UPDATED_AT": "Modificada el",
     "CANCEL_RELEASE_REASON": "Motivo de la cancelación",
     "CANCEL_RELEASE_KEEP": "Conservar la ventana",
-    "CANCEL_RELEASE_TITLE": "¿Cancelar esta ventana de despliegue?"
+    "CANCEL_RELEASE_TITLE": "¿Cancelar esta ventana de despliegue?",
+    "REFERENCE_PROVIDER": {
+      "INVENTORY": "Simulador de gestión de inventario",
+      "BILLING": "Simulador de facturación",
+      "EHR": "Simulador de historia clínica"
+    }
   },
   "PORTAL": {
     "VITALS": {
@@ -9078,6 +9086,24 @@
         "IN_FORCE": "In force",
         "ENDED": "Ended",
         "CANCELLED": "Withdrawn before it applied"
+      },
+      "LAB_INVENTORY_CATEGORY": {
+        "REAGENT": "Reactivos",
+        "CONSUMABLE": "Consumibles",
+        "SUPPLY": "Suministros",
+        "SUPPLIES": "Suministros",
+        "EQUIPMENT": "Equipamiento",
+        "CONTROL": "Controles",
+        "CALIBRATOR": "Calibradores",
+        "OTHER": "Otro"
+      },
+      "RELEASE_ENVIRONMENT": {
+        "staging": "Preproducción",
+        "uat": "Pruebas de aceptación",
+        "prod": "Producción",
+        "production": "Producción",
+        "dev": "Desarrollo",
+        "development": "Desarrollo"
       }
     },
     "DOCUMENTS": {
@@ -10580,7 +10606,11 @@
     "LOAD_ERROR": "No se pudieron cargar las firmas. Inténtelo de nuevo.",
     "NO_MATCHES": "Ninguna firma coincide con estos filtros.",
     "EMPTY_HELP": "Las firmas aparecerán aquí cuando se firmen informes.",
-    "EMPTY_LOOKUP_HELP": "También puede consultar un informe por su referencia."
+    "EMPTY_LOOKUP_HELP": "También puede consultar un informe por su referencia.",
+    "SIGNED_COUNT_ONE": "{{count}} firmada",
+    "SIGNED_COUNT_OTHER": "{{count}} firmadas",
+    "REVOKED_COUNT_ONE": "{{count}} revocada",
+    "REVOKED_COUNT_OTHER": "{{count}} revocadas"
   },
   "STAFF": {
     "ADD_STAFF": "Agregar personal",
@@ -18016,6 +18046,7 @@
     "OLDEST": "La más antigua espera desde hace {{age}}",
     "OPEN_IN_BASKET": "Abrir la bandeja de entrada",
     "ACKNOWLEDGE": "Confirmar",
+    "AGE_DAYS": "{{days}} d {{hours}} h ({{date}})",
     "AGE_MINUTES": "{{minutes}} min",
     "AGE_HOURS": "{{hours}} h {{minutes}} min",
     "MARK_ONE": "{{count}} alerta urgente sin confirmar, en espera desde hace {{age}}",

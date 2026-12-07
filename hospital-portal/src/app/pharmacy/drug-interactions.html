@@ -116,11 +116,13 @@
               <td>
                 <div class="pair-cell">
                   <span
-                    >{{ row.drug1Name }} <span class="code">{{ row.drug1Code }}</span></span
+                    >{{ row.displayDrug1Name || row.drug1Name }}
+                    <span class="code">{{ row.drug1Code }}</span></span
                   >
                   <span class="pair-plus">+</span>
                   <span
-                    >{{ row.drug2Name }} <span class="code">{{ row.drug2Code }}</span></span
+                    >{{ row.displayDrug2Name || row.drug2Name }}
+                    <span class="code">{{ row.drug2Code }}</span></span
                   >
                 </div>
               </td>
@@ -437,7 +439,10 @@
           {{ 'DRUG_INTERACTIONS.DEACTIVATE_TITLE' | translate }}
         </h2>
         <p>
-          <strong>{{ target.drug1Name }} + {{ target.drug2Name }}</strong>
+          <strong
+            >{{ target.displayDrug1Name || target.drug1Name }} +
+            {{ target.displayDrug2Name || target.drug2Name }}</strong
+          >
           <span [class]="severityClass(target.severity)">
             {{ 'DRUG_INTERACTIONS.SEVERITY_' + target.severity | translate }}
           </span>

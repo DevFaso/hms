@@ -144,7 +144,7 @@
                 {{ ' '
                 }}<span class="pli-sub">
                   {{ 'PORTAL.EDUCATION.COMPLETED_ON' | translate }}
-                  {{ item.completedAt | serverTime | date: 'mediumDate' }}
+                  {{ item.completedAt | serverTime | dateTime: 'date' }}
                 </span>
               </div>
               <div class="pli-meta">

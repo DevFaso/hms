@@ -82,7 +82,7 @@
                   <!-- QA D1421: the visit's type and day, never its clinical notes -->
                   {{ inv.visitType | enumLabel: 'encounterType' }}
                   @if (inv.visitDate) {
-                    · {{ inv.visitDate | serverTime | date: 'mediumDate' }}
+                    · {{ inv.visitDate | serverTime | dateTime: 'date' }}
                   }
                 } @else {
                   {{ inv.facility || ('PORTAL.BILLING.MEDICAL_SERVICES' | translate) }}
@@ -91,12 +91,12 @@
               {{ ' '
               }}<span class="pli-sub"
                 >{{ 'PORTAL.BILLING.INVOICE' | translate }} #{{ inv.invoiceNumber }} ·
-                {{ inv.date | serverTime | date: 'mediumDate' }}</span
+                {{ inv.date | serverTime | dateTime: 'date' }}</span
               >
               {{ ' '
               }}<span class="pli-meta"
                 >{{ 'PORTAL.BILLING.DUE' | translate }}
-                {{ inv.dueDate | serverTime | date: 'mediumDate' }}</span
+                {{ inv.dueDate | serverTime | dateTime: 'date' }}</span
               >
               @if (isPayable(inv)) {
                 <!-- QA D2355: what to tell the cashier (in the body, which wraps on a phone) -->
@@ -328,9 +328,7 @@
                             | translate
                               : {
                                   amount: (f.amount | cfa),
-                                  date: f.paidAt
-                                    ? (f.paidAt | serverTime | date: 'mediumDate')
-                                    : '—',
+                                  date: f.paidAt ? (f.paidAt | serverTime | dateTime: 'date') : '—',
                                 }
                         }}</span>
                         @if (f.method) {
