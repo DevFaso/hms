@@ -222,36 +222,10 @@ public class ResultReviewServiceImpl implements ResultReviewService {
         }
 
         // Lab orders this physician placed AT THE HOSPITAL THEY ARE ACTING AT,
-        // whose results are available.
-        List<LabOrder> completedOrders =
-                labOrderRepository.findByOrderingStaff_IdAndHospital_Id(staffId, hospitalId);
-        List<DoctorResultQueueItemDTO> queue = new ArrayList<>();
-
-        // Sonar S135 — replaced the outer for-loop (which had two `continue`
-        // statements) with a stream filter chain. The inner result loop still
-        // iterates over every LabResult row for each retained order, but it
-        // contains no jump statements (no break/continue), so it does not
-        // re-trigger S135.
-        //
-        // KNOWN PRE-EXISTING N+1: `findByLabOrder_Id` runs once per retained
-        // order. Predates this refactor (the original for-loop had the same
-        // call site). Fixing requires a bulk repo method (e.g. `findByLabOrder_IdIn`
-        // or a JOIN FETCH on LabOrder + ordering staff) plus tests; scoped out
-        // of this PR. Tracked for a follow-up "perf: bulk-fetch result queue"
-        // commit. For a single physician's queue this stays bounded by the
-        // staff-scoped completed-order count, which is small in practice.
-        completedOrders.stream()
-                .filter(order -> REVIEWABLE_ORDER_STATUSES.contains(order.getStatus()))
-                .filter(order -> order.getPatient() != null)
-                .forEach(order -> {
-                    // Only what the laboratory has released is the doctor's
-                    // to review: a result entered on an order that had already
-                    // completed is not on the chart yet. QA D741: nor is a
-                    // released value its correction replaced, or a legacy
-                    // duplicate of the order's current result.
-                    ClinicalLabResultView.releasedAndCurrent(labResultRepository.findByLabOrder_Id(order.getId()))
-                        .forEach(result -> queue.add(toQueueItem(order, result, locale)));
-                });
+        // whose results are available. Their results are read in ONE query
+        // (queueRows), not one per order.
+        List<DoctorResultQueueItemDTO> queue = queueRows(
+                labOrderRepository.findByOrderingStaff_IdAndHospital_Id(staffId, hospitalId), locale);
 
         // Sort: CRITICAL → ABNORMAL → NORMAL, then by date desc
         queue.sort(Comparator
@@ -259,6 +233,60 @@ public class ResultReviewServiceImpl implements ResultReviewService {
                 .thenComparing(r -> r.getResultedAt() != null ? r.getResultedAt() : LocalDateTime.MIN, Comparator.reverseOrder()));
 
         return queue;
+    }
+
+    /**
+     * QA D6001 (r94): the critical tile's count, by {@link #criticalAwaitingReview} over the rows the review queue
+     * would show for the same orders. Only the orders that still hold an unacknowledged result are read (one query
+     * for their ids, one for their orders, one for their results), so the tile does not rebuild the physician's
+     * whole history on every dashboard load. A row the predicate counts is unacknowledged by definition, so no
+     * counted row lives on another order.
+     */
+    @Override
+    public long countCriticalAwaitingReview(UUID userId, UUID hospitalId) {
+        if (hospitalId == null) {
+            return 0;
+        }
+        Optional<Staff> staffOpt = staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId);
+        if (staffOpt.isEmpty()) {
+            return 0;
+        }
+        List<UUID> orderIds = labResultRepository.findOrderIdsAwaitingAcknowledgement(
+                staffOpt.get().getId(), hospitalId, REVIEWABLE_ORDER_STATUSES);
+        if (orderIds.isEmpty()) {
+            return 0;
+        }
+        return queueRows(labOrderRepository.findAllById(orderIds), LocaleContextHolder.getLocale()).stream()
+                .filter(ResultReviewServiceImpl::criticalAwaitingReview)
+                .count();
+    }
+
+    /**
+     * The review queue's rows for {@code orders}: the reviewable orders with a patient, each with its released,
+     * current results (QA D741). The results of every order are read in one query and judged per order.
+     */
+    private List<DoctorResultQueueItemDTO> queueRows(List<LabOrder> orders, Locale locale) {
+        List<LabOrder> reviewable = orders.stream()
+                .filter(order -> REVIEWABLE_ORDER_STATUSES.contains(order.getStatus()))
+                .filter(order -> order.getPatient() != null)
+                .toList();
+        List<DoctorResultQueueItemDTO> rows = new ArrayList<>();
+        if (reviewable.isEmpty()) {
+            return rows;
+        }
+        java.util.Map<UUID, List<LabResult>> byOrder = new java.util.HashMap<>();
+        for (Object[] pair : labResultRepository.findWithOrderIdByLabOrderIds(
+                reviewable.stream().map(LabOrder::getId).toList())) {
+            byOrder.computeIfAbsent((UUID) pair[0], id -> new ArrayList<>()).add((LabResult) pair[1]);
+        }
+        // Only what the laboratory has released is the doctor's to review: a result entered on an order that had
+        // already completed is not on the chart yet. QA D741: nor is a released value its correction replaced, or
+        // a legacy duplicate of the order's current result.
+        for (LabOrder order : reviewable) {
+            ClinicalLabResultView.releasedAndCurrent(byOrder.getOrDefault(order.getId(), List.of()))
+                    .forEach(result -> rows.add(toQueueItem(order, result, locale)));
+        }
+        return rows;
     }
 
     @Override

@@ -183,49 +183,21 @@ class DoctorWorklistServiceImplTest {
 
     /**
      * QA D6001 (r94): at the acting hospital the critical tile counts what the review panel lists under
-     * « Critique » and still waits on the physician: the same read, the same rule. Acknowledged and abnormal rows
-     * do not count, and the tile's own repository count is not consulted.
+     * « Critique » and still waits on the physician, by the panel's rule (ResultReviewServiceImpl, where the
+     * rule, the paged-but-ABNORMAL case and the bulk read are pinned); the tile's old repository count is not consulted.
      */
     @Test
     void getCriticalStrip_criticalTileCountsTheReviewPanelsCriticalRows_D6001() {
         UUID userId = UUID.randomUUID();
         UUID hospitalId = UUID.randomUUID();
         givenStaffFor(userId, stubStaff(UUID.randomUUID()));
-        java.util.function.BiFunction<String, Boolean, com.example.hms.payload.dto.clinical.DoctorResultQueueItemDTO> row =
-            (flag, acknowledged) -> com.example.hms.payload.dto.clinical.DoctorResultQueueItemDTO.builder()
-                .id(UUID.randomUUID()).abnormalFlag(flag).acknowledged(acknowledged).build();
-        when(resultReviewService.getResultReviewQueue(userId, hospitalId)).thenReturn(List.of(
-            row.apply("CRITICAL", false), row.apply("CRITICAL", false), row.apply("CRITICAL", true),
-            row.apply("ABNORMAL", false), row.apply("NORMAL", false)));
+        when(resultReviewService.countCriticalAwaitingReview(userId, hospitalId)).thenReturn(2L);
 
         CriticalStripDTO strip = service.getCriticalStrip(userId, hospitalId);
 
         assertEquals(2, strip.getCriticalLabsCount());
         assertEquals(2, strip.getActiveSafetyAlertsCount());
         verify(labResultRepository, never()).countUnacknowledgedCriticalForOrderingStaff(any(), any());
-    }
-
-    /**
-     * A result paged as critical (range HIGH or an analyser CRITICAL flag) that the queue grades ABNORMAL, its
-     * read-back still owed, still waits on the physician: the tile and the safety-alert count keep it.
-     */
-    @Test
-    void getCriticalStrip_aPagedCriticalGradedAbnormalStillCounts_D6001() {
-        UUID userId = UUID.randomUUID();
-        UUID hospitalId = UUID.randomUUID();
-        givenStaffFor(userId, stubStaff(UUID.randomUUID()));
-        com.example.hms.payload.dto.clinical.DoctorResultQueueItemDTO paged =
-            com.example.hms.payload.dto.clinical.DoctorResultQueueItemDTO.builder()
-                .id(UUID.randomUUID()).abnormalFlag("ABNORMAL").readBackRequired(true).acknowledged(false).build();
-        com.example.hms.payload.dto.clinical.DoctorResultQueueItemDTO plainAbnormal =
-            com.example.hms.payload.dto.clinical.DoctorResultQueueItemDTO.builder()
-                .id(UUID.randomUUID()).abnormalFlag("ABNORMAL").acknowledged(false).build();
-        when(resultReviewService.getResultReviewQueue(userId, hospitalId)).thenReturn(List.of(paged, plainAbnormal));
-
-        CriticalStripDTO strip = service.getCriticalStrip(userId, hospitalId);
-
-        assertEquals(1, strip.getCriticalLabsCount());
-        assertEquals(1, strip.getActiveSafetyAlertsCount());
     }
 
     @Test

@@ -125,12 +125,11 @@ public class DoctorWorklistServiceImpl implements DoctorWorklistService {
                 .minusDays(SAFETY_ALERT_WINDOW_DAYS);
         //
         // QA D6001 (r94): at an acting hospital the tile counts the rows the « Résultats à examiner » panel shows
-        // under « Critique » (ResultReviewServiceImpl.criticalAwaitingReview), from the same read. Counted by a
-        // second query of its own, it read 0 above ten critical values on the panel.
+        // under « Critique » (ResultReviewServiceImpl.criticalAwaitingReview), by the same rule over the same rows,
+        // read from the orders that still hold an unacknowledged result only. Counted by a query with a rule of its
+        // own, it read 0 above ten critical values on the panel.
         long criticalLabs = hospitalId != null
-                ? resultReviewService.getResultReviewQueue(userId, hospitalId).stream()
-                    .filter(ResultReviewServiceImpl::criticalAwaitingReview)
-                    .count()
+                ? resultReviewService.countCriticalAwaitingReview(userId, hospitalId)
                 : labResultRepository.countUnacknowledgedCriticalForOrderingStaff(staffId, safetyAlertFloor);
 
         // Waiting > threshold: active encounters whose elapsed time > 30 min
