@@ -81,7 +81,7 @@ class NavEntryEndpointRolesGuardTest {
             }
         }
         assertThat(refused).as("sidebar entries offered to a role their page cannot load (QA D6007)").isEmpty();
-        assertThat(narrowed).as("narrowed entries are sidebar entries").allMatch(table::containsKey);
+        assertThat(narrowed).as("narrowed entries are sidebar entries").isNotEmpty().allMatch(table::containsKey);
     }
 
     @Test

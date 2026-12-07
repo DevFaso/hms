@@ -970,7 +970,7 @@ public class ImagingReportServiceImpl implements ImagingReportService {
         if (StringUtils.hasText(report.getReportNumber())) {
             return;
         }
-        String day = LocalDateTime.now().format(REPORT_NUMBER_DAY);
+        String day = LocalDateTime.now(java.time.ZoneId.systemDefault()).format(REPORT_NUMBER_DAY);
         for (int attempt = 0; attempt < REPORT_NUMBER_ATTEMPTS; attempt++) {
             StringBuilder suffix = new StringBuilder(REPORT_NUMBER_SUFFIX_LENGTH);
             for (int i = 0; i < REPORT_NUMBER_SUFFIX_LENGTH; i++) {
