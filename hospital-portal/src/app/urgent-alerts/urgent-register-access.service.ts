@@ -1,6 +1,7 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { backgroundRequestOptions } from '../services/ws-transport';
+import { AuthService } from '../auth/auth.service';
 
 /**
  * QA D6007 (r94): the register of unresolved urgent alerts admits every doctor's role at the
@@ -12,27 +13,44 @@ import { backgroundRequestOptions } from '../services/ws-transport';
 @Injectable({ providedIn: 'root' })
 export class UrgentRegisterAccessService {
   private readonly http = inject(HttpClient);
+  private readonly auth = inject(AuthService);
 
   /** The register opens for the caller at the acting hospital. False until the server says so. */
   readonly canRead = signal(false);
-  /** The hospital the last answer is for; undefined: never asked, or the last read failed. */
-  private askedFor: string | null | undefined = undefined;
+  /**
+   * The account and hospital the last answer is for; undefined: never asked, or the last read
+   * failed. The account is part of the key: another sign-in at the same hospital asks again.
+   */
+  private askedFor: string | undefined = undefined;
 
-  /** Asks once per acting hospital; a changed hospital asks again. */
+  constructor() {
+    // A sign-out forgets the answer: the next account is never offered the previous one's entry.
+    const subscription = this.auth.sessionEnded$?.subscribe(() => this.reset());
+    inject(DestroyRef).onDestroy(() => subscription?.unsubscribe());
+  }
+
+  /** Asks once per account and acting hospital; a change of either asks again. */
   load(hospitalId: string | null): void {
-    if (hospitalId === this.askedFor) return;
-    this.askedFor = hospitalId;
+    const key = `${this.auth.getSubject?.() ?? ''}|${hospitalId ?? ''}`;
+    if (key === this.askedFor) return;
+    this.askedFor = key;
     this.canRead.set(false);
     this.http
       .get<{ canRead?: boolean }>('/urgent-alerts/incidents/access', backgroundRequestOptions())
       .subscribe({
         next: (res) => {
-          if (this.askedFor === hospitalId) this.canRead.set(res?.canRead === true);
+          if (this.askedFor === key) this.canRead.set(res?.canRead === true);
         },
         // A failed read hides the entry and is not kept: the next scope change asks again.
         error: () => {
-          if (this.askedFor === hospitalId) this.askedFor = undefined;
+          if (this.askedFor === key) this.askedFor = undefined;
         },
       });
+  }
+
+  /** Sign-out: nothing of this account's answer is kept. */
+  reset(): void {
+    this.askedFor = undefined;
+    this.canRead.set(false);
   }
 }

@@ -2176,25 +2176,55 @@ class LabResultServiceImplLifecycleTest {
         verify(labResultRepository, never()).deleteById(any());
     }
 
-    /** QA D6504 (r94): deleting the order's last result sends it back to analysis, not left at RESULTED. */
+    /** QA D6504 (r94): the last result deleted on an order whose specimen the lab received: back to analysis. */
     @Test
     @org.mockito.junit.jupiter.MockitoSettings(strictness = org.mockito.quality.Strictness.LENIENT)
-    void qaD6504_deletingTheLastResultStepsTheOrderBackToAnalysis() {
+    void qaD6504_deletingTheLastResultOfAReceivedSpecimenStepsBackToAnalysis() {
+        deleteTheLastResult(java.util.List.of(com.example.hms.enums.LabSpecimenStatus.RECEIVED));
+        verify(labOrderRepository).updateStatusFrom(order.getId(), LabOrderStatus.RESULTED,
+            LabOrderStatus.IN_PROGRESS);
+    }
+
+    /** QA D6504 (r94): a specimen collected and not received: back to COLLECTED, never « in analysis ». */
+    @Test
+    @org.mockito.junit.jupiter.MockitoSettings(strictness = org.mockito.quality.Strictness.LENIENT)
+    void qaD6504_deletingTheLastResultOfACollectedSpecimenStepsBackToCollected() {
+        deleteTheLastResult(java.util.List.of(com.example.hms.enums.LabSpecimenStatus.COLLECTED));
+        verify(labOrderRepository).updateStatusFrom(order.getId(), LabOrderStatus.RESULTED,
+            LabOrderStatus.COLLECTED);
+    }
+
+    /** QA D6504 (r94): no specimen (a bedside test, a result that came with none logged): back to ORDERED. */
+    @Test
+    @org.mockito.junit.jupiter.MockitoSettings(strictness = org.mockito.quality.Strictness.LENIENT)
+    void qaD6504_deletingTheLastResultOfAnOrderWithoutSpecimenStepsBackToOrdered() {
+        deleteTheLastResult(java.util.List.of());
+        verify(labOrderRepository).updateStatusFrom(order.getId(), LabOrderStatus.RESULTED,
+            LabOrderStatus.ORDERED);
+        verify(labOrderRepository, never()).updateStatusFrom(order.getId(), LabOrderStatus.RESULTED,
+            LabOrderStatus.IN_PROGRESS);
+    }
+
+    private void deleteTheLastResult(java.util.List<com.example.hms.enums.LabSpecimenStatus> specimenStatuses) {
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
         order.setStatus(LabOrderStatus.RESULTED);
         LabResult existing = resultOn(order, false);
         when(labResultRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
         when(labResultRepository.findByLabOrder_Id(order.getId())).thenReturn(java.util.List.of());
         when(labOrderRepository.findStatusById(order.getId())).thenReturn(LabOrderStatus.RESULTED);
-        when(labOrderRepository.updateStatusFrom(order.getId(), LabOrderStatus.RESULTED,
-            LabOrderStatus.IN_PROGRESS)).thenReturn(1);
+        when(labOrderRepository.updateStatusFrom(any(), any(), any())).thenReturn(1);
+        java.util.List<com.example.hms.model.LabSpecimen> specimens = new java.util.ArrayList<>();
+        for (com.example.hms.enums.LabSpecimenStatus status : specimenStatuses) {
+            com.example.hms.model.LabSpecimen specimen = new com.example.hms.model.LabSpecimen();
+            specimen.setStatus(status);
+            specimens.add(specimen);
+        }
+        when(labSpecimenRepository.findByLabOrder_Id(order.getId())).thenReturn(specimens);
 
         service.deleteLabResult(existing.getId(), Locale.ENGLISH);
 
         verify(labResultRepository).deleteById(existing.getId());
         verify(labOrderRepository).findWithLockById(order.getId());
-        verify(labOrderRepository).updateStatusFrom(order.getId(), LabOrderStatus.RESULTED,
-            LabOrderStatus.IN_PROGRESS);
     }
 
     /** QA D6504 (r94): an unreleased correction deleted over a released original: the order is completed again. */

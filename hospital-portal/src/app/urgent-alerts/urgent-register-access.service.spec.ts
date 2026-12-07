@@ -1,16 +1,28 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Subject } from 'rxjs';
 import { UrgentRegisterAccessService } from './urgent-register-access.service';
+import { AuthService } from '../auth/auth.service';
 
 /** QA D6007 (r94): the menu offers the register to a doctor only on the server's answer. */
 describe('UrgentRegisterAccessService', () => {
   let service: UrgentRegisterAccessService;
   let http: HttpTestingController;
+  let subject: string;
+  const sessionEnded = new Subject<void>();
 
   beforeEach(() => {
+    subject = 'dr.chef';
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: AuthService,
+          useValue: { sessionEnded$: sessionEnded.asObservable(), getSubject: () => subject },
+        },
+      ],
     });
     service = TestBed.inject(UrgentRegisterAccessService);
     http = TestBed.inject(HttpTestingController);
@@ -51,5 +63,27 @@ describe('UrgentRegisterAccessService', () => {
     service.load('h-1');
     http.expectOne('/urgent-alerts/incidents/access').flush({ canRead: true });
     expect(service.canRead()).toBeTrue();
+  });
+
+  it('forgets the answer at sign-out, and asks again for another account at the same hospital', () => {
+    service.load('h-1');
+    http.expectOne('/urgent-alerts/incidents/access').flush({ canRead: true });
+    sessionEnded.next();
+    expect(service.canRead()).toBeFalse();
+
+    subject = 'dr.other';
+    service.load('h-1');
+    http.expectOne('/urgent-alerts/incidents/access').flush({ canRead: false });
+    expect(service.canRead()).toBeFalse();
+  });
+
+  it('asks again when another account signs in at the same hospital without a sign-out', () => {
+    service.load('h-1');
+    http.expectOne('/urgent-alerts/incidents/access').flush({ canRead: true });
+    subject = 'dr.other';
+    service.load('h-1');
+    expect(service.canRead()).toBeFalse();
+    http.expectOne('/urgent-alerts/incidents/access').flush({ canRead: false });
+    expect(service.canRead()).toBeFalse();
   });
 });
