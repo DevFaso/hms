@@ -231,6 +231,9 @@ public interface PatientPortalService {
     /** List proxies I have granted (people who can view my data). */
     List<ProxyResponseDTO> getMyProxies(Authentication auth);
 
+    /** QA D6405: the grants I gave that were withdrawn or ended, the most recent first. */
+    List<ProxyResponseDTO> getMyEndedProxies(Authentication auth);
+
     /** Grant proxy access to another user. */
     ProxyResponseDTO grantProxy(Authentication auth, ProxyGrantRequestDTO dto);
 

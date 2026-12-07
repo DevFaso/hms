@@ -142,7 +142,7 @@ public class AfterVisitSummarySections {
         tests.addAll(imagingTests(encounter.getId()));
         avs.setOrderedTests(tests);
         avs.setAllergies(allergies(patientId, hospitalId));
-        avs.setCurrentMedications(currentMedications(patientId, hospitalId));
+        avs.setCurrentMedications(currentMedications(patientId, hospitalId, visitCutoff(encounter)));
         avs.setMedicalHistory(medicalHistory(patientId, hospitalId));
         avs.setSurgicalHistory(surgicalHistory(patientId, hospitalId));
         avs.setFamilyHistory(familyHistory(patientId, hospitalId));
@@ -433,10 +433,13 @@ public class AfterVisitSummarySections {
      * issued (never a draft or a discarded proposal, QA D1537), and active
      * (not withdrawn, finished or ended with a discharged stay).
      */
-    private List<AfterVisitSummaryDTO.CurrentMedication> currentMedications(UUID patientId, UUID hospitalId) {
+    private List<AfterVisitSummaryDTO.CurrentMedication> currentMedications(UUID patientId, UUID hospitalId,
+                                                                            LocalDateTime cutoff) {
         List<Prescription> issued = prescriptionRepository.findByPatient_IdAndHospital_Id(patientId, hospitalId)
             .stream()
             .filter(PrescriptionIssuance::wasIssued)
+            // QA D6407 (r94): a finished visit's summary is the visit's: a course started after it is not shown.
+            .filter(rx -> startedBy(rx, cutoff))
             .toList();
         if (issued.isEmpty()) {
             return List.of();
@@ -464,6 +467,25 @@ public class AfterVisitSummarySections {
                 .build());
         }
         return lines;
+    }
+
+    /**
+     * QA D6407 (r94): the end of a finished visit's day, after which a course is not the visit's: the checkout's
+     * day, else (closed without a checkout time) the visit's own day. Null for a visit still open: everything
+     * running today is shown, as before.
+     */
+    static LocalDateTime visitCutoff(Encounter encounter) {
+        LocalDateTime end = encounter.getCheckoutTimestamp();
+        if (end == null && encounter.getStatus() != null && encounter.getStatus().isClosed()) {
+            end = encounter.getEncounterDate();
+        }
+        return end == null ? null : end.toLocalDate().plusDays(1).atStartOfDay();
+    }
+
+    /** A course started before the cutoff (no cutoff, or no start recorded: kept). */
+    private static boolean startedBy(Prescription rx, LocalDateTime cutoff) {
+        LocalDateTime started = rx.getSignedAt() != null ? rx.getSignedAt() : rx.getCreatedAt();
+        return cutoff == null || started == null || started.isBefore(cutoff);
     }
 
     /** A strength written into a drug's name ("500 mg", "1 g", "125 mg/5 ml", "0,5 %"). */

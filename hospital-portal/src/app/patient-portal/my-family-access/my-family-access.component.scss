@@ -138,3 +138,21 @@
   background: var(--color-surface-muted, #f8fafc);
   overflow-wrap: anywhere;
 }
+
+/* QA D6503 / D6404: who gave an access, whether the parent was verified, and where it ends. */
+.badge.verified {
+  color: var(--success-text);
+}
+.grant-origin {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+/* QA D6405: the accesses that ended. */
+.ended-title {
+  margin: 24px 0 8px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}

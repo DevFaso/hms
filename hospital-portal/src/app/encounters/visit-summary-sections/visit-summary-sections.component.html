@@ -384,7 +384,11 @@
           </li>
         }
       </ul>
-      <p class="vss-muted">{{ 'VISIT_SUMMARY.TESTS_RELEASE_NOTE' | translate }}</p>
+      @if (testsAwaitResult()) {
+        <p class="vss-muted" data-testid="avs-tests-release-note">
+          {{ 'VISIT_SUMMARY.TESTS_RELEASE_NOTE' | translate }}
+        </p>
+      }
     </section>
   }
 

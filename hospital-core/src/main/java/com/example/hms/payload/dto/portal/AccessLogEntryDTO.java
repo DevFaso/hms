@@ -81,4 +81,27 @@ public class AccessLogEntryDTO {
      */
     @Schema(description = "Part of the record a family-access holder opened; null on other rows.", example = "MEDICATIONS")
     private String accessedSection;
+
+    /**
+     * QA D6405 (r94): for a read through family access, the grant it was made under, so the patient sees on which
+     * basis the relative read the record even once that access was withdrawn or ended. Null on every other row,
+     * and when the grant is not the patient's own.
+     */
+    @Schema(description = "Family-access grant the read was made under; null on other rows.")
+    private UUID grantId;
+
+    @Schema(description = "The grant's state today (ACTIVE, EXPIRED, REVOKED); null on other rows.", example = "REVOKED")
+    private String grantStatus;
+
+    @Schema(description = "When the grant was given; null on other rows.")
+    private LocalDateTime grantGivenAt;
+
+    @Schema(description = "When the grant was withdrawn or ended; null while it is active and on other rows.")
+    private LocalDateTime grantEndedAt;
+
+    @Schema(description = "The grant is a parent's or legal guardian's whose relationship staff verified.")
+    private Boolean grantVerifiedParentOrGuardian;
+
+    @Schema(description = "The grant was given by staff at the desk (otherwise by the patient or at a birth).")
+    private Boolean grantGivenAtDesk;
 }
