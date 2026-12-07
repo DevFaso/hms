@@ -7,6 +7,8 @@ import com.example.hms.repository.PriceListItemRepository;
 import com.example.hms.repository.PriceListPriceRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -60,6 +62,7 @@ public class TariffResolver {
      * missing, when no active item has the link, or when no version is in force that day. Runs in the caller's
      * transaction (the charge's), which holds the item's share lock until it commits.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     public Optional<Tariff> resolve(UUID hospitalId, PriceListLinkType type, String rawKey, LocalDate day) {
         if (hospitalId == null || day == null) {
             return Optional.empty();
@@ -109,6 +112,7 @@ public class TariffResolver {
      * PR 4 review: share-locks every active linked item of the hospital in code order, once per checkout, before
      * any charge is priced (see {@code PriceListItemRepository#lockActiveLinkedForCheckout}).
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     public void lockForCheckout(UUID hospitalId) {
         if (hospitalId != null) {
             itemRepository.lockActiveLinkedForCheckout(hospitalId);
@@ -121,6 +125,7 @@ public class TariffResolver {
      * as a link lookup: the item is this hospital's and active, read under the charge's share lock, and only a
      * version in force that day prices it; anything else is empty and the line is posted for the cashier.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     public Optional<Tariff> resolveItem(UUID hospitalId, UUID itemId, LocalDate day) {
         if (hospitalId == null || itemId == null || day == null) {
             return Optional.empty();

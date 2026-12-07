@@ -48,6 +48,8 @@ import com.example.hms.utility.TransactionCallbacks;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.Clock;
@@ -511,6 +513,7 @@ public class OPositiveReleaseAuthorityService {
      * one named, or another answering for the service), a laboratory director too outside the antibody tier;
      * never the person who issued the bag.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     public OPositiveReleaseDecisionDTO countersign(UUID decisionId, UUID hospitalId, boolean noOtherPersonReachable) {
         OPositiveReleaseDecision decision = lockScoped(decisionId, hospitalId);
         UUID caller = roleValidator.getCurrentUserId();
@@ -558,6 +561,7 @@ public class OPositiveReleaseAuthorityService {
     }
 
     /** The review of the biologist: the laboratory director of this hospital, once. */
+    @Transactional(propagation = Propagation.MANDATORY)
     public OPositiveReleaseDecisionDTO review(UUID decisionId, UUID hospitalId, String note, boolean noOtherPersonReachable) {
         OPositiveReleaseDecision decision = lockScoped(decisionId, hospitalId);
         UUID caller = roleValidator.getCurrentUserId();
@@ -585,6 +589,7 @@ public class OPositiveReleaseAuthorityService {
      * The clinician records the anti-D or exchange decision and that the patient was told; each is written once.
      * The task stays open until both are on record.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     public OPositiveReleaseDecisionDTO recordFollowUp(UUID decisionId, UUID hospitalId, OPositiveFollowUpRequestDTO request) {
         OPositiveReleaseDecision decision = lockScoped(decisionId, hospitalId);
         UUID caller = roleValidator.getCurrentUserId();
