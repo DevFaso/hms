@@ -1122,7 +1122,11 @@ const DIALOGS: {
     route: '/billing',
     focus: '[data-testid="cash-session-methods-BILLING"]',
     role: 'ROLE_BILLING_SPECIALIST',
-    seed: (p) => p.route('**/api/cash-sessions/mine**', (r) => r.fulfill({ json: [CASH_SESSION] })),
+    seed: async (p) => {
+      // QA D6207 (r94): no till left open from an earlier day.
+      await p.route('**/api/cash-sessions/left-open**', (r) => r.fulfill({ json: [] }));
+      await p.route('**/api/cash-sessions/mine**', (r) => r.fulfill({ json: [CASH_SESSION] }));
+    },
     then: async (p) => {
       await p.locator('[data-testid="cash-closing-toggle"]').click();
       await expect(p.locator('[data-testid="cash-to-count"]')).toBeVisible();
@@ -2481,7 +2485,9 @@ test.describe('r94 populated layout regressions', () => {
       const found = await auditLayout(page);
       expect(found, formatOffenders(found)).toEqual([]);
       await page.getByTestId('refund-request-open').click();
-      const backdrop = page.locator('.modal-backdrop').filter({ has: page.getByTestId('refund-request-dialog') });
+      const backdrop = page
+        .locator('.modal-backdrop')
+        .filter({ has: page.getByTestId('refund-request-dialog') });
       await expect(backdrop).toBeVisible();
       await expect.poll(() => backdrop.boundingBox()).toEqual({ x: 0, y: 0, width, height: 1000 });
     });

@@ -254,6 +254,8 @@ test('cash count and explanation fields retain their values and native design', 
   await signInAs(page, 'ROLE_ACCOUNTANT', baseURL!);
   await installLocalIconFonts(page);
   const day = new Date().toISOString().slice(0, 10);
+  // QA D6207 (r94): no till left open from an earlier day.
+  await page.route('**/api/cash-sessions/left-open*', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/cash-sessions/mine*', (route) =>
     route.fulfill({
       json: [

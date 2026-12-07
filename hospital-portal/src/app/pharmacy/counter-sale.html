@@ -65,6 +65,8 @@
           <strong>{{ r.pharmacyName }}</strong>
         </p>
       }
+      <!-- QA D6204 (r94): the notice every money document carries (« Document de gestion »). -->
+      <app-fiscal-notice [attachment]="r.taxAttachment" />
       <dl class="receipt-meta">
         <dt>{{ 'PHARMACY_SALE.RECEIPT_NUMBER' | translate }}</dt>
         <!-- QA D4186: the server's receipt number, never the sale's internal id. -->

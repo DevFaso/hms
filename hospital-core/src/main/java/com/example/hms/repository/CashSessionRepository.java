@@ -1,5 +1,6 @@
 package com.example.hms.repository;
 
+import com.example.hms.enums.CashSessionStatus;
 import com.example.hms.enums.CashTill;
 import com.example.hms.model.CashSession;
 import jakarta.persistence.LockModeType;
@@ -40,6 +41,13 @@ public interface CashSessionRepository extends JpaRepository<CashSession, UUID> 
 
     /** Every session of a hospital on one business day (the supervisor view, the day report). */
     List<CashSession> findByHospitalIdAndBusinessDateOrderByTillAscOpenedAtAsc(UUID hospitalId, LocalDate day);
+
+    /**
+     * QA D6207 (r94): the sessions of a hospital in {@code status} from a business day before {@code day}, oldest day
+     * first (the tills still open from a day already over).
+     */
+    List<CashSession> findByHospitalIdAndStatusAndBusinessDateBeforeOrderByBusinessDateAscTillAscOpenedAtAsc(
+        UUID hospitalId, CashSessionStatus status, LocalDate day);
 
     /** One cashier's sessions of a hospital on one business day. */
     List<CashSession> findByHospitalIdAndCashierUserIdAndBusinessDateOrderByTillAsc(UUID hospitalId, UUID cashierId,

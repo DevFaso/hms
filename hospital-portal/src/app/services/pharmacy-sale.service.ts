@@ -1,3 +1,4 @@
+import type { TaxAttachment } from '../shared/fiscal-notice/fiscal-notice.component';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
@@ -70,6 +71,8 @@ export interface CounterSaleResponse {
   status?: string | null;
   notes?: string | null;
   lines?: CounterSaleLineResponse[];
+  /** QA D6204 (r94): the hospital's tax office, for the receipt's fiscal notice (absent: the soft notice). */
+  taxAttachment?: TaxAttachment | null;
   createdAt?: string;
   updatedAt?: string;
 }

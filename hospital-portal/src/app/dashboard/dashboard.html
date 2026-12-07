@@ -3655,36 +3655,56 @@
             >
           </div>
           <div class="schedule-list">
-            <div class="sched-row">
-              <div class="sched-info">
-                <span class="sched-name">{{ 'DASHBOARD.BILLING_OVERDUE' | translate }}</span>
-                <span class="sched-reason">
-                  {{ billingOverdueCount() }} ·
-                  {{ formatInvoiceAmount(billingOverdueTotal()) }}
-                </span>
+            @if (canReadOverdue()) {
+              <div class="sched-row">
+                <div class="sched-info">
+                  <span class="sched-name">{{ 'DASHBOARD.BILLING_OVERDUE' | translate }}</span>
+                  <span class="sched-reason">
+                    {{ billingOverdueCount() }} ·
+                    {{ formatInvoiceAmount(billingOverdueTotal()) }}
+                  </span>
+                </div>
               </div>
-            </div>
-            <!-- QA D6202 (r94): under the overdue count, the overdue invoices themselves; the latest
-                 invoices follow under their own heading, never read as overdue. -->
-            @for (inv of billingOverdueInvoices().slice(0, 5); track inv.id) {
+              <!-- QA D6202 (r94): under the overdue count, the overdue invoices themselves; the latest
+                   invoices follow under their own heading, never read as overdue. -->
+              @for (inv of billingOverdueInvoices().slice(0, 5); track inv.id) {
+                <a
+                  [routerLink]="linkFor('/billing')"
+                  class="sched-row"
+                  data-testid="billing-overdue-row"
+                >
+                  <div class="sched-info">
+                    <span class="sched-name"
+                      >{{ inv.invoiceNumber }} — {{ inv.patientFullName }}</span
+                    >
+                    <span class="sched-reason">
+                      {{ formatInvoiceAmount(inv.balanceDue ?? inv.totalAmount) }} ·
+                      {{ (inv.status | enumLabel: 'invoiceStatus') || '—' }}
+                    </span>
+                  </div>
+                  <span class="material-symbols-outlined chevron">chevron_right</span>
+                </a>
+              } @empty {
+                <p class="sched-reason">{{ 'DASHBOARD.BILLING_NO_OVERDUE' | translate }}</p>
+              }
+            }
+            <!-- QA D6207 (r94): tills still open from a day already over. -->
+            @if (tillsLeftOpen(); as count) {
               <a
-                [routerLink]="linkFor('/billing')"
+                [routerLink]="linkFor('/billing/caisses')"
                 class="sched-row"
-                data-testid="billing-overdue-row"
+                data-testid="dashboard-tills-left-open"
               >
                 <div class="sched-info">
                   <span class="sched-name"
-                    >{{ inv.invoiceNumber }} — {{ inv.patientFullName }}</span
+                    >{{ 'DASHBOARD.TILLS_LEFT_OPEN' | translate }} · {{ count }}</span
                   >
-                  <span class="sched-reason">
-                    {{ formatInvoiceAmount(inv.balanceDue ?? inv.totalAmount) }} ·
-                    {{ (inv.status | enumLabel: 'invoiceStatus') || '—' }}
-                  </span>
+                  <span class="sched-reason">{{
+                    'DASHBOARD.TILLS_LEFT_OPEN_HINT' | translate
+                  }}</span>
                 </div>
                 <span class="material-symbols-outlined chevron">chevron_right</span>
               </a>
-            } @empty {
-              <p class="sched-reason">{{ 'DASHBOARD.BILLING_NO_OVERDUE' | translate }}</p>
             }
             <h3 class="sched-subheading">{{ 'DASHBOARD.BILLING_RECENT_INVOICES' | translate }}</h3>
             @for (inv of billingRecentInvoices(); track inv.id) {

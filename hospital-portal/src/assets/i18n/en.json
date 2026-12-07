@@ -3325,7 +3325,10 @@
       "CASH_DIFFERENCE_VALUE": "Cash difference: {{ amount }}",
       "HISTORY_TITLE": "Earlier closes (history)",
       "HISTORY_ROUND": "Close {{round}}: cash expected {{expected}}, counted {{counted}}, difference {{difference}}; {{lines}} lines with a difference",
-      "HISTORY_ROUND_NO_CASH": "Close {{round}}: total difference {{difference}}; {{lines}} lines with a difference"
+      "HISTORY_ROUND_NO_CASH": "Close {{round}}: total difference {{difference}}; {{lines}} lines with a difference",
+      "LEFT_OPEN_TITLE": "Tills still open from a previous day",
+      "LEFT_OPEN_HINT": "Their business day is over: open the day, count the till and close it. A till is never closed automatically.",
+      "LEFT_OPEN_SHOW": "Open this day"
     },
     "UNPRICED_LINES_REASON": "Reason for the lines at 0 F CFA",
     "UNPRICED_LINES_REASON_PLACEHOLDER": "Why are these lines issued free of charge?",
@@ -4023,7 +4026,9 @@
       "ITEM": "In stock: {{held}} · threshold: {{threshold}}",
       "NONE": "No item is under its threshold.",
       "PAGES": "Stock pages"
-    }
+    },
+    "TILLS_LEFT_OPEN": "Tills left open",
+    "TILLS_LEFT_OPEN_HINT": "Still open from a day already over: to count and close"
   },
   "DELIVERY": {
     "ACTIVATION_EMAIL_QUEUED": "The activation e-mail (with each role's code) is queued for sending.",
@@ -17733,7 +17738,9 @@
       "DOCUMENT_REQUIRED": "Enter the reference of the supporting document.",
       "REMOVE_CONFIRM": "Remove invoice {{invoice}} from this claim sheet?",
       "CANCEL_CONFIRM": "Cancel claim sheet {{number}}? Its shares will have to be claimed again.",
-      "ACTION_REQUIRED": "Fill in the fields marked."
+      "ACTION_REQUIRED": "Fill in the fields marked.",
+      "PERIOD_NOT_OVER": "The period is not over yet: this claim sheet can be sent from {{date}}.",
+      "AVAILABLE_PERIOD_HINT": "Only shares whose care is dated from {{from}} to {{to}} can go on this claim sheet; put the others on a claim sheet of their own period."
     },
     "BATCH_STATUS": {
       "DRAFT": "Draft",

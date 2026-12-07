@@ -34,6 +34,8 @@ export const GUARDED_PAGES = [
   // Review #1196/#1198 L4: the lookup panel was offered to roles its endpoint refuses.
   'src/app/digital-signatures/digital-signatures.ts',
   'src/app/billing/payers/payers.component.ts',
+  // QA D6200 (r94): the « En retard » tab was offered to the front desk, which its endpoint refuses.
+  'src/app/billing/billing.ts',
 ];
 
 const CHECK = /\b(hasAnyActiveRole|hasAnyActiveRoleExactly|hasAnyRole|hasRole)\s*\(/g;

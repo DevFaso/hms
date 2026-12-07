@@ -3325,7 +3325,10 @@
       "CASH_DIFFERENCE_VALUE": "Écart espèces : {{ amount }}",
       "HISTORY_TITLE": "Clôtures précédentes (historique)",
       "HISTORY_ROUND": "Clôture {{round}} : espèces attendues {{expected}}, comptées {{counted}}, écart {{difference}} ; {{lines}} lignes avec écart",
-      "HISTORY_ROUND_NO_CASH": "Clôture {{round}} : écart total {{difference}} ; {{lines}} lignes avec écart"
+      "HISTORY_ROUND_NO_CASH": "Clôture {{round}} : écart total {{difference}} ; {{lines}} lignes avec écart",
+      "LEFT_OPEN_TITLE": "Caisses restées ouvertes d’un jour précédent",
+      "LEFT_OPEN_HINT": "Leur journée est terminée : ouvrez le jour, comptez la caisse et clôturez-la. Une caisse n’est jamais clôturée automatiquement.",
+      "LEFT_OPEN_SHOW": "Voir ce jour"
     },
     "UNPRICED_LINES_REASON": "Motif des lignes à 0 F CFA",
     "UNPRICED_LINES_REASON_PLACEHOLDER": "Pourquoi ces lignes sont-elles émises gratuitement ?",
@@ -4023,7 +4026,9 @@
       "ITEM": "En stock : {{held}} · seuil : {{threshold}}",
       "NONE": "Aucun article n’est sous son seuil.",
       "PAGES": "Gestion du stock"
-    }
+    },
+    "TILLS_LEFT_OPEN": "Caisses restées ouvertes",
+    "TILLS_LEFT_OPEN_HINT": "Encore ouvertes d’un jour déjà terminé : à compter et clôturer"
   },
   "DELIVERY": {
     "ACTIVATION_EMAIL_QUEUED": "L’e-mail d’activation (avec le code de chaque rôle) est en file d’envoi.",
@@ -17733,7 +17738,9 @@
       "DOCUMENT_REQUIRED": "Saisissez la référence de la pièce justificative.",
       "REMOVE_CONFIRM": "Retirer la facture {{invoice}} de ce bordereau ?",
       "CANCEL_CONFIRM": "Annuler le bordereau {{number}} ? Ses parts seront de nouveau à réclamer.",
-      "ACTION_REQUIRED": "Renseignez les champs signalés."
+      "ACTION_REQUIRED": "Renseignez les champs signalés.",
+      "PERIOD_NOT_OVER": "La période n’est pas terminée : ce bordereau pourra être envoyé à partir du {{date}}.",
+      "AVAILABLE_PERIOD_HINT": "Seules les parts dont les soins sont datés du {{from}} au {{to}} peuvent aller sur ce bordereau ; ajoutez les autres à un bordereau de leur propre période."
     },
     "BATCH_STATUS": {
       "DRAFT": "Brouillon",

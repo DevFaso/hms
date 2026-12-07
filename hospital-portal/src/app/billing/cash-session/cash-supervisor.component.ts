@@ -1,3 +1,4 @@
+import { TillsLeftOpenComponent } from './tills-left-open.component';
 import { FormControlStyleDirective } from '../../shared/forms/form-control-style.directive';
 import {
   ChangeDetectionStrategy,
@@ -60,6 +61,7 @@ interface PendingAction {
     KeyLabelPipe,
     PluralKeyPipe,
     DateTimePipe,
+    TillsLeftOpenComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './cash-supervisor.component.html',
@@ -79,6 +81,8 @@ export class CashSupervisorComponent {
   readonly sessions = signal<CashSession[]>([]);
   /** PR 10 review (QA D2703): the lines taken off draft invoices that day, each with its reason. */
   readonly removed = signal<RemovedInvoiceLine[]>([]);
+  /** QA D6207 (r94): every till of the hospital still open from a day already over. */
+  readonly leftOpen = signal<CashSession[]>([]);
   readonly loading = signal(false);
   readonly failed = signal(false);
   readonly expanded = signal<string | null>(null);
@@ -209,6 +213,17 @@ export class CashSupervisorComponent {
           this.sessions.set([]);
           this.failed.set(true);
           this.loading.set(false);
+        },
+      });
+    this.api
+      .leftOpen()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (rows) => {
+          if (seq === this.request) this.leftOpen.set(Array.isArray(rows) ? rows : []);
+        },
+        error: () => {
+          if (seq === this.request) this.leftOpen.set([]);
         },
       });
     this.api

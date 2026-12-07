@@ -37,6 +37,7 @@ import { PatientResponse } from '../services/patient.service';
 import { ToastService } from '../core/toast.service';
 import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
+import { actionRoles } from '../core/action-permissions';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { CashSessionComponent } from './cash-session/cash-session.component';
 import { InvoiceRefundsComponent } from './refunds/invoice-refunds.component';
@@ -170,6 +171,7 @@ export class BillingComponent implements OnInit {
   /** Billing-money plan PR 8 (QA D1900): the refunds waiting on a decision or a hand-over. */
   readonly showRefundQueue = signal(false);
   /** The roles that decide (D-3) or hand over a refund (InvoiceRefundController); the server checks again. */
+  // rbac-inline-ok: the queue's readers less the super-admin, who decides and hands over no refund
   readonly canSeeRefundQueue = this.roleContext.hasAnyActiveRole([
     'ROLE_HOSPITAL_ADMIN',
     'ROLE_ACCOUNTANT',
@@ -186,6 +188,7 @@ export class BillingComponent implements OnInit {
    *  billing specialist holding "Manage Billing" no longer sees a button that 403s. */
   readonly canDelete =
     this.permissions.hasAnyPermission('Delete Invoice', 'Manage Billing') &&
+    // rbac-inline-ok: the delete endpoint's own roles (QA D181), checked on top of a permission
     this.roleContext.hasAnyActiveRole(['ROLE_SUPER_ADMIN', 'ROLE_HOSPITAL_ADMIN']);
   readonly canEmail = this.permissions.hasAnyPermission('Email Invoice', 'Manage Billing');
   readonly canViewReports = this.permissions.hasAnyPermission(
@@ -194,6 +197,8 @@ export class BillingComponent implements OnInit {
   );
   /** QA D973: the front desk takes payments (the server admits the receptionist
    *  on POST /billing-invoices/{id}/payments), so the button is not hidden from it. */
+  // « Encaisser » itself follows canRecordStaffPayment below.
+  // rbac-inline-ok: the till holders (cash closing, confirming a declared payment)
   readonly canRecordPayment = this.roleContext.hasAnyActiveRole([
     'ROLE_SUPER_ADMIN',
     'ROLE_HOSPITAL_ADMIN',
@@ -201,13 +206,24 @@ export class BillingComponent implements OnInit {
     'ROLE_ACCOUNTANT',
     'ROLE_RECEPTIONIST',
   ]);
-  /** Billing-money plan PR 2: the /billing/tarifs RoleGuard's reader list (not ROLE_ADMIN). */
+  /**
+   * QA D6200 (r94): « Encaisser » posts to recordStaffPayment, which refuses the super-admin; the
+   * button follows that endpoint's roles exactly.
+   */
+  readonly canRecordStaffPayment = this.roleContext.hasAnyActiveRole(
+    actionRoles('billingPaymentRecord'),
+  );
+  /**
+   * QA D6200 (r94): the « En retard » tab reads GET /billing-invoices/overdue, which the front desk
+   * may not call: the tab is offered only to the roles that endpoint admits.
+   */
+  readonly canSeeOverdue = this.roleContext.hasAnyActiveRole(actionRoles('billingOverdueList'));
   /** Billing-money plan PR 10: who sees every till of the day (CashSessionController.SUPERVISOR_READERS). */
-  readonly canSuperviseTills = this.roleContext.hasAnyActiveRole([
-    'ROLE_SUPER_ADMIN',
-    'ROLE_HOSPITAL_ADMIN',
-    'ROLE_ACCOUNTANT',
-  ]);
+  readonly canSuperviseTills = this.roleContext.hasAnyActiveRole(
+    actionRoles('cashSessionsSupervise'),
+  );
+  /** Billing-money plan PR 2: the /billing/tarifs RoleGuard's reader list (not ROLE_ADMIN). */
+  // rbac-inline-ok: the price list's reader list, a route guard of its own page
   readonly canReadPriceList = this.roleContext.hasAnyActiveRole([
     'ROLE_SUPER_ADMIN',
     'ROLE_HOSPITAL_ADMIN',
@@ -217,18 +233,11 @@ export class BillingComponent implements OnInit {
     'ROLE_CLAIMS_REVIEWER',
   ]);
   /** QA D974: the server lets these roles discount, waive or credit an issued invoice. */
-  readonly canAdjust = this.roleContext.hasAnyActiveRole([
-    'ROLE_SUPER_ADMIN',
-    'ROLE_HOSPITAL_ADMIN',
-    'ROLE_BILLING_SPECIALIST',
-  ]);
+  readonly canAdjust = this.roleContext.hasAnyActiveRole(actionRoles('billingAdjustmentAdd'));
   /** QA D142: the server reverses a payment for these roles only. */
-  readonly canReversePayment = this.roleContext.hasAnyActiveRole([
-    'ROLE_SUPER_ADMIN',
-    'ROLE_HOSPITAL_ADMIN',
-    'ROLE_BILLING_SPECIALIST',
-    'ROLE_ACCOUNTANT',
-  ]);
+  readonly canReversePayment = this.roleContext.hasAnyActiveRole(
+    actionRoles('billingPaymentReverse'),
+  );
 
   invoices = signal<BillingInvoiceResponse[]>([]);
   filtered = signal<BillingInvoiceResponse[]>([]);
@@ -995,6 +1004,8 @@ export class BillingComponent implements OnInit {
   }
 
   setTab(tab: BillingTab): void {
+    // QA D6200 (r94): a role the overdue worklist refuses is never sent to it.
+    if (tab === 'overdue' && !this.canSeeOverdue) return;
     this.activeTab.set(tab);
     this.loadInvoices(0);
   }
@@ -1711,7 +1722,7 @@ export class BillingComponent implements OnInit {
 
   canPayInvoice(inv: BillingInvoiceResponse): boolean {
     return (
-      this.canRecordPayment &&
+      this.canRecordStaffPayment &&
       (inv.status === 'SENT' || inv.status === 'PARTIALLY_PAID') &&
       (inv.balanceDue ?? 0) > 0
     );

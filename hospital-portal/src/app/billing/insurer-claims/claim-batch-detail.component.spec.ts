@@ -3,7 +3,7 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
-import { ClaimBatchDetailComponent, wholeFrancs } from './claim-batch-detail.component';
+import { ClaimBatchDetailComponent, dayAfter, wholeFrancs } from './claim-batch-detail.component';
 import {
   ClaimBatch,
   ClaimLine,
@@ -86,9 +86,14 @@ describe('ClaimBatchDetailComponent (QA D3983)', () => {
     lines: [line],
   };
 
-  function render(roles: string[], batch: ClaimBatch): void {
+  function render(
+    roles: string[],
+    batch: ClaimBatch,
+    addable: string[] = ['share-2', 'share-3'],
+  ): void {
     claims = jasmine.createSpyObj<InsurerClaimsService>('InsurerClaimsService', [
       'getBatch',
+      'addableShares',
       'submitBatch',
       'changeShares',
       'refuseLine',
@@ -96,6 +101,7 @@ describe('ClaimBatchDetailComponent (QA D3983)', () => {
       'cancelBatch',
     ]);
     claims.getBatch.and.returnValue(of(batch));
+    claims.addableShares.and.returnValue(of(addable));
     claims.submitBatch.and.returnValue(of(sent));
     claims.refuseLine.and.returnValue(of(sent));
     claims.changeShares.and.returnValue(of(draft));
@@ -180,6 +186,41 @@ describe('ClaimBatchDetailComponent (QA D3983)', () => {
     expect(host().querySelector('[data-testid="claim-batch-title"]')!.textContent).toContain(
       'BORD-2026-0001',
     );
+  });
+
+  it('QA D6206, D6311 (r94): the day after a period is the first send day, across a month or a year', () => {
+    expect(dayAfter('2026-11-30')).toBe('2026-12-01');
+    expect(dayAfter('2026-12-31')).toBe('2027-01-01');
+    expect(dayAfter('2028-02-28')).toBe('2028-02-29');
+    expect(dayAfter(null)).toBeNull();
+  });
+
+  it('QA D6206, D6311 (r94): a draft whose period is not over says so and is not sent', async () => {
+    render(['ROLE_CLAIMS_REVIEWER'], {
+      ...draft,
+      periodFrom: '2099-12-01',
+      periodTo: '2099-12-31',
+    });
+    expect(host().querySelector('[data-testid="claim-batch-period-not-over"]')).not.toBeNull();
+    expect(host().querySelector('#claim-submitted-on')!.getAttribute('min')).toBe('2100-01-01');
+    await fixture.componentInstance.submit();
+    expect(confirm.ask).not.toHaveBeenCalled();
+    expect(claims.submitBatch).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalled();
+  });
+
+  it('QA D6206, D6311 (r94): a draft whose period is over is sent from the next day', () => {
+    render(['ROLE_CLAIMS_REVIEWER'], draft);
+    expect(host().querySelector('[data-testid="claim-batch-period-not-over"]')).toBeNull();
+    expect(host().querySelector('#claim-submitted-on')!.getAttribute('min')).toBe('2026-12-01');
+    expect(host().querySelector('[data-testid="claim-batch-available-period"]')).not.toBeNull();
+  });
+
+  it('QA D6206 (r94), review of #1564: a share the draft does not accept is never offered', () => {
+    render(['ROLE_CLAIMS_REVIEWER'], draft, []);
+    expect(claims.addableShares).toHaveBeenCalledWith('batch-1');
+    expect(host().querySelector('[data-testid="claim-share-add-share-2"]')).toBeNull();
+    expect(host().querySelector('[data-testid="claim-batch-no-available"]')).not.toBeNull();
   });
 
   it('a draft sent without its date is refused on the date and nothing is sent', async () => {

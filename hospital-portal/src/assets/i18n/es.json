@@ -3325,7 +3325,10 @@
       "CASH_DIFFERENCE_VALUE": "Diferencia en efectivo: {{ amount }}",
       "HISTORY_TITLE": "Earlier closes (history)",
       "HISTORY_ROUND": "Cierre {{round}}: efectivo esperado {{expected}}, contado {{counted}}, diferencia {{difference}}; {{lines}} líneas con diferencia",
-      "HISTORY_ROUND_NO_CASH": "Cierre {{round}}: diferencia total {{difference}}; {{lines}} líneas con diferencia"
+      "HISTORY_ROUND_NO_CASH": "Cierre {{round}}: diferencia total {{difference}}; {{lines}} líneas con diferencia",
+      "LEFT_OPEN_TITLE": "Cajas que siguen abiertas de un día anterior",
+      "LEFT_OPEN_HINT": "Su jornada ha terminado: abra el día, cuente la caja y ciérrela. Una caja nunca se cierra automáticamente.",
+      "LEFT_OPEN_SHOW": "Ver este día"
     },
     "UNPRICED_LINES_REASON": "Motivo de las líneas a 0 F CFA",
     "UNPRICED_LINES_REASON_PLACEHOLDER": "¿Por qué se emiten estas líneas sin coste?",
@@ -4023,7 +4026,9 @@
       "ITEM": "In stock: {{held}} · threshold: {{threshold}}",
       "NONE": "No item is under its threshold.",
       "PAGES": "Stock pages"
-    }
+    },
+    "TILLS_LEFT_OPEN": "Cajas que siguen abiertas",
+    "TILLS_LEFT_OPEN_HINT": "Aún abiertas de un día ya terminado: por contar y cerrar"
   },
   "DELIVERY": {
     "ACTIVATION_EMAIL_QUEUED": "El correo de activación (con el código de cada rol) está en cola de envío.",
@@ -17733,7 +17738,9 @@
       "DOCUMENT_REQUIRED": "Enter the reference of the supporting document.",
       "REMOVE_CONFIRM": "Remove invoice {{invoice}} from this claim sheet?",
       "CANCEL_CONFIRM": "Cancel claim sheet {{number}}? Its shares will have to be claimed again.",
-      "ACTION_REQUIRED": "Fill in the fields marked."
+      "ACTION_REQUIRED": "Fill in the fields marked.",
+      "PERIOD_NOT_OVER": "El periodo aún no ha terminado: este bordereau podrá enviarse a partir del {{date}}.",
+      "AVAILABLE_PERIOD_HINT": "Solo las partes cuyos cuidados están fechados del {{from}} al {{to}} pueden ir en este bordereau; añada las demás a un bordereau de su propio periodo."
     },
     "BATCH_STATUS": {
       "DRAFT": "Draft",

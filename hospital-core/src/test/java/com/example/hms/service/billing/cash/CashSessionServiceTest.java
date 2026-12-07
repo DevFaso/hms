@@ -315,6 +315,34 @@ class CashSessionServiceTest {
     }
 
     @Test
+    @DisplayName("QA D6207 (r94): a till still open from a day already over is flagged: every one for a supervisor, "
+        + "the cashier's own for a cashier, and none is closed automatically")
+    void d6207_tillsLeftOpenFromAnEarlierDay() {
+        CashSession stale = CashSession.builder().hospitalId(HOSPITAL).cashierUserId(CASHIER).till(CashTill.RECEPTION)
+            .businessDate(DAY.minusDays(8)).status(CashSessionStatus.OPEN)
+            .openedAt(LocalDateTime.of(2026, 11, 12, 8, 0)).build();
+        stale.setId(UUID.randomUUID());
+        CashSession other = CashSession.builder().hospitalId(HOSPITAL).cashierUserId(UUID.randomUUID())
+            .till(CashTill.PHARMACY).businessDate(DAY.minusDays(8)).status(CashSessionStatus.OPEN)
+            .openedAt(LocalDateTime.of(2026, 11, 12, 9, 0)).build();
+        other.setId(UUID.randomUUID());
+        // The query is asked for OPEN sessions before today's business day (today's open tills are not late).
+        when(sessionRepo.findByHospitalIdAndStatusAndBusinessDateBeforeOrderByBusinessDateAscTillAscOpenedAtAsc(
+            HOSPITAL, CashSessionStatus.OPEN, DAY)).thenReturn(List.of(stale, other));
+
+        actAs(ACCOUNTANT);
+        assertThat(service.leftOpen(false)).extracting(CashSessionDTO::getId)
+            .containsExactly(stale.getId(), other.getId());
+        // Review of #1564: the accountant's own till view (« Ma caisse ») lists only the accountant's own tills.
+        assertThat(service.leftOpen(true)).isEmpty();
+        actAs(CASHIER);
+        assertThat(service.leftOpen(false)).extracting(CashSessionDTO::getId).containsExactly(stale.getId());
+        assertThat(service.leftOpen(true)).extracting(CashSessionDTO::getId).containsExactly(stale.getId());
+        assertThat(stale.getStatus()).isEqualTo(CashSessionStatus.OPEN);
+        verify(sessionRepo, never()).save(any());
+    }
+
+    @Test
     @DisplayName("the supervisor list and the day report are for a hospital admin or an accountant")
     void supervisorsOnly() {
         actAs(CASHIER);
