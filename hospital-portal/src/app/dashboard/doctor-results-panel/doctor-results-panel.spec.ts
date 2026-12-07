@@ -59,6 +59,20 @@ describe('DoctorResultsPanelComponent', () => {
     expect(component.normalResults().length).toBe(0);
   });
 
+  it('QA D6001: a result paged as critical that the queue grades ABNORMAL is listed and counted as critical', () => {
+    const rows: DoctorResultQueueItem[] = [
+      { ...item(), id: 'p1', abnormalFlag: 'ABNORMAL', readBackRequired: true },
+      { ...item(), id: 'a1', abnormalFlag: 'ABNORMAL' },
+    ];
+    fixture.componentRef.setInput('results', rows);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+
+    expect(component.criticalResults().map((r) => r.id)).toEqual(['p1']);
+    expect(rows.filter(criticalAwaitingReview).map((r) => r.id)).toEqual(['p1']);
+    expect(component.abnormalResults().map((r) => r.id)).toEqual(['a1']);
+  });
+
   it('QA D6001: a queue of acknowledged rows only is all reviewed', () => {
     fixture.componentRef.setInput('results', [{ ...item(), acknowledged: true }]);
     fixture.componentRef.setInput('loadError', false);

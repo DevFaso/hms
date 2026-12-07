@@ -108,7 +108,7 @@
               }}<span
                 >{{ lc.suspendedAt | serverTime | dateTime }}
                 @if (lc.suspensionReason) {
-                  — {{ lc.suspensionReason }}
+                  — {{ 'COMMON.REASON_VALUE' | translate: { reason: lc.suspensionReason } }}
                 }
               </span>
             </div>

@@ -52,11 +52,15 @@ public class ResultReviewServiceImpl implements ResultReviewService {
      * « Résultats critiques » tile counted the rows {@code LabResultRepository.countUnacknowledgedCriticalForOrderingStaff}
      * matched (every hospital, the analyzer flag or a paging stamp, 30 days) and read 0 above a review panel listing
      * ten critical values graded from the reference ranges at the acting hospital. Both now read this queue and
-     * this predicate: graded CRITICAL here, not yet acknowledged.
+     * this predicate: not yet acknowledged, and either graded CRITICAL here or paged as critical with its
+     * read-back still owed ({@code readBackRequired}). The paging path (CriticalValueNotificationService) also
+     * pages a range-HIGH value and an analyser CRITICAL flag that this queue grades ABNORMAL; such a result
+     * still needs its physician, so it counts. The queue has no recency floor: an unacknowledged critical
+     * stays counted until someone acknowledges it.
      */
     public static boolean criticalAwaitingReview(DoctorResultQueueItemDTO item) {
         return item != null && !item.isAcknowledged()
-            && AbnormalFlag.CRITICAL.name().equals(item.getAbnormalFlag());
+            && (item.isReadBackRequired() || AbnormalFlag.CRITICAL.name().equals(item.getAbnormalFlag()));
     }
 
     private static final String URGENCY_NORMAL = "NORMAL";

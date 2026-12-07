@@ -205,6 +205,29 @@ class DoctorWorklistServiceImplTest {
         verify(labResultRepository, never()).countUnacknowledgedCriticalForOrderingStaff(any(), any());
     }
 
+    /**
+     * A result paged as critical (range HIGH or an analyser CRITICAL flag) that the queue grades ABNORMAL, its
+     * read-back still owed, still waits on the physician: the tile and the safety-alert count keep it.
+     */
+    @Test
+    void getCriticalStrip_aPagedCriticalGradedAbnormalStillCounts_D6001() {
+        UUID userId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        givenStaffFor(userId, stubStaff(UUID.randomUUID()));
+        com.example.hms.payload.dto.clinical.DoctorResultQueueItemDTO paged =
+            com.example.hms.payload.dto.clinical.DoctorResultQueueItemDTO.builder()
+                .id(UUID.randomUUID()).abnormalFlag("ABNORMAL").readBackRequired(true).acknowledged(false).build();
+        com.example.hms.payload.dto.clinical.DoctorResultQueueItemDTO plainAbnormal =
+            com.example.hms.payload.dto.clinical.DoctorResultQueueItemDTO.builder()
+                .id(UUID.randomUUID()).abnormalFlag("ABNORMAL").acknowledged(false).build();
+        when(resultReviewService.getResultReviewQueue(userId, hospitalId)).thenReturn(List.of(paged, plainAbnormal));
+
+        CriticalStripDTO strip = service.getCriticalStrip(userId, hospitalId);
+
+        assertEquals(1, strip.getCriticalLabsCount());
+        assertEquals(1, strip.getActiveSafetyAlertsCount());
+    }
+
     @Test
     void getCriticalStrip_unsignedNotesAreCountedAtTheActingHospital_D2261() {
         UUID userId = UUID.randomUUID();

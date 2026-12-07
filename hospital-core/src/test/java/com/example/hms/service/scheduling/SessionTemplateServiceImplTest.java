@@ -263,17 +263,19 @@ class SessionTemplateServiceImplTest {
     @Test
     void aTemplatePastItsLastDayIsExpiredAndProducesNoSlot_D6305() {
         SessionTemplate ended = template(hospital, true);
-        ended.setEffectiveTo(LocalDate.of(2026, 12, 1));
-        LocalDate dayAfter = LocalDate.of(2026, 12, 2);
+        // Relative to the hospital's today (the day toDto judges by), so the test holds on any clock.
+        LocalDate lastDay = com.example.hms.utility.HospitalCalendar.today(hospital).minusDays(7);
+        ended.setEffectiveTo(lastDay);
+        LocalDate dayAfter = lastDay.plusDays(1);
 
-        assertThat(ended.isExpiredOn(LocalDate.of(2026, 12, 1))).isFalse();
+        assertThat(ended.isExpiredOn(lastDay)).isFalse();
         assertThat(ended.isExpiredOn(dayAfter)).isTrue();
         // Every later date of its weekday is refused by the generator: expired and in use cannot both be true.
         for (int d = 0; d < 14; d++) {
             assertThat(ended.appliesOn(dayAfter.plusDays(d))).isFalse();
         }
         SessionTemplate open = template(hospital, true);
-        assertThat(open.isExpiredOn(LocalDate.of(2099, 1, 1))).isFalse();
+        assertThat(open.isExpiredOn(dayAfter.plusYears(50))).isFalse();
 
         when(templateRepository.findById(ended.getId())).thenReturn(java.util.Optional.of(ended));
         assertThat(service.deactivate(ended.getId()).isExpired()).isTrue();
