@@ -84,6 +84,17 @@ class SensitivityTaggingServiceImplTest {
     }
 
     @Test
+    @DisplayName("a null result from save does not blow up; the loaded encounter is described")
+    void tagEncounterSurvivesNullSave() {
+        when(encounterRepository.save(any())).thenReturn(null);
+
+        SensitivityTagResponseDTO dto = service.tagEncounter(encounterId, SensitivityCategory.HIV, actor);
+
+        assertThat(dto.explicitCategory()).isEqualTo(SensitivityCategory.HIV);
+        assertThat(dto.effectiveCategory()).isEqualTo(SensitivityCategory.HIV);
+    }
+
+    @Test
     @DisplayName("clearing the tag falls back to the department default, not to untagged")
     void clearFallsBackToDepartment() {
         department.setDefaultSensitivityCategory(SensitivityCategory.BEHAVIOURAL_HEALTH);
