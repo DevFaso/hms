@@ -164,4 +164,18 @@ describe('PatientSafetyHeaderComponent', () => {
     expect(storyboard.getStoryboard).not.toHaveBeenCalled();
     expect(el.querySelector('[data-testid="patient-safety-header"]')).toBeNull();
   });
+  it('uses a neutral empty record, but never claims absence when allergies are withheld', () => {
+    const data = summary();
+    data.allergies = [];
+    data.hasHighSeverityAllergy = false;
+    storyboard.getStoryboard.and.returnValue(of(data));
+    expect(text(show('p-1'), 'patient-safety-allergies')).toContain(
+      'PATIENT_SAFETY.NO_KNOWN_ALLERGIES',
+    );
+    const withheld = { ...data, allergiesWithheld: true };
+    storyboard.getStoryboard.and.returnValue(of(withheld));
+    const value = text(show('p-2'), 'patient-safety-allergies');
+    expect(value).toContain('CHART.ALLERGIES_WITHHELD');
+    expect(value).not.toContain('PATIENT_SAFETY.NO_KNOWN_ALLERGIES');
+  });
 });

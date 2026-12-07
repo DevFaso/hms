@@ -89,7 +89,7 @@
                 </li>
               }
             </ul>
-          } @else {
+          } @else if (!s.allergiesWithheld) {
             <p class="storyboard__empty">{{ 'STORYBOARD.NO_KNOWN_ALLERGIES' | translate }}</p>
           }
           @if (s.allergiesWithheld) {

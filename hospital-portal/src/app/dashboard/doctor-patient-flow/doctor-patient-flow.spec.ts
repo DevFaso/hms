@@ -99,3 +99,38 @@ describe('r94 completed patient flow', () => {
     expect(fixture.nativeElement.querySelectorAll('.flow-elapsed').length).toBe(1);
   });
 });
+
+describe('flow card recorded starts', () => {
+  it('distinguishes repeated patients without deduplicating visits or inventing dates', async () => {
+    await TestBed.configureTestingModule({
+      imports: [DoctorPatientFlowComponent, TranslateModule.forRoot()],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(DoctorPatientFlowComponent);
+    const card: PatientFlowItem = {
+      patientId: 'p',
+      patientName: 'Patient Test',
+      elapsedMinutes: 10,
+      urgency: 'ROUTINE',
+      state: 'ARRIVED',
+      flowSource: 'ENCOUNTER',
+      encounterType: 'OUTPATIENT',
+    };
+    fixture.componentRef.setInput('flowData', {
+      ARRIVED: [
+        { ...card, encounterId: 'e1', startedAt: '2026-12-06T08:00:00Z' },
+        { ...card, encounterId: 'e2', startedAt: '2026-12-05T10:00:00Z' },
+        { ...card, encounterId: 'e3' },
+      ],
+    });
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelectorAll('.flow-card').length).toBe(3);
+    const dates = Array.from(
+      el.querySelectorAll('[data-testid="flow-start"]'),
+      (x) => x.textContent,
+    );
+    expect(dates.length).toBe(2);
+    expect(dates[0]).not.toEqual(dates[1]);
+  });
+});

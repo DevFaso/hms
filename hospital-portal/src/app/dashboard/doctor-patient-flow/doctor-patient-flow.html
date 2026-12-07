@@ -45,6 +45,11 @@
                   }
                 </div>
                 <span class="flow-card-room">{{ getSourceLabel(item) }}</span>
+                @if (item.startedAt) {
+                  <span class="flow-card-room flow-card-start" data-testid="flow-start">{{
+                    item.startedAt | serverTime | dateTime
+                  }}</span>
+                }
                 @if (item.room) {
                   <span class="flow-card-room">
                     <span class="material-symbols-outlined">meeting_room</span>{{ item.room }}

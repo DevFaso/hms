@@ -365,7 +365,7 @@
 .vital-label {
   font-size: 0.6875rem;
   color: var(--text-secondary);
-  text-transform: uppercase;
+  text-transform: none;
   font-weight: 600;
 }
 
@@ -470,12 +470,23 @@
 /* Responsive */
 @media (max-width: 768px) {
   .detail-header {
-    flex-direction: column;
-    text-align: center;
-    padding: 20px 16px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 12px;
+    padding: 12px;
+    text-align: start;
+    > :not(app-patient-photo):not(.header-info) {
+      grid-column: 1 / -1;
+    }
+    .header-info h1 {
+      font-size: 1.125rem;
+      overflow-wrap: anywhere;
+    }
   }
   .header-meta {
-    justify-content: center;
+    justify-content: flex-start;
+    gap: 6px 10px;
   }
   .tabs {
     overflow-x: auto;
@@ -724,8 +735,8 @@
   }
 
   .tab.active {
-    background: var(--bg-secondary, #f1f5f9);
-    color: var(--primary);
+    background: var(--primary);
+    color: #fff;
     box-shadow: none;
     font-weight: 700;
   }

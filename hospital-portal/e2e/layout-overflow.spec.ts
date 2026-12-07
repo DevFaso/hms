@@ -3808,3 +3808,120 @@ test.describe('r94 collection chart reading', () => {
     });
   }
 });
+
+test.describe('r94 staff reading controls', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`r94 admission cancellation and filters @${width}`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_DOCTOR', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/admissions**', (route) =>
+        route.fulfill({
+          json: [
+            {
+              id: TEST_ID,
+              patientId: TEST_ID,
+              patientName: LONG_NAME,
+              hospitalId: TEST_ID,
+              status: 'ACTIVE',
+              admissionType: 'EMERGENCY',
+              acuityLevel: 'LEVEL_3_URGENT',
+              admissionDateTime: '2026-12-06T08:00:00Z',
+            },
+          ],
+        }),
+      );
+      await page.goto('/admissions');
+      for (const select of await page.locator('.filter-options select').all()) {
+        const size = await select.boundingBox();
+        expect(size!.width).toBeGreaterThanOrEqual(180);
+        expect(size!.x + size!.width).toBeLessThanOrEqual(width + 1);
+      }
+      const action = page.getByRole('button', { name: 'Annuler l’admission', exact: true });
+      await expect(action).toBeVisible();
+      await action.click();
+      await expect(page.getByRole('dialog')).toContainText('Annuler');
+      await expect(page.locator('#admission-cancel-reason')).toBeVisible();
+      await expect(
+        page.getByRole('dialog').getByRole('button', { name: 'Annuler l’admission', exact: true }),
+      ).toBeVisible();
+      // Confirmation is inspected; the destructive operation is never sent.
+    });
+    test(`r94 compact mobile patient identity retains safety facts @${width}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_DOCTOR', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route(`**/api/patients/${TEST_ID}*`, (route) =>
+        route.fulfill({
+          json: {
+            id: TEST_ID,
+            firstName: 'Patient',
+            lastName: 'Démo',
+            fullName: 'Patient Démo',
+            mrn: 'TEST-123',
+            gender: 'FEMALE',
+            dateOfBirth: '1990-01-01',
+            active: true,
+            bloodType: 'O+',
+          },
+        }),
+      );
+      await page.goto(`/patients/${TEST_ID}`);
+      const header = page.locator('.detail-header');
+      await expect(header).toContainText('Patient');
+      await expect(header).toContainText('TEST-123');
+      await expect(header.getByTestId('header-blood-type')).toBeVisible();
+      if (width === 390) expect((await header.boundingBox())!.height).toBeLessThan(550);
+      expect(await header.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    });
+  }
+});
+
+test.describe('r94 mobile roomed statuses', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`roomed status remains readable at ${width}`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_NURSE', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/me/clinical-dashboard', (r) =>
+        r.fulfill({
+          json: {
+            data: {
+              kpis: [],
+              alerts: [],
+              roomedPatients: ['Awa Démo', 'Aminata Démonstration-Sawadogo'].map(
+                (patientName, i) => ({
+                  id: 'roomed-' + i,
+                  encounterId: 'visit-' + i,
+                  patientName,
+                  mrn: 'MRN-DEMO',
+                  room: 'Salle A',
+                  triageStatus: 'WAITING',
+                  waitTimeMinutes: 12,
+                  flags: [],
+                  vitals: {},
+                }),
+              ),
+            },
+          },
+        }),
+      );
+      await page.goto('/dashboard');
+      const tops = page.locator('.roomed-top');
+      await expect(tops).toHaveCount(2);
+      if (width === 390) {
+        for (const top of await tops.all()) {
+          const name = await top.locator('strong').boundingBox();
+          const status = await top.locator('span').boundingBox();
+          expect(status!.y).toBeGreaterThanOrEqual(name!.y + name!.height);
+        }
+      }
+      const found = await auditLayout(page);
+      expect(found, formatOffenders(found)).toEqual([]);
+    });
+  }
+});

@@ -3483,3 +3483,11 @@ $shadow-md:
   display: none !important;
 }
 
+/* Phone status always follows the patient name, independent of name length. */
+@media (max-width: 640px) {
+  .roomed-top {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+}
