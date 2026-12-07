@@ -164,6 +164,9 @@ class GuardDriftRatchetTest {
         // médecin-chef's (the service keeps that one doctor); a nurse reads her own alerts on /urgent-alerts/mine.
         listed.put("UrgentAlertController.incidents",
             "The incident register: the hospital administrator and the médecin-chef only; nurses read their own alerts");
+        // QA D6007 (r94): whether that register opens for the caller, asked before the menu offers it; same readers.
+        listed.put("UrgentAlertController.incidentsAccess",
+            "Whether the incident register opens for the caller: the same readers as the register itself");
         // Go-live D2 (V385): the médecin-chef approves dose limits (and formulary entries where the hospital
         // has no pharmacist); the policy narrows the doctors to that one. Nurses neither propose nor decide.
         listed.put("MedicationCatalogController.approve", MEDICATION_CATALOG_DECISION_REASON);
