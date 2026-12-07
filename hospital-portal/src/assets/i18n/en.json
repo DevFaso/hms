@@ -307,6 +307,7 @@
     "OXYTOCIN_DROPS": "Oxytocin (drops/min)",
     "PARTOGRAPH": "Partograph",
     "PARTOGRAPH_ARIA": "WHO partograph with {{count}} dilation measurements against the alert and action lines",
+    "PARTOGRAPH_EMPTY": "Nothing plotted yet. The curves (fetal heart rate, dilation, descent, contractions) and the alert and action lines start at the first dilation of 4 cm or more, the start of the active phase. Earlier observations stay in the table.",
     "PERINEUM": "Perineum",
     "PLACENTA_COMPLETE": "Placenta complete",
     "PLACENTA_TIME": "Placenta delivered at",
@@ -15927,6 +15928,7 @@
     "ADDENDUM_SAVED": "Addendum saved under the care note.",
     "ADDENDUM_FAILED": "The addendum could not be saved.",
     "EMPTY_PATIENT": "No care note for this patient yet.",
+    "NEW": "New care note",
     "TAB": "Care notes",
     "OPEN": "Notes"
   },

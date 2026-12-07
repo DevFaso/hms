@@ -131,13 +131,7 @@ class NurseTaskServiceImplTest {
     @Mock private com.example.hms.utility.RoleValidator roleValidator;
 
     private NurseTaskServiceImpl service;
-    /** Contains every id: the default "admitted" set for tests not about D220. */
-    private static final java.util.Set<UUID> EVERY_PATIENT = new java.util.AbstractSet<>() {
-        @Override public boolean contains(Object o) { return true; }
-        @Override public java.util.Iterator<UUID> iterator() { return java.util.Collections.emptyIterator(); }
-        @Override public int size() { return 0; }
-    };
-    /** The open stay every listed patient is in, for MAR tests not about D514/D702. */
+    /** The open stay every listed patient is in, for tests not about D220/D514/D702. */
     private static final Admission EVERY_PATIENTS_STAY = new Admission();
     private static final java.util.Map<UUID, Admission> EVERY_PATIENT_IN_A_STAY = new java.util.AbstractMap<>() {
         @Override public Admission get(Object o) { return EVERY_PATIENTS_STAY; }
@@ -195,7 +189,6 @@ class NurseTaskServiceImplTest {
         // QA D220 narrowed the vitals rounds to admitted patients; the tests
         // below that are about windows, names and counts treat every listed
         // patient as admitted. The D220 tests call the real method.
-        lenient().doReturn(EVERY_PATIENT).when(service).activelyAdmittedPatientIds(any());
         lenient().doReturn(EVERY_PATIENT_IN_A_STAY).when(service).activeStaysByPatient(any());
 
         wardReadsAnswerFromPerPatientStubs();
@@ -608,7 +601,7 @@ class NurseTaskServiceImplTest {
         UUID hospitalId = UUID.randomUUID();
         UUID admittedId = UUID.randomUUID();
         UUID outpatientId = UUID.randomUUID();
-        doCallRealMethod().when(service).activelyAdmittedPatientIds(any());
+        doCallRealMethod().when(service).activeStaysByPatient(any());
         when(nurseDashboardService.getPatientsForNurse(nurseId, hospitalId, null)).thenReturn(List.of(
             patient(admittedId, "In Bed", "In", "Bed"), patient(outpatientId, "Walk Out", "Walk", "Out")));
         Patient admittedPatient = new Patient();
@@ -620,6 +613,54 @@ class NurseTaskServiceImplTest {
         List<NurseVitalTaskResponseDTO> vitals = service.getDueVitals(nurseId, hospitalId, null);
 
         assertThat(vitals).extracting(NurseVitalTaskResponseDTO::getPatientId).containsExactly(admittedId);
+    }
+
+    @Test
+    void getDueVitals_aPatientNeverMeasuredIsOverdueSinceAdmission_D6008() {
+        UUID nurseId = UUID.randomUUID();
+        UUID hospitalId = UUID.randomUUID();
+        UUID neverMeasured = UUID.randomUUID();
+        UUID lateRound = UUID.randomUUID();
+        LocalDateTime fixedNow = LocalDateTime.of(2026, 12, 6, 10, 0);
+        LocalDateTime admittedAt = fixedNow.minusDays(11);
+        doCallRealMethod().when(service).activeStaysByPatient(any());
+        when(nurseDashboardService.getPatientsForNurse(nurseId, hospitalId, null)).thenReturn(List.of(
+            patient(lateRound, "Late Round", "Late", "Round"), patient(neverMeasured, "Never Measured", "Never", "Measured")));
+        when(admissionRepository.findActiveAdmissionsByHospital(hospitalId)).thenReturn(List.of(
+            stayOf(neverMeasured, admittedAt), stayOf(lateRound, fixedNow.minusDays(2))));
+        // The other patient's last set was six hours ago: four hours late on the routine round.
+        when(vitalSignRepository.findLatestObservationSet(lateRound, hospitalId))
+            .thenReturn(Optional.of(PatientVitalSign.builder().recordedAt(fixedNow.minusHours(6)).build()));
+
+        try (MockedStatic<LocalDateTime> mockedNow = mockStatic(LocalDateTime.class)) {
+            mockedNow.when(LocalDateTime::now).thenReturn(fixedNow);
+
+            List<NurseVitalTaskResponseDTO> vitals = service.getDueVitals(nurseId, hospitalId, null);
+
+            // Never measured in eleven days: due since the admission, so first in the list.
+            assertThat(vitals).extracting(NurseVitalTaskResponseDTO::getPatientId)
+                .containsExactly(neverMeasured, lateRound);
+            assertThat(vitals.get(0).getDueTime()).isEqualTo(admittedAt);
+            assertThat(vitals.get(0).isOverdue()).isTrue();
+        }
+    }
+
+    @Test
+    void firstSetDue_fallsBackToHalfAnHourWithoutAPastAdmission_D6008() {
+        LocalDateTime now = LocalDateTime.of(2026, 12, 6, 10, 0);
+        assertThat(NurseTaskServiceImpl.firstSetDue(null, now)).isEqualTo(now.minusMinutes(30));
+        assertThat(NurseTaskServiceImpl.firstSetDue(now.minusMinutes(5), now)).isEqualTo(now.minusMinutes(30));
+        assertThat(NurseTaskServiceImpl.firstSetDue(now.plusHours(1), now)).isEqualTo(now.minusMinutes(30));
+        assertThat(NurseTaskServiceImpl.firstSetDue(now.minusDays(3), now)).isEqualTo(now.minusDays(3));
+    }
+
+    private static Admission stayOf(UUID patientId, LocalDateTime admittedAt) {
+        Patient p = new Patient();
+        p.setId(patientId);
+        Admission stay = new Admission();
+        stay.setPatient(p);
+        stay.setAdmissionDateTime(admittedAt);
+        return stay;
     }
 
     @Test

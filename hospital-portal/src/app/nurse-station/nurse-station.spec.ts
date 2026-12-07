@@ -1107,6 +1107,60 @@ describe('NurseStationComponent — two-tier polling', () => {
     expect(component.showHeadCircumference()).withContext('infant').toBeTrue();
   });
 
+  describe('QA D6008: opened from the patient record', () => {
+    const PID = '11111111-2222-4333-8444-555555555555';
+    const RETURN = `/patients/${PID}?tab=vitals`;
+
+    async function openWith(query: string) {
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl('/?' + query);
+      spyOn(TestBed.inject(PatientService), 'getById').and.returnValue(
+        of({ id: PID, firstName: 'Awa', lastName: 'Sanou' } as PatientResponse),
+      );
+      const fresh = TestBed.createComponent(NurseStationComponent);
+      fresh.componentInstance.ngOnInit();
+      const back = spyOn(router, 'navigateByUrl').and.resolveTo(true);
+      return { station: fresh.componentInstance, back };
+    }
+
+    it("opens this station's vitals form for that patient, then goes back to the record", async () => {
+      const { station, back } = await openWith(
+        `record=vitals&patientId=${PID}&returnTo=${encodeURIComponent(RETURN)}`,
+      );
+      expect(station.vitalsCaptureFor()).toEqual({ patientId: PID, patientName: 'Awa Sanou' });
+      station.closeVitalsDialog();
+      expect(back).toHaveBeenCalledWith(RETURN);
+      station.ngOnDestroy();
+    });
+
+    it("opens this station's care-note form for that patient, then goes back to the record", async () => {
+      const ret = `/patients/${PID}?tab=nursing-notes`;
+      const { station, back } = await openWith(
+        `record=care-note&patientId=${PID}&returnTo=${encodeURIComponent(ret)}`,
+      );
+      expect(station.careNoteFor()).toEqual({ patientId: PID, patientName: 'Awa Sanou' });
+      station.closeCareNote();
+      expect(back).toHaveBeenCalledWith(ret);
+      station.ngOnDestroy();
+    });
+
+    it('never goes back anywhere but a patient record', async () => {
+      const { station, back } = await openWith(
+        `record=vitals&patientId=${PID}&returnTo=${encodeURIComponent('https://example.org/x')}`,
+      );
+      expect(station.vitalsCaptureFor()?.patientId).toBe(PID);
+      station.closeVitalsDialog();
+      expect(back).not.toHaveBeenCalled();
+      station.ngOnDestroy();
+    });
+
+    it('opens nothing for an id that is not a patient id', async () => {
+      const { station } = await openWith('record=vitals&patientId=not-an-id');
+      expect(station.vitalsCaptureFor()).toBeNull();
+      station.ngOnDestroy();
+    });
+  });
+
   it('completeHandoff calls the service and refreshes', () => {
     nurseServiceSpy.completeHandoff.and.returnValue(of(void 0));
     component.completeHandoff('h1');

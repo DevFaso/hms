@@ -53,7 +53,7 @@ import { formatDecimal } from '../shared/i18n/app-locale';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { defer, forkJoin, Observable, of, Subscription, interval } from 'rxjs';
 import { catchError, debounceTime, exhaustMap, tap, finalize, map } from 'rxjs/operators';
 import {
@@ -154,6 +154,12 @@ export function localInputToUtcIso(value: string | undefined | null): string | u
   const instant = new Date(value);
   return Number.isNaN(instant.getTime()) ? undefined : instant.toISOString();
 }
+
+/** QA D6008: a patient id from the record's link (anything else opens nothing). */
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** QA D6008: the only place the form goes back to: a patient record, on one of its tabs. */
+const RECORD_RETURN_PATTERN =
+  /^\/patients\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\?tab=[a-z-]+)?$/i;
 
 @Component({
   selector: 'app-nurse-station',
@@ -452,6 +458,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   ngOnInit(): void {
     // V356: the hospital's rule statuses, for the warnings' « provisoire » sentences.
     this.clinicalRules.ensureLoaded(this.roleContext.effectiveHospitalIdForRequest());
+    this.openFromPatientRecord();
     this.loadFast$().subscribe();
     this.loadSlow$().subscribe();
     // Polling stays as the heartbeat: vitals-due and MAR lists are
@@ -985,6 +992,54 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     this.witnessUserId.set(null);
   }
 
+  /* ── QA D6008: opened from the patient record ───────────── */
+
+  private readonly route = inject(ActivatedRoute);
+  /** Where the form opened from the patient record goes back to, once saved or cancelled. */
+  private recordReturnUrl: string | null = null;
+
+  /**
+   * The patient record's « Saisir les signes vitaux » / « Nouvelle note de soins »
+   * open this station's own form for that patient (`?record=vitals|care-note&patientId=`),
+   * then return to the record (`returnTo`, a /patients/<id> path only). Only ids travel
+   * in the URL; the name is read here.
+   */
+  private openFromPatientRecord(): void {
+    const query = this.route.snapshot?.queryParamMap;
+    const action = query?.get('record');
+    const patientId = query?.get('patientId') ?? '';
+    if ((action !== 'vitals' && action !== 'care-note') || !UUID_PATTERN.test(patientId)) return;
+    if (!this.canDocumentCare()) return;
+    const returnTo = query?.get('returnTo') ?? '';
+    this.recordReturnUrl = RECORD_RETURN_PATTERN.test(returnTo) ? returnTo : null;
+    const open = (name?: string) =>
+      action === 'vitals'
+        ? this.recordVitals(patientId, name)
+        : this.openCareNote(
+            patientId,
+            name?.trim() || this.translate.instant('NURSE.THIS_PATIENT'),
+          );
+    this.patientLookup
+      .getById(patientId, this.hospitalId() ?? undefined)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (p) =>
+          open(
+            [p?.firstName, p?.middleName, p?.lastName].filter((part) => !!part?.trim()).join(' '),
+          ),
+        // The server still decides; a failed name read opens the form with « ce patient ».
+        error: () => open(),
+      });
+  }
+
+  /** Back to the patient record the form was opened from, if it was. */
+  private returnToPatientRecord(): void {
+    const url = this.recordReturnUrl;
+    if (!url) return;
+    this.recordReturnUrl = null;
+    void this.router.navigateByUrl(url);
+  }
+
   /* ── Vitals: open inline capture dialog ────────────────── */
 
   recordVitals(patientId: string, patientName?: string): void {
@@ -1076,6 +1131,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     this.glucoseMmol.set('');
     // QA D6100 review: the unit never carries over to the next patient; each set starts in mmol/L.
     this.glucoseUnit.set('MMOL_L');
+    this.returnToPatientRecord();
   }
 
   updateVitalsField(field: keyof NurseVitalCaptureRequest, value: string): void {
@@ -1598,6 +1654,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   closeCareNote(): void {
     this.careNoteFor.set(null);
     this.careNoteForm.set({ template: 'DAR' });
+    this.returnToPatientRecord();
   }
 
   updateCareNoteField(field: keyof NurseCareNoteRequest, value: string): void {

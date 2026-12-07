@@ -307,6 +307,7 @@
     "OXYTOCIN_DROPS": "Ocytocine (gouttes/min)",
     "PARTOGRAPH": "Partogramme",
     "PARTOGRAPH_ARIA": "Partogramme OMS avec {{count}} mesures de dilatation par rapport aux lignes d’alerte et d’action",
+    "PARTOGRAPH_EMPTY": "Rien n’est encore tracé. Les courbes (BCF, dilatation, descente, contractions) et les lignes d’alerte et d’action partent de la première dilatation d’au moins 4 cm, début de la phase active. Les observations antérieures restent dans le tableau.",
     "PERINEUM": "Périnée",
     "PLACENTA_COMPLETE": "Placenta complet",
     "PLACENTA_TIME": "Délivrance du placenta à",
@@ -15927,6 +15928,7 @@
     "ADDENDUM_SAVED": "Addendum enregistré sous la note de soins.",
     "ADDENDUM_FAILED": "L’addendum n’a pas pu être enregistré.",
     "EMPTY_PATIENT": "Aucune note de soins pour ce patient.",
+    "NEW": "Nouvelle note de soins",
     "TAB": "Notes de soins",
     "OPEN": "Notes de soins"
   },
