@@ -64,17 +64,17 @@
                 <!-- QA D1119: the reader's date format, as the recall list beside it.
                    QA D1323 (round 29): an open end is said in words, never "→ ?". -->
                 @if (entry.requestedDateFrom && entry.requestedDateTo) {
-                  {{ entry.requestedDateFrom | date: 'mediumDate' }} →
-                  {{ entry.requestedDateTo | date: 'mediumDate' }}
+                  {{ entry.requestedDateFrom | dateTime: 'date' }} →
+                  {{ entry.requestedDateTo | dateTime: 'date' }}
                 } @else if (entry.requestedDateFrom) {
                   {{
                     'RECEPTION.WINDOW_FROM'
-                      | translate: { date: (entry.requestedDateFrom | date: 'mediumDate') }
+                      | translate: { date: (entry.requestedDateFrom | dateTime: 'date') }
                   }}
                 } @else if (entry.requestedDateTo) {
                   {{
                     'RECEPTION.WINDOW_UNTIL'
-                      | translate: { date: (entry.requestedDateTo | date: 'mediumDate') }
+                      | translate: { date: (entry.requestedDateTo | dateTime: 'date') }
                   }}
                 } @else {
                   —
@@ -88,12 +88,12 @@
                 @if (entry.status === 'OFFERED' && entry.offeredSlotStartAt) {
                   <div class="offer-info">
                     <span class="material-symbols-outlined">event_available</span>
-                    {{ entry.offeredSlotStartAt | date: 'short' }}
+                    {{ entry.offeredSlotStartAt | dateTime: 'dateTime' }}
                   </div>
                   @if (entry.offerExpiresAt) {
                     <div class="offer-expiry" [class.expired]="offerExpired(entry)">
                       {{ 'RECEPTION.OFFER_EXPIRES' | translate }}
-                      {{ entry.offerExpiresAt | serverTime | date: 'short' }}
+                      {{ entry.offerExpiresAt | serverTime | dateTime: 'dateTime' }}
                     </div>
                   }
                 }
@@ -103,7 +103,7 @@
                   <button class="btn-sm btn-primary" (click)="openOfferModal(entry)">
                     {{ 'RECEPTION.OFFER_SLOT' | translate }}
                   </button>
-                  <button class="btn-sm btn-ghost" (click)="askCloseEntry(entry)">
+                  <button class="btn-sm btn-secondary" (click)="askCloseEntry(entry)">
                     {{ 'COMMON.CLOSE' | translate }}
                   </button>
                 } @else if (entry.status === 'OFFERED') {
@@ -121,7 +121,7 @@
                   >
                     {{ 'RECEPTION.DECLINE_OFFER' | translate }}
                   </button>
-                  <button class="btn-sm btn-ghost" (click)="askCloseEntry(entry)">
+                  <button class="btn-sm btn-secondary" (click)="askCloseEntry(entry)">
                     {{ 'COMMON.CLOSE' | translate }}
                   </button>
                 }
@@ -192,7 +192,7 @@
                   @if (p.dateOfBirth) {
                     {{ ' '
                     }}<span class="dob-hint"
-                      >({{ p.dateOfBirth | serverTime | date: 'mediumDate' }})</span
+                      >({{ p.dateOfBirth | serverTime | dateTime: 'date' }})</span
                     >
                   }
                 </li>
@@ -392,7 +392,8 @@
               />
               <!-- D1140 class: the locale orders day, month and time. -->
               <span class="slot-when"
-                >{{ slot.startAt | date: 'EEEE' }} {{ slot.startAt | date: 'short' }}</span
+                >{{ slot.startAt | dateTime: 'weekday' }}
+                {{ slot.startAt | dateTime: 'dateTime' }}</span
               >
               <span class="slot-who">{{ slot.staffName | dash }}</span>
               @if (slot.visitTypeName) {

@@ -73,22 +73,37 @@ const RECORD_OPEN: readonly ImagingOrderStatus[] = ['IN_PROGRESS', 'COMPLETED'];
       <section class="exam-record" data-testid="imaging-exam-record">
         <h3 class="exam-record__title">{{ 'IMAGING_EXAM.TITLE' | translate }}</h3>
         @if (technician) {
-          <p class="field-hint exam-record__rule" data-testid="imaging-exam-technician-rule">
-            <app-rule-status
-              ruleKey="IMAGING_TECHNICIAN_SCOPE"
-              [detail]="'CLINICAL_RULES.SURFACE.IMAGING_TECHNICIAN' | translate"
-              >{{ 'IMAGING_EXAM.TECHNICIAN_RULE' | translate }}</app-rule-status
-            >
-          </p>
+          <details class="field-hint exam-record__rule" data-testid="imaging-exam-technician-rule">
+            <summary>
+              {{ 'CLINICAL_RULES.SURFACE.IMAGING_TECHNICIAN' | translate }}
+              <app-rule-status ruleKey="IMAGING_TECHNICIAN_SCOPE" [compact]="true">{{
+                'CLINICAL_RULES.STATUS.PENDING' | translate
+              }}</app-rule-status>
+            </summary>
+            <p>
+              <app-rule-status ruleKey="IMAGING_TECHNICIAN_SCOPE">{{
+                'IMAGING_EXAM.TECHNICIAN_RULE' | translate
+              }}</app-rule-status>
+            </p>
+          </details>
         }
         @if (physiciansOnly()) {
-          <p class="field-hint exam-record__rule" data-testid="imaging-exam-ultrasound-physicians">
-            <app-rule-status
-              ruleKey="NON_PHYSICIAN_ULTRASOUND"
-              [detail]="'CLINICAL_RULES.SURFACE.ULTRASOUND_PHYSICIANS_ONLY' | translate"
-              >{{ 'IMAGING_EXAM.ULTRASOUND_PHYSICIANS_ONLY' | translate }}</app-rule-status
-            >
-          </p>
+          <details
+            class="field-hint exam-record__rule"
+            data-testid="imaging-exam-ultrasound-physicians"
+          >
+            <summary>
+              {{ 'CLINICAL_RULES.SURFACE.ULTRASOUND_PHYSICIANS_ONLY' | translate }}
+              <app-rule-status ruleKey="NON_PHYSICIAN_ULTRASOUND" [compact]="true">{{
+                'CLINICAL_RULES.STATUS.PENDING' | translate
+              }}</app-rule-status>
+            </summary>
+            <p>
+              <app-rule-status ruleKey="NON_PHYSICIAN_ULTRASOUND">{{
+                'IMAGING_EXAM.ULTRASOUND_PHYSICIANS_ONLY' | translate
+              }}</app-rule-status>
+            </p>
+          </details>
         }
         <dl class="exam-record__facts">
           @if (order().checkedInAt; as at) {

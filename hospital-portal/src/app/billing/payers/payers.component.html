@@ -176,8 +176,8 @@
             </dd>
             <dt>{{ 'BILLING.PAYERS.PERIOD' | translate }}</dt>
             <dd>
-              {{ plan.effectiveFrom | serverTime | date: 'mediumDate' }} —
-              {{ plan.effectiveTo ? (plan.effectiveTo | serverTime | date: 'mediumDate') : '…' }}
+              {{ plan.effectiveFrom | serverTime | dateTime: 'date' }} —
+              {{ plan.effectiveTo ? (plan.effectiveTo | serverTime | dateTime: 'date') : '…' }}
             </dd>
           </dl>
           @if (payer.active && plan.status !== 'ENDED' && plan.status !== 'CANCELLED') {
@@ -252,11 +252,9 @@
                             : ('BILLING.PAYERS.NO_CEILING' | translate)
                         }}
                       </td>
-                      <td>{{ t.effectiveFrom | serverTime | date: 'mediumDate' }}</td>
+                      <td>{{ t.effectiveFrom | serverTime | dateTime: 'date' }}</td>
                       <td>
-                        {{
-                          t.effectiveTo ? (t.effectiveTo | serverTime | date: 'mediumDate') : '—'
-                        }}
+                        {{ t.effectiveTo ? (t.effectiveTo | serverTime | dateTime: 'date') : '—' }}
                       </td>
                       <td>{{ t.status | enumLabel: 'payerCoverageStatus' }}</td>
                       <td>{{ t.changeReason || '—' }}</td>
@@ -321,11 +319,11 @@
                           }
                         }
                       </td>
-                      <td>{{ rule.effectiveFrom | serverTime | date: 'mediumDate' }}</td>
+                      <td>{{ rule.effectiveFrom | serverTime | dateTime: 'date' }}</td>
                       <td>
                         {{
                           rule.effectiveTo
-                            ? (rule.effectiveTo | serverTime | date: 'mediumDate')
+                            ? (rule.effectiveTo | serverTime | dateTime: 'date')
                             : '—'
                         }}
                       </td>

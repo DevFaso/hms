@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { textMatches } from '../shared/person-search';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import {
@@ -12,7 +13,11 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { Subject, catchError, debounceTime, of, switchMap, takeUntil, tap } from 'rxjs';
-import { AppointmentService, AppointmentResponse } from '../services/appointment.service';
+import {
+  AppointmentService,
+  AppointmentResponse,
+  AppointmentStatus,
+} from '../services/appointment.service';
 import { HospitalService, HospitalResponse } from '../services/hospital.service';
 import { PermissionService } from '../core/permission.service';
 import { ToastService } from '../core/toast.service';
@@ -35,6 +40,7 @@ type SortDir = 'asc' | 'desc';
   selector: 'app-appointment-list',
   standalone: true,
   imports: [
+    DateTimePipe,
     ClockTimePipe,
     ServerTimePipe,
     CommonModule,
@@ -74,6 +80,19 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
   /* Filters */
   searchTerm = '';
   statusFilter = '';
+  readonly filterStatuses: readonly AppointmentStatus[] = [
+    'SCHEDULED',
+    'CONFIRMED',
+    'CHECKED_IN',
+    'PENDING',
+    'IN_PROGRESS',
+    'COMPLETED',
+    'CANCELLED',
+    'NO_SHOW',
+    'RESCHEDULED',
+    'FAILED',
+    'UNKNOWN',
+  ];
   dateFrom = '';
   dateTo = '';
   hospitalFilter = '';

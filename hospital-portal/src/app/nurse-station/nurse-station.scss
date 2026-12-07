@@ -1832,3 +1832,14 @@ td.action-cell > .cell-box {
   margin-bottom: 16px;
   min-width: 0;
 }
+
+/* r94: readable populated lists at desktop and phone widths. */
+.board-help,
+.oversight-note {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.board-toolbar select {
+  max-width: 100%;
+  min-width: 0;
+}

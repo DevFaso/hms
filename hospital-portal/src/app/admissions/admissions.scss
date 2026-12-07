@@ -270,7 +270,7 @@
   label {
     display: grid;
     gap: 6px;
-    flex: 1 1 140px;
+    flex: 1 1 224px;
     min-width: 0;
     font-size: 0.7rem;
     color: #52667b;
@@ -856,4 +856,45 @@ select:focus-visible {
     font-weight: 600;
     font-size: 0.88rem;
   }
+}
+
+/* r94: readable populated lists at desktop and phone widths. */
+td:has(> .action-group) {
+  width: 1%;
+}
+.action-group {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  width: max-content;
+  max-width: none;
+}
+.action-group .action-link {
+  flex: 0 0 32px;
+  justify-content: center;
+}
+
+/* r94: readable populated lists at desktop and phone widths. */
+.search-box {
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+.search-box input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.filter-options label {
+  flex: 1 1 15rem;
+  min-width: min(100%, 15rem);
+}
+
+// Keep the selected label readable without forcing the entire filter row wider.
+.filter-options label {
+  min-width: 0;
+  max-width: 100%;
+}
+.filter-options select {
+  min-width: min(100%, 14rem);
+  max-width: 100%;
 }

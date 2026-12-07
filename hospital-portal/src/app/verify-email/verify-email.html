@@ -51,15 +51,16 @@
             }
             <form (ngSubmit)="resend()" class="rp-form" data-testid="verify-resend-form">
               <div class="rp-field">
-                <label for="verify-email">{{ 'LOGIN.EMAIL_ADDRESS' | translate }} *</label>
+                <label for="verify-email">{{ 'LOGIN.EMAIL_OR_PHONE' | translate }} *</label>
                 <div class="rp-input-wrapper">
-                  <span class="material-symbols-outlined rp-input-icon">mail</span>
+                  <span class="material-symbols-outlined rp-input-icon">person</span>
                   <input
+                    appFormControl
                     id="verify-email"
-                    type="email"
+                    type="text"
                     name="email"
                     [(ngModel)]="resendEmail"
-                    autocomplete="email"
+                    autocomplete="username"
                     [disabled]="resendLoading"
                     required
                   />

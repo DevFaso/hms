@@ -1,3 +1,4 @@
+import { FiscalNoticeComponent } from '../shared/fiscal-notice/fiscal-notice.component';
 import { CountUnitPipe } from '../shared/pipes/count-unit.pipe';
 import { map } from 'rxjs';
 import { allRows } from '../shared/all-pages';
@@ -107,6 +108,7 @@ import { PhonePipe } from '../shared/pipes/phone.pipe';
     DateTimePipe,
     PluralKeyPipe,
     PatientIdLineComponent,
+    FiscalNoticeComponent,
   ],
   templateUrl: './pharmacy-checkout.html',
   changeDetection: ChangeDetectionStrategy.Eager,

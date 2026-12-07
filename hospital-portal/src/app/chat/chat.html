@@ -30,11 +30,16 @@
   }
 
   @if (!loading() && !error()) {
-    <div class="chat-layout">
+    <div class="chat-layout" [class.mobile-list]="mobileListVisible()">
       <!-- Sidebar: Conversations -->
-      <div class="conv-sidebar">
+      <div
+        class="conv-sidebar"
+        tabindex="-1"
+        role="region"
+        aria-labelledby="chat-conversations-title"
+      >
         <div class="conv-header">
-          <h3>{{ 'CHAT.CONVERSATIONS' | translate }}</h3>
+          <h3 id="chat-conversations-title">{{ 'CHAT.CONVERSATIONS' | translate }}</h3>
           <button
             *appPortalWrite
             class="btn-new-chat"
@@ -170,6 +175,15 @@
         <!-- Active conversation messages -->
         @if (!showNewConversation() && activeConversation(); as conv) {
           <div class="msg-header">
+            <button
+              type="button"
+              class="mobile-conv-back btn-outline"
+              (click)="showConversationList()"
+              data-testid="chat-back-to-list"
+            >
+              <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+              {{ 'CHAT.CONVERSATIONS' | translate }}
+            </button>
             <div class="msg-header-avatar">{{ getInitials(conv.conversationUserName) }}</div>
             <div class="msg-header-info">
               <span class="msg-header-name">{{ conv.conversationUserName }}</span>

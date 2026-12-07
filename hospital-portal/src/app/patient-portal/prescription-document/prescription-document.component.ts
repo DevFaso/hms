@@ -7,7 +7,7 @@ import {
   output,
   viewChild,
 } from '@angular/core';
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import { TranslateModule } from '@ngx-translate/core';
 
 import { PortalPrescription } from '../../services/patient-portal.service';
@@ -28,7 +28,6 @@ import { printOnly } from '../../shared/print/print-only';
   selector: 'app-prescription-document',
   standalone: true,
   imports: [
-    DatePipe,
     DecimalPipe,
     ServerTimePipe,
     DateTimePipe,

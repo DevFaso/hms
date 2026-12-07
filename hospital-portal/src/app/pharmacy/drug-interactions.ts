@@ -1,3 +1,4 @@
+import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { refusalReason } from '../shared/refusal-reason';
 import {
   Component,
@@ -41,7 +42,13 @@ const DDI_FIELD_IDS = [
 @Component({
   selector: 'app-drug-interactions',
   standalone: true,
-  imports: [SubmitGuardDirective, ModalDialogDirective, FormsModule, TranslateModule],
+  imports: [
+    PharmacyEyebrowComponent,
+    SubmitGuardDirective,
+    ModalDialogDirective,
+    FormsModule,
+    TranslateModule,
+  ],
   templateUrl: './drug-interactions.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './drug-interactions.scss',
@@ -88,7 +95,9 @@ export class DrugInteractionsComponent implements OnInit {
     }
     return this.items().filter(
       (i) =>
+        (i.displayDrug1Name || i.drug1Name).toLowerCase().includes(term) ||
         i.drug1Name.toLowerCase().includes(term) ||
+        (i.displayDrug2Name || i.drug2Name).toLowerCase().includes(term) ||
         i.drug2Name.toLowerCase().includes(term) ||
         i.drug1Code.includes(term) ||
         i.drug2Code.includes(term),

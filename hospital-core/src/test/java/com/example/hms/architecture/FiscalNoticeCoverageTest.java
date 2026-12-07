@@ -110,6 +110,21 @@ class FiscalNoticeCoverageTest {
     }
 
     @Test
+    @DisplayName("QA D6204 (r94): every pharmacy receipt the server answers carries the hospital's tax office")
+    void thePharmacyReceiptsCarryTheAttachment() throws IOException {
+        // The checkout and its reprint: one receipt builder, which sets the attachment.
+        String payments = source("PharmacyPaymentServiceImpl.java");
+        assertThat(methodBody(payments, "private PharmacyPaymentResponseDTO toReceiptResponse(PharmacyPayment payment, "
+            + "boolean withPrices,\n")).contains("dto.setTaxAttachment(PharmacyReceiptDetails.taxAttachmentOf(");
+        // The counter sale: every sale the service answers (recorded, read, the day list it is reprinted from).
+        String sales = source("PharmacySaleServiceImpl.java");
+        int mapped = sales.split("mapper\\.toResponseDTO\\(", -1).length - 1;
+        int noticed = sales.split("withNotice\\(mapper\\.toResponseDTO\\(", -1).length - 1;
+        assertThat(mapped).as("sales mapped").isPositive();
+        assertThat(noticed).as("every sale answered carries the attachment (withNotice)").isEqualTo(mapped);
+    }
+
+    @Test
     @DisplayName("an invoice, a bordereau and the screens that show them hand the attachment to the client")
     void theScreensAreFed() throws IOException {
         assertThat(source("BillingInvoiceMapper.java")).contains("dto.setTaxAttachment(");

@@ -7,7 +7,6 @@ import {
   input,
   signal,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule } from '@ngx-translate/core';
 
@@ -23,7 +22,7 @@ import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 @Component({
   selector: 'app-voided-death-closures-banner',
   standalone: true,
-  imports: [TranslateModule, DatePipe, DateTimePipe, ServerTimePipe],
+  imports: [TranslateModule, DateTimePipe, ServerTimePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
@@ -94,7 +93,7 @@ import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
           <ul>
             @for (booking of voided.appointments; track booking.appointmentId) {
               <li data-testid="voided-closure-appointment">
-                {{ booking.appointmentDate | serverTime | date: 'mediumDate' }}
+                {{ booking.appointmentDate | serverTime | dateTime: 'date' }}
               </li>
             }
           </ul>

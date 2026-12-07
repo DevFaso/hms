@@ -63,6 +63,9 @@ interface PrefRow {
         <p class="settings-desc">{{ 'NOTIFICATIONS.SETTINGS_DESC' | translate }}</p>
         <!-- QA r64: account security messages are not a choice. -->
         <p class="settings-desc">{{ 'NOTIFICATIONS.SETTINGS_SECURITY_NOTE' | translate }}</p>
+        <p class="settings-desc" data-testid="saved-notification-choices">
+          {{ 'NOTIFICATIONS.SAVED_CHOICES_HINT' | translate }}
+        </p>
 
         <div class="table-scroll">
           <table class="pref-table">
@@ -169,6 +172,9 @@ interface PrefRow {
         font-size: 0.85rem;
         text-transform: uppercase;
         letter-spacing: 0.03em;
+      }
+      .pref-table .type-label::before {
+        display: none;
       }
       .channel-col {
         text-align: center !important;

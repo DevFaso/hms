@@ -8,7 +8,6 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { TranslateModule } from '@ngx-translate/core';
 import { ImagingReadingContext } from '../../services/imaging.service';
 import { ImagingReadingService } from '../../services/imaging-reading.service';
@@ -35,7 +34,6 @@ import {
   selector: 'app-imaging-reading-context',
   standalone: true,
   imports: [
-    DatePipe,
     TranslateModule,
     EnumLabelPipe,
     ServerTimePipe,

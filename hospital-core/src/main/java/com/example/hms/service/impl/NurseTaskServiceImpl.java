@@ -323,9 +323,9 @@ public class NurseTaskServiceImpl implements NurseTaskService {
                                                            Duration effectiveWindow, LocalDateTime now) {
         // QA D220: vitals rounds are for patients in a bed here — not for a
         // discharged stay or an outpatient the nurse's list also carries.
-        Set<UUID> admitted = activelyAdmittedPatientIds(hospitalId);
+        java.util.Map<UUID, Admission> stays = activeStaysByPatient(hospitalId);
         List<PatientContext> inBed = patients.stream()
-            .filter(ctx -> ctx.patientId() != null && admitted.contains(ctx.patientId()))
+            .filter(ctx -> ctx.patientId() != null && stays.containsKey(ctx.patientId()))
             .toList();
         // QA D1181 class: the most recent observation set here (a weight alone
         // is not a vitals round and does not restart its clock). QA D1314: read for the ward at once.
@@ -334,8 +334,10 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         ObstetricWard obstetric = obstetricPatientIds(hospitalId, inBed.stream().map(PatientContext::patientId).toList(), now);
         List<NurseVitalTaskResponseDTO> tasks = new ArrayList<>();
         for (PatientContext ctx : inBed) {
+            Admission stay = stays.get(ctx.patientId());
             NurseVitalTaskResponseDTO task = vitalTaskFor(ctx, hospitalId, now, effectiveWindow,
-                Optional.ofNullable(latest.get(ctx.patientId())), obstetric);
+                Optional.ofNullable(latest.get(ctx.patientId())), obstetric,
+                stay == null ? null : stay.getAdmissionDateTime());
             if (task != null) {
                 tasks.add(task);
             }
@@ -390,14 +392,18 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         this.laborEpisodeRepository = laborEpisodeRepository;
     }
 
-    /** The vitals round of one admitted patient, or {@code null} when none falls in the window. */
+    /**
+     * The vitals round of one admitted patient, or {@code null} when none falls in the window.
+     * {@code admittedAt} is the start of the current stay (null when unknown).
+     */
     private NurseVitalTaskResponseDTO vitalTaskFor(PatientContext ctx, UUID hospitalId, LocalDateTime now,
                                                    Duration effectiveWindow, Optional<PatientVitalSign> last,
-                                                   ObstetricWard obstetric) {
+                                                   ObstetricWard obstetric, LocalDateTime admittedAt) {
         if (last.isEmpty() || last.get().getRecordedAt() == null) {
-            // No vitals ever recorded — overdue now
-            return vitalTask(ctx, hospitalId, now.minusMinutes(30), new RoundWindow(now, effectiveWindow), null, true,
-                null);
+            // No vitals ever recorded: the first set was due on admission (QA D6008). The fixed "30 min ago"
+            // sorted a patient never measured in eleven days after every round a few hours late.
+            return vitalTask(ctx, hospitalId, firstSetDue(admittedAt, now), new RoundWindow(now, effectiveWindow),
+                null, true, null);
         }
         if (underMaternalWarning(ctx.patientId(), obstetric)) {
             return maternalVitalTask(ctx, hospitalId, now, effectiveWindow, last.get(), obstetric);
@@ -1397,15 +1403,6 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         return userRepository.findById(userId).map(com.example.hms.model.User::getUsername).orElse(null);
     }
 
-    /** QA D220: the patients with an active (or on-leave) stay at this hospital. */
-    Set<UUID> activelyAdmittedPatientIds(UUID hospitalId) {
-        if (hospitalId == null) return Set.of();
-        return admissionRepository.findActiveAdmissionsByHospital(hospitalId).stream()
-            .filter(a -> a.getPatient() != null && a.getPatient().getId() != null)
-            .map(a -> a.getPatient().getId())
-            .collect(java.util.stream.Collectors.toSet());
-    }
-
     /** Policy 2026-11-20: the round of a pregnant or postpartum woman, named after her maternal level of concern. */
     static String maternalRoundType(com.example.hms.service.vitals.MaternalEarlyWarning.Score mews, boolean overdue) {
         return switch (mews.responseTier()) {
@@ -1459,6 +1456,15 @@ public class NurseTaskServiceImpl implements NurseTaskService {
      */
     static boolean orderOfCurrentStay(Prescription rx, Admission stay) {
         return com.example.hms.service.InpatientOrderEnd.orderOfStay(rx, stay);
+    }
+
+    /**
+     * QA D6008: a patient with no vitals at all is overdue since the stay began; with no admission
+     * time (or one in the future) the round reads as overdue for half an hour, as before.
+     */
+    static LocalDateTime firstSetDue(LocalDateTime admittedAt, LocalDateTime now) {
+        LocalDateTime fallback = now.minusMinutes(30);
+        return admittedAt != null && admittedAt.isBefore(fallback) ? admittedAt : fallback;
     }
 
     /** The active stay of each patient in a bed at this hospital (QA D702). */
@@ -2307,7 +2313,7 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         // QA D1402: the card says "vitals due" when the vitals list says overdue,
         // not on a threshold of its own.
         NurseVitalTaskResponseDTO vitalRound = vitalTaskFor(new PatientContext(patient.getId(), null),
-            hospitalId, now, normalizeWindow(null), lastSet, obstetric);
+            hospitalId, now, normalizeWindow(null), lastSet, obstetric, a.getAdmissionDateTime());
         boolean vitalsDue = vitalRound != null && vitalRound.isOverdue();
 
         // QA D949: due means DUE or OVERDUE, never a later slot or a finished course.

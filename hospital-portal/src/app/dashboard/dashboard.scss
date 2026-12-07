@@ -949,6 +949,16 @@ $shadow-md:
   text-overflow: ellipsis;
 }
 
+// QA D6202 (r94): the heading of the latest invoices, under the overdue ones.
+.sched-subheading {
+  margin: 10px 0 2px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: $text-muted;
+}
+
 .schedule-summary {
   display: flex;
   align-items: center;
@@ -3481,4 +3491,13 @@ $shadow-md:
 // is not shown (DashboardComponent.canOpen).
 .link-off {
   display: none !important;
+}
+
+/* Phone status always follows the patient name, independent of name length. */
+@media (max-width: 640px) {
+  .roomed-top {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
 }

@@ -3,10 +3,7 @@
     <div class="header-left">
       <span class="material-symbols-outlined header-icon">medication_liquid</span>
       <div>
-        <p class="workspace-eyebrow">
-          <span class="material-symbols-outlined" aria-hidden="true">medication_liquid</span
-          ><span>{{ 'PHARMACY_WORKSPACE.LABEL' | translate }}</span>
-        </p>
+        <app-pharmacy-eyebrow />
         <h1 class="page-title">{{ 'DRUG_INTERACTIONS.TITLE' | translate }}</h1>
         <p class="page-subtitle">{{ 'DRUG_INTERACTIONS.SUBTITLE' | translate }}</p>
       </div>
@@ -116,11 +113,13 @@
               <td>
                 <div class="pair-cell">
                   <span
-                    >{{ row.drug1Name }} <span class="code">{{ row.drug1Code }}</span></span
+                    >{{ row.displayDrug1Name || row.drug1Name }}
+                    <span class="code">{{ row.drug1Code }}</span></span
                   >
                   <span class="pair-plus">+</span>
                   <span
-                    >{{ row.drug2Name }} <span class="code">{{ row.drug2Code }}</span></span
+                    >{{ row.displayDrug2Name || row.drug2Name }}
+                    <span class="code">{{ row.drug2Code }}</span></span
                   >
                 </div>
               </td>
@@ -437,7 +436,10 @@
           {{ 'DRUG_INTERACTIONS.DEACTIVATE_TITLE' | translate }}
         </h2>
         <p>
-          <strong>{{ target.drug1Name }} + {{ target.drug2Name }}</strong>
+          <strong
+            >{{ target.displayDrug1Name || target.drug1Name }} +
+            {{ target.displayDrug2Name || target.drug2Name }}</strong
+          >
           <span [class]="severityClass(target.severity)">
             {{ 'DRUG_INTERACTIONS.SEVERITY_' + target.severity | translate }}
           </span>

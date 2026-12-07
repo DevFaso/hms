@@ -28,7 +28,7 @@ class ChartRestrictedMessageTest {
     void frenchEnglishSpanish() {
         assertThat(resolve(Locale.FRENCH))
             .startsWith("Ce dossier est restreint.")
-            .contains("« Déclencher l'accès d'urgence »");
+            .contains("« Déclencher l’accès d’urgence »");
         assertThat(resolve(Locale.ENGLISH)).startsWith("This chart is restricted.").contains("break-the-glass");
         assertThat(resolve(Locale.forLanguageTag("es"))).startsWith("Esta historia clínica está restringida.")
             .contains("acceso de emergencia");

@@ -130,7 +130,7 @@ describe('VerifyEmailComponent — the e-mail activation link lands somewhere', 
     component.resendEmail = '   ';
     component.resend();
     httpMock.expectNone((r) => r.url === '/auth/resend-verification');
-    expect(component.resendError()).toBe('LOGIN.ENTER_EMAIL');
+    expect(component.resendError()).toBe('LOGIN.ENTER_EMAIL_OR_PHONE');
   });
 
   it('QA D1306: an empty address marks the field itself, not only the banner', () => {
@@ -143,6 +143,16 @@ describe('VerifyEmailComponent — the e-mail activation link lands somewhere', 
     expect(
       (fixture.nativeElement as HTMLElement).querySelector('#verify-email-invalid-msg')
         ?.textContent,
-    ).toBe('LOGIN.ENTER_EMAIL');
+    ).toBe('LOGIN.ENTER_EMAIL_OR_PHONE');
+  });
+  it('resends to a phone through the same body contract, with a neutral failure response', () => {
+    const fixture = open({});
+    fixture.componentInstance.resendEmail = ' +22670000000 ';
+    fixture.componentInstance.resend();
+    const request = httpMock.expectOne('/auth/resend-verification');
+    expect(request.request.body).toEqual({ phone: '+22670000000' });
+    expect(request.request.params.keys()).toEqual([]);
+    request.flush({}, { status: 400, statusText: 'Bad Request' });
+    expect(fixture.componentInstance.resendSent()).toBe('VERIFY.RESENT');
   });
 });

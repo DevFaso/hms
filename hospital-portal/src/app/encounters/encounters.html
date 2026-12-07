@@ -233,9 +233,7 @@
                   </span>
                 </td>
                 <td>
-                  {{
-                    enc.encounterDate ? (enc.encounterDate | serverTime | date: 'mediumDate') : '—'
-                  }}
+                  {{ enc.encounterDate ? (enc.encounterDate | serverTime | dateTime) : '—' }}
                 </td>
                 <td>
                   <span class="status-badge {{ getStatusClass(enc.status) }}">{{

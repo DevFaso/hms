@@ -12,7 +12,12 @@ import localeFr from '@angular/common/locales/fr';
 import localeEs from '@angular/common/locales/es';
 import { provideRouter, withNavigationErrorHandler, NavigationError } from '@angular/router';
 import { provideHttpClient, withInterceptors, withXhr } from '@angular/common/http';
-import { TranslateService, provideTranslateService } from '@ngx-translate/core';
+import {
+  TranslateService,
+  provideTranslateService,
+  provideTranslateParser,
+} from '@ngx-translate/core';
+import { FrenchTranslateParser } from './shared/i18n/french-translate-parser';
 import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
 import { OAuthStorage, provideOAuthClient } from 'angular-oauth2-oidc';
 
@@ -72,6 +77,7 @@ export const appConfig: ApplicationConfig = {
     // at start-up anyway. An English fallback here downloaded en.json (about
     // 140 kB on a slow phone) before fr.json and showed "Sign In" first.
     provideTranslateService({
+      parser: provideTranslateParser(FrenchTranslateParser),
       defaultLanguage: DEFAULT_LANG,
       fallbackLang: DEFAULT_LANG,
     }),

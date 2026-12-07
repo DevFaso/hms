@@ -974,7 +974,7 @@ class PlatformRegistryServiceImplTest {
 
         assertThatThrownBy(() -> platformRegistryService.registerOrganizationService(organizationId, request, Locale.FRENCH))
             .isInstanceOf(ConflictException.class)
-            .hasMessageStartingWith("L'intégration INVENTORY est désactivée");
+            .hasMessageStartingWith("L’intégration INVENTORY est désactivée");
     }
 
     @Test

@@ -252,6 +252,7 @@ class StaffWhoArePatientsReadTest {
     class ImagingOrders {
         @Mock private ImagingOrderRepository imagingOrderRepository;
         @Mock private ImagingOrderMapper imagingOrderMapper;
+    @Mock private com.example.hms.service.imaging.ImagingStudyImageService imagingStudyImageService;
         @Mock private RoleValidator roleValidator;
         @Mock private RecordAccessPolicy recordAccessPolicy;
         @Mock private CrossHospitalReachRecorder reachRecorder;

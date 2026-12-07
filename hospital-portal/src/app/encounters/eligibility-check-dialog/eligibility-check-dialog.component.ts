@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import {
   ChangeDetectionStrategy,
@@ -42,10 +42,10 @@ interface SchemeOption {
   selector: 'app-eligibility-check-dialog',
   standalone: true,
   imports: [
+    DateTimePipe,
     FormsModule,
     TranslateModule,
     EnumLabelPipe,
-    DatePipe,
     ServerTimePipe,
     ModalDialogDirective,
     SubmitGuardDirective,

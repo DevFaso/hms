@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Observable, of, throwError } from 'rxjs';
 import { MyLabResultsComponent } from './my-lab-results.component';
 import {
@@ -58,6 +58,27 @@ describe('MyLabResultsComponent', () => {
   }
 
   afterEach(() => TestBed.resetTestingModule());
+
+  it('says an abnormal summary flag once and preserves a distinct high flag', async () => {
+    const host = await render([
+      lab({ status: 'ABNORMAL', isAbnormal: true }),
+      lab({ id: 'high', status: 'HIGH', isAbnormal: true }),
+    ]);
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('fr', {
+      PORTAL: {
+        LAB_RESULTS: { ABNORMAL: 'Anormal' },
+        ENUM: { STATUS: { ABNORMAL: 'Anormal', HIGH: 'Élevé' } },
+      },
+    });
+    translate.use('fr');
+    fixture.detectChanges();
+    const row = host.querySelector('[data-lab-id="l1"]')!;
+    expect((row.textContent?.match(/Anormal/g) ?? []).length).toBe(1);
+    const high = host.querySelector('[data-lab-id="high"]')!;
+    expect(high.textContent).toContain('Élevé');
+    expect(high.querySelector('.abnormal-badge')?.textContent).toContain('Anormal');
+  });
 
   it('should create', async () => {
     await render();

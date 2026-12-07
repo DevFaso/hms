@@ -41,7 +41,7 @@
         </div>
         <div>
           <dt>{{ 'ORGANIZATION_DETAIL.PHONE' | translate }}</dt>
-          <dd>{{ org.primaryContactPhone || '—' }}</dd>
+          <dd>{{ (org.primaryContactPhone | appPhone) || '—' }}</dd>
         </div>
         <div>
           <dt>{{ 'ORGANIZATION_DETAIL.TIMEZONE' | translate }}</dt>
@@ -81,20 +81,36 @@
             </span>
           </div>
 
-          @if (lc.suspendedAt) {
-            <div class="lifecycle-row">
+          <!-- QA D6310 (r94): a lifted suspension is history, labelled as such, never beside « Actif » as if current. -->
+          @if (suspensionIsCurrent(lc.lifecycleState)) {
+            @if (lc.suspendedAt) {
+              <div class="lifecycle-row">
+                <span class="lifecycle-label">{{
+                  'TENANT_LIFECYCLE.FIELD.SUSPENDED_AT' | translate
+                }}</span>
+                {{ ' ' }}<span>{{ lc.suspendedAt | serverTime | dateTime }}</span>
+              </div>
+            }
+            @if (lc.suspensionReason) {
+              <div class="lifecycle-row">
+                <span class="lifecycle-label">{{
+                  'TENANT_LIFECYCLE.FIELD.SUSPENSION_REASON' | translate
+                }}</span>
+                {{ ' ' }}<span>{{ lc.suspensionReason }}</span>
+              </div>
+            }
+          } @else if (lc.suspendedAt) {
+            <div class="lifecycle-row" data-test="previous-suspension">
               <span class="lifecycle-label">{{
-                'TENANT_LIFECYCLE.FIELD.SUSPENDED_AT' | translate
+                'TENANT_LIFECYCLE.FIELD.PREVIOUS_SUSPENSION' | translate
               }}</span>
-              {{ ' ' }}<span>{{ lc.suspendedAt | serverTime | dateTime }}</span>
-            </div>
-          }
-          @if (lc.suspensionReason) {
-            <div class="lifecycle-row">
-              <span class="lifecycle-label">{{
-                'TENANT_LIFECYCLE.FIELD.SUSPENSION_REASON' | translate
-              }}</span>
-              {{ ' ' }}<span>{{ lc.suspensionReason }}</span>
+              {{ ' '
+              }}<span
+                >{{ lc.suspendedAt | serverTime | dateTime }}
+                @if (lc.suspensionReason) {
+                  — {{ 'COMMON.REASON_VALUE' | translate: { reason: lc.suspensionReason } }}
+                }
+              </span>
             </div>
           }
           @if (lc.archivedAt) {

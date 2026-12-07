@@ -2,11 +2,13 @@ package com.example.hms.controller;
 
 import com.example.hms.config.SecurityConstants;
 import com.example.hms.security.audit.WriteAudited;
+import com.example.hms.controller.support.QueryParameterValues;
 import com.example.hms.payload.dto.AdminSignupRequest;
 import com.example.hms.payload.dto.MessageResponse;
 import com.example.hms.payload.dto.UpdateUserRequestDTO;
 import com.example.hms.payload.dto.UserResponseDTO;
 import com.example.hms.payload.dto.UserSummaryDTO;
+import com.example.hms.repository.UserRepository;
 import com.example.hms.service.UserService;
 import com.example.hms.utility.RoleValidator;
 import io.swagger.v3.oas.annotations.Operation;
@@ -45,6 +47,9 @@ import java.util.stream.Collectors;
 public class UserController {
     private static final String ROLE_PATIENT = "PATIENT";
     private static final String SUPER_ADMIN_AUTHORITY = "ROLE_SUPER_ADMIN";
+    /** The directory's status filter: the rule {@code UserRepository.DIRECTORY_STATUS} applies per row. */
+    private static final Set<String> DIRECTORY_STATUSES = Set.of(UserRepository.DIRECTORY_STATUS_ALL,
+        UserRepository.DIRECTORY_STATUS_ACTIVE, UserRepository.DIRECTORY_STATUS_INACTIVE);
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(UserController.class);
 
@@ -228,11 +233,17 @@ public class UserController {
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "false") boolean includeDeleted,
             @RequestParam(defaultValue = "false") boolean onlyDeleted,
-            @RequestParam(required = false) UUID hospitalId) {
+            @RequestParam(required = false) UUID hospitalId,
+            @RequestParam(required = false) String status) {
         // QA D3058 (r68): one hospital's accounts (the onboarding checklist's
         // link), never wider than the caller's directory; live accounts only.
+        // QA D6302 (r94): status=ACTIVE|INACTIVE filters in the query, so the
+        // page, its total and its pager are the filtered set.
+        String statusCode = QueryParameterValues.oneOf("status", status, DIRECTORY_STATUSES);
         if (hospitalId != null && !onlyDeleted) {
-            return ResponseEntity.ok(userService.getUsersAtHospital(hospitalId, page, size));
+            return ResponseEntity.ok(statusCode == null
+                ? userService.getUsersAtHospital(hospitalId, page, size)
+                : userService.getUsersAtHospital(hospitalId, page, size, statusCode));
         }
         boolean allowed = canSeeDeleted();
         // QA D919: the deleted worklist asked for by someone it is not for is
@@ -242,8 +253,9 @@ public class UserController {
             return ResponseEntity.ok(org.springframework.data.domain.Page.empty(
                 org.springframework.data.domain.PageRequest.of(Math.max(page, 0), Math.max(size, 1))));
         }
-        return ResponseEntity.ok(userService.getAllUsers(
-            page, size, includeDeleted && allowed, onlyDeleted && allowed));
+        return ResponseEntity.ok(statusCode == null
+            ? userService.getAllUsers(page, size, includeDeleted && allowed, onlyDeleted && allowed)
+            : userService.getAllUsers(page, size, includeDeleted && allowed, onlyDeleted && allowed, statusCode));
     }
 
     /**
@@ -319,15 +331,21 @@ public class UserController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "false") boolean includeDeleted,
-            @RequestParam(defaultValue = "false") boolean onlyDeleted) {
+            @RequestParam(defaultValue = "false") boolean onlyDeleted,
+            @RequestParam(required = false) String status) {
+        String statusCode = QueryParameterValues.oneOf("status", status, DIRECTORY_STATUSES);
         boolean allowed = canSeeDeleted();
         // QA D919: as GET /users, the deleted worklist is empty for anyone else.
         if (onlyDeleted && !allowed) {
             return ResponseEntity.ok(org.springframework.data.domain.Page.empty(
                 org.springframework.data.domain.PageRequest.of(Math.max(page, 0), Math.max(size, 1))));
         }
-        return ResponseEntity.ok(userService.searchUsers(body != null ? body.name() : null,
-            body != null ? body.role() : null, body != null ? body.email() : null,
-            page, size, includeDeleted && allowed, onlyDeleted && allowed));
+        String name = body != null ? body.name() : null;
+        String role = body != null ? body.role() : null;
+        String email = body != null ? body.email() : null;
+        return ResponseEntity.ok(statusCode == null
+            ? userService.searchUsers(name, role, email, page, size, includeDeleted && allowed, onlyDeleted && allowed)
+            : userService.searchUsers(name, role, email, page, size, includeDeleted && allowed,
+                onlyDeleted && allowed, statusCode));
     }
 }

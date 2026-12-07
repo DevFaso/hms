@@ -1,0 +1,10 @@
+@use '../../shared/styles/page-common';
+.tax-setting-card {
+  display: grid;
+  gap: 0.875rem;
+  max-width: 42rem;
+  padding: 1.25rem;
+  border: 1px solid var(--border, #dce5ec);
+  border-radius: 0.75rem;
+  background: var(--surface, white);
+}

@@ -14,7 +14,7 @@ import { AuditSearchFilter, AuditSearchPage, AuditSearchRow } from '../services/
 import { RoleContextService } from '../core/role-context.service';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
 import { auditTargetKey, recordedAuditValue } from './audit-presentation';
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { catchError, of } from 'rxjs';
@@ -94,7 +94,6 @@ import { DateTimePipe } from '../shared/pipes/date-time.pipe';
     CommonModule,
     RouterLink,
     TranslateModule,
-    DatePipe,
     EnumLabelPipe,
   ],
   templateUrl: './super-admin.html',

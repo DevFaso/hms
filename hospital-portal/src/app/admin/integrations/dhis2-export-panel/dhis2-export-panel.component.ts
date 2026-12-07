@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../../shared/pipes/date-time.pipe';
 import { FormControlStyleDirective } from '../../../shared/forms/form-control-style.directive';
 import { allRows } from '../../../shared/all-pages';
 import {
@@ -40,6 +41,7 @@ import { SubmitGuardDirective } from '../../../shared/forms/submit-guard.directi
   selector: 'app-dhis2-export-panel',
   standalone: true,
   imports: [
+    DateTimePipe,
     FormControlStyleDirective,
     SubmitGuardDirective,
     ServerTimePipe,
@@ -140,7 +142,7 @@ import { SubmitGuardDirective } from '../../../shared/forms/submit-guard.directi
           <tbody>
             @for (r of runs(); track trackById($index, r)) {
               <tr [attr.data-run-id]="r.id">
-                <td>{{ r.startedAt | serverTime | date: 'short' }}</td>
+                <td>{{ r.startedAt | serverTime | dateTime: 'dateTime' }}</td>
                 <td>{{ r.datasetUid }}</td>
                 <td>{{ r.periodIso }}</td>
                 <td>

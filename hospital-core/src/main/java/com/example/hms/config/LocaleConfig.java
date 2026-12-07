@@ -1,6 +1,7 @@
 package com.example.hms.config;
 
 import org.springframework.context.MessageSource;
+import com.example.hms.i18n.FrenchMessageSource;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.support.ReloadableResourceBundleMessageSource;
@@ -40,7 +41,7 @@ public class LocaleConfig {
     @Bean
     public MessageSource messageSource() {
         ReloadableResourceBundleMessageSource messageSource =
-                new ReloadableResourceBundleMessageSource();
+                new FrenchMessageSource();
 
         messageSource.setBasenames(MessageBundles.basenames());
 

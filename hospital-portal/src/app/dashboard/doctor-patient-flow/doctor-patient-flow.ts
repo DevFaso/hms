@@ -10,6 +10,8 @@ import {
   signal,
 } from '@angular/core';
 
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
+import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { ElapsedPipe } from '../../shared/pipes/elapsed.pipe';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Subscription } from 'rxjs';
@@ -25,7 +27,7 @@ interface FlowColumn {
 @Component({
   selector: 'app-doctor-patient-flow',
   standalone: true,
-  imports: [TranslateModule, ElapsedPipe],
+  imports: [TranslateModule, ElapsedPipe, DateTimePipe, ServerTimePipe],
   templateUrl: './doctor-patient-flow.html',
   styleUrl: './doctor-patient-flow.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

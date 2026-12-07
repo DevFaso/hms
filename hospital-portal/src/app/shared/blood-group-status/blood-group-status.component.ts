@@ -1,5 +1,5 @@
+import { DateTimePipe } from '../pipes/date-time.pipe';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { TranslateModule } from '@ngx-translate/core';
 
 import { ServerTimePipe } from '../pipes/server-time.pipe';
@@ -22,7 +22,7 @@ import { BloodGroupStatus } from './blood-group-status';
 @Component({
   selector: 'app-blood-group-status',
   standalone: true,
-  imports: [DatePipe, TranslateModule, ServerTimePipe],
+  imports: [DateTimePipe, TranslateModule, ServerTimePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './blood-group-status.component.html',
   styleUrl: './blood-group-status.component.scss',

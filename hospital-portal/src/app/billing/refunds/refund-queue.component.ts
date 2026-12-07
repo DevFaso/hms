@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -23,7 +24,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 @Component({
   selector: 'app-refund-queue',
   standalone: true,
-  imports: [CommonModule, TranslateModule, CfaPipe, KeyLabelPipe, ServerTimePipe],
+  imports: [DateTimePipe, CommonModule, TranslateModule, CfaPipe, KeyLabelPipe, ServerTimePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="refund-queue" data-testid="refund-queue" aria-labelledby="refund-queue-title">
@@ -67,7 +68,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
                     <div class="cell-secondary">
                       {{ 'BILLING.REFUNDS.BY' | translate: { name: r.requestedByName } }}
                       @if (r.requestedAt) {
-                        · {{ r.requestedAt | serverTime | date: 'short' }}
+                        · {{ r.requestedAt | serverTime | dateTime: 'dateTime' }}
                       }
                     </div>
                   }

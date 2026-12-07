@@ -484,3 +484,32 @@
   }
 }
 @include lane-header.header;
+
+/* r94: read a report before entering its existing editing workflow. */
+.filter-switch {
+  flex-wrap: wrap;
+  max-width: 100%;
+  min-width: 0;
+}
+.filter-btn {
+  white-space: normal;
+}
+.growth-pill.contaminated {
+  background: #fef3c7;
+  color: #92400e;
+  border-radius: 999px;
+  padding: 0.2rem 0.6rem;
+}
+.culture-reading {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem;
+}
+.culture-reading dt {
+  font-weight: 600;
+}
+.culture-reading dd {
+  margin: 0.25rem 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

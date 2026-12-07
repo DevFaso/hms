@@ -131,6 +131,47 @@ class PrescriptionAnchorExclusionGuardTest {
             .doesNotContain("findByPatient_IdAndHospital_IdInOrderByEncounterDateDesc(");
     }
 
+    /**
+     * QA D6408 (r94): the repository's own visit-listing queries. Every {@code @Query} of {@code EncounterRepository}
+     * whose method lists visits ({@code *Visits*}) or the clinicians the patient saw ({@code *WithClinician*})
+     * leaves the anchor out in its statement: the portal's care team listed completed visits, and an anchor is
+     * always COMPLETED.
+     */
+    @Test
+    @DisplayName("every visit-listing @Query of EncounterRepository leaves the prescription anchor out")
+    void repositoryVisitQueriesLeaveTheAnchorOut() throws IOException {
+        String source = stripComments(Files.readString(MAIN.resolve("repository/EncounterRepository.java"),
+            StandardCharsets.UTF_8));
+        Pattern method = Pattern.compile("\\b(?:List|Page|long|Optional)<?[A-Za-z]*>?\\s+(\\w+)\\s*\\(");
+        List<String> checked = new ArrayList<>();
+        List<String> offenders = new ArrayList<>();
+        int from = 0;
+        while (true) {
+            int at = source.indexOf("@Query(", from);
+            if (at < 0) {
+                break;
+            }
+            int close = com.example.hms.testsupport.SourceScan.closingParen(source, at + "@Query".length());
+            Matcher m = method.matcher(source);
+            if (!m.find(close)) {
+                break;
+            }
+            String name = m.group(1);
+            if (name.contains("Visits") || name.contains("WithClinician")) {
+                checked.add(name);
+                if (!source.substring(at, close).contains("NOT_PRESCRIPTION_ANCHOR")) {
+                    offenders.add(name);
+                }
+            }
+            from = close;
+        }
+        assertThat(checked).contains("findCompletedWithClinicianByPatientIdSince", "findOpenWithClinicianByPatientId",
+            "findVisitsByPatientId");
+        assertThat(offenders)
+            .as("a visit-listing query must add EncounterRepository.NOT_PRESCRIPTION_ANCHOR to its statement")
+            .isEmpty();
+    }
+
     /** Line comments that start a line and block comments: a ';' in a comment is not the end of a statement. */
     private static String stripComments(String source) {
         String noBlocks = Pattern.compile("/\\*.*?\\*/", Pattern.DOTALL).matcher(source)

@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { MinorReadOnlyBannerComponent } from '../patient-portal/minor-read-only-banner.component';
 import { HospitalNetworkWorkspaceComponent } from '../shared/hospital-network-workspace/hospital-network-workspace';
 import { EMPI_MATCHER_ROLES, EmpiStatusService } from '../reception/empi-status.service';
@@ -28,6 +29,7 @@ import { AuthService, LoginUserProfile } from '../auth/auth.service';
 import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
 import { roleSatisfies } from '../core/role-equivalence';
+import { UrgentRegisterAccessService } from '../urgent-alerts/urgent-register-access.service';
 import { ToastService } from '../core/toast.service';
 import { IdleService } from '../core/idle.service';
 import { isCriticalNotification, notificationIcon } from '../core/notification-icon';
@@ -85,6 +87,7 @@ function isMobileViewport(): boolean {
   selector: 'app-shell',
   standalone: true,
   imports: [
+    DateTimePipe,
     ServerTimePipe,
     CommonModule,
     RouterOutlet,
@@ -144,6 +147,7 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
   /** Whether this session acts at a provider facility (provider plan AC-12). */
   private readonly providerContext = inject(ProviderContextService);
   private readonly empiStatus = inject(EmpiStatusService);
+  private readonly urgentRegister = inject(UrgentRegisterAccessService);
   readonly translate = inject(TranslateService);
   private readonly confirmService = inject(ConfirmService);
   private readonly injector = inject(Injector);
@@ -1200,7 +1204,13 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
       });
     }
     // QA D4102 (r81): the register of unresolved urgent alerts. Mirrors the /urgent-alerts/incidents RoleGuard.
-    if (this.hasAnyRole(['ROLE_HOSPITAL_ADMIN', 'ROLE_DOCTOR', 'ROLE_PHYSICIAN', 'ROLE_SURGEON'])) {
+    // QA D6007 (r94): among the doctors the server keeps the médecin-chef only (named by the hospital's
+    // escalation ladder, not by a role), so a doctor is offered the entry only once the server says it opens.
+    if (
+      this.hasAnyRole(['ROLE_HOSPITAL_ADMIN']) ||
+      (this.hasAnyRole(['ROLE_DOCTOR', 'ROLE_PHYSICIAN', 'ROLE_SURGEON']) &&
+        this.urgentRegister.canRead())
+    ) {
       items.push({
         icon: 'emergency',
         label: 'Unresolved urgent alerts',
@@ -1954,6 +1964,19 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
       this.roleContext.sessionResolved();
       this.roleContext.providerUser();
       untracked(() => this.providerContext.load().subscribe({ error: () => undefined }));
+    });
+
+    // QA D6007 (r94): whether the urgent-alert register opens for this doctor at the acting hospital.
+    // Only a doctor's role asks: an administrator always reads it, every other role never does.
+    effect(() => {
+      const hospitalId = this.roleContext.effectiveHospitalIdForRequest();
+      this.roleContext.sessionResolved();
+      const asks =
+        !this.hasAnyRole(['ROLE_HOSPITAL_ADMIN']) &&
+        this.hasAnyRole(['ROLE_DOCTOR', 'ROLE_PHYSICIAN', 'ROLE_SURGEON']);
+      if (asks) {
+        untracked(() => this.urgentRegister.load(hospitalId ?? null));
+      }
     });
 
     effect(() => {

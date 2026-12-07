@@ -137,6 +137,21 @@ describe('LaborTabComponent', () => {
     expect(host.textContent).toContain('LABOR.PARTOGRAPH_SCROLL_HINT');
   });
 
+  it('QA D6101: an open labour record shows its partograph before the first observation', () => {
+    const fixture = TestBed.createComponent(LaborTabComponent);
+    fixture.componentInstance.patient.set({ id: 'p1' } as PatientResponse);
+    fixture.componentInstance.episodes.set([episode('e1', 'ACTIVE')]);
+    fixture.componentInstance.entries.set([]);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const section = host.querySelector('[data-testid="labor-partograph"]');
+    expect(section).withContext('the partograph section').not.toBeNull();
+    expect(section?.querySelector('app-partograph-chart svg')).not.toBeNull();
+    expect(section?.querySelector('[data-testid="partograph-empty"]')).not.toBeNull();
+    // No observation yet: no table of rows under it.
+    expect(host.querySelector('[role="region"][tabindex="0"]')).toBeNull();
+  });
+
   it('D3868: the tab lists the women in labour at this hospital, and one opens her labour record', () => {
     TestBed.inject(RoleContextService).activeHospitalId = 'h1';
     laborSpy.activeEpisodes.and.returnValue(of([{ ...episode('e1', 'ACTIVE'), entryCount: 4 }]));

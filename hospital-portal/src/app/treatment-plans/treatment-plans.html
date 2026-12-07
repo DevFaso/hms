@@ -44,6 +44,14 @@
           }}</span><span class="card-label">{{ 'TREATMENT.COMPLETED' | translate }}</span>
         </div>
       </div>
+      <div class="summary-card" data-testid="plan-cancelled-summary">
+        <span class="material-symbols-outlined card-icon cancelled">cancel</span>
+        <div class="card-info">
+          <span class="card-value">{{
+            loading() || loadFailed() ? '—' : countByGroup('cancelled')
+          }}</span><span class="card-label">{{ 'TREATMENT.CANCELLED' | translate }}</span>
+        </div>
+      </div>
       <div class="summary-card">
         <span class="material-symbols-outlined card-icon total">bar_chart</span>
         <div class="card-info">
@@ -92,6 +100,14 @@
         [title]="'TREATMENT.COMPLETED' | translate"
       >
         {{ 'TREATMENT.COMPLETED' | translate }}
+      </button>
+      <button
+        class="tab-btn"
+        [class.active]="activeTab() === 'cancelled'"
+        [attr.aria-pressed]="activeTab() === 'cancelled'"
+        (click)="setTab('cancelled')"
+      >
+        {{ 'TREATMENT.CANCELLED' | translate }}
       </button>
     </div>
     <div class="search-box">
@@ -186,9 +202,7 @@
               <td>{{ p.authorStaffName || '—' }}</td>
               <td>
                 {{
-                  p.timelineStartDate
-                    ? (p.timelineStartDate | serverTime | date: 'mediumDate')
-                    : '—'
+                  p.timelineStartDate ? (p.timelineStartDate | serverTime | dateTime: 'date') : '—'
                 }}
               </td>
               <td>
@@ -277,7 +291,7 @@
                 class="field-value"
                 >{{
                   plan.timelineStartDate
-                    ? (plan.timelineStartDate | serverTime | date: 'mediumDate')
+                    ? (plan.timelineStartDate | serverTime | dateTime: 'date')
                     : '—'
                 }}</span
               >
@@ -287,7 +301,7 @@
                 class="field-value"
                 >{{
                   plan.timelineReviewDate
-                    ? (plan.timelineReviewDate | serverTime | date: 'mediumDate')
+                    ? (plan.timelineReviewDate | serverTime | dateTime: 'date')
                     : '—'
                 }}</span
               >
@@ -325,7 +339,7 @@
               @for (f of plan.followUps; track f.id) {
                 <div class="followup-item">
                   <strong>{{ f.label }}</strong><span>{{
-                    f.dueOn ? (f.dueOn | serverTime | date: 'mediumDate') : '—'
+                    f.dueOn ? (f.dueOn | serverTime | dateTime: 'date') : '—'
                   }}</span
                   >{{ ' '
                   }}<span

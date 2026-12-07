@@ -251,7 +251,7 @@
           <h2>{{ 'BED_BOARD.WARD_OVERVIEW' | translate }}</h2>
           <p>
             {{ 'BED_BOARD.SNAPSHOT_AT' | translate }}
-            {{ b.generatedAt | serverTime | date: 'short' }}
+            {{ b.generatedAt | serverTime | dateTime: 'dateTime' }}
           </p>
         </div>
         <label class="board-search"
@@ -328,7 +328,9 @@
               <h2>
                 {{ ward.wardName }}
                 <span class="ward-code">{{ ward.wardCode }}</span>
-                <span class="ward-type">{{ ward.wardType | enumLabel: 'wardType' }}</span>
+                @if (showWardType(ward)) {
+                  <span class="ward-type">{{ ward.wardType | enumLabel: 'wardType' }}</span>
+                }
                 @if (ward.isolationCapable) {
                   {{ ' '
                   }}<span class="chip chip-capable">{{
@@ -355,11 +357,7 @@
             @for (room of ward.rooms; track room.roomNumber) {
               <div class="room-block">
                 <h3 class="room-title">
-                  {{
-                    room.roomNumber
-                      ? ('BED_BOARD.ROOM' | translate: { room: room.roomNumber })
-                      : ('BED_BOARD.NO_ROOM' | translate)
-                  }}
+                  {{ roomLabel(room.roomNumber) }}
                 </h3>
                 <div class="bed-grid">
                   @for (bed of room.beds; track bed.bedId) {
@@ -394,7 +392,7 @@
                               <div>
                                 <dt>{{ 'BED_BOARD.EDD' | translate }}</dt>
                                 <dd>
-                                  {{ o.expectedDischargeAt | serverTime | date: 'shortDate' }}
+                                  {{ o.expectedDischargeAt | serverTime | dateTime: 'tableDate' }}
                                 </dd>
                               </div>
                             }

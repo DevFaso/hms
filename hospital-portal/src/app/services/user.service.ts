@@ -104,6 +104,12 @@ export interface AdminRegisterRequest {
   patient?: PatientCreateRequest;
 }
 
+/**
+ * QA D6302 (r94): the directory's status chips, filtered by the server (`UserRepository.DIRECTORY_STATUS`): the
+ * account on and an active role in the scope shown, or not.
+ */
+export type DirectoryStatus = 'ACTIVE' | 'INACTIVE';
+
 @Injectable({ providedIn: 'root' })
 export class UserService {
   private readonly http = inject(HttpClient);
@@ -120,9 +126,12 @@ export class UserService {
     onlyDeleted = false,
     /** QA D3058: one hospital's accounts (the onboarding checklist's link). */
     hospitalId: string | null = null,
+    /** QA D6302 (r94): the Actif / Inactif chip, applied by the server's query (page, total and pager). */
+    status: DirectoryStatus | null = null,
   ): Observable<UserSummaryPage> {
     let params = new HttpParams().set('page', String(page)).set('size', String(size));
     if (hospitalId) params = params.set('hospitalId', hospitalId);
+    if (status) params = params.set('status', status);
     if (includeDeleted) params = params.set('includeDeleted', 'true');
     // onlyDeleted pages the ghost worklist server-side: a mixed page filtered
     // client-side can show "no matches" while deleted users sit on later
@@ -144,11 +153,14 @@ export class UserService {
       email?: string;
       includeDeleted?: boolean;
       onlyDeleted?: boolean;
+      /** QA D6302 (r94): as on {@link list}. */
+      status?: DirectoryStatus | null;
     } = {},
   ): Observable<UserSummaryPage> {
     let params = new HttpParams().set('page', String(page)).set('size', String(size));
     if (filters.includeDeleted) params = params.set('includeDeleted', 'true');
     if (filters.onlyDeleted) params = params.set('onlyDeleted', 'true');
+    if (filters.status) params = params.set('status', filters.status);
     const body = compactBody({ name: filters.name, role: filters.role, email: filters.email });
     return this.http.post<UserSummaryPage>('/users/search', body, { params });
   }

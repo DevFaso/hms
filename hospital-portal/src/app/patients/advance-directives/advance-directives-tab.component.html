@@ -56,15 +56,15 @@
                 @if (d.status === 'REVOKED' && d.lastReviewedAt) {
                   <span class="reviewed-at">
                     {{ 'DIRECTIVES.LAST_REVIEWED' | translate }}
-                    {{ d.lastReviewedAt | serverTime | date: 'short' }}
+                    {{ d.lastReviewedAt | serverTime | dateTime: 'dateTime' }}
                   </span>
                 }
               </td>
               <td>
-                {{ d.effectiveDate ? (d.effectiveDate | serverTime | date: 'mediumDate') : '—' }}
+                {{ d.effectiveDate ? (d.effectiveDate | serverTime | dateTime: 'date') : '—' }}
               </td>
               <td>
-                {{ d.expirationDate ? (d.expirationDate | serverTime | date: 'mediumDate') : '—' }}
+                {{ d.expirationDate ? (d.expirationDate | serverTime | dateTime: 'date') : '—' }}
               </td>
               <td>{{ d.physicianName || '—' }}</td>
               <td class="actions-cell">

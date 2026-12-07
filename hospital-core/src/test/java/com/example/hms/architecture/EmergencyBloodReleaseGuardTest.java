@@ -165,7 +165,7 @@ class EmergencyBloodReleaseGuardTest {
     @DisplayName("the action has its exact name in every language, and nothing anywhere says 'least incompatible'")
     void theName() throws IOException {
         assertThat(read(PORTAL_I18N.resolve("en.json"))).contains("\"INCOMPATIBLE_RELEASE\": \"Emergency release — serologically incompatible\"");
-        assertThat(read(PORTAL_I18N.resolve("fr.json"))).contains("\"INCOMPATIBLE_RELEASE\": \"Délivrance d'urgence — sérologiquement incompatible\"");
+        assertThat(read(PORTAL_I18N.resolve("fr.json"))).contains("\"INCOMPATIBLE_RELEASE\": \"Délivrance d’urgence — sérologiquement incompatible\"");
         assertThat(read(PORTAL_I18N.resolve("es.json"))).contains("\"INCOMPATIBLE_RELEASE\": \"Entrega de urgencia — serológicamente incompatible\"");
         List<Path> texts = new ArrayList<>();
         try (Stream<Path> files = Files.list(PORTAL_I18N)) {

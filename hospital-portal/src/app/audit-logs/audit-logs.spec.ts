@@ -1,3 +1,4 @@
+import { EnumLabelService } from '../core/enum-label.service';
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
@@ -58,6 +59,31 @@ describe('AuditLogsComponent (QA D330)', () => {
   });
 
   const row = (over: Partial<AuditEventLog>) => ({ ...over }) as AuditEventLog;
+
+  it('r94: event choices sort by their translated labels without changing source order or values', () => {
+    const labels = TestBed.inject(EnumLabelService);
+    spyOn(labels, 'transform').and.callFake(
+      (value) =>
+        (
+          ({ Z_CODE: 'Annulation', A_CODE: 'Création', M_CODE: 'Émission' }) as Record<
+            string,
+            string
+          >
+        )[String(value)] ?? String(value),
+    );
+    const source = [
+      { eventType: 'M_CODE', count: 1 },
+      { eventType: 'A_CODE', count: 2 },
+      { eventType: 'Z_CODE', count: 3 },
+    ];
+    component.eventTypes.set(source as never);
+    expect(component.sortedEventTypes().map((e) => e.eventType)).toEqual([
+      'Z_CODE',
+      'A_CODE',
+      'M_CODE',
+    ]);
+    expect(source.map((e) => e.eventType)).toEqual(['M_CODE', 'A_CODE', 'Z_CODE']);
+  });
 
   it('translates the non-disclosing labour refusal without naming a source hospital', () => {
     expect(
@@ -306,5 +332,54 @@ describe('AuditLogsComponent: the detail of a row (QA D4226, round 81)', () => {
     toggles[0].click();
     fixture.detectChanges();
     expect(host.querySelector('[data-testid="audit-detail"]')).toBeNull();
+  });
+});
+
+describe('r94 audit count presentation', () => {
+  it('groups the KPI and renders a complete total sentence', () => {
+    TestBed.configureTestingModule({
+      imports: [AuditLogsComponent, TranslateModule.forRoot()],
+      providers: [
+        {
+          provide: AuditLogService,
+          useValue: {
+            list: () =>
+              of({
+                content: [
+                  {
+                    userName: 'Test',
+                    hospitalName: 'Hospital',
+                    roleName: 'ROLE_ADMIN',
+                    eventType: 'READ',
+                    eventDescription: 'Test',
+                    details: '',
+                    eventTimestamp: '2026-11-02T10:00:00',
+                    ipAddress: '',
+                    status: 'SUCCESS',
+                    resourceId: '',
+                    resourceName: '',
+                    entityType: '',
+                  },
+                ],
+                totalElements: 7363,
+                totalPages: 369,
+              }),
+            getEventTypeStatus: () => of([]),
+          },
+        },
+        { provide: ToastService, useValue: jasmine.createSpyObj('ToastService', ['error']) },
+      ],
+    });
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('en', {
+      AUDIT: { EVENTS_TOTAL_OTHER: '{{displayCount}} events in total' },
+    });
+    translate.use('en');
+    const fixture = TestBed.createComponent(AuditLogsComponent);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.card-value').textContent).toContain('7,363');
+    expect(fixture.nativeElement.querySelector('.pagination-info').textContent).toContain(
+      '7,363 events in total',
+    );
   });
 });

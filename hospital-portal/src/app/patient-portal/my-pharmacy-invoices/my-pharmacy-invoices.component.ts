@@ -1,7 +1,8 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { map } from 'rxjs';
 import { allRows } from '../../shared/all-pages';
 import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { EnumLabelService } from '../../core/enum-label.service';
 import {
@@ -21,7 +22,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 @Component({
   selector: 'app-my-pharmacy-invoices',
   standalone: true,
-  imports: [ServerTimePipe, CommonModule, TranslateModule, DatePipe, CfaPipe],
+  imports: [DateTimePipe, ServerTimePipe, CommonModule, TranslateModule, CfaPipe],
   templateUrl: './my-pharmacy-invoices.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrls: ['./my-pharmacy-invoices.component.scss', '../patient-portal-pages.scss'],

@@ -413,3 +413,14 @@
   flex-wrap: wrap;
   gap: 0.75rem;
 }
+
+/* r94: readable populated lists at desktop and phone widths. */
+.care-search {
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+.care-search input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}

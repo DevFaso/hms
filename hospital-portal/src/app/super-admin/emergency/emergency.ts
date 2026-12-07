@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
@@ -8,7 +9,7 @@ import {
   signal,
   ChangeDetectionStrategy,
 } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -46,12 +47,19 @@ interface HospitalsOutcome {
   failed: boolean;
 }
 
-/**
- * Typed confirmation for a platform-wide MFA reset. Deliberately NOT
- * translated — like FORCE LOGOUT ALL, it must match exactly in every
- * locale (EMERGENCY.FORCE_MFA.RESET_ALL_PLACEHOLDER shows it).
- */
+/** Fallback for tests or an unavailable translation bundle; the displayed locale phrase takes precedence. */
 export const RESET_ALL_PHRASE = 'RESET ALL MFA';
+
+/** Accents, case, apostrophe style and spacing removed: what a typed confirmation is compared on. */
+export function comparablePhrase(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[\u2019\u02BC]/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toUpperCase();
+}
 
 const DOWNTIME_MESSAGE_ID = 'emergency-downtime-message';
 
@@ -59,6 +67,7 @@ const DOWNTIME_MESSAGE_ID = 'emergency-downtime-message';
   selector: 'app-super-admin-emergency',
   standalone: true,
   imports: [
+    DateTimePipe,
     ListEscapeDirective,
     SubmitGuardDirective,
     ServerTimePipe,
@@ -66,7 +75,6 @@ const DOWNTIME_MESSAGE_ID = 'emergency-downtime-message';
     FormsModule,
     RouterLink,
     TranslateModule,
-    DatePipe,
     RoleLabelPipe,
   ],
   templateUrl: './emergency.html',
@@ -270,12 +278,27 @@ export class EmergencyComponent {
   readonly broadcastSeverity = signal<'INFO' | 'WARN' | 'CRITICAL'>('INFO');
   readonly broadcastMfa = signal('');
 
+  private confirmationPhrase(key: string, fallback: string): string {
+    const phrase = this.translate.instant(key);
+    return typeof phrase === 'string' && phrase.trim() && phrase !== key ? phrase : fallback;
+  }
+
+  /**
+   * The typed phrase must match the one on screen, but not its accents, case or spacing:
+   * a capital É or a typographic apostrophe is hard to type during an incident.
+   */
+  private typedPhraseMatches(typed: string, key: string, fallback: string): boolean {
+    return comparablePhrase(typed) === comparablePhrase(this.confirmationPhrase(key, fallback));
+  }
+
   forceLogoutAll(): void {
-    if (this.logoutConfirm() !== 'FORCE LOGOUT ALL') {
-      // The literal 'FORCE LOGOUT ALL' phrase is intentionally NOT translated —
-      // it is a global confirmation token that must match exactly across locales,
-      // matching the placeholder shown in emergency.html
-      // (EMERGENCY.FORCE_LOGOUT.CONFIRM_PLACEHOLDER).
+    if (
+      !this.typedPhraseMatches(
+        this.logoutConfirm(),
+        'EMERGENCY.FORCE_LOGOUT.CONFIRM_PLACEHOLDER',
+        'FORCE LOGOUT ALL',
+      )
+    ) {
       this.logoutPanel.set({
         ...FRESH_PANEL,
         error: this.translate.instant('EMERGENCY.CONFIRM_TYPED'),
@@ -314,7 +337,14 @@ export class EmergencyComponent {
   async forceMfaReenrol(): Promise<void> {
     const ids = this.mfaSelected().map((u) => u.id);
     const resetAll = ids.length === 0;
-    if (resetAll && this.mfaResetAllConfirm() !== RESET_ALL_PHRASE) {
+    if (
+      resetAll &&
+      !this.typedPhraseMatches(
+        this.mfaResetAllConfirm(),
+        'EMERGENCY.FORCE_MFA.RESET_ALL_PLACEHOLDER',
+        RESET_ALL_PHRASE,
+      )
+    ) {
       this.mfaPanel.set({
         ...FRESH_PANEL,
         error: this.translate.instant('EMERGENCY.FORCE_MFA.RESET_ALL_CONFIRM_TYPED'),

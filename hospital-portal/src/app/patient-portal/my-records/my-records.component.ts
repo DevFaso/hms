@@ -1,3 +1,5 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
+import { PluralPipe } from '../../shared/i18n/plural';
 import { BloodGroupStatusComponent } from '../../shared/blood-group-status/blood-group-status.component';
 import {
   Component,
@@ -7,7 +9,7 @@ import {
   computed,
   ChangeDetectionStrategy,
 } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import {
@@ -33,10 +35,11 @@ export const CONDITION_CARD_ROWS = 5;
   selector: 'app-my-records',
   standalone: true,
   imports: [
+    DateTimePipe,
+    PluralPipe,
     BloodGroupStatusComponent,
     ServerTimePipe,
     CommonModule,
-    DatePipe,
     RouterLink,
     EnumLabelPipe,
     TranslateModule,

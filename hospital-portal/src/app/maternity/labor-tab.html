@@ -326,7 +326,7 @@
         }
         @if (episode.activePhaseStartAt) {
           · {{ 'LABOR.ACTIVE_PHASE_SINCE' | translate }}{{ 'COMMON.COLON' | translate }}
-          {{ episode.activePhaseStartAt | serverTime | date: 'shortTime' }}
+          {{ episode.activePhaseStartAt | serverTime | dateTime: 'time' }}
         } @else {
           · {{ 'LABOR.LATENT_PHASE' | translate }}
         }
@@ -413,7 +413,7 @@
           }}
           @if (record.placentaDeliveredAt) {
             · {{ 'LABOR.PLACENTA_TIME' | translate }}
-            {{ record.placentaDeliveredAt | serverTime | date: 'shortTime' }}
+            {{ record.placentaDeliveredAt | serverTime | dateTime: 'time' }}
           }
           · {{ 'LABOR.UTEROTONIC_GIVEN' | translate }}{{ 'COMMON.COLON' | translate }}
           {{
@@ -528,12 +528,15 @@
   }
 
   <!-- ══ Partograph chart + entries ══ -->
-  @if (entries().length > 0) {
-    <div class="view-section">
+  <!-- QA D6101: an open labour shows its partograph from the start, even before
+       the first observation (empty frame with the WHO lines and a hint). -->
+  @if (entries().length > 0 || activeEpisode()) {
+    <div class="view-section" data-testid="labor-partograph">
       <h3 class="section-heading">{{ 'LABOR.PARTOGRAPH' | translate }}</h3>
       <app-partograph-chart [entries]="entries()" />
     </div>
-
+  }
+  @if (entries().length > 0) {
     <ng-container
       [ngTemplateOutlet]="entryTable"
       [ngTemplateOutletContext]="{ $implicit: entries() }"
@@ -1210,7 +1213,7 @@
       <tbody>
         @for (entry of rows; track entry.id) {
           <tr class="data-row {{ entryAlertClass(entry) }}">
-            <td>{{ entry.observationTime | serverTime | date: 'shortTime' }}</td>
+            <td>{{ entry.observationTime | serverTime | dateTime: 'time' }}</td>
             <td>{{ entry.fetalHeartRateBpm ?? '—' }}</td>
             <td>
               {{ entry.liquorColour ? ('LABOR.LIQUOR_' + entry.liquorColour | translate) : '—' }}

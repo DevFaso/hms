@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { PortalWriteDirective } from '../portal-write.directive';
 import {
   Component,
@@ -11,7 +12,6 @@ import {
   signal,
 } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { RoiRequest, RoiRequestKind } from '../../services/roi.service';
@@ -31,10 +31,10 @@ import { blobRefusalReason } from '../../shared/blob-refusal';
   selector: 'app-record-rights',
   standalone: true,
   imports: [
+    DateTimePipe,
     PortalWriteDirective,
     FormsModule,
     TranslateModule,
-    DatePipe,
     ServerTimePipe,
     SubmitGuardDirective,
   ],
@@ -135,13 +135,16 @@ import { blobRefusalReason } from '../../shared/blob-refusal';
               · {{ request.hospitalName }}
             </h4>
             <p>
-              {{ statusKey(request.status) | translate }} ·
-              {{ request.requestedOn | serverTime | date: 'mediumDate' }}
+              <span class="request-status" [attr.data-status]="request.status">{{
+                statusKey(request.status) | translate
+              }}</span>
+              ·
+              {{ request.requestedOn | serverTime | dateTime: 'date' }}
             </p>
             @if (request.dueOn) {
               <p>
                 {{ 'RECORD_RIGHTS.TARGET' | translate }}
-                {{ request.dueOn | serverTime | date: 'mediumDate' }}
+                {{ request.dueOn | serverTime | dateTime: 'date' }}
               </p>
             }
             <p>{{ request.purpose }}</p>
@@ -153,13 +156,14 @@ import { blobRefusalReason } from '../../shared/blob-refusal';
             }
             @if (request.decidedAt) {
               <p>
-                {{ request.decidedAt | serverTime | date: 'short' }} ·
+                {{ request.decidedAt | serverTime | dateTime: 'dateTime' }} ·
                 {{ request.decidedByName || ('COMMON.UNKNOWN' | translate) }}
               </p>
             }
             <!-- QA D4270: an approved copy is downloaded here; once its period is over, the row says so. -->
             @if (request.copyDownloadable === true) {
               <button
+                class="btn-secondary"
                 type="button"
                 [attr.data-testid]="'record-copy-download-' + request.id"
                 [disabled]="downloadingId() !== null"
@@ -170,7 +174,7 @@ import { blobRefusalReason } from '../../shared/blob-refusal';
               @if (request.copyAvailableUntil) {
                 <p>
                   {{ 'RECORD_RIGHTS.DOWNLOAD_UNTIL' | translate }}
-                  {{ request.copyAvailableUntil | serverTime | date: 'mediumDate' }}
+                  {{ request.copyAvailableUntil | serverTime | dateTime: 'date' }}
                 </p>
               }
             } @else if (request.copyDownloadable === false) {
@@ -183,80 +187,7 @@ import { blobRefusalReason } from '../../shared/blob-refusal';
       </section>
     }
   `,
-  styles: [
-    `
-      :host {
-        display: block;
-        min-width: 0;
-        max-width: 100%;
-      }
-      .rights-card {
-        box-sizing: border-box;
-        min-width: 0;
-        max-width: 100%;
-        margin-block: 1.5rem;
-        padding: 1.25rem;
-        background: var(--color-surface, white);
-        border: 1px solid var(--color-border, #cbd5e1);
-        border-radius: 0.75rem;
-      }
-      form {
-        box-sizing: border-box;
-        min-width: 0;
-        width: 100%;
-        display: grid;
-        grid-template-columns: minmax(0, 1fr);
-        gap: 0.875rem;
-        max-width: 40rem;
-      }
-      .field {
-        min-width: 0;
-      }
-      .field select,
-      .field textarea {
-        width: 100%;
-        min-width: 0;
-        min-height: 44px;
-        font: inherit;
-      }
-      button[type='submit'] {
-        justify-self: start;
-        max-width: 100%;
-        min-height: 44px;
-        white-space: normal;
-        overflow-wrap: anywhere;
-      }
-      .rights-hint {
-        margin: 0;
-        color: var(--text-secondary);
-        font-size: 0.875rem;
-      }
-      .rights-message {
-        margin: 0 0 0.75rem;
-        padding: 0.625rem 0.875rem;
-        border-radius: 8px;
-        font-size: 0.875rem;
-      }
-      .rights-error {
-        border: 1px solid #fecaca;
-        background: #fef2f2;
-        color: #991b1b;
-      }
-      .rights-sent {
-        border: 1px solid #a7f3d0;
-        background: #ecfdf5;
-        color: #065f46;
-      }
-      article {
-        padding-block: 1rem;
-        border-top: 1px solid var(--color-border, #cbd5e1);
-        overflow-wrap: anywhere;
-      }
-      h4 {
-        margin-block: 0.5rem;
-      }
-    `,
-  ],
+  styleUrl: './record-rights.component.scss',
 })
 export class RecordRightsComponent implements OnInit {
   private readonly host = inject(ElementRef<HTMLElement>);

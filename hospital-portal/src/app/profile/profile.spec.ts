@@ -1091,6 +1091,21 @@ describe('ProfileComponent — editing the profile', () => {
       } as AuditEvent),
     ).toBe('Échec de connexion : identifiants incorrects');
   });
+  it('projects only known self imaging reads for patients and preserves the audit row for staff', () => {
+    const event = {
+      eventType: 'DATA_ACCESS',
+      entityType: 'IMAGING_REPORT',
+      eventDescription:
+        'Imaging reports of patient 00000000-0000-0000-0000-000000000001 read on the patient portal (0 studies)',
+    } as AuditEvent;
+    auth.getRoles.and.returnValue(['ROLE_PATIENT']);
+    const patient = TestBed.createComponent(ProfileComponent).componentInstance;
+    expect(patient.describeActivity(event)).toBe('PROFILE.IMAGING_SELF_READ');
+    expect(event.eventDescription).toContain('00000000-');
+    auth.getRoles.and.returnValue(['ROLE_DOCTOR']);
+    const staff = TestBed.createComponent(ProfileComponent).componentInstance;
+    expect(staff.describeActivity(event)).not.toBe('PROFILE.IMAGING_SELF_READ');
+  });
 });
 
 describe("Profile — a person's own activity (r81 D4273)", () => {

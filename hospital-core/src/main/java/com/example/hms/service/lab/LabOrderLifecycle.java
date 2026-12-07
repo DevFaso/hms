@@ -1,6 +1,7 @@
 package com.example.hms.service.lab;
 
 import com.example.hms.enums.LabOrderStatus;
+import com.example.hms.enums.LabSpecimenStatus;
 
 import java.util.EnumSet;
 import java.util.Set;
@@ -172,6 +173,39 @@ public final class LabOrderLifecycle {
         }
         return target;
     }
+
+    /**
+     * QA D6504 (r94): what deleting the order's LAST result moves {@code current} to, or {@code null} when it
+     * should not move. A result is deleted only before release, so the order sits at RESULTED (or VERIFIED, by
+     * auto-verification). It goes back exactly as far as its specimens show it went before the result: a
+     * specimen received by the laboratory, IN_PROGRESS (analysis); one collected and not yet received,
+     * COLLECTED; none (a point-of-care test, or a result that arrived with no specimen logged), ORDERED. A
+     * rejected specimen counts as none. Never a state the order did not reach: an order that never had a
+     * specimen does not read as « in analysis ». Any other current state is left alone.
+     *
+     * @param specimens the statuses of the order's specimens (empty when it has none)
+     */
+    public static LabOrderStatus statusAfterLastResultDeleted(LabOrderStatus current,
+                                                              java.util.Collection<LabSpecimenStatus> specimens) {
+        if (current != LabOrderStatus.RESULTED && current != LabOrderStatus.VERIFIED) {
+            return null;
+        }
+        java.util.Collection<LabSpecimenStatus> seen = specimens == null ? java.util.List.of() : specimens;
+        if (seen.stream().anyMatch(RECEIVED_SPECIMENS::contains)) {
+            return LabOrderStatus.IN_PROGRESS;
+        }
+        if (seen.stream().anyMatch(COLLECTED_SPECIMENS::contains)) {
+            return LabOrderStatus.COLLECTED;
+        }
+        return LabOrderStatus.ORDERED;
+    }
+
+    /** Specimens the laboratory has in hand: the order was in analysis. */
+    private static final Set<LabSpecimenStatus> RECEIVED_SPECIMENS =
+        EnumSet.of(LabSpecimenStatus.RECEIVED, LabSpecimenStatus.PROCESSING, LabSpecimenStatus.COMPLETED);
+    /** Specimens taken from the patient and not yet received. */
+    private static final Set<LabSpecimenStatus> COLLECTED_SPECIMENS =
+        EnumSet.of(LabSpecimenStatus.COLLECTED, LabSpecimenStatus.IN_TRANSIT);
 
     /**
      * States a specimen rejection sends back to awaiting collection (QA D962):

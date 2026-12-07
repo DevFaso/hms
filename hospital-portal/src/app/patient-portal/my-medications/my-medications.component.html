@@ -45,7 +45,10 @@
               </div>
               <div class="pli-body">
                 <span class="pli-title">{{ med.medicationName }}</span>
-                {{ ' ' }}<span class="pli-sub">{{ med.dosage }} · {{ med.frequency }}</span>
+                {{ ' '
+                }}<span class="pli-sub"
+                  >{{ med.dosage }} · {{ med.frequency | frequencyLabel }}</span
+                >
                 @if (med.asNeeded) {
                   <!-- QA D1398: taken at home, so "q6h" alone reads as a fixed schedule -->
                   {{ ' '
@@ -69,7 +72,7 @@
                     {{
                       'PORTAL.MEDICATIONS.READY_SINCE'
                         | translate
-                          : { date: (med.readyForCollectionAt | serverTime | date: 'short') }
+                          : { date: (med.readyForCollectionAt | serverTime | dateTime: 'dateTime') }
                     }}
                   </span>
                 }
@@ -78,7 +81,14 @@
                   >{{ 'PORTAL.MEDICATIONS.PRESCRIBED_BY' | translate }}
                   {{ med.prescribedBy || ('PORTAL.MEDICATIONS.PROVIDER' | translate) }} ·
                   {{ 'PORTAL.MEDICATIONS.STARTED' | translate }}
-                  {{ med.startDate | serverTime | date: 'mediumDate' }}</span
+                  {{ med.startDate | serverTime | dateTime: 'date' }} ·
+                  {{ 'PORTAL.MEDICATIONS.RECORDED_END' | translate
+                  }}{{ 'COMMON.COLON' | translate }}
+                  {{
+                    med.endDate
+                      ? (med.endDate | serverTime | dateTime: 'date')
+                      : ('PORTAL.MEDICATIONS.END_NOT_RECORDED' | translate)
+                  }}</span
                 >
               </div>
               <span class="portal-status-chip" [attr.data-status]="med.status">{{
@@ -99,7 +109,7 @@
                   </div>
                   <div class="detail-item">
                     <span class="dl">{{ 'PORTAL.MEDICATIONS.FREQUENCY' | translate }}</span>
-                    <span class="dv">{{ med.frequency }}</span>
+                    <span class="dv">{{ med.frequency | frequencyLabel }}</span>
                   </div>
                   @if (med.asNeeded) {
                     <div class="detail-item">
@@ -120,7 +130,16 @@
                   </div>
                   <div class="detail-item">
                     <span class="dl">{{ 'PORTAL.MEDICATIONS.START_DATE' | translate }}</span>
-                    <span class="dv">{{ med.startDate | serverTime | date: 'mediumDate' }}</span>
+                    <span class="dv"
+                      >{{ med.startDate | serverTime | dateTime: 'date' }} ·
+                      {{ 'PORTAL.MEDICATIONS.RECORDED_END' | translate
+                      }}{{ 'COMMON.COLON' | translate }}
+                      {{
+                        med.endDate
+                          ? (med.endDate | serverTime | dateTime: 'date')
+                          : ('PORTAL.MEDICATIONS.END_NOT_RECORDED' | translate)
+                      }}</span
+                    >
                   </div>
                   <div class="detail-item">
                     <span class="dl">{{ 'PORTAL.MEDICATIONS.STATUS' | translate }}</span>
@@ -183,8 +202,7 @@
                       {{ ' '
                       }}<span class="pli-meta" [attr.data-testid]="'med-refill-since-' + med.id">{{
                         'PORTAL_REFILL.WAITING_SINCE'
-                          | translate
-                            : { date: (open.requestedAt | serverTime | date: 'mediumDate') }
+                          | translate: { date: (open.requestedAt | serverTime | dateTime: 'date') }
                       }}</span>
                       <button
                         *appPortalWrite
@@ -265,7 +283,25 @@
               </div>
               <div class="pli-body">
                 <span class="pli-title">{{ rx.medicationName }}</span>
-                {{ ' ' }}<span class="pli-sub">{{ rx.dosage }} · {{ rx.frequency }}</span>
+                {{ ' '
+                }}<span class="pli-sub">{{ rx.dosage }} · {{ rx.frequency | frequencyLabel }}</span>
+                {{ ' '
+                }}<span
+                  class="pli-meta rx-summary-metadata"
+                  [attr.data-testid]="'rx-summary-metadata-' + rx.id"
+                >
+                  {{ 'PORTAL.MEDICATIONS.PRESCRIBED_DATE' | translate
+                  }}{{ 'COMMON.COLON' | translate }}
+                  {{ rx.prescribedDate | serverTime | dateTime: 'date' }}
+                  @if (rx.duration) {
+                    · {{ 'PORTAL_RX_DOC.DURATION' | translate }}{{ 'COMMON.COLON' | translate }}
+                    {{ rx.duration }}
+                  }
+                  @if (rx.quantity !== null && rx.quantity !== undefined) {
+                    · {{ 'PORTAL_RX_DOC.QUANTITY' | translate }}{{ 'COMMON.COLON' | translate }}
+                    {{ rx.quantity | countUnit: rx.quantityUnit }}
+                  }
+                </span>
                 @if (rx.asNeeded) {
                   <!-- QA D1398 -->
                   {{ ' '
@@ -288,7 +324,7 @@
                     {{
                       'PORTAL.MEDICATIONS.READY_SINCE'
                         | translate
-                          : { date: (rx.readyForCollectionAt | serverTime | date: 'short') }
+                          : { date: (rx.readyForCollectionAt | serverTime | dateTime: 'dateTime') }
                     }}
                   </span>
                 }
@@ -328,7 +364,7 @@
                   </div>
                   <div class="detail-item">
                     <span class="dl">{{ 'PORTAL.MEDICATIONS.FREQUENCY' | translate }}</span>
-                    <span class="dv">{{ rx.frequency }}</span>
+                    <span class="dv">{{ rx.frequency | frequencyLabel }}</span>
                   </div>
                   <div class="detail-item">
                     <span class="dl">{{ 'PORTAL.MEDICATIONS.PRESCRIBED_BY' | translate }}</span>
@@ -338,9 +374,7 @@
                   </div>
                   <div class="detail-item">
                     <span class="dl">{{ 'PORTAL.MEDICATIONS.PRESCRIBED_DATE' | translate }}</span>
-                    <span class="dv">{{
-                      rx.prescribedDate | serverTime | date: 'mediumDate'
-                    }}</span>
+                    <span class="dv">{{ rx.prescribedDate | serverTime | dateTime: 'date' }}</span>
                   </div>
                   @if (rx.duration) {
                     <!-- QA D2353: how long, and how much, as the pharmacist reads it -->
@@ -438,10 +472,10 @@
                 {{ ' '
                 }}<span class="pli-meta">
                   {{ 'PORTAL.MEDICATIONS.REQUESTED' | translate }}
-                  {{ r.requestedAt | serverTime | date: 'mediumDate' }}
+                  {{ r.requestedAt | serverTime | dateTime: 'date' }}
                   @if (r.updatedAt && r.status !== 'REQUESTED' && r.status !== 'PAUSED') {
                     · {{ 'PORTAL.MEDICATIONS.COMPLETED' | translate }}
-                    {{ r.updatedAt | serverTime | date: 'mediumDate' }}
+                    {{ r.updatedAt | serverTime | dateTime: 'date' }}
                   }
                 </span>
                 @if (isPendingRefill(r)) {

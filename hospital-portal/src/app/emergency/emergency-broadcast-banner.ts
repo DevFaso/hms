@@ -1,5 +1,6 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { Component, computed, inject, ChangeDetectionStrategy } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { TranslateModule } from '@ngx-translate/core';
 
 import { EmergencyBroadcastService } from '../services/emergency-broadcast.service';
@@ -8,7 +9,7 @@ import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 @Component({
   selector: 'app-emergency-broadcast-banner',
   standalone: true,
-  imports: [ServerTimePipe, CommonModule, TranslateModule, DatePipe],
+  imports: [DateTimePipe, ServerTimePipe, CommonModule, TranslateModule],
   templateUrl: './emergency-broadcast-banner.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './emergency-broadcast-banner.scss',

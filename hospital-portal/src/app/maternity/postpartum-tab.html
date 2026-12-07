@@ -57,7 +57,7 @@
           }
           @if (s.nextDueAt) {
             · {{ 'POSTPARTUM.NEXT_DUE' | translate }}{{ 'COMMON.COLON' | translate }}
-            {{ s.nextDueAt | serverTime | date: 'short' }}
+            {{ s.nextDueAt | serverTime | dateTime: 'dateTime' }}
           }
           @if (s.overdue) {
             <span class="risk-badge risk-high">{{ 'POSTPARTUM.OVERDUE' | translate }}</span>
@@ -103,7 +103,7 @@
         @if (sc.lastAdministeredAt) {
           <p>
             {{ 'PRO.LAST_SCREEN' | translate }}{{ 'COMMON.COLON' | translate }}
-            {{ sc.lastAdministeredAt | serverTime | date: 'short' }} ·
+            {{ sc.lastAdministeredAt | serverTime | dateTime: 'dateTime' }} ·
             <strong>{{ sc.lastTotalScore }} / {{ sc.maxScore }}</strong>
             @if (sc.lastCriticalItemPositive) {
               {{ ' '
@@ -155,7 +155,7 @@
             <tbody>
               @for (r of screenings(); track r.id) {
                 <tr class="data-row" [class.screening-critical]="needsAcknowledgement(r)">
-                  <td>{{ r.administeredAt | serverTime | date: 'short' }}</td>
+                  <td>{{ r.administeredAt | serverTime | dateTime: 'dateTime' }}</td>
                   <td>{{ 'PRO.SOURCE_' + r.source | translate }}</td>
                   <td>
                     {{ r.totalScore }} / {{ r.maxScore }}
@@ -197,7 +197,7 @@
                       }
                     } @else if (r.acknowledgedAt) {
                       {{ r.acknowledgedByDisplay || '—' }} ·
-                      {{ r.acknowledgedAt | serverTime | date: 'short' }}
+                      {{ r.acknowledgedAt | serverTime | dateTime: 'dateTime' }}
                       @if (r.acknowledgementNote) {
                         <span class="muted" [title]="r.acknowledgementNote">
                           · {{ r.acknowledgementNote }}
@@ -259,7 +259,11 @@
             @for (o of observations(); track o.id) {
               <tr class="data-row">
                 <td>
-                  {{ o.observationTime ? (o.observationTime | serverTime | date: 'short') : '—' }}
+                  {{
+                    o.observationTime
+                      ? (o.observationTime | serverTime | dateTime: 'dateTime')
+                      : '—'
+                  }}
                   @if (isForeign(o)) {
                     <!-- QA D1631: another hospital's record (shared patient), read only here. -->
                     <div class="muted" data-testid="postpartum-foreign-origin">
@@ -354,7 +358,9 @@
             @for (a of assessments(); track a.id) {
               <tr class="data-row">
                 <td>
-                  {{ a.assessmentTime ? (a.assessmentTime | serverTime | date: 'short') : '—' }}
+                  {{
+                    a.assessmentTime ? (a.assessmentTime | serverTime | dateTime: 'dateTime') : '—'
+                  }}
                   @if (isForeign(a)) {
                     <!-- QA D1631: another hospital's record (shared patient), read only here. -->
                     <div class="muted" data-testid="newborn-foreign-origin">

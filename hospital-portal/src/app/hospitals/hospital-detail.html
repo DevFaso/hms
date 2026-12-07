@@ -87,7 +87,18 @@
       </header>
 
       <dl class="lifecycle-meta">
-        @if (lc.suspendedAt) {
+        <!-- QA D6310 (r94): a lifted suspension is history, labelled as such, never beside « Actif » as if current. -->
+        @if (lc.suspendedAt && !suspensionIsCurrent(lc.lifecycleState)) {
+          <div data-test="previous-suspension">
+            <dt>{{ 'HOSPITAL_LIFECYCLE.META.PREVIOUS_SUSPENSION' | translate }}</dt>
+            <dd>
+              {{ lc.suspendedAt | serverTime | dateTime }}
+              @if (lc.suspensionReason) {
+                — {{ 'COMMON.REASON_VALUE' | translate: { reason: lc.suspensionReason } }}
+              }
+            </dd>
+          </div>
+        } @else if (lc.suspendedAt) {
           <div>
             <dt>{{ 'HOSPITAL_LIFECYCLE.META.SUSPENDED_AT' | translate }}</dt>
             <dd>

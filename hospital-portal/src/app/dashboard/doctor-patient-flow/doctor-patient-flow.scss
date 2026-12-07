@@ -42,11 +42,10 @@
 }
 
 // ── Kanban Columns ──
-// Flex layout (was grid) so empty columns can shrink to icon-only and active
-// columns expand to fill the row. flex-wrap keeps responsive behavior.
+// Every stage keeps its label, count and column width, including an empty stage.
 .flow-columns {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
   gap: 0;
   min-height: 180px;
 }
@@ -61,41 +60,6 @@
 
   &:last-child {
     border-right: none;
-  }
-
-  // Empty column: a narrow rail. When an item arrives, the column expands.
-  // QA D2267 (r63): the stage name stays VISIBLE, smaller and wrapping. As a
-  // tooltip only, it could not be read on a touch screen, and an icon plus
-  // « 0 » told nobody which stage was empty.
-  &.flow-col-empty {
-    flex: 0 1 110px;
-    min-width: 96px;
-
-    .flow-col-header {
-      flex-wrap: wrap;
-      align-items: flex-start;
-    }
-
-    .flow-col-label {
-      flex: 1 1 100%;
-      order: 3;
-      font-size: 11px;
-      font-weight: 500;
-      line-height: 1.25;
-      white-space: normal;
-      overflow-wrap: anywhere;
-      color: #475569;
-    }
-
-    .flow-col-count {
-      background: transparent;
-      color: var(--text-secondary);
-      padding: 0;
-    }
-
-    .flow-col-body {
-      min-height: 60px;
-    }
   }
 }
 
@@ -274,4 +238,12 @@
       min-width: 100%;
     }
   }
+}
+
+/* r94: readable populated lists at desktop and phone widths. */
+.flow-col-header {
+  min-height: 3.25rem;
+}
+.flow-col-label {
+  overflow-wrap: normal;
 }

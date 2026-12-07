@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -62,7 +63,7 @@ interface ChartModel {
 @Component({
   selector: 'app-growth-chart-tab',
   standalone: true,
-  imports: [ServerTimePipe, EnumLabelPipe, CommonModule, TranslateModule],
+  imports: [DateTimePipe, ServerTimePipe, EnumLabelPipe, CommonModule, TranslateModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './growth-chart-tab.component.html',
   styleUrl: './growth-chart-tab.component.scss',

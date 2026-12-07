@@ -54,7 +54,7 @@
               <td class="region-cell">
                 <div class="cell-box">
                   <span class="region-badge" [class]="'region-badge--' + row.region.toLowerCase()">
-                    {{ row.region }}
+                    {{ row.region === 'ML_OAPI' ? 'UEMOA / OAPI' : row.region }}
                   </span>
                   <span class="region-label">
                     {{ row.region | keyLabel: 'ORG_REGION.CODE.' }}
@@ -81,7 +81,7 @@
                 {{ row.targetDeploymentUrl || ('REGION_POLICY.LOCAL_DEPLOYMENT' | translate) }}
               </td>
               <td class="updated-cell">
-                <div>{{ row.updatedAt | serverTime | date: 'short' }}</div>
+                <div>{{ row.updatedAt | serverTime | dateTime: 'dateTime' }}</div>
                 <small>{{
                   isSystemActor(row.updatedBy)
                     ? ('REGION_POLICY.SYSTEM_ACTOR' | translate)

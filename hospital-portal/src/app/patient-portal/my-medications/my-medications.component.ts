@@ -1,3 +1,6 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
+import { CountUnitPipe } from '../../shared/pipes/count-unit.pipe';
+import { FrequencyLabelPipe } from '../../shared/pipes/frequency-label.pipe';
 import { PortalWriteDirective } from '../portal-write.directive';
 import {
   Component,
@@ -7,7 +10,7 @@ import {
   computed,
   ChangeDetectionStrategy,
 } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import {
   PatientPortalService,
@@ -34,10 +37,12 @@ import {
   selector: 'app-my-medications',
   standalone: true,
   imports: [
+    DateTimePipe,
+    CountUnitPipe,
+    FrequencyLabelPipe,
     PortalWriteDirective,
     ServerTimePipe,
     CommonModule,
-    DatePipe,
     EnumLabelPipe,
     TranslateModule,
     PrescriptionDocumentComponent,

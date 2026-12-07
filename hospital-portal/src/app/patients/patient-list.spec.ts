@@ -180,6 +180,22 @@ describe('PatientListComponent directory', () => {
     }
   });
 
+  it('renders the shared local phone grouping and preserves other country numbers', () => {
+    patients.list.and.returnValue(
+      of([
+        row({ phoneNumberPrimary: '+22670202020' }),
+        row({ id: 'secondary', phoneNumberSecondary: '+22670112233' }),
+        row({ id: 'foreign', phoneNumberPrimary: '+33123456789' }),
+      ]),
+    );
+    const fixture = TestBed.createComponent(PatientListComponent);
+    fixture.detectChanges();
+    const numbers = Array.from(
+      fixture.nativeElement.querySelectorAll('.contact-primary') as NodeListOf<HTMLElement>,
+    ).map((el) => el.textContent?.replace(/\s/g, ' ').trim());
+    expect(numbers).toEqual(['+226 70 20 20 20', '+226 70 11 22 33', '+33123456789']);
+  });
+
   it('treats either phone or email as contact, including phone-first and secondary-only records', () => {
     const c = make().componentInstance;
     c.patients.set([

@@ -13,7 +13,7 @@
       @if (lastRefreshed()) {
         <span class="last-refreshed"
           >{{ 'NURSE.UPDATED_PREFIX' | translate }}
-          {{ lastRefreshed() | serverTime | date: 'shortTime' }}</span
+          {{ lastRefreshed() | serverTime | dateTime: 'time' }}</span
         >
       }
       <button
@@ -135,7 +135,7 @@
                 <span class="meta-item">
                   <span class="material-symbols-outlined">schedule</span>
                   <!-- QA D1039: the arrival time, never the visit day's midnight (00:00). -->
-                  {{ waitStart(e) | serverTime | date: 'shortTime' }}
+                  {{ waitStart(e) | serverTime | dateTime: 'time' }}
                 </span>
               </div>
               <div class="workboard-card-actions">
@@ -186,7 +186,7 @@
       <span class="material-symbols-outlined" aria-hidden="true">clinical_notes</span>
     </div>
     <label class="section-picker">
-      {{ 'NURSE.WORKBOARD' | translate }}
+      {{ 'NURSE.SECTION_VIEW' | translate }}
       <select [ngModel]="activeSection()" (ngModelChange)="setSection($event)">
         @for (section of sectionLabels | keyvalue; track section.key) {
           <option [value]="section.key">{{ section.value | translate }}</option>
@@ -384,7 +384,7 @@
                         {{
                           v.dueTime
                             | serverTime
-                            | date: (isDueToday(v.dueTime) ? 'shortTime' : 'short')
+                            | dateTime: (isDueToday(v.dueTime) ? 'time' : 'dateTime')
                         }}
                       </td>
                       <td>
@@ -550,7 +550,7 @@
                         {{
                           m.dueTime
                             | serverTime
-                            | date: (isDueToday(m.dueTime) ? 'shortTime' : 'short')
+                            | dateTime: (isDueToday(m.dueTime) ? 'time' : 'dateTime')
                         }}
                       </td>
                       <td>
@@ -726,7 +726,7 @@
                         {{
                           o.dueTime
                             | serverTime
-                            | date: (isDueToday(o.dueTime) ? 'shortTime' : 'short')
+                            | dateTime: (isDueToday(o.dueTime) ? 'time' : 'dateTime')
                         }}
                       </td>
                     </tr>
@@ -1017,7 +1017,7 @@
                     } @else if (p.lastVitalsTime) {
                       <span class="indicator indicator-ok">
                         <span class="material-symbols-outlined">monitor_heart</span>
-                        {{ p.lastVitalsTime | serverTime | date: 'shortTime' }}
+                        {{ p.lastVitalsTime | serverTime | dateTime: 'time' }}
                       </span>
                     }
                     @if (p.medsDue > 0) {
@@ -1030,7 +1030,7 @@
                       <span class="indicator indicator-neutral">
                         <span class="material-symbols-outlined">login</span>
                         {{ 'NURSE.ADMITTED' | translate }}
-                        {{ p.admittedAt | serverTime | date: 'shortDate' }}
+                        {{ p.admittedAt | serverTime | dateTime: 'tableDate' }}
                       </span>
                     }
                   </div>
@@ -1370,7 +1370,7 @@
                       <td>{{ a.roomBed || '—' }}</td>
                       <td>{{ a.departmentName || '—' }}</td>
                       <td>{{ a.admittingDoctor || '—' }}</td>
-                      <td>{{ fromServerDateTime(a.admissionDateTime) | date: 'short' }}</td>
+                      <td>{{ fromServerDateTime(a.admissionDateTime) | dateTime: 'dateTime' }}</td>
                       <td>
                         {{ a.admissionType ? (a.admissionType | enumLabel: 'admissionType') : '—' }}
                       </td>
@@ -1431,7 +1431,7 @@
                         {{
                           task.dueAt
                             | serverTime
-                            | date: (isDueToday(task.dueAt) ? 'shortTime' : 'short')
+                            | dateTime: (isDueToday(task.dueAt) ? 'time' : 'dateTime')
                         }}
                         @if (task.overdue) {
                           <span class="overdue-badge">{{ 'NURSE.OVERDUE_BADGE' | translate }}</span>
@@ -1463,7 +1463,7 @@
                     } @else {
                       <span class="task-completed-info">
                         {{ 'NURSE.COMPLETED_PREFIX' | translate }}
-                        {{ task.completedAt | serverTime | date: 'short' }}
+                        {{ task.completedAt | serverTime | dateTime: 'dateTime' }}
                         @if (task.completedByName) {
                           {{ 'NURSE.BY_PREFIX' | translate }} {{ task.completedByName }}
                         }
@@ -1516,7 +1516,7 @@
                   <div class="inbox-body">
                     <p class="inbox-message">{{ item.message }}</p>
                     <span class="inbox-time">{{
-                      item.createdAt | serverTime | date: 'short'
+                      item.createdAt | serverTime | dateTime: 'dateTime'
                     }}</span>
                   </div>
                 </div>
@@ -1543,7 +1543,9 @@
             <div class="announcement-card">
               <span class="announcement-category">{{ a.category }}</span>
               <p>{{ a.text }}</p>
-              <span class="announcement-time">{{ a.createdAt | serverTime | date: 'short' }}</span>
+              <span class="announcement-time">{{
+                a.createdAt | serverTime | dateTime: 'dateTime'
+              }}</span>
             </div>
           }
         </aside>

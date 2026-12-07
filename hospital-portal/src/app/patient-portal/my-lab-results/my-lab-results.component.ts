@@ -7,7 +7,7 @@ import {
   signal,
   ChangeDetectionStrategy,
 } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { TranslateModule } from '@ngx-translate/core';
 import { LabCorrectionBadgeComponent } from '../../lab/shared/lab-correction-badge.component';
 import { PatientPortalService, LabResultSummary } from '../../services/patient-portal.service';
@@ -26,7 +26,6 @@ import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
     LabCorrectionBadgeComponent,
     ServerTimePipe,
     CommonModule,
-    DatePipe,
     EnumLabelPipe,
     TranslateModule,
   ],

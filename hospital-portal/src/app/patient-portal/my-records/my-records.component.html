@@ -6,8 +6,6 @@
     </h1>
   </div>
 
-  <app-record-rights [hospitals]="summary()?.profile?.hospitalRecords ?? []" />
-
   @if (loading()) {
     <div class="portal-loading">
       <div class="portal-spinner"></div>
@@ -21,7 +19,7 @@
           @if (summary()!.profile.dateOfBirth) {
             <span class="profile-stat"
               >{{ 'PORTAL.RECORDS.DATE_OF_BIRTH' | translate }}{{ 'COMMON.COLON' | translate }}
-              {{ summary()!.profile.dateOfBirth | serverTime | date: 'mediumDate' }}</span
+              {{ summary()!.profile.dateOfBirth | serverTime | dateTime: 'date' }}</span
             >
           }
           <!-- QA D3901: the laboratory's group; a typed one is labelled « non vérifié ». -->
@@ -80,9 +78,9 @@
               </div>
             }
             @if (moreMedications() > 0) {
-              <span class="card-more"
-                >+ {{ moreMedications() }} {{ 'PORTAL.RECORDS.MORE' | translate }}</span
-              >
+              <span class="card-more">{{
+                'PORTAL.RECORDS.MORE_COUNT' | plural: moreMedications()
+              }}</span>
             }
           } @else {
             <p class="card-empty">{{ 'PORTAL.RECORDS.NO_MEDS' | translate }}</p>
@@ -106,14 +104,12 @@
               <div class="card-item" [class.card-item-abnormal]="l.isAbnormal">
                 <span class="card-item-name">{{ l.testName }}</span>
                 <span class="card-item-detail">{{
-                  l.collectedDate | serverTime | date: 'mediumDate'
+                  l.collectedDate | serverTime | dateTime: 'date'
                 }}</span>
               </div>
             }
             @if (moreLabs() > 0) {
-              <span class="card-more"
-                >+ {{ moreLabs() }} {{ 'PORTAL.RECORDS.MORE' | translate }}</span
-              >
+              <span class="card-more">{{ 'PORTAL.RECORDS.MORE_COUNT' | plural: moreLabs() }}</span>
             }
           } @else {
             <p class="card-empty">{{ 'PORTAL.RECORDS.NO_LABS' | translate }}</p>
@@ -141,9 +137,9 @@
               </div>
             }
             @if (moreConditions() > 0) {
-              <span class="card-more"
-                >+ {{ moreConditions() }} {{ 'PORTAL.RECORDS.MORE' | translate }}</span
-              >
+              <span class="card-more">{{
+                'PORTAL.RECORDS.MORE_COUNT' | plural: moreConditions()
+              }}</span>
             }
           } @else {
             <p class="card-empty">{{ 'PORTAL.RECORDS.NO_CONDITIONS' | translate }}</p>
@@ -169,14 +165,14 @@
               <div class="card-item">
                 <span class="card-item-name">{{ im.vaccineName }}</span>
                 <span class="card-item-detail">{{
-                  im.dateAdministered | serverTime | date: 'mediumDate'
+                  im.dateAdministered | serverTime | dateTime: 'date'
                 }}</span>
               </div>
             }
             @if (moreImmunizations() > 0) {
-              <span class="card-more"
-                >+ {{ moreImmunizations() }} {{ 'PORTAL.RECORDS.MORE' | translate }}</span
-              >
+              <span class="card-more">{{
+                'PORTAL.RECORDS.MORE_COUNT' | plural: moreImmunizations()
+              }}</span>
             }
           } @else {
             <p class="card-empty">{{ 'PORTAL.RECORDS.NO_IMMUNIZATIONS' | translate }}</p>
@@ -245,4 +241,5 @@
       </div>
     </div>
   }
+  <app-record-rights [hospitals]="summary()?.profile?.hospitalRecords ?? []" />
 </div>

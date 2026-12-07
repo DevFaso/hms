@@ -240,7 +240,7 @@ class ControlledDrugRegisterServiceTest {
 
         assertThat(csv).startsWith("﻿Médicament;Date et heure;Mouvement;Quantité;Lot;Solde;Patient;"
                 + "Prescripteur;Saisi par;Témoin;Motif")
-                .contains("Morphine 10 mg;;Solde d'ouverture;;;70")
+                .contains("Morphine 10 mg;;Solde d’ouverture;;;70")
                 .contains(";Délivrance;-2;R16-MOR-01;88;Awa Sanou;Issa Kaboré;Mariam Traoré;Paul Zongo;");
         assertThat(csv.split("\r\n")).hasSize(5);
     }

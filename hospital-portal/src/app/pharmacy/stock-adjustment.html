@@ -1,10 +1,7 @@
 <div class="page-container">
   <div class="page-header">
     <div>
-      <p class="workspace-eyebrow">
-        <span class="material-symbols-outlined" aria-hidden="true">swap_vert</span
-        ><span>{{ 'PHARMACY_WORKSPACE.LABEL' | translate }}</span>
-      </p>
+      <app-pharmacy-eyebrow />
       <h1 class="page-title">{{ 'PHARMACY.STOCK_ADJUSTMENT_TITLE' | translate }}</h1>
       <p class="page-subtitle">{{ 'PHARMACY.STOCK_ADJUSTMENT_SUBTITLE' | translate }}</p>
     </div>
@@ -206,7 +203,7 @@
                 @for (lot of itemLots(); track lot.id) {
                   <option [ngValue]="lot.id">
                     {{ lot.lotNumber }} ({{ lot.remainingQuantity }},
-                    {{ lot.expiryDate | serverTime | date: 'mediumDate' }})
+                    {{ lot.expiryDate | serverTime | dateTime: 'date' }})
                   </option>
                 }
               </select>
@@ -221,7 +218,7 @@
                     | translate
                       : {
                           lot: earlier.lotNumber,
-                          date: (earlier.expiryDate | serverTime | date: 'mediumDate'),
+                          date: (earlier.expiryDate | serverTime | dateTime: 'date'),
                           left: earlier.remainingQuantity,
                         }
                 }}</small>

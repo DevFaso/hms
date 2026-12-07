@@ -14,6 +14,8 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { CdkDragDrop, DragDropModule, transferArrayItem } from '@angular/cdk/drag-drop';
 import { FlowBoard, ReceptionQueueItem } from '../reception.service';
 import { ToastService } from '../../core/toast.service';
+import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 
 export interface FlowBoardStatusChange {
   encounterId: string;
@@ -35,7 +37,14 @@ type ColKey = keyof FlowBoard;
 @Component({
   selector: 'app-flow-board',
   standalone: true,
-  imports: [ElapsedPipe, CommonModule, DragDropModule, TranslateModule],
+  imports: [
+    ElapsedPipe,
+    CommonModule,
+    DragDropModule,
+    TranslateModule,
+    ServerTimePipe,
+    DateTimePipe,
+  ],
   templateUrl: './flow-board.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './flow-board.component.scss',

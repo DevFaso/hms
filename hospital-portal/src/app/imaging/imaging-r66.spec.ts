@@ -196,7 +196,7 @@ describe('ImagingComponent — r66 (D2912, D2913, D2914)', () => {
       fixture.detectChanges();
 
       const block = q('imaging-report-exam-record');
-      expect(block?.textContent).toContain("Enregistré lors de l'examen");
+      expect(block?.textContent).toContain('Enregistré lors de l’examen');
       expect(q('imaging-report-exam-contrast')?.textContent).toContain('Oui');
       expect(q('imaging-report-exam-contrast')?.textContent).toContain('Iohexol 80 mL IV');
       // D2913: French number format.
@@ -278,7 +278,7 @@ describe('ImagingComponent — r66 (D2912, D2913, D2914)', () => {
       fixture.detectChanges();
       expect(q('imaging-drawer-start')).toBeNull();
       expect(q('imaging-technician-awaits-preauth')?.textContent).toContain(
-        "un médecin ou un radiologue l'enregistre",
+        'un médecin ou un radiologue l’enregistre',
       );
 
       // Numbered, urgent or STAT (provisional rule 1): the exam starts.
@@ -299,5 +299,24 @@ describe('ImagingComponent — r66 (D2912, D2913, D2914)', () => {
           .toBeFalse();
       }
     });
+  });
+  it('distinguishes known zero images from unavailable legacy metadata without hiding report status', () => {
+    setUp(['ROLE_RADIOLOGIST']);
+    component.orders.set([
+      order({ id: 'known-empty', status: 'RESULTS_AVAILABLE', visibleImageCount: 0 }),
+      order({ id: 'known-images', status: 'RESULTS_AVAILABLE', visibleImageCount: 2 }),
+      order({ id: 'legacy', status: 'RESULTS_AVAILABLE' }),
+    ]);
+    component.applyFilter();
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    const counts = Array.from(
+      host.querySelectorAll('[data-testid="imaging-row-images"]'),
+      (x) => x.textContent,
+    );
+    expect(counts.length).toBe(2);
+    expect(counts[0]).toContain('0');
+    expect(counts[1]).toContain('2');
+    expect(host.querySelectorAll('[data-testid="imaging-row-status"]').length).toBe(3);
   });
 });

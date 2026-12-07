@@ -27,6 +27,40 @@ public interface ImagingStudyImageRepository extends JpaRepository<ImagingStudyI
         + "group by i.imagingOrder.id")
     List<Object[]> countByOrderIds(@Param("orderIds") Collection<UUID> orderIds);
 
+    /*
+     * r94: the worklist's visible-image counts, aggregated in the database: {orderId, count}.
+     * Each query is one reader's rule of ImagingStudyImageService.readable(), applied to images
+     * that are not withdrawn. "Released" is ImagingReport.isReleasedToPatient(): signed, and
+     * neither cancelled nor in error. The caller binds at most WORKLIST_COUNT_CHUNK ids.
+     */
+    String WORKLIST_COUNT_BASE = "select i.imagingOrder.id, count(i) from ImagingStudyImage i "
+        + "left join i.imagingReport r where i.imagingOrder.id in :orderIds and i.withdrawnAt is null ";
+    String REPORT_RELEASED = "(r.signedAt is not null and (r.reportStatus is null or r.reportStatus not in ("
+        + "com.example.hms.enums.ImagingReportStatus.CANCELLED, com.example.hms.enums.ImagingReportStatus.ERROR)))";
+    String WORKLIST_COUNT_GROUP = " group by i.imagingOrder.id";
+
+    /** The care team: every image that is not withdrawn. */
+    @Query(WORKLIST_COUNT_BASE + WORKLIST_COUNT_GROUP)
+    List<Object[]> countWorklistAll(@Param("orderIds") Collection<UUID> orderIds);
+
+    /** A technician who performed the exam, or beside an administrative role: the study's images and released reports'. */
+    @Query(WORKLIST_COUNT_BASE + "and (r is null or " + REPORT_RELEASED + ")" + WORKLIST_COUNT_GROUP)
+    List<Object[]> countWorklistStudyOrReleasedReport(@Param("orderIds") Collection<UUID> orderIds);
+
+    /** A technician who did not perform the exam: the study's own images only. */
+    @Query(WORKLIST_COUNT_BASE + "and r is null" + WORKLIST_COUNT_GROUP)
+    List<Object[]> countWorklistStudyOnly(@Param("orderIds") Collection<UUID> orderIds);
+
+    /**
+     * An administrator (or the patient): an image on a report once that report is released; an
+     * image on the study once the study has a released report.
+     */
+    @Query(WORKLIST_COUNT_BASE + "and ((r is not null and " + REPORT_RELEASED + ") or (r is null and exists ("
+        + "select s.id from ImagingReport s where s.imagingOrder = i.imagingOrder and s.signedAt is not null "
+        + "and (s.reportStatus is null or s.reportStatus not in (com.example.hms.enums.ImagingReportStatus.CANCELLED, "
+        + "com.example.hms.enums.ImagingReportStatus.ERROR)))))" + WORKLIST_COUNT_GROUP)
+    List<Object[]> countWorklistReleased(@Param("orderIds") Collection<UUID> orderIds);
+
     /** D2342: the key images of several studies at once (the patient's imaging page). */
     List<ImagingStudyImage> findByImagingOrder_IdInOrderByCreatedAtAsc(Collection<UUID> imagingOrderIds);
 }

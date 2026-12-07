@@ -50,7 +50,7 @@
         @for (r of refunds(); track r.id) {
           <tr [attr.data-testid]="'refund-' + r.id">
             <td>
-              {{ r.requestedAt ? (r.requestedAt | serverTime | date: 'short') : '—' }}
+              {{ r.requestedAt ? (r.requestedAt | serverTime | dateTime: 'dateTime') : '—' }}
               @if (r.requestedByName) {
                 <div class="cell-secondary">
                   {{ 'BILLING.REFUNDS.BY' | translate: { name: r.requestedByName } }}
@@ -98,7 +98,7 @@
                     'BILLING.REFUNDS.PAID_ON'
                       | translate
                         : {
-                            date: (r.paidAt | serverTime | date: 'short'),
+                            date: (r.paidAt | serverTime | dateTime: 'dateTime'),
                             name: r.paidByName || '—',
                           }
                   }}

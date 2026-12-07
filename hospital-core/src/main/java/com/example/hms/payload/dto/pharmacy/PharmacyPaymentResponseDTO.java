@@ -45,4 +45,11 @@ public class PharmacyPaymentResponseDTO {
     private LocalDateTime updatedAt;
     /** QA D2310: the receipt's lines; on the checkout's answer and a single payment read, not on lists. */
     private PharmacyReceiptDetailsDTO receipt;
+
+    /**
+     * QA D6204 (r94), scorecard M6: the tax office of the hospital the money was taken at, so the printed receipt
+     * carries the same notice as the invoice and the hospital receipt (« Document de gestion », or « not a
+     * certified invoice » for the DGE and the DME). Set on a receipt read; null on a plain list row.
+     */
+    private com.example.hms.enums.TaxAttachment taxAttachment;
 }

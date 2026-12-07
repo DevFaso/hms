@@ -1,3 +1,4 @@
+import { PhonePipe } from '../shared/pipes/phone.pipe';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
@@ -28,6 +29,7 @@ import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
+import { suspensionIsCurrent } from '../shared/lifecycle-suspension';
 type LifecycleAction = 'suspend' | 'restore' | 'archive' | 'schedule-purge' | 'cancel-purge';
 
 interface ActionConfig {
@@ -92,6 +94,7 @@ const ACTION_CONFIG: Record<LifecycleAction, ActionConfig> = {
   selector: 'app-organization-detail',
   standalone: true,
   imports: [
+    PhonePipe,
     DateTimePipe,
     SubmitGuardDirective,
     ModalDialogDirective,
@@ -107,6 +110,8 @@ const ACTION_CONFIG: Record<LifecycleAction, ActionConfig> = {
   styleUrl: './organization-detail.scss',
 })
 export class OrganizationDetailComponent implements OnInit {
+  /** QA D6310 (r94): a suspension shown as current only while the state is SUSPENDED. */
+  readonly suspensionIsCurrent = suspensionIsCurrent;
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly orgService = inject(OrganizationService);

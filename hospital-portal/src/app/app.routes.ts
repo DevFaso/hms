@@ -1103,6 +1103,15 @@ export const routes: Routes = [
           import('./hospitals/hospital-list').then((m) => m.HospitalListComponent),
       },
 
+      // Reading only; the lifecycle management route retains its own role gate.
+      {
+        path: 'hospitals/:id/overview',
+        canActivate: [RoleGuard],
+        data: { roles: ['ROLE_HOSPITAL_ADMIN'] },
+        loadComponent: () =>
+          import('./hospitals/hospital-overview').then((m) => m.HospitalOverviewComponent),
+      },
+
       // Hospital detail with Lifecycle panel (MVP-c2-frontend — see
       // docs/super-admin-gaps.md). Super-admin-only because the
       // panel can suspend / archive / schedule purge.
@@ -1867,9 +1876,12 @@ export const routes: Routes = [
       },
       {
         // Scorecard M6: the hospital's tax attachment, for its admin and for a super-admin acting there.
+        // QA D6300 (r94): the policy is the acting hospital's (GET /billing/policy refuses a request
+        // without one), so a super-admin in the global view picks the hospital first, as on the other
+        // one-hospital billing pages.
         path: 'billing/tax-attachment',
         canActivate: [RoleGuard],
-        data: { roles: ['ROLE_SUPER_ADMIN', 'ROLE_HOSPITAL_ADMIN'] },
+        data: { requiresHospitalScope: true, roles: ['ROLE_SUPER_ADMIN', 'ROLE_HOSPITAL_ADMIN'] },
         loadComponent: () =>
           import('./billing/tax-attachment/tax-attachment-settings.component').then(
             (m) => m.TaxAttachmentSettingsComponent,

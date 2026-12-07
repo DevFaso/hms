@@ -1,7 +1,7 @@
 <div class="page-container pharmacy-workspace">
   <div class="page-header">
     <div>
-      <p class="workspace-eyebrow">{{ 'PHARMACY_DASH.WORKSPACE' | translate }}</p>
+      <app-pharmacy-eyebrow />
       <h1 class="page-title">{{ 'STOCK_CONSUMPTION.TITLE' | translate }}</h1>
       <p class="page-subtitle">{{ 'STOCK_CONSUMPTION.SUBTITLE' | translate }}</p>
     </div>
@@ -121,8 +121,8 @@
             | translate
               : {
                   count: visible().length,
-                  from: (report()?.from | serverTime | date: 'mediumDate'),
-                  to: (report()?.to | serverTime | date: 'mediumDate'),
+                  from: (report()?.from | serverTime | dateTime: 'date'),
+                  to: (report()?.to | serverTime | dateTime: 'date'),
                 }
         }}
       </p>

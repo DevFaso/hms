@@ -70,7 +70,7 @@ class RoutingReasonTextTest {
                 .contains("pharmacie partenaire Pharmacie du Marché")
                 .contains("Note : urgent, appeler avant")
                 .contains("renvoyée par SMS à Pharmacie Centrale")
-                .contains("l'envoi du SMS")
+                .contains("l’envoi du SMS")
                 .doesNotContain("Dispatched", "Superseded", "Not delivered", "PARTNER_PHARMACY");
     }
 

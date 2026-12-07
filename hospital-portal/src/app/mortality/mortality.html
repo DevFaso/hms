@@ -252,7 +252,7 @@
                       </div>
                     }
                   </td>
-                  <td>{{ s.occurredAt | serverTime | date: 'short' }}</td>
+                  <td>{{ s.occurredAt | serverTime | dateTime: 'dateTime' }}</td>
                   <td>
                     @if (s.gestationalAgeWeeks !== null) {
                       {{
@@ -351,7 +351,7 @@
                   <div class="cell-primary">{{ d.patientName }}</div>
                   <div class="cell-secondary">{{ d.patientMrn || '—' }}</div>
                 </td>
-                <td>{{ d.diedAt | serverTime | date: 'short' }}</td>
+                <td>{{ d.diedAt | serverTime | dateTime: 'dateTime' }}</td>
                 <td>{{ 'MORTALITY.PLACE_' + d.placeOfDeath | translate }}</td>
                 <td>{{ d.underlyingCause || d.immediateCause }}</td>
                 <td>
@@ -444,7 +444,7 @@
                 <div class="cell-primary">{{ x.patientName }}</div>
                 <div class="cell-secondary">{{ x.patientMrn || '—' }}</div>
               </td>
-              <td>{{ x.disputedAt | serverTime | date: 'short' }}</td>
+              <td>{{ x.disputedAt | serverTime | dateTime: 'dateTime' }}</td>
               <td>{{ x.disputedByName || '—' }}</td>
               <td>{{ 'COMMON.REASON_VALUE' | translate: { reason: x.reason } }}</td>
               <td>
@@ -495,8 +495,8 @@
                 <div class="cell-primary">{{ e.patientName }}</div>
                 <div class="cell-secondary">{{ e.patientMrn || '—' }}</div>
               </td>
-              <td>{{ e.diedAt | serverTime | date: 'short' }}</td>
-              <td>{{ e.enteredInErrorAt | serverTime | date: 'short' }}</td>
+              <td>{{ e.diedAt | serverTime | dateTime: 'dateTime' }}</td>
+              <td>{{ e.enteredInErrorAt | serverTime | dateTime: 'dateTime' }}</td>
               <td>{{ e.enteredInErrorByName || '—' }}</td>
               <td>{{ 'COMMON.REASON_VALUE' | translate: { reason: e.enteredInErrorReason } }}</td>
             </tr>
@@ -533,7 +533,7 @@
               {{ ' '
               }}<span>
                 {{ 'MORTALITY.AMENDED_ON' | translate }}
-                {{ rec.amendedAt | serverTime | date: 'short' }} —
+                {{ rec.amendedAt | serverTime | dateTime: 'dateTime' }} —
                 {{ 'COMMON.REASON_VALUE' | translate: { reason: rec.amendmentReason } }}
               </span>
             </div>

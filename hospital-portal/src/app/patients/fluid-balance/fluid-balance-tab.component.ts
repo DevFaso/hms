@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import {
   Component,
   ElementRef,
@@ -44,6 +45,7 @@ const IO_FIELDS = [IO_ROUTE_ID, IO_VOLUME_ID];
   selector: 'app-fluid-balance-tab',
   standalone: true,
   imports: [
+    DateTimePipe,
     ModalDialogDirective,
     SubmitGuardDirective,
     ServerTimePipe,

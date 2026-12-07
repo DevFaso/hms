@@ -7,7 +7,7 @@
     <p class="chart-pregnancy" data-testid="chart-pregnancy">
       <span class="material-symbols-outlined" aria-hidden="true">pregnant_woman</span>
       {{ 'CHART.PREGNANCY' | translate: { weeks: pg.weeks, days: pg.days } }} ·
-      {{ 'MATERNITY.EDD' | translate }} {{ pg.dueDate | serverTime | date: 'mediumDate' }}
+      {{ 'MATERNITY.EDD' | translate }} {{ pg.dueDate | serverTime | dateTime: 'date' }}
     </p>
   }
   <div class="chart-tabs">
@@ -116,7 +116,7 @@
                   }}
                 </td>
                 <td>{{ a.reaction || '—' }}</td>
-                <td>{{ a.onsetDate ? (a.onsetDate | serverTime | date: 'mediumDate') : '—' }}</td>
+                <td>{{ a.onsetDate ? (a.onsetDate | serverTime | dateTime: 'date') : '—' }}</td>
                 <td>
                   {{ (a.active === false ? 'COMMON.INACTIVE' : 'COMMON.ACTIVE') | translate }}
                   <!-- QA D1242: the reason the server requires is shown where the row is read. -->
@@ -126,7 +126,7 @@
                       [attr.data-testid]="'allergy-deactivation-' + a.id"
                     >
                       @if (a.deactivatedAt) {
-                        <span>{{ a.deactivatedAt | serverTime | date: 'short' }}</span>
+                        <span>{{ a.deactivatedAt | serverTime | dateTime: 'dateTime' }}</span>
                       }
                       @if (a.deactivationReason) {
                         <!-- QA D1288: the time and the reason are two spans; the whitespace
@@ -248,7 +248,7 @@
                     p.severity ? ('CHART.SEVERITY_' + p.severity | translate) : '—'
                   }}</span>
                 </td>
-                <td>{{ p.onsetDate ? (p.onsetDate | serverTime | date: 'mediumDate') : '—' }}</td>
+                <td>{{ p.onsetDate ? (p.onsetDate | serverTime | dateTime: 'date') : '—' }}</td>
                 <td>{{ (p.chronic ? 'COMMON.YES' : 'COMMON.NO') | translate }}</td>
                 <td class="hospital-cell">{{ p.hospitalName || '—' }}</td>
                 @if (showProblemActions()) {
@@ -326,7 +326,7 @@
               <span class="update-version">v{{ u.versionNumber }}</span>
               {{ ' ' }}<span class="update-reason">{{ u.updateReason }}</span> {{ ' '
               }}<span class="update-meta">
-                {{ u.recordedByName }} — {{ u.recordedAt | serverTime | date: 'short' }}
+                {{ u.recordedByName }} — {{ u.recordedAt | serverTime | dateTime: 'dateTime' }}
                 @if (u.hospitalName) {
                   <span class="update-hospital">· {{ u.hospitalName }}</span>
                 }
@@ -498,7 +498,9 @@
                     <span class="status-badge">{{ o.status | enumLabel: 'labOrderStatus' }}</span>
                   </td>
                   <td>
-                    {{ o.orderDatetime ? (o.orderDatetime | serverTime | date: 'short') : '—' }}
+                    {{
+                      o.orderDatetime ? (o.orderDatetime | serverTime | dateTime: 'dateTime') : '—'
+                    }}
                   </td>
                   <td>{{ o.performingHospitalName || ('CHART.LAB_IN_HOUSE' | translate) }}</td>
                   <td class="hospital-cell">{{ o.hospitalName || '—' }}</td>
@@ -625,7 +627,9 @@
                   <td>
                     <span [class]="labStatusClass(r)">{{ labStatusKey(r) | translate }}</span>
                   </td>
-                  <td>{{ r.resultedAt ? (r.resultedAt | serverTime | date: 'short') : '—' }}</td>
+                  <td>
+                    {{ r.resultedAt ? (r.resultedAt | serverTime | dateTime: 'dateTime') : '—' }}
+                  </td>
                   <td>{{ r.orderedBy || '—' }}</td>
                   <td>{{ r.performedBy || '—' }}</td>
                   <td class="hospital-cell">{{ r.hospitalName || '—' }}</td>

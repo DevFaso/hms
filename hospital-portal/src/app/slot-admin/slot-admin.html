@@ -186,15 +186,19 @@
                   <td>{{ tpl.departmentName || '—' }}</td>
                   <td>{{ tpl.visitTypeName || ('SLOT_ADMIN.ANY_VISIT_TYPE' | translate) }}</td>
                   <td>
-                    {{ tpl.effectiveFrom | serverTime | date: 'mediumDate' }}
+                    {{ tpl.effectiveFrom | serverTime | dateTime: 'date' }}
                     →
-                    {{
-                      tpl.effectiveTo ? (tpl.effectiveTo | serverTime | date: 'mediumDate') : '∞'
-                    }}
+                    {{ tpl.effectiveTo ? (tpl.effectiveTo | serverTime | dateTime: 'date') : '∞' }}
                   </td>
                   <td>
-                    <span class="state-chip" [class.state-active]="tpl.active">
-                      {{ (tpl.active ? 'SLOT_ADMIN.ACTIVE' : 'SLOT_ADMIN.RETIRED') | translate }}
+                    <!-- QA D6305 (r94): the server's state, never « Actif » past the last day. -->
+                    <span
+                      class="state-chip"
+                      [class.state-active]="tpl.active && !tpl.expired"
+                      [class.state-expired]="tpl.active && tpl.expired"
+                      [attr.data-testid]="'tpl-state-' + tpl.id"
+                    >
+                      {{ templateStateKey(tpl) | translate }}
                     </span>
                   </td>
                   <td class="actions-cell">
@@ -337,10 +341,8 @@
             <tbody>
               @for (slot of slots(); track slot.id) {
                 <tr [attr.data-testid]="'slot-row-' + slot.id">
-                  <td>{{ slot.slotDate | serverTime | date: 'mediumDate' }}</td>
-                  <td>
-                    {{ slot.startAt | date: 'shortTime' }}–{{ slot.endAt | date: 'shortTime' }}
-                  </td>
+                  <td>{{ slot.slotDate | serverTime | dateTime: 'date' }}</td>
+                  <td>{{ slot.startAt | dateTime: 'time' }}–{{ slot.endAt | dateTime: 'time' }}</td>
                   <td>{{ slot.staffName || '—' }}</td>
                   <td>{{ slot.departmentName || '—' }}</td>
                   <td>{{ slot.visitTypeName || ('SLOT_ADMIN.ANY_VISIT_TYPE' | translate) }}</td>

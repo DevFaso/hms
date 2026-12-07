@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { refuseFields } from '../shared/forms/invalid-fields';
 import { refusesForOverbookReason } from '../appointments/published-slot';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
@@ -59,6 +60,7 @@ const REMINDABLE = new Set(['PENDING', 'SCHEDULED', 'CONFIRMED', 'RESCHEDULED'])
   selector: 'app-prenatal-tab',
   standalone: true,
   imports: [
+    DateTimePipe,
     SubmitGuardDirective,
     ModalDialogDirective,
     ClockTimePipe,

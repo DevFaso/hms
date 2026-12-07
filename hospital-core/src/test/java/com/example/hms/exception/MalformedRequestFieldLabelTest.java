@@ -65,7 +65,7 @@ class MalformedRequestFieldLabelTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-        "fr|La valeur saisie pour « type de congé » n'est pas valide.",
+        "fr|La valeur saisie pour « type de congé » n’est pas valide.",
         "es|El valor introducido para «tipo de permiso» no es válido.",
         "en|The value entered for \"leave type\" is not valid."
     })
@@ -126,7 +126,7 @@ class MalformedRequestFieldLabelTest {
     /** QA D1312 (round 28): the check-in's malformed copay method is named by its label in every language. */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-        "fr|La valeur saisie pour « mode de paiement » n'est pas valide.",
+        "fr|La valeur saisie pour « mode de paiement » n’est pas valide.",
         "es|El valor introducido para «forma de pago» no es válido.",
         "en|The value entered for \"payment method\" is not valid."
     })

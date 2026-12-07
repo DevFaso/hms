@@ -70,7 +70,7 @@ class BpaCardLocalizationTest {
     @Test
     void news2CardIsFrench() {
         CdsCard card = new NewsScoreProtocolRule(repo, text).evaluate(context(List.of(qaSet()))).get(0);
-        assertThat(card.summary()).startsWith("NEWS2 — score d'alerte précoce");
+        assertThat(card.summary()).startsWith("NEWS2 — score d’alerte précoce");
         assertThat(card.detail()).contains("risque élevé").contains("non renseigné")
             .doesNotContain("English").doesNotContain("vitals recorded").doesNotContain("INCOMPLETE");
         // RCP NEWS2 (2017): at 5 or more the card is the sepsis screen, in the reader's language.
@@ -87,7 +87,7 @@ class BpaCardLocalizationTest {
         assertThat(card.detail()).contains("Critères qSOFA remplis au cours des 6 dernières heures : 2/3").contains("oui")
             .doesNotContain("English").doesNotContain("yes");
         // Surviving Sepsis Campaign 2021: qSOFA is never presented as the screen on its own.
-        assertThat(card.detail()).contains("Le qSOFA ne suffit pas seul au dépistage").contains("score d'alerte précoce");
+        assertThat(card.detail()).contains("Le qSOFA ne suffit pas seul au dépistage").contains("score d’alerte précoce");
     }
 
     @Test

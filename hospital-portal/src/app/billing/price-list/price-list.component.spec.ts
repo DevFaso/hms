@@ -6,7 +6,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
 import { resetStoredLangForTests } from '../../shared/i18n/app-locale';
 import fr from '../../../assets/i18n/fr.json';
-import { PriceListComponent } from './price-list.component';
+import { PriceListComponent, imagingLinkLabel, imagingLinkModality } from './price-list.component';
 import { PriceListItem, PriceListLinkOptions } from '../../services/price-list.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
@@ -152,10 +152,26 @@ describe('PriceListComponent (billing-money plan PR 2)', () => {
     fixture.detectChanges();
   }
 
+  it('renders imaging modality in French and hides the raw prefix without changing the stored key', () => {
+    const imaging = {
+      ...CS_GEN,
+      code: 'IMG',
+      linkType: 'IMAGING_STUDY' as const,
+      linkKey: 'XRAY:radiographie bassin',
+      linkLabel: 'XRAY:radiographie bassin',
+    };
+    const host = setup(['ROLE_BILLING_SPECIALIST'], false, [imaging]);
+    expect(host.textContent).toContain(fr.PORTAL.ENUM.IMAGING_MODALITY.XRAY);
+    expect(host.textContent).toContain('radiographie bassin');
+    expect(host.textContent).not.toContain('XRAY:');
+    expect(imaging.linkKey).toBe('XRAY:radiographie bassin');
+  });
+
   it('shows the list in French with the price in force, the planned one and the label as typed', () => {
     const host = setup(['ROLE_BILLING_SPECIALIST']);
     expect(host.textContent).toContain('Grille tarifaire');
-    expect(host.textContent).toContain('Prix unitaire (F CFA)');
+    expect(host.querySelector('thead')?.textContent).toContain('Prix unitaire');
+    expect(host.querySelector('thead')?.textContent).not.toContain('Prix unitaire (F CFA)');
     expect(host.textContent).toContain('En vigueur depuis');
     const row = host.querySelector('[data-testid="price-list-row-CS-GEN"]')!;
     expect(row.textContent).toContain('Consultation générale (médecin généraliste)');
@@ -415,5 +431,34 @@ describe('PriceListComponent (billing-money plan PR 2)', () => {
     http.expectOne((r) => r.method === 'GET' && r.url === BASE).flush([]);
     fixture.detectChanges();
     expect(el().querySelector('[data-testid="reason-dialog"]')).toBeNull();
+  });
+});
+
+describe('r94 price-list link display', () => {
+  it('projects every supported modality through a separate label, including future vocabulary additions', () => {
+    for (const modality of Object.keys(fr.PORTAL.ENUM.IMAGING_MODALITY)) {
+      const item = {
+        linkType: 'IMAGING_STUDY' as const,
+        linkKey: `${modality}:Examen test`,
+        linkLabel: null,
+      };
+      expect(imagingLinkModality(item)).toBe(modality);
+      expect(imagingLinkLabel(item)).toBe('Examen test');
+    }
+  });
+
+  it('shows the imaging label while retaining the exact link key for writes', () => {
+    const item = {
+      linkType: 'IMAGING_STUDY' as const,
+      linkKey: 'XRAY:radiographie bassin',
+      linkLabel: null,
+    };
+    expect(imagingLinkLabel(item)).toBe('radiographie bassin');
+    expect(imagingLinkModality(item)).toBe('XRAY');
+    expect(item.linkKey).toBe('XRAY:radiographie bassin');
+    expect(imagingLinkLabel({ ...item, linkLabel: 'Radiographie du bassin' })).toBe(
+      'Radiographie du bassin',
+    );
+    expect(imagingLinkLabel({ ...item, linkType: 'PROCEDURE_CODE' })).toBe(item.linkKey);
   });
 });

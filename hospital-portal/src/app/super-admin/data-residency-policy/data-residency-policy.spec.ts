@@ -59,6 +59,17 @@ describe('DataResidencyPolicyComponent (MVP-9c)', () => {
     service.capabilities.and.returnValue(of({ remoteProvisioningCapable: true }));
   });
 
+  it('r94: the multi-state region badge avoids the misleading Mali prefix while retaining its key', () => {
+    service.list.and.returnValue(of([{ ...fakePolicies()[0], region: 'ML_OAPI' as never }]));
+    const component = setup();
+    expect(component.rows()[0].region).toBe('ML_OAPI');
+    const fixture = TestBed.createComponent(DataResidencyPolicyComponent);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.region-badge').textContent.trim()).toBe(
+      'UEMOA / OAPI',
+    );
+  });
+
   it('QA D867: the table shows the export format and the actor in words, and a local date', () => {
     service.list.and.returnValue(of(fakePolicies()));
     TestBed.configureTestingModule({

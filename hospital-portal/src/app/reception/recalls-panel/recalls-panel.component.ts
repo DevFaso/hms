@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ReasonDialogComponent } from '../../shared/reason-dialog/reason-dialog.component';
 import { focusWhenRendered } from '../../shared/a11y/focus-when-rendered';
 import { refusalReason } from '../../shared/refusal-reason';
@@ -53,6 +54,7 @@ const RECALL_FIELDS = ['rc-patient', 'rc-due', 'rc-reason'];
   selector: 'app-recalls-panel',
   standalone: true,
   imports: [
+    DateTimePipe,
     DashPipe,
     ListEscapeDirective,
     ReasonDialogComponent,

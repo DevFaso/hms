@@ -118,7 +118,7 @@ public class PharmacySaleServiceImpl implements PharmacySaleService {
         PharmacyStores.requireOwnStore(pharmacy, "pharmacyId");
         PharmacySale keyed = findKeyedSale(activeHospitalId, pharmacy, dto);
         if (keyed != null) {
-            return mapper.toResponseDTO(keyed);
+            return withNotice(mapper.toResponseDTO(keyed), activeHospitalId);
         }
         if (mobileMoney && dto.getClientRequestId() != null) {
             referenceRegistry.requireUnused(activeHospitalId, dto.getReferenceNumber(), "referenceNumber");
@@ -179,7 +179,7 @@ public class PharmacySaleServiceImpl implements PharmacySaleService {
         moveStock(saved, priced, soldBy);
         log.info("Recorded pharmacy sale {} ({} lines, total {})",
                 saved.getId(), saved.getLines().size(), saved.getTotalAmount());
-        return mapper.toResponseDTO(saved);
+        return withNotice(mapper.toResponseDTO(saved), activeHospitalId);
     }
 
     /** QA D4186: the receipt counter. Setter-injected so hand-built test instances keep working. */
@@ -464,7 +464,7 @@ public class PharmacySaleServiceImpl implements PharmacySaleService {
             // Hide cross-tenant existence by returning not-found rather than forbidden.
             throw new ResourceNotFoundException("pharmacy.sale.notfound");
         }
-        return mapper.toResponseDTO(sale);
+        return withNotice(mapper.toResponseDTO(sale), hospitalId);
     }
 
     @Override
@@ -474,23 +474,27 @@ public class PharmacySaleServiceImpl implements PharmacySaleService {
         if (!active.equals(hospitalId)) {
             throw new BusinessException("pharmacy.sale.hospitalMismatch");
         }
-        return saleRepository.findByHospital_Id(active, pageable).map(mapper::toResponseDTO);
+        com.example.hms.enums.TaxAttachment attachment = PharmacyReceiptDetails.taxAttachmentOf(billingPolicy, active);
+        return saleRepository.findByHospital_Id(active, pageable)
+                .map(sale -> withNotice(mapper.toResponseDTO(sale), attachment));
     }
 
     @Override
     @Transactional(readOnly = true)
     public Page<PharmacySaleResponseDTO> listByPharmacy(UUID pharmacyId, Pageable pageable) {
         UUID active = roleValidator.requireActiveHospitalId();
+        com.example.hms.enums.TaxAttachment attachment = PharmacyReceiptDetails.taxAttachmentOf(billingPolicy, active);
         return saleRepository.findByPharmacy_IdAndHospital_Id(pharmacyId, active, pageable)
-                .map(mapper::toResponseDTO);
+                .map(sale -> withNotice(mapper.toResponseDTO(sale), attachment));
     }
 
     @Override
     @Transactional(readOnly = true)
     public Page<PharmacySaleResponseDTO> listByPatient(UUID patientId, Pageable pageable) {
         UUID active = roleValidator.requireActiveHospitalId();
+        com.example.hms.enums.TaxAttachment attachment = PharmacyReceiptDetails.taxAttachmentOf(billingPolicy, active);
         return saleRepository.findByPatient_IdAndHospital_Id(patientId, active, pageable)
-                .map(mapper::toResponseDTO);
+                .map(sale -> withNotice(mapper.toResponseDTO(sale), attachment));
     }
 
     private User resolveCurrentUser() {
@@ -500,6 +504,30 @@ public class PharmacySaleServiceImpl implements PharmacySaleService {
         }
         return userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("user.current.notfound"));
+    }
+
+    /**
+     * QA D6204 (r94), scorecard M6: a sale read here is the receipt the counter prints (or reprints from the day
+     * list), so it carries the hospital's tax office and the receipt prints the notice every money document does.
+     */
+    private PharmacySaleResponseDTO withNotice(PharmacySaleResponseDTO dto, UUID hospitalId) {
+        return withNotice(dto, PharmacyReceiptDetails.taxAttachmentOf(billingPolicy, hospitalId));
+    }
+
+    private static PharmacySaleResponseDTO withNotice(PharmacySaleResponseDTO dto,
+                                                      com.example.hms.enums.TaxAttachment attachment) {
+        if (dto != null) {
+            dto.setTaxAttachment(attachment);
+        }
+        return dto;
+    }
+
+    /** QA D6204 (r94): the hospital's tax office, for the receipt's notice. Setter-injected, as below. */
+    private com.example.hms.service.billing.HospitalBillingPolicyService billingPolicy;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setBillingPolicy(com.example.hms.service.billing.HospitalBillingPolicyService billingPolicy) {
+        this.billingPolicy = billingPolicy;
     }
 
     /** Billing plan PR 10 (V309, QA D2672): pharmacy money lands in the pharmacist's PHARMACY cash session. */

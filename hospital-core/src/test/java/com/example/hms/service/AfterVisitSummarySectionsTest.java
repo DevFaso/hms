@@ -603,6 +603,43 @@ class AfterVisitSummarySectionsTest {
     }
 
     @Test
+    @DisplayName("QA D6407: a finished visit's summary leaves out a course started after the visit's day")
+    void aLaterCourseIsNotTheVisits() {
+        Prescription sameDay = prescription("Amoxicilline", PrescriptionStatus.SIGNED);
+        sameDay.setSignedAt(LocalDateTime.of(2026, 11, 12, 16, 0));
+        Prescription later = prescription("Paracétamol", PrescriptionStatus.SIGNED);
+        later.setSignedAt(LocalDateTime.of(2026, 11, 14, 9, 0));
+        when(prescriptions.findByPatient_IdAndHospital_Id(patientId, hospitalId)).thenReturn(List.of(sameDay, later));
+
+        assertThat(fill().getCurrentMedications()).extracting(AfterVisitSummaryDTO.CurrentMedication::getName)
+            .containsExactly("Amoxicilline");
+    }
+
+    @Test
+    @DisplayName("QA D6407: a visit closed without a checkout time ends with its own day")
+    void aClosedVisitWithoutCheckoutEndsWithItsDay() {
+        encounter.setCheckoutTimestamp(null);
+        encounter.setStatus(com.example.hms.enums.EncounterStatus.COMPLETED);
+        Prescription later = prescription("Paracétamol", PrescriptionStatus.SIGNED);
+        later.setSignedAt(LocalDateTime.of(2026, 11, 13, 9, 0));
+        when(prescriptions.findByPatient_IdAndHospital_Id(patientId, hospitalId)).thenReturn(List.of(later));
+
+        assertThat(fill().getCurrentMedications()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("QA D6407: a visit still open shows every course running today")
+    void anOpenVisitShowsEveryRunningCourse() {
+        encounter.setCheckoutTimestamp(null);
+        Prescription later = prescription("Paracétamol", PrescriptionStatus.SIGNED);
+        later.setSignedAt(LocalDateTime.of(2026, 11, 14, 9, 0));
+        when(prescriptions.findByPatient_IdAndHospital_Id(patientId, hospitalId)).thenReturn(List.of(later));
+
+        assertThat(fill().getCurrentMedications()).extracting(AfterVisitSummaryDTO.CurrentMedication::getName)
+            .containsExactly("Paracétamol");
+    }
+
+    @Test
     @DisplayName("polish: each medicine carries its start date and its prescriber")
     void medicinesCarryTheirStartAndPrescriber() {
         Prescription rx = prescription("Amlodipine", PrescriptionStatus.SIGNED);

@@ -40,7 +40,7 @@ const hospital: HospitalResponse = {
 
 describe('HospitalListComponent (QA D36)', () => {
   let orgService: jasmine.SpyObj<OrganizationService>;
-  function render(superAdmin: boolean): HTMLElement {
+  function render(superAdmin: boolean, hospitalAdmin = false): HTMLElement {
     const hospitalService = jasmine.createSpyObj<HospitalService>('HospitalService', ['list']);
     hospitalService.list.and.returnValue(of([hospital]));
     orgService = jasmine.createSpyObj<OrganizationService>('OrganizationService', ['list']);
@@ -51,13 +51,31 @@ describe('HospitalListComponent (QA D36)', () => {
         provideRouter([]),
         { provide: HospitalService, useValue: hospitalService },
         { provide: OrganizationService, useValue: orgService },
-        { provide: RoleContextService, useValue: { isSuperAdmin: signal(superAdmin) } },
+        {
+          provide: RoleContextService,
+          useValue: {
+            isSuperAdmin: signal(superAdmin),
+            hasAnyActiveRoleExactly: () => hospitalAdmin,
+          },
+        },
       ],
     });
     const fixture = TestBed.createComponent(HospitalListComponent);
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
+
+  it('links a hospital admin to the reading overview without management actions', () => {
+    const el = render(false, true);
+    expect(el.querySelector('a.hospital-name')?.getAttribute('href')).toBe(
+      '/hospitals/h-1/overview',
+    );
+    expect(el.querySelector('[data-test="hospital-edit-h-1"]')).toBeNull();
+    expect(el.querySelector('[data-test="hospital-detail-h-1"]')).toBeNull();
+  });
+  it('keeps generic readers without an overview link', () => {
+    expect(render(false).querySelector('a.hospital-name')).toBeNull();
+  });
 
   it('hides create, edit and delete from anyone but the super-admin', () => {
     const el = render(false);

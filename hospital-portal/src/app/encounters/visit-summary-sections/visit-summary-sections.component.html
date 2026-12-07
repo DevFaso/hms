@@ -9,7 +9,7 @@
         @if (summary().patientDateOfBirth) {
           <span data-testid="avs-dob"
             >{{ 'VISIT_SUMMARY.BORN_ON' | translate }}
-            {{ summary().patientDateOfBirth | serverTime | date: 'mediumDate' : 'UTC' }}
+            {{ summary().patientDateOfBirth | serverTime | dateTime: 'date' : 'UTC' }}
             @if (age(); as a) {
               ({{ a.key | translate: { n: a.n } }})
             }
@@ -318,8 +318,7 @@
                       {{ ' '
                       }}<span class="vss-muted">{{
                         'VISIT_SUMMARY.SINCE'
-                          | translate
-                            : { date: m.startDate | serverTime | date: 'mediumDate' : 'UTC' }
+                          | translate: { date: m.startDate | serverTime | dateTime: 'date' : 'UTC' }
                       }}</span>
                     }
                     @if (m.prescriberName) {
@@ -385,7 +384,11 @@
           </li>
         }
       </ul>
-      <p class="vss-muted">{{ 'VISIT_SUMMARY.TESTS_RELEASE_NOTE' | translate }}</p>
+      @if (testsAwaitResult()) {
+        <p class="vss-muted" data-testid="avs-tests-release-note">
+          {{ 'VISIT_SUMMARY.TESTS_RELEASE_NOTE' | translate }}
+        </p>
+      }
     </section>
   }
 
@@ -442,8 +445,7 @@
             <li>
               <span class="vss-item-title">{{ h.procedure }}</span>
               @if (h.date) {
-                {{ ' '
-                }}<span class="vss-muted">{{ h.date | serverTime | date: 'mediumDate' }}</span>
+                {{ ' ' }}<span class="vss-muted">{{ h.date | serverTime | dateTime: 'date' }}</span>
               }
             </li>
           }
@@ -498,7 +500,7 @@
         <div>
           <dt>{{ 'ENCOUNTERS.DATE' | translate }}</dt>
           <dd data-testid="avs-appointment-date">
-            {{ summary().followUpAppointmentDate | serverTime | date: 'mediumDate' }}
+            {{ summary().followUpAppointmentDate | serverTime | dateTime: 'date' }}
           </dd>
         </div>
         @if (summary().followUpAppointmentTime) {

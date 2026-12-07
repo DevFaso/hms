@@ -1,6 +1,7 @@
 <div class="page-container pharmacy-workspace">
   <div class="page-header">
     <div>
+      <app-pharmacy-eyebrow />
       <h1 class="page-title">{{ 'PRESCRIPTIONS.TITLE' | translate }}</h1>
       <p class="page-subtitle">{{ 'PRESCRIPTIONS.SUBTITLE' | translate }}</p>
     </div>
@@ -47,6 +48,14 @@
       <div class="card-info">
         <span class="card-value">{{ countInTab('closed') }}</span><span class="card-label">{{
           'PRESCRIPTIONS.TAB.CLOSED' | translate
+        }}</span>
+      </div>
+    </div>
+    <div class="summary-card" data-testid="rx-dispensed-summary">
+      <span class="material-symbols-outlined card-icon completed">check_circle</span>
+      <div class="card-info">
+        <span class="card-value">{{ countInTab('dispensed') }}</span><span class="card-label">{{
+          'PRESCRIPTIONS.TAB.DISPENSED' | translate
         }}</span>
       </div>
     </div>
@@ -135,6 +144,7 @@
             <th scope="col">{{ 'PATIENTS.PATIENT_NAME' | translate }}</th>
             <th scope="col">{{ 'PRESCRIPTIONS.MEDICATION' | translate }}</th>
             <th scope="col">{{ 'PRESCRIPTIONS.DOSAGE' | translate }}</th>
+            <th scope="col">{{ 'PRESCRIPTIONS.CREATED_DATE' | translate }}</th>
             <th scope="col">{{ 'PRESCRIPTIONS.FREQUENCY' | translate }}</th>
             <th scope="col">{{ 'PRESCRIPTIONS.DURATION' | translate }}</th>
             <th scope="col">{{ 'PRESCRIPTIONS.PRESCRIBED_BY' | translate }}</th>
@@ -159,6 +169,7 @@
                 <strong>{{ p.medicationDisplayName || p.medicationName }}</strong>
               </td>
               <td>{{ p.dosage || '—' }}</td>
+              <td data-testid="rx-created-date">{{ p.createdAt | serverTime | dateTime }}</td>
               <td>
                 {{ p.frequency || '—' }}
                 @if (p.prnMinIntervalHours) {
@@ -886,9 +897,7 @@
                                   | translate
                                     : {
                                         date:
-                                          (r.estimatedRestockDate
-                                          | serverTime
-                                          | date: 'mediumDate'),
+                                          (r.estimatedRestockDate | serverTime | dateTime: 'date'),
                                       }
                               }}</span>
                             }

@@ -7,7 +7,11 @@
           ><span>{{ 'DIAGNOSTICS_WORKSPACE.LABEL' | translate }}</span>
         </p>
         <h1 class="page-title">{{ 'LAB_INVENTORY.TITLE' | translate }}</h1>
-        <p class="page-subtitle">{{ 'LAB_INVENTORY.SUBTITLE' | translate }}</p>
+        <p class="page-subtitle">
+          {{
+            (canManage() ? 'LAB_INVENTORY.SUBTITLE' : 'LAB_INVENTORY.READER_SUBTITLE') | translate
+          }}
+        </p>
       </div>
     </div>
     <div class="header-right">
@@ -299,7 +303,7 @@
             >
               <td>{{ item.name }}</td>
               <td>{{ item.itemCode }}</td>
-              <td>{{ item.category ?? '—' }}</td>
+              <td>{{ item.category ?? '—' | enumLabel: 'labInventoryCategory' : 'asTyped' }}</td>
               <td>{{ item.quantity | countUnit: item.unit }}</td>
               <td>{{ item.reorderThreshold | countUnit: item.unit }}</td>
               <td data-test="inventory-lot">
@@ -316,9 +320,7 @@
               </td>
               <td>
                 {{
-                  item.expirationDate
-                    ? (item.expirationDate | serverTime | date: 'mediumDate')
-                    : '—'
+                  item.expirationDate ? (item.expirationDate | serverTime | dateTime: 'date') : '—'
                 }}
               </td>
               <td>

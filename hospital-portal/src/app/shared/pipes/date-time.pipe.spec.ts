@@ -4,14 +4,12 @@ import localeFr from '@angular/common/locales/fr';
 import { LOCALE_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { DateTimePipe } from './date-time.pipe';
+import { DateTimePipe, displayDate } from './date-time.pipe';
+
+registerLocaleData(localeFr);
+registerLocaleData(localeEs);
 
 describe('DateTimePipe (QA D1340: no seconds in a displayed date-time)', () => {
-  beforeAll(() => {
-    registerLocaleData(localeFr);
-    registerLocaleData(localeEs);
-  });
-
   function pipeFor(locale: string): DateTimePipe {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: [{ provide: LOCALE_ID, useValue: locale }] });
@@ -40,5 +38,26 @@ describe('DateTimePipe (QA D1340: no seconds in a displayed date-time)', () => {
     expect(pipe.transform(undefined)).toBe('');
     expect(pipe.transform('')).toBe('');
     expect(pipe.transform('not a date')).toBe('');
+  });
+  it('displays a date-only medication field without inventing a midnight time', () => {
+    expect(pipeFor('fr').transform('2026-11-02', 'date')).toBe('2 nov. 2026');
+    expect(pipeFor('en-US').transform('2026-11-02', 'date')).toBe('Nov 2, 2026');
+    expect(pipeFor('es').transform('2026-11-02', 'date')).toBe('2 nov 2026');
+  });
+});
+
+describe('r94 display date family', () => {
+  it('uses 1er only for spelled French days, preserving dates and calendar parts', () => {
+    const at = new Date(2026, 10, 1, 15, 4);
+    expect(displayDate(at, 'fr')).toBe('1er nov. 2026, 15:04');
+    expect(displayDate(at, 'fr', 'date')).toBe('1er nov. 2026');
+    expect(displayDate(at, 'fr', 'tableDate')).toBe('01/11/2026');
+    expect(displayDate(at, 'fr', 'day')).toBe('1');
+    expect(displayDate(at, 'fr', 'time')).toBe('15:04');
+    expect(displayDate(at, 'fr', 'monthYear')).toBe('nov. 2026');
+    expect(displayDate('2026-11-01T23:30:00Z', 'fr', 'date', '+0200')).toBe('2 nov. 2026');
+    expect(displayDate('2026-11-01', 'fr', 'date', 'UTC')).toBe('1er nov. 2026');
+    expect(displayDate(at, 'en-US', 'date')).toBe('Nov 1, 2026');
+    expect(displayDate(at, 'es', 'date')).toBe('1 nov 2026');
   });
 });

@@ -1,4 +1,5 @@
 import { fakeAsync, tick } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { expectKeyboardModal } from '../testing/modal-dialog-keyboard';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
@@ -60,6 +61,7 @@ describe('MaternityComponent — tabs', () => {
       'search',
     ]);
     maternity.highRisk.and.returnValue(emptyPage);
+    maternity.search.and.returnValue(emptyPage);
     referrals = jasmine.createSpyObj<ObgynReferralService>('ObgynReferralService', [
       'summary',
       'byHospital',
@@ -76,6 +78,7 @@ describe('MaternityComponent — tabs', () => {
     TestBed.configureTestingModule({
       imports: [MaternityComponent, TranslateModule.forRoot()],
       providers: [
+        provideRouter([]),
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: MaternityService, useValue: maternity },
@@ -103,10 +106,21 @@ describe('MaternityComponent — tabs', () => {
     });
   });
 
+  it('r94: the default board shows all histories rather than an empty risk subset', () => {
+    create(['ROLE_NURSE']);
+    expect(fixture.componentInstance.worklist()).toBe('all');
+    expect(maternity.search).toHaveBeenCalled();
+    fixture.componentInstance.setWorklist('high-risk');
+    expect(fixture.componentInstance.worklist()).toBe('high-risk');
+    expect(maternity.highRisk).toHaveBeenCalled();
+  });
+
   it('identifies an empty selected worklist without claiming the hospital has no histories', () => {
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('fr', fr);
     create(['ROLE_NURSE']);
+    fixture.componentInstance.setWorklist('high-risk');
+    fixture.detectChanges();
     // QA r81 D4107: the empty list names the open list (« Haut risque »), not « Aucun antécédent maternel ».
     expect(host().querySelector('.empty-state h3')?.textContent?.trim()).toBe(
       'Aucun dossier dans la liste « Haut risque »',
@@ -120,6 +134,8 @@ describe('MaternityComponent — tabs', () => {
       of({ content: [], totalElements: 3, totalPages: 3, number: 0, size: 1 }),
     );
     create(['ROLE_NURSE']);
+    fixture.componentInstance.setWorklist('high-risk');
+    fixture.detectChanges();
     expect(host().querySelector('[data-testid="board-empty-hint"]')?.textContent?.trim()).toBe(
       '3 dossiers dans « Tous » : choisissez une autre liste ci-dessus.',
     );
@@ -205,7 +221,7 @@ describe('MaternityComponent — tabs', () => {
       'Post-partum',
     ]);
     expect(activeTab()).toBe('Tableau');
-    expect(maternity.highRisk).toHaveBeenCalledWith('h-1', 0);
+    expect(maternity.search).toHaveBeenCalledWith('h-1', { page: 0, size: 20 });
     // Referral data waits for its tab.
     expect(referrals.summary).not.toHaveBeenCalled();
   });
@@ -274,10 +290,12 @@ describe('MaternityComponent — new history for a patient who already has one (
     const emptyPage = of({ content: [], totalElements: 0, totalPages: 0, number: 0, size: 20 });
     maternity = jasmine.createSpyObj<MaternityService>('MaternityService', [
       'highRisk',
+      'search',
       'currentForPatient',
       'create',
     ]);
     maternity.highRisk.and.returnValue(emptyPage);
+    maternity.search.and.returnValue(emptyPage);
     const patients = jasmine.createSpyObj<PatientService>('PatientService', [
       'list',
       'search',
@@ -331,7 +349,7 @@ describe('MaternityComponent — new history for a patient who already has one (
 
     expect(maternity.currentForPatient).toHaveBeenCalledWith('p-fatimata');
     expect(notice()?.textContent).toContain('Cette patiente a déjà un historique maternel');
-    expect(notice()?.textContent).toContain("Ouvrir et mettre à jour l'historique");
+    expect(notice()?.textContent).toContain('Ouvrir et mettre à jour l’historique');
     expect(isSubmitBlocked(saveButton())).toBeTrue();
 
     (notice()!.querySelector('button') as HTMLButtonElement).click();
@@ -592,8 +610,12 @@ describe('MaternityComponent — referral action forms keep Escape (QA D1155)', 
 
   beforeEach(() => {
     const emptyPage = of({ content: [], totalElements: 0, totalPages: 0, number: 0, size: 20 });
-    const maternity = jasmine.createSpyObj<MaternityService>('MaternityService', ['highRisk']);
+    const maternity = jasmine.createSpyObj<MaternityService>('MaternityService', [
+      'highRisk',
+      'search',
+    ]);
     maternity.highRisk.and.returnValue(emptyPage);
+    maternity.search.and.returnValue(emptyPage);
     const referrals = jasmine.createSpyObj<ObgynReferralService>('ObgynReferralService', [
       'summary',
       'byHospital',

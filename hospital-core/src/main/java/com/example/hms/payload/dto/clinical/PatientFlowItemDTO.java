@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.util.UUID;
+import java.time.LocalDateTime;
 
 /**
  * DTO for a patient card in the patient-flow kanban board.
@@ -22,6 +23,8 @@ public class PatientFlowItemDTO {
     private String patientName;
     private String room;
     private long elapsedMinutes;
+    /** Recorded encounter/admission start; absent on legacy records. */
+    private LocalDateTime startedAt;
     private String nurseAssigned;
     private String blockerTag;
     private String urgency;      // LOW, ROUTINE, URGENT, EMERGENT

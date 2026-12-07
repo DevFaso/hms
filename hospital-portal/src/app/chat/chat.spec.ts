@@ -85,6 +85,22 @@ describe('ChatComponent new-conversation picker', () => {
   describe('as a patient', () => {
     beforeEach(() => setUp(['ROLE_PATIENT']));
 
+    it('returns to the mobile list without discarding the active conversation or its unsent text', () => {
+      const conversation = {
+        conversationUserId: 'doctor-read',
+        conversationUserName: 'Praticien Test',
+      } as never;
+      component.activeConversation.set(conversation);
+      component.mobileListVisible.set(false);
+      component.messageText = 'Unsent text';
+      component.showConversationList();
+      fixture.detectChanges();
+      expect(component.mobileListVisible()).toBeTrue();
+      expect(component.activeConversation()).toBe(conversation);
+      expect(component.messageText).toBe('Unsent text');
+      httpMock.expectNone((r) => r.url === '/chat/send');
+    });
+
     it('lists the care team then the appointment clinicians, deduped, without self or /users', () => {
       openPicker();
       httpMock.expectNone((r) => r.url === '/users');
@@ -303,6 +319,32 @@ describe('ChatComponent new-conversation picker', () => {
       expect(toast.error).toHaveBeenCalledOnceWith('CHAT.USERS_LOAD_FAILED');
     });
 
+    it('a draft never follows the user to another conversation', () => {
+      setUp(['ROLE_DOCTOR']);
+      const conv = (id: string) => ({
+        conversationUserId: id,
+        conversationUserName: id,
+        lastMessageContent: '',
+        lastMessageTimestamp: '',
+        lastMessageRead: true,
+        unreadCount: 0,
+      });
+      component.activeConversation.set(conv('n1'));
+      component.messageText = 'Résultats de Mme A';
+      component.pendingAttachments.set([{ fileName: 'a.pdf' } as never]);
+
+      component.selectConversation(conv('n1'));
+      httpMock.expectOne((r) => r.url.startsWith('/chat/history/')).flush([]);
+      httpMock.expectOne((r) => r.url.startsWith('/chat/mark-read/')).flush({});
+      expect(component.messageText).toBe('Résultats de Mme A');
+
+      component.selectConversation(conv('n2'));
+      httpMock.expectOne((r) => r.url.startsWith('/chat/history/')).flush([]);
+      httpMock.expectOne((r) => r.url.startsWith('/chat/mark-read/')).flush({});
+      expect(component.messageText).toBe('');
+      expect(component.pendingAttachments()).toEqual([]);
+    });
+
     it('QA D877: a refused send shows the server reason, not a generic failure', () => {
       setUp(['ROLE_DOCTOR']);
       component.activeConversation.set({
@@ -424,6 +466,74 @@ describe('ChatComponent opened from a chat notification (QA D983)', () => {
         },
       ]);
     expect(fixture.componentInstance.activeConversation()?.conversationUserId).toBe('nurse-a');
+    httpMock.match(() => true).forEach((req) => req.flush([]));
+  });
+
+  function composeFixture(params: Record<string, string>) {
+    const auth = jasmine.createSpyObj('AuthService', ['getUserId', 'getUserProfile', 'getRoles']);
+    auth.getUserId.and.returnValue('user-self');
+    auth.getRoles.and.returnValue(['ROLE_PATIENT']);
+    TestBed.configureTestingModule({
+      imports: [ChatComponent, TranslateModule.forRoot()],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: AuthService, useValue: auth },
+        {
+          provide: ToastService,
+          useValue: jasmine.createSpyObj('ToastService', ['error', 'warning', 'success', 'info']),
+        },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap: convertToParamMap(params) } },
+        },
+      ],
+    });
+    const httpMock = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(ChatComponent);
+    fixture.detectChanges();
+    httpMock.expectOne((r) => r.url === '/chat/conversations/user-self').flush([]);
+    httpMock
+      .expectOne((r) => r.url === '/me/patient/care-team')
+      .flush({
+        data: {
+          primaryCareHistory: [],
+          visitClinicians: [
+            { userId: 'dr-9', displayName: 'Dr Issa Ouédraogo', hospitalName: 'CHU Yalgado' },
+          ],
+        },
+      });
+    httpMock.expectOne((r) => r.url === '/me/patient/appointments').flush({ data: [] });
+    return { fixture, httpMock };
+  }
+
+  it('QA D6408 (r94): « Écrire » opens a conversation only with a clinician of the trusted list, under its name', () => {
+    const { fixture, httpMock } = composeFixture({
+      with: 'dr-9',
+      compose: '1',
+      name: 'Somebody Else',
+    });
+    const active = fixture.componentInstance.activeConversation();
+    expect(active?.conversationUserId).toBe('dr-9');
+    // The link's own `name` is never used.
+    expect(active?.conversationUserName).toBe('Dr Issa Ouédraogo');
+    expect(fixture.componentInstance.showNewConversation()).toBe(false);
+    httpMock.match(() => true).forEach((req) => req.flush([]));
+  });
+
+  it('QA D6408 (r94): an id not in the trusted list opens the picker and no conversation', () => {
+    const { fixture, httpMock } = composeFixture({
+      with: 'not-my-clinician',
+      compose: '1',
+      name: 'Dr Faux',
+    });
+    expect(fixture.componentInstance.activeConversation()).toBeNull();
+    expect(fixture.componentInstance.showNewConversation()).toBe(true);
+    expect(
+      fixture.componentInstance
+        .conversations()
+        .some((c) => c.conversationUserId === 'not-my-clinician'),
+    ).toBe(false);
     httpMock.match(() => true).forEach((req) => req.flush([]));
   });
 });

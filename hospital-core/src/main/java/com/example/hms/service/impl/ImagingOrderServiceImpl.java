@@ -77,6 +77,7 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
     private final PatientRepository patientRepository;
     private final HospitalRepository hospitalRepository;
     private final ImagingOrderMapper imagingOrderMapper;
+    private final com.example.hms.service.imaging.ImagingStudyImageService imagingStudyImageService;
     private final RoleValidator roleValidator;
     private final RecordAccessPolicy recordAccessPolicy;
     private final CrossHospitalReachRecorder reachRecorder;
@@ -1004,9 +1005,7 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         } else {
             orders = imagingOrderRepository.findByHospital_IdOrderByOrderedAtDesc(hospitalId);
         }
-        return orders.stream()
-            .map(imagingOrderMapper::toResponseDTO)
-            .toList();
+        return worklistResponses(orders);
     }
 
     @Override
@@ -1025,9 +1024,19 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         } else {
             orders = imagingOrderRepository.findAllByOrderByOrderedAtDesc();
         }
-        return orders.stream()
-            .map(imagingOrderMapper::toResponseDTO)
-            .toList();
+        // r94: the unscoped platform view lists every order; no per-order image count there.
+        return orders.stream().map(imagingOrderMapper::toResponseDTO).toList();
+    }
+
+    /** The hospital worklist: every order it returns is rendered, so each gets its visible-image count. */
+    private List<ImagingOrderResponseDTO> worklistResponses(List<ImagingOrder> orders) {
+        if (orders.isEmpty()) return List.of();
+        var counts = imagingStudyImageService.visibleImageCounts(orders);
+        return orders.stream().map(order -> {
+            ImagingOrderResponseDTO response = imagingOrderMapper.toResponseDTO(order);
+            response.setVisibleImageCount(counts.getOrDefault(order.getId(), 0L));
+            return response;
+        }).toList();
     }
 
     @Override

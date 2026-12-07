@@ -112,7 +112,7 @@ class PrescriberPharmacyNotificationWriterTest {
         writer.write(prescriptionId, PrescriptionStatus.PENDING_CLARIFICATION);
 
         verify(notificationService).created(
-                "Pharmacie : clarification demandée pour Amoxicilline 500 mg. Voir l'ordonnance.",
+                "Pharmacie : clarification demandée pour Amoxicilline 500 mg. Voir l’ordonnance.",
                 "dr.awa", "PHARMACY_EVENT");
     }
 
@@ -125,7 +125,7 @@ class PrescriberPharmacyNotificationWriterTest {
 
         verify(notificationService).created(
                 "Pharmacie : le SMS transmettant Amoxicilline 500 mg (Aminata Diallo) à une pharmacie "
-                        + "n'a pas pu être envoyé. Renvoyez-le ou orientez l'ordonnance autrement.",
+                        + "n’a pas pu être envoyé. Renvoyez-le ou orientez l’ordonnance autrement.",
                 "dr.awa", "PHARMACY_EVENT");
     }
 
@@ -223,8 +223,8 @@ class PrescriberPharmacyNotificationWriterTest {
         assertThat(writer.writePartnerTimedOut(prescriptionId)).isTrue();
 
         verify(notificationService).created(
-                "Pharmacie : la pharmacie partenaire Pharmacie du Marché n'a pas répondu à temps pour "
-                        + "Amoxicilline 500 mg (Aminata Diallo) ; l'ordonnance doit être réorientée.",
+                "Pharmacie : la pharmacie partenaire Pharmacie du Marché n’a pas répondu à temps pour "
+                        + "Amoxicilline 500 mg (Aminata Diallo) ; l’ordonnance doit être réorientée.",
                 "dr.awa", "PHARMACY_EVENT");
     }
 

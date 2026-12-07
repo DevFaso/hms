@@ -33,6 +33,13 @@ public interface ResultReviewService {
     List<DoctorResultQueueItemDTO> getResultReviewQueue(UUID userId, UUID hospitalId);
 
     /**
+     * The number of rows {@link #getResultReviewQueue} would show as critical and still awaiting review
+     * (ResultReviewServiceImpl.criticalAwaitingReview), read from the orders that still hold an unacknowledged
+     * result only. 0 when {@code hospitalId} is null or the caller has no staff row.
+     */
+    long countCriticalAwaitingReview(UUID userId, UUID hospitalId);
+
+    /**
      * Return categorized clinical inbox items with item-level detail.
      */
     List<ClinicalInboxItemDTO> getInboxItems(UUID userId);

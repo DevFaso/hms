@@ -154,6 +154,15 @@ export class CashSessionService {
     return this.http.get<CashSession[]>('/cash-sessions', { params });
   }
 
+  /**
+   * QA D6207 (r94): the tills still open from a business day already over: every one of the
+   * hospital for a supervisor, the caller's own for a cashier.
+   */
+  leftOpen(mineOnly = false): Observable<CashSession[]> {
+    const params = mineOnly ? new HttpParams().set('mine', 'true') : undefined;
+    return this.http.get<CashSession[]>('/cash-sessions/left-open', { params });
+  }
+
   get(id: string): Observable<CashSession> {
     return this.http.get<CashSession>(`/cash-sessions/${id}`);
   }

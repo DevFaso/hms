@@ -28,6 +28,7 @@
     <!-- QA D1281: the file is required: star, required, marked when missing. -->
     <div class="portal-card upload-form" data-submit-scope>
       <h3>{{ 'PORTAL.DOCUMENTS.UPLOAD' | translate }}</h3>
+      <p class="form-hint">{{ 'PORTAL.DOCUMENTS.ISSUED_CERTIFICATE_HINT' | translate }}</p>
       <div class="form-grid">
         <label class="file-label">
           {{ 'PORTAL.DOCUMENTS.SELECT_FILE' | translate }} *
@@ -122,7 +123,7 @@
     </div>
   } @else {
     <div class="documents-grid">
-      @for (doc of documents(); track doc.id) {
+      @for (doc of documentRows.shown(); track doc.id) {
         <div class="portal-card doc-card">
           <div class="doc-header">
             <span class="material-symbols-outlined doc-icon">description</span>
@@ -136,7 +137,7 @@
             @if (doc.collectionDate) {
               <span>
                 <span class="material-symbols-outlined detail-icon">calendar_today</span>
-                {{ doc.collectionDate | serverTime | date: 'mediumDate' }}
+                {{ doc.collectionDate | serverTime | dateTime: 'date' }}
               </span>
             }
             <span>
@@ -180,6 +181,24 @@
             }
           </div>
         </div>
+      }
+    </div>
+    <div class="portal-document-pager" data-testid="document-pager">
+      <p>
+        {{
+          'PORTAL_PAGING.SHOWN_OF'
+            | translate: { shown: documentRows.shown().length, total: totalElements() }
+        }}
+      </p>
+      @if (documentRows.hasMore()) {
+        <button
+          type="button"
+          class="btn-secondary"
+          (click)="documentRows.showMore()"
+          data-testid="documents-show-more"
+        >
+          {{ 'PORTAL_PAGING.SHOW_MORE' | translate }}
+        </button>
       }
     </div>
   }

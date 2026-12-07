@@ -183,7 +183,7 @@
           </div>
           <div>
             <dt>{{ 'PROVIDER.EVIDENCE.STARTED_ON' | translate }}</dt>
-            <dd>{{ b.startedOn | serverTime | date: 'mediumDate' }}</dd>
+            <dd>{{ b.startedOn | serverTime | dateTime: 'date' }}</dd>
           </div>
           <div>
             <dt>{{ 'PROVIDER.EVIDENCE.RCCM' | translate }}</dt>
@@ -269,7 +269,7 @@
             <dt>{{ 'PROVIDER.EVIDENCE.ISSUED_ON' | translate }}</dt>
             <dd>
               {{
-                pro.licenceIssuedOn ? (pro.licenceIssuedOn | serverTime | date: 'mediumDate') : '—'
+                pro.licenceIssuedOn ? (pro.licenceIssuedOn | serverTime | dateTime: 'date') : '—'
               }}
             </dd>
           </div>
@@ -277,9 +277,7 @@
             <dt>{{ 'PROVIDER.EVIDENCE.EXPIRES_ON' | translate }}</dt>
             <dd>
               {{
-                pro.licenceExpiresOn
-                  ? (pro.licenceExpiresOn | serverTime | date: 'mediumDate')
-                  : '—'
+                pro.licenceExpiresOn ? (pro.licenceExpiresOn | serverTime | dateTime: 'date') : '—'
               }}
             </dd>
           </div>

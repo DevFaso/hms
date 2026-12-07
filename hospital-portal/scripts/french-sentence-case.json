@@ -1,0 +1,71 @@
+{
+  "commonWords": [
+    "artérielle",
+    "clinique",
+    "cliniques",
+    "critique",
+    "critiques",
+    "hebdomadaire",
+    "hebdomadaires",
+    "infirmier",
+    "infirmiers",
+    "numérique",
+    "numériques",
+    "patient",
+    "patients",
+    "requise",
+    "soignante",
+    "soignantes"
+  ],
+  "properPhrases": [
+    "Orange Money",
+    "Moov Money",
+    "Ministère de la Santé",
+    "Organisation mondiale de la Santé",
+    "Centre Test A",
+    "Centre Test B",
+    "Hôpital Test A",
+    "Hôpital Test B"
+  ],
+  "properWords": [
+    "Apgar",
+    "APGAR",
+    "ACOG",
+    "ACVPU",
+    "CAMEG",
+    "CNAMU",
+    "CNSS",
+    "CNTS",
+    "DICOM",
+    "FHIR",
+    "HAS",
+    "Keneya",
+    "OMS",
+    "RxNorm",
+    "UEMOA",
+    "WHO",
+    "Bishop",
+    "Caprini",
+    "Glasgow",
+    "Wells"
+  ],
+  "strictPaths": [
+    "DASHBOARD.CLINICAL_INBOX",
+    "DASHBOARD.CRITICAL_LABS",
+    "DASHBOARD.CRITICAL_RESULTS",
+    "DASHBOARD.PATIENT_SCHEDULE",
+    "DASHBOARD.TILE.DIGITAL_SIGNATURES",
+    "NAV.NURSE_STATION",
+    "NAV.DIGITAL_SIGNATURES",
+    "PORTAL.ENUM.VITAL_SOURCE.NURSE_STATION",
+    "SCHEDULING.COVERAGE_REQUIRED",
+    "STAFF.WEEKLY_SHIFTS"
+  ],
+  "excludedPaths": {
+    "EMERGENCY.CONFIRM_TYPED": "Typed confirmation phrase, matched exactly by the control.",
+    "EMERGENCY.FORCE_LOGOUT.CONFIRM_PLACEHOLDER": "Typed confirmation phrase, matched exactly by the control.",
+    "EMERGENCY.FORCE_MFA.RESET_ALL_CONFIRM": "Typed confirmation phrase, matched exactly by the control.",
+    "EMERGENCY.FORCE_MFA.RESET_ALL_PLACEHOLDER": "Typed confirmation phrase, matched exactly by the control.",
+    "EMERGENCY.FORCE_MFA.RESET_ALL_CONFIRM_TYPED": "Typed confirmation phrase, matched exactly by the control."
+  }
+}

@@ -39,7 +39,7 @@
       <p class="opt-out-status" data-testid="opt-out-status">
         @if (optedOut()) {
           {{ 'PORTAL.SHARING.OPT_OUT.STATUS_ON' | translate }}
-          {{ optOut()?.optedOutAt | serverTime | date: 'mediumDate' }}
+          {{ optOut()?.optedOutAt | serverTime | dateTime: 'date' }}
         } @else {
           {{ 'PORTAL.SHARING.OPT_OUT.STATUS_OFF' | translate }}
         }
@@ -221,8 +221,13 @@
             }}<span class="pli-sub">
               <span class="pli-category">{{ categoryLabelKey(entry) | translate }}</span>
               <!-- QA D3451 (r77): a relative is named by their relationship below, not by an account role. -->
-              @if (entry.actorRole && entry.category !== 'FAMILY_ACCESS') {
-                · {{ entry.actorRole | enumLabel: 'role' }}
+              @if (entry.category !== 'FAMILY_ACCESS') {
+                <!-- QA D6405: every access says under which role it was made, or that none was recorded. -->
+                @if (entry.actorRole) {
+                  · {{ entry.actorRole | enumLabel: 'role' }}
+                } @else {
+                  · {{ 'R70_PRIVACY.ROLE_NOT_RECORDED' | translate }}
+                }
               }
               @if (entry.hospitalName) {
                 · {{ entry.hospitalName }}
@@ -266,6 +271,30 @@
                   }}
                 }
               </span>
+              <!-- QA D6405 (r94): the access the relative read under, even once it was withdrawn or ended. -->
+              @if (familyGrantKey(entry); as grantKey) {
+                {{ ' '
+                }}<span class="pli-sub pli-release" data-testid="family-access-grant">
+                  {{
+                    grantKey
+                      | translate
+                        : {
+                            given: entry.grantGivenAt | serverTime | dateTime: 'date',
+                            ended: entry.grantEndedAt | serverTime | dateTime: 'date',
+                          }
+                  }}
+                  @if (entry.grantVerifiedParentOrGuardian) {
+                    · {{ 'PORTAL.FAMILY.MARK_VERIFIED_PARENT' | translate }}
+                  }
+                  ·
+                  {{
+                    (entry.grantGivenAtDesk
+                      ? 'PORTAL.FAMILY.ORIGIN_DESK'
+                      : 'PORTAL.FAMILY.ORIGIN_PORTAL'
+                    ) | translate
+                  }}
+                </span>
+              }
             }
             {{ ' ' }}<span class="pli-meta">{{ entry.timestamp | serverTime | dateTime }}</span>
           </div>

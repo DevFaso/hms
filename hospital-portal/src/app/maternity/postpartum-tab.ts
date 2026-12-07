@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -220,6 +221,7 @@ import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/pa
   selector: 'app-postpartum-tab',
   standalone: true,
   imports: [
+    DateTimePipe,
     ModalDialogDirective,
     ServerTimePipe,
     MeasurePipe,

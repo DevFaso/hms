@@ -544,7 +544,7 @@
             <div>
               <span class="label">{{ 'ASSIGN_ADMIN.START_DATE' | translate }}</span>
               <span>{{
-                row.startDate ? (row.startDate | serverTime | date: 'mediumDate') : '—'
+                row.startDate ? (row.startDate | serverTime | dateTime: 'date') : '—'
               }}</span>
             </div>
             <div>

@@ -1,3 +1,8 @@
+import { PluralPipe } from '../shared/i18n/plural';
+import {
+  isPatientImagingSelfRead,
+  patientActivityGroups,
+} from '../shared/patient-activity-description';
 import { PortalWriteDirective } from '../patient-portal/portal-write.directive';
 import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
@@ -56,6 +61,7 @@ const PASSWORD_FIELD_IDS = ['pwdNew', 'pwdConfirm'];
   selector: 'app-profile',
   standalone: true,
   imports: [
+    PluralPipe,
     PortalWriteDirective,
     FormControlStyleDirective,
     PhoneFieldDirective,
@@ -105,6 +111,9 @@ export class ProfileComponent implements OnInit {
   credentials = signal<CredentialHealth | null>(null);
   assignments = signal<Assignment[]>([]);
   activityLog = signal<AuditEvent[]>([]);
+  readonly activityGroups = computed(() =>
+    patientActivityGroups(this.activityLog(), this.isPatientOnly()),
+  );
   activityLoading = signal(false);
 
   /* ── Edit form model ── */
@@ -1373,6 +1382,14 @@ export class ProfileComponent implements OnInit {
 
   /** QA D894: the activity's description in the reader's language, as on the audit log. */
   describeActivity(event: AuditEvent): string {
+    if (
+      this.isPatientOnly() &&
+      event.eventType === 'DATA_ACCESS' &&
+      event.entityType === 'IMAGING_REPORT' &&
+      isPatientImagingSelfRead(event.eventDescription)
+    ) {
+      return this.translate.instant('PROFILE.IMAGING_SELF_READ');
+    }
     return this.auditDescriptions.describe(event);
   }
 

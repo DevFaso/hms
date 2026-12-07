@@ -26,8 +26,6 @@ const LAB_FREE_TEXT = {
     'a reviewer typed it',
   'src/app/lab/lab-results/lab-results.html::rr.source':
     'the source of a reference range, typed by the lab director (round 18)',
-  'src/app/lab/lab-inventory/lab-inventory.html::item.category':
-    'LabInventoryItem.category is typed by the lab',
   'src/app/lab/lab-outbox/lab-outbox.html::d.message.messageType':
     'an HL7 message type (ORU^R01), shown as sent',
   'src/app/lab/lab-outbox/lab-outbox.html::row.messageType': 'an HL7 message type, shown as sent',

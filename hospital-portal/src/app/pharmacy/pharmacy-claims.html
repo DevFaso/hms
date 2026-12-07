@@ -94,7 +94,7 @@
         <tbody>
           @for (c of filtered(); track c) {
             <tr>
-              <td>{{ c.createdAt | serverTime | date: 'mediumDate' }}</td>
+              <td>{{ c.createdAt | serverTime | dateTime: 'date' }}</td>
               <td>
                 {{ c.patientName || ('PHARMACY_CLAIMS.PATIENT_UNNAMED' | translate) }}
                 <!-- QA D4185 (r81): the record number and date of birth beside the name. -->

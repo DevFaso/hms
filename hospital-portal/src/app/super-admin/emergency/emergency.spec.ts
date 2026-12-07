@@ -1,6 +1,7 @@
+import fr from '../../../assets/i18n/fr.json';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { EmergencyComponent, RESET_ALL_PHRASE } from './emergency';
 import { EmergencyControlService } from '../../services/emergency-control.service';
@@ -77,6 +78,36 @@ describe('EmergencyComponent — MFA-reset picker', () => {
     fixture = TestBed.createComponent(EmergencyComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('requires the exact French phrase shown for logout and reset-all before calling the mocked service', async () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('fr', fr);
+    translate.use('fr');
+    controls.forceLogoutAll.and.returnValue(of(ok(2)));
+    controls.forceMfaReenrol.and.returnValue(of(ok(2)));
+    component.logoutReason.set('Simulation de contrôle');
+    component.logoutConfirm.set('FORCE LOGOUT ALL');
+    component.forceLogoutAll();
+    expect(controls.forceLogoutAll).not.toHaveBeenCalled();
+    component.logoutConfirm.set('  deconnecter   tout le monde ');
+    component.forceLogoutAll();
+    expect(controls.forceLogoutAll).toHaveBeenCalledTimes(1);
+    controls.forceLogoutAll.calls.reset();
+    component.logoutConfirm.set(fr.EMERGENCY.FORCE_LOGOUT.CONFIRM_PLACEHOLDER);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#emergency-logout-confirm').placeholder).toBe(
+      fr.EMERGENCY.FORCE_LOGOUT.CONFIRM_PLACEHOLDER,
+    );
+    component.forceLogoutAll();
+    expect(controls.forceLogoutAll).toHaveBeenCalledTimes(1);
+    component.mfaReason.set('Simulation de contrôle');
+    component.mfaResetAllConfirm.set('RESET ALL MFA');
+    await component.forceMfaReenrol();
+    expect(controls.forceMfaReenrol).not.toHaveBeenCalled();
+    component.mfaResetAllConfirm.set(fr.EMERGENCY.FORCE_MFA.RESET_ALL_PLACEHOLDER);
+    await component.forceMfaReenrol();
+    expect(controls.forceMfaReenrol).toHaveBeenCalledTimes(1);
   });
 
   // The picker debounces on a real timer (no fakeAsync here: the suite runs

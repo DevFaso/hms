@@ -1,3 +1,4 @@
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import {
   Component,
   ElementRef,
@@ -83,6 +84,7 @@ const DIRECTIVE_LABEL_KEYS: Readonly<Record<string, string>> = {
   selector: 'app-advance-directives-tab',
   standalone: true,
   imports: [
+    DateTimePipe,
     SubmitGuardDirective,
     ModalDialogDirective,
     ReasonDialogComponent,

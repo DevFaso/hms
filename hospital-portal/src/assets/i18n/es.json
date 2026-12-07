@@ -179,7 +179,7 @@
     "NO_DEPARTMENT": "Sin servicio",
     "NO_MATCHES": "Ningún resultado coincide con estos filtros",
     "CLEAR_FILTERS": "Borrar filtros",
-    "WORKSPACE": "Gestión de capacidad",
+    "WORKSPACE": "Capacidad hospitalaria",
     "CAPACITY_OVERVIEW": "Resumen de capacidad",
     "CAPACITY_HELP": "Solo unidades activas. Los contadores son independientes de la búsqueda e incluyen sus camas activas.",
     "OCCUPANCY_RATE": "Tasa de ocupación",
@@ -268,7 +268,7 @@
     "MATERNAL_CONDITION": "Estado materno",
     "MATERNAL_VITALS": "Signos vitales maternos",
     "MEMBRANE_ARTIFICIAL_RUPTURE": "Ruptura artificial",
-    "MEMBRANE_INTACT": "Intactas",
+    "MEMBRANE_INTACT": "Membranas íntegras",
     "MEMBRANE_SPONTANEOUS_RUPTURE": "Ruptura espontánea",
     "MEMBRANE_STATUS": "Membranas",
     "MODE_ASSISTED_BREECH": "Podálico asistido",
@@ -307,6 +307,7 @@
     "OXYTOCIN_DROPS": "Oxitocina (gotas/min)",
     "PARTOGRAPH": "Partograma",
     "PARTOGRAPH_ARIA": "Partograma OMS con {{count}} mediciones de dilatación frente a las líneas de alerta y acción",
+    "PARTOGRAPH_EMPTY": "Todavía no hay nada trazado. Las curvas (frecuencia cardiaca fetal, dilatación, descenso, contracciones) y las líneas de alerta y acción empiezan en la primera dilatación de 4 cm o más, inicio de la fase activa. Las observaciones anteriores permanecen en la tabla.",
     "PERINEUM": "Periné",
     "PLACENTA_COMPLETE": "Placenta completa",
     "PLACENTA_TIME": "Alumbramiento de la placenta a las",
@@ -435,6 +436,7 @@
       "REASON": "Motivo",
       "SUSPENDED_AT": "Suspendido el",
       "SUSPENSION_REASON": "Motivo de suspensión",
+      "PREVIOUS_SUSPENSION": "Suspensión anterior",
       "ARCHIVED_AT": "Archivado el",
       "ARCHIVE_REASON": "Motivo de archivado",
       "PURGE_AT": "Purga programada para",
@@ -899,6 +901,7 @@
     "META": {
       "SUSPENDED_AT": "Suspendido el",
       "SUSPENSION_REASON": "Motivo de suspensión",
+      "PREVIOUS_SUSPENSION": "Suspensión anterior",
       "ARCHIVED_AT": "Archivado el",
       "PURGE_SCHEDULED_FOR": "Purga programada para",
       "PURGED_AT": "Purgado el"
@@ -1292,7 +1295,7 @@
     "HIGH_SEVERITY": "Grave",
     "CHRONIC_PRESENT": "Crónico",
     "CHRONIC": "crónico",
-    "NO_KNOWN_ALLERGIES": "Sin alergias conocidas en el expediente.",
+    "NO_KNOWN_ALLERGIES": "No hay alergias registradas",
     "NO_ACTIVE_PROBLEMS": "Sin problemas activos en el expediente.",
     "NO_ACTIVE_ENCOUNTER": "Sin consulta activa.",
     "LAST_VISIT": "Última visita: {{date}} ({{department}}).",
@@ -1429,7 +1432,7 @@
     "APPLIED_RESULT_ONE": "Aplicado. 1 orden creada ({{skipped}} omitida(s)).",
     "ITEM_ONE": "elemento",
     "ADD_ITEM": "Agregar elemento",
-    "ADMIN_TITLE": "Plantillas de conjuntos de órdenes",
+    "ADMIN_TITLE": "Protocolos de prescripción",
     "APPLIED_RESULT": "Aplicado. {{count}} órdenes creadas ({{skipped}} omitida(s)).",
     "APPLY": "Aplicar al ingreso",
     "COL_ITEM_COUNT": "Elementos",
@@ -1533,12 +1536,12 @@
     "FIELD_PREFERRED_PHARMACY": "Farmacia preferida",
     "FIELD_PATIENT_NOTES": "Notas del paciente",
     "FIELD_PROVIDER_NOTES": "Notas del médico",
-    "NOTES_PLACEHOLDER": "Opcional al aprobar; obligatorio para denegar o poner en espera",
+    "NOTES_PLACEHOLDER": "Opcional para aprobar; obligatorio para rechazar o suspender",
     "ACTION_APPROVE": "Aprobar",
     "ACTION_REJECT": "Rechazar",
-    "ACTION_PAUSE": "Poner en espera",
+    "ACTION_PAUSE": "Suspender",
     "NOTES_REQUIRED_REJECT": "Añada una nota explicando el rechazo.",
-    "NOTES_REQUIRED_PAUSE": "Añada una nota explicando la espera — el paciente la verá.",
+    "NOTES_REQUIRED_PAUSE": "Añada una nota explicando la suspensión; el paciente la verá.",
     "TOAST_APPROVED": "Reposición aprobada",
     "TOAST_APPROVE_FAILED": "No se pudo aprobar la solicitud de reposición",
     "TOAST_DENIED": "Reposición denegada",
@@ -1596,10 +1599,10 @@
     "CHIEF_COMPLAINT_PLACEHOLDER": "Motivo principal…",
     "CONFIRM_DISCHARGE": "Confirmar alta",
     "CREATED": "Admisión creada",
-    "DELETED": "Admisión eliminada",
-    "DELETE_CONFIRM": "¿Está seguro de que desea eliminar esta admisión?",
-    "DELETE_FAILED": "Error al eliminar",
-    "DELETE_TITLE": "Eliminar admisión",
+    "DELETED": "Admisión cancelada",
+    "DELETE_CONFIRM": "Cancelar la admisión de",
+    "DELETE_FAILED": "No se pudo cancelar la admisión",
+    "DELETE_TITLE": "Cancelar la admisión",
     "DISCHARGE": "Alta",
     "DISCHARGED": "Dado de alta",
     "DISCHARGE_DATE": "Fecha de alta",
@@ -1688,7 +1691,9 @@
     "FOLLOW_UP_PURPOSE": "Motivo del seguimiento",
     "FOLLOW_UP_PURPOSE_PLACEHOLDER": "p. ej. control, curas, análisis de control",
     "TAKE_HOME_UNSIGNED_TITLE": "Redactadas, aún sin firmar",
-    "TAKE_HOME_UNSIGNED_HINT": "Estas prescripciones de alta solo se entregan al paciente, y solo figuran en el resumen de alta, una vez firmadas. Fírmelas desde la página de prescripciones, antes del alta o en las 24 h siguientes."
+    "TAKE_HOME_UNSIGNED_HINT": "Estas prescripciones de alta solo se entregan al paciente, y solo figuran en el resumen de alta, una vez firmadas. Fírmelas desde la página de prescripciones, antes del alta o en las 24 h siguientes.",
+    "CANCEL_ACTION": "Cancelar la admisión",
+    "CANCELLING": "Cancelando…"
   },
   "ANALYTICS": {
     "LOAD_FAILED": "No se pudieron cargar los indicadores. Inténtelo de nuevo.",
@@ -1717,6 +1722,7 @@
       "SPARKLINE_ARIA": "Tendencia {{label}}, {{count}} puntos de datos",
       "NO_DATA_IN_WINDOW": "Sin datos en el periodo",
       "NO_APPOINTMENTS_IN_WINDOW": "Sin citas en el periodo",
+      "PICK_HOSPITAL": "Seleccione un hospital para calcular este indicador",
       "SAMPLE_SIZE": "{{count}} mediciones",
       "NO_SHOW_RATIO": "{{noShow}} ausencias de {{total}} citas"
     },
@@ -1757,7 +1763,8 @@
     },
     "CREATE_FIRST": "Cree su primer anuncio.",
     "NONE_YET": "Aún no hay anuncios.",
-    "TEXT_LIMIT": "{{ count }} / {{ max }} characters"
+    "TEXT_LIMIT": "{{ count }} / {{ max }} characters",
+    "READER_SUBTITLE": "Anuncios de su centro"
   },
   "APP": {
     "TITLE": "e-Keneya"
@@ -1928,6 +1935,8 @@
     "SUBTITLE": "Ver el historial de auditoría del sistema",
     "TIMESTAMP": "Fecha y hora",
     "TITLE": "Registros de auditoría",
+    "EVENTS_TOTAL_ONE": "{{displayCount}} evento en total",
+    "EVENTS_TOTAL_OTHER": "{{displayCount}} eventos en total",
     "TOTAL_EVENTS": "Total de eventos",
     "USER": "Usuario",
     "WRITE_POST": "Creación: {{entity}}",
@@ -3075,7 +3084,8 @@
         "TOO_LARGE": "The file is larger than 1 MB. Split the price list into several files.",
         "CONCURRENT_ERROR": "Someone else has just created this code (or link) in the price list: nothing was applied. Check the file again."
       },
-      "LINK_RETIRED": "This test has no active version any more: this price no longer applies. Link it to the current test."
+      "LINK_RETIRED": "This test has no active version any more: this price no longer applies. Link it to the current test.",
+      "UNIT_PRICE_COLUMN": "Precio unitario"
     },
     "REFUNDS": {
       "TITLE": "Refund requests",
@@ -3320,7 +3330,10 @@
       "CASH_DIFFERENCE_VALUE": "Diferencia en efectivo: {{ amount }}",
       "HISTORY_TITLE": "Earlier closes (history)",
       "HISTORY_ROUND": "Cierre {{round}}: efectivo esperado {{expected}}, contado {{counted}}, diferencia {{difference}}; {{lines}} líneas con diferencia",
-      "HISTORY_ROUND_NO_CASH": "Cierre {{round}}: diferencia total {{difference}}; {{lines}} líneas con diferencia"
+      "HISTORY_ROUND_NO_CASH": "Cierre {{round}}: diferencia total {{difference}}; {{lines}} líneas con diferencia",
+      "LEFT_OPEN_TITLE": "Cajas que siguen abiertas de un día anterior",
+      "LEFT_OPEN_HINT": "Su jornada ha terminado: abra el día, cuente la caja y ciérrela. Una caja nunca se cierra automáticamente.",
+      "LEFT_OPEN_SHOW": "Ver este día"
     },
     "UNPRICED_LINES_REASON": "Motivo de las líneas a 0 F CFA",
     "UNPRICED_LINES_REASON_PLACEHOLDER": "¿Por qué se emiten estas líneas sin coste?",
@@ -3338,7 +3351,9 @@
     "LINE_NOT_COVERED_HINT": "Without a price-list item, this line is not covered by insurance: the patient pays all of it.",
     "LINE_GRID_PRICE": "Price-list price on the invoice date: {{price}}",
     "LINE_GRID_PRICE_NONE": "No price-list price on the invoice date: type the price.",
-    "CREDIT_NOTE_NUMBER": "n.º {{number}}"
+    "CREDIT_NOTE_NUMBER": "n.º {{number}}",
+    "INSURER_SHARE_ROW": "Parte a cargo de la aseguradora: {{amount}}",
+    "REFUNDED_ROW": "Importe reembolsado al paciente: {{amount}}"
   },
   "CHAT": {
     "ACCESS_DENIED": "No tiene permiso para acceder a la mensajería.",
@@ -3436,7 +3451,7 @@
     "IMPORT": "Importar",
     "INACTIVE": "Inactivo",
     "KEEP": "Conservar",
-    "LANGUAGE_RELOAD_CONFIRM": "Cambiar el idioma recarga la página. Los cambios no guardados se perderán. ¿Continuar?",
+    "LANGUAGE_RELOAD_CONFIRM": "¿Cambiar el idioma y volver a cargar esta página? Se perderán los cambios que no se hayan guardado.",
     "LOADING": "Cargando…",
     "MORE": "Más",
     "MORE_FILTERS": "Más filtros",
@@ -3502,7 +3517,9 @@
     "QUESTION_MARK": "?",
     "EXCLAMATION_MARK": "!",
     "SUBMIT_BLOCKED_REQUIRED": "Complete primero los campos obligatorios (marcados con *).",
-    "REASON_VALUE": "Motivo: {{reason}}"
+    "REASON_VALUE": "Motivo: {{reason}}",
+    "LANGUAGE_RELOAD_READONLY_CONFIRM": "¿Cambiar el idioma y volver a cargar esta página?",
+    "BACK_TO_BILLING": "Volver a facturación"
   },
   "CONSULTATIONS": {
     "ACKNOWLEDGE": "Acusar recibo",
@@ -3631,8 +3648,9 @@
     "ACTIVE_STAFF": "Personal activo",
     "ACTIVE_TEST_DEFINITIONS": "Definiciones de pruebas activas",
     "ACTIVE_USERS": "Usuarios activos",
-    "ACTIVITY_TREND_7D": "Tendencia de actividad (7 d)",
+    "ACTIVITY_TREND_7D": "Eventos del registro de auditoría (7 días)",
     "ADMITTED_TODAY": "Admitidos hoy",
+    "ADMISSIONS_WITHOUT_BED": "Ingresos activos sin cama",
     "ALERTS": "Alertas",
     "ALERT_ACK_FAILED": "No se pudo confirmar la alerta. Inténtelo de nuevo.",
     "ALLERGIES": "Alergias",
@@ -3651,12 +3669,14 @@
     "BED_OCCUPANCY": "Ocupación de camas",
     "BILLING": "Facturación",
     "BILLING_OVERDUE": "Facturas vencidas",
+    "BILLING_NO_OVERDUE": "Ninguna factura vencida",
+    "BILLING_RECENT_INVOICES": "Últimas facturas",
     "BILLING_SNAPSHOT": "Resumen de facturación",
     "CANCELLED_INVOICES": "Facturas anuladas",
     "CANCELLED_THIS_WEEK": "Cancelados esta semana",
     "CHECKED_IN": "Registrado",
     "CLINICAL_ALERTS": "Alertas clínicas",
-    "CLINICAL_INBOX": "Bandeja clínica",
+    "CLINICAL_INBOX": "Bandeja de entrada",
     "COLLECTION_RATE": "Tasa de cobro",
     "COMPLETED_TODAY": "Completados hoy",
     "CONSULTATION_BACKLOG": "Interconsultas pendientes",
@@ -3664,7 +3684,7 @@
     "CONSULTS_PENDING": "Consultas pendientes",
     "CONSULT_REQUESTS": "Solicitudes de consulta",
     "CRITICAL": "CRÍTICO",
-    "CRITICAL_LABS": "Resultados críticos",
+    "CRITICAL_LABS": "Resultados críticos por revisar",
     "CRITICAL_RESULTS": "Resultados críticos",
     "CURRENT_MEDICATIONS": "Medicación actual",
     "DAILY_COLLECTIONS_30D": "Cobros diarios (30 d)",
@@ -3737,7 +3757,7 @@
     "NO_ACTIVE_MEDICATIONS": "Sin medicamentos activos",
     "NO_APPOINTMENTS": "Sin citas próximas",
     "NO_APPOINTMENTS_TODAY": "No hay citas programadas para hoy",
-    "NO_KNOWN_ALLERGIES": "Sin alergias conocidas",
+    "NO_KNOWN_ALLERGIES": "No hay alergias registradas",
     "NO_OUTSTANDING_BILLS": "Sin facturas pendientes",
     "NO_PATIENTS": "Sin pacientes recientes",
     "NO_PATIENTS_IN_VIEW": "No hay pacientes en la vista",
@@ -3855,7 +3875,7 @@
     "ROLE": {
       "PATIENT": "Paciente",
       "SUPER_ADMIN": "Superadministrador",
-      "HOSPITAL_ADMIN": "Administrador de hospital",
+      "HOSPITAL_ADMIN": "Administrador(a) de hospital",
       "DOCTOR": "Médico",
       "MIDWIFE": "Matrona",
       "NURSE": "Enfermero(a)",
@@ -3885,7 +3905,7 @@
     "SAFETY_ALERTS": "Alertas de seguridad",
     "SCHEDULE": "Agenda",
     "SCHEDULE_NOW": "Programar ahora",
-    "SCHEDULE_PROGRESS": "Progreso del\nHorario",
+    "SCHEDULE_PROGRESS": "Avance del programa",
     "SEARCH_PATIENTS": "Buscar pacientes…",
     "SLA_OVERDUE": "SLA VENCIDO",
     "SNAPSHOT_LOAD_ERROR": "No se pudo abrir este resumen.",
@@ -3951,7 +3971,7 @@
     "TODAYS_SCHEDULE": "Agenda de hoy",
     "TOTAL": "Total",
     "TOTAL_COLLECTED": "Total cobrado",
-    "TOTAL_OUTSTANDING": "Total pendiente",
+    "TOTAL_OUTSTANDING": "Total por cobrar (parte de los pagadores incluida)",
     "TOTAL_PATIENTS": "Total pacientes",
     "UNSIGNED_NOTES": "Notas sin firmar",
     "UNTIL": "hasta",
@@ -4015,7 +4035,10 @@
       "ITEM": "In stock: {{held}} · threshold: {{threshold}}",
       "NONE": "No item is under its threshold.",
       "PAGES": "Stock pages"
-    }
+    },
+    "COLLECTION_VALUES": "Fechas e importes de los cobros",
+    "TILLS_LEFT_OPEN": "Cajas que siguen abiertas",
+    "TILLS_LEFT_OPEN_HINT": "Aún abiertas de un día ya terminado: por contar y cerrar"
   },
   "DELIVERY": {
     "ACTIVATION_EMAIL_QUEUED": "El correo de activación (con el código de cada rol) está en cola de envío.",
@@ -4068,6 +4091,9 @@
     "SUBTITLE": "Gestionar departamentos y divisiones hospitalarias",
     "TITLE": "Departamentos",
     "TOTAL_STAFF": "Personal total",
+    "DOCTORS": "Médicos",
+    "NURSES": "Enfermeros",
+    "HEAD_NOT_ASSIGNED": "Sin asignar",
     "PLACEHOLDER": {
       "NAME": "p. ej., Cardiología",
       "CODE": "p. ej., CARDIO-01",
@@ -4371,7 +4397,7 @@
     "REFRESH": "Actualizar",
     "LOADED_TOTAL": "Consultas cargadas",
     "VIEW_ALL": "Ver todos los registros",
-    "PATIENT_LIST": "Lista de pacientes",
+    "PATIENT_LIST": "Consultas",
     "RESULT_COUNT": "{{count}} consultas coincidentes",
     "ALL_TYPES": "Todos los tipos",
     "ALL_DEPARTMENTS": "Todos los servicios",
@@ -4397,7 +4423,9 @@
     "NOTE_STATUS_SIGNED": "Nota firmada",
     "NOTE_STATUS_UNSIGNED": "Nota sin firmar",
     "ADDENDUM_ATTEST": "I attest this addendum is accurate to the best of my knowledge.",
-    "ADDENDUM_ATTEST_HINT": "An attested addendum is signed and becomes visible to the patient in their visit summary. Leave it unticked for an internal addendum the care team only sees."
+    "ADDENDUM_ATTEST_HINT": "An attested addendum is signed and becomes visible to the patient in their visit summary. Leave it unticked for an internal addendum the care team only sees.",
+    "CANCELLED": "Canceladas",
+    "LEFT_WITHOUT_BEING_SEEN": "Salidas sin atención"
   },
   "FCP": {
     "CONFIRM_PASSWORD": "Confirmar contraseña",
@@ -4418,12 +4446,12 @@
   },
   "FLAGS": {
     "CATALOG": {
-      "BILLING_TITLE": "Módulo de facturación",
-      "BILLING_DESCRIPTION": "Indicador de funcionalidad del módulo de facturación.",
-      "EHR_TITLE": "Historia clínica electrónica",
-      "EHR_DESCRIPTION": "Indicador de funcionalidad del módulo de historia clínica electrónica.",
-      "INVENTORY_TITLE": "Gestión de existencias",
-      "INVENTORY_DESCRIPTION": "Indicador de funcionalidad del módulo de gestión de existencias."
+      "BILLING_TITLE": "Integración externa: facturación",
+      "BILLING_DESCRIPTION": "Inscribe la facturación en el catálogo de integraciones de la plataforma con sistemas externos. No activa ni desactiva el módulo de facturación, que funciona en ambos casos.",
+      "EHR_TITLE": "Integración externa: historia clínica",
+      "EHR_DESCRIPTION": "Inscribe la historia clínica en el catálogo de integraciones de la plataforma con sistemas externos. No activa ni desactiva la historia clínica, que funciona en ambos casos.",
+      "INVENTORY_TITLE": "Integración externa: inventario",
+      "INVENTORY_DESCRIPTION": "Inscribe la gestión de inventario en el catálogo de integraciones de la plataforma con sistemas externos. No activa ni desactiva el módulo de inventario, que funciona en ambos casos."
     },
     "NO_DESCRIPTION": "No se ha indicado ninguna descripción.",
     "SELECT_DECLARED": "Seleccionar un indicador declarado",
@@ -4476,8 +4504,8 @@
     "FAILED_MSG": "El enlace no es válido o ha caducado. Introduzca su dirección de correo para recibir uno nuevo.",
     "MISSING_TITLE": "Enlace de activación incompleto",
     "MISSING_MSG": "Este enlace está incompleto. Introduzca su dirección de correo para recibir uno nuevo.",
-    "RESEND": "Enviar un nuevo enlace de activación",
-    "RESENT": "Si esta dirección pertenece a una cuenta aún no activa, un nuevo enlace de activación está en camino. Es válido durante 24 horas.",
+    "RESEND": "Reenviar la activación",
+    "RESENT": "Si hay una cuenta con estos datos de contacto pendiente de activación, se ha solicitado un nuevo enlace o código. Revise sus mensajes.",
     "BACK_TO_LOGIN": "Volver al inicio de sesión"
   },
   "HOSPITAL_SCOPE": {
@@ -4549,7 +4577,12 @@
     "UPDATE_FAILED": "Error al actualizar el hospital",
     "US_CANADA_ONLY": "Solo US/Canadá",
     "WEBSITE": "Sitio web",
-    "ZIP_CODE": "Código postal"
+    "ZIP_CODE": "Código postal",
+    "OVERVIEW": {
+      "TITLE": "Ficha del hospital",
+      "SUBTITLE": "Contactos y configuración del hospital en modo de lectura.",
+      "BACK": "Volver a los hospitales"
+    }
   },
   "IMAGING_IMAGES": {
     "TITLE": "Imágenes clave",
@@ -4796,7 +4829,7 @@
       "PLACED_PENDING": "Su solicitud queda registrada y espera la autorización de un médico. Avise al médico: el examen no comienza antes."
     },
     "PREAUTH_PENDING": {
-      "FLAG": "Autorización previa pendiente",
+      "FLAG": "Autorización previa administrativa por completar",
       "BODY": "Estudio urgente realizado sin su número de autorización previa. Facturación debe obtenerla; registre el número en cuanto se conozca.",
       "RECORD": "Registrar el número",
       "RECORDED": "Número de autorización previa registrado.",
@@ -4804,7 +4837,8 @@
       "NUMBER_REQUIRED": "Introduzca el número de autorización previa."
     },
     "ORDER_VISIT": "Visita",
-    "ORDER_NO_OPEN_VISIT": "No hay ninguna visita abierta para este paciente aquí: la solicitud no se vinculará a ninguna visita."
+    "ORDER_NO_OPEN_VISIT": "No hay ninguna visita abierta para este paciente aquí: la solicitud no se vinculará a ninguna visita.",
+    "VISIBLE_IMAGES": "Imágenes consultables: {{count}}"
   },
   "LAB": {
     "SPECIMEN_SCROLL_HINT": "Desplácese horizontalmente para ver el estado de la muestra y todas las acciones.",
@@ -5172,7 +5206,9 @@
     "BLOOD_GROUPING": "Grupo sanguíneo (ABO y Rh)",
     "BLOOD_GROUPING_HINT": "La solicitud se cierra con el agrupamiento registrado en el banco de sangre, donde el grupo se registra una sola vez. Los cambios siguen el circuito de aprobación del catálogo.",
     "POINT_OF_CARE": "Prueba en el punto de atención",
-    "POINT_OF_CARE_HINT": "Se realiza a pie de cama (prueba rápida, glucómetro, tira reactiva): médicos, enfermeros y matronas pueden registrar su resultado. Nunca un cultivo ni un grupo sanguíneo."
+    "POINT_OF_CARE_HINT": "Se realiza a pie de cama (prueba rápida, glucómetro, tira reactiva): médicos, enfermeros y matronas pueden registrar su resultado. Nunca un cultivo ni un grupo sanguíneo.",
+    "RANGE_COUNT_ONE": "{{count}} intervalo",
+    "RANGE_COUNT_OTHER": "{{count}} intervalos"
   },
   "LAB_RESULTS": {
     "SAVE_CORRECTION": "Guardar corrección",
@@ -5308,7 +5344,8 @@
     "READ_BACK_CHANNEL": "Cómo le llegó el resultado",
     "READ_BACK_CHANNEL_IN_APP": "En la aplicación",
     "READ_BACK_CHANNEL_PHONE": "Por teléfono",
-    "READ_BACK_CHANNEL_IN_PERSON": "En persona"
+    "READ_BACK_CHANNEL_IN_PERSON": "En persona",
+    "RELEASED_LIST": "Resultados validados"
   },
   "LAB_RELEASE": {
     "FLAG_ABNORMAL": "Anormal",
@@ -5541,7 +5578,8 @@
     "SEARCH_PLACEHOLDER": "Nombre, código o lote",
     "NO_MATCH": "Ningún artículo corresponde a este filtro.",
     "SHOWN_ONE": "{{count}} artículo mostrado",
-    "SHOWN_OTHER": "{{count}} artículos mostrados"
+    "SHOWN_OTHER": "{{count}} artículos mostrados",
+    "READER_SUBTITLE": "Consulte las existencias. La persona responsable del laboratorio gestiona las altas, las recepciones y los ajustes."
   },
   "LANG": {
     "EN": "English",
@@ -5604,7 +5642,7 @@
     "SSO_CONTINUE": "Continuar con el inicio de sesión único",
     "SSO_OR_USERNAME": "o inicie sesión con nombre de usuario",
     "SSO_UNAVAILABLE": "El inicio de sesión único no está disponible temporalmente. Utilice su nombre de usuario y contraseña para continuar.",
-    "RESET_PASSWORD_TITLE": "Restablecer contraseña",
+    "RESET_PASSWORD_TITLE": "Restablecer la contraseña",
     "FP_INSTRUCTION": "Introduzca el correo electrónico, el nombre de usuario o el número de teléfono de su cuenta. Enviaremos un enlace de restablecimiento a su correo electrónico o por SMS.",
     "FP_IDENTIFIER_LABEL": "Correo electrónico, nombre de usuario o número de teléfono",
     "ENTER_RESET_IDENTIFIER": "Introduzca su correo electrónico, su nombre de usuario o su número de teléfono.",
@@ -5629,10 +5667,10 @@
     "LOCKED_FROM_LOCK_SCREEN": "Demasiadas contraseñas incorrectas: se ha cerrado su sesión y la cuenta está bloqueada temporalmente. Vuelva a intentarlo más tarde.",
     "SESSION_LIFETIME_REACHED": "Su sesión ha alcanzado su duración máxima. Por su seguridad, vuelva a iniciar sesión.",
     "ENTER_EMAIL": "Introduzca su dirección de correo electrónico.",
-    "RESEND_ACTIVATION": "Reenviar el correo de activación",
-    "RA_TITLE": "Activar su cuenta",
+    "RESEND_ACTIVATION": "Reenviar la activación",
+    "RA_TITLE": "Reenviar la activación",
     "RA_INSTRUCTION": "Introduzca la dirección de correo o el número de teléfono de su cuenta y le enviaremos un nuevo enlace o código de activación, válido durante 24 horas.",
-    "SEND_ACTIVATION_LINK": "Enviar el enlace de activación",
+    "SEND_ACTIVATION_LINK": "Reenviar la activación",
     "ACTIVATION_LINK_SENT": "Si esta dirección o este número pertenece a una cuenta aún no activa, un nuevo enlace o código de activación está en camino. Es válido durante 24 horas.",
     "RESET_LINK_SENT": "Si ese correo o número de teléfono está registrado, se ha enviado un enlace de restablecimiento. Revise su bandeja de entrada o sus SMS.",
     "HAVE_A_CODE": "Tengo un código de activación"
@@ -5793,7 +5831,8 @@
     "STOCK_COUNT": "Stock count",
     "STOCK_CONSUMPTION": "Consumption report",
     "CLAIM_BATCHES": "Claim sheets",
-    "KEY_RING": "Llavero de claves"
+    "KEY_RING": "Llavero de claves",
+    "ORDER_SETS": "Protocolos de prescripción"
   },
   "NOTIFICATIONS": {
     "CRITICAL_ALERT": "Alerta crítica",
@@ -5836,7 +5875,8 @@
     "UNREAD_COUNT_OTHER": "{{count}} notificaciones no leídas",
     "VIEW_ALL": "Ver todo",
     "SETTINGS_SECURITY_NOTE": "Los mensajes de seguridad de su cuenta (restablecimiento de contraseña, códigos de verificación) se envían siempre, sea cual sea su elección.",
-    "PREFERENCES_LOAD_FAILED": "No se pudieron cargar las preferencias de contacto. Reintente antes de modificarlas."
+    "PREFERENCES_LOAD_FAILED": "No se pudieron cargar las preferencias de contacto. Reintente antes de modificarlas.",
+    "SAVED_CHOICES_HINT": "Estos interruptores guardan sus preferencias. Los SMS y correos clínicos permanecen suspendidos hasta verificar el canal; los mensajes de seguridad siguen sus propias reglas."
   },
   "NURSE": {
     "OVERSIGHT": {
@@ -5888,6 +5928,7 @@
     "BALANCE": "Balance",
     "BED": "Cama",
     "BEDS_AVAILABLE": "Camas disponibles",
+    "RECORD_PATIENT_LOAD_FAILED": "No se pudo cargar el paciente: el formulario no se abrió.",
     "THIS_PATIENT": "este paciente",
     "BLOOD_GLUCOSE": "Glucosa en sangre",
     "BLOOD_GLUCOSE_UNIT": "Unidad de glucemia",
@@ -6178,7 +6219,8 @@
     "CLEAR_FILTERS": "Borrar filtros",
     "NO_MATCHES": "Ninguna tarea coincide con estos filtros",
     "WORKLIST_UNAVAILABLE": "Esta lista de cuidados no está disponible. Actualice para reintentar.",
-    "MEDS_OVERDUE_METRIC": "Medicamentos con retraso"
+    "MEDS_OVERDUE_METRIC": "Medicamentos con retraso",
+    "SECTION_VIEW": "Vista del puesto de cuidados"
   },
   "ONBOARDING": {
     "ABILITIES_TITLE": "Sus capacidades",
@@ -6788,7 +6830,18 @@
     "MEWS_ALERT_SEVERE_SHOCK": "Índice de choque: zona roja",
     "DUPLICATE_REASON": "Motivo para mantener un expediente separado",
     "DUPLICATE_REASON_REQUIRED": "Indique un motivo antes de crear otro expediente.",
-    "DUPLICATE_REASON_HELP": "Compruebe la identidad de la persona. El motivo se conserva con la decisión; no se fusionan expedientes."
+    "DUPLICATE_REASON_HELP": "Compruebe la identidad de la persona. El motivo se conserva con la decisión; no se fusionan expedientes.",
+    "CLINICAL_DETAILS_WITHHELD": "Solo el equipo asistencial puede consultar los datos clínicos.",
+    "APPOINTMENT_HISTORY_SCOPE": "Esta lista muestra las citas programadas separadas de las consultas registradas, incluidas las consultas sin cita.",
+    "VISIT_HISTORY": {
+      "TITLE": "Consultas registradas",
+      "SCOPE": "Fechas, servicios y estados de las consultas registradas en este centro, incluidas las consultas sin cita.",
+      "LOADING": "Cargando el historial de consultas…",
+      "ERROR": "No se pudo cargar el historial de consultas.",
+      "EMPTY": "No hay consultas registradas en este centro.",
+      "SELECT_HOSPITAL": "Seleccione un centro para consultar este historial.",
+      "NEUTRAL_TYPE": "Visita"
+    }
   },
   "PLATFORM": {
     "ACCESS_LOGS": "Registros de acceso",
@@ -7059,7 +7112,12 @@
     "RELEASE_UPDATED_AT": "Modificada el",
     "CANCEL_RELEASE_REASON": "Motivo de la cancelación",
     "CANCEL_RELEASE_KEEP": "Conservar la ventana",
-    "CANCEL_RELEASE_TITLE": "¿Cancelar esta ventana de despliegue?"
+    "CANCEL_RELEASE_TITLE": "¿Cancelar esta ventana de despliegue?",
+    "REFERENCE_PROVIDER": {
+      "INVENTORY": "Simulador de gestión de inventario",
+      "BILLING": "Simulador de facturación",
+      "EHR": "Simulador de historia clínica"
+    }
   },
   "PORTAL": {
     "VITALS": {
@@ -7079,7 +7137,8 @@
       "NORMAL_PREFIX": "Normal",
       "NORMAL_RANGE": "Rango normal",
       "UNIT_BREATHS_MIN": "resp./min",
-      "FASTING": "en ayunas"
+      "FASTING": "en ayunas",
+      "RECORD_GROUP": "Registro de constantes vitales"
     },
     "APPOINTMENTS": {
       "TITLE": "Mis citas",
@@ -7145,7 +7204,7 @@
         "TITLE": "Reprogramar la cita"
       },
       "DURATION_NOTE": "La duración de su cita la fijan los turnos de la clínica.",
-      "CHOOSE_SLOT": "Elija un horario libre",
+      "CHOOSE_SLOT": "Elegir una franja",
       "NO_SLOTS": "No hay horarios libres ese día. Elija otra fecha u otro profesional.",
       "SLOTS_FAILED": "No se pudieron cargar los horarios libres. Inténtelo de nuevo."
     },
@@ -7160,7 +7219,7 @@
       "MEDICATION": "Medicamento",
       "DOSAGE": "Posología",
       "FREQUENCY": "Frecuencia",
-      "PRESCRIBED_BY": "Recetado por",
+      "PRESCRIBED_BY": "Prescrito por",
       "START_DATE": "Fecha de inicio",
       "PRESCRIBED_DATE": "Fecha de prescripción",
       "STATUS": "Estado",
@@ -7184,7 +7243,9 @@
       "READY_SINCE": "Desde el {{date}}",
       "NOT_REFILLABLE_CONTROLLED": "Este es un medicamento controlado: no se puede renovar desde el portal. Póngase en contacto con su equipo de atención para obtener una nueva receta.",
       "PRINTED_COPY": "Descargar la receta impresa",
-      "PRINTED_COPY_FAILED": "No se pudo abrir la receta impresa."
+      "PRINTED_COPY_FAILED": "No se pudo abrir la receta impresa.",
+      "RECORDED_END": "Fin",
+      "END_NOT_RECORDED": "no registrada"
     },
     "LAB_RESULTS": {
       "RESULT_PREFIX": "Resultado:",
@@ -7283,7 +7344,8 @@
       "REFUNDED": "Refunded: {{amount}} on {{date}}",
       "PAYER_SHARE": "Insurer's share",
       "PATIENT_SHARE": "Your share",
-      "PAYER_SHARE_REJECTED": "Rejected by your insurer ({{amount}}): {{reason}}. You now owe this amount."
+      "PAYER_SHARE_REJECTED": "Rejected by your insurer ({{amount}}): {{reason}}. You now owe this amount.",
+      "DETAIL_TITLE": "Detalle de la factura"
     },
     "CARE_TEAM": {
       "TITLE": "Mi equipo de atención",
@@ -7293,6 +7355,8 @@
       "PRIMARY_PROVIDER": "Médico de cabecera",
       "SINCE": "Desde el {{date}}",
       "VISITS_TITLE": "Profesionales de sus consultas en curso",
+      "RECENT_VISITS_TITLE": "Profesionales de sus consultas recientes",
+      "WRITE": "Escribir un mensaje",
       "VISIT_ON": "Consulta del {{date}}",
       "HISTORY_TITLE": "Médicos de cabecera anteriores",
       "LOAD_ERROR": "No se pudo cargar su equipo de atención. Reintente."
@@ -7344,7 +7408,9 @@
       "MEDICAL_HISTORY": "Antecedentes médicos y familiares",
       "CARE_TEAM": "Mi equipo de atención",
       "RECORD_NUMBERS": "Mis números de historia clínica",
-      "UNKNOWN_HOSPITAL": "Hospital sin nombre"
+      "UNKNOWN_HOSPITAL": "Hospital sin nombre",
+      "MORE_COUNT_ONE": "+ {{count}} más",
+      "MORE_COUNT_OTHER": "+ {{count}} más"
     },
     "SHARING": {
       "TITLE": "Quién consultó mi historial",
@@ -7439,6 +7505,17 @@
       "REQUIRED_FIELDS": "El nombre de usuario y el parentesco son obligatorios",
       "RECORDS_ONLY": "Solo historial de salud",
       "VIEW_DATA": "Ver datos",
+      "ACCESS_TO_MY_RECORD_TAB": "Acceso a mi historial",
+      "NO_ACCESS_TO_MY_RECORD": "Nadie tiene acceso a su historial.",
+      "MARK_VERIFIED_PARENT": "Padre, madre o tutor verificado",
+      "MARK_NOT_VERIFIED": "Vínculo no verificado por el establecimiento",
+      "ORIGIN_DESK": "Otorgado en la recepción",
+      "ORIGIN_PORTAL": "Otorgado en el portal o al nacer",
+      "WITHDRAW_AT_DESK": "Retiro solo en la recepción",
+      "ENDED_TITLE": "Accesos finalizados",
+      "ENDED_COLUMN": "Fin",
+      "ENDED_REVOKED": "Retirado el",
+      "ENDED_EXPIRED": "Finalizado el",
       "VIEWER": {
         "ALLERGIES": "Alergias",
         "AMOUNT": "Importe",
@@ -9078,6 +9155,24 @@
         "IN_FORCE": "In force",
         "ENDED": "Ended",
         "CANCELLED": "Withdrawn before it applied"
+      },
+      "LAB_INVENTORY_CATEGORY": {
+        "REAGENT": "Reactivos",
+        "CONSUMABLE": "Consumibles",
+        "SUPPLY": "Suministros",
+        "SUPPLIES": "Suministros",
+        "EQUIPMENT": "Equipamiento",
+        "CONTROL": "Controles",
+        "CALIBRATOR": "Calibradores",
+        "OTHER": "Otro"
+      },
+      "RELEASE_ENVIRONMENT": {
+        "staging": "Preproducción",
+        "uat": "Pruebas de aceptación",
+        "prod": "Producción",
+        "production": "Producción",
+        "dev": "Desarrollo",
+        "development": "Desarrollo"
       }
     },
     "DOCUMENTS": {
@@ -9116,7 +9211,8 @@
       "TYPE_OTHER": "Otro",
       "UPLOADED_BY": "Subido por",
       "DOWNLOAD": "Ver / Descargar",
-      "DOWNLOAD_FAILED": "Error al descargar el documento"
+      "DOWNLOAD_FAILED": "Error al descargar el documento",
+      "ISSUED_CERTIFICATE_HINT": "Los certificados médicos los emite su equipo asistencial."
     },
     "NOTIFICATIONS": {
       "TITLE": "Mis notificaciones",
@@ -9455,7 +9551,8 @@
     "REFILLS_ALLOWED_INVALID": "El número de renovaciones es un número entero, de 0 a {{max}}.",
     "PRINT_ORDONNANCE": "Imprimir la receta",
     "ORDONNANCE_FAILED": "No se pudo imprimir la receta. Inténtelo de nuevo.",
-    "SMS_SENSITIVE": "Sensible: no enviar nunca a una farmacia por SMS"
+    "SMS_SENSITIVE": "Sensible: no enviar nunca a una farmacia por SMS",
+    "CREATED_DATE": "Fecha de creación"
   },
   "PROFILE": {
     "RECOVERY_CONFIRM_TITLE": "Confirme su contacto de recuperación",
@@ -9689,7 +9786,11 @@
     "MFA_REMOVED": "La verificación en dos pasos se quitó de su cuenta.",
     "MFA_REMOVE_FAILED": "No se pudo quitar la verificación en dos pasos. Inténtelo de nuevo.",
     "MFA_LOST_PHONE_HINT": "¿Perdió su teléfono y no le quedan códigos de respaldo? Pida al administrador de su establecimiento que restablezca su verificación en dos pasos.",
-    "MFA_REMOVE_ASK": "Su cuenta ya no pedirá un código al iniciar sesión, salvo que su rol lo exija. ¿Continuar?"
+    "MFA_REMOVE_ASK": "Su cuenta ya no pedirá un código al iniciar sesión, salvo que su rol lo exija. ¿Continuar?",
+    "RECOVERY_CONTACT_SCOPE": "Los contactos de recuperación se configuran y verifican por separado en la seguridad de la cuenta.",
+    "IMAGING_SELF_READ": "Ha consultado sus informes de imagenología.",
+    "SIMILAR_ACCESSES_ONE": "{{count}} acceso similar",
+    "SIMILAR_ACCESSES_OTHER": "{{count}} accesos similares"
   },
   "RECEPTION": {
     "MORE_INVOICES_ONE": "+ {{count}} factura más",
@@ -9966,6 +10067,8 @@
     "WORKSPACE": "Gestión de recepción",
     "WORKSPACE_HELP": "Coordine llegadas, citas y seguimiento administrativo.",
     "DAILY_OVERVIEW": "Resumen del día",
+    "CARRIED_OVER_ROW": "Del {{date}}",
+    "CARRIED_OVER_BANNER": "Visitas aún abiertas de días anteriores: {{count}}. Figuran en esta lista con su fecha; ciérrelas o márquelas como salida sin ser atendido.",
     "WORKLISTS": "Listas de trabajo de recepción",
     "STATUS_FILTERS": "Filtrar cola por estado",
     "SEARCH_QUEUE": "Buscar paciente, historia, profesional o motivo",
@@ -9984,7 +10087,8 @@
     "CONSENT_GIVEN_AT_PRE_CHECK_IN": "Dado por el paciente en el registro previo; se traslada a esta visita.",
     "PHARMACY_CREDIT_DUE_CHIP": "Pharmacy credit due: {{amount}}",
     "INVOICE_BALANCE_DUE": "of which invoices",
-    "PHARMACY_CREDIT_DUE": "of which pharmacy credit « to bill » ({{count}})"
+    "PHARMACY_CREDIT_DUE": "of which pharmacy credit « to bill » ({{count}})",
+    "FLOW_LEGEND": "Indicadores"
   },
   "REFERRALS": {
     "ACCEPTED": "Aceptada",
@@ -10158,7 +10262,9 @@
       "WOUND_CARE": "Cuidado de heridas"
     },
     "DRAFT_HINT": "La derivación se guarda como borrador. El hospital de destino la recibe solo después de « Enviar la derivación » en la lista.",
-    "CREATED_DRAFT": "Derivación guardada como borrador: aún no enviada. Envíela desde la lista."
+    "CREATED_DRAFT": "Derivación guardada como borrador: aún no enviada. Envíela desde la lista.",
+    "SCOPE_HELP": "Los recuentos corresponden a las derivaciones de esta lista. Los borradores aún no se han enviado.",
+    "DRAFTS": "Borradores"
   },
   "RESET": {
     "BACK_TO_LOGIN": "Volver al inicio de sesión",
@@ -10580,7 +10686,11 @@
     "LOAD_ERROR": "No se pudieron cargar las firmas. Inténtelo de nuevo.",
     "NO_MATCHES": "Ninguna firma coincide con estos filtros.",
     "EMPTY_HELP": "Las firmas aparecerán aquí cuando se firmen informes.",
-    "EMPTY_LOOKUP_HELP": "También puede consultar un informe por su referencia."
+    "EMPTY_LOOKUP_HELP": "También puede consultar un informe por su referencia.",
+    "SIGNED_COUNT_ONE": "{{count}} firmada",
+    "SIGNED_COUNT_OTHER": "{{count}} firmadas",
+    "REVOKED_COUNT_ONE": "{{count}} revocada",
+    "REVOKED_COUNT_OTHER": "{{count}} revocadas"
   },
   "STAFF": {
     "ADD_STAFF": "Agregar personal",
@@ -10853,7 +10963,8 @@
     "DEPARTMENT": "Departamento",
     "DEPARTMENT_HINT": "El departamento donde el profesional recibe citas. Se puede cambiar luego en « Personal ».",
     "ACCOUNT_RETAINED_NO_ACCESS": "Cuenta conservada; sin función activa en este ámbito.",
-    "REACTIVATE_ACCESS": "Reactivar el acceso al hospital"
+    "REACTIVATE_ACCESS": "Reactivar el acceso al hospital",
+    "NO_ACTIVE_ROLE": "Sin rol activo"
   },
   "TRIAGE": {
     "ACUITY": "Nivel de gravedad",
@@ -11044,7 +11155,8 @@
     "ALL_ACUITIES": "Todos los niveles de urgencia",
     "LONGEST_FIRST": "Mayor tiempo transcurrido primero",
     "ELAPSED": "Desde la llegada / fecha de consulta",
-    "STAGE_TIME_UNAVAILABLE": "El tiempo en la etapa actual no está disponible."
+    "STAGE_TIME_UNAVAILABLE": "El tiempo en la etapa actual no está disponible.",
+    "SCROLL_STAGES": "Desplácese horizontalmente para ver las etapas."
   },
   "CHECKOUT": {
     "TITLE": "Alta del paciente",
@@ -11194,7 +11306,8 @@
         "HANDLED": "Atendida"
       }
     },
-    "openChat": "Abrir la conversación"
+    "openChat": "Abrir la conversación",
+    "counterScope": "La campana cuenta sus notificaciones sin leer. Esta bandeja agrupa elementos clínicos y tareas; sus ámbitos son distintos."
   },
   "common": {
     "loading": "Cargando…"
@@ -11728,6 +11841,7 @@
     "QTY_RECEIVED_LABEL": "Cant. recibida",
     "QTY_REQUESTED": "Cant. solicitada",
     "QTY_REMAINING": "quedan {{qty}} por dispensar",
+    "QTY_READY_TO_HAND_OVER": "Preparado: {{qty}}, por entregar",
     "ROUTED_QUANTITY": "Cantidad: {{qty}}",
     "QUANTITY": "Cantidad",
     "QUANTITY_RECEIVED": "Cantidad recibida",
@@ -12965,7 +13079,7 @@
     "SUBTITLE": "Tablero de antecedentes maternos y derivaciones OB/GYN",
     "BOARD_TAB": "Tablero de antecedentes",
     "REFERRALS_TAB": "Derivaciones OB/GYN",
-    "NEW_HISTORY": "Nuevo historial",
+    "NEW_HISTORY": "Registrar antecedentes maternos",
     "EDIT_HISTORY": "Actualizar historial",
     "NEW_REFERRAL": "Nueva derivación",
     "WORKLIST_HIGH_RISK": "Alto riesgo",
@@ -13253,7 +13367,9 @@
     "NO_FETUS_CONTRADICTS_OBSERVATION": "Ningún feto visto contradice un signo de feto en este informe: actividad cardíaca o movimientos fetales presentes, una frecuencia cardíaca fetal, una medida fetal (DBP, CC, CA, LF, LCN, translucencia nucal), un peso fetal estimado, una respuesta sobre el hueso nasal o el tono fetal, o anomalías detectadas. Corrija el número o esa entrada.",
     "ANOMALY_DESCRIPTION_WITHOUT_ANOMALY": "Se describe una anomalía mientras el informe no indica anomalías detectadas: responda «anomalías detectadas» o borre la descripción.",
     "ANATOMY_FINDINGS": "Hallazgos anatómicos",
-    "REPORT_EMPTY_NOT_REVIEWABLE": "Este informe no registra ningún hallazgo: complételo antes de validarlo o de informar a la paciente."
+    "REPORT_EMPTY_NOT_REVIEWABLE": "Este informe no registra ningún hallazgo: complételo antes de validarlo o de informar a la paciente.",
+    "CIRCUIT_SCOPE": "Esta lista incluye las solicitudes del circuito de maternidad. Los estudios solicitados en imagenología tienen su propia lista.",
+    "OPEN_IMAGING": "Consultar las solicitudes de imagenología"
   },
   "BIRTH_PLAN": {
     "TITLE": "Plan de parto",
@@ -13399,7 +13515,7 @@
       "SUBMITTED": "Gracias — sus respuestas se han enviado a su equipo asistencial.",
       "SUBMIT_ERROR": "No se pudieron enviar sus respuestas. Inténtelo de nuevo.",
       "NONE_OPEN_TITLE": "No hay ningún cribado abierto ahora",
-      "NONE_OPEN_DESC": "Su equipo asistencial abre un cribado para usted durante el seguimiento posparto.",
+      "NONE_OPEN_DESC": "Los cribados aparecerán aquí cuando su equipo asistencial abra uno para usted.",
       "HISTORY": "Sus respuestas",
       "CARE_TEAM_ALERTED": "Se alertó a su equipo asistencial y se pondrán en contacto con usted.",
       "FOLLOW_UP_PLANNED": "Su equipo asistencial hará un seguimiento con usted.",
@@ -13860,7 +13976,8 @@
       "TPL_QUARANTINE": "Cuarentena de los dispositivos no conformes",
       "TPL_ADAPTIVE_MFA": "Doble autenticación adaptativa",
       "TPL_CREDENTIAL_ROTATION": "Renovación de las credenciales"
-    }
+    },
+    "CREDENTIAL_RATIO_HELP": "Autenticación de dos factores y recuperación: métodos verificados / métodos configurados."
   },
   "EDUCATION": {
     "TITLE": "Educación del paciente",
@@ -13947,7 +14064,9 @@
     "PICK_HOSPITAL": "Seleccione un hospital para consultar el progreso de los pacientes.",
     "SEARCH_SCOPE": "La búsqueda y los filtros se aplican a los recursos cargados.",
     "NO_MATCHES": "Ningún recurso coincide con los filtros.",
-    "EMPTY_HELP": "Añada un recurso en el hospital seleccionado o borre los filtros para consultar la biblioteca disponible."
+    "EMPTY_HELP": "Añada un recurso en el hospital seleccionado o borre los filtros para consultar la biblioteca disponible.",
+    "FILTER_EMPTY_HELP": "Cambie o borre los filtros para encontrar recursos.",
+    "READER_EMPTY_HELP": "Todavía no hay recursos. El equipo asistencial puede añadirlos a la biblioteca."
   },
   "ON_CALL": {
     "TITLE": "Turnos de guardia",
@@ -14211,7 +14330,8 @@
     "SAVE_FAILED": "No se pudo guardar el cambio.",
     "CANCEL": "Cancelar",
     "CLOSE": "Cerrar",
-    "REMOVE": "Quitar"
+    "REMOVE": "Quitar",
+    "SUBTITLE": "Consulte los cultivos y sus resultados. Abra un informe para leerlo. La edición depende de sus permisos."
   },
   "PATIENT_PHOTO": {
     "EDIT": "Editar la foto del paciente",
@@ -14408,6 +14528,7 @@
     "VT_RETIRE_CONFIRM": "¿Retirar el tipo de visita {{name}}?",
     "ACTIONS": "Acciones",
     "ACTIVE": "Activo",
+    "EXPIRED": "Vencida",
     "ALL": "Todos",
     "ANY_VISIT_TYPE": "Cualquier tipo de visita",
     "BLOCK": "Bloquear",
@@ -15866,6 +15987,7 @@
     "ADDENDUM_SAVED": "Complemento guardado bajo la nota de cuidados.",
     "ADDENDUM_FAILED": "No se pudo guardar el complemento.",
     "EMPTY_PATIENT": "Aún no hay notas de cuidados para este paciente.",
+    "NEW": "Nueva nota de cuidados",
     "TAB": "Notas de cuidados",
     "OPEN": "Notas"
   },
@@ -16057,7 +16179,8 @@
     "SELECTED_DOSE_HIDDEN": "La dosis seleccionada para {{patient}} · {{medication}} está oculta por la búsqueda. El formulario de administración sigue correspondiendo a esta dosis.",
     "MATERNITY_GUIDE": "Una vista clara del recorrido de atención materna",
     "CLEAR_SEARCH": "Borrar la búsqueda",
-    "MATERNITY_HINT": "Elija un área de atención y una lista de trabajo. Las alertas de riesgo y los requisitos de revisión se muestran en cada expediente."
+    "MATERNITY_HINT": "Elija un área de atención y una lista de trabajo. Las alertas de riesgo y los requisitos de revisión se muestran en cada expediente.",
+    "SEARCH_PLACEHOLDER": "Buscar pacientes"
   },
   "SPECIALIST_DASH": {
     "CONSULT_EYEBROW": "ATENCIÓN ESPECIALIZADA",
@@ -16958,7 +17081,7 @@
     "NEWBORN_BY_DOCTOR": "Un médico, o la matrona que atendió el parto, ingresa al recién nacido.",
     "BY_CLINICIAN": "Un médico o una matrona la ingresa.",
     "IN_BED": "en la cama {{bed}}.",
-    "NO_BED": "ingresado(a), sin cama: no aparece en el tablero de camas.",
+    "NO_BED": "Ingreso sin cama asignada: la estancia no aparece en el tablero de camas.",
     "BED": "Cama",
     "BED_PICK": "Elegir una cama",
     "ASSIGN_BED": "Asignar la cama",
@@ -17142,6 +17265,10 @@
     "RELEASED_TO_UNNAMED": "Comunicado a un padre, una madre o un tutor",
     "RESULT_CATEGORY": "Categoría del resultado: {{category}}",
     "FAMILY_SECTION_READ": "Parte consultada: {{section}}",
+    "FAMILY_GRANT_ACTIVE": "Con el acceso otorgado el {{given}}, todavía vigente",
+    "FAMILY_GRANT_REVOKED": "Con el acceso otorgado el {{given}}, retirado el {{ended}}",
+    "FAMILY_GRANT_EXPIRED": "Con el acceso otorgado el {{given}}, finalizado el {{ended}}",
+    "ROLE_NOT_RECORDED": "rol no registrado",
     "FAMILY_SECTION_APPOINTMENTS": "citas",
     "FAMILY_SECTION_MEDICATIONS": "medicamentos",
     "FAMILY_SECTION_LAB_RESULTS": "resultados de laboratorio",
@@ -17459,7 +17586,9 @@
       "PERINATAL_DEFINITION": "OMS: mortinatos a las {{weeks}} semanas completas o más y muertes neonatales precoces (días 0 a 6)",
       "STILLBIRTHS_WHO_DEFINITION": "Indicador OMS: sin signos de vida a las {{weeks}} semanas completas o más",
       "STILLBIRTHS_ICD_DEFINITION": "Nivel CIE: desde las {{weeks}} semanas completas"
-    }
+    },
+    "VERSION_REVISION": " · revisión {{revision}}",
+    "VERSION_PROVISIONAL": " · provisional"
   },
   "PATIENT_SAFETY": {
     "ARIA_LABEL": "Cabecera de seguridad del paciente",
@@ -17477,7 +17606,7 @@
     "BLOOD_GROUP": "Grupo sanguíneo",
     "NOT_DOCUMENTED": "No registrado",
     "ALLERGIES": "Alergias",
-    "NO_KNOWN_ALLERGIES": "Sin alergias conocidas",
+    "NO_KNOWN_ALLERGIES": "No hay alergias registradas",
     "HISTORY_HINT": "Antecedentes médicos personales (médico, enfermero o matrona). Aparecen en el resumen.",
     "HISTORY_ADD": "Registrar los antecedentes",
     "HISTORY_EDIT": "Modificar los antecedentes"
@@ -17673,7 +17802,9 @@
       "DOCUMENT_REQUIRED": "Enter the reference of the supporting document.",
       "REMOVE_CONFIRM": "Remove invoice {{invoice}} from this claim sheet?",
       "CANCEL_CONFIRM": "Cancel claim sheet {{number}}? Its shares will have to be claimed again.",
-      "ACTION_REQUIRED": "Fill in the fields marked."
+      "ACTION_REQUIRED": "Fill in the fields marked.",
+      "PERIOD_NOT_OVER": "El periodo aún no ha terminado: este bordereau podrá enviarse a partir del {{date}}.",
+      "AVAILABLE_PERIOD_HINT": "Solo las partes cuyos cuidados están fechados del {{from}} al {{to}} pueden ir en este bordereau; añada las demás a un bordereau de su propio periodo."
     },
     "BATCH_STATUS": {
       "DRAFT": "Draft",
@@ -17990,7 +18121,7 @@
     "CORRECTION": "Corrección del expediente",
     "PURPOSE": "Motivo de la solicitud",
     "DESCRIPTION": "Documento, fecha y corrección solicitada",
-    "FULL_RECORD": "Expediente completo",
+    "FULL_RECORD": "La copia incluye su historia en el centro seleccionado.",
     "SUBMIT": "Enviar solicitud",
     "SENT": "Su solicitud se ha registrado.",
     "HISTORY": "Mis solicitudes",
@@ -18016,6 +18147,7 @@
     "OLDEST": "La más antigua espera desde hace {{age}}",
     "OPEN_IN_BASKET": "Abrir la bandeja de entrada",
     "ACKNOWLEDGE": "Confirmar",
+    "AGE_DAYS": "{{days}} d {{hours}} h ({{date}})",
     "AGE_MINUTES": "{{minutes}} min",
     "AGE_HOURS": "{{hours}} h {{minutes}} min",
     "MARK_ONE": "{{count}} alerta urgente sin confirmar, en espera desde hace {{age}}",

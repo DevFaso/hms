@@ -809,3 +809,22 @@
   align-items: center;
   gap: 4px 6px;
 }
+
+/* r94: readable populated lists at desktop and phone widths. */
+.search-box {
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+.search-box input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.image-availability {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}

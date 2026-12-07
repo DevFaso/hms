@@ -136,7 +136,7 @@ class PharmacyServiceSupportTest {
         support.notifyDispensed(rx, patient(), pharmacy("Pharmacie Centrale"));
 
         verify(smsService).send("+22670000000",
-                "Bonjour Awa, votre ordonnance a été délivrée à Pharmacie Centrale. Merci.");
+                "Bonjour Awa, votre ordonnance a été délivrée à la Pharmacie Centrale. Merci.");
     }
 
     @Test
@@ -144,7 +144,7 @@ class PharmacyServiceSupportTest {
     void receiptDoesNotSayReadyForPickup() {
         support.notifyDispensed(rx, patient(), pharmacy("Pharmacie Centrale"));
 
-        verify(smsService, never()).send(anyString(), contains("prête"));
+        verify(smsService, never()).send(anyString(), contains("retirer votre ordonnance"));
     }
 
     @Test
@@ -313,7 +313,7 @@ class PharmacyServiceSupportTest {
         support.notifyReadyForCollection(rx, patient(), pharmacy("Pharmacie Centrale"));
 
         verify(smsService).send("+22670000000",
-                "Bonjour Awa, votre ordonnance est prête à être retirée à Pharmacie Centrale. Merci.");
+                "Bonjour Awa, vous pouvez retirer votre ordonnance à la Pharmacie Centrale. Merci.");
     }
 
     @Test
@@ -332,7 +332,7 @@ class PharmacyServiceSupportTest {
         verify(smsService).send("+22670000000",
                 "Hello Awa, your prescription is ready for collection at Central. Thank you.");
         verify(smsService).send("+22670000001",
-                "Hola Awa, su receta está lista para recoger en Central. Gracias.");
+                "Hola Awa, puede recoger su receta en Central. Gracias.");
     }
 
     @Test
@@ -342,10 +342,10 @@ class PharmacyServiceSupportTest {
         support.notifyReadyReminder(rx, patient(), pharmacy("Pharmacie Centrale"));
 
         verify(smsService).send("+22670000000",
-                "Bonjour Awa, votre ordonnance n'est plus prête à être retirée à Pharmacie Centrale. "
+                "Bonjour Awa, vous ne pouvez plus retirer votre ordonnance à la Pharmacie Centrale. "
                         + "Veuillez contacter la pharmacie avant de vous déplacer.");
         verify(smsService).send("+22670000000",
-                "Bonjour Awa, votre ordonnance vous attend toujours à Pharmacie Centrale. Merci.");
+                "Bonjour Awa, votre ordonnance vous attend toujours à la Pharmacie Centrale. Merci.");
     }
 
     @Test
@@ -357,7 +357,7 @@ class PharmacyServiceSupportTest {
         support.notifyReadyForCollection(rx, p, pharmacy("X"));
 
         verify(smsService).send("+22670000000",
-                "Bonjour , votre ordonnance est prête à être retirée à X. Merci.");
+                "Bonjour , vous pouvez retirer votre ordonnance à X. Merci.");
     }
 
     @Test
@@ -407,7 +407,7 @@ class PharmacyServiceSupportTest {
 
         verify(smsService).send("+22670000000",
                 "Bonjour Awa, un médicament de votre ordonnance n'est pas disponible à la pharmacie "
-                        + "de l'hôpital. Votre ordonnance a été envoyée à Pharmacie X.");
+                        + "de l'établissement. Votre ordonnance a été envoyée à la Pharmacie X.");
     }
 
     @Test
@@ -484,7 +484,7 @@ class PharmacyServiceSupportTest {
         p.setFirstName(null);
         support.notifyOutOfStock(rx, p, null);
         verify(smsService).send(anyString(),
-                eq("Bonjour , un médicament de votre ordonnance n'est pas disponible à la pharmacie de l'hôpital."));
+                eq("Bonjour , un médicament de votre ordonnance n'est pas disponible à la pharmacie de l'établissement."));
     }
 
     // ---------- notifyRefillReminder (T-39, G14) ----------

@@ -162,7 +162,7 @@ class ResultReviewServiceImplTest {
             lenient().when(released.isReleased()).thenReturn(true);
 
             when(labOrderRepository.findByOrderingStaff_IdAndHospital_Id(staffId, ACTING_HOSPITAL_ID)).thenReturn(List.of(order));
-            when(labResultRepository.findByLabOrder_Id(orderId)).thenReturn(List.of(released));
+            stubResults(orderId, released);
 
             List<DoctorResultQueueItemDTO> queue = service.getResultReviewQueue(userId, ACTING_HOSPITAL_ID);
             assertEquals(1, queue.size(), "queue for order status " + status);
@@ -218,7 +218,7 @@ class ResultReviewServiceImplTest {
         lenient().when(pending.isReleased()).thenReturn(false);
 
         when(labOrderRepository.findByOrderingStaff_IdAndHospital_Id(staffId, ACTING_HOSPITAL_ID)).thenReturn(List.of(order));
-        when(labResultRepository.findByLabOrder_Id(orderId)).thenReturn(List.of(released, pending));
+        stubResults(orderId, released, pending);
 
         List<DoctorResultQueueItemDTO> queue = service.getResultReviewQueue(userId, ACTING_HOSPITAL_ID);
 
@@ -280,7 +280,7 @@ class ResultReviewServiceImplTest {
 
         verify(labOrderRepository, never()).findByOrderingStaff_Id(any());
         verify(labOrderRepository, never()).findByOrderingStaff_IdAndHospital_Id(any(), any());
-        verify(labResultRepository, never()).findByLabOrder_Id(any());
+        verify(labResultRepository, never()).findWithOrderIdByLabOrderIds(any());
     }
 
     /**
@@ -312,7 +312,7 @@ class ResultReviewServiceImplTest {
 
         when(labOrderRepository.findByOrderingStaff_IdAndHospital_Id(staffId, ACTING_HOSPITAL_ID))
                 .thenReturn(List.of(order));
-        when(labResultRepository.findByLabOrder_Id(orderId)).thenReturn(List.of(released));
+        stubResults(orderId, released);
 
         List<DoctorResultQueueItemDTO> queue = service.getResultReviewQueue(userId, ACTING_HOSPITAL_ID);
 
@@ -355,7 +355,7 @@ class ResultReviewServiceImplTest {
         when(labResult.getResultDate()).thenReturn(LocalDateTime.now().minusHours(2));
 
         when(labOrderRepository.findByOrderingStaff_IdAndHospital_Id(staffId, ACTING_HOSPITAL_ID)).thenReturn(List.of(order));
-        when(labResultRepository.findByLabOrder_Id(orderId)).thenReturn(List.of(labResult));
+        stubResults(orderId, labResult);
 
         List<DoctorResultQueueItemDTO> result = service.getResultReviewQueue(userId, ACTING_HOSPITAL_ID);
 
@@ -399,7 +399,7 @@ class ResultReviewServiceImplTest {
         when(labResultMapper.severityFlagOf(labResult)).thenReturn("NORMAL");
 
         when(labOrderRepository.findByOrderingStaff_IdAndHospital_Id(staffId, ACTING_HOSPITAL_ID)).thenReturn(List.of(order));
-        when(labResultRepository.findByLabOrder_Id(orderId)).thenReturn(List.of(labResult));
+        stubResults(orderId, labResult);
 
         List<DoctorResultQueueItemDTO> result = service.getResultReviewQueue(userId, ACTING_HOSPITAL_ID);
 
@@ -477,7 +477,7 @@ class ResultReviewServiceImplTest {
         when(abnormalResult.getResultDate()).thenReturn(LocalDateTime.now().minusHours(1));
 
         when(labOrderRepository.findByOrderingStaff_IdAndHospital_Id(staffId, ACTING_HOSPITAL_ID)).thenReturn(List.of(order));
-        when(labResultRepository.findByLabOrder_Id(orderId)).thenReturn(List.of(normalResult, abnormalResult));
+        stubResults(orderId, normalResult, abnormalResult);
 
         List<DoctorResultQueueItemDTO> result = service.getResultReviewQueue(userId, ACTING_HOSPITAL_ID);
 
@@ -1111,7 +1111,7 @@ class ResultReviewServiceImplTest {
         when(result2.getResultDate()).thenReturn(LocalDateTime.now());
 
         when(labOrderRepository.findByOrderingStaff_IdAndHospital_Id(staffId, ACTING_HOSPITAL_ID)).thenReturn(List.of(order));
-        when(labResultRepository.findByLabOrder_Id(orderId)).thenReturn(List.of(result1, result2));
+        stubResults(orderId, result1, result2);
 
         List<DoctorResultQueueItemDTO> results = service.getResultReviewQueue(userId, ACTING_HOSPITAL_ID);
 
@@ -1193,7 +1193,7 @@ class ResultReviewServiceImplTest {
         when(labResultMapper.severityFlagOf(result)).thenReturn("NORMAL");
 
         when(labOrderRepository.findByOrderingStaff_IdAndHospital_Id(staffId, ACTING_HOSPITAL_ID)).thenReturn(List.of(order));
-        when(labResultRepository.findByLabOrder_Id(order.getId())).thenReturn(List.of(result));
+        stubResults(order.getId(), result);
 
         List<DoctorResultQueueItemDTO> queue = service.getResultReviewQueue(userId, ACTING_HOSPITAL_ID);
 
@@ -1226,7 +1226,7 @@ class ResultReviewServiceImplTest {
         when(labResultMapper.severityFlagOf(result)).thenReturn("UNSPECIFIED");
 
         when(labOrderRepository.findByOrderingStaff_IdAndHospital_Id(staffId, ACTING_HOSPITAL_ID)).thenReturn(List.of(order));
-        when(labResultRepository.findByLabOrder_Id(order.getId())).thenReturn(List.of(result));
+        stubResults(order.getId(), result);
 
         List<DoctorResultQueueItemDTO> queue = service.getResultReviewQueue(userId, ACTING_HOSPITAL_ID);
 
@@ -1362,13 +1362,95 @@ class ResultReviewServiceImplTest {
         lenient().when(normal.getResultDate()).thenReturn(LocalDateTime.now());
 
         when(labOrderRepository.findByOrderingStaff_IdAndHospital_Id(staffId, ACTING_HOSPITAL_ID)).thenReturn(List.of(order));
-        when(labResultRepository.findByLabOrder_Id(order.getId())).thenReturn(List.of(normal, critical));
+        stubResults(order.getId(), normal, critical);
 
         List<DoctorResultQueueItemDTO> queue = service.getResultReviewQueue(userId, ACTING_HOSPITAL_ID);
 
         assertEquals(2, queue.size());
         assertEquals("CRITICAL", queue.get(0).getAbnormalFlag());
         assertEquals("NORMAL", queue.get(1).getAbnormalFlag());
+    }
+
+    // ========== QA D6001 (r94): bulk reads and the critical tile's count ==========
+
+    private LabOrder reviewableOrder(Patient patient) {
+        LabOrder order = mock(LabOrder.class);
+        lenient().when(order.getId()).thenReturn(UUID.randomUUID());
+        lenient().when(order.getStatus()).thenReturn(LabOrderStatus.RESULTED);
+        lenient().when(order.getPatient()).thenReturn(patient);
+        return order;
+    }
+
+    private LabResult releasedRow(AbnormalFlag flag, boolean paged) {
+        LabResult row = mock(LabResult.class);
+        lenient().when(row.getId()).thenReturn(UUID.randomUUID());
+        lenient().when(row.isReleased()).thenReturn(true);
+        lenient().when(row.getAbnormalFlag()).thenReturn(flag);
+        lenient().when(row.getResultDate()).thenReturn(LocalDateTime.now());
+        lenient().when(row.getCriticalNotifiedAt()).thenReturn(paged ? LocalDateTime.now().minusMinutes(5) : null);
+        return row;
+    }
+
+    @Test
+    void theQueueReadsEveryOrdersResultsInOneQuery_D6001() {
+        UUID userId = UUID.randomUUID();
+        UUID staffId = UUID.randomUUID();
+        givenStaffFor(userId, stubStaff(staffId));
+        Patient patient = mock(Patient.class);
+        lenient().when(patient.getId()).thenReturn(UUID.randomUUID());
+        List<LabOrder> orders = new java.util.ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            LabOrder order = reviewableOrder(patient);
+            orders.add(order);
+            stubResults(order.getId(), releasedRow(AbnormalFlag.NORMAL, false));
+        }
+        when(labOrderRepository.findByOrderingStaff_IdAndHospital_Id(staffId, ACTING_HOSPITAL_ID)).thenReturn(orders);
+
+        List<DoctorResultQueueItemDTO> queue = service.getResultReviewQueue(userId, ACTING_HOSPITAL_ID);
+
+        assertEquals(5, queue.size());
+        verify(labResultRepository, org.mockito.Mockito.times(1)).findWithOrderIdByLabOrderIds(any());
+        verify(labResultRepository, never()).findByLabOrder_Id(any());
+    }
+
+    /**
+     * The tile reads only the orders that still hold an unacknowledged result, in one bulk read, and counts by the
+     * panel's rule: graded CRITICAL, or paged as critical with the read-back still owed (graded ABNORMAL here).
+     */
+    @Test
+    void theCriticalCountReadsOnlyOrdersAwaitingAcknowledgementAndKeepsPagedRows_D6001() {
+        UUID userId = UUID.randomUUID();
+        UUID staffId = UUID.randomUUID();
+        givenStaffFor(userId, stubStaff(staffId));
+        Patient patient = mock(Patient.class);
+        lenient().when(patient.getId()).thenReturn(UUID.randomUUID());
+        LabOrder critical = reviewableOrder(patient);
+        LabOrder paged = reviewableOrder(patient);
+        LabOrder abnormal = reviewableOrder(patient);
+        stubResults(critical.getId(), releasedRow(AbnormalFlag.CRITICAL, false));
+        stubResults(paged.getId(), releasedRow(AbnormalFlag.ABNORMAL, true));
+        stubResults(abnormal.getId(), releasedRow(AbnormalFlag.ABNORMAL, false));
+        List<UUID> ids = List.of(critical.getId(), paged.getId(), abnormal.getId());
+        when(labResultRepository.findOrderIdsAwaitingAcknowledgement(eq(staffId), eq(ACTING_HOSPITAL_ID), any()))
+            .thenReturn(ids);
+        when(labOrderRepository.findAllById(ids)).thenReturn(List.of(critical, paged, abnormal));
+
+        assertEquals(2, service.countCriticalAwaitingReview(userId, ACTING_HOSPITAL_ID));
+        verify(labResultRepository, org.mockito.Mockito.times(1)).findWithOrderIdByLabOrderIds(any());
+        verify(labOrderRepository, never()).findByOrderingStaff_IdAndHospital_Id(any(), any());
+    }
+
+    @Test
+    void theCriticalCountIsZeroWithoutAnOrderAwaitingAcknowledgement_D6001() {
+        UUID userId = UUID.randomUUID();
+        UUID staffId = UUID.randomUUID();
+        givenStaffFor(userId, stubStaff(staffId));
+        when(labResultRepository.findOrderIdsAwaitingAcknowledgement(eq(staffId), eq(ACTING_HOSPITAL_ID), any()))
+            .thenReturn(List.of());
+
+        assertEquals(0, service.countCriticalAwaitingReview(userId, ACTING_HOSPITAL_ID));
+        assertEquals(0, service.countCriticalAwaitingReview(userId, null));
+        verify(labResultRepository, never()).findWithOrderIdByLabOrderIds(any());
     }
 
     // ========== getInboxItems(): note co-sign queue (P3 #20) ==========
@@ -1473,5 +1555,26 @@ class ResultReviewServiceImplTest {
         assertTrue(items.stream()
             .noneMatch(i -> "Encounter note awaiting co-signature".equals(i.getSubject())));
         org.mockito.Mockito.verifyNoInteractions(encounterNoteRepository);
+    }
+
+    /** The results each stubbed order holds, served by the queue's one bulk read. */
+    private final java.util.Map<UUID, List<LabResult>> stubbedResults = new java.util.HashMap<>();
+
+    /**
+     * The order's results, as the queue reads them: ONE bulk query for every order
+     * (findWithOrderIdByLabOrderIds), each row paired with its order's id.
+     */
+    private void stubResults(UUID orderId, LabResult... rows) {
+        stubbedResults.put(orderId, List.of(rows));
+        lenient().doAnswer(call -> {
+            java.util.Collection<UUID> ids = call.getArgument(0);
+            List<Object[]> pairs = new java.util.ArrayList<>();
+            for (UUID id : ids) {
+                for (LabResult row : stubbedResults.getOrDefault(id, List.of())) {
+                    pairs.add(new Object[]{id, row});
+                }
+            }
+            return pairs;
+        }).when(labResultRepository).findWithOrderIdByLabOrderIds(any());
     }
 }

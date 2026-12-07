@@ -2,6 +2,9 @@ import { PortalWriteDirective } from '../patient-portal/portal-write.directive';
 import { textMatches } from '../shared/person-search';
 import {
   Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
   inject,
   OnDestroy,
   OnInit,
@@ -174,6 +177,8 @@ function clinicianTarget(c: MessageableClinician): ChatTarget {
 })
 export class ChatComponent implements OnInit, OnDestroy {
   private readonly chatService = inject(ChatService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   private readonly userService = inject(UserService);
   private readonly patientPortal = inject(PatientPortalService);
   private readonly auth = inject(AuthService);
@@ -189,6 +194,8 @@ export class ChatComponent implements OnInit, OnDestroy {
   error = signal<string | null>(null);
 
   activeConversation = signal<ChatConversation | null>(null);
+  readonly mobileListVisible = signal(true);
+  private newConversationFromList = true;
   messageText = '';
   sendingMessage = signal(false);
 
@@ -316,6 +323,16 @@ export class ChatComponent implements OnInit, OnDestroy {
         this.selectConversation(conversation);
         return;
       }
+      // QA D6408 (r94): « Écrire » on the care team asks for a new conversation with that clinician. Nothing of
+      // the link is trusted but the id: the picker loads the caller's own recipient list (the care team and the
+      // clinicians of their visits and appointments) and the conversation opens only when the id is in it, under
+      // the name that list gives. An id not in it leaves the picker open.
+      // An inbox link (no `compose`) keeps its old behaviour below.
+      if (this.route?.snapshot?.queryParamMap?.get('compose') === '1') {
+        this.pendingRecipientId = withUser;
+        this.openNewConversation();
+        return;
+      }
     }
     if (this.route?.snapshot?.queryParamMap?.get('open') !== 'unread') {
       return;
@@ -324,7 +341,34 @@ export class ChatComponent implements OnInit, OnDestroy {
     if (unread) this.selectConversation(unread);
   }
 
+  showConversationList(): void {
+    this.mobileListVisible.set(true);
+    this.focusVisibleChatControl('.conv-item.active');
+  }
+
+  private focusVisibleChatControl(selector: string): void {
+    afterNextRender(
+      () => {
+        const host = this.host.nativeElement;
+        const target =
+          host.querySelector<HTMLElement>(selector) ??
+          host.querySelector<HTMLElement>('.conv-sidebar');
+        if (target?.getClientRects().length) target.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
   selectConversation(conv: ChatConversation): void {
+    // A draft belongs to the conversation it was typed in: switching to another person must never
+    // carry the text or the attachments over, or they would go to the wrong recipient.
+    if (this.activeConversation()?.conversationUserId !== conv.conversationUserId) {
+      this.messageText = '';
+      this.pendingAttachments.set([]);
+      this.attachmentError.set(null);
+    }
+    this.mobileListVisible.set(false);
+    this.focusVisibleChatControl('.mobile-conv-back');
     this.activeConversation.set(conv);
     this.showNewConversation.set(false);
     this.messages.set([]);
@@ -546,6 +590,8 @@ export class ChatComponent implements OnInit, OnDestroy {
   private newConversationOpener: HTMLElement | null = null;
 
   openNewConversation(): void {
+    this.newConversationFromList = this.mobileListVisible();
+    this.mobileListVisible.set(false);
     this.newConversationOpener = captureOpener();
     this.showNewConversation.set(true);
     this.userSearchTerm.set('');
@@ -559,10 +605,23 @@ export class ChatComponent implements OnInit, OnDestroy {
    * was left on the message area).
    */
   closeNewConversation(): void {
+    this.mobileListVisible.set(this.newConversationFromList);
     this.showNewConversation.set(false);
     const opener = this.newConversationOpener;
     this.newConversationOpener = null;
     setTimeout(() => restoreFocus(opener), 0);
+  }
+
+  /** QA D6408: the recipient a deep link asked for, opened once the trusted recipient list holds it. */
+  private pendingRecipientId: string | null = null;
+
+  /** Opens the conversation a deep link asked for, if the caller's own recipient list holds that id. */
+  private openPendingRecipient(): void {
+    const id = this.pendingRecipientId;
+    this.pendingRecipientId = null;
+    if (!id) return;
+    const target = this.availableUsers().find((u) => u.id === id);
+    if (target) this.startConversationWith(target);
   }
 
   loadUsers(): void {
@@ -596,10 +655,12 @@ export class ChatComponent implements OnInit, OnDestroy {
         });
         this.availableUsers.set(filtered.map(staffTarget));
         this.loadingUsers.set(false);
+        this.openPendingRecipient();
       },
       error: () => {
         this.toast.error(this.translate.instant('CHAT.USERS_LOAD_FAILED'));
         this.loadingUsers.set(false);
+        this.pendingRecipientId = null;
       },
     });
   }
@@ -649,6 +710,7 @@ export class ChatComponent implements OnInit, OnDestroy {
         .map(clinicianTarget);
       this.availableUsers.set(targets);
       this.loadingUsers.set(false);
+      this.openPendingRecipient();
       if (failures === 2) {
         this.toast.error(this.translate.instant('CHAT.RECIPIENTS_LOAD_FAILED'));
       } else if (failures === 1) {

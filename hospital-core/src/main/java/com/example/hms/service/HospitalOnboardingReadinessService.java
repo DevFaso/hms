@@ -72,7 +72,8 @@ public class HospitalOnboardingReadinessService {
         // QA r70 D3203: the administrator alone is not « personnel » ready to work.
         long staff = staffRepository.countActiveNonAdministratorsByHospitalId(hospitalId);
         Set<UUID> staffedDepartments = staffRepository.findDepartmentIdsWithActiveProviders(hospitalId);
-        long templates = sessionTemplateRepository.countByHospital_IdAndActiveTrue(hospitalId);
+        // QA D6305 (r94): the templates still in use today, as the template list's « Expiré » reads them.
+        long templates = sessionTemplateRepository.countInUseByHospital(hospitalId, HospitalCalendar.today(hospital));
         // Slots still to come on the hospital's own clock, as the patient lookup judges them.
         Set<UUID> departmentsWithSlots =
             slotPolicy.departmentsWithOpenSlots(hospitalId, HospitalCalendar.now(hospital));

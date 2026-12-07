@@ -180,7 +180,7 @@ class AuditEventTypeParamsReplayTest {
         void anUnknownPluralValueIsATranslatedBadRequest() throws Exception {
             mvc.perform(get("/audit-logs").param("eventTypes", "BOGUS").header("Accept-Language", "fr"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message", containsString("Type d'événement d'audit inconnu : BOGUS")));
+                .andExpect(jsonPath("$.message", containsString("Type d’événement d’audit inconnu : BOGUS")));
             verifyNoInteractions(auditRepository, scopeResolver);
         }
 

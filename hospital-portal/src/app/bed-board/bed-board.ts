@@ -1,3 +1,5 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
+import { EnumLabelService } from '../core/enum-label.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
@@ -64,6 +66,7 @@ import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.com
   selector: 'app-bed-board',
   standalone: true,
   imports: [
+    DateTimePipe,
     ConfirmDialogComponent,
     ReasonDialogComponent,
     SubmitGuardDirective,
@@ -92,8 +95,25 @@ export class BedBoardComponent implements OnInit {
   private readonly urgentAlerts = inject(UrgentAlertsService);
 
   private readonly translate = inject(TranslateService);
+  private readonly enumLabels = inject(EnumLabelService);
   private readonly hospitalService = inject(HospitalService);
   private readonly router = inject(Router);
+  roomLabel(room: string | null | undefined): string {
+    const value = room?.trim();
+    if (!value) return this.translate.instant('BED_BOARD.NO_ROOM');
+    if (/^(salle|chambre|room|bay|sala|habitación)\b/iu.test(value)) return value;
+    return this.translate.instant('BED_BOARD.ROOM', { room: value });
+  }
+
+  showWardType(ward: WardBoard): boolean {
+    const label = this.enumLabels.transform(ward.wardType, 'wardType');
+    return (
+      label.trim().localeCompare(ward.wardName.trim(), this.translate.currentLang || 'fr', {
+        sensitivity: 'base',
+      }) !== 0
+    );
+  }
+
   readonly isNetworkView = computed(
     () => this.roleContext.isSuperAdmin() && this.roleContext.globalView(),
   );

@@ -1,3 +1,4 @@
+import { FiscalNoticeComponent } from '../shared/fiscal-notice/fiscal-notice.component';
 import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
 import { map } from 'rxjs';
 import {
@@ -118,6 +119,7 @@ type LotsState = 'loading' | 'failed' | 'ready';
     ServerTimePipe,
     CountUnitPipe,
     DateTimePipe,
+    FiscalNoticeComponent,
   ],
   templateUrl: './counter-sale.html',
   changeDetection: ChangeDetectionStrategy.Eager,

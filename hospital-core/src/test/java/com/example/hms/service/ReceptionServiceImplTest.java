@@ -493,6 +493,34 @@ class ReceptionServiceImplTest {
         }
 
         @Test
+        @DisplayName("QA D6201: a visit carried from an earlier day says its day, and the summary counts it by the same rule")
+        void carriedOverVisitsAreFlaggedWithTheirDay_D6201() {
+            Encounter lateWalkIn = makeWalkInEncounter(EncounterStatus.ARRIVED);
+            when(lateWalkIn.getEncounterDate()).thenReturn(today.minusDays(8).atTime(3, 29));
+            Appointment oldAppt = makeAppointment(AppointmentStatus.SCHEDULED);
+            when(oldAppt.getAppointmentDate()).thenReturn(today.minusDays(2));
+            Encounter oldCheckIn = makeEncounter(EncounterStatus.ARRIVED, oldAppt);
+            Appointment todays = makeAppointment(AppointmentStatus.SCHEDULED);
+            when(todays.getAppointmentDate()).thenReturn(today);
+            when(appointmentRepo.findByHospital_IdAndAppointmentDate(hospitalId, today)).thenReturn(List.of(todays));
+            when(encounterRepo.findOpenStartedBefore(eq(hospitalId), eq(today.atStartOfDay()), any()))
+                    .thenReturn(List.of(lateWalkIn, oldCheckIn));
+            when(encounterRepo.findByAppointmentIdIn(any())).thenReturn(List.of(oldCheckIn));
+            when(encounterRepo.findWalkInsForHospitalAndPeriod(eq(hospitalId), any(), any()))
+                    .thenReturn(Collections.emptyList());
+            stubEmptyInsuranceAndInvoices();
+
+            List<ReceptionQueueItemDTO> queue = service.getQueue(today, hospitalId, "ALL", null, null);
+
+            assertThat(queue).filteredOn(ReceptionQueueItemDTO::isCarriedOver)
+                    .extracting(ReceptionQueueItemDTO::getVisitDate)
+                    .containsExactlyInAnyOrder(today.minusDays(8), today.minusDays(2));
+            assertThat(queue).filteredOn(i -> !i.isCarriedOver())
+                    .extracting(ReceptionQueueItemDTO::getVisitDate).containsExactly(today);
+            assertThat(service.getDashboardSummary(today, hospitalId).getCarriedOverCount()).isEqualTo(2);
+        }
+
+        @Test
         @DisplayName("QA D1021: a past day shows only what happened on it (no carry-over query)")
         void aPastDayCarriesNothingOver_D1021() {
             LocalDate yesterday = today.minusDays(1);
@@ -2147,7 +2175,7 @@ class ReceptionServiceImplTest {
                 assertThatThrownBy(() -> service.updateEncounterStatus(
                         encounterId, EncounterStatus.ARRIVED, hospitalId, "receptionist1"))
                     .isInstanceOf(com.example.hms.exception.BusinessException.class)
-                    .hasMessage("Cette visite est déjà au statut Parti sans être vu ; elle ne se rouvre pas d'ici.");
+                    .hasMessage("Cette visite est déjà au statut Parti(e) sans être vu(e) ; elle ne se rouvre pas d’ici.");
                 org.springframework.context.i18n.LocaleContextHolder.setLocale(java.util.Locale.forLanguageTag("es"));
                 assertThatThrownBy(() -> service.updateEncounterStatus(
                         encounterId, EncounterStatus.ARRIVED, hospitalId, "receptionist1"))

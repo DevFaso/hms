@@ -1,3 +1,4 @@
+import { formatDate } from '@angular/common';
 import { emptyPartnerSmsConsent } from '../shared/partner-sms-consent/partner-sms-consent';
 import { PrintLabelService } from '../services/print-label.service';
 import { EncounterResponse, EncounterService } from '../services/encounter.service';
@@ -170,6 +171,30 @@ describe('PrescriptionsComponent — SMS dispatch modal', () => {
 
   // QA D912 (#967 review): the reopened chip passed an empty email although
   // the row carries the patient's.
+  it('r94: exposes the dispensed total and original creation timestamp in the list', () => {
+    spyOn(component, 'countInTab').and.callFake((tab) => (tab === 'dispensed' ? 43 : 0));
+    component.loading.set(false);
+    component.filtered.set([
+      {
+        id: 'date-r94',
+        createdAt: '2026-11-02T10:15:00',
+        status: 'DISPENSED',
+      } as PrescriptionResponse,
+    ]);
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement
+        .querySelector('[data-testid="rx-dispensed-summary"] .card-value')
+        .textContent.trim(),
+    ).toBe('43');
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="rx-created-date"]').textContent,
+    ).toContain('2026');
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="rx-created-date"]').textContent,
+    ).toContain(formatDate(new Date('2026-11-02T10:15:00Z'), 'shortTime', 'en-US'));
+  });
+
   it('falls back to the row phone on a reopened prescription chip (QA D912)', () => {
     // The re-test: Fatimata Zongo has a phone and no email.
     component.openEdit({

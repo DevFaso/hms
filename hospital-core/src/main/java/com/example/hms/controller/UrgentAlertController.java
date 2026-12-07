@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -76,6 +77,21 @@ public class UrgentAlertController {
         boolean administrator = roleValidator.isHospitalAdmin(userId, hospitalId);
         boolean doctor = isDoctorAt(userId, hospitalId);
         return ResponseEntity.ok(overview.incidents(userId, hospitalId, administrator, doctor));
+    }
+
+    /**
+     * QA D6007 (r94): whether the register opens for the caller here. The menu asks it before offering the entry to
+     * a doctor, since only the médecin-chef among the doctors reads the register.
+     */
+    @GetMapping(value = "/incidents/access", consumes = MediaType.ALL_VALUE)
+    @PreAuthorize(REGISTER_READERS)
+    @Operation(summary = "Whether the caller reads the register of unresolved urgent alerts at the acting hospital")
+    public ResponseEntity<Map<String, Boolean>> incidentsAccess(Authentication auth) {
+        UUID userId = requireUserId(auth);
+        UUID hospitalId = authUtils.resolveHospitalScope(auth, null, null, false);
+        boolean readable = hospitalId != null && overview.canReadRegister(userId, hospitalId,
+            roleValidator.isHospitalAdmin(userId, hospitalId), isDoctorAt(userId, hospitalId));
+        return ResponseEntity.ok(Map.of("canRead", readable));
     }
 
     private boolean isDoctorAt(UUID userId, UUID hospitalId) {

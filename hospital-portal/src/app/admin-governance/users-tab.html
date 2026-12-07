@@ -66,9 +66,7 @@
                 {{ 'ADMIN_GOV.AGE_DAYS' | plural: row.passwordAgeDays }}
               </td>
               <td>
-                {{
-                  row.rotationDueOn ? (row.rotationDueOn | serverTime | date: 'mediumDate') : '—'
-                }}
+                {{ row.rotationDueOn ? (row.rotationDueOn | serverTime | dateTime: 'date') : '—' }}
               </td>
               <td [class.overdue]="row.daysUntilDue < 0">{{ row.daysUntilDue }}</td>
               <td>

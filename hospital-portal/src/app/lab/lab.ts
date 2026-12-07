@@ -1,3 +1,4 @@
+import { RangePagerComponent } from '../shared/range-pager/range-pager.component';
 import { PersonNamePipe } from '../shared/pipes/person-name.pipe';
 import { MicroCultureResponse, MicroService } from '../services/micro.service';
 import { textMatches, rankPeopleByName } from '../shared/person-search';
@@ -102,6 +103,7 @@ const CANCELLABLE_BY_LAB = new Set(['ORDERED', 'PENDING', 'COLLECTED', 'RECEIVED
   selector: 'app-lab',
   standalone: true,
   imports: [
+    RangePagerComponent,
     PatientSafetyHeaderComponent,
     DateTimePipe,
     ListEscapeDirective,
@@ -168,6 +170,12 @@ export class LabComponent implements OnInit {
 
   orders = signal<LabOrderResponse[]>([]);
   filtered = signal<LabOrderResponse[]>([]);
+  readonly orderPageSize = 20;
+  readonly orderPage = signal(0);
+  readonly pagedOrders = computed(() => {
+    const start = this.orderPage() * this.orderPageSize;
+    return this.filtered().slice(start, start + this.orderPageSize);
+  });
   searchTerm = '';
   loading = signal(true);
   selectedOrder = signal<LabOrderResponse | null>(null);
@@ -518,6 +526,8 @@ export class LabComponent implements OnInit {
       const tab = this.isPending(order) ? 'pending' : this.isCompleted(order) ? 'completed' : 'all';
       this.setTab(tab);
     }
+    const index = this.filtered().findIndex((row) => row.id === id);
+    this.orderPage.set(Math.max(0, Math.floor(index / this.orderPageSize)));
     this.viewOrder(order);
   }
 
@@ -1085,7 +1095,8 @@ export class LabComponent implements OnInit {
       next: (list) => {
         this.orders.set(list);
         this.computeStats(list);
-        this.applyFilter();
+        // A reload after an action keeps the page the user is on (clamped to the new list).
+        this.applyFilter(false);
         this.loading.set(false);
         this.openLinkedOrder(list);
       },
@@ -1122,7 +1133,7 @@ export class LabComponent implements OnInit {
     this.applyFilter();
   }
 
-  applyFilter(): void {
+  applyFilter(resetPage = true): void {
     let list = this.orders();
     const tab = this.activeTab();
     if (tab === 'pending') {
@@ -1143,6 +1154,13 @@ export class LabComponent implements OnInit {
     const priorityRank = (order: LabOrderResponse): number =>
       order.priority === 'STAT' ? 0 : order.priority === 'URGENT' ? 1 : 2;
     this.filtered.set([...list].sort((a, b) => priorityRank(a) - priorityRank(b)));
+    const lastPage = Math.max(0, Math.ceil(this.filtered().length / this.orderPageSize) - 1);
+    this.orderPage.set(resetPage ? 0 : Math.min(this.orderPage(), lastPage));
+  }
+
+  setOrderPage(page: number): void {
+    const pages = Math.max(1, Math.ceil(this.filtered().length / this.orderPageSize));
+    if (page >= 0 && page < pages) this.orderPage.set(page);
   }
 
   /** Invalidates every drawer request, including a previous opening of the same order. */

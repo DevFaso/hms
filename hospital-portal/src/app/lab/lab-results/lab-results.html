@@ -35,7 +35,7 @@
       <span class="material-symbols-outlined card-icon completed">verified</span>
       <div class="card-info">
         <span class="card-value">{{ stats().released }}</span>
-        <span class="card-label">{{ 'LAB_RESULTS.RELEASED' | translate }}</span>
+        <span class="card-label">{{ 'LAB_RESULTS.RELEASED_LIST' | translate }}</span>
       </div>
     </div>
     <div class="summary-card">
@@ -78,10 +78,10 @@
       class="tab"
       [class.active]="activeTab() === 'released'"
       (click)="setTab('released')"
-      [title]="'LAB_RESULTS.RELEASED' | translate"
+      [title]="'LAB_RESULTS.RELEASED_LIST' | translate"
       [attr.aria-pressed]="activeTab() === 'released'"
     >
-      {{ 'LAB_RESULTS.RELEASED' | translate }} ({{ stats().released }})
+      {{ 'LAB_RESULTS.RELEASED_LIST' | translate }} ({{ stats().released }})
     </button>
     <button
       class="tab"

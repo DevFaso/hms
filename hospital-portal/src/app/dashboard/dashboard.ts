@@ -1,3 +1,7 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
+import { personInitials } from '../shared/person-initials';
+import { CollectionValuesComponent } from './collection-values/collection-values.component';
+import { foldSearchText } from '../shared/person-search';
 import { PortalWriteDirective } from '../patient-portal/portal-write.directive';
 import { ElapsedPipe } from '../shared/pipes/elapsed.pipe';
 import { LabValuePipe, LabRangePipe } from '../shared/pipes/lab-value.pipe';
@@ -15,7 +19,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { CfaPipe } from '../shared/pipes/cfa.pipe';
 import { Router, RouterLink, Routes } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
@@ -23,6 +27,8 @@ import { HospitalService } from '../services/hospital.service';
 import { PermissionService } from '../core/permission.service';
 import { AppointmentService, AppointmentResponse } from '../services/appointment.service';
 import { BillingService, BillingInvoiceResponse } from '../services/billing.service';
+import { CashSessionService } from '../services/cash-session.service';
+import { actionRoles } from '../core/action-permissions';
 import { PatientService, PatientResponse } from '../services/patient.service';
 import {
   DashboardService,
@@ -104,6 +110,7 @@ import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { ClockTimePipe } from '../shared/pipes/clock-time.pipe';
 import { MeasurePipe } from '../shared/pipes/measure.pipe';
 import { patientSearchState } from '../shared/patient-search-handoff';
+import { countLabOrdersIn, isOpenLabOrderState } from '../lab/shared/lab-order-state';
 // ── Local interfaces ────────────────────────────────────────────────────────
 
 interface QuickAction {
@@ -151,6 +158,19 @@ interface NavTile {
 
 export { currentMedications };
 
+/** QA D6105 (r94): the lab-ops summary's per-status counts, keyed by the order status they count. */
+export function labOpsStatusCounts(s: LabOpsSummary): Record<string, number> {
+  return {
+    ORDERED: s.statusOrdered ?? 0,
+    PENDING: s.statusPending ?? 0,
+    COLLECTED: s.statusCollected ?? 0,
+    RECEIVED: s.statusReceived ?? 0,
+    IN_PROGRESS: s.statusInProgress ?? 0,
+    RESULTED: s.statusResulted ?? 0,
+    VERIFIED: s.statusVerified ?? 0,
+  };
+}
+
 /**
  * QA D4906 (r82): the « Alertes de sécurité » tile counts the critical laboratory results AND the urgent alerts of
  * the escalation ladder that wait on the reader. It read 1 (and 0 for the médecin-chef) beside a banner of 17 (and 7)
@@ -177,6 +197,8 @@ export function safetyAlertsCard(
   selector: 'app-dashboard',
   standalone: true,
   imports: [
+    DateTimePipe,
+    CollectionValuesComponent,
     PortalWriteDirective,
     ElapsedPipe,
     MeasurePipe,
@@ -189,7 +211,6 @@ export function safetyAlertsCard(
     ServerTimePipe,
     CommonModule,
     RouterLink,
-    DatePipe,
     TranslateModule,
     PluralKeyPipe,
     DoctorWorklistComponent,
@@ -209,6 +230,13 @@ export function safetyAlertsCard(
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DashboardComponent implements OnInit, OnDestroy {
+  private readonly wardLabels = inject(EnumLabelService);
+  showWardSubtype(name: string, type: string): boolean {
+    return (
+      !!type && foldSearchText(name) !== foldSearchText(this.wardLabels.transform(type, 'wardType'))
+    );
+  }
+
   // ── DI ───────────────────────────────────────────────────────
   private readonly auth = inject(AuthService);
   private readonly enumLabels = inject(EnumLabelService);
@@ -216,6 +244,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   readonly permissions = inject(PermissionService);
   private readonly appointmentService = inject(AppointmentService);
   private readonly billingService = inject(BillingService);
+  private readonly cashSessions = inject(CashSessionService);
   private readonly patientService = inject(PatientService);
   private readonly router = inject(Router);
   private readonly dashboardService = inject(DashboardService);
@@ -312,12 +341,15 @@ export class DashboardComponent implements OnInit, OnDestroy {
   readonly labPendingCount = computed(() => {
     const s = this.labOpsSummary();
     if (!s) return null;
-    return (
-      (s.statusOrdered ?? 0) +
-      (s.statusPending ?? 0) +
-      (s.statusCollected ?? 0) +
-      (s.statusReceived ?? 0)
-    );
+    // QA D6105 (r94): the lab page's « En cours »: every state the laboratory still owes, validation included,
+    // read through the lab page's own state vocabulary (it read 21 here and 24 there).
+    return countLabOrdersIn(labOpsStatusCounts(s), isOpenLabOrderState);
+  });
+  /** QA D6105 (r94): the lab page's « En attente de validation » card, by the same rule. */
+  readonly labAwaitingValidationCount = computed(() => {
+    const s = this.labOpsSummary();
+    if (!s) return null;
+    return countLabOrdersIn(labOpsStatusCounts(s), (state) => state === 'AWAITING_VALIDATION');
   });
 
   // ── Work-queue counts (role audit D1 + D2) ────────────────
@@ -523,9 +555,21 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   // ── Billing snapshot (fallback view: accountant / billing specialist) ──
   billingRecentInvoices = signal<BillingInvoiceResponse[]>([]);
+  /** QA D6202 (r94): the overdue invoices themselves, listed under the « Factures en retard » count. */
+  billingOverdueInvoices = signal<BillingInvoiceResponse[]>([]);
   billingOverdueCount = signal(0);
   billingOverdueTotal = signal(0);
   billingSnapshotLoaded = signal(false);
+  /**
+   * QA D6207 (r94): tills still open from a business day already over, for the roles that supervise
+   * the tills (« Caisses du jour »); null until read, or when the role does not supervise them.
+   */
+  tillsLeftOpen = signal<number | null>(null);
+  /** QA D6200 (r94): the overdue worklist is read only by the roles its endpoint admits. */
+  readonly canReadOverdue = (): boolean =>
+    this.roleContext.hasAnyActiveRole(actionRoles('billingOverdueList'));
+  private readonly canSuperviseTills = (): boolean =>
+    this.roleContext.hasAnyActiveRole(actionRoles('cashSessionsSupervise'));
 
   // ── Patient Portal data ──────────────────────────────────────
   healthSummary = signal<HealthSummaryDTO | null>(null);
@@ -1236,6 +1280,23 @@ export class DashboardComponent implements OnInit, OnDestroy {
     return tiles.filter((tile) => this.canOpen(tile.route));
   });
 
+  /** QA D6207 (r94): the count of tills left open past their day, once read; none before. */
+  private tillsLeftOpenCards(): StatCard[] {
+    const count = this.tillsLeftOpen();
+    if (count === null) return [];
+    return [
+      {
+        key: 'tills_left_open',
+        label: this.t('DASHBOARD.TILLS_LEFT_OPEN'),
+        value: count,
+        icon: 'point_of_sale',
+        color: count > 0 ? '#dc2626' : '#64748b',
+        bgColor: count > 0 ? '#fee2e2' : '#f1f5f9',
+        route: '/billing/caisses',
+      },
+    ];
+  }
+
   // ── Hospital Admin stat cards (from summary API) ────────────
   hospitalAdminStatCards = computed<StatCard[]>(() => {
     this.langTick();
@@ -1277,6 +1338,17 @@ export class DashboardComponent implements OnInit, OnDestroy {
         icon: 'hotel',
         color: '#7c3aed',
         bgColor: '#ede9fe',
+        route: '/admissions',
+      },
+      // QA D6304 (r94): of the active stays, those with no bed: why « 20 admissions actives » sits beside the
+      // bed board's « 10 patients hospitalisés ».
+      {
+        key: 'admissions_without_bed',
+        label: this.t('DASHBOARD.ADMISSIONS_WITHOUT_BED'),
+        value: s.admissions.withoutBed ?? 0,
+        icon: 'airline_seat_flat',
+        color: (s.admissions.withoutBed ?? 0) > 0 ? '#d97706' : '#64748b',
+        bgColor: (s.admissions.withoutBed ?? 0) > 0 ? '#fef3c7' : '#f1f5f9',
         route: '/admissions',
       },
       {
@@ -1368,9 +1440,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
         bgColor: s.billing.overdueInvoices > 0 ? '#fee2e2' : '#f1f5f9',
         route: '/billing',
       },
+      ...this.tillsLeftOpenCards(),
       {
         key: 'open_balance',
-        label: this.t('DASHBOARD.OPEN_BALANCE'),
+        // QA D6312 (r94): the billing screen's « En suspens », by its own query and under its own word.
+        label: this.t('BILLING.OUTSTANDING'),
         // XOF through the same formatter as every other amount on this page — the
         // tile used to hard-code a dollar sign on a CFA franc balance.
         value: this.formatInvoiceAmount(s.billing.openBalanceTotal ?? 0),
@@ -2416,9 +2490,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.imagingPendingCount.set(null);
     this.imagingAwaitingReportCount.set(null);
     this.billingRecentInvoices.set([]);
+    this.billingOverdueInvoices.set([]);
     this.billingOverdueCount.set(0);
     this.billingOverdueTotal.set(0);
     this.billingSnapshotLoaded.set(false);
+    this.tillsLeftOpen.set(null);
     // The open snapshot is one patient's record at the hospital just left.
     this.closePatientSnapshot();
     // The tracker socket is subscribed per hospital
@@ -2617,8 +2693,6 @@ export class DashboardComponent implements OnInit, OnDestroy {
     // Title prefix
     if (this.auth.hasAnyRole(['ROLE_DOCTOR', 'ROLE_PHYSICIAN', 'ROLE_SURGEON'])) {
       this.userTitle.set(this.t('DASHBOARD.TITLE_DOCTOR'));
-    } else if (this.auth.hasAnyRole(['ROLE_MIDWIFE'])) {
-      this.userTitle.set(this.t('DASHBOARD.TITLE_MIDWIFE'));
     } else {
       this.userTitle.set('');
     }
@@ -2895,14 +2969,30 @@ export class DashboardComponent implements OnInit, OnDestroy {
         },
         error: () => done(),
       });
+      if (this.canReadOverdue()) {
+        pending++;
+        this.billingService.getOverdue().subscribe({
+          next: (overdue) => {
+            // QA D6202 (r94): the count and the rows under it are the same list.
+            this.billingOverdueInvoices.set(overdue);
+            this.billingOverdueCount.set(overdue.length);
+            this.billingOverdueTotal.set(
+              overdue.reduce((sum, inv) => sum + (inv.balanceDue ?? 0), 0),
+            );
+            this.billingSnapshotLoaded.set(true);
+            done();
+          },
+          error: () => done(),
+        });
+      }
+    }
+
+    // QA D6207 (r94): the tills left open past their day, counted for whoever supervises the tills.
+    if (this.canSuperviseTills()) {
       pending++;
-      this.billingService.getOverdue().subscribe({
-        next: (overdue) => {
-          this.billingOverdueCount.set(overdue.length);
-          this.billingOverdueTotal.set(
-            overdue.reduce((sum, inv) => sum + (inv.balanceDue ?? 0), 0),
-          );
-          this.billingSnapshotLoaded.set(true);
+      this.cashSessions.leftOpen().subscribe({
+        next: (rows) => {
+          this.tillsLeftOpen.set(Array.isArray(rows) ? rows.length : null);
           done();
         },
         error: () => done(),
@@ -3330,9 +3420,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   getPatientInitials(name: string): string {
-    const parts = (name ?? '').trim().split(' ');
-    if (parts.length >= 2) return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-    return (parts[0]?.[0] ?? '?').toUpperCase();
+    return personInitials(name);
   }
 
   getAvatarColor(name: string): string {

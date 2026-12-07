@@ -63,7 +63,7 @@
           @if (p.dateOfBirth) {
             <span class="meta-tag" data-testid="header-dob"
               ><span class="material-symbols-outlined">cake</span>
-              {{ p.dateOfBirth | serverTime | date: 'mediumDate' }}</span
+              {{ p.dateOfBirth | serverTime | dateTime: 'date' }}</span
             >
           }
           @if (hasBloodGroupContent(p.bloodGroup, p.bloodType)) {
@@ -291,7 +291,7 @@
           </div>
           <div class="info-row">
             <span class="label">{{ 'PATIENTS.REGISTERED' | translate }}</span><span class="value">{{
-              p.createdAt | serverTime | date: 'mediumDate'
+              p.createdAt | serverTime | dateTime: 'date'
             }}</span>
           </div>
         </div>
@@ -300,7 +300,9 @@
 
     <!-- QA D2203: the patient's SMS / e-mail choices, seen and recorded by the desk. -->
     @if (activeTab() === 'administration') {
-      <app-patient-channel-preferences [patientId]="p.id" />
+      <section class="info-card channel-preferences-card">
+        <app-patient-channel-preferences [patientId]="p.id" />
+      </section>
       <!-- QA D4803 (r82): a minor's family access and sharing, managed at the desk (no chart content). -->
       <app-guardian-access [patientId]="p.id" />
     }
@@ -488,7 +490,7 @@
               </div>
               <div class="info-row">
                 <span class="label">{{ 'PATIENTS.DOB' | translate }}</span><span class="value">{{
-                  p.dateOfBirth ? (p.dateOfBirth | serverTime | date: 'mediumDate') : '—'
+                  p.dateOfBirth ? (p.dateOfBirth | serverTime | dateTime: 'date') : '—'
                 }}</span>
               </div>
               <div class="info-row">
@@ -512,12 +514,14 @@
                   p.state | dash
                 }}</span>
               </div>
-              <div class="info-row">
-                <span class="label">{{ 'PATIENTS.ZIP_CODE' | translate }}</span><span
-                  class="value"
-                  >{{ p.zipCode || '—' }}</span
-                >
-              </div>
+              @if (p.zipCode?.trim()) {
+                <div class="info-row" data-testid="recorded-postcode">
+                  <span class="label">{{ 'PATIENTS.ZIP_CODE' | translate }}</span><span
+                    class="value"
+                    >{{ p.zipCode }}</span
+                  >
+                </div>
+              }
               <div class="info-row">
                 <span class="label">{{ 'PATIENTS.ADDRESS' | translate }}</span><span
                   class="value"
@@ -555,7 +559,7 @@
                         {{
                           'PATIENTS.ADDRESS_UNTIL'
                             | translate
-                              : { date: (entry.replacedAt | serverTime | date: 'mediumDate') }
+                              : { date: (entry.replacedAt | serverTime | dateTime: 'date') }
                         }}
                       </span>
                     </li>
@@ -627,7 +631,7 @@
               <div class="info-row">
                 <span class="label">{{ 'PATIENTS.REGISTERED' | translate }}</span><span
                   class="value"
-                  >{{ p.createdAt | serverTime | date: 'mediumDate' }}</span
+                  >{{ p.createdAt | serverTime | dateTime: 'date' }}</span
                 >
               </div>
             </div>
@@ -681,11 +685,16 @@
                     p.allergies ||
                       ((p.allergiesWithheld
                         ? 'CHART.ALLERGIES_WITHHELD'
-                        : 'PATIENTS.NOT_DOCUMENTED'
+                        : 'PATIENT_SAFETY.NO_KNOWN_ALLERGIES'
                       ) | translate)
                   }}</span
                 >
               </div>
+            }
+            @if (isFrontDeskOnly()) {
+              <p role="note" data-testid="medical-details-withheld">
+                {{ 'PATIENTS.CLINICAL_DETAILS_WITHHELD' | translate }}
+              </p>
             }
             <!-- RCPT-CLIN: the front desk sees no allergy row, so it is still told the list is withheld. -->
             @if (p.allergiesWithheld && (p.allergies || isFrontDeskOnly())) {
@@ -726,6 +735,20 @@
     <!-- ═══ Chart Review Tab ═══ -->
     <!-- QA D2583 (r65): the nursing care notes on the chart, each open to an addendum. -->
     @if (activeTab() === 'nursing-notes' && canReadNursingNotes()) {
+      <!-- QA D6008: the care note is written from the record, in the nurse station's own form. -->
+      @if (canCreateIn('nursing-notes')) {
+        <div class="tab-toolbar">
+          <a
+            class="btn-primary"
+            routerLink="/nurse-station"
+            [queryParams]="nurseStationQuery('care-note', 'nursing-notes')"
+            data-testid="record-care-note"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">edit_note</span>
+            {{ 'NURSING_NOTES.NEW' | translate }}
+          </a>
+        </div>
+      }
       <app-nursing-notes-panel
         [patientId]="p.id"
         [hospitalId]="scopedHospitalId()"
@@ -749,6 +772,20 @@
       </div>
     }
     @if (activeTab() === 'vitals' && canViewVitals() && vitalsScoped()) {
+      <!-- QA D6008: the vitals are recorded from the record, in the nurse station's own form. -->
+      @if (canCreateIn('vitals')) {
+        <div class="tab-toolbar">
+          <a
+            class="btn-primary"
+            routerLink="/nurse-station"
+            [queryParams]="nurseStationQuery('vitals', 'vitals')"
+            data-testid="record-vitals"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">monitor_heart</span>
+            {{ 'NURSE.RECORD_VITALS' | translate }}
+          </a>
+        </div>
+      }
       @if (vitalsWithheld()) {
         <p class="info-row" role="note" data-testid="vitals-withheld">
           {{ 'CHART.LIST_WITHHELD' | translate }}
@@ -991,7 +1028,7 @@
               @for (enc of encounters(); track enc.id) {
                 <tr>
                   <td class="date-cell">
-                    {{ enc.encounterDate | serverTime | date: 'mediumDate' }}
+                    {{ enc.encounterDate | serverTime | dateTime: 'date' }}
                   </td>
                   <td>
                     <span class="encounter-type">{{
@@ -1028,6 +1065,12 @@
 
     <!-- ═══ Appointments Tab ═══ -->
     @if (activeTab() === 'appointments') {
+      @if (isFrontDeskOnly()) {
+        <app-front-desk-visit-history [patientId]="patientId" [hospitalId]="scopedHospitalId()" />
+        <p class="section-hint" data-testid="appointment-history-scope">
+          {{ 'PATIENTS.APPOINTMENT_HISTORY_SCOPE' | translate }}
+        </p>
+      }
       @if (appointmentsLoading()) {
         <div class="loading-state">
           <div class="spinner"></div>
@@ -1050,7 +1093,7 @@
               @for (appt of appointments(); track appt.id) {
                 <tr>
                   <td class="date-cell">
-                    {{ appt.appointmentDate | serverTime | date: 'mediumDate' }}
+                    {{ appt.appointmentDate | serverTime | dateTime: 'date' }}
                   </td>
                   <td>{{ appt.startTime | clockTime }} – {{ appt.endTime | clockTime }}</td>
                   <td>{{ appt.staffName || '—' }}</td>

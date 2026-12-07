@@ -240,7 +240,7 @@
                   c.urgency | enumLabel: 'consultationUrgency'
                 }}</span>
               </td>
-              <td>{{ c.requestedAt ? (c.requestedAt | serverTime | date: 'mediumDate') : '—' }}</td>
+              <td>{{ c.requestedAt ? (c.requestedAt | serverTime | dateTime: 'date') : '—' }}</td>
               <td>
                 <span class="status-badge {{ getStatusClass(c.status) }}">{{
                   c.status | enumLabel: 'consultationStatus'

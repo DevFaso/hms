@@ -419,7 +419,9 @@
               }
               <div class="notif-content">
                 <p class="notif-msg">{{ n.message }}</p>
-                <span class="notif-time">{{ n.createdAt | serverTime | date: 'short' }}</span>
+                <span class="notif-time">{{
+                  n.createdAt | serverTime | dateTime: 'dateTime'
+                }}</span>
               </div>
               @if (!n.read) {
                 <span class="notif-unread-dot"></span>

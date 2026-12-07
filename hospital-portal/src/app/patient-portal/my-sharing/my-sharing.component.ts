@@ -7,7 +7,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import {
@@ -45,6 +45,13 @@ const FAMILY_SECTION_KEYS: Readonly<Record<string, string>> = {
   RECORDS: 'R70_PRIVACY.FAMILY_SECTION_RECORDS',
 };
 
+/** QA D6405 (r94): the access a family-access read was made under, by its state today. */
+const FAMILY_GRANT_KEYS: Readonly<Record<string, string>> = {
+  ACTIVE: 'R70_PRIVACY.FAMILY_GRANT_ACTIVE',
+  REVOKED: 'R70_PRIVACY.FAMILY_GRANT_REVOKED',
+  EXPIRED: 'R70_PRIVACY.FAMILY_GRANT_EXPIRED',
+};
+
 @Component({
   selector: 'app-my-sharing',
   standalone: true,
@@ -54,7 +61,6 @@ const FAMILY_SECTION_KEYS: Readonly<Record<string, string>> = {
     InlineDiscardAskComponent,
     ServerTimePipe,
     CommonModule,
-    DatePipe,
     EnumLabelPipe,
     FormsModule,
     TranslateModule,
@@ -172,6 +178,16 @@ export class MySharingComponent implements OnInit {
    */
   familySectionLabelKey(entry: AccessLogEntry): string | null {
     return (entry.accessedSection && FAMILY_SECTION_KEYS[entry.accessedSection]) || null;
+  }
+
+  /**
+   * QA D6405 (r94): the sentence naming the access a relative read under (given on, still open, withdrawn or
+   * ended on), or null when the server did not describe one.
+   */
+  familyGrantKey(entry: AccessLogEntry): string | null {
+    return (
+      (entry.grantStatus && entry.grantGivenAt && FAMILY_GRANT_KEYS[entry.grantStatus]) || null
+    );
   }
 
   /** Emergency overrides across the whole history, or 0 if unknown. */

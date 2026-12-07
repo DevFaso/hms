@@ -1,9 +1,12 @@
 <section class="refill-list" data-testid="refill-approval-list">
   <header class="refill-list__header">
     <a class="back-link" routerLink="/dashboard" [attr.aria-label]="'COMMON.BACK' | translate"
-      ><span aria-hidden="true">←</span></a
+      ><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span></a
     >
-    <h1>{{ 'REFILLS.QUEUE_TITLE' | translate }}</h1>
+    <div>
+      <app-pharmacy-eyebrow />
+      <h1>{{ 'REFILLS.QUEUE_TITLE' | translate }}</h1>
+    </div>
   </header>
 
   <nav class="refill-list__filters" role="tablist">
@@ -59,7 +62,7 @@
             @if (r.requestedAt) {
               <div>
                 <dt>{{ 'REFILLS.FIELD_REQUESTED_AT' | translate }}</dt>
-                <dd>{{ r.requestedAt | serverTime | date: 'short' }}</dd>
+                <dd>{{ r.requestedAt | serverTime | dateTime: 'dateTime' }}</dd>
               </div>
             }
             @if (r.preferredPharmacy) {

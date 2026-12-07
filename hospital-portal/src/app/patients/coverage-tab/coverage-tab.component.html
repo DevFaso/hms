@@ -70,8 +70,13 @@
                 }
               </td>
               <td>
-                {{ i.effectiveDate ? (i.effectiveDate | serverTime | date: 'mediumDate') : '—' }} —
-                {{ i.expirationDate ? (i.expirationDate | serverTime | date: 'mediumDate') : '…' }}
+                @if (i.effectiveDate || i.expirationDate) {
+                  {{ i.effectiveDate ? (i.effectiveDate | serverTime | dateTime: 'date') : '—' }}
+                  —
+                  {{ i.expirationDate ? (i.expirationDate | serverTime | dateTime: 'date') : '…' }}
+                } @else {
+                  <span data-testid="coverage-validity-empty">—</span>
+                }
               </td>
               <td>
                 @if (isExpired(i)) {
@@ -94,7 +99,7 @@
                     @if (i.verifiedByName) {
                       · {{ i.verifiedByName }}
                     }
-                    · {{ i.verifiedAt | serverTime | date: 'mediumDate' }}
+                    · {{ i.verifiedAt | serverTime | dateTime: 'date' }}
                   </span>
                 }
               </td>
@@ -162,7 +167,7 @@
                     | translate
                       : {
                           hospital: o.sourceHospitalName || '—',
-                          date: o.declaredOn | serverTime | date: 'mediumDate',
+                          date: o.declaredOn | serverTime | dateTime: 'date',
                         }
                 }}
               } @else {
@@ -190,11 +195,15 @@
               <div>
                 <dt>{{ 'COVERAGE.VALIDITY' | translate }}</dt>
                 <dd>
-                  {{ o.effectiveDate ? (o.effectiveDate | serverTime | date: 'mediumDate') : '—' }}
-                  —
-                  {{
-                    o.expirationDate ? (o.expirationDate | serverTime | date: 'mediumDate') : '…'
-                  }}
+                  @if (o.effectiveDate || o.expirationDate) {
+                    {{ o.effectiveDate ? (o.effectiveDate | serverTime | dateTime: 'date') : '—' }}
+                    —
+                    {{
+                      o.expirationDate ? (o.expirationDate | serverTime | dateTime: 'date') : '…'
+                    }}
+                  } @else {
+                    <span data-testid="coverage-validity-empty">—</span>
+                  }
                 </dd>
               </div>
             </dl>
@@ -245,7 +254,7 @@
               <td>{{ r.mri || r.registrationCode || '—' }}</td>
               <td>
                 {{
-                  r.registrationDate ? (r.registrationDate | serverTime | date: 'mediumDate') : '—'
+                  r.registrationDate ? (r.registrationDate | serverTime | dateTime: 'date') : '—'
                 }}
               </td>
               <td>

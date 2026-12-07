@@ -185,8 +185,8 @@
                   }
                 </td>
                 <td>
-                  {{ e.startDate ? (e.startDate | serverTime | date: 'shortDate') : '—' }} —
-                  {{ e.endDate ? (e.endDate | serverTime | date: 'shortDate') : '…' }}
+                  {{ e.startDate ? (e.startDate | serverTime | dateTime: 'tableDate') : '—' }} —
+                  {{ e.endDate ? (e.endDate | serverTime | dateTime: 'tableDate') : '…' }}
                   @if (e.daysSupply) {
                     <span class="muted"
                       >({{
@@ -219,7 +219,7 @@
                     {{ ' '
                     }}<span class="muted" [attr.data-testid]="'mh-signed-' + e.entryId"
                       >{{ 'PRESCRIPTIONS.SIGNED_AT' | translate }}
-                      {{ e.signedAt | serverTime | date: 'short' }}</span
+                      {{ e.signedAt | serverTime | dateTime: 'dateTime' }}</span
                     >
                   }
                   @if (isForeignRow(e)) {
@@ -292,7 +292,7 @@
                       <span class="muted">{{ f.strength }}</span>
                     }
                   </td>
-                  <td>{{ f.fillDate ? (f.fillDate | serverTime | date: 'mediumDate') : '—' }}</td>
+                  <td>{{ f.fillDate ? (f.fillDate | serverTime | dateTime: 'date') : '—' }}</td>
                   <td>
                     {{ f.quantityDispensed ?? '—' | countUnit: f.quantityUnit }}
                     @if (f.daysSupply) {
@@ -311,7 +311,7 @@
                   <td>
                     {{
                       f.expectedDepletionDate
-                        ? (f.expectedDepletionDate | serverTime | date: 'mediumDate')
+                        ? (f.expectedDepletionDate | serverTime | dateTime: 'date')
                         : '—'
                     }}
                   </td>

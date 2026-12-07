@@ -189,6 +189,31 @@ describe('BedBoardComponent', () => {
     component = TestBed.createComponent(BedBoardComponent).componentInstance;
   });
 
+  it('avoids duplicated location words while retaining codes, types and locale distinctions', () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('fr', {
+      BED_BOARD: { ROOM: 'Chambre {{room}}', NO_ROOM: 'Sans chambre' },
+      PORTAL: { ENUM: { WARD_TYPE: { SURGICAL: 'Chirurgie', GENERAL: 'Médecine générale' } } },
+    });
+    translate.use('fr');
+    expect(component.roomLabel('Salle A1')).toBe('Salle A1');
+    expect(component.roomLabel(' chambre B ')).toBe('chambre B');
+    expect(component.roomLabel('A1')).toBe('Chambre A1');
+    expect(component.roomLabel(null)).toBe('Sans chambre');
+    expect(component.roomLabel(' ')).toBe('Sans chambre');
+    const ward = { ...board().wards[0], wardType: 'SURGICAL' as const, wardName: 'CHIRURGIE' };
+    expect(component.showWardType(ward)).toBeFalse();
+    expect(component.showWardType({ ...ward, wardName: 'Chirurgie pédiatrique' })).toBeTrue();
+    translate.setTranslation('en', {
+      BED_BOARD: { ROOM: 'Room {{room}}' },
+      PORTAL: { ENUM: { WARD_TYPE: { SURGICAL: 'Surgery' } } },
+    });
+    translate.use('en');
+    expect(component.roomLabel('Room B')).toBe('Room B');
+    expect(component.roomLabel('B')).toBe('Room B');
+    expect(component.showWardType(ward)).toBeTrue();
+  });
+
   it('should create', () => {
     expect(component).toBeTruthy();
   });

@@ -15,7 +15,7 @@
       @if (lastRefreshed()) {
         <span class="meta-muted"
           >{{ 'TRACKER.UPDATED' | translate }}
-          {{ lastRefreshed() | serverTime | date: 'shortTime' }}</span
+          {{ lastRefreshed() | serverTime | dateTime: 'time' }}</span
         >
       }
       <button type="button" class="btn-refresh" (click)="refresh()" [disabled]="loading()">
@@ -120,6 +120,7 @@
 
   <!-- Kanban columns -->
   @if (board()) {
+    <p class="board-scroll-hint">{{ 'TRACKER.SCROLL_STAGES' | translate }}</p>
     <div
       class="tracker-board"
       tabindex="0"

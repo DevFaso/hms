@@ -168,11 +168,11 @@
                         : row.scopeDescription
                     }}</span>
                   </td>
-                  <td>{{ row.requestedOn | serverTime | date: 'mediumDate' }}</td>
-                  <td>{{ (row.dueOn | serverTime | date: 'mediumDate') || '—' }}</td>
+                  <td>{{ row.requestedOn | serverTime | dateTime: 'date' }}</td>
+                  <td>{{ (row.dueOn | serverTime | dateTime: 'date') || '—' }}</td>
                   @if (activeStatus() !== 'PENDING') {
                     <td>
-                      {{ row.decidedAt | serverTime | date: 'mediumDate' }}
+                      {{ row.decidedAt | serverTime | dateTime: 'date' }}
                       @if (row.decidedByName) {
                         · {{ row.decidedByName }}
                       }

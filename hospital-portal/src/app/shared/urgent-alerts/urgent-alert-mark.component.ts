@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { UrgentAlertsService } from '../../services/urgent-alerts.service';
 import { urgentAlertAge } from './urgent-alert-age';
 
@@ -61,6 +61,7 @@ import { urgentAlertAge } from './urgent-alert-age';
 })
 export class UrgentAlertMarkComponent {
   private readonly alerts = inject(UrgentAlertsService);
+  private readonly translate = inject(TranslateService);
 
   readonly patientId = input<string | null | undefined>(null);
   /** The clock the age is read against; the host passes nothing and gets the time of the render. */
@@ -78,8 +79,6 @@ export class UrgentAlertMarkComponent {
   ageText(): string {
     const age = this.age();
     if (!age) return '';
-    return age.key === 'URGENT_ALERTS.AGE_HOURS'
-      ? `${age.params.hours} h ${age.params.minutes} min`
-      : `${age.params.minutes} min`;
+    return this.translate.instant(age.key, age.params);
   }
 }

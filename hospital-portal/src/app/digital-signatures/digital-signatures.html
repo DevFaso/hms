@@ -10,11 +10,11 @@
     </div>
     <div class="header-actions">
       <div class="stat-pills">
-        <span class="pill signed">{{ signedCount() }} {{ 'SIGNATURES.SIGNED' | translate }}</span>
+        <span class="pill signed">{{ 'SIGNATURES.SIGNED_COUNT' | plural: signedCount() }}</span>
         {{ ' '
-        }}<span class="pill revoked"
-          >{{ revokedCount() }} {{ 'SIGNATURES.REVOKED' | translate }}</span
-        >
+        }}<span class="pill revoked">{{
+          'SIGNATURES.REVOKED_COUNT' | plural: revokedCount()
+        }}</span>
       </div>
       @if (canSign) {
         <button type="button" class="btn-primary" (click)="openSign()">

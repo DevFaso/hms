@@ -141,7 +141,7 @@
                             <td>
                               {{
                                 run.generatedAt
-                                  ? (run.generatedAt | serverTime | date: 'short')
+                                  ? (run.generatedAt | serverTime | dateTime: 'dateTime')
                                   : '—'
                               }}
                             </td>

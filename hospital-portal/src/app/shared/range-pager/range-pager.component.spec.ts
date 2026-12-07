@@ -1,3 +1,7 @@
+import { registerLocaleData } from '@angular/common';
+import fr from '@angular/common/locales/fr';
+import es from '@angular/common/locales/es';
+import { LOCALE_ID } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
@@ -66,3 +70,39 @@ describe('RangePagerComponent (QA D1379 / D1380 / D1390)', () => {
     expect(el.querySelector('[data-testid="range-pager"]')).toBeNull();
   });
 });
+
+for (const [locale, data, expected] of [
+  ['fr-FR', fr, '10 001 / 10 020 / 12 345'],
+  ['en-US', null, '10,001 / 10,020 / 12,345'],
+  ['es-ES', es, '10.001 / 10.020 / 12.345'],
+] as const) {
+  describe(`RangePager localized counts (${locale}, X-FORMATS)`, () => {
+    it('groups all three displayed counts while emitting numeric page indices', async () => {
+      if (data) registerLocaleData(data);
+      await TestBed.configureTestingModule({
+        imports: [RangePagerComponent, TranslateModule.forRoot()],
+        providers: [{ provide: LOCALE_ID, useValue: locale }],
+      }).compileComponents();
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('test', {
+        COMMON: { SHOWING_RANGE: '{{from}} / {{to}} / {{total}}' },
+      });
+      translate.use('test');
+      const fixture = TestBed.createComponent(RangePagerComponent);
+      fixture.componentRef.setInput('page', 500);
+      fixture.componentRef.setInput('size', 20);
+      fixture.componentRef.setInput('total', 12345);
+      fixture.detectChanges();
+      const el: HTMLElement = fixture.nativeElement;
+      const text = el
+        .querySelector('.range-pager__info')!
+        .textContent!.trim()
+        .replace(/[\u00a0\u202f]/g, ' ');
+      expect(text).toBe(expected);
+      const pages: number[] = [];
+      fixture.componentInstance.pageChange.subscribe((page) => pages.push(page));
+      (el.querySelector('[data-testid="range-pager-next"]') as HTMLButtonElement).click();
+      expect(pages).toEqual([501]);
+    });
+  });
+}

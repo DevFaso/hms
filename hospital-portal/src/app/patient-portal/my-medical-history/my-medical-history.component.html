@@ -34,50 +34,13 @@
               @for (item of medicalHistory(); track item.id) {
                 <tr>
                   <td>{{ item.description }}</td>
-                  <td>{{ item.diagnosedAt | serverTime | date: 'shortDate' }}</td>
+                  <td>{{ item.diagnosedAt | serverTime | dateTime: 'tableDate' }}</td>
                 </tr>
               }
             </tbody>
           </table>
         </div>
       }
-
-      <div class="personal-notes">
-        <button class="notes-link" (click)="toggleNoteEdit('medical')">
-          {{ 'PORTAL.MEDICAL_HISTORY.PERSONAL_NOTES_MEDICAL' | translate }}
-        </button>
-        <p class="notes-disclaimer">
-          {{ 'PORTAL.MEDICAL_HISTORY.NOTES_DISCLAIMER' | translate }}
-        </p>
-        @if (editingSection() === 'medical') {
-          <!-- QA D1191 / D1195 class (round 22): Escape closes only the note, asking
-               first over typed text, and puts back the saved note. -->
-          <div
-            appInlineSubForm
-            #medicalNote="inlineSubForm"
-            (dismissed)="cancelNoteEdit('medical')"
-          >
-            <textarea
-              class="notes-textarea"
-              [attr.aria-label]="'PORTAL.MEDICAL_HISTORY.PERSONAL_NOTES_MEDICAL' | translate"
-              [value]="medicalNotes()"
-              (input)="onNoteChange('medical', $any($event.target).value)"
-              rows="3"
-            ></textarea>
-            <app-inline-discard-ask [form]="medicalNote" />
-          </div>
-        } @else if (medicalNotes()) {
-          <p class="notes-content">{{ medicalNotes() }}</p>
-        }
-        <button class="notes-add-btn" (click)="toggleNoteEdit('medical')">
-          <span class="material-symbols-outlined">add</span>
-          {{
-            editingSection() === 'medical'
-              ? ('PORTAL.MEDICAL_HISTORY.SAVE' | translate)
-              : ('PORTAL.MEDICAL_HISTORY.ADD' | translate)
-          }}
-        </button>
-      </div>
     </section>
 
     <!-- Surgical History -->
@@ -106,7 +69,7 @@
               @for (item of surgicalHistory(); track item.id) {
                 <tr>
                   <td>{{ item.procedureDisplay }}</td>
-                  <td>{{ item.procedureDate | serverTime | date: 'shortDate' }}</td>
+                  <td>{{ item.procedureDate | serverTime | dateTime: 'tableDate' }}</td>
                   <td>{{ item.outcome || '-' }}</td>
                 </tr>
               }
@@ -114,43 +77,6 @@
           </table>
         </div>
       }
-
-      <div class="personal-notes">
-        <button class="notes-link" (click)="toggleNoteEdit('surgical')">
-          {{ 'PORTAL.MEDICAL_HISTORY.PERSONAL_NOTES_SURGICAL' | translate }}
-        </button>
-        <p class="notes-disclaimer">
-          {{ 'PORTAL.MEDICAL_HISTORY.NOTES_DISCLAIMER' | translate }}
-        </p>
-        @if (editingSection() === 'surgical') {
-          <!-- QA D1191 / D1195 class (round 22): Escape closes only the note, asking
-               first over typed text, and puts back the saved note. -->
-          <div
-            appInlineSubForm
-            #surgicalNote="inlineSubForm"
-            (dismissed)="cancelNoteEdit('surgical')"
-          >
-            <textarea
-              class="notes-textarea"
-              [attr.aria-label]="'PORTAL.MEDICAL_HISTORY.PERSONAL_NOTES_SURGICAL' | translate"
-              [value]="surgicalNotes()"
-              (input)="onNoteChange('surgical', $any($event.target).value)"
-              rows="3"
-            ></textarea>
-            <app-inline-discard-ask [form]="surgicalNote" />
-          </div>
-        } @else if (surgicalNotes()) {
-          <p class="notes-content">{{ surgicalNotes() }}</p>
-        }
-        <button class="notes-add-btn" (click)="toggleNoteEdit('surgical')">
-          <span class="material-symbols-outlined">add</span>
-          {{
-            editingSection() === 'surgical'
-              ? ('PORTAL.MEDICAL_HISTORY.SAVE' | translate)
-              : ('PORTAL.MEDICAL_HISTORY.ADD' | translate)
-          }}
-        </button>
-      </div>
     </section>
 
     <!-- Family History -->
@@ -200,39 +126,6 @@
           }
         </div>
       }
-
-      <div class="personal-notes">
-        <button class="notes-link" (click)="toggleNoteEdit('family')">
-          {{ 'PORTAL.MEDICAL_HISTORY.PERSONAL_NOTES_FAMILY' | translate }}
-        </button>
-        <p class="notes-disclaimer">
-          {{ 'PORTAL.MEDICAL_HISTORY.NOTES_DISCLAIMER' | translate }}
-        </p>
-        @if (editingSection() === 'family') {
-          <!-- QA D1191 / D1195 class (round 22): Escape closes only the note, asking
-               first over typed text, and puts back the saved note. -->
-          <div appInlineSubForm #familyNote="inlineSubForm" (dismissed)="cancelNoteEdit('family')">
-            <textarea
-              class="notes-textarea"
-              [attr.aria-label]="'PORTAL.MEDICAL_HISTORY.PERSONAL_NOTES_FAMILY' | translate"
-              [value]="familyNotes()"
-              (input)="onNoteChange('family', $any($event.target).value)"
-              rows="3"
-            ></textarea>
-            <app-inline-discard-ask [form]="familyNote" />
-          </div>
-        } @else if (familyNotes()) {
-          <p class="notes-content">{{ familyNotes() }}</p>
-        }
-        <button class="notes-add-btn" (click)="toggleNoteEdit('family')">
-          <span class="material-symbols-outlined">add</span>
-          {{
-            editingSection() === 'family'
-              ? ('PORTAL.MEDICAL_HISTORY.SAVE' | translate)
-              : ('PORTAL.MEDICAL_HISTORY.ADD' | translate)
-          }}
-        </button>
-      </div>
     </section>
 
     <!-- Social History -->
@@ -271,7 +164,7 @@
                   'PORTAL.MEDICAL_HISTORY.QUIT_DATE' | translate
                 }}</span>
                 <span class="social-value">{{
-                  socialHistory()?.tobaccoQuitDate | serverTime | date: 'shortDate'
+                  socialHistory()?.tobaccoQuitDate | serverTime | dateTime: 'tableDate'
                 }}</span>
               </div>
             }
@@ -310,39 +203,6 @@
           </div>
         </div>
       }
-
-      <div class="personal-notes">
-        <button class="notes-link" (click)="toggleNoteEdit('social')">
-          {{ 'PORTAL.MEDICAL_HISTORY.PERSONAL_NOTES_SOCIAL' | translate }}
-        </button>
-        <p class="notes-disclaimer">
-          {{ 'PORTAL.MEDICAL_HISTORY.NOTES_DISCLAIMER' | translate }}
-        </p>
-        @if (editingSection() === 'social') {
-          <!-- QA D1191 / D1195 class (round 22): Escape closes only the note, asking
-               first over typed text, and puts back the saved note. -->
-          <div appInlineSubForm #socialNote="inlineSubForm" (dismissed)="cancelNoteEdit('social')">
-            <textarea
-              class="notes-textarea"
-              [attr.aria-label]="'PORTAL.MEDICAL_HISTORY.PERSONAL_NOTES_SOCIAL' | translate"
-              [value]="socialNotes()"
-              (input)="onNoteChange('social', $any($event.target).value)"
-              rows="3"
-            ></textarea>
-            <app-inline-discard-ask [form]="socialNote" />
-          </div>
-        } @else if (socialNotes()) {
-          <p class="notes-content">{{ socialNotes() }}</p>
-        }
-        <button class="notes-add-btn" (click)="toggleNoteEdit('social')">
-          <span class="material-symbols-outlined">add</span>
-          {{
-            editingSection() === 'social'
-              ? ('PORTAL.MEDICAL_HISTORY.SAVE' | translate)
-              : ('PORTAL.MEDICAL_HISTORY.ADD' | translate)
-          }}
-        </button>
-      </div>
     </section>
   }
 </div>

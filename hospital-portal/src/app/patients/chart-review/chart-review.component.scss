@@ -55,8 +55,8 @@
   padding: 0.5rem 0.75rem;
   font-size: 0.8125rem;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  text-transform: none;
+  border-radius: 8px;
   color: var(--text-secondary);
   cursor: pointer;
   display: inline-flex;
@@ -70,8 +70,9 @@
 }
 
 .chart-review__tab--active {
-  color: var(--primary-deep, #0a5f52);
-  border-bottom-color: var(--primary);
+  color: #fff;
+  background: var(--primary);
+  border-bottom-color: transparent;
 }
 
 .chart-review__tab-count {
@@ -114,8 +115,7 @@
   font-weight: 700;
   padding: 0.125rem 0.5rem;
   border-radius: 999px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  text-transform: none;
   white-space: nowrap;
 }
 
@@ -155,8 +155,7 @@
 
 .chart-review__table thead th {
   text-align: left;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  text-transform: none;
   font-size: 0.6875rem;
   font-weight: 700;
   color: var(--text-secondary);

@@ -175,6 +175,61 @@ describe('LabComponent — performing laboratory', () => {
     fixture.detectChanges();
   }
 
+  it('pages the complete priority-sorted list without changing its counters', async () => {
+    const rows = Array.from({ length: 48 }, (_, i) =>
+      order({ id: 'paged-' + i, priority: i === 47 ? 'STAT' : 'ROUTINE' }),
+    );
+    await setup(['ROLE_DOCTOR'], rows);
+    expect(component.pagedOrders().length).toBe(20);
+    expect(component.pagedOrders()[0].id).toBe('paged-47');
+    const seen: string[] = [];
+    for (const page of [0, 1, 2]) {
+      component.setOrderPage(page);
+      seen.push(...component.pagedOrders().map((row) => row.id));
+    }
+    expect(new Set(seen).size).toBe(48);
+    expect(component.pagedOrders().length).toBe(8);
+    expect(component.orders().length).toBe(48);
+    expect(component.stats().total).toBe(48);
+    component.setOrderPage(99);
+    expect(component.orderPage()).toBe(2);
+  });
+
+  it('searches every loaded order before paging and resets the display page', async () => {
+    const rows = Array.from({ length: 45 }, (_, i) =>
+      order({ id: 'search-' + i, labTestName: i === 44 ? 'Rare marker' : 'Common test' }),
+    );
+    await setup(['ROLE_DOCTOR'], rows);
+    component.setOrderPage(2);
+    component.searchTerm = 'Rare marker';
+    component.applyFilter();
+    expect(component.orderPage()).toBe(0);
+    expect(component.pagedOrders().map((row) => row.id)).toEqual(['search-44']);
+    expect(component.stats().total).toBe(45);
+    component.searchTerm = '';
+    component.applyFilter();
+    expect(component.pagedOrders().length).toBe(20);
+  });
+
+  it('keeps the display page across a reload after an action, clamped to the new list', async () => {
+    const rows = Array.from({ length: 45 }, (_, i) => order({ id: 'reload-' + i }));
+    await setup(['ROLE_DOCTOR'], rows);
+    component.setOrderPage(1);
+    component.loadOrders();
+    expect(component.orderPage()).toBe(1);
+    labService.listOrders.and.returnValue(of(rows.slice(0, 5)));
+    component.loadOrders();
+    expect(component.orderPage()).toBe(0);
+  });
+
+  it('reveals a deep-linked order on its display page before opening the drawer', async () => {
+    const rows = Array.from({ length: 45 }, (_, i) => order({ id: 'linked-' + i }));
+    await setup(['ROLE_DOCTOR'], rows, HOSPITAL_A, { order: 'linked-43' });
+    expect(component.orderPage()).toBe(2);
+    expect(component.pagedOrders().some((row) => row.id === 'linked-43')).toBeTrue();
+    expect(component.selectedOrder()?.id).toBe('linked-43');
+  });
+
   it('QA D956: /lab?new=1&patientId=… opens the order form on that patient', async () => {
     await setup(['ROLE_DOCTOR'], [], HOSPITAL_A, { new: '1', patientId: 'pat-awa' });
     expect(component.showModal()).toBeTrue();

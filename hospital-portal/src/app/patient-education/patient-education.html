@@ -2,9 +2,6 @@
   @if (isSuperAdmin()) {
     <app-hospital-scope-chip [preserveScope]="true" />
   }
-  <p class="care-scope-note" role="status">
-    {{ (hasScope() ? 'EDUCATION.HOSPITAL_SCOPE' : 'EDUCATION.NETWORK_SCOPE') | translate }}
-  </p>
   <div class="page-header">
     <div>
       <span class="care-eyebrow">{{ 'CARE_DASH.EDUCATION_EYEBROW' | translate }}</span>
@@ -35,6 +32,9 @@
     </div>
   </div>
 
+  <p class="care-scope-note" role="status">
+    {{ (hasScope() ? 'EDUCATION.HOSPITAL_SCOPE' : 'EDUCATION.NETWORK_SCOPE') | translate }}
+  </p>
   @if (activeTab() === 'resources') {
     <section class="care-overview">
       <div class="care-metrics">
@@ -66,6 +66,7 @@
       <p class="care-scope-note">{{ 'EDUCATION.SEARCH_SCOPE' | translate }}</p>
     </section>
   }
+
   <div class="filter-bar">
     <div class="tabs">
       <button
@@ -149,7 +150,16 @@
         <h3>
           {{ (resources().length ? 'EDUCATION.NO_MATCHES' : 'EDUCATION.NO_RESOURCES') | translate }}
         </h3>
-        <p>{{ 'EDUCATION.EMPTY_HELP' | translate }}</p>
+        <p>
+          {{
+            (searchTerm() || categoryFilter() || typeFilter()
+              ? 'EDUCATION.FILTER_EMPTY_HELP'
+              : canManageResources && hasScope()
+                ? 'EDUCATION.EMPTY_HELP'
+                : 'EDUCATION.READER_EMPTY_HELP'
+            ) | translate
+          }}
+        </p>
         @if (searchTerm() || categoryFilter() || typeFilter()) {
           <button type="button" class="btn-secondary" (click)="resetResourceFilters()">
             {{ 'COMMON.CLEAR' | translate }}
@@ -337,7 +347,9 @@
                   }
                 </td>
                 <td>
-                  {{ p.lastAccessedAt ? (p.lastAccessedAt | serverTime | date: 'short') : '—' }}
+                  {{
+                    p.lastAccessedAt ? (p.lastAccessedAt | serverTime | dateTime: 'dateTime') : '—'
+                  }}
                 </td>
                 <td>{{ p.rating ? '★ ' + p.rating : '—' }}</td>
                 <td class="actions-cell">

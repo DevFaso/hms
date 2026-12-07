@@ -147,7 +147,7 @@
         <tbody>
           @for (row of rows(); track row.id) {
             <tr [attr.data-test-row]="row.id" class="message-row" (click)="openDetail(row)">
-              <td>{{ row.receivedAt | serverTime | date: 'short' }}</td>
+              <td>{{ row.receivedAt | serverTime | dateTime: 'dateTime' }}</td>
               <td [title]="row.integrationId">{{ integrationName(row.integrationId) }}</td>
               <td>
                 <span class="direction-badge" [attr.data-direction]="row.direction">{{

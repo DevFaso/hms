@@ -28,6 +28,7 @@ import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { OnboardingChecklistComponent } from '../shared/onboarding-checklist/onboarding-checklist.component';
+import { suspensionIsCurrent } from '../shared/lifecycle-suspension';
 type ActionKind = 'suspend' | 'restore' | 'archive' | 'schedule-purge' | 'cancel-purge';
 
 interface ActionDialog {
@@ -60,6 +61,8 @@ interface ActionDialog {
   styleUrl: './hospital-detail.scss',
 })
 export class HospitalDetailComponent implements OnInit {
+  /** QA D6310 (r94): a suspension shown as current only while the state is SUSPENDED. */
+  readonly suspensionIsCurrent = suspensionIsCurrent;
   private readonly route = inject(ActivatedRoute);
   private readonly hospitalService = inject(HospitalService);
   private readonly lifecycleService = inject(HospitalLifecycleService);

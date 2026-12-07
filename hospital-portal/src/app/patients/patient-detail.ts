@@ -1,3 +1,4 @@
+import { FrontDeskVisitHistoryComponent } from './front-desk-visit-history/front-desk-visit-history.component';
 import { LocaleNumberPipe } from '../shared/pipes/lab-value.pipe';
 import { MeasurePipe } from '../shared/pipes/measure.pipe';
 import { glucoseFromMgDl, glucoseMgDlToMmol } from '../shared/glucose-units';
@@ -79,34 +80,20 @@ import { RuleStatusComponent } from '../shared/rule-status/rule-status.component
 import { PatientPortalActivationComponent } from './portal-activation/patient-portal-activation.component';
 import { BloodGroupStatusComponent } from '../shared/blood-group-status/blood-group-status.component';
 import { hasBloodGroupContent } from '../shared/blood-group-status/blood-group-status';
+import { NurseStationRecordAction, PatientRecordTab, RECORD_TAB_CREATE } from './record-tab-create';
 
 /** The chart-restriction reason box: the server names it `reason` in a 400. */
 const RESTRICTION_REASON_FIELD = 'restriction-reason';
 
 type SectionKey = 'overview' | 'clinical' | 'documents' | 'care' | 'administration';
 
-type TabKey =
-  | 'overview'
-  | 'administration'
-  | 'medical'
-  | 'chart'
-  | 'chart-review'
-  | 'coverage'
-  | 'med-history'
-  | 'vitals'
-  | 'growth'
-  | 'fluid-balance'
-  | 'micro'
-  | 'encounters'
-  | 'appointments'
-  | 'directives'
-  | 'documents'
-  | 'nursing-notes';
+type TabKey = PatientRecordTab;
 
 @Component({
   selector: 'app-patient-detail',
   standalone: true,
   imports: [
+    FrontDeskVisitHistoryComponent,
     BloodGroupStatusComponent,
     PatientPortalActivationComponent,
     RuleStatusComponent,
@@ -310,6 +297,32 @@ export class PatientDetailComponent implements OnInit {
     }
     this.patientId = id;
     this.loadPatient(id);
+    // QA D6008: back from the nurse station's form, the record reopens on the tab it left.
+    const tab = this.route.snapshot.queryParamMap?.get('tab');
+    if (tab && this.navigationTabs().some((t) => t.key === tab)) {
+      this.setTab(tab as TabKey);
+    }
+  }
+
+  /**
+   * QA D6008: the vitals and care-note tabs offer their create action to the roles
+   * RECORD_TAB_CREATE lists (the server's create gate, for the roles the form is open to).
+   */
+  canCreateIn(tab: TabKey): boolean {
+    const create = RECORD_TAB_CREATE[tab];
+    return !!create && this.roleContext.hasAnyActiveRole([...create.roles]);
+  }
+
+  /**
+   * The nurse station's own form for this patient (no copy of it here): the station opens
+   * it from the query and comes back to this tab after. Only ids travel in the URL.
+   */
+  nurseStationQuery(action: NurseStationRecordAction, tab: TabKey): Record<string, string> {
+    return {
+      record: action,
+      patientId: this.patientId,
+      returnTo: `/patients/${this.patientId}?tab=${tab}`,
+    };
   }
 
   /** Emergency access follows the selected scope, not the account's primary hospital. */

@@ -6,6 +6,8 @@ import com.example.hms.mapper.DrugInteractionMapper;
 import com.example.hms.model.medication.DrugInteraction;
 import com.example.hms.payload.dto.medication.DrugInteractionDTO;
 import com.example.hms.repository.DrugInteractionRepository;
+import com.example.hms.repository.MedicationCatalogItemRepository;
+import com.example.hms.service.support.DrugInteractionNames;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,12 +39,13 @@ import static org.mockito.Mockito.when;
 class DrugInteractionAdminServiceImplTest {
 
     @Mock private DrugInteractionRepository repository;
+    @Mock private MedicationCatalogItemRepository catalogue;
 
     private DrugInteractionAdminServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new DrugInteractionAdminServiceImpl(repository, new DrugInteractionMapper());
+        service = new DrugInteractionAdminServiceImpl(repository, new DrugInteractionMapper(), new DrugInteractionNames(catalogue));
         when(repository.save(any(DrugInteraction.class))).thenAnswer(i -> i.getArgument(0));
         when(repository.findAnyInteractionBetween(anyString(), anyString())).thenReturn(Optional.empty());
     }

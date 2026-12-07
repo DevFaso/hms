@@ -200,6 +200,8 @@ export interface PatientFlowItem {
   flowSource: 'ENCOUNTER' | 'ADMISSION';
   /** QA D994: the visit's type, absent on an admission card and on an older server. */
   encounterType?: string | null;
+  /** Recorded start, not reconstructed from elapsed minutes. */
+  startedAt?: string | null;
 }
 
 export interface ClinicalInboxItem {
@@ -325,6 +327,8 @@ export interface HospitalAdminAdmissionMetrics {
   admittedToday: number;
   dischargedToday: number;
   awaitingDischarge: number;
+  /** QA D6304 (r94): of the active stays, those with no bed assigned. */
+  withoutBed?: number;
 }
 
 export interface HospitalAdminConsultationMetrics {

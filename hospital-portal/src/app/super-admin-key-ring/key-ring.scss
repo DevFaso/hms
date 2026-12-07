@@ -145,3 +145,19 @@ table {
     color: var(--danger);
   }
 }
+
+/* r94: readable populated lists at desktop and phone widths. */
+dl {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+}
+@media (max-width: 600px) {
+  .key-ring-page {
+    padding: 1rem;
+  }
+  dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  dd {
+    margin-bottom: 0.5rem;
+  }
+}

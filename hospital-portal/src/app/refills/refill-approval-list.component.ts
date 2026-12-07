@@ -1,3 +1,5 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
+import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { allRows } from '../shared/all-pages';
 import {
   ChangeDetectionStrategy,
@@ -45,6 +47,8 @@ function notesFieldId(refillId: string): string {
   selector: 'app-refill-approval-list',
   standalone: true,
   imports: [
+    DateTimePipe,
+    PharmacyEyebrowComponent,
     RuleStatusComponent,
     ServerTimePipe,
     CommonModule,

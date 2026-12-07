@@ -1,3 +1,12 @@
+<div class="flow-legend" role="note">
+  <span class="legend-label">{{ 'RECEPTION.FLOW_LEGEND' | translate }}</span><span
+    ><i class="flag-dot ins" aria-hidden="true"></i
+    >{{ 'RECEPTION.INSURANCE_ISSUE' | translate }}</span
+  ><span
+    ><i class="flag-dot bal" aria-hidden="true"></i
+    >{{ 'RECEPTION.OUTSTANDING_BALANCE' | translate }}</span
+  >
+</div>
 @if (!board) {
   <div class="flow-empty">{{ 'RECEPTION.LOADING_FLOW_BOARD' | translate }}</div>
 } @else {
@@ -51,6 +60,15 @@
               @if (item.appointmentTime) {
                 <div class="card-meta">{{ item.appointmentTime }}</div>
               }
+              <!-- QA D6201 (r94): a visit carried from an earlier day says its day. -->
+              @if (item.carriedOver && item.visitDate) {
+                <div class="card-meta card-carried-over" data-testid="flow-carried-over">
+                  {{
+                    'RECEPTION.CARRIED_OVER_ROW'
+                      | translate: { date: item.visitDate | serverTime | dateTime: 'date' }
+                  }}
+                </div>
+              }
               @if (item.providerName) {
                 <div class="card-meta">{{ item.providerName }}</div>
               }
@@ -81,7 +99,7 @@
                   class="card-no-drag"
                   [title]="'RECEPTION.NO_ENCOUNTER_CANNOT_DRAG' | translate"
                 >
-                  🔒
+                  <span class="material-symbols-outlined" aria-hidden="true">lock</span>
                 </div>
               }
             </div>

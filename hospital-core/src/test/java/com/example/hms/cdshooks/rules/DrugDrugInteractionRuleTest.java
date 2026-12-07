@@ -182,7 +182,7 @@ class DrugDrugInteractionRuleTest {
         List<CdsCard> cards = rule.evaluate(contextWith("36567", "2551"));
 
         assertThat(cards.get(0).detail())
-            .contains("l'inhibition du CYP3A4 augmente le risque de rhabdomyolyse")
+            .contains("l’inhibition du CYP3A4 augmente le risque de rhabdomyolyse")
             .contains("Changer de macrolide (azithromycine)")
             .doesNotContain("Switch macrolide");
     }

@@ -54,7 +54,9 @@
             <span class="material-symbols-outlined">domain</span>
           </div>
           <div class="dept-info">
-            <h4>{{ dept.name }}</h4>
+            <h4>
+              <a class="card-link" [routerLink]="['/departments', dept.id]">{{ dept.name }}</a>
+            </h4>
             @if (dept.hospitalName) {
               <p class="dept-desc">{{ dept.hospitalName }}</p>
             }

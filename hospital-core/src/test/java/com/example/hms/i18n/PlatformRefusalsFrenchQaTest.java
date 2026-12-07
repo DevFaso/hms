@@ -54,10 +54,10 @@ class PlatformRefusalsFrenchQaTest {
         assertThatThrownBy(() -> Dhis2ConfigServiceImpl.requireCallableBaseUrl("https://169.254.169.254/latest"))
             .isInstanceOf(FieldBusinessException.class)
             .hasFieldOrPropertyWithValue("field", "baseUrl")
-            .hasMessage("L'URL de base DHIS2 doit désigner un serveur accessible sur Internet, "
+            .hasMessage("L’URL de base DHIS2 doit désigner un serveur accessible sur Internet, "
                 + "pas une adresse locale ou privée.");
         assertThatThrownBy(() -> Dhis2ConfigServiceImpl.requireCallableBaseUrl("http://93.184.216.34"))
-            .hasMessage("L'URL de base DHIS2 doit commencer par https://.");
+            .hasMessage("L’URL de base DHIS2 doit commencer par https://.");
 
         LocaleContextHolder.setLocale(Locale.ENGLISH);
         assertThatThrownBy(() -> Dhis2ConfigServiceImpl.requireCallableBaseUrl("https://localhost/dhis"))
@@ -75,7 +75,7 @@ class PlatformRefusalsFrenchQaTest {
     void reportRecipientRefusalIsFrench() {
         assertThatThrownBy(() -> ScheduledReportService.requireDeliverableRecipients("accueil.clinique@@example"))
             .isInstanceOf(FieldBusinessException.class)
-            .hasMessage("« accueil.clinique@@example » n'est pas une adresse e-mail valide.");
+            .hasMessage("« accueil.clinique@@example » n’est pas une adresse e-mail valide.");
     }
 
     @Test

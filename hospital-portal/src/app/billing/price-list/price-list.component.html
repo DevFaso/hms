@@ -117,7 +117,9 @@
           <th scope="col">{{ 'BILLING.PRICE_LIST.LABEL' | translate }}</th>
           <th scope="col">{{ 'BILLING.PRICE_LIST.CATEGORY' | translate }}</th>
           <th scope="col">{{ 'BILLING.PRICE_LIST.LINK' | translate }}</th>
-          <th scope="col" class="numeric">{{ 'BILLING.PRICE_LIST.UNIT_PRICE' | translate }}</th>
+          <th scope="col" class="numeric">
+            {{ 'BILLING.PRICE_LIST.UNIT_PRICE_COLUMN' | translate }}
+          </th>
           <th scope="col">{{ 'BILLING.PRICE_LIST.EFFECTIVE_SINCE' | translate }}</th>
           <th scope="col">{{ 'BILLING.PRICE_LIST.NEXT_PRICE' | translate }}</th>
         </tr>
@@ -160,7 +162,7 @@
             <td>
               {{
                 item.currentPrice
-                  ? (item.currentPrice.effectiveFrom | serverTime | date: 'mediumDate')
+                  ? (item.currentPrice.effectiveFrom | serverTime | dateTime: 'date')
                   : '—'
               }}
             </td>
@@ -171,7 +173,7 @@
                     | translate
                       : {
                           amount: (item.nextPrice.unitPrice | cfa),
-                          date: (item.nextPrice.effectiveFrom | serverTime | date: 'mediumDate'),
+                          date: (item.nextPrice.effectiveFrom | serverTime | dateTime: 'date'),
                         }
                 }}
               } @else {
@@ -267,7 +269,9 @@
           </caption>
           <thead>
             <tr>
-              <th scope="col" class="numeric">{{ 'BILLING.PRICE_LIST.UNIT_PRICE' | translate }}</th>
+              <th scope="col" class="numeric">
+                {{ 'BILLING.PRICE_LIST.UNIT_PRICE_COLUMN' | translate }}
+              </th>
               <th scope="col">{{ 'BILLING.PRICE_LIST.FROM' | translate }}</th>
               <th scope="col">{{ 'BILLING.PRICE_LIST.TO' | translate }}</th>
               <th scope="col">{{ 'BILLING.PRICE_LIST.STATUS' | translate }}</th>
@@ -279,16 +283,16 @@
             @for (p of item.history; track p.id) {
               <tr>
                 <td class="numeric">{{ p.unitPrice | cfa }}</td>
-                <td>{{ p.effectiveFrom | serverTime | date: 'mediumDate' }}</td>
+                <td>{{ p.effectiveFrom | serverTime | dateTime: 'date' }}</td>
                 <td>
-                  {{ p.effectiveTo ? (p.effectiveTo | serverTime | date: 'mediumDate') : '—' }}
+                  {{ p.effectiveTo ? (p.effectiveTo | serverTime | dateTime: 'date') : '—' }}
                 </td>
                 <td>{{ p.status | enumLabel: 'priceListPriceStatus' }}</td>
                 <td>{{ p.changeReason || '—' }}</td>
                 <td>
                   {{ p.createdByName || '—' }}
                   @if (p.createdAt) {
-                    · {{ p.createdAt | serverTime | date: 'short' }}
+                    · {{ p.createdAt | serverTime | dateTime: 'dateTime' }}
                   }
                 </td>
               </tr>
@@ -686,8 +690,14 @@
     @case ('TRANSFUSION_PRODUCT') {
       {{ item.linkKey | enumLabel: 'bloodProductType' }}
     }
+    @case ('IMAGING_STUDY') {
+      @if (displayLinkModality(item); as modality) {
+        {{ modality | enumLabel: 'imagingModality' }} ·
+      }
+      {{ displayLinkLabel(item) }}
+    }
     @default {
-      {{ item.linkLabel || item.linkKey }}
+      {{ displayLinkLabel(item) }}
     }
   }
   <!-- QA D2700: a lab test with no active version left prices nothing: say so on the row. -->

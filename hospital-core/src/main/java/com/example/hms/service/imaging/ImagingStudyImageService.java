@@ -35,7 +35,11 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -92,6 +96,61 @@ public class ImagingStudyImageService {
     }
 
     // ── Upload ───────────────────────────────────────────────────────────
+
+    /** Ids bound per count query: well under every database's bind-parameter limit. */
+    static final int WORKLIST_COUNT_CHUNK = 1000;
+
+    /** Which of readable()'s rules a reader applies to one study's images (r94: counted in the database). */
+    enum WorklistCount { ALL, STUDY_OR_RELEASED_REPORT, STUDY_ONLY, RELEASED }
+
+    /**
+     * Staff worklist metadata, with exactly list()'s visibility. All reaches are checked before
+     * any count query; hidden and withdrawn attachments are never exposed through a count.
+     * r94: the counts are aggregated in the database (one GROUP BY per rule, at most
+     * {@link #WORKLIST_COUNT_CHUNK} ids per query), never by loading the images.
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, Long> visibleImageCounts(List<ImagingOrder> orders) {
+        Map<UUID, Long> counts = new HashMap<>();
+        if (orders.isEmpty()) return counts;
+        ReadScope readScope = readScope();
+        Map<WorklistCount, List<UUID>> byRule = new EnumMap<>(WorklistCount.class);
+        for (ImagingOrder order : orders) {
+            Reach reach = reachWithinScope(order, MSG_ORDER_NOT_FOUND, order.getId(), readScope);
+            byRule.computeIfAbsent(worklistCount(reach, order), ignored -> new ArrayList<>()).add(order.getId());
+            counts.put(order.getId(), 0L);
+        }
+        for (Map.Entry<WorklistCount, List<UUID>> rule : byRule.entrySet()) {
+            List<UUID> ids = rule.getValue();
+            for (int from = 0; from < ids.size(); from += WORKLIST_COUNT_CHUNK) {
+                List<UUID> chunk = List.copyOf(ids.subList(from, Math.min(from + WORKLIST_COUNT_CHUNK, ids.size())));
+                for (Object[] row : countQuery(rule.getKey(), chunk)) {
+                    counts.put((UUID) row[0], ((Number) row[1]).longValue());
+                }
+            }
+        }
+        return counts;
+    }
+
+    /** readable(), per study: the rule depends on the reach and, for a technician, on who performed it. */
+    private WorklistCount worklistCount(Reach reach, ImagingOrder order) {
+        return switch (reach) {
+            case CLINICAL -> WorklistCount.ALL;
+            case TECHNICIAN_ADMIN -> WorklistCount.STUDY_OR_RELEASED_REPORT;
+            case TECHNICIAN -> performedByCaller(order)
+                ? WorklistCount.STUDY_OR_RELEASED_REPORT : WorklistCount.STUDY_ONLY;
+            case ADMIN, AS_PATIENT -> WorklistCount.RELEASED;
+        };
+    }
+
+    private List<Object[]> countQuery(WorklistCount rule, List<UUID> ids) {
+        return switch (rule) {
+            case ALL -> imageRepository.countWorklistAll(ids);
+            case STUDY_OR_RELEASED_REPORT -> imageRepository.countWorklistStudyOrReleasedReport(ids);
+            case STUDY_ONLY -> imageRepository.countWorklistStudyOnly(ids);
+            case RELEASED -> imageRepository.countWorklistReleased(ids);
+        };
+    }
 
     /**
      * Attach one image to a study, or to one of its unsigned reports.
@@ -391,28 +450,41 @@ public class ImagingStudyImageService {
      * as a missing id ({@code missingKey}), before any other check can answer differently.
      */
     private Reach reachOf(ImagingOrder order, String missingKey, UUID requestedId) {
-        if (subjectReadGuard.isPatientOnly(PatientSubjectReaderRoles.IMAGING_REPORT_READS)) {
+        return reachWithinScope(order, missingKey, requestedId, readScope());
+    }
+
+    /** Per read invocation, never cached across requests or callers. */
+    private record ReadScope(boolean patientOnly, UUID hospitalId, Map<UUID, Reach> staffReaches) { }
+
+    private ReadScope readScope() {
+        boolean patientOnly = subjectReadGuard.isPatientOnly(PatientSubjectReaderRoles.IMAGING_REPORT_READS);
+        return new ReadScope(patientOnly, patientOnly ? null : roleValidator.requireActiveHospitalId(), new HashMap<>());
+    }
+
+    private Reach reachWithinScope(ImagingOrder order, String missingKey, UUID requestedId, ReadScope scope) {
+        if (scope.patientOnly()) {
             if (!subjectReadGuard.callerOwns(order.getPatient())) {
                 throw new ResourceNotFoundException(missingKey, requestedId);
             }
             return Reach.AS_PATIENT;
         }
-        if (!orderInScope(order)) {
-            // Staff who are also patients read their own study elsewhere, as its patient.
+        if (!orderInScope(order, scope.hospitalId())) {
+            // Ownership belongs to each order, never to the cached staff role.
             if (!subjectReadGuard.ownsAsItsPatient(order.getPatient())) {
                 throw new ResourceNotFoundException(missingKey, requestedId);
             }
             return Reach.AS_PATIENT;
         }
-        // QA D2915: staff read as what they are at the order's hospital, never as their token names.
-        // Policy rule 3: an imaging technician reads the study's images and, of a report's, only
-        // those of the reports they read (readable), whatever administrative role they also hold.
-        return switch (roles().reader(order)) {
+        UUID hospitalId = order.getHospital() != null && order.getHospital().getId() != null
+            ? order.getHospital().getId() : scope.hospitalId();
+        // Assignment-backed role checks are identical for every study of this
+        // hospital in this read. Performed-by and release checks remain per image.
+        return scope.staffReaches().computeIfAbsent(hospitalId, ignored -> switch (roles().reader(order)) {
             case CLINICAL -> Reach.CLINICAL;
             case TECHNICIAN -> Reach.TECHNICIAN;
             case TECHNICIAN_ADMINISTRATOR -> Reach.TECHNICIAN_ADMIN;
             case ADMINISTRATOR -> Reach.ADMIN;
-        };
+        });
     }
 
     private ImagingOrder loadOrderInScope(UUID orderId) {
@@ -425,7 +497,10 @@ public class ImagingStudyImageService {
     }
 
     private boolean orderInScope(ImagingOrder order) {
-        UUID scope = roleValidator.requireActiveHospitalId();
+        return orderInScope(order, roleValidator.requireActiveHospitalId());
+    }
+
+    private boolean orderInScope(ImagingOrder order, UUID scope) {
         return scope == null || order.getHospital() == null || scope.equals(order.getHospital().getId());
     }
 

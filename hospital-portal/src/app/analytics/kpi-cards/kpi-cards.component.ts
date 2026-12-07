@@ -78,12 +78,17 @@ export class KpiCardsComponent implements OnInit {
     const d = this.dashboard();
     if (!d) return [];
     const trend = d.trend ?? [];
+    // QA D6307 (r94): with no hospital in scope the server computes none of the three (an empty rollup), while
+    // the page's totals beside them are the platform's: « Aucun rendez-vous sur la période » sat under « 56
+    // rendez-vous ». The card says why it is empty instead.
+    const unscoped = !d.hospitalId;
+    const pick: KpiSub = { key: 'ANALYTICS.KPI.PICK_HOSPITAL' };
 
     return [
       {
         i18nKey: 'ANALYTICS.KPI.DOOR_TO_DOCTOR',
         display: this.formatMinutes(d.doorToDoctor?.averageMinutes),
-        sub: this.formatSampleSize(d.doorToDoctor?.sampleSize),
+        sub: unscoped ? pick : this.formatSampleSize(d.doorToDoctor?.sampleSize),
         icon: 'timer',
         color: '#23b79c',
         bg: '#e6f4f1',
@@ -93,7 +98,7 @@ export class KpiCardsComponent implements OnInit {
       {
         i18nKey: 'ANALYTICS.KPI.DISPENSE_LEAD_TIME',
         display: this.formatMinutes(d.dispenseLeadTime?.averageMinutes),
-        sub: this.formatSampleSize(d.dispenseLeadTime?.sampleSize),
+        sub: unscoped ? pick : this.formatSampleSize(d.dispenseLeadTime?.sampleSize),
         icon: 'local_pharmacy',
         color: '#8b5cf6',
         bg: '#f5f3ff',
@@ -102,7 +107,7 @@ export class KpiCardsComponent implements OnInit {
       {
         i18nKey: 'ANALYTICS.KPI.NO_SHOW_RATE',
         display: this.formatPercent(d.noShowRate?.rate),
-        sub: this.formatNoShowSub(d.noShowRate),
+        sub: unscoped ? pick : this.formatNoShowSub(d.noShowRate),
         icon: 'event_busy',
         color: '#ef4444',
         bg: '#fef2f2',

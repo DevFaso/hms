@@ -1,3 +1,5 @@
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
+import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
 import {
   Component,
   ElementRef,
@@ -58,6 +60,8 @@ interface RegistryLoad {
   selector: 'app-registries',
   standalone: true,
   imports: [
+    DateTimePipe,
+    FormControlStyleDirective,
     SubmitGuardDirective,
     ServerTimePipe,
     CommonModule,
