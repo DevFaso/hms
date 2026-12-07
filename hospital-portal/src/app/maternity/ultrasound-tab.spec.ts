@@ -1,3 +1,4 @@
+import { provideRouter } from '@angular/router';
 import { expectKeyboardModal } from '../testing/modal-dialog-keyboard';
 import { ChangeDetectorRef } from '@angular/core';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
@@ -86,6 +87,7 @@ describe('UltrasoundTabComponent', () => {
     TestBed.configureTestingModule({
       imports: [UltrasoundTabComponent, TranslateModule.forRoot()],
       providers: [
+        provideRouter([]),
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: UltrasoundService, useValue: service },
@@ -1148,5 +1150,11 @@ describe('UltrasoundTabComponent', () => {
       const opener = host().querySelector<HTMLElement>('.actions-cell button')!;
       expectKeyboardModal(fixture, opener);
     });
+  });
+  it('distinguishes the maternity circuit from imaging without combining their counts', () => {
+    create(['ROLE_MIDWIFE'], []);
+    expect(host().querySelector('[data-testid="maternity-ultrasound-scope"]')).not.toBeNull();
+    expect(host().querySelector('a[href="/imaging"]')).not.toBeNull();
+    expect(fixture.componentInstance.orders().length).toBe(0);
   });
 });

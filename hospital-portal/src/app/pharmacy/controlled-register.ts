@@ -1,3 +1,4 @@
+import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
 import { map } from 'rxjs';
 import { allRows } from '../shared/all-pages';
@@ -51,6 +52,7 @@ function localIsoDate(d: Date): string {
   selector: 'app-controlled-register',
   standalone: true,
   imports: [
+    PharmacyEyebrowComponent,
     HospitalOfPipe,
     DashPipe,
     SubmitGuardDirective,

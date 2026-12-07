@@ -4092,3 +4092,41 @@ test.describe('r94 imaging attachment visibility', () => {
     });
   }
 });
+
+test.describe('r94 service domain and circuit labels', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    for (const route of ['/prescriptions', '/refills', '/in-basket']) {
+      test(`r94 pharmacy domain label ${route} @${width}`, async ({ page }, info) => {
+        await page.setViewportSize({ width, height: 1000 });
+        await signInAs(page, 'ROLE_PHARMACIST', info.project.use.baseURL as string);
+        await installLocalIconFonts(page);
+        await page.goto(route);
+        const label = page.locator('app-pharmacy-eyebrow .workspace-eyebrow');
+        await expect(label).toContainText('Espace pharmacie');
+        await expect(label).toHaveCSS('font-size', '11px');
+        await expect(label.locator('.material-symbols-outlined')).toHaveAttribute(
+          'aria-hidden',
+          'true',
+        );
+        if (route === '/in-basket')
+          await expect(page.getByTestId('inbox-count-scope')).toContainText(
+            'notifications non lues',
+          );
+        const box = await label.boundingBox();
+        expect(box!.x + box!.width).toBeLessThanOrEqual(width + 1);
+      });
+    }
+    test(`r94 maternity ultrasound circuit stays distinct @${width}`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_MIDWIFE', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.goto('/maternity');
+      await page.getByRole('button', { name: /^Échographie/ }).click();
+      const scope = page.getByTestId('maternity-ultrasound-scope');
+      await expect(scope).toContainText('circuit maternité');
+      await expect(scope.locator('a')).toHaveAttribute('href', '/imaging');
+      expect(await scope.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    });
+  }
+});

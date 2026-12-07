@@ -1,3 +1,4 @@
+import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -96,6 +97,7 @@ import { CatalogFormPipe } from './catalog-label';
   selector: 'app-stock-count',
   standalone: true,
   imports: [
+    PharmacyEyebrowComponent,
     CatalogFormPipe,
     CommonModule,
     FormsModule,

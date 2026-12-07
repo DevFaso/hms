@@ -11261,7 +11261,8 @@
         "HANDLED": "Atendida"
       }
     },
-    "openChat": "Abrir la conversación"
+    "openChat": "Abrir la conversación",
+    "counterScope": "La campana cuenta sus notificaciones sin leer. Esta bandeja agrupa elementos clínicos y tareas; sus ámbitos son distintos."
   },
   "common": {
     "loading": "Cargando…"
@@ -13320,7 +13321,9 @@
     "NO_FETUS_CONTRADICTS_OBSERVATION": "Ningún feto visto contradice un signo de feto en este informe: actividad cardíaca o movimientos fetales presentes, una frecuencia cardíaca fetal, una medida fetal (DBP, CC, CA, LF, LCN, translucencia nucal), un peso fetal estimado, una respuesta sobre el hueso nasal o el tono fetal, o anomalías detectadas. Corrija el número o esa entrada.",
     "ANOMALY_DESCRIPTION_WITHOUT_ANOMALY": "Se describe una anomalía mientras el informe no indica anomalías detectadas: responda «anomalías detectadas» o borre la descripción.",
     "ANATOMY_FINDINGS": "Hallazgos anatómicos",
-    "REPORT_EMPTY_NOT_REVIEWABLE": "Este informe no registra ningún hallazgo: complételo antes de validarlo o de informar a la paciente."
+    "REPORT_EMPTY_NOT_REVIEWABLE": "Este informe no registra ningún hallazgo: complételo antes de validarlo o de informar a la paciente.",
+    "CIRCUIT_SCOPE": "Esta lista incluye las solicitudes del circuito de maternidad. Los estudios solicitados en imagenología tienen su propia lista.",
+    "OPEN_IMAGING": "Consultar las solicitudes de imagenología"
   },
   "BIRTH_PLAN": {
     "TITLE": "Plan de parto",

@@ -11261,7 +11261,8 @@
         "HANDLED": "Handled"
       }
     },
-    "openChat": "Open the conversation"
+    "openChat": "Open the conversation",
+    "counterScope": "The bell counts your unread notifications. This inbox groups clinical items and tasks: they have different scopes."
   },
   "common": {
     "loading": "Loading…"
@@ -13320,7 +13321,9 @@
     "NO_FETUS_CONTRADICTS_OBSERVATION": "No fetus seen contradicts a sign of a fetus in this report: cardiac activity or fetal movement present, a fetal heart rate, a fetal measurement (BPD, HC, AC, FL, CRL, nuchal translucency), an estimated fetal weight, a nasal bone or fetal tone answer, or anomalies detected. Correct the count or that entry.",
     "ANOMALY_DESCRIPTION_WITHOUT_ANOMALY": "An anomaly is described while the report does not say anomalies were detected: answer \"anomalies detected\" or clear the description.",
     "ANATOMY_FINDINGS": "Anatomy findings",
-    "REPORT_EMPTY_NOT_REVIEWABLE": "This report records no finding: complete it before it is reviewed or the patient is notified."
+    "REPORT_EMPTY_NOT_REVIEWABLE": "This report records no finding: complete it before it is reviewed or the patient is notified.",
+    "CIRCUIT_SCOPE": "This list covers requests in the maternity pathway. Exams requested in imaging have their own list.",
+    "OPEN_IMAGING": "View imaging requests"
   },
   "BIRTH_PLAN": {
     "TITLE": "Birth plan",

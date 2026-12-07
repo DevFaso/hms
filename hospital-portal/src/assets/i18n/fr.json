@@ -11261,7 +11261,8 @@
         "HANDLED": "Traitée"
       }
     },
-    "openChat": "Ouvrir la conversation"
+    "openChat": "Ouvrir la conversation",
+    "counterScope": "La cloche compte vos notifications non lues. Cette boîte regroupe les éléments cliniques et les tâches : leurs périmètres sont différents."
   },
   "common": {
     "loading": "Chargement…"
@@ -13320,7 +13321,9 @@
     "NO_FETUS_CONTRADICTS_OBSERVATION": "Aucun fœtus vu contredit un signe de fœtus dans ce compte rendu : activité cardiaque ou mouvements fœtaux présents, une fréquence cardiaque fœtale, une mesure fœtale (BIP, PC, PA, LF, LCC, clarté nucale), un poids fœtal estimé, une réponse sur les os propres du nez ou le tonus fœtal, ou des anomalies détectées. Corrigez le nombre ou cette saisie.",
     "ANOMALY_DESCRIPTION_WITHOUT_ANOMALY": "Une anomalie est décrite alors que le compte rendu n’indique pas d’anomalies détectées : répondez « anomalies détectées » ou effacez la description.",
     "ANATOMY_FINDINGS": "Constatations anatomiques",
-    "REPORT_EMPTY_NOT_REVIEWABLE": "Ce compte rendu ne contient aucun résultat : complétez-le avant de le valider ou d’informer la patiente."
+    "REPORT_EMPTY_NOT_REVIEWABLE": "Ce compte rendu ne contient aucun résultat : complétez-le avant de le valider ou d’informer la patiente.",
+    "CIRCUIT_SCOPE": "Cette liste concerne les demandes du circuit maternité. Les examens demandés en imagerie se trouvent dans leur propre liste.",
+    "OPEN_IMAGING": "Consulter les demandes d’imagerie"
   },
   "BIRTH_PLAN": {
     "TITLE": "Plan de naissance",

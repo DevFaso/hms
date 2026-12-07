@@ -1,3 +1,4 @@
+import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { AuthService } from '../auth/auth.service';
 import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
 import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
@@ -153,6 +154,7 @@ import { CatalogFormPipe } from './catalog-label';
   selector: 'app-stock-adjustment',
   standalone: true,
   imports: [
+    PharmacyEyebrowComponent,
     HospitalOfPipe,
     CatalogFormPipe,
     WitnessConfirmComponent,

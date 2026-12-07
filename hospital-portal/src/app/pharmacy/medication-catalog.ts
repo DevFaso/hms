@@ -1,3 +1,4 @@
+import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { refusalReason } from '../shared/refusal-reason';
 import {
   Component,
@@ -68,6 +69,7 @@ const APPROVED_FIELDS = [
   selector: 'app-medication-catalog',
   standalone: true,
   imports: [
+    PharmacyEyebrowComponent,
     MedicationCatalogApprovalsComponent,
     ReasonDialogComponent,
     SensitivitySelectComponent,

@@ -1,3 +1,4 @@
+import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { PersonNamePipe } from '../shared/pipes/person-name.pipe';
 import { textMatches, rankPeopleByName } from '../shared/person-search';
 import {
@@ -239,6 +240,7 @@ const RX_FREQUENCY_IDS = ['rx-frequency'];
   selector: 'app-prescriptions',
   standalone: true,
   imports: [
+    PharmacyEyebrowComponent,
     AllergyHoldDialogComponent,
     AllergyReviewDialogComponent,
     PatientSafetyHeaderComponent,
