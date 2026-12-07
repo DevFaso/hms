@@ -179,7 +179,7 @@
     "NO_DEPARTMENT": "Sin servicio",
     "NO_MATCHES": "Ningún resultado coincide con estos filtros",
     "CLEAR_FILTERS": "Borrar filtros",
-    "WORKSPACE": "Gestión de capacidad",
+    "WORKSPACE": "Capacidad hospitalaria",
     "CAPACITY_OVERVIEW": "Resumen de capacidad",
     "CAPACITY_HELP": "Solo unidades activas. Los contadores son independientes de la búsqueda e incluyen sus camas activas.",
     "OCCUPANCY_RATE": "Tasa de ocupación",
@@ -1429,7 +1429,7 @@
     "APPLIED_RESULT_ONE": "Aplicado. 1 orden creada ({{skipped}} omitida(s)).",
     "ITEM_ONE": "elemento",
     "ADD_ITEM": "Agregar elemento",
-    "ADMIN_TITLE": "Plantillas de conjuntos de órdenes",
+    "ADMIN_TITLE": "Protocolos de prescripción",
     "APPLIED_RESULT": "Aplicado. {{count}} órdenes creadas ({{skipped}} omitida(s)).",
     "APPLY": "Aplicar al ingreso",
     "COL_ITEM_COUNT": "Elementos",
@@ -3509,7 +3509,8 @@
     "EXCLAMATION_MARK": "!",
     "SUBMIT_BLOCKED_REQUIRED": "Complete primero los campos obligatorios (marcados con *).",
     "REASON_VALUE": "Motivo: {{reason}}",
-    "LANGUAGE_RELOAD_READONLY_CONFIRM": "¿Cambiar el idioma y volver a cargar esta página?"
+    "LANGUAGE_RELOAD_READONLY_CONFIRM": "¿Cambiar el idioma y volver a cargar esta página?",
+    "BACK_TO_BILLING": "Volver a facturación"
   },
   "CONSULTATIONS": {
     "ACKNOWLEDGE": "Acusar recibo",
@@ -3862,7 +3863,7 @@
     "ROLE": {
       "PATIENT": "Paciente",
       "SUPER_ADMIN": "Superadministrador",
-      "HOSPITAL_ADMIN": "Administrador de hospital",
+      "HOSPITAL_ADMIN": "Administrador(a) de hospital",
       "DOCTOR": "Médico",
       "MIDWIFE": "Matrona",
       "NURSE": "Enfermero(a)",
@@ -4022,7 +4023,8 @@
       "ITEM": "In stock: {{held}} · threshold: {{threshold}}",
       "NONE": "No item is under its threshold.",
       "PAGES": "Stock pages"
-    }
+    },
+    "COLLECTION_VALUES": "Fechas e importes de los cobros"
   },
   "DELIVERY": {
     "ACTIVATION_EMAIL_QUEUED": "El correo de activación (con el código de cada rol) está en cola de envío.",
@@ -5806,7 +5808,8 @@
     "STOCK_COUNT": "Stock count",
     "STOCK_CONSUMPTION": "Consumption report",
     "CLAIM_BATCHES": "Claim sheets",
-    "KEY_RING": "Llavero de claves"
+    "KEY_RING": "Llavero de claves",
+    "ORDER_SETS": "Protocolos de prescripción"
   },
   "NOTIFICATIONS": {
     "CRITICAL_ALERT": "Alerta crítica",
@@ -10906,7 +10909,8 @@
     "DEPARTMENT": "Departamento",
     "DEPARTMENT_HINT": "El departamento donde el profesional recibe citas. Se puede cambiar luego en « Personal ».",
     "ACCOUNT_RETAINED_NO_ACCESS": "Cuenta conservada; sin función activa en este ámbito.",
-    "REACTIVATE_ACCESS": "Reactivar el acceso al hospital"
+    "REACTIVATE_ACCESS": "Reactivar el acceso al hospital",
+    "NO_ACTIVE_ROLE": "Sin rol activo"
   },
   "TRIAGE": {
     "ACUITY": "Nivel de gravedad",
@@ -13914,7 +13918,8 @@
       "TPL_QUARANTINE": "Cuarentena de los dispositivos no conformes",
       "TPL_ADAPTIVE_MFA": "Doble autenticación adaptativa",
       "TPL_CREDENTIAL_ROTATION": "Renovación de las credenciales"
-    }
+    },
+    "CREDENTIAL_RATIO_HELP": "Autenticación de dos factores y recuperación: métodos verificados / métodos configurados."
   },
   "EDUCATION": {
     "TITLE": "Educación del paciente",

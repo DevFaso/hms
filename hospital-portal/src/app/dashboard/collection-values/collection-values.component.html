@@ -1,0 +1,11 @@
+<details class="collection-values" data-testid="collection-values">
+  <summary>{{ 'DASHBOARD.COLLECTION_VALUES' | translate }}</summary>
+  <dl>
+    @for (point of points(); track point.date) {
+      <div>
+        <dt>{{ point.date | dayMonth: undefined : true }}</dt>
+        <dd>{{ point.amount | cfa }}</dd>
+      </div>
+    }
+  </dl>
+</details>

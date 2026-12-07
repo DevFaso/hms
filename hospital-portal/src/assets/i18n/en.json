@@ -179,7 +179,7 @@
     "NO_DEPARTMENT": "No department",
     "NO_MATCHES": "No results match these filters",
     "CLEAR_FILTERS": "Clear filters",
-    "WORKSPACE": "Capacity administration",
+    "WORKSPACE": "Hospital capacity",
     "CAPACITY_OVERVIEW": "Ward capacity overview",
     "CAPACITY_HELP": "Active wards only. Counts stay independent of the unit search and include active beds in those wards.",
     "OCCUPANCY_RATE": "Occupancy rate",
@@ -1429,7 +1429,7 @@
     "APPLIED_RESULT_ONE": "Applied. Created 1 order ({{skipped}} skipped).",
     "ITEM_ONE": "item",
     "ADD_ITEM": "Add item",
-    "ADMIN_TITLE": "Order set templates",
+    "ADMIN_TITLE": "Prescribing protocols",
     "APPLIED_RESULT": "Applied. Created {{count}} orders ({{skipped}} skipped).",
     "APPLY": "Apply to admission",
     "COL_ITEM_COUNT": "Items",
@@ -3509,7 +3509,8 @@
     "EXCLAMATION_MARK": "!",
     "SUBMIT_BLOCKED_REQUIRED": "Complete the required fields (marked *) first.",
     "REASON_VALUE": "Reason: {{reason}}",
-    "LANGUAGE_RELOAD_READONLY_CONFIRM": "Change language and reload this page?"
+    "LANGUAGE_RELOAD_READONLY_CONFIRM": "Change language and reload this page?",
+    "BACK_TO_BILLING": "Back to billing"
   },
   "CONSULTATIONS": {
     "ACKNOWLEDGE": "Acknowledge",
@@ -3862,7 +3863,7 @@
     "ROLE": {
       "PATIENT": "Patient",
       "SUPER_ADMIN": "Super Administrator",
-      "HOSPITAL_ADMIN": "Hospital Administrator",
+      "HOSPITAL_ADMIN": "Hospital Admin",
       "DOCTOR": "Physician",
       "MIDWIFE": "Midwife",
       "NURSE": "Nurse",
@@ -4022,7 +4023,8 @@
       "ITEM": "In stock: {{held}} · threshold: {{threshold}}",
       "NONE": "No item is under its threshold.",
       "PAGES": "Stock pages"
-    }
+    },
+    "COLLECTION_VALUES": "Collection dates and amounts"
   },
   "DELIVERY": {
     "ACTIVATION_EMAIL_QUEUED": "The activation e-mail (with each role's code) is queued for sending.",
@@ -5806,7 +5808,8 @@
     "STOCK_COUNT": "Stock count",
     "STOCK_CONSUMPTION": "Consumption report",
     "CLAIM_BATCHES": "Claim sheets",
-    "KEY_RING": "Key ring"
+    "KEY_RING": "Key ring",
+    "ORDER_SETS": "Prescribing protocols"
   },
   "NOTIFICATIONS": {
     "CRITICAL_ALERT": "Critical alert",
@@ -10906,7 +10909,8 @@
     "DEPARTMENT": "Department",
     "DEPARTMENT_HINT": "The department a clinician is booked in. It can be changed later on « Staff ».",
     "ACCOUNT_RETAINED_NO_ACCESS": "Account retained; no active role in this scope.",
-    "REACTIVATE_ACCESS": "Reactivate hospital access"
+    "REACTIVATE_ACCESS": "Reactivate hospital access",
+    "NO_ACTIVE_ROLE": "No active role"
   },
   "TRIAGE": {
     "ACUITY": "Acuity Level",
@@ -13914,7 +13918,8 @@
       "TPL_QUARANTINE": "Quarantine non-compliant",
       "TPL_ADAPTIVE_MFA": "Adaptive MFA",
       "TPL_CREDENTIAL_ROTATION": "Credential rotation"
-    }
+    },
+    "CREDENTIAL_RATIO_HELP": "Two-factor authentication and recovery: verified methods / configured methods."
   },
   "EDUCATION": {
     "TITLE": "Patient Education",

@@ -41,7 +41,7 @@
         </div>
         <div>
           <dt>{{ 'ORGANIZATION_DETAIL.PHONE' | translate }}</dt>
-          <dd>{{ org.primaryContactPhone || '—' }}</dd>
+          <dd>{{ (org.primaryContactPhone | appPhone) || '—' }}</dd>
         </div>
         <div>
           <dt>{{ 'ORGANIZATION_DETAIL.TIMEZONE' | translate }}</dt>

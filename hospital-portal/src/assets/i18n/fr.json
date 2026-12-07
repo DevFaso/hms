@@ -179,7 +179,7 @@
     "NO_DEPARTMENT": "Aucun service",
     "NO_MATCHES": "Aucun résultat ne correspond à ces filtres",
     "CLEAR_FILTERS": "Effacer les filtres",
-    "WORKSPACE": "Gestion des capacités",
+    "WORKSPACE": "Capacité hospitalière",
     "CAPACITY_OVERVIEW": "Vue d’ensemble des capacités",
     "CAPACITY_HELP": "Unités actives uniquement. Les compteurs restent indépendants de la recherche et comptent les lits actifs de ces unités.",
     "OCCUPANCY_RATE": "Taux d’occupation",
@@ -3509,7 +3509,8 @@
     "EXCLAMATION_MARK": " !",
     "SUBMIT_BLOCKED_REQUIRED": "Complétez d’abord les champs obligatoires (marqués *).",
     "REASON_VALUE": "Motif : {{reason}}",
-    "LANGUAGE_RELOAD_READONLY_CONFIRM": "Changer de langue et recharger cette page ?"
+    "LANGUAGE_RELOAD_READONLY_CONFIRM": "Changer de langue et recharger cette page ?",
+    "BACK_TO_BILLING": "Retour à la facturation"
   },
   "CONSULTATIONS": {
     "ACKNOWLEDGE": "Accuser réception",
@@ -3862,7 +3863,7 @@
     "ROLE": {
       "PATIENT": "Patient",
       "SUPER_ADMIN": "Super-administrateur",
-      "HOSPITAL_ADMIN": "Administrateur hôpital",
+      "HOSPITAL_ADMIN": "Administrateur(trice) d’hôpital",
       "DOCTOR": "Médecin",
       "MIDWIFE": "Sage-femme",
       "NURSE": "Infirmier(ère)",
@@ -4022,7 +4023,8 @@
       "ITEM": "En stock : {{held}} · seuil : {{threshold}}",
       "NONE": "Aucun article n’est sous son seuil.",
       "PAGES": "Gestion du stock"
-    }
+    },
+    "COLLECTION_VALUES": "Dates et montants des recouvrements"
   },
   "DELIVERY": {
     "ACTIVATION_EMAIL_QUEUED": "L’e-mail d’activation (avec le code de chaque rôle) est en file d’envoi.",
@@ -4427,10 +4429,10 @@
   },
   "FLAGS": {
     "CATALOG": {
-      "BILLING_TITLE": "Module de facturation",
+      "BILLING_TITLE": "Facturation",
       "BILLING_DESCRIPTION": "Indicateur de fonctionnalité du module de facturation.",
-      "EHR_TITLE": "Dossier médical informatisé",
-      "EHR_DESCRIPTION": "Indicateur de fonctionnalité du module de dossier médical informatisé.",
+      "EHR_TITLE": "Dossier patient informatisé",
+      "EHR_DESCRIPTION": "Indicateur de fonctionnalité du module de dossier patient informatisé.",
       "INVENTORY_TITLE": "Gestion des stocks",
       "INVENTORY_DESCRIPTION": "Indicateur de fonctionnalité du module de gestion des stocks."
     },
@@ -5806,7 +5808,8 @@
     "STOCK_COUNT": "Inventaire physique",
     "STOCK_CONSUMPTION": "Rapport de consommation",
     "CLAIM_BATCHES": "Bordereaux",
-    "KEY_RING": "Trousseau de clés"
+    "KEY_RING": "Trousseau de clés",
+    "ORDER_SETS": "Protocoles de prescription"
   },
   "NOTIFICATIONS": {
     "CRITICAL_ALERT": "Alerte critique",
@@ -6361,10 +6364,10 @@
     "LOAD_FAILED": "L’inventaire des identifiants est indisponible pour le moment.",
     "ACTION_FAILED": "L’action a échoué.",
     "KEYS_TITLE": "Clés API",
-    "KEYS_HINT": "Identifiants que les clients tiers présentent via X-API-Key. Seule une empreinte est stockée - la clé est affichée une seule fois, à l’émission.",
+    "KEYS_HINT": "Identifiants que les clients tiers présentent via X-API-Key. Seule une empreinte est stockée — la clé est affichée une seule fois, à l’émission.",
     "NO_KEYS": "Aucune clé API émise.",
     "ISSUE_KEY": "Émettre une clé",
-    "ISSUE_HINT": "La clé est générée côté serveur et affichée une seule fois - copiez-la avant de fermer.",
+    "ISSUE_HINT": "La clé est générée côté serveur et affichée une seule fois — copiez-la avant de fermer.",
     "ISSUE_CONFIRM": "Émettre la clé",
     "KEY_LABEL": "Client",
     "KEY_LABEL_PLACEHOLDER": "ex. système de la Mutuelle X",
@@ -6377,13 +6380,13 @@
     "KEY_REVOKED": "Clé révoquée.",
     "KEY_REVEAL_TITLE": "Votre nouvelle clé API",
     "SECRET_REVEAL_TITLE": "Votre secret de signature webhook",
-    "REVEAL_ONCE": "Copiez-le maintenant - il est affiché UNE SEULE FOIS et ne peut pas être récupéré.",
+    "REVEAL_ONCE": "Copiez-le maintenant — il est affiché UNE SEULE FOIS et ne peut pas être récupéré.",
     "COPY": "Copier",
     "COPIED": "Copié.",
-    "COPY_FAILED": "Échec de la copie - sélectionnez et copiez manuellement.",
+    "COPY_FAILED": "Échec de la copie — sélectionnez et copiez manuellement.",
     "REVEAL_DONE": "Je l’ai enregistré",
     "ENDPOINTS_TITLE": "Points de terminaison webhook",
-    "ENDPOINTS_HINT": "URL HTTPS notifiées lors des événements souscrits. Les contenus ne portent que des identifiants - jamais de données patient - et chaque envoi est signé (HMAC).",
+    "ENDPOINTS_HINT": "URL HTTPS notifiées lors des événements souscrits. Les contenus ne portent que des identifiants — jamais de données patient — et chaque envoi est signé (HMAC).",
     "NO_ENDPOINTS": "Aucun point de terminaison enregistré.",
     "SHOW_REVOKED_KEYS_ONE": "Afficher la clé révoquée ({{count}})",
     "SHOW_REVOKED_KEYS_OTHER": "Afficher les clés révoquées ({{count}})",
@@ -6404,11 +6407,11 @@
     "STATUS_PAUSED": "En pause",
     "STATUS_DISABLED": "Désactivé automatiquement",
     "STATUS_REVOKED": "Révoqué",
-    "DISABLED_HINT": "{{count}} échecs consécutifs - réparez le récepteur puis cliquez sur « Reprendre ».",
-    "DISABLED_HINT_ONE": "{{count}} échec consécutif - réparez le récepteur puis cliquez sur « Reprendre ».",
-    "DISABLED_HINT_OTHER": "{{count}} échecs consécutifs - réparez le récepteur puis cliquez sur « Reprendre ».",
+    "DISABLED_HINT": "Après {{count}} échecs consécutifs — réparez le récepteur puis cliquez sur « Reprendre ».",
+    "DISABLED_HINT_ONE": "Après {{count}} échec consécutif — réparez le récepteur puis cliquez sur « Reprendre ».",
+    "DISABLED_HINT_OTHER": "Après {{count}} échecs consécutifs — réparez le récepteur puis cliquez sur « Reprendre ».",
     "PING": "Ping",
-    "PING_QUEUED": "Envoi de test en file - il part au prochain balayage.",
+    "PING_QUEUED": "Envoi de test en file — il part au prochain balayage.",
     "PAUSE": "Suspendre",
     "RESUME": "Reprendre",
     "ROTATE_SECRET": "Renouveler le secret",
@@ -10906,7 +10909,8 @@
     "DEPARTMENT": "Service",
     "DEPARTMENT_HINT": "Le service où le soignant reçoit les rendez-vous. Modifiable ensuite dans « Personnel ».",
     "ACCOUNT_RETAINED_NO_ACCESS": "Compte conservé ; aucun rôle actif dans ce périmètre.",
-    "REACTIVATE_ACCESS": "Réactiver les accès à l’hôpital"
+    "REACTIVATE_ACCESS": "Réactiver les accès à l’hôpital",
+    "NO_ACTIVE_ROLE": "Aucun rôle actif"
   },
   "TRIAGE": {
     "ACUITY": "Niveau de gravité",
@@ -13914,7 +13918,8 @@
       "TPL_QUARANTINE": "Mise en quarantaine des appareils non conformes",
       "TPL_ADAPTIVE_MFA": "Double authentification adaptative",
       "TPL_CREDENTIAL_ROTATION": "Renouvellement des identifiants"
-    }
+    },
+    "CREDENTIAL_RATIO_HELP": "Double authentification et récupération : nombre de méthodes vérifiées / nombre de méthodes configurées."
   },
   "EDUCATION": {
     "TITLE": "Éducation des patients",
@@ -16978,7 +16983,7 @@
       "AUTO_CONSULTATION": "Facturer une consultation par défaut sur les admissions programmées",
       "AUTO_CONSULTATION_HINT": "Désactivé (recommandé) : une admission programmée, en hôpital de jour, d’un nouveau-né, en travail ou par transfert est facturée pour son séjour et les actes enregistrés, jamais pour une consultation que personne n’a enregistrée. Les frais de consultation ne sont facturés qu’une fois par consultation clinique enregistrée.",
       "TAX_ATTACHMENT": "Rattachement fiscal",
-      "TAX_ATTACHMENT_HINT": "Le service des impôts auquel l’établissement est rattaché. Les établissements de la DGE et des DME délivrent leurs factures certifiées (FEC) depuis leur propre unité de facturation homologuée : chaque facture, reçu et bordereau imprimé ici indique alors qu’il n’en est pas une. « Inconnu » imprime « Document de gestion » ; RSI et CME n’impriment aucune mention.",
+      "TAX_ATTACHMENT_HINT": "Le service des impôts auquel l’établissement est rattaché. Les établissements de la DGE et des DME délivrent leurs factures certifiées (FEC) depuis leur propre unité de facturation homologuée : chaque facture, reçu et bordereau imprimé ici indique alors qu’il n’en est pas une. « Pas encore connu » imprime « Document de gestion » ; RSI et CME n’impriment aucune mention.",
       "TAX_ATTACHMENT_LOAD_FAILED": "Impossible de charger le rattachement fiscal de l’établissement. Un super-administrateur doit d’abord agir dans un établissement.",
       "TAX_ATTACHMENT_DGE": "DGE (grandes entreprises)",
       "TAX_ATTACHMENT_DME": "DME (moyennes entreprises)",

@@ -32,7 +32,7 @@
         [attr.aria-label]="'AUDIT.FILTER_BY_EVENT_TYPE' | translate"
       >
         <option value="">{{ 'AUDIT.ALL_EVENT_TYPES' | translate }}</option>
-        @for (et of eventTypes(); track et.eventType) {
+        @for (et of sortedEventTypes(); track et.eventType) {
           <option [value]="et.eventType">
             {{ et.eventType | enumLabel: 'auditEventType' }} ({{ et.count }})
           </option>
