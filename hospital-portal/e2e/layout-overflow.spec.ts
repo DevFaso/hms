@@ -3537,3 +3537,143 @@ test.describe('r94 service reading and default worklists', () => {
     });
   }
 });
+
+test.describe('r94 desk financial explanations and navigation', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`r94 price-list search and currency labels stay readable @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_BILLING_SPECIALIST', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/billing/price-list?*', (route) =>
+        route.fulfill({
+          json: [
+            {
+              id: TEST_ID,
+              hospitalId: TEST_ID,
+              code: 'DEMO',
+              label: 'Acte démo',
+              category: 'PROCEDURE',
+              active: true,
+              currentPrice: {
+                id: TEST_ID,
+                unitPrice: 150000,
+                effectiveFrom: '2026-11-01',
+                status: 'IN_FORCE',
+              },
+            },
+          ],
+        }),
+      );
+      await page.goto('/billing/tarifs');
+      await expect(page.locator('tbody tr')).toHaveCount(1);
+      await expect(page.locator('thead')).not.toContainText('Prix unitaire (F CFA)');
+      if (width === 390) {
+        const input = page.locator('#pl-filter-search');
+        const delta = await input.evaluate(
+          (el) =>
+            el.parentElement!.getBoundingClientRect().width - el.getBoundingClientRect().width,
+        );
+        expect(delta).toBeLessThanOrEqual(2);
+      }
+      const found = await auditLayout(page);
+      expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+    });
+    test(`r94 reception legends, check-in metadata and waitlist spacing @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_RECEPTIONIST', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      const item = {
+        ...DESK,
+        id: TEST_ID,
+        patientId: TEST_ID,
+        appointmentId: TEST_ID,
+        encounterId: null,
+        status: 'SCHEDULED',
+      };
+      await page.route('**/api/reception/queue**', (route) => route.fulfill({ json: [item] }));
+      await page.route('**/api/reception/flow-board**', (route) =>
+        route.fulfill({
+          json: {
+            scheduled: [item],
+            confirmed: [],
+            arrived: [],
+            inProgress: [],
+            completed: [],
+            noShow: [],
+          },
+        }),
+      );
+      await page.route('**/api/reception/waitlist**', (route) =>
+        route.fulfill({ json: [{ ...item, status: 'WAITING', departmentId: TEST_ID }] }),
+      );
+      await page.goto('/reception');
+      await page.locator('.btn-checkin').first().click();
+      const rows = page.locator('.checkin-dialog__patient-info .info-row');
+      await expect(rows.first()).toBeVisible();
+      const lefts = await rows
+        .locator('.value')
+        .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().left));
+      expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThanOrEqual(1);
+      await page.locator('.checkin-dialog .btn-close').click();
+      await page.locator('.tab-bar button').filter({ hasText: 'Tableau de flux' }).click();
+      await expect(page.locator('.flow-legend')).toContainText('assurance');
+      await expect(page.locator('.card-no-drag .material-symbols-outlined')).toHaveText('lock');
+      await page
+        .locator('.tab-bar button')
+        .filter({ hasText: /Liste d.attente/ })
+        .click();
+      const filters = page.locator('.waitlist-filters');
+      await expect(filters).toBeVisible();
+      const inset = await filters.evaluate(
+        (el) =>
+          el.getBoundingClientRect().left -
+          el.closest('.waitlist-panel')!.getBoundingClientRect().left,
+      );
+      expect(inset).toBeGreaterThanOrEqual(12);
+      const close = page
+        .locator('.waitlist-panel .actions-cell button')
+        .filter({ hasText: 'Fermer' });
+      await expect(close).toHaveClass(/btn-secondary/);
+      const found = await auditLayout(page);
+      expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+    });
+  }
+});
+
+test.describe('r94 complete appointment read filters', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`arrived and pending appointments can be selected at ${width}`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_RECEPTIONIST', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/appointments*', (r) =>
+        r.fulfill({
+          json: [
+            { ...DESK, id: 'arrived-demo', patientName: 'Awa Arrivée', status: 'CHECKED_IN' },
+            { ...DESK, id: 'pending-demo', patientName: 'Aminata En attente', status: 'PENDING' },
+          ],
+        }),
+      );
+      await page.goto('/appointments');
+      await page.locator('.filter-toggle-btn').click();
+      const status = page.locator('#apptStatus');
+      await expect(status.locator('option')).toHaveCount(12);
+      for (const [value, name] of [
+        ['CHECKED_IN', 'Awa Arrivée'],
+        ['PENDING', 'Aminata En attente'],
+      ]) {
+        await status.selectOption(value);
+        await expect(page.locator('tbody tr')).toHaveCount(1);
+        await expect(page.locator('tbody')).toContainText(name);
+      }
+      const found = await auditLayout(page);
+      expect(found, formatOffenders(found)).toEqual([]);
+    });
+  }
+});

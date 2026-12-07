@@ -170,7 +170,8 @@ describe('PriceListComponent (billing-money plan PR 2)', () => {
   it('shows the list in French with the price in force, the planned one and the label as typed', () => {
     const host = setup(['ROLE_BILLING_SPECIALIST']);
     expect(host.textContent).toContain('Grille tarifaire');
-    expect(host.textContent).toContain('Prix unitaire (F CFA)');
+    expect(host.querySelector('thead')?.textContent).toContain('Prix unitaire');
+    expect(host.querySelector('thead')?.textContent).not.toContain('Prix unitaire (F CFA)');
     expect(host.textContent).toContain('En vigueur depuis');
     const row = host.querySelector('[data-testid="price-list-row-CS-GEN"]')!;
     expect(row.textContent).toContain('Consultation générale (médecin généraliste)');

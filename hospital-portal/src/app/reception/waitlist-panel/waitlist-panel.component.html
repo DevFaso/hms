@@ -103,7 +103,7 @@
                   <button class="btn-sm btn-primary" (click)="openOfferModal(entry)">
                     {{ 'RECEPTION.OFFER_SLOT' | translate }}
                   </button>
-                  <button class="btn-sm btn-ghost" (click)="askCloseEntry(entry)">
+                  <button class="btn-sm btn-secondary" (click)="askCloseEntry(entry)">
                     {{ 'COMMON.CLOSE' | translate }}
                   </button>
                 } @else if (entry.status === 'OFFERED') {
@@ -121,7 +121,7 @@
                   >
                     {{ 'RECEPTION.DECLINE_OFFER' | translate }}
                   </button>
-                  <button class="btn-sm btn-ghost" (click)="askCloseEntry(entry)">
+                  <button class="btn-sm btn-secondary" (click)="askCloseEntry(entry)">
                     {{ 'COMMON.CLOSE' | translate }}
                   </button>
                 }

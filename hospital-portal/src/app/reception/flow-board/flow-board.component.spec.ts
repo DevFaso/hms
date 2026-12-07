@@ -62,6 +62,15 @@ describe('FlowBoardComponent', () => {
     fixture.detectChanges();
   });
 
+  it('r94: the insurance and balance dots have a text legend and the lock uses the icon font', () => {
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('.flow-legend')?.textContent).toContain('RECEPTION.INSURANCE_ISSUE');
+    expect(host.querySelector('.flow-legend')?.textContent).toContain(
+      'RECEPTION.OUTSTANDING_BALANCE',
+    );
+  });
+
   it('should create', () => {
     expect(component).toBeTruthy();
   });

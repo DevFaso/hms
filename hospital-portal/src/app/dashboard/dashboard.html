@@ -499,7 +499,7 @@
                     class="patient-avatar"
                     [style.background]="getAvatarColor(p.firstName + p.lastName)"
                   >
-                    {{ p.firstName.charAt(0) }}{{ p.lastName.charAt(0) }}
+                    {{ getPatientInitials(p.firstName + ' ' + p.lastName) }}
                   </div>
                   <div class="patient-info">
                     <span class="patient-name">{{ p | personName }}</span>
@@ -1573,7 +1573,7 @@
                     class="patient-avatar"
                     [style.background]="getAvatarColor(p.firstName + p.lastName)"
                   >
-                    {{ p.firstName.charAt(0) }}{{ p.lastName.charAt(0) }}
+                    {{ getPatientInitials(p.firstName + ' ' + p.lastName) }}
                   </div>
                   <div class="patient-info">
                     <span class="patient-name">{{ p | personName }}</span>
@@ -2012,7 +2012,7 @@
                     class="patient-avatar"
                     [style.background]="getAvatarColor(p.firstName + p.lastName)"
                   >
-                    {{ p.firstName.charAt(0) }}{{ p.lastName.charAt(0) }}
+                    {{ getPatientInitials(p.firstName + ' ' + p.lastName) }}
                   </div>
                   <div class="patient-info">
                     <span class="patient-name">{{ p | personName }}</span>
@@ -2186,7 +2186,7 @@
                     class="patient-avatar"
                     [style.background]="getAvatarColor(p.firstName + p.lastName)"
                   >
-                    {{ p.firstName.charAt(0) }}{{ p.lastName.charAt(0) }}
+                    {{ getPatientInitials(p.firstName + ' ' + p.lastName) }}
                   </div>
                   <div class="patient-info">
                     <span class="patient-name">{{ p | personName }}</span>
@@ -2831,7 +2831,7 @@
                     class="patient-avatar"
                     [style.background]="getAvatarColor(p.firstName + p.lastName)"
                   >
-                    {{ p.firstName.charAt(0) }}{{ p.lastName.charAt(0) }}
+                    {{ getPatientInitials(p.firstName + ' ' + p.lastName) }}
                   </div>
                   <div class="patient-info">
                     <span class="patient-name">{{ p | personName }}</span>
@@ -2969,7 +2969,7 @@
                     class="patient-avatar"
                     [style.background]="getAvatarColor(p.firstName + p.lastName)"
                   >
-                    {{ p.firstName.charAt(0) }}{{ p.lastName.charAt(0) }}
+                    {{ getPatientInitials(p.firstName + ' ' + p.lastName) }}
                   </div>
                   <div class="patient-info">
                     <span class="patient-name">{{ p | personName }}</span>
@@ -3107,7 +3107,7 @@
                     class="patient-avatar"
                     [style.background]="getAvatarColor(p.firstName + p.lastName)"
                   >
-                    {{ p.firstName.charAt(0) }}{{ p.lastName.charAt(0) }}
+                    {{ getPatientInitials(p.firstName + ' ' + p.lastName) }}
                   </div>
                   <div class="patient-info">
                     <span class="patient-name">{{ p | personName }}</span>
@@ -3739,7 +3739,7 @@
                   class="patient-avatar"
                   [style.background]="getAvatarColor(p.firstName + p.lastName)"
                 >
-                  {{ p.firstName.charAt(0) }}{{ p.lastName.charAt(0) }}
+                  {{ getPatientInitials(p.firstName + ' ' + p.lastName) }}
                 </div>
                 <div class="patient-info">
                   <span class="patient-name">{{ p | personName }}</span>

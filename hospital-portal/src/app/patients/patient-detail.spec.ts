@@ -602,6 +602,48 @@ describe('PatientDetailComponent', () => {
     expect(component.canViewAppointments()).toBeTrue();
   });
 
+  it('shows a recorded postcode but hides the empty optional row in every country', () => {
+    fixture.detectChanges();
+    component.activeTab.set('overview');
+    for (const country of ['BF', 'FR']) {
+      component.patient.set({ ...mockPatient, country, zipCode: '75001' });
+      fixture.detectChanges();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="recorded-postcode"]')?.textContent,
+      ).toContain('75001');
+      component.patient.set({ ...mockPatient, country, zipCode: ' ' });
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('[data-testid="recorded-postcode"]')).toBeNull();
+    }
+  });
+
+  it('explains appointment-only scope to the front desk without reading clinical encounters', () => {
+    roleContextSpy.hasAnyActiveRole.and.callFake((roles: string[]) =>
+      roles.includes('ROLE_RECEPTIONIST'),
+    );
+    fixture.detectChanges();
+    component.setTab('appointments');
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="appointment-history-scope"]')?.textContent,
+    ).toContain('PATIENTS.APPOINTMENT_HISTORY_SCOPE');
+    expect(encounterServiceSpy.listForPatient).not.toHaveBeenCalled();
+  });
+
+  it('r94: the empty medical-details card explains the existing front-desk restriction', () => {
+    roleContextSpy.hasAnyActiveRole.and.callFake((roles: string[]) =>
+      roles.includes('ROLE_RECEPTIONIST'),
+    );
+    fixture.detectChanges();
+    component.activeTab.set('medical');
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="medical-details-withheld"]')?.textContent).toContain(
+      'PATIENTS.CLINICAL_DETAILS_WITHHELD',
+    );
+    expect(host.querySelector('[data-testid="details-blood-group"]')).toBeNull();
+  });
+
   it('RCPT-CLIN: the front desk has no chart review and no clinical summary, and the storyboard is not asked for', () => {
     roleContextSpy.hasAnyActiveRole.and.callFake((roles: string[]) =>
       roles.includes('ROLE_RECEPTIONIST'),

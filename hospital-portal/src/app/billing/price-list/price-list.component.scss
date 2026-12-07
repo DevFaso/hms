@@ -139,3 +139,15 @@ tr.inactive {
   font-size: 0.8rem;
   color: var(--danger-text, #b42318);
 }
+
+@media (max-width: 600px) {
+  .price-list-filters .field:has(#pl-filter-search) {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+  }
+  #pl-filter-search {
+    width: 100%;
+    box-sizing: border-box;
+  }
+}
