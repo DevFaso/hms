@@ -6,8 +6,8 @@ import { initialLegalLang } from './legal-lang';
 
 /**
  * QA D6402 (r94): the public « mentions légales » page (publisher, publication
- * director, host, contact, applicable law). Provisional: the company's
- * registration details are published with the final version.
+ * director, host, contact, applicable law), with the company's registration
+ * details from its RCCM extract and IFU certificate.
  */
 @Component({
   selector: 'app-mentions-legales',
@@ -24,15 +24,20 @@ import { initialLegalLang } from './legal-lang';
               La plateforme e-Keneya (portail web et applications mobiles) est éditée et exploitée
               par la société <strong>BITNEST TECH</strong>.
             </p>
-            <p>
-              Les informations d'immatriculation de la société (forme juridique, numéro RCCM, numéro
-              IFU, adresse du siège) seront publiées dans la version définitive de cette page.
-            </p>
+            <ul>
+              <li>Forme juridique : société à responsabilité limitée (SARL)</li>
+              <li>RCCM : BF-OUA-01-2025-B12-13359 (Tribunal de commerce de Ouagadougou)</li>
+              <li>IFU : 00281850N</li>
+              <li>
+                Siège social : Ouagadougou, secteur 24, section TK, lot 20, parcelle 01 — 09 BP 1555
+                Ouagadougou 09, Burkina Faso
+              </li>
+            </ul>
           </section>
 
           <section>
             <h2>2. Directeur de la publication</h2>
-            <p>Le gérant de la société BITNEST TECH.</p>
+            <p>La gérante de la société BITNEST TECH.</p>
           </section>
 
           <section>
@@ -95,15 +100,22 @@ import { initialLegalLang } from './legal-lang';
               The e-Keneya platform (web portal and mobile apps) is published and operated by the
               company <strong>BITNEST TECH</strong>.
             </p>
-            <p>
-              The company's registration details (legal form, RCCM number, IFU number, registered
-              office address) will be published in the final version of this page.
-            </p>
+            <ul>
+              <li>A limited liability company (SARL)</li>
+              <li>
+                Registered in the RCCM under BF-OUA-01-2025-B12-13359 (Ouagadougou Commercial Court)
+              </li>
+              <li>Tax identification number (IFU) 00281850N</li>
+              <li>
+                Registered office at Ouagadougou, sector 24, section TK, lot 20, plot 01 — 09 BP
+                1555 Ouagadougou 09, Burkina Faso
+              </li>
+            </ul>
           </section>
 
           <section>
             <h2>2. Publication director</h2>
-            <p>The manager (gérant) of BITNEST TECH.</p>
+            <p>The manager (gérante) of BITNEST TECH.</p>
           </section>
 
           <section>
