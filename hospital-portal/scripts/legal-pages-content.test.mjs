@@ -109,9 +109,17 @@ test('the privacy policy names the Burkinabè law, the authority and the control
 
 test('the legal notice identifies the company by its RCCM and IFU, in French and in English', () => {
   const text = template(PAGES.notice);
-  for (const phrase of ['BF-OUA-01-2025-B12-13359', '00281850N', 'SARL', '09 BP 1555 Ouagadougou 09']) {
+  for (const phrase of [
+    'BF-OUA-01-2025-B12-13359',
+    '00281850N',
+    'SARL',
+    '09 BP 1555 Ouagadougou 09',
+  ]) {
     const count = text.split(phrase).length - 1;
     assert.ok(count >= 2, `legal notice: « ${phrase} » in both languages (found ${count})`);
   }
-  assert.doesNotMatch(text, /seront publiées dans la version définitive|will be published in the final version/);
+  assert.doesNotMatch(
+    text,
+    /seront publiées dans la version définitive|will be published in the final version/,
+  );
 });

@@ -29,8 +29,8 @@ import { initialLegalLang } from './legal-lang';
               <li>RCCM : BF-OUA-01-2025-B12-13359 (Tribunal de commerce de Ouagadougou)</li>
               <li>IFU : 00281850N</li>
               <li>
-                Siège social : Ouagadougou, secteur 24, section TK, lot 20, parcelle 01 —
-                09 BP 1555 Ouagadougou 09, Burkina Faso
+                Siège social : Ouagadougou, secteur 24, section TK, lot 20, parcelle 01 — 09 BP 1555
+                Ouagadougou 09, Burkina Faso
               </li>
             </ul>
           </section>
@@ -105,8 +105,8 @@ import { initialLegalLang } from './legal-lang';
               <li>RCCM: BF-OUA-01-2025-B12-13359 (Ouagadougou Commercial Court)</li>
               <li>IFU (tax identification number): 00281850N</li>
               <li>
-                Registered office: Ouagadougou, sector 24, section TK, lot 20, plot 01 —
-                09 BP 1555 Ouagadougou 09, Burkina Faso
+                Registered office: Ouagadougou, sector 24, section TK, lot 20, plot 01 — 09 BP 1555
+                Ouagadougou 09, Burkina Faso
               </li>
             </ul>
           </section>
