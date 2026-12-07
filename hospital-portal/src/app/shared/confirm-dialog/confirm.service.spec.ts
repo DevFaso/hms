@@ -22,6 +22,19 @@ describe('ConfirmService', () => {
   const dialog = (): HTMLElement | null =>
     document.querySelector<HTMLElement>('[data-testid="confirm-dialog"]');
 
+  it('keeps destructive confirmation styling by default and supports a primary continuation', async () => {
+    for (const tone of [undefined, 'primary'] as const) {
+      const answer = service.ask({ titleKey: 'COMMON.LANGUAGE_RELOAD_CONFIRM', tone });
+      const button = document.querySelector<HTMLButtonElement>(
+        '[data-testid="confirm-dialog-confirm"]',
+      )!;
+      expect(
+        button.classList.contains(tone === 'primary' ? 'btn-primary' : 'btn-danger'),
+      ).toBeTrue();
+      button.click();
+      expect(await answer).toBeTrue();
+    }
+  });
   it('opens the shared dialog with the question and resolves true on confirm', async () => {
     const answer = service.ask({
       titleKey: 'PORTAL.DOCUMENTS.DELETE_CONFIRM',

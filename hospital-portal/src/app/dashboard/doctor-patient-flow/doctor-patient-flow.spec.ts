@@ -69,3 +69,33 @@ describe('DoctorPatientFlowComponent — empty columns (QA D2267)', () => {
     (fixture.nativeElement as HTMLElement).remove();
   });
 });
+
+describe('r94 completed patient flow', () => {
+  it('keeps completed cards visible without a running waiting-time alert', async () => {
+    await TestBed.configureTestingModule({
+      imports: [DoctorPatientFlowComponent, TranslateModule.forRoot()],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(DoctorPatientFlowComponent);
+    const item = {
+      patientId: 'p',
+      patientName: 'Démo',
+      elapsedMinutes: 16000,
+      urgency: 'ROUTINE',
+      state: 'COMPLETED',
+      flowSource: 'ENCOUNTER',
+    };
+    fixture.componentRef.setInput('flowData', {
+      COMPLETED: [item],
+      ARRIVED: [{ ...item, patientId: 'q', state: 'ARRIVED' }],
+    });
+    fixture.detectChanges();
+    const cards = fixture.nativeElement.querySelectorAll('.flow-card');
+    expect(cards.length).toBe(2);
+    const complete = Array.from(cards as NodeListOf<HTMLElement>).find(
+      (el) => el.textContent?.includes('Démo') && !el.querySelector('.flow-elapsed'),
+    );
+    expect(complete).toBeDefined();
+    expect(fixture.nativeElement.querySelectorAll('.flow-elapsed').length).toBe(1);
+  });
+});

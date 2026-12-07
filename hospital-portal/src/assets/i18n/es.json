@@ -3439,7 +3439,7 @@
     "IMPORT": "Importar",
     "INACTIVE": "Inactivo",
     "KEEP": "Conservar",
-    "LANGUAGE_RELOAD_CONFIRM": "Cambiar el idioma recarga la página. Los cambios no guardados se perderán. ¿Continuar?",
+    "LANGUAGE_RELOAD_CONFIRM": "¿Cambiar el idioma y volver a cargar esta página? Se perderán los cambios que no se hayan guardado.",
     "LOADING": "Cargando…",
     "MORE": "Más",
     "MORE_FILTERS": "Más filtros",
@@ -3505,7 +3505,8 @@
     "QUESTION_MARK": "?",
     "EXCLAMATION_MARK": "!",
     "SUBMIT_BLOCKED_REQUIRED": "Complete primero los campos obligatorios (marcados con *).",
-    "REASON_VALUE": "Motivo: {{reason}}"
+    "REASON_VALUE": "Motivo: {{reason}}",
+    "LANGUAGE_RELOAD_READONLY_CONFIRM": "¿Cambiar el idioma y volver a cargar esta página?"
   },
   "CONSULTATIONS": {
     "ACKNOWLEDGE": "Acusar recibo",
@@ -3659,7 +3660,7 @@
     "CANCELLED_THIS_WEEK": "Cancelados esta semana",
     "CHECKED_IN": "Registrado",
     "CLINICAL_ALERTS": "Alertas clínicas",
-    "CLINICAL_INBOX": "Bandeja clínica",
+    "CLINICAL_INBOX": "Bandeja de entrada",
     "COLLECTION_RATE": "Tasa de cobro",
     "COMPLETED_TODAY": "Completados hoy",
     "CONSULTATION_BACKLOG": "Interconsultas pendientes",
@@ -3888,7 +3889,7 @@
     "SAFETY_ALERTS": "Alertas de seguridad",
     "SCHEDULE": "Agenda",
     "SCHEDULE_NOW": "Programar ahora",
-    "SCHEDULE_PROGRESS": "Progreso del\nHorario",
+    "SCHEDULE_PROGRESS": "Avance del programa",
     "SEARCH_PATIENTS": "Buscar pacientes…",
     "SLA_OVERDUE": "SLA VENCIDO",
     "SNAPSHOT_LOAD_ERROR": "No se pudo abrir este resumen.",
@@ -4374,7 +4375,7 @@
     "REFRESH": "Actualizar",
     "LOADED_TOTAL": "Consultas cargadas",
     "VIEW_ALL": "Ver todos los registros",
-    "PATIENT_LIST": "Lista de pacientes",
+    "PATIENT_LIST": "Consultas",
     "RESULT_COUNT": "{{count}} consultas coincidentes",
     "ALL_TYPES": "Todos los tipos",
     "ALL_DEPARTMENTS": "Todos los servicios",
@@ -4400,7 +4401,9 @@
     "NOTE_STATUS_SIGNED": "Nota firmada",
     "NOTE_STATUS_UNSIGNED": "Nota sin firmar",
     "ADDENDUM_ATTEST": "I attest this addendum is accurate to the best of my knowledge.",
-    "ADDENDUM_ATTEST_HINT": "An attested addendum is signed and becomes visible to the patient in their visit summary. Leave it unticked for an internal addendum the care team only sees."
+    "ADDENDUM_ATTEST_HINT": "An attested addendum is signed and becomes visible to the patient in their visit summary. Leave it unticked for an internal addendum the care team only sees.",
+    "CANCELLED": "Canceladas",
+    "LEFT_WITHOUT_BEING_SEEN": "Salidas sin atención"
   },
   "FCP": {
     "CONFIRM_PASSWORD": "Confirmar contraseña",
@@ -9488,7 +9491,8 @@
     "REFILLS_ALLOWED_INVALID": "El número de renovaciones es un número entero, de 0 a {{max}}.",
     "PRINT_ORDONNANCE": "Imprimir la receta",
     "ORDONNANCE_FAILED": "No se pudo imprimir la receta. Inténtelo de nuevo.",
-    "SMS_SENSITIVE": "Sensible: no enviar nunca a una farmacia por SMS"
+    "SMS_SENSITIVE": "Sensible: no enviar nunca a una farmacia por SMS",
+    "CREATED_DATE": "Fecha de creación"
   },
   "PROFILE": {
     "RECOVERY_CONFIRM_TITLE": "Confirme su contacto de recuperación",
@@ -10192,7 +10196,9 @@
       "WOUND_CARE": "Cuidado de heridas"
     },
     "DRAFT_HINT": "La derivación se guarda como borrador. El hospital de destino la recibe solo después de « Enviar la derivación » en la lista.",
-    "CREATED_DRAFT": "Derivación guardada como borrador: aún no enviada. Envíela desde la lista."
+    "CREATED_DRAFT": "Derivación guardada como borrador: aún no enviada. Envíela desde la lista.",
+    "SCOPE_HELP": "Los recuentos corresponden a las derivaciones de esta lista. Los borradores aún no se han enviado.",
+    "DRAFTS": "Borradores"
   },
   "RESET": {
     "BACK_TO_LOGIN": "Volver al inicio de sesión",
@@ -17499,7 +17505,9 @@
       "PERINATAL_DEFINITION": "OMS: mortinatos a las {{weeks}} semanas completas o más y muertes neonatales precoces (días 0 a 6)",
       "STILLBIRTHS_WHO_DEFINITION": "Indicador OMS: sin signos de vida a las {{weeks}} semanas completas o más",
       "STILLBIRTHS_ICD_DEFINITION": "Nivel CIE: desde las {{weeks}} semanas completas"
-    }
+    },
+    "VERSION_REVISION": " · revisión {{revision}}",
+    "VERSION_PROVISIONAL": " · provisional"
   },
   "PATIENT_SAFETY": {
     "ARIA_LABEL": "Cabecera de seguridad del paciente",

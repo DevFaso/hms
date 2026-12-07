@@ -3372,7 +3372,7 @@
     "REMOVE_ATTACHMENT": "Remove attachment",
     "SEARCH_CONVERSATIONS": "Search conversations...",
     "SEARCH_USERS": "Search users...",
-    "SELECT_CONVERSATION": "Select a conversation",
+    "SELECT_CONVERSATION": "Choose a conversation",
     "SELECT_CONVERSATION_HINT": "Choose a conversation to start chatting",
     "SEND_FAILED": "Failed to send message",
     "START_CONVERSATION": "Start Conversation",
@@ -3439,7 +3439,7 @@
     "IMPORT": "Import",
     "INACTIVE": "Inactive",
     "KEEP": "Keep",
-    "LANGUAGE_RELOAD_CONFIRM": "Changing the language reloads the page. Unsaved changes will be lost. Continue?",
+    "LANGUAGE_RELOAD_CONFIRM": "Change language and reload this page? Any unsaved changes will be lost.",
     "LOADING": "Loading…",
     "MORE": "More",
     "MORE_FILTERS": "More filters",
@@ -3505,7 +3505,8 @@
     "QUESTION_MARK": "?",
     "EXCLAMATION_MARK": "!",
     "SUBMIT_BLOCKED_REQUIRED": "Complete the required fields (marked *) first.",
-    "REASON_VALUE": "Reason: {{reason}}"
+    "REASON_VALUE": "Reason: {{reason}}",
+    "LANGUAGE_RELOAD_READONLY_CONFIRM": "Change language and reload this page?"
   },
   "CONSULTATIONS": {
     "ACKNOWLEDGE": "Acknowledge",
@@ -3659,7 +3660,7 @@
     "CANCELLED_THIS_WEEK": "Cancelled This Week",
     "CHECKED_IN": "Checked In",
     "CLINICAL_ALERTS": "Clinical Alerts",
-    "CLINICAL_INBOX": "Clinical Inbox",
+    "CLINICAL_INBOX": "Inbox",
     "COLLECTION_RATE": "Collection Rate",
     "COMPLETED_TODAY": "Completed Today",
     "CONSULTATION_BACKLOG": "Consultation Backlog",
@@ -3888,7 +3889,7 @@
     "SAFETY_ALERTS": "Safety Alerts",
     "SCHEDULE": "Schedule",
     "SCHEDULE_NOW": "Schedule Now",
-    "SCHEDULE_PROGRESS": "Schedule\nProgress",
+    "SCHEDULE_PROGRESS": "Schedule progress",
     "SEARCH_PATIENTS": "Search patients…",
     "SLA_OVERDUE": "SLA OVERDUE",
     "SNAPSHOT_LOAD_ERROR": "This snapshot could not be opened.",
@@ -4374,7 +4375,7 @@
     "REFRESH": "Refresh",
     "LOADED_TOTAL": "Loaded consultations",
     "VIEW_ALL": "View all records",
-    "PATIENT_LIST": "Patient worklist",
+    "PATIENT_LIST": "Consultations",
     "RESULT_COUNT": "{{count}} matching consultations",
     "ALL_TYPES": "All types",
     "ALL_DEPARTMENTS": "All departments",
@@ -4400,7 +4401,9 @@
     "NOTE_STATUS_SIGNED": "Note signed",
     "NOTE_STATUS_UNSIGNED": "Note unsigned",
     "ADDENDUM_ATTEST": "I attest this addendum is accurate to the best of my knowledge.",
-    "ADDENDUM_ATTEST_HINT": "An attested addendum is signed and becomes visible to the patient in their visit summary. Leave it unticked for an internal addendum the care team only sees."
+    "ADDENDUM_ATTEST_HINT": "An attested addendum is signed and becomes visible to the patient in their visit summary. Leave it unticked for an internal addendum the care team only sees.",
+    "CANCELLED": "Cancelled",
+    "LEFT_WITHOUT_BEING_SEEN": "Left without being seen"
   },
   "FCP": {
     "CONFIRM_PASSWORD": "Confirm Password",
@@ -9488,7 +9491,8 @@
     "REFILLS_ALLOWED_INVALID": "The number of refills is a whole number, from 0 to {{max}}.",
     "PRINT_ORDONNANCE": "Print the prescription",
     "ORDONNANCE_FAILED": "The prescription could not be printed. Try again.",
-    "SMS_SENSITIVE": "Sensitive: never send to a pharmacy by SMS"
+    "SMS_SENSITIVE": "Sensitive: never send to a pharmacy by SMS",
+    "CREATED_DATE": "Created on"
   },
   "PROFILE": {
     "RECOVERY_CONFIRM_TITLE": "Confirm your recovery contact",
@@ -10192,7 +10196,9 @@
       "WOUND_CARE": "Wound Care"
     },
     "DRAFT_HINT": "The referral is saved as a draft. The receiving hospital gets it only once you send it with « Submit Referral » in the list.",
-    "CREATED_DRAFT": "Referral saved as a draft: not sent yet. Send it from the list."
+    "CREATED_DRAFT": "Referral saved as a draft: not sent yet. Send it from the list.",
+    "SCOPE_HELP": "Counts cover the referrals in this list. Drafts have not been sent yet.",
+    "DRAFTS": "Drafts"
   },
   "RESET": {
     "BACK_TO_LOGIN": "Back to Login",
@@ -17499,7 +17505,9 @@
       "PERINATAL_DEFINITION": "WHO: stillbirths at {{weeks}} or more completed weeks and early neonatal deaths (days 0–6)",
       "STILLBIRTHS_WHO_DEFINITION": "WHO indicator: no signs of life at {{weeks}} or more completed weeks",
       "STILLBIRTHS_ICD_DEFINITION": "ICD level: from {{weeks}} completed weeks"
-    }
+    },
+    "VERSION_REVISION": " · revision {{revision}}",
+    "VERSION_PROVISIONAL": " · provisional"
   },
   "PATIENT_SAFETY": {
     "ARIA_LABEL": "Patient safety header",

@@ -96,6 +96,29 @@ describe('ReferralsComponent', () => {
     deptReqs.forEach((r) => r.flush({ data: [{ id: 'd1', name: 'Emergency' }] }));
   }
 
+  it('r94: unsent drafts are distinct from pending referrals and priority is not routine', () => {
+    const statuses = [
+      'DRAFT',
+      'SUBMITTED',
+      'ACKNOWLEDGED',
+      'SCHEDULED',
+      'IN_PROGRESS',
+      'COMPLETED',
+      'CANCELLED',
+      'REJECTED',
+      'EXPIRED',
+    ];
+    component.referrals.set(statuses.map((status, i) => ({ id: `r94-${i}`, status }) as never));
+    expect(component.countByGroup('draft')).toBe(1);
+    expect(component.countByGroup('pending')).toBe(1);
+    expect(
+      ['draft', 'pending', 'active', 'completed'].reduce(
+        (sum, group) => sum + component.countByGroup(group),
+        0,
+      ),
+    ).toBe(statuses.length);
+    expect(component.getUrgencyClass('PRIORITY')).not.toBe(component.getUrgencyClass('ROUTINE'));
+  });
   it('should create', () => {
     flushInitRequests();
     expect(component).toBeTruthy();
@@ -529,7 +552,7 @@ describe('ReferralsComponent', () => {
       { id: 're', status: 'REJECTED' } as any,
       { id: 'ex', status: 'EXPIRED' } as any,
     ]);
-    for (const tab of ['pending', 'active', 'completed'] as const) {
+    for (const tab of ['draft', 'pending', 'active', 'completed'] as const) {
       component.setTab(tab);
       expect(component.countByGroup(tab))
         .withContext(`badge count for ${tab} tab must equal filtered row count`)

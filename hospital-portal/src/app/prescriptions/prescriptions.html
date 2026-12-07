@@ -50,6 +50,14 @@
         }}</span>
       </div>
     </div>
+    <div class="summary-card" data-testid="rx-dispensed-summary">
+      <span class="material-symbols-outlined card-icon completed">check_circle</span>
+      <div class="card-info">
+        <span class="card-value">{{ countInTab('dispensed') }}</span><span class="card-label">{{
+          'PRESCRIPTIONS.TAB.DISPENSED' | translate
+        }}</span>
+      </div>
+    </div>
     <!-- The count that answers "is anything waiting on a prescriber?"
          (gap G10). The list is the tenant's, not the reader's own:
          PrescriptionController.list filters by staffId only when asked, and
@@ -135,6 +143,7 @@
             <th scope="col">{{ 'PATIENTS.PATIENT_NAME' | translate }}</th>
             <th scope="col">{{ 'PRESCRIPTIONS.MEDICATION' | translate }}</th>
             <th scope="col">{{ 'PRESCRIPTIONS.DOSAGE' | translate }}</th>
+            <th scope="col">{{ 'PRESCRIPTIONS.CREATED_DATE' | translate }}</th>
             <th scope="col">{{ 'PRESCRIPTIONS.FREQUENCY' | translate }}</th>
             <th scope="col">{{ 'PRESCRIPTIONS.DURATION' | translate }}</th>
             <th scope="col">{{ 'PRESCRIPTIONS.PRESCRIBED_BY' | translate }}</th>
@@ -159,6 +168,7 @@
                 <strong>{{ p.medicationDisplayName || p.medicationName }}</strong>
               </td>
               <td>{{ p.dosage || '—' }}</td>
+              <td data-testid="rx-created-date">{{ p.createdAt | serverTime | dateTime }}</td>
               <td>
                 {{ p.frequency || '—' }}
                 @if (p.prnMinIntervalHours) {

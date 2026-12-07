@@ -222,6 +222,25 @@ export class EncountersComponent implements OnInit {
     },
     { status: 'IN_PROGRESS', label: 'ENCOUNTERS.IN_PROGRESS', icon: 'stethoscope', tone: 'open' },
     { status: 'COMPLETED', label: 'ENCOUNTERS.COMPLETED', icon: 'task_alt', tone: 'completed' },
+    {
+      status: 'AWAITING_RESULTS',
+      label: 'ENCOUNTERS.AWAITING_RESULTS',
+      icon: 'science',
+      tone: 'warning',
+    },
+    {
+      status: 'READY_FOR_DISCHARGE',
+      label: 'ENCOUNTERS.READY_FOR_DISCHARGE',
+      icon: 'exit_to_app',
+      tone: 'progress',
+    },
+    { status: 'CANCELLED', label: 'ENCOUNTERS.CANCELLED', icon: 'cancel', tone: 'cancelled' },
+    {
+      status: 'LEFT_WITHOUT_BEING_SEEN',
+      label: 'ENCOUNTERS.LEFT_WITHOUT_BEING_SEEN',
+      icon: 'logout',
+      tone: 'cancelled',
+    },
   ];
   readonly departmentOptions = computed(() =>
     [

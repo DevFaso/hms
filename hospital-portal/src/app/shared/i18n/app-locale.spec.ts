@@ -1,4 +1,4 @@
-import { formatCfa, formatDecimal, formatFileSize } from './app-locale';
+import { formatCfa, formatDecimal, formatFileSize, languageReloadTitleKey } from './app-locale';
 
 /** QA D434: the QC chart labels used toFixed and printed "1.235" in French. */
 describe('formatDecimal (QA D434)', () => {
@@ -107,5 +107,46 @@ describe('formatFileSize (QA D4237)', () => {
     for (const locale of ['fr-FR', 'fr']) {
       expect(formatFileSize(51_200, locale)).not.toContain('KB');
     }
+  });
+});
+
+describe('language reload warning (D6432)', () => {
+  const warning = 'COMMON.LANGUAGE_RELOAD_CONFIRM';
+  const readonly = 'COMMON.LANGUAGE_RELOAD_READONLY_CONFIRM';
+  const title = (html: string) => {
+    const doc = document.implementation.createHTMLDocument();
+    doc.body.innerHTML = html;
+    return languageReloadTitleKey(doc);
+  };
+  it('requires explicit read-only opt-in and ignores shell controls outside that view', () => {
+    expect(languageReloadTitleKey(null)).toBe(warning);
+    expect(title('<main><h1>Dashboard</h1></main>')).toBe(warning);
+    expect(
+      title(
+        '<select><option>FR</option></select><main data-language-reload-readonly><h1>Dashboard</h1></main>',
+      ),
+    ).toBe(readonly);
+  });
+  it('retains the warning for every enabled editor and editing dialogs outside the view', () => {
+    for (const editor of [
+      '<input>',
+      '<textarea></textarea>',
+      '<select></select>',
+      '<p contenteditable></p>',
+    ]) {
+      expect(title(`<main data-language-reload-readonly>${editor}</main>`))
+        .withContext(editor)
+        .toBe(warning);
+      expect(title(`<main data-language-reload-readonly></main><div role="dialog">${editor}</div>`))
+        .withContext(editor)
+        .toBe(warning);
+    }
+  });
+  it('does not mistake disabled/read-only fields or action buttons for unsaved editors', () => {
+    expect(
+      title(
+        '<main data-language-reload-readonly><input readonly><textarea disabled></textarea><select disabled></select><input type="button"><input type="hidden"><p contenteditable="false"></p></main>',
+      ),
+    ).toBe(readonly);
   });
 });
