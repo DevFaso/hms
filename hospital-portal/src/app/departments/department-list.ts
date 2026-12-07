@@ -6,7 +6,7 @@ import {
   signal,
   ChangeDetectionStrategy,
 } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
@@ -70,6 +70,7 @@ interface DepartmentRequest {
   selector: 'app-department-list',
   standalone: true,
   imports: [
+    RouterLink,
     AdolescentAgeSettingComponent,
     PhoneFieldDirective,
     SubmitGuardDirective,

@@ -4076,6 +4076,9 @@
     "SUBTITLE": "Gestionar departamentos y divisiones hospitalarias",
     "TITLE": "Departamentos",
     "TOTAL_STAFF": "Personal total",
+    "DOCTORS": "Médicos",
+    "NURSES": "Enfermeros",
+    "HEAD_NOT_ASSIGNED": "Sin asignar",
     "PLACEHOLDER": {
       "NAME": "p. ej., Cardiología",
       "CODE": "p. ej., CARDIO-01",
@@ -4426,12 +4429,12 @@
   },
   "FLAGS": {
     "CATALOG": {
-      "BILLING_TITLE": "Módulo de facturación",
-      "BILLING_DESCRIPTION": "Indicador de funcionalidad del módulo de facturación.",
-      "EHR_TITLE": "Historia clínica electrónica",
-      "EHR_DESCRIPTION": "Indicador de funcionalidad del módulo de historia clínica electrónica.",
-      "INVENTORY_TITLE": "Gestión de existencias",
-      "INVENTORY_DESCRIPTION": "Indicador de funcionalidad del módulo de gestión de existencias."
+      "BILLING_TITLE": "Integración externa: facturación",
+      "BILLING_DESCRIPTION": "Inscribe la facturación en el catálogo de integraciones de la plataforma con sistemas externos. No activa ni desactiva el módulo de facturación, que funciona en ambos casos.",
+      "EHR_TITLE": "Integración externa: historia clínica",
+      "EHR_DESCRIPTION": "Inscribe la historia clínica en el catálogo de integraciones de la plataforma con sistemas externos. No activa ni desactiva la historia clínica, que funciona en ambos casos.",
+      "INVENTORY_TITLE": "Integración externa: inventario",
+      "INVENTORY_DESCRIPTION": "Inscribe la gestión de inventario en el catálogo de integraciones de la plataforma con sistemas externos. No activa ni desactiva el módulo de inventario, que funciona en ambos casos."
     },
     "NO_DESCRIPTION": "No se ha indicado ninguna descripción.",
     "SELECT_DECLARED": "Seleccionar un indicador declarado",
@@ -11779,6 +11782,7 @@
     "QTY_RECEIVED_LABEL": "Cant. recibida",
     "QTY_REQUESTED": "Cant. solicitada",
     "QTY_REMAINING": "quedan {{qty}} por dispensar",
+    "QTY_READY_TO_HAND_OVER": "Preparado: {{qty}}, por entregar",
     "ROUTED_QUANTITY": "Cantidad: {{qty}}",
     "QUANTITY": "Cantidad",
     "QUANTITY_RECEIVED": "Cantidad recibida",

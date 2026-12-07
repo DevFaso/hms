@@ -183,4 +183,40 @@ class LabOrderLifecycleTest {
         assertThat(LabOrderLifecycle.acceptsSpecimenReceipt(status))
             .isEqualTo(status != LabOrderStatus.CANCELLED && status != LabOrderStatus.ENTERED_IN_ERROR);
     }
+
+    @Test
+    @DisplayName("QA D6504: the last result deleted steps the order back only as far as its specimens went")
+    void lastResultDeletedVerdicts() {
+        java.util.List<com.example.hms.enums.LabSpecimenStatus> none = java.util.List.of();
+        // A received specimen: the order was in analysis.
+        for (com.example.hms.enums.LabSpecimenStatus received : java.util.List.of(
+                com.example.hms.enums.LabSpecimenStatus.RECEIVED, com.example.hms.enums.LabSpecimenStatus.PROCESSING,
+                com.example.hms.enums.LabSpecimenStatus.COMPLETED)) {
+            assertThat(LabOrderLifecycle.statusAfterLastResultDeleted(LabOrderStatus.RESULTED,
+                java.util.List.of(com.example.hms.enums.LabSpecimenStatus.COLLECTED, received)))
+                .as("%s", received).isEqualTo(LabOrderStatus.IN_PROGRESS);
+        }
+        // Collected, not yet received.
+        assertThat(LabOrderLifecycle.statusAfterLastResultDeleted(LabOrderStatus.RESULTED,
+            java.util.List.of(com.example.hms.enums.LabSpecimenStatus.IN_TRANSIT)))
+            .isEqualTo(LabOrderStatus.COLLECTED);
+        assertThat(LabOrderLifecycle.statusAfterLastResultDeleted(LabOrderStatus.VERIFIED,
+            java.util.List.of(com.example.hms.enums.LabSpecimenStatus.COLLECTED)))
+            .isEqualTo(LabOrderStatus.COLLECTED);
+        // No specimen (a point-of-care test, a result with no specimen logged), or only a rejected one.
+        assertThat(LabOrderLifecycle.statusAfterLastResultDeleted(LabOrderStatus.RESULTED, none))
+            .isEqualTo(LabOrderStatus.ORDERED);
+        assertThat(LabOrderLifecycle.statusAfterLastResultDeleted(LabOrderStatus.RESULTED, null))
+            .isEqualTo(LabOrderStatus.ORDERED);
+        assertThat(LabOrderLifecycle.statusAfterLastResultDeleted(LabOrderStatus.VERIFIED,
+            java.util.List.of(com.example.hms.enums.LabSpecimenStatus.REJECTED,
+                com.example.hms.enums.LabSpecimenStatus.PENDING)))
+            .isEqualTo(LabOrderStatus.ORDERED);
+        // Any other state is not moved by a deletion.
+        for (LabOrderStatus other : java.util.EnumSet.complementOf(
+                java.util.EnumSet.of(LabOrderStatus.RESULTED, LabOrderStatus.VERIFIED))) {
+            assertThat(LabOrderLifecycle.statusAfterLastResultDeleted(other, none)).as("%s", other).isNull();
+        }
+        assertThat(LabOrderLifecycle.statusAfterLastResultDeleted(null, none)).isNull();
+    }
 }

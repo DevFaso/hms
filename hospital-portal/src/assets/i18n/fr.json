@@ -4076,6 +4076,9 @@
     "SUBTITLE": "Gérer les services et divisions hospitaliers",
     "TITLE": "Services",
     "TOTAL_STAFF": "Personnel total",
+    "DOCTORS": "Médecins",
+    "NURSES": "Infirmiers et infirmières",
+    "HEAD_NOT_ASSIGNED": "Non désigné",
     "PLACEHOLDER": {
       "NAME": "ex. Cardiologie",
       "CODE": "ex. CARDIO-01",
@@ -4426,12 +4429,12 @@
   },
   "FLAGS": {
     "CATALOG": {
-      "BILLING_TITLE": "Module de facturation",
-      "BILLING_DESCRIPTION": "Indicateur de fonctionnalité du module de facturation.",
-      "EHR_TITLE": "Dossier médical informatisé",
-      "EHR_DESCRIPTION": "Indicateur de fonctionnalité du module de dossier médical informatisé.",
-      "INVENTORY_TITLE": "Gestion des stocks",
-      "INVENTORY_DESCRIPTION": "Indicateur de fonctionnalité du module de gestion des stocks."
+      "BILLING_TITLE": "Intégration externe : facturation",
+      "BILLING_DESCRIPTION": "Inscrit la facturation au catalogue des intégrations de la plateforme avec des systèmes externes. N’active ni ne coupe le module de facturation, qui fonctionne dans les deux cas.",
+      "EHR_TITLE": "Intégration externe : dossier médical",
+      "EHR_DESCRIPTION": "Inscrit le dossier médical au catalogue des intégrations de la plateforme avec des systèmes externes. N’active ni ne coupe le dossier médical, qui fonctionne dans les deux cas.",
+      "INVENTORY_TITLE": "Intégration externe : stocks",
+      "INVENTORY_DESCRIPTION": "Inscrit la gestion des stocks au catalogue des intégrations de la plateforme avec des systèmes externes. N’active ni ne coupe le module de stocks, qui fonctionne dans les deux cas."
     },
     "NO_DESCRIPTION": "Aucune description renseignée.",
     "SELECT_DECLARED": "Sélectionner un drapeau déclaré",
@@ -11779,6 +11782,7 @@
     "QTY_RECEIVED_LABEL": "Quantité reçue",
     "QTY_REQUESTED": "Qté demandée",
     "QTY_REMAINING": "reste {{qty}} à délivrer",
+    "QTY_READY_TO_HAND_OVER": "Préparé : {{qty}}, à remettre",
     "ROUTED_QUANTITY": "Quantité : {{qty}}",
     "QUANTITY": "Quantité",
     "QUANTITY_RECEIVED": "Quantité reçue",

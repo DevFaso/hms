@@ -4076,6 +4076,9 @@
     "SUBTITLE": "Manage hospital departments and divisions",
     "TITLE": "Departments",
     "TOTAL_STAFF": "Total Staff",
+    "DOCTORS": "Doctors",
+    "NURSES": "Nurses",
+    "HEAD_NOT_ASSIGNED": "Not assigned",
     "PLACEHOLDER": {
       "NAME": "e.g., Cardiology",
       "CODE": "e.g., CARDIO-01",
@@ -4426,12 +4429,12 @@
   },
   "FLAGS": {
     "CATALOG": {
-      "BILLING_TITLE": "Billing module",
-      "BILLING_DESCRIPTION": "Platform feature flag for the billing module.",
-      "EHR_TITLE": "Electronic health record",
-      "EHR_DESCRIPTION": "Platform feature flag for the electronic health record module.",
-      "INVENTORY_TITLE": "Inventory module",
-      "INVENTORY_DESCRIPTION": "Platform feature flag for the inventory module."
+      "BILLING_TITLE": "External integration: billing",
+      "BILLING_DESCRIPTION": "Lists billing in the platform catalogue of integrations with outside systems. It does not switch the billing module on or off: the module works either way.",
+      "EHR_TITLE": "External integration: medical record",
+      "EHR_DESCRIPTION": "Lists the medical record in the platform catalogue of integrations with outside systems. It does not switch the medical record on or off: it works either way.",
+      "INVENTORY_TITLE": "External integration: stock",
+      "INVENTORY_DESCRIPTION": "Lists stock management in the platform catalogue of integrations with outside systems. It does not switch the stock module on or off: the module works either way."
     },
     "NO_DESCRIPTION": "No description supplied.",
     "SELECT_DECLARED": "Select a declared flag",
@@ -11779,6 +11782,7 @@
     "QTY_RECEIVED_LABEL": "Qty Received",
     "QTY_REQUESTED": "Qty Requested",
     "QTY_REMAINING": "{{qty}} still to dispense",
+    "QTY_READY_TO_HAND_OVER": "Prepared: {{qty}}, to hand over",
     "ROUTED_QUANTITY": "Quantity: {{qty}}",
     "QUANTITY": "Quantity",
     "QUANTITY_RECEIVED": "Quantity Received",

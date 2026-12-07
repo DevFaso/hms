@@ -28,6 +28,13 @@ export const SHELL_STARTUP_ENDPOINTS: Readonly<
   'GET /downtime/status': ANY_AUTHENTICATED,
   // QA D6403: the read-only banner of a minor's account reads the age band of the patient's own profile.
   'GET /me/patient/profile': ['ROLE_PATIENT'],
+  // QA D6007 (r94): whether the urgent-alert register opens for a doctor (the médecin-chef only).
+  'GET /urgent-alerts/incidents/access': [
+    'ROLE_HOSPITAL_ADMIN',
+    'ROLE_DOCTOR',
+    'ROLE_PHYSICIAN',
+    'ROLE_SURGEON',
+  ],
   'GET /empi/candidates/status': [
     'ROLE_RECEPTIONIST',
     'ROLE_NURSE',
