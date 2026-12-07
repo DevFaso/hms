@@ -85,7 +85,8 @@ describe('MyRecordsComponent', () => {
           NO_CONDITIONS: 'Aucun problème de santé',
           NO_IMMUNIZATIONS: 'Aucune vaccination',
           NO_ALLERGIES: 'Aucune allergie connue',
-          MORE: 'de plus',
+          MORE_COUNT_ONE: '+ {{count}} autre',
+          MORE_COUNT_OTHER: '+ {{count}} autres',
         },
       },
     });
@@ -108,6 +109,20 @@ describe('MyRecordsComponent', () => {
     expect(portal.getMyLabResults).toHaveBeenCalledWith(4);
   });
 
+  it('uses the singular for exactly one other item', () => {
+    portal.getMyMedications.and.returnValue(
+      of(
+        Array.from(
+          { length: 5 },
+          (_, i) => ({ id: `m-${i}`, medicationName: 'Test' }) as MedicationSummary,
+        ),
+      ),
+    );
+    portal.getHealthSummary.and.returnValue(of(summary({ medicationTotal: 5 })));
+    create();
+    expect(host().querySelector('.card-more')?.textContent?.trim()).toBe('+ 1 autre');
+  });
+
   it('shows the first four medications and counts the rest from the server total', () => {
     const meds = ['a', 'b', 'c', 'd', 'e', 'f'].map(
       (n) => ({ id: n, medicationName: `med-${n}`, dosage: '' }) as MedicationSummary,
@@ -121,7 +136,7 @@ describe('MyRecordsComponent', () => {
       el.textContent?.trim(),
     );
     expect(names).toEqual(['med-a', 'med-b', 'med-c', 'med-d']);
-    expect(firstCard.querySelector('.card-more')?.textContent?.trim()).toBe('+ 440 de plus');
+    expect(firstCard.querySelector('.card-more')?.textContent?.trim()).toBe('+ 440 autres');
   });
 
   it('QA D1362: the lab card counts every result the server has, not the rows it loaded', () => {
@@ -133,7 +148,7 @@ describe('MyRecordsComponent', () => {
     create();
     const labCard = host().querySelectorAll('.dashboard-card')[1];
     expect(labCard.querySelectorAll('.card-item-name').length).toBe(4);
-    expect(labCard.querySelector('.card-more')?.textContent?.trim()).toBe('+ 121 de plus');
+    expect(labCard.querySelector('.card-more')?.textContent?.trim()).toBe('+ 121 autres');
   });
 
   it('QA D1362: with no server total a card shows no count rather than one taken from its rows', () => {

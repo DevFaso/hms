@@ -44,6 +44,14 @@
           }}</span><span class="card-label">{{ 'TREATMENT.COMPLETED' | translate }}</span>
         </div>
       </div>
+      <div class="summary-card" data-testid="plan-cancelled-summary">
+        <span class="material-symbols-outlined card-icon cancelled">cancel</span>
+        <div class="card-info">
+          <span class="card-value">{{
+            loading() || loadFailed() ? '—' : countByGroup('cancelled')
+          }}</span><span class="card-label">{{ 'TREATMENT.CANCELLED' | translate }}</span>
+        </div>
+      </div>
       <div class="summary-card">
         <span class="material-symbols-outlined card-icon total">bar_chart</span>
         <div class="card-info">
@@ -92,6 +100,14 @@
         [title]="'TREATMENT.COMPLETED' | translate"
       >
         {{ 'TREATMENT.COMPLETED' | translate }}
+      </button>
+      <button
+        class="tab-btn"
+        [class.active]="activeTab() === 'cancelled'"
+        [attr.aria-pressed]="activeTab() === 'cancelled'"
+        (click)="setTab('cancelled')"
+      >
+        {{ 'TREATMENT.CANCELLED' | translate }}
       </button>
     </div>
     <div class="search-box">

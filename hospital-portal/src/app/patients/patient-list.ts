@@ -1,3 +1,5 @@
+import { EmailAddressComponent } from '../shared/email-address.component';
+import { formatPhone } from '../shared/pipes/phone.pipe';
 import { shownBloodGroup } from '../shared/blood-group-status/blood-group-status';
 import { BloodGroupStatusComponent } from '../shared/blood-group-status/blood-group-status.component';
 import { PersonNamePipe, personName } from '../shared/pipes/person-name.pipe';
@@ -39,6 +41,7 @@ type SortDir = 'asc' | 'desc';
   selector: 'app-patient-list',
   standalone: true,
   imports: [
+    EmailAddressComponent,
     BloodGroupStatusComponent,
     DashPipe,
     PersonNamePipe,
@@ -143,7 +146,7 @@ export class PatientListComponent implements OnInit, OnDestroy {
   }
 
   displayPhone(p: PatientResponse): string {
-    return p.phoneNumberPrimary?.trim() || p.phoneNumberSecondary?.trim() || '';
+    return formatPhone(p.phoneNumberPrimary?.trim() || p.phoneNumberSecondary?.trim() || '');
   }
 
   displayEmail(p: PatientResponse): string {

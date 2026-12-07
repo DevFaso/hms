@@ -733,3 +733,31 @@ details.care-maternity-guide > .material-symbols-outlined {
   align-items: center;
   gap: 8px 12px;
 }
+
+/* r94: both rows wrap visibly, with room for the named patient search. */
+.workspace-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+}
+.workspace-tools > label {
+  display: grid;
+  gap: 0.375rem;
+  flex: 1 1 20rem;
+  min-width: min(100%, 16rem);
+}
+.workspace-tools input[type='search'] {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+@media (max-width: 768px) {
+  .tabs {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .tab-btn {
+    white-space: normal;
+  }
+}

@@ -179,7 +179,7 @@
     "NO_DEPARTMENT": "Aucun service",
     "NO_MATCHES": "Aucun résultat ne correspond à ces filtres",
     "CLEAR_FILTERS": "Effacer les filtres",
-    "WORKSPACE": "Gestion des capacités",
+    "WORKSPACE": "Capacité hospitalière",
     "CAPACITY_OVERVIEW": "Vue d’ensemble des capacités",
     "CAPACITY_HELP": "Unités actives uniquement. Les compteurs restent indépendants de la recherche et comptent les lits actifs de ces unités.",
     "OCCUPANCY_RATE": "Taux d’occupation",
@@ -268,7 +268,7 @@
     "MATERNAL_CONDITION": "État maternel",
     "MATERNAL_VITALS": "Signes vitaux maternels",
     "MEMBRANE_ARTIFICIAL_RUPTURE": "Rupture artificielle",
-    "MEMBRANE_INTACT": "Intactes",
+    "MEMBRANE_INTACT": "Membranes intactes",
     "MEMBRANE_SPONTANEOUS_RUPTURE": "Rupture spontanée",
     "MEMBRANE_STATUS": "Membranes",
     "MODE_ASSISTED_BREECH": "Siège assisté",
@@ -1232,7 +1232,7 @@
     "MODAL_WARN": "Cela autorise jusqu’à 4 heures d’accès en lecture audité sans consentement du patient. À utiliser uniquement en urgence — chaque lecture sera journalisée.",
     "NEED_HOSPITAL": "Sélectionnez un hôpital avant de déclencher l’accès d’urgence.",
     "NOT_ALLOWED": "Votre rôle ne permet pas de déclarer un accès d’urgence.",
-    "PROMPT": "Besoin d’accéder au dossier sans consentement ?",
+    "PROMPT": "Besoin d’accéder au dossier sans consentement ?",
     "REASON_LABEL": "Justification clinique",
     "REASON_PLACEHOLDER": "Ex. : Patient inconscient, aucun proche joignable ; besoin des allergies/médicaments.",
     "REASON_TOO_SHORT": "Le motif doit comporter au moins 10 caractères.",
@@ -1294,7 +1294,7 @@
     "HIGH_SEVERITY": "Sévère",
     "CHRONIC_PRESENT": "Chronique",
     "CHRONIC": "chronique",
-    "NO_KNOWN_ALLERGIES": "Aucune allergie connue au dossier.",
+    "NO_KNOWN_ALLERGIES": "Aucune allergie enregistrée",
     "NO_ACTIVE_PROBLEMS": "Aucun problème actif au dossier.",
     "NO_ACTIVE_ENCOUNTER": "Aucune consultation active.",
     "LAST_VISIT": "Dernière consultation : {{date}} ({{department}}).",
@@ -1535,12 +1535,12 @@
     "FIELD_PREFERRED_PHARMACY": "Pharmacie préférée",
     "FIELD_PATIENT_NOTES": "Notes du patient",
     "FIELD_PROVIDER_NOTES": "Notes du prescripteur",
-    "NOTES_PLACEHOLDER": "Facultatif pour approuver ; obligatoire pour refuser ou mettre en attente",
+    "NOTES_PLACEHOLDER": "Facultatif pour approuver ; obligatoire pour refuser ou suspendre",
     "ACTION_APPROVE": "Approuver",
     "ACTION_REJECT": "Refuser",
-    "ACTION_PAUSE": "Mettre en attente",
+    "ACTION_PAUSE": "Suspendre",
     "NOTES_REQUIRED_REJECT": "Ajoutez une note expliquant le refus.",
-    "NOTES_REQUIRED_PAUSE": "Ajoutez une note expliquant la mise en attente — le patient la verra.",
+    "NOTES_REQUIRED_PAUSE": "Ajoutez une note expliquant la suspension — le patient la verra.",
     "TOAST_APPROVED": "Renouvellement approuvé",
     "TOAST_APPROVE_FAILED": "Impossible d’approuver la demande de renouvellement",
     "TOAST_DENIED": "Renouvellement refusé",
@@ -1598,10 +1598,10 @@
     "CHIEF_COMPLAINT_PLACEHOLDER": "Motif principal…",
     "CONFIRM_DISCHARGE": "Confirmer la sortie",
     "CREATED": "Admission créée",
-    "DELETED": "Admission supprimée",
-    "DELETE_CONFIRM": "Êtes-vous sûr de vouloir supprimer cette admission ?",
-    "DELETE_FAILED": "Échec de la suppression",
-    "DELETE_TITLE": "Supprimer l’admission",
+    "DELETED": "Admission annulée",
+    "DELETE_CONFIRM": "Annuler l’admission de",
+    "DELETE_FAILED": "Impossible d’annuler l’admission",
+    "DELETE_TITLE": "Annuler l’admission",
     "DISCHARGE": "Sortie",
     "DISCHARGED": "Sorti",
     "DISCHARGE_DATE": "Date de sortie",
@@ -1690,7 +1690,9 @@
     "FOLLOW_UP_PURPOSE": "Motif du suivi",
     "FOLLOW_UP_PURPOSE_PLACEHOLDER": "ex. contrôle, pansement, bilan biologique",
     "TAKE_HOME_UNSIGNED_TITLE": "Rédigées, pas encore signées",
-    "TAKE_HOME_UNSIGNED_HINT": "Ces prescriptions de sortie ne sont remises au patient, et ne figurent dans le compte rendu de sortie, qu’une fois signées. Signez-les depuis la page des prescriptions, avant la sortie ou dans les 24 h qui suivent."
+    "TAKE_HOME_UNSIGNED_HINT": "Ces prescriptions de sortie ne sont remises au patient, et ne figurent dans le compte rendu de sortie, qu’une fois signées. Signez-les depuis la page des prescriptions, avant la sortie ou dans les 24 h qui suivent.",
+    "CANCEL_ACTION": "Annuler l’admission",
+    "CANCELLING": "Annulation…"
   },
   "ANALYTICS": {
     "LOAD_FAILED": "Impossible de charger les indicateurs. Réessayez.",
@@ -1760,7 +1762,8 @@
     },
     "CREATE_FIRST": "Créez votre première annonce.",
     "NONE_YET": "Aucune annonce pour le moment.",
-    "TEXT_LIMIT": "{{ count }} / {{ max }} caractères"
+    "TEXT_LIMIT": "{{ count }} / {{ max }} caractères",
+    "READER_SUBTITLE": "Annonces de votre établissement"
   },
   "APP": {
     "TITLE": "e-Keneya"
@@ -3045,7 +3048,7 @@
       "SAVE_FAILED": "L’enregistrement a échoué.",
       "DEACTIVATE_REASON": "Motif de la désactivation",
       "IMPORT_BUTTON": "Importer une grille (CSV)",
-      "EXPORT_BUTTON": "Exporter la grille (CSV)",
+      "EXPORT_BUTTON": "Exporter la grille en CSV",
       "EXPORT_FAILED": "La grille n’a pas pu être exportée.",
       "IMPORT": {
         "TITLE": "Importer une grille (CSV)",
@@ -3080,7 +3083,8 @@
         "TOO_LARGE": "Le fichier dépasse 1 Mo. Découpez la grille en plusieurs fichiers.",
         "CONCURRENT_ERROR": "Un autre utilisateur vient de créer ce code (ou ce lien) dans la grille : rien n’a été appliqué. Relancez la vérification."
       },
-      "LINK_RETIRED": "Ce test n’a plus de version active : ce prix ne s’applique plus. Liez-le au test actuel."
+      "LINK_RETIRED": "Ce test n’a plus de version active : ce prix ne s’applique plus. Liez-le au test actuel.",
+      "UNIT_PRICE_COLUMN": "Prix unitaire"
     },
     "REFUNDS": {
       "TITLE": "Remboursements",
@@ -3346,7 +3350,9 @@
     "LINE_NOT_COVERED_HINT": "Sans acte de la grille, cette ligne n’est pas prise en charge par l’assurance : le patient la paie en entier.",
     "LINE_GRID_PRICE": "Prix de la grille à la date de la facture : {{price}}",
     "LINE_GRID_PRICE_NONE": "Aucun prix de la grille à la date de la facture : saisissez le prix.",
-    "CREDIT_NOTE_NUMBER": "n° {{number}}"
+    "CREDIT_NOTE_NUMBER": "n° {{number}}",
+    "INSURER_SHARE_ROW": "Part assureur : {{amount}}",
+    "REFUNDED_ROW": "Remboursé au patient : {{amount}}"
   },
   "CHAT": {
     "ACCESS_DENIED": "Vous n’avez pas l’autorisation d’accéder à la messagerie.",
@@ -3377,7 +3383,7 @@
     "REMOVE_ATTACHMENT": "Retirer la pièce jointe",
     "SEARCH_CONVERSATIONS": "Rechercher des conversations…",
     "SEARCH_USERS": "Rechercher des utilisateurs…",
-    "SELECT_CONVERSATION": "Sélectionner une conversation",
+    "SELECT_CONVERSATION": "Choisissez une conversation",
     "SELECT_CONVERSATION_HINT": "Choisissez une conversation pour commencer",
     "SEND_FAILED": "Échec de l’envoi du message",
     "START_CONVERSATION": "Démarrer la conversation",
@@ -3444,7 +3450,7 @@
     "IMPORT": "Importer",
     "INACTIVE": "Inactif",
     "KEEP": "Garder",
-    "LANGUAGE_RELOAD_CONFIRM": "Changer de langue recharge la page. Les modifications non enregistrées seront perdues. Continuer ?",
+    "LANGUAGE_RELOAD_CONFIRM": "Changer de langue et recharger cette page ? Les éventuelles modifications non enregistrées seront perdues.",
     "LOADING": "Chargement…",
     "MORE": "Plus",
     "MORE_FILTERS": "Plus de filtres",
@@ -3510,7 +3516,9 @@
     "QUESTION_MARK": " ?",
     "EXCLAMATION_MARK": " !",
     "SUBMIT_BLOCKED_REQUIRED": "Complétez d’abord les champs obligatoires (marqués *).",
-    "REASON_VALUE": "Motif : {{reason}}"
+    "REASON_VALUE": "Motif : {{reason}}",
+    "LANGUAGE_RELOAD_READONLY_CONFIRM": "Changer de langue et recharger cette page ?",
+    "BACK_TO_BILLING": "Retour à la facturation"
   },
   "CONSULTATIONS": {
     "ACKNOWLEDGE": "Accuser réception",
@@ -3748,7 +3756,7 @@
     "NO_ACTIVE_MEDICATIONS": "Aucun médicament actif",
     "NO_APPOINTMENTS": "Aucun rendez-vous à venir",
     "NO_APPOINTMENTS_TODAY": "Aucun rendez-vous prévu aujourd’hui",
-    "NO_KNOWN_ALLERGIES": "Aucune allergie connue",
+    "NO_KNOWN_ALLERGIES": "Aucune allergie enregistrée",
     "NO_OUTSTANDING_BILLS": "Aucune facture en suspens",
     "NO_PATIENTS": "Aucun patient récent",
     "NO_PATIENTS_IN_VIEW": "Aucun patient en vue",
@@ -3772,7 +3780,7 @@
     "ON_CALL": "De garde",
     "ON_LEAVE_TODAY": "En congé aujourd’hui",
     "ON_SHIFT_TODAY": "En service aujourd’hui",
-    "OPEN": "Ouvert",
+    "OPEN": "Ouvrir",
     "OPEN_BALANCE": "Solde restant dû",
     "OPEN_BEDS": "Lits disponibles",
     "OPEN_CHART": "Ouvrir le dossier",
@@ -3866,7 +3874,7 @@
     "ROLE": {
       "PATIENT": "Patient",
       "SUPER_ADMIN": "Super-administrateur",
-      "HOSPITAL_ADMIN": "Administrateur hôpital",
+      "HOSPITAL_ADMIN": "Administrateur(trice) d’hôpital",
       "DOCTOR": "Médecin",
       "MIDWIFE": "Sage-femme",
       "NURSE": "Infirmier(ère)",
@@ -3896,7 +3904,7 @@
     "SAFETY_ALERTS": "Alertes de sécurité",
     "SCHEDULE": "Planning",
     "SCHEDULE_NOW": "Planifier maintenant",
-    "SCHEDULE_PROGRESS": "Progression du\nPlanning",
+    "SCHEDULE_PROGRESS": "Avancement du planning",
     "SEARCH_PATIENTS": "Rechercher des patients…",
     "SLA_OVERDUE": "SLA EN RETARD",
     "SNAPSHOT_LOAD_ERROR": "Impossible d’ouvrir cet aperçu.",
@@ -4027,6 +4035,7 @@
       "NONE": "Aucun article n’est sous son seuil.",
       "PAGES": "Gestion du stock"
     },
+    "COLLECTION_VALUES": "Dates et montants des recouvrements",
     "TILLS_LEFT_OPEN": "Caisses restées ouvertes",
     "TILLS_LEFT_OPEN_HINT": "Encore ouvertes d’un jour déjà terminé : à compter et clôturer"
   },
@@ -4138,7 +4147,7 @@
     "COL_GRAFANA": "Séries de supervision",
     "COL_STORAGE_GIB": "Stockage (Gio)",
     "COL_AMOUNT": "Montant refacturé",
-    "EXPORT_CSV": "Exporter (CSV)",
+    "EXPORT_CSV": "Exporter en CSV",
     "EXPORT_FILE": "couts-par-etablissement",
     "PERIOD": "Période affichée : du {{ from }} au {{ to }}",
     "RATE": "Tarif appliqué : {{ amount }} par événement enregistré (tarif provisoire, réglable par l’exploitant de la plateforme).",
@@ -4387,7 +4396,7 @@
     "REFRESH": "Actualiser",
     "LOADED_TOTAL": "Consultations de cette liste",
     "VIEW_ALL": "Voir tous les dossiers",
-    "PATIENT_LIST": "Liste des patients",
+    "PATIENT_LIST": "Liste des consultations",
     "RESULT_COUNT": "{{count}} consultations correspondantes",
     "ALL_TYPES": "Tous les types",
     "ALL_DEPARTMENTS": "Tous les services",
@@ -4413,7 +4422,9 @@
     "NOTE_STATUS_SIGNED": "Note signée",
     "NOTE_STATUS_UNSIGNED": "Note non signée",
     "ADDENDUM_ATTEST": "J’atteste que cet addendum est exact à ma connaissance.",
-    "ADDENDUM_ATTEST_HINT": "Un addendum attesté est signé et devient visible par le patient dans son résumé de visite. Laissez la case décochée pour un addendum interne, visible par l’équipe soignante seulement."
+    "ADDENDUM_ATTEST_HINT": "Un addendum attesté est signé et devient visible par le patient dans son résumé de visite. Laissez la case décochée pour un addendum interne, visible par l’équipe soignante seulement.",
+    "CANCELLED": "Annulée",
+    "LEFT_WITHOUT_BEING_SEEN": "Partie sans consultation"
   },
   "FCP": {
     "CONFIRM_PASSWORD": "Confirmer le mot de passe",
@@ -4492,8 +4503,8 @@
     "FAILED_MSG": "Le lien est invalide ou a expiré. Saisissez votre adresse e-mail pour en recevoir un nouveau.",
     "MISSING_TITLE": "Lien d’activation incomplet",
     "MISSING_MSG": "Ce lien est incomplet. Saisissez votre adresse e-mail pour en recevoir un nouveau.",
-    "RESEND": "Envoyer un nouveau lien d’activation",
-    "RESENT": "Si cette adresse correspond à un compte non encore activé, un nouveau lien d’activation est en route. Il est valable 24 heures.",
+    "RESEND": "Renvoyer l’activation",
+    "RESENT": "Si un compte attend son activation avec ces coordonnées, un nouveau lien ou code a été demandé. Consultez vos messages.",
     "BACK_TO_LOGIN": "Retour à la connexion"
   },
   "HOSPITAL_SCOPE": {
@@ -4565,7 +4576,12 @@
     "UPDATE_FAILED": "Échec de la mise à jour de l’hôpital",
     "US_CANADA_ONLY": "US/Canada uniquement",
     "WEBSITE": "Site web",
-    "ZIP_CODE": "Code postal"
+    "ZIP_CODE": "Code postal",
+    "OVERVIEW": {
+      "TITLE": "Fiche de l’hôpital",
+      "SUBTITLE": "Coordonnées et paramètres de l’hôpital en lecture seule.",
+      "BACK": "Retour aux hôpitaux"
+    }
   },
   "IMAGING_IMAGES": {
     "TITLE": "Images clés",
@@ -4812,7 +4828,7 @@
       "PLACED_PENDING": "Votre demande est enregistrée et attend l’autorisation d’un médecin. Prévenez le médecin : l’examen ne démarre pas avant."
     },
     "PREAUTH_PENDING": {
-      "FLAG": "Préautorisation en attente",
+      "FLAG": "Préautorisation administrative à compléter",
       "BODY": "Examen urgent réalisé sans son numéro de préautorisation. La facturation est chargée de l’obtenir ; enregistrez le numéro dès qu’il est connu.",
       "RECORD": "Enregistrer le numéro",
       "RECORDED": "Numéro de préautorisation enregistré.",
@@ -4820,7 +4836,8 @@
       "NUMBER_REQUIRED": "Saisissez le numéro de préautorisation."
     },
     "ORDER_VISIT": "Consultation",
-    "ORDER_NO_OPEN_VISIT": "Aucune consultation ouverte pour ce patient ici : la demande ne sera rattachée à aucune consultation."
+    "ORDER_NO_OPEN_VISIT": "Aucune consultation ouverte pour ce patient ici : la demande ne sera rattachée à aucune consultation.",
+    "VISIBLE_IMAGES": "Images consultables : {{count}}"
   },
   "LAB": {
     "SPECIMEN_SCROLL_HINT": "Faites défiler horizontalement pour voir le statut du prélèvement et toutes les actions.",
@@ -5074,9 +5091,9 @@
     "EDIT_DEFINITION": "Modifier la définition de test",
     "EDIT_RANGES": "Modifier les plages de référence",
     "EDIT_RANGES_FOR": "Plages de référence — {{name}}",
-    "EXPORT_CSV": "Exporter CSV",
+    "EXPORT_CSV": "Exporter en CSV",
     "EXPORT_ERROR": "Échec de l’exportation. Veuillez réessayer.",
-    "EXPORT_PDF": "Exporter PDF",
+    "EXPORT_PDF": "Exporter en PDF",
     "GENDER": "Sexe",
     "GENDER_ALL": "Tous",
     "GENDER_FEMALE": "Féminin",
@@ -5188,7 +5205,9 @@
     "BLOOD_GROUPING": "Groupe sanguin (ABO et Rh)",
     "BLOOD_GROUPING_HINT": "La demande est close par le groupage saisi à la banque de sang, où le groupe est saisi une seule fois. Les modifications suivent le circuit d’approbation du catalogue.",
     "POINT_OF_CARE": "Examen délocalisé (au lit du patient)",
-    "POINT_OF_CARE_HINT": "Réalisé au lit du patient (TDR, glucomètre, bandelette) : médecins, infirmiers et sages-femmes peuvent en saisir le résultat. Jamais une culture ni un groupage sanguin."
+    "POINT_OF_CARE_HINT": "Réalisé au lit du patient (TDR, glucomètre, bandelette) : médecins, infirmiers et sages-femmes peuvent en saisir le résultat. Jamais une culture ni un groupage sanguin.",
+    "RANGE_COUNT_ONE": "{{count}} plage",
+    "RANGE_COUNT_OTHER": "{{count}} plages"
   },
   "LAB_RESULTS": {
     "SAVE_CORRECTION": "Enregistrer la correction",
@@ -5558,7 +5577,8 @@
     "SEARCH_PLACEHOLDER": "Nom, code ou lot",
     "NO_MATCH": "Aucun article ne correspond à ce filtre.",
     "SHOWN_ONE": "{{count}} article affiché",
-    "SHOWN_OTHER": "{{count}} articles affichés"
+    "SHOWN_OTHER": "{{count}} articles affichés",
+    "READER_SUBTITLE": "Consultez les stocks. Les ajouts, réceptions et ajustements sont effectués par le responsable du laboratoire."
   },
   "LANG": {
     "EN": "English",
@@ -5621,7 +5641,7 @@
     "SSO_CONTINUE": "Continuer avec l’authentification unique",
     "SSO_OR_USERNAME": "ou se connecter avec un nom d’utilisateur",
     "SSO_UNAVAILABLE": "L’authentification unique est temporairement indisponible. Veuillez utiliser votre nom d’utilisateur et votre mot de passe pour continuer.",
-    "RESET_PASSWORD_TITLE": "Réinitialiser le mot de passe",
+    "RESET_PASSWORD_TITLE": "Nouveau mot de passe",
     "FP_INSTRUCTION": "Saisissez l’adresse e-mail, le nom d’utilisateur ou le numéro de téléphone de votre compte. Nous enverrons un lien de réinitialisation à son adresse e-mail, ou par SMS.",
     "FP_IDENTIFIER_LABEL": "E-mail, nom d’utilisateur ou numéro de téléphone",
     "ENTER_RESET_IDENTIFIER": "Veuillez saisir votre adresse e-mail, votre nom d’utilisateur ou votre numéro de téléphone.",
@@ -5646,10 +5666,10 @@
     "LOCKED_FROM_LOCK_SCREEN": "Trop de mots de passe incorrects : vous avez été déconnecté et le compte est temporairement verrouillé. Réessayez plus tard.",
     "SESSION_LIFETIME_REACHED": "Votre session a atteint sa durée maximale. Pour votre sécurité, veuillez vous reconnecter.",
     "ENTER_EMAIL": "Veuillez saisir votre adresse e-mail.",
-    "RESEND_ACTIVATION": "Renvoyer l’e-mail d’activation",
-    "RA_TITLE": "Activer votre compte",
+    "RESEND_ACTIVATION": "Renvoyer l’activation",
+    "RA_TITLE": "Renvoyer l’activation",
     "RA_INSTRUCTION": "Saisissez l’adresse e-mail ou le numéro de téléphone de votre compte et nous enverrons un nouveau lien ou code d’activation, valable 24 heures.",
-    "SEND_ACTIVATION_LINK": "Envoyer le lien d’activation",
+    "SEND_ACTIVATION_LINK": "Renvoyer l’activation",
     "ACTIVATION_LINK_SENT": "Si cette adresse ou ce numéro correspond à un compte non encore activé, un nouveau lien ou code d’activation est en route. Il est valable 24 heures.",
     "RESET_LINK_SENT": "Si cette adresse e-mail ou ce numéro est enregistré, un lien de réinitialisation a été envoyé. Vérifiez votre boîte de réception ou vos SMS.",
     "HAVE_A_CODE": "J’ai un code d’activation"
@@ -5810,7 +5830,8 @@
     "STOCK_COUNT": "Inventaire physique",
     "STOCK_CONSUMPTION": "Rapport de consommation",
     "CLAIM_BATCHES": "Bordereaux",
-    "KEY_RING": "Trousseau de clés"
+    "KEY_RING": "Trousseau de clés",
+    "ORDER_SETS": "Protocoles de prescription"
   },
   "NOTIFICATIONS": {
     "CRITICAL_ALERT": "Alerte critique",
@@ -5853,7 +5874,8 @@
     "UNREAD_COUNT_OTHER": "{{count}} notifications non lues",
     "VIEW_ALL": "Voir tout",
     "SETTINGS_SECURITY_NOTE": "Les messages de sécurité de votre compte (réinitialisation du mot de passe, codes de vérification) sont toujours envoyés, quel que soit votre choix.",
-    "PREFERENCES_LOAD_FAILED": "Impossible de charger les choix de communication. Réessayez avant de les modifier."
+    "PREFERENCES_LOAD_FAILED": "Impossible de charger les choix de communication. Réessayez avant de les modifier.",
+    "SAVED_CHOICES_HINT": "Ces interrupteurs enregistrent vos choix. Les SMS et e-mails cliniques restent suspendus jusqu’à la vérification du canal ; les messages de sécurité suivent leurs propres règles."
   },
   "NURSE": {
     "OVERSIGHT": {
@@ -6195,7 +6217,8 @@
     "CLEAR_FILTERS": "Effacer les filtres",
     "NO_MATCHES": "Aucune tâche ne correspond à ces filtres",
     "WORKLIST_UNAVAILABLE": "Cette file de soins est indisponible. Actualisez pour réessayer.",
-    "MEDS_OVERDUE_METRIC": "Médicaments en retard"
+    "MEDS_OVERDUE_METRIC": "Médicaments en retard",
+    "SECTION_VIEW": "Vue du poste de soins"
   },
   "ONBOARDING": {
     "ABILITIES_TITLE": "Vos capacités",
@@ -6270,7 +6293,7 @@
     "ERR_GENERIC": "Une erreur s’est produite. Veuillez réessayer.",
     "OTHER_ROLES_HINT": "Si votre e-mail de bienvenue mentionne d’autres rôles, confirmez chacun d’eux avec son propre code, à l’aide du bouton placé sous ce code.",
     "DIGIT_OF": "Chiffre {{n}} sur {{total}}",
-    "BY_PHONE_TITLE": "Activez votre compte",
+    "BY_PHONE_TITLE": "Activer votre compte",
     "BY_PHONE_INTRO": "Saisissez le numéro de téléphone donné lors de votre inscription et le code à 6 chiffres reçu (par SMS, par e-mail ou en main propre).",
     "PHONE_LABEL": "Numéro de téléphone",
     "CODE_LABEL": "Code d’activation (6 chiffres)",
@@ -6279,7 +6302,7 @@
     "ERR_CODE_FORMAT": "Le code comporte 6 chiffres.",
     "ERR_PHONE_CODE_INCORRECT": "Ce numéro et ce code ne correspondent pas. Vérifiez le SMS et réessayez.",
     "CREDENTIALS_REISSUED": "Ce mot de passe provisoire remplace tout mot de passe qui vous a été remis auparavant.",
-    "ENTER_CODE_TITLE": "Activez votre compte",
+    "ENTER_CODE_TITLE": "Activer votre compte",
     "ENTER_CODE_INTRO": "Saisissez le code à 6 chiffres reçu par SMS, par e-mail ou en main propre."
   },
   "ORGANIZATIONS": {
@@ -6365,10 +6388,10 @@
     "LOAD_FAILED": "L’inventaire des identifiants est indisponible pour le moment.",
     "ACTION_FAILED": "L’action a échoué.",
     "KEYS_TITLE": "Clés API",
-    "KEYS_HINT": "Identifiants que les clients tiers présentent via X-API-Key. Seule une empreinte est stockée - la clé est affichée une seule fois, à l’émission.",
+    "KEYS_HINT": "Identifiants que les clients tiers présentent via X-API-Key. Seule une empreinte est stockée — la clé est affichée une seule fois, à l’émission.",
     "NO_KEYS": "Aucune clé API émise.",
     "ISSUE_KEY": "Émettre une clé",
-    "ISSUE_HINT": "La clé est générée côté serveur et affichée une seule fois - copiez-la avant de fermer.",
+    "ISSUE_HINT": "La clé est générée côté serveur et affichée une seule fois — copiez-la avant de fermer.",
     "ISSUE_CONFIRM": "Émettre la clé",
     "KEY_LABEL": "Client",
     "KEY_LABEL_PLACEHOLDER": "ex. système de la Mutuelle X",
@@ -6381,13 +6404,13 @@
     "KEY_REVOKED": "Clé révoquée.",
     "KEY_REVEAL_TITLE": "Votre nouvelle clé API",
     "SECRET_REVEAL_TITLE": "Votre secret de signature webhook",
-    "REVEAL_ONCE": "Copiez-le maintenant - il est affiché UNE SEULE FOIS et ne peut pas être récupéré.",
+    "REVEAL_ONCE": "Copiez-le maintenant — il est affiché UNE SEULE FOIS et ne peut pas être récupéré.",
     "COPY": "Copier",
     "COPIED": "Copié.",
-    "COPY_FAILED": "Échec de la copie - sélectionnez et copiez manuellement.",
+    "COPY_FAILED": "Échec de la copie — sélectionnez et copiez manuellement.",
     "REVEAL_DONE": "Je l’ai enregistré",
     "ENDPOINTS_TITLE": "Points de terminaison webhook",
-    "ENDPOINTS_HINT": "URL HTTPS notifiées lors des événements souscrits. Les contenus ne portent que des identifiants - jamais de données patient - et chaque envoi est signé (HMAC).",
+    "ENDPOINTS_HINT": "URL HTTPS notifiées lors des événements souscrits. Les contenus ne portent que des identifiants — jamais de données patient — et chaque envoi est signé (HMAC).",
     "NO_ENDPOINTS": "Aucun point de terminaison enregistré.",
     "SHOW_REVOKED_KEYS_ONE": "Afficher la clé révoquée ({{count}})",
     "SHOW_REVOKED_KEYS_OTHER": "Afficher les clés révoquées ({{count}})",
@@ -6408,11 +6431,11 @@
     "STATUS_PAUSED": "En pause",
     "STATUS_DISABLED": "Désactivé automatiquement",
     "STATUS_REVOKED": "Révoqué",
-    "DISABLED_HINT": "{{count}} échecs consécutifs - réparez le récepteur puis cliquez sur « Reprendre ».",
-    "DISABLED_HINT_ONE": "{{count}} échec consécutif - réparez le récepteur puis cliquez sur « Reprendre ».",
-    "DISABLED_HINT_OTHER": "{{count}} échecs consécutifs - réparez le récepteur puis cliquez sur « Reprendre ».",
+    "DISABLED_HINT": "Après {{count}} échecs consécutifs — réparez le récepteur puis cliquez sur « Reprendre ».",
+    "DISABLED_HINT_ONE": "Après {{count}} échec consécutif — réparez le récepteur puis cliquez sur « Reprendre ».",
+    "DISABLED_HINT_OTHER": "Après {{count}} échecs consécutifs — réparez le récepteur puis cliquez sur « Reprendre ».",
     "PING": "Ping",
-    "PING_QUEUED": "Envoi de test en file - il part au prochain balayage.",
+    "PING_QUEUED": "Envoi de test en file — il part au prochain balayage.",
     "PAUSE": "Suspendre",
     "RESUME": "Reprendre",
     "ROTATE_SECRET": "Renouveler le secret",
@@ -6805,7 +6828,18 @@
     "MEWS_ALERT_SEVERE_SHOCK": "Indice de choc : zone rouge",
     "DUPLICATE_REASON": "Motif pour garder un dossier séparé",
     "DUPLICATE_REASON_REQUIRED": "Indiquez un motif avant de créer un autre dossier.",
-    "DUPLICATE_REASON_HELP": "Vérifiez l’identité de la personne. Ce motif est conservé avec la décision ; aucun dossier n’est fusionné."
+    "DUPLICATE_REASON_HELP": "Vérifiez l’identité de la personne. Ce motif est conservé avec la décision ; aucun dossier n’est fusionné.",
+    "CLINICAL_DETAILS_WITHHELD": "Les détails cliniques sont réservés à l’équipe soignante.",
+    "APPOINTMENT_HISTORY_SCOPE": "Cette liste présente les rendez-vous planifiés, distincts des consultations enregistrées, notamment sans rendez-vous.",
+    "VISIT_HISTORY": {
+      "TITLE": "Consultations enregistrées",
+      "SCOPE": "Dates, services et statuts des consultations enregistrées dans cet établissement, y compris les venues sans rendez-vous.",
+      "LOADING": "Chargement de l’historique des consultations…",
+      "ERROR": "Impossible de charger l’historique des consultations.",
+      "EMPTY": "Aucune consultation enregistrée dans cet établissement.",
+      "SELECT_HOSPITAL": "Sélectionnez un établissement pour consulter cet historique.",
+      "NEUTRAL_TYPE": "Consultation"
+    }
   },
   "PLATFORM": {
     "ACCESS_LOGS": "Journaux d’accès",
@@ -7101,7 +7135,8 @@
       "NORMAL_PREFIX": "Normal",
       "NORMAL_RANGE": "Plage normale",
       "UNIT_BREATHS_MIN": "/min",
-      "FASTING": "à jeun"
+      "FASTING": "à jeun",
+      "RECORD_GROUP": "Relevé de constantes"
     },
     "APPOINTMENTS": {
       "TITLE": "Mes rendez-vous",
@@ -7167,7 +7202,7 @@
         "TITLE": "Reprogrammer le rendez-vous"
       },
       "DURATION_NOTE": "La durée de votre rendez-vous est fixée par les créneaux de la clinique.",
-      "CHOOSE_SLOT": "Choisissez un créneau libre",
+      "CHOOSE_SLOT": "Choisir un créneau",
       "NO_SLOTS": "Aucun créneau libre ce jour-là. Choisissez une autre date ou un autre soignant.",
       "SLOTS_FAILED": "Les créneaux libres n’ont pas pu être chargés. Réessayez."
     },
@@ -7206,7 +7241,9 @@
       "READY_SINCE": "Depuis le {{date}}",
       "NOT_REFILLABLE_CONTROLLED": "Ce médicament est un médicament contrôlé : il ne peut pas être renouvelé depuis le portail. Contactez votre équipe soignante pour une nouvelle ordonnance.",
       "PRINTED_COPY": "Télécharger l’ordonnance imprimée",
-      "PRINTED_COPY_FAILED": "L’ordonnance imprimée n’a pas pu être ouverte."
+      "PRINTED_COPY_FAILED": "L’ordonnance imprimée n’a pas pu être ouverte.",
+      "RECORDED_END": "Fin",
+      "END_NOT_RECORDED": "non précisée"
     },
     "LAB_RESULTS": {
       "RESULT_PREFIX": "Résultat :",
@@ -7305,7 +7342,8 @@
       "REFUNDED": "Remboursé : {{amount}} le {{date}}",
       "PAYER_SHARE": "Part assureur",
       "PATIENT_SHARE": "Votre part",
-      "PAYER_SHARE_REJECTED": "Refusé par l’assureur ({{amount}}) : {{reason}}. Ce montant est désormais à votre charge."
+      "PAYER_SHARE_REJECTED": "Refusé par l’assureur ({{amount}}) : {{reason}}. Ce montant est désormais à votre charge.",
+      "DETAIL_TITLE": "Détail de la facture"
     },
     "CARE_TEAM": {
       "TITLE": "Équipe soignante",
@@ -7368,7 +7406,9 @@
       "MEDICAL_HISTORY": "Antécédents médicaux et familiaux",
       "CARE_TEAM": "Équipe soignante",
       "RECORD_NUMBERS": "Mes numéros de dossier",
-      "UNKNOWN_HOSPITAL": "Hôpital sans nom"
+      "UNKNOWN_HOSPITAL": "Hôpital sans nom",
+      "MORE_COUNT_ONE": "+ {{count}} autre",
+      "MORE_COUNT_OTHER": "+ {{count}} autres"
     },
     "SHARING": {
       "TITLE": "Qui a consulté mon dossier",
@@ -9135,7 +9175,8 @@
       "TYPE_OTHER": "Autre",
       "UPLOADED_BY": "Téléversé par",
       "DOWNLOAD": "Voir / Télécharger",
-      "DOWNLOAD_FAILED": "Échec du téléchargement du document"
+      "DOWNLOAD_FAILED": "Échec du téléchargement du document",
+      "ISSUED_CERTIFICATE_HINT": "Les certificats médicaux sont émis par votre équipe soignante."
     },
     "NOTIFICATIONS": {
       "TITLE": "Mes notifications",
@@ -9508,7 +9549,8 @@
     "REFILLS_ALLOWED_INVALID": "Le nombre de renouvellements est un nombre entier, de 0 à {{max}}.",
     "PRINT_ORDONNANCE": "Imprimer l’ordonnance",
     "ORDONNANCE_FAILED": "L’ordonnance n’a pas pu être imprimée. Réessayez.",
-    "SMS_SENSITIVE": "Sensible : ne jamais envoyer à une pharmacie par SMS"
+    "SMS_SENSITIVE": "Sensible : ne jamais envoyer à une pharmacie par SMS",
+    "CREATED_DATE": "Date de création"
   },
   "PROFILE": {
     "RECOVERY_CONFIRM_TITLE": "Confirmez votre contact de récupération",
@@ -9742,7 +9784,11 @@
     "MFA_REMOVED": "La validation en deux étapes a été retirée de votre compte.",
     "MFA_REMOVE_FAILED": "La validation en deux étapes n’a pas pu être retirée. Réessayez.",
     "MFA_LOST_PHONE_HINT": "Téléphone perdu et plus de codes de secours ? Demandez à l’administrateur de votre établissement de réinitialiser votre validation en deux étapes.",
-    "MFA_REMOVE_ASK": "Votre compte ne demandera plus de code à la connexion, sauf si votre rôle l’exige. Continuer ?"
+    "MFA_REMOVE_ASK": "Votre compte ne demandera plus de code à la connexion, sauf si votre rôle l’exige. Continuer ?",
+    "RECOVERY_CONTACT_SCOPE": "Les contacts de récupération sont configurés et vérifiés séparément dans la sécurité du compte.",
+    "IMAGING_SELF_READ": "Vous avez consulté vos comptes rendus d’imagerie.",
+    "SIMILAR_ACCESSES_ONE": "{{count}} autre accès similaire",
+    "SIMILAR_ACCESSES_OTHER": "{{count}} autres accès similaires"
   },
   "RECEPTION": {
     "MORE_INVOICES_ONE": "+ {{count}} autre facture",
@@ -10039,7 +10085,8 @@
     "CONSENT_GIVEN_AT_PRE_CHECK_IN": "Donné par le patient au pré-enregistrement ; il est reporté sur cette consultation.",
     "PHARMACY_CREDIT_DUE_CHIP": "Crédit pharmacie à facturer : {{amount}}",
     "INVOICE_BALANCE_DUE": "dont factures",
-    "PHARMACY_CREDIT_DUE": "dont crédit pharmacie « à facturer » ({{count}})"
+    "PHARMACY_CREDIT_DUE": "dont crédit pharmacie « à facturer » ({{count}})",
+    "FLOW_LEGEND": "Indicateurs"
   },
   "REFERRALS": {
     "ACCEPTED": "Acceptée",
@@ -10213,7 +10260,9 @@
       "WOUND_CARE": "Soins des plaies"
     },
     "DRAFT_HINT": "L’orientation est enregistrée comme brouillon. L’établissement de destination ne la reçoit qu’après « Envoyer l’orientation » dans la liste.",
-    "CREATED_DRAFT": "Orientation enregistrée en brouillon : pas encore envoyée. Envoyez-la depuis la liste."
+    "CREATED_DRAFT": "Orientation enregistrée en brouillon : pas encore envoyée. Envoyez-la depuis la liste.",
+    "SCOPE_HELP": "Les indicateurs portent sur les orientations de cette liste. Les brouillons ne sont pas encore envoyés.",
+    "DRAFTS": "Brouillons"
   },
   "RESET": {
     "BACK_TO_LOGIN": "Retour à la connexion",
@@ -10912,7 +10961,8 @@
     "DEPARTMENT": "Service",
     "DEPARTMENT_HINT": "Le service où le soignant reçoit les rendez-vous. Modifiable ensuite dans « Personnel ».",
     "ACCOUNT_RETAINED_NO_ACCESS": "Compte conservé ; aucun rôle actif dans ce périmètre.",
-    "REACTIVATE_ACCESS": "Réactiver les accès à l’hôpital"
+    "REACTIVATE_ACCESS": "Réactiver les accès à l’hôpital",
+    "NO_ACTIVE_ROLE": "Aucun rôle actif"
   },
   "TRIAGE": {
     "ACUITY": "Niveau de gravité",
@@ -11103,7 +11153,8 @@
     "ALL_ACUITIES": "Tous les niveaux d’urgence",
     "LONGEST_FIRST": "Durées les plus longues en premier",
     "ELAPSED": "Depuis l’arrivée / la date de consultation",
-    "STAGE_TIME_UNAVAILABLE": "La durée dans l’étape actuelle n’est pas renseignée."
+    "STAGE_TIME_UNAVAILABLE": "La durée dans l’étape actuelle n’est pas renseignée.",
+    "SCROLL_STAGES": "Faites défiler horizontalement pour voir les étapes."
   },
   "CHECKOUT": {
     "TITLE": "Sortie du patient",
@@ -11253,7 +11304,8 @@
         "HANDLED": "Traitée"
       }
     },
-    "openChat": "Ouvrir la conversation"
+    "openChat": "Ouvrir la conversation",
+    "counterScope": "La cloche compte vos notifications non lues. Cette boîte regroupe les éléments cliniques et les tâches : leurs périmètres sont différents."
   },
   "common": {
     "loading": "Chargement…"
@@ -13025,7 +13077,7 @@
     "SUBTITLE": "Tableau des antécédents maternels et orientations en gynéco-obstétrique",
     "BOARD_TAB": "Tableau des antécédents",
     "REFERRALS_TAB": "Orientations en gynéco-obstétrique",
-    "NEW_HISTORY": "Nouvel historique",
+    "NEW_HISTORY": "Enregistrer des antécédents maternels",
     "EDIT_HISTORY": "Mettre à jour l’historique",
     "NEW_REFERRAL": "Nouvelle orientation",
     "WORKLIST_HIGH_RISK": "Haut risque",
@@ -13313,7 +13365,9 @@
     "NO_FETUS_CONTRADICTS_OBSERVATION": "Aucun fœtus vu contredit un signe de fœtus dans ce compte rendu : activité cardiaque ou mouvements fœtaux présents, une fréquence cardiaque fœtale, une mesure fœtale (BIP, PC, PA, LF, LCC, clarté nucale), un poids fœtal estimé, une réponse sur les os propres du nez ou le tonus fœtal, ou des anomalies détectées. Corrigez le nombre ou cette saisie.",
     "ANOMALY_DESCRIPTION_WITHOUT_ANOMALY": "Une anomalie est décrite alors que le compte rendu n’indique pas d’anomalies détectées : répondez « anomalies détectées » ou effacez la description.",
     "ANATOMY_FINDINGS": "Constatations anatomiques",
-    "REPORT_EMPTY_NOT_REVIEWABLE": "Ce compte rendu ne contient aucun résultat : complétez-le avant de le valider ou d’informer la patiente."
+    "REPORT_EMPTY_NOT_REVIEWABLE": "Ce compte rendu ne contient aucun résultat : complétez-le avant de le valider ou d’informer la patiente.",
+    "CIRCUIT_SCOPE": "Cette liste concerne les demandes du circuit maternité. Les examens demandés en imagerie se trouvent dans leur propre liste.",
+    "OPEN_IMAGING": "Consulter les demandes d’imagerie"
   },
   "BIRTH_PLAN": {
     "TITLE": "Plan de naissance",
@@ -13459,7 +13513,7 @@
       "SUBMITTED": "Merci — vos réponses ont été envoyées à votre équipe soignante.",
       "SUBMIT_ERROR": "Vos réponses n’ont pas pu être envoyées. Veuillez réessayer.",
       "NONE_OPEN_TITLE": "Aucun dépistage ouvert pour le moment",
-      "NONE_OPEN_DESC": "Votre équipe soignante ouvre un dépistage pour vous pendant le suivi post-partum.",
+      "NONE_OPEN_DESC": "Vos dépistages apparaîtront ici lorsque votre équipe soignante en ouvrira un.",
       "HISTORY": "Vos réponses",
       "CARE_TEAM_ALERTED": "Votre équipe soignante a été alertée et vous contactera.",
       "FOLLOW_UP_PLANNED": "Votre équipe soignante assurera un suivi avec vous.",
@@ -13920,7 +13974,8 @@
       "TPL_QUARANTINE": "Mise en quarantaine des appareils non conformes",
       "TPL_ADAPTIVE_MFA": "Double authentification adaptative",
       "TPL_CREDENTIAL_ROTATION": "Renouvellement des identifiants"
-    }
+    },
+    "CREDENTIAL_RATIO_HELP": "Double authentification et récupération : nombre de méthodes vérifiées / nombre de méthodes configurées."
   },
   "EDUCATION": {
     "TITLE": "Éducation des patients",
@@ -14007,7 +14062,9 @@
     "PICK_HOSPITAL": "Sélectionnez un établissement pour consulter la progression des patients.",
     "SEARCH_SCOPE": "La recherche et les filtres portent sur les ressources de cette liste.",
     "NO_MATCHES": "Aucune ressource ne correspond aux filtres.",
-    "EMPTY_HELP": "Ajoutez une ressource dans l’établissement sélectionné ou effacez les filtres pour consulter la bibliothèque disponible."
+    "EMPTY_HELP": "Ajoutez une ressource dans l’établissement sélectionné ou effacez les filtres pour consulter la bibliothèque disponible.",
+    "FILTER_EMPTY_HELP": "Modifiez ou effacez les filtres pour retrouver les ressources.",
+    "READER_EMPTY_HELP": "Aucune ressource pour le moment. L’équipe soignante peut enrichir la bibliothèque."
   },
   "ON_CALL": {
     "TITLE": "Gardes",
@@ -14271,7 +14328,8 @@
     "SAVE_FAILED": "La modification n’a pas pu être enregistrée.",
     "CANCEL": "Annuler",
     "CLOSE": "Fermer",
-    "REMOVE": "Retirer"
+    "REMOVE": "Retirer",
+    "SUBTITLE": "Consultez les cultures et leurs résultats. Ouvrez un rapport pour le lire ; sa modification dépend de vos droits."
   },
   "PATIENT_PHOTO": {
     "EDIT": "Modifier la photo du patient",
@@ -14376,7 +14434,7 @@
     "WEEK_LABEL": "Semaine {{week}} ({{from}} – {{to}})",
     "HOSPITAL_FILTER": "Établissement",
     "HOSPITAL_FILTER_DEFAULT": "Périmètre actuel",
-    "EXPORT": "Exporter (CSV)",
+    "EXPORT": "Exporter en CSV",
     "IMMEDIATE": "Déclaration immédiate",
     "NOTIFIABLE_TITLE": "Maladies à déclaration immédiate",
     "NOTIFIABLE_CASES_ONE": "{{disease}} : {{count}} cas enregistré",
@@ -15733,7 +15791,7 @@
     "STATUS_FILTER": "Statut :",
     "ALL": "Tous",
     "REFRESH": "Actualiser",
-    "EXPORT_CSV": "Exporter CSV",
+    "EXPORT_CSV": "Exporter en CSV",
     "EXPORT_FHIR": "Exporter FHIR",
     "EMPTY": "Aucune demande à afficher.",
     "COL_CREATED": "Créée le",
@@ -16118,7 +16176,8 @@
     "SELECTED_DOSE_HIDDEN": "La dose sélectionnée pour {{patient}} · {{medication}} est masquée par votre recherche. Le formulaire au chevet concerne toujours cette dose.",
     "MATERNITY_GUIDE": "Une vue claire du parcours de soins maternels",
     "CLEAR_SEARCH": "Effacer la recherche",
-    "MATERNITY_HINT": "Choisissez un domaine de soins, puis une liste de travail. Les indicateurs de risque et les exigences de revue sont affichés dans chaque dossier."
+    "MATERNITY_HINT": "Choisissez un domaine de soins, puis une liste de travail. Les indicateurs de risque et les exigences de revue sont affichés dans chaque dossier.",
+    "SEARCH_PLACEHOLDER": "Rechercher un patient"
   },
   "SPECIALIST_DASH": {
     "CONSULT_EYEBROW": "SOINS SPÉCIALISÉS",
@@ -16822,7 +16881,7 @@
     "RECON": {
       "TITLE": "Rapprochement de la pharmacie",
       "SUBTITLE": "Ventes, délivrances, retours, réceptions et ajustements du jour, face aux mouvements de stock et à l’argent encaissé.",
-      "EXPORT": "Exporter (CSV)",
+      "EXPORT": "Exporter en CSV",
       "EXPORT_FAILED": "L’export n’a pas pu être produit.",
       "DATE": "Jour",
       "LOAD_FAILED": "Le rapprochement n’a pas pu être chargé.",
@@ -16886,7 +16945,7 @@
       "REASON_REQUIRED": "Indiquez le motif de ce changement de prix : il est conservé dans l’historique des prix."
     },
     "DEFERRAL": {
-      "PAGE_TITLE": "Reports « à facturer »",
+      "PAGE_TITLE": "Délivrances à facturer",
       "PAGE_SUBTITLE": "Une délivrance ne sort non payée de la pharmacie que sur un report approuvé par une autre personne, sur le compte d’un séjour ouvert, ou par une dérogation d’urgence journalisée. Approuvez, refusez et revoyez-les ici.",
       "PROVISIONAL": "Règle provisoire, en attente d’approbation de la direction et du responsable financier de l’établissement.",
       "INTRO": "Cette délivrance n’est pas payée. Le pharmacien n’accorde pas de crédit : choisissez sur quelle base elle sort.",
@@ -16894,7 +16953,7 @@
       "LEGEND": "Base de la remise sans paiement",
       "OPEN_STAY": "Patient hospitalisé : le montant dû est porté au compte du séjour. Aucune approbation n’est nécessaire.",
       "UNPRICED_OPEN_STAY": "Patient hospitalisé : la délivrance sort sur le compte du séjour, sans montant tant que le prix n’est pas fixé. Le responsable du magasin est prévenu pour fixer le prix.",
-      "LOAD_FAILED": "Les reports n’ont pas pu être chargés.",
+      "LOAD_FAILED": "Les délivrances à facturer n’ont pas pu être récupérées.",
       "USE_APPROVED": "Utiliser le report approuvé",
       "APPROVED_BY": "approuvé par {{name}}",
       "ASKED_BY": "demandé par {{name}}",
@@ -16981,7 +17040,7 @@
       "AUTO_CONSULTATION": "Facturer une consultation par défaut sur les admissions programmées",
       "AUTO_CONSULTATION_HINT": "Désactivé (recommandé) : une admission programmée, en hôpital de jour, d’un nouveau-né, en travail ou par transfert est facturée pour son séjour et les actes enregistrés, jamais pour une consultation que personne n’a enregistrée. Les frais de consultation ne sont facturés qu’une fois par consultation clinique enregistrée.",
       "TAX_ATTACHMENT": "Rattachement fiscal",
-      "TAX_ATTACHMENT_HINT": "Le service des impôts auquel l’établissement est rattaché. Les établissements de la DGE et des DME délivrent leurs factures certifiées (FEC) depuis leur propre unité de facturation homologuée : chaque facture, reçu et bordereau imprimé ici indique alors qu’il n’en est pas une. « Inconnu » imprime « Document de gestion » ; RSI et CME n’impriment aucune mention.",
+      "TAX_ATTACHMENT_HINT": "Le service des impôts auquel l’établissement est rattaché. Les établissements de la DGE et des DME délivrent leurs factures certifiées (FEC) depuis leur propre unité de facturation homologuée : chaque facture, reçu et bordereau imprimé ici indique alors qu’il n’en est pas une. « Pas encore connu » imprime « Document de gestion » ; RSI et CME n’impriment aucune mention.",
       "TAX_ATTACHMENT_LOAD_FAILED": "Impossible de charger le rattachement fiscal de l’établissement. Un super-administrateur doit d’abord agir dans un établissement.",
       "TAX_ATTACHMENT_DGE": "DGE (grandes entreprises)",
       "TAX_ATTACHMENT_DME": "DME (moyennes entreprises)",
@@ -17019,7 +17078,7 @@
     "NEWBORN_BY_DOCTOR": "Un médecin, ou la sage-femme qui a participé à l’accouchement, admet le nouveau-né.",
     "BY_CLINICIAN": "Un médecin ou une sage-femme l’admet.",
     "IN_BED": "au lit {{bed}}.",
-    "NO_BED": "admis(e), sans lit : n’apparaît pas au tableau des lits.",
+    "NO_BED": "Hospitalisation sans lit attribué : le séjour n’apparaît pas au tableau des lits.",
     "BED": "Lit",
     "BED_PICK": "Choisir un lit",
     "ASSIGN_BED": "Attribuer le lit",
@@ -17524,7 +17583,9 @@
       "PERINATAL_DEFINITION": "OMS : mortinaissances à {{weeks}} semaines révolues ou plus et décès néonatals précoces (jours 0 à 6)",
       "STILLBIRTHS_WHO_DEFINITION": "Indicateur OMS : sans signe de vie à {{weeks}} semaines d’aménorrhée révolues ou plus",
       "STILLBIRTHS_ICD_DEFINITION": "Niveau CIM : à partir de {{weeks}} semaines d’aménorrhée révolues"
-    }
+    },
+    "VERSION_REVISION": " · révision {{revision}}",
+    "VERSION_PROVISIONAL": " · provisoire"
   },
   "PATIENT_SAFETY": {
     "ARIA_LABEL": "Bandeau de sécurité du patient",
@@ -17542,7 +17603,7 @@
     "BLOOD_GROUP": "Groupe sanguin",
     "NOT_DOCUMENTED": "Non renseigné",
     "ALLERGIES": "Allergies",
-    "NO_KNOWN_ALLERGIES": "Aucune allergie connue",
+    "NO_KNOWN_ALLERGIES": "Aucune allergie enregistrée",
     "HISTORY_HINT": "Antécédents médicaux personnels (médecin, infirmier ou sage-femme). Ils apparaissent dans la synthèse.",
     "HISTORY_ADD": "Renseigner les antécédents",
     "HISTORY_EDIT": "Modifier les antécédents"
@@ -18057,7 +18118,7 @@
     "CORRECTION": "Rectification du dossier",
     "PURPOSE": "Motif de la demande",
     "DESCRIPTION": "Document, date et rectification demandée",
-    "FULL_RECORD": "Dossier complet",
+    "FULL_RECORD": "La copie porte sur l’ensemble du dossier de l’établissement choisi.",
     "SUBMIT": "Envoyer la demande",
     "SENT": "Votre demande a été enregistrée.",
     "HISTORY": "Mes demandes",
@@ -18254,7 +18315,7 @@
     "MEDICINE": "Médicament",
     "MEDICINE_PLACEHOLDER": "Filtrer par nom",
     "EXPLAIN": "Un an au plus. Les transferts entre magasins ne sont pas comptés : ce ne sont pas des consommations.",
-    "EXPORT": "Exporter (CSV)",
+    "EXPORT": "Exporter en CSV",
     "NOTHING_TO_EXPORT": "Rien à exporter pour cette période.",
     "LOAD_FAILED": "Le rapport n’a pas pu être chargé.",
     "EMPTY": "Aucune sortie sur cette période.",

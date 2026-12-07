@@ -85,6 +85,22 @@ describe('ChatComponent new-conversation picker', () => {
   describe('as a patient', () => {
     beforeEach(() => setUp(['ROLE_PATIENT']));
 
+    it('returns to the mobile list without discarding the active conversation or its unsent text', () => {
+      const conversation = {
+        conversationUserId: 'doctor-read',
+        conversationUserName: 'Praticien Test',
+      } as never;
+      component.activeConversation.set(conversation);
+      component.mobileListVisible.set(false);
+      component.messageText = 'Unsent text';
+      component.showConversationList();
+      fixture.detectChanges();
+      expect(component.mobileListVisible()).toBeTrue();
+      expect(component.activeConversation()).toBe(conversation);
+      expect(component.messageText).toBe('Unsent text');
+      httpMock.expectNone((r) => r.url === '/chat/send');
+    });
+
     it('lists the care team then the appointment clinicians, deduped, without self or /users', () => {
       openPicker();
       httpMock.expectNone((r) => r.url === '/users');
@@ -301,6 +317,32 @@ describe('ChatComponent new-conversation picker', () => {
         .flush({}, { status: 500, statusText: 'Server Error' });
 
       expect(toast.error).toHaveBeenCalledOnceWith('CHAT.USERS_LOAD_FAILED');
+    });
+
+    it('a draft never follows the user to another conversation', () => {
+      setUp(['ROLE_DOCTOR']);
+      const conv = (id: string) => ({
+        conversationUserId: id,
+        conversationUserName: id,
+        lastMessageContent: '',
+        lastMessageTimestamp: '',
+        lastMessageRead: true,
+        unreadCount: 0,
+      });
+      component.activeConversation.set(conv('n1'));
+      component.messageText = 'Résultats de Mme A';
+      component.pendingAttachments.set([{ fileName: 'a.pdf' } as never]);
+
+      component.selectConversation(conv('n1'));
+      httpMock.expectOne((r) => r.url.startsWith('/chat/history/')).flush([]);
+      httpMock.expectOne((r) => r.url.startsWith('/chat/mark-read/')).flush({});
+      expect(component.messageText).toBe('Résultats de Mme A');
+
+      component.selectConversation(conv('n2'));
+      httpMock.expectOne((r) => r.url.startsWith('/chat/history/')).flush([]);
+      httpMock.expectOne((r) => r.url.startsWith('/chat/mark-read/')).flush({});
+      expect(component.messageText).toBe('');
+      expect(component.pendingAttachments()).toEqual([]);
     });
 
     it('QA D877: a refused send shows the server reason, not a generic failure', () => {

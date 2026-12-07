@@ -89,7 +89,7 @@
             </div>
             <div>
               <dt>{{ 'CLINICAL_RULES.VERSION' | translate }}</dt>
-              <dd>{{ rule.version }}</dd>
+              <dd>{{ rule.version | ruleVersion }}</dd>
             </div>
             <div>
               <dt>{{ 'CLINICAL_RULES.ENFORCED_IN' | translate }}</dt>
@@ -149,7 +149,10 @@
             </div>
           } @else if (rule.lastSignedVersion) {
             <p class="rule-muted" data-testid="rule-new-version">
-              {{ 'CLINICAL_RULES.NEW_VERSION' | translate: { version: rule.lastSignedVersion } }}
+              {{
+                'CLINICAL_RULES.NEW_VERSION'
+                  | translate: { version: (rule.lastSignedVersion | ruleVersion) }
+              }}
             </p>
           }
 
@@ -196,7 +199,7 @@
       <div class="dialog-body">
         <p class="rule-sign-rule">
           <strong>{{ text(rule.title) }}</strong>
-          — {{ 'CLINICAL_RULES.VERSION' | translate }} {{ rule.version }}
+          — {{ 'CLINICAL_RULES.VERSION' | translate }} {{ rule.version | ruleVersion }}
         </p>
         <p class="rule-muted">{{ 'CLINICAL_RULES.SIGN.HINT' | translate }}</p>
         <div class="field">

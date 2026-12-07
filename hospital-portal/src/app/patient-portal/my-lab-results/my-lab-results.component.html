@@ -73,14 +73,16 @@
               }
               {{ ' '
               }}<span class="pli-meta"
-                >{{ lab.collectedDate | serverTime | dateTime: 'date' }} ·
-                <!-- QA D1394: never "Inconnu", which reads as if nothing were wrong -->
-                {{
-                  lab.isUngraded
-                    ? ('PORTAL.LAB_RESULTS.NOT_GRADED_STATUS' | translate)
-                    : (lab.status | enumLabel: 'status')
-                }}</span
-              >
+                >{{ lab.collectedDate | serverTime | dateTime: 'date' }}
+                @if (
+                  !lab.isUngraded &&
+                  !lab.isPending &&
+                  !(lab.isAbnormal && lab.status === 'ABNORMAL')
+                ) {
+                  ·
+                  {{ lab.status | enumLabel: 'status' }}
+                }
+              </span>
             </div>
             @if (lab.isAbnormal) {
               <span class="abnormal-badge">{{ 'PORTAL.LAB_RESULTS.ABNORMAL' | translate }}</span>

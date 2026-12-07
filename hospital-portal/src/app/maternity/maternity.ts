@@ -270,7 +270,7 @@ export class MaternityComponent implements OnInit {
 
   /* ── Board (maternal histories) ── */
   readonly boardCounts = worklistCounts<BoardWorklist>();
-  worklist = signal<BoardWorklist>('high-risk');
+  worklist = signal<BoardWorklist>('all');
   histories = signal<MaternalHistoryResponse[]>([]);
   readonly boardSearch = signal('');
   readonly visibleHistories = computed(() =>

@@ -169,6 +169,183 @@ class ImagingStudyImageServiceTest {
         return captor.getAllValues();
     }
 
+    /** The count queries' predicates (see ImagingStudyImageRepository), applied to the in-memory images. */
+    private void countQueriesOverTheImages() {
+        when(imageRepository.countWorklistAll(any())).thenAnswer(call -> grouped(call.getArgument(0), "ALL"));
+        when(imageRepository.countWorklistStudyOrReleasedReport(any()))
+            .thenAnswer(call -> grouped(call.getArgument(0), "STUDY_OR_RELEASED_REPORT"));
+        when(imageRepository.countWorklistStudyOnly(any())).thenAnswer(call -> grouped(call.getArgument(0), "STUDY_ONLY"));
+        when(imageRepository.countWorklistReleased(any())).thenAnswer(call -> grouped(call.getArgument(0), "RELEASED"));
+    }
+
+    private List<Object[]> grouped(java.util.Collection<UUID> orderIds, String rule) {
+        java.util.Map<UUID, Long> counts = new java.util.HashMap<>();
+        for (ImagingStudyImage image : images) {
+            UUID orderId = image.getImagingOrder().getId();
+            if (!orderIds.contains(orderId) || image.isWithdrawn()) continue;
+            ImagingReport r = image.getImagingReport();
+            boolean studyReleased = reports.stream().anyMatch(ImagingReport::isReleasedToPatient);
+            boolean counted = switch (rule) {
+                case "ALL" -> true;
+                case "STUDY_OR_RELEASED_REPORT" -> r == null || r.isReleasedToPatient();
+                case "STUDY_ONLY" -> r == null;
+                default -> r != null ? r.isReleasedToPatient() : studyReleased;
+            };
+            if (counted) counts.merge(orderId, 1L, Long::sum);
+        }
+        List<Object[]> rows = new ArrayList<>();
+        counts.forEach((id, n) -> rows.add(new Object[] {id, n}));
+        return rows;
+    }
+
+    @Test
+    void worklistCountsMatchReadableListAcrossStaffRolesAndNeverCountWithdrawnImages() {
+        ImagingReport draft = report(false, ImagingReportStatus.PRELIMINARY);
+        ImagingReport released = report(true, ImagingReportStatus.FINAL);
+        image(draft, callerId);
+        image(released, callerId);
+        image(null, callerId);
+        ImagingStudyImage withdrawn = image(null, callerId);
+        withdrawn.setWithdrawnAt(LocalDateTime.now());
+        countQueriesOverTheImages();
+        when(roleValidator.hasRole(callerId, hospitalId, "IMAGING_TECHNICIAN")).thenAnswer(call ->
+            SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_IMAGING_TECHNICIAN".equals(authority.getAuthority())));
+        int roleIndex = 0;
+        long[] expectedCounts = {3L, 3L, 1L, 2L, 2L};
+        for (String[] roles : List.of(new String[]{"ROLE_DOCTOR"}, new String[]{"ROLE_RADIOLOGIST"},
+                new String[]{"ROLE_IMAGING_TECHNICIAN"}, new String[]{"ROLE_HOSPITAL_ADMIN"},
+                new String[]{"ROLE_IMAGING_TECHNICIAN", "ROLE_HOSPITAL_ADMIN"})) {
+            as(roles);
+            assertThat(service.visibleImageCounts(List.of(order)).get(order.getId())).isEqualTo(expectedCounts[roleIndex++]);
+            assertThat(service.visibleImageCounts(List.of(order)).get(order.getId()))
+                .as("same visible images as the drawer for %s", Arrays.toString(roles))
+                .isEqualTo((long) service.list(order.getId()).size());
+        }
+    }
+
+    @Test
+    void worklistCountsCheckEveryReachBeforeAnyCountQuery() {
+        anotherHospital();
+        assertThatThrownBy(() -> service.visibleImageCounts(List.of(order)))
+            .isInstanceOf(ResourceNotFoundException.class);
+        org.mockito.Mockito.verifyNoInteractions(imageRepository);
+    }
+
+    @Test
+    void worklistCountsAreOneAggregateQueryAndKeepZeroForAnEmptyStudy() {
+        ImagingOrder other = new ImagingOrder();
+        other.setId(UUID.randomUUID());
+        other.setHospital(order.getHospital());
+        other.setPatient(patient);
+        assertThat(service.visibleImageCounts(List.of(order, other)))
+            .containsEntry(order.getId(), 0L).containsEntry(other.getId(), 0L);
+        verify(imageRepository).countWorklistAll(List.of(order.getId(), other.getId()));
+        verify(imageRepository, never()).findByImagingOrder_IdOrderByCreatedAtAsc(any());
+        verify(reportRepository, never()).findByImagingOrder_IdIn(any());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void worklistCountsBindOnlyTheRenderedIdsInChunksUnderTheBindLimit() {
+        List<ImagingOrder> rendered = new ArrayList<>();
+        for (int i = 0; i < 2 * ImagingStudyImageService.WORKLIST_COUNT_CHUNK + 1; i++) {
+            ImagingOrder study = new ImagingOrder();
+            study.setId(UUID.randomUUID());
+            study.setHospital(order.getHospital());
+            rendered.add(study);
+        }
+        UUID counted = rendered.get(ImagingStudyImageService.WORKLIST_COUNT_CHUNK + 5).getId();
+        when(imageRepository.countWorklistAll(any())).thenAnswer(call ->
+            ((java.util.Collection<UUID>) call.getArgument(0)).contains(counted)
+                ? List.<Object[]>of(new Object[] {counted, 4L}) : List.<Object[]>of());
+
+        var counts = service.visibleImageCounts(rendered);
+
+        ArgumentCaptor<java.util.Collection<UUID>> bound = ArgumentCaptor.forClass(java.util.Collection.class);
+        verify(imageRepository, org.mockito.Mockito.times(3)).countWorklistAll(bound.capture());
+        assertThat(bound.getAllValues()).extracting(java.util.Collection::size)
+            .containsExactly(ImagingStudyImageService.WORKLIST_COUNT_CHUNK, ImagingStudyImageService.WORKLIST_COUNT_CHUNK, 1);
+        assertThat(bound.getAllValues().stream().flatMap(java.util.Collection::stream).toList())
+            .containsExactlyElementsOf(rendered.stream().map(ImagingOrder::getId).toList());
+        assertThat(counts).hasSize(rendered.size()).containsEntry(counted, 4L);
+        assertThat(counts.values().stream().mapToLong(Long::longValue).sum()).isEqualTo(4L);
+    }
+
+    @Test
+    void worklistCountsResolveActualAssignmentQueriesOncePerHospital() {
+        var assignments = org.mockito.Mockito.mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class);
+        var resolver = org.mockito.Mockito.mock(com.example.hms.security.tenant.ActingScopeResolver.class);
+        var user = new com.example.hms.model.User();
+        user.setId(callerId);
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+            user, "unused", List.of(new SimpleGrantedAuthority("ROLE_DOCTOR"))));
+        when(resolver.current()).thenReturn(new com.example.hms.security.tenant.ActingScope.Global(callerId));
+        when(assignments.existsActiveByUserAndHospitalAndAnyRoleCode(eq(callerId), any(), any()))
+            .thenReturn(true);
+        var actualRoles = new RoleValidator(assignments, resolver);
+        var reader = new ImagingStudyImageService(imageRepository, orderRepository, reportRepository,
+            fileUploadService, actualRoles, subjectReadGuard, auditEventLogService);
+        UUID secondHospitalId = UUID.randomUUID();
+        Hospital secondHospital = new Hospital();
+        secondHospital.setId(secondHospitalId);
+        List<ImagingOrder> orders = new ArrayList<>();
+        for (int i = 0; i < 40; i++) {
+            ImagingOrder study = new ImagingOrder();
+            study.setId(UUID.randomUUID());
+            study.setHospital(i % 2 == 0 ? order.getHospital() : secondHospital);
+            orders.add(study);
+        }
+
+        assertThat(reader.visibleImageCounts(orders)).hasSize(40).allSatisfy((id, count) -> assertThat(count).isZero());
+
+        verify(assignments).existsActiveByUserAndHospitalAndAnyRoleCode(eq(callerId), eq(hospitalId), any());
+        verify(assignments).existsActiveByUserAndHospitalAndAnyRoleCode(eq(callerId), eq(secondHospitalId), any());
+        org.mockito.Mockito.verifyNoMoreInteractions(assignments);
+        verify(resolver).current();
+        verify(imageRepository).countWorklistAll(any());
+    }
+
+    @Test
+    void worklistCountsKeepTechnicianPerformedByChecksPerStudy() {
+        as("ROLE_IMAGING_TECHNICIAN");
+        when(roleValidator.hasRole(callerId, hospitalId, "IMAGING_TECHNICIAN")).thenReturn(true);
+        order.setPerformedByUserId(callerId);
+        ImagingOrder other = new ImagingOrder();
+        other.setId(UUID.randomUUID());
+        other.setHospital(order.getHospital());
+        other.setPerformedByUserId(UUID.randomUUID());
+        ImagingReport released = report(true, ImagingReportStatus.FINAL);
+        image(released, callerId);
+        ImagingStudyImage theirs = image(released, callerId);
+        theirs.setImagingOrder(other);
+        countQueriesOverTheImages();
+
+        assertThat(service.visibleImageCounts(List.of(order, other)))
+            .containsEntry(order.getId(), 1L).containsEntry(other.getId(), 0L);
+        verify(imageRepository).countWorklistStudyOrReleasedReport(List.of(order.getId()));
+        verify(imageRepository).countWorklistStudyOnly(List.of(other.getId()));
+        verify(roleValidator).hasRole(callerId, hospitalId, "IMAGING_TECHNICIAN");
+    }
+
+    @Test
+    void worklistPatientOwnershipRemainsPerStudyBeforeAnyCountQuery() {
+        as("ROLE_PATIENT");
+        when(subjectReadGuard.isPatientOnly(any())).thenReturn(true);
+        when(subjectReadGuard.callerOwns(patient)).thenReturn(true);
+        Patient somebodyElse = new Patient();
+        somebodyElse.setId(UUID.randomUUID());
+        ImagingOrder other = new ImagingOrder();
+        other.setId(UUID.randomUUID());
+        other.setHospital(order.getHospital());
+        other.setPatient(somebodyElse);
+        assertThatThrownBy(() -> service.visibleImageCounts(List.of(order, other)))
+            .isInstanceOf(ResourceNotFoundException.class);
+        verify(subjectReadGuard).callerOwns(patient);
+        verify(subjectReadGuard).callerOwns(somebodyElse);
+        org.mockito.Mockito.verifyNoInteractions(imageRepository);
+    }
+
     @Nested
     @DisplayName("reading follows the report")
     class Reading {

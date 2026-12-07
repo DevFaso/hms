@@ -672,7 +672,7 @@ describe('ImagingComponent — r53 imaging', () => {
     });
   });
 
-  describe('Provisional rule 1 (2026-11-15): « Préautorisation en attente »', () => {
+  describe('Provisional rule 1 (2026-11-15): « Préautorisation administrative à compléter »', () => {
     const pending = (): ImagingOrderResponse =>
       order({
         id: 'o3',
@@ -688,12 +688,12 @@ describe('ImagingComponent — r53 imaging', () => {
       setUp(['ROLE_RADIOLOGIST'], { orders: [pending()] });
       fixture.detectChanges();
       expect(q('[data-testid="imaging-row-preauth-pending"]')!.textContent).toContain(
-        'Préautorisation en attente',
+        'Préautorisation administrative à compléter',
       );
       component.viewDetail(pending());
       fixture.detectChanges();
       expect(q('[data-testid="imaging-order-preauth-pending"]')!.textContent).toContain(
-        'Préautorisation en attente',
+        'Préautorisation administrative à compléter',
       );
     });
 

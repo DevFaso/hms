@@ -760,3 +760,13 @@
 }
 
 @include diagnostics.workspace;
+
+/* r94: readable populated lists at desktop and phone widths. */
+.diagnostics-workspace {
+  max-width: none;
+}
+.status-badge {
+  white-space: normal;
+  border-radius: 8px;
+  min-width: 6rem;
+}

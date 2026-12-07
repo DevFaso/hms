@@ -139,4 +139,13 @@ describe('InBasketPageComponent', () => {
 
     expect(fixture.nativeElement.querySelector('app-lab-results-inbox')).toBeNull();
   });
+  it('labels the pharmacy domain only for its reader and explains the different count scopes', () => {
+    setup(['ROLE_PHARMACIST']);
+    expect(fixture.nativeElement.querySelector('app-pharmacy-eyebrow')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="inbox-count-scope"]')).not.toBeNull();
+  });
+  it('keeps the clinical header for a nurse', () => {
+    setup(['ROLE_NURSE']);
+    expect(fixture.nativeElement.querySelector('app-pharmacy-eyebrow')).toBeNull();
+  });
 });

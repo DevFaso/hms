@@ -1,3 +1,12 @@
+<div class="flow-legend" role="note">
+  <span class="legend-label">{{ 'RECEPTION.FLOW_LEGEND' | translate }}</span><span
+    ><i class="flag-dot ins" aria-hidden="true"></i
+    >{{ 'RECEPTION.INSURANCE_ISSUE' | translate }}</span
+  ><span
+    ><i class="flag-dot bal" aria-hidden="true"></i
+    >{{ 'RECEPTION.OUTSTANDING_BALANCE' | translate }}</span
+  >
+</div>
 @if (!board) {
   <div class="flow-empty">{{ 'RECEPTION.LOADING_FLOW_BOARD' | translate }}</div>
 } @else {
@@ -90,7 +99,7 @@
                   class="card-no-drag"
                   [title]="'RECEPTION.NO_ENCOUNTER_CANNOT_DRAG' | translate"
                 >
-                  🔒
+                  <span class="material-symbols-outlined" aria-hidden="true">lock</span>
                 </div>
               }
             </div>

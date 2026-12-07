@@ -186,7 +186,8 @@
         ><input
           [attr.aria-label]="'IMAGING.SEARCH_PLACEHOLDER' | translate"
           type="text"
-          [placeholder]="'IMAGING.SEARCH_PLACEHOLDER' | translate"
+          [placeholder]="'COMMON.SEARCH' | translate"
+          aria-describedby="imaging-search-help"
           [(ngModel)]="searchTerm"
           (input)="applyFilter()"
         />
@@ -216,6 +217,9 @@
         }
       </div>
     </div>
+    <p id="imaging-search-help" class="field-hint">
+      {{ 'IMAGING.SEARCH_PLACEHOLDER' | translate }}
+    </p>
     @if (loading()) {
       <div class="loading-state">
         <div class="spinner"></div>
@@ -284,6 +288,11 @@
                       data-testid="imaging-row-status"
                       >{{ o.status | enumLabel: 'imagingOrderStatus' }}</span
                     >
+                  }
+                  @if (o.visibleImageCount !== undefined && o.visibleImageCount !== null) {
+                    <span class="image-availability" data-testid="imaging-row-images">{{
+                      'IMAGING.VISIBLE_IMAGES' | translate: { count: o.visibleImageCount }
+                    }}</span>
                   }
                   @if (o.authorizationPending) {
                     {{ ' '

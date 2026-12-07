@@ -435,3 +435,15 @@
     }
   }
 }
+
+/* r94: readable populated lists at desktop and phone widths. */
+.filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+  gap: 0.5rem;
+}
+.filter-actions > button {
+  max-width: 100%;
+}

@@ -1,3 +1,4 @@
+import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
 import { allRows } from '../shared/all-pages';
 import { refusalReason } from '../shared/refusal-reason';
@@ -182,6 +183,7 @@ import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.compo
   selector: 'app-dispensing',
   standalone: true,
   imports: [
+    PharmacyEyebrowComponent,
     HospitalOfPipe,
     WitnessConfirmComponent,
     CountUnitPipe,

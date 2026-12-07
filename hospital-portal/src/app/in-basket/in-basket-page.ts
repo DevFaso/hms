@@ -1,3 +1,4 @@
+import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { ChangeDetectionStrategy, Component, computed, inject, viewChild } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { InBasketPanelComponent } from '../dashboard/in-basket-panel/in-basket-panel';
@@ -12,6 +13,7 @@ import { PlatformRequestComponent } from './platform-request/platform-request.co
   selector: 'app-in-basket-page',
   standalone: true,
   imports: [
+    PharmacyEyebrowComponent,
     TranslateModule,
     InBasketPanelComponent,
     LabResultsInboxComponent,
@@ -22,8 +24,14 @@ import { PlatformRequestComponent } from './platform-request/platform-request.co
   template: `
     <div class="in-basket-page">
       <header class="page-header">
+        @if (isPharmacyReader()) {
+          <app-pharmacy-eyebrow />
+        }
         <h1>{{ 'inBasket.pageTitle' | translate }}</h1>
         <p class="page-subtitle">{{ 'inBasket.pageSubtitle' | translate }}</p>
+        <p class="page-subtitle" data-testid="inbox-count-scope">
+          {{ 'inBasket.counterScope' | translate }}
+        </p>
       </header>
       <!--
         QA D4100 (r81): the urgent alerts the escalation ladder is waiting on come first, each with its own
@@ -53,7 +61,7 @@ import { PlatformRequestComponent } from './platform-request/platform-request.co
   `,
   styles: `
     .in-basket-page {
-      max-width: 960px;
+      max-width: none;
       margin: 0 auto;
       padding: 24px 16px;
     }
@@ -80,6 +88,9 @@ import { PlatformRequestComponent } from './platform-request/platform-request.co
 })
 export class InBasketPageComponent {
   private readonly roleContext = inject(RoleContextService);
+  readonly isPharmacyReader = computed(() =>
+    this.roleContext.hasAnyActiveRoleExactly(['ROLE_PHARMACIST']),
+  );
 
   /**
    * `computed`, not a field read once in the constructor: `hasAnyActiveRole`

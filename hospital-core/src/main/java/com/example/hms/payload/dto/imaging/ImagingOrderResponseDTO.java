@@ -24,6 +24,9 @@ public class ImagingOrderResponseDTO {
 
     private UUID id;
 
+    /** Staff worklist only: images readable by this caller; null on other/older responses. */
+    private Long visibleImageCount;
+
     private UUID patientId;
 
     private String patientDisplayName;

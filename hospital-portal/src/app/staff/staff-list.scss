@@ -364,6 +364,30 @@
   }
 }
 
+/* r94: the whole address has its own line; it wraps at identifier separators. */
+.staff-card {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: start;
+}
+.staff-avatar {
+  grid-column: 1;
+  grid-row: 1;
+}
+.staff-info {
+  grid-column: 2;
+  grid-row: 1;
+}
+.staff-actions-col {
+  grid-column: 3;
+  grid-row: 1;
+}
+.staff-card .staff-email {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin-top: 0;
+  overflow-wrap: anywhere;
+}
 // QA D6301 (r94): the record opens from the list (and the list of a department's staff).
 .card-link,
 .name-cell a {

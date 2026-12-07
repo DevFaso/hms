@@ -330,11 +330,11 @@
                     }
                     @if (canCancelAdmission() && isCancellable(a)) {
                       <button
-                        [attr.aria-label]="'COMMON.DELETE' | translate"
+                        [attr.aria-label]="'ADMISSIONS.CANCEL_ACTION' | translate"
                         class="action-link delete-link"
                         (click)="confirmDelete(a)"
                       >
-                        <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+                        <span class="material-symbols-outlined" aria-hidden="true">cancel</span>
                       </button>
                     }
                   </div>
@@ -853,7 +853,11 @@
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button class="btn-danger" (click)="executeDelete()" [disabled]="deleting()">
-          {{ deleting() ? ('COMMON.DELETING' | translate) : ('COMMON.DELETE' | translate) }}
+          {{
+            deleting()
+              ? ('ADMISSIONS.CANCELLING' | translate)
+              : ('ADMISSIONS.CANCEL_ACTION' | translate)
+          }}
         </button>
       </div>
     </div>

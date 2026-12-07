@@ -1,3 +1,4 @@
+import { PhonePipe } from '../shared/pipes/phone.pipe';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
@@ -93,6 +94,7 @@ const ACTION_CONFIG: Record<LifecycleAction, ActionConfig> = {
   selector: 'app-organization-detail',
   standalone: true,
   imports: [
+    PhonePipe,
     DateTimePipe,
     SubmitGuardDirective,
     ModalDialogDirective,

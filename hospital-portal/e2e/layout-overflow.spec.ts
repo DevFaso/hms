@@ -1864,7 +1864,7 @@ test.describe('D3943 paired transfer return form', () => {
 test.describe('r77 diagnostic worklist controls', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  for (const width of [390, 1440]) {
+  for (const width of [390, 768, 1440]) {
     test(`D3904: culture catalogue setting is visible and governed at ${width}`, async ({
       page,
     }, testInfo) => {
@@ -2336,6 +2336,580 @@ test.describe('layout overflow: insurer claims screens (D3983)', () => {
   }
 });
 
+// r94 X-LOWS: populated UI guards, using the existing transport-blocked role fixture.
+test.describe('r94 low presentation classes', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  const name = 'Évelyne Démonstration Ouédraogo';
+  const email = 'evelyne.demonstration.ouedraogo@example.invalid';
+  const stamp = '2026-12-06T09:00:00Z';
+  const pageOf = (content: object[]) => ({
+    content,
+    totalElements: content.length,
+    totalPages: 1,
+    number: 0,
+    size: 20,
+  });
+  async function viewportFits(page: Page) {
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    ).toBeLessThanOrEqual(1);
+  }
+  async function fieldsReadable(page: Page, selector: string) {
+    await expect(page.locator(selector).first()).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const clipped = await page.locator(selector).evaluateAll((els) => {
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('2d')!;
+      return els.flatMap((el) => {
+        const box = el.getBoundingClientRect();
+        if (!box.height) return [];
+        const style = getComputedStyle(el);
+        const text =
+          el instanceof HTMLInputElement
+            ? el.placeholder
+            : ((el as HTMLSelectElement).selectedOptions[0]?.text ?? '');
+        context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        const needed =
+          context.measureText(text).width +
+          parseFloat(style.paddingLeft) +
+          parseFloat(style.paddingRight) +
+          (el instanceof HTMLSelectElement ? 24 : 0);
+        return text && needed > box.width + 1 ? [{ text, needed, width: box.width }] : [];
+      });
+    });
+    expect(clipped).toEqual([]);
+  }
+  async function setup(page: Page, baseURL: string, role: string, width: number) {
+    await page.setViewportSize({ width, height: 1000 });
+    await signInAs(page, role, baseURL);
+    await installLocalIconFonts(page);
+  }
+  for (const width of [390, 768, 1440]) {
+    test(`appointment cells and statuses remain aligned at ${width}`, async ({
+      page,
+    }, testInfo) => {
+      await setup(page, testInfo.project.use.baseURL as string, 'ROLE_HOSPITAL_ADMIN', width);
+      const rows = ['CHECKED_IN', 'PENDING'].map((status, n) => ({
+        id: `appt-${n}`,
+        patientId: TEST_ID,
+        patientName: name,
+        staffName: 'Praticien Test',
+        hospitalName: HOSPITAL,
+        hospitalId: TEST_ID,
+        appointmentDate: '2026-12-06',
+        startTime: '09:00',
+        endTime: '09:30',
+        status,
+        reason: 'Test',
+      }));
+      await page.route('**/api/appointments**', (r) => r.fulfill({ json: rows }));
+      await page.goto('/appointments');
+      const row = page.locator('tbody tr').first();
+      await expect(row).toBeVisible();
+      expect(
+        await row
+          .locator('td')
+          .first()
+          .evaluate((el) => getComputedStyle(el).display),
+      ).toBe(width < 640 ? 'table-row' : 'table-cell');
+      expect(await row.locator('.name-cell').evaluate((el) => getComputedStyle(el).display)).toBe(
+        'flex',
+      );
+      await expect(row.locator('.status-badge')).toBeVisible();
+      expect(
+        await row.locator('.date-primary').evaluate((el) => getComputedStyle(el).whiteSpace),
+      ).toBe('nowrap');
+      await page.locator('[data-testid=appointment-filter-pending]').click();
+      await expect(page.locator('tbody tr')).toHaveCount(1);
+      await page.locator('[data-testid=appointment-filter-arrived]').click();
+      await expect(page.locator('tbody tr')).toHaveCount(1);
+      await viewportFits(page);
+    });
+    test(`row actions keep a horizontal icon strip at ${width}`, async ({ page }, testInfo) => {
+      await setup(page, testInfo.project.use.baseURL as string, 'ROLE_DOCTOR', width);
+      await page.route('**/api/admissions**', (r) =>
+        r.fulfill({
+          json: [
+            {
+              id: TEST_ID,
+              patientId: TEST_ID,
+              patientName: name,
+              patientMrn: 'SYN-94',
+              hospitalId: TEST_ID,
+              hospitalName: HOSPITAL,
+              departmentId: TEST_ID,
+              departmentName: 'Médecine générale',
+              admittingProviderId: TEST_ID,
+              admittingProviderName: 'Praticien Test',
+              admissionType: 'ELECTIVE',
+              acuityLevel: 'LEVEL_1_MINIMAL',
+              status: 'ACTIVE',
+              admissionDateTime: stamp,
+              expectedDischargeDateTime: stamp,
+              chiefComplaint: 'Test',
+              bedId: TEST_ID,
+              bedNumber: 'A1',
+            },
+          ],
+        }),
+      );
+      await page.goto('/admissions');
+      const buttons = page.locator('tbody .action-group .action-link');
+      await expect(buttons.first()).toBeVisible();
+      expect(await buttons.count()).toBeGreaterThanOrEqual(3);
+      const tops = await buttons.evaluateAll((els) =>
+        els.map((el) => el.getBoundingClientRect().top),
+      );
+      expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(2);
+      await viewportFits(page);
+    });
+    test(`prescription row actions fit their cell at ${width}`, async ({ page }, testInfo) => {
+      await setup(page, testInfo.project.use.baseURL as string, 'ROLE_DOCTOR', width);
+      await page.route('**/api/prescriptions**', (r) =>
+        r.fulfill({
+          json: pageOf([
+            {
+              id: TEST_ID,
+              patientId: TEST_ID,
+              patientName: name,
+              hospitalId: TEST_ID,
+              hospitalName: HOSPITAL,
+              staffId: TEST_ID,
+              staffName: 'Praticien Test',
+              medicationName: 'Médicament Test',
+              dosage: 'Test',
+              frequency: 'Test',
+              route: 'ORAL',
+              status: 'DRAFT',
+              createdAt: stamp,
+            },
+          ]),
+        }),
+      );
+      await page.goto('/prescriptions');
+      const actions = page.locator('tbody .action-group').first();
+      await expect(actions).toBeVisible();
+      expect(await actions.evaluate((el) => getComputedStyle(el).flexWrap)).toBe('nowrap');
+      const children = actions.locator('.action-link');
+      expect(await children.count()).toBeGreaterThanOrEqual(2);
+      const tops = await children.evaluateAll((els) =>
+        els.map((el) => el.getBoundingClientRect().top),
+      );
+      expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(2);
+      await viewportFits(page);
+    });
+    test(`empty and populated flow stages share the same header layout at ${width}`, async ({
+      page,
+    }, testInfo) => {
+      await setup(page, testInfo.project.use.baseURL as string, 'ROLE_DOCTOR', width);
+      await page.route('**/api/me/clinical-dashboard**', (r) =>
+        r.fulfill({ json: { data: { kpis: [], alerts: [], roomedPatients: [] } } }),
+      );
+      await page.route('**/api/me/patient-flow**', (r) =>
+        r.fulfill({
+          json: {
+            data: {
+              ARRIVED: [
+                {
+                  patientId: TEST_ID,
+                  patientName: name,
+                  encounterId: TEST_ID,
+                  elapsedMinutes: 1,
+                  currentStatus: 'ARRIVED',
+                  sourceType: 'ENCOUNTER',
+                },
+              ],
+            },
+          },
+        }),
+      );
+      await page.goto('/dashboard');
+      const headers = page.locator('.flow-col-header');
+      await expect(headers.first()).toBeVisible();
+      const metrics = await headers.evaluateAll((els) =>
+        els.map((el) => ({
+          height: el.getBoundingClientRect().height,
+          countOrder: getComputedStyle(el.querySelector('.flow-col-count')!).order,
+          labelOrder: getComputedStyle(el.querySelector('.flow-col-label')!).order,
+        })),
+      );
+      expect(metrics.length).toBeGreaterThan(3);
+      expect(new Set(metrics.map((x) => x.countOrder + '/' + x.labelOrder)).size).toBe(1);
+      expect(
+        Math.max(...metrics.map((x) => x.height)) - Math.min(...metrics.map((x) => x.height)),
+      ).toBeLessThan(2);
+      await viewportFits(page);
+    });
+    test(`tracker stages stay reachable with an explicit scroll cue at ${width}`, async ({
+      page,
+    }, testInfo) => {
+      await setup(page, testInfo.project.use.baseURL as string, 'ROLE_DOCTOR', width);
+      await page.goto('/patient-tracker');
+      const board = page.locator('.tracker-board');
+      await expect(board).toBeVisible();
+      await expect(board).toHaveAttribute('tabindex', '0');
+      if (width < 1280) await expect(page.locator('.board-scroll-hint')).toBeVisible();
+      else
+        expect(await board.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(
+          1,
+        );
+      await board.evaluate((el) => {
+        el.scrollLeft = el.scrollWidth;
+      });
+      const last = page.locator('.tracker-column').last();
+      const right = await last.evaluate((el) => el.getBoundingClientRect().right);
+      expect(right).toBeLessThanOrEqual(width + 1);
+      await viewportFits(page);
+    });
+    test(`audit filters and key-ring values remain readable at ${width}`, async ({
+      page,
+    }, testInfo) => {
+      await setup(page, testInfo.project.use.baseURL as string, 'ROLE_SUPER_ADMIN', width);
+      await page.route('**/api/audit-logs**', (r) =>
+        r.fulfill({
+          json: r.request().url().includes('event-types')
+            ? []
+            : pageOf([
+                {
+                  id: TEST_ID,
+                  userName: 'Utilisateur Test',
+                  hospitalName: HOSPITAL,
+                  roleName: 'ROLE_DOCTOR',
+                  eventType: 'READ',
+                  eventDescription: 'Lecture synthétique',
+                  details: '',
+                  eventTimestamp: stamp,
+                  ipAddress: '192.0.2.1',
+                  status: 'SUCCESS',
+                  resourceId: '',
+                  resourceName: '',
+                  entityType: '',
+                },
+              ]),
+        }),
+      );
+      await page.goto('/audit-logs');
+      await expect(page.locator('.filter-controls')).toBeVisible();
+      expect(
+        await page.locator('.filter-controls').evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(1);
+      const ip = page.locator('.ip-cell').first();
+      await expect(ip).toHaveText('192.0.2.1');
+      expect(
+        await ip.evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return [...range.getClientRects()].filter((r) => r.width > 0).length;
+        }),
+      ).toBe(1);
+      await viewportFits(page);
+      await page.route('**/api/super-admin/encryption-keys/usage', (r) =>
+        r.fulfill({
+          json: {
+            scannedAt: stamp,
+            unsupportedMappings: [],
+            families: {
+              FIELD: {
+                activeKeyId: 'version-december',
+                configuredKeyIds: ['version-december', 'legacy-version'],
+                referencedKeyIds: ['version-december'],
+                missingKeyIds: [],
+                staleKeyIds: [],
+                columnsScanned: 2,
+                columnsNotScanned: [],
+              },
+            },
+          },
+        }),
+      );
+      await page.goto('/super-admin/key-ring');
+      await page.locator('#key-ring-scan').click();
+      const value = page.locator('.active-id');
+      await expect(value).toHaveText('version-december');
+      expect(await value.evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(100);
+      await viewportFits(page);
+    });
+    test(`staff contacts preserve the full e-mail without breaking mid-word at ${width}`, async ({
+      page,
+    }, testInfo) => {
+      await setup(page, testInfo.project.use.baseURL as string, 'ROLE_HOSPITAL_ADMIN', width);
+      await page.route('**/api/staff**', (r) =>
+        r.fulfill({
+          json: [
+            {
+              id: TEST_ID,
+              firstName: 'Évelyne',
+              lastName: 'Démonstration',
+              fullName: name,
+              email,
+              jobTitle: 'DOCTOR',
+              active: true,
+              hospitalId: TEST_ID,
+              hospitalName: HOSPITAL,
+              departmentId: TEST_ID,
+              departmentName: 'Médecine générale',
+            },
+          ],
+        }),
+      );
+      await page.goto('/staff');
+      const contact = page.locator('.staff-email').first();
+      await expect(contact).toHaveText(email);
+      expect(await contact.locator('wbr').count()).toBeGreaterThan(1);
+      expect(await contact.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe('normal');
+      const brokenParts = await contact.evaluate((el) => {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        const broken: string[] = [];
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if (!node.textContent?.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          if ([...range.getClientRects()].filter((r) => r.width > 0).length > 1)
+            broken.push(node.textContent);
+        }
+        return broken;
+      });
+      expect(brokenParts).toEqual([]);
+      await viewportFits(page);
+    });
+    test(`nursing help stays secondary to section headings at ${width}`, async ({
+      page,
+    }, testInfo) => {
+      await setup(page, testInfo.project.use.baseURL as string, 'ROLE_NURSE', width);
+      await page.goto('/nurse-station');
+      const help = page.locator('.board-help').first();
+      await expect(help).toBeVisible();
+      expect(
+        await help.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
+      ).toBeLessThanOrEqual(14);
+      await viewportFits(page);
+    });
+
+    test(`patient contacts and registry details fit at ${width}`, async ({ page }, testInfo) => {
+      await setup(page, testInfo.project.use.baseURL as string, 'ROLE_HOSPITAL_ADMIN', width);
+      await page.route('**/api/patients**', (r) =>
+        r.fulfill({
+          json: [
+            {
+              id: TEST_ID,
+              firstName: 'Évelyne',
+              lastName: 'Démonstration',
+              email,
+              phoneNumberPrimary: '+22670000000',
+              active: true,
+              mrn: 'SYN-94',
+              hospitalId: TEST_ID,
+            },
+          ],
+        }),
+      );
+      await page.goto('/patients');
+      const contact = page.locator('.contact-secondary').first();
+      await expect(contact).toHaveText(email);
+      expect(await contact.locator('wbr').count()).toBeGreaterThan(1);
+      expect(await contact.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe('normal');
+      await expect(page.locator('.contact-primary').first()).toHaveText('+226 70 00 00 00');
+      await viewportFits(page);
+      await page.route('**/api/pharmacy-registry**', (r) =>
+        r.fulfill({
+          json: pageOf([
+            {
+              id: TEST_ID,
+              name: 'Pharmacie Test',
+              city: 'Ouagadougou',
+              region: 'Centre',
+              phoneNumber: '+22670000000',
+              hospitalId: TEST_ID,
+              type: 'INTERNAL',
+              active: true,
+            },
+          ]),
+        }),
+      );
+      await page.goto('/pharmacy-registry');
+      await expect(page.locator('.pharmacy-card').first()).toBeVisible();
+      const overflow = await page
+        .locator('.pharmacy-detail')
+        .evaluateAll((els) =>
+          els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent),
+        );
+      expect(overflow).toEqual([]);
+      await viewportFits(page);
+    });
+    test(`mortality figures keep consistent rows at ${width}`, async ({ page }, testInfo) => {
+      await setup(page, testInfo.project.use.baseURL as string, 'ROLE_DOCTOR', width);
+      await page.route('**/api/mortality/register**', (r) =>
+        r.fulfill({
+          json: {
+            from: '2026-12-01',
+            to: '2026-12-06',
+            totalDeaths: 0,
+            deathsAfterLiveBirth: 0,
+            maternalDeaths: 0,
+            lateMaternalDeaths: 0,
+            perinatalDeaths: 0,
+            perinatalEligibilityUnknown: 0,
+            perinatalBelowGestation: 0,
+            stillbirths: 0,
+            stillbirthsWho: 0,
+            stillbirthsIcd: 0,
+            earlyNeonatalDeaths: 0,
+            lateNeonatalDeaths: 0,
+            deaths: [],
+            stillbirthRows: [],
+          },
+        }),
+      );
+      await page.goto('/mortality');
+      const cards = page.locator('.summary-cards .summary-card');
+      await expect(cards.first()).toBeVisible();
+      const metrics = await cards.evaluateAll((els) =>
+        els.map((el) => ({
+          top: el.getBoundingClientRect().top,
+          height: el.getBoundingClientRect().height,
+          value: el.querySelector('.card-value')!.getBoundingClientRect().top,
+        })),
+      );
+      for (const row of new Set(metrics.map((x) => Math.round(x.top)))) {
+        const cells = metrics.filter((x) => Math.round(x.top) === row);
+        expect(
+          Math.max(...cells.map((x) => x.height)) - Math.min(...cells.map((x) => x.height)),
+        ).toBeLessThan(2);
+        expect(
+          Math.max(...cells.map((x) => x.value)) - Math.min(...cells.map((x) => x.value)),
+        ).toBeLessThan(2);
+      }
+      await viewportFits(page);
+    });
+    test(`two beds fill their room instead of reserving empty columns at ${width}`, async ({
+      page,
+    }, testInfo) => {
+      await setup(page, testInfo.project.use.baseURL as string, 'ROLE_DOCTOR', width);
+      await page.route('**/api/bed-board**', (r) =>
+        r.fulfill({
+          json: {
+            hospitalId: TEST_ID,
+            generatedAt: stamp,
+            census: {
+              totalBeds: 2,
+              occupiedBeds: 0,
+              availableBeds: 2,
+              reservedBeds: 0,
+              outOfServiceBeds: 0,
+              occupancyRate: 0,
+              inpatientCount: 0,
+              orphanedOccupiedBeds: 0,
+              expectedDischargesToday: 0,
+              patientsOnIsolation: 0,
+            },
+            wards: [
+              {
+                wardId: TEST_ID,
+                wardName: 'Chirurgie',
+                wardCode: 'MED',
+                wardType: 'SURGICAL',
+                totalBeds: 2,
+                occupiedBeds: 0,
+                availableBeds: 2,
+                occupancyRate: 0,
+                isolationCapable: false,
+                rooms: [
+                  {
+                    roomNumber: 'Salle A1',
+                    beds: [1, 2].map((n) => ({
+                      bedId: `bed-${n}`,
+                      bedNumber: `A${n}`,
+                      status: 'AVAILABLE',
+                      occupant: null,
+                    })),
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      );
+      await page.goto('/bed-board');
+      const grid = page.locator('.bed-grid').first();
+      await expect(grid).toBeVisible();
+      await expect(page.locator('.room-title').first()).toHaveText('Salle A1');
+      await expect(page.locator('.ward-type')).toHaveCount(0);
+      const metrics = await grid.evaluate((el) => ({
+        right: el.getBoundingClientRect().right,
+        lastRight: el.lastElementChild!.getBoundingClientRect().right,
+      }));
+      expect(Math.abs(metrics.right - metrics.lastRight)).toBeLessThan(2);
+      await viewportFits(page);
+    });
+
+    test(`full-page inbox and lab list use the available width at ${width}`, async ({
+      page,
+    }, testInfo) => {
+      await setup(page, testInfo.project.use.baseURL as string, 'ROLE_LAB_SCIENTIST', width);
+      await page.goto('/in-basket');
+      const inbox = page.locator('.in-basket-page');
+      await expect(inbox).toBeVisible();
+      expect(await inbox.evaluate((el) => getComputedStyle(el).maxWidth)).toBe('none');
+      if (width === 1440)
+        expect(await inbox.evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(960);
+      await viewportFits(page);
+      await page.route('**/api/lab-orders**', (r) =>
+        r.fulfill({
+          json: {
+            data: pageOf([
+              {
+                id: TEST_ID,
+                patientId: TEST_ID,
+                patientFullName: name,
+                hospitalId: TEST_ID,
+                hospitalName: HOSPITAL,
+                labOrderCode: 'SYN-94',
+                labTestName: 'Numération formule sanguine complète',
+                orderingProviderName: 'Praticien Test',
+                orderDatetime: stamp,
+                status: 'ORDERED',
+                clinicalIndication: 'Contrôle synthétique',
+                priority: 'ROUTINE',
+              },
+            ]),
+          },
+        }),
+      );
+      await page.goto('/lab');
+      const row = page.locator('tbody .data-row').first();
+      await expect(row).toBeVisible();
+      expect(
+        await page
+          .locator('.diagnostics-workspace')
+          .evaluate((el) => getComputedStyle(el).maxWidth),
+      ).toBe('none');
+      if (width === 1440) {
+        const widths = await row
+          .locator('td:nth-child(2), td:nth-child(3)')
+          .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
+        expect(Math.min(...widths)).toBeGreaterThanOrEqual(80);
+      }
+      await viewportFits(page);
+    });
+
+    test(`clinical list search and selected filter text fit at ${width}`, async ({
+      page,
+    }, testInfo) => {
+      await setup(page, testInfo.project.use.baseURL as string, 'ROLE_DOCTOR', width);
+      for (const [path, selector] of [
+        ['/admissions', '.search-box input, .filter-options select'],
+        ['/prescriptions', '.search-box input'],
+        ['/registries', '.care-search input'],
+        ['/imaging', '.search-box input'],
+      ]) {
+        await page.goto(path);
+        await fieldsReadable(page, selector);
+        await viewportFits(page);
+      }
+    });
+  }
+});
+
 // r94: populated narrow panels must remain readable even on a wide desktop.
 test.describe('r94 populated layout regressions', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
@@ -2577,6 +3151,1156 @@ test.describe('r94 populated layout regressions', () => {
       const steps = page.locator('.workspace-steps');
       await expect(steps).toBeVisible();
       await expect(steps).not.toContainText(/1\. |2\. /);
+      const found = await auditLayout(page);
+      expect(found, formatOffenders(found)).toEqual([]);
+    });
+  }
+});
+
+test.describe('r94 patient reading and conversation panes', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`r94 patient documents remain reachable @${width}`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_PATIENT', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      const docs = Array.from({ length: 60 }, (_, i) => ({
+        id: `doc-${i}`,
+        displayName: `Document médical ${i + 1}`,
+        documentType: 'OTHER',
+        fileSizeBytes: 1024,
+        createdAt: '2026-11-02T10:00:00',
+        uploadedByDisplayName: 'Équipe soignante',
+      }));
+      await page.route('**/api/me/patient/documents?*', (route) =>
+        route.fulfill({
+          json: {
+            data: { content: docs, totalElements: 60, totalPages: 1, number: 0, last: true },
+          },
+        }),
+      );
+      await page.goto('/my-documents');
+      await expect(page.locator('.doc-card')).toHaveCount(20);
+      await page.getByTestId('documents-show-more').click();
+      await expect(page.locator('.doc-card')).toHaveCount(40);
+      await page.getByTestId('documents-show-more').click();
+      await expect(page.locator('.doc-card')).toHaveCount(60);
+      await expect(page.getByText('Document médical 60', { exact: true })).toBeVisible();
+      await expect(page.getByTestId('documents-show-more')).toHaveCount(0);
+      const found = await auditLayout(page);
+      expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+    });
+
+    test(`r94 conversation list returns without losing a draft @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_PATIENT', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/chat/conversations/**', (route) =>
+        route.fulfill({
+          json: [
+            {
+              conversationUserId: TEST_ID,
+              conversationUserName: 'Praticien de démonstration',
+              lastMessageContent: 'Message de démonstration',
+              lastMessageTimestamp: '2026-11-02T10:00:00',
+              lastMessageRead: true,
+              unreadCount: 0,
+            },
+          ],
+        }),
+      );
+      await page.route('**/api/chat/history/**', (route) => route.fulfill({ json: [] }));
+      await page.route('**/api/chat/mark-read/**', (route) => route.fulfill({ status: 204 }));
+      let sent = 0;
+      await page.route('**/api/chat/send', (route) => {
+        sent++;
+        return route.abort();
+      });
+      await page.goto('/chat');
+      await page.locator('.conv-item').click();
+      const input = page.locator('.msg-input-area input[type="text"]');
+      await input.fill('Brouillon local de démonstration');
+      if (width <= 768) {
+        await expect(page.locator('.conv-sidebar')).toBeHidden();
+        await page.locator('.mobile-conv-back').click();
+        await expect(page.locator('.conv-sidebar')).toBeVisible();
+        await expect(page.locator('.msg-area')).toBeHidden();
+        await page.locator('.conv-item').click();
+        await expect(input).toHaveValue('Brouillon local de démonstration');
+      } else {
+        await expect(page.locator('.conv-sidebar')).toBeVisible();
+        await expect(page.locator('.mobile-conv-back')).toBeHidden();
+      }
+      expect(sent).toBe(0);
+      const found = await auditLayout(page);
+      expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+    });
+    test(`r94 vital readings reserve alert colours for flagged values @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_PATIENT', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/me/patient/vitals/history?*', (route) =>
+        route.fulfill({
+          json: {
+            data: {
+              content: [
+                {
+                  id: TEST_ID,
+                  source: 'NURSE_STATION',
+                  recordedAt: '2026-11-02T10:00:00',
+                  heartRateBpm: 72,
+                  spo2Percent: 98,
+                  temperatureCelsius: 39,
+                },
+              ],
+              totalElements: 1,
+              number: 0,
+              size: 10,
+            },
+          },
+        }),
+      );
+      await page.goto('/my-vitals');
+      await expect(page.locator('.vital-card')).toHaveCount(3);
+      await expect(page.locator('.out-of-range')).toHaveCount(1);
+      const ordinary = page.locator('.vital-card:not(.out-of-range) .vc-icon').first();
+      const alert = page.locator('.out-of-range .vc-icon');
+      expect(await ordinary.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(
+        await alert.evaluate((el) => getComputedStyle(el).backgroundColor),
+      );
+      await expect(page.locator('.ah-title')).toHaveText('Relevé de constantes');
+      await expect(page.locator('.vc-type').filter({ hasText: 'SpO₂' })).toHaveCSS(
+        'text-transform',
+        'none',
+      );
+      const found = await auditLayout(page);
+      expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+    });
+  }
+});
+
+test.describe('r94 clinical status and recommendation presentation', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`r94 all consultation status tiles stay reachable @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_DOCTOR', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      const statuses = [
+        'SCHEDULED',
+        'ARRIVED',
+        'TRIAGE',
+        'WAITING_FOR_PHYSICIAN',
+        'IN_PROGRESS',
+        'AWAITING_RESULTS',
+        'READY_FOR_DISCHARGE',
+        'COMPLETED',
+        'CANCELLED',
+        'LEFT_WITHOUT_BEING_SEEN',
+      ];
+      await page.route('**/api/encounters?*', (route) =>
+        route.fulfill({
+          json: {
+            content: statuses.map((status, i) => ({
+              id: `r94-${i}`,
+              status,
+              patientId: TEST_ID,
+              patientName: `Patient démo ${i}`,
+              encounterDate: '2026-11-02T10:15:00Z',
+              hospitalId: TEST_ID,
+              hospitalName: HOSPITAL,
+            })),
+            totalElements: statuses.length,
+            totalPages: 1,
+            number: 0,
+            last: true,
+          },
+        }),
+      );
+      await page.goto('/encounters');
+      await expect(page.locator('.summary-card[data-status]')).toHaveCount(statuses.length);
+      await expect(page.locator('.summary-card[data-status="CANCELLED"] .card-value')).toHaveText(
+        '1',
+      );
+      await page.locator('.summary-card[data-status="CANCELLED"]').click();
+      await expect(page.locator('tbody tr')).toHaveCount(1);
+      await expect(page.locator('tbody')).toContainText('2026');
+      const found = await auditLayout(page);
+      expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+    });
+    test(`r94 long clinical recommendations are readable @${width}`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_DOCTOR', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      const recommendation = 'Recommandation clinique de démonstration. '.repeat(15);
+      await page.route('**/api/drug-interactions?*', (route) =>
+        route.fulfill({
+          json: [
+            {
+              id: TEST_ID,
+              drug1Code: 'test-a',
+              drug1Name: 'Médicament A',
+              drug2Code: 'test-b',
+              drug2Name: 'Médicament B',
+              severity: 'MAJOR',
+              recommendation,
+              active: true,
+            },
+          ],
+        }),
+      );
+      await page.goto('/pharmacy/drug-interactions');
+      const cell = page.locator('.recommendation-cell');
+      await expect(cell).toHaveText(recommendation.trim());
+      await expect(cell).toHaveCSS('white-space', 'normal');
+      expect(await cell.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      expect(await cell.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThan(40);
+      const found = await auditLayout(page);
+      expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+    });
+  }
+});
+
+test.describe('r94 contextual language reload', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`r94 patient read-only language confirmation @${width}`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_PATIENT', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.goto('/dashboard');
+      await expect(page.locator('[data-language-reload-readonly]')).toBeVisible();
+      const originalLanguage = await page.evaluate(() => localStorage.getItem('lang'));
+      if (await page.getByTestId('lang-select').isVisible()) {
+        await page.getByTestId('lang-select').selectOption('en');
+      } else {
+        await page.locator('.lang-switcher button').filter({ hasText: 'EN' }).click();
+      }
+      const dialog = page.getByTestId('confirm-dialog');
+      await expect(dialog).toBeVisible();
+      await expect(dialog.locator('h2')).toHaveText('Changer de langue et recharger cette page ?');
+      await expect(page.getByTestId('confirm-dialog-confirm')).toHaveClass(/btn-primary/);
+      await page.getByTestId('confirm-dialog-cancel').click();
+      await expect(dialog).toBeHidden();
+      expect(await page.evaluate(() => localStorage.getItem('lang'))).toBe(originalLanguage);
+      await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+    });
+  }
+});
+
+test.describe('r94 service reading and default worklists', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  async function fit(page: Page) {
+    const found = await auditLayout(page);
+    expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+  }
+  for (const width of [390, 768, 1440]) {
+    test(`r94 microbiology opens for reading before editing @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_LAB_SCIENTIST', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/micro-cultures?*', (route) =>
+        route.fulfill({
+          json: {
+            content: [
+              {
+                id: TEST_ID,
+                labOrderId: TEST_ID,
+                labOrderCode: 'LAB-DEMO',
+                labTestName: 'Culture démo',
+                patientId: TEST_ID,
+                patientName: 'Patient démo',
+                hospitalId: TEST_ID,
+                specimenSource: 'Prélèvement démo',
+                status: 'PRELIMINARY',
+                growthResult: 'CONTAMINATED',
+                gramStain: 'Observation démo',
+                notes: 'Note de lecture',
+                isolates: [],
+                createdAt: '2026-11-02T10:00:00Z',
+              },
+            ],
+            totalElements: 1,
+            totalPages: 1,
+            number: 0,
+            last: true,
+          },
+        }),
+      );
+      await page.goto('/microbiology');
+      await expect(page.locator('.growth-pill.contaminated')).toBeVisible();
+      await page.locator('tbody .btn-secondary').click();
+      await expect(page.getByTestId('culture-reading')).toContainText('Observation démo');
+      await expect(page.getByTestId('save-culture')).toHaveCount(0);
+      await expect(page.getByTestId('finalize-culture')).toHaveCount(0);
+      await page.getByTestId('edit-culture').click();
+      await expect(page.getByTestId('save-culture')).toBeVisible();
+      await fit(page);
+    });
+    test(`r94 maternity opens all records and keeps filters readable @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_MIDWIFE', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/maternal-history/hospital/**', (route) => {
+        const search = new URL(route.request().url()).pathname.endsWith('/search');
+        return route.fulfill({
+          json: {
+            content: search
+              ? [
+                  {
+                    id: TEST_ID,
+                    patientId: TEST_ID,
+                    hospitalId: TEST_ID,
+                    recordedDate: '2026-11-02',
+                    versionNumber: 1,
+                    riskCategory: 'LOW',
+                    dataComplete: true,
+                    reviewedByProvider: false,
+                  },
+                ]
+              : [],
+            totalElements: search ? 1 : 0,
+            totalPages: 1,
+            number: 0,
+            size: 20,
+          },
+        });
+      });
+      await page.goto('/maternity');
+      await expect(page.locator('tbody tr').first()).toBeVisible();
+      await expect(page.locator('.tab-btn.active').filter({ hasText: 'Tous' })).toBeVisible();
+      const search = page.locator('.workspace-tools input[type="search"]');
+      await expect(search).toBeVisible();
+      expect(await search.evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(140);
+      await fit(page);
+    });
+    test(`r94 pharmacy stock controls and cards share a readable layout @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_PHARMACIST', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/pharmacy-registry?*', (route) =>
+        route.fulfill({
+          json: {
+            content: [{ id: TEST_ID, name: 'Pharmacie démo', hospitalId: TEST_ID }],
+            totalElements: 1,
+            totalPages: 1,
+            number: 0,
+            last: true,
+          },
+        }),
+      );
+      await page.route('**/api/pharmacy/inventory/items/pharmacy/**', (route) =>
+        route.fulfill({
+          json: {
+            data: {
+              content: [
+                {
+                  id: TEST_ID,
+                  medicationName: 'Médicament démo',
+                  medicationCatalogId: TEST_ID,
+                  unit: 'comprimé',
+                  quantityOnHand: 100,
+                  reorderLevel: 10,
+                  reorderThreshold: 10,
+                  unitPrice: 0,
+                  controlled: false,
+                  active: true,
+                },
+              ],
+              totalElements: 1,
+              totalPages: 1,
+              number: 0,
+            },
+          },
+        }),
+      );
+      await page.goto('/pharmacy/inventory');
+      const pack = page.getByTestId(`pack-size-${TEST_ID}`);
+      await expect(pack).toBeVisible();
+      await expect(pack).toHaveClass(/btn-secondary/);
+      await expect(page.locator('.stock-badge')).toHaveCSS('white-space', 'nowrap');
+      const cards = page.locator('.workspace-stat');
+      await expect(cards).toHaveCount(4);
+      const columns = await cards.evaluateAll((els) =>
+        els.map((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length),
+      );
+      expect(columns).toEqual([2, 2, 2, 2]);
+      await fit(page);
+    });
+  }
+});
+
+test.describe('r94 desk financial explanations and navigation', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`r94 price-list search and currency labels stay readable @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_BILLING_SPECIALIST', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/billing/price-list?*', (route) =>
+        route.fulfill({
+          json: [
+            {
+              id: TEST_ID,
+              hospitalId: TEST_ID,
+              code: 'DEMO',
+              label: 'Acte démo',
+              category: 'PROCEDURE',
+              active: true,
+              currentPrice: {
+                id: TEST_ID,
+                unitPrice: 150000,
+                effectiveFrom: '2026-11-01',
+                status: 'IN_FORCE',
+              },
+            },
+          ],
+        }),
+      );
+      await page.goto('/billing/tarifs');
+      await expect(page.locator('tbody tr')).toHaveCount(1);
+      await expect(page.locator('thead')).not.toContainText('Prix unitaire (F CFA)');
+      if (width === 390) {
+        const input = page.locator('#pl-filter-search');
+        const delta = await input.evaluate(
+          (el) =>
+            el.parentElement!.getBoundingClientRect().width - el.getBoundingClientRect().width,
+        );
+        expect(delta).toBeLessThanOrEqual(2);
+      }
+      const found = await auditLayout(page);
+      expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+    });
+    test(`r94 reception legends, check-in metadata and waitlist spacing @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_RECEPTIONIST', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      const item = {
+        ...DESK,
+        id: TEST_ID,
+        patientId: TEST_ID,
+        appointmentId: TEST_ID,
+        encounterId: null,
+        status: 'SCHEDULED',
+      };
+      await page.route('**/api/reception/queue**', (route) => route.fulfill({ json: [item] }));
+      await page.route('**/api/reception/flow-board**', (route) =>
+        route.fulfill({
+          json: {
+            scheduled: [item],
+            confirmed: [],
+            arrived: [],
+            inProgress: [],
+            completed: [],
+            noShow: [],
+          },
+        }),
+      );
+      await page.route('**/api/reception/waitlist**', (route) =>
+        route.fulfill({ json: [{ ...item, status: 'WAITING', departmentId: TEST_ID }] }),
+      );
+      await page.goto('/reception');
+      await page.locator('.btn-checkin').first().click();
+      const rows = page.locator('.checkin-dialog__patient-info .info-row');
+      await expect(rows.first()).toBeVisible();
+      const lefts = await rows
+        .locator('.value')
+        .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().left));
+      expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThanOrEqual(1);
+      await page.locator('.checkin-dialog .btn-close').click();
+      await page.locator('.tab-bar button').filter({ hasText: 'Tableau de flux' }).click();
+      await expect(page.locator('.flow-legend')).toContainText('assurance');
+      await expect(page.locator('.card-no-drag .material-symbols-outlined')).toHaveText('lock');
+      await page
+        .locator('.tab-bar button')
+        .filter({ hasText: /Liste d.attente/ })
+        .click();
+      const filters = page.locator('.waitlist-filters');
+      await expect(filters).toBeVisible();
+      const inset = await filters.evaluate(
+        (el) =>
+          el.getBoundingClientRect().left -
+          el.closest('.waitlist-panel')!.getBoundingClientRect().left,
+      );
+      expect(inset).toBeGreaterThanOrEqual(12);
+      const close = page
+        .locator('.waitlist-panel .actions-cell button')
+        .filter({ hasText: 'Fermer' });
+      await expect(close).toHaveClass(/btn-secondary/);
+      const found = await auditLayout(page);
+      expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+    });
+  }
+});
+
+test.describe('r94 complete appointment read filters', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`arrived and pending appointments can be selected at ${width}`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_RECEPTIONIST', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/appointments*', (r) =>
+        r.fulfill({
+          json: [
+            { ...DESK, id: 'arrived-demo', patientName: 'Awa Arrivée', status: 'CHECKED_IN' },
+            { ...DESK, id: 'pending-demo', patientName: 'Aminata En attente', status: 'PENDING' },
+          ],
+        }),
+      );
+      await page.goto('/appointments');
+      await page.locator('.filter-toggle-btn').click();
+      const status = page.locator('#apptStatus');
+      await expect(status.locator('option')).toHaveCount(12);
+      for (const [value, name] of [
+        ['CHECKED_IN', 'Awa Arrivée'],
+        ['PENDING', 'Aminata En attente'],
+      ]) {
+        await status.selectOption(value);
+        await expect(page.locator('tbody tr')).toHaveCount(1);
+        await expect(page.locator('tbody')).toContainText(name);
+      }
+      const found = await auditLayout(page);
+      expect(found, formatOffenders(found)).toEqual([]);
+    });
+  }
+});
+
+test.describe('r94 administration display contracts', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`r94 tax attachment is a labelled setting with saved feedback @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_HOSPITAL_ADMIN', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      const policy = { canEdit: false, canEditTaxAttachment: true, taxAttachment: 'UNKNOWN' };
+      await page.route('**/api/billing/policy', (route) =>
+        route.fulfill({
+          json: {
+            data: {
+              ...policy,
+              ...(route.request().method() === 'GET' ? {} : route.request().postDataJSON()),
+            },
+          },
+        }),
+      );
+      await page.goto('/billing/tax-attachment');
+      const select = page.getByTestId('policy-tax-attachment');
+      await expect(select).toHaveClass(/keneya-form-control/);
+      await expect(page.locator('.tax-setting-card label')).toBeVisible();
+      await select.selectOption('DGE');
+      await expect(page.getByTestId('tax-attachment-saved')).toBeVisible();
+      await expect(
+        page.getByTestId('tax-attachment-page').locator('a[href="/billing"]'),
+      ).toBeVisible();
+      const found = await auditLayout(page);
+      expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+    });
+    test(`r94 audit event choices follow French label order @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_HOSPITAL_ADMIN', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      const codes = ['USER_CREATED', 'PATIENT_UPDATED', 'APPOINTMENT_BOOKED'];
+      await page.route('**/api/audit-logs/event-types-summary', (route) =>
+        route.fulfill({ json: codes.map((eventType) => ({ eventType, count: 1 })) }),
+      );
+      await page.goto('/audit-logs');
+      const select = page
+        .locator('select')
+        .filter({ has: page.locator('option[value="USER_CREATED"]') });
+      await expect(select).toBeVisible();
+      const labels = await select
+        .locator('option')
+        .evaluateAll((els) =>
+          els.filter((el) => (el as HTMLOptionElement).value).map((el) => el.textContent!.trim()),
+        );
+      expect(labels).toHaveLength(3);
+      expect(labels).toEqual(
+        [...labels].sort(new Intl.Collator('fr', { sensitivity: 'base', numeric: true }).compare),
+      );
+      expect(
+        await select.locator('option').evaluateAll((els) =>
+          els
+            .map((el) => (el as HTMLOptionElement).value)
+            .filter(Boolean)
+            .sort(),
+        ),
+      ).toEqual([...codes].sort());
+    });
+    test(`r94 region display keeps its policy key and key-ring actions have distinct tones @${width}`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_SUPER_ADMIN', testInfo.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/super-admin/data-residency/policies', (route) =>
+        route.fulfill({
+          json: [
+            {
+              region: 'ML_OAPI',
+              retentionDays: null,
+              defaultExportFormat: null,
+              targetDeploymentUrl: null,
+              updatedAt: '2026-11-02T10:00:00',
+              updatedBy: 'system',
+            },
+          ],
+        }),
+      );
+      await page.goto('/super-admin/data-residency/policy');
+      await expect(page.locator('.region-badge')).toHaveText('UEMOA / OAPI');
+      await expect(page.locator('[data-test="edit-ML_OAPI"]')).toBeVisible();
+      await page.goto('/super-admin/key-ring');
+      const scan = page.locator('#key-ring-scan');
+      const write = page.locator('#key-ring-reencrypt');
+      await expect(write).toHaveClass('btn-danger');
+      expect(await write.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(
+        await scan.evaluate((el) => getComputedStyle(el).backgroundColor),
+      );
+    });
+  }
+});
+
+test.describe('r94 collection chart reading', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`every collection point has a readable value at ${width}`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_HOSPITAL_ADMIN', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/dashboard/hospital-admin/summary*', (r) =>
+        r.fulfill({
+          json: {
+            paymentTrend: [
+              { date: '2026-11-25', amount: 1250 },
+              { date: '2026-11-26', amount: 0 },
+              { date: '2026-11-28', amount: 300000 },
+            ],
+          },
+        }),
+      );
+      await page.goto('/dashboard');
+      const values = page.getByTestId('collection-values');
+      await values.locator('summary').click();
+      await expect(values.locator('dl > div')).toHaveCount(3);
+      await expect(values.locator('dd').nth(0)).toHaveText(/1\s250\sF\sCFA/);
+      await expect(values.locator('dd').nth(1)).toHaveText(/0\sF\sCFA/);
+      await expect(values.locator('dd').nth(2)).toHaveText(/300\s000\sF\sCFA/);
+      await expect(values.locator('dt').first()).toContainText('2026');
+      const found = await auditLayout(page);
+      expect(found, formatOffenders(found)).toEqual([]);
+    });
+  }
+});
+
+test.describe('r94 staff reading controls', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`r94 admission cancellation and filters @${width}`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_DOCTOR', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/admissions**', (route) =>
+        route.fulfill({
+          json: [
+            {
+              id: TEST_ID,
+              patientId: TEST_ID,
+              patientName: LONG_NAME,
+              hospitalId: TEST_ID,
+              status: 'ACTIVE',
+              admissionType: 'EMERGENCY',
+              acuityLevel: 'LEVEL_3_URGENT',
+              admissionDateTime: '2026-12-06T08:00:00Z',
+            },
+          ],
+        }),
+      );
+      await page.goto('/admissions');
+      for (const select of await page.locator('.filter-options select').all()) {
+        const size = await select.boundingBox();
+        expect(size!.width).toBeGreaterThanOrEqual(180);
+        expect(size!.x + size!.width).toBeLessThanOrEqual(width + 1);
+      }
+      const action = page.getByRole('button', { name: 'Annuler l’admission', exact: true });
+      await expect(action).toBeVisible();
+      await action.click();
+      await expect(page.getByRole('dialog')).toContainText('Annuler');
+      await expect(page.locator('#admission-cancel-reason')).toBeVisible();
+      await expect(
+        page.getByRole('dialog').getByRole('button', { name: 'Annuler l’admission', exact: true }),
+      ).toBeVisible();
+      // Confirmation is inspected; the destructive operation is never sent.
+    });
+    test(`r94 compact mobile patient identity retains safety facts @${width}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_DOCTOR', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route(`**/api/patients/${TEST_ID}*`, (route) =>
+        route.fulfill({
+          json: {
+            id: TEST_ID,
+            firstName: 'Patient',
+            lastName: 'Démo',
+            fullName: 'Patient Démo',
+            mrn: 'TEST-123',
+            gender: 'FEMALE',
+            dateOfBirth: '1990-01-01',
+            active: true,
+            bloodType: 'O+',
+          },
+        }),
+      );
+      await page.goto(`/patients/${TEST_ID}`);
+      const header = page.locator('.detail-header');
+      await expect(header).toContainText('Patient');
+      await expect(header).toContainText('TEST-123');
+      await expect(header.getByTestId('header-blood-type')).toBeVisible();
+      if (width === 390) expect((await header.boundingBox())!.height).toBeLessThan(550);
+      expect(await header.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    });
+  }
+});
+
+test.describe('r94 mobile roomed statuses', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`roomed status remains readable at ${width}`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_NURSE', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/me/clinical-dashboard', (r) =>
+        r.fulfill({
+          json: {
+            data: {
+              kpis: [],
+              alerts: [],
+              roomedPatients: ['Awa Démo', 'Aminata Démonstration-Sawadogo'].map(
+                (patientName, i) => ({
+                  id: 'roomed-' + i,
+                  encounterId: 'visit-' + i,
+                  patientName,
+                  mrn: 'MRN-DEMO',
+                  room: 'Salle A',
+                  triageStatus: 'WAITING',
+                  waitTimeMinutes: 12,
+                  flags: [],
+                  vitals: {},
+                }),
+              ),
+            },
+          },
+        }),
+      );
+      await page.goto('/dashboard');
+      const tops = page.locator('.roomed-top');
+      await expect(tops).toHaveCount(2);
+      if (width === 390) {
+        for (const top of await tops.all()) {
+          const name = await top.locator('strong').boundingBox();
+          const status = await top.locator('span').boundingBox();
+          expect(status!.y).toBeGreaterThanOrEqual(name!.y + name!.height);
+        }
+      }
+      const found = await auditLayout(page);
+      expect(found, formatOffenders(found)).toEqual([]);
+    });
+  }
+});
+
+test.describe('r94 public account recovery presentation', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`r94 activation branding and required fields @${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await installLocalIconFonts(page);
+      await page.goto('/onboarding/role-welcome');
+      const card = page.getByTestId('activate-by-phone');
+      await expect(card.locator('app-brand-mark')).toBeVisible();
+      await expect(card.locator('h1')).toHaveText('Activer votre compte');
+      for (const id of ['rw-phone', 'rw-phone-code']) {
+        await expect(page.locator(`label[for="${id}"]`)).toContainText('*');
+        await expect(page.locator(`#${id}`)).toHaveAttribute('aria-required', 'true');
+        await expect(page.locator(`label[for="${id}"]`)).toHaveCSS('text-transform', 'none');
+      }
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      ).toBeLessThanOrEqual(1);
+    });
+    test(`r94 recovery links have separate readable rows @${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await installLocalIconFonts(page);
+      await page.goto('/login');
+      const links = page.locator('.forgot-links a');
+      await expect(links).toHaveCount(4);
+      let bottom = 0;
+      for (const link of await links.all()) {
+        const box = await link.boundingBox();
+        expect(box!.y).toBeGreaterThanOrEqual(bottom);
+        expect(box!.height).toBeGreaterThanOrEqual(44);
+        bottom = box!.y + box!.height;
+      }
+      await page.getByTestId('resend-activation-link').click();
+      await expect(page.locator('#resend-activation-title')).toHaveText('Renvoyer l’activation');
+      await expect(page.locator('#ra-email')).toHaveAttribute('type', 'text');
+      await expect(page.locator('label[for="ra-email"]')).toContainText('téléphone');
+    });
+  }
+});
+
+test.describe('r94 patient record explanations', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`r94 notification choices explain verification and permit opt-out @${width}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_PATIENT', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/notifications/preferences', (r) =>
+        r.fulfill({ json: [{ notificationType: 'LAB_RESULT', channel: 'SMS', enabled: true }] }),
+      );
+      await page.goto('/notification-settings');
+      await expect(page.getByTestId('saved-notification-choices')).toContainText('vérification');
+      const choice = page.locator('.pref-table input').first();
+      await expect(choice).toBeEnabled();
+      await page.locator('.pref-table .toggle').first().click();
+      await expect(choice).not.toBeChecked();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      ).toBeLessThanOrEqual(1);
+    });
+    test(`r94 English medication display translates only canonical phrases @${width}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_PATIENT', info.project.use.baseURL as string);
+      await page.addInitScript(() => localStorage.setItem('lang', 'en'));
+      await installLocalIconFonts(page);
+      await page.route('**/api/me/patient/prescriptions', (r) =>
+        r.fulfill({
+          json: {
+            data: [
+              {
+                id: 'rx-1',
+                medicationName: 'Médicament démo A',
+                dosage: '250 mg',
+                frequency: '3 fois par jour',
+                status: 'SIGNED',
+              },
+              {
+                id: 'rx-2',
+                medicationName: 'Médicament démo B',
+                dosage: '250 mg',
+                frequency: 'toutes les 3 heures, pendant 3 jours',
+                status: 'SIGNED',
+              },
+            ],
+          },
+        }),
+      );
+      await page.goto('/my-medications');
+      await expect(page.locator('.portal-page')).toContainText('3 times a day');
+      await expect(page.locator('.portal-page')).toContainText(
+        'toutes les 3 heures, pendant 3 jours',
+      );
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      ).toBeLessThanOrEqual(1);
+    });
+  }
+});
+
+test.describe('r94 imaging attachment visibility', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`r94 viewable images and administrative preauthorisation @${width}`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_RADIOLOGIST', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route('**/api/imaging/orders**', (route) =>
+        route.fulfill({
+          json: [
+            {
+              id: 'study-empty',
+              patientId: TEST_ID,
+              patientDisplayName: LONG_NAME,
+              hospitalId: TEST_ID,
+              modality: 'CT',
+              studyType: 'Scanner démo',
+              priority: 'ROUTINE',
+              status: 'RESULTS_AVAILABLE',
+              visibleImageCount: 0,
+              authorizationPending: true,
+            },
+            {
+              id: 'study-two',
+              patientId: TEST_ID,
+              patientDisplayName: LONG_NAME,
+              hospitalId: TEST_ID,
+              modality: 'CT',
+              studyType: 'Scanner démo',
+              priority: 'ROUTINE',
+              status: 'RESULTS_AVAILABLE',
+              visibleImageCount: 2,
+            },
+            {
+              id: 'study-old',
+              patientId: TEST_ID,
+              patientDisplayName: LONG_NAME,
+              hospitalId: TEST_ID,
+              modality: 'CT',
+              studyType: 'Scanner démo',
+              priority: 'ROUTINE',
+              status: 'RESULTS_AVAILABLE',
+            },
+          ],
+        }),
+      );
+      await page.goto('/imaging');
+      const counts = page.getByTestId('imaging-row-images');
+      await expect(counts).toHaveCount(2);
+      await expect(counts.nth(0)).toHaveText('Images consultables : 0');
+      await expect(counts.nth(1)).toHaveText('Images consultables : 2');
+      await expect(page.getByTestId('imaging-row-preauth-pending')).toHaveText(
+        'Préautorisation administrative à compléter',
+      );
+      await expect(page.getByTestId('imaging-row-status')).toHaveCount(3);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      ).toBeLessThanOrEqual(1);
+    });
+  }
+});
+
+test.describe('r94 service domain and circuit labels', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    for (const route of ['/prescriptions', '/refills', '/in-basket']) {
+      test(`r94 pharmacy domain label ${route} @${width}`, async ({ page }, info) => {
+        await page.setViewportSize({ width, height: 1000 });
+        await signInAs(page, 'ROLE_PHARMACIST', info.project.use.baseURL as string);
+        await installLocalIconFonts(page);
+        await page.goto(route);
+        const label = page.locator('app-pharmacy-eyebrow .workspace-eyebrow');
+        await expect(label).toContainText('Espace pharmacie');
+        await expect(label).toHaveCSS('font-size', '11px');
+        await expect(label.locator('.material-symbols-outlined')).toHaveAttribute(
+          'aria-hidden',
+          'true',
+        );
+        if (route === '/in-basket')
+          await expect(page.getByTestId('inbox-count-scope')).toContainText(
+            'notifications non lues',
+          );
+        const box = await label.boundingBox();
+        expect(box!.x + box!.width).toBeLessThanOrEqual(width + 1);
+      });
+    }
+    test(`r94 maternity ultrasound circuit stays distinct @${width}`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_MIDWIFE', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.goto('/maternity');
+      await page.getByRole('button', { name: /^Échographie/ }).click();
+      const scope = page.getByTestId('maternity-ultrasound-scope');
+      await expect(scope).toContainText('circuit maternité');
+      await expect(scope.locator('a')).toHaveAttribute('href', '/imaging');
+      expect(await scope.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    });
+  }
+});
+
+test.describe('r94 hospital reading overview', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`hospital administrator reads scoped contacts at ${width}`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_HOSPITAL_ADMIN', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      const hospital = {
+        id: TEST_ID,
+        name: 'Centre hospitalier de démonstration',
+        code: 'CHD',
+        currencyCode: 'XOF',
+        effectiveTimeZone: 'Africa/Ouagadougou',
+        email: 'coordination.hospitaliere.demonstration@example.invalid',
+        phoneNumber: '+22670202020',
+        city: 'Ouagadougou',
+        country: 'BF',
+        address: 'Avenue de démonstration',
+        active: true,
+      };
+      await page.route(/\/api\/hospitals(?:\?.*)?$/, (r) => r.fulfill({ json: [hospital] }));
+      await page.route(`**/api/hospitals/${TEST_ID}`, (r) => r.fulfill({ json: hospital }));
+      await page.goto('/hospitals');
+      await page.locator('a.hospital-name').click();
+      await expect(page).toHaveURL(new RegExp(`/hospitals/${TEST_ID}/overview$`));
+      const facts = page.locator('.hospital-facts');
+      await expect(facts).toContainText('XOF');
+      await expect(facts).toContainText('Africa/Ouagadougou');
+      await expect(facts).toContainText(hospital.email);
+      await expect(
+        page.locator(
+          'app-hospital-overview input, app-hospital-overview form, app-hospital-overview button',
+        ),
+      ).toHaveCount(0);
+      const found = await auditLayout(page);
+      expect(found, formatOffenders(found)).toEqual([]);
+    });
+  }
+});
+
+test.describe('r94 front-desk administrative visit history', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`walk-in history stays scoped and paged at ${width}`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_RECEPTIONIST', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route(`**/api/patients/${TEST_ID}*`, (r) =>
+        r.fulfill({
+          json: {
+            id: TEST_ID,
+            firstName: 'Awa',
+            lastName: 'Démonstration',
+            dateOfBirth: '1990-05-02',
+            gender: 'FEMALE',
+            active: true,
+            hospitalId: TEST_ID,
+            mrn: 'MRN-DEMO',
+          },
+        }),
+      );
+      await page.route('**/api/appointments*', (r) => r.fulfill({ json: [] }));
+      let nextAttempt = 0;
+      await page.route(`**/api/reception/patients/${TEST_ID}/visit-history*`, (r) => {
+        const index = Number(new URL(r.request().url()).searchParams.get('page'));
+        if (index === 1 && nextAttempt++ === 0)
+          return r.fulfill({ status: 403, json: { message: 'Lecture indisponible' } });
+        return r.fulfill({
+          json: {
+            items:
+              index === 0
+                ? [
+                    {
+                      id: 'visit-a',
+                      occurredAt: '2026-12-05T10:00:00',
+                      encounterType: 'OUTPATIENT',
+                      status: 'COMPLETED',
+                      departmentName: 'Consultation A',
+                    },
+                    {
+                      id: 'visit-b',
+                      occurredAt: '2026-12-04T10:00:00',
+                      encounterType: 'EMERGENCY',
+                      status: 'COMPLETED',
+                      departmentName: 'Urgences B',
+                    },
+                  ]
+                : [
+                    {
+                      id: 'visit-c',
+                      occurredAt: '2026-11-26T11:00:00',
+                      encounterType: 'CONSULTATION',
+                      status: 'CANCELLED',
+                      departmentName: 'Consultation C',
+                    },
+                  ],
+            hasNext: index === 0,
+          },
+        });
+      });
+      await page.goto(`/patients/${TEST_ID}`);
+      await page.getByTestId('care-section-button').click();
+      const history = page.locator('app-front-desk-visit-history');
+      await expect(history.locator('.visit-list li')).toHaveCount(2);
+      await expect(history).toContainText('Consultation A');
+      await expect(history).toContainText('Urgences B');
+      await expect(history).toContainText('2026');
+      await expect(history.locator('a, input, form')).toHaveCount(0);
+      await history.getByRole('button', { name: 'Suivant', exact: true }).click();
+      await expect(history.getByRole('alert')).toBeVisible();
+      await expect(history).not.toContainText('Consultation A');
+      await expect(page).toHaveURL(new RegExp(`/patients/${TEST_ID}$`));
+      await history.getByRole('button').click();
+      await expect(history.locator('.visit-list li')).toHaveCount(1);
+      await expect(history).toContainText('Consultation C');
+      const found = await auditLayout(page);
+      expect(found, formatOffenders(found)).toEqual([]);
+    });
+  }
+});
+
+test.describe('r94 laboratory list display paging', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`every filtered request is reachable at ${width}`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_DOCTOR', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      const rows = Array.from({ length: 48 }, (_, i) => ({
+        id: 'lab-page-' + i,
+        labOrderCode: 'L-' + (i + 1),
+        patientId: TEST_ID,
+        patientFullName: 'Awa Démonstration',
+        patientMrn: 'MRN-DEMO',
+        hospitalId: TEST_ID,
+        hospitalName: 'Centre A',
+        labTestName: 'Analyse ' + (i + 1),
+        status: 'REQUESTED',
+        priority: 'ROUTINE',
+        orderedAt: '2026-12-06T10:00:00',
+        orderedByName: 'Praticien A',
+      }));
+      await page.route('**/api/lab-orders*', (r) =>
+        r.fulfill({
+          json: {
+            data: {
+              content: rows,
+              totalElements: rows.length,
+              totalPages: 1,
+              number: 0,
+              size: 200,
+            },
+          },
+        }),
+      );
+      await page.goto('/lab');
+      await expect(page.locator('app-lab tbody tr')).toHaveCount(20);
+      await page.getByTestId('lab-order-pages-next').click();
+      await expect(page.locator('app-lab tbody')).toContainText('Analyse 21');
+      await page.getByTestId('lab-order-pages-next').click();
+      await expect(page.locator('app-lab tbody tr')).toHaveCount(8);
+      await expect(page.getByTestId('lab-order-pages')).toContainText('48');
+      await page.locator('app-lab .search-box input').fill('Analyse 48');
+      await expect(page.locator('app-lab tbody tr')).toHaveCount(1);
+      await expect(page.locator('app-lab tbody')).toContainText('Analyse 48');
+      await expect(page.getByTestId('lab-order-pages-next')).toHaveCount(0);
       const found = await auditLayout(page);
       expect(found, formatOffenders(found)).toEqual([]);
     });

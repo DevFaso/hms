@@ -231,3 +231,55 @@
   padding: 0;
   list-style: none;
 }
+
+/* r94: readable populated lists at desktop and phone widths. */
+.filter-controls,
+.filter-labelled,
+.filter-select,
+.filter-input {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.filter-controls {
+  flex: 1 1 34rem;
+  align-items: end;
+}
+.filter-select {
+  flex: 1 1 16rem;
+}
+.search-box {
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+.search-box input {
+  width: 100%;
+  min-width: 0;
+}
+.ip-cell {
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .filter-controls {
+    width: 100%;
+  }
+  .filter-labelled {
+    flex: 1 1 100%;
+  }
+  .filter-input,
+  .filter-select {
+    width: 100%;
+  }
+}
+
+/* Keep all columns visible beside the desktop navigation on small laptops. */
+@media (min-width: 769px) and (max-width: 1199px) {
+  .ip-cell,
+  .time-cell {
+    white-space: normal;
+  }
+  .data-table th,
+  .data-table td {
+    padding-inline: 0.5rem;
+  }
+}

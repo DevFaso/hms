@@ -1,0 +1,49 @@
+:host {
+  display: block;
+  margin-bottom: 1.25rem;
+}
+.visit-history {
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+h3 {
+  margin: 0 0 0.5rem;
+}
+.section-hint {
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+.visit-list {
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0;
+}
+.visit-list li {
+  border-top: 1px solid var(--border);
+  padding: 0.75rem 0;
+}
+dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+dl > div {
+  min-width: 0;
+}
+dt {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+dd {
+  margin: 0.25rem 0 0;
+  overflow-wrap: anywhere;
+}
+.history-pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}

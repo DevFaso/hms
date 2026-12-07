@@ -32,6 +32,8 @@ import { ORGAN_DAMAGE_SYMPTOMS, OrganDamageSymptom } from '../organ-damage-sympt
   styles: [
     `
       .organ-damage {
+        font-size: 0.8125rem;
+        line-height: 1.5;
         border: 1px solid var(--border-color, #d0d7de);
         border-radius: 6px;
         padding: 0.5rem 0.75rem;

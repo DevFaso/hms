@@ -169,7 +169,7 @@ export class ReferralsComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private listRequest = 0;
   searchTerm = '';
-  activeTab = signal<'all' | 'pending' | 'active' | 'completed'>('all');
+  activeTab = signal<'all' | 'draft' | 'pending' | 'active' | 'completed'>('all');
   selectedReferral = signal<ReferralResponse | null>(null);
 
   hospitals = signal<HospitalResponse[]>([]);
@@ -810,7 +810,7 @@ export class ReferralsComponent implements OnInit {
       });
   }
 
-  setTab(tab: 'all' | 'pending' | 'active' | 'completed'): void {
+  setTab(tab: 'all' | 'draft' | 'pending' | 'active' | 'completed'): void {
     this.activeTab.set(tab);
     this.applyFilter();
   }
@@ -818,7 +818,8 @@ export class ReferralsComponent implements OnInit {
   applyFilter(): void {
     let list = this.referrals();
     const tab = this.activeTab();
-    if (tab === 'pending') list = list.filter((r) => ['DRAFT', 'SUBMITTED'].includes(r.status));
+    if (tab === 'draft') list = list.filter((r) => r.status === 'DRAFT');
+    else if (tab === 'pending') list = list.filter((r) => r.status === 'SUBMITTED');
     else if (tab === 'active')
       list = list.filter((r) => ['ACKNOWLEDGED', 'SCHEDULED', 'IN_PROGRESS'].includes(r.status));
     else if (tab === 'completed')
@@ -874,6 +875,7 @@ export class ReferralsComponent implements OnInit {
       case 'EMERGENCY':
         return 'urgency-stat';
       case 'URGENT':
+      case 'PRIORITY':
         return 'urgency-urgent';
       default:
         return 'urgency-routine';
@@ -881,8 +883,8 @@ export class ReferralsComponent implements OnInit {
   }
 
   countByGroup(group: string): number {
-    if (group === 'pending')
-      return this.referrals().filter((r) => ['DRAFT', 'SUBMITTED'].includes(r.status)).length;
+    if (group === 'draft') return this.referrals().filter((r) => r.status === 'DRAFT').length;
+    if (group === 'pending') return this.referrals().filter((r) => r.status === 'SUBMITTED').length;
     if (group === 'active')
       return this.referrals().filter((r) =>
         ['ACKNOWLEDGED', 'SCHEDULED', 'IN_PROGRESS'].includes(r.status),

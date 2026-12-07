@@ -139,8 +139,10 @@
       ><span class="material-symbols-outlined" aria-hidden="true">search</span
       ><input
         type="search"
+        appFormControl
         [attr.aria-label]="'CARE_DASH.SEARCH_PATIENTS' | translate"
-        [placeholder]="'CARE_DASH.SEARCH_PATIENTS' | translate"
+        [placeholder]="'CARE_DASH.SEARCH_PLACEHOLDER' | translate"
+        aria-describedby="registry-search-help"
         [disabled]="loading() || loadFailed()"
         [ngModel]="patientSearch()"
         (ngModelChange)="patientSearch.set($event)"
@@ -156,6 +158,9 @@
       </button>
     }
   </div>
+  <p id="registry-search-help" class="care-scope-note">
+    {{ 'CARE_DASH.SEARCH_PATIENTS' | translate }}
+  </p>
   @if (!loading() && !loadFailed() && rows().length > 0 && visibleRows().length === 0) {
     <div class="care-no-matches" role="status">
       {{

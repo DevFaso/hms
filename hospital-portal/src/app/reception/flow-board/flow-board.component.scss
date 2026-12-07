@@ -220,6 +220,29 @@
   }
 }
 
+.flow-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.8125rem;
+}
+.flow-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.flow-legend .flag-dot {
+  display: inline-block;
+  flex-shrink: 0;
+}
+.legend-label {
+  font-weight: 600;
+}
+.card-no-drag .material-symbols-outlined {
+  font-size: 16px;
+}
 // QA D6201 (r94): a visit carried from an earlier day.
 .card-carried-over {
   color: #92400e;

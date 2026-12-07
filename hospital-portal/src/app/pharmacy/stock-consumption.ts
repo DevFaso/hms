@@ -1,4 +1,5 @@
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
+import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -48,6 +49,7 @@ import { CatalogFormPipe, catalogFormLabel } from './catalog-label';
   standalone: true,
   imports: [
     DateTimePipe,
+    PharmacyEyebrowComponent,
     CatalogFormPipe,
     CommonModule,
     FormsModule,

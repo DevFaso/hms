@@ -40,6 +40,8 @@ import { MATERNAL_CONCERNS, MaternalConcern } from '../maternal-concerns';
   styles: [
     `
       .maternal-concerns {
+        font-size: 0.8125rem;
+        line-height: 1.5;
         border: 1px solid var(--border-color, #d0d7de);
         border-radius: 6px;
         padding: 0.5rem 0.75rem;

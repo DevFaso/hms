@@ -1,4 +1,5 @@
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
+import { RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { worklistCounts } from './worklist-counts';
 import { InlineDiscardAskComponent } from '../shared/a11y/inline-discard-ask.component';
@@ -287,6 +288,7 @@ export function noFetusContradictsObservation(
   standalone: true,
   imports: [
     DateTimePipe,
+    RouterLink,
     InlineDiscardAskComponent,
     InlineSubFormDirective,
     SubmitGuardDirective,

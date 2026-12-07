@@ -378,3 +378,18 @@ tr.expiring-soon td {
   color: var(--text-secondary, inherit);
   overflow-wrap: anywhere;
 }
+
+/* r94: override the global mobile table-card rule for these short status labels. */
+.pharmacy-workspace .stock-badge {
+  white-space: nowrap !important;
+  width: fit-content;
+}
+
+.pharmacy-workspace .workspace-stat {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+}
+.workspace-stat > div {
+  min-width: 0;
+}

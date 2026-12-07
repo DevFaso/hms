@@ -58,6 +58,27 @@ describe('AppointmentListComponent — QA D1322 (round 29): the search asks the 
     fixture.detectChanges();
   });
 
+  it('offers and applies every appointment status, including arrived and pending', () => {
+    const rows = component.filterStatuses.map((status, i) => ({
+      ...appt('status-' + i, 'Demo'),
+      status,
+    }));
+    component.appointments.set(rows);
+    component.showFilters.set(true);
+    fixture.detectChanges();
+    const select: HTMLSelectElement = fixture.nativeElement.querySelector('#apptStatus');
+    expect(
+      Array.from(select.options)
+        .slice(1)
+        .map((option) => option.value),
+    ).toEqual([...component.filterStatuses]);
+    for (const row of rows) {
+      component.statusFilter = row.status;
+      component.onFilterChange();
+      expect(component.filtered().map((item) => item.id)).toEqual([row.id]);
+    }
+  });
+
   it('an MRN, phone, e-mail or birth date finds the row through the server search', fakeAsync(() => {
     for (const term of ['CHW1112', '70291801', '14/08/1979', 'awa.kabore@example.test']) {
       list.calls.reset();

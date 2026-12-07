@@ -52,14 +52,15 @@
     border-bottom: 1px solid var(--border-color, #e0e0e0);
 
     .info-row {
-      display: flex;
+      display: grid;
+      grid-template-columns: minmax(0, 10rem) minmax(0, 1fr);
       gap: 8px;
       padding: 2px 0;
 
       .label {
         font-weight: 500;
         color: var(--text-secondary, #666);
-        min-width: 120px;
+        min-width: 0;
       }
 
       .value {
@@ -205,4 +206,9 @@
     cursor: pointer;
     font-size: 0.85rem;
   }
+}
+
+.checkin-dialog__patient-info .value {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }

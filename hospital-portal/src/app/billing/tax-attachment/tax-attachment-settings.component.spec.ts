@@ -1,3 +1,5 @@
+import { provideRouter } from '@angular/router';
+import { throwError } from 'rxjs';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { TranslateModule } from '@ngx-translate/core';
@@ -30,6 +32,7 @@ describe('TaxAttachmentSettingsComponent (scorecard M6)', () => {
     TestBed.configureTestingModule({
       imports: [TaxAttachmentSettingsComponent, TranslateModule.forRoot()],
       providers: [
+        provideRouter([]),
         { provide: BillingDeferralService, useValue: api },
         {
           provide: ToastService,
@@ -53,6 +56,18 @@ describe('TaxAttachmentSettingsComponent (scorecard M6)', () => {
     fixture.detectChanges();
     expect(api.updatePolicy).toHaveBeenCalledOnceWith({ taxAttachment: 'DGE' });
     expect(fixture.componentInstance.policy()?.taxAttachment).toBe('DGE');
+    expect(host.querySelector('[data-testid="tax-attachment-saved"]')).not.toBeNull();
+    expect(host.querySelector('a[href="/billing"]')).not.toBeNull();
+  });
+
+  it('r94: a refused save restores the value and never announces success', () => {
+    const host = render(policy({ canEditTaxAttachment: true, taxAttachment: 'UNKNOWN' }));
+    api.updatePolicy.and.returnValue(throwError(() => new Error('refused')));
+    fixture.componentInstance.set('DGE');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.saved()).toBeFalse();
+    expect(host.querySelector('[data-testid="tax-attachment-saved"]')).toBeNull();
+    expect(fixture.componentInstance.policy()?.taxAttachment).toBe('UNKNOWN');
   });
 
   it('is read-only without the right to set it', () => {

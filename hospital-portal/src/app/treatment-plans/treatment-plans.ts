@@ -87,7 +87,7 @@ export class TreatmentPlansComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private listRequest = 0;
   searchTerm = '';
-  activeTab = signal<'all' | 'active' | 'draft' | 'completed'>('all');
+  activeTab = signal<'all' | 'active' | 'draft' | 'completed' | 'cancelled'>('all');
   selectedPlan = signal<TreatmentPlanResponse | null>(null);
 
   hospitals = signal<HospitalResponse[]>([]);
@@ -455,7 +455,7 @@ export class TreatmentPlansComponent implements OnInit {
       });
   }
 
-  setTab(tab: 'all' | 'active' | 'draft' | 'completed'): void {
+  setTab(tab: 'all' | 'active' | 'draft' | 'completed' | 'cancelled'): void {
     this.activeTab.set(tab);
     this.applyFilter();
   }
@@ -467,6 +467,7 @@ export class TreatmentPlansComponent implements OnInit {
     else if (tab === 'draft')
       list = list.filter((p) => ['DRAFT', 'IN_REVIEW', 'REVISIONS_REQUIRED'].includes(p.status));
     else if (tab === 'completed') list = list.filter((p) => p.status === 'ARCHIVED');
+    else if (tab === 'cancelled') list = list.filter((p) => p.status === 'CANCELLED');
     const term = this.searchTerm.toLowerCase().trim();
     if (term) {
       list = list.filter(
@@ -551,6 +552,7 @@ export class TreatmentPlansComponent implements OnInit {
       return this.plans().filter((p) =>
         ['DRAFT', 'IN_REVIEW', 'REVISIONS_REQUIRED'].includes(p.status),
       ).length;
+    if (group === 'cancelled') return this.plans().filter((p) => p.status === 'CANCELLED').length;
     if (group === 'completed') return this.plans().filter((p) => p.status === 'ARCHIVED').length;
     return 0;
   }

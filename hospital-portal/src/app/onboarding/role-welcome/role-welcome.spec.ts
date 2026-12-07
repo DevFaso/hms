@@ -148,8 +148,11 @@ describe('RoleWelcomeComponent', () => {
       await fixture.whenStable();
       submit();
       // QA D1256 class (round 27): both gaps on the first press (it named the phone alone).
-      expect(fixture.componentInstance.verifyError).toContain('ONBOARDING.ERR_PHONE_REQUIRED');
-      expect(fixture.componentInstance.verifyError).toContain('ONBOARDING.ERR_CODE_FORMAT');
+      const el: HTMLElement = fixture.nativeElement;
+      for (const id of ['rw-phone', 'rw-phone-code']) {
+        expect(el.querySelector('#' + id)?.getAttribute('aria-invalid')).toBe('true');
+        expect(el.querySelector('#' + id + '-invalid-msg')?.textContent?.trim()).toBeTruthy();
+      }
       fill('rw-phone', '70003201');
       fill('rw-phone-code', '123');
       await fixture.whenStable();
@@ -165,6 +168,14 @@ describe('RoleWelcomeComponent', () => {
       fill('rw-phone-code', '482913');
       await fixture.whenStable();
       submit();
+      expect(fixture.nativeElement.querySelector('#rw-phone').getAttribute('aria-invalid')).toBe(
+        'true',
+      );
+      expect(
+        fixture.nativeElement.querySelector('#rw-phone-invalid-msg')?.textContent?.trim(),
+      ).toBeTruthy();
+      // Programmatic submission still runs the original server-aligned validation too.
+      fixture.componentInstance.submitByPhone();
       expect(fixture.componentInstance.verifyError).toBe('USERS.PHONE_INVALID');
       expect(fixture.componentInstance.phoneInvalid).toBeTrue();
       expect(service.verifyByPhone).not.toHaveBeenCalled();

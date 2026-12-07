@@ -1190,6 +1190,19 @@ describe('Dashboard i18n refactor coverage', () => {
     expect(c.getTrendClass('stable')).toContain('trend-stable');
   });
 
+  it('r94: ward occupancy does not repeat an equivalent translated subtype', () => {
+    const c = createComponent(['ROLE_HOSPITAL_ADMIN']);
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation(
+      'fr',
+      { PORTAL: { ENUM: { WARD_TYPE: { PEDIATRICS: 'Pédiatrie', SURGICAL: 'Chirurgie' } } } },
+      true,
+    );
+    translate.use('fr');
+    expect(c.showWardSubtype(' PÉDIATRIE ', 'PEDIATRICS')).toBeFalse();
+    expect(c.showWardSubtype('Unité B', 'SURGICAL')).toBeTrue();
+  });
+
   it('getPatientInitials handles single, multi, and empty names', () => {
     const c = createComponent(['ROLE_DOCTOR']);
     expect(c.getPatientInitials('Jane Doe')).toBe('JD');

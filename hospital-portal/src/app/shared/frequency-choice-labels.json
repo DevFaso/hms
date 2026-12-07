@@ -1,0 +1,23 @@
+{
+  "ONCE_DAILY": ["1 fois par jour", "once a day", "1 vez al día"],
+  "TWICE_DAILY": ["2 fois par jour", "twice a day", "2 veces al día"],
+  "THREE_DAILY": ["3 fois par jour", "3 times a day", "3 veces al día"],
+  "FOUR_DAILY": ["4 fois par jour", "4 times a day", "4 veces al día"],
+  "Q4H": ["toutes les 4 heures", "every 4 hours", "cada 4 horas"],
+  "Q6H": ["toutes les 6 heures", "every 6 hours", "cada 6 horas"],
+  "Q8H": ["toutes les 8 heures", "every 8 hours", "cada 8 horas"],
+  "Q12H": ["toutes les 12 heures", "every 12 hours", "cada 12 horas"],
+  "MORNING": ["le matin", "in the morning", "por la mañana"],
+  "EVENING": ["le soir", "in the evening", "por la noche"],
+  "MORNING_EVENING": ["matin et soir", "morning and evening", "mañana y noche"],
+  "MORNING_NOON_EVENING": [
+    "matin, midi et soir",
+    "morning, noon and evening",
+    "mañana, mediodía y noche"
+  ],
+  "BEDTIME": ["au coucher", "at bedtime", "al acostarse"],
+  "ALTERNATE_DAYS": ["un jour sur deux", "every other day", "un día sí y otro no"],
+  "WEEKLY": ["1 fois par semaine", "once a week", "1 vez a la semana"],
+  "SINGLE_DOSE": ["dose unique", "single dose", "dosis única"],
+  "CONTINUOUS": ["perfusion continue", "continuous infusion", "perfusión continua"]
+}

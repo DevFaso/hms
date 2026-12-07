@@ -70,6 +70,22 @@
         {{ 'APPOINTMENTS.CONFIRMED' | translate }}
       </button>
       <button
+        class="status-pill"
+        [class.active]="statusFilter === 'CHECKED_IN'"
+        data-testid="appointment-filter-arrived"
+        (click)="statusFilter = 'CHECKED_IN'; onFilterChange()"
+      >
+        {{ 'CHECKED_IN' | enumLabel: 'appointmentStatus' }}
+      </button>
+      <button
+        class="status-pill"
+        [class.active]="statusFilter === 'PENDING'"
+        data-testid="appointment-filter-pending"
+        (click)="statusFilter = 'PENDING'; onFilterChange()"
+      >
+        {{ 'PENDING' | enumLabel: 'appointmentStatus' }}
+      </button>
+      <button
         class="status-pill in-progress"
         [class.active]="statusFilter === 'IN_PROGRESS'"
         (click)="statusFilter = 'IN_PROGRESS'; onFilterChange()"
@@ -158,6 +174,21 @@
           </select>
         </div>
       }
+
+      <div class="filter-group">
+        <label class="filter-label" for="apptStatus">{{ 'COMMON.STATUS' | translate }}</label>
+        <select
+          id="apptStatus"
+          class="filter-select"
+          [(ngModel)]="statusFilter"
+          (ngModelChange)="onFilterChange()"
+        >
+          <option value="">{{ 'COMMON.ALL' | translate }}</option>
+          @for (status of filterStatuses; track status) {
+            <option [value]="status">{{ status | enumLabel: 'appointmentStatus' }}</option>
+          }
+        </select>
+      </div>
 
       <!-- Today / This Week shortcuts -->
       <div class="filter-group date-shortcuts">
@@ -323,9 +354,11 @@
         <tbody>
           @for (appt of pagedFiltered; track appt.id) {
             <tr>
-              <td class="name-cell">
-                <div class="avatar-sm">{{ appt.patientName.charAt(0) }}</div>
-                <span>{{ appt.patientName }}</span>
+              <td>
+                <div class="name-cell">
+                  <div class="avatar-sm">{{ appt.patientName.charAt(0) }}</div>
+                  <span>{{ appt.patientName }}</span>
+                </div>
               </td>
               <td>{{ appt.staffName }}</td>
               <td class="date-cell">

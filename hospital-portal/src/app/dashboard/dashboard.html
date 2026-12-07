@@ -1,4 +1,7 @@
-<div class="dashboard">
+<div
+  class="dashboard"
+  [attr.data-language-reload-readonly]="activeView() === 'patient' ? '' : null"
+>
   <!-- ═══════════════════════════════════════════════════════════════════════
        HERO HEADER — role-adaptive gradient via heroGradientClass()
        ═══════════════════════════════════════════════════════════════════════ -->
@@ -125,7 +128,7 @@
           </div>
         </div>
         <div class="ring-caption">
-          {{ 'DASHBOARD.SCHEDULE' | translate }}<br />{{ 'DASHBOARD.PROGRESS' | translate }}
+          {{ 'DASHBOARD.SCHEDULE_PROGRESS' | translate }}
         </div>
       </div>
     }
@@ -496,7 +499,7 @@
                     class="patient-avatar"
                     [style.background]="getAvatarColor(p.firstName + p.lastName)"
                   >
-                    {{ p.firstName.charAt(0) }}{{ p.lastName.charAt(0) }}
+                    {{ getPatientInitials(p.firstName + ' ' + p.lastName) }}
                   </div>
                   <div class="patient-info">
                     <span class="patient-name">{{ p | personName }}</span>
@@ -806,6 +809,7 @@
                 paymentTrend()[paymentTrend().length - 1]?.date | serverTime | dayMonth
               }}</span>
             </div>
+            <app-collection-values [points]="paymentTrend()" />
           </div>
         </section>
       }
@@ -1197,9 +1201,11 @@
                   <tr style="border-bottom: 1px solid #f1f5f9">
                     <td style="padding: 8px 12px">
                       <div>{{ row.wardName }}</div>
-                      <div style="font-size: 11px; color: var(--text-secondary)">
-                        {{ row.wardType | enumLabel: 'wardType' }}
-                      </div>
+                      @if (showWardSubtype(row.wardName, row.wardType)) {
+                        <div style="font-size: 11px; color: var(--text-secondary)">
+                          {{ row.wardType | enumLabel: 'wardType' }}
+                        </div>
+                      }
                     </td>
                     <td style="padding: 8px 12px; text-align: center">{{ row.totalBeds }}</td>
                     <td style="padding: 8px 12px; text-align: center; color: var(--danger)">
@@ -1568,7 +1574,7 @@
                     class="patient-avatar"
                     [style.background]="getAvatarColor(p.firstName + p.lastName)"
                   >
-                    {{ p.firstName.charAt(0) }}{{ p.lastName.charAt(0) }}
+                    {{ getPatientInitials(p.firstName + ' ' + p.lastName) }}
                   </div>
                   <div class="patient-info">
                     <span class="patient-name">{{ p | personName }}</span>
@@ -1896,15 +1902,19 @@
                   <div class="roomed-info">
                     <div class="roomed-top">
                       <strong class="roomed-name">{{ pt.patientName }}</strong>
-                      <span [class]="getTriageClass(pt.triageStatus)">{{
-                        pt.triageStatus | enumLabel
-                      }}</span>
+                      @if (pt.triageStatus) {
+                        <span [class]="getTriageClass(pt.triageStatus)">{{
+                          pt.triageStatus | enumLabel
+                        }}</span>
+                      }
                     </div>
                     <div class="roomed-meta">
-                      <span
-                        ><span class="material-symbols-outlined">meeting_room</span
-                        >{{ pt.room }}</span
-                      >
+                      @if (pt.room) {
+                        <span
+                          ><span class="material-symbols-outlined">meeting_room</span
+                          >{{ pt.room }}</span
+                        >
+                      }
                       <span class="mrn-tag">{{ pt.mrn }}</span>
                     </div>
                     @if (pt.chiefComplaint) {
@@ -2003,7 +2013,7 @@
                     class="patient-avatar"
                     [style.background]="getAvatarColor(p.firstName + p.lastName)"
                   >
-                    {{ p.firstName.charAt(0) }}{{ p.lastName.charAt(0) }}
+                    {{ getPatientInitials(p.firstName + ' ' + p.lastName) }}
                   </div>
                   <div class="patient-info">
                     <span class="patient-name">{{ p | personName }}</span>
@@ -2177,7 +2187,7 @@
                     class="patient-avatar"
                     [style.background]="getAvatarColor(p.firstName + p.lastName)"
                   >
-                    {{ p.firstName.charAt(0) }}{{ p.lastName.charAt(0) }}
+                    {{ getPatientInitials(p.firstName + ' ' + p.lastName) }}
                   </div>
                   <div class="patient-info">
                     <span class="patient-name">{{ p | personName }}</span>
@@ -2823,7 +2833,7 @@
                     class="patient-avatar"
                     [style.background]="getAvatarColor(p.firstName + p.lastName)"
                   >
-                    {{ p.firstName.charAt(0) }}{{ p.lastName.charAt(0) }}
+                    {{ getPatientInitials(p.firstName + ' ' + p.lastName) }}
                   </div>
                   <div class="patient-info">
                     <span class="patient-name">{{ p | personName }}</span>
@@ -2961,7 +2971,7 @@
                     class="patient-avatar"
                     [style.background]="getAvatarColor(p.firstName + p.lastName)"
                   >
-                    {{ p.firstName.charAt(0) }}{{ p.lastName.charAt(0) }}
+                    {{ getPatientInitials(p.firstName + ' ' + p.lastName) }}
                   </div>
                   <div class="patient-info">
                     <span class="patient-name">{{ p | personName }}</span>
@@ -3099,7 +3109,7 @@
                     class="patient-avatar"
                     [style.background]="getAvatarColor(p.firstName + p.lastName)"
                   >
-                    {{ p.firstName.charAt(0) }}{{ p.lastName.charAt(0) }}
+                    {{ getPatientInitials(p.firstName + ' ' + p.lastName) }}
                   </div>
                   <div class="patient-info">
                     <span class="patient-name">{{ p | personName }}</span>
@@ -3779,7 +3789,7 @@
                   class="patient-avatar"
                   [style.background]="getAvatarColor(p.firstName + p.lastName)"
                 >
-                  {{ p.firstName.charAt(0) }}{{ p.lastName.charAt(0) }}
+                  {{ getPatientInitials(p.firstName + ' ' + p.lastName) }}
                 </div>
                 <div class="patient-info">
                   <span class="patient-name">{{ p | personName }}</span>

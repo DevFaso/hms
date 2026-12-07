@@ -136,7 +136,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (order of filtered(); track order.id) {
+          @for (order of pagedOrders(); track order.id) {
             <tr class="data-row">
               <td class="order-code" [title]="order.labOrderCode || ''">
                 {{ shortOrderCode(order.labOrderCode) }}
@@ -266,6 +266,15 @@
         </tbody>
       </table>
     </div>
+    <app-range-pager
+      [page]="orderPage()"
+      [size]="orderPageSize"
+      [total]="filtered().length"
+      [shown]="pagedOrders().length"
+      [label]="'LAB.TITLE' | translate"
+      testId="lab-order-pages"
+      (pageChange)="setOrderPage($event)"
+    />
   }
 
   @if (!loading() && filtered().length === 0) {

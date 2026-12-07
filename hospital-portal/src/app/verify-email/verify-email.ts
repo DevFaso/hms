@@ -1,3 +1,5 @@
+import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
+import { activationContactBody } from '../shared/activation-contact';
 import { Location } from '@angular/common';
 import { LegalLinksComponent } from '../legal/legal-links';
 import { BrandMarkComponent } from '../shared/brand-mark/brand-mark.component';
@@ -17,7 +19,7 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { linkToken } from '../shared/account-link/link-token';
 import { refuseFields } from '../shared/forms/invalid-fields';
 
-/** QA D1306 (round 28): the resend form's one field. */
+/** QA D1306 (round 28): the resend contact field. */
 const EMAIL_FIELD_IDS = ['verify-email'];
 
 /** What the page shows: the link is being checked, worked, was refused, or was incomplete. */
@@ -44,6 +46,7 @@ export type VerifyEmailState = 'verifying' | 'verified' | 'failed' | 'missing';
   selector: 'app-verify-email',
   standalone: true,
   imports: [
+    FormControlStyleDirective,
     SubmitGuardDirective,
     FormsModule,
     TranslateModule,
@@ -101,7 +104,7 @@ export class VerifyEmailComponent implements OnInit {
     const email = this.resendEmail.trim();
     if (!email) {
       // QA D1306 (round 28): the field is marked, not only the banner.
-      const message = this.translate.instant('LOGIN.ENTER_EMAIL');
+      const message = this.translate.instant('LOGIN.ENTER_EMAIL_OR_PHONE');
       refuseFields(this.host.nativeElement, EMAIL_FIELD_IDS, EMAIL_FIELD_IDS, message);
       this.resendError.set(message);
       return;
@@ -113,7 +116,7 @@ export class VerifyEmailComponent implements OnInit {
       this.resendSent.set(this.translate.instant('VERIFY.RESENT'));
     };
     this.http
-      .post<{ message?: string }>('/auth/resend-verification', { email })
+      .post<{ message?: string }>('/auth/resend-verification', activationContactBody(email))
       .subscribe({ next: done, error: done });
   }
 

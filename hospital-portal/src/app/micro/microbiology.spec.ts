@@ -100,6 +100,31 @@ describe('MicrobiologyComponent', () => {
     component = fixture.componentInstance;
   });
 
+  it('r94: selection reads the report first, editing is explicit and cannot expand authority', () => {
+    microServiceSpy.list.and.returnValue(
+      of(page([culture({ gramStain: 'Observation démo', notes: 'Note démo' })])),
+    );
+    fixture.detectChanges();
+    component.select(component.cultures()[0]);
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="culture-reading"]').textContent,
+    ).toContain('Observation démo');
+    expect(fixture.nativeElement.querySelector('[data-testid="save-culture"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="finalize-culture"]')).toBeNull();
+    (
+      fixture.nativeElement.querySelector('[data-testid="edit-culture"]') as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-testid="save-culture"]')).not.toBeNull();
+    component.select(culture({ status: 'FINAL' }));
+    scope.set({ roles: ['ROLE_DOCTOR'] });
+    component.beginEdit();
+    fixture.detectChanges();
+    expect(component.editing()).toBeFalse();
+    expect(fixture.nativeElement.querySelector('[data-testid="save-culture"]')).toBeNull();
+  });
+
   it('lists cultures and selects one into the detail panel', () => {
     microServiceSpy.list.and.returnValue(of(page([culture({}), culture({ id: 'c2' })])));
     fixture.detectChanges();
@@ -126,6 +151,7 @@ describe('MicrobiologyComponent', () => {
     microServiceSpy.list.and.returnValue(of(page([culture({})])));
     fixture.detectChanges();
     component.select(component.cultures()[0]);
+    component.beginEdit();
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('[data-testid="finalize-culture"]')).toBeNull();
@@ -172,6 +198,7 @@ describe('MicrobiologyComponent', () => {
     microServiceSpy.list.and.returnValue(of(page([finalWithAntibiogram()])));
     fixture.detectChanges();
     component.select(component.cultures()[0]);
+    component.beginEdit();
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('[data-testid="culture-detail"]')).toBeTruthy();
@@ -187,12 +214,14 @@ describe('MicrobiologyComponent', () => {
     microServiceSpy.list.and.returnValue(of(page([finalWithAntibiogram()])));
     fixture.detectChanges();
     component.select(component.cultures()[0]);
+    component.beginEdit();
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('[data-testid="save-culture"]')).toBeNull();
     expect(fixture.nativeElement.querySelector('[data-testid="correction-lab-only"]')).toBeTruthy();
 
     component.select(culture({ id: 'c2' }));
+    component.beginEdit();
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[data-testid="save-culture"]')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('[data-testid="correction-lab-only"]')).toBeNull();
@@ -214,6 +243,7 @@ describe('MicrobiologyComponent', () => {
     );
     fixture.detectChanges();
     component.select(component.cultures()[0]);
+    component.beginEdit();
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('[data-testid="correction-reason"]')).toBeTruthy();
@@ -226,6 +256,7 @@ describe('MicrobiologyComponent', () => {
     microServiceSpy.list.and.returnValue(of(page([culture({ status: 'FINAL' })])));
     fixture.detectChanges();
     component.select(component.cultures()[0]);
+    component.beginEdit();
 
     component.saveCulture();
 
@@ -328,6 +359,7 @@ describe('MicrobiologyComponent', () => {
     );
     fixture.detectChanges();
     component.select(component.cultures()[0]);
+    component.beginEdit();
     component.openSuscModal('i1');
     component.suscAntibiotic.set('Ciprofloxacin');
     component.suscInterpretation.set('SUSCEPTIBLE');
@@ -349,6 +381,7 @@ describe('MicrobiologyComponent', () => {
     microServiceSpy.list.and.returnValue(of(page([culture({})])));
     fixture.detectChanges();
     component.select(component.cultures()[0]);
+    component.beginEdit();
     microServiceSpy.finalize.and.returnValue(
       throwError(() => ({
         error: { message: 'A growth result is required before the report can be finalized.' },
@@ -366,6 +399,7 @@ describe('MicrobiologyComponent', () => {
     microServiceSpy.list.and.returnValue(of(page([culture({})])));
     fixture.detectChanges();
     component.select(component.cultures()[0]);
+    component.beginEdit();
     const ask = spyOn(TestBed.inject(ConfirmService), 'ask').and.resolveTo(false);
 
     await component.deleteIsolate('i1');
@@ -397,6 +431,7 @@ describe('MicrobiologyComponent', () => {
       microServiceSpy.list.and.returnValue(of(page([report])));
       fixture.detectChanges();
       component.select(report);
+      component.beginEdit();
       component.correctionReason.set('Contamination');
       component.editGrowthResult.set('NO_GROWTH');
     };
@@ -469,6 +504,7 @@ describe('MicrobiologyComponent', () => {
       microServiceSpy.list.and.returnValue(of(page([preliminary])));
       fixture.detectChanges();
       component.select(preliminary);
+      component.beginEdit();
       component.editGrowthResult.set('GROWTH');
       component.editNotes.set('Pas encore enregistre');
       microServiceSpy.addIsolate.and.returnValue(of(culture({ isolates: [isolate] })));

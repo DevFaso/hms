@@ -2,7 +2,9 @@
   <div class="page-header">
     <div>
       <h1 class="page-title">{{ 'ANNOUNCEMENTS.TITLE' | translate }}</h1>
-      <p class="page-subtitle">{{ 'ANNOUNCEMENTS.SUBTITLE' | translate }}</p>
+      <p class="page-subtitle">
+        {{ (canManage ? 'ANNOUNCEMENTS.SUBTITLE' : 'ANNOUNCEMENTS.READER_SUBTITLE') | translate }}
+      </p>
     </div>
     @if (canManage) {
       <button class="btn-primary" (click)="openCreate()">

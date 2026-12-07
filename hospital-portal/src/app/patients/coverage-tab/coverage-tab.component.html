@@ -70,8 +70,13 @@
                 }
               </td>
               <td>
-                {{ i.effectiveDate ? (i.effectiveDate | serverTime | dateTime: 'date') : '—' }} —
-                {{ i.expirationDate ? (i.expirationDate | serverTime | dateTime: 'date') : '…' }}
+                @if (i.effectiveDate || i.expirationDate) {
+                  {{ i.effectiveDate ? (i.effectiveDate | serverTime | dateTime: 'date') : '—' }}
+                  —
+                  {{ i.expirationDate ? (i.expirationDate | serverTime | dateTime: 'date') : '…' }}
+                } @else {
+                  <span data-testid="coverage-validity-empty">—</span>
+                }
               </td>
               <td>
                 @if (isExpired(i)) {
@@ -190,9 +195,15 @@
               <div>
                 <dt>{{ 'COVERAGE.VALIDITY' | translate }}</dt>
                 <dd>
-                  {{ o.effectiveDate ? (o.effectiveDate | serverTime | dateTime: 'date') : '—' }}
-                  —
-                  {{ o.expirationDate ? (o.expirationDate | serverTime | dateTime: 'date') : '…' }}
+                  @if (o.effectiveDate || o.expirationDate) {
+                    {{ o.effectiveDate ? (o.effectiveDate | serverTime | dateTime: 'date') : '—' }}
+                    —
+                    {{
+                      o.expirationDate ? (o.expirationDate | serverTime | dateTime: 'date') : '…'
+                    }}
+                  } @else {
+                    <span data-testid="coverage-validity-empty">—</span>
+                  }
                 </dd>
               </div>
             </dl>

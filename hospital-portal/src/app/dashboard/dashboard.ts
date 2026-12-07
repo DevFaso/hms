@@ -1,4 +1,7 @@
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
+import { personInitials } from '../shared/person-initials';
+import { CollectionValuesComponent } from './collection-values/collection-values.component';
+import { foldSearchText } from '../shared/person-search';
 import { PortalWriteDirective } from '../patient-portal/portal-write.directive';
 import { ElapsedPipe } from '../shared/pipes/elapsed.pipe';
 import { LabValuePipe, LabRangePipe } from '../shared/pipes/lab-value.pipe';
@@ -195,6 +198,7 @@ export function safetyAlertsCard(
   standalone: true,
   imports: [
     DateTimePipe,
+    CollectionValuesComponent,
     PortalWriteDirective,
     ElapsedPipe,
     MeasurePipe,
@@ -226,6 +230,13 @@ export function safetyAlertsCard(
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DashboardComponent implements OnInit, OnDestroy {
+  private readonly wardLabels = inject(EnumLabelService);
+  showWardSubtype(name: string, type: string): boolean {
+    return (
+      !!type && foldSearchText(name) !== foldSearchText(this.wardLabels.transform(type, 'wardType'))
+    );
+  }
+
   // ── DI ───────────────────────────────────────────────────────
   private readonly auth = inject(AuthService);
   private readonly enumLabels = inject(EnumLabelService);
@@ -2682,8 +2693,6 @@ export class DashboardComponent implements OnInit, OnDestroy {
     // Title prefix
     if (this.auth.hasAnyRole(['ROLE_DOCTOR', 'ROLE_PHYSICIAN', 'ROLE_SURGEON'])) {
       this.userTitle.set(this.t('DASHBOARD.TITLE_DOCTOR'));
-    } else if (this.auth.hasAnyRole(['ROLE_MIDWIFE'])) {
-      this.userTitle.set(this.t('DASHBOARD.TITLE_MIDWIFE'));
     } else {
       this.userTitle.set('');
     }
@@ -3411,9 +3420,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   getPatientInitials(name: string): string {
-    const parts = (name ?? '').trim().split(' ');
-    if (parts.length >= 2) return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-    return (parts[0]?.[0] ?? '?').toUpperCase();
+    return personInitials(name);
   }
 
   getAvatarColor(name: string): string {

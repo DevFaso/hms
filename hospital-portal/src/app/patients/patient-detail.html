@@ -300,7 +300,9 @@
 
     <!-- QA D2203: the patient's SMS / e-mail choices, seen and recorded by the desk. -->
     @if (activeTab() === 'administration') {
-      <app-patient-channel-preferences [patientId]="p.id" />
+      <section class="info-card channel-preferences-card">
+        <app-patient-channel-preferences [patientId]="p.id" />
+      </section>
       <!-- QA D4803 (r82): a minor's family access and sharing, managed at the desk (no chart content). -->
       <app-guardian-access [patientId]="p.id" />
     }
@@ -512,12 +514,14 @@
                   p.state | dash
                 }}</span>
               </div>
-              <div class="info-row">
-                <span class="label">{{ 'PATIENTS.ZIP_CODE' | translate }}</span><span
-                  class="value"
-                  >{{ p.zipCode || '—' }}</span
-                >
-              </div>
+              @if (p.zipCode?.trim()) {
+                <div class="info-row" data-testid="recorded-postcode">
+                  <span class="label">{{ 'PATIENTS.ZIP_CODE' | translate }}</span><span
+                    class="value"
+                    >{{ p.zipCode }}</span
+                  >
+                </div>
+              }
               <div class="info-row">
                 <span class="label">{{ 'PATIENTS.ADDRESS' | translate }}</span><span
                   class="value"
@@ -681,11 +685,16 @@
                     p.allergies ||
                       ((p.allergiesWithheld
                         ? 'CHART.ALLERGIES_WITHHELD'
-                        : 'PATIENTS.NOT_DOCUMENTED'
+                        : 'PATIENT_SAFETY.NO_KNOWN_ALLERGIES'
                       ) | translate)
                   }}</span
                 >
               </div>
+            }
+            @if (isFrontDeskOnly()) {
+              <p role="note" data-testid="medical-details-withheld">
+                {{ 'PATIENTS.CLINICAL_DETAILS_WITHHELD' | translate }}
+              </p>
             }
             <!-- RCPT-CLIN: the front desk sees no allergy row, so it is still told the list is withheld. -->
             @if (p.allergiesWithheld && (p.allergies || isFrontDeskOnly())) {
@@ -1028,6 +1037,12 @@
 
     <!-- ═══ Appointments Tab ═══ -->
     @if (activeTab() === 'appointments') {
+      @if (isFrontDeskOnly()) {
+        <app-front-desk-visit-history [patientId]="patientId" [hospitalId]="scopedHospitalId()" />
+        <p class="section-hint" data-testid="appointment-history-scope">
+          {{ 'PATIENTS.APPOINTMENT_HISTORY_SCOPE' | translate }}
+        </p>
+      }
       @if (appointmentsLoading()) {
         <div class="loading-state">
           <div class="spinner"></div>

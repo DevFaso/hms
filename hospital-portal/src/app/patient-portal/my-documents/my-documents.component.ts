@@ -1,4 +1,5 @@
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
+import { ShownRows } from '../shown-rows';
 import { PortalWriteDirective } from '../portal-write.directive';
 import { allPages } from '../../shared/all-pages';
 import {
@@ -106,6 +107,7 @@ export class MyDocumentsComponent implements OnInit {
   }
 
   documents = signal<PatientDocumentResponse[]>([]);
+  readonly documentRows = new ShownRows(this.documents);
   totalElements = signal(0);
   loading = signal(true);
   uploading = signal(false);
@@ -146,6 +148,7 @@ export class MyDocumentsComponent implements OnInit {
   }
 
   onFilterChange(): void {
+    this.documentRows.reset();
     this.loadDocuments();
   }
 

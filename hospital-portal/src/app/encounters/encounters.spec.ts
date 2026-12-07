@@ -177,6 +177,20 @@ describe('EncountersComponent', () => {
 
   // QA D912 (#967 review): the row carries no MRN, but its contact details do;
   // the reopened chip passed an empty email and showed nothing under the name.
+  it('r94: every consultation status contributes exactly once to the overview', () => {
+    component.encounters.set(
+      component.statusOptions.map((status, i) => mockEncounter({ id: `r94-${i}`, status })),
+    );
+    const metrics = component.summaryMetrics();
+    expect(new Set(metrics.map((m) => m.status)).size).toBe(component.statusOptions.length);
+    expect(metrics.map((m) => m.status).sort()).toEqual([...component.statusOptions].sort());
+    expect(metrics.reduce((sum, m) => sum + m.count, 0)).toBe(component.encounters().length);
+    for (const metric of metrics) {
+      component.toggleMetric(metric.status);
+      expect(component.filtered().every((e) => e.status === metric.status)).toBeTrue();
+      component.resetFilters();
+    }
+  });
   it('falls back to the row phone on a reopened encounter chip (QA D912)', () => {
     const fixture = TestBed.createComponent(EncountersComponent);
     fixture.detectChanges();

@@ -1,3 +1,4 @@
+import fr from '../../../assets/i18n/fr.json';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
@@ -34,6 +35,24 @@ function mockDefinition(overrides: Record<string, unknown> = {}): Record<string,
 }
 
 describe('LabTestConfigComponent', () => {
+  it('r94: a scalar test names its range count with the right plural', () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('fr', fr);
+    translate.use('fr');
+    fixture.detectChanges();
+    flushInit(
+      [
+        mockDefinition({ referenceRanges: [{}] }),
+        mockDefinition({ id: 'four', referenceRanges: [{}, {}, {}, {}] }),
+      ],
+      2,
+    );
+    fixture.detectChanges();
+    const cells = fixture.nativeElement.querySelectorAll('.range-count');
+    expect(cells[0].textContent.trim()).toBe('1 plage');
+    expect(cells[1].textContent.trim()).toBe('4 plages');
+  });
+
   it('marks culture definitions in the catalogue without marking other tests', () => {
     fixture.detectChanges();
     flushInit(
