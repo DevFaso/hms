@@ -1,3 +1,4 @@
+import { activationContactBody } from '../shared/activation-contact';
 import { isPlatformBrowser } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import {
@@ -691,9 +692,7 @@ export class Login implements OnInit, AfterViewInit {
     // QA D542: the contact goes in the body, never the URL (logs, history).
     // QA D311/D418: a phone-only account has no address to type; the server
     // re-sends its activation code by SMS when given the number instead.
-    const params: Record<string, string> = contact.includes('@')
-      ? { email: contact }
-      : { phone: contact };
+    const params = activationContactBody(contact);
     this.resendActivationLoading = true;
     // One answer whatever the backend said: it does not reveal whether the
     // address exists, and neither does this dialog.

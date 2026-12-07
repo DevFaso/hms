@@ -1,3 +1,5 @@
+import { FormControlStyleDirective } from '../../shared/forms/form-control-style.directive';
+import { BrandMarkComponent } from '../../shared/brand-mark/brand-mark.component';
 import { isPlatformBrowser } from '@angular/common';
 import {
   Component,
@@ -32,6 +34,8 @@ type PageState =
   selector: 'app-role-welcome',
   standalone: true,
   imports: [
+    FormControlStyleDirective,
+    BrandMarkComponent,
     PhoneFieldDirective,
     SubmitGuardDirective,
     FormsModule,

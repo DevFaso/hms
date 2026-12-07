@@ -3925,3 +3925,43 @@ test.describe('r94 mobile roomed statuses', () => {
     });
   }
 });
+
+test.describe('r94 public account recovery presentation', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`r94 activation branding and required fields @${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await installLocalIconFonts(page);
+      await page.goto('/onboarding/role-welcome');
+      const card = page.getByTestId('activate-by-phone');
+      await expect(card.locator('app-brand-mark')).toBeVisible();
+      await expect(card.locator('h1')).toHaveText('Activer votre compte');
+      for (const id of ['rw-phone', 'rw-phone-code']) {
+        await expect(page.locator(`label[for="${id}"]`)).toContainText('*');
+        await expect(page.locator(`#${id}`)).toHaveAttribute('aria-required', 'true');
+        await expect(page.locator(`label[for="${id}"]`)).toHaveCSS('text-transform', 'none');
+      }
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      ).toBeLessThanOrEqual(1);
+    });
+    test(`r94 recovery links have separate readable rows @${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await installLocalIconFonts(page);
+      await page.goto('/login');
+      const links = page.locator('.forgot-links a');
+      await expect(links).toHaveCount(4);
+      let bottom = 0;
+      for (const link of await links.all()) {
+        const box = await link.boundingBox();
+        expect(box!.y).toBeGreaterThanOrEqual(bottom);
+        expect(box!.height).toBeGreaterThanOrEqual(44);
+        bottom = box!.y + box!.height;
+      }
+      await page.getByTestId('resend-activation-link').click();
+      await expect(page.locator('#resend-activation-title')).toHaveText('Renvoyer l’activation');
+      await expect(page.locator('#ra-email')).toHaveAttribute('type', 'text');
+      await expect(page.locator('label[for="ra-email"]')).toContainText('téléphone');
+    });
+  }
+});

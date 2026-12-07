@@ -4489,8 +4489,8 @@
     "FAILED_MSG": "Le lien est invalide ou a expiré. Saisissez votre adresse e-mail pour en recevoir un nouveau.",
     "MISSING_TITLE": "Lien d’activation incomplet",
     "MISSING_MSG": "Ce lien est incomplet. Saisissez votre adresse e-mail pour en recevoir un nouveau.",
-    "RESEND": "Envoyer un nouveau lien d’activation",
-    "RESENT": "Si cette adresse correspond à un compte non encore activé, un nouveau lien d’activation est en route. Il est valable 24 heures.",
+    "RESEND": "Renvoyer l’activation",
+    "RESENT": "Si un compte attend son activation avec ces coordonnées, un nouveau lien ou code a été demandé. Consultez vos messages.",
     "BACK_TO_LOGIN": "Retour à la connexion"
   },
   "HOSPITAL_SCOPE": {
@@ -5621,7 +5621,7 @@
     "SSO_CONTINUE": "Continuer avec l’authentification unique",
     "SSO_OR_USERNAME": "ou se connecter avec un nom d’utilisateur",
     "SSO_UNAVAILABLE": "L’authentification unique est temporairement indisponible. Veuillez utiliser votre nom d’utilisateur et votre mot de passe pour continuer.",
-    "RESET_PASSWORD_TITLE": "Réinitialiser le mot de passe",
+    "RESET_PASSWORD_TITLE": "Nouveau mot de passe",
     "FP_INSTRUCTION": "Saisissez l’adresse e-mail, le nom d’utilisateur ou le numéro de téléphone de votre compte. Nous enverrons un lien de réinitialisation à son adresse e-mail, ou par SMS.",
     "FP_IDENTIFIER_LABEL": "E-mail, nom d’utilisateur ou numéro de téléphone",
     "ENTER_RESET_IDENTIFIER": "Veuillez saisir votre adresse e-mail, votre nom d’utilisateur ou votre numéro de téléphone.",
@@ -5646,10 +5646,10 @@
     "LOCKED_FROM_LOCK_SCREEN": "Trop de mots de passe incorrects : vous avez été déconnecté et le compte est temporairement verrouillé. Réessayez plus tard.",
     "SESSION_LIFETIME_REACHED": "Votre session a atteint sa durée maximale. Pour votre sécurité, veuillez vous reconnecter.",
     "ENTER_EMAIL": "Veuillez saisir votre adresse e-mail.",
-    "RESEND_ACTIVATION": "Renvoyer l’e-mail d’activation",
-    "RA_TITLE": "Activer votre compte",
+    "RESEND_ACTIVATION": "Renvoyer l’activation",
+    "RA_TITLE": "Renvoyer l’activation",
     "RA_INSTRUCTION": "Saisissez l’adresse e-mail ou le numéro de téléphone de votre compte et nous enverrons un nouveau lien ou code d’activation, valable 24 heures.",
-    "SEND_ACTIVATION_LINK": "Envoyer le lien d’activation",
+    "SEND_ACTIVATION_LINK": "Renvoyer l’activation",
     "ACTIVATION_LINK_SENT": "Si cette adresse ou ce numéro correspond à un compte non encore activé, un nouveau lien ou code d’activation est en route. Il est valable 24 heures.",
     "RESET_LINK_SENT": "Si cette adresse e-mail ou ce numéro est enregistré, un lien de réinitialisation a été envoyé. Vérifiez votre boîte de réception ou vos SMS.",
     "HAVE_A_CODE": "J’ai un code d’activation"
@@ -6272,7 +6272,7 @@
     "ERR_GENERIC": "Une erreur s’est produite. Veuillez réessayer.",
     "OTHER_ROLES_HINT": "Si votre e-mail de bienvenue mentionne d’autres rôles, confirmez chacun d’eux avec son propre code, à l’aide du bouton placé sous ce code.",
     "DIGIT_OF": "Chiffre {{n}} sur {{total}}",
-    "BY_PHONE_TITLE": "Activez votre compte",
+    "BY_PHONE_TITLE": "Activer votre compte",
     "BY_PHONE_INTRO": "Saisissez le numéro de téléphone donné lors de votre inscription et le code à 6 chiffres reçu (par SMS, par e-mail ou en main propre).",
     "PHONE_LABEL": "Numéro de téléphone",
     "CODE_LABEL": "Code d’activation (6 chiffres)",
@@ -6281,7 +6281,7 @@
     "ERR_CODE_FORMAT": "Le code comporte 6 chiffres.",
     "ERR_PHONE_CODE_INCORRECT": "Ce numéro et ce code ne correspondent pas. Vérifiez le SMS et réessayez.",
     "CREDENTIALS_REISSUED": "Ce mot de passe provisoire remplace tout mot de passe qui vous a été remis auparavant.",
-    "ENTER_CODE_TITLE": "Activez votre compte",
+    "ENTER_CODE_TITLE": "Activer votre compte",
     "ENTER_CODE_INTRO": "Saisissez le code à 6 chiffres reçu par SMS, par e-mail ou en main propre."
   },
   "ORGANIZATIONS": {

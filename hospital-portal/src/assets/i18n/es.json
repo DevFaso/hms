@@ -4489,8 +4489,8 @@
     "FAILED_MSG": "El enlace no es válido o ha caducado. Introduzca su dirección de correo para recibir uno nuevo.",
     "MISSING_TITLE": "Enlace de activación incompleto",
     "MISSING_MSG": "Este enlace está incompleto. Introduzca su dirección de correo para recibir uno nuevo.",
-    "RESEND": "Enviar un nuevo enlace de activación",
-    "RESENT": "Si esta dirección pertenece a una cuenta aún no activa, un nuevo enlace de activación está en camino. Es válido durante 24 horas.",
+    "RESEND": "Reenviar la activación",
+    "RESENT": "Si hay una cuenta con estos datos de contacto pendiente de activación, se ha solicitado un nuevo enlace o código. Revise sus mensajes.",
     "BACK_TO_LOGIN": "Volver al inicio de sesión"
   },
   "HOSPITAL_SCOPE": {
@@ -5621,7 +5621,7 @@
     "SSO_CONTINUE": "Continuar con el inicio de sesión único",
     "SSO_OR_USERNAME": "o inicie sesión con nombre de usuario",
     "SSO_UNAVAILABLE": "El inicio de sesión único no está disponible temporalmente. Utilice su nombre de usuario y contraseña para continuar.",
-    "RESET_PASSWORD_TITLE": "Restablecer contraseña",
+    "RESET_PASSWORD_TITLE": "Restablecer la contraseña",
     "FP_INSTRUCTION": "Introduzca el correo electrónico, el nombre de usuario o el número de teléfono de su cuenta. Enviaremos un enlace de restablecimiento a su correo electrónico o por SMS.",
     "FP_IDENTIFIER_LABEL": "Correo electrónico, nombre de usuario o número de teléfono",
     "ENTER_RESET_IDENTIFIER": "Introduzca su correo electrónico, su nombre de usuario o su número de teléfono.",
@@ -5646,10 +5646,10 @@
     "LOCKED_FROM_LOCK_SCREEN": "Demasiadas contraseñas incorrectas: se ha cerrado su sesión y la cuenta está bloqueada temporalmente. Vuelva a intentarlo más tarde.",
     "SESSION_LIFETIME_REACHED": "Su sesión ha alcanzado su duración máxima. Por su seguridad, vuelva a iniciar sesión.",
     "ENTER_EMAIL": "Introduzca su dirección de correo electrónico.",
-    "RESEND_ACTIVATION": "Reenviar el correo de activación",
-    "RA_TITLE": "Activar su cuenta",
+    "RESEND_ACTIVATION": "Reenviar la activación",
+    "RA_TITLE": "Reenviar la activación",
     "RA_INSTRUCTION": "Introduzca la dirección de correo o el número de teléfono de su cuenta y le enviaremos un nuevo enlace o código de activación, válido durante 24 horas.",
-    "SEND_ACTIVATION_LINK": "Enviar el enlace de activación",
+    "SEND_ACTIVATION_LINK": "Reenviar la activación",
     "ACTIVATION_LINK_SENT": "Si esta dirección o este número pertenece a una cuenta aún no activa, un nuevo enlace o código de activación está en camino. Es válido durante 24 horas.",
     "RESET_LINK_SENT": "Si ese correo o número de teléfono está registrado, se ha enviado un enlace de restablecimiento. Revise su bandeja de entrada o sus SMS.",
     "HAVE_A_CODE": "Tengo un código de activación"

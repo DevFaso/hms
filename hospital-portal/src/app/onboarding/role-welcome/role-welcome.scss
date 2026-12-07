@@ -14,7 +14,7 @@
   justify-content: center;
   min-height: 100vh;
   padding: 2rem 1rem;
-  background: linear-gradient(135deg, #f0f4ff 0%, #fafbff 60%, #f0f9ff 100%);
+  background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 50%, #0f172a 100%);
 }
 
 /* ── Card ── */
@@ -46,25 +46,18 @@
 .rw-logo-area {
   display: flex;
   justify-content: center;
+  align-items: center;
+  gap: 10px;
   margin-bottom: 1rem;
 }
 
-.rw-logo-badge {
-  /* QA D941: "e-Keneya" wrapped out of a fixed 3.5rem square. */
-  min-width: 3.5rem;
-  height: 3.5rem;
-  padding: 0 0.75rem;
-  white-space: nowrap;
-  border-radius: 1rem;
-  background: linear-gradient(135deg, var(--primary-dark), var(--primary));
-  color: #fff;
+.rw-brand-word {
+  font-size: 1.8rem;
   font-weight: 800;
-  font-size: 1rem;
-  letter-spacing: 0.05em;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 4px 14px rgb(14 124 107 / 0.35);
+  color: #1e293b;
+  span {
+    color: var(--primary);
+  }
 }
 
 /* ── Typography ── */
@@ -147,8 +140,8 @@
 .rw-info-label {
   font-size: 0.6875rem;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  text-transform: none;
+  letter-spacing: normal;
   color: var(--text-secondary);
 }
 
