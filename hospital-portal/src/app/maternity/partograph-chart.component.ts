@@ -147,6 +147,18 @@ interface ChartPoint {
             [attr.height]="contractionTop + contractionHeight - p.y"
             fill="#0369a1"
           />
+          @if (contractionTop + contractionHeight - p.y < 1) {
+            <!-- A recorded zero is an observation: mark it on the baseline, never leave it blank. -->
+            <line
+              class="contraction-zero"
+              [attr.x1]="p.x - 4"
+              [attr.x2]="p.x + 4"
+              [attr.y1]="contractionTop + contractionHeight - 1"
+              [attr.y2]="contractionTop + contractionHeight - 1"
+              stroke="#0369a1"
+              stroke-width="2"
+            />
+          }
         }
 
         <text [attr.x]="padLeft + 4" [attr.y]="padTop + 9" class="panel-title">

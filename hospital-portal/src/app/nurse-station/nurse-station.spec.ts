@@ -1192,6 +1192,17 @@ describe('NurseStationComponent — two-tier polling', () => {
       station.ngOnDestroy();
     });
 
+    it("never goes back to another patient's record", async () => {
+      const other = '99999999-2222-4333-8444-555555555555';
+      const { station, back } = await openWith(
+        `record=vitals&patientId=${PID}&returnTo=${encodeURIComponent(`/patients/${other}?tab=vitals`)}`,
+      );
+      expect(station.vitalsCaptureFor()?.patientId).toBe(PID);
+      station.closeVitalsDialog();
+      expect(back).not.toHaveBeenCalled();
+      station.ngOnDestroy();
+    });
+
     it('opens nothing for an id that is not a patient id', async () => {
       const { station } = await openWith('record=vitals&patientId=not-an-id');
       expect(station.vitalsCaptureFor()).toBeNull();

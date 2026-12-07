@@ -115,6 +115,12 @@ describe('PartographChartComponent', () => {
     expect(fixture.componentInstance.isEmpty()).toBeTrue();
   });
 
+  it('a recorded zero contractions is drawn, not left blank', () => {
+    const fixture = create([point(1, 5, 4, 150, 0)]);
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelectorAll('line.contraction-zero').length).toBe(1);
+  });
+
   it('QA D6101: plots the fetal heart rate and the contractions on their own strips', () => {
     const fixture = create([point(1, 5, 4, 150, 3), point(2, 6, 3, 100, 4)]);
     const chart = fixture.componentInstance;

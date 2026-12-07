@@ -1011,7 +1011,12 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     if ((action !== 'vitals' && action !== 'care-note') || !UUID_PATTERN.test(patientId)) return;
     if (!this.canDocumentCare()) return;
     const returnTo = query?.get('returnTo') ?? '';
-    this.recordReturnUrl = RECORD_RETURN_PATTERN.test(returnTo) ? returnTo : null;
+    // The way back must be THIS patient's record: a link naming another chart returns nowhere.
+    this.recordReturnUrl =
+      RECORD_RETURN_PATTERN.test(returnTo) &&
+      returnTo.split('?')[0].toLowerCase() === `/patients/${patientId}`.toLowerCase()
+        ? returnTo
+        : null;
     // Read once: the link leaves the URL and the history, so Back or a reload never reopens the form.
     void this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
     // The patient is read in the acting hospital; a form opened from a link always names its patient,
