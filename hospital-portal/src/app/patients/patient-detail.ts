@@ -1,3 +1,4 @@
+import { FrontDeskVisitHistoryComponent } from './front-desk-visit-history/front-desk-visit-history.component';
 import { LocaleNumberPipe } from '../shared/pipes/lab-value.pipe';
 import { MeasurePipe } from '../shared/pipes/measure.pipe';
 import { glucoseFromMgDl, glucoseMgDlToMmol } from '../shared/glucose-units';
@@ -107,6 +108,7 @@ type TabKey =
   selector: 'app-patient-detail',
   standalone: true,
   imports: [
+    FrontDeskVisitHistoryComponent,
     BloodGroupStatusComponent,
     PatientPortalActivationComponent,
     RuleStatusComponent,

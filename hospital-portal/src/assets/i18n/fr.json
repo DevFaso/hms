@@ -6816,7 +6816,15 @@
     "DUPLICATE_REASON_REQUIRED": "Indiquez un motif avant de créer un autre dossier.",
     "DUPLICATE_REASON_HELP": "Vérifiez l’identité de la personne. Ce motif est conservé avec la décision ; aucun dossier n’est fusionné.",
     "CLINICAL_DETAILS_WITHHELD": "Les détails cliniques sont réservés à l’équipe soignante.",
-    "APPOINTMENT_HISTORY_SCOPE": "Cette liste présente les rendez-vous planifiés, distincts des consultations enregistrées, notamment sans rendez-vous."
+    "APPOINTMENT_HISTORY_SCOPE": "Cette liste présente les rendez-vous planifiés, distincts des consultations enregistrées, notamment sans rendez-vous.",
+    "VISIT_HISTORY": {
+      "TITLE": "Consultations enregistrées",
+      "SCOPE": "Dates, services et statuts des consultations enregistrées dans cet établissement, y compris les venues sans rendez-vous.",
+      "LOADING": "Chargement de l’historique des consultations…",
+      "ERROR": "Impossible de charger l’historique des consultations.",
+      "EMPTY": "Aucune consultation enregistrée dans cet établissement.",
+      "SELECT_HOSPITAL": "Sélectionnez un établissement pour consulter cet historique."
+    }
   },
   "PLATFORM": {
     "ACCESS_LOGS": "Journaux d’accès",

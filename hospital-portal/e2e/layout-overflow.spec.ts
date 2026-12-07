@@ -4170,3 +4170,84 @@ test.describe('r94 hospital reading overview', () => {
     });
   }
 });
+
+test.describe('r94 front-desk administrative visit history', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const width of [390, 768, 1440]) {
+    test(`walk-in history stays scoped and paged at ${width}`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_RECEPTIONIST', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.route(`**/api/patients/${TEST_ID}*`, (r) =>
+        r.fulfill({
+          json: {
+            id: TEST_ID,
+            firstName: 'Awa',
+            lastName: 'Démonstration',
+            dateOfBirth: '1990-05-02',
+            gender: 'FEMALE',
+            active: true,
+            hospitalId: TEST_ID,
+            mrn: 'MRN-DEMO',
+          },
+        }),
+      );
+      await page.route('**/api/appointments*', (r) => r.fulfill({ json: [] }));
+      let nextAttempt = 0;
+      await page.route(`**/api/reception/patients/${TEST_ID}/visit-history*`, (r) => {
+        const index = Number(new URL(r.request().url()).searchParams.get('page'));
+        if (index === 1 && nextAttempt++ === 0)
+          return r.fulfill({ status: 403, json: { message: 'Lecture indisponible' } });
+        return r.fulfill({
+          json: {
+            items:
+              index === 0
+                ? [
+                    {
+                      id: 'visit-a',
+                      occurredAt: '2026-12-05T10:00:00',
+                      encounterType: 'OUTPATIENT',
+                      status: 'COMPLETED',
+                      departmentName: 'Consultation A',
+                    },
+                    {
+                      id: 'visit-b',
+                      occurredAt: '2026-12-04T10:00:00',
+                      encounterType: 'EMERGENCY',
+                      status: 'COMPLETED',
+                      departmentName: 'Urgences B',
+                    },
+                  ]
+                : [
+                    {
+                      id: 'visit-c',
+                      occurredAt: '2026-11-26T11:00:00',
+                      encounterType: 'CONSULTATION',
+                      status: 'CANCELLED',
+                      departmentName: 'Consultation C',
+                    },
+                  ],
+            hasNext: index === 0,
+          },
+        });
+      });
+      await page.goto(`/patients/${TEST_ID}`);
+      await page.getByTestId('care-section-button').click();
+      const history = page.locator('app-front-desk-visit-history');
+      await expect(history.locator('.visit-list li')).toHaveCount(2);
+      await expect(history).toContainText('Consultation A');
+      await expect(history).toContainText('Urgences B');
+      await expect(history).toContainText('2026');
+      await expect(history.locator('a, input, form')).toHaveCount(0);
+      await history.getByRole('button', { name: 'Suivant', exact: true }).click();
+      await expect(history.getByRole('alert')).toBeVisible();
+      await expect(history).not.toContainText('Consultation A');
+      await expect(page).toHaveURL(new RegExp(`/patients/${TEST_ID}$`));
+      await history.getByRole('button').click();
+      await expect(history.locator('.visit-list li')).toHaveCount(1);
+      await expect(history).toContainText('Consultation C');
+      const found = await auditLayout(page);
+      expect(found, formatOffenders(found)).toEqual([]);
+    });
+  }
+});

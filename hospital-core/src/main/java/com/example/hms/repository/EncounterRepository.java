@@ -279,6 +279,15 @@ public interface EncounterRepository
             @Param("patientId") UUID patientId,
             @Param("hospitalId") UUID hospitalId);
 
+    /** D6219: a projection only, scoped before execution; prescription anchors are not visits. */
+    @Query("SELECT new com.example.hms.payload.dto.FrontDeskVisitDTO("
+        + "e.id, e.encounterDate, e.encounterType, e.status, d.name) "
+        + "FROM Encounter e LEFT JOIN e.department d "
+        + "WHERE e.patient.id = :patientId AND e.hospital.id = :hospitalId AND "
+        + NOT_PRESCRIPTION_ANCHOR + " ORDER BY e.encounterDate DESC, e.id DESC")
+    org.springframework.data.domain.Slice<com.example.hms.payload.dto.FrontDeskVisitDTO> findFrontDeskVisitHistory(
+        @Param("patientId") UUID patientId, @Param("hospitalId") UUID hospitalId, Pageable pageable);
+
     /**
      * Paged variant for the chart-review aggregator. Eagerly fetches the few
      * associations the chart-review DTO needs (staff/user, department,

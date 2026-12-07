@@ -1,0 +1,49 @@
+<section class="info-card visit-history" aria-labelledby="desk-visit-history-title">
+  <h3 id="desk-visit-history-title">{{ 'PATIENTS.VISIT_HISTORY.TITLE' | translate }}</h3>
+  <p class="section-hint">{{ 'PATIENTS.VISIT_HISTORY.SCOPE' | translate }}</p>
+  @if (!hospitalId) {
+    <p>{{ 'PATIENTS.VISIT_HISTORY.SELECT_HOSPITAL' | translate }}</p>
+  } @else if (loading()) {
+    <p role="status">{{ 'PATIENTS.VISIT_HISTORY.LOADING' | translate }}</p>
+  } @else if (error()) {
+    <p role="alert">{{ 'PATIENTS.VISIT_HISTORY.ERROR' | translate }}</p>
+    <button class="btn-secondary" (click)="load(page())">{{ 'COMMON.RETRY' | translate }}</button>
+  } @else {
+    @if (items().length === 0) {
+      <p>{{ 'PATIENTS.VISIT_HISTORY.EMPTY' | translate }}</p>
+    } @else {
+      <ul class="visit-list">
+        @for (visit of items(); track visit.id) {
+          <li>
+            <dl>
+              <div>
+                <dt>{{ 'PATIENTS.DATE' | translate }}</dt>
+                <dd>{{ (visit.occurredAt | serverTime | dateTime) || '—' }}</dd>
+              </div>
+              <div>
+                <dt>{{ 'COMMON.TYPE' | translate }}</dt>
+                <dd>{{ visit.encounterType | enumLabel: 'encounterType' }}</dd>
+              </div>
+              <div>
+                <dt>{{ 'RECEPTION.DEPARTMENT' | translate }}</dt>
+                <dd>{{ visit.departmentName || '—' }}</dd>
+              </div>
+              <div>
+                <dt>{{ 'COMMON.STATUS' | translate }}</dt>
+                <dd>{{ visit.status | enumLabel: 'encounterStatus' }}</dd>
+              </div>
+            </dl>
+          </li>
+        }
+      </ul>
+    }
+    <div class="history-pager">
+      <button class="btn-secondary" [disabled]="page() === 0" (click)="load(page() - 1)">
+        {{ 'COMMON.PREVIOUS' | translate }}
+      </button>
+      <button class="btn-secondary" [disabled]="!hasNext()" (click)="load(page() + 1)">
+        {{ 'COMMON.NEXT' | translate }}
+      </button>
+    </div>
+  }
+</section>

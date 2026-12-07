@@ -1038,6 +1038,7 @@
     <!-- ═══ Appointments Tab ═══ -->
     @if (activeTab() === 'appointments') {
       @if (isFrontDeskOnly()) {
+        <app-front-desk-visit-history [patientId]="patientId" [hospitalId]="scopedHospitalId()" />
         <p class="section-hint" data-testid="appointment-history-scope">
           {{ 'PATIENTS.APPOINTMENT_HISTORY_SCOPE' | translate }}
         </p>

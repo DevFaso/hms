@@ -6816,7 +6816,15 @@
     "DUPLICATE_REASON_REQUIRED": "Indique un motivo antes de crear otro expediente.",
     "DUPLICATE_REASON_HELP": "Compruebe la identidad de la persona. El motivo se conserva con la decisión; no se fusionan expedientes.",
     "CLINICAL_DETAILS_WITHHELD": "Solo el equipo asistencial puede consultar los datos clínicos.",
-    "APPOINTMENT_HISTORY_SCOPE": "Esta lista muestra las citas programadas separadas de las consultas registradas, incluidas las consultas sin cita."
+    "APPOINTMENT_HISTORY_SCOPE": "Esta lista muestra las citas programadas separadas de las consultas registradas, incluidas las consultas sin cita.",
+    "VISIT_HISTORY": {
+      "TITLE": "Consultas registradas",
+      "SCOPE": "Fechas, servicios y estados de las consultas registradas en este centro, incluidas las consultas sin cita.",
+      "LOADING": "Cargando el historial de consultas…",
+      "ERROR": "No se pudo cargar el historial de consultas.",
+      "EMPTY": "No hay consultas registradas en este centro.",
+      "SELECT_HOSPITAL": "Seleccione un centro para consultar este historial."
+    }
   },
   "PLATFORM": {
     "ACCESS_LOGS": "Registros de acceso",
