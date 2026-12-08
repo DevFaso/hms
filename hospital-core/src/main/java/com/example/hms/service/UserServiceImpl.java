@@ -1825,16 +1825,17 @@ public class UserServiceImpl implements UserService {
             return List.of();
         }
         int bounded = Math.clamp(size, 1, MAX_CHAT_RECIPIENTS);
-        // By name. While names are stored readable the query sorts them; once they are stored encrypted
-        // its order would mean nothing, so the list (bounded above) is read in the order the accounts
-        // were created and sorted here on the names as read.
+        // By name. While names are stored readable the query sorts them and cuts the list. Once they are
+        // stored encrypted its order would mean nothing: every colleague in scope is read, sorted here on
+        // the names as read, and the list is cut after that, so it is still the first ones by name.
         boolean namesEncrypted = com.example.hms.security.IdentifierEncryptionSwitch.isOn();
-        Pageable pageable = PageRequest.of(0, bounded,
-            namesEncrypted ? Sort.by(DIRECTORY_SORT, "id") : Sort.by("lastName", "firstName"));
+        Pageable pageable = namesEncrypted
+            ? Pageable.unpaged(Sort.by(DIRECTORY_SORT, "id"))
+            : PageRequest.of(0, bounded, Sort.by("lastName", "firstName"));
         List<User> colleagues = userRepository.findLiveChatRecipients(
                 !scope.everyone(), directoryHospitals(scope), false, false, pageable).getContent();
         if (namesEncrypted) {
-            colleagues = colleagues.stream().sorted(BY_LAST_THEN_FIRST_NAME).toList();
+            colleagues = colleagues.stream().sorted(BY_LAST_THEN_FIRST_NAME).limit(bounded).toList();
         }
         Map<UUID, List<UserRoleHospitalAssignment>> assignments = directoryAssignments(colleagues, scope);
         Map<UUID, String> profiles = directoryProfiles(colleagues);
