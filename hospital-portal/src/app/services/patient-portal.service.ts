@@ -154,9 +154,7 @@ export interface LabResultSummary {
   isUngraded?: boolean;
   unit: string;
   orderedBy: string;
-  performedBy: string;
   category: string;
-  notes: string;
   resultedAt: string;
 }
 
@@ -178,9 +176,7 @@ interface LabResultApiResponse {
   collectedAt: string;
   resultedAt: string;
   orderedBy: string;
-  performedBy: string;
   category: string;
-  notes: string;
   /** QA D1016: a released correction of a result the patient may already have read. */
   corrected?: boolean;
 }
@@ -514,9 +510,7 @@ function mapLabResult(l: LabResultApiResponse): LabResultSummary {
       (l.unitMismatch === true || l.gradeUnknown === true || l.status === 'UNKNOWN'),
     unit: l.unit ?? '',
     orderedBy: l.orderedBy ?? '',
-    performedBy: l.performedBy ?? '',
     category: l.category ?? '',
-    notes: l.notes ?? '',
     resultedAt: l.resultedAt ?? '',
   };
 }

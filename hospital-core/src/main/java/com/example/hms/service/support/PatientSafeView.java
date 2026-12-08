@@ -5,6 +5,7 @@ import com.example.hms.payload.dto.PatientConsentResponseDTO;
 import com.example.hms.payload.dto.consultation.ConsultationResponseDTO;
 import com.example.hms.payload.dto.imaging.ImagingOrderResponseDTO;
 import com.example.hms.payload.dto.imaging.ImagingReportResponseDTO;
+import com.example.hms.payload.dto.lab.PatientLabResultResponseDTO;
 import com.example.hms.payload.dto.pharmacy.PharmacyClaimResponseDTO;
 import com.example.hms.payload.dto.procedure.ProcedureOrderResponseDTO;
 import com.example.hms.payload.dto.ultrasound.UltrasoundOrderResponseDTO;
@@ -212,6 +213,20 @@ public final class PatientSafeView {
             // What the hospital owes the payer back is between them.
             staff.setCreditDue(null);
             staff.setCreditClearedAt(null);
+        }
+        return staff;
+    }
+
+    /**
+     * A laboratory result as its patient, or a proxy reading for one, reads it: the test, the value,
+     * the reference range, the grade, who ordered it and which hospital resulted it. The laboratory's
+     * own comment on the result and the name of the technologist who performed it are the laboratory's
+     * working record and stay on the staff read (data minimisation; the web portal shows neither).
+     */
+    public static PatientLabResultResponseDTO labResult(PatientLabResultResponseDTO staff) {
+        if (staff != null) {
+            staff.setNotes(null);
+            staff.setPerformedBy(null);
         }
         return staff;
     }

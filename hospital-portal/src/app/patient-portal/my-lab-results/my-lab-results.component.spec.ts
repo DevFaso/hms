@@ -23,9 +23,7 @@ function lab(overrides: Partial<LabResultSummary> = {}): LabResultSummary {
     isAbnormal: false,
     unit: 'g/dL',
     orderedBy: 'Dr Diallo',
-    performedBy: 'Tech',
     category: 'HEMATOLOGY',
-    notes: '',
     resultedAt: '2026-09-20T09:00:00',
     ...overrides,
   };

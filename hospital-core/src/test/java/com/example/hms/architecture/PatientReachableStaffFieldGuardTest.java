@@ -138,6 +138,12 @@ class PatientReachableStaffFieldGuardTest {
         Map.entry("InvoiceItemResponseDTO", Rule.projected(
             "#1197 M1: the patient's line shows the price charged, never the cashier's override or the grid price",
             site("service/BillingInvoiceServiceImpl.java#getPortalInvoiceDetail", "InvoiceItemMapper::forPatient"))),
+        // The laboratory's internal comment and the technologist's name stay on the staff read
+        // (/patients/{id}/lab-results); every portal and proxy read of a result goes through the view.
+        Map.entry("PatientLabResultResponseDTO", Rule.projected("the patient's lab result: no lab note, no technologist",
+            site("service/impl/PatientLabResultServiceImpl.java#toResponse", "PatientSafeView.labResult("),
+            site("service/impl/PatientLabResultServiceImpl.java#getLabResults", "portalView, collectedAtByOrder"),
+            site("service/impl/PatientLabResultServiceImpl.java#pageOfCurrent", "toResponse(result, true, true,"))),
         Map.entry("AppointmentResponseDTO", Rule.projected("D1429: the overbooking reason comes off on the way out",
             site("controller/support/PatientResponseShaping.java#shape", "setOverbookReason(null)"))),
         // ── The patient's by design ──
@@ -151,8 +157,6 @@ class PatientReachableStaffFieldGuardTest {
         Map.entry("MedicationReconciliationDTO", Rule.patients("the discharge medication list, written for the patient")),
         Map.entry("PatientEducationQuestionResponseDTO", Rule.patients("the provider's answer to the patient's question")),
         Map.entry("PatientEducationItemDTO", Rule.patients("the patient's own clarification request")),
-        Map.entry("PatientLabResultResponseDTO", Rule.patients(
-            "the laboratory's comment on a released result; withheld with the value until release (B3)")),
         Map.entry("FamilyHistoryResponseDTO", Rule.patients("the patient's own history")),
         Map.entry("SocialHistoryResponseDTO", Rule.patients("the patient's own history")),
         Map.entry("PatientSurgicalHistoryResponseDTO", Rule.patients("the patient's own history")),
@@ -251,6 +255,20 @@ class PatientReachableStaffFieldGuardTest {
         collectLeaks(prescription.apply((PrescriptionResponseDTO) filled(PrescriptionResponseDTO.class, 0)),
             "withoutClarificationExchange", KEPT_ON_PURPOSE.get(PrescriptionResponseDTO.class), leaks, new HashSet<>());
         assertThat(leaks).as(SourceScan.MANDATE).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a patient's lab result carries neither the laboratory's note nor the technologist, and keeps the rest")
+    void theLabResultViewWithholdsTheLabNoteAndTheTechnologist() throws Exception {
+        var row = PatientSafeView.labResult((com.example.hms.payload.dto.lab.PatientLabResultResponseDTO)
+            filled(com.example.hms.payload.dto.lab.PatientLabResultResponseDTO.class, 0));
+        // performedBy is not named like staff-only text, so the generic leak check cannot see it.
+        assertThat(row.getPerformedBy()).isNull();
+        assertThat(row.getNotes()).isNull();
+        assertThat(row.getValue()).isNotNull();
+        assertThat(row.getReferenceRange()).isNotNull();
+        assertThat(row.getOrderedBy()).isNotNull();
+        assertThat(row.getHospitalName()).isNotNull();
     }
 
     @Test
