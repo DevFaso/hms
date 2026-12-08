@@ -1549,7 +1549,9 @@ public class DevSyntheticDataSeeder implements ApplicationRunner {
                 return candidate;
             }
         }
-        throw new IllegalStateException("dev-seed.no-free-placeholder-phone");
+        // PHONE_ATTEMPTS random numbers out of millions, all taken: the seed stops here, with the stack
+        // trace to say where. No message: nothing a user reads comes from the dev seeder.
+        throw new IllegalStateException();
     }
 
     private String generateLicense(String seed) {
