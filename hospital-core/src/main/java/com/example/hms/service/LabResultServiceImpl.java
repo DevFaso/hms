@@ -1086,7 +1086,9 @@ public class LabResultServiceImpl implements LabResultService {
         return floor != null && resultDate.isBefore(floor) ? floor : resultDate;
     }
 
+    // QA D6900: the order-row lock below (findWithLockById) and the status step back need this transaction.
     @Override
+    @Transactional
     public void deleteLabResult(UUID id, Locale locale) {
         LabResult labResult = labResultRepository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException(LAB_RESULT_NOT_FOUND));

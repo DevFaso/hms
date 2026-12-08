@@ -52,6 +52,8 @@ import com.example.hms.utility.TransactionCallbacks;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.Clock;
@@ -489,6 +491,7 @@ public class IncompatibleReleaseDecisions {
      * A physician or the laboratory director of the hospital takes the decision the fallback left owed: anybody
      * the normal path would accept as authoriser, and never the person who issued the bag.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     public IncompatibleReleaseDecisionDTO countersign(UUID decisionId, UUID hospitalId) {
         IncompatibleReleaseDecision decision = lockScoped(decisionId, hospitalId);
         UUID caller = roleValidator.getCurrentUserId();
@@ -516,6 +519,7 @@ public class IncompatibleReleaseDecisions {
      * and the note may come in several times; the outcome closes the monitoring, once, and only for a bag that
      * was hung: nobody states the absence of a reaction to a transfusion that is not on record.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     public IncompatibleReleaseDecisionDTO recordMonitoring(UUID decisionId, UUID hospitalId, IncompatibleMonitoringRequestDTO request) {
         IncompatibleReleaseDecision decision = lockScoped(decisionId, hospitalId);
         UUID caller = roleValidator.getCurrentUserId();

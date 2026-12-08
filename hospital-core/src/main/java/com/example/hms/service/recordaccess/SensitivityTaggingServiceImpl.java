@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -138,6 +139,11 @@ public class SensitivityTaggingServiceImpl implements SensitivityTaggingService 
     }
 
     private SensitivityTagResponseDTO describe(Encounter encounter) {
+        // Every caller hands over a loaded encounter (requireEncounter throws
+        // "not found" otherwise). The classifier tolerates null for its other
+        // callers; saying so here keeps that tolerance from reading as a null
+        // path through this method (Sonar S2259).
+        Objects.requireNonNull(encounter, "encounter");
         SensitivityCategory effective = classifier.effectiveCategory(encounter);
         Department department = encounter.getDepartment();
         SensitivityCategory deptDefault = department == null

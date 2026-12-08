@@ -150,7 +150,9 @@ class PositiveAntibodyScreenGuardTest {
         assertThat(callers).containsExactlyInAnyOrder("TransfusionServiceImpl.java",
             "PatientBloodGroupStatusService.java", "IncompatibleReleaseDecisions.java");
         String incompatible = code(MAIN.resolve("service/transfusion/IncompatibleReleaseDecisions.java"));
-        assertThat(incompatible).doesNotContain("@Transactional");
+        // QA D6900: its row-locking steps (countersign, monitoring) state that they join that transaction
+        // (MANDATORY); it still opens none of its own.
+        assertThat(incompatible).doesNotContainPattern("@Transactional(?!\\(propagation = Propagation\\.MANDATORY\\))");
         assertThat(incompatible.split("antibodyScreen\\.", -1)).as("one read of the flag, nothing else of the rule").hasSize(2);
         assertThat(incompatible).contains("antibodyScreen.alloImmunised(request.getPatient().getId())");
         String record = code(MAIN.resolve("service/transfusion/PatientBloodGroupStatusService.java"));
