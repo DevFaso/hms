@@ -74,17 +74,17 @@ class IdentifierColumnEncryptionGuardTest {
      * columns. Four of them ({@code Patient.state}, {@code PatientInsurance.groupNumber},
      * {@code EligibilityCheck.payerResponseText}, {@code PrescriptionTransmission.payload}) are outside
      * the name vocabulary and are held here by name.
+     *
+     * <p>Encrypted since, and so gone from the list: the eleven insurance columns (coverage, guarantor,
+     * bordereau line snapshot, eligibility check).
      */
     private static final Set<String> PENDING = Set.of(
         "Patient.firstName", "Patient.lastName", "Patient.middleName", "Patient.phoneNumberPrimary",
         "Patient.phoneNumberSecondary", "Patient.email", "PatientHospitalRegistration.mrn",
-        "PatientHospitalRegistration.patientFullName", "PatientInsurance.policyNumber", "User.email",
+        "PatientHospitalRegistration.patientFullName", "User.email",
         "User.phoneNumber", "User.firstName", "User.lastName", "Staff.name", "EmpiIdentityAlias.aliasValue",
         "UserRecoveryContact.contactValue", "PhoneOtpChallenge.phoneNumber",
-        "Patient.city", "Patient.state", "Patient.zipCode", "PatientInsurance.groupNumber",
-        "PatientInsurance.subscriberName", "PatientGuarantor.fullName", "PatientGuarantor.phone",
-        "PatientGuarantor.email", "PatientGuarantor.address", "InsurerClaimLine.patientMrn",
-        "InsurerClaimLine.policyNumber", "EligibilityCheck.memberId", "EligibilityCheck.payerResponseText",
+        "Patient.city", "Patient.state", "Patient.zipCode",
         "BirthPlan.patientName", "InBasketItem.patientName", "PatientFamilyHistory.relativeName",
         "PatientTreatmentConsent.signedName", "AdvanceDirective.witnessName",
         "ObgynReferral.patientContactSnapshot", "ObgynReferral.midwifeContactSnapshot",
@@ -307,6 +307,7 @@ class IdentifierColumnEncryptionGuardTest {
         allowed.put("Patient.phonePrimarySub8Bidx", ONE_WAY);
         allowed.put("Patient.phoneSecondaryE164Bidx", ONE_WAY);
         allowed.put("Patient.phoneSecondarySub8Bidx", ONE_WAY);
+        allowed.put("PatientInsurance.policyNumberBidx", ONE_WAY);
         allowed.put("SmsDeliveryReceipt.recipientMasked", ONE_WAY);
         return allowed;
     }

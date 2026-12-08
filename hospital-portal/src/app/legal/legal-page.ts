@@ -6,8 +6,8 @@ import { LegalLang } from './legal-lang';
 
 /** The revision date printed on every legal page (one place, so the three never disagree). */
 export const LEGAL_REVISION: Record<LegalLang, string> = {
-  fr: '6 décembre 2026',
-  en: '6 December 2026',
+  fr: '8 décembre 2026',
+  en: '8 December 2026',
 };
 
 /**

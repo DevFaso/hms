@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -39,12 +40,15 @@ public class PatientInsuranceRequestDTO {
     private String providerName;
 
     @NotBlank
+    @Size(max = 100)
     @Schema(description = "Policy number", example = "POL123456789")
     private String policyNumber;
 
+    @Size(max = 100)
     @Schema(description = "Group number", example = "GRP98765")
     private String groupNumber;
 
+    @Size(max = 150)
     @Schema(description = "Subscriber name", example = "John Doe")
     private String subscriberName;
 

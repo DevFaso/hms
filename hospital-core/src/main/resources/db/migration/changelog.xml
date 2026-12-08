@@ -4433,6 +4433,14 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V533: insurance identifiers. A blind-index entry column for the policy number on
+         clinical.patient_insurances, and the identifier columns of the coverage row, the guarantor, the
+         bordereau line snapshot and the eligibility check widened to TEXT. Additive; no data changed. -->
+    <changeSet id="V533-insurance-identifier-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V533__insurance_identifier_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
     <!-- V536: the index on the patient of a hospital registration, which the entity declares and no migration
          created; every patient search looks a registration up by its patient. Additive; no data changed. -->
     <changeSet id="V536-patient-registration-patient-index" author="hms-team" runOnChange="false">
