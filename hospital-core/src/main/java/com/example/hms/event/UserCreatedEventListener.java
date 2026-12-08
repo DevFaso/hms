@@ -1,5 +1,6 @@
 package com.example.hms.event;
 
+import com.example.hms.security.audit.AuditSubjectRef;
 import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.AuditStatus;
 import com.example.hms.payload.dto.AuditEventRequestDTO;
@@ -45,7 +46,8 @@ public class UserCreatedEventListener {
                     .eventType(AuditEventType.USER_CREATE)
                     .eventDescription("New user account created")
                     .resourceId(event.getCreatedUserId().toString())
-                    .resourceName(event.getCreatedUserDisplayName())
+                    .subjectUserId(event.getCreatedUserId())
+                    .resourceName(AuditSubjectRef.USER)
                     .entityType("USER")
                     .status(AuditStatus.SUCCESS)
                     .details(details)

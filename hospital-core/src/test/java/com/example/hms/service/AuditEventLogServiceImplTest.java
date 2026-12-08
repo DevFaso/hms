@@ -609,7 +609,9 @@ class AuditEventLogServiceImplTest {
         // parse threw inside resolvePatientResourceName, logEvent swallowed
         // it, and the audit event vanished with no trace anywhere.
         assertThat(captor.getValue().getEventType()).isEqualTo(AuditEventType.PATIENT_ACCESS);
-        assertThat(captor.getValue().getResourceName()).isEqualTo("not-a-uuid");
+        // Labelled by what it is about; the id it was given stays in the resource id.
+        assertThat(captor.getValue().getResourceName()).isEqualTo("PATIENT");
+        assertThat(captor.getValue().getResourceId()).isEqualTo("not-a-uuid");
     }
 
     @Test

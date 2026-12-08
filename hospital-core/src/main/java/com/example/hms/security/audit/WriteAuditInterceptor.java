@@ -178,6 +178,7 @@ public class WriteAuditInterceptor implements HandlerInterceptor {
             .ipAddress(com.example.hms.security.ClientAddress.of(request))
             .eventDescription(request.getMethod().toUpperCase(Locale.ROOT) + " " + pattern)
             .details(detail != null ? detail.details() : null)
+            .subjectUserId(detail != null ? detail.subjectUserId() : null)
             .build());
     }
 

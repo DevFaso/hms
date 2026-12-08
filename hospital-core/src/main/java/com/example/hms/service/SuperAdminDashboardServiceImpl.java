@@ -62,6 +62,7 @@ public class SuperAdminDashboardServiceImpl implements SuperAdminDashboardServic
     private final RoleRepository roleRepository;
     private final UserRoleHospitalAssignmentRepository assignmentRepository;
     private final AuditEventLogRepository auditEventLogRepository;
+    private final com.example.hms.security.audit.AuditSubjectNames auditSubjectNames;
     private final OrganizationRepository organizationRepository;
     private final DepartmentRepository departmentRepository;
     private final AppointmentRepository appointmentRepository;
@@ -203,6 +204,8 @@ public class SuperAdminDashboardServiceImpl implements SuperAdminDashboardServic
 
         // Fetch recent audit events (simple page order by createdAt / eventTimestamp desc) if repository has method
     var page = auditEventLogRepository.findAllByOrderByEventTimestampDesc(PageRequest.of(0, recentAuditLimit));
+        // A row refers to its patient or account; the name is read here, once for the feed.
+        var auditNames = auditSubjectNames.referredIn(page.getContent());
         var recent = page.getContent().stream()
             .map(a -> SuperAdminSummaryDTO.RecentAuditEventDTO.builder()
                 .id(a.getId().toString())
@@ -210,12 +213,12 @@ public class SuperAdminDashboardServiceImpl implements SuperAdminDashboardServic
                 .status(a.getStatus() != null ? a.getStatus().name() : null)
                 .entityType(a.getEntityType())
                 .resourceId(a.getResourceId())
-                .resourceName(a.getResourceName())
+                .resourceName(auditNames.text(a, a.getResourceName()))
                 .userName(a.getUserName())
                 .roleName(a.getRoleName())
                 .hospitalName(a.getHospitalName())
                 .eventTimestamp(a.getEventTimestamp())
-                .eventDescription(a.getEventDescription())
+                .eventDescription(auditNames.text(a, a.getEventDescription()))
                 .build())
             .toList();
 

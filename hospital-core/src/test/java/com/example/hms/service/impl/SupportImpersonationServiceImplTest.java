@@ -129,7 +129,12 @@ class SupportImpersonationServiceImplTest {
         AuditEventRequestDTO event = captor.getValue();
         assertThat(event.getEventType()).isEqualTo(AuditEventType.IMPERSONATION_STARTED);
         assertThat(event.getImpersonatorUserId()).isEqualTo(actorId);
-        assertThat(event.getResourceName()).isEqualTo("nurse.alice");
+        // The row refers to the account; its sign-in name is read when the row is shown.
+        assertThat(event.getSubjectUserId()).isEqualTo(event.getResourceId() == null
+            ? null : java.util.UUID.fromString(event.getResourceId()));
+        assertThat(event.getResourceName()).isEqualTo(com.example.hms.security.audit.AuditSubjectRef.USERNAME);
+        assertThat(event.getEventDescription()).startsWith("Started impersonating {subject-username}. Reason: ")
+            .doesNotContain("nurse.alice");
         assertThat(event.getEventDescription()).contains("Patient cannot reach");
 
         // Closes Copilot review #2: original super-admin token blacklisted.

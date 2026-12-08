@@ -175,6 +175,10 @@ class ProxyReadSensitivityGuardTest {
             "the grant check itself; every caller is a proxy read held to rule 3"),
         Map.entry(PORTAL_SERVICE + "#" + GRANTOR_RESOLVER,
             "returns the grantor's id after the grant check and reads nothing; its callers are held to rule 2"),
+        Map.entry("security/audit/AuditSubjectNames.java", "imports and injects the repository for the use below"),
+        Map.entry("security/audit/AuditSubjectNames.java#grantAccounts",
+            "audit screens: reads which account a grant was given to, so the grant's own audit row can show"
+                + " its beneficiary; reads a grant row only, no record of the grantor"),
         Map.entry("service/PatientServiceImpl.java", "imports and injects the repository for the use below"),
         Map.entry("service/PatientServiceImpl.java#deletePatient",
             "deletes a deleted patient's grants: no read reaches a proxy"),

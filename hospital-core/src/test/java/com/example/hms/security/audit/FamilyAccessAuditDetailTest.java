@@ -50,6 +50,8 @@ class FamilyAccessAuditDetailTest {
         ProxyResponseDTO granted = new ProxyResponseDTO();
         granted.setId(grantId);
         granted.setGrantorPatientId(grantor);
+        UUID beneficiary = UUID.randomUUID();
+        granted.setProxyUserId(beneficiary);
         granted.setProxyUsername("moussa.aidant");
         granted.setRelationship(ProxyRelationship.values()[0]);
         granted.setPermissions("MEDICATIONS");
@@ -62,8 +64,11 @@ class FamilyAccessAuditDetailTest {
         assertThat(detail.eventType()).isEqualTo(AuditEventType.CONSENT_GRANTED);
         assertThat(detail.resourceId()).isEqualTo(grantId);
         assertThat(detail.patientId()).isEqualTo(grantor);
+        assertThat(detail.subjectUserId()).isEqualTo(beneficiary);
         assertThat(detail.details())
-            .containsEntry("beneficiary", "moussa.aidant")
+            // The row refers to the account; the sign-in name is read when the row is shown.
+            .containsEntry("beneficiary", AuditSubjectRef.USERNAME)
+            .doesNotContainValue("moussa.aidant")
             .containsEntry("relationship", ProxyRelationship.values()[0].name())
             .containsEntry("sections", "MEDICATIONS");
     }

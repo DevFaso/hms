@@ -1,42 +1,46 @@
 package com.example.hms.mapper;
 
 import com.example.hms.model.AuditEventLog;
-import com.example.hms.model.Patient;
 import com.example.hms.model.User;
 import com.example.hms.model.UserRoleHospitalAssignment;
 import com.example.hms.payload.dto.AuditEventLogResponseDTO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import com.example.hms.repository.PatientRepository;
+import com.example.hms.security.audit.AuditSubjectNames;
 import com.example.hms.utility.RoleNames;
-import java.util.Locale;
-import java.util.UUID;
+import java.util.List;
 
 @Component
 @RequiredArgsConstructor
 public class AuditEventLogMapper {
-    private final PatientRepository patientRepository;
+    private final AuditSubjectNames subjectNames;
 
     public AuditEventLogResponseDTO toDto(AuditEventLog event) {
-        return toDtoInternal(event, true);
+        return toDtoInternal(event, true, subjectNames.of(event));
     }
 
     /**
-     * MVP-8: per-row mapping for cross-tenant audit search.
-     * <p>Skips the {@link PatientRepository#findById} lookup that
-     * {@link #resolveResourceName} performs for {@code PATIENT} events,
-     * eliminating the N+1 query on a multi-page result set. Falls back
-     * to the {@code resourceName} column already denormalised on the
-     * entity (or {@code resourceId} when blank) — sufficient for the
-     * search-results table where each row links into the patient detail
-     * page anyway. (PR #228 review).
+     * MVP-8: per-row mapping for cross-tenant audit search. The resource name
+     * is the one the row keeps (or its id when it keeps none), where
+     * {@link #toDto} shows the id for anything but a patient.
      */
     public AuditEventLogResponseDTO toDtoLite(AuditEventLog event) {
-        return toDtoInternal(event, false);
+        return toDtoInternal(event, false, subjectNames.of(event));
     }
 
-    private AuditEventLogResponseDTO toDtoInternal(AuditEventLog event, boolean resolvePatientName) {
+    /**
+     * {@link #toDtoLite} for a whole page. The names the rows refer to are
+     * looked up once for the page (one query for patients, one for accounts),
+     * not once per row (PR #228 review).
+     */
+    public List<AuditEventLogResponseDTO> toDtosLite(List<AuditEventLog> events) {
+        AuditSubjectNames.Names names = subjectNames.of(events);
+        return events.stream().map(event -> toDtoInternal(event, false, names)).toList();
+    }
+
+    private AuditEventLogResponseDTO toDtoInternal(AuditEventLog event, boolean resolvePatientName,
+                                                   AuditSubjectNames.Names names) {
         if (event == null) {
             return null;
         }
@@ -45,8 +49,8 @@ public class AuditEventLogMapper {
         UserRoleHospitalAssignment assignment = event.getAssignment();
 
         String resourceName = resolvePatientName
-            ? resolveResourceName(event)
-            : resolveResourceNameFromColumns(event);
+            ? resolveResourceName(event, names)
+            : resolveResourceNameFromColumns(event, names);
         String hospitalName = resolveHospitalName(event, assignment);
         String roleName = resolveRoleName(event, assignment);
 
@@ -56,8 +60,8 @@ public class AuditEventLogMapper {
             .hospitalName(hospitalName)
             .roleName(roleName)
             .eventType(event.getEventType() != null ? event.getEventType().name() : null)
-            .eventDescription(event.getEventDescription())
-            .details(event.getDetails())
+            .eventDescription(names.text(event, event.getEventDescription()))
+            .details(names.details(event, event.getDetails()))
             .eventTimestamp(event.getEventTimestamp())
             .ipAddress(event.getIpAddress())
             .status(event.getStatus() != null ? event.getStatus().name() : null)
@@ -71,23 +75,17 @@ public class AuditEventLogMapper {
             .build();
     }
 
-    private String resolveResourceName(AuditEventLog event) {
+    private String resolveResourceName(AuditEventLog event, AuditSubjectNames.Names names) {
         if (event.getEntityType() == null || event.getResourceId() == null) {
             return null;
         }
-        if ("PATIENT".equals(event.getEntityType().toUpperCase(Locale.ROOT))) {
-            try {
-                return patientRepository.findById(UUID.fromString(event.getResourceId()))
-                    .map(Patient::getFullName).orElse(event.getResourceId());
-            } catch (RuntimeException e) {
-                return event.getResourceId();
-            }
+        if ("PATIENT".equalsIgnoreCase(event.getEntityType())) {
+            String name = names.patientName(event);
+            return name != null ? name : event.getResourceId();
         }
         return shownResourceId(event.getResourceId());
     }
 
-    /** MVP-8 fast path — same fallback chain as {@link #resolveResourceName}
-     *  but never hits PatientRepository. */
     /**
      * QA r81: a row written without a resource id stores the writer's
      * placeholder, and the audit search showed it as if it were an id
@@ -100,8 +98,12 @@ public class AuditEventLogMapper {
     /** The placeholder {@code AuditEventLogServiceImpl} stores for a missing resource id or name. */
     static final String UNKNOWN_RESOURCE = "Unknown Resource";
 
-    private String resolveResourceNameFromColumns(AuditEventLog event) {
-        String stored = shownResourceName(event.getResourceName());
+    /**
+     * The name the row keeps, with the patient or account it refers to read as
+     * a name; a row that keeps none shows its resource id.
+     */
+    private String resolveResourceNameFromColumns(AuditEventLog event, AuditSubjectNames.Names names) {
+        String stored = shownResourceName(names.text(event, event.getResourceName()));
         return stored != null ? stored : shownResourceId(event.getResourceId());
     }
 

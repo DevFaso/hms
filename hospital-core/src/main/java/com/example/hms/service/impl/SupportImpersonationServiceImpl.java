@@ -1,5 +1,6 @@
 package com.example.hms.service.impl;
 
+import com.example.hms.security.audit.AuditSubjectRef;
 import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.AuditStatus;
 import com.example.hms.exception.BusinessException;
@@ -166,7 +167,7 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
 
         emitBoundaryAudit(
             actor, target, AuditEventType.IMPERSONATION_STARTED,
-            "Started impersonating " + target.getUsername() + ". Reason: " + request.getReason());
+            "Started impersonating " + AuditSubjectRef.USERNAME + ". Reason: " + request.getReason());
 
         log.info("[IMPERSONATION] {} (super-admin {}) started impersonating {} ({}); ttl={}ms",
             actor.getUsername(), actor.getId(), target.getUsername(), target.getId(), impersonationTtlMs);
@@ -197,7 +198,7 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
 
         if (actor != null && target != null) {
             emitBoundaryAudit(actor, target, AuditEventType.IMPERSONATION_ENDED,
-                "Ended impersonation of " + target.getUsername());
+                "Ended impersonation of " + AuditSubjectRef.USERNAME);
         } else {
             log.warn("[IMPERSONATION] stop() called but actor or target could not be resolved (actor={}, target={})",
                 ctx.impersonatorUserId(), SecurityUtils.getCurrentUsername());
@@ -234,7 +235,7 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
         User target = userRepository.findById(info.targetUserId()).orElse(null);
         if (actor != null && target != null) {
             emitBoundaryAudit(actor, target, AuditEventType.IMPERSONATION_ENDED,
-                "Ended impersonation of " + target.getUsername() + " (" + reason + ")");
+                "Ended impersonation of " + AuditSubjectRef.USERNAME + " (" + reason + ")");
         } else {
             log.warn("[IMPERSONATION] Ending a tracked session whose actor or target could not be resolved (actor={}, target={})",
                 info.impersonatorUserId(), info.targetUserId());
@@ -360,7 +361,8 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
                 .eventDescription(description)
                 .entityType(ENTITY_TYPE_USER)
                 .resourceId(target.getId().toString())
-                .resourceName(target.getUsername())
+                .subjectUserId(target.getId())
+                .resourceName(AuditSubjectRef.USERNAME)
                 .status(AuditStatus.SUCCESS)
                 .impersonatorUserId(actor.getId())
                 .impersonatorUsername(actor.getUsername())
