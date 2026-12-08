@@ -383,8 +383,8 @@ class InsurerClaimsPostgresIT {
             java.util.Map<String, Object> coverageRow = jdbc.queryForMap(
                 "SELECT policy_number, group_number, subscriber_name, policy_number_bidx"
                     + " FROM clinical.patient_insurances WHERE id = ?", kone.insurance());
-            assertThat(coverageRow.get("policy_number_bidx"))
-                .isEqualTo(com.example.hms.security.index.InsurancePolicyIndex.entry("POL-Kone"));
+            assertThat(coverageRow).containsEntry("policy_number_bidx",
+                com.example.hms.security.index.InsurancePolicyIndex.entry("POL-Kone"));
             if (encrypted) {
                 assertThat(coverageRow.get("policy_number").toString()).startsWith("gcm").doesNotContain("POL-Kone");
                 assertThat(coverageRow.get("group_number").toString()).startsWith("gcm");
@@ -397,7 +397,8 @@ class InsurerClaimsPostgresIT {
             // The policy is found by its number, whatever its case, at its hospital only.
             assertThat(policies
                 .findFirstByPatient_IdAndAssignment_Hospital_IdAndProviderNameIgnoreCaseAndPolicyNumberIgnoreCase(
-                    kone.patient(), hospitalA, "p", "pol-kone")).map(found -> found.getId()).contains(kone.insurance());
+                    kone.patient(), hospitalA, "p", "pol-kone"))
+                .map(com.example.hms.model.PatientInsurance::getId).contains(kone.insurance());
             assertThat(policies
                 .findFirstByPatient_IdAndAssignment_Hospital_IdAndProviderNameIgnoreCaseAndPolicyNumberIgnoreCase(
                     kone.patient(), hospitalB, "p", "pol-kone")).isEmpty();

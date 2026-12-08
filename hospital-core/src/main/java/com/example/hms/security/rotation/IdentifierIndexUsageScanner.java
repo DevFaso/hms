@@ -69,6 +69,7 @@ public class IdentifierIndexUsageScanner {
 
     /** Rows per page of the pass that makes each row's entries again. */
     private static final int PAGE = 200;
+    private static final String TOTAL = "total";
 
     private final JdbcTemplate jdbcTemplate;
     private final KeyRings keyRings;
@@ -85,14 +86,14 @@ public class IdentifierIndexUsageScanner {
         long[] tokens = new long[2];
         jdbcTemplate.query(TOKEN_COUNTS, row -> {
             String keyId = row.getString("key_id");
-            long count = row.getLong("total");
+            long count = row.getLong(TOTAL);
             keyIds.add(keyId);
             tokens[0] += count;
             tokens[1] += keyId.equals(activeKeyId) ? 0 : count;
         });
         long outOfDate = activeKeyId == null ? 0 : outOfDate(activeKeyId);
         IdentifierIndexUsage patients = jdbcTemplate.queryForObject(PATIENT_COUNTS, (row, rowNum) -> {
-            long total = row.getLong("total");
+            long total = row.getLong(TOTAL);
             long notIndexed = row.getLong("not_indexed");
             long onActive = row.getLong("on_active");
             List<IdentifierIndexUsage.ColumnUsage> columns = new ArrayList<>();
@@ -123,7 +124,7 @@ public class IdentifierIndexUsageScanner {
         keyIds.addAll(jdbcTemplate.queryForList(INSURANCE_KEY_IDS, String.class));
         InsuranceCounts counts = activeKeyId == null ? null : insuranceCounts(activeKeyId);
         return jdbcTemplate.queryForObject(INSURANCE_COUNTS, (row, rowNum) -> {
-            long total = row.getLong("total");
+            long total = row.getLong(TOTAL);
             long indexed = row.getLong("policy_indexed");
             InsuranceCounts found = counts != null ? counts : new InsuranceCounts(0, indexed, total - indexed, 0);
             return new IdentifierIndexUsage(InsurancePolicyIndexRows.TABLE, total, found.onActive(),
@@ -138,28 +139,36 @@ public class IdentifierIndexUsageScanner {
 
     private InsuranceCounts insuranceCounts(String activeKeyId) {
         InsurancePolicyIndexRows rows = new InsurancePolicyIndexRows(jdbcTemplate, keyRings);
-        long onActive = 0;
-        long onAnother = 0;
-        long notIndexed = 0;
-        long outOfDate = 0;
+        InsuranceTally tally = new InsuranceTally();
         Object lastId = null;
         List<InsurancePolicyIndexRows.Row> page;
         do {
             page = rows.page(lastId, PAGE);
             for (InsurancePolicyIndexRows.Row row : page) {
-                boolean toIndex = isToIndex(rows, row);
-                if (row.entry() == null) {
-                    notIndexed += toIndex ? 1 : 0;
-                } else if (activeKeyId.equals(BlindIndex.keyIdOf(row.entry()))) {
-                    onActive++;
-                    outOfDate += toIndex ? 1 : 0;
-                } else {
-                    onAnother++;
-                }
+                tally.add(activeKeyId, row, isToIndex(rows, row));
             }
             lastId = page.isEmpty() ? lastId : page.get(page.size() - 1).id();
         } while (page.size() == PAGE);
-        return new InsuranceCounts(onActive, onAnother, notIndexed, outOfDate);
+        return new InsuranceCounts(tally.onActive, tally.onAnother, tally.notIndexed, tally.outOfDate);
+    }
+
+    /** The running counts of one pass over the coverage rows. */
+    private static final class InsuranceTally {
+        private long onActive;
+        private long onAnother;
+        private long notIndexed;
+        private long outOfDate;
+
+        private void add(String activeKeyId, InsurancePolicyIndexRows.Row row, boolean toIndex) {
+            if (row.entry() == null) {
+                notIndexed += toIndex ? 1 : 0;
+            } else if (activeKeyId.equals(BlindIndex.keyIdOf(row.entry()))) {
+                onActive++;
+                outOfDate += toIndex ? 1 : 0;
+            } else {
+                onAnother++;
+            }
+        }
     }
 
     /** Whether the row's entry is not the one its policy number gives; a row that cannot be read is left out. */

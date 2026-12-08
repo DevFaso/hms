@@ -224,7 +224,7 @@ class InsurancePolicyIndexRebuildTest {
         IdentifierIndexReport third = service().run(2, null);
         assertThat(third.outcome()).isEqualTo(IdentifierIndexReport.Outcome.COMPLETE);
         assertThat(third.indexed()).isEqualTo(1);
-        assertThat(ids).allSatisfy(id -> assertThat(entry(id)).isNotNull());
+        assertThat(ids).isNotEmpty().allSatisfy(id -> assertThat(entry(id)).isNotNull());
     }
 
     @Test
@@ -312,7 +312,7 @@ class InsurancePolicyIndexRebuildTest {
         assertThat(insurances(report).failed()).isEqualTo(2);
         assertThat(insurances(report).indexed()).isZero();
         assertThat(insurances(report).stopped()).isFalse();
-        assertThat(ids).allSatisfy(id -> assertThat(entry(id)).isNull());
+        assertThat(ids).isNotEmpty().allSatisfy(id -> assertThat(entry(id)).isNull());
     }
 
     @Test
@@ -341,8 +341,8 @@ class InsurancePolicyIndexRebuildTest {
             "clinical.patient_guarantors.phone", "clinical.patient_guarantors.email",
             "clinical.patient_guarantors.address", "billing.insurer_claim_lines.patient_mrn",
             "billing.insurer_claim_lines.policy_number", "clinical.eligibility_checks.member_id",
-            "clinical.eligibility_checks.payer_response_text");
-        assertThat(columns).noneMatch(column -> column.endsWith("_bidx"));
+            "clinical.eligibility_checks.payer_response_text")
+            .noneMatch(column -> column.endsWith("_bidx"));
     }
 
     @Test
