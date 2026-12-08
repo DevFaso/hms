@@ -407,8 +407,8 @@ class IdentifierIndexRebuildServiceTest {
         assertThat(called).as("once in " + IdentifierIndexRebuildService.FULL_RECHECK_EVERY + " re-checks").isEqualTo(1);
         atStartup.runUntilDone();
 
-        assertThat(fixture.columns(renamed).get("family_key_bidx"))
-            .isEqualTo(BlindIndex.of(Label.PATIENT_FAMILY_KEY, "Zongo"));
+        assertThat(fixture.columns(renamed))
+            .containsEntry("family_key_bidx", BlindIndex.of(Label.PATIENT_FAMILY_KEY, "Zongo"));
         assertThat(PatientIndexReads.on()).isTrue();
     }
 

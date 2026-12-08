@@ -164,6 +164,29 @@ class EmpiProbabilisticMatcherTest {
     // ── Branch / condition coverage for the row-25 follow-on ─────────────
 
     @Test
+    @DisplayName("a name block that was cut is still scored, and the log says so with a count and no name")
+    void aCutNameBlockIsScoredAndLogged() {
+        properties.setEnabled(true);
+        properties.setMinScore(0.0);
+        Patient p = patient(UUID.randomUUID(), "Awa", "Diallo", LocalDate.of(1990, 1, 1), "F");
+        when(patientRepository.findNameBlock("Awa", "Diallo")).thenReturn(new PatientNameBlock(List.of(p), true));
+        ch.qos.logback.classic.Logger logger =
+            (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(EmpiProbabilisticMatcher.class);
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> logs =
+            new ch.qos.logback.core.read.ListAppender<>();
+        logs.start();
+        logger.addAppender(logs);
+        try {
+            var q = new EmpiCandidateQueryDTO("Awa", "Diallo", null, null, null);
+            assertThat(matcher.findCandidates(q)).hasSize(1);
+        } finally {
+            logger.detachAppender(logs);
+        }
+        assertThat(logs.list).extracting(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+            .containsExactly("EMPI name block cut: more patients share these names than are scored (1 scored)");
+    }
+
+    @Test
     @DisplayName("name-prefix block resolves with only firstName provided (lastName blank)")
     void nameBlockFirstNameOnly() {
         properties.setEnabled(true);
