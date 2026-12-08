@@ -1,6 +1,7 @@
 package com.bitnesttechs.hms.patient.features.documents
 
 import android.content.ActivityNotFoundException
+import com.bitnesttechs.hms.patient.core.time.PatientDates
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -37,7 +38,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -284,8 +284,7 @@ private fun UploadSheet(
         }
     }
     val dateLabel = collectionDate?.let { iso ->
-        runCatching { LocalDate.parse(iso).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.getDefault())) }
-            .getOrDefault(iso)
+        PatientDates.date(iso)
     } ?: ""
 
     ModalBottomSheet(
@@ -459,7 +458,7 @@ private fun DocumentRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 val meta = listOfNotNull(
-                    doc.uploadedAt.take(10).takeIf { it.isNotEmpty() },
+                    PatientDates.date(doc.uploadedAt).takeIf { it.isNotEmpty() },
                     doc.sizeBytes?.let { stringResource(R.string.file_size_kb, fileSizeKb(it)) }
                 ).joinToString(" · ")
                 if (meta.isNotEmpty()) {

@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-private val LightColorScheme = lightColorScheme(
+internal val LightColorScheme = lightColorScheme(
     primary = BrandPrimary,
     onPrimary = androidx.compose.ui.graphics.Color.White,
     primaryContainer = BrandSoft,
@@ -24,7 +24,7 @@ private val LightColorScheme = lightColorScheme(
     error = ErrorRed
 )
 
-private val DarkColorScheme = darkColorScheme(
+internal val DarkColorScheme = darkColorScheme(
     primary = BrandPrimaryOnDark,
     onPrimary = androidx.compose.ui.graphics.Color.Black,
     primaryContainer = BrandPrimaryDark,

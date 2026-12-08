@@ -1,6 +1,7 @@
 package com.bitnesttechs.hms.patient.features.familyaccess
 
 import com.bitnesttechs.hms.patient.core.models.ProxyPermission
+import com.bitnesttechs.hms.patient.core.time.PatientDates
 import com.bitnesttechs.hms.patient.core.models.ProxyStatus
 import com.bitnesttechs.hms.patient.R
 import androidx.compose.ui.res.stringResource
@@ -508,21 +509,21 @@ fun ProxyDetailSheet(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.CheckCircle, null, Modifier.size(16.dp), tint = SuccessGreen)
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.proxy_granted_on, proxy.grantedAt.take(10)), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.proxy_granted_on, PatientDates.date(proxy.grantedAt)), style = MaterialTheme.typography.bodyMedium)
                 }
             }
             if (proxy.expiresAt != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Schedule, null, Modifier.size(16.dp), tint = WarningOrange)
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.proxy_expires_on, proxy.expiresAt.take(10)), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.proxy_expires_on, PatientDates.date(proxy.expiresAt)), style = MaterialTheme.typography.bodyMedium)
                 }
             }
             if (proxy.revokedAt != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Cancel, null, Modifier.size(16.dp), tint = ErrorRed)
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.proxy_revoked_on, proxy.revokedAt.take(10)), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.proxy_revoked_on, PatientDates.date(proxy.revokedAt)), style = MaterialTheme.typography.bodyMedium)
                 }
             }
 

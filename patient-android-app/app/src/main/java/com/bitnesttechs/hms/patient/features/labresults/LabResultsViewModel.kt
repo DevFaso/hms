@@ -25,6 +25,14 @@ class LabResultsViewModel @Inject constructor(private val api: ApiService) : Vie
     val total = MutableStateFlow<Long?>(null)
     val offset = MutableStateFlow(0)
     val hasMore = MutableStateFlow(false)
+    /**
+     * r95-m item 6: every result the patient can see, read once when a result
+     * is first opened. A trend is drawn from all of them, never from the
+     * twenty rows the list happens to show. Null until that read ends; if it
+     * fails, the rows on the page stand in for it.
+     */
+    val history = MutableStateFlow<List<LabResultDto>?>(null)
+    private var historyJob: Job? = null
     private var attempted = 0
     private var grantor: String? = null
     private var job: Job? = null
@@ -47,6 +55,9 @@ class LabResultsViewModel @Inject constructor(private val api: ApiService) : Vie
     fun clear() {
         job?.cancel()
         job = null
+        historyJob?.cancel()
+        historyJob = null
+        history.value = null
         results.value = emptyList()
         refusal.value = null
         hasMore.value = false
@@ -55,6 +66,37 @@ class LabResultsViewModel @Inject constructor(private val api: ApiService) : Vie
         attempted = 0
         loadFailed.value = false
         isLoading.value = true
+    }
+
+    /**
+     * Reads the patient's own results page after page, as the web does: 99
+     * rows a page (the server caps a read at 100, and the hundredth only says
+     * whether there is more), ten pages at most. A trend needs the ten latest
+     * results of one test, not a lifetime of rows. Own results only: a
+     * family-access list opens no detail.
+     */
+    fun loadHistory() {
+        if (grantor != null || history.value != null || historyJob?.isActive == true) return
+        historyJob = viewModelScope.launch {
+            val all = mutableListOf<LabResultDto>()
+            try {
+                var offset = 0
+                while (offset < HISTORY_PAGE_SIZE * HISTORY_MAX_PAGES) {
+                    val response = api.getLabResults(limit = HISTORY_PAGE_SIZE + 1, offset = offset)
+                    if (!response.isSuccessful) throw HttpException(response)
+                    val rows = response.body()?.data ?: throw IOException()
+                    val page = rows.take(HISTORY_PAGE_SIZE)
+                    all += page
+                    if (rows.size <= HISTORY_PAGE_SIZE || page.isEmpty()) break
+                    offset += page.size
+                }
+                history.value = all.distinctBy { it.id }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                history.value = results.value
+            }
+        }
     }
 
     fun retry() = load(attempted)
@@ -95,5 +137,10 @@ class LabResultsViewModel @Inject constructor(private val api: ApiService) : Vie
                 }
             } finally { if (kotlinx.coroutines.currentCoroutineContext()[Job]?.isActive == true) isLoading.value = false }
         }
+    }
+
+    companion object {
+        const val HISTORY_PAGE_SIZE = 99
+        const val HISTORY_MAX_PAGES = 10
     }
 }

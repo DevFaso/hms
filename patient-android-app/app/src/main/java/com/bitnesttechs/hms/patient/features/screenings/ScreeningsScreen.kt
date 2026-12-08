@@ -1,6 +1,7 @@
 package com.bitnesttechs.hms.patient.features.screenings
 
 import androidx.activity.compose.BackHandler
+import com.bitnesttechs.hms.patient.core.time.PatientDates
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,9 +28,6 @@ import com.bitnesttechs.hms.patient.ui.theme.BrandPrimary
 import com.bitnesttechs.hms.patient.ui.theme.ErrorRed
 import com.bitnesttechs.hms.patient.ui.theme.SuccessGreen
 import kotlinx.coroutines.launch
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.Locale
 
 /** The web's My Screenings: what is open now, the form itself, and what was answered before. No scores anywhere. */
@@ -165,9 +163,7 @@ private fun HistoryRow(entry: ProScreeningEntry) {
 }
 
 /** "2026-09-21T10:15:00" in the device's short date-time style; the raw text when it does not parse. */
-private fun formatDateTime(iso: String): String = runCatching {
-    LocalDateTime.parse(iso.take(19)).format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(Locale.getDefault()))
-}.getOrDefault(iso)
+private fun formatDateTime(iso: String): String = PatientDates.dateTime(iso)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

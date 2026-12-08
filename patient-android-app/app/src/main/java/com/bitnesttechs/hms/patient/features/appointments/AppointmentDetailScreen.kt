@@ -1,6 +1,7 @@
 package com.bitnesttechs.hms.patient.features.appointments
 
 import androidx.compose.foundation.clickable
+import com.bitnesttechs.hms.patient.core.time.PatientDates
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -112,7 +113,7 @@ fun AppointmentDetailScreen(
             }
 
             DetailCard(title = stringResource(R.string.schedule), icon = Icons.Default.CalendarMonth) {
-                DetailRow(stringResource(R.string.date), appointment.appointmentDate)
+                DetailRow(stringResource(R.string.date), PatientDates.date(appointment.appointmentDate))
                 DetailRow(stringResource(R.string.time), appointment.timeDisplay ?: "—")
             }
 

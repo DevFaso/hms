@@ -70,9 +70,12 @@ class LabModelsTest {
         assertEquals("2026-09-20T08:30:00", lab.collectedAt)
         assertEquals("2026-09-20T14:05:00", lab.resultedAt)
         assertEquals("Dr Awa Traore", lab.orderedBy)
-        assertEquals("Moussa Diarra", lab.performedBy)
         assertEquals("HAEMATOLOGY", lab.category)
-        assertEquals("Repeat in two weeks", lab.notes)
+        // r95-m item 3: the web patient page shows no note on a result; the
+        // model does not carry one, so no screen can print it.
+        assertTrue(LabResultDto::class.java.declaredFields.none { it.name.contains("note", ignoreCase = true) })
+        // Nor who ran the analysis (also on the wire above).
+        assertTrue(LabResultDto::class.java.declaredFields.none { it.name.contains("performed", ignoreCase = true) })
         assertEquals("Hopital Gabriel Toure", lab.hospitalName)
 
         assertEquals("11.2 g/dL", lab.valueWithUnit)

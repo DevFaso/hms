@@ -1,6 +1,7 @@
 package com.bitnesttechs.hms.patient.features.appointments
 
 import androidx.compose.foundation.clickable
+import com.bitnesttechs.hms.patient.core.time.PatientDates
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -31,7 +32,6 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.Locale
 
 private const val REASON_MAX = 500
@@ -164,7 +164,7 @@ fun AppointmentsScreen(
                                 }
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    "${appt.appointmentDate} ${appt.timeDisplay ?: ""}".trim(),
+                                    "${PatientDates.date(appt.appointmentDate)} ${appt.timeDisplay ?: ""}".trim(),
                                     style = MaterialTheme.typography.bodySmall
                                 )
                                 appt.hospitalName?.let {
@@ -263,7 +263,7 @@ fun BookAppointmentSheet(
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     val date = dateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
     val displayDate = remember(date) {
-        date?.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.getDefault())) ?: ""
+        date?.let { PatientDates.dateOf(it) } ?: ""
     }
     // While the request is out, the sheet stays: a swipe, a scrim tap or back
     // would otherwise let the patient reopen and submit the same visit twice.

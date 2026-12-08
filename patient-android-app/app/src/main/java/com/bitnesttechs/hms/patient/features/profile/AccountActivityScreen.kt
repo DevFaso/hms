@@ -1,6 +1,7 @@
 package com.bitnesttechs.hms.patient.features.profile
 
 import androidx.compose.foundation.layout.*
+import com.bitnesttechs.hms.patient.core.time.PatientDates
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -108,7 +109,5 @@ private fun activityLabel(code: String?): String {
 
 @Composable
 internal fun recordDateTime(raw: String?): String? {
-    val locale = ConfigurationCompat.getLocales(LocalConfiguration.current)[0] ?: Locale.getDefault()
-    val format = java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT).withLocale(locale)
-    return com.bitnesttechs.hms.patient.features.messages.ChatTime.parse(raw)?.format(format)
+    return PatientDates.dateTimeOrNull(raw)
 }

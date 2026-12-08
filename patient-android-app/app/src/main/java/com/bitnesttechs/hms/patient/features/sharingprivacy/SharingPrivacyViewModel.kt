@@ -199,7 +199,7 @@ class SharingPrivacyViewModel @Inject constructor(
         }
     }
 
-    /** The web has no second confirmation for re-opening the record; neither does this. */
+    /** Called once the patient has answered the screen's confirmation, as on the web (QA CX-010). */
     fun revokeOptOut() {
         val s = _state.value
         if (s.rights?.reopenSharing != true || s.optOutSaving || patientId.isBlank()) return

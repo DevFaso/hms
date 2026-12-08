@@ -3,25 +3,34 @@ package com.bitnesttechs.hms.patient.core.models
 import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
 
+/**
+ * One visit, as `GET /me/patient/encounters` sends it (EncounterResponseDTO,
+ * the patient's copy). Only what the web patient page "Visit history" reads
+ * (r95-m item 4): the model used to decode `doctorName` and `department`,
+ * two names the API has never sent, so the practitioner and the department
+ * were blank on every row, and it carried the visit's free-text `notes`,
+ * which the web page does not show.
+ */
 @JsonClass(generateAdapter = true)
 data class EncounterDto(
     val notePendingSignature: Boolean = false,
     val note: EncounterPatientNote? = null,
     @Json(name = "id") val id: String = "",
     @Json(name = "encounterDate") val encounterDate: String = "",
-    @Json(name = "type") val type: String? = null,
     @Json(name = "encounterType") val encounterType: String = "",
     @Json(name = "status") val status: String = "",
     @Json(name = "chiefComplaint") val chiefComplaint: String? = null,
-    @Json(name = "diagnosis") val diagnosis: String? = null,
-    @Json(name = "doctorName") val doctorName: String? = null,
-    @Json(name = "department") val department: String? = null,
+    @Json(name = "staffName") val staffName: String? = null,
+    @Json(name = "staffFullName") val staffFullName: String? = null,
     @Json(name = "departmentName") val departmentName: String? = null,
     @Json(name = "hospitalName") val hospitalName: String? = null,
-    @Json(name = "notes") val notes: String? = null,
     val appointmentReason: String? = null
 ) {
-    val signedAssessment: String? get() = note?.takeIf { it.isSigned }?.assessment
+    /** The web's `staffName ?? staffFullName`; null when the visit has no practitioner yet. */
+    val providerName: String? get() = listOf(staffName, staffFullName).firstOrNull { !it.isNullOrBlank() }
+    val department: String? get() = departmentName?.takeIf { it.isNotBlank() }
+    val hospital: String? get() = hospitalName?.takeIf { it.isNotBlank() }
+    val signedAssessment: String? get() = note?.takeIf { it.isSigned }?.assessment?.takeIf { it.isNotBlank() }
     val displayComplaint: String? get() = listOf(note?.takeIf { it.isSigned }?.chiefComplaint, chiefComplaint,
         appointmentReason).firstOrNull { !it.isNullOrBlank() }
 }
@@ -151,9 +160,29 @@ data class NotificationDto(
     @Json(name = "read") val isRead: Boolean = false,
     @Json(name = "createdAt") val createdAt: String = ""
 ) {
-    /** Backend has no title field; derive from type or fall back to message. */
-    val title: String get() = type?.replace("_", " ")?.lowercase()
-        ?.replaceFirstChar { it.uppercase() } ?: message.take(60)
+    /**
+     * The heading of the notification: the name of its type in the app
+     * language, in the web portal's words (PORTAL.ENUM.NOTIFICATION_TYPE).
+     * The backend sends no title; the type used to be printed as its English
+     * constant ("Medication refill") above a French body. A type this build
+     * has no word for reads "Notification", never a code.
+     */
+    @get:androidx.annotation.StringRes
+    val titleRes: Int
+        get() = when (type?.trim()?.uppercase()) {
+            "ADMIN_MESSAGE" -> com.bitnesttechs.hms.patient.R.string.notification_type_admin_message
+            "ANNOUNCEMENT" -> com.bitnesttechs.hms.patient.R.string.notification_type_announcement
+            "APPOINTMENT_REMINDER" -> com.bitnesttechs.hms.patient.R.string.notification_type_appointment_reminder
+            "BREAK_GLASS_OPT_OUT_OVERRIDE" -> com.bitnesttechs.hms.patient.R.string.notification_type_break_glass_opt_out_override
+            "CHAT_MESSAGE" -> com.bitnesttechs.hms.patient.R.string.notification_type_chat_message
+            "CONSULTATION_UPDATE" -> com.bitnesttechs.hms.patient.R.string.notification_type_consultation_update
+            "DISCHARGE_SUMMARY" -> com.bitnesttechs.hms.patient.R.string.notification_type_discharge_summary
+            "LAB_RESULT" -> com.bitnesttechs.hms.patient.R.string.notification_type_lab_result
+            "MEDICATION_REFILL" -> com.bitnesttechs.hms.patient.R.string.notification_type_medication_refill
+            "PHARMACY_EVENT" -> com.bitnesttechs.hms.patient.R.string.notification_type_pharmacy_event
+            "PRENATAL_REMINDER" -> com.bitnesttechs.hms.patient.R.string.notification_type_prenatal_reminder
+            else -> com.bitnesttechs.hms.patient.R.string.notification_type_other
+        }
 }
 
 @JsonClass(generateAdapter = true)
