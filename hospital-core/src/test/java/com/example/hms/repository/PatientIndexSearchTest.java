@@ -473,6 +473,31 @@ class PatientIndexSearchTest {
         assertThat(patients.findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase("", " ")).isEmpty();
     }
 
+    @Test
+    @DisplayName("a common family name: the old record with both names is in the block, before the many newer ones that share only the family name, and the block says it was cut")
+    void anOldRecordOfACommonNameIsStillInTheBlock() {
+        UUID old = fixture.patient(here, "Aminata", null, "Ouedraogo", "+22675100000", null);
+        UUID nearSpelling = fixture.patient(here, "Aminatou", null, "Ouedrago", "+22675100001", null);
+        for (int i = 0; i < PatientIndexSearch.BLOCK_CAP + 20; i++) {
+            fixture.patient(here, "Boureima", null, "Ouédraogo", "+2267520" + String.format("%04d", i), null);
+        }
+
+        PatientNameBlock block = patients.findNameBlock("Aminata", "Ouédraogo");
+
+        assertThat(block.patients()).hasSize(PatientIndexSearch.BLOCK_CAP);
+        assertThat(block.patients().get(0).getId()).as("both names as written come first").isEqualTo(old);
+        assertThat(block.patients().get(1).getId()).as("then a name that starts like each").isEqualTo(nearSpelling);
+        assertThat(block.capped()).as("more share the family name than are scored").isTrue();
+        assertThat(block).hasToString("PatientNameBlock[" + PatientIndexSearch.BLOCK_CAP + ", capped]");
+        assertThat(patients.findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase("Aminata", "Ouédraogo"))
+            .extracting(Patient::getId).contains(old, nearSpelling);
+
+        PatientNameBlock small = patients.findNameBlock("Joseph", "Ki-Zerbo");
+        assertThat(small.patients()).extracting(Patient::getId).containsExactly(kiZerbo);
+        assertThat(small.capped()).isFalse();
+        assertThat(patients.findNameBlock(" ", "").patients()).isEmpty();
+    }
+
     // ── The duplicate check ───────────────────────────────────────────────
 
     /** What the registration desk's duplicate check asks of the repository, for one typed identity. */

@@ -12,9 +12,11 @@ import org.springframework.data.domain.Pageable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -47,6 +49,9 @@ public final class PatientIndexSearch {
 
     /** The most candidates a search reads. */
     public static final int CANDIDATE_CAP = 200;
+
+    /** The most patients a matcher's name block holds. */
+    public static final int BLOCK_CAP = 200;
 
     /** How many typed words the database is asked for; any further word is checked on the candidates. */
     private static final int WORD_SLOTS = 3;
@@ -164,6 +169,70 @@ public final class PatientIndexSearch {
             }
         }
         return tokens;
+    }
+
+    /** The tokens of the words of a name as they are written: no shorter start. */
+    private static Set<String> wholeTokens(String text) {
+        Set<String> tokens = new LinkedHashSet<>();
+        for (String word : PatientMatchKeys.nameWords(text)) {
+            tokens.addAll(wordTokens(word));
+        }
+        return tokens;
+    }
+
+    /**
+     * A matcher's name block: the patients to score against a first and a last name, the closest by
+     * name first, at most {@value #BLOCK_CAP}.
+     *
+     * <p>With both names: the patients that hold a word of each as written, then those that hold a
+     * word starting like each (the first {@value PatientSearchIndex#MIN_PREFIX} letters, so a name
+     * spelt differently after them is still scored), then, while there is room, those that hold a word
+     * of either as written. With one name: its words as written, then the words that start like them.
+     * Within a step the order is the patients' ids: no step prefers the newest records.
+     *
+     * <p>The block says when a step had more patients than it could take.
+     */
+    static PatientNameBlock nameBlock(PatientRepository patients, String firstName, String lastName) {
+        Set<String> firstWhole = wholeTokens(firstName);
+        Set<String> lastWhole = wholeTokens(lastName);
+        Set<String> either = new LinkedHashSet<>(firstWhole);
+        either.addAll(lastWhole);
+        if (either.isEmpty()) {
+            return new PatientNameBlock(List.of(), false);
+        }
+        Map<UUID, Patient> block = new LinkedHashMap<>();
+        Pageable oneMore = PageRequest.of(0, BLOCK_CAP + 1);
+        boolean capped;
+        if (!firstWhole.isEmpty() && !lastWhole.isEmpty()) {
+            capped = take(block, patients.findAllHoldingBothTokens(firstWhole, lastWhole, oneMore));
+            capped |= take(block, patients.findAllHoldingBothTokens(blockTokens(firstName), blockTokens(lastName),
+                oneMore));
+            capped |= take(block, patients.findAllHoldingToken(either, oneMore));
+        } else {
+            Set<String> near = new LinkedHashSet<>(blockTokens(firstName));
+            near.addAll(blockTokens(lastName));
+            capped = take(block, patients.findAllHoldingToken(either, oneMore));
+            capped |= take(block, patients.findAllHoldingToken(near, oneMore));
+        }
+        return new PatientNameBlock(List.copyOf(block.values()), capped);
+    }
+
+    /**
+     * Adds what was found to the block while it has room.
+     *
+     * @return {@code true} when there was more than the block could take
+     */
+    private static boolean take(Map<UUID, Patient> block, List<Patient> found) {
+        boolean more = found.size() > BLOCK_CAP;
+        for (Patient patient : found) {
+            if (!block.containsKey(patient.getId())) {
+                if (block.size() >= BLOCK_CAP) {
+                    return true;
+                }
+                block.put(patient.getId(), patient);
+            }
+        }
+        return more;
     }
 
     private static String start(String word, int letters) {

@@ -2,6 +2,7 @@ package com.example.hms.empi.probabilistic;
 
 import com.example.hms.model.Patient;
 import com.example.hms.payload.dto.empi.EmpiIdentityResponseDTO;
+import com.example.hms.repository.PatientNameBlock;
 import com.example.hms.repository.PatientRepository;
 import com.example.hms.service.empi.EmpiService;
 import org.junit.jupiter.api.BeforeEach;
@@ -69,8 +70,8 @@ class EmpiProbabilisticMatcherTest {
     void emptyWhenNoCandidates() {
         properties.setEnabled(true);
         lenient().when(patientRepository
-                .findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase(any(), any()))
-            .thenReturn(List.of());
+                .findNameBlock(any(), any()))
+            .thenReturn(new PatientNameBlock(List.of(), false));
         assertThat(matcher.findCandidates(sampleQuery())).isEmpty();
     }
 
@@ -81,8 +82,8 @@ class EmpiProbabilisticMatcherTest {
         UUID id = UUID.randomUUID();
         Patient p = patient(id, "Awa", "Diallo", LocalDate.of(1990, 1, 1), "F");
         when(patientRepository
-                .findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase(any(), any()))
-            .thenReturn(List.of(p));
+                .findNameBlock(any(), any()))
+            .thenReturn(new PatientNameBlock(List.of(p), false));
         // National-ID alias resolves to the SAME patient — boosts the
         // national-ID similarity to 1.0.
         when(empiService.findIdentityByAlias(any(), any()))
@@ -108,8 +109,8 @@ class EmpiProbabilisticMatcherTest {
         Patient p = patient(UUID.randomUUID(), "Awa", "Diallo",
             LocalDate.of(1985, 6, 12), "F");  // 5y off, different month
         when(patientRepository
-                .findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase(any(), any()))
-            .thenReturn(List.of(p));
+                .findNameBlock(any(), any()))
+            .thenReturn(new PatientNameBlock(List.of(p), false));
         // No alias match for the national ID — similarity 0.
         when(empiService.findIdentityByAlias(any(), any())).thenReturn(Optional.empty());
 
@@ -128,8 +129,8 @@ class EmpiProbabilisticMatcherTest {
         Patient p = patient(UUID.randomUUID(), "Awa", "Diallo",
             LocalDate.of(1990, 1, 15), "F"); // would score 1.0 unscoped
         when(patientRepository
-                .findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase(any(), any()))
-            .thenReturn(List.of(p));
+                .findNameBlock(any(), any()))
+            .thenReturn(new PatientNameBlock(List.of(p), false));
         when(empiService.findIdentityByAlias(any(), any())).thenReturn(Optional.empty());
         // Caller is pinned to a hospital the candidate is NOT registered at
         // (the fixture patient carries no hospital registrations).
@@ -149,8 +150,8 @@ class EmpiProbabilisticMatcherTest {
         Patient b = patient(UUID.randomUUID(), "Aua", "Diallo", LocalDate.of(1990, 1, 1), "F"); // slight typo
         Patient c = patient(UUID.randomUUID(), "Different", "Person", LocalDate.of(1970, 1, 1), "M");
         when(patientRepository
-                .findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase(any(), any()))
-            .thenReturn(List.of(c, b, a));  // out-of-order intentionally
+                .findNameBlock(any(), any()))
+            .thenReturn(new PatientNameBlock(List.of(c, b, a), false));  // out-of-order intentionally
         when(empiService.findIdentityByAlias(any(), any())).thenReturn(Optional.empty());
 
         List<EmpiCandidateMatchDTO> matches = matcher.findCandidates(sampleQuery());
@@ -169,8 +170,8 @@ class EmpiProbabilisticMatcherTest {
         properties.setMinScore(0.0);
         Patient p = patient(UUID.randomUUID(), "Awa", "Diallo", LocalDate.of(1990, 1, 1), "F");
         when(patientRepository
-                .findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase("Awa", ""))
-            .thenReturn(List.of(p));
+                .findNameBlock("Awa", ""))
+            .thenReturn(new PatientNameBlock(List.of(p), false));
 
         var q = new EmpiCandidateQueryDTO("Awa", null, null, null, null);
         assertThat(matcher.findCandidates(q)).hasSize(1);
@@ -183,8 +184,8 @@ class EmpiProbabilisticMatcherTest {
         properties.setMinScore(0.0);
         Patient p = patient(UUID.randomUUID(), "Awa", "Diallo", LocalDate.of(1990, 1, 1), "F");
         when(patientRepository
-                .findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase("", "Diallo"))
-            .thenReturn(List.of(p));
+                .findNameBlock("", "Diallo"))
+            .thenReturn(new PatientNameBlock(List.of(p), false));
 
         var q = new EmpiCandidateQueryDTO(null, "Diallo", null, null, null);
         assertThat(matcher.findCandidates(q)).hasSize(1);
@@ -208,7 +209,7 @@ class EmpiProbabilisticMatcherTest {
         assertThat(matches.get(0).patientId()).isEqualTo(id);
         // The name-prefix block must not be called when both names are blank.
         org.mockito.Mockito.verify(patientRepository, org.mockito.Mockito.never())
-            .findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase(any(), any());
+            .findNameBlock(any(), any());
     }
 
     @Test
@@ -221,8 +222,8 @@ class EmpiProbabilisticMatcherTest {
         Patient byName = patient(byNameId, "Awa", "Diallo", LocalDate.of(1990, 1, 1), "F");
         Patient byAlias = patient(byAliasId, "Other", "Person", LocalDate.of(1980, 5, 5), "M");
         when(patientRepository
-                .findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase(any(), any()))
-            .thenReturn(List.of(byName));
+                .findNameBlock(any(), any()))
+            .thenReturn(new PatientNameBlock(List.of(byName), false));
         when(empiService.findIdentityByAlias(any(), any()))
             .thenReturn(Optional.of(identity(byAliasId)));
         when(patientRepository.findById(byAliasId)).thenReturn(Optional.of(byAlias));
@@ -242,8 +243,8 @@ class EmpiProbabilisticMatcherTest {
         Patient b = patient(UUID.randomUUID(), "Aua", "Diallo", LocalDate.of(1990, 1, 1), "F");
         Patient c = patient(UUID.randomUUID(), "Aub", "Diallo", LocalDate.of(1990, 1, 1), "F");
         when(patientRepository
-                .findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase(any(), any()))
-            .thenReturn(List.of(a, b, c));
+                .findNameBlock(any(), any()))
+            .thenReturn(new PatientNameBlock(List.of(a, b, c), false));
         when(empiService.findIdentityByAlias(any(), any())).thenReturn(Optional.empty());
 
         matcher.findCandidates(sampleQuery());
@@ -262,8 +263,8 @@ class EmpiProbabilisticMatcherTest {
         properties.setMinScore(0.0);
         Patient nullId = patient(null, "Awa", "Diallo", LocalDate.of(1990, 1, 1), "F");
         when(patientRepository
-                .findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase(any(), any()))
-            .thenReturn(List.of(nullId));
+                .findNameBlock(any(), any()))
+            .thenReturn(new PatientNameBlock(List.of(nullId), false));
         when(empiService.findIdentityByAlias(any(), any())).thenReturn(Optional.empty());
 
         assertThat(matcher.findCandidates(sampleQuery())).isEmpty();
@@ -277,8 +278,8 @@ class EmpiProbabilisticMatcherTest {
         UUID id = UUID.randomUUID();
         Patient p = patient(id, " ", " ", LocalDate.of(1990, 1, 1), "F");
         when(patientRepository
-                .findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase(any(), any()))
-            .thenReturn(List.of(p));
+                .findNameBlock(any(), any()))
+            .thenReturn(new PatientNameBlock(List.of(p), false));
         when(empiService.findIdentityByAlias(any(), any())).thenReturn(Optional.empty());
 
         var matches = matcher.findCandidates(sampleQuery());
@@ -294,8 +295,8 @@ class EmpiProbabilisticMatcherTest {
         properties.setMinScore(0.0);
         Patient p = patient(UUID.randomUUID(), "Awa", "", LocalDate.of(1990, 1, 1), "F");
         when(patientRepository
-                .findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase(any(), any()))
-            .thenReturn(List.of(p));
+                .findNameBlock(any(), any()))
+            .thenReturn(new PatientNameBlock(List.of(p), false));
         when(empiService.findIdentityByAlias(any(), any())).thenReturn(Optional.empty());
 
         assertThat(matcher.findCandidates(sampleQuery()).get(0).displayName()).isEqualTo("Awa");
@@ -308,8 +309,8 @@ class EmpiProbabilisticMatcherTest {
         properties.setMinScore(0.0);
         Patient p = patient(UUID.randomUUID(), "", "Diallo", LocalDate.of(1990, 1, 1), "F");
         when(patientRepository
-                .findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase(any(), any()))
-            .thenReturn(List.of(p));
+                .findNameBlock(any(), any()))
+            .thenReturn(new PatientNameBlock(List.of(p), false));
         when(empiService.findIdentityByAlias(any(), any())).thenReturn(Optional.empty());
 
         assertThat(matcher.findCandidates(sampleQuery()).get(0).displayName()).isEqualTo("Diallo");
@@ -323,8 +324,8 @@ class EmpiProbabilisticMatcherTest {
         properties.setMaxCandidates(0);
         Patient p = patient(UUID.randomUUID(), "Awa", "Diallo", LocalDate.of(1990, 1, 1), "F");
         when(patientRepository
-                .findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase(any(), any()))
-            .thenReturn(List.of(p));
+                .findNameBlock(any(), any()))
+            .thenReturn(new PatientNameBlock(List.of(p), false));
         when(empiService.findIdentityByAlias(any(), any())).thenReturn(Optional.empty());
 
         assertThat(matcher.findCandidates(sampleQuery())).isEmpty();

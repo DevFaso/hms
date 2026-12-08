@@ -2,8 +2,10 @@ package com.example.hms.empi.probabilistic;
 
 import com.example.hms.enums.empi.EmpiAliasType;
 import com.example.hms.model.Patient;
+import com.example.hms.repository.PatientNameBlock;
 import com.example.hms.repository.PatientRepository;
 import com.example.hms.service.empi.EmpiService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -35,7 +37,7 @@ import java.util.UUID;
  * {@link EmpiProbabilisticProperties#getMaxCandidates()}.
  *
  * <p>Candidate generation today is a coarse name-prefix scan via
- * {@link PatientRepository#findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase}
+ * {@link PatientRepository#findNameBlock}
  * + an exact national-ID lookup via the EMPI alias index. A blocking
  * pass keyed on (last-name n-gram + DOB-year) is the named-but-deferred
  * follow-on once the labelled audit set is in place to tune blocking
@@ -51,6 +53,7 @@ import java.util.UUID;
  * row-25 IT pins.
  */
 @Service
+@Slf4j
 public class EmpiProbabilisticMatcher {
 
     // Weights are tuned starting points; the labelled audit set is the
@@ -135,9 +138,13 @@ public class EmpiProbabilisticMatcher {
         if (!isPresent(query.firstName()) && !isPresent(query.lastName())) return;
         String first = isPresent(query.firstName()) ? query.firstName().trim() : "";
         String last = isPresent(query.lastName()) ? query.lastName().trim() : "";
-        List<Patient> byName = patientRepository
-            .findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase(first, last);
-        for (Patient p : byName) {
+        PatientNameBlock block = patientRepository.findNameBlock(first, last);
+        if (block.capped()) {
+            // Counts only. The closest by name were taken first; the rest were not scored.
+            log.warn("EMPI name block cut: more patients share these names than are scored ({} scored)",
+                block.patients().size());
+        }
+        for (Patient p : block.patients()) {
             addUnique(p, seen, candidates);
         }
     }

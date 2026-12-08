@@ -528,25 +528,43 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
      * The patients whose first or last name contains the typed text (the EMPI matcher's name block and
      * the audit resource-name lookup).
      *
-     * <p>Read through the name search tokens: the patients one of whose name words starts with a word
-     * of either text, or with its first {@value com.example.hms.security.index.PatientSearchIndex#MIN_PREFIX}
-     * letters (so a spelling that differs after them is still a candidate for the scorer), newest
-     * first, at most {@value PatientIndexSearch#CANDIDATE_CAP}. A blank text names nobody.
+     * <p>Read through the name search tokens: see {@link #findNameBlock}, whose patients these are.
+     * A caller that has to know whether the block was cut asks {@link #findNameBlock} itself.
      */
     default List<Patient> findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase(String firstName,
                                                                                             String lastName) {
-        if (PatientIndexReads.on()) {
-            Set<String> tokens = new LinkedHashSet<>(PatientIndexSearch.blockTokens(firstName));
-            tokens.addAll(PatientIndexSearch.blockTokens(lastName));
-            return tokens.isEmpty() ? List.of() : findAllHoldingToken(tokens,
-                org.springframework.data.domain.PageRequest.of(0, PatientIndexSearch.CANDIDATE_CAP));
-        }
-        return plainFindByFirstNameContainingOrLastNameContaining(firstName, lastName);
+        return findNameBlock(firstName, lastName).patients();
     }
 
-    /** The patients that hold one of these name search tokens, newest first. */
-    @Query("SELECT p FROM Patient p WHERE " + HOLDS_TOKEN + ":tokens) ORDER BY p.createdAt DESC, p.id")
+    /**
+     * The EMPI matcher's name block: the patients to score against a first and a last name.
+     *
+     * <p>Read through the name search tokens, the closest by name first: with both names, the patients
+     * that hold a word of each, then those that hold a word starting like each (its first
+     * {@value com.example.hms.security.index.PatientSearchIndex#MIN_PREFIX} letters, so a spelling that
+     * differs after them is still scored), then those that hold a word of either; with one name, its
+     * words and the words that start like them. At most {@value PatientIndexSearch#BLOCK_CAP}, in the
+     * order of the patients' ids within a step, and the block says when it was cut. A blank text names
+     * nobody.
+     *
+     * <p>Compared with the columns, the block is everything the columns give and is never cut.
+     */
+    default PatientNameBlock findNameBlock(String firstName, String lastName) {
+        if (PatientIndexReads.on()) {
+            return PatientIndexSearch.nameBlock(this, firstName, lastName);
+        }
+        return new PatientNameBlock(plainFindByFirstNameContainingOrLastNameContaining(firstName, lastName), false);
+    }
+
+    /** The patients that hold one of these name search tokens, in the order of their ids. */
+    @Query("SELECT p FROM Patient p WHERE " + HOLDS_TOKEN + ":tokens) ORDER BY p.id")
     List<Patient> findAllHoldingToken(@Param("tokens") Collection<String> tokens, Pageable pageable);
+
+    /** The patients that hold one of these name search tokens and one of those, in the order of their ids. */
+    @Query("SELECT p FROM Patient p WHERE " + HOLDS_TOKEN + ":tokens)"
+        + " AND p.id IN (SELECT o.patientId FROM PatientSearchToken o WHERE o.token IN :others) ORDER BY p.id")
+    List<Patient> findAllHoldingBothTokens(@Param("tokens") Collection<String> tokens,
+                                           @Param("others") Collection<String> others, Pageable pageable);
 
     /** The patients at this e-mail address; read through the index, the whole address only. */
     default List<Patient> findByEmailContainingIgnoreCase(String email) {
