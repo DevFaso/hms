@@ -10,14 +10,18 @@ import {
 import { CommonModule } from '@angular/common';
 import { TranslateModule } from '@ngx-translate/core';
 import { LabCorrectionBadgeComponent } from '../../lab/shared/lab-correction-badge.component';
-import { PatientPortalService, LabResultSummary } from '../../services/patient-portal.service';
+import {
+  PatientPortalService,
+  LabResultHistory,
+  LabResultSummary,
+} from '../../services/patient-portal.service';
 import { LabResultPager } from '../lab-result-pager';
 import { focusWhenRendered } from '../../shared/a11y/focus-when-rendered';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
 import { localizeDecimals } from '../../shared/i18n/app-locale';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
-import { labTrend } from './lab-range-trend';
+import { labTrend, labTrendBeyondHistory } from './lab-range-trend';
 import { PatientLabRangeBarComponent } from './patient-lab-range-bar.component';
 import { PatientLabTrendComponent } from './patient-lab-trend.component';
 
@@ -61,14 +65,25 @@ export class MyLabResultsComponent implements OnInit {
    * list happens to show. Null until that read ends; if it fails, the rows on
    * the page stand in for it.
    */
-  private readonly history = signal<LabResultSummary[] | null>(null);
+  private readonly history = signal<LabResultHistory | null>(null);
   private historyAsked = false;
   /** The trend that ends at the open result; null while the history is read, or with under two points. */
   readonly trend = computed(() => {
     const id = this.expandedId();
     const history = this.history();
     const open = id ? this.results().find((r) => r.id === id) : undefined;
-    return open && history ? labTrend(open, history) : null;
+    if (!open || !history || labTrendBeyondHistory(open, history)) return null;
+    return labTrend(open, history.items);
+  });
+  /**
+   * The history was cut short and the open result is older than what was
+   * read: a note says its trend cannot be shown, rather than a partial one.
+   */
+  readonly trendTruncated = computed(() => {
+    const id = this.expandedId();
+    const history = this.history();
+    const open = id ? this.results().find((r) => r.id === id) : undefined;
+    return !!open && !open.isPending && !!history && labTrendBeyondHistory(open, history);
   });
 
   ngOnInit() {
@@ -110,8 +125,9 @@ export class MyLabResultsComponent implements OnInit {
     if (this.historyAsked) return;
     this.historyAsked = true;
     this.portal.getAllMyLabResults().subscribe({
-      next: (all) => this.history.set(all),
-      error: () => this.history.set(this.results()),
+      next: (history) => this.history.set(history),
+      // The rows shown stand in; they are a cut history when older ones remain to load.
+      error: () => this.history.set({ items: this.results(), truncated: this.pager.hasMore() }),
     });
   }
 

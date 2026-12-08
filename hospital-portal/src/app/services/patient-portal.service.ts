@@ -91,6 +91,12 @@ export const LAB_HISTORY_PAGE_SIZE = 99;
 /** The history stops here; a trend needs the ten latest results of one test, not a lifetime of rows. */
 export const LAB_HISTORY_MAX_PAGES = 10;
 
+/** The results a trend is drawn from, and whether older ones exist that were not read. */
+export interface LabResultHistory {
+  items: LabResultSummary[];
+  truncated: boolean;
+}
+
 /** One page of lab results, and whether an older one exists. */
 /** QA D1379: records per `/my-vitals` page. */
 export const VITALS_PAGE_SIZE = 10;
@@ -1528,9 +1534,10 @@ export class PatientPortalService {
    * Every lab result the patient can see, newest first: the pages of
    * {@link getMyLabResultsPage} read one after the other. The trend of a
    * result is drawn from these, so it never depends on how many rows the
-   * list happens to show. Stops after {@link LAB_HISTORY_MAX_PAGES} pages.
+   * list happens to show. Stops after `maxPages` pages, and then says so:
+   * `truncated` is true when older results exist that were not read.
    */
-  getAllMyLabResults(): Observable<LabResultSummary[]> {
+  getAllMyLabResults(maxPages = LAB_HISTORY_MAX_PAGES): Observable<LabResultHistory> {
     const read = (offset: number) =>
       this.getMyLabResultsPage(offset, LAB_HISTORY_PAGE_SIZE).pipe(
         map((page) => ({ page, offset })),
@@ -1539,11 +1546,15 @@ export class PatientPortalService {
       expand(({ page, offset }) =>
         page.hasMore &&
         page.items.length > 0 &&
-        offset + page.items.length < LAB_HISTORY_PAGE_SIZE * LAB_HISTORY_MAX_PAGES
+        offset + page.items.length < LAB_HISTORY_PAGE_SIZE * maxPages
           ? read(offset + page.items.length)
           : EMPTY,
       ),
-      reduce((all, { page }) => [...all, ...page.items], [] as LabResultSummary[]),
+      // The last page read decides: if it still had more, the read stopped short.
+      reduce(
+        (all, { page }) => ({ items: [...all.items, ...page.items], truncated: page.hasMore }),
+        { items: [], truncated: false } as LabResultHistory,
+      ),
     );
   }
 

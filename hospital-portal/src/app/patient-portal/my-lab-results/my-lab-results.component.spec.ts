@@ -4,6 +4,7 @@ import { Observable, of, throwError } from 'rxjs';
 import * as axe from 'axe-core';
 import { MyLabResultsComponent } from './my-lab-results.component';
 import {
+  LabResultHistory,
   LabResultPage,
   LabResultSummary,
   PatientPortalService,
@@ -41,7 +42,8 @@ describe('MyLabResultsComponent', () => {
   let pageFor: (offset: number) => Observable<LabResultPage> = (offset) =>
     of({ items: results.slice(offset, offset + 20), hasMore: results.length > offset + 20 });
   /** r95-m: the history a trend is drawn from; every result by default. */
-  let historyFor: () => Observable<LabResultSummary[]> = () => of(results);
+  let historyFor: () => Observable<LabResultHistory> = () =>
+    of({ items: results, truncated: false });
   let historyReads = 0;
   const mockPortalService = {
     getMyLabResultsPage: (offset: number) => pageFor(offset),
@@ -333,7 +335,7 @@ describe('MyLabResultsComponent', () => {
 
     beforeEach(() => {
       historyReads = 0;
-      historyFor = () => of(results);
+      historyFor = () => of({ items: results, truncated: false });
     });
 
     it('draws the bar with the server flag and the trend of the same test', async () => {
@@ -402,7 +404,7 @@ describe('MyLabResultsComponent', () => {
     it('draws the trend from every page, read once, not from the rows shown', async () => {
       const shown = [glucose('new', 20)];
       const everything = [...shown, glucose('page-3', 2), glucose('page-2', 9)];
-      historyFor = () => of(everything);
+      historyFor = () => of({ items: everything, truncated: false });
       const el = await render(shown);
       expect(historyReads).toBe(0);
 
@@ -431,6 +433,23 @@ describe('MyLabResultsComponent', () => {
       } finally {
         el.remove();
       }
+    });
+
+    it('says the trend cannot be shown when the history was cut before the open result', async () => {
+      // The read stopped at its cap: the open result is older than every row it holds.
+      historyFor = () => of({ items: [glucose('n1', 25), glucose('n2', 22)], truncated: true });
+      const el = await render([glucose('ancient', 3), glucose('n1', 25)]);
+
+      open(el, 'ancient');
+      expect(el.querySelector('[data-testid="lab-trend"]')).toBeNull();
+      expect(el.querySelector('[data-testid="trend-truncated"]')?.textContent).toContain(
+        'PORTAL.LAB_RESULTS.TREND_TRUNCATED',
+      );
+
+      // A result inside what was read keeps its trend.
+      open(el, 'n1');
+      expect(el.querySelector('[data-testid="trend-truncated"]')).toBeNull();
+      expect(el.querySelectorAll('[data-testid="trend-point"]').length).toBe(2);
     });
 
     it('falls back to the rows shown when the history cannot be read', async () => {

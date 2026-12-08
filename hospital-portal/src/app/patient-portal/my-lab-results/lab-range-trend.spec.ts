@@ -1,6 +1,9 @@
 import { LabResultSummary } from '../../services/patient-portal.service';
 import {
   comparableLabRange,
+  fallbackTrendAxis,
+  labTrendAxis,
+  labTrendBeyondHistory,
   exactLabNumber,
   labFlagTone,
   labRangeBar,
@@ -88,6 +91,9 @@ describe('labFlagTone', () => {
     expect(labFlagTone('NORMAL')).toBe('normal');
     expect(labFlagTone('ABNORMAL_LOW')).toBe('low');
     expect(labFlagTone('ABNORMAL_HIGH')).toBe('high');
+    // The server can also send the bare direction.
+    expect(labFlagTone('LOW')).toBe('low');
+    expect(labFlagTone('HIGH')).toBe('high');
     expect(labFlagTone('ABNORMAL')).toBe('abnormal');
     expect(labFlagTone('CRITICAL')).toBe('critical');
     for (const status of ['UNKNOWN', 'QUALITATIVE', 'PENDING', '', null, undefined]) {
@@ -238,5 +244,46 @@ describe('labTrend', () => {
     });
     expect(labTrend(lab({ referenceRange: '' }), others)?.band).toBeNull();
     expect(labTrend(lab({ referenceRange: '70 - 110 mg/dL' }), others)?.band).toBeNull();
+  });
+});
+
+describe('labTrendAxis', () => {
+  const hba1c = (id: string, day: number) =>
+    earlier(id, day, { testCode: 'HBA1C', result: '6.5', unit: '%', referenceRange: '' });
+
+  it('all-equal values with no band stay inside the axis, with or without a round one', () => {
+    const trend = labTrend(hba1c('b', 20), [hba1c('a', 5)]);
+    expect(trend?.band).toBeNull();
+    for (const axis of [labTrendAxis(trend!), labTrendAxis(trend!, () => null)]) {
+      expect(axis.min).toBeLessThan(6.5);
+      expect(axis.max).toBeGreaterThan(6.5);
+    }
+    const fallback = labTrendAxis(trend!, () => null);
+    expect(fallback.min).toBeCloseTo(5.85);
+    expect(fallback.max).toBeCloseTo(7.15);
+  });
+
+  it('the fallback pads a zero by one and keeps distinct values as they are', () => {
+    expect(fallbackTrendAxis([0, 0])).toEqual({ min: -1, max: 1, decimals: 2, ticks: [-1, 1] });
+    expect(fallbackTrendAxis([2, 8, 5])).toEqual({ min: 2, max: 8, decimals: 2, ticks: [2, 8] });
+    const negative = fallbackTrendAxis([-4]);
+    expect(negative.min).toBeCloseTo(-4.4);
+    expect(negative.max).toBeCloseTo(-3.6);
+  });
+});
+
+describe('labTrendBeyondHistory', () => {
+  const read = [earlier('n1', 25), earlier('n2', 22)];
+
+  it('is true only when the history was cut and the result is at or before its oldest row', () => {
+    expect(labTrendBeyondHistory(earlier('old', 3), { items: read, truncated: true })).toBeTrue();
+    expect(labTrendBeyondHistory(earlier('edge', 22), { items: read, truncated: true })).toBeTrue();
+    expect(labTrendBeyondHistory(earlier('new', 24), { items: read, truncated: true })).toBeFalse();
+    expect(labTrendBeyondHistory(earlier('old', 3), { items: read, truncated: false })).toBeFalse();
+  });
+
+  it('the oldest row read is itself at the edge of a cut history', () => {
+    expect(labTrendBeyondHistory(read[1], { items: read, truncated: true })).toBeTrue();
+    expect(labTrendBeyondHistory(read[0], { items: read, truncated: true })).toBeFalse();
   });
 });

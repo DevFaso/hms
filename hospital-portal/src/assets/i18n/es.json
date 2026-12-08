@@ -7273,7 +7273,8 @@
       "TREND_CAPTION": "Sus resultados anteriores de este análisis, del más antiguo al más reciente",
       "TREND_CHART_LABEL": "Gráfico de la evolución de sus resultados de este análisis; cada valor y su fecha figuran en la lista siguiente.",
       "TREND_BAND_NOTE": "La zona sombreada corresponde a los valores de referencia de este resultado.",
-      "TREND_VALUES": "Valores del gráfico"
+      "TREND_VALUES": "Valores del gráfico",
+      "TREND_TRUNCATED": "Este resultado es demasiado antiguo para mostrar aquí su evolución."
     },
     "VISITS": {
       "PENDING_SIGNATURE": "No finalizado — pendiente de la firma del profesional",

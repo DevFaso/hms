@@ -1,4 +1,5 @@
 import { LabResultSummary } from '../../services/patient-portal.service';
+import { niceAxis } from '../../lab/shared/result-evolution';
 import { serverInstant } from '../../shared/date-utils';
 
 /**
@@ -201,6 +202,60 @@ function trendPoint(lab: LabResultSummary): LabTrendPoint | null {
 }
 
 const trimmed = (text: string | null | undefined) => (text ?? '').trim();
+
+/**
+ * The history was cut short (older results exist that were not read) and the
+ * selected result is dated at or before the oldest one read: its earlier
+ * results are missing, so no trend is drawn from what is left.
+ */
+export function labTrendBeyondHistory(
+  selected: LabResultSummary,
+  history: { items: LabResultSummary[]; truncated: boolean },
+): boolean {
+  if (!history.truncated) return false;
+  const date = trendDate(selected);
+  const time = date ? serverInstant(date).getTime() : NaN;
+  if (!Number.isFinite(time)) return false;
+  let oldest = Infinity;
+  for (const row of history.items) {
+    if (row.id === selected.id) continue;
+    const rowDate = trendDate(row);
+    const rowTime = rowDate ? serverInstant(rowDate).getTime() : NaN;
+    if (Number.isFinite(rowTime) && rowTime < oldest) oldest = rowTime;
+  }
+  return time <= oldest;
+}
+
+export interface LabTrendAxis {
+  min: number;
+  max: number;
+  decimals: number;
+  ticks: number[];
+}
+
+/**
+ * An axis built around the values themselves, for when no round one exists:
+ * equal values get a margin of a tenth of the value (1 when the value is 0),
+ * so a point is never drawn off the chart.
+ */
+export function fallbackTrendAxis(values: number[]): LabTrendAxis {
+  let min = Math.min(...values);
+  let max = Math.max(...values);
+  if (!(max > min)) {
+    const pad = Math.abs(min) * 0.1 || 1;
+    max = min + pad;
+    min -= pad;
+  }
+  return { min, max, decimals: 2, ticks: [min, max] };
+}
+
+/** The value axis of a trend: round ticks covering the points and the limits of the shaded range. */
+export function labTrendAxis(trend: LabTrend, round: typeof niceAxis = niceAxis): LabTrendAxis {
+  const values = trend.points.map((p) => p.value);
+  if (trend.band?.low != null) values.push(trend.band.low);
+  if (trend.band?.high != null) values.push(trend.band.high);
+  return round(Math.min(...values), Math.max(...values)) ?? fallbackTrendAxis(values);
+}
 
 /**
  * The trend that ends at `selected`: the patient's released results with the

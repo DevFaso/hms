@@ -1,13 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { LabCorrectionBadgeComponent } from '../../lab/shared/lab-correction-badge.component';
-import { niceAxis } from '../../lab/shared/result-evolution';
 import { formatDecimal } from '../../shared/i18n/app-locale';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
 import { LabValuePipe } from '../../shared/pipes/lab-value.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
-import { LabTrend } from './lab-range-trend';
+import { LabTrend, labTrendAxis } from './lab-range-trend';
 
 /** The plot area inside the 360 × 190 drawing. */
 const LEFT = 48;
@@ -211,21 +210,7 @@ export class PatientLabTrendComponent {
   readonly right = RIGHT;
 
   /** Round ticks covering the points and the limits of the shaded range. */
-  readonly axis = computed(() => {
-    const { points, band } = this.trend();
-    const values = points.map((p) => p.value);
-    if (band?.low != null) values.push(band.low);
-    if (band?.high != null) values.push(band.high);
-    return (
-      niceAxis(Math.min(...values), Math.max(...values)) ?? {
-        min: 0,
-        max: 1,
-        step: 1,
-        decimals: 0,
-        ticks: [0, 1],
-      }
-    );
-  });
+  readonly axis = computed(() => labTrendAxis(this.trend()));
 
   /** The shaded range; a half-open one runs to the edge of the plot. */
   readonly bandBox = computed(() => {

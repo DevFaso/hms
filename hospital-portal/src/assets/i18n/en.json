@@ -7273,7 +7273,8 @@
       "TREND_CAPTION": "Your earlier results for this test, oldest to newest",
       "TREND_CHART_LABEL": "Chart of how your results for this test have changed; each value and its date are in the list below.",
       "TREND_BAND_NOTE": "The shaded area shows the reference range of this result.",
-      "TREND_VALUES": "Values on the chart"
+      "TREND_VALUES": "Values on the chart",
+      "TREND_TRUNCATED": "This result is too old for its trend to be shown here."
     },
     "VISITS": {
       "PENDING_SIGNATURE": "Not finalised — awaiting the clinician’s signature",
