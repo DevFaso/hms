@@ -550,11 +550,42 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
      * <p>Compared with the columns, the block is everything the columns give and is never cut.
      */
     default PatientNameBlock findNameBlock(String firstName, String lastName) {
+        return findNameBlock(firstName, lastName, null);
+    }
+
+    /**
+     * {@link #findNameBlock(String, String)} for a caller that keeps only the patients of one hospital.
+     *
+     * <p>Read through the name search tokens, the block is taken among the patients with an active
+     * registration at that hospital, so its {@value PatientIndexSearch#BLOCK_CAP} places go to patients
+     * the caller can use. Compared with the columns, the block is everything the columns give, at every
+     * hospital, as it always was: the caller keeps its own.
+     *
+     * @param hospitalId the hospital whose patients the caller keeps; {@code null} for every hospital
+     */
+    default PatientNameBlock findNameBlock(String firstName, String lastName, UUID hospitalId) {
         if (PatientIndexReads.on()) {
-            return PatientIndexSearch.nameBlock(this, firstName, lastName);
+            return PatientIndexSearch.nameBlock(this, firstName, lastName, hospitalId);
         }
         return new PatientNameBlock(plainFindByFirstNameContainingOrLastNameContaining(firstName, lastName), false);
     }
+
+    /** An active registration of the patient at the hospital. */
+    String REGISTERED_AT = " AND EXISTS (SELECT 1 FROM PatientHospitalRegistration r WHERE r.patient.id = p.id"
+        + " AND r.active = true AND r.hospital.id = :hospitalId)";
+
+    /** {@link #findAllHoldingToken} among the patients with an active registration at the hospital. */
+    @Query("SELECT p FROM Patient p WHERE " + HOLDS_TOKEN + ":tokens)" + REGISTERED_AT + " ORDER BY p.id")
+    List<Patient> findAllHoldingTokenAt(@Param("tokens") Collection<String> tokens,
+                                        @Param("hospitalId") UUID hospitalId, Pageable pageable);
+
+    /** {@link #findAllHoldingBothTokens} among the patients with an active registration at the hospital. */
+    @Query("SELECT p FROM Patient p WHERE " + HOLDS_TOKEN + ":tokens)"
+        + " AND p.id IN (SELECT o.patientId FROM PatientSearchToken o WHERE o.token IN :others)"
+        + REGISTERED_AT + " ORDER BY p.id")
+    List<Patient> findAllHoldingBothTokensAt(@Param("tokens") Collection<String> tokens,
+                                             @Param("others") Collection<String> others,
+                                             @Param("hospitalId") UUID hospitalId, Pageable pageable);
 
     /** The patients that hold one of these name search tokens, in the order of their ids. */
     @Query("SELECT p FROM Patient p WHERE " + HOLDS_TOKEN + ":tokens) ORDER BY p.id")

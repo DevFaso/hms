@@ -89,13 +89,15 @@ public class EmpiProbabilisticMatcher {
         if (!properties.isEnabled() || query == null) return Collections.emptyList();
 
         UUID nationalIdMatch = resolveNationalIdAliasOnce(query);
-        List<Patient> candidates = collectCandidates(query, nationalIdMatch);
-
         // ── Tenant isolation (empi-identity skill: "scope the matcher to a
         // single hospital's PatientHospitalRegistration set"). Null scope =
         // super-admin unscoped; scoped callers never see cross-hospital
-        // demographics in the candidate list. ──
+        // demographics in the candidate list. The name block is asked for
+        // that hospital, so its places go to patients that pass the filter
+        // below; the filter stays, for the block read from the columns and
+        // for the national-id candidate. ──
         UUID activeHospitalId = roleValidator.requireActiveHospitalId();
+        List<Patient> candidates = collectCandidates(query, nationalIdMatch, activeHospitalId);
         if (activeHospitalId != null) {
             candidates = candidates.stream()
                 .filter(candidate -> candidate.isRegisteredInHospital(activeHospitalId))
@@ -119,10 +121,11 @@ public class EmpiProbabilisticMatcher {
             .orElse(null);
     }
 
-    private List<Patient> collectCandidates(EmpiCandidateQueryDTO query, UUID nationalIdMatch) {
+    private List<Patient> collectCandidates(EmpiCandidateQueryDTO query, UUID nationalIdMatch,
+                                            UUID activeHospitalId) {
         Set<UUID> seen = new HashSet<>();
         List<Patient> candidates = new ArrayList<>();
-        addNamePrefixBlock(query, seen, candidates);
+        addNamePrefixBlock(query, activeHospitalId, seen, candidates);
         addNationalIdAliasBlock(nationalIdMatch, seen, candidates);
         return candidates;
     }
@@ -133,12 +136,12 @@ public class EmpiProbabilisticMatcher {
      * analysis is available.
      */
     private void addNamePrefixBlock(
-        EmpiCandidateQueryDTO query, Set<UUID> seen, List<Patient> candidates
+        EmpiCandidateQueryDTO query, UUID activeHospitalId, Set<UUID> seen, List<Patient> candidates
     ) {
         if (!isPresent(query.firstName()) && !isPresent(query.lastName())) return;
         String first = isPresent(query.firstName()) ? query.firstName().trim() : "";
         String last = isPresent(query.lastName()) ? query.lastName().trim() : "";
-        PatientNameBlock block = patientRepository.findNameBlock(first, last);
+        PatientNameBlock block = patientRepository.findNameBlock(first, last, activeHospitalId);
         if (block.capped()) {
             // Counts only. The closest by name were taken first; the rest were not scored.
             log.warn("EMPI name block cut: more patients share these names than are scored ({} scored)",

@@ -191,8 +191,13 @@ public final class PatientIndexSearch {
      * Within a step the order is the patients' ids: no step prefers the newest records.
      *
      * <p>The block says when a step had more patients than it could take.
+     *
+     * <p>With a hospital, every step is taken among the patients with an active registration at that
+     * hospital: a caller that keeps only its hospital's patients is not given a block filled with
+     * another's.
      */
-    static PatientNameBlock nameBlock(PatientRepository patients, String firstName, String lastName) {
+    static PatientNameBlock nameBlock(PatientRepository patients, String firstName, String lastName,
+                                      UUID hospitalId) {
         Set<String> firstWhole = wholeTokens(firstName);
         Set<String> lastWhole = wholeTokens(lastName);
         Set<String> either = new LinkedHashSet<>(firstWhole);
@@ -204,17 +209,31 @@ public final class PatientIndexSearch {
         Pageable oneMore = PageRequest.of(0, BLOCK_CAP + 1);
         boolean capped;
         if (!firstWhole.isEmpty() && !lastWhole.isEmpty()) {
-            capped = take(block, patients.findAllHoldingBothTokens(firstWhole, lastWhole, oneMore));
-            capped |= take(block, patients.findAllHoldingBothTokens(blockTokens(firstName), blockTokens(lastName),
+            capped = take(block, holdingBoth(patients, firstWhole, lastWhole, hospitalId, oneMore));
+            capped |= take(block, holdingBoth(patients, blockTokens(firstName), blockTokens(lastName), hospitalId,
                 oneMore));
-            capped |= take(block, patients.findAllHoldingToken(either, oneMore));
+            capped |= take(block, holding(patients, either, hospitalId, oneMore));
         } else {
             Set<String> near = new LinkedHashSet<>(blockTokens(firstName));
             near.addAll(blockTokens(lastName));
-            capped = take(block, patients.findAllHoldingToken(either, oneMore));
-            capped |= take(block, patients.findAllHoldingToken(near, oneMore));
+            capped = take(block, holding(patients, either, hospitalId, oneMore));
+            capped |= take(block, holding(patients, near, hospitalId, oneMore));
         }
         return new PatientNameBlock(List.copyOf(block.values()), capped);
+    }
+
+    /** The holders of one of the tokens: at the hospital when one is given, anywhere otherwise. */
+    private static List<Patient> holding(PatientRepository patients, Collection<String> tokens, UUID hospitalId,
+                                         Pageable page) {
+        return hospitalId == null ? patients.findAllHoldingToken(tokens, page)
+            : patients.findAllHoldingTokenAt(tokens, hospitalId, page);
+    }
+
+    /** The holders of one of these tokens and one of those: at the hospital when one is given. */
+    private static List<Patient> holdingBoth(PatientRepository patients, Collection<String> tokens,
+                                             Collection<String> others, UUID hospitalId, Pageable page) {
+        return hospitalId == null ? patients.findAllHoldingBothTokens(tokens, others, page)
+            : patients.findAllHoldingBothTokensAt(tokens, others, hospitalId, page);
     }
 
     /**

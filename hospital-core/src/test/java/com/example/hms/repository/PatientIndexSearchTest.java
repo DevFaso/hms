@@ -498,6 +498,35 @@ class PatientIndexSearchTest {
         assertThat(patients.findNameBlock(" ", "").patients()).isEmpty();
     }
 
+    @Test
+    @DisplayName("asked for a hospital, the block is taken among that hospital's patients: more than it holds at another hospital do not take its one")
+    void theBlockIsTakenAmongTheCallersHospital() {
+        for (int i = 0; i < PatientIndexSearch.BLOCK_CAP + 20; i++) {
+            fixture.patient(elsewhere, "Aminata", null, "Ouédraogo", "+2267530" + String.format("%04d", i), null);
+        }
+        UUID ours = fixture.patient(here, "Aminata", null, "Ouedraogo", "+22675400000", null);
+        UUID left = fixture.patient(here, "Aminata", null, "Ouédraogo", "+22675400001", null);
+        registrations.findAll().stream().filter(r -> r.getPatient().getId().equals(left))
+            .forEach(r -> {
+                r.setActive(false);
+                registrations.save(r);
+            });
+
+        PatientNameBlock atOurs = patients.findNameBlock("Aminata", "Ouédraogo", here.getId());
+
+        assertThat(atOurs.patients()).extracting(Patient::getId)
+            .as("both names here, then the other holder of the family name here; nobody from elsewhere, nobody"
+                + " whose registration here is closed")
+            .containsExactly(ours, salifAwa);
+        assertThat(atOurs.capped()).as("nothing was cut among this hospital's patients").isFalse();
+
+        PatientNameBlock everywhere = patients.findNameBlock("Aminata", "Ouédraogo", null);
+        assertThat(everywhere.patients()).hasSize(PatientIndexSearch.BLOCK_CAP);
+        assertThat(everywhere.capped()).isTrue();
+        assertThat(patients.findNameBlock("", "Kaboré", elsewhere.getId()).patients()).extracting(Patient::getId)
+            .containsExactly(elsewhereKabore);
+    }
+
     // ── The duplicate check ───────────────────────────────────────────────
 
     /** What the registration desk's duplicate check asks of the repository, for one typed identity. */
