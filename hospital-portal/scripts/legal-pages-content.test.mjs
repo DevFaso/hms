@@ -59,7 +59,7 @@ test('each legal page names e-Keneya and is marked provisional, in French and in
   const frame = read('src/app/legal/legal-page.ts');
   assert.match(frame, /Version provisoire — en attente de relecture juridique/);
   assert.match(frame, /Provisional version — pending legal review/);
-  assert.match(frame, /fr: '6 décembre 2026'/);
+  assert.match(frame, /fr: '8 décembre 2026'/);
 });
 
 test('the privacy policy states the minors rule (13 / 15 / 18) and no other age limit', () => {
