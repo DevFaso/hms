@@ -81,7 +81,7 @@ struct NotificationRow: View {
                     .foregroundColor(notification.isRead ? .secondary : .primary)
                 Text(notification.message ?? "")
                     .font(.caption).foregroundColor(.secondary).lineLimit(2)
-                Text(notification.createdAt ?? "").font(.caption2).foregroundColor(.secondary)
+                Text(notification.createdAt.map(PatientDate.dayTime) ?? "").font(.caption2).foregroundColor(.secondary)
             }
         }
         .padding(.vertical, 4)
@@ -236,7 +236,7 @@ struct HealthRecordsView: View {
             if let mrn = profile?.mrn, !mrn.isEmpty {
                 Text(String(format: "mrn_format".localized, mrn)).font(.subheadline)
             }
-            let details = [profile?.dateOfBirth.map { String(format: "dob_format".localized, String($0.prefix(10))) },
+            let details = [profile?.dateOfBirth.map { String(format: "dob_format".localized, PatientDate.calendarDay($0)) },
                            EnumLabel.label(.gender, profile?.gender, rawFallback: true)]
                 .compactMap { $0 }
                 .filter { !$0.isEmpty }
@@ -268,7 +268,7 @@ struct HealthRecordsView: View {
         List {
             if let profile = vm.summary?.profile {
                 Section("personal_information".localized) {
-                    if let dob = profile.dateOfBirth { HStack { Text("date_of_birth".localized).foregroundColor(.secondary); Spacer(); Text(RecordDateTime.calendarDay(dob)) } }
+                    if let dob = profile.dateOfBirth { HStack { Text("date_of_birth".localized).foregroundColor(.secondary); Spacer(); Text(PatientDate.calendarDay(dob)) } }
                     if let gender = profile.gender { HStack { Text("gender".localized).foregroundColor(.secondary); Spacer(); Text(EnumLabel.text(.gender, gender, rawFallback: true)) } }
                 }
             }
@@ -404,7 +404,7 @@ struct HealthRecordsView: View {
                             Text(String(format: "screen_by".localized, provider)).font(.caption).foregroundColor(.secondary)
                         }
                         if let date = imm.dateAdministered {
-                            Text(RecordDateTime.day(date)).font(.caption2).foregroundColor(.secondary)
+                            Text(PatientDate.day(date)).font(.caption2).foregroundColor(.secondary)
                         }
                     }
                     .padding(.vertical, 4)
@@ -437,7 +437,7 @@ struct HealthRecordsView: View {
                         SourceLine(parts: [plan.doctorName.map { String(format: "created_by_format".localized, $0) }, plan.hospitalName])
                         if let timeline = plan.timelineSummary { LabeledContent("record_treatment_plan_timeline".localized, value: timeline) }
                         if let followUp = plan.followUpSummary { LabeledContent("record_treatment_plan_follow_up".localized, value: followUp) }
-                        let dates = [plan.startDate, plan.endDate].compactMap { $0?.prefix(10) }
+                        let dates = [plan.startDate, plan.endDate].compactMap { $0.map(PatientDate.day) }
                         if !dates.isEmpty {
                             Text(dates.joined(separator: " - ")).font(.caption2).foregroundColor(.secondary)
                         }
@@ -475,13 +475,13 @@ struct HealthRecordsView: View {
                                            EnumLabel.label(.referralUrgency, referral.urgency)])
                         if let type = EnumLabel.label(.referralType, referral.referralType) { Text(type) }
                         if let time = referral.scheduledAppointmentAt {
-                            LabeledContent("record_referral_appointment".localized, value: time)
+                            LabeledContent("record_referral_appointment".localized, value: PatientDate.dayTime(time))
                         }
                         if let location = referral.appointmentLocation {
                             LabeledContent("record_referral_appointment_location".localized, value: location)
                         }
                         if let date = referral.referralDate {
-                            Text(String(date.prefix(10))).font(.caption2).foregroundColor(.secondary)
+                            Text(PatientDate.day(date)).font(.caption2).foregroundColor(.secondary)
                         }
                     }
                     .padding(.vertical, 4)

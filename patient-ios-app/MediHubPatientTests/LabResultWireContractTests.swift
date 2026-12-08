@@ -47,7 +47,9 @@ final class LabResultWireContractTests: XCTestCase {
         XCTAssertEqual(lab.orderedBy, "Dr Awa Traore")
         XCTAssertEqual(lab.performedBy, "Moussa Diarra")
         XCTAssertEqual(lab.category, "HAEMATOLOGY")
-        XCTAssertEqual(lab.notes, "Repeat in two weeks")
+        // The laboratory's free-text note is not the patient's to read (the
+        // web page does not show it): the model has no field to hold it.
+        XCTAssertFalse(Mirror(reflecting: lab).children.contains { $0.label == "notes" })
         XCTAssertEqual(lab.hospitalName, "Hopital Gabriel Toure")
 
         XCTAssertEqual(lab.valueWithUnit, "11.2 g/dL")

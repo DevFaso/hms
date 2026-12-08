@@ -38,8 +38,16 @@ struct LabResultDTO: Codable, Identifiable {
     /// trim().toUpperCase() and the set is hospital-configured, so there is no
     /// closed list to localize it against.
     let category: String?
-    let notes: String?
+    /// `notes` is deliberately not mapped. It is the laboratory's own
+    /// free-text note on the result, the web portal does not show it to the
+    /// patient, and a field the model does not decode cannot reach a screen.
     let hospitalName: String?
+    /// QA D1016: this result corrects one the laboratory had already
+    /// released; the portal marks it and so does the app.
+    let corrected: Bool?
+    /// No configured reference range is in this result's unit, so nothing
+    /// compared the value with the range. No range bar is drawn then.
+    let unitMismatch: Bool?
 
     var statusEnum: LabResultStatus { LabResultStatus(wire: status) }
 

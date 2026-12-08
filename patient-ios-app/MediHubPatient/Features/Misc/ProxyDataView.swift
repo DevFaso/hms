@@ -114,7 +114,7 @@ struct ProxyDataView: View {
                 List(vm.appointments) { appt in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(appt.staffName ?? "—").font(.headline)
-                        Text([appt.appointmentDate, appt.startTime].compactMap { $0 }.joined(separator: " · "))
+                        Text([appt.appointmentDate.map(PatientDate.day), appt.startTime.map(PatientDate.time)].compactMap { $0 }.joined(separator: " · "))
                             .font(.subheadline).foregroundColor(.secondary)
                         if let hospital = appt.hospitalName {
                             Text(hospital).font(.caption).foregroundColor(.secondary)
@@ -168,7 +168,7 @@ struct ProxyDataView: View {
             if let profile = summary.profile {
                 Section("proxy_data_patient".localized) {
                     LabeledContent("name".localized, value: profile.fullName)
-                    if let dob = profile.dateOfBirth { LabeledContent("date_of_birth".localized, value: dob) }
+                    if let dob = profile.dateOfBirth { LabeledContent("date_of_birth".localized, value: PatientDate.calendarDay(dob)) }
                     RecordIdentity(profile: profile, showHospitalNumbers: false)
                 }
             }

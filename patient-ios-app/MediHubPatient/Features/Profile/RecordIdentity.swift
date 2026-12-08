@@ -11,7 +11,7 @@ struct RecordIdentity: View {
         if let confirmed = profile.confirmedGroup {
             LabeledContent("blood_type".localized, value: confirmed)
             Text(["record_blood_confirmed".localized, profile.bloodGroup?.confirmedHospitalName,
-                  profile.bloodGroup?.confirmedAt].compactMap { $0 }.joined(separator: " · "))
+                  profile.bloodGroup?.confirmedAt.map(PatientDate.day)].compactMap { $0 }.joined(separator: " · "))
             if let conflicting = profile.conflictingGroup {
                 Text(String(format: "record_blood_conflict".localized, conflicting)).foregroundStyle(.red)
             }

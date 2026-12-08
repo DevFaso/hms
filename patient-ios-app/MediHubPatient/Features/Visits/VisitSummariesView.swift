@@ -197,7 +197,7 @@ struct VisitSummaryCard: View {
 
             VStack(alignment: .trailing, spacing: 6) {
                 if let date = summary.dischargeDate ?? summary.dischargeTime {
-                    Text(formatDate(String(date.prefix(10))))
+                    Text(formatDate(date))
                         .font(.caption.weight(.medium))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
@@ -399,7 +399,7 @@ struct VisitSummaryCard: View {
                             Text(name).font(.subheadline.weight(.medium))
                         }
                         if let date = appt.appointmentDate {
-                            Text(formatDate(String(date.prefix(10))))
+                            Text(formatDate(date))
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
@@ -418,11 +418,7 @@ struct VisitSummaryCard: View {
     // MARK: - Helpers
 
     private func formatDate(_ iso: String) -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        guard let date = formatter.date(from: iso) else { return iso }
-        formatter.dateFormat = "MMM d, yyyy"
-        return formatter.string(from: date)
+        PatientDate.day(iso)
     }
 }
 
@@ -544,12 +540,12 @@ private struct VisitDocumentView: View {
                     if let doc = document {
                         if doc.pendingSignature == true { Text("patient_summary_pending".localized) }
                         section("visit_document_patient", doc.patientName)
-                        section("visit_document_birth", doc.patientDateOfBirth)
+                        section("visit_document_birth", doc.patientDateOfBirth.map(PatientDate.calendarDay))
                         section("visit_document_mrn", doc.patientMrn)
                         if let confirmed = doc.confirmedGroup {
                             section("visit_document_blood", confirmed)
                             Text(["visit_document_confirmed".localized, doc.patientBloodGroup?.confirmedHospitalName,
-                                  doc.patientBloodGroup?.confirmedAt].compactMap { $0 }.joined(separator: " · "))
+                                  doc.patientBloodGroup?.confirmedAt.map(PatientDate.day)].compactMap { $0 }.joined(separator: " · "))
                             if let conflicting = doc.conflictingGroup {
                                 Text(String(format: "visit_document_discrepancy".localized, conflicting))
                                     .foregroundStyle(.red)
@@ -557,7 +553,7 @@ private struct VisitDocumentView: View {
                         } else if let declared = doc.declaredGroup {
                             section("visit_document_blood", [declared, "visit_document_declared".localized].joined(separator: " · "))
                         }
-                        section("visit_document_date", doc.visitDate)
+                        section("visit_document_date", doc.visitDate.map(PatientDate.day))
                         if let social = doc.socialHistory {
                             section("visit_document_tobacco", social.tobaccoUse.map { ($0 ? "visit_document_yes" : "visit_document_no").localized })
                             section("visit_document_alcohol", social.alcoholUse.map { ($0 ? "visit_document_yes" : "visit_document_no").localized })
@@ -568,8 +564,8 @@ private struct VisitDocumentView: View {
                         section("visit_document_hospital", doc.hospitalName)
                         section("visit_document_department", doc.departmentName)
                         section("visit_document_provider", doc.providerName)
-                        section("visit_document_signature", [doc.signedByName, doc.signedAt].compactMap { $0 }.joined(separator: " · "))
-                        section("visit_document_follow_up", [doc.followUpAppointmentDate, doc.followUpAppointmentTime, doc.followUpDepartmentName, doc.followUpClinicianName].compactMap { $0 }.joined(separator: " · "))
+                        section("visit_document_signature", [doc.signedByName, doc.signedAt.map(PatientDate.dayTime)].compactMap { $0 }.joined(separator: " · "))
+                        section("visit_document_follow_up", [doc.followUpAppointmentDate.map(PatientDate.day), doc.followUpAppointmentTime.map(PatientDate.time), doc.followUpDepartmentName, doc.followUpClinicianName].compactMap { $0 }.joined(separator: " · "))
                         section("visit_document_contact", [doc.departmentPhone, doc.hospitalPhone].compactMap { $0 }.joined(separator: " · "))
                         section("visit_document_allergy", doc.allergies?.map { row in
                             [row.allergen, row.reaction, row.severity].compactMap { $0 }.joined(separator: " · ")
@@ -578,13 +574,13 @@ private struct VisitDocumentView: View {
                             [row.condition, row.status].compactMap { $0 }.joined(separator: " · ")
                         }.joined(separator: "\n"))
                         section("visit_document_surgical", doc.surgicalHistory?.map { row in
-                            [row.procedure, row.date].compactMap { $0 }.joined(separator: " · ")
+                            [row.procedure, row.date.map(PatientDate.day)].compactMap { $0 }.joined(separator: " · ")
                         }.joined(separator: "\n"))
                         section("visit_document_family", doc.familyHistory?.map { row in
                             [row.relationship, row.condition].compactMap { $0 }.joined(separator: " · ")
                         }.joined(separator: "\n"))
                         section("visit_document_addenda", doc.noteAddenda?.filter { $0.signedAt != nil }.map { row in
-                            [row.content, row.authorName, row.authorCredentials, row.signedAt].compactMap { $0 }.joined(separator: " · ")
+                            [row.content, row.authorName, row.authorCredentials, row.signedAt.map(PatientDate.dayTime)].compactMap { $0 }.joined(separator: " · ")
                         }.joined(separator: "\n"))
                         section("visit_document_diagnoses", doc.dischargeDiagnoses?.joined(separator: "\n"))
                         section("visit_document_chief_complaint", doc.chiefComplaint)
@@ -681,7 +677,7 @@ private struct VisitVitalSigns: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("visit_document_vitals".localized).font(.headline)
             if vitals.flagged == true { Text("visit_document_vitals_flagged".localized) }
-            if let recorded = vitals.recordedAt { Text("visit_document_recorded_at".localized + " " + recorded) }
+            if let recorded = vitals.recordedAt { Text("visit_document_recorded_at".localized + " " + PatientDate.dayTime(recorded)) }
             if vitals.systolicBpMmHg != nil || vitals.diastolicBpMmHg != nil {
                 let pressure = [vitals.systolicBpMmHg, vitals.diastolicBpMmHg].map { $0?.formatted() ?? "—" }.joined(separator: "/")
                 measurement("visit_document_blood_pressure", pressure + " mmHg",
@@ -725,7 +721,7 @@ private struct VisitMedicationGroups: View {
                 ForEach(lines.indices, id: \.self) { lineIndex in
                     let line = lines[lineIndex]
                     Text([line.name, line.dosage, line.frequency].compactMap { $0 }.joined(separator: " · "))
-                    if let date = line.startDate { Text(String(format: "visit_document_since".localized, date)) }
+                    if let date = line.startDate { Text(String(format: "visit_document_since".localized, PatientDate.day(date))) }
                     if let name = line.prescriberName { Text(String(format: "visit_document_prescribed_by".localized, name)) }
                 }
             }

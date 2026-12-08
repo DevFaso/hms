@@ -250,7 +250,7 @@ struct DocumentDTO: Codable, Identifiable {
 
     var title: String { displayName ?? fileName ?? "document".localized }
     var kind: String? { documentType ?? category }
-    var date: String? { (createdAt ?? uploadedAt).map { String($0.prefix(10)) } }
+    var date: String? { (createdAt ?? uploadedAt).map(PatientDate.day) }
 }
 
 // MARK: - Notification Models

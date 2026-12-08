@@ -85,6 +85,10 @@ struct LabResultSummaryRow: View {
                             .font(.caption).foregroundColor(.secondary)
                     }
                 }
+                // The web list shows the collection date on every row.
+                if let collected = result.collectedAt {
+                    Text(PatientDate.day(collected)).font(.caption2).foregroundColor(.secondary)
+                }
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 4) {
@@ -98,25 +102,34 @@ struct LabResultSummaryRow: View {
 }
 
 // MARK: - Detail Sheet
+
+/// What the web patient page shows for a result, field for field: the test,
+/// the result with its unit, the reference values, the collection date, the
+/// status and the interpretation. The test code, the laboratory, the
+/// prescriber, the technician, the result timestamp and the laboratory's
+/// free-text note are not on the web page and are not here either.
+///
+/// Two things are added on the three platforms together: the reference range
+/// drawn as a bar, and the earlier values of the same test as a trend.
 struct LabResultDetailSheet: View {
     let result: LabResultDTO
     @Environment(\.dismiss) private var dismiss
+    @StateObject private var trend = LabTrendViewModel()
 
     var body: some View {
         NavigationStack {
             List {
                 Section("test_information".localized) {
                     detailRow("test_name".localized, result.testName ?? "—")
-                    if let code = result.testCode, !code.isEmpty {
-                        detailRow("test_code".localized, code)
-                    }
                     HStack {
                         Text("status".localized).foregroundColor(.secondary)
                         Spacer()
                         StatusBadge(text: result.statusDisplay, color: result.tone.badgeColor)
                     }
-                    if let lab = result.hospitalName, !lab.isEmpty {
-                        detailRow("laboratory".localized, lab)
+                    // The day the sample was taken, when the laboratory
+                    // recorded one: the date the web page shows.
+                    if let collected = result.collectedAt {
+                        detailRow("collected_date".localized, PatientDate.dayTime(collected))
                     }
                 }
 
@@ -132,8 +145,20 @@ struct LabResultDetailSheet: View {
                         if let value = result.valueWithUnit {
                             detailRow("lab_value".localized, value)
                         }
+                        if result.corrected == true {
+                            Label("visit_document_corrected".localized, systemImage: "arrow.triangle.2.circlepath")
+                                .font(.footnote)
+                                .foregroundColor(.secondary)
+                        }
                         if let range = result.displayReferenceRange {
                             detailRow("reference_range".localized, range)
+                            // Numeric limits only: a qualitative range
+                            // (« Négatif ») keeps its text and gets no bar.
+                            if let bar = LabRangeBar(result: result) {
+                                LabRangeBarView(bar: bar, tone: result.tone, spokenSummary: String(
+                                    format: "lab_range_bar_summary".localized,
+                                    result.valueWithUnit ?? "", range, result.statusDisplay))
+                            }
                         }
                         if result.isCritical {
                             Label("lab_interpretation_critical".localized,
@@ -156,50 +181,27 @@ struct LabResultDetailSheet: View {
                     }
                 }
 
-                Section("lab_dates_section".localized) {
-                    // Labelled "Ordered", not "Collected": PatientLabResultServiceImpl
-                    // fills collectedAt from LabOrder.getOrderDatetime(), and LabOrder
-                    // carries no sample-collection timestamp at all.
-                    if let d = result.collectedAt {
-                        detailRow("ordered_at".localized, String(d.prefix(10)))
+                // Hidden with fewer than two points, and while they load: a
+                // heading over nothing would promise a chart.
+                if trend.points.count >= 2 {
+                    Section("lab_trend_title".localized) {
+                        LabTrendSection(points: trend.points,
+                                        bounds: LabRangeBar(result: result) == nil
+                                            ? nil : LabReferenceBounds.parse(result.referenceRange))
                     }
-                    // Not while pending: toResponse sets resultedAt BEFORE the
-                    // redaction early-return (fetchRows sorts on resultDate), so
-                    // an unreleased row still carries one — and printing
-                    // "Resulted: 22/09" two rows under "the laboratory has not
-                    // released this result yet" contradicts it.
-                    if !result.isPending, let d = result.resultedAt {
-                        detailRow("resulted".localized, String(d.prefix(10)))
-                    }
-                }
-
-                // resolveStaffName returns nil whenever the order has no
-                // staff, so a result can carry a performer and no orderer;
-                // nesting one inside the other hid the performer entirely.
-                if result.orderedBy?.isEmpty == false || result.performedBy?.isEmpty == false {
-                    Section("provider".localized) {
-                        if let orderedBy = result.orderedBy, !orderedBy.isEmpty {
-                            detailRow("ordered_by".localized, orderedBy)
-                        }
-                        if let performedBy = result.performedBy, !performedBy.isEmpty {
-                            detailRow("performed_by".localized, performedBy)
-                        }
-                    }
-                }
-
-                if let notes = result.notes, !notes.isEmpty {
-                    Section("notes".localized) {
-                        Text(notes)
+                } else if trend.failed {
+                    Section("lab_trend_title".localized) {
+                        Text("lab_trend_unavailable".localized)
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                        Button("retry".localized) { Task { await trend.load(for: result) } }
                     }
                 }
             }
-            .navigationTitle("lab_result_details".localized)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("done".localized) { dismiss() }
-                }
+            .sheetBar("lab_result_details".localized) {
+                Button("done".localized) { dismiss() }
             }
+            .task(id: result.id) { await trend.load(for: result) }
         }
     }
 

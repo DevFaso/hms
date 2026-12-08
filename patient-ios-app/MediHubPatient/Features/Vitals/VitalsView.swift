@@ -199,12 +199,8 @@ struct VitalDetailSheet: View {
                     }
                 }
             }
-            .navigationTitle("vitals_details_title".localized)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("done".localized) { dismiss() }
-                }
+            .sheetBar("vitals_details_title".localized) {
+                Button("done".localized) { dismiss() }
             }
         }
     }
