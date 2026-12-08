@@ -382,7 +382,7 @@ public class DisclosureAccountingServiceImpl implements DisclosureAccountingServ
             .resourceId(event.getResourceId())
             // The release's audit sentence names the category (« Sensitive result (HIV) … »): not repeated on a row.
             // A sentence that refers to a patient or an account reads with the name, as the audit screens show it.
-            .description(familyRelease ? null : names.text(event.getEventDescription()))
+            .description(familyRelease ? null : names.text(event, event.getEventDescription()))
             .status(event.getStatus() != null ? event.getStatus().name() : null)
             .timestamp(event.getEventTimestamp())
             .category(category)

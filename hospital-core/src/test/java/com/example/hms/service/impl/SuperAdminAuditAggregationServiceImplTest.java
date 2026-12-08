@@ -59,7 +59,9 @@ class SuperAdminAuditAggregationServiceImplTest {
     private com.example.hms.security.audit.AuditSubjectNames auditSubjectNames =
         new com.example.hms.security.audit.AuditSubjectNames(
             org.mockito.Mockito.mock(com.example.hms.repository.PatientRepository.class),
-            org.mockito.Mockito.mock(com.example.hms.repository.UserRepository.class));
+            org.mockito.Mockito.mock(com.example.hms.repository.UserRepository.class),
+            org.mockito.Mockito.mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class),
+            org.mockito.Mockito.mock(com.example.hms.repository.PatientProxyRepository.class));
 
     @InjectMocks
     private SuperAdminAuditAggregationServiceImpl service;

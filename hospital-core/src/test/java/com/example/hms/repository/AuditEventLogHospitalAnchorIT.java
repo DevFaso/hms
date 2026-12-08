@@ -286,7 +286,9 @@ class AuditEventLogHospitalAnchorIT {
         var search = new SuperAdminAuditSearchServiceImpl(repository,
             new AuditEventLogMapper(new com.example.hms.security.audit.AuditSubjectNames(
                 Mockito.mock(com.example.hms.repository.PatientRepository.class),
-                Mockito.mock(com.example.hms.repository.UserRepository.class))));
+                Mockito.mock(com.example.hms.repository.UserRepository.class),
+            Mockito.mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class),
+            Mockito.mock(com.example.hms.repository.PatientProxyRepository.class))));
         var filter = new AuditSearchFilter(null, null, null, null, null, null,
             null, "OVERSIGHT_TEST", null, start, start.plusDays(1), null, true);
         var page = search.search(filter, PageRequest.of(0, 1));

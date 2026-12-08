@@ -60,8 +60,8 @@ public class AuditEventLogMapper {
             .hospitalName(hospitalName)
             .roleName(roleName)
             .eventType(event.getEventType() != null ? event.getEventType().name() : null)
-            .eventDescription(names.text(event.getEventDescription()))
-            .details(names.details(event.getDetails()))
+            .eventDescription(names.text(event, event.getEventDescription()))
+            .details(names.details(event, event.getDetails()))
             .eventTimestamp(event.getEventTimestamp())
             .ipAddress(event.getIpAddress())
             .status(event.getStatus() != null ? event.getStatus().name() : null)
@@ -103,7 +103,7 @@ public class AuditEventLogMapper {
      * a name; a row that keeps none shows its resource id.
      */
     private String resolveResourceNameFromColumns(AuditEventLog event, AuditSubjectNames.Names names) {
-        String stored = shownResourceName(names.text(event.getResourceName()));
+        String stored = shownResourceName(names.text(event, event.getResourceName()));
         return stored != null ? stored : shownResourceId(event.getResourceId());
     }
 

@@ -24,6 +24,11 @@ import java.util.regex.Pattern;
  * ({@code {user:<id>}}). Only the service does: a reference that arrives
  * already written in a caller's text is defused first, so text a person typed
  * (a reason, a note) can never make a reader's screen look a name up.
+ *
+ * <p>The reader's side does not rely on that alone: a reference is read only
+ * when it points at the patient or the account the row's own typed columns
+ * say the row is about ({@code AuditSubjectNames}), so text in a row written
+ * before references existed is shown as it was stored.
  */
 public final class AuditSubjectRef {
 

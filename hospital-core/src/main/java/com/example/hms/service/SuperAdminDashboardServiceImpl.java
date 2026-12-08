@@ -213,12 +213,12 @@ public class SuperAdminDashboardServiceImpl implements SuperAdminDashboardServic
                 .status(a.getStatus() != null ? a.getStatus().name() : null)
                 .entityType(a.getEntityType())
                 .resourceId(a.getResourceId())
-                .resourceName(auditNames.text(a.getResourceName()))
+                .resourceName(auditNames.text(a, a.getResourceName()))
                 .userName(a.getUserName())
                 .roleName(a.getRoleName())
                 .hospitalName(a.getHospitalName())
                 .eventTimestamp(a.getEventTimestamp())
-                .eventDescription(auditNames.text(a.getEventDescription()))
+                .eventDescription(auditNames.text(a, a.getEventDescription()))
                 .build())
             .toList();
 

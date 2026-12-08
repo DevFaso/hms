@@ -541,5 +541,10 @@ public interface UserRoleHospitalAssignmentRepository extends JpaRepository<User
                                                               @Param("hospitalId") UUID hospitalId,
                                                               @Param("codes") List<String> codes);
 
+    /**
+     * The account each of these assignments belongs to, as {@code [assignment id, user id]} pairs: what
+     * an audit row about an assignment is checked against before its text is read as naming that account.
+     */
+    @Query("select a.id, a.user.id from UserRoleHospitalAssignment a where a.id in :ids")
+    List<Object[]> findUserIdsByIdIn(@Param("ids") Collection<UUID> ids);
 }
-

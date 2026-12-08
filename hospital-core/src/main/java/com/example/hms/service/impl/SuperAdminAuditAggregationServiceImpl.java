@@ -244,7 +244,7 @@ public class SuperAdminAuditAggregationServiceImpl implements SuperAdminAuditAgg
             .organizationId(organizationId)
             .status(row.getStatus() == null ? null : row.getStatus().name())
             .timestamp(row.getEventTimestamp())
-            .summary(names.text(row.getEventDescription()))
+            .summary(names.text(row, row.getEventDescription()))
             .build();
     }
 

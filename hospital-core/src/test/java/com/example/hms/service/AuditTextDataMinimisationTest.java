@@ -31,6 +31,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -46,8 +47,11 @@ class AuditTextDataMinimisationTest {
     private final UserRepository userRepository = mock(UserRepository.class);
     private final AuditEventLogRepository auditRepository = mock(AuditEventLogRepository.class);
     private final PatientRepository patientRepository = mock(PatientRepository.class);
+    private final UserRoleHospitalAssignmentRepository assignmentsRead =
+        mock(UserRoleHospitalAssignmentRepository.class);
     private final AuditEventLogMapper mapper =
-        new AuditEventLogMapper(new AuditSubjectNames(patientRepository, userRepository));
+        new AuditEventLogMapper(new AuditSubjectNames(patientRepository, userRepository, assignmentsRead,
+            mock(com.example.hms.repository.PatientProxyRepository.class)));
 
     private final AuditEventLogServiceImpl auditService = new AuditEventLogServiceImpl(
         userRepository, auditRepository, mapper, mock(UserRoleHospitalAssignmentRepository.class),
@@ -145,11 +149,17 @@ class AuditTextDataMinimisationTest {
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("assigneeId", assignee.getId());
         details.put("beneficiary", AuditSubjectRef.USERNAME);
+        // The assignment the row is about belongs to the assignee: that is what lets the row name them.
+        com.example.hms.model.UserRoleHospitalAssignment assignment =
+            new com.example.hms.model.UserRoleHospitalAssignment();
+        assignment.setId(UUID.randomUUID());
+        assignment.setUser(assignee);
+        when(assignmentsRead.findById(assignment.getId())).thenReturn(java.util.Optional.of(assignment));
 
         AuditEventLogResponseDTO shown = auditService.logEvent(AuditEventRequestDTO.builder()
             .eventType(AuditEventType.ROLE_ASSIGNED)
             .entityType("USER_ROLE_ASSIGNMENT")
-            .resourceId(UUID.randomUUID().toString())
+            .resourceId(assignment.getId().toString())
             .subjectUserId(assignee.getId())
             .resourceName(AuditSubjectRef.USER)
             .eventDescription("Assigned role 'NURSE' to " + AuditSubjectRef.USER)
@@ -209,6 +219,37 @@ class AuditTextDataMinimisationTest {
             .doesNotContain("{patient:", "{user:");
         assertThat(mapper.toDto(row).getEventDescription())
             .startsWith("Started impersonating moussa.kabore. Reason: see (patient:" + somebodyElse);
+    }
+
+    @Test
+    @DisplayName("a row written before references existed is shown as it was stored: text in it that has the shape of"
+        + " a reference is not read as one, on any audit screen")
+    void aRowWrittenBeforeReferencesExistedIsShownAsStored() {
+        UUID somebodyElse = UUID.randomUUID();
+        String typed = "Reason: see {patient:" + somebodyElse + "} and {user:" + somebodyElse + "} and {username:"
+            + somebodyElse + "}";
+        // Built as the table holds it: this row never went through the audit service of this change.
+        AuditEventLog earlier = AuditEventLog.builder()
+            .eventType(AuditEventType.IMPERSONATION_STARTED)
+            .entityType("User")
+            .resourceId(assignee.getId().toString())
+            .resourceName("moussa.kabore")
+            .eventDescription("Started impersonating moussa.kabore. " + typed)
+            .details("{\"reason\":\"" + typed + "\"}")
+            .build();
+
+        AuditEventLogResponseDTO full = mapper.toDto(earlier);
+        AuditEventLogResponseDTO lite = mapper.toDtosLite(List.of(earlier)).get(0);
+
+        for (AuditEventLogResponseDTO shown : List.of(full, lite)) {
+            assertThat(shown.getEventDescription()).isEqualTo(earlier.getEventDescription());
+            assertThat(shown.getDetails()).isEqualTo(earlier.getDetails());
+        }
+        assertThat(lite.getResourceName()).isEqualTo("moussa.kabore");
+        verify(patientRepository, never()).findById(somebodyElse);
+        verify(userRepository, never()).findById(somebodyElse);
+        verify(patientRepository, never()).findAllById(any());
+        verify(userRepository, never()).findAllById(any());
     }
 
     @Test

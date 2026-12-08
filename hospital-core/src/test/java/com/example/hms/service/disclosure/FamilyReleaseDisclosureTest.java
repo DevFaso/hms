@@ -49,7 +49,8 @@ class FamilyReleaseDisclosureTest {
     private final UserRepository users = mock(UserRepository.class);
     private final DisclosureAccountingServiceImpl service = new DisclosureAccountingServiceImpl(auditRepository,
         new com.example.hms.security.audit.AuditSubjectNames(
-            mock(com.example.hms.repository.PatientRepository.class), users));
+            mock(com.example.hms.repository.PatientRepository.class), users,
+            mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class), mock(com.example.hms.repository.PatientProxyRepository.class)));
 
     private final UUID patientId = UUID.randomUUID();
     private final UUID motherUserId = UUID.randomUUID();

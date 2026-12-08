@@ -249,7 +249,7 @@ public class HospitalAdminDashboardServiceImpl implements HospitalAdminDashboard
             .status(evt.getStatus() != null ? evt.getStatus().name() : null)
             .entityType(evt.getEntityType())
             .resourceName(com.example.hms.mapper.AuditEventLogMapper.shownResourceName(
-                names.text(evt.getResourceName())))
+                names.text(evt, evt.getResourceName())))
             .userName(evt.getUserName())
             .eventTimestamp(evt.getEventTimestamp())
             .build();

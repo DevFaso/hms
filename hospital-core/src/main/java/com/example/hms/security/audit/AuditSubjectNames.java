@@ -1,10 +1,15 @@
 package com.example.hms.security.audit;
 
+import com.example.hms.enums.AuditEventType;
 import com.example.hms.model.AuditEventLog;
 import com.example.hms.model.Patient;
+import com.example.hms.model.PatientProxy;
 import com.example.hms.model.User;
+import com.example.hms.model.UserRoleHospitalAssignment;
+import com.example.hms.repository.PatientProxyRepository;
 import com.example.hms.repository.PatientRepository;
 import com.example.hms.repository.UserRepository;
+import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -28,9 +33,25 @@ import java.util.regex.Matcher;
  * sentence as before, with the name as the record holds it today.
  *
  * <p>Who may read a row is decided where the rows are selected, as before:
- * this class adds nothing to that and takes nothing away. It reads references
- * only from rows it is handed, and a reference exists only where the audit
- * service wrote one.
+ * this class adds nothing to that and takes nothing away.
+ *
+ * <h2>A reference is read only where the row itself vouches for it</h2>
+ * The text of a row is never trusted on its own, whenever the row was written.
+ * A reference is replaced by a name only when it points at the record the
+ * row's own typed columns say the row is about:
+ * <ul>
+ *   <li>a patient reference: the row's {@code patient_id}, or the resource id
+ *       of a PATIENT row;</li>
+ *   <li>an account reference: the resource id of a USER row; for a row about a
+ *       role assignment, the account that assignment belongs to; for the row
+ *       of a family grant, the account the grant was given to.</li>
+ * </ul>
+ * Any other reference-shaped text stays exactly as it is stored and nothing is
+ * looked up for it. So a row can only ever show the name of the patient or
+ * the account it is already about.
+ *
+ * <p>An assignment or a grant that no longer exists cannot vouch for its
+ * history rows any more: their references then stay as stored (the id).
  *
  * <p>One call resolves a whole page: one query for the patients, one for the
  * accounts, whatever the number of rows.
@@ -41,10 +62,15 @@ import java.util.regex.Matcher;
 public class AuditSubjectNames {
 
     private static final String PATIENT_ENTITY = "PATIENT";
+    private static final String USER_ENTITY = "USER";
+    private static final String ASSIGNMENT_ENTITY = "USER_ROLE_ASSIGNMENT";
+    private static final String PATIENT_KIND = "patient";
     private static final int LOOKUP_BATCH = 500;
 
     private final PatientRepository patientRepository;
     private final UserRepository userRepository;
+    private final UserRoleHospitalAssignmentRepository assignmentRepository;
+    private final PatientProxyRepository patientProxyRepository;
 
     /** The names one row refers to. */
     public Names of(AuditEventLog row) {
@@ -66,15 +92,24 @@ public class AuditSubjectNames {
     }
 
     private Names lookUp(Collection<AuditEventLog> rows, boolean patientRows) {
+        Set<UUID> assignmentIds = new LinkedHashSet<>();
+        Set<UUID> grantIds = new LinkedHashSet<>();
+        for (AuditEventLog row : rows) {
+            noteRecordToAsk(row, assignmentIds, grantIds);
+        }
+        Map<UUID, UUID> assignmentAccounts = assignmentAccounts(assignmentIds);
+        Map<UUID, UUID> grantAccounts = grantAccounts(grantIds);
+
         Set<UUID> patientIds = new LinkedHashSet<>();
         Set<UUID> userIds = new LinkedHashSet<>();
         for (AuditEventLog row : rows) {
             if (row == null) {
                 continue;
             }
-            collect(row.getResourceName(), patientIds, userIds);
-            collect(row.getEventDescription(), patientIds, userIds);
-            collect(row.getDetails(), patientIds, userIds);
+            UUID account = subjectAccount(row, assignmentAccounts, grantAccounts);
+            collect(row, row.getResourceName(), account, patientIds, userIds);
+            collect(row, row.getEventDescription(), account, patientIds, userIds);
+            collect(row, row.getDetails(), account, patientIds, userIds);
             UUID patientResource = patientRows ? patientResourceId(row) : null;
             if (patientResource != null) {
                 patientIds.add(patientResource);
@@ -83,17 +118,42 @@ public class AuditSubjectNames {
         if (patientIds.isEmpty() && userIds.isEmpty()) {
             return Names.NONE;
         }
-        Map<UUID, String> patients = new HashMap<>();
+        Map<UUID, String> people = new HashMap<>();
+        Map<UUID, String> signInNames = new HashMap<>();
+        readAccounts(userIds, people, signInNames);
+        return new Names(patientNames(patientIds), people, signInNames, assignmentAccounts, grantAccounts);
+    }
+
+    /** A row about an assignment or a family grant that names an account: that record is asked whose it is. */
+    private static void noteRecordToAsk(AuditEventLog row, Set<UUID> assignmentIds, Set<UUID> grantIds) {
+        if (row == null || !namesAnAccount(row)) {
+            return;
+        }
+        UUID record = resourceUuid(row);
+        if (record == null) {
+            return;
+        }
+        if (isAssignmentRow(row)) {
+            assignmentIds.add(record);
+        } else if (isGrantRow(row)) {
+            grantIds.add(record);
+        }
+    }
+
+    private Map<UUID, String> patientNames(Set<UUID> patientIds) {
+        Map<UUID, String> names = new HashMap<>();
         for (List<UUID> batch : batches(patientIds)) {
             for (Patient patient : patients(batch)) {
                 String name = patient.getFullName();
                 if (name != null && !name.isBlank()) {
-                    patients.put(patient.getId(), name);
+                    names.put(patient.getId(), name);
                 }
             }
         }
-        Map<UUID, String> people = new HashMap<>();
-        Map<UUID, String> signInNames = new HashMap<>();
+        return names;
+    }
+
+    private void readAccounts(Set<UUID> userIds, Map<UUID, String> people, Map<UUID, String> signInNames) {
         for (List<UUID> batch : batches(userIds)) {
             for (User user : users(batch)) {
                 String name = personName(user);
@@ -105,7 +165,60 @@ public class AuditSubjectNames {
                 }
             }
         }
-        return new Names(patients, people, signInNames);
+    }
+
+    /** The account each assignment belongs to. One id is read by its key (no query), as a patient is. */
+    private Map<UUID, UUID> assignmentAccounts(Set<UUID> assignmentIds) {
+        Map<UUID, UUID> accounts = new HashMap<>();
+        try {
+            if (assignmentIds.size() == 1) {
+                UUID id = assignmentIds.iterator().next();
+                User owner = assignmentRepository.findById(id).map(UserRoleHospitalAssignment::getUser).orElse(null);
+                if (owner != null && owner.getId() != null) {
+                    accounts.put(id, owner.getId());
+                }
+                return accounts;
+            }
+            for (List<UUID> batch : batches(assignmentIds)) {
+                for (Object[] pair : assignmentRepository.findUserIdsByIdIn(batch)) {
+                    putPair(accounts, pair);
+                }
+            }
+        } catch (RuntimeException unreadable) {
+            log.debug("[AUDIT] assignment accounts not read for {} audit row(s): {}", assignmentIds.size(),
+                unreadable.getMessage());
+        }
+        return accounts;
+    }
+
+    /** The account each family grant was given to. */
+    private Map<UUID, UUID> grantAccounts(Set<UUID> grantIds) {
+        Map<UUID, UUID> accounts = new HashMap<>();
+        try {
+            if (grantIds.size() == 1) {
+                UUID id = grantIds.iterator().next();
+                User beneficiary = patientProxyRepository.findById(id).map(PatientProxy::getProxyUser).orElse(null);
+                if (beneficiary != null && beneficiary.getId() != null) {
+                    accounts.put(id, beneficiary.getId());
+                }
+                return accounts;
+            }
+            for (List<UUID> batch : batches(grantIds)) {
+                for (Object[] pair : patientProxyRepository.findProxyUserIdsByIdIn(batch)) {
+                    putPair(accounts, pair);
+                }
+            }
+        } catch (RuntimeException unreadable) {
+            log.debug("[AUDIT] grant accounts not read for {} audit row(s): {}", grantIds.size(),
+                unreadable.getMessage());
+        }
+        return accounts;
+    }
+
+    private static void putPair(Map<UUID, UUID> accounts, Object[] pair) {
+        if (pair != null && pair.length == 2 && pair[0] instanceof UUID record && pair[1] instanceof UUID account) {
+            accounts.put(record, account);
+        }
     }
 
     /**
@@ -152,9 +265,23 @@ public class AuditSubjectNames {
 
     /** The patient a PATIENT row is about, when its resource id is one. */
     static UUID patientResourceId(AuditEventLog row) {
-        if (row.getEntityType() == null || !PATIENT_ENTITY.equalsIgnoreCase(row.getEntityType())) {
-            return null;
-        }
+        return isEntity(row, PATIENT_ENTITY) ? resourceUuid(row) : null;
+    }
+
+    private static boolean isEntity(AuditEventLog row, String entity) {
+        return row.getEntityType() != null && entity.equalsIgnoreCase(row.getEntityType().trim());
+    }
+
+    private static boolean isAssignmentRow(AuditEventLog row) {
+        return isEntity(row, ASSIGNMENT_ENTITY);
+    }
+
+    /** The row of a family grant: its resource is the grant, whatever entity the route filed it under. */
+    private static boolean isGrantRow(AuditEventLog row) {
+        return row.getEventType() == AuditEventType.CONSENT_GRANTED;
+    }
+
+    private static UUID resourceUuid(AuditEventLog row) {
         String id = row.getResourceId();
         if (id == null || id.isBlank()) {
             return null;
@@ -166,16 +293,65 @@ public class AuditSubjectNames {
         }
     }
 
-    private static void collect(String text, Set<UUID> patientIds, Set<UUID> userIds) {
+    /** Whether the row is about this patient, by its own typed columns. */
+    private static boolean isPatientOf(AuditEventLog row, UUID patientId) {
+        return patientId.equals(row.getPatientId()) || patientId.equals(patientResourceId(row));
+    }
+
+    /**
+     * The one account the row is about, by its own typed columns: the resource
+     * of a USER row, else the account of the assignment or of the family grant
+     * the row is about. Null when the row vouches for none.
+     */
+    private static UUID subjectAccount(AuditEventLog row, Map<UUID, UUID> assignmentAccounts,
+                                       Map<UUID, UUID> grantAccounts) {
+        UUID record = resourceUuid(row);
+        if (record == null) {
+            return null;
+        }
+        if (isEntity(row, USER_ENTITY)) {
+            return record;
+        }
+        if (isAssignmentRow(row)) {
+            return assignmentAccounts.get(record);
+        }
+        return isGrantRow(row) ? grantAccounts.get(record) : null;
+    }
+
+    /** Whether any text of the row holds an account reference: only then is its assignment or grant read. */
+    private static boolean namesAnAccount(AuditEventLog row) {
+        return holdsAccountReference(row.getResourceName()) || holdsAccountReference(row.getEventDescription())
+            || holdsAccountReference(row.getDetails());
+    }
+
+    private static boolean holdsAccountReference(String text) {
+        if (!AuditSubjectRef.hasReference(text)) {
+            return false;
+        }
+        Matcher reference = AuditSubjectRef.STORED.matcher(text);
+        while (reference.find()) {
+            if (!PATIENT_KIND.equals(reference.group(1))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Only the references the row vouches for are looked up. */
+    private static void collect(AuditEventLog row, String text, UUID account, Set<UUID> patientIds,
+                                Set<UUID> userIds) {
         if (!AuditSubjectRef.hasReference(text)) {
             return;
         }
         Matcher reference = AuditSubjectRef.STORED.matcher(text);
         while (reference.find()) {
-            if ("patient".equals(reference.group(1))) {
-                patientIds.add(AuditSubjectRef.idOf(reference));
-            } else {
-                userIds.add(AuditSubjectRef.idOf(reference));
+            UUID id = AuditSubjectRef.idOf(reference);
+            if (PATIENT_KIND.equals(reference.group(1))) {
+                if (isPatientOf(row, id)) {
+                    patientIds.add(id);
+                }
+            } else if (id.equals(account)) {
+                userIds.add(id);
             }
         }
     }
@@ -195,34 +371,40 @@ public class AuditSubjectNames {
     /** The names of one lookup. Immutable; safe to use for every row of the page it was built for. */
     public static final class Names {
 
-        static final Names NONE = new Names(Map.of(), Map.of(), Map.of());
+        static final Names NONE = new Names(Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
 
         private final Map<UUID, String> patients;
         private final Map<UUID, String> people;
         private final Map<UUID, String> signInNames;
+        private final Map<UUID, UUID> assignmentAccounts;
+        private final Map<UUID, UUID> grantAccounts;
 
-        private Names(Map<UUID, String> patients, Map<UUID, String> people, Map<UUID, String> signInNames) {
+        private Names(Map<UUID, String> patients, Map<UUID, String> people, Map<UUID, String> signInNames,
+                      Map<UUID, UUID> assignmentAccounts, Map<UUID, UUID> grantAccounts) {
             this.patients = patients;
             this.people = people;
             this.signInNames = signInNames;
+            this.assignmentAccounts = assignmentAccounts;
+            this.grantAccounts = grantAccounts;
         }
 
         /**
-         * A sentence or a resource name as the reader sees it: each reference
-         * replaced by the name. A record that no longer exists reads as its id,
+         * A sentence or a resource name of this row as the reader sees it:
+         * each reference the row vouches for replaced by the name, any other
+         * left as stored. A record that no longer exists reads as its id,
          * which is what a PATIENT row has always shown in that case.
          */
-        public String text(String stored) {
-            return read(stored, false);
+        public String text(AuditEventLog row, String stored) {
+            return read(row, stored, false);
         }
 
-        /** The details column: a name going into a JSON document is escaped for it. */
-        public String details(String stored) {
+        /** The details column of this row: a name going into a JSON document is escaped for it. */
+        public String details(AuditEventLog row, String stored) {
             if (stored == null) {
                 return null;
             }
             String start = stored.stripLeading();
-            return read(stored, start.startsWith("{\"") || start.startsWith("[") || start.startsWith("{}"));
+            return read(row, stored, start.startsWith("{\"") || start.startsWith("[") || start.startsWith("{}"));
         }
 
         /**
@@ -234,21 +416,29 @@ public class AuditSubjectNames {
             return id == null ? null : patients.get(id);
         }
 
-        private String read(String stored, boolean json) {
-            if (!AuditSubjectRef.hasReference(stored)) {
+        private String read(AuditEventLog row, String stored, boolean json) {
+            if (row == null || !AuditSubjectRef.hasReference(stored)) {
                 return stored;
             }
+            UUID account = subjectAccount(row, assignmentAccounts, grantAccounts);
             Matcher reference = AuditSubjectRef.STORED.matcher(stored);
             StringBuilder out = new StringBuilder(stored.length() + 32);
             while (reference.find()) {
                 UUID id = AuditSubjectRef.idOf(reference);
-                String name = switch (reference.group(1)) {
-                    case "patient" -> patients.get(id);
-                    case "user" -> people.get(id);
-                    default -> signInNames.get(id);
-                };
-                String shown = name == null ? id.toString() : name;
-                reference.appendReplacement(out, Matcher.quoteReplacement(json ? jsonEscaped(shown) : shown));
+                String kind = reference.group(1);
+                boolean vouchedFor = PATIENT_KIND.equals(kind) ? isPatientOf(row, id) : id.equals(account);
+                String shown;
+                if (!vouchedFor) {
+                    shown = reference.group();
+                } else {
+                    String name = switch (kind) {
+                        case PATIENT_KIND -> patients.get(id);
+                        case "user" -> people.get(id);
+                        default -> signInNames.get(id);
+                    };
+                    shown = name == null ? id.toString() : (json ? jsonEscaped(name) : name);
+                }
+                reference.appendReplacement(out, Matcher.quoteReplacement(shown));
             }
             reference.appendTail(out);
             return out.toString();
