@@ -36,7 +36,7 @@ public final class UserDirectoryTerms {
      */
     public static UserDirectoryTerms of(String name, String email) {
         return new UserDirectoryTerms(UserSearchIndex.indexed(), UserSearchIndex.nameWordTokens(name),
-            UserSearchIndex.emailEntries(name), UserSearchIndex.phoneEntriesOfIdentifier(name),
+            UserSearchIndex.emailEntries(name), UserSearchIndex.phoneEntriesOfSearch(name),
             UserSearchIndex.emailEntries(email));
     }
 

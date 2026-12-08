@@ -134,11 +134,34 @@ class UserIdentifierLookupTest {
         assertThat(users.findByPhoneNumber("+22670109999")).isEmpty();
         assertThat(users.existsByPhoneNumber("+22670109999")).isFalse();
         if (state != State.NO_KEY) {
-            assertThat(users.findByPhoneNumber("70 10 20 01")).map(User::getId).contains(awa);
             assertThat(users.findByPhoneNumber("00226 70-10-20-01")).map(User::getId).contains(awa);
-        } else {
-            assertThat(users.findByPhoneNumber("70 10 20 01")).as("as today: the text as stored").isEmpty();
+            assertThat(users.findByPhoneNumber("226 70 10 20 01")).map(User::getId).contains(awa);
         }
+        assertThat(users.findByPhoneNumber("70 10 20 01")).as("as today: a national number is the text as stored")
+            .isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(State.class)
+    @DisplayName("a national number names no country: it never finds the account of the same digits in another country")
+    void aNationalNumberNamesNoCountry(State state) {
+        fixture.enter(state);
+        UUID burkinabe = fixture.user("Awa", "Kaboré", "+22676123456", mail("awa"));
+        UUID other = fixture.user("Mariam", "Sawadogo", "+22670108002", mail("mariam"));
+        // The forms a desk in a +223 country looks a new number up by: nobody holds +223 76 12 34 56.
+        Set<String> forms = Set.of("+22376123456", "22376123456", "76123456");
+
+        for (String form : forms) {
+            assertThat(users.findByPhoneNumber(form)).as(form).isEmpty();
+            assertThat(users.existsByPhoneNumber(form)).as(form).isFalse();
+            assertThat(staff.findByUserPhoneNumber(form)).as(form).isEmpty();
+            assertThat(users.findActiveByEmailOrPhone(form)).as(form).isEmpty();
+            assertThat(users.findFirstByUsernameIgnoreCaseOrPhoneNumber("nobody-" + tag, form)).as(form).isEmpty();
+        }
+        assertThat(users.existsByPhoneNumberInAndIdNot(forms, other)).isFalse();
+        // Written with its country, the number is its holder's.
+        assertThat(users.findByPhoneNumber("+22676123456")).map(User::getId).contains(burkinabe);
+        assertThat(users.existsByPhoneNumberInAndIdNot(Set.of("+22676123456", "76123456"), other)).isTrue();
     }
 
     @ParameterizedTest

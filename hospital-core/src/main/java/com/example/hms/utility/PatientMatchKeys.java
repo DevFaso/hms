@@ -217,6 +217,20 @@ public final class PatientMatchKeys {
         return international(value, PhoneNumbers.DEFAULT_CALLING_CODE);
     }
 
+    /**
+     * Whether a number says which country it is of: a leading + or 00, or the deployment's calling code
+     * in front of a whole subscriber number. A national number does not.
+     */
+    public static boolean namesItsCountry(String value) {
+        if (value == null || value.isBlank()) {
+            return false;
+        }
+        String digits = digitsOf(value);
+        String code = PhoneNumbers.DEFAULT_CALLING_CODE;
+        return isInternational(value)
+            || (digits.startsWith(code) && digits.length() - code.length() >= SUBSCRIBER_DIGITS);
+    }
+
     /** Written with its country: a leading + or 00. */
     private static boolean isInternational(String value) {
         String trimmed = value.trim();

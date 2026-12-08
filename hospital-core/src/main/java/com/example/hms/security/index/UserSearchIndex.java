@@ -156,16 +156,31 @@ public final class UserSearchIndex {
     }
 
     /**
-     * The entries a phone number is looked up by, however it is written (with or without the country
-     * code, with separators): one per index key, {@link #NO_ENTRY} when there is nothing to look up.
+     * The entries the holder of a phone number is looked up by: one per index key, {@link #NO_ENTRY}
+     * when there is nothing to look up.
+     *
+     * <p>Only a number written with its country (a leading + or 00, or the deployment's calling code in
+     * front) has entries here, with or without separators. A national number does not say which
+     * country it is of, and the answer decides whose account it is: the caller resolves it to its
+     * international form first (as the hospital's country says), and the national form itself is
+     * compared with the rows that are not indexed, as it always was.
      */
     public static List<String> phoneEntries(String phoneNumber) {
-        return entries(Label.USER_PHONE_E164, phoneNumber);
+        return PatientMatchKeys.namesItsCountry(phoneNumber) ? entries(Label.USER_PHONE_E164, phoneNumber) : NO_ENTRY;
     }
 
     /** {@link #phoneEntries(String)} for a text that is a phone number only when it is written like one. */
     public static List<String> phoneEntriesOfIdentifier(String identifier) {
         return PatientMatchKeys.looksLikePhone(identifier) ? phoneEntries(identifier) : NO_ENTRY;
+    }
+
+    /**
+     * The entries a directory search looks a typed phone number up by. A search lists accounts and
+     * decides nothing about whose a number is, so a national number is read as one of the deployment's
+     * country, the way it is typed at most desks.
+     */
+    public static List<String> phoneEntriesOfSearch(String typed) {
+        return PatientMatchKeys.looksLikePhone(typed) ? entries(Label.USER_PHONE_E164, typed) : NO_ENTRY;
     }
 
     private static List<String> entries(Label label, String value) {
