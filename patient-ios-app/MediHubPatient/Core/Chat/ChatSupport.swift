@@ -90,14 +90,15 @@ enum ChatTimestamp {
     }
 
     /// Today: the time. Yesterday: "Yesterday" / "Hier" / "Ayer". Within the
-    /// last week: the weekday. Older: a short date. All in the app's language
-    /// and the device's time zone. Nil when the text does not parse, so the
+    /// last week: the weekday. Older: the date. The words are in the app's
+    /// language; the time and the date are `PatientDate`'s (24-hour clock,
+    /// dd/MM/yyyy, Ouagadougou). Nil when the text does not parse, so the
     /// row shows nothing rather than a machine string.
     static func display(
         _ raw: String?,
         now: Date = Date(),
         language: String = LocalizationManager.shared.currentLanguage,
-        timeZone: TimeZone = .current
+        timeZone: TimeZone = PatientDate.zone
     ) -> String? {
         guard let date = parse(raw) else { return nil }
         let locale = Locale(identifier: language)
@@ -117,8 +118,8 @@ enum ChatTimestamp {
         switch days {
         case ..<1:
             // Today (or a clock skew that puts it slightly ahead).
-            formatter.dateStyle = .none
-            formatter.timeStyle = .short
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = PatientDate.timePattern
             return formatter.string(from: date)
         case 1:
             let relative = RelativeDateTimeFormatter()
@@ -131,8 +132,8 @@ enum ChatTimestamp {
             formatter.setLocalizedDateFormatFromTemplate("EEEE")
             return formatter.string(from: date).capitalized(with: locale)
         default:
-            formatter.dateStyle = .short
-            formatter.timeStyle = .none
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = PatientDate.dayPattern
             return formatter.string(from: date)
         }
     }

@@ -1,6 +1,7 @@
 package com.bitnesttechs.hms.patient.features.dashboard
 
 import com.bitnesttechs.hms.patient.ui.theme.OnBrandMuted
+import com.bitnesttechs.hms.patient.core.time.PatientDates
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -338,7 +339,7 @@ fun AppointmentRow(appt: AppointmentDto) {
         Column(modifier = Modifier.weight(1f)) {
             Text(appt.staffName ?: "Unknown Doctor", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Text(appt.departmentName ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("${appt.appointmentDate} ${appt.timeDisplay ?: ""}".trim(), style = MaterialTheme.typography.bodySmall)
+            Text("${PatientDates.date(appt.appointmentDate)} ${appt.timeDisplay ?: ""}".trim(), style = MaterialTheme.typography.bodySmall)
         }
         StatusBadge(stringResource(appt.statusEnum.labelRes))
     }
@@ -357,7 +358,7 @@ fun LabResultRow(lab: LabResultDto) {
             // Not resultedAt while pending: resultDate is @NotNull, so an
             // unreleased row always carries one, and showing it beside a
             // "Pending" badge contradicts it.
-            Text(lab.displayDate?.take(10) ?: "", style = MaterialTheme.typography.bodySmall,
+            Text(lab.displayDate?.let { d -> PatientDates.date(d) } ?: "", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         StatusBadge(

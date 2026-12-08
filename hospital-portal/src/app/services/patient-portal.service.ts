@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { currentLocale } from '../shared/i18n/app-locale';
 import { HttpClient, HttpResponse } from '@angular/common/http';
-import { Observable, map, catchError, of, defer } from 'rxjs';
+import { EMPTY, Observable, map, catchError, of, defer, expand, reduce } from 'rxjs';
 import { allRows, PageSlice } from '../shared/all-pages';
 import type { AfterVisitSummary as EncounterAfterVisitSummary } from './encounter.service';
 import { MobileMoneyOperator } from '../shared/mobile-money-operator';
@@ -86,6 +86,16 @@ export interface HealthSummaryDTO {
 
 /** QA D1213: how many lab results a portal page shows at a time. */
 export const LAB_RESULTS_PAGE_SIZE = 20;
+/** One page of the history a trend is drawn from: the server's cap (100) less the look-ahead row. */
+export const LAB_HISTORY_PAGE_SIZE = 99;
+/** The history stops here; a trend needs the ten latest results of one test, not a lifetime of rows. */
+export const LAB_HISTORY_MAX_PAGES = 10;
+
+/** The results a trend is drawn from, and whether older ones exist that were not read. */
+export interface LabResultHistory {
+  items: LabResultSummary[];
+  truncated: boolean;
+}
 
 /** One page of lab results, and whether an older one exists. */
 /** QA D1379: records per `/my-vitals` page. */
@@ -118,6 +128,13 @@ function toLabResultPage(
 export interface LabResultSummary {
   id: string;
   testName: string;
+  /** The test's code: results are the same test when they carry the same one. */
+  testCode?: string;
+  /**
+   * The server did not compare the value with the range it sent (another unit,
+   * or a value that settles no grade): the range is text, never a scale.
+   */
+  rangeNotComparable?: boolean;
   result: string;
   referenceRange: string;
   /** PENDING while unreleased, else NORMAL | ABNORMAL | ABNORMAL_LOW | ABNORMAL_HIGH | CRITICAL | UNKNOWN (not interpreted). */
@@ -137,9 +154,7 @@ export interface LabResultSummary {
   isUngraded?: boolean;
   unit: string;
   orderedBy: string;
-  performedBy: string;
   category: string;
-  notes: string;
   resultedAt: string;
 }
 
@@ -147,6 +162,7 @@ export interface LabResultSummary {
 interface LabResultApiResponse {
   id: string;
   testName: string;
+  testCode?: string;
   /** Absent entirely while the result is unreleased — the API redacts it. */
   value: string;
   released: boolean;
@@ -160,9 +176,7 @@ interface LabResultApiResponse {
   collectedAt: string;
   resultedAt: string;
   orderedBy: string;
-  performedBy: string;
   category: string;
-  notes: string;
   /** QA D1016: a released correction of a result the patient may already have read. */
   corrected?: boolean;
 }
@@ -478,6 +492,8 @@ function mapLabResult(l: LabResultApiResponse): LabResultSummary {
   return {
     id: l.id,
     testName: l.testName ?? '',
+    testCode: l.testCode ?? '',
+    rangeNotComparable: l.unitMismatch === true || l.gradeUnknown === true,
     result: l.value ?? '',
     referenceRange: l.referenceRange ?? '',
     status: l.status ?? '',
@@ -494,9 +510,7 @@ function mapLabResult(l: LabResultApiResponse): LabResultSummary {
       (l.unitMismatch === true || l.gradeUnknown === true || l.status === 'UNKNOWN'),
     unit: l.unit ?? '',
     orderedBy: l.orderedBy ?? '',
-    performedBy: l.performedBy ?? '',
     category: l.category ?? '',
-    notes: l.notes ?? '',
     resultedAt: l.resultedAt ?? '',
   };
 }
@@ -1508,6 +1522,34 @@ export class PatientPortalService {
         params: { offset, limit: size + 1 },
       })
       .pipe(map((r) => toLabResultPage(r.data, size)));
+  }
+
+  /**
+   * Every lab result the patient can see, newest first: the pages of
+   * {@link getMyLabResultsPage} read one after the other. The trend of a
+   * result is drawn from these, so it never depends on how many rows the
+   * list happens to show. Stops after `maxPages` pages, and then says so:
+   * `truncated` is true when older results exist that were not read.
+   */
+  getAllMyLabResults(maxPages = LAB_HISTORY_MAX_PAGES): Observable<LabResultHistory> {
+    const read = (offset: number) =>
+      this.getMyLabResultsPage(offset, LAB_HISTORY_PAGE_SIZE).pipe(
+        map((page) => ({ page, offset })),
+      );
+    return read(0).pipe(
+      expand(({ page, offset }) =>
+        page.hasMore &&
+        page.items.length > 0 &&
+        offset + page.items.length < LAB_HISTORY_PAGE_SIZE * maxPages
+          ? read(offset + page.items.length)
+          : EMPTY,
+      ),
+      // The last page read decides: if it still had more, the read stopped short.
+      reduce(
+        (all, { page }) => ({ items: [...all.items, ...page.items], truncated: page.hasMore }),
+        { items: [], truncated: false } as LabResultHistory,
+      ),
+    );
   }
 
   /**

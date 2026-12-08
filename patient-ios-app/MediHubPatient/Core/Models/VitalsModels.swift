@@ -101,12 +101,6 @@ struct VitalSignDTO: Codable, Identifiable {
     /// Formatted date for display
     var recordedDateDisplay: String {
         guard let raw = recordedAt else { return "—" }
-        if let timestamp = RecordDateTime.display(raw) { return timestamp }
-        let parser = DateFormatter()
-        parser.locale = Locale(identifier: "en_US_POSIX")
-        parser.dateFormat = "yyyy-MM-dd"
-        guard let date = parser.date(from: raw) else { return raw }
-        return date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted)
-            .locale(Locale(identifier: LocalizationManager.shared.currentLanguage)))
+        return PatientDate.dayTime(raw)
     }
 }

@@ -69,7 +69,7 @@ struct InvoiceDocumentsView: View {
                         if receipts.isEmpty { Text("billing_no_receipts".localized) }
                         ForEach(receipts) { row in
                             let amount = row.amount.formatted(.currency(code: BillingView.currencyCode))
-                            Button(String(format: "billing_receipt_row".localized, row.paymentDate ?? "", amount)) {
+                            Button(String(format: "billing_receipt_row".localized, row.paymentDate.map(PatientDate.day) ?? "", amount)) {
                                 request = .receipt(row.id)
                             }.disabled(request != nil || exporting)
                         }
@@ -78,8 +78,9 @@ struct InvoiceDocumentsView: View {
                 if request != nil { ProgressView() }
                 if downloadFailed { Text("billing_file_error".localized) }
             }
-            .navigationTitle("billing_invoice_documents".localized)
-            .toolbar { Button("close".localized) { dismiss() } }
+            .sheetBar("billing_invoice_documents".localized) {
+                Button("close".localized) { dismiss() }
+            }
         }
         .task(id: reload) {
             failed = false

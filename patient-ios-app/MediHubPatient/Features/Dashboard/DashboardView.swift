@@ -256,7 +256,7 @@ struct AppointmentRowView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "calendar")
                             .font(.system(size: 9)).foregroundStyle(.secondary)
-                        Text(date).font(.caption2).foregroundStyle(.secondary)
+                        Text(PatientDate.day(date)).font(.caption2).foregroundStyle(.secondary)
                         if let time = appointment.timeRange {
                             Text("·").foregroundStyle(.secondary)
                             Image(systemName: "clock")
@@ -289,7 +289,7 @@ struct LabResultRowView: View {
                 // pending" contradicts it. resultDate is @NotNull, so it is
                 // always there to be shown by mistake.
                 Text((result.isPending ? result.collectedAt : (result.resultedAt ?? result.collectedAt))
-                    .map { String($0.prefix(10)) } ?? "")
+                    .map(PatientDate.day) ?? "")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()

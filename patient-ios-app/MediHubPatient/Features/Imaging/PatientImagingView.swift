@@ -84,7 +84,7 @@ struct PatientImagingView: View {
                 ForEach(studies) { study in
                     Section(study.studyType ?? "imaging_title".localized) {
                         Text([imagingCode(study.modality), study.bodyRegion, imagingCode(study.laterality),
-                              study.hospitalName, study.orderedAt.flatMap(RecordDateTime.display)].compactMap { $0 }.joined(separator: " / "))
+                              study.hospitalName, study.orderedAt.flatMap(PatientDate.display)].compactMap { $0 }.joined(separator: " / "))
                         ForEach(study.reports) { report in
                             VStack(alignment: .leading, spacing: 6) {
                                 Text([report.reportTitle, report.reportVersion.map { "v\($0)" }, report.statusLabel]
@@ -95,7 +95,7 @@ struct PatientImagingView: View {
                                 field("imaging_recommendations", report.recommendations)
                                 field("imaging_comparison", report.comparisonStudies)
                                 field("imaging_signed", report.signedByName)
-                                if let date = report.signedAt.flatMap(RecordDateTime.display) { Text(date).font(.caption) }
+                                if let date = report.signedAt.flatMap(PatientDate.display) { Text(date).font(.caption) }
                             }
                         }
                         ForEach(study.images) { image in
@@ -153,8 +153,9 @@ private struct ImagingViewer: View {
                 else if failed { VStack { Text("imaging_failed".localized); Button("retry".localized) { attempt += 1 } } }
                 else { ProgressView() }
             }
-            .navigationTitle(image.caption ?? "imaging_open".localized)
-            .toolbar { Button("close".localized) { dismiss() } }
+            .sheetBar(image.caption ?? "imaging_open".localized) {
+                Button("close".localized) { dismiss() }
+            }
         }
         .task(id: attempt) {
             pdf = nil; raster = nil; failed = false

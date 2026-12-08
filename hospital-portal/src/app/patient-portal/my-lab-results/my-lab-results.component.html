@@ -142,6 +142,17 @@
                   }}</span>
                 </div>
               </div>
+              <!-- r95-m item 6: the value against its range, then the earlier results of the same test -->
+              @if (!lab.isPending) {
+                <app-patient-lab-range-bar [lab]="lab" />
+                @if (trend(); as series) {
+                  <app-patient-lab-trend [trend]="series" [labId]="lab.id" />
+                } @else if (trendTruncated()) {
+                  <p class="trend-note" data-testid="trend-truncated">
+                    {{ 'PORTAL.LAB_RESULTS.TREND_TRUNCATED' | translate }}
+                  </p>
+                }
+              }
             </div>
           }
         }

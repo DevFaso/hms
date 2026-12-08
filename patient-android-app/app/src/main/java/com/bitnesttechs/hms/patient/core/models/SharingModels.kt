@@ -36,9 +36,27 @@ data class DisclosureEntryDto(
     @Json(name = "description") val description: String? = null,
     @Json(name = "status") val status: String? = null,
     @Json(name = "timestamp") val timestamp: String? = null,
-    /** EMERGENCY_ACCESS, TREATMENT_ACCESS, SHARED_WITH_PROVIDER, INSURANCE, COPY_RELEASED, IDENTITY_CHANGE, or null. */
+    /**
+     * EMERGENCY_ACCESS, TREATMENT_ACCESS, SHARED_WITH_PROVIDER, INSURANCE, COPY_RELEASED, IDENTITY_CHANGE,
+     * RELEASED_TO_FAMILY, FAMILY_ACCESS, or null.
+     */
     @Json(name = "category") val category: String? = null,
-    @Json(name = "externalDisclosure") val externalDisclosure: Boolean = false
+    @Json(name = "externalDisclosure") val externalDisclosure: Boolean = false,
+    /** On a result released to the family, who received it; absent on other rows. */
+    @Json(name = "recipientName") val recipientName: String? = null,
+    /** How the recipient is related to the patient (PARENT, LEGAL_GUARDIAN). */
+    @Json(name = "recipientRelationship") val recipientRelationship: String? = null,
+    /** The category of the released result (HIV), never its value. */
+    @Json(name = "resultCategory") val resultCategory: String? = null,
+    /** On a family-access read, the part of the record opened (MEDICATIONS, RECORDS, …). */
+    @Json(name = "accessedSection") val accessedSection: String? = null,
+    /** On a family-access read, the state today of the grant it was made under: ACTIVE, EXPIRED or REVOKED. */
+    @Json(name = "grantStatus") val grantStatus: String? = null,
+    @Json(name = "grantGivenAt") val grantGivenAt: String? = null,
+    /** When the grant was withdrawn or ended; null while it is active. */
+    @Json(name = "grantEndedAt") val grantEndedAt: String? = null,
+    @Json(name = "grantVerifiedParentOrGuardian") val grantVerifiedParentOrGuardian: Boolean? = null,
+    @Json(name = "grantGivenAtDesk") val grantGivenAtDesk: Boolean? = null
 )
 
 /** The patient's cross-hospital record-sharing opt-out (RecordSharingOptOutDTO, bare on the wire). */
@@ -61,6 +79,11 @@ data class OptOutRequest(
 data class SharingProfile(val id: String?, val patientId: String?, val portalRights: SharingRights?)
 
 @JsonClass(generateAdapter = true)
-data class SharingRights(val closeSharing: Boolean, val reopenSharing: Boolean) {
+data class SharingRights(
+    val closeSharing: Boolean,
+    val reopenSharing: Boolean,
+    /** UNDER_13, AGE_13_14, AGE_15_17 or ADULT, as the server decides it; null from an older server. */
+    val band: String? = null
+) {
     fun canChange(optedOut: Boolean) = if (optedOut) reopenSharing else closeSharing
 }

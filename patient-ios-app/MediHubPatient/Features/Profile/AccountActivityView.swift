@@ -59,7 +59,7 @@ struct AccountActivityView: View {
                     ForEach(rows) { row in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(label(row.eventType)).font(.headline)
-                            if let time = row.eventTimestamp.flatMap(RecordDateTime.display) { Text(time).font(.caption) }
+                            if let time = row.eventTimestamp.flatMap(PatientDate.display) { Text(time).font(.caption) }
                             if let device = row.device { Text(device) }
                             if let address = row.visibleAddress { Text(address) }
                             if let hospital = row.hospitalName { Text(hospital) }
@@ -99,65 +99,5 @@ struct AccountActivityView: View {
         } catch {
             self.error = error.localizedDescription
         }
-    }
-}
-
-enum RecordDateTime {
-    /// A day in the app language, medium style ("9 mai 2026"). A date-only
-    /// wire value is a calendar date and is printed as written; a timestamp
-    /// is shown as its day in the device's zone. Text that parses as neither
-    /// comes back unchanged.
-    static func day(_ raw: String) -> String {
-        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if value.count == 10 { return calendarDay(value) }
-        guard let date = parse(value) else { return raw }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: LocalizationManager.shared.currentLanguage)
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .none
-        return formatter.string(from: date)
-    }
-
-    /// A calendar date (a birth date, an appointment day): the `yyyy-MM-dd`
-    /// the server wrote, in the app language. It is parsed and printed in
-    /// UTC, so no device timezone can move it to the day before or after.
-    static func calendarDay(_ raw: String) -> String {
-        let utc = TimeZone(secondsFromGMT: 0)
-        let parser = DateFormatter()
-        parser.locale = Locale(identifier: "en_US_POSIX")
-        parser.timeZone = utc
-        parser.dateFormat = "yyyy-MM-dd"
-        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let date = parser.date(from: String(value.prefix(10))) else { return raw }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: LocalizationManager.shared.currentLanguage)
-        formatter.timeZone = utc
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .none
-        return formatter.string(from: date)
-    }
-
-    static func display(_ raw: String) -> String? {
-        guard let date = parse(raw) else { return nil }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: LocalizationManager.shared.currentLanguage)
-        formatter.dateStyle = .short
-        formatter.timeStyle = .short
-        return formatter.string(from: date)
-    }
-
-    private static func parse(_ raw: String) -> Date? {
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        var date = iso.date(from: raw)
-        iso.formatOptions = [.withInternetDateTime]
-        if date == nil { date = iso.date(from: raw) }
-        if date == nil {
-            let local = DateFormatter()
-            local.locale = Locale(identifier: "en_US_POSIX")
-            local.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
-            date = local.date(from: String(raw.prefix(19)))
-        }
-        return date
     }
 }

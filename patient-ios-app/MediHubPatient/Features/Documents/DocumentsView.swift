@@ -345,21 +345,16 @@ private struct DocumentUploadSheet: View {
                 }
             }
             .disabled(vm.isUploading)
-            .navigationTitle("upload_document".localized)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("cancel".localized) { vm.cancelUpload() }
-                        .disabled(vm.isUploading)
+            .sheetBar("upload_document".localized, leading: {
+                Button("cancel".localized) { vm.cancelUpload() }
+                    .disabled(vm.isUploading)
+            }, trailing: {
+                if vm.isUploading {
+                    ProgressView()
+                } else {
+                    Button("upload".localized) { Task { await vm.upload() } }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    if vm.isUploading {
-                        ProgressView()
-                    } else {
-                        Button("upload".localized) { Task { await vm.upload() } }
-                    }
-                }
-            }
+            })
         }
         // A closed sheet cannot abandon a request the server may already have
         // stored: the upload runs in the view model, and dismissal waits.

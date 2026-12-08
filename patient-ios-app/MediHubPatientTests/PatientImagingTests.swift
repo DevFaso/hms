@@ -8,9 +8,9 @@ final class PatientImagingTests: XCTestCase {
         XCTAssertNil(imagingCode("NOT_APPLICABLE"))
         XCTAssertNil(imagingCode("NEW_CODE"))
         let timestamp = "2026-09-21T10:15:00Z"
-        XCTAssertNotNil(RecordDateTime.display(timestamp))
-        XCTAssertNotEqual(RecordDateTime.display(timestamp), timestamp)
-        XCTAssertNil(RecordDateTime.display("invalid"))
+        XCTAssertNotNil(PatientDate.display(timestamp))
+        XCTAssertNotEqual(PatientDate.display(timestamp), timestamp)
+        XCTAssertNil(PatientDate.display("invalid"))
     }
 
     override func tearDown() {

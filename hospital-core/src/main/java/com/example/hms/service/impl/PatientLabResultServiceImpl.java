@@ -178,7 +178,7 @@ public class PatientLabResultServiceImpl implements PatientLabResultService {
 
         Map<UUID, LocalDateTime> collectedAtByOrder = collectionTimesOf(visible);
         return visible.stream()
-            .map(result -> toResponse(result, clinicalReader, collectedAtByOrder))
+            .map(result -> toResponse(result, clinicalReader, portalView, collectedAtByOrder))
             .toList();
     }
 
@@ -227,7 +227,7 @@ public class PatientLabResultServiceImpl implements PatientLabResultService {
         List<LabResult> slice = visible.subList(from, to);
         Map<UUID, LocalDateTime> collectedAtByOrder = collectionTimesOf(slice);
         return slice.stream()
-            .map(result -> toResponse(result, true, collectedAtByOrder))
+            .map(result -> toResponse(result, true, true, collectedAtByOrder))
             .toList();
     }
 
@@ -433,8 +433,21 @@ public class PatientLabResultServiceImpl implements PatientLabResultService {
         return earliest;
     }
 
-    private PatientLabResultResponseDTO toResponse(LabResult result, boolean redactUnreleased,
+    /**
+     * @param redactUnreleased an unreleased row loses its value (B3); true on the portal and on the
+     *        clinical staff reads alike, so it does not say who is reading.
+     * @param patientFacing the patient, or a proxy reading for them, is the reader: the laboratory's
+     *        internal comment and the technologist's name stay with the staff
+     *        ({@link com.example.hms.service.support.PatientSafeView#labResult}).
+     */
+    private PatientLabResultResponseDTO toResponse(LabResult result, boolean redactUnreleased, boolean patientFacing,
                                                    Map<UUID, LocalDateTime> collectedAtByOrder) {
+        PatientLabResultResponseDTO response = toStaffResponse(result, redactUnreleased, collectedAtByOrder);
+        return patientFacing ? com.example.hms.service.support.PatientSafeView.labResult(response) : response;
+    }
+
+    private PatientLabResultResponseDTO toStaffResponse(LabResult result, boolean redactUnreleased,
+                                                        Map<UUID, LocalDateTime> collectedAtByOrder) {
         LabOrder labOrder = result.getLabOrder();
         LabTestDefinition testDefinition = labOrder != null ? labOrder.getLabTestDefinition() : null;
         LabResultResponseDTO mapped = labResultMapper.toResponseDTO(result);

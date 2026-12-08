@@ -1,6 +1,7 @@
 package com.bitnesttechs.hms.patient.features.healthrecords
 
 import androidx.compose.foundation.clickable
+import com.bitnesttechs.hms.patient.core.time.PatientDates
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -165,14 +166,17 @@ private fun PatientIdentityHeader(summary: HealthSummaryDto?) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(16.dp),
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = BrandSoft)
+        // The container and its content colour as a pair (legible in the dark theme too).
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+        )
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 profile?.fullName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.my_chart),
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = BrandPrimary
+                fontWeight = FontWeight.Bold
             )
             val mrn = profile?.medicalRecordNumber ?: profile?.mrn
             if (!mrn.isNullOrBlank()) {
@@ -181,7 +185,7 @@ private fun PatientIdentityHeader(summary: HealthSummaryDto?) {
             val gender = profile?.gender?.takeIf { it.isNotBlank() }?.let { raw ->
                 PatientGender.fromWire(raw)?.let { stringResource(it.labelRes) } ?: raw
             }
-            val details = listOfNotNull(profile?.dateOfBirth?.let { stringResource(R.string.dob_prefix, it.take(10)) }, gender)
+            val details = listOfNotNull(profile?.dateOfBirth?.let { stringResource(R.string.dob_prefix, PatientDates.date(it)) }, gender)
             if (details.isNotEmpty()) {
                 Text(details.joinToString("  |  "), style = MaterialTheme.typography.bodySmall)
             }
@@ -256,13 +260,11 @@ private fun LabsTab(labs: List<LabResultDto>) {
                         DetailItem(stringResource(R.string.result), lab.valueWithUnit, Icons.Default.Science),
                         DetailItem(stringResource(R.string.range), lab.displayReferenceRange, Icons.Default.Info),
                         DetailItem(stringResource(R.string.status), stringResource(lab.statusLabelRes), Icons.Default.Warning),
-                        DetailItem(stringResource(R.string.ordered_at), lab.collectedAt?.take(10), Icons.Default.CalendarMonth),
-                        DetailItem(stringResource(R.string.result_date), lab.resultedAt?.takeUnless { lab.isPending }?.take(10), Icons.Default.CalendarMonth),
+                        DetailItem(stringResource(R.string.collected), lab.collectedAt?.let { d -> PatientDates.date(d) }, Icons.Default.CalendarMonth),
+                        DetailItem(stringResource(R.string.result_date), lab.resultedAt?.takeUnless { lab.isPending }?.let { d -> PatientDates.date(d) }, Icons.Default.CalendarMonth),
                         DetailItem(stringResource(R.string.ordered_by), lab.orderedBy, Icons.Default.Person),
-                        DetailItem(stringResource(R.string.performed_by), lab.performedBy, Icons.Default.Person),
                         DetailItem(stringResource(R.string.laboratory), lab.hospitalName, Icons.Default.LocalHospital)
                     )
-                    DetailNote(stringResource(R.string.notes), lab.notes)
                 }
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -274,7 +276,7 @@ private fun LabsTab(labs: List<LabResultDto>) {
                 } else {
                     lab.valueWithUnit?.let { SecondaryText(it) }
                 }
-                lab.displayDate?.let { SecondaryText(it.take(10)) }
+                lab.displayDate?.let { SecondaryText(PatientDates.date(it)) }
             }
         }
         item { Spacer(Modifier.height(16.dp)) }
@@ -299,15 +301,15 @@ private fun MedicationsTab(medications: List<CurrentMedicationDto>) {
                         DetailItem(stringResource(R.string.frequency), med.frequency, Icons.Default.Info),
                         DetailItem(stringResource(R.string.status), stringResource(med.statusEnum.labelRes), Icons.Default.Warning),
                         DetailItem(stringResource(R.string.prescriber), med.prescribedBy, Icons.Default.Person),
-                        DetailItem(stringResource(R.string.start), med.startDate?.take(10), Icons.Default.CalendarMonth),
-                        DetailItem(stringResource(R.string.end), med.endDate?.take(10), Icons.Default.CalendarMonth)
+                        DetailItem(stringResource(R.string.start), med.startDate?.let { d -> PatientDates.date(d) }, Icons.Default.CalendarMonth),
+                        DetailItem(stringResource(R.string.end), med.endDate?.let { d -> PatientDates.date(d) }, Icons.Default.CalendarMonth)
                     )
                     DetailNote(stringResource(R.string.indication), med.indication)
                 }
             ) {
                 Text(med.medicationName, fontWeight = FontWeight.SemiBold)
                 FlowText(listOfNotNull(med.dosage, med.frequency, stringResource(med.statusEnum.labelRes)))
-                med.startDate?.let { SecondaryText(stringResource(R.string.start_date_with_value, it.take(10))) }
+                med.startDate?.let { SecondaryText(stringResource(R.string.start_date_with_value, PatientDates.date(it))) }
             }
         }
         item { Spacer(Modifier.height(16.dp)) }
@@ -328,19 +330,19 @@ private fun ImmunizationsTab(immunizations: List<ImmunizationDto>) {
                 details = {
                     DetailGrid(
                         DetailItem(stringResource(R.string.vaccine), imm.vaccineName, Icons.Default.Vaccines),
-                        DetailItem(stringResource(R.string.given), imm.administeredDate.take(10), Icons.Default.CalendarMonth),
+                        DetailItem(stringResource(R.string.given), PatientDates.date(imm.administeredDate), Icons.Default.CalendarMonth),
                         DetailItem(stringResource(R.string.by), imm.administeredBy, Icons.Default.Person),
                         DetailItem(stringResource(R.string.maker), imm.manufacturer, Icons.Default.LocalHospital),
                         DetailItem(stringResource(R.string.lot), imm.lotNumber, Icons.Default.Info),
-                        DetailItem(stringResource(R.string.next_dose), imm.nextDoseDate?.take(10) ?: imm.nextDueDate?.take(10), Icons.Default.CalendarMonth)
+                        DetailItem(stringResource(R.string.next_dose), imm.nextDoseDate?.let { d -> PatientDates.date(d) } ?: imm.nextDueDate?.let { d -> PatientDates.date(d) }, Icons.Default.CalendarMonth)
                     )
                     DetailNote(stringResource(R.string.notes), imm.notes)
                 }
             ) {
                 Text(imm.vaccineName, fontWeight = FontWeight.SemiBold)
                 FlowText(listOfNotNull(imm.manufacturer, imm.administeredBy))
-                SecondaryText(imm.administeredDate.take(10))
-                imm.nextDoseDate?.let { SecondaryText(stringResource(R.string.next_dose_with_value, it.take(10))) }
+                SecondaryText(PatientDates.date(imm.administeredDate))
+                imm.nextDoseDate?.let { SecondaryText(stringResource(R.string.next_dose_with_value, PatientDates.date(it))) }
             }
         }
         item { Spacer(Modifier.height(16.dp)) }
@@ -365,8 +367,8 @@ private fun TreatmentPlansTab(treatmentPlans: List<TreatmentPlanDto>) {
                 details = {
                     DetailGrid(
                         DetailItem(stringResource(R.string.status), status, Icons.Default.Warning),
-                        DetailItem(stringResource(R.string.start), plan.timelineStartDate?.take(10), Icons.Default.CalendarMonth),
-                        DetailItem(stringResource(R.string.treatment_plan_review_date), plan.timelineReviewDate?.take(10), Icons.Default.CalendarMonth),
+                        DetailItem(stringResource(R.string.start), plan.timelineStartDate?.let { d -> PatientDates.date(d) }, Icons.Default.CalendarMonth),
+                        DetailItem(stringResource(R.string.treatment_plan_review_date), plan.timelineReviewDate?.let { d -> PatientDates.date(d) }, Icons.Default.CalendarMonth),
                         DetailItem(stringResource(R.string.created_by), plan.authorStaffName, Icons.Default.Person)
                     )
                     plan.therapeuticGoals?.takeIf { it.isNotEmpty() }?.let { goals ->
@@ -380,7 +382,7 @@ private fun TreatmentPlansTab(treatmentPlans: List<TreatmentPlanDto>) {
                     plan.problemStatement?.takeIf { it.isNotBlank() } ?: stringResource(R.string.treatment_plan),
                     fontWeight = FontWeight.SemiBold
                 )
-                FlowText(listOfNotNull(status, plan.timelineStartDate?.take(10), plan.timelineReviewDate?.take(10)))
+                FlowText(listOfNotNull(status, plan.timelineStartDate?.let { d -> PatientDates.date(d) }, plan.timelineReviewDate?.let { d -> PatientDates.date(d) }))
             }
         }
         item { Spacer(Modifier.height(16.dp)) }
@@ -413,8 +415,8 @@ private fun ReferralsTab(referrals: List<ReferralDto>) {
                         DetailItem(stringResource(R.string.specialist), referral.receivingProviderName, Icons.Default.Person),
                         DetailItem(stringResource(R.string.specialty), specialty, Icons.Default.MedicalInformation),
                         DetailItem(stringResource(R.string.referred_to), referral.destination, Icons.Default.LocalHospital),
-                        DetailItem(stringResource(R.string.date_label), referral.submittedAt?.take(10), Icons.Default.CalendarMonth),
-                        DetailItem(stringResource(R.string.referral_appointment), referral.scheduledAppointmentAt?.take(10), Icons.Default.CalendarMonth)
+                        DetailItem(stringResource(R.string.date_label), referral.submittedAt?.let { d -> PatientDates.date(d) }, Icons.Default.CalendarMonth),
+                        DetailItem(stringResource(R.string.referral_appointment), referral.scheduledAppointmentAt?.let { d -> PatientDates.date(d) }, Icons.Default.CalendarMonth)
                     )
                     DetailNote(stringResource(R.string.reason), referral.referralReason)
                     DetailNote(stringResource(R.string.referral_appointment_location), referral.appointmentLocation)
@@ -423,7 +425,7 @@ private fun ReferralsTab(referrals: List<ReferralDto>) {
                 Text(type ?: stringResource(R.string.referral), fontWeight = FontWeight.SemiBold)
                 FlowText(listOfNotNull(referral.receivingProviderName, specialty, status))
                 referral.referralReason?.let { SecondaryText(it) }
-                referral.submittedAt?.let { SecondaryText(it.take(10)) }
+                referral.submittedAt?.let { SecondaryText(PatientDates.date(it)) }
             }
         }
         item { Spacer(Modifier.height(16.dp)) }
@@ -566,7 +568,7 @@ private fun DetailGrid(vararg items: DetailItem) {
 
 @Composable
 private fun DetailTile(item: DetailItem) {
-    Surface(shape = RoundedCornerShape(8.dp), color = BrandSoft.copy(alpha = 0.55f)) {
+    Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(8.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp),

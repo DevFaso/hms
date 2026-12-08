@@ -1,6 +1,7 @@
 package com.bitnesttechs.hms.patient.features.profile
 
 import com.bitnesttechs.hms.patient.features.account.PrivacyPolicyLink
+import com.bitnesttechs.hms.patient.core.time.PatientDates
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -259,7 +260,7 @@ fun ProfileScreen(
             item {
                 ProfileCard {
                     profile?.let { p ->
-                        p.dateOfBirth?.let { ProfileRow(Icons.Default.Cake, stringResource(R.string.date_of_birth), it.take(10)) }
+                        p.dateOfBirth?.let { ProfileRow(Icons.Default.Cake, stringResource(R.string.date_of_birth), PatientDates.date(it)) }
                         p.gender?.let { ProfileRow(Icons.Default.Person, stringResource(R.string.gender), it) }
                         if (isEditing) {
                             EditableProfileRow(Icons.Default.Phone, stringResource(R.string.phone), editPhone) { editPhone = it }

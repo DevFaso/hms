@@ -54,9 +54,9 @@ struct PrimaryCareRow: View {
                 }
                 if let start = entry.startDate {
                     HStack(spacing: 4) {
-                        Text(String(format: "since_with_value".localized, RecordDateTime.day(start))).font(.caption).foregroundColor(.secondary)
+                        Text(String(format: "since_with_value".localized, PatientDate.day(start))).font(.caption).foregroundColor(.secondary)
                         if let end = entry.endDate {
-                            Text("— \(RecordDateTime.day(end))").font(.caption).foregroundColor(.secondary)
+                            Text("— \(PatientDate.day(end))").font(.caption).foregroundColor(.secondary)
                         }
                     }
                 }

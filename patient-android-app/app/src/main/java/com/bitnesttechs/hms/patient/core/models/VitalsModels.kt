@@ -1,12 +1,11 @@
 package com.bitnesttechs.hms.patient.core.models
 
 import com.bitnesttechs.hms.patient.R
+import com.bitnesttechs.hms.patient.core.time.PatientDates
 import com.bitnesttechs.hms.patient.core.network.AppText
 import com.squareup.moshi.Json
 import com.bitnesttechs.hms.patient.features.medicalhistory.MedicalHistoryDates
 import com.bitnesttechs.hms.patient.features.messages.ChatTime
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.Locale
 import com.squareup.moshi.JsonClass
 
@@ -84,7 +83,6 @@ data class VitalSignDto(
 
     val recordedDateDisplay: String
         get() {
-            val format = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withLocale(Locale.getDefault())
-            return ChatTime.parse(recordedAt)?.format(format) ?: MedicalHistoryDates.formatDate(recordedAt)
+            return PatientDates.dateTimeOrNull(recordedAt) ?: MedicalHistoryDates.formatDate(recordedAt)
         }
 }

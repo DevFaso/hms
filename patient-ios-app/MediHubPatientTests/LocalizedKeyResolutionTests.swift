@@ -233,8 +233,27 @@ final class LocalizedKeyResolutionTests: XCTestCase {
     func testConstructedKeyFamiliesResolveInBothBundles() throws {
         var keys = Set<String>()
         for category in ["emergency_access", "treatment_access", "shared_with_provider",
-                         "insurance", "copy_released", "identity_change", "unknown"] {
+                         "insurance", "copy_released", "identity_change", "unknown",
+                         "released_to_family", "family_access"] {
             keys.insert("disclosures_category_" + category)
+        }
+        // A family-access read: the part of the record opened, and the state
+        // of the grant it was read under (ProxyReadAudit, PatientProxyStatus).
+        for section in ["appointments", "medications", "lab_results", "billing", "records"] {
+            keys.insert("disclosures_family_section_" + section)
+        }
+        for state in ["active", "revoked", "expired"] {
+            keys.insert("disclosures_family_grant_" + state)
+        }
+        // A notification's title is the label of its type.
+        for type in NotificationDTO.patientTypes {
+            keys.insert("notification_type_" + type.lowercased())
+        }
+        // The category of a result released to the family (SensitivityCategory).
+        for category in ["substance_use", "behavioural_health", "hiv", "reproductive_health", "sti",
+                         "viral_hepatitis", "pregnancy", "sexual_domestic_violence", "genetic",
+                         "sickle_cell", "tuberculosis"] {
+            keys.insert("sensitivity_category_" + category)
         }
         for role in ["accountant", "admin", "anesthesiologist", "billing_specialist",
                      "claims_reviewer", "doctor", "hospital_admin", "lab_director",

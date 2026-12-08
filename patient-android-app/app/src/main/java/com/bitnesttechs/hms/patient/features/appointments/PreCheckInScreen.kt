@@ -1,6 +1,7 @@
 package com.bitnesttechs.hms.patient.features.appointments
 
 import androidx.activity.compose.BackHandler
+import com.bitnesttechs.hms.patient.core.time.PatientDates
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -96,7 +97,7 @@ private fun AppointmentSummary(appointment: AppointmentDto) {
                 style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold
             )
             Text(
-                "${appointment.appointmentDate} ${appointment.timeDisplay ?: ""}".trim(),
+                "${PatientDates.date(appointment.appointmentDate)} ${appointment.timeDisplay ?: ""}".trim(),
                 style = MaterialTheme.typography.bodySmall
             )
             appointment.hospitalName?.let {

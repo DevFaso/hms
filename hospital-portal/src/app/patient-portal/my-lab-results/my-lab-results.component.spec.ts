@@ -1,8 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Observable, of, throwError } from 'rxjs';
+import * as axe from 'axe-core';
 import { MyLabResultsComponent } from './my-lab-results.component';
 import {
+  LabResultHistory,
   LabResultPage,
   LabResultSummary,
   PatientPortalService,
@@ -21,9 +23,7 @@ function lab(overrides: Partial<LabResultSummary> = {}): LabResultSummary {
     isAbnormal: false,
     unit: 'g/dL',
     orderedBy: 'Dr Diallo',
-    performedBy: 'Tech',
     category: 'HEMATOLOGY',
-    notes: '',
     resultedAt: '2026-09-20T09:00:00',
     ...overrides,
   };
@@ -39,9 +39,17 @@ describe('MyLabResultsComponent', () => {
   /** One page of `results` (QA D1213: the page reads by offset; twenty at a time). */
   let pageFor: (offset: number) => Observable<LabResultPage> = (offset) =>
     of({ items: results.slice(offset, offset + 20), hasMore: results.length > offset + 20 });
+  /** r95-m: the history a trend is drawn from; every result by default. */
+  let historyFor: () => Observable<LabResultHistory> = () =>
+    of({ items: results, truncated: false });
+  let historyReads = 0;
   const mockPortalService = {
     getMyLabResultsPage: (offset: number) => pageFor(offset),
     getMyLabResultTotal: () => of(results.length),
+    getAllMyLabResults: () => {
+      historyReads++;
+      return historyFor();
+    },
   };
 
   async function render(rows: LabResultSummary[] = []): Promise<HTMLElement> {
@@ -187,9 +195,11 @@ describe('MyLabResultsComponent', () => {
     expect(items[1].querySelector('[data-testid="lab-correction-badge"]')).toBeFalsy();
     component.toggleExpand('c1');
     fixture.detectChanges();
-    expect(el.querySelectorAll('.detail-panel [data-testid="lab-correction-badge"]').length).toBe(
-      1,
-    );
+    expect(el.querySelectorAll('.detail-grid [data-testid="lab-correction-badge"]').length).toBe(1);
+    // r95-m: the range bar repeats the value, so it repeats the mark.
+    expect(
+      el.querySelectorAll('[data-testid="range-bar"] [data-testid="lab-correction-badge"]').length,
+    ).toBe(1);
   });
 
   describe('QA D1213: every released result is reachable', () => {
@@ -302,6 +312,152 @@ describe('MyLabResultsComponent', () => {
     expect(component.interpretation(component.results()[0])).toBe(
       'PORTAL.LAB_RESULTS.NOT_GRADED_RESULT',
     );
+  });
+
+  describe('r95-m item 6: reference-range bar and trend', () => {
+    const glucose = (id: string, day: number, overrides: Partial<LabResultSummary> = {}) =>
+      lab({
+        id,
+        testCode: 'GLU',
+        result: '5.2',
+        unit: 'mmol/L',
+        referenceRange: '3.9 - 6.1 mmol/L',
+        collectedDate: `2026-11-${String(day).padStart(2, '0')}T08:00:00`,
+        ...overrides,
+      });
+
+    function open(el: HTMLElement, id: string): void {
+      (el.querySelector(`[data-lab-id="${id}"]`) as HTMLElement).click();
+      fixture.detectChanges();
+    }
+
+    beforeEach(() => {
+      historyReads = 0;
+      historyFor = () => of({ items: results, truncated: false });
+    });
+
+    it('draws the bar with the server flag and the trend of the same test', async () => {
+      const el = await render([
+        glucose('new', 20, { result: '7.4', status: 'ABNORMAL_HIGH', isAbnormal: true }),
+        glucose('old', 5),
+        lab({ id: 'hb', testCode: 'HB' }),
+      ]);
+      expect(el.querySelector('[data-testid="range-bar"]')).toBeNull();
+
+      open(el, 'new');
+
+      const marker = el.querySelector('[data-testid="range-marker"]');
+      expect(marker?.classList).toContain('high');
+      expect(el.querySelector('[data-testid="range-flag"]')?.classList).toContain('high');
+      expect(el.querySelectorAll('[data-testid="trend-point"]').length).toBe(2);
+      expect(el.querySelector('[data-testid="trend-band"]')).not.toBeNull();
+      const listed = el.querySelectorAll('[data-testid="trend-list"] li');
+      expect(listed.length).toBe(2);
+      expect(listed[1].textContent).toMatch(/7[.,]4 mmol\/L/);
+      // The chart is described for a screen reader, and every point is in the list.
+      expect(el.querySelector('[data-testid="lab-trend"] svg')?.getAttribute('role')).toBe('img');
+      expect(el.querySelector('[data-testid="lab-trend"] svg')?.getAttribute('aria-label')).toBe(
+        'PORTAL.LAB_RESULTS.TREND_CHART_LABEL',
+      );
+    });
+
+    it('keeps the text range and draws no bar for a non-numeric result', async () => {
+      const el = await render([
+        lab({ id: 'rdt', testCode: 'RDT', result: 'Négatif', referenceRange: 'Négatif', unit: '' }),
+      ]);
+
+      open(el, 'rdt');
+
+      expect(el.querySelector('[data-testid="range-bar"]')).toBeNull();
+      expect(el.querySelector('[data-testid="lab-trend"]')).toBeNull();
+      expect(el.querySelector('.detail-panel')?.textContent).toContain('Négatif');
+    });
+
+    it('draws a one-sided range half-open', async () => {
+      const el = await render([glucose('one', 20, { referenceRange: '<= 6.1 mmol/L' })]);
+
+      open(el, 'one');
+
+      const band = el.querySelector('[data-testid="range-band"]');
+      expect(band?.classList).toContain('open-start');
+      expect(band?.classList).not.toContain('open-end');
+    });
+
+    it('hides the trend with a single point or another unit, and for a pending row', async () => {
+      const el = await render([
+        glucose('only', 20),
+        glucose('other-unit', 5, { unit: 'g/L', result: '0.9', referenceRange: '0.7 - 1.1 g/L' }),
+        pending(),
+      ]);
+
+      open(el, 'only');
+      expect(el.querySelector('[data-testid="range-bar"]')).not.toBeNull();
+      expect(el.querySelector('[data-testid="lab-trend"]')).toBeNull();
+
+      open(el, 'l1');
+      expect(el.querySelector('[data-testid="range-bar"]')).toBeNull();
+      expect(el.querySelector('[data-testid="lab-trend"]')).toBeNull();
+    });
+
+    it('draws the trend from every page, read once, not from the rows shown', async () => {
+      const shown = [glucose('new', 20)];
+      const everything = [...shown, glucose('page-3', 2), glucose('page-2', 9)];
+      historyFor = () => of({ items: everything, truncated: false });
+      const el = await render(shown);
+      expect(historyReads).toBe(0);
+
+      open(el, 'new');
+      open(el, 'new');
+      open(el, 'new');
+
+      expect(historyReads).toBe(1);
+      expect(component.trend()?.points.map((p) => p.id)).toEqual(['page-3', 'page-2', 'new']);
+    });
+
+    it('a11y smoke: the open result with its bar and trend has no serious axe violation', async () => {
+      const el = await render([
+        glucose('new', 20, { result: '7.4', status: 'ABNORMAL_HIGH', isAbnormal: true }),
+        glucose('old', 5),
+      ]);
+      open(el, 'new');
+      (el.querySelector('[data-testid="lab-trend"] details') as HTMLDetailsElement).open = true;
+      document.body.appendChild(el);
+      try {
+        const found = await axe.run(el, { resultTypes: ['violations'] });
+        const serious = found.violations.filter(
+          (v) => v.impact === 'serious' || v.impact === 'critical',
+        );
+        expect(serious.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+      } finally {
+        el.remove();
+      }
+    });
+
+    it('says the trend cannot be shown when the history was cut before the open result', async () => {
+      // The read stopped at its cap: the open result is older than every row it holds.
+      historyFor = () => of({ items: [glucose('n1', 25), glucose('n2', 22)], truncated: true });
+      const el = await render([glucose('ancient', 3), glucose('n1', 25)]);
+
+      open(el, 'ancient');
+      expect(el.querySelector('[data-testid="lab-trend"]')).toBeNull();
+      expect(el.querySelector('[data-testid="trend-truncated"]')?.textContent).toContain(
+        'PORTAL.LAB_RESULTS.TREND_TRUNCATED',
+      );
+
+      // A result inside what was read keeps its trend.
+      open(el, 'n1');
+      expect(el.querySelector('[data-testid="trend-truncated"]')).toBeNull();
+      expect(el.querySelectorAll('[data-testid="trend-point"]').length).toBe(2);
+    });
+
+    it('falls back to the rows shown when the history cannot be read', async () => {
+      historyFor = () => throwError(() => new Error('offline'));
+      const el = await render([glucose('new', 20), glucose('old', 5)]);
+
+      open(el, 'new');
+
+      expect(el.querySelectorAll('[data-testid="trend-point"]').length).toBe(2);
+    });
   });
 
   it('QA D1399: the page shows the server total of my results', async () => {

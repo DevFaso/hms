@@ -128,7 +128,9 @@ class PatientReachableStaffFieldGuardTest {
             site("controller/PrescriptionController.java#getById", "withoutClarificationExchange()"))),
         Map.entry("EncounterResponseDTO", Rule.projected("D1910/D1960: the patient's visit, signed note only",
             site("service/EncounterServiceImpl.java#getEncountersForPortalPatient", "toPatientPortalEncounterResponseDTO"),
-            site("service/EncounterServiceImpl.java#getEncounterById", "toPatientPortalEncounterResponseDTO("))),
+            site("service/EncounterServiceImpl.java#getEncounterById", "toPatientPortalEncounterResponseDTO("),
+            // Data minimisation: the visit is rebuilt from the patient's fields.
+            site("mapper/EncounterMapper.java#toPatientPortalEncounterResponseDTO", "PatientSafeView.encounter("))),
         Map.entry("EncounterNoteResponseDTO", Rule.projected("D1910/D1960: only the signed note reaches the patient",
             site("mapper/EncounterMapper.java#toPatientPortalEncounterResponseDTO", "getLatestSignedEncounterNote()"),
             // QA D2550: attested addenda only, no signature ceremony.
@@ -136,6 +138,12 @@ class PatientReachableStaffFieldGuardTest {
         Map.entry("InvoiceItemResponseDTO", Rule.projected(
             "#1197 M1: the patient's line shows the price charged, never the cashier's override or the grid price",
             site("service/BillingInvoiceServiceImpl.java#getPortalInvoiceDetail", "InvoiceItemMapper::forPatient"))),
+        // The laboratory's internal comment and the technologist's name stay on the staff read
+        // (/patients/{id}/lab-results); every portal and proxy read of a result goes through the view.
+        Map.entry("PatientLabResultResponseDTO", Rule.projected("the patient's lab result: no lab note, no technologist",
+            site("service/impl/PatientLabResultServiceImpl.java#toResponse", "PatientSafeView.labResult("),
+            site("service/impl/PatientLabResultServiceImpl.java#getLabResults", "portalView, collectedAtByOrder"),
+            site("service/impl/PatientLabResultServiceImpl.java#pageOfCurrent", "toResponse(result, true, true,"))),
         Map.entry("AppointmentResponseDTO", Rule.projected("D1429: the overbooking reason comes off on the way out",
             site("controller/support/PatientResponseShaping.java#shape", "setOverbookReason(null)"))),
         // ── The patient's by design ──
@@ -149,8 +157,6 @@ class PatientReachableStaffFieldGuardTest {
         Map.entry("MedicationReconciliationDTO", Rule.patients("the discharge medication list, written for the patient")),
         Map.entry("PatientEducationQuestionResponseDTO", Rule.patients("the provider's answer to the patient's question")),
         Map.entry("PatientEducationItemDTO", Rule.patients("the patient's own clarification request")),
-        Map.entry("PatientLabResultResponseDTO", Rule.patients(
-            "the laboratory's comment on a released result; withheld with the value until release (B3)")),
         Map.entry("FamilyHistoryResponseDTO", Rule.patients("the patient's own history")),
         Map.entry("SocialHistoryResponseDTO", Rule.patients("the patient's own history")),
         Map.entry("PatientSurgicalHistoryResponseDTO", Rule.patients("the patient's own history")),
@@ -185,6 +191,8 @@ class PatientReachableStaffFieldGuardTest {
     /** Per view input type: staff-only-named fields the patient's copy keeps on purpose. */
     private static final Map<Class<?>, Set<String>> KEPT_ON_PURPOSE = Map.of(
         com.example.hms.payload.dto.GeneralReferralResponseDTO.class, Set.of("referralReason"),
+        // Why the visit was booked, and the signed note (its own fields are still checked), as the visits page shows them.
+        com.example.hms.payload.dto.EncounterResponseDTO.class, Set.of("appointmentReason", "note"),
         // D1910: the consultant's opinion once the consultation is completed (asReadByPatient withholds it before).
         com.example.hms.payload.dto.consultation.ConsultationResponseDTO.class, Set.of("consultantNote"),
         // The prescriber's directions and why a signed order was withdrawn are told to the patient (D660);
@@ -247,6 +255,55 @@ class PatientReachableStaffFieldGuardTest {
         collectLeaks(prescription.apply((PrescriptionResponseDTO) filled(PrescriptionResponseDTO.class, 0)),
             "withoutClarificationExchange", KEPT_ON_PURPOSE.get(PrescriptionResponseDTO.class), leaks, new HashSet<>());
         assertThat(leaks).as(SourceScan.MANDATE).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a patient's lab result carries neither the laboratory's note nor the technologist, and keeps the rest")
+    void theLabResultViewWithholdsTheLabNoteAndTheTechnologist() throws Exception {
+        var row = PatientSafeView.labResult((com.example.hms.payload.dto.lab.PatientLabResultResponseDTO)
+            filled(com.example.hms.payload.dto.lab.PatientLabResultResponseDTO.class, 0));
+        // performedBy is not named like staff-only text, so the generic leak check cannot see it.
+        assertThat(row.getPerformedBy()).isNull();
+        assertThat(row.getNotes()).isNull();
+        assertThat(row.getValue()).isNotNull();
+        assertThat(row.getReferenceRange()).isNotNull();
+        assertThat(row.getOrderedBy()).isNotNull();
+        assertThat(row.getHospitalName()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("a patient's visit carries no triage, room, contact, id or audit field, and keeps what the visits page shows")
+    void theEncounterViewKeepsTheVisitAndDropsTheStaffFields() throws Exception {
+        var visit = PatientSafeView.encounter((com.example.hms.payload.dto.EncounterResponseDTO)
+            filled(com.example.hms.payload.dto.EncounterResponseDTO.class, 0));
+        // Not named like staff-only text, so the generic leak check cannot see these.
+        assertThat(visit.getEsiScore()).isNull();
+        assertThat(visit.getRoomAssignment()).isNull();
+        assertThat(visit.getDeskChiefComplaint()).isNull();
+        assertThat(visit.getUrgency()).isNull();
+        assertThat(visit.getTriageTimestamp()).isNull();
+        assertThat(visit.getRoomedTimestamp()).isNull();
+        assertThat(visit.getNursingIntakeTimestamp()).isNull();
+        assertThat(visit.getStaffId()).isNull();
+        assertThat(visit.getStaffUserId()).isNull();
+        assertThat(visit.getStaffEmail()).isNull();
+        assertThat(visit.getStaffPhoneNumber()).isNull();
+        assertThat(visit.getPatientEmail()).isNull();
+        assertThat(visit.getPatientPhoneNumber()).isNull();
+        assertThat(visit.getCreatedBy()).isNull();
+        assertThat(visit.getUpdatedBy()).isNull();
+        assertThat(visit.getExtraFields()).isNull();
+        assertThat(visit.getNoteEntries()).isNull();
+        // What the web visits page reads.
+        assertThat(visit.getEncounterType()).isNotNull();
+        assertThat(visit.getEncounterDate()).isNotNull();
+        assertThat(visit.getStaffName()).isNotNull();
+        assertThat(visit.getHospitalName()).isNotNull();
+        assertThat(visit.getDepartmentName()).isNotNull();
+        assertThat(visit.getChiefComplaint()).isNotNull();
+        assertThat(visit.getAppointmentReason()).isNotNull();
+        assertThat(visit.getStatus()).isNotNull();
+        assertThat(visit.getNotePendingSignature()).isNotNull();
     }
 
     @Test

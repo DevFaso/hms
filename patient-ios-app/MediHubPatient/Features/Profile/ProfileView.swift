@@ -249,7 +249,7 @@ struct ProfileView: View {
     @ViewBuilder
     private func readOnlyContent(_ profile: PatientProfileDTO) -> some View {
         Section("personal_information".localized) {
-            ProfileRow(label: "date_of_birth".localized, value: profile.dateOfBirth)
+            ProfileRow(label: "date_of_birth".localized, value: profile.dateOfBirth.map(PatientDate.calendarDay))
             ProfileRow(label: "patient_ethnicity".localized, value: profile.ethnicity)
             ProfileRow(label: "gender".localized, value: EnumLabel.label(.gender, profile.gender, rawFallback: true))
             RecordIdentity(profile: profile)
@@ -364,12 +364,8 @@ struct LanguagePickerSheet: View {
                 }
             }
             .listStyle(.insetGrouped)
-            .navigationTitle("select_language".localized)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("done".localized) { dismiss() }
-                }
+            .sheetBar("select_language".localized) {
+                Button("done".localized) { dismiss() }
             }
         }
     }

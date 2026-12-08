@@ -473,13 +473,9 @@ struct AskQuestionSheet: View {
                     .disabled(!canSend)
                 }
             }
-            .navigationTitle("ask_question".localized)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("cancel".localized) { vm.closeAsk() }
-                        .disabled(vm.askSubmitting)
-                }
+            .sheetBar("ask_question".localized) {
+                Button("cancel".localized) { vm.closeAsk() }
+                    .disabled(vm.askSubmitting)
             }
             // Leaving mid-send would strand a question the server may already hold; the sheet waits.
             .interactiveDismissDisabled(vm.askSubmitting)
