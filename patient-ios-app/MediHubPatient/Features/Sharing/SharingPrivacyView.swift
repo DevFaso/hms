@@ -24,6 +24,12 @@ struct SharingPrivacyView: View {
         .sheet(isPresented: $vm.showOptOutForm, onDismiss: { vm.optOutFormDismissed() }) {
             OptOutReasonSheet(vm: vm)
         }
+        // One tap must not open the record to other hospitals again: the web asks first.
+        .confirmationDialog("sharing_optout_revoke_confirm".localized,
+                            isPresented: $vm.confirmingRevoke, titleVisibility: .visible) {
+            Button("confirm".localized) { vm.revokeOptOut() }
+            Button("cancel".localized, role: .cancel) {}
+        }
     }
 
     // ── Opt-out ──────────────────────────────────────────────────────────────
@@ -57,21 +63,27 @@ struct SharingPrivacyView: View {
                 if let error = vm.optOutError, !vm.showOptOutForm {
                     Text(error).font(.caption).foregroundColor(.red)
                 }
-                Button {
-                    if vm.optedOut { vm.revokeOptOut() } else { vm.openOptOutForm() }
-                } label: {
-                    if vm.optOutSaving {
-                        HStack(spacing: 8) {
-                            ProgressView()
-                            Text("sharing_optout_saving".localized)
+                // As on the web: the action is offered only when the account
+                // may take it; a minor reads why it is not, and who does it.
+                if vm.rights?.canChange(optedOut: vm.optedOut) == true {
+                    Button {
+                        if vm.optedOut { vm.confirmingRevoke = true } else { vm.openOptOutForm() }
+                    } label: {
+                        if vm.optOutSaving {
+                            HStack(spacing: 8) {
+                                ProgressView()
+                                Text("sharing_optout_saving".localized)
+                            }
+                        } else {
+                            Text(vm.optedOut ? "sharing_optout_disable".localized : "sharing_optout_enable".localized)
                         }
-                    } else {
-                        Text(vm.optedOut ? "sharing_optout_disable".localized : "sharing_optout_enable".localized)
                     }
+                    .disabled(vm.optOutSaving)
                 }
-                .disabled(vm.optOutSaving || vm.rights?.canChange(optedOut: vm.optedOut) != true)
-                if vm.rights?.canChange(optedOut: vm.optedOut) != true {
-                    Text((vm.rights == nil ? "sharing_rights_unknown" : "sharing_requires_guardian").localized)
+                if let notice = vm.rightsNotice {
+                    Label(notice.localized, systemImage: "info.circle")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
                 }
             }
         } header: {
@@ -186,23 +198,19 @@ private struct DisclosureRow: View {
             Image(systemName: iconName)
                 .foregroundColor(tint)
                 .frame(width: 24)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.actor ?? "—").font(.headline)
-                Text(subtitle).font(.subheadline).foregroundColor(.secondary)
+                ForEach(Array(DisclosureFormat.lines(entry).enumerated()), id: \.offset) { _, line in
+                    Text(line).font(.subheadline).foregroundColor(.secondary)
+                }
                 if let when = entry.timestamp {
                     Text(DisclosureFormat.dateTime(when)).font(.caption).foregroundColor(.secondary)
                 }
             }
         }
         .padding(.vertical, 2)
-    }
-
-    /// Category, then the actor's role and hospital when known — the web's "pli-sub" line.
-    private var subtitle: String {
-        var parts = [DisclosureFormat.categoryLabel(entry.category)]
-        if let role = DisclosureFormat.roleLabel(entry.actorRole) { parts.append(role) }
-        if let hospital = entry.hospitalName, !hospital.isEmpty { parts.append(hospital) }
-        return parts.joined(separator: " · ")
+        .accessibilityElement(children: .combine)
     }
 
     private var iconName: String {
@@ -212,6 +220,7 @@ private struct DisclosureRow: View {
         case "INSURANCE": "building.columns"
         case "COPY_RELEASED": "square.and.arrow.down"
         case "IDENTITY_CHANGE": "arrow.triangle.merge"
+        case "RELEASED_TO_FAMILY", "FAMILY_ACCESS": "person.2.fill"
         default: "eye"
         }
     }
@@ -278,13 +287,9 @@ private struct OptOutReasonSheet: View {
                     .disabled(vm.optOutSaving)
                 }
             }
-            .navigationTitle("sharing_optout_title".localized)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("cancel".localized) { vm.cancelOptOutForm() }
-                        .disabled(vm.optOutSaving)
-                }
+            .sheetBar("sharing_optout_title".localized) {
+                Button("cancel".localized) { vm.cancelOptOutForm() }
+                    .disabled(vm.optOutSaving)
             }
             .interactiveDismissDisabled(vm.optOutSaving)
         }
@@ -297,7 +302,100 @@ enum DisclosureFormat {
     private static let knownCategories: Set<String> = [
         "EMERGENCY_ACCESS", "TREATMENT_ACCESS", "SHARED_WITH_PROVIDER",
         "INSURANCE", "COPY_RELEASED", "IDENTITY_CHANGE",
+        "RELEASED_TO_FAMILY", "FAMILY_ACCESS",
     ]
+
+    /// The parts of a record a family-access grant opens, as the server names them.
+    private static let familySections: Set<String> = [
+        "APPOINTMENTS", "MEDICATIONS", "LAB_RESULTS", "BILLING", "RECORDS",
+    ]
+
+    /// The state today of the grant a relative read under.
+    private static let grantStates: Set<String> = ["ACTIVE", "REVOKED", "EXPIRED"]
+
+    /// Everything the web prints under the actor's name, line by line, in its order:
+    ///
+    ///  1. the category, the role the access was made under (or that none was
+    ///     recorded) and the hospital. A relative is named by their
+    ///     relationship on the next line, not by an account role;
+    ///  2. for a result released to the family, to whom it went and the
+    ///     result's category, never its value;
+    ///  3. for a family-access read, the relationship and the part opened;
+    ///  4. and the grant the relative read under, even once withdrawn or ended.
+    static func lines(_ entry: DisclosureEntryDTO) -> [String] {
+        var first = [categoryLabel(entry.category)]
+        if entry.category != "FAMILY_ACCESS" {
+            first.append(roleLabel(entry.actorRole) ?? "disclosures_role_not_recorded".localized)
+        }
+        if let hospital = text(entry.hospitalName) { first.append(hospital) }
+        var lines = [first.joined(separator: " · ")]
+
+        if entry.category == "RELEASED_TO_FAMILY" {
+            var parts: [String] = []
+            if let recipient = text(entry.recipientName) {
+                var released = String(format: "disclosures_released_to".localized, recipient)
+                if let relationship = EnumLabel.label(.relationship, entry.recipientRelationship, rawFallback: true) {
+                    released += " (" + relationship + ")"
+                }
+                parts.append(released)
+            } else {
+                parts.append("disclosures_released_to_unnamed".localized)
+            }
+            if let category = resultCategoryLabel(entry.resultCategory) {
+                parts.append(String(format: "disclosures_result_category".localized, category))
+            }
+            lines.append(parts.joined(separator: " · "))
+        }
+
+        if entry.category == "FAMILY_ACCESS" {
+            var parts: [String] = []
+            if let relationship = EnumLabel.label(.relationship, entry.recipientRelationship, rawFallback: true) {
+                parts.append(relationship)
+            }
+            if let section = familySectionLabel(entry.accessedSection) {
+                parts.append(String(format: "disclosures_family_section_read".localized, section))
+            }
+            if !parts.isEmpty { lines.append(parts.joined(separator: " · ")) }
+            if let grant = familyGrantLine(entry) { lines.append(grant) }
+        }
+        return lines
+    }
+
+    /// « VIH », from the same wording the clinician's screens use. A
+    /// category this build has no word for is left out, never shown as a code.
+    static func resultCategoryLabel(_ raw: String?) -> String? {
+        guard let token = text(raw) else { return nil }
+        let key = "sensitivity_category_" + token.lowercased()
+        let translated = key.localized
+        return translated == key ? nil : translated
+    }
+
+    /// The part of the record a relative opened, in words; an unknown part is not shown.
+    static func familySectionLabel(_ raw: String?) -> String? {
+        guard let token = text(raw), familySections.contains(token) else { return nil }
+        return ("disclosures_family_section_" + token.lowercased()).localized
+    }
+
+    /// « Sous l’accès donné le 12/03/2026, retiré le 02/06/2026 · Donné à
+    /// l’accueil », or nil when the server did not describe a grant.
+    static func familyGrantLine(_ entry: DisclosureEntryDTO) -> String? {
+        guard let status = text(entry.grantStatus), grantStates.contains(status),
+              let given = text(entry.grantGivenAt) else { return nil }
+        let ended = text(entry.grantEndedAt).map(PatientDate.day) ?? "—"
+        var parts = [String(format: ("disclosures_family_grant_" + status.lowercased()).localized,
+                            PatientDate.day(given), ended)]
+        if entry.grantVerifiedParentOrGuardian == true {
+            parts.append("disclosures_family_verified_parent".localized)
+        }
+        parts.append((entry.grantGivenAtDesk == true
+            ? "disclosures_family_origin_desk" : "disclosures_family_origin_portal").localized)
+        return parts.joined(separator: " · ")
+    }
+
+    private static func text(_ raw: String?) -> String? {
+        guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+        return value
+    }
 
     /// The literal the audit service stamps when it cannot resolve a role; a sentence, not a token.
     private static let unknownRole = "Unknown Role"
@@ -328,32 +426,14 @@ enum DisclosureFormat {
         return "disclosures_role_fallback".localized
     }
 
-    private static func parse(_ iso: String) -> Date? {
-        let parser = DateFormatter()
-        parser.calendar = Calendar(identifier: .iso8601)
-        parser.locale = Locale(identifier: "en_US_POSIX")
-        parser.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
-        if let date = parser.date(from: String(iso.prefix(19))) { return date }
-        parser.dateFormat = "yyyy-MM-dd"
-        return parser.date(from: String(iso.prefix(10)))
-    }
-
-    /// "2026-09-21T10:15:00" in the device's medium date / short time; the raw text when it does not parse.
+    /// « 21/09/2026 10:15 »; the raw text when it does not parse.
     static func dateTime(_ iso: String) -> String {
-        guard let date = parse(iso) else { return iso }
-        let out = DateFormatter()
-        out.dateStyle = .medium
-        out.timeStyle = .short
-        return out.string(from: date)
+        PatientDate.dayTime(iso)
     }
 
     /// The date alone, for "off since …".
     static func date(_ iso: String) -> String {
-        guard let date = parse(iso) else { return iso }
-        let out = DateFormatter()
-        out.dateStyle = .medium
-        out.timeStyle = .none
-        return out.string(from: date)
+        PatientDate.day(iso)
     }
 }
 
@@ -388,6 +468,8 @@ final class SharingPrivacyViewModel: ObservableObject {
     // ── Opt-out ──
     @Published var optOut: RecordSharingOptOutDTO?
     struct SharingRights: Decodable {
+        /// UNDER_13, AGE_13_14, AGE_15_17 or ADULT, as the server decides it.
+        let band: String?
         let closeSharing: Bool
         let reopenSharing: Bool
         func canChange(optedOut: Bool) -> Bool { optedOut ? reopenSharing : closeSharing }
@@ -398,6 +480,22 @@ final class SharingPrivacyViewModel: ObservableObject {
         let portalRights: SharingRights?
     }
     @Published var rights: SharingRights?
+    /// The revoke asks first (the web's confirmation dialog).
+    @Published var confirmingRevoke = false
+
+    /// Why the action is not offered, as the web words it by age band; nil
+    /// for an adult. With the rights unread nothing is offered, and the
+    /// screen says they could not be read.
+    var rightsNotice: String? {
+        guard let rights else { return "sharing_rights_unknown" }
+        switch rights.band {
+        case "UNDER_13": return "sharing_minor_under_13"
+        case "AGE_13_14": return "sharing_minor_13_14"
+        case "AGE_15_17": return "sharing_minor_15_17"
+        case "ADULT": return nil
+        default: return rights.canChange(optedOut: optedOut) ? nil : "sharing_requires_guardian"
+        }
+    }
     @Published var optOutLoading = true
     /// A load failure is shown as such, never as "sharing is on".
     @Published var optOutFailed = false

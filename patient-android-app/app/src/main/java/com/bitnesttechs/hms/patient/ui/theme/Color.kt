@@ -40,3 +40,8 @@ val StatusPositiveOnDark = Color(0xFF81C995)
 val StatusAttentionOnDark = Color(0xFFFDD663)
 val StatusNegativeOnDark = Color(0xFFF28B82)
 val StatusNeutralOnDark = Color(0xFFBDBDBD)
+
+// A result flagged LOW on the lab range bar and trend: blue, as on the web portal.
+val StatusLowFill = Color(0xFF1A73E8)
+val StatusLowOnLight = Color(0xFF1558B0)
+val StatusLowOnDark = Color(0xFF8AB4F8)

@@ -93,7 +93,7 @@ struct InvoiceRowView: View {
                     Text(facility).font(.caption2).foregroundColor(.secondary)
                 }
                 if let date = invoice.displayDate {
-                    Text(date).font(.caption2).foregroundColor(.secondary)
+                    Text(PatientDate.day(date)).font(.caption2).foregroundColor(.secondary)
                 }
             }
             Spacer()
@@ -191,20 +191,15 @@ struct PaymentSheet: View {
                     }
                 }
             }
-            .navigationTitle("declaration_title".localized)
             .interactiveDismissDisabled(isSubmitting)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("cancel".localized) { dismiss() }.disabled(isSubmitting)
+            .sheetBar("declaration_title".localized, leading: {
+                Button("cancel".localized) { dismiss() }.disabled(isSubmitting)
+            }, trailing: {
+                Button("declaration_submit".localized) {
+                    Task { await submitPayment() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("declaration_submit".localized) {
-                        Task { await submitPayment() }
-                    }
-                    .disabled(isSubmitting || validationError != nil)
-                }
-            }
+                .disabled(isSubmitting || validationError != nil)
+            })
         }
     }
 
@@ -311,8 +306,10 @@ private struct HospitalInvoiceSheet: View {
                     Text("hospital_invoice_unavailable".localized)
                     Button("retry".localized) { attempt += 1 }
                 } else { ProgressView() }
-            }.navigationTitle("hospital_invoice_details".localized)
-            .toolbar { Button("close".localized) { dismiss() } }
+            }
+            .sheetBar("hospital_invoice_details".localized) {
+                Button("close".localized) { dismiss() }
+            }
         }
         .task(id: attempt) {
             failed = false

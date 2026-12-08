@@ -1,6 +1,7 @@
 package com.bitnesttechs.hms.patient.features.notifications
 
 import com.bitnesttechs.hms.patient.features.messages.ChatTime
+import com.bitnesttechs.hms.patient.core.time.PatientDates
 import com.bitnesttechs.hms.patient.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.clickable
@@ -20,7 +21,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.bitnesttechs.hms.patient.core.models.NotificationDto
 import com.bitnesttechs.hms.patient.ui.theme.BrandPrimary
-import com.bitnesttechs.hms.patient.ui.theme.BrandSoft
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -112,13 +112,13 @@ fun NotificationsScreen(onBack: () -> Unit = {}, onNavigate: (String) -> Unit, v
                     modifier = Modifier.size(28.dp)
                 )
             },
-            title = { Text(notif.title, fontWeight = FontWeight.SemiBold) },
+            title = { Text(stringResource(notif.titleRes), fontWeight = FontWeight.SemiBold) },
             text = {
                 Column {
                     Text(notif.message, style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        ChatTime.bubbleLabel(notif.createdAt, java.time.LocalDateTime.now(), java.util.Locale.getDefault()) ?: "",
+                        ChatTime.bubbleLabel(notif.createdAt, PatientDates.now(), java.util.Locale.getDefault()) ?: "",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -135,9 +135,16 @@ fun NotificationsScreen(onBack: () -> Unit = {}, onNavigate: (String) -> Unit, v
 
 @Composable
 private fun NotificationRow(notif: NotificationDto, onTap: () -> Unit) {
-    val bgColor = if (notif.isRead) Color.Transparent else BrandSoft
+    // An unread row is the theme's primary container with ITS content colour.
+    // It used to be a fixed light tint under the theme's own text colour:
+    // white on pale blue-green in the dark theme, which nobody could read.
+    // Roles come in pairs, so the row is legible in both themes.
+    val scheme = MaterialTheme.colorScheme
+    val background = if (notif.isRead) scheme.surface else scheme.primaryContainer
+    val content = if (notif.isRead) scheme.onSurface else scheme.onPrimaryContainer
+    val secondary = if (notif.isRead) scheme.onSurfaceVariant else scheme.onPrimaryContainer
 
-    Surface(color = bgColor) {
+    Surface(color = background, contentColor = content) {
         Row(
             Modifier
                 .clickable { onTap() }
@@ -148,31 +155,33 @@ private fun NotificationRow(notif: NotificationDto, onTap: () -> Unit) {
         ) {
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = if (notif.isRead) MaterialTheme.colorScheme.surfaceVariant else BrandPrimary,
+                color = if (notif.isRead) scheme.surfaceVariant else scheme.primary,
                 modifier = Modifier.size(40.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = notificationIcon(notif.type),
                         contentDescription = null,
-                        tint = if (notif.isRead) MaterialTheme.colorScheme.onSurfaceVariant else Color.White,
+                        tint = if (notif.isRead) scheme.onSurfaceVariant else scheme.onPrimary,
                         modifier = Modifier.size(20.dp)
                     )
                 }
             }
             Column(Modifier.weight(1f)) {
-                Text(notif.title, style = MaterialTheme.typography.bodyMedium,
+                Text(stringResource(notif.titleRes), style = MaterialTheme.typography.bodyMedium, color = content,
                     fontWeight = if (!notif.isRead) FontWeight.SemiBold else FontWeight.Normal)
                 Spacer(Modifier.height(2.dp))
-                Text(notif.message, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                // The whole message: a tap opens the screen the notification is
+                // about, not the notification, so a sentence cut at two lines
+                // ("… transmise à la") could not be read anywhere.
+                Text(notif.message, style = MaterialTheme.typography.bodySmall, color = secondary)
                 Spacer(Modifier.height(4.dp))
-                Text(notif.createdAt.take(10), style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(PatientDates.dateTime(notif.createdAt), style = MaterialTheme.typography.labelSmall,
+                    color = secondary)
             }
             if (!notif.isRead) {
                 Box(Modifier.size(8.dp).padding(top = 6.dp)) {
-                    Surface(shape = RoundedCornerShape(50), color = BrandPrimary,
+                    Surface(shape = RoundedCornerShape(50), color = scheme.primary,
                         modifier = Modifier.size(8.dp)) {}
                 }
             }
@@ -190,11 +199,11 @@ internal fun notificationDestination(type: String?): String? = when (type) {
     else -> null
 }
 
+/** By the types the API sends: the old keys ("LAB", "MESSAGE") matched none of them. */
 private fun notificationIcon(type: String?) = when (type?.uppercase()) {
-    "APPOINTMENT" -> Icons.Default.CalendarToday
-    "LAB" -> Icons.Default.Science
-    "MEDICATION" -> Icons.Default.Medication
-    "BILLING" -> Icons.Default.Receipt
-    "MESSAGE" -> Icons.Default.Chat
+    "APPOINTMENT_REMINDER", "PRENATAL_REMINDER" -> Icons.Default.CalendarToday
+    "LAB_RESULT" -> Icons.Default.Science
+    "MEDICATION_REFILL", "PHARMACY_EVENT" -> Icons.Default.Medication
+    "CHAT_MESSAGE", "ADMIN_MESSAGE" -> Icons.Default.Chat
     else -> Icons.Default.Notifications
 }

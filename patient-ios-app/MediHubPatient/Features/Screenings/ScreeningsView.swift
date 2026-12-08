@@ -92,15 +92,7 @@ struct ScreeningsView: View {
 
     /// "2026-09-21T10:15:00" in the device's medium date / short time; the raw text when it does not parse.
     static func formatDateTime(_ iso: String) -> String {
-        let parser = DateFormatter()
-        parser.calendar = Calendar(identifier: .iso8601)
-        parser.locale = Locale(identifier: "en_US_POSIX")
-        parser.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
-        guard let date = parser.date(from: String(iso.prefix(19))) else { return iso }
-        let out = DateFormatter()
-        out.dateStyle = .medium
-        out.timeStyle = .short
-        return out.string(from: date)
+        PatientDate.dayTime(iso)
     }
 }
 
@@ -124,13 +116,9 @@ struct ScreeningFormView: View {
                     form(instrument)
                 }
             }
-            .navigationTitle(active.name ?? active.code)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("cancel".localized) { vm.cancel() }
-                        .disabled(vm.isSubmitting)
-                }
+            .sheetBar(active.name ?? active.code) {
+                Button("cancel".localized) { vm.cancel() }
+                    .disabled(vm.isSubmitting)
             }
             // A cover has no swipe-to-dismiss; Cancel is the only way out and it waits.
         }

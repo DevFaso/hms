@@ -1,8 +1,10 @@
 import XCTest
 @testable import MediHubPatient
 
-/// Dates read in the app's language, not as the wire's ISO text, and a
-/// calendar date never moves with the device's timezone.
+/// Every date the patient reads follows the web portal: `dd/MM/yyyy`, a
+/// 24-hour `HH:mm`, the clock of Ouagadougou. Never the wire's ISO text, and
+/// never a day or an hour that moves with the phone's own timezone, language
+/// or 12-hour setting.
 final class RecordDateLanguageTests: XCTestCase {
 
     private var previousLanguage = "fr"
@@ -23,65 +25,107 @@ final class RecordDateLanguageTests: XCTestCase {
         super.tearDown()
     }
 
-    /// Recent systems put a narrow or a plain no-break space before "PM";
-    /// the assertion is about the words and digits, not which space it is.
-    private func plainSpaces(_ text: String?) -> String? {
-        text?.replacingOccurrences(of: "\u{202F}", with: " ")
-            .replacingOccurrences(of: "\u{00A0}", with: " ")
-    }
-
-    func testACalendarDateIsWrittenInTheSelectedLanguage() {
-        for (language, expected) in [("en", "May 9, 2026"), ("fr", "9 mai 2026"), ("es", "9 may 2026")] {
+    func testACalendarDateIsDayMonthYearInEveryLanguage() {
+        for language in ["en", "fr", "es"] {
             LocalizationManager.shared.setLanguage(language)
-            XCTAssertEqual(RecordDateTime.day("2026-05-09"), expected, language)
-            XCTAssertEqual(RecordDateTime.calendarDay("2026-05-09"), expected, language)
+            XCTAssertEqual(PatientDate.day("2026-11-25"), "25/11/2026", language)
+            XCTAssertEqual(PatientDate.calendarDay("2026-11-25"), "25/11/2026", language)
+            XCTAssertEqual(PatientDate.day("2026-05-09"), "09/05/2026", language)
         }
     }
 
-    func testATimestampIsShownAsItsDayInTheSelectedLanguage() {
-        for (language, expected) in [("en", "May 9, 2026"), ("fr", "9 mai 2026"), ("es", "9 may 2026")] {
+    func testATimestampIsShownAsItsDayAndItsTimeOnTheTwentyFourHourClock() {
+        for language in ["en", "fr", "es"] {
             LocalizationManager.shared.setLanguage(language)
-            XCTAssertEqual(RecordDateTime.day("2026-05-09T14:05:00"), expected, language)
-            XCTAssertEqual(RecordDateTime.day("2026-05-09T14:05:00.123456"), expected, language)
+            XCTAssertEqual(PatientDate.day("2026-05-09T14:05:00"), "09/05/2026", language)
+            XCTAssertEqual(PatientDate.day("2026-05-09T14:05:00.123456"), "09/05/2026", language)
+            XCTAssertEqual(PatientDate.display("2026-05-09T14:05:00"), "09/05/2026 14:05", language)
+            XCTAssertEqual(PatientDate.display("2026-05-09T14:05:00.123456"), "09/05/2026 14:05", language)
+            XCTAssertEqual(PatientDate.dayTime("2026-05-09T00:07:59"), "09/05/2026 00:07", language)
         }
     }
 
-    func testACalendarDateNeverMovesWithTheTimezone() throws {
-        LocalizationManager.shared.setLanguage("fr")
+    /// An offset is honoured and converted to Ouagadougou (GMT all year).
+    func testATimestampWithAnOffsetIsConvertedToOuagadougou() {
+        XCTAssertEqual(PatientDate.display("2026-05-09T14:05:00Z"), "09/05/2026 14:05")
+        XCTAssertEqual(PatientDate.display("2026-05-09T14:05:00+02:00"), "09/05/2026 12:05")
+        XCTAssertEqual(PatientDate.display("2026-05-09T00:30:00.250+01:00"), "08/05/2026 23:30")
+        XCTAssertEqual(PatientDate.zone.identifier, "Africa/Ouagadougou")
+    }
+
+    func testNothingMovesWithThePhonesTimezone() throws {
         for zone in ["Pacific/Kiritimati", "America/Los_Angeles", "Pacific/Pago_Pago", "Africa/Bamako"] {
             NSTimeZone.default = try XCTUnwrap(TimeZone(identifier: zone))
-            XCTAssertEqual(RecordDateTime.calendarDay("1990-03-01"), "1 mars 1990", zone)
-            XCTAssertEqual(RecordDateTime.day("1990-03-01"), "1 mars 1990", zone)
+            XCTAssertEqual(PatientDate.calendarDay("1990-03-01"), "01/03/1990", zone)
+            XCTAssertEqual(PatientDate.day("1990-03-01"), "01/03/1990", zone)
             // Even when the server sends a midnight timestamp for a birth date.
-            XCTAssertEqual(RecordDateTime.calendarDay("1990-03-01T00:00:00Z"), "1 mars 1990", zone)
+            XCTAssertEqual(PatientDate.calendarDay("1990-03-01T00:00:00Z"), "01/03/1990", zone)
+            // A server LocalDateTime is the server's wall clock, not the phone's.
+            XCTAssertEqual(PatientDate.display("2026-11-25T23:45:00"), "25/11/2026 23:45", zone)
+            XCTAssertEqual(PatientDate.day("2026-11-25T23:45:00"), "25/11/2026", zone)
         }
+    }
+
+    func testAWallTimeLosesItsSeconds() {
+        XCTAssertEqual(PatientDate.time("08:04:00"), "08:04")
+        XCTAssertEqual(PatientDate.time("8:04"), "08:04")
+        XCTAssertEqual(PatientDate.time("23:59:59.123"), "23:59")
+        XCTAssertEqual(PatientDate.time("2026-05-09T14:05:00"), "14:05")
+        XCTAssertEqual(PatientDate.time("midi"), "midi")
     }
 
     func testTextThatIsNotADateComesBackUnchanged() {
-        XCTAssertEqual(RecordDateTime.day("next week"), "next week")
-        XCTAssertEqual(RecordDateTime.calendarDay("soon"), "soon")
+        XCTAssertEqual(PatientDate.day("next week"), "next week")
+        XCTAssertEqual(PatientDate.calendarDay("soon"), "soon")
+        XCTAssertEqual(PatientDate.dayTime("25/11/2026"), "25/11/2026")
+        XCTAssertNil(PatientDate.display("invalid"))
+        XCTAssertNil(PatientDate.display("2026-13-45"))
     }
 
-    func testAVitalTimestampIsFormattedInTheSelectedLanguage() throws {
+    func testAVitalTimestampFollowsTheSameFormat() throws {
         let vital = try JSONDecoder().decode(
             VitalSignDTO.self, from: Data(#"{"recordedAt":"2026-05-09T14:05:00"}"#.utf8))
-        for (language, expected) in [
-            ("en", "5/9/26, 2:05 PM"),
-            ("fr", "09/05/2026 14:05"),
-            ("es", "9/5/26, 14:05")
-        ] {
+        let dayOnly = try JSONDecoder().decode(VitalSignDTO.self, from: Data(#"{"recordedAt":"2026-05-09"}"#.utf8))
+        for language in ["en", "fr", "es"] {
             LocalizationManager.shared.setLanguage(language)
-            XCTAssertEqual(plainSpaces(vital.recordedDateDisplay), expected, language)
-            XCTAssertEqual(plainSpaces(RecordDateTime.display("2026-05-09T14:05:00")), expected, language)
+            XCTAssertEqual(vital.recordedDateDisplay, "09/05/2026 14:05", language)
+            XCTAssertEqual(dayOnly.recordedDateDisplay, "09/05/2026", language)
         }
     }
 
-    func testAVitalDateWithoutATimeIsFormattedInTheSelectedLanguage() throws {
-        let vital = try JSONDecoder().decode(VitalSignDTO.self, from: Data(#"{"recordedAt":"2026-05-09"}"#.utf8))
-        for (language, expected) in [("en", "May 9, 2026"), ("fr", "9 mai 2026"), ("es", "9 may 2026")] {
-            LocalizationManager.shared.setLanguage(language)
-            XCTAssertEqual(vital.recordedDateDisplay, expected, language)
+    func testAnAppointmentTimeRangeDropsTheSeconds() throws {
+        let slot = try JSONDecoder().decode(
+            AppointmentDTO.self, from: Data(#"{"startTime":"08:04:00","endTime":"08:34:00"}"#.utf8))
+        XCTAssertEqual(slot.timeRange, "08:04 – 08:34")
+    }
+
+    /// No screen formats a date by itself: a date formatter, a `.formatted`
+    /// date style or a slice of the wire text in a view is how `2026-11-25`
+    /// and an English « Apr 8, 2026 » reached the patient. `PatientDate` is
+    /// the only place that turns a date into text.
+    func testNoScreenFormatsADateByItself() throws {
+        let features = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("MediHubPatient/Features")
+        let walker = try XCTUnwrap(FileManager.default.enumerator(atPath: features.path))
+        let banned = ["dateStyle", "timeStyle", "date: .abbreviated", "date: .long", "date: .numeric",
+                      "time: .shortened", "prefix(10))", "prefix(16))", "\"MMM d, yyyy\""]
+        var scanned = 0
+        var offences: [String] = []
+        for case let relative as String in walker where relative.hasSuffix(".swift") {
+            scanned += 1
+            let text = try String(contentsOf: features.appendingPathComponent(relative), encoding: .utf8)
+            for (number, line) in text.components(separatedBy: "\n").enumerated() {
+                let code = line.components(separatedBy: "//").first ?? line
+                // Reading a wire date to compute with it is not showing it.
+                if code.contains(".date(from:") { continue }
+                for token in banned where code.contains(token) {
+                    offences.append("\(relative):\(number + 1) \(token)")
+                }
+            }
         }
+        XCTAssertGreaterThan(scanned, 20, "suspiciously few sources under \(features.path)")
+        XCTAssertEqual(offences, [], "format dates with PatientDate")
     }
 
     func testAnUnmappedVitalSourceIsHumanisedNotUnknown() throws {

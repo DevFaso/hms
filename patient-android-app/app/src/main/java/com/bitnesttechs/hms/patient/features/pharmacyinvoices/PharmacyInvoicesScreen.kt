@@ -1,6 +1,7 @@
 package com.bitnesttechs.hms.patient.features.pharmacyinvoices
 
 import androidx.compose.foundation.layout.Arrangement
+import com.bitnesttechs.hms.patient.core.time.PatientDates
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -150,7 +151,7 @@ private fun PaymentRow(payment: PharmacyPaymentDto) {
                 Text(payment.methodDisplay, fontWeight = FontWeight.SemiBold)
                 Text("${"%.0f".format(payment.amount)} ${payment.currency}", fontWeight = FontWeight.Bold, color = SuccessGreen)
             }
-            Text(payment.createdAt.take(16).replace('T', ' '), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(PatientDates.dateTime(payment.createdAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             payment.referenceNumber?.let { Text(stringResource(R.string.reference_with_value, it), style = MaterialTheme.typography.bodySmall) }
             payment.notes?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
@@ -166,7 +167,7 @@ private fun ClaimRow(claim: PharmacyClaimDto) {
                 Text("${"%.0f".format(claim.displayAmount)} ${claim.currency}", fontWeight = FontWeight.Bold)
             }
             Text(claim.statusDisplay, color = if (claim.claimStatus == "PAID") SuccessGreen else WarningAmber, style = MaterialTheme.typography.bodySmall)
-            Text((claim.submittedAt ?: claim.createdAt).take(16).replace('T', ' '), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(PatientDates.dateTime(claim.submittedAt ?: claim.createdAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             claim.rejectionReason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             claim.notes?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }

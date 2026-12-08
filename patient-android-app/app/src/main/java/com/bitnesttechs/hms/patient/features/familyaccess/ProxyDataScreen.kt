@@ -1,6 +1,7 @@
 package com.bitnesttechs.hms.patient.features.familyaccess
 
 import com.bitnesttechs.hms.patient.ui.theme.StatusNegativeOnLight
+import com.bitnesttechs.hms.patient.core.time.PatientDates
 import com.bitnesttechs.hms.patient.core.network.FailureText
 import com.bitnesttechs.hms.patient.core.network.AppText
 import androidx.compose.foundation.layout.*
@@ -237,7 +238,7 @@ private fun AppointmentsList(viewModel: ProxyDataViewModel, padding: PaddingValu
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.CalendarToday, null, Modifier.size(20.dp), tint = BrandPrimary)
                         Spacer(Modifier.width(8.dp))
-                        Text(appt.appointmentDate, fontWeight = FontWeight.Bold)
+                        Text(PatientDates.date(appt.appointmentDate), fontWeight = FontWeight.Bold)
                         appt.timeDisplay?.let {
                             Spacer(Modifier.width(8.dp))
                             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -305,7 +306,7 @@ private fun BillingList(viewModel: ProxyDataViewModel, padding: PaddingValues) {
                         Text(stringResource(R.string.proxy_invoice_balance, money(inv.balanceDue)), style = MaterialTheme.typography.bodyMedium, color = if (inv.balanceDue > 0) ErrorRed else SuccessGreen)
                     }
                     inv.invoiceDate?.let {
-                        Text(it.take(10), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(PatientDates.date(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

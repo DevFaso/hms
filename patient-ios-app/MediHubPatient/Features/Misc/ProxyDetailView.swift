@@ -284,16 +284,7 @@ private struct ProxyDetailContent: View {
     }
 
     private func formatDateTime(_ isoString: String) -> String {
-        let prefix = String(isoString.prefix(10))
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        if let date = formatter.date(from: prefix) {
-            formatter.locale = Locale(identifier: LocalizationManager.shared.currentLanguage)
-            formatter.dateStyle = .medium
-            formatter.timeStyle = .none
-            return formatter.string(from: date)
-        }
-        return prefix
+        PatientDate.day(isoString)
     }
 
     /// True once the expiry instant has passed, which is when the backend
@@ -326,10 +317,9 @@ private struct ProxyDetailContent: View {
     }
 
     private func isExpiringSoon(_ isoString: String) -> Bool {
-        let prefix = String(isoString.prefix(10))
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
-        guard let expiryDate = formatter.date(from: prefix) else { return false }
+        guard let expiryDate = formatter.date(from: String(isoString.prefix(10))) else { return false }
         let daysUntilExpiry = Calendar.current.dateComponents([.day], from: Date(), to: expiryDate).day ?? 0
         return daysUntilExpiry >= 0 && daysUntilExpiry <= 30
     }

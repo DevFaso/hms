@@ -231,6 +231,54 @@ public final class PatientSafeView {
         return staff;
     }
 
+    /**
+     * A visit as its patient reads it (data minimisation): what the visit was, when and where, who saw
+     * the patient, why, its status, the discharge text written for the patient and the signed note.
+     * Rebuilt from that list, so a field added to the staff DTO later stays off the patient's copy:
+     * the visit's working notes, the booking's desk notes, the desk's complaint, the triage score and
+     * room, the flow timestamps, the clinician's ids and contact details, the patient's own contact
+     * fields and the audit fields stay on the staff read. The caller has already reduced the note
+     * to the signed entry; {@link #encounterNote} (idempotent) takes its ceremony off here too.
+     */
+    public static com.example.hms.payload.dto.EncounterResponseDTO encounter(
+            com.example.hms.payload.dto.EncounterResponseDTO staff) {
+        if (staff == null) {
+            return null;
+        }
+        return com.example.hms.payload.dto.EncounterResponseDTO.builder()
+            .id(staff.getId())
+            .code(staff.getCode())
+            .patientId(staff.getPatientId())
+            .patientName(staff.getPatientName())
+            .staffName(staff.getStaffName())
+            .departmentId(staff.getDepartmentId())
+            .departmentName(staff.getDepartmentName())
+            .hospitalId(staff.getHospitalId())
+            .hospitalName(staff.getHospitalName())
+            .hospitalAddress(staff.getHospitalAddress())
+            .hospitalEmail(staff.getHospitalEmail())
+            .hospitalPhoneNumber(staff.getHospitalPhoneNumber())
+            .appointmentId(staff.getAppointmentId())
+            .admissionId(staff.getAdmissionId())
+            .appointmentReason(staff.getAppointmentReason())
+            .appointmentStatus(staff.getAppointmentStatus())
+            .appointmentType(staff.getAppointmentType())
+            .appointmentDate(staff.getAppointmentDate())
+            .encounterType(staff.getEncounterType())
+            .status(staff.getStatus())
+            .encounterDate(staff.getEncounterDate())
+            .arrivalTimestamp(staff.getArrivalTimestamp())
+            .chiefComplaint(staff.getChiefComplaint())
+            .checkoutTimestamp(staff.getCheckoutTimestamp())
+            .followUpInstructions(staff.getFollowUpInstructions())
+            .dischargeDiagnoses(staff.getDischargeDiagnoses())
+            .createdAt(staff.getCreatedAt())
+            .updatedAt(staff.getUpdatedAt())
+            .note(encounterNote(staff.getNote()))
+            .notePendingSignature(staff.getNotePendingSignature())
+            .build();
+    }
+
     /** A consent as its patient reads it: the embedded chart loses the care team's notes and why it is restricted. */
     public static PatientConsentResponseDTO consent(PatientConsentResponseDTO staff) {
         if (staff != null && staff.getPatient() != null) {

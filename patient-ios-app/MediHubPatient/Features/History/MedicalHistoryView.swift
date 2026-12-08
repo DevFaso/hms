@@ -278,19 +278,7 @@ struct MedicalHistoryView: View {
     /// "2026-09-21T10:15:00+00:00" or "2026-09-21" as a short date in the
     /// device's format; the raw text when neither parses.
     static func formatDate(_ raw: String) -> String {
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime]
-        if let date = iso.date(from: raw) {
-            return date.formatted(date: .abbreviated, time: .omitted)
-        }
-        let plain = DateFormatter()
-        plain.calendar = Calendar(identifier: .iso8601)
-        plain.locale = Locale(identifier: "en_US_POSIX")
-        plain.dateFormat = "yyyy-MM-dd"
-        if let date = plain.date(from: String(raw.prefix(10))) {
-            return date.formatted(date: .abbreviated, time: .omitted)
-        }
-        return raw
+        PatientDate.day(raw)
     }
 }
 
@@ -312,20 +300,15 @@ struct HistoryNoteSheet: View {
                     Text("history_notes_disclaimer".localized)
                 }
             }
-            .navigationTitle(section.notesKey.localized)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("cancel".localized) { dismiss() }
+            .sheetBar(section.notesKey.localized, leading: {
+                Button("cancel".localized) { dismiss() }
+            }, trailing: {
+                Button("save".localized) {
+                    vm.saveNote(draft, for: section)
+                    dismiss()
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("save".localized) {
-                        vm.saveNote(draft, for: section)
-                        dismiss()
-                    }
-                    .fontWeight(.bold)
-                }
-            }
+                .fontWeight(.bold)
+            })
             .onAppear { draft = vm.notes[section] ?? "" }
         }
     }
