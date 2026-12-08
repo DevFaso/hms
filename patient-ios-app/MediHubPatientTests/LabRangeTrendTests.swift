@@ -17,7 +17,9 @@ final class LabRangeTrendTests: XCTestCase {
         released: Bool = true,
         collected: String? = nil,
         resulted: String? = "2026-11-25T09:00:00",
-        unitMismatch: Bool? = nil
+        unitMismatch: Bool? = nil,
+        gradeUnknown: Bool? = nil,
+        corrected: Bool? = nil
     ) throws -> LabResultDTO {
         var json: [String: Any] = ["id": id, "status": status, "released": released]
         json["testCode"] = code
@@ -27,6 +29,8 @@ final class LabRangeTrendTests: XCTestCase {
         json["collectedAt"] = collected
         json["resultedAt"] = resulted
         json["unitMismatch"] = unitMismatch
+        json["gradeUnknown"] = gradeUnknown
+        json["corrected"] = corrected
         return try JSONDecoder().decode(LabResultDTO.self, from: JSONSerialization.data(withJSONObject: json))
     }
 
@@ -37,7 +41,8 @@ final class LabRangeTrendTests: XCTestCase {
         XCTAssertEqual(LabNumber.parse(" 7,9 "), 7.9)
         XCTAssertEqual(LabNumber.parse("-0.5"), -0.5)
         XCTAssertEqual(LabNumber.parse("140"), 140)
-        for text in ["<0.5", ">1", "1:160", "Négatif", "Positive", "7.9 mmol/L", "1 000", "", "  ", ".5", "5.", "1e3", "NaN"] {
+        XCTAssertEqual(LabNumber.parse("+2"), 2)
+        for text in ["<0.5", "> 1", "1/64", "1 200", ">1", "1:160", "Négatif", "Positive", "7.9 mmol/L", "1 000", "", "  ", ".5", "5.", "1e3", "NaN"] {
             XCTAssertNil(LabNumber.parse(text), text)
         }
         XCTAssertNil(LabNumber.parse(nil))
@@ -60,7 +65,7 @@ final class LabRangeTrendTests: XCTestCase {
     }
 
     func testAQualitativeRangeHasNoLimits() {
-        for text in ["Négatif", "Negative", "Non réactif", "", "  ", "6.1 - 3.9", "3.9 -", "abc - def", "see report"] {
+        for text in ["Négatif", "Negative", "Non réactif", "", "  ", "6.1 - 3.9", "5 - 5", "3.9-6.1", "3.9 -", "abc - def", "see report"] {
             XCTAssertNil(LabReferenceBounds.parse(text), text)
         }
         XCTAssertNil(LabReferenceBounds.parse(nil))
@@ -68,45 +73,55 @@ final class LabRangeTrendTests: XCTestCase {
 
     // MARK: - The bar
 
-    func testATwoSidedRangePutsTheBandInTheMiddleHalf() throws {
+    /// Three equal thirds: one range-width below, the range, one above.
+    func testATwoSidedRangeIsTheMiddleThirdOfTheTrack() throws {
         let bar = try XCTUnwrap(LabRangeBar(low: 4, high: 6, value: 5))
-        XCTAssertEqual(bar.bandStart, 0.25, accuracy: 1e-9)
-        XCTAssertEqual(bar.bandEnd, 0.75, accuracy: 1e-9)
+        XCTAssertEqual(bar.bandStart, 1.0 / 3.0, accuracy: 1e-9)
+        XCTAssertEqual(bar.bandEnd, 2.0 / 3.0, accuracy: 1e-9)
         XCTAssertEqual(bar.marker, 0.5, accuracy: 1e-9)
+        XCTAssertFalse(bar.clipped)
         XCTAssertFalse(bar.openLow)
         XCTAssertFalse(bar.openHigh)
+        XCTAssertEqual(try XCTUnwrap(LabRangeBar(low: 4, high: 6, value: 4)).marker, 1.0 / 3.0, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(LabRangeBar(low: 4, high: 6, value: 6)).marker, 2.0 / 3.0, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(LabRangeBar(low: 4, high: 6, value: 3)).marker, 1.0 / 6.0, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(LabRangeBar(low: 4, high: 6, value: 8)).marker, 1, accuracy: 1e-9)
+        XCTAssertFalse(try XCTUnwrap(LabRangeBar(low: 4, high: 6, value: 8)).clipped, "the edge itself is on the scale")
+        XCTAssertNil(LabRangeBar(low: 5, high: 5, value: 5))
     }
 
-    func testAValueOutsideTheRangeSitsOutsideTheBandAndFarOnesArePinnedToTheEdge() throws {
-        let low = try XCTUnwrap(LabRangeBar(low: 4, high: 6, value: 3.5))
-        XCTAssertLessThan(low.marker, low.bandStart)
-        XCTAssertGreaterThan(low.marker, 0)
-        let high = try XCTUnwrap(LabRangeBar(low: 4, high: 6, value: 6.5))
-        XCTAssertGreaterThan(high.marker, high.bandEnd)
-        XCTAssertEqual(try XCTUnwrap(LabRangeBar(low: 4, high: 6, value: 400)).marker, 1)
-        XCTAssertEqual(try XCTUnwrap(LabRangeBar(low: 4, high: 6, value: -400)).marker, 0)
+    func testAValueBeyondTheTrackIsPinnedToTheEdgeAndSaidToBe() throws {
+        let far = try XCTUnwrap(LabRangeBar(low: 4, high: 6, value: 400))
+        XCTAssertEqual(far.marker, 1)
+        XCTAssertTrue(far.clipped)
+        let below = try XCTUnwrap(LabRangeBar(low: 4, high: 6, value: -400))
+        XCTAssertEqual(below.marker, 0)
+        XCTAssertTrue(below.clipped)
     }
 
-    /// « < 5 »: the band is open on the low side and runs to the bar's edge.
+    /// « <= 5 »: the limit is the centre, half the track is the size of the
+    /// limit, and the in-range half is shaded and open at its outer end.
     func testAOneSidedRangeIsHalfOpen() throws {
         let upper = try XCTUnwrap(LabRangeBar(low: nil, high: 5, value: 2.5))
         XCTAssertTrue(upper.openLow)
         XCTAssertFalse(upper.openHigh)
         XCTAssertEqual(upper.bandStart, 0)
-        XCTAssertEqual(upper.bandEnd, 2.0 / 3.0, accuracy: 1e-9)
-        XCTAssertLessThan(upper.marker, upper.bandEnd)
-        XCTAssertGreaterThan(try XCTUnwrap(LabRangeBar(low: nil, high: 5, value: 6)).marker, upper.bandEnd)
+        XCTAssertEqual(upper.bandEnd, 0.5)
+        XCTAssertEqual(upper.marker, 0.25, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(LabRangeBar(low: nil, high: 5, value: 5)).marker, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(LabRangeBar(low: nil, high: 5, value: 6)).marker, 0.6, accuracy: 1e-9)
+        XCTAssertTrue(try XCTUnwrap(LabRangeBar(low: nil, high: 5, value: 11)).clipped)
 
-        let lower = try XCTUnwrap(LabRangeBar(low: 40, high: nil, value: 55))
+        let lower = try XCTUnwrap(LabRangeBar(low: 40, high: nil, value: 60))
         XCTAssertFalse(lower.openLow)
         XCTAssertTrue(lower.openHigh)
-        XCTAssertEqual(lower.bandStart, 1.0 / 3.0, accuracy: 1e-9)
+        XCTAssertEqual(lower.bandStart, 0.5)
         XCTAssertEqual(lower.bandEnd, 1)
-        XCTAssertGreaterThan(lower.marker, lower.bandStart)
+        XCTAssertEqual(lower.marker, 0.75, accuracy: 1e-9)
 
-        // A limit of zero still has a scale to be drawn on.
+        // A limit of zero still has a scale: half the track spans 1.
         let zero = try XCTUnwrap(LabRangeBar(low: nil, high: 0, value: 0.2))
-        XCTAssertGreaterThan(zero.marker, zero.bandEnd)
+        XCTAssertEqual(zero.marker, 0.6, accuracy: 1e-9)
         XCTAssertNil(LabRangeBar(low: nil, high: nil, value: 1))
     }
 
@@ -123,6 +138,11 @@ final class LabRangeTrendTests: XCTestCase {
         XCTAssertNil(LabRangeBar(result: try row(id: "i", range: nil)))
         XCTAssertNil(LabRangeBar(result: try row(id: "j", range: "70 - 110 mg/dL")), "limits in another unit are not this value's scale")
         XCTAssertNil(LabRangeBar(result: try row(id: "k", unitMismatch: true)))
+        XCTAssertNil(LabRangeBar(result: try row(id: "l", gradeUnknown: true)))
+        // The two units are compared only when both are stated, case ignored.
+        XCTAssertNotNil(LabRangeBar(result: try row(id: "m", range: "3.9 - 6.1 MMOL/L")))
+        XCTAssertNotNil(LabRangeBar(result: try row(id: "n", unit: nil)), "a result with no unit is accepted")
+        XCTAssertNotNil(LabRangeBar(result: try row(id: "o", value: "5,2")))
     }
 
     /// The marker's colour is the status the server sent; the bar re-grades nothing.
@@ -130,12 +150,24 @@ final class LabRangeTrendTests: XCTestCase {
         // Inside the limits on the numbers, CRITICAL on the wire: red.
         let critical = try row(id: "a", value: "5.0", status: "CRITICAL")
         XCTAssertNotNil(LabRangeBar(result: critical))
-        XCTAssertEqual(critical.tone, .negative)
-        // Outside the limits on the numbers, NORMAL on the wire: still not orange.
-        let normal = try row(id: "b", value: "9.9", status: "NORMAL")
-        XCTAssertEqual(normal.tone, .positive)
-        XCTAssertEqual(try row(id: "c", value: "3.0", status: "ABNORMAL_LOW").tone, .attention)
-        XCTAssertEqual(try row(id: "d", value: "7.0", status: "ABNORMAL_HIGH").tone, .attention)
+        XCTAssertEqual(LabFlagTone(result: critical), .critical)
+        // Outside the limits on the numbers, NORMAL on the wire: still green.
+        XCTAssertEqual(LabFlagTone(result: try row(id: "b", value: "9.9", status: "NORMAL")), .normal)
+        XCTAssertEqual(LabFlagTone(result: try row(id: "c", value: "3.0", status: "ABNORMAL_LOW")), .low)
+        XCTAssertEqual(LabFlagTone(result: try row(id: "d", value: "7.0", status: "ABNORMAL_HIGH")), .high)
+        XCTAssertEqual(LabFlagTone(result: try row(id: "e", status: "ABNORMAL")), .abnormal)
+    }
+
+    /// Anything that is not a grade, and a result nothing graded, is grey.
+    func testAnUngradedResultIsNeutral() throws {
+        XCTAssertEqual(LabFlagTone(result: try row(id: "a", status: "UNKNOWN")), LabFlagTone.none)
+        XCTAssertEqual(LabFlagTone(result: try row(id: "b", status: "QUALITATIVE")), LabFlagTone.none)
+        XCTAssertEqual(LabFlagTone(result: try row(id: "c", unitMismatch: true)), LabFlagTone.none)
+        XCTAssertEqual(LabFlagTone(result: try row(id: "d", gradeUnknown: true)), LabFlagTone.none)
+        XCTAssertEqual(LabFlagTone(result: try row(id: "e", status: "PENDING", released: false)), LabFlagTone.none)
+        // A flag the server did send is kept even when it compared nothing.
+        XCTAssertEqual(LabFlagTone(result: try row(id: "f", status: "CRITICAL", gradeUnknown: true)), .critical)
+        XCTAssertEqual(LabFlagTone(result: try row(id: "g", status: "ABNORMAL_HIGH", unitMismatch: true)), .high)
     }
 
     // MARK: - The trend
@@ -160,10 +192,9 @@ final class LabRangeTrendTests: XCTestCase {
         XCTAssertEqual(points.map { $0.dateText }, ["03/09/2026", "12/10/2026", "25/11/2026"])
         XCTAssertEqual(points.map { $0.valueText }, ["5,1 mmol/L", "6.4 mmol/L", "5.6 mmol/L"])
         XCTAssertEqual(points.map { $0.isCurrent }, [false, false, true])
-        // « 5,1 » is a number to a reader and a point on the chart, but the
-        // server could not have graded it (Double.parseDouble), so it keeps
-        // the neutral colour the list gives it: nothing is re-graded here.
-        XCTAssertEqual(points.map { $0.tone }, [.neutral, .attention, .positive])
+        // Each point takes the tone of its own status.
+        XCTAssertEqual(points.map { $0.tone }, [.normal, .high, .normal])
+        XCTAssertEqual(points.map { $0.dateTimeText }, ["03/09/2026 09:00", "12/10/2026 09:00", "25/11/2026 09:00"])
     }
 
     func testADifferentUnitIsNeverMixedOntoTheChart() throws {
@@ -199,6 +230,20 @@ final class LabRangeTrendTests: XCTestCase {
         XCTAssertEqual(LabTrend.points(for: try row(id: "s", resulted: nil), in: earlier), [])
     }
 
+    /// The opened result closes the trend even when another shares its
+    /// instant, and the band is the opened result's own comparable range.
+    func testTheOpenedResultIsLastAndGivesTheBand() throws {
+        let opened = try row(id: "a-opened", value: "5.6", corrected: true)
+        let twin = try row(id: "z-twin", value: "5.5")
+        let before = try row(id: "m", value: "5.0", range: "70 - 110 mg/dL", resulted: "2026-10-01T09:00:00")
+        let points = LabTrend.points(for: opened, in: [twin, before, opened])
+        XCTAssertEqual(points.map { $0.id }, ["m", "z-twin", "a-opened"])
+        XCTAssertEqual(points.map { $0.corrected }, [false, false, true])
+        XCTAssertEqual(LabTrend.band(for: opened), LabReferenceBounds(low: 3.9, high: 6.1, unit: "mmol/L"))
+        XCTAssertNil(LabTrend.band(for: try row(id: "q", range: "Négatif")))
+        XCTAssertNil(LabTrend.band(for: try row(id: "r", gradeUnknown: true)))
+    }
+
     func testOnlyTheLastTenPointsAreKept() throws {
         let opened = try row(id: "m13", value: "13", resulted: "2027-01-15T09:00:00")
         let earlier = try (1 ... 12).map { month in
@@ -227,18 +272,25 @@ final class LabRangeTrendTests: XCTestCase {
     func testTheTrendReadsEveryPageOfTheExistingListAndNoOtherEndpoint() async throws {
         StubURLProtocol.reset()
         // 45 results of one test, newest first, twenty to a page (asked 21 at a time).
-        let all: [[String: Any]] = (0 ..< 45).map { index in
-            ["id": "r\(index)", "testCode": "GLU", "value": String(100 - index), "unit": "mg/dL",
-             "status": "NORMAL", "released": true,
-             "resultedAt": String(format: "2026-%02d-%02dT09:00:00", 12 - index / 28, 28 - index % 28)]
+        var all: [[String: Any]] = []
+        for index in 0 ..< 45 {
+            let month: Int = 12 - index / 28
+            let day: Int = 28 - index % 28
+            let stamp: String = String(format: "2026-%02d-%02dT09:00:00", month, day)
+            var item: [String: Any] = ["testCode": "GLU", "unit": "mg/dL", "status": "NORMAL", "released": true]
+            item["id"] = "r\(index)"
+            item["value"] = String(100 - index)
+            item["resultedAt"] = stamp
+            all.append(item)
         }
+        let served = all
         StubURLProtocol.responder = { request in
             guard let url = request.url, url.path.hasSuffix("/me/patient/lab-results"),
                   let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
                   let offset = items.first(where: { $0.name == "offset" })?.value.flatMap(Int.init),
                   let limit = items.first(where: { $0.name == "limit" })?.value.flatMap(Int.init)
             else { return (404, Data()) }
-            let page = Array(all.dropFirst(offset).prefix(limit))
+            let page = Array(served.dropFirst(offset).prefix(limit))
             return (200, StubURLProtocol.json(["success": true, "data": page]))
         }
         let opened = try JSONDecoder().decode(LabResultDTO.self, from: JSONSerialization.data(withJSONObject: all[0]))
@@ -257,11 +309,16 @@ final class LabRangeTrendTests: XCTestCase {
     @MainActor
     func testAServerThatIgnoresTheOffsetDoesNotLoopOrDuplicate() async throws {
         StubURLProtocol.reset()
-        let page: [[String: Any]] = (0 ..< 21).map { index in
-            ["id": "r\(index)", "testCode": "GLU", "value": "5", "unit": "mmol/L", "status": "NORMAL", "released": true,
-             "resultedAt": String(format: "2026-11-%02dT09:00:00", 28 - index)]
+        var page: [[String: Any]] = []
+        for index in 0 ..< 21 {
+            let stamp: String = String(format: "2026-11-%02dT09:00:00", 28 - index)
+            var item: [String: Any] = ["testCode": "GLU", "value": "5", "unit": "mmol/L", "status": "NORMAL", "released": true]
+            item["id"] = "r\(index)"
+            item["resultedAt"] = stamp
+            page.append(item)
         }
-        StubURLProtocol.responder = { _ in (200, StubURLProtocol.json(["success": true, "data": page])) }
+        let served = page
+        StubURLProtocol.responder = { _ in (200, StubURLProtocol.json(["success": true, "data": served])) }
         let rows = try await LabTrendViewModel.everyVisibleResult(client: StubURLProtocol.client())
         XCTAssertEqual(rows.count, 20)
         XCTAssertEqual(StubURLProtocol.sent.count, 2)

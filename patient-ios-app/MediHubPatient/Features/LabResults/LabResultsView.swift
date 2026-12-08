@@ -155,7 +155,7 @@ struct LabResultDetailSheet: View {
                             // Numeric limits only: a qualitative range
                             // (« Négatif ») keeps its text and gets no bar.
                             if let bar = LabRangeBar(result: result) {
-                                LabRangeBarView(bar: bar, tone: result.tone, spokenSummary: String(
+                                LabRangeBarView(bar: bar, tone: LabFlagTone(result: result), spokenSummary: String(
                                     format: "lab_range_bar_summary".localized,
                                     result.valueWithUnit ?? "", range, result.statusDisplay))
                             }
@@ -185,9 +185,7 @@ struct LabResultDetailSheet: View {
                 // heading over nothing would promise a chart.
                 if trend.points.count >= 2 {
                     Section("lab_trend_title".localized) {
-                        LabTrendSection(points: trend.points,
-                                        bounds: LabRangeBar(result: result) == nil
-                                            ? nil : LabReferenceBounds.parse(result.referenceRange))
+                        LabTrendSection(points: trend.points, bounds: LabTrend.band(for: result))
                     }
                 } else if trend.failed {
                     Section("lab_trend_title".localized) {

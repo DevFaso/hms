@@ -1,60 +1,121 @@
 import Charts
 import SwiftUI
 
+extension LabFlagTone {
+    /// Green, blue, amber, amber, red, grey: the web portal's colours for
+    /// the same flags.
+    var color: Color {
+        switch self {
+        case .normal: .green
+        case .low: .blue
+        case .high, .abnormal: .orange
+        case .critical: .red
+        case .none: .gray
+        }
+    }
+}
+
+/// A limit as it is printed under the track: « 3.9 », « 40 ».
+enum LabLimitText {
+    static func text(_ limit: Double) -> String {
+        limit == limit.rounded() && abs(limit) < 1e15 ? String(Int64(limit)) : String(limit)
+    }
+}
+
 // MARK: - Reference-range bar
 
 /// The reference range as a bar, with a marker at the value.
 ///
-/// The marker takes the colour of the status the server sent for the result
-/// (`LabResultDTO.tone`); the bar itself decides nothing. VoiceOver reads one
-/// sentence with the value, the range and the status instead of the shapes.
+/// The marker takes the colour of the status the server sent for the result;
+/// the bar itself decides nothing. The limits are printed under the track,
+/// and a note says so when the value is beyond the scale shown. VoiceOver
+/// reads one sentence with the value, the range and the status instead of
+/// the shapes.
 struct LabRangeBarView: View {
     let bar: LabRangeBar
-    let tone: StatusTone
+    let tone: LabFlagTone
     /// « Valeur 7,9 mmol/L. Valeurs de référence : 3.5 - 5.1 mmol/L. Normal. »
     let spokenSummary: String
 
     private static let markerSize: CGFloat = 16
     private static let trackHeight: CGFloat = 8
 
+    /// A half-open range fades out at its open end.
+    private var bandFill: LinearGradient {
+        let solid = Color.green.opacity(0.45)
+        let faded = Color.green.opacity(0.08)
+        let colors: [Color] = bar.openLow ? [faded, solid] : (bar.openHigh ? [solid, faded] : [solid, solid])
+        return LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing)
+    }
+
     var body: some View {
-        GeometryReader { geometry in
-            let width = geometry.size.width
-            let bandWidth = max(CGFloat(bar.bandEnd - bar.bandStart) * width, 2)
-            let markerOffset = min(max(CGFloat(bar.marker) * width - Self.markerSize / 2, 0),
-                                   max(width - Self.markerSize, 0))
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(Color(.systemGray5))
-                    .frame(height: Self.trackHeight)
-                RoundedRectangle(cornerRadius: Self.trackHeight / 2)
-                    .fill(Color.green.opacity(0.4))
-                    .frame(width: bandWidth, height: Self.trackHeight)
-                    .offset(x: CGFloat(bar.bandStart) * width)
-                Circle()
-                    .fill(tone.symbolColor)
-                    .overlay(Circle().stroke(Color(.systemBackground), lineWidth: 2))
-                    .frame(width: Self.markerSize, height: Self.markerSize)
-                    .offset(x: markerOffset)
+        VStack(alignment: .leading, spacing: 4) {
+            GeometryReader { geometry in
+                let width = geometry.size.width
+                let bandWidth = max(CGFloat(bar.bandEnd - bar.bandStart) * width, 2)
+                let markerOffset = min(max(CGFloat(bar.marker) * width - Self.markerSize / 2, 0),
+                                       max(width - Self.markerSize, 0))
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color(.systemGray5))
+                        .frame(height: Self.trackHeight)
+                    Rectangle()
+                        .fill(bandFill)
+                        .frame(width: bandWidth, height: Self.trackHeight)
+                        .offset(x: CGFloat(bar.bandStart) * width)
+                    Circle()
+                        .fill(tone.color)
+                        .overlay(Circle().stroke(Color(.systemBackground), lineWidth: 2))
+                        .frame(width: Self.markerSize, height: Self.markerSize)
+                        .offset(x: markerOffset)
+                }
+                .frame(width: width, height: Self.markerSize, alignment: .leading)
             }
-            .frame(width: width, height: Self.markerSize, alignment: .leading)
+            .frame(height: Self.markerSize)
+
+            // The limits, under the edges of the shaded part they bound.
+            GeometryReader { geometry in
+                let width = geometry.size.width
+                ZStack {
+                    if let low = bar.low {
+                        Text(LabLimitText.text(low))
+                            .position(x: CGFloat(bar.bandStart) * width, y: geometry.size.height / 2)
+                    }
+                    if let high = bar.high {
+                        Text(LabLimitText.text(high))
+                            .position(x: CGFloat(bar.bandEnd) * width, y: geometry.size.height / 2)
+                    }
+                }
+                .font(.caption2)
+                .foregroundColor(.secondary)
+            }
+            .frame(height: 14)
+
+            if bar.clipped {
+                Text("lab_range_outside_scale".localized)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
         }
-        .frame(height: Self.markerSize)
         .padding(.vertical, 4)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(spokenSummary))
+        .accessibilityLabel(Text(bar.clipped
+            ? spokenSummary + " " + "lab_range_outside_scale".localized
+            : spokenSummary))
     }
 }
 
 // MARK: - Trend
 
-/// The earlier values of the same test as a line of points, the reference
-/// values shaded behind them, and the same points again as a list of
-/// « date — value » rows: the list is what VoiceOver reads, and what a
-/// patient reads when ten labels do not fit on a small chart.
+/// The values of the test as evenly spaced points joined by a line, each
+/// with its value above it and in the colour of its own status, the opened
+/// result's reference values shaded behind them, and the same points again
+/// as a list (date and time, value with unit, flag, correction mark): the
+/// list is what VoiceOver reads, and what a patient reads when ten labels do
+/// not fit on a small chart.
 struct LabTrendSection: View {
     let points: [LabTrendPoint]
-    /// The opened result's own limits, in the unit every point shares.
+    /// The opened result's own comparable range, in the unit every point shares.
     let bounds: LabReferenceBounds?
 
     private var values: [Double] { points.map { $0.value } }
@@ -68,7 +129,7 @@ struct LabTrendSection: View {
         return (lowest - pad) ... (highest + pad)
     }
 
-    /// The shaded band; a one-sided range runs to the edge of the scale.
+    /// The shaded band; a half-open range runs to the edge of the plot.
     private var band: ClosedRange<Double>? {
         guard let bounds, bounds.low != nil || bounds.high != nil else { return nil }
         return (bounds.low ?? domain.lowerBound) ... (bounds.high ?? domain.upperBound)
@@ -78,6 +139,10 @@ struct LabTrendSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            Text("lab_trend_caption".localized)
+                .font(.caption)
+                .foregroundColor(.secondary)
+
             Chart {
                 if let band {
                     RectangleMark(
@@ -94,7 +159,7 @@ struct LabTrendSection: View {
                 }
                 ForEach(Array(points.enumerated()), id: \.element.id) { index, point in
                     PointMark(x: .value("order", Double(index)), y: .value("value", point.value))
-                        .foregroundStyle(point.tone.symbolColor)
+                        .foregroundStyle(point.tone.color)
                         .symbolSize(point.isCurrent ? 120 : 60)
                         .annotation(position: .top, spacing: 2) {
                             Text(point.numberText).font(.caption2)
@@ -105,8 +170,12 @@ struct LabTrendSection: View {
             .chartYScale(domain: domain)
             .chartXAxis(.hidden)
             .frame(height: 180)
-            .accessibilityHidden(true)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("lab_trend_chart_label".localized))
 
+            // Ten dd/MM/yyyy labels do not fit under ten points on a phone:
+            // the first and the last date sit under the plot, and every
+            // point's date is in the list below.
             if let first = points.first, let last = points.last {
                 HStack {
                     Text(first.dateText)
@@ -116,27 +185,36 @@ struct LabTrendSection: View {
                 .font(.caption2)
                 .foregroundColor(.secondary)
                 .accessibilityHidden(true)
-                Text(String(format: "lab_trend_summary".localized, points.count, first.dateText, last.dateText))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
             }
             if band != nil {
-                Text("lab_trend_reference_band".localized)
+                Text("lab_trend_band_note".localized)
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
-            ForEach(points.reversed()) { point in
-                HStack {
-                    Circle()
-                        .fill(point.tone.symbolColor)
-                        .frame(width: 8, height: 8)
-                        .accessibilityHidden(true)
-                    Text(point.dateText)
-                    if point.isCurrent {
-                        Text("lab_trend_this_result".localized).foregroundColor(.secondary)
+
+            Text("lab_trend_values".localized)
+                .font(.subheadline.weight(.semibold))
+                .padding(.top, 4)
+            ForEach(points) { point in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Circle()
+                            .fill(point.tone.color)
+                            .frame(width: 8, height: 8)
+                            .accessibilityHidden(true)
+                        Text(point.dateTimeText)
+                        Spacer()
+                        Text(point.valueText).bold()
                     }
-                    Spacer()
-                    Text(point.valueText).bold()
+                    HStack(spacing: 6) {
+                        Text(point.statusText)
+                        if point.corrected {
+                            Text("visit_document_corrected".localized)
+                        }
+                    }
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .padding(.leading, 16)
                 }
                 .font(.subheadline)
                 .accessibilityElement(children: .combine)

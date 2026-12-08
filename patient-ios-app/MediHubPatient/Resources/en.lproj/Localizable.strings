@@ -1718,9 +1718,11 @@
 "sensitivity_category_sickle_cell" = "Sickle cell (genotype)";
 "sensitivity_category_tuberculosis" = "Tuberculosis (restricted)";
 "lab_trend_title" = "Trend";
-"lab_trend_summary" = "%1$ld results, from %2$@ to %3$@";
-"lab_trend_reference_band" = "Shaded area: reference values";
-"lab_trend_this_result" = "this result";
+"lab_trend_caption" = "Your earlier results for this test, oldest to newest";
+"lab_trend_chart_label" = "Chart of how your results for this test have changed; each value and its date are in the list below.";
+"lab_trend_band_note" = "The shaded area shows the reference range of this result.";
+"lab_trend_values" = "Values on the chart";
+"lab_range_outside_scale" = "Your result is beyond the scale shown; the marker sits at the edge.";
 "lab_trend_unavailable" = "The trend could not be loaded.";
 "lab_range_bar_summary" = "Value %1$@. Reference values: %2$@. %3$@.";
 "visit_show_details" = "Shows the details of the visit";

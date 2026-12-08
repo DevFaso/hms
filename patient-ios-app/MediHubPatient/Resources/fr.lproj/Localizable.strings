@@ -1717,9 +1717,11 @@
 "sensitivity_category_sickle_cell" = "Drépanocytose (génotype)";
 "sensitivity_category_tuberculosis" = "Tuberculose (accès restreint)";
 "lab_trend_title" = "Évolution";
-"lab_trend_summary" = "%1$ld résultats, du %2$@ au %3$@";
-"lab_trend_reference_band" = "Zone colorée : valeurs de référence";
-"lab_trend_this_result" = "ce résultat";
+"lab_trend_caption" = "Vos résultats précédents pour cette analyse, du plus ancien au plus récent";
+"lab_trend_chart_label" = "Graphique de l’évolution de vos résultats pour cette analyse ; chaque valeur et sa date figurent dans la liste ci-dessous.";
+"lab_trend_band_note" = "La zone ombrée correspond aux valeurs de référence de ce résultat.";
+"lab_trend_values" = "Valeurs du graphique";
+"lab_range_outside_scale" = "Votre résultat dépasse l’échelle affichée ; le repère se trouve au bord.";
 "lab_trend_unavailable" = "L’évolution n’a pas pu être chargée.";
 "lab_range_bar_summary" = "Valeur %1$@. Valeurs de référence : %2$@. %3$@.";
 "visit_show_details" = "Affiche le détail de la visite";

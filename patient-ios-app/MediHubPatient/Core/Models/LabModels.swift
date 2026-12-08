@@ -48,6 +48,9 @@ struct LabResultDTO: Codable, Identifiable {
     /// No configured reference range is in this result's unit, so nothing
     /// compared the value with the range. No range bar is drawn then.
     let unitMismatch: Bool?
+    /// The server could not settle a grade for this value (a value it cannot
+    /// read as a number against numeric limits, for one). No range bar then.
+    let gradeUnknown: Bool?
 
     var statusEnum: LabResultStatus { LabResultStatus(wire: status) }
 
