@@ -230,6 +230,25 @@ class PatientIdentifierIndexPostgresIT {
     }
 
     @Test
+    @DisplayName("values changed by a statement that does not index: the report counts the row, the run repairs it")
+    void aRowChangedWithoutTheWritePathIsRepaired() {
+        UUID id = fixture.patient("Awa", null, "Kaboré", "+22670001002", "awa.pg6@example.org");
+        assertThat(rebuild().run(10_000, null).outcome()).isEqualTo(IdentifierIndexReport.Outcome.COMPLETE);
+        long before = scanner.scan().identifierIndexes().get(0).outOfDate();
+        jdbc.update("UPDATE clinical.patients SET first_name = 'Aminata', phone_number_primary = '+22676111213'"
+            + " WHERE id = ?", id);
+
+        assertThat(scanner.scan().identifierIndexes().get(0).outOfDate()).isEqualTo(before + 1);
+        IdentifierIndexReport report = rebuild().run(10_000, null);
+
+        assertThat(report.indexed()).isEqualTo(1);
+        assertThat(fixture.columns(id))
+            .containsEntry("phone_primary_e164_bidx", BlindIndex.of(Label.PATIENT_PHONE_E164, "76111213"));
+        assertThat(fixture.tokens(id)).isEqualTo(PatientIndexFixture.expectedTokens("legacy", "aminata", null, "kabore"));
+        assertThat(scanner.scan().identifierIndexes().get(0).outOfDate()).isEqualTo(before);
+    }
+
+    @Test
     @DisplayName("an index-key rotation: the run rebuilds every row under the new key, and the old id leaves the report")
     void indexKeyRotation() {
         UUID id = fixture.patient("Awa", null, "Kaboré", "+22670001002", "awa.pg3@example.org");

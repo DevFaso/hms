@@ -2,8 +2,8 @@
 --
 -- 1. clinical.patients gains one keyed, one-way index entry per identifier that is looked up
 --    (e-mail address, both phone numbers as the whole number and as its national digits, the family
---    name as the duplicate check blocks on it) and the id of the index key the row's entries were made
---    under. The application writes them on every insert and update once an index key is configured,
+--    name as the duplicate check blocks on it, the whole name) and the id of the index key the row's
+--    entries were made under. The application writes them on every insert and update once an index key is configured,
 --    and a rebuild run fills the rows written before. All NULL until then.
 -- 2. clinical.patient_search_tokens holds the name search tokens of each patient: one per word of the
 --    name and one per start of a word (3 to 10 characters).
@@ -16,8 +16,11 @@
 -- The index on email_bidx is deliberately NOT unique: the database has never held a patient's e-mail
 -- address unique (relatives share one), and an index entry must not be stricter than its column.
 --
--- Rollback: revert the code; the columns and the table are then ignored. A later migration may drop
--- them; this file is never edited once applied.
+-- Rollback: revert the code; the columns and the table are then ignored. A build without this code
+-- changes a patient's identifiers without touching the row's entries. Nothing needs to be reset for
+-- that. When the code is back, the rebuild run makes each row's entries again from its values, finds
+-- the rows whose entries no longer match (name_bidx stands for the name search tokens) and indexes
+-- them again. A later migration may drop the columns, and this file is never edited once applied.
 
 ALTER TABLE clinical.patients ADD COLUMN IF NOT EXISTS email_bidx                 VARCHAR(76);
 ALTER TABLE clinical.patients ADD COLUMN IF NOT EXISTS phone_primary_e164_bidx    VARCHAR(76);
@@ -25,6 +28,7 @@ ALTER TABLE clinical.patients ADD COLUMN IF NOT EXISTS phone_primary_sub8_bidx  
 ALTER TABLE clinical.patients ADD COLUMN IF NOT EXISTS phone_secondary_e164_bidx  VARCHAR(76);
 ALTER TABLE clinical.patients ADD COLUMN IF NOT EXISTS phone_secondary_sub8_bidx  VARCHAR(76);
 ALTER TABLE clinical.patients ADD COLUMN IF NOT EXISTS family_key_bidx            VARCHAR(76);
+ALTER TABLE clinical.patients ADD COLUMN IF NOT EXISTS name_bidx                  VARCHAR(76);
 ALTER TABLE clinical.patients ADD COLUMN IF NOT EXISTS search_index_key_id        VARCHAR(32);
 
 CREATE INDEX IF NOT EXISTS idx_patient_email_bidx

@@ -93,6 +93,11 @@ public final class BlindIndex {
         /** The family name as the duplicate check blocks on it. */
         PATIENT_FAMILY_KEY("patient.family-key", Form.FAMILY_NAME, false),
         /**
+         * A patient's whole name (first, middle and last, in that order) as the name search reads it.
+         * Kept on the row so that a name changed without its search tokens being rewritten can be told.
+         */
+        PATIENT_NAME("patient.name", Form.NAME_PART, false),
+        /**
          * One word of a patient's name, or the start of one: made with {@link #token}, the short form
          * the name search table holds.
          */

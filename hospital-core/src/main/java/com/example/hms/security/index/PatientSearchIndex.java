@@ -6,6 +6,7 @@ import com.example.hms.security.BlindIndex.Label;
 import com.example.hms.utility.PatientMatchKeys;
 
 import java.util.LinkedHashSet;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -24,6 +25,13 @@ import java.util.Set;
  *       that short.</li>
  * </ul>
  * A token is the same text whatever its kind: the kind says what it is the token of.
+ *
+ * <h2>Telling a row that is out of date</h2>
+ * Every entry is made from a value of the row, and the entry of the whole name stands for the tokens.
+ * So a row is up to date exactly when making its entries again gives the ones it holds
+ * ({@link Entries#matches}). A row whose name, phone number or e-mail address was changed by something
+ * that does not index (an older build, a statement written by hand) fails that test, and the rebuild
+ * run indexes it again.
  *
  * <p>Nothing here logs, and no message carries a value or an entry.
  */
@@ -52,7 +60,27 @@ public final class PatientSearchIndex {
      */
     public record Entries(String keyId, String emailBidx, String phonePrimaryE164Bidx,
                           String phonePrimarySub8Bidx, String phoneSecondaryE164Bidx,
-                          String phoneSecondarySub8Bidx, String familyKeyBidx, Set<Token> tokens) {
+                          String phoneSecondarySub8Bidx, String familyKeyBidx, String nameBidx,
+                          Set<Token> tokens) {
+
+        /**
+         * Whether a row that holds these index columns is up to date with these entries: it names
+         * their key and holds every one of them. A row that is not carries entries made from values
+         * it no longer has (or from another key), and is to index again.
+         */
+        public boolean matches(String storedKeyId, String storedEmailBidx, String storedPhonePrimaryE164Bidx,
+                               String storedPhonePrimarySub8Bidx, String storedPhoneSecondaryE164Bidx,
+                               String storedPhoneSecondarySub8Bidx, String storedFamilyKeyBidx,
+                               String storedNameBidx) {
+            return Objects.equals(keyId, storedKeyId)
+                && Objects.equals(emailBidx, storedEmailBidx)
+                && Objects.equals(phonePrimaryE164Bidx, storedPhonePrimaryE164Bidx)
+                && Objects.equals(phonePrimarySub8Bidx, storedPhonePrimarySub8Bidx)
+                && Objects.equals(phoneSecondaryE164Bidx, storedPhoneSecondaryE164Bidx)
+                && Objects.equals(phoneSecondarySub8Bidx, storedPhoneSecondarySub8Bidx)
+                && Objects.equals(familyKeyBidx, storedFamilyKeyBidx)
+                && Objects.equals(nameBidx, storedNameBidx);
+        }
 
         /** An entry is a stable pseudonym of its value: never printed. */
         @Override
@@ -78,7 +106,19 @@ public final class PatientSearchIndex {
             BlindIndex.of(Label.PATIENT_PHONE_E164, phoneSecondary),
             BlindIndex.of(Label.PATIENT_PHONE_SUB8, phoneSecondary),
             BlindIndex.of(Label.PATIENT_FAMILY_KEY, lastName),
+            BlindIndex.of(Label.PATIENT_NAME, wholeName(firstName, middleName, lastName)),
             tokens(firstName, middleName, lastName));
+    }
+
+    /** First, middle and last name in one text; the words are what counts, the blanks are folded away. */
+    private static String wholeName(String firstName, String middleName, String lastName) {
+        StringBuilder name = new StringBuilder();
+        for (String part : new String[] {firstName, middleName, lastName}) {
+            if (part != null) {
+                name.append(part).append(' ');
+            }
+        }
+        return name.toString();
     }
 
     /** The name search tokens of a patient with these names, under the active index key. */
@@ -112,7 +152,7 @@ public final class PatientSearchIndex {
     public static void stamp(Patient patient) {
         if (!BlindIndex.isConfigured()) {
             if (patient.getSearchIndexKeyId() != null) {
-                apply(patient, new Entries(null, null, null, null, null, null, null, Set.of()));
+                apply(patient, new Entries(null, null, null, null, null, null, null, null, Set.of()));
             }
             return;
         }
@@ -127,6 +167,7 @@ public final class PatientSearchIndex {
         patient.setPhoneSecondaryE164Bidx(entries.phoneSecondaryE164Bidx());
         patient.setPhoneSecondarySub8Bidx(entries.phoneSecondarySub8Bidx());
         patient.setFamilyKeyBidx(entries.familyKeyBidx());
+        patient.setNameBidx(entries.nameBidx());
         patient.setSearchIndexKeyId(entries.keyId());
     }
 }

@@ -79,6 +79,7 @@ public class EncryptionKeyRingHealthIndicator implements HealthIndicator {
                 table.put("onActiveKey", usage.onActiveKey());
                 table.put("onAnotherKey", usage.onAnotherKey());
                 table.put("notIndexed", usage.notIndexed());
+                table.put("outOfDate", usage.outOfDate());
                 table.put("tokensOnAnotherKey", usage.tokensOnAnotherKey());
                 indexes.put(usage.table(), table);
             }

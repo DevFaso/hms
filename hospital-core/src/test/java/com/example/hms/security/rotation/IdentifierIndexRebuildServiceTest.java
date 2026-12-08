@@ -104,7 +104,7 @@ class IdentifierIndexRebuildServiceTest {
     }
 
     private IdentifierIndexUsage usage() {
-        return new IdentifierIndexUsageScanner(jdbc).scan(BlindIndex.activeKeyId()).tables().get(0);
+        return new IdentifierIndexUsageScanner(jdbc, new KeyRings(null)).scan(BlindIndex.activeKeyId()).tables().get(0);
     }
 
     /** Patients written while no index key was configured. */
@@ -240,7 +240,7 @@ class IdentifierIndexRebuildServiceTest {
         BlindIndexKeyHolder.setRingForTesting(IndexTestKeys.rotated());
         assertThat(usage().onAnotherKey()).isEqualTo(2);
         assertThat(usage().tokensOnAnotherKey()).isEqualTo(usage().tokens()).isPositive();
-        assertThat(new IdentifierIndexUsageScanner(jdbc).scan("k2").keyIds()).containsExactly("legacy");
+        assertThat(new IdentifierIndexUsageScanner(jdbc, new KeyRings(null)).scan("k2").keyIds()).containsExactly("legacy");
         assertThat(BlindIndex.candidates(Label.PATIENT_EMAIL, "awa.rot@example.org"))
             .as("a lookup under every key still finds the row during the window").contains((String) oldEntry);
 
@@ -255,7 +255,7 @@ class IdentifierIndexRebuildServiceTest {
             .isNotEqualTo(oldEntry);
         assertThat(fixture.tokens(id)).isEqualTo(PatientIndexFixture.expectedTokens("k2", "awa", null, "kabore"));
         assertThat(usage().isCurrent()).isTrue();
-        assertThat(new IdentifierIndexUsageScanner(jdbc).scan("k2").keyIds()).as("the old key can be retired")
+        assertThat(new IdentifierIndexUsageScanner(jdbc, new KeyRings(null)).scan("k2").keyIds()).as("the old key can be retired")
             .containsExactly("k2");
     }
 
@@ -314,6 +314,76 @@ class IdentifierIndexRebuildServiceTest {
         ArgumentCaptor<AuditEventRequestDTO> event = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
         verify(audit).logEvent(event.capture());
         assertThat(event.getValue().getStatus()).isEqualTo(AuditStatus.FAILURE);
+    }
+
+    @Test
+    @DisplayName("after a revert: values changed by a build that does not index are found and indexed again")
+    void valuesChangedWithoutTheWritePathAreRepaired() {
+        BlindIndexKeyHolder.setRingForTesting(IndexTestKeys.single());
+        UUID renamed = fixture.patient("Awa", null, "Kaboré", "+22670001002", "awa.rv1@example.org");
+        UUID moved = fixture.patient("Issa", null, "Zongo", "+22670001003", "issa.rv@example.org");
+        UUID untouched = fixture.patient("Fatimata", null, "Sawadogo", "+22670001004", "fati.rv@example.org");
+        Map<String, Object> untouchedColumns = fixture.columns(untouched);
+        Set<String> untouchedTokens = fixture.tokens(untouched);
+        assertThat(service().run(1_000, null).examined()).as("all three are up to date").isZero();
+        // The older build: it writes the values and knows nothing of the index columns or the tokens.
+        jdbc.update("UPDATE clinical.patients SET first_name = 'Aminata' WHERE id = ?", renamed);
+        jdbc.update("UPDATE clinical.patients SET phone_number_primary = '+22676111213', email = 'issa.autre@example.org'"
+            + " WHERE id = ?", moved);
+        assertThat(fixture.columns(renamed)).as("still naming the active key").containsEntry("search_index_key_id", "legacy");
+        assertThat(usage().outOfDate()).isEqualTo(2);
+        assertThat(usage().isCurrent()).isFalse();
+
+        IdentifierIndexReport report = service().run(1_000, null);
+
+        assertThat(report.outcome()).isEqualTo(IdentifierIndexReport.Outcome.COMPLETE);
+        assertThat(report.examined()).isEqualTo(2);
+        assertThat(report.indexed()).isEqualTo(2);
+        assertThat(fixture.tokens(renamed)).as("the first name is only in the tokens, and they follow")
+            .isEqualTo(PatientIndexFixture.expectedTokens("legacy", "aminata", null, "kabore"));
+        assertThat(fixture.columns(renamed)).containsEntry("name_bidx", BlindIndex.of(Label.PATIENT_NAME, "aminata kabore"));
+        assertThat(fixture.columns(moved))
+            .containsEntry("phone_primary_e164_bidx", BlindIndex.of(Label.PATIENT_PHONE_E164, "76111213"))
+            .containsEntry("phone_primary_sub8_bidx", BlindIndex.of(Label.PATIENT_PHONE_SUB8, "76111213"))
+            .containsEntry("email_bidx", BlindIndex.of(Label.PATIENT_EMAIL, "issa.autre@example.org"));
+        assertThat(fixture.columns(untouched)).isEqualTo(untouchedColumns);
+        assertThat(fixture.tokens(untouched)).isEqualTo(untouchedTokens);
+        assertThat(usage().outOfDate()).isZero();
+        assertThat(usage().isCurrent()).isTrue();
+        assertThat(service().run(1_000, null).examined()).as("and nothing is left to do").isZero();
+    }
+
+    @Test
+    @DisplayName("stopped on rows that cannot be indexed, with nothing indexed: INCOMPLETE, not a call to run again")
+    void stoppedOnUnreadableRowsIsNotPartial() {
+        List<UUID> ids = unindexedPatients(3);
+        ids.forEach(id -> jdbc.update("UPDATE clinical.patients SET first_name = ? WHERE id = ?", DAMAGED, id));
+        BlindIndexKeyHolder.setRingForTesting(IndexTestKeys.single());
+        IdentifierIndexRebuildService capped = new IdentifierIndexRebuildService(jdbc, transactionManager,
+            new KeyRings(null), audit, 0, false, 2);
+
+        IdentifierIndexReport report = capped.run(1_000, null);
+
+        assertThat(report.outcome()).isEqualTo(IdentifierIndexReport.Outcome.INCOMPLETE);
+        assertThat(report.moreRemaining()).isTrue();
+        assertThat(report.unreadable()).isEqualTo(2);
+        assertThat(report.indexed() + report.changedMeanwhile()).isZero();
+        capped.runUntilDone();
+        // One run by the call above, one by the startup pass: it did not chain on the same rows.
+        verify(audit, times(2)).logEvent(any());
+    }
+
+    @Test
+    @DisplayName("stopped by the scan cap after indexing something: PARTIAL, the next run goes on")
+    void stoppedAfterProgressIsPartial() {
+        unindexedPatients(3);
+        BlindIndexKeyHolder.setRingForTesting(IndexTestKeys.single());
+
+        IdentifierIndexReport report = new IdentifierIndexRebuildService(jdbc, transactionManager,
+            new KeyRings(null), audit, 0, false, 2).run(1_000, null);
+
+        assertThat(report.outcome()).isEqualTo(IdentifierIndexReport.Outcome.PARTIAL);
+        assertThat(report.indexed()).isEqualTo(2);
     }
 
     @Test

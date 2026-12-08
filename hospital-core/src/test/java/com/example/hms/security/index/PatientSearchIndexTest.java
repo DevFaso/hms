@@ -137,6 +137,38 @@ class PatientSearchIndexTest {
         assertThat(patient.getPhoneSecondaryE164Bidx()).isEqualTo(expected.phoneSecondaryE164Bidx());
         assertThat(patient.getPhoneSecondarySub8Bidx()).isEqualTo(expected.phoneSecondarySub8Bidx());
         assertThat(patient.getFamilyKeyBidx()).isEqualTo(expected.familyKeyBidx());
+        assertThat(patient.getNameBidx()).isEqualTo(expected.nameBidx())
+            .isEqualTo(BlindIndex.of(Label.PATIENT_NAME, "awa kabore"));
+    }
+
+    @Test
+    @DisplayName("a row is up to date exactly when it holds the entries its values give, under their key")
+    void matchesTellsARowThatIsOutOfDate() {
+        Entries entries = PatientSearchIndex.of("Awa", "Mariam", "Kabore", "70001002", "76000000", "awa@example.org");
+
+        assertThat(entries.matches(entries.keyId(), entries.emailBidx(), entries.phonePrimaryE164Bidx(),
+            entries.phonePrimarySub8Bidx(), entries.phoneSecondaryE164Bidx(), entries.phoneSecondarySub8Bidx(),
+            entries.familyKeyBidx(), entries.nameBidx())).isTrue();
+        // The same values typed another way give the same entries: nothing to redo.
+        assertThat(held(PatientSearchIndex.of(" AWA ", "mariam", "Kaboré", "+226 70 00 10 02", "76 00 00 00",
+            "Awa@Example.org"), entries)).isTrue();
+        // One value changed, whichever it is, and the row is out of date.
+        assertThat(held(PatientSearchIndex.of("Awa", "Mariam", "Kabore", "70001002", "76000000", "autre@example.org"), entries)).isFalse();
+        assertThat(held(PatientSearchIndex.of("Awa", "Mariam", "Kabore", "70001003", "76000000", "awa@example.org"), entries)).isFalse();
+        assertThat(held(PatientSearchIndex.of("Awa", "Mariam", "Kabore", "70001002", null, "awa@example.org"), entries)).isFalse();
+        assertThat(held(PatientSearchIndex.of("Awa", "Mariam", "Sawadogo", "70001002", "76000000", "awa@example.org"), entries)).isFalse();
+        assertThat(held(PatientSearchIndex.of("Aoua", "Mariam", "Kabore", "70001002", "76000000", "awa@example.org"), entries)).isFalse();
+        assertThat(held(PatientSearchIndex.of("Awa", null, "Kabore", "70001002", "76000000", "awa@example.org"), entries)).isFalse();
+        assertThat(entries.matches("k2", entries.emailBidx(), entries.phonePrimaryE164Bidx(),
+            entries.phonePrimarySub8Bidx(), entries.phoneSecondaryE164Bidx(), entries.phoneSecondarySub8Bidx(),
+            entries.familyKeyBidx(), entries.nameBidx())).as("another key").isFalse();
+    }
+
+    /** Whether a row holding {@code stored} is up to date for values that give {@code current}. */
+    private static boolean held(Entries current, Entries stored) {
+        return current.matches(stored.keyId(), stored.emailBidx(), stored.phonePrimaryE164Bidx(),
+            stored.phonePrimarySub8Bidx(), stored.phoneSecondaryE164Bidx(), stored.phoneSecondarySub8Bidx(),
+            stored.familyKeyBidx(), stored.nameBidx());
     }
 
     @Test
@@ -170,6 +202,7 @@ class PatientSearchIndexTest {
         assertThat(patient.getPhoneSecondaryE164Bidx()).isNull();
         assertThat(patient.getPhoneSecondarySub8Bidx()).isNull();
         assertThat(patient.getFamilyKeyBidx()).isNull();
+        assertThat(patient.getNameBidx()).isNull();
     }
 
     @Test
@@ -184,7 +217,7 @@ class PatientSearchIndexTest {
                 assertThat(field.isAnnotationPresent(JsonIgnore.class)).as(field.getName()).isTrue();
             }
         }
-        assertThat(columns).hasSize(7);
+        assertThat(columns).hasSize(8);
         assertThat(patient.toString()).doesNotContain(patient.getEmailBidx(), patient.getFamilyKeyBidx(),
             patient.getPhonePrimaryE164Bidx(), "Bidx", "searchIndexKeyId");
     }

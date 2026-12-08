@@ -54,7 +54,7 @@ public final class PatientIndexFixture {
     /** The patient's index columns as the table holds them. */
     public Map<String, Object> columns(UUID id) {
         return jdbc.queryForMap("SELECT email_bidx, phone_primary_e164_bidx, phone_primary_sub8_bidx,"
-            + " phone_secondary_e164_bidx, phone_secondary_sub8_bidx, family_key_bidx, search_index_key_id"
+            + " phone_secondary_e164_bidx, phone_secondary_sub8_bidx, family_key_bidx, name_bidx, search_index_key_id"
             + " FROM clinical.patients WHERE id = ?", id);
     }
 

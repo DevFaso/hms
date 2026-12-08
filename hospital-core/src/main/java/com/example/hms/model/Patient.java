@@ -69,7 +69,7 @@ import java.util.UUID;
     "billingInvoices", "patientInsurances", "labOrders", "allergyEntries",
     "nationalUniqueId", "nationalUniqueIdHash", "verifiedSmsRecipient", "verifiedEmailRecipient",
     "emailBidx", "phonePrimaryE164Bidx", "phonePrimarySub8Bidx", "phoneSecondaryE164Bidx",
-    "phoneSecondarySub8Bidx", "familyKeyBidx", "searchIndexKeyId"
+    "phoneSecondarySub8Bidx", "familyKeyBidx", "nameBidx", "searchIndexKeyId"
 })
 public class Patient extends BaseEntity implements TenantScoped {
 
@@ -216,6 +216,14 @@ public class Patient extends BaseEntity implements TenantScoped {
     @com.fasterxml.jackson.annotation.JsonIgnore
     @Column(name = "family_key_bidx", length = BlindIndex.MAX_STORED_LENGTH)
     private String familyKeyBidx;
+
+    /**
+     * Entry of the whole name (first, middle, last). The name search tokens are made from the same
+     * words, so a row whose name no longer gives this entry has tokens to rewrite.
+     */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "name_bidx", length = BlindIndex.MAX_STORED_LENGTH)
+    private String nameBidx;
 
     /**
      * The id of the index key this row's entries and name search tokens were made under; null while

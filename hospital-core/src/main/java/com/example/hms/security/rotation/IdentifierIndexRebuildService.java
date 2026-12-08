@@ -4,9 +4,7 @@ import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.AuditStatus;
 import com.example.hms.payload.dto.AuditEventRequestDTO;
 import com.example.hms.security.BlindIndex;
-import com.example.hms.security.crypto.EncryptionKeyRing;
 import com.example.hms.security.crypto.EncryptionKeyRingException;
-import com.example.hms.security.crypto.KeyRingCipher;
 import com.example.hms.security.index.PatientSearchIndex;
 import com.example.hms.security.index.PatientSearchTokenWriter;
 import com.example.hms.service.AuditEventLogService;
@@ -29,21 +27,30 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Builds the identifier indexes of the rows that do not carry them under the active index key: the rows
- * written before an index key was configured (the backfill), and the rows indexed under a key that is
- * no longer the active one (the rebuild of an index-key rotation). One run for both: a row is selected
- * while the key id it names is not the active one.
+ * Builds the identifier indexes of the rows that do not carry them, up to date, under the active index
+ * key. One run for three cases:
+ * <ul>
+ *   <li>rows written before an index key was configured (the backfill);</li>
+ *   <li>rows indexed under a key that is no longer the active one (the rebuild of an index-key
+ *       rotation);</li>
+ *   <li>rows whose entries no longer match their values, because a name, a phone number or an e-mail
+ *       address was changed by something that does not index: a build from before this code (after a
+ *       revert), or a statement written by hand.</li>
+ * </ul>
+ * The run reads every row, makes its entries again from its values, and writes the rows that do not
+ * hold exactly those entries.
  *
  * <ul>
- *   <li><b>Bounded</b>: a run indexes at most {@code maxRows} rows, read in pages of
- *       {@value #BATCH_SIZE}, one transaction per row, a short pause between pages. Rows that cannot
- *       be indexed do not use that allowance; a scan cap of {@value #HARD_MAX_ROWS} rows per run
- *       bounds them, so a run always gets past them.</li>
- *   <li><b>Resumable</b>: there is no cursor to lose. The selection condition is the progress, so the
- *       next run continues where this one stopped, on any instance, after any restart.</li>
- *   <li><b>Idempotent</b>: a row on the active key is never selected, and the write happens only where
- *       the row still names another key and still holds the values the entries were made from. A row
- *       the application wrote in between is left as the application wrote it.</li>
+ *   <li><b>Bounded</b>: a run writes at most {@code maxRows} rows, read in pages of
+ *       {@value #BATCH_SIZE}, one transaction per row written, a short pause between pages. Rows that
+ *       cannot be indexed do not use that allowance; a cap of {@value #HARD_MAX_ROWS} rows to index
+ *       per run bounds them.</li>
+ *   <li><b>Resumable</b>: there is no cursor to lose. Whether a row is up to date is read from the row
+ *       itself, so the next run continues where this one stopped, on any instance, after any
+ *       restart.</li>
+ *   <li><b>Idempotent</b>: a row that is up to date is not written, and the write happens only where
+ *       the row still holds the values the entries were made from. A row the application wrote in
+ *       between is left as the application wrote it.</li>
  *   <li><b>Atomic per row</b>: a row's entries and its name search tokens are written in one
  *       transaction.</li>
  *   <li><b>Audited</b>: a run that found something writes one audit event with its counts.</li>
@@ -74,22 +81,12 @@ public class IdentifierIndexRebuildService {
 
     private static final String PATIENTS = IdentifierIndexUsageScanner.PATIENTS;
 
-    private static final String STALE =
-        "(search_index_key_id IS NULL OR search_index_key_id <> ?)";
-
-    private static final String SELECT =
-        "SELECT id, first_name, middle_name, last_name, phone_number_primary, phone_number_secondary, email"
-            + " FROM clinical.patients WHERE " + STALE;
-
-    private static final String SELECT_FIRST = SELECT + " ORDER BY id LIMIT ?";
-    private static final String SELECT_NEXT = SELECT + " AND id > ? ORDER BY id LIMIT ?";
-
-    /** Compare-and-swap: only where the row still names another key and still holds what was read. */
+    /** Compare-and-swap: only where the row still holds the values that were read. */
     private static final String UPDATE =
         "UPDATE clinical.patients SET email_bidx = ?, phone_primary_e164_bidx = ?, phone_primary_sub8_bidx = ?,"
-            + " phone_secondary_e164_bidx = ?, phone_secondary_sub8_bidx = ?, family_key_bidx = ?,"
+            + " phone_secondary_e164_bidx = ?, phone_secondary_sub8_bidx = ?, family_key_bidx = ?, name_bidx = ?,"
             + " search_index_key_id = ?"
-            + " WHERE id = ? AND " + STALE
+            + " WHERE id = ?"
             + " AND first_name IS NOT DISTINCT FROM ? AND middle_name IS NOT DISTINCT FROM ?"
             + " AND last_name IS NOT DISTINCT FROM ? AND phone_number_primary IS NOT DISTINCT FROM ?"
             + " AND phone_number_secondary IS NOT DISTINCT FROM ? AND email IS NOT DISTINCT FROM ?";
@@ -100,6 +97,7 @@ public class IdentifierIndexRebuildService {
     private final AuditEventLogService auditEventLogService;
     private final long pagePauseMillis;
     private final boolean onStartup;
+    private final int scanCap;
 
     private final AtomicBoolean running = new AtomicBoolean();
 
@@ -109,12 +107,21 @@ public class IdentifierIndexRebuildService {
             AuditEventLogService auditEventLogService,
             @Value("${app.encryption.identifier-index.page-pause-ms:25}") long pagePauseMillis,
             @Value("${app.encryption.identifier-index.rebuild-on-startup:true}") boolean onStartup) {
+        this(jdbcTemplate, transactionManager, keyRings, auditEventLogService, pagePauseMillis, onStartup,
+            HARD_MAX_ROWS);
+    }
+
+    /** With the most rows to index a run looks at, written or not: lower than the real one in a test. */
+    IdentifierIndexRebuildService(JdbcTemplate jdbcTemplate, PlatformTransactionManager transactionManager,
+                                  KeyRings keyRings, AuditEventLogService auditEventLogService,
+                                  long pagePauseMillis, boolean onStartup, int scanCap) {
         this.jdbcTemplate = jdbcTemplate;
         this.transactionManager = transactionManager;
         this.keyRings = keyRings;
         this.auditEventLogService = auditEventLogService;
         this.pagePauseMillis = Math.max(0, pagePauseMillis);
         this.onStartup = onStartup;
+        this.scanCap = scanCap;
     }
 
     /**
@@ -178,23 +185,11 @@ public class IdentifierIndexRebuildService {
         }
     }
 
-    /** One row to index: its id and its identifiers exactly as stored. */
-    private record Stored(Object id, String firstName, String middleName, String lastName, String phonePrimary,
-                          String phoneSecondary, String email) {
-
-        /** Identifiers are never printed. */
-        @Override
-        public String toString() {
-            return "Stored[]";
-        }
-    }
-
     /** The pass over the patients, page by page, within a row budget. */
     private final class PatientPass {
         private final String activeKeyId;
         private final int budget;
-        private final EncryptionKeyRing fieldRing = keyRings.ring(EncryptedColumn.Family.FIELD);
-        private final KeyRingCipher fieldCipher = keyRings.cipher(EncryptedColumn.Family.FIELD);
+        private final PatientIndexRows rows = new PatientIndexRows(jdbcTemplate, keyRings);
         private final TransactionTemplate tx = new TransactionTemplate(transactionManager);
         private long examined;
         private long indexed;
@@ -203,7 +198,6 @@ public class IdentifierIndexRebuildService {
         private long failed;
         private boolean cutShort;
         private boolean stopped;
-        private Object lastId;
 
         private PatientPass(String activeKeyId, int budget) {
             this.activeKeyId = activeKeyId;
@@ -211,51 +205,55 @@ public class IdentifierIndexRebuildService {
         }
 
         private void run() {
+            Object lastId = null;
             while (true) {
-                // Only rows actually handled use the run's allowance; the scan cap bounds the rest.
-                long allowance = budget - indexed - changed;
-                int limit = (int) Math.min(BATCH_SIZE, Math.min(allowance, HARD_MAX_ROWS - examined));
-                if (limit <= 0) {
-                    // The allowance or the scan cap ran out with a full last page: there may be more.
-                    cutShort = true;
+                List<PatientIndexRows.Row> page = rows.page(lastId, BATCH_SIZE);
+                for (PatientIndexRows.Row row : page) {
+                    if (!handle(row)) {
+                        cutShort = true;
+                        return;
+                    }
+                }
+                if (page.size() < BATCH_SIZE) {
                     return;
                 }
-                List<Stored> rows = select(limit);
-                for (Stored row : rows) {
-                    index(row);
-                }
-                examined += rows.size();
-                if (rows.size() < limit) {
-                    return;
-                }
-                lastId = rows.get(rows.size() - 1).id();
+                lastId = page.get(page.size() - 1).id();
                 pause();
             }
         }
 
-        private List<Stored> select(int limit) {
-            return lastId == null
-                ? jdbcTemplate.query(SELECT_FIRST, (rs, n) -> stored(rs), activeKeyId, limit)
-                : jdbcTemplate.query(SELECT_NEXT, (rs, n) -> stored(rs), activeKeyId, lastId, limit);
-        }
-
-        private Stored stored(java.sql.ResultSet rs) throws java.sql.SQLException {
-            return new Stored(rs.getObject("id"), rs.getString("first_name"), rs.getString("middle_name"),
-                rs.getString("last_name"), rs.getString("phone_number_primary"),
-                rs.getString("phone_number_secondary"), rs.getString("email"));
+        /**
+         * One row: left alone when it is up to date, indexed when it is not.
+         *
+         * @return {@code false} when the row is to index and the run has no allowance left for it
+         */
+        private boolean handle(PatientIndexRows.Row row) {
+            PatientSearchIndex.Entries entries;
+            try {
+                entries = rows.entriesOf(row);
+            } catch (EncryptionKeyRingException ex) {
+                // Counted against the scan cap only: a row that cannot be read uses no allowance.
+                if (examined >= scanCap) {
+                    return false;
+                }
+                examined++;
+                unreadable++;
+                return true;
+            }
+            if (row.holds(entries)) {
+                return true;
+            }
+            // Only rows actually handled use the run's allowance; the scan cap bounds the rest.
+            if (indexed + changed >= budget || examined >= scanCap) {
+                return false;
+            }
+            examined++;
+            index(row, entries);
+            return true;
         }
 
         /** One row, in one transaction: its entries where it is still as read, then its tokens. */
-        private void index(Stored row) {
-            PatientSearchIndex.Entries entries;
-            try {
-                entries = PatientSearchIndex.of(plain(row.firstName()), plain(row.middleName()),
-                    plain(row.lastName()), plain(row.phonePrimary()), plain(row.phoneSecondary()),
-                    plain(row.email()));
-            } catch (EncryptionKeyRingException ex) {
-                unreadable++;
-                return;
-            }
+        private void index(PatientIndexRows.Row row, PatientSearchIndex.Entries entries) {
             try {
                 boolean written = Boolean.TRUE.equals(tx.execute(status -> swap(row, entries)));
                 if (written) {
@@ -272,11 +270,11 @@ public class IdentifierIndexRebuildService {
             }
         }
 
-        private boolean swap(Stored row, PatientSearchIndex.Entries entries) {
+        private boolean swap(PatientIndexRows.Row row, PatientSearchIndex.Entries entries) {
             int updated = jdbcTemplate.update(UPDATE, entries.emailBidx(), entries.phonePrimaryE164Bidx(),
                 entries.phonePrimarySub8Bidx(), entries.phoneSecondaryE164Bidx(),
-                entries.phoneSecondarySub8Bidx(), entries.familyKeyBidx(), entries.keyId(), row.id(),
-                entries.keyId(), row.firstName(), row.middleName(), row.lastName(), row.phonePrimary(),
+                entries.phoneSecondarySub8Bidx(), entries.familyKeyBidx(), entries.nameBidx(), entries.keyId(),
+                row.id(), row.firstName(), row.middleName(), row.lastName(), row.phonePrimary(),
                 row.phoneSecondary(), row.email());
             if (updated == 0) {
                 return false;
@@ -286,11 +284,6 @@ public class IdentifierIndexRebuildService {
                 return null;
             });
             return true;
-        }
-
-        /** The value as the application reads it: decrypted when it is stored encrypted. */
-        private String plain(String stored) {
-            return stored != null && fieldCipher.isCiphertext(stored) ? fieldCipher.decrypt(fieldRing, stored) : stored;
         }
 
         private void pause() {
@@ -309,8 +302,12 @@ public class IdentifierIndexRebuildService {
             IdentifierIndexReport.Outcome outcome;
             if (stopped) {
                 outcome = IdentifierIndexReport.Outcome.INCOMPLETE;
-            } else if (cutShort) {
+            } else if (cutShort && indexed + changed > 0) {
                 outcome = IdentifierIndexReport.Outcome.PARTIAL;
+            } else if (cutShort) {
+                // Stopped on rows that cannot be indexed, with nothing done: another run would stop on the
+                // same rows. Not PARTIAL, so nobody runs it again expecting progress.
+                outcome = IdentifierIndexReport.Outcome.INCOMPLETE;
             } else if (unreadable > 0 || failed > 0) {
                 outcome = IdentifierIndexReport.Outcome.INCOMPLETE;
             } else {

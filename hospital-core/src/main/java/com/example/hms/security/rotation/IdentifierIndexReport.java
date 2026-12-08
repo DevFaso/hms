@@ -8,7 +8,8 @@ import java.util.List;
  *
  * @param outcome          how the run ended
  * @param activeKeyId      the index key the entries were made under; {@code null} when none is configured
- * @param examined         rows found not indexed, or indexed under another key (indexed by the run or not)
+ * @param examined         rows found not indexed, indexed under another key, or holding entries that no
+ *                         longer match their values (indexed by the run or not)
  * @param indexed          rows whose entries and name search tokens the run wrote under the active key
  * @param changedMeanwhile rows the application wrote during the run (left as the application wrote them)
  * @param unreadable       rows with an identifier that could not be read (left as they were)
@@ -27,7 +28,9 @@ public record IdentifierIndexReport(Outcome outcome, String activeKeyId, long ex
         PARTIAL,
         /**
          * Nothing more can be indexed, yet some rows could not be (see {@code unreadable} and
-         * {@code failed}), or a table's pass stopped on an error.
+         * {@code failed}), or a table's pass stopped on an error, or the run stopped on rows it could
+         * not index without indexing any ({@code moreRemaining} is then set, but running again would
+         * stop on the same rows).
          */
         INCOMPLETE,
         /** Another run was in progress on this instance; nothing was done. */

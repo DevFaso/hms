@@ -1,5 +1,6 @@
 package com.example.hms.security.rotation;
 
+import com.example.hms.security.crypto.EncryptionKeyRingException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -48,7 +49,11 @@ public class IdentifierIndexUsageScanner {
     private static final String TOKEN_COUNTS =
         "SELECT key_id, COUNT(*) AS total FROM clinical.patient_search_tokens GROUP BY key_id";
 
+    /** Rows per page of the pass that makes each row's entries again. */
+    private static final int PAGE = 200;
+
     private final JdbcTemplate jdbcTemplate;
+    private final KeyRings keyRings;
 
     /** The tables' usage and the key ids their entries name. */
     public record Result(List<IdentifierIndexUsage> tables, Set<String> keyIds) {
@@ -67,6 +72,7 @@ public class IdentifierIndexUsageScanner {
             tokens[0] += count;
             tokens[1] += keyId.equals(activeKeyId) ? 0 : count;
         });
+        long outOfDate = activeKeyId == null ? 0 : outOfDate(activeKeyId);
         IdentifierIndexUsage patients = jdbcTemplate.queryForObject(PATIENT_COUNTS, (row, rowNum) -> {
             long total = row.getLong("total");
             long notIndexed = row.getLong("not_indexed");
@@ -81,8 +87,37 @@ public class IdentifierIndexUsageScanner {
             columns.add(new IdentifierIndexUsage.ColumnUsage("last_name", row.getLong("family_values"),
                 row.getLong("family_indexed")));
             return new IdentifierIndexUsage(PATIENTS, total, onActive, total - notIndexed - onActive, notIndexed,
-                List.copyOf(columns), PATIENT_TOKENS, tokens[0], tokens[1]);
+                outOfDate, List.copyOf(columns), PATIENT_TOKENS, tokens[0], tokens[1]);
         }, activeKeyId);
         return new Result(List.of(patients), keyIds);
+    }
+
+    /**
+     * Rows on the active key whose entries are not the ones their values give. A keyed hash cannot be
+     * made in SQL, so each row's entries are made again here, as the rebuild run does. A row that
+     * cannot be read is not counted: the run reports it as unreadable.
+     */
+    private long outOfDate(String activeKeyId) {
+        PatientIndexRows rows = new PatientIndexRows(jdbcTemplate, keyRings);
+        long count = 0;
+        Object lastId = null;
+        while (true) {
+            List<PatientIndexRows.Row> page = rows.page(lastId, PAGE);
+            for (PatientIndexRows.Row row : page) {
+                count += activeKeyId.equals(row.keyId()) && !holdsItsEntries(rows, row) ? 1 : 0;
+            }
+            if (page.size() < PAGE) {
+                return count;
+            }
+            lastId = page.get(page.size() - 1).id();
+        }
+    }
+
+    private static boolean holdsItsEntries(PatientIndexRows rows, PatientIndexRows.Row row) {
+        try {
+            return row.holds(rows.entriesOf(row));
+        } catch (EncryptionKeyRingException ex) {
+            return true;
+        }
     }
 }
