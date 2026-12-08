@@ -1,6 +1,10 @@
 package com.example.hms.model;
 
+import com.example.hms.security.BlindIndex;
+import com.example.hms.security.EncryptedIdentifierConverter;
+import com.example.hms.security.index.InsurancePolicyIndex;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.ForeignKey;
 import jakarta.persistence.FetchType;
@@ -10,7 +14,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
@@ -28,15 +31,9 @@ import java.util.UUID;
 @Table(
     name = "patient_insurances",
     schema = "clinical",
-    uniqueConstraints = {
-        // A patient shouldn't have the exact same policy duplicated at one hospital.
-        // Review of #1131: each hospital holds its own row of a policy (rows are
-        // hospital-scoped through their assignment), so the key includes it. The
-        // production schema has no such constraint (V1 never created one); this
-        // shapes the entity-built test schema only.
-        @UniqueConstraint(name = "uq_insurance_patient_provider_policy",
-            columnNames = {"patient_id", "provider_name", "policy_number", "assignment_id"})
-    },
+    // No unique constraint on the policy number: the production schema never had one (V1 created
+    // none), and one on a column that can hold an encrypted value would hold nothing. The services
+    // look a policy up before they write one (PatientInsuranceRepository's policy lookups).
     indexes = {
         @Index(name = "idx_pi_patient", columnList = "patient_id"),
         @Index(name = "idx_pi_assignment", columnList = "assignment_id"),
@@ -49,7 +46,7 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-@ToString(exclude = {"patient", "assignment"})
+@ToString(exclude = {"patient", "assignment", "policyNumberBidx"})
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
 public class PatientInsurance extends BaseEntity {
     @Size(max = 50)
@@ -93,15 +90,28 @@ public class PatientInsurance extends BaseEntity {
 
     @NotBlank
     @Size(max = 100)
-    @Column(name = "policy_number", nullable = false, length = 100)
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(name = "policy_number", nullable = false, columnDefinition = "TEXT")
     private String policyNumber;
 
+    /**
+     * Blind-index entry of {@link #policyNumber} ({@code BlindIndex.Label.INSURANCE_POLICY_NUMBER},
+     * V533): a keyed, one-way hash the policy lookups read, written on every insert and update while
+     * an index key is configured. Never set by hand, never serialised, never logged. Null when
+     * nothing is indexed.
+     */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "policy_number_bidx", length = BlindIndex.MAX_STORED_LENGTH)
+    private String policyNumberBidx;
+
     @Size(max = 100)
-    @Column(name = "group_number", length = 100)
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(name = "group_number", columnDefinition = "TEXT")
     private String groupNumber;
 
     @Size(max = 150)
-    @Column(name = "subscriber_name", length = 150)
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(name = "subscriber_name", columnDefinition = "TEXT")
     private String subscriberName;
 
     @Size(max = 50)
@@ -154,5 +164,7 @@ public class PatientInsurance extends BaseEntity {
         if (effectiveDate != null && expirationDate != null && expirationDate.isBefore(effectiveDate)) {
             throw new IllegalStateException("expirationDate cannot be before effectiveDate");
         }
+        // After the trim above: the entry is made from the number as it is stored.
+        InsurancePolicyIndex.stamp(this);
     }
 }

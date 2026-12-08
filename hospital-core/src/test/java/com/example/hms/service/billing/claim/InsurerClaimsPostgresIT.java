@@ -151,6 +151,7 @@ class InsurerClaimsPostgresIT {
     @Autowired private InvoiceCoverageService coverage;
     @Autowired private BillingInvoiceRepository invoices;
     @Autowired private InvoicePayerShareRepository shares;
+    @Autowired private com.example.hms.repository.PatientInsuranceRepository policies;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager transactions;
 
@@ -328,6 +329,142 @@ class InsurerClaimsPostgresIT {
     }
 
     /* ---------------------------------------------------------------- tests */
+
+    /**
+     * The insurance identifiers behind their switch, on the migrated schema (V533). In both positions the
+     * bordereau, its CSV and its PDF show the same record number, policy number and subscriber, and claim the
+     * same amounts; only what the tables hold differs. The policy lookups, the rebuild run and the usage report
+     * run on PostgreSQL.
+     */
+    @org.junit.jupiter.params.ParameterizedTest(name = "identifiers stored encrypted: {0}")
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    @DisplayName("the bordereau, its CSV and its PDF are the same whether the insurance identifiers are stored "
+        + "encrypted or not; the policy is found by its number; the index run completes")
+    void theBordereauIsTheSameWithTheInsuranceIdentifiersEncrypted(boolean encrypted) throws Exception {
+        com.example.hms.security.crypto.EncryptionKeyRing indexRingBefore =
+            com.example.hms.security.BlindIndexKeyHolder.getRing();
+        boolean switchBefore = com.example.hms.security.IdentifierEncryptionSwitch.isOn();
+        com.example.hms.security.BlindIndexKeyHolder.setRingForTesting(
+            com.example.hms.security.index.IndexTestKeys.single());
+        com.example.hms.security.IdentifierEncryptionSwitch.setForTesting(encrypted);
+        try {
+            // V533: the entry column is there, and the identifier columns can hold an encrypted value.
+            assertThat(jdbc.queryForList("""
+                SELECT table_name || '.' || column_name FROM information_schema.columns
+                 WHERE data_type = 'text' AND (
+                       (table_schema = 'clinical' AND table_name = 'patient_insurances'
+                            AND column_name IN ('policy_number', 'group_number', 'subscriber_name'))
+                    OR (table_schema = 'clinical' AND table_name = 'patient_guarantors'
+                            AND column_name IN ('full_name', 'phone', 'email', 'address'))
+                    OR (table_schema = 'billing' AND table_name = 'insurer_claim_lines'
+                            AND column_name IN ('patient_mrn', 'policy_number'))
+                    OR (table_schema = 'clinical' AND table_name = 'eligibility_checks'
+                            AND column_name IN ('member_id', 'payer_response_text')))
+                """, String.class)).hasSize(11);
+            assertThat(jdbc.queryForObject("""
+                SELECT character_maximum_length FROM information_schema.columns
+                 WHERE table_schema = 'clinical' AND table_name = 'patient_insurances'
+                   AND column_name = 'policy_number_bidx'
+                """, Integer.class)).isEqualTo(com.example.hms.security.BlindIndex.MAX_STORED_LENGTH);
+
+            Issued kone = issued("Kone", planP, NOVEMBER, "6000");
+            jdbc.update("""
+                INSERT INTO clinical.patient_hospital_registrations
+                    (id, mrn, patient_id, hospital_id, registration_date, is_active, stay_status, created_at, updated_at)
+                VALUES (gen_random_uuid(), 'MRN-KONE-01', ?, ?, CURRENT_DATE, true, 'REGISTERED', now(), now())
+                """, kone.patient(), hospitalA);
+            // The desk completes the coverage: the row is written by the application, as the switch says.
+            tx.executeWithoutResult(status -> {
+                com.example.hms.model.PatientInsurance row = policies.findById(kone.insurance()).orElseThrow();
+                row.setSubscriberName("Moussa Kone");
+                row.setGroupNumber("GRP-42");
+                policies.save(row);
+            });
+            java.util.Map<String, Object> coverageRow = jdbc.queryForMap(
+                "SELECT policy_number, group_number, subscriber_name, policy_number_bidx"
+                    + " FROM clinical.patient_insurances WHERE id = ?", kone.insurance());
+            assertThat(coverageRow.get("policy_number_bidx"))
+                .isEqualTo(com.example.hms.security.index.InsurancePolicyIndex.entry("POL-Kone"));
+            if (encrypted) {
+                assertThat(coverageRow.get("policy_number").toString()).startsWith("gcm").doesNotContain("POL-Kone");
+                assertThat(coverageRow.get("group_number").toString()).startsWith("gcm");
+                assertThat(coverageRow.get("subscriber_name").toString()).startsWith("gcm").doesNotContain("Kone");
+            } else {
+                assertThat(coverageRow).containsEntry("policy_number", "POL-Kone").containsEntry("group_number", "GRP-42")
+                    .containsEntry("subscriber_name", "Moussa Kone");
+            }
+
+            // The policy is found by its number, whatever its case, at its hospital only.
+            assertThat(policies
+                .findFirstByPatient_IdAndAssignment_Hospital_IdAndProviderNameIgnoreCaseAndPolicyNumberIgnoreCase(
+                    kone.patient(), hospitalA, "p", "pol-kone")).map(found -> found.getId()).contains(kone.insurance());
+            assertThat(policies
+                .findFirstByPatient_IdAndAssignment_Hospital_IdAndProviderNameIgnoreCaseAndPolicyNumberIgnoreCase(
+                    kone.patient(), hospitalB, "p", "pol-kone")).isEmpty();
+            assertThat(policies.existsByPatient_IdAndPolicyNumberIgnoreCaseAndAssignment_Hospital_Id(
+                kone.patient(), "POL-KONE", hospitalA)).isTrue();
+            assertThat(policies.existsByPatient_IdAndPolicyNumberIgnoreCaseAndAssignment_Hospital_Id(
+                kone.patient(), "POLKONE", hospitalA)).as("the whole number: its separator counts").isFalse();
+
+            // The bordereau: the same lines and the same money in both positions.
+            InsurerClaimBatchDTO draft = draft(payerP);
+            InsurerClaimBatchDTO submitted = batches.submit(draft.getId(), new InsurerClaimBatchSubmitRequestDTO());
+            assertThat(submitted.getLines()).singleElement().satisfies(line -> {
+                assertThat(line.getPatientName()).isEqualTo("Awa Kone");
+                assertThat(line.getPatientMrn()).isEqualTo("MRN-KONE-01");
+                assertThat(line.getPolicyNumber()).isEqualTo("POL-Kone");
+                assertThat(line.getSubscriberName()).isEqualTo("Moussa Kone");
+                assertThat(line.getGrossAmount()).isEqualByComparingTo("6000");
+                assertThat(line.getClaimedAmount()).isEqualByComparingTo("4800");
+            });
+            assertThat(submitted.getGrossTotal()).isEqualByComparingTo("6000");
+            assertThat(submitted.getPatientTotal()).isEqualByComparingTo("1200");
+            assertThat(submitted.getClaimedTotal()).isEqualByComparingTo("4800");
+            assertThat(money("SELECT sum(claimed_amount) FROM billing.insurer_claim_lines WHERE batch_id = ?",
+                draft.getId())).isEqualByComparingTo("4800");
+
+            // What the line snapshot holds in the table.
+            java.util.Map<String, Object> lineRow = jdbc.queryForMap(
+                "SELECT patient_mrn, policy_number FROM billing.insurer_claim_lines WHERE batch_id = ?", draft.getId());
+            if (encrypted) {
+                assertThat(lineRow.get("patient_mrn").toString()).startsWith("gcm").doesNotContain("MRN-KONE");
+                assertThat(lineRow.get("policy_number").toString()).startsWith("gcm").doesNotContain("POL-Kone");
+            } else {
+                assertThat(lineRow).containsEntry("patient_mrn", "MRN-KONE-01").containsEntry("policy_number", "POL-Kone");
+            }
+
+            // The exports print what they printed: never a stored form.
+            String csv = new String(reports.bordereauCsv(draft.getId(), Locale.FRENCH).content(), StandardCharsets.UTF_8);
+            assertThat(csv).contains("\"MRN-KONE-01\"").contains("\"POL-Kone\"").contains("\"Moussa Kone\"")
+                .contains(";6000;1200;4800;").doesNotContain("gcm1:").doesNotContain("gcm2:");
+            String pdf;
+            try (org.apache.pdfbox.pdmodel.PDDocument document = org.apache.pdfbox.pdmodel.PDDocument.load(
+                    reports.bordereauPdf(draft.getId(), Locale.FRENCH).content())) {
+                pdf = new org.apache.pdfbox.text.PDFTextStripper().getText(document);
+            }
+            assertThat(pdf).contains("POL-Kone").contains("Moussa Kone").contains("Awa Kone").doesNotContain("gcm1:")
+                .doesNotContain("gcm2:");
+
+            // The index run and the usage report on PostgreSQL: every coverage row ends up indexed.
+            com.example.hms.security.rotation.KeyRings rings = new com.example.hms.security.rotation.KeyRings(null);
+            com.example.hms.security.rotation.IdentifierIndexReport run =
+                new com.example.hms.security.rotation.IdentifierIndexRebuildService(jdbc, transactions, rings, audit, 0,
+                    false).run(10_000, null);
+            assertThat(run.outcome()).as(run.toString())
+                .isEqualTo(com.example.hms.security.rotation.IdentifierIndexReport.Outcome.COMPLETE);
+            com.example.hms.security.rotation.IdentifierIndexUsageScanner.Result usage =
+                new com.example.hms.security.rotation.IdentifierIndexUsageScanner(jdbc, rings).scan("legacy");
+            assertThat(usage.tables()).filteredOn(table -> "clinical.patient_insurances".equals(table.table()))
+                .singleElement().satisfies(table -> {
+                    assertThat(table.isCurrent()).isTrue();
+                    assertThat(table.rows()).isEqualTo(table.onActiveKey()).isPositive();
+                });
+            assertThat(usage.keyIds()).containsExactly("legacy");
+        } finally {
+            com.example.hms.security.BlindIndexKeyHolder.setRingForTesting(indexRingBefore);
+            com.example.hms.security.IdentifierEncryptionSwitch.setForTesting(switchBefore);
+        }
+    }
 
     @Test
     @DisplayName("a November draft for payer P proposes exactly P's open November shares; sent, it is numbered, "
