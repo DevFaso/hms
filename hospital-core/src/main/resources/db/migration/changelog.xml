@@ -4425,6 +4425,14 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V530: blind indexes for patient identifiers (groundwork). Index-entry columns and their indexes on
+         clinical.patients, the name search token table, and the identifier columns widened to TEXT. Additive;
+         no data changed. -->
+    <changeSet id="V530-patient-identifier-indexes" author="hms-team" runOnChange="false">
+        <sqlFile path="V530__patient_identifier_indexes.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
     <!-- V550 (QA D6501): result entry follows the lab roles rule by default; the bedside rapid tests (TDR, capillary
          glucose / haemoglobin, urine pregnancy test, urine dipstick) are marked point-of-care so the ward keeps
          charting them. Never a culture, a blood grouping or a compatibility test. Data only, one direction. -->
