@@ -267,6 +267,23 @@ struct NotificationDTO: Codable, Identifiable {
     var isRead: Bool {
         read ?? false
     }
+
+    /// The types a patient receives, as the web portal names them
+    /// (`PORTAL.ENUM.NOTIFICATION_TYPE`).
+    static let patientTypes = [
+        "ADMIN_MESSAGE", "ANNOUNCEMENT", "APPOINTMENT_REMINDER", "BREAK_GLASS_OPT_OUT_OVERRIDE",
+        "CHAT_MESSAGE", "CONSULTATION_UPDATE", "DISCHARGE_SUMMARY", "LAB_RESULT",
+        "MEDICATION_REFILL", "PHARMACY_EVENT", "PRENATAL_REMINDER",
+    ]
+
+    /// The row's title: the label of the notification's type. The server
+    /// sends no title, so a fixed fallback made every row read the same. A
+    /// type this build does not know reads « Notification ».
+    var typeLabel: String {
+        let wire = (type ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard Self.patientTypes.contains(wire) else { return "screen_notification".localized }
+        return ("notification_type_" + wire.lowercased()).localized
+    }
 }
 
 // MARK: - Chat / Message Models

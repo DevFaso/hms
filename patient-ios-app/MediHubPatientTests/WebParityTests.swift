@@ -135,6 +135,42 @@ final class WebParityTests: XCTestCase {
         try JSONDecoder().decode(DisclosureEntryDTO.self, from: JSONSerialization.data(withJSONObject: fields))
     }
 
+    // MARK: - Notifications
+
+    private func notification(type: String?) throws -> NotificationDTO {
+        var json: [String: Any] = ["id": "n1", "message": "m", "read": false]
+        json["type"] = type
+        return try JSONDecoder().decode(NotificationDTO.self, from: JSONSerialization.data(withJSONObject: json))
+    }
+
+    /// A notification is titled by its type, with the portal's words, in the
+    /// three languages; an unknown type reads « Notification ».
+    func testEveryNotificationTypeIsTitledWithThePortalsWordsInEachLanguage() throws {
+        XCTAssertEqual(NotificationDTO.patientTypes.count, 11)
+        for code in ["en", "fr", "es"] {
+            LocalizationManager.shared.setLanguage(code)
+            let data = try Data(contentsOf: Self.portal.appendingPathComponent("assets/i18n/\(code).json"))
+            let root = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+            let portal = try XCTUnwrap(((root["PORTAL"] as? [String: Any])?["ENUM"] as? [String: Any])?["NOTIFICATION_TYPE"] as? [String: String])
+            let generic = "screen_notification".localized
+            var titles = Set<String>()
+            for type in NotificationDTO.patientTypes {
+                let title = try notification(type: type).typeLabel
+                XCTAssertEqual(title, try XCTUnwrap(portal[type], type), "\(code) \(type)")
+                XCTAssertNotEqual(title, generic, "\(code) \(type)")
+                XCTAssertFalse(title.hasPrefix("notification_type_"), "\(code) \(type)")
+                titles.insert(title)
+            }
+            XCTAssertEqual(titles.count, 11, "\(code): two types share a title")
+            XCTAssertEqual(try notification(type: " lab_result ").typeLabel, portal["LAB_RESULT"])
+            XCTAssertEqual(try notification(type: "SOMETHING_NEW").typeLabel, generic)
+            XCTAssertEqual(try notification(type: nil).typeLabel, generic)
+        }
+        LocalizationManager.shared.setLanguage("fr")
+        XCTAssertEqual(try notification(type: "DISCHARGE_SUMMARY").typeLabel, "Compte rendu de sortie")
+        XCTAssertEqual(try notification(type: "SOMETHING_NEW").typeLabel, "Notification")
+    }
+
     /// Every category the web page has an icon or a label for is one the app names.
     func testEveryDisclosureCategoryOfThePortalIsNamed() throws {
         let data = try Data(contentsOf: Self.portal.appendingPathComponent("assets/i18n/fr.json"))

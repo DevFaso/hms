@@ -245,6 +245,10 @@ final class LocalizedKeyResolutionTests: XCTestCase {
         for state in ["active", "revoked", "expired"] {
             keys.insert("disclosures_family_grant_" + state)
         }
+        // A notification's title is the label of its type.
+        for type in NotificationDTO.patientTypes {
+            keys.insert("notification_type_" + type.lowercased())
+        }
         // The category of a result released to the family (SensitivityCategory).
         for category in ["substance_use", "behavioural_health", "hiv", "reproductive_health", "sti",
                          "viral_hepatitis", "pregnancy", "sexual_domestic_violence", "genetic",

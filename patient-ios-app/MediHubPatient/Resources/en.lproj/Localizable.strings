@@ -1727,3 +1727,15 @@
 "lab_range_bar_summary" = "Value %1$@. Reference values: %2$@. %3$@.";
 "visit_show_details" = "Shows the details of the visit";
 "visit_hide_details" = "Hides the details of the visit";
+/* r95-m: a notification is titled by its type, with the web portal’s words (PORTAL.ENUM.NOTIFICATION_TYPE) */
+"notification_type_admin_message" = "Message from the administration";
+"notification_type_announcement" = "Announcement";
+"notification_type_appointment_reminder" = "Appointment Reminder";
+"notification_type_break_glass_opt_out_override" = "Emergency access to your record";
+"notification_type_chat_message" = "New message";
+"notification_type_consultation_update" = "Specialist consultation";
+"notification_type_discharge_summary" = "Discharge Summary";
+"notification_type_lab_result" = "Lab result";
+"notification_type_medication_refill" = "Medication Refill";
+"notification_type_pharmacy_event" = "Pharmacy update";
+"notification_type_prenatal_reminder" = "Antenatal visit reminder";

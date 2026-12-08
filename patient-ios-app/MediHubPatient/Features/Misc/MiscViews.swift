@@ -76,11 +76,14 @@ struct NotificationRow: View {
                 .frame(width: 8, height: 8)
                 .padding(.top, 6)
             VStack(alignment: .leading, spacing: 4) {
-                Text(notification.title ?? "screen_notification".localized)
+                Text(notification.typeLabel)
                     .font(.subheadline).bold()
                     .foregroundColor(notification.isRead ? .secondary : .primary)
+                // The whole message: a reminder cut at two lines loses its
+                // date or its place.
                 Text(notification.message ?? "")
-                    .font(.caption).foregroundColor(.secondary).lineLimit(2)
+                    .font(.caption).foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(notification.createdAt.map(PatientDate.dayTime) ?? "").font(.caption2).foregroundColor(.secondary)
             }
         }
