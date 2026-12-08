@@ -348,8 +348,8 @@ import { initialLegalLang } from '../legal/legal-lang';
               <a routerLink="/cgu">conditions générales d'utilisation</a>.
             </p>
             <p>
-              BITNEST TECH SARL, RCCM BF-OUA-01-2025-B12-13359, IFU 00281850N, Ouagadougou,
-              Burkina Faso.
+              BITNEST TECH SARL, RCCM BF-OUA-01-2025-B12-13359, IFU 00281850N, Ouagadougou, Burkina
+              Faso.
             </p>
             <p>
               Cette politique peut évoluer, notamment après sa relecture juridique et les décisions
@@ -656,8 +656,8 @@ import { initialLegalLang } from '../legal/legal-lang';
               <a routerLink="/cgu">terms of use</a>.
             </p>
             <p>
-              BITNEST TECH SARL, RCCM BF-OUA-01-2025-B12-13359, IFU 00281850N, Ouagadougou,
-              Burkina Faso.
+              BITNEST TECH SARL, RCCM BF-OUA-01-2025-B12-13359, IFU 00281850N, Ouagadougou, Burkina
+              Faso.
             </p>
             <p>
               This policy may change, in particular after its legal review and decisions of the
