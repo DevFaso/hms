@@ -87,13 +87,13 @@ class PatientIdentifierIndexDualWriteTest {
         UUID id = fixture.patient("Awa", "Mariam", "Kaboré", "+226 70 00 10 02", "Awa.DW2@Example.org");
 
         Map<String, Object> columns = fixture.columns(id);
-        assertThat(columns.get("search_index_key_id")).isEqualTo("legacy");
-        assertThat(columns.get("email_bidx")).isEqualTo(BlindIndex.of(Label.PATIENT_EMAIL, "awa.dw2@example.org"));
-        assertThat(columns.get("phone_primary_e164_bidx")).isEqualTo(BlindIndex.of(Label.PATIENT_PHONE_E164, "22670001002"));
-        assertThat(columns.get("phone_primary_sub8_bidx")).isEqualTo(BlindIndex.of(Label.PATIENT_PHONE_SUB8, "70001002"));
+        assertThat(columns).containsEntry("search_index_key_id", "legacy");
+        assertThat(columns).containsEntry("email_bidx", BlindIndex.of(Label.PATIENT_EMAIL, "awa.dw2@example.org"));
+        assertThat(columns).containsEntry("phone_primary_e164_bidx", BlindIndex.of(Label.PATIENT_PHONE_E164, "22670001002"));
+        assertThat(columns).containsEntry("phone_primary_sub8_bidx", BlindIndex.of(Label.PATIENT_PHONE_SUB8, "70001002"));
         assertThat(columns.get("phone_secondary_e164_bidx")).isNull();
         assertThat(columns.get("phone_secondary_sub8_bidx")).isNull();
-        assertThat(columns.get("family_key_bidx")).isEqualTo(BlindIndex.of(Label.PATIENT_FAMILY_KEY, "kabore"));
+        assertThat(columns).containsEntry("family_key_bidx", BlindIndex.of(Label.PATIENT_FAMILY_KEY, "kabore"));
         assertThat(fixture.tokens(id)).isEqualTo(PatientIndexFixture.expectedTokens("legacy", "awa", "mariam", "kabore"))
             .hasSize(2 + 5 + 5);
     }
@@ -111,11 +111,11 @@ class PatientIdentifierIndexDualWriteTest {
         });
 
         Map<String, Object> columns = fixture.columns(id);
-        assertThat(columns.get("family_key_bidx")).isEqualTo(BlindIndex.of(Label.PATIENT_FAMILY_KEY, "Ki Zerbo"));
-        assertThat(columns.get("phone_primary_e164_bidx")).isEqualTo(BlindIndex.of(Label.PATIENT_PHONE_E164, "76111213"));
-        assertThat(columns.get("phone_secondary_e164_bidx")).isEqualTo(BlindIndex.of(Label.PATIENT_PHONE_E164, "+22676000001"));
-        assertThat(columns.get("phone_secondary_sub8_bidx")).isEqualTo(BlindIndex.of(Label.PATIENT_PHONE_SUB8, "76000001"));
-        assertThat(columns.get("email_bidx")).isEqualTo(BlindIndex.of(Label.PATIENT_EMAIL, "awa.autre@example.org"));
+        assertThat(columns).containsEntry("family_key_bidx", BlindIndex.of(Label.PATIENT_FAMILY_KEY, "Ki Zerbo"));
+        assertThat(columns).containsEntry("phone_primary_e164_bidx", BlindIndex.of(Label.PATIENT_PHONE_E164, "76111213"));
+        assertThat(columns).containsEntry("phone_secondary_e164_bidx", BlindIndex.of(Label.PATIENT_PHONE_E164, "+22676000001"));
+        assertThat(columns).containsEntry("phone_secondary_sub8_bidx", BlindIndex.of(Label.PATIENT_PHONE_SUB8, "76000001"));
+        assertThat(columns).containsEntry("email_bidx", BlindIndex.of(Label.PATIENT_EMAIL, "awa.autre@example.org"));
         assertThat(fixture.tokens(id)).isEqualTo(PatientIndexFixture.expectedTokens("legacy", "awa", null, "ki zerbo"));
     }
 
@@ -143,7 +143,7 @@ class PatientIdentifierIndexDualWriteTest {
         change(id, patient -> patient.setCity("Koudougou"));
 
         Map<String, Object> columns = fixture.columns(id);
-        assertThat(columns.get("search_index_key_id")).isEqualTo("k2");
+        assertThat(columns).containsEntry("search_index_key_id", "k2");
         assertThat((String) columns.get("email_bidx")).startsWith("k2.").isNotEqualTo(underOldKey);
         assertThat(fixture.tokens(id)).isEqualTo(PatientIndexFixture.expectedTokens("k2", "awa", null, "kabore"));
     }

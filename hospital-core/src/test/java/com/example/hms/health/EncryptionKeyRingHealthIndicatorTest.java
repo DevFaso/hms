@@ -87,4 +87,19 @@ class EncryptionKeyRingHealthIndicatorTest {
         assertThat(health.getDetails()).containsEntry("keysMissing", true);
         assertThat(health.getDetails().toString()).contains("missingKeyIds=[k7]").doesNotContain(TOTP_HEX);
     }
+
+    @Test
+    @DisplayName("the details say how far each table's identifier indexes are built, as counts")
+    void identifierIndexCounts() {
+        KeyUsageReport scanned = report(List.of());
+        when(check.last()).thenReturn(new KeyUsageReport(scanned.scannedAt(), scanned.families(), List.of(),
+            List.of(new com.example.hms.security.rotation.IdentifierIndexUsage("clinical.patients", 10, 7, 2, 1,
+                List.of(), "clinical.patient_search_tokens", 140, 28))));
+
+        Health health = indicator.health();
+
+        assertThat(health.getStatus()).as("a table still to index is not a missing key").isEqualTo(Status.UP);
+        assertThat(health.getDetails().get("identifierIndexes")).isEqualTo(Map.of("clinical.patients",
+            Map.of("rows", 10L, "onActiveKey", 7L, "onAnotherKey", 2L, "notIndexed", 1L, "tokensOnAnotherKey", 28L)));
+    }
 }

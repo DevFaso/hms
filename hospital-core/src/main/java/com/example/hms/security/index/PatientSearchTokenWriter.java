@@ -38,11 +38,12 @@ public final class PatientSearchTokenWriter {
             return;
         }
         try (PreparedStatement insert = connection.prepareStatement(INSERT)) {
+            // The same for every row of the batch: a parameter keeps its value until it is set again.
+            insert.setObject(1, patientId);
+            insert.setString(4, keyId);
             for (Token token : tokens) {
-                insert.setObject(1, patientId);
                 insert.setShort(2, token.kind());
                 insert.setString(3, token.token());
-                insert.setString(4, keyId);
                 insert.addBatch();
             }
             insert.executeBatch();

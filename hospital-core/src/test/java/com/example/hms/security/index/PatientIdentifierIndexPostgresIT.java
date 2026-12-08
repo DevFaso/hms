@@ -145,10 +145,10 @@ class PatientIdentifierIndexPostgresIT {
         UUID id = fixture.patient("Awa", "Mariam", "Kaboré", "+226 70 00 10 02", "Awa.PG1@Example.org");
 
         Map<String, Object> columns = fixture.columns(id);
-        assertThat(columns.get("search_index_key_id")).isEqualTo("legacy");
-        assertThat(columns.get("email_bidx")).isEqualTo(BlindIndex.of(Label.PATIENT_EMAIL, "awa.pg1@example.org"));
-        assertThat(columns.get("phone_primary_e164_bidx")).isEqualTo(BlindIndex.of(Label.PATIENT_PHONE_E164, "70001002"));
-        assertThat(columns.get("family_key_bidx")).isEqualTo(BlindIndex.of(Label.PATIENT_FAMILY_KEY, "kabore"));
+        assertThat(columns).containsEntry("search_index_key_id", "legacy");
+        assertThat(columns).containsEntry("email_bidx", BlindIndex.of(Label.PATIENT_EMAIL, "awa.pg1@example.org"));
+        assertThat(columns).containsEntry("phone_primary_e164_bidx", BlindIndex.of(Label.PATIENT_PHONE_E164, "70001002"));
+        assertThat(columns).containsEntry("family_key_bidx", BlindIndex.of(Label.PATIENT_FAMILY_KEY, "kabore"));
         assertThat(fixture.tokens(id)).isEqualTo(PatientIndexFixture.expectedTokens("legacy", "awa", "mariam", "kabore"));
 
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {

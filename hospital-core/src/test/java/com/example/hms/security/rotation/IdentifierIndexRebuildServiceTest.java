@@ -135,14 +135,19 @@ class IdentifierIndexRebuildServiceTest {
         assertThat(report.tables()).extracting(IdentifierIndexReport.TableResult::table)
             .containsExactly("clinical.patients");
         Map<String, Object> columns = fixture.columns(ids.get(1));
-        assertThat(columns.get("search_index_key_id")).isEqualTo("legacy");
-        assertThat(columns.get("email_bidx")).isEqualTo(BlindIndex.of(Label.PATIENT_EMAIL, "awa.rb1@example.org"));
-        assertThat(columns.get("phone_primary_e164_bidx")).isEqualTo(BlindIndex.of(Label.PATIENT_PHONE_E164, "+22670000001"));
-        assertThat(columns.get("phone_primary_sub8_bidx")).isEqualTo(BlindIndex.of(Label.PATIENT_PHONE_SUB8, "70000001"));
-        assertThat(columns.get("family_key_bidx")).isEqualTo(BlindIndex.of(Label.PATIENT_FAMILY_KEY, "kabore"));
+        assertThat(columns).containsEntry("search_index_key_id", "legacy");
+        assertThat(columns).containsEntry("email_bidx", BlindIndex.of(Label.PATIENT_EMAIL, "awa.rb1@example.org"));
+        assertThat(columns).containsEntry("phone_primary_e164_bidx", BlindIndex.of(Label.PATIENT_PHONE_E164, "+22670000001"));
+        assertThat(columns).containsEntry("phone_primary_sub8_bidx", BlindIndex.of(Label.PATIENT_PHONE_SUB8, "70000001"));
+        assertThat(columns).containsEntry("family_key_bidx", BlindIndex.of(Label.PATIENT_FAMILY_KEY, "kabore"));
         assertThat(fixture.tokens(ids.get(1))).isEqualTo(PatientIndexFixture.expectedTokens("legacy", "awa1", null, "kabore"));
         assertThat(fixture.columns(bare).get("email_bidx")).as("no e-mail address, no entry").isNull();
         assertThat(fixture.tokens(bare)).isEqualTo(PatientIndexFixture.expectedTokens("legacy", "ki", null, "ba")).hasSize(2);
+        assertUsageOfFourIndexedPatients();
+        assertASecondRunChangesNothing(ids.get(1));
+    }
+
+    private void assertUsageOfFourIndexedPatients() {
         IdentifierIndexUsage usage = usage();
         assertThat(usage.rows()).isEqualTo(4);
         assertThat(usage.onActiveKey()).isEqualTo(4);
@@ -154,17 +159,19 @@ class IdentifierIndexRebuildServiceTest {
                 org.assertj.core.groups.Tuple.tuple("phone_number_primary", 4L, 4L),
                 org.assertj.core.groups.Tuple.tuple("phone_number_secondary", 0L, 0L),
                 org.assertj.core.groups.Tuple.tuple("last_name", 4L, 4L));
+    }
 
-        Map<String, Object> afterFirst = fixture.columns(ids.get(1));
-        Set<String> tokensAfterFirst = fixture.tokens(ids.get(1));
+    private void assertASecondRunChangesNothing(UUID id) {
+        Map<String, Object> afterFirst = fixture.columns(id);
+        Set<String> tokensAfterFirst = fixture.tokens(id);
         IdentifierIndexReport again = service().run(1_000, null);
 
         assertThat(again.outcome()).isEqualTo(IdentifierIndexReport.Outcome.COMPLETE);
         assertThat(again.examined()).isZero();
         assertThat(again.indexed()).isZero();
         assertThat(again.tables()).isEmpty();
-        assertThat(fixture.columns(ids.get(1))).isEqualTo(afterFirst);
-        assertThat(fixture.tokens(ids.get(1))).isEqualTo(tokensAfterFirst);
+        assertThat(fixture.columns(id)).isEqualTo(afterFirst);
+        assertThat(fixture.tokens(id)).isEqualTo(tokensAfterFirst);
         verify(audit, times(1)).logEvent(any());
     }
 
@@ -243,7 +250,7 @@ class IdentifierIndexRebuildServiceTest {
         assertThat(report.activeKeyId()).isEqualTo("k2");
         assertThat(report.indexed()).isEqualTo(2);
         Map<String, Object> columns = fixture.columns(id);
-        assertThat(columns.get("search_index_key_id")).isEqualTo("k2");
+        assertThat(columns).containsEntry("search_index_key_id", "k2");
         assertThat(columns.get("email_bidx")).isEqualTo(BlindIndex.of(Label.PATIENT_EMAIL, "awa.rot@example.org"))
             .isNotEqualTo(oldEntry);
         assertThat(fixture.tokens(id)).isEqualTo(PatientIndexFixture.expectedTokens("k2", "awa", null, "kabore"));

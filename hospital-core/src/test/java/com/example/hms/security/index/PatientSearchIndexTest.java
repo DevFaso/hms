@@ -104,7 +104,7 @@ class PatientSearchIndexTest {
         assertThat(entries.familyKeyBidx()).isEqualTo(BlindIndex.of(Label.PATIENT_FAMILY_KEY, "kizerbo"));
         assertThat(entries.tokens()).contains(whole("awa"), whole("ki"), whole("zerbo"), prefix("zer"));
         assertThat(List.of(entries.emailBidx(), entries.phonePrimaryE164Bidx(), entries.phonePrimarySub8Bidx(),
-            entries.familyKeyBidx())).allMatch(entry -> entry.length() <= BlindIndex.MAX_STORED_LENGTH);
+            entries.familyKeyBidx())).hasSize(4).allMatch(entry -> entry.length() <= BlindIndex.MAX_STORED_LENGTH);
     }
 
     @Test
