@@ -1,6 +1,7 @@
 package com.bitnesttechs.hms.patient.features.labresults
 
 import androidx.compose.foundation.clickable
+import com.bitnesttechs.hms.patient.core.time.PatientDates
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -25,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.bitnesttechs.hms.patient.R
+import com.bitnesttechs.hms.patient.core.models.LabRangeTrend
 import com.bitnesttechs.hms.patient.core.models.LabResultDto
 import com.bitnesttechs.hms.patient.core.models.LabResultStatus
 import com.bitnesttechs.hms.patient.features.dashboard.StatusBadge
@@ -45,6 +47,7 @@ fun LabResultsScreen(onBack: () -> Unit = {}, patientId: String? = null, patient
     val isLoading by viewModel.isLoading.collectAsState()
     val refusal by viewModel.refusal.collectAsState()
     val loadFailed by viewModel.loadFailed.collectAsState()
+    val history by viewModel.history.collectAsState()
     var selectedResult by remember { mutableStateOf<LabResultDto?>(null) }
 
     Scaffold(
@@ -220,6 +223,8 @@ fun LabResultsScreen(onBack: () -> Unit = {}, patientId: String? = null, patient
                                             style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.Medium)
                                     }
+                                    // A corrected result is never shown as a second, new one.
+                                    if (lab.isCorrection) LabCorrectedMark()
                                     lab.displayReferenceRange?.let {
                                         Text(stringResource(R.string.lab_reference_with_value, it),
                                             style = MaterialTheme.typography.bodySmall,
@@ -227,7 +232,7 @@ fun LabResultsScreen(onBack: () -> Unit = {}, patientId: String? = null, patient
                                     }
                                 }
                                 lab.displayDate?.let {
-                                    Text(stringResource(R.string.lab_date_with_value, it.take(10)),
+                                    Text(stringResource(R.string.lab_date_with_value, PatientDates.date(it)),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -248,12 +253,16 @@ fun LabResultsScreen(onBack: () -> Unit = {}, patientId: String? = null, patient
 
     // Detail bottom sheet
     selectedResult?.takeIf { selected -> results.any { it.id == selected.id } }?.let { lab ->
-        LabResultDetailDialog(lab = lab, onDismiss = { selectedResult = null })
+        // The trend reads every result the patient can see, once, when a
+        // result is first opened; until that read ends there is no trend.
+        LaunchedEffect(Unit) { viewModel.loadHistory() }
+        val trend = remember(lab, history) { history?.let { LabRangeTrend.trend(lab, it) } }
+        LabResultDetailDialog(lab = lab, trend = trend, onDismiss = { selectedResult = null })
     }
 }
 
 @Composable
-internal fun LabResultDetailDialog(lab: LabResultDto, onDismiss: () -> Unit) {
+internal fun LabResultDetailDialog(lab: LabResultDto, trend: LabRangeTrend.Trend? = null, onDismiss: () -> Unit) {
     val toneFill = lab.tone.badgeFill()
     val toneContent = lab.tone.onBadge()
     AlertDialog(
@@ -276,9 +285,6 @@ internal fun LabResultDetailDialog(lab: LabResultDto, onDismiss: () -> Unit) {
                         contentColor = toneContent
                     )
                 }
-                lab.testCode?.takeIf { it.isNotBlank() }?.let {
-                    DetailRow(stringResource(R.string.test_code), it)
-                }
 
                 HorizontalDivider()
 
@@ -298,9 +304,19 @@ internal fun LabResultDetailDialog(lab: LabResultDto, onDismiss: () -> Unit) {
                     }
                 } else {
                     lab.valueWithUnit?.let { DetailRow(stringResource(R.string.lab_value), it) }
+                    if (lab.isCorrection) {
+                        LabCorrectedMark()
+                        Text(stringResource(R.string.visit_document_corrected),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     lab.displayReferenceRange?.let {
                         DetailRow(stringResource(R.string.reference_range), it)
                     }
+                    // r95-m item 6: the value against its range. Nothing is
+                    // drawn for a word answer or a range that is not numeric;
+                    // the text range above stays.
+                    LabRangeBar(lab)
 
                     // Only when there IS an interpretation: a released row
                     // whose status this build cannot name has none, and an
@@ -338,45 +354,23 @@ internal fun LabResultDetailDialog(lab: LabResultDto, onDismiss: () -> Unit) {
                     }
                 }
 
-                HorizontalDivider()
-
-                // Dates
-                Text(stringResource(R.string.lab_dates_section),
-                    style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                // Labelled "Ordered", not "Collected": PatientLabResultServiceImpl
-                // fills collectedAt from LabOrder.getOrderDatetime(), and LabOrder
-                // carries no sample-collection timestamp at all. See the PR body.
-                lab.collectedAt?.let { DetailRow(stringResource(R.string.ordered_at), it.take(10)) }
-                // Not while pending: toResponse sets resultedAt BEFORE the
-                // redaction early-return (fetchRows sorts on resultDate), so an
-                // unreleased row still carries one — and printing "Resulted:
-                // 22/09" two rows under "the laboratory has not released this
-                // result yet" contradicts it.
-                if (!lab.isPending) {
-                    lab.resultedAt?.let { DetailRow(stringResource(R.string.resulted), it.take(10)) }
+                // The collection date, as on the web page, and nothing else under
+                // it: no test code, no result date, no laboratory, no prescriber
+                // and never who ran the analysis. The web detail shows none of them.
+                // (The earliest collection among the order's specimens; absent
+                // when no collection was recorded.)
+                lab.collectedAt?.takeIf { it.isNotBlank() }?.let {
+                    HorizontalDivider()
+                    DetailRow(stringResource(R.string.collected), PatientDates.dateTime(it))
                 }
 
-                // Lab info
-                lab.hospitalName?.let {
-                    HorizontalDivider()
-                    DetailRow(stringResource(R.string.laboratory), it)
-                }
+                // No "Notes" section (r95-m item 3): the web patient page shows
+                // none on a result.
 
-                // One divider for the pair: performedBy can arrive without
-                // orderedBy (resolveStaffName returns null when the order has
-                // no staff), and it used to land under the Dates section with
-                // no separator at all.
-                if (lab.orderedBy != null || lab.performedBy != null) {
+                // r95-m item 6: the earlier results of the same test, same unit.
+                if (!lab.isPending && trend != null) {
                     HorizontalDivider()
-                    lab.orderedBy?.let { DetailRow(stringResource(R.string.ordered_by), it) }
-                    lab.performedBy?.let { DetailRow(stringResource(R.string.performed_by), it) }
-                }
-
-                lab.notes?.takeIf { it.isNotBlank() }?.let {
-                    HorizontalDivider()
-                    Text(stringResource(R.string.notes),
-                        style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text(it, style = MaterialTheme.typography.bodySmall)
+                    LabTrendChart(trend)
                 }
             }
         }

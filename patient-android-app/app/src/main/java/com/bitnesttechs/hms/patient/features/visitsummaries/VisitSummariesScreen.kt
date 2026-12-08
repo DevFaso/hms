@@ -1,6 +1,7 @@
 package com.bitnesttechs.hms.patient.features.visitsummaries
 
 import com.bitnesttechs.hms.patient.core.models.DischargeDisposition
+import com.bitnesttechs.hms.patient.core.time.PatientDates
 import com.bitnesttechs.hms.patient.core.models.EncounterType
 import com.bitnesttechs.hms.patient.R
 import androidx.compose.ui.res.stringResource
@@ -291,7 +292,7 @@ private fun CardHeader(summary: DischargeSummaryDto) {
                     color = BrandSoft
                 ) {
                     Text(
-                        formatDateShort(it.take(10)),
+                        PatientDates.date(it),
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = BrandPrimary,
@@ -489,14 +490,6 @@ private fun WarningSection(warnings: String) {
     }
 }
 
-/** The date, in the app language (it was an English month array). */
-private fun formatDateShort(iso: String): String =
-    runCatching {
-        java.time.LocalDate.parse(iso.take(10)).format(
-            java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
-                .withLocale(java.util.Locale.getDefault())
-        )
-    }.getOrDefault(iso)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -545,7 +538,7 @@ private fun VisitDocumentSheet(id: String, vm: VisitSummariesViewModel, dismiss:
                         if (confirmed != null) {
                             Text(confirmed, fontWeight = FontWeight.Bold)
                             Text(listOfNotNull(stringResource(R.string.visit_document_confirmed),
-                                doc.patientBloodGroup?.confirmedHospitalName, doc.patientBloodGroup?.confirmedAt).joinToString(" · "))
+                                doc.patientBloodGroup?.confirmedHospitalName, doc.patientBloodGroup?.confirmedAt?.let { PatientDates.dateTime(it) }).joinToString(" · "))
                             doc.conflictingGroup?.let {
                                 Text(stringResource(R.string.visit_document_discrepancy, it), color = MaterialTheme.colorScheme.error)
                             }
@@ -554,7 +547,7 @@ private fun VisitDocumentSheet(id: String, vm: VisitSummariesViewModel, dismiss:
                         }
                     }
                 }
-                section(R.string.visit_document_date, doc.visitDate)
+                section(R.string.visit_document_date, doc.visitDate?.let { PatientDates.dateTime(it) })
                 doc.socialHistory?.let { social ->
                     if (social.tobaccoUse != null || social.alcoholUse != null || !social.occupation.isNullOrBlank()) item {
                         Column {
@@ -577,8 +570,8 @@ private fun VisitDocumentSheet(id: String, vm: VisitSummariesViewModel, dismiss:
                 section(R.string.visit_document_hospital, doc.hospitalName)
                 section(R.string.visit_document_department, doc.departmentName)
                 section(R.string.visit_document_provider, doc.providerName)
-                section(R.string.visit_document_signature, listOfNotNull(doc.signedByName, doc.signedAt).joinToString(" · "))
-                section(R.string.visit_document_follow_up, listOfNotNull(doc.followUpAppointmentDate, doc.followUpAppointmentTime, doc.followUpDepartmentName, doc.followUpClinicianName).joinToString(" · "))
+                section(R.string.visit_document_signature, listOfNotNull(doc.signedByName, doc.signedAt?.let { PatientDates.dateTime(it) }).joinToString(" · "))
+                section(R.string.visit_document_follow_up, listOfNotNull(doc.followUpAppointmentDate?.let { PatientDates.date(it) }, doc.followUpAppointmentTime?.let { PatientDates.time(it) }, doc.followUpDepartmentName, doc.followUpClinicianName).joinToString(" · "))
                 section(R.string.visit_document_contact, listOfNotNull(doc.departmentPhone, doc.hospitalPhone).joinToString(" · "))
                 section(R.string.visit_document_allergy, doc.allergies?.joinToString("\n") { row ->
                     listOfNotNull(row.allergen, row.reaction, row.severity).joinToString(" · ")
@@ -593,7 +586,7 @@ private fun VisitDocumentSheet(id: String, vm: VisitSummariesViewModel, dismiss:
                     listOfNotNull(row.relationship, row.condition).joinToString(" · ")
                 })
                 section(R.string.visit_document_addenda, doc.noteAddenda?.filter { !it.signedAt.isNullOrBlank() }?.joinToString("\n") { row ->
-                    listOfNotNull(row.content, row.authorName, row.authorCredentials, row.signedAt).joinToString(" · ")
+                    listOfNotNull(row.content, row.authorName, row.authorCredentials, row.signedAt?.let { PatientDates.dateTime(it) }).joinToString(" · ")
                 })
                 section(R.string.visit_document_diagnoses, doc.dischargeDiagnoses?.joinToString("\n"))
                 section(R.string.visit_document_chief_complaint, doc.chiefComplaint)
@@ -607,7 +600,7 @@ private fun VisitDocumentSheet(id: String, vm: VisitSummariesViewModel, dismiss:
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             for (line in lines) {
                                 Text(listOfNotNull(line.name, line.dosage, line.frequency).joinToString(" · "))
-                                line.startDate?.let { Text(stringResource(R.string.visit_document_since, it)) }
+                                line.startDate?.let { Text(stringResource(R.string.visit_document_since, PatientDates.date(it))) }
                                 line.prescriberName?.let { Text(stringResource(R.string.visit_document_prescribed_by, it)) }
                             }
                         }
@@ -627,7 +620,7 @@ private fun VisitVitalSigns(vitals: com.bitnesttechs.hms.patient.core.models.Vis
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.visit_document_vitals), style = MaterialTheme.typography.titleMedium)
         if (vitals.flagged == true) Text(stringResource(R.string.visit_document_vitals_flagged))
-        vitals.recordedAt?.let { Text(stringResource(R.string.visit_document_recorded_at) + " " + it) }
+        vitals.recordedAt?.let { Text(stringResource(R.string.visit_document_recorded_at) + " " + PatientDates.dateTime(it)) }
         if (vitals.systolicBpMmHg != null || vitals.diastolicBpMmHg != null) {
             val pressure = "${vitals.systolicBpMmHg ?: "—"}/${vitals.diastolicBpMmHg ?: "—"} mmHg"
             VisitMeasurement(R.string.visit_document_blood_pressure, pressure,

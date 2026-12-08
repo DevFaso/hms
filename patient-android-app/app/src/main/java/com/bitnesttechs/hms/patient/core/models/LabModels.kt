@@ -41,16 +41,40 @@ data class LabResultDto(
     @Json(name = "collectedAt") val collectedAt: String? = null,
     @Json(name = "resultedAt") val resultedAt: String? = null,
     @Json(name = "orderedBy") val orderedBy: String? = null,
-    @Json(name = "performedBy") val performedBy: String? = null,
+    // No `performedBy` (owner decision, r95-m): the patient app does not show
+    // who ran the analysis. Absent or null on the wire is fine either way.
     /**
      * Decoded but not displayed: LabTestDefinition normalises this to
      * trim().toUpperCase() and the set is hospital-configured, so there is no
      * closed list to localize it against.
      */
     @Json(name = "category") val category: String? = null,
-    @Json(name = "notes") val notes: String? = null,
-    @Json(name = "hospitalName") val hospitalName: String? = null
+    // No `notes` (r95-m item 3): the web patient page does not show a note
+    // on a result, so the app does not either, and a field the model does
+    // not carry cannot be printed by a later screen. LabModelsTest pins it.
+    @Json(name = "hospitalName") val hospitalName: String? = null,
+    /**
+     * No configured reference range is in this result's unit, so nothing
+     * graded it against the range the row carries.
+     */
+    @Json(name = "unitMismatch") val unitMismatch: Boolean = false,
+    /** A range applies but the value (">1") does not settle a grade against it. */
+    @Json(name = "gradeUnknown") val gradeUnknown: Boolean = false,
+    /**
+     * This result corrects one the laboratory had already released (the
+     * patient may have read the old value). Marked wherever its value is shown.
+     */
+    @Json(name = "corrected") val corrected: Boolean = false
 ) {
+    /** A correction is only ever a released result's. */
+    val isCorrection: Boolean get() = corrected && !isPending
+
+    /**
+     * The server did not compare the value with the range it sent: the range
+     * is text, never a scale (no bar, no shaded band, no "within normal range").
+     */
+    val rangeNotComparable: Boolean get() = unitMismatch || gradeUnknown
+
     val statusEnum: LabResultStatus get() = LabResultStatus.fromWire(status)
 
     /**
@@ -78,7 +102,7 @@ data class LabResultDto(
      */
     val isGradedNormal: Boolean
         get() {
-            if (!isNormal || referenceRange.isNullOrBlank()) return false
+            if (!isNormal || referenceRange.isNullOrBlank() || rangeNotComparable) return false
             // A range alone is not proof it was applied: the range comes off
             // the test DEFINITION, while `LabResultMapper.determineSeverityFlag`
             // returns UNSPECIFIED whenever `Double.parseDouble(resultValue)`

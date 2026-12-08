@@ -1,6 +1,7 @@
 package com.bitnesttechs.hms.patient.features.medications
 
 import androidx.annotation.StringRes
+import com.bitnesttechs.hms.patient.core.time.PatientDates
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -169,7 +170,7 @@ fun MedicationsScreen(onBack: () -> Unit = {}, viewModel: MedicationsViewModel =
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     med.startDate?.let {
-                                        Text(stringResource(R.string.since_with_value, it.take(10)),
+                                        Text(stringResource(R.string.since_with_value, PatientDates.date(it)),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
@@ -178,7 +179,7 @@ fun MedicationsScreen(onBack: () -> Unit = {}, viewModel: MedicationsViewModel =
                                         Text(
                                             stringResource(R.string.medication_ready_for_collection,
                                                 med.readyForCollectionPharmacyName.orEmpty()) + " · " +
-                                                stringResource(R.string.medication_ready_since, readyAt.take(16).replace('T', ' ')),
+                                                stringResource(R.string.medication_ready_since, PatientDates.dateTime(readyAt)),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.primary,
                                             fontWeight = FontWeight.SemiBold)
@@ -267,7 +268,7 @@ fun MedicationsScreen(onBack: () -> Unit = {}, viewModel: MedicationsViewModel =
                                     Text(
                                         stringResource(R.string.medication_ready_for_collection,
                                             rx.readyForCollectionPharmacyName.orEmpty()) + " · " +
-                                            stringResource(R.string.medication_ready_since, readyAt.take(16).replace('T', ' ')),
+                                            stringResource(R.string.medication_ready_since, PatientDates.dateTime(readyAt)),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.SemiBold)
@@ -350,7 +351,7 @@ fun MedicationsScreen(onBack: () -> Unit = {}, viewModel: MedicationsViewModel =
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 refill.requestedAt?.let {
-                                    Text(stringResource(R.string.refill_requested_with_value, it.take(10)),
+                                    Text(stringResource(R.string.refill_requested_with_value, PatientDates.date(it)),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -368,7 +369,7 @@ fun MedicationsScreen(onBack: () -> Unit = {}, viewModel: MedicationsViewModel =
                                     ) { Text(stringResource(R.string.cancel_refill_request)) }
                                 }
                                 refill.updatedAt?.takeIf { it != refill.requestedAt }?.let {
-                                    Text(stringResource(R.string.refill_updated_with_value, it.take(10)),
+                                    Text(stringResource(R.string.refill_updated_with_value, PatientDates.date(it)),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -496,8 +497,8 @@ private fun MedicationDetailDialog(med: MedicationDto, onDismiss: () -> Unit) {
                     HorizontalDivider()
                     Text(stringResource(R.string.dates_section),
                         style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    med.startDate?.let { MedDetailRow(stringResource(R.string.start_date), it.take(10)) }
-                    med.endDate?.let { MedDetailRow(stringResource(R.string.end_date), it.take(10)) }
+                    med.startDate?.let { MedDetailRow(stringResource(R.string.start_date), PatientDates.date(it)) }
+                    med.endDate?.let { MedDetailRow(stringResource(R.string.end_date), PatientDates.date(it)) }
                 }
 
                 med.prescribedBy?.let {
@@ -542,7 +543,7 @@ private fun PrescriptionDetailDialog(rx: PrescriptionDto, download: suspend (Str
 
                 Text(stringResource(R.string.dates_section),
                     style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                rx.createdAt?.let { MedDetailRow(stringResource(R.string.prescribed_at), it.take(10)) }
+                rx.createdAt?.let { MedDetailRow(stringResource(R.string.prescribed_at), PatientDates.date(it)) }
 
                 rx.staffFullName?.takeIf { it.isNotBlank() }?.let {
                     HorizontalDivider()

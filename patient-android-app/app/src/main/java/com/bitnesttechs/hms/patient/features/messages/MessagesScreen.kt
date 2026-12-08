@@ -33,7 +33,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.os.ConfigurationCompat
-import java.time.LocalDateTime
+import com.bitnesttechs.hms.patient.core.time.PatientDates
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -162,7 +162,7 @@ fun MessagesScreen(
                         },
                         trailingContent = {
                             Column(horizontalAlignment = Alignment.End) {
-                                ChatTime.inboxLabel(convo.lastMessageTimestamp, LocalDateTime.now(), locale, yesterday)?.let {
+                                ChatTime.inboxLabel(convo.lastMessageTimestamp, PatientDates.now(), locale, yesterday)?.let {
                                     Text(it, style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -387,7 +387,7 @@ fun MessageThreadScreen(
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                             }
-                            ChatTime.bubbleLabel(msg.timestamp, LocalDateTime.now(), locale)?.let { sentAt -> Text(
+                            ChatTime.bubbleLabel(msg.timestamp, PatientDates.now(), locale)?.let { sentAt -> Text(
                                 sentAt,
                                 color = if (isMine) OnBrandMuted
                                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),

@@ -1,6 +1,7 @@
 package com.bitnesttechs.hms.patient.features.education
 
 import android.content.ActivityNotFoundException
+import com.bitnesttechs.hms.patient.core.time.PatientDates
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -32,9 +33,6 @@ import com.bitnesttechs.hms.patient.ui.theme.BrandPrimary
 import com.bitnesttechs.hms.patient.ui.theme.ErrorRed
 import com.bitnesttechs.hms.patient.ui.theme.SuccessGreen
 import kotlinx.coroutines.launch
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.Locale
 
 /** The web's My Education: To read / Completed / My questions, a reader, and an ask sheet. */
@@ -468,6 +466,4 @@ private fun categoryRes(category: String): Int = when (category.uppercase()) {
 }
 
 /** "2026-09-21T10:15:00" in the device's short style; the raw text when it does not parse. */
-private fun formatDateTime(iso: String): String = runCatching {
-    LocalDateTime.parse(iso.take(19)).format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(Locale.getDefault()))
-}.getOrDefault(iso)
+private fun formatDateTime(iso: String): String = PatientDates.dateTime(iso)
