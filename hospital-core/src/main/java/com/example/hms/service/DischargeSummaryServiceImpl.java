@@ -613,7 +613,8 @@ public class DischargeSummaryServiceImpl implements DischargeSummaryService {
                     if (dto != null) {
                         dto.setPendingSignature(awaitsSignature(row, pendingSignature));
                     }
-                    return dto;
+                    // Data minimisation: the patient's copy, rebuilt from the patient's fields.
+                    return com.example.hms.service.support.PatientSafeView.dischargeSummary(dto);
                 })
                 .toList();
 

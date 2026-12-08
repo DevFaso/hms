@@ -144,6 +144,12 @@ class PatientReachableStaffFieldGuardTest {
             site("service/impl/PatientLabResultServiceImpl.java#toResponse", "PatientSafeView.labResult("),
             site("service/impl/PatientLabResultServiceImpl.java#getLabResults", "portalView, collectedAtByOrder"),
             site("service/impl/PatientLabResultServiceImpl.java#pageOfCurrent", "toResponse(result, true, true,"))),
+        // Data minimisation: the published visit and discharge summaries (/me/patient/after-visit-summaries).
+        Map.entry("DischargeSummaryResponseDTO", Rule.projected("the patient's published summary (#1138)",
+            site("service/DischargeSummaryServiceImpl.java#getDischargeSummariesForPortalPatient",
+                "PatientSafeView.dischargeSummary("))),
+        Map.entry("MedicationReconciliationDTO", Rule.projected("the summary's medicines, without the prescriber's notes",
+            site("service/support/PatientSafeView.java#dischargeSummary", "PatientSafeView::dischargeMedication"))),
         Map.entry("AppointmentResponseDTO", Rule.projected("D1429: the overbooking reason comes off on the way out",
             site("controller/support/PatientResponseShaping.java#shape", "setOverbookReason(null)"))),
         // ── The patient's by design ──
@@ -153,8 +159,6 @@ class PatientReachableStaffFieldGuardTest {
         Map.entry("BirthPlanResponseDTO$DeliveryRoomEnvironmentDTO", Rule.patients("the patient's own birth plan")),
         Map.entry("BirthPlanResponseDTO$PainManagementDTO", Rule.patients("the patient's own birth plan")),
         Map.entry("BirthPlanResponseDTO$PostpartumPreferencesDTO", Rule.patients("the patient's own birth plan")),
-        Map.entry("DischargeSummaryResponseDTO", Rule.patients("published to the patient, written for them (#1138)")),
-        Map.entry("MedicationReconciliationDTO", Rule.patients("the discharge medication list, written for the patient")),
         Map.entry("PatientEducationQuestionResponseDTO", Rule.patients("the provider's answer to the patient's question")),
         Map.entry("PatientEducationItemDTO", Rule.patients("the patient's own clarification request")),
         Map.entry("FamilyHistoryResponseDTO", Rule.patients("the patient's own history")),
@@ -193,6 +197,8 @@ class PatientReachableStaffFieldGuardTest {
         com.example.hms.payload.dto.GeneralReferralResponseDTO.class, Set.of("referralReason"),
         // Why the visit was booked, and the signed note (its own fields are still checked), as the visits page shows them.
         com.example.hms.payload.dto.EncounterResponseDTO.class, Set.of("appointmentReason", "note"),
+        // The additional notes are written for the patient and shown on every patient screen (web and both apps).
+        com.example.hms.payload.dto.discharge.DischargeSummaryResponseDTO.class, Set.of("additionalNotes"),
         // D1910: the consultant's opinion once the consultation is completed (asReadByPatient withholds it before).
         com.example.hms.payload.dto.consultation.ConsultationResponseDTO.class, Set.of("consultantNote"),
         // The prescriber's directions and why a signed order was withdrawn are told to the patient (D660);
@@ -304,6 +310,62 @@ class PatientReachableStaffFieldGuardTest {
         assertThat(visit.getAppointmentReason()).isNotNull();
         assertThat(visit.getStatus()).isNotNull();
         assertThat(visit.getNotePendingSignature()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("a patient's published summary carries no staff id, signature, edit flag or care-team instruction")
+    void theDischargeSummaryViewKeepsWhatIsWrittenForThePatient() throws Exception {
+        var staff = (com.example.hms.payload.dto.discharge.DischargeSummaryResponseDTO)
+            filled(com.example.hms.payload.dto.discharge.DischargeSummaryResponseDTO.class, 0);
+        var summary = PatientSafeView.dischargeSummary(staff);
+        // Not named like staff-only text, so the generic leak check cannot see these.
+        assertThat(summary.getDischargingProviderId()).isNull();
+        assertThat(summary.getAssignmentId()).isNull();
+        assertThat(summary.getApprovalRecordId()).isNull();
+        assertThat(summary.getProviderSignature()).isNull();
+        assertThat(summary.getPatientOrCaregiverSignature()).isNull();
+        assertThat(summary.getEditableByCaller()).isNull();
+        assertThat(summary.getVersion()).isNull();
+        assertThat(summary.getPendingTestResults()).isNotEmpty().allSatisfy(test -> {
+            assertThat(test.getNotificationInstructions()).isNull();
+            assertThat(test.getOrderingProvider()).isNull();
+            assertThat(test.getFollowUpProvider()).isNull();
+            assertThat(test.getLabOrderId()).isNull();
+            assertThat(test.getTestName()).isNotNull();
+        });
+        assertThat(summary.getMedicationReconciliation()).isNotEmpty().allSatisfy(med -> {
+            assertThat(med.getPrescriberNotes()).isNull();
+            assertThat(med.getReasonForChange()).isNull();
+            assertThat(med.getPrescriptionId()).isNull();
+            assertThat(med.getMedicationName()).isNotNull();
+            assertThat(med.getDosage()).isNotNull();
+            assertThat(med.getFrequency()).isNotNull();
+        });
+        assertThat(summary.getFollowUpAppointments()).isNotEmpty().allSatisfy(visit -> {
+            assertThat(visit.getAppointmentId()).isNull();
+            assertThat(visit.getAppointmentDate()).isNotNull();
+            assertThat(visit.getProviderName()).isNotNull();
+        });
+        // What the web and both apps render.
+        assertThat(summary.getDischargeDiagnosis()).isNotNull();
+        assertThat(summary.getHospitalCourse()).isNotNull();
+        assertThat(summary.getDischargeCondition()).isNotNull();
+        assertThat(summary.getDisposition()).isNotNull();
+        assertThat(summary.getFollowUpInstructions()).isNotNull();
+        assertThat(summary.getActivityRestrictions()).isNotNull();
+        assertThat(summary.getDietInstructions()).isNotNull();
+        assertThat(summary.getWoundCareInstructions()).isNotNull();
+        assertThat(summary.getWarningSigns()).isNotNull();
+        assertThat(summary.getPatientEducationProvided()).isNotNull();
+        assertThat(summary.getAdditionalNotes()).isNotNull();
+        assertThat(summary.getDischargingProviderName()).isNotNull();
+        assertThat(summary.getHospitalName()).isNotNull();
+        assertThat(summary.getDischargeDate()).isNotNull();
+        assertThat(summary.getDischargeTime()).isNotNull();
+        assertThat(summary.getEncounterId()).isNotNull();
+        assertThat(summary.getEncounterType()).isNotNull();
+        assertThat(summary.getIsFinalized()).isNotNull();
+        assertThat(summary.isPendingSignature()).isTrue();
     }
 
     @Test
