@@ -16,6 +16,7 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -26,6 +27,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Builds the identifier indexes of the rows that do not carry them, up to date, under the active index
@@ -78,7 +81,17 @@ public class IdentifierIndexRebuildService {
     /** How many runs the startup pass chains before it leaves the rest to the next start or to a request. */
     static final int STARTUP_RUNS = 50;
 
+    /** How many times one run goes over the patients while rows keep changing under it. */
+    static final int SETTLE_SWEEPS = 3;
+
+    /** Every how many re-checks the whole pass is made again; the others only count. */
+    static final int FULL_RECHECK_EVERY = 15;
+
     static final String AUDIT_ENTITY = "IDENTIFIER_INDEX";
+
+    /** The patients a lookup through the indexes would miss for certain: not indexed under the active key. */
+    private static final String NOT_ON_ACTIVE_KEY =
+        "SELECT COUNT(*) FROM clinical.patients WHERE search_index_key_id IS NULL OR search_index_key_id <> ?";
 
     private static final String PATIENTS = IdentifierIndexUsageScanner.PATIENTS;
 
@@ -101,6 +114,11 @@ public class IdentifierIndexRebuildService {
     private final int scanCap;
 
     private final AtomicBoolean running = new AtomicBoolean();
+    private final AtomicLong rechecks = new AtomicLong();
+
+    /** How the last run on this instance ended; {@code null} before the first. */
+    private final AtomicReference<IdentifierIndexReport.Outcome> lastOutcome =
+        new AtomicReference<>();
 
     @Autowired
     public IdentifierIndexRebuildService(
@@ -134,9 +152,68 @@ public class IdentifierIndexRebuildService {
         if (!onStartup || !BlindIndex.isConfigured()) {
             return;
         }
+        startWorker();
+    }
+
+    private void startWorker() {
         Thread worker = new Thread(this::runUntilDone, "identifier-index-rebuild");
         worker.setDaemon(true);
         worker.start();
+    }
+
+    /**
+     * On every instance, on a schedule: is what this instance holds about the indexes still so? « The
+     * indexes are complete » is a fact about the table, and something that does not index can write to
+     * it at any time: an instance on an older build or without the key during a deployment, a
+     * statement written by hand.
+     *
+     * <p>Never on the path of a request. A run it calls for goes on a thread of its own.
+     */
+    @Scheduled(initialDelayString = "${app.encryption.identifier-index.recheck-ms:60000}",
+        fixedDelayString = "${app.encryption.identifier-index.recheck-ms:60000}")
+    public void recheck() {
+        try {
+            if (verify()) {
+                startWorker();
+            }
+        } catch (RuntimeException ex) {
+            log.warn("Identifier index re-check was not made ({})", ex.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * One re-check.
+     * <ul>
+     *   <li>While lookups read the indexes: counts the patients not indexed under the active key. One
+     *       is enough to hand the lookups back to the columns, at once.</li>
+     *   <li>Every {@value #FULL_RECHECK_EVERY}th time: calls for the whole pass, which also finds the
+     *       rows whose entries no longer match their values (a count cannot: a keyed hash is not made
+     *       in SQL) and indexes them.</li>
+     *   <li>While lookups read the columns because the last run left rows to index: calls for the run
+     *       again, at that same longer interval.</li>
+     * </ul>
+     * An instance started with the startup pass off counts and hands back, and leaves the runs to the
+     * endpoint.
+     *
+     * @return {@code true} when a rebuild run is called for
+     */
+    boolean verify() {
+        if (!BlindIndex.isConfigured() || running.get()) {
+            return false;
+        }
+        boolean whole = rechecks.incrementAndGet() % FULL_RECHECK_EVERY == 0;
+        if (!PatientIndexReads.complete()) {
+            return whole && onStartup && lastOutcome.get() == IdentifierIndexReport.Outcome.PARTIAL;
+        }
+        Long missing = jdbcTemplate.queryForObject(NOT_ON_ACTIVE_KEY, Long.class, BlindIndex.activeKeyId());
+        if (missing == null || missing == 0) {
+            return whole && onStartup;
+        }
+        if (PatientIndexReads.markIncomplete()) {
+            log.warn("Identifier indexes are no longer complete ({} patients not indexed under the active key):"
+                + " patient lookups and searches compare the columns until a rebuild run is complete", missing);
+        }
+        return onStartup;
     }
 
     /** Chains runs while each one says more rows remain. */
@@ -180,7 +257,14 @@ public class IdentifierIndexRebuildService {
             if (report.examined() > 0 || pass.stopped || actorId != null) {
                 audit(report, actorId);
             }
-            if (report.outcome() == IdentifierIndexReport.Outcome.COMPLETE && PatientIndexReads.markComplete()) {
+            lastOutcome.set(report.outcome());
+            if (report.outcome() != IdentifierIndexReport.Outcome.COMPLETE) {
+                // Rows are left to index: whatever an earlier run said, the columns answer.
+                if (PatientIndexReads.markIncomplete()) {
+                    log.warn("Identifier indexes are no longer complete: patient lookups and searches compare"
+                        + " the columns until a rebuild run is complete");
+                }
+            } else if (PatientIndexReads.markComplete()) {
                 log.info("Identifier indexes are complete: patient lookups and searches now read them");
             }
             return report;
@@ -202,13 +286,31 @@ public class IdentifierIndexRebuildService {
         private long failed;
         private boolean cutShort;
         private boolean stopped;
+        /** Rows that changed under the last time over the patients, and were not indexed by it. */
+        private long unsettled;
 
         private PatientPass(String activeKeyId, int budget) {
             this.activeKeyId = activeKeyId;
             this.budget = budget;
         }
 
+        /**
+         * Goes over the patients, and again while rows changed under it: a row that was written between
+         * its read and its write is left as it was written, and nothing says that writer indexed it. It
+         * is read again, up to {@value #SETTLE_SWEEPS} times over, until a time over leaves none.
+         */
         private void run() {
+            for (int sweep = 0; sweep < SETTLE_SWEEPS && !cutShort; sweep++) {
+                long changedBefore = changed;
+                sweep();
+                unsettled = changed - changedBefore;
+                if (unsettled == 0) {
+                    return;
+                }
+            }
+        }
+
+        private void sweep() {
             Object lastId = null;
             while (true) {
                 List<PatientIndexRows.Row> page = rows.page(lastId, BATCH_SIZE);
@@ -314,6 +416,9 @@ public class IdentifierIndexRebuildService {
                 outcome = IdentifierIndexReport.Outcome.INCOMPLETE;
             } else if (unreadable > 0 || failed > 0) {
                 outcome = IdentifierIndexReport.Outcome.INCOMPLETE;
+            } else if (unsettled > 0) {
+                // Rows were still changing the last time over: they are the next run's.
+                outcome = IdentifierIndexReport.Outcome.PARTIAL;
             } else {
                 outcome = IdentifierIndexReport.Outcome.COMPLETE;
             }
@@ -323,7 +428,7 @@ public class IdentifierIndexRebuildService {
                     failed, stopped));
             }
             return new IdentifierIndexReport(outcome, activeKeyId, examined, indexed, changed, unreadable, failed,
-                cutShort, List.copyOf(tables));
+                cutShort || unsettled > 0, List.copyOf(tables));
         }
     }
 

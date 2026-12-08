@@ -201,6 +201,39 @@ started with `APP_IDENTIFIER_INDEX_REBUILD_ON_STARTUP=false` reads the columns u
 has returned `COMPLETE` on it. With `APP_ENCRYPTION_IDENTIFIERS_ENABLED=true` the indexes are read
 whatever the run has said: an encrypted column cannot be compared.
 
+A run is `COMPLETE` only when its last time over the patients left none to index. A row another writer
+changed while the run was writing it is read again by the same run (up to three times over); rows still
+changing after that make the run `PARTIAL`, and the reads stay on the columns.
+
+**« Complete » is checked again while the application runs.** On every instance, every
+`APP_IDENTIFIER_INDEX_RECHECK_MS` (one minute by default):
+
+- the patients not indexed under the active key are counted. If there is one, the instance goes back to
+  comparing the columns at once, logs « Identifier indexes are no longer complete », starts a rebuild
+  run, and reads the indexes again when that run ends `COMPLETE`;
+- every fifteenth time, the whole pass is made again. It also finds the rows whose entries no longer
+  match their values (a rename by something that does not index leaves the key id in place, so the
+  count cannot see it) and indexes them;
+- any run that ends `PARTIAL` or `INCOMPLETE`, whoever started it, puts the reads back on the columns.
+
+An instance started with `APP_IDENTIFIER_INDEX_REBUILD_ON_STARTUP=false` counts and goes back to the
+columns, but starts no run: the endpoint below is what brings it back.
+
+**Before the reads switch, every instance must run a build that indexes, with the index key.** A patient
+registered or renamed by an instance that does not index (an older build, or an instance started without
+the key during a rolling deployment) has no entry, and a lookup through the indexes on another instance
+does not find it until the re-check above has seen it: up to a minute for a new patient, up to fifteen
+for a rename. So:
+
+1. deploy the build that indexes to every instance, still with no index key, and wait until no instance
+   of the older build serves;
+2. set the index key on every instance in the same deployment, and wait until no instance without the
+   key serves before relying on the indexed reads;
+3. check `patientSearchReadsIndexes` in the key-ring health details of each instance, and `notIndexed`
+   and `outOfDate` at 0 in the usage report;
+4. do not write patients' names, phone numbers or e-mail addresses with a statement written by hand; if
+   it cannot be avoided, run the rebuild endpoint afterwards.
+
 What changes for the desk when the indexes are read (the search boxes say so under the field):
 
 | Before | Through the indexes |
@@ -209,6 +242,7 @@ What changes for the desk when the indexes are read (the search boxes say so und
 | part of a phone number | the whole number, or its 8 national digits |
 | part of an e-mail address | the whole address |
 | every match is listed, in name order | at most 200 matches are read, ranked and put in name order; beyond that the screen asks to refine the search. A list with no criterion is in order of registration, newest first |
+| the EMPI matcher scores every patient whose first or last name contains the text | at most 200 are scored: those that hold both names first, then those whose names start like both, then those that hold either; when more share the names, the log says « EMPI name block cut » |
 
 The record number is still found as before (it is indexed in a later change).
 

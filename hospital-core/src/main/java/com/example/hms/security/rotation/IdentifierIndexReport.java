@@ -11,10 +11,12 @@ import java.util.List;
  * @param examined         rows found not indexed, indexed under another key, or holding entries that no
  *                         longer match their values (indexed by the run or not)
  * @param indexed          rows whose entries and name search tokens the run wrote under the active key
- * @param changedMeanwhile rows the application wrote during the run (left as the application wrote them)
+ * @param changedMeanwhile rows the application wrote during the run (left as the application wrote them,
+ *                         then looked at again by the same run; a row counts each time)
  * @param unreadable       rows with an identifier that could not be read (left as they were)
  * @param failed           rows whose write failed (left as they were)
- * @param moreRemaining    the row limit ended the run early: run it again
+ * @param moreRemaining    the row limit ended the run early, or rows changed under the run and are
+ *                         still to index: run it again
  * @param tables           the tables in which something was found
  */
 public record IdentifierIndexReport(Outcome outcome, String activeKeyId, long examined, long indexed,
@@ -24,7 +26,10 @@ public record IdentifierIndexReport(Outcome outcome, String activeKeyId, long ex
     public enum Outcome {
         /** Every row is indexed under the active key. */
         COMPLETE,
-        /** The row limit was reached and more rows remain: run again to continue. */
+        /**
+         * More rows remain: the row limit was reached, or rows kept changing under the run and were
+         * not indexed by it. Run again to continue.
+         */
         PARTIAL,
         /**
          * Nothing more can be indexed, yet some rows could not be (see {@code unreadable} and

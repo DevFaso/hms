@@ -16,6 +16,13 @@ import java.util.concurrent.atomic.AtomicLong;
  * row written before the key was set has no entry, and a search that read the index would not find
  * it; the column comparison still does, so that is what answers in the meantime.
  *
+ * <p>« Complete » is checked again while the application runs, and is withdrawn when it no longer
+ * holds ({@link #markIncomplete()}): the rebuild service counts, on a schedule, the patients that are
+ * not indexed under the active key, and goes over every patient again at a longer interval. Something
+ * that writes patients without indexing them (an instance on an older build or without the key, a
+ * statement written by hand) is seen that way, the columns answer again, and a rebuild run puts the
+ * indexes back.
+ *
  * <p>Once the identifier columns are stored encrypted there is nothing left to compare them with, so
  * with that switch on the indexes are read whatever the run has said.
  *
@@ -55,6 +62,17 @@ public final class PatientIndexReads {
     public static boolean markComplete() {
         long generation = BlindIndexKeyHolder.generation();
         return BlindIndex.isConfigured() && COMPLETE_UNDER.getAndSet(generation) != generation;
+    }
+
+    /**
+     * Patients were found that are not indexed, or a rebuild run could not index every one: the columns
+     * answer again until a run is complete.
+     *
+     * @return {@code true} when the indexes were held complete until now
+     */
+    public static boolean markIncomplete() {
+        long generation = BlindIndexKeyHolder.generation();
+        return COMPLETE_UNDER.getAndSet(NEVER) == generation;
     }
 
     /** Test-only hook: says the indexes are complete under the current key ring, or not, without a rebuild run. */
