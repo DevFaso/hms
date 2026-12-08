@@ -76,10 +76,10 @@ describe('public legal pages (QA D6400, D6401, D6402)', () => {
       expect(fr).toContain(titleFr);
       expect(fr).toContain('e-Keneya');
       expect(fr).toContain('Version provisoire — en attente de relecture juridique');
-      expect(fr).toContain('6 décembre 2026');
+      expect(fr).toContain('8 décembre 2026');
       expect(en).toContain(titleEn);
       expect(en).toContain('Provisional version — pending legal review');
-      expect(en).toContain('6 December 2026');
+      expect(en).toContain('8 December 2026');
       for (const text of [fr, en]) {
         expect(text).not.toMatch(/medi-?hub/i);
         expect(text).not.toContain('Bitnest Technologies');

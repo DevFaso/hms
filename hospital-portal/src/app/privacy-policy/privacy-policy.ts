@@ -11,7 +11,7 @@ import { initialLegalLang } from '../legal/legal-lang';
  * that ignored Burkina Faso law and contradicted the minors rule (it said the
  * service was for people aged 17 and over). Its content follows the project's
  * compliance inventory under law n° 037-2026/ALP: each health facility is the
- * controller of its records and e-Keneya (BITNEST TECH) is its processor, and
+ * controller of its records and e-Keneya (BITNEST TECH SARL) is its processor, and
  * the controller of its own processing (patient portal and app accounts,
  * technical monitoring). Minors follow the provisional rule of 2026-11-27
  * (13 / 15 / 18). Security is described in general terms only.
@@ -38,7 +38,7 @@ import { initialLegalLang } from '../legal/legal-lang';
               et établissements de santé du Burkina Faso. Elle réunit le dossier du patient, les
               soins, le laboratoire, l'imagerie, la pharmacie et la facturation, ainsi qu'un portail
               patient et des applications mobiles par lesquels le patient consulte son dossier.
-              e-Keneya est exploitée par la société BITNEST TECH.
+              e-Keneya est exploitée par la société BITNEST TECH SARL.
             </p>
             <p>
               Cette politique explique quelles données personnelles sont traitées, pourquoi, par
@@ -57,7 +57,7 @@ import { initialLegalLang } from '../legal/legal-lang';
                 de ces données.
               </li>
               <li>
-                <strong>e-Keneya (BITNEST TECH)</strong> agit comme
+                <strong>e-Keneya (BITNEST TECH SARL)</strong> agit comme
                 <strong>sous-traitant</strong> de l'établissement pour ces dossiers : elle les
                 héberge et en assure la maintenance, uniquement selon les instructions de
                 l'établissement, dans le cadre d'une convention écrite (article 10 de la loi n°
@@ -348,6 +348,10 @@ import { initialLegalLang } from '../legal/legal-lang';
               <a routerLink="/cgu">conditions générales d'utilisation</a>.
             </p>
             <p>
+              BITNEST TECH SARL, RCCM BF-OUA-01-2025-B12-13359, IFU 00281850N, Ouagadougou,
+              Burkina Faso.
+            </p>
+            <p>
               Cette politique peut évoluer, notamment après sa relecture juridique et les décisions
               de l'ARCOD. La date de mise à jour figure en haut de la page ; toute modification
               importante vous est signalée dans l'application.
@@ -360,7 +364,7 @@ import { initialLegalLang } from '../legal/legal-lang';
               e-Keneya is a digital hospital management platform for clinics and health facilities
               in Burkina Faso. It brings together the patient record, care, the laboratory, imaging,
               the pharmacy and billing, plus a patient portal and mobile apps through which patients
-              read their record. e-Keneya is operated by the company BITNEST TECH.
+              read their record. e-Keneya is operated by the company BITNEST TECH SARL.
             </p>
             <p>
               This policy explains which personal data is processed, why, by whom, for how long, and
@@ -378,7 +382,7 @@ import { initialLegalLang } from '../legal/legal-lang';
                 access. It decides how this data is used.
               </li>
               <li>
-                <strong>e-Keneya (BITNEST TECH)</strong> acts as the facility's
+                <strong>e-Keneya (BITNEST TECH SARL)</strong> acts as the facility's
                 <strong>processor</strong> for these records. It hosts and maintains them, only on
                 the facility's instructions, under a written agreement (article 10 of law n°
                 037-2026/ALP).
@@ -650,6 +654,10 @@ import { initialLegalLang } from '../legal/legal-lang';
               <a href="mailto:privacy&#64;bitnesttechs.com">privacy&#64;bitnesttechs.com</a>. See
               also the <a routerLink="/mentions-legales">legal notice</a> and the
               <a routerLink="/cgu">terms of use</a>.
+            </p>
+            <p>
+              BITNEST TECH SARL, RCCM BF-OUA-01-2025-B12-13359, IFU 00281850N, Ouagadougou,
+              Burkina Faso.
             </p>
             <p>
               This policy may change, in particular after its legal review and decisions of the
