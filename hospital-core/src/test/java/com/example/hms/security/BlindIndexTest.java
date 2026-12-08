@@ -13,6 +13,7 @@ import javax.crypto.spec.SecretKeySpec;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -117,6 +118,40 @@ class BlindIndexTest {
             .hasSize(BlindIndex.MAX_STORED_LENGTH).startsWith(longestId + ".");
     }
 
+    // ---- search tokens -----------------------------------------------------------------------------
+
+    @Test
+    @DisplayName("a search token is the first 16 bytes of the entry's hash, with no key id in it")
+    void aTokenIsTheStartOfTheHash() throws Exception {
+        String token = BlindIndex.token(Label.PATIENT_NAME_PART, "Kaboré");
+
+        String entry = expected("legacy", key, "patient.name.part", null, "kabore");
+        byte[] hash = Base64.getUrlDecoder().decode(entry.substring(entry.indexOf('.') + 1));
+        assertThat(token).hasSize(BlindIndex.TOKEN_LENGTH)
+            .isEqualTo(Base64.getUrlEncoder().withoutPadding().encodeToString(Arrays.copyOf(hash, BlindIndex.TOKEN_BYTES)));
+        assertThat(BlindIndex.token(Label.PATIENT_NAME_PART, " KABORE ")).as("folded as a name is").isEqualTo(token);
+        assertThat(BlindIndex.token(Label.PATIENT_NAME_PART, "kabor")).isNotEqualTo(token);
+        assertThat(BlindIndex.token(Label.PATIENT_NAME_PART, "  ")).isNull();
+    }
+
+    @Test
+    @DisplayName("a search token follows the active key, and none is made without a key")
+    void aTokenFollowsTheActiveKey() {
+        String first = BlindIndex.token(Label.PATIENT_NAME_PART, "awa");
+        assertThat(BlindIndex.isConfigured()).isTrue();
+        assertThat(BlindIndex.activeKeyId()).isEqualTo("legacy");
+
+        BlindIndexKeyHolder.setRingForTesting(ring(b64(key), "k2:" + b64(newKey()), "k2"));
+        assertThat(BlindIndex.activeKeyId()).isEqualTo("k2");
+        assertThat(BlindIndex.token(Label.PATIENT_NAME_PART, "awa")).isNotEqualTo(first);
+
+        BlindIndexKeyHolder.setRingForTesting(null);
+        assertThat(BlindIndex.isConfigured()).isFalse();
+        assertThat(BlindIndex.activeKeyId()).isNull();
+        assertThatThrownBy(() -> BlindIndex.token(Label.PATIENT_NAME_PART, "awa"))
+            .isInstanceOf(EncryptionKeyRingException.class).hasMessageNotContaining("awa");
+    }
+
     // ---- separation --------------------------------------------------------------------------------
 
     @Test
@@ -165,6 +200,8 @@ class BlindIndexTest {
         pinned.put(Label.PATIENT_PHONE_E164, "patient.phone.e164");
         pinned.put(Label.PATIENT_PHONE_SUB8, "patient.phone.sub8");
         pinned.put(Label.PATIENT_FAMILY_KEY, "patient.family-key");
+        pinned.put(Label.PATIENT_NAME, "patient.name");
+        pinned.put(Label.PATIENT_NAME_PART, "patient.name.part");
         pinned.put(Label.REGISTRATION_MRN, "registration.mrn");
         pinned.put(Label.INSURANCE_POLICY_NUMBER, "insurance.policy-number");
         pinned.put(Label.EMPI_ALIAS, "empi.alias");

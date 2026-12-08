@@ -1,6 +1,7 @@
 package com.example.hms.service.impl;
 
 import java.util.Set;
+import com.example.hms.security.audit.AuditSubjectRef;
 import com.example.hms.service.recordaccess.SensitivityClassifier;
 import com.example.hms.service.recordaccess.RecordAccessPolicy;
 import com.example.hms.service.recordaccess.CrossHospitalRows;
@@ -353,14 +354,15 @@ public class NursingNoteServiceImpl implements NursingNoteService {
             log.debug("Skipping audit log for nursing note {} because assignment context is unavailable.", note.getId());
             return;
         }
-        String patientName = resolvePatientName(patient);
         AuditEventRequestDTO auditEvent = AuditEventRequestDTO.builder()
             .userId(actorUserId)
             .assignmentId(assignmentId.get())
             .eventType(AuditEventType.DATA_UPDATE)
             .status(AuditStatus.SUCCESS)
             .hospitalName(hospital != null ? hospital.getName() : null)
-            .resourceName(patientName)
+            // The row refers to the patient; the reader's screen shows the name.
+            .patientId(patient != null ? patient.getId() : null)
+            .resourceName(patient != null && patient.getId() != null ? AuditSubjectRef.PATIENT : null)
             .entityType("NURSING_NOTE")
             .resourceId(note.getId() != null ? note.getId().toString() : null)
             .eventDescription(description)
@@ -503,20 +505,6 @@ public class NursingNoteServiceImpl implements NursingNoteService {
         String l = last != null ? last.trim() : "";
         String combined = (f + " " + l).trim();
         return combined.isEmpty() ? null : combined;
-    }
-
-    private String resolvePatientName(Patient patient) {
-        if (patient == null) {
-            return null;
-        }
-        if (patient.getFullName() != null && !patient.getFullName().isBlank()) {
-            return patient.getFullName();
-        }
-        User linkedUser = patient.getUser();
-        if (linkedUser != null) {
-            return joinNames(linkedUser.getFirstName(), linkedUser.getLastName());
-        }
-        return null;
     }
 
     /**

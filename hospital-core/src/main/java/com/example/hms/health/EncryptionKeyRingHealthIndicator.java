@@ -2,6 +2,7 @@ package com.example.hms.health;
 
 import com.example.hms.security.rotation.EncryptedColumn;
 import com.example.hms.security.rotation.EncryptionKeyRingStartupCheck;
+import com.example.hms.security.rotation.IdentifierIndexUsage;
 import com.example.hms.security.rotation.KeyRings;
 import com.example.hms.security.rotation.KeyUsageReport;
 import org.springframework.boot.health.autoconfigure.contributor.ConditionalOnEnabledHealthIndicator;
@@ -71,6 +72,18 @@ public class EncryptionKeyRingHealthIndicator implements HealthIndicator {
             health.withDetail("keysMissing", missing);
             health.withDetail("scanComplete", complete);
             health.withDetail("scanGaps", report.scanGaps());
+            Map<String, Object> indexes = new LinkedHashMap<>();
+            for (IdentifierIndexUsage usage : report.identifierIndexes()) {
+                Map<String, Object> table = new LinkedHashMap<>();
+                table.put("rows", usage.rows());
+                table.put("onActiveKey", usage.onActiveKey());
+                table.put("onAnotherKey", usage.onAnotherKey());
+                table.put("notIndexed", usage.notIndexed());
+                table.put("outOfDate", usage.outOfDate());
+                table.put("tokensOnAnotherKey", usage.tokensOnAnotherKey());
+                indexes.put(usage.table(), table);
+            }
+            health.withDetail("identifierIndexes", indexes);
         }
         return health.withDetail("rings", rings).build();
     }

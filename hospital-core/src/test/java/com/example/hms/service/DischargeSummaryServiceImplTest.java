@@ -744,6 +744,42 @@ class DischargeSummaryServiceImplTest {
             verify(dischargeSummaryMapper, never()).toResponseDTO(early);
         }
 
+        /** Data minimisation: the portal copy keeps what is written for the patient, not the staff fields. */
+        @Test
+        void thePortalCopyCarriesNoStaffIdSignatureOrPrescriberNote() {
+            DischargeSummaryResponseDTO staffCopy = DischargeSummaryResponseDTO.builder().id(summaryId)
+                .dischargingProviderId(UUID.randomUUID()).dischargingProviderName("Dr Test")
+                .assignmentId(UUID.randomUUID()).approvalRecordId(UUID.randomUUID())
+                .providerSignature("SIGNATURE-VALUE").editableByCaller(true).version(3L)
+                .warningSigns("Fièvre > 39").additionalNotes("Revenir avec le carnet")
+                .medicationReconciliation(List.of(com.example.hms.payload.dto.discharge.MedicationReconciliationDTO.builder()
+                    .medicationName("Paracétamol").dosage("500 mg").frequency("3 x/j")
+                    .prescriberNotes("NOTE-PRESCRIPTEUR").build()))
+                .build();
+            org.mockito.Mockito.lenient().when(encounterRepository.findCompletedWithoutDischargeSummary(patientId))
+                .thenReturn(List.of());
+            when(dischargeSummaryRepository.findByPatient_IdOrderByDischargeDateDesc(patientId))
+                .thenReturn(List.of(summary));
+            when(dischargeSummaryMapper.toResponseDTO(summary)).thenReturn(staffCopy);
+
+            DischargeSummaryResponseDTO portal = service.getDischargeSummariesForPortalPatient(patientId).get(0);
+
+            assertThat(portal.getDischargingProviderId()).isNull();
+            assertThat(portal.getAssignmentId()).isNull();
+            assertThat(portal.getApprovalRecordId()).isNull();
+            assertThat(portal.getProviderSignature()).isNull();
+            assertThat(portal.getEditableByCaller()).isNull();
+            assertThat(portal.getVersion()).isNull();
+            assertThat(portal.getMedicationReconciliation()).singleElement().satisfies(med -> {
+                assertThat(med.getPrescriberNotes()).isNull();
+                assertThat(med.getMedicationName()).isEqualTo("Paracétamol");
+                assertThat(med.getDosage()).isEqualTo("500 mg");
+            });
+            assertThat(portal.getDischargingProviderName()).isEqualTo("Dr Test");
+            assertThat(portal.getWarningSigns()).isEqualTo("Fièvre > 39");
+            assertThat(portal.getAdditionalNotes()).isEqualTo("Revenir avec le carnet");
+        }
+
         /** Provisional platform rule: "not finalised" while a note of the visit is unsigned, normal once signed. */
         @Test
         void theSummaryIsNotFinalisedWhileANoteOfItsVisitIsUnsigned() {

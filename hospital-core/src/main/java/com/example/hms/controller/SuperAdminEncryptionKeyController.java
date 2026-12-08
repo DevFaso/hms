@@ -2,6 +2,8 @@ package com.example.hms.controller;
 
 import com.example.hms.security.PrincipalUserIds;
 import com.example.hms.security.rotation.EncryptionKeyRingStartupCheck;
+import com.example.hms.security.rotation.IdentifierIndexRebuildService;
+import com.example.hms.security.rotation.IdentifierIndexReport;
 import com.example.hms.security.rotation.KeyRingReEncryptionService;
 import com.example.hms.security.rotation.KeyUsageReport;
 import com.example.hms.security.rotation.ReEncryptionReport;
@@ -21,8 +23,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Key rotation for the super-admin (docs/runbooks/key-rotation.md): which key ids the stored data
- * names, and the bounded run that moves values to the active key. Both answer with key ids, table and
- * column names and counts only.
+ * names, the bounded run that moves values to the active key, and the bounded run that builds the
+ * identifier indexes under the active index key. All answer with key ids, table and column names and
+ * counts only.
  */
 @RestController
 @RequestMapping("/super-admin/encryption-keys")
@@ -33,6 +36,7 @@ public class SuperAdminEncryptionKeyController {
 
     private final EncryptionKeyRingStartupCheck check;
     private final KeyRingReEncryptionService reEncryption;
+    private final IdentifierIndexRebuildService indexRebuild;
 
     @GetMapping("/usage")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
@@ -52,6 +56,23 @@ public class SuperAdminEncryptionKeyController {
         ReEncryptionReport report = reEncryption.run(limit, PrincipalUserIds.of(authentication).orElse(null));
         HttpStatus status = report.outcome() == ReEncryptionReport.Outcome.ALREADY_RUNNING
             ? HttpStatus.CONFLICT : HttpStatus.OK;
+        return ResponseEntity.status(status).body(report);
+    }
+
+    @PostMapping("/rebuild-identifier-indexes")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @Operation(summary = "Index up to maxRows rows that are not indexed under the active index key; repeat until"
+        + " the outcome is COMPLETE")
+    public ResponseEntity<IdentifierIndexReport> rebuildIdentifierIndexes(
+        @RequestParam(value = "maxRows", required = false) Integer maxRows,
+        Authentication authentication
+    ) {
+        int limit = maxRows == null ? IdentifierIndexRebuildService.DEFAULT_MAX_ROWS : maxRows;
+        IdentifierIndexReport report = indexRebuild.run(limit, PrincipalUserIds.of(authentication).orElse(null));
+        HttpStatus status = switch (report.outcome()) {
+            case ALREADY_RUNNING, NOT_CONFIGURED -> HttpStatus.CONFLICT;
+            default -> HttpStatus.OK;
+        };
         return ResponseEntity.status(status).body(report);
     }
 }

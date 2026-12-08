@@ -28,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class DisclosureAccountingServiceImpl implements DisclosureAccountingService {
 
     private final AuditEventLogRepository auditRepository;
+    private final com.example.hms.security.audit.AuditSubjectNames auditSubjectNames;
 
     /** QA D3451 (r70): what a release to the family adds to its row; null in a hand-built unit test. */
     private FamilyReleaseDisclosure familyReleaseDisclosure;
@@ -115,16 +116,17 @@ public class DisclosureAccountingServiceImpl implements DisclosureAccountingServ
             ? auditRepository.findDisclosuresForPatient(patientId, STAFF_ANYWHERE, from, to, pageable)
             : auditRepository.findDisclosuresForPatientAtHospital(patientId,
                 DisclosureCategory.accountableEventTypes(), FAMILY_RELEASE, callerHospitalId, from, to, pageable);
-        return rows.map(this::toStaffEntry);
+        var names = auditSubjectNames.referredIn(rows.getContent());
+        return rows.map(event -> toStaffEntry(event, names));
     }
 
     /** The patient's rows: every accountable event of their record, each release with whom and which category. */
     private Page<AccessLogEntryDTO> queryEntries(UUID patientId, Set<AuditEventType> accountable,
                                                  LocalDateTime from, LocalDateTime to,
                                                  Pageable pageable) {
-        return auditRepository
-            .findDisclosuresForPatient(patientId, accountable, from, to, pageable)
-            .map(this::toEntry);
+        Page<AuditEventLog> rows = auditRepository.findDisclosuresForPatient(patientId, accountable, from, to, pageable);
+        var names = auditSubjectNames.referredIn(rows.getContent());
+        return rows.map(event -> toEntry(event, names));
     }
 
     @Override
@@ -347,8 +349,9 @@ public class DisclosureAccountingServiceImpl implements DisclosureAccountingServ
     }
 
     /** A row as the PATIENT reads it: a release to the family says to whom, and which category of result. */
-    private AccessLogEntryDTO toEntry(AuditEventLog event) {
-        AccessLogEntryDTO entry = toStaffEntry(event);
+    private AccessLogEntryDTO toEntry(AuditEventLog event,
+                                      com.example.hms.security.audit.AuditSubjectNames.Names names) {
+        AccessLogEntryDTO entry = toStaffEntry(event, names);
         // QA D3451: a release to the family says to whom, and which category of result.
         if (entry.getCategory() == DisclosureCategory.RELEASED_TO_FAMILY && familyReleaseDisclosure != null) {
             familyReleaseDisclosure.describe(event, entry);
@@ -361,7 +364,8 @@ public class DisclosureAccountingServiceImpl implements DisclosureAccountingServ
     }
 
     /** A row as staff read it: never the recipient or the category of a released result. */
-    private AccessLogEntryDTO toStaffEntry(AuditEventLog event) {
+    private AccessLogEntryDTO toStaffEntry(AuditEventLog event,
+                                           com.example.hms.security.audit.AuditSubjectNames.Names names) {
         DisclosureCategory category =
             DisclosureCategory.classify(event.getEventType(), event.getEntityType());
         boolean familyRelease = category == DisclosureCategory.RELEASED_TO_FAMILY;
@@ -377,7 +381,8 @@ public class DisclosureAccountingServiceImpl implements DisclosureAccountingServ
             .entityType(event.getEntityType())
             .resourceId(event.getResourceId())
             // The release's audit sentence names the category (« Sensitive result (HIV) … »): not repeated on a row.
-            .description(familyRelease ? null : event.getEventDescription())
+            // A sentence that refers to a patient or an account reads with the name, as the audit screens show it.
+            .description(familyRelease ? null : names.text(event, event.getEventDescription()))
             .status(event.getStatus() != null ? event.getStatus().name() : null)
             .timestamp(event.getEventTimestamp())
             .category(category)

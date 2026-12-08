@@ -12,9 +12,17 @@ import java.util.Map;
  * @param scannedAt          when the scan finished
  * @param families           one entry per key ring
  * @param unsupportedMappings encrypted attributes the scan cannot reach
+ * @param identifierIndexes  how far each table's identifier indexes are built; empty when that scan
+ *                           did not run
  */
 public record KeyUsageReport(Instant scannedAt, Map<EncryptedColumn.Family, FamilyUsage> families,
-                             List<String> unsupportedMappings) {
+                             List<String> unsupportedMappings, List<IdentifierIndexUsage> identifierIndexes) {
+
+    /** A report with no identifier-index part. */
+    public KeyUsageReport(Instant scannedAt, Map<EncryptedColumn.Family, FamilyUsage> families,
+                          List<String> unsupportedMappings) {
+        this(scannedAt, families, unsupportedMappings, List.of());
+    }
 
     /**
      * @param activeKeyId       the id new values are encrypted under, {@code null} when no key is configured

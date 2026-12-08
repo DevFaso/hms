@@ -34,4 +34,13 @@ public interface PatientProxyRepository extends JpaRepository<PatientProxy, UUID
 
     /** Delete all proxies granted BY a patient (used during patient deletion) */
     void deleteByGrantorPatient_Id(UUID grantorPatientId);
+
+    /**
+     * The account each of these family grants was given to, as {@code [grant id, user id]} pairs: what an
+     * audit row about a grant is checked against before its text is read as naming that account.
+     */
+    @org.springframework.data.jpa.repository.Query(
+        "select p.id, p.proxyUser.id from PatientProxy p where p.id in :ids")
+    List<Object[]> findProxyUserIdsByIdIn(
+        @org.springframework.data.repository.query.Param("ids") java.util.Collection<UUID> ids);
 }

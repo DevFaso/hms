@@ -29,6 +29,7 @@ class EncryptionKeyUsageScannerTest {
     private RotationTestDb db;
     private EncryptionKeyRing original;
     private EncryptedColumnRegistry registry;
+    private IdentifierIndexUsageScanner indexes;
 
     @BeforeEach
     void setUp() {
@@ -37,6 +38,10 @@ class EncryptionKeyUsageScannerTest {
         registry = mock(EncryptedColumnRegistry.class);
         when(registry.columns()).thenReturn(RotationTestDb.COLUMNS);
         when(registry.unsupported()).thenReturn(List.of());
+        // The identifier indexes are read from tables of their own, which this small database has not.
+        indexes = mock(IdentifierIndexUsageScanner.class);
+        when(indexes.scan(org.mockito.ArgumentMatchers.any()))
+            .thenReturn(new IdentifierIndexUsageScanner.Result(List.of(), java.util.Set.of()));
     }
 
     @AfterEach
@@ -45,7 +50,7 @@ class EncryptionKeyUsageScannerTest {
     }
 
     private EncryptionKeyUsageScanner scanner(TotpSecretEncryptor totp) {
-        return new EncryptionKeyUsageScanner(db.jdbc, registry, new KeyRings(totp));
+        return new EncryptionKeyUsageScanner(db.jdbc, registry, new KeyRings(totp), indexes);
     }
 
     private void noteUnder(EncryptionKeyRing ring) {

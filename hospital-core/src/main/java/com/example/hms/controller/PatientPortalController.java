@@ -688,12 +688,15 @@ public class PatientPortalController {
         ProxyResponseDTO result = portalService.grantProxy(auth, dto);
         // QA D4283: the row says who received the access and to what, not only the route.
         java.util.Map<String, Object> grant = new java.util.LinkedHashMap<>();
-        grant.put("beneficiary", result.getProxyUsername());
+        // The row refers to the account that received the access; the reader's screen shows its sign-in name.
+        grant.put("beneficiary", result.getProxyUserId() == null
+            ? null : com.example.hms.security.audit.AuditSubjectRef.USERNAME);
         grant.put("relationship", result.getRelationship() == null ? null : result.getRelationship().name());
         grant.put("sections", result.getPermissions());
         grant.put("expiresAt", result.getExpiresAt() == null ? null : result.getExpiresAt().toString());
         com.example.hms.security.audit.WriteAuditDetail.describe(
-            com.example.hms.enums.AuditEventType.CONSENT_GRANTED, result.getId(), result.getGrantorPatientId(), grant);
+            com.example.hms.enums.AuditEventType.CONSENT_GRANTED, result.getId(), result.getGrantorPatientId(), grant,
+            result.getProxyUserId());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponseWrapper.success(result));
     }
 

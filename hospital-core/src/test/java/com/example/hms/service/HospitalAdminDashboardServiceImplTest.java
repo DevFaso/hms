@@ -80,6 +80,15 @@ class HospitalAdminDashboardServiceImplTest {
     /** Real system clock — the production bean is Clock.systemDefaultZone(). */
     @Spy private Clock clock = Clock.systemDefaultZone();
 
+    /** Real, over empty repositories: the rows of these tests refer to nobody, and the text is read through it. */
+    @org.mockito.Spy
+    private com.example.hms.security.audit.AuditSubjectNames auditSubjectNames =
+        new com.example.hms.security.audit.AuditSubjectNames(
+            org.mockito.Mockito.mock(com.example.hms.repository.PatientRepository.class),
+            org.mockito.Mockito.mock(com.example.hms.repository.UserRepository.class),
+            org.mockito.Mockito.mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class),
+            org.mockito.Mockito.mock(com.example.hms.repository.PatientProxyRepository.class));
+
     @InjectMocks private HospitalAdminDashboardServiceImpl service;
 
     private static final UUID HOSPITAL_ID = UUID.randomUUID();

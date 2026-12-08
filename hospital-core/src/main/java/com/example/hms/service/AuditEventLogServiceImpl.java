@@ -17,6 +17,7 @@ import com.example.hms.repository.UserRepository;
 import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
 import com.example.hms.repository.StaffRepository;
 import com.example.hms.security.EffectiveRoles;
+import com.example.hms.security.audit.AuditSubjectRef;
 import com.example.hms.security.context.ImpersonationContext;
 import com.example.hms.security.context.ImpersonationContextHolder;
 import tools.jackson.core.JacksonException;
@@ -254,10 +255,20 @@ public class AuditEventLogServiceImpl implements AuditEventLogService, RequiredA
 
         String resourceId = requestDTO.getResourceId();
         String resourceName = requestDTO.getResourceName();
+        UUID patientResource = null;
         if ("PATIENT".equalsIgnoreCase(requestDTO.getEntityType())) {
             resourceId = resolvePatientResourceId(requestDTO, resourceId, resourceName, assignment);
-            resourceName = resolvePatientResourceName(resourceName, resourceId);
+            // Data minimisation: a PATIENT row keeps a reference to the patient,
+            // never the name (nor the e-mail, phone or MRN a caller named the
+            // patient by). The reader's screen looks the name up (AuditSubjectNames).
+            patientResource = parseUuidOrNull(resourceId);
+            resourceName = null;
         }
+        UUID patientKey = resolvePatientKey(requestDTO, resourceId);
+        // The account a USER row is about is its resource, unless the emitter named another.
+        UUID subjectUserId = requestDTO.getSubjectUserId() != null || !"USER".equalsIgnoreCase(requestDTO.getEntityType())
+            ? requestDTO.getSubjectUserId()
+            : parseUuidOrNull(resourceId);
         // QA D309/D429: rows written by the generic write audit (consents,
         // organisations, ...) carry no name, and every one of them read
         // "Unknown Resource". The entity type is what the row is about.
@@ -279,26 +290,42 @@ public class AuditEventLogServiceImpl implements AuditEventLogService, RequiredA
                 .actorType(actorType)
                 .actorLabel(userName)
                 .eventType(requestDTO.getEventType())
-                .eventDescription(requestDTO.getEventDescription())
+                .eventDescription(AuditSubjectRef.stored(requestDTO.getEventDescription(), patientKey, subjectUserId))
                 .resourceId(resourceId != null && !resourceId.isBlank() ? resourceId : "Unknown Resource")
                 .entityType(requestDTO.getEntityType())
                 .status(requestDTO.getStatus())
-                .details(detailsStr)
+                .details(AuditSubjectRef.stored(detailsStr, patientKey, subjectUserId))
                 .ipAddress(requestDTO.getIpAddress())
                 .userName(userName)
                 .hospitalName(hospitalName)
                 .roleName(roleName)
-                .resourceName(resourceName != null && !resourceName.isBlank() ? resourceName : "Unknown Resource")
+                .resourceName(storedResourceName(resourceName, patientResource, patientKey, subjectUserId))
                 .eventTimestamp(java.time.LocalDateTime.now())
                 .impersonatorUserId(impersonatorUserId)
                 .impersonatorUsername(impersonatorUsername)
-                .patientId(resolvePatientKey(requestDTO, resourceId))
+                .patientId(patientKey)
                 // An assignment's hospital is stamped by the entity itself.
                 .hospitalId(anchoredHospital(requestDTO, user, assignment))
                 .build();
 
         AuditEventLog saved = auditRepository.save(event);
         return auditMapper.toDto(saved);
+    }
+
+    /**
+     * The resource name as the row keeps it. A PATIENT row about a known
+     * patient keeps the reference to that patient; any other row keeps the
+     * caller's label, with its placeholders turned into references.
+     */
+    private static String storedResourceName(String resourceName, UUID patientResource, UUID patientKey,
+                                             UUID subjectUserId) {
+        if (patientResource != null) {
+            return AuditSubjectRef.stored(AuditSubjectRef.PATIENT, patientResource, null);
+        }
+        if (resourceName == null || resourceName.isBlank()) {
+            return "Unknown Resource";
+        }
+        return AuditSubjectRef.stored(resourceName, patientKey, subjectUserId);
     }
 
     /**
@@ -623,26 +650,6 @@ public class AuditEventLogServiceImpl implements AuditEventLogService, RequiredA
                 .forEach(holders::add);
         }
         return holders;
-    }
-
-    private String resolvePatientResourceName(String resourceName, String resourceId) {
-        if ((resourceName != null && !resourceName.isBlank()) || resourceId == null || resourceId.isBlank()) {
-            return resourceName;
-        }
-        // Guarded. This used to be a bare UUID.fromString(resourceId), and a
-        // PATIENT-typed event whose resource id was not a UUID threw
-        // IllegalArgumentException here — which logEvent catches and
-        // swallows, so the AUDIT ROW WAS SILENTLY DROPPED. An audit trail
-        // that discards writes it cannot label is the worst failure mode
-        // available to it: the event is gone, and nothing anywhere says so.
-        // Falling back to the raw id is what the .orElse below already
-        // intended for the not-found case. Found by the V141 tests.
-        UUID parsed = parseUuidOrNull(resourceId);
-        if (parsed == null) {
-            return resourceId;
-        }
-        return patientRepository.findById(parsed)
-            .map(Patient::getFullName).orElse(resourceId);
     }
 
     /** {@link UUID#fromString} without the throw. */

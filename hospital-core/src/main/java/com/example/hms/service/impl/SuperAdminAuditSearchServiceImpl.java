@@ -53,9 +53,7 @@ public class SuperAdminAuditSearchServiceImpl implements SuperAdminAuditSearchSe
         // per-row PatientRepository.findById lookup that the standard toDto
         // performs for PATIENT events, which would be a textbook N+1 across
         // a paged search result.
-        List<AuditEventLogResponseDTO> content = page.getContent().stream()
-            .map(mapper::toDtoLite)
-            .toList();
+        List<AuditEventLogResponseDTO> content = mapper.toDtosLite(page.getContent());
 
         return AuditSearchPageDTO.builder()
             .content(content)
@@ -82,10 +80,8 @@ public class SuperAdminAuditSearchServiceImpl implements SuperAdminAuditSearchSe
 
         StringBuilder out = new StringBuilder(rows.size() * 256);
         appendCsvHeader(out);
-        for (AuditEventLog row : rows) {
-            // Reuse the lite mapper so PATIENT events don't trigger the
-            // per-row PatientRepository lookup the standard mapper does.
-            AuditEventLogResponseDTO dto = mapper.toDtoLite(row);
+        // One name lookup for the whole export, not one per row.
+        for (AuditEventLogResponseDTO dto : mapper.toDtosLite(rows)) {
             appendCsvRow(out, dto);
         }
         return out.toString().getBytes(StandardCharsets.UTF_8);
