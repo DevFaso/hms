@@ -1,5 +1,6 @@
 package com.example.hms.security.rotation;
 
+import com.example.hms.security.BlindIndex;
 import com.example.hms.security.crypto.EncryptionKeyRingException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -24,7 +25,8 @@ public class IdentifierIndexUsageScanner {
     static final String PATIENT_TOKENS = "clinical.patient_search_tokens";
 
     /** What the usage scan reports as not read when a statement here fails. */
-    static final List<String> SCANNED = List.of(PATIENTS + ".search_index_key_id", PATIENT_TOKENS + ".key_id");
+    static final List<String> SCANNED = List.of(PATIENTS + ".search_index_key_id", PATIENT_TOKENS + ".key_id",
+        InsurancePolicyIndexRows.TABLE + ".policy_number_bidx");
 
     private static final String PATIENT_COUNTS = """
         SELECT COUNT(*) AS total,
@@ -49,8 +51,25 @@ public class IdentifierIndexUsageScanner {
     private static final String TOKEN_COUNTS =
         "SELECT key_id, COUNT(*) AS total FROM clinical.patient_search_tokens GROUP BY key_id";
 
+    private static final String INSURANCE_COUNTS = """
+        SELECT COUNT(*) AS total,
+               SUM(CASE WHEN policy_number IS NOT NULL AND policy_number <> '' THEN 1 ELSE 0 END) AS policy_values,
+               SUM(CASE WHEN policy_number_bidx IS NOT NULL THEN 1 ELSE 0 END) AS policy_indexed
+          FROM clinical.patient_insurances
+        """;
+
+    /** The key id each stored entry starts with; an entry with no separator gives an empty text. */
+    private static final String INSURANCE_KEY_IDS = """
+        SELECT DISTINCT CASE WHEN POSITION('.' IN policy_number_bidx) > 1
+                             THEN SUBSTRING(policy_number_bidx FROM 1 FOR POSITION('.' IN policy_number_bidx) - 1)
+                             ELSE '' END
+          FROM clinical.patient_insurances
+         WHERE policy_number_bidx IS NOT NULL
+        """;
+
     /** Rows per page of the pass that makes each row's entries again. */
     private static final int PAGE = 200;
+    private static final String TOTAL = "total";
 
     private final JdbcTemplate jdbcTemplate;
     private final KeyRings keyRings;
@@ -67,14 +86,14 @@ public class IdentifierIndexUsageScanner {
         long[] tokens = new long[2];
         jdbcTemplate.query(TOKEN_COUNTS, row -> {
             String keyId = row.getString("key_id");
-            long count = row.getLong("total");
+            long count = row.getLong(TOTAL);
             keyIds.add(keyId);
             tokens[0] += count;
             tokens[1] += keyId.equals(activeKeyId) ? 0 : count;
         });
         long outOfDate = activeKeyId == null ? 0 : outOfDate(activeKeyId);
         IdentifierIndexUsage patients = jdbcTemplate.queryForObject(PATIENT_COUNTS, (row, rowNum) -> {
-            long total = row.getLong("total");
+            long total = row.getLong(TOTAL);
             long notIndexed = row.getLong("not_indexed");
             long onActive = row.getLong("on_active");
             List<IdentifierIndexUsage.ColumnUsage> columns = new ArrayList<>();
@@ -89,7 +108,76 @@ public class IdentifierIndexUsageScanner {
             return new IdentifierIndexUsage(PATIENTS, total, onActive, total - notIndexed - onActive, notIndexed,
                 outOfDate, List.copyOf(columns), PATIENT_TOKENS, tokens[0], tokens[1]);
         }, activeKeyId);
-        return new Result(List.of(patients), keyIds);
+        IdentifierIndexUsage insurances = insuranceUsage(activeKeyId, keyIds);
+        return new Result(List.of(patients, insurances), keyIds);
+    }
+
+    /**
+     * The coverage rows: one entry per row, which names its own key.
+     *
+     * <p>With an index key configured each row's entry is made again here, as the rebuild run does: a
+     * row whose policy number has nothing to index (no letter and no digit) rightly holds no entry and
+     * is not counted as {@code notIndexed}. A row that cannot be read is not counted as to index: the
+     * run reports it as unreadable. With no index key the table is counted in SQL only.
+     */
+    private IdentifierIndexUsage insuranceUsage(String activeKeyId, Set<String> keyIds) {
+        keyIds.addAll(jdbcTemplate.queryForList(INSURANCE_KEY_IDS, String.class));
+        InsuranceCounts counts = activeKeyId == null ? null : insuranceCounts(activeKeyId);
+        return jdbcTemplate.queryForObject(INSURANCE_COUNTS, (row, rowNum) -> {
+            long total = row.getLong(TOTAL);
+            long indexed = row.getLong("policy_indexed");
+            InsuranceCounts found = counts != null ? counts : new InsuranceCounts(0, indexed, total - indexed, 0);
+            return new IdentifierIndexUsage(InsurancePolicyIndexRows.TABLE, total, found.onActive(),
+                found.onAnother(), found.notIndexed(), found.outOfDate(),
+                List.of(new IdentifierIndexUsage.ColumnUsage("policy_number", row.getLong("policy_values"), indexed)),
+                null, 0, 0);
+        });
+    }
+
+    private record InsuranceCounts(long onActive, long onAnother, long notIndexed, long outOfDate) {
+    }
+
+    private InsuranceCounts insuranceCounts(String activeKeyId) {
+        InsurancePolicyIndexRows rows = new InsurancePolicyIndexRows(jdbcTemplate, keyRings);
+        InsuranceTally tally = new InsuranceTally();
+        Object lastId = null;
+        List<InsurancePolicyIndexRows.Row> page;
+        do {
+            page = rows.page(lastId, PAGE);
+            for (InsurancePolicyIndexRows.Row row : page) {
+                tally.add(activeKeyId, row, isToIndex(rows, row));
+            }
+            lastId = page.isEmpty() ? lastId : page.get(page.size() - 1).id();
+        } while (page.size() == PAGE);
+        return new InsuranceCounts(tally.onActive, tally.onAnother, tally.notIndexed, tally.outOfDate);
+    }
+
+    /** The running counts of one pass over the coverage rows. */
+    private static final class InsuranceTally {
+        private long onActive;
+        private long onAnother;
+        private long notIndexed;
+        private long outOfDate;
+
+        private void add(String activeKeyId, InsurancePolicyIndexRows.Row row, boolean toIndex) {
+            if (row.entry() == null) {
+                notIndexed += toIndex ? 1 : 0;
+            } else if (activeKeyId.equals(BlindIndex.keyIdOf(row.entry()))) {
+                onActive++;
+                outOfDate += toIndex ? 1 : 0;
+            } else {
+                onAnother++;
+            }
+        }
+    }
+
+    /** Whether the row's entry is not the one its policy number gives; a row that cannot be read is left out. */
+    private static boolean isToIndex(InsurancePolicyIndexRows rows, InsurancePolicyIndexRows.Row row) {
+        try {
+            return !InsurancePolicyIndexRows.holds(row, rows.entryOf(row));
+        } catch (EncryptionKeyRingException ex) {
+            return false;
+        }
     }
 
     /**

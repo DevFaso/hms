@@ -19,7 +19,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +27,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Builds the identifier indexes of the rows that do not carry them, up to date, under the active index
- * key. One run for three cases:
+ * key: the patients, then the coverage rows (the policy number). One run for three cases:
  * <ul>
  *   <li>rows written before an index key was configured (the backfill);</li>
  *   <li>rows indexed under a key that is no longer the active one (the rebuild of an index-key
@@ -172,11 +171,18 @@ public class IdentifierIndexRebuildService {
                 pass.stopped = true;
                 log.error("Identifier index rebuild of {} stopped ({})", PATIENTS, ex.getClass().getSimpleName());
             }
-            IdentifierIndexReport report = pass.report();
+            // The coverage rows next, with what is left of the allowance. With none left the pass
+            // only finds out whether a row remains, so that a run never says COMPLETE over rows it
+            // did not look at.
+            InsurancePolicyIndexPass insurance = new InsurancePolicyIndexPass(
+                new InsurancePolicyIndexRows(jdbcTemplate, keyRings), pass.allowanceLeft(), scanCap, pass::pause);
+            insurance.run();
+            IdentifierIndexReport report = IdentifierIndexReport.of(pass.activeKeyId,
+                pass.cutShort || insurance.cutShort(), List.of(pass.result(), insurance.result()));
             log.info("Identifier index rebuild: outcome={}, keyId={}, examined={}, indexed={}, changedMeanwhile={},"
                     + " unreadable={}, failed={}", report.outcome(), report.activeKeyId(), report.examined(),
                 report.indexed(), report.changedMeanwhile(), report.unreadable(), report.failed());
-            if (report.examined() > 0 || pass.stopped || actorId != null) {
+            if (!report.tables().isEmpty() || actorId != null) {
                 audit(report, actorId);
             }
             return report;
@@ -298,28 +304,15 @@ public class IdentifierIndexRebuildService {
             }
         }
 
-        private IdentifierIndexReport report() {
-            IdentifierIndexReport.Outcome outcome;
-            if (stopped) {
-                outcome = IdentifierIndexReport.Outcome.INCOMPLETE;
-            } else if (cutShort && indexed + changed > 0) {
-                outcome = IdentifierIndexReport.Outcome.PARTIAL;
-            } else if (cutShort) {
-                // Stopped on rows that cannot be indexed, with nothing done: another run would stop on the
-                // same rows. Not PARTIAL, so nobody runs it again expecting progress.
-                outcome = IdentifierIndexReport.Outcome.INCOMPLETE;
-            } else if (unreadable > 0 || failed > 0) {
-                outcome = IdentifierIndexReport.Outcome.INCOMPLETE;
-            } else {
-                outcome = IdentifierIndexReport.Outcome.COMPLETE;
-            }
-            List<IdentifierIndexReport.TableResult> tables = new ArrayList<>();
-            if (examined > 0 || stopped) {
-                tables.add(new IdentifierIndexReport.TableResult(PATIENTS, examined, indexed, changed, unreadable,
-                    failed, stopped));
-            }
-            return new IdentifierIndexReport(outcome, activeKeyId, examined, indexed, changed, unreadable, failed,
-                cutShort, List.copyOf(tables));
+        /** How many rows the run may still write after this pass. */
+        private int allowanceLeft() {
+            return (int) Math.max(0, budget - indexed - changed);
+        }
+
+        /** This table's share of the run. */
+        private IdentifierIndexReport.TableResult result() {
+            return new IdentifierIndexReport.TableResult(PATIENTS, examined, indexed, changed, unreadable, failed,
+                stopped);
         }
     }
 

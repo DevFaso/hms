@@ -90,15 +90,18 @@ class RequestFieldColumnLengthGuardTest {
         "PatientHospitalRegistrationRequestDTO#currentBed", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "PatientHospitalRegistrationRequestDTO#currentRoom", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "PatientHospitalRegistrationRequestDTO#readyForDischargeNote", 1, "pre-existing (QA D1050 class): no @Size for its column length",
-        "PatientInsuranceRequestDTO#groupNumber", 1, "pre-existing (QA D1050 class): no @Size for its column length",
-        "PatientInsuranceRequestDTO#policyNumber", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "PatientInsuranceRequestDTO#providerName", 1, "pre-existing (QA D1050 class): no @Size for its column length",
-        "PatientInsuranceRequestDTO#subscriberName", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "PatientInsuranceRequestDTO#subscriberRelationship", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "PatientPrimaryCareRequestDTO#notes", 1, "pre-existing (QA D1050 class): no @Size for its column length",
+        "PatientRequestDTO#addressLine1", 1, "pre-existing (QA D1050 class): no @Size for its entity limit",
+        "PatientRequestDTO#addressLine2", 1, "pre-existing (QA D1050 class): no @Size for its entity limit",
+        "PatientRequestDTO#careTeamNotes", 1, "pre-existing (QA D1050 class): no @Size for its entity limit",
         "PatientRequestDTO#city", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "PatientRequestDTO#country", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "PatientRequestDTO#email", 1, "pre-existing (QA D1050 class): no @Size for its column length",
+        "PatientRequestDTO#emergencyContactName", 1, "pre-existing (QA D1050 class): no @Size for its entity limit",
+        "PatientRequestDTO#emergencyContactPhone", 1, "pre-existing (QA D1050 class): no @Size for its entity limit",
+        "PatientRequestDTO#emergencyContactRelationship", 1, "pre-existing (QA D1050 class): no @Size for its entity limit",
         "PatientRequestDTO#firstName", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "PatientRequestDTO#lastName", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "PatientRequestDTO#phoneNumberSecondary", 1, "pre-existing (QA D1050 class): no @Size for its column length",
@@ -177,15 +180,18 @@ class RequestFieldColumnLengthGuardTest {
         "PatientHospitalRegistrationRequestDTO#currentBed", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "PatientHospitalRegistrationRequestDTO#currentRoom", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "PatientHospitalRegistrationRequestDTO#readyForDischargeNote", 1, "pre-existing (QA D1050 class): no @Size for its column length",
-        "PatientInsuranceRequestDTO#groupNumber", 1, "pre-existing (QA D1050 class): no @Size for its column length",
-        "PatientInsuranceRequestDTO#policyNumber", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "PatientInsuranceRequestDTO#providerName", 1, "pre-existing (QA D1050 class): no @Size for its column length",
-        "PatientInsuranceRequestDTO#subscriberName", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "PatientInsuranceRequestDTO#subscriberRelationship", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "PatientPrimaryCareRequestDTO#notes", 1, "pre-existing (QA D1050 class): no @Size for its column length",
+        "PatientRequestDTO#addressLine1", 1, "pre-existing (QA D1050 class): no @Size for its entity limit",
+        "PatientRequestDTO#addressLine2", 1, "pre-existing (QA D1050 class): no @Size for its entity limit",
+        "PatientRequestDTO#careTeamNotes", 1, "pre-existing (QA D1050 class): no @Size for its entity limit",
         "PatientRequestDTO#city", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "PatientRequestDTO#country", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "PatientRequestDTO#email", 1, "pre-existing (QA D1050 class): no @Size for its column length",
+        "PatientRequestDTO#emergencyContactName", 1, "pre-existing (QA D1050 class): no @Size for its entity limit",
+        "PatientRequestDTO#emergencyContactPhone", 1, "pre-existing (QA D1050 class): no @Size for its entity limit",
+        "PatientRequestDTO#emergencyContactRelationship", 1, "pre-existing (QA D1050 class): no @Size for its entity limit",
         "PatientRequestDTO#firstName", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "PatientRequestDTO#lastName", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "PatientRequestDTO#phoneNumberSecondary", 1, "pre-existing (QA D1050 class): no @Size for its column length",
@@ -239,11 +245,18 @@ class RequestFieldColumnLengthGuardTest {
                 Field column = fieldOf(entity, field.getName());
                 Column mapping = column == null || column.getType() != String.class ? null
                     : column.getAnnotation(Column.class);
-                if (mapping == null || !mapping.columnDefinition().isEmpty()) {
+                if (mapping == null) {
                     continue;
                 }
+                // A column declared by its definition (TEXT, an encrypted value) has no length of its own:
+                // the limit is the entity's own @Size, when it has one.
+                Size entitySize = column.getAnnotation(Size.class);
+                if (!mapping.columnDefinition().isEmpty() && entitySize == null) {
+                    continue;
+                }
+                int limit = mapping.columnDefinition().isEmpty() ? mapping.length() : entitySize.max();
                 Size size = field.getAnnotation(Size.class);
-                if (size == null || size.max() > mapping.length()) {
+                if (size == null || size.max() > limit) {
                     sites.add(name + "#" + field.getName());
                 }
             }

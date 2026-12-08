@@ -47,6 +47,13 @@ class PatientInsuranceScopedLookupGuardTest {
                 unscoped.add(name);
             }
         }
+        // The same finders as they take the patient's rows to compare the stored number: rows, so scoped as well.
+        for (Method method : PatientInsuranceRepository.class.getDeclaredMethods()) {
+            String name = method.getName();
+            if (name.startsWith("policyCandidates") && !name.contains("AtHospital") && !name.contains("Untagged")) {
+                unscoped.add(name);
+            }
+        }
         assertThat(unscoped)
             .as("a policy finder that reaches another hospital's insurance row (review of #1131)")
             .isEmpty();

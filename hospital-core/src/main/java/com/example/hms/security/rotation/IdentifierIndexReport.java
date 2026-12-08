@@ -1,5 +1,6 @@
 package com.example.hms.security.rotation;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -46,5 +47,47 @@ public record IdentifierIndexReport(Outcome outcome, String activeKeyId, long ex
 
     static IdentifierIndexReport nothingDone(Outcome outcome) {
         return new IdentifierIndexReport(outcome, null, 0, 0, 0, 0, 0, false, List.of());
+    }
+
+    /**
+     * The report of a run over several tables: their counts added up, and one outcome for the run.
+     *
+     * @param cutShort whether any table's pass left rows to index because the row limit was reached
+     * @param passes   every table's share, in the order the run went through them; a table in which
+     *                 nothing was found is left out of {@link #tables}
+     */
+    static IdentifierIndexReport of(String activeKeyId, boolean cutShort, List<TableResult> passes) {
+        long examined = 0;
+        long indexed = 0;
+        long changed = 0;
+        long unreadable = 0;
+        long failed = 0;
+        boolean stopped = false;
+        List<TableResult> found = new ArrayList<>();
+        for (TableResult pass : passes) {
+            examined += pass.examined();
+            indexed += pass.indexed();
+            changed += pass.changedMeanwhile();
+            unreadable += pass.unreadable();
+            failed += pass.failed();
+            stopped |= pass.stopped();
+            if (pass.examined() > 0 || pass.stopped()) {
+                found.add(pass);
+            }
+        }
+        Outcome outcome;
+        if (stopped) {
+            outcome = Outcome.INCOMPLETE;
+        } else if (cutShort && indexed + changed > 0) {
+            outcome = Outcome.PARTIAL;
+        } else if (cutShort || unreadable > 0 || failed > 0) {
+            // Cut short with nothing done: the run stopped on rows it cannot index, and another run
+            // would stop on the same rows. Not PARTIAL, so nobody runs it again expecting progress.
+            outcome = Outcome.INCOMPLETE;
+        } else {
+            outcome = Outcome.COMPLETE;
+        }
+        return new IdentifierIndexReport(outcome, activeKeyId, examined, indexed, changed, unreadable, failed,
+            cutShort, List.copyOf(found));
     }
 }
