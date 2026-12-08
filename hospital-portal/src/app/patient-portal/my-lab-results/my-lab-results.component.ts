@@ -17,6 +17,9 @@ import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
 import { localizeDecimals } from '../../shared/i18n/app-locale';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
+import { labTrend } from './lab-range-trend';
+import { PatientLabRangeBarComponent } from './patient-lab-range-bar.component';
+import { PatientLabTrendComponent } from './patient-lab-trend.component';
 
 @Component({
   selector: 'app-my-lab-results',
@@ -28,6 +31,8 @@ import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
     CommonModule,
     EnumLabelPipe,
     TranslateModule,
+    PatientLabRangeBarComponent,
+    PatientLabTrendComponent,
   ],
   templateUrl: './my-lab-results.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -49,6 +54,22 @@ export class MyLabResultsComponent implements OnInit {
   /** The first read failed: the page says so (and why), never "no results". */
   readonly firstReadFailed = computed(() => this.pager.loadFailed() && this.results().length === 0);
   expandedId = signal<string | null>(null);
+
+  /**
+   * r95-m item 6: every result the patient can see, read once when a result is
+   * first opened. A trend is drawn from all of them, never from the rows the
+   * list happens to show. Null until that read ends; if it fails, the rows on
+   * the page stand in for it.
+   */
+  private readonly history = signal<LabResultSummary[] | null>(null);
+  private historyAsked = false;
+  /** The trend that ends at the open result; null while the history is read, or with under two points. */
+  readonly trend = computed(() => {
+    const id = this.expandedId();
+    const history = this.history();
+    const open = id ? this.results().find((r) => r.id === id) : undefined;
+    return open && history ? labTrend(open, history) : null;
+  });
 
   ngOnInit() {
     this.pager.reload();
@@ -82,6 +103,16 @@ export class MyLabResultsComponent implements OnInit {
 
   toggleExpand(id: string): void {
     this.expandedId.set(this.expandedId() === id ? null : id);
+    if (this.expandedId()) this.loadHistory();
+  }
+
+  private loadHistory(): void {
+    if (this.historyAsked) return;
+    this.historyAsked = true;
+    this.portal.getAllMyLabResults().subscribe({
+      next: (all) => this.history.set(all),
+      error: () => this.history.set(this.results()),
+    });
   }
 
   /**

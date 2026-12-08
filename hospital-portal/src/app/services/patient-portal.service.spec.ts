@@ -700,6 +700,31 @@ describe('PatientPortalService lab result pages (QA D1213)', () => {
     expect(page?.hasMore).toBeFalse();
   });
 
+  it('r95-m: reads every page for the trend, 99 rows at a time, with the test code', () => {
+    let all: LabResultSummary[] | undefined;
+    service.getAllMyLabResults().subscribe((rows) => (all = rows));
+    const first = httpMock.expectOne((r) => r.url === '/me/patient/lab-results');
+    expect(first.request.params.get('offset')).toBe('0');
+    expect(first.request.params.get('limit')).toBe('100');
+    first.flush({ data: Array.from({ length: 100 }, (_, i) => row(i)) });
+    const second = httpMock.expectOne((r) => r.url === '/me/patient/lab-results');
+    expect(second.request.params.get('offset')).toBe('99');
+    second.flush({ data: [{ ...row(99), testCode: 'K', unitMismatch: true }, row(100)] });
+    expect(all?.length).toBe(101);
+    expect(all?.[99].testCode).toBe('K');
+    expect(all?.[99].rangeNotComparable).toBeTrue();
+    expect(all?.[100].rangeNotComparable).toBeFalse();
+  });
+
+  it('r95-m: a failed page fails the whole history read', () => {
+    let failed = false;
+    service.getAllMyLabResults().subscribe({ error: () => (failed = true) });
+    httpMock
+      .expectOne((r) => r.url === '/me/patient/lab-results')
+      .flush({ message: 'x' }, { status: 500, statusText: 'Server Error' });
+    expect(failed).toBeTrue();
+  });
+
   it('does not swallow a failure (the page shows it, never an empty list)', () => {
     let failed = false;
     service.getMyLabResultsPage(0).subscribe({ error: () => (failed = true) });

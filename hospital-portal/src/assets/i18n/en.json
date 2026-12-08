@@ -7267,7 +7267,13 @@
       "NORMAL_PREFIX": "Normal:",
       "PENDING_RESULT": "Result pending",
       "PENDING_BADGE": "Pending",
-      "PENDING_INTERPRETATION": "In progress — your result will appear here once the laboratory has released it."
+      "PENDING_INTERPRETATION": "In progress — your result will appear here once the laboratory has released it.",
+      "RANGE_OUTSIDE_SCALE": "Your result is beyond the scale shown; the marker sits at the edge.",
+      "TREND_TITLE": "Trend",
+      "TREND_CAPTION": "Your earlier results for this test, oldest to newest",
+      "TREND_CHART_LABEL": "Chart of how your results for this test have changed; each value and its date are in the list below.",
+      "TREND_BAND_NOTE": "The shaded area shows the reference range of this result.",
+      "TREND_VALUES": "Values on the chart"
     },
     "VISITS": {
       "PENDING_SIGNATURE": "Not finalised — awaiting the clinician’s signature",
