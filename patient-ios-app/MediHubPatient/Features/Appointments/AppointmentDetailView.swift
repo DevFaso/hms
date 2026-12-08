@@ -245,35 +245,11 @@ struct AppointmentDetailView: View {
 
     private func formatDate(_ iso: String?) -> String {
         guard let iso else { return "—" }
-        let inFmt = DateFormatter()
-        inFmt.dateFormat = "yyyy-MM-dd"
-        guard let date = inFmt.date(from: iso) else { return iso }
-        let outFmt = DateFormatter()
-        outFmt.locale = Locale(identifier: LocalizationManager.shared.currentLanguage)
-        outFmt.dateStyle = .medium
-        return outFmt.string(from: date)
+        return PatientDate.day(iso)
     }
 
     private func formatDateTime(_ iso: String?) -> String {
         guard let iso else { return "—" }
-        let inFmt = DateFormatter()
-        inFmt.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSSSS"
-        if let date = inFmt.date(from: iso) {
-            let outFmt = DateFormatter()
-            outFmt.locale = Locale(identifier: LocalizationManager.shared.currentLanguage)
-            outFmt.dateStyle = .medium
-            outFmt.timeStyle = .short
-            return outFmt.string(from: date)
-        }
-        // Try without fractional seconds
-        inFmt.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
-        if let date = inFmt.date(from: String(iso.prefix(19))) {
-            let outFmt = DateFormatter()
-            outFmt.locale = Locale(identifier: LocalizationManager.shared.currentLanguage)
-            outFmt.dateStyle = .medium
-            outFmt.timeStyle = .short
-            return outFmt.string(from: date)
-        }
-        return iso
+        return PatientDate.dayTime(iso)
     }
 }

@@ -107,7 +107,7 @@ struct MedicationsView: View {
                                         .font(.caption).foregroundColor(.secondary)
                                 }
                                 if let start = med.startDate {
-                                    Text(String(format: "since_with_value".localized, String(start.prefix(10))))
+                                    Text(String(format: "since_with_value".localized, PatientDate.day(start)))
                                         .font(.caption2).foregroundColor(.secondary)
                                 }
                                 // G15: a fill is waiting at the pharmacy counter.
@@ -116,7 +116,7 @@ struct MedicationsView: View {
                                                 med.readyForCollectionPharmacyName ?? "")
                                          + " · "
                                          + String(format: "medication_ready_since".localized,
-                                                  String(readyAt.prefix(16)).replacingOccurrences(of: "T", with: " ")))
+                                                  PatientDate.dayTime(readyAt)))
                                         .font(.caption).fontWeight(.semibold).foregroundColor(.accentColor)
                                 }
                             }
@@ -175,7 +175,7 @@ struct MedicationsView: View {
                                                 rx.readyForCollectionPharmacyName ?? "")
                                          + " · "
                                          + String(format: "medication_ready_since".localized,
-                                                  String(readyAt.prefix(16)).replacingOccurrences(of: "T", with: " ")))
+                                                  PatientDate.dayTime(readyAt)))
                                         .font(.caption).fontWeight(.semibold).foregroundColor(.accentColor)
                                 }
                             }
@@ -293,17 +293,7 @@ struct MedicationsView: View {
 
     /// Format ISO-8601 datetime string to a short display like "Apr 11, 2026"
     private static func formatDate(_ iso: String) -> String {
-        let isoFormatter = ISO8601DateFormatter()
-        isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = isoFormatter.date(from: iso) {
-            return date.formatted(date: .abbreviated, time: .omitted)
-        }
-        isoFormatter.formatOptions = [.withInternetDateTime]
-        if let date = isoFormatter.date(from: iso) {
-            return date.formatted(date: .abbreviated, time: .omitted)
-        }
-        // Fallback: show first 10 chars (date portion)
-        return String(iso.prefix(10))
+        PatientDate.day(iso)
     }
 }
 
@@ -347,18 +337,13 @@ struct RefillRequestSheet: View {
                     Section { Text(err).foregroundColor(.red).font(.caption) }
                 }
             }
-            .navigationTitle("request_refill".localized)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("cancel".localized) { isPresented = nil }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("submit".localized) { Task { await submit() } }
-                        .disabled(isSubmitting)
-                        .bold()
-                }
-            }
+            .sheetBar("request_refill".localized, leading: {
+                Button("cancel".localized) { isPresented = nil }
+            }, trailing: {
+                Button("submit".localized) { Task { await submit() } }
+                    .disabled(isSubmitting)
+                    .bold()
+            })
             .interactiveDismissDisabled(isSubmitting)
         }
     }
@@ -418,10 +403,10 @@ struct MedicationDetailSheet: View {
                 if medication.startDate != nil || medication.endDate != nil {
                     Section("dates".localized) {
                         if let start = medication.startDate {
-                            detailRow("start_date".localized, String(start.prefix(10)))
+                            detailRow("start_date".localized, PatientDate.day(start))
                         }
                         if let end = medication.endDate {
-                            detailRow("end_date".localized, String(end.prefix(10)))
+                            detailRow("end_date".localized, PatientDate.day(end))
                         }
                     }
                 }
@@ -445,13 +430,11 @@ struct MedicationDetailSheet: View {
                 }
             }
             .listStyle(.insetGrouped)
-            .navigationTitle(medication.displayName)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("done".localized) { dismiss() }
-                }
-            }
+            .sheetBar(medication.displayName, leading: {
+                EmptyView()
+            }, trailing: {
+                Button("done".localized) { dismiss() }
+            })
         }
     }
 
@@ -507,7 +490,7 @@ struct PrescriptionDetailSheet: View {
 
                 Section("dates".localized) {
                     if let prescribed = prescription.createdAt {
-                        detailRow("prescribed".localized, String(prescribed.prefix(10)))
+                        detailRow("prescribed".localized, PatientDate.day(prescribed))
                     }
                 }
 
@@ -530,13 +513,11 @@ struct PrescriptionDetailSheet: View {
                 }
             }
             .listStyle(.insetGrouped)
-            .navigationTitle(prescription.displayName)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("done".localized) { dismiss() }
-                }
-            }
+            .sheetBar(prescription.displayName, leading: {
+                EmptyView()
+            }, trailing: {
+                Button("done".localized) { dismiss() }
+            })
         }
     }
 

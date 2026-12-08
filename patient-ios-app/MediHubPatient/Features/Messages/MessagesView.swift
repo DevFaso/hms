@@ -552,28 +552,23 @@ struct ComposeMessageView: View {
             .navigationDestination(item: $attachmentThread) { person in
                 MessageThreadView(conversation: person, initialDraft: attachmentDraft)
             }
-            .navigationTitle("new_message".localized)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("cancel".localized) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("send".localized) {
-                        Task {
-                            // Only dismiss once the message is actually
-                            // accepted. The previous version dismissed
-                            // unconditionally and never called the API.
-                            if await vm.send(to: selected, body: messageBody) {
-                                dismiss()
-                            }
+            .sheetBar("new_message".localized, leading: {
+                Button("cancel".localized) { dismiss() }
+            }, trailing: {
+                Button("send".localized) {
+                    Task {
+                        // Only dismiss once the message is actually
+                        // accepted. The previous version dismissed
+                        // unconditionally and never called the API.
+                        if await vm.send(to: selected, body: messageBody) {
+                            dismiss()
                         }
                     }
-                    .disabled(selected == nil
-                              || messageBody.trimmingCharacters(in: .whitespaces).isEmpty
-                              || vm.isSending)
                 }
-            }
+                .disabled(selected == nil
+                          || messageBody.trimmingCharacters(in: .whitespaces).isEmpty
+                          || vm.isSending)
+            })
             .task { await vm.loadRecipients() }
         }
     }

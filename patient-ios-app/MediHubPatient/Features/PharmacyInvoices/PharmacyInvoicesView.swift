@@ -92,7 +92,7 @@ private struct PharmacyPaymentRow: View {
                     .foregroundStyle(.green)
             }
             if let createdAt = payment.createdAt {
-                Text(String(createdAt.prefix(16)).replacingOccurrences(of: "T", with: " "))
+                Text(PatientDate.dayTime(createdAt))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -121,7 +121,7 @@ private struct PharmacyClaimRow: View {
             }
             StatusBadge(text: claim.displayStatus, color: claim.claimStatus == "PAID" ? "green" : "orange")
             if let date = claim.submittedAt ?? claim.createdAt {
-                Text(String(date.prefix(16)).replacingOccurrences(of: "T", with: " "))
+                Text(PatientDate.dayTime(date))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

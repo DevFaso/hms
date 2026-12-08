@@ -17,7 +17,7 @@ struct PreCheckInView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(appointment.staffName ?? "—").font(.headline)
-                        Text([appointment.appointmentDate, appointment.timeRange].compactMap { $0 }.joined(separator: " · "))
+                        Text([appointment.appointmentDate.map(PatientDate.day), appointment.timeRange].compactMap { $0 }.joined(separator: " · "))
                             .font(.subheadline).foregroundColor(.secondary)
                         if let hospital = appointment.hospitalName {
                             Text(hospital).font(.caption).foregroundColor(.secondary)
@@ -34,13 +34,9 @@ struct PreCheckInView: View {
                 case .review: reviewStep
                 }
             }
-            .navigationTitle("pre_checkin".localized)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("cancel".localized) { dismiss() }
-                        .disabled(vm.isSubmitting)
-                }
+            .sheetBar("pre_checkin".localized) {
+                Button("cancel".localized) { dismiss() }
+                    .disabled(vm.isSubmitting)
             }
             .safeAreaInset(edge: .bottom) { stepBar }
             // Leaving mid-submit would strand the answer; the sheet waits for it.
