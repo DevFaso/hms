@@ -13,7 +13,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -27,7 +26,6 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The write path, with real commits: an account saved through the repository carries its index entries
@@ -185,14 +183,34 @@ class UserIdentifierIndexDualWriteTest {
     }
 
     @Test
-    @DisplayName("two accounts cannot hold one e-mail address written in two cases, nor one number written two ways")
-    void theEntriesAreUnique() {
-        fixture.user("Awa", "Kaboré", "+22670001009", "awa.udw8@example.org");
+    @DisplayName("an entry has one holder: a second account on the same address or number is written unindexed, and stays writable")
+    void anEntryAnotherAccountHoldsIsGivenUp() {
+        UUID first = fixture.user("Awa", "Kaboré", "+22670001009", "awa.udw8@example.org");
 
-        assertThatThrownBy(() -> fixture.user("Mariam", "Sawadogo", null, "AWA.UDW8@example.org"))
-            .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> fixture.user("Mariam", "Sawadogo", "0022670001009", "mariam.udw8@example.org"))
-            .isInstanceOf(DataIntegrityViolationException.class);
+        UUID sameMail = fixture.user("Mariam", "Sawadogo", "+22670001019", "AWA.UDW8@example.org");
+        UUID samePhone = fixture.user("Issa", "Ouédraogo", "0022670001009", "issa.udw8@example.org");
+
+        assertThat(fixture.columns(first)).containsEntry("search_index_key_id", "legacy");
+        for (UUID twin : new UUID[] {sameMail, samePhone}) {
+            assertThat(fixture.columns(twin).values()).as("unindexed, with no partial entry").containsOnlyNulls();
+            assertThat(fixture.tokens(twin)).isEmpty();
+            // Any later save goes through, and the account stays as it is.
+            change(twin, user -> user.setPasswordHash("another-hash"));
+            change(twin, user -> user.setLastName("Zongo"));
+            assertThat(fixture.stored(twin, "password_hash")).isEqualTo("another-hash");
+            assertThat(fixture.columns(twin).values()).containsOnlyNulls();
+            assertThat(fixture.tokens(twin)).isEmpty();
+        }
+        // Found as a row was before the index: on its column.
+        assertThat(users.findByEmail("issa.udw8@example.org")).map(User::getId).contains(samePhone);
+        assertThat(users.findByPhoneNumber("+22670001019")).map(User::getId).contains(sameMail);
+
+        // The holder gives the address up: the other account takes the entry at its next save.
+        change(first, user -> user.setEmail("awa.autre.udw8@example.org"));
+        change(sameMail, user -> user.setPasswordHash("a-third-hash"));
+        assertThat(fixture.columns(sameMail)).containsEntry("search_index_key_id", "legacy")
+            .containsEntry("email_bidx", BlindIndex.of(Label.USER_EMAIL, "awa.udw8@example.org"));
+        assertThat(fixture.tokens(sameMail)).isEqualTo(UserIndexFixture.expectedTokens("legacy", "mariam", "zongo"));
     }
 
     @Test

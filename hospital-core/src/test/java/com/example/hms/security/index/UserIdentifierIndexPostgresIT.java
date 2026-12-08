@@ -175,13 +175,23 @@ class UserIdentifierIndexPostgresIT {
     }
 
     @Test
-    @DisplayName("the entry is unique where the column is not: an address differing only by case, a number written another way")
+    @DisplayName("an entry has one holder: the table refuses a second, and a second account on the same value is saved unindexed")
     void theEntriesAreUnique() {
-        fixture.user("Awa", "Kaboré", "+22670302001", "awa.upg2@example.org");
+        UUID first = fixture.user("Awa", "Kaboré", "+22670302001", "awa.upg2@example.org");
 
-        assertThatThrownBy(() -> fixture.user("Mariam", "Sawadogo", null, "AWA.upg2@example.org"))
-            .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> fixture.user("Mariam", "Sawadogo", "0022670302001", "mariam.upg2@example.org"))
+        // Saved after the key is set, both saves succeed: the second gives the entry up.
+        UUID sameMail = fixture.user("Mariam", "Sawadogo", null, "AWA.upg2@example.org");
+        UUID samePhone = fixture.user("Issa", "Ouédraogo", "0022670302001", "issa.upg2@example.org");
+        for (UUID twin : new UUID[] {sameMail, samePhone}) {
+            assertThat(fixture.columns(twin).values()).containsOnlyNulls();
+            change(twin, user -> user.setPasswordHash("another-hash"));
+            assertThat(fixture.stored(twin, "password_hash")).isEqualTo("another-hash");
+            assertThat(fixture.columns(twin).values()).containsOnlyNulls();
+            assertThat(fixture.tokens(twin)).isEmpty();
+        }
+        // The table itself holds the rule, whoever writes.
+        Object entry = fixture.columns(first).get("email_bidx");
+        assertThatThrownBy(() -> jdbc.update("UPDATE \"security\".users SET email_bidx = ? WHERE id = ?", entry, sameMail))
             .isInstanceOf(DataIntegrityViolationException.class);
         // Accounts with neither are as many as one likes.
         fixture.user("Issa", "Ouédraogo", null, null);
@@ -214,8 +224,12 @@ class UserIdentifierIndexPostgresIT {
         assertThat(users.findByEmailInIgnoreCase(List.of("awa." + tag + "@example.org"))).extracting(User::getId)
             .containsExactly(awa);
         if (state != State.NO_KEY) {
-            assertThat(users.findByPhoneNumber("70 30 30 01")).map(User::getId).contains(awa);
+            assertThat(users.findByPhoneNumber("00226 70 30 30 01")).map(User::getId).contains(awa);
         }
+        // A national number names no country: never the account of the same digits elsewhere.
+        assertThat(users.findByPhoneNumber("70303001")).isEmpty();
+        assertThat(users.existsByPhoneNumberInAndIdNot(Set.of("+22370303001", "22370303001", "70303001"), mariam))
+            .isFalse();
         // The queries that reach an account through a join: they run, and find nothing here.
         assertThat(staff.findByUserEmail("awa." + tag + "@example.org")).isEmpty();
         assertThat(staff.findByUserPhoneNumber("+22670303001")).isEmpty();
@@ -317,6 +331,14 @@ class UserIdentifierIndexPostgresIT {
             .containsEntry("email_bidx", BlindIndex.of(Label.USER_EMAIL, "awa.upg6@example.org"));
         assertThat(fixture.tokens(awa)).isEqualTo(UserIndexFixture.expectedTokens("legacy", "awa", "kabore"));
         assertThat(users.findByEmail("AWA.upg6@example.org")).map(User::getId).contains(awa);
+
+        // The account the run left as a conflict is still written like any other.
+        UUID twin = fixture.userIds().stream()
+            .filter(id -> fixture.columns(id).get("search_index_key_id") == null).findFirst().orElseThrow();
+        change(twin, user -> user.setLastLoginAt(java.time.LocalDateTime.of(2026, 12, 8, 9, 0)));
+        change(twin, user -> user.setPasswordHash("another-hash"));
+        assertThat(fixture.stored(twin, "password_hash")).isEqualTo("another-hash");
+        assertThat(fixture.columns(twin).values()).containsOnlyNulls();
 
         jdbc.update("UPDATE \"security\".users SET last_name = 'Sawadogo' WHERE id = ?", awa);
         IdentifierIndexReport repaired = rebuild().run(100_000, null);

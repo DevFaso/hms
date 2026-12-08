@@ -170,7 +170,7 @@ class UserIndexRebuildTest {
         assertThat(fixture.tokens(renamed)).isEqualTo(UserIndexFixture.expectedTokens("legacy", "aminata", "kabore"));
         assertThat(fixture.columns(renamed)).containsEntry("name_bidx", BlindIndex.of(Label.USER_NAME, "aminata kabore"));
         assertThat(users.findByEmail("issa.autre.rb2@example.org")).map(User::getId).contains(moved);
-        assertThat(users.findByPhoneNumber("76 20 20 02")).map(User::getId).contains(moved);
+        assertThat(users.findByPhoneNumber("+226 76 20 20 02")).map(User::getId).contains(moved);
         assertThat(users.findByEmail("issa.rb2@example.org")).as("the old address names nobody now").isEmpty();
         assertThat(fixture.columns(untouched)).isEqualTo(untouchedColumns);
         assertThat(usage().outOfDate()).isZero();
@@ -213,6 +213,19 @@ class UserIndexRebuildTest {
         assertThat(again.outcome()).isEqualTo(IdentifierIndexReport.Outcome.INCOMPLETE);
         assertThat(again.conflicts()).isEqualTo(2);
         assertThat(again.indexed()).isZero();
+
+        // An account left unindexed is still written like any other: signing in, a new password.
+        for (UUID id : left) {
+            new org.springframework.transaction.support.TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> {
+                    User twin = users.findById(id).orElseThrow();
+                    twin.setPasswordHash("another-hash");
+                    twin.setLastLoginAt(java.time.LocalDateTime.of(2026, 12, 8, 9, 0));
+                });
+            assertThat(fixture.stored(id, "password_hash")).isEqualTo("another-hash");
+            assertThat(fixture.columns(id).values()).as("still unindexed, with no partial entry").containsOnlyNulls();
+            assertThat(fixture.tokens(id)).isEmpty();
+        }
 
         // Resolved by hand, on the accounts left unindexed: the run then indexes them.
         for (UUID id : left) {
@@ -257,7 +270,7 @@ class UserIndexRebuildTest {
         BlindIndexKeyHolder.setRingForTesting(IndexTestKeys.rotated());
         // The new key is active and the row is still on the old one.
         assertThat(users.findByEmail("AWA.rb5@example.org")).map(User::getId).contains(awa);
-        assertThat(users.findByPhoneNumber("70 20 50 01")).map(User::getId).contains(awa);
+        assertThat(users.findByPhoneNumber("+226 70 20 50 01")).map(User::getId).contains(awa);
         assertThat(searchByName("kabo")).contains(awa);
         assertThat(usage().onAnotherKey()).isEqualTo(1);
         // An account written now is on the new key, and found as well.
