@@ -1,7 +1,9 @@
 package com.example.hms.model;
 
 import com.example.hms.security.tenant.ActingScopeResolver;
+import com.example.hms.security.BlindIndex;
 import com.example.hms.security.EncryptedStringConverter;
+import com.example.hms.security.index.PatientIdentifierIndexListener;
 import com.example.hms.security.context.HospitalContext;
 import com.example.hms.security.tenant.TenantEntityListener;
 import com.example.hms.security.tenant.TenantScoped;
@@ -48,18 +50,26 @@ import java.util.UUID;
         @Index(name = "idx_patient_email", columnList = "email"),
         @Index(name = "idx_patient_phone_primary", columnList = "phone_number_primary"),
         @Index(name = "idx_patient_user", columnList = "user_id"),
-        @Index(name = "idx_patient_national_unique_id_hash", columnList = "national_unique_id_hash")
+        @Index(name = "idx_patient_national_unique_id_hash", columnList = "national_unique_id_hash"),
+        @Index(name = "idx_patient_email_bidx", columnList = "email_bidx"),
+        @Index(name = "idx_patient_phone_primary_e164_bidx", columnList = "phone_primary_e164_bidx"),
+        @Index(name = "idx_patient_phone_primary_sub8_bidx", columnList = "phone_primary_sub8_bidx"),
+        @Index(name = "idx_patient_phone_secondary_e164_bidx", columnList = "phone_secondary_e164_bidx"),
+        @Index(name = "idx_patient_phone_secondary_sub8_bidx", columnList = "phone_secondary_sub8_bidx"),
+        @Index(name = "idx_patient_family_key_bidx", columnList = "family_key_bidx")
     }
 )
 @Getter @Setter
 @NoArgsConstructor @AllArgsConstructor
 @Builder
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
-@EntityListeners(TenantEntityListener.class)
+@EntityListeners({TenantEntityListener.class, PatientIdentifierIndexListener.class})
 @ToString(exclude = {
     "user", "hospitalRegistrations", "appointments", "encounters",
     "billingInvoices", "patientInsurances", "labOrders", "allergyEntries",
-    "nationalUniqueId", "nationalUniqueIdHash", "verifiedSmsRecipient", "verifiedEmailRecipient"
+    "nationalUniqueId", "nationalUniqueIdHash", "verifiedSmsRecipient", "verifiedEmailRecipient",
+    "emailBidx", "phonePrimaryE164Bidx", "phonePrimarySub8Bidx", "phoneSecondaryE164Bidx",
+    "phoneSecondarySub8Bidx", "familyKeyBidx", "searchIndexKeyId"
 })
 public class Patient extends BaseEntity implements TenantScoped {
 
@@ -172,6 +182,48 @@ public class Patient extends BaseEntity implements TenantScoped {
         if (!java.util.Objects.equals(email, value)) verifiedEmailRecipient = null;
         email = value;
     }
+
+    /* ── Blind indexes (V530): keyed, one-way entries of the identifiers above, written by
+       PatientIdentifierIndexListener on every insert and update while an index key is configured.
+       Never set by hand, never serialised, never logged. All null when nothing is indexed. ── */
+
+    /** Entry of {@link #email} ({@code BlindIndex.Label.PATIENT_EMAIL}). */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "email_bidx", length = BlindIndex.MAX_STORED_LENGTH)
+    private String emailBidx;
+
+    /** Entry of {@link #phoneNumberPrimary}, the whole international number. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "phone_primary_e164_bidx", length = BlindIndex.MAX_STORED_LENGTH)
+    private String phonePrimaryE164Bidx;
+
+    /** Entry of {@link #phoneNumberPrimary}, its national subscriber digits: narrows candidates only. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "phone_primary_sub8_bidx", length = BlindIndex.MAX_STORED_LENGTH)
+    private String phonePrimarySub8Bidx;
+
+    /** Entry of {@link #phoneNumberSecondary}, the whole international number. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "phone_secondary_e164_bidx", length = BlindIndex.MAX_STORED_LENGTH)
+    private String phoneSecondaryE164Bidx;
+
+    /** Entry of {@link #phoneNumberSecondary}, its national subscriber digits. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "phone_secondary_sub8_bidx", length = BlindIndex.MAX_STORED_LENGTH)
+    private String phoneSecondarySub8Bidx;
+
+    /** Entry of the family name as the duplicate check blocks on it. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "family_key_bidx", length = BlindIndex.MAX_STORED_LENGTH)
+    private String familyKeyBidx;
+
+    /**
+     * The id of the index key this row's entries and name search tokens were made under; null while
+     * the row is not indexed. A row whose id is not the active key's is the next rebuild run's to redo.
+     */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "search_index_key_id", length = 32)
+    private String searchIndexKeyId;
 
     @Size(max = 100)
     @Column(name = "emergency_contact_name", columnDefinition = "TEXT")

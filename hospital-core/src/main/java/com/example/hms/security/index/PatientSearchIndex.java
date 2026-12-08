@@ -1,0 +1,132 @@
+package com.example.hms.security.index;
+
+import com.example.hms.model.Patient;
+import com.example.hms.security.BlindIndex;
+import com.example.hms.security.BlindIndex.Label;
+import com.example.hms.utility.PatientMatchKeys;
+
+import java.util.LinkedHashSet;
+import java.util.Set;
+
+/**
+ * What is indexed of a patient: the blind-index entries of the e-mail address, of both phone numbers and
+ * of the family name, and the name search tokens. One definition, used by the write path
+ * ({@link PatientIdentifierIndexListener}, {@link PatientSearchTokenListener}) and by the rebuild run,
+ * so a row indexed on save and a row indexed by the run carry the same entries.
+ *
+ * <h2>Name search tokens</h2>
+ * For each word of the folded first, middle and last name ({@link PatientMatchKeys#nameWords}):
+ * <ul>
+ *   <li>one <b>whole-word</b> token ({@link #WHOLE_WORD}), whatever the word's length, so a name of
+ *       two letters is found by typing it;</li>
+ *   <li>one <b>prefix</b> token ({@link #PREFIX}) for each start of the word of
+ *       {@value #MIN_PREFIX} to {@value #MAX_PREFIX} characters, the whole word included when it is
+ *       that short.</li>
+ * </ul>
+ * A token is the same text whatever its kind: the kind says what it is the token of.
+ *
+ * <p>Nothing here logs, and no message carries a value or an entry.
+ */
+public final class PatientSearchIndex {
+
+    /** Token kind: a whole word of the name. */
+    public static final short WHOLE_WORD = 0;
+
+    /** Token kind: the start of a word of the name. */
+    public static final short PREFIX = 1;
+
+    /** The shortest start of a word that gets a token. */
+    public static final int MIN_PREFIX = 3;
+
+    /** The longest start of a word that gets a token. */
+    public static final int MAX_PREFIX = 10;
+
+    /** One name search token and its kind. */
+    public record Token(String token, short kind) {
+    }
+
+    /**
+     * The entries of one patient, all made under one index key.
+     *
+     * @param keyId the id of that key
+     */
+    public record Entries(String keyId, String emailBidx, String phonePrimaryE164Bidx,
+                          String phonePrimarySub8Bidx, String phoneSecondaryE164Bidx,
+                          String phoneSecondarySub8Bidx, String familyKeyBidx, Set<Token> tokens) {
+
+        /** An entry is a stable pseudonym of its value: never printed. */
+        @Override
+        public String toString() {
+            return "Entries[keyId=" + keyId + ", tokens=" + tokens.size() + "]";
+        }
+    }
+
+    private PatientSearchIndex() {
+    }
+
+    /**
+     * The entries of a patient with these plain values, under the active index key.
+     *
+     * @throws com.example.hms.security.crypto.EncryptionKeyRingException when no index key is configured
+     */
+    public static Entries of(String firstName, String middleName, String lastName, String phonePrimary,
+                             String phoneSecondary, String email) {
+        return new Entries(BlindIndex.activeKeyId(),
+            BlindIndex.of(Label.PATIENT_EMAIL, email),
+            BlindIndex.of(Label.PATIENT_PHONE_E164, phonePrimary),
+            BlindIndex.of(Label.PATIENT_PHONE_SUB8, phonePrimary),
+            BlindIndex.of(Label.PATIENT_PHONE_E164, phoneSecondary),
+            BlindIndex.of(Label.PATIENT_PHONE_SUB8, phoneSecondary),
+            BlindIndex.of(Label.PATIENT_FAMILY_KEY, lastName),
+            tokens(firstName, middleName, lastName));
+    }
+
+    /** The name search tokens of a patient with these names, under the active index key. */
+    public static Set<Token> tokens(String firstName, String middleName, String lastName) {
+        Set<String> words = new LinkedHashSet<>();
+        words.addAll(PatientMatchKeys.nameWords(firstName));
+        words.addAll(PatientMatchKeys.nameWords(middleName));
+        words.addAll(PatientMatchKeys.nameWords(lastName));
+        Set<Token> tokens = new LinkedHashSet<>();
+        for (String word : words) {
+            tokens.add(new Token(BlindIndex.token(Label.PATIENT_NAME_PART, word), WHOLE_WORD));
+            int length = word.codePointCount(0, word.length());
+            for (int size = MIN_PREFIX; size <= Math.min(MAX_PREFIX, length); size++) {
+                String start = word.substring(0, word.offsetByCodePoints(0, size));
+                tokens.add(new Token(BlindIndex.token(Label.PATIENT_NAME_PART, start), PREFIX));
+            }
+        }
+        return Set.copyOf(tokens);
+    }
+
+    /**
+     * Brings a patient's index columns in line with its values, before it is written.
+     *
+     * <ul>
+     *   <li>An index key is configured: every entry is made again under the active key, and the row
+     *       names that key.</li>
+     *   <li>No index key: nothing is indexed. A row that was indexed before loses its entries (they
+     *       could no longer follow its values), so it is plainly a row to index again.</li>
+     * </ul>
+     */
+    public static void stamp(Patient patient) {
+        if (!BlindIndex.isConfigured()) {
+            if (patient.getSearchIndexKeyId() != null) {
+                apply(patient, new Entries(null, null, null, null, null, null, null, Set.of()));
+            }
+            return;
+        }
+        apply(patient, of(patient.getFirstName(), patient.getMiddleName(), patient.getLastName(),
+            patient.getPhoneNumberPrimary(), patient.getPhoneNumberSecondary(), patient.getEmail()));
+    }
+
+    private static void apply(Patient patient, Entries entries) {
+        patient.setEmailBidx(entries.emailBidx());
+        patient.setPhonePrimaryE164Bidx(entries.phonePrimaryE164Bidx());
+        patient.setPhonePrimarySub8Bidx(entries.phonePrimarySub8Bidx());
+        patient.setPhoneSecondaryE164Bidx(entries.phoneSecondaryE164Bidx());
+        patient.setPhoneSecondarySub8Bidx(entries.phoneSecondarySub8Bidx());
+        patient.setFamilyKeyBidx(entries.familyKeyBidx());
+        patient.setSearchIndexKeyId(entries.keyId());
+    }
+}

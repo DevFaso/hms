@@ -2,6 +2,8 @@ package com.example.hms.controller;
 
 import com.example.hms.security.rotation.EncryptedColumn;
 import com.example.hms.security.rotation.EncryptionKeyRingStartupCheck;
+import com.example.hms.security.rotation.IdentifierIndexRebuildService;
+import com.example.hms.security.rotation.IdentifierIndexReport;
 import com.example.hms.security.rotation.KeyRingReEncryptionService;
 import com.example.hms.security.rotation.KeyUsageReport;
 import com.example.hms.security.rotation.ReEncryptionReport;
@@ -34,6 +36,9 @@ class SuperAdminEncryptionKeyControllerTest {
 
     @Mock
     private KeyRingReEncryptionService reEncryption;
+
+    @Mock
+    private IdentifierIndexRebuildService indexRebuild;
 
     @InjectMocks
     private SuperAdminEncryptionKeyController controller;
@@ -93,5 +98,38 @@ class SuperAdminEncryptionKeyControllerTest {
         when(reEncryption.run(eq(10), isNull())).thenReturn(report(ReEncryptionReport.Outcome.ALREADY_RUNNING));
 
         assertThat(controller.reEncrypt(10, null).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    private static IdentifierIndexReport indexReport(IdentifierIndexReport.Outcome outcome) {
+        return new IdentifierIndexReport(outcome, "legacy", 3, 3, 0, 0, 0, false, List.of());
+    }
+
+    @Test
+    void rebuildUsesTheDefaultRowLimit() {
+        when(indexRebuild.run(eq(IdentifierIndexRebuildService.DEFAULT_MAX_ROWS), isNull()))
+            .thenReturn(indexReport(IdentifierIndexReport.Outcome.COMPLETE));
+
+        ResponseEntity<IdentifierIndexReport> response = controller.rebuildIdentifierIndexes(null, null);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().outcome()).isEqualTo(IdentifierIndexReport.Outcome.COMPLETE);
+    }
+
+    @Test
+    void rebuildPassesTheRequestedRowLimit() {
+        when(indexRebuild.run(eq(250), isNull())).thenReturn(indexReport(IdentifierIndexReport.Outcome.PARTIAL));
+
+        assertThat(controller.rebuildIdentifierIndexes(250, null).getStatusCode()).isEqualTo(HttpStatus.OK);
+        verify(indexRebuild).run(250, null);
+    }
+
+    @Test
+    void aRebuildThatCannotRunIsAConflict() {
+        when(indexRebuild.run(eq(10), isNull()))
+            .thenReturn(indexReport(IdentifierIndexReport.Outcome.ALREADY_RUNNING))
+            .thenReturn(indexReport(IdentifierIndexReport.Outcome.NOT_CONFIGURED));
+
+        assertThat(controller.rebuildIdentifierIndexes(10, null).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(controller.rebuildIdentifierIndexes(10, null).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
     }
 }

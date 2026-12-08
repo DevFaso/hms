@@ -10,6 +10,7 @@ import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
@@ -50,6 +51,12 @@ public final class BlindIndex {
     /** Longest stored form: a 32-character key id, the separator, 43 characters of hash. */
     public static final int MAX_STORED_LENGTH = 76;
 
+    /** How many bytes of the hash a search token keeps. */
+    public static final int TOKEN_BYTES = 16;
+
+    /** The length of a search token: {@value #TOKEN_BYTES} bytes in base64url, no padding. */
+    public static final int TOKEN_LENGTH = 22;
+
     private static final String HMAC = "HmacSHA256";
     private static final char SEPARATOR = '.';
     private static final byte DELIMITER = 0x00;
@@ -67,7 +74,9 @@ public final class BlindIndex {
         /** Upper-cased letters and digits only: spaces and separators removed. */
         COMPACT_CODE,
         /** The folded family name without spaces, hyphens or apostrophes ({@link PatientMatchKeys#compactName}). */
-        FAMILY_NAME
+        FAMILY_NAME,
+        /** One word of a name, or the start of one, folded ({@link PatientMatchKeys#foldName}). */
+        NAME_PART
     }
 
     /**
@@ -83,6 +92,11 @@ public final class BlindIndex {
         PATIENT_PHONE_SUB8("patient.phone.sub8", Form.PHONE_SUBSCRIBER, false),
         /** The family name as the duplicate check blocks on it. */
         PATIENT_FAMILY_KEY("patient.family-key", Form.FAMILY_NAME, false),
+        /**
+         * One word of a patient's name, or the start of one: made with {@link #token}, the short form
+         * the name search table holds.
+         */
+        PATIENT_NAME_PART("patient.name.part", Form.NAME_PART, false),
         /** A medical record number. Scope: the hospital id. */
         REGISTRATION_MRN("registration.mrn", Form.CODE, true),
         INSURANCE_POLICY_NUMBER("insurance.policy-number", Form.COMPACT_CODE, false),
@@ -133,6 +147,7 @@ public final class BlindIndex {
             case CODE -> value.trim().toUpperCase(Locale.ROOT);
             case COMPACT_CODE -> compactCode(value);
             case FAMILY_NAME -> PatientMatchKeys.compactName(value);
+            case NAME_PART -> PatientMatchKeys.foldName(value);
         };
     }
 
@@ -180,6 +195,34 @@ public final class BlindIndex {
         return everyEntry(label, cleanScope(scope), value);
     }
 
+    /**
+     * A search token: the first {@value #TOKEN_BYTES} bytes of the entry's hash, under the active index
+     * key, as {@value #TOKEN_LENGTH} characters of base64url. It carries no key id: the table that holds
+     * tokens keeps the id ({@link #activeKeyId()}) in a column of its own.
+     *
+     * @return the token, or {@code null} when there is nothing to index
+     */
+    public static String token(Label label, String value) {
+        requireScope(label, false);
+        String normalised = normalise(label, value);
+        if (normalised == null) {
+            return null;
+        }
+        EncryptionKeyRing ring = requireRing();
+        byte[] head = Arrays.copyOf(hash(ring.activeKey(), label, null, normalised), TOKEN_BYTES);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(head);
+    }
+
+    /** Whether an index key is configured: {@code false} means nothing is indexed. */
+    public static boolean isConfigured() {
+        return !BlindIndexKeyHolder.getRing().isEmpty();
+    }
+
+    /** The id of the key new entries are made under, or {@code null} when no index key is configured. */
+    public static String activeKeyId() {
+        return BlindIndexKeyHolder.getRing().activeKeyId();
+    }
+
     /** The key id a stored entry names, or {@code null} when the text is not a stored entry. */
     public static String keyIdOf(String stored) {
         if (stored == null) {
@@ -225,6 +268,11 @@ public final class BlindIndex {
     }
 
     private static String entry(String keyId, SecretKey key, Label label, String scope, String normalised) {
+        byte[] hash = hash(key, label, scope, normalised);
+        return keyId + SEPARATOR + Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
+    }
+
+    private static byte[] hash(SecretKey key, Label label, String scope, String normalised) {
         try {
             Mac mac = Mac.getInstance(HMAC);
             mac.init(new SecretKeySpec(key.getEncoded(), HMAC));
@@ -234,8 +282,7 @@ public final class BlindIndex {
                 mac.update(scope.getBytes(StandardCharsets.UTF_8));
                 mac.update(DELIMITER);
             }
-            byte[] hash = mac.doFinal(normalised.getBytes(StandardCharsets.UTF_8));
-            return keyId + SEPARATOR + Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
+            return mac.doFinal(normalised.getBytes(StandardCharsets.UTF_8));
         } catch (GeneralSecurityException ex) {
             // The cause is dropped on purpose; nothing about the value goes into the message.
             throw new EncryptionKeyRingException("The blind index could not be computed");

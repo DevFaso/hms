@@ -34,6 +34,7 @@ public class EncryptionKeyUsageScanner {
     private final JdbcTemplate jdbcTemplate;
     private final EncryptedColumnRegistry registry;
     private final KeyRings keyRings;
+    private final IdentifierIndexUsageScanner identifierIndexes;
 
     public KeyUsageReport scan() {
         boolean postgres = onPostgres();
@@ -55,9 +56,30 @@ public class EncryptionKeyUsageScanner {
                 log.warn("Key usage scan: {} not read ({})", column.label(), ex.getClass().getSimpleName());
             }
         }
+        List<IdentifierIndexUsage> indexes = indexUsage(usage.get(EncryptedColumn.Family.INDEX));
         Map<EncryptedColumn.Family, KeyUsageReport.FamilyUsage> families = new EnumMap<>(EncryptedColumn.Family.class);
         usage.forEach((family, found) -> families.put(family, found.against(keyRings.ring(family))));
-        return new KeyUsageReport(Instant.now(), families, registry.unsupported());
+        return new KeyUsageReport(Instant.now(), families, registry.unsupported(), indexes);
+    }
+
+    /**
+     * The index ring has no column of ciphertext: the key ids its data names are those of the index
+     * entries and of the name search tokens.
+     */
+    private List<IdentifierIndexUsage> indexUsage(FamilyUsage index) {
+        try {
+            IdentifierIndexUsageScanner.Result found =
+                identifierIndexes.scan(keyRings.ring(EncryptedColumn.Family.INDEX).activeKeyId());
+            for (String id : found.keyIds()) {
+                index.referenced.add(EncryptionKeyRing.isWellFormedId(id) ? id : MALFORMED);
+            }
+            index.scanned += IdentifierIndexUsageScanner.SCANNED.size();
+            return found.tables();
+        } catch (RuntimeException ex) {
+            index.notScanned.addAll(IdentifierIndexUsageScanner.SCANNED);
+            log.warn("Key usage scan: identifier indexes not read ({})", ex.getClass().getSimpleName());
+            return List.of();
+        }
     }
 
     private Set<String> keyIdsOf(EncryptedColumn column) {

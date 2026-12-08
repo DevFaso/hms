@@ -53,7 +53,7 @@ import static org.mockito.Mockito.mock;
 @ActiveProfiles("test")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @Import({EncryptionKeyHolder.class, TotpSecretEncryptor.class, EncryptedColumnRegistry.class, KeyRings.class,
-    EncryptionKeyUsageScanner.class})
+    EncryptionKeyUsageScanner.class, IdentifierIndexUsageScanner.class})
 @DisplayName("Key ring rotation on PostgreSQL, over every encrypted column")
 class KeyRingRotationPostgresIT {
 

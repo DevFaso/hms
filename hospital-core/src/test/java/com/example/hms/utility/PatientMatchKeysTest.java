@@ -159,4 +159,15 @@ class PatientMatchKeysTest {
         assertThat(PatientMatchKeys.similarName(null, "Awa", null, "TestDiallo")).isFalse();
         assertThat(PatientMatchKeys.similarName("  ", "Awa", null, "TestDiallo")).isFalse();
     }
+
+    @Test
+    @DisplayName("the words of a name: folded, split on spaces, hyphens and apostrophes")
+    void nameWords() {
+        assertThat(PatientMatchKeys.nameWords("Kaboré-Sawadogo  N'Diaye")).containsExactly("kabore", "sawadogo", "n", "diaye");
+        assertThat(PatientMatchKeys.nameWords(" Aïcha ")).containsExactly("aicha");
+        assertThat(PatientMatchKeys.nameWords("Ki")).containsExactly("ki");
+        assertThat(PatientMatchKeys.nameWords("-'- ")).isEmpty();
+        assertThat(PatientMatchKeys.nameWords(null)).isEmpty();
+        assertThat(PatientMatchKeys.nameWords("  ")).isEmpty();
+    }
 }

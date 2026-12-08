@@ -886,6 +886,11 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     params: ['count'],
   },
   {
+    key: 'AUDIT.DESC.IDENTIFIER_INDEXES_REBUILT',
+    re: /^Identifier indexes rebuilt under the active index key: (\d+) rows indexed$/,
+    params: ['count'],
+  },
+  {
     key: 'AUDIT.DESC.IMAGING_STUDY_VIEWED',
     re: /^Imaging study opened in the viewer \((\d+) instances\)$/,
     params: ['count'],

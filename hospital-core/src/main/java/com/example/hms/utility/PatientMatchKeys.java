@@ -376,6 +376,24 @@ public final class PatientMatchKeys {
         return compact.isEmpty() ? null : compact;
     }
 
+    /**
+     * The words of a name as a name search reads them: folded, split on spaces, hyphens and apostrophes.
+     * « Kaboré-Sawadogo N'Diaye » is kabore, sawadogo, n, diaye. Empty for a blank value.
+     */
+    public static java.util.List<String> nameWords(String value) {
+        String folded = foldName(value);
+        if (folded == null) {
+            return java.util.List.of();
+        }
+        java.util.List<String> words = new java.util.ArrayList<>();
+        for (String word : NAME_JOINERS.split(folded)) {
+            if (!word.isEmpty()) {
+                words.add(word);
+            }
+        }
+        return java.util.List.copyOf(words);
+    }
+
     private static String joined(String... parts) {
         StringBuilder out = new StringBuilder();
         for (String part : parts) {

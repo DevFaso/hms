@@ -162,16 +162,53 @@ What rotating each ring does to the other:
   1. **Stage**: add the new key to `APP_INDEX_KEYS`, deploy. The old key stays active.
   2. **Activate**: set `APP_INDEX_ACTIVE_KEY_ID`, deploy. New entries are made under the new key;
      lookups compute the hash under every key in the ring, so search and sign-in keep working.
-  3. **Rebuild**: rewrite every index entry under the active key, from the decrypted value.
-  4. **Retire**: when no entry names the old key, remove it from the ring.
+  3. **Rebuild**: rewrite every index entry under the active key, from the decrypted value:
+     `POST /api/super-admin/encryption-keys/rebuild-identifier-indexes?maxRows=N` (below), repeated
+     until the outcome is `COMPLETE`.
+  4. **Retire**: when the status report shows no row and no token on the old key
+     (`identifierIndexes[].onAnotherKey = 0`, `tokensOnAnotherKey = 0`, and the old id is not in the
+     `INDEX` ring's `referencedKeyIds`), remove it from the ring.
 
   Keep the window between 2 and 4 short and run it in a quiet period: during it, a unique index cannot
   see a duplicate written under the other key, and only the application's own checks cover that.
 
-Status: the index key ring, the `<keyId>.<hash>` format and the lookup under every key exist. No column
-carries an index entry yet, so there is nothing to rebuild; the rebuild run and its report arrive with
-the first indexed columns, and this section gains their endpoint then. Until then, an index key can be
-replaced by setting a new value (dev first).
+#### What is indexed, and the rebuild run
+
+Patients are the first indexed table (migration V530). While an index key is configured, every patient
+that is created or updated gets, in the same transaction:
+
+- an index entry for the e-mail address, for each phone number (the whole number, and its national
+  digits) and for the family name, in `_bidx` columns of `clinical.patients`, and the id of the index
+  key in `search_index_key_id`;
+- its name search tokens in `clinical.patient_search_tokens`: one per word of the name and one per
+  start of a word of 3 to 10 characters.
+
+Nothing reads these yet: searches are unchanged. With no index key configured nothing is written.
+
+Rows written before the key was set, and rows on a key that is no longer the active one, are indexed
+by one run:
+
+- **At startup**, in the background, off the readiness path, when an index key is configured
+  (`APP_IDENTIFIER_INDEX_REBUILD_ON_STARTUP=false` turns that off).
+- **On request**: `POST /api/super-admin/encryption-keys/rebuild-identifier-indexes?maxRows=N`
+  (super-admin; default 5 000 rows, at most 100 000). It answers with counts only: `examined`,
+  `indexed`, `changedMeanwhile` (rows the application wrote during the run, left as written),
+  `unreadable`, `failed`, and an `outcome`: `COMPLETE`, `PARTIAL` (run again), `INCOMPLETE` (some rows
+  could not be indexed), `ALREADY_RUNNING` or `NOT_CONFIGURED` (both HTTP 409).
+
+The run is resumable with no cursor (a row is selected while it does not name the active key), writes
+a row only where it still holds the values that were read, and writes one audit event per run that
+found something. Running it twice in a row changes nothing the second time.
+
+`GET /api/super-admin/encryption-keys/usage` reports, under `identifierIndexes`, per table: `rows`,
+`onActiveKey`, `onAnotherKey`, `notIndexed`, per identifier column how many rows hold a value and how
+many hold its entry, and the token counts. The `INDEX` ring's `referencedKeyIds` are the key ids the
+entries and tokens name; an id there that is no longer configured is reported as missing, like a
+missing encryption key.
+
+If the index key is removed while rows are indexed, a patient updated meanwhile loses its entries and
+tokens (they could no longer follow its values) and is indexed again by the next run once a key is
+back.
 
 ### Rolling back
 
