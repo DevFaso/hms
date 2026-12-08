@@ -1,6 +1,7 @@
 package com.bitnesttechs.hms.patient.features.careteam
 
 import android.content.Intent
+import com.bitnesttechs.hms.patient.core.time.PatientDates
 import android.content.Context
 import android.net.Uri
 import androidx.compose.foundation.layout.*
@@ -72,7 +73,12 @@ fun CareTeamScreen(onBack: () -> Unit = {}, viewModel: CareTeamViewModel = hiltV
                     Card(
                         shape = RoundedCornerShape(16.dp),
                         elevation = CardDefaults.cardElevation(2.dp),
-                        colors = CardDefaults.cardColors(containerColor = BrandSoft)
+                        // The container and its content colour as a pair: the fixed light
+                        // tint under the theme's text was white on pale in the dark theme.
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
                     ) {
                         Row(
                             Modifier.padding(16.dp).fillMaxWidth(),
@@ -96,18 +102,16 @@ fun CareTeamScreen(onBack: () -> Unit = {}, viewModel: CareTeamViewModel = hiltV
                             Column(Modifier.weight(1f)) {
                                 Text(primaryName, fontWeight = FontWeight.Bold)
                                 Text(primary.subtitle(context),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    style = MaterialTheme.typography.bodySmall)
                                 primary.startDate?.let {
-                                    Text(stringResource(R.string.since_date, it.take(10)), style = MaterialTheme.typography.labelSmall,
-                                        color = BrandPrimary)
+                                    Text(stringResource(R.string.since_date, PatientDates.date(it)), style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                             primary.phone?.let { phone ->
                                 IconButton(onClick = {
                                     context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
                                 }) {
-                                    Icon(Icons.Default.Phone, stringResource(R.string.call), tint = BrandPrimary)
+                                    Icon(Icons.Default.Phone, stringResource(R.string.call), tint = MaterialTheme.colorScheme.onPrimaryContainer)
                                 }
                             }
                         }

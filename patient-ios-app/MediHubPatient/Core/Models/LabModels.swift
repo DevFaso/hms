@@ -33,13 +33,25 @@ struct LabResultDTO: Codable, Identifiable {
     let collectedAt: String?
     let resultedAt: String?
     let orderedBy: String?
-    let performedBy: String?
     /// Decoded but not displayed: LabTestDefinition normalises this to
     /// trim().toUpperCase() and the set is hospital-configured, so there is no
     /// closed list to localize it against.
     let category: String?
-    let notes: String?
+    /// `notes` and `performedBy` are deliberately not mapped: the
+    /// laboratory's own free-text note and the technologist's name are not
+    /// shown to the patient, on the web portal or here, and a field the model
+    /// does not decode cannot reach a screen. The server may stop sending
+    /// both; nothing here depends on them.
     let hospitalName: String?
+    /// QA D1016: this result corrects one the laboratory had already
+    /// released; the portal marks it and so does the app.
+    let corrected: Bool?
+    /// No configured reference range is in this result's unit, so nothing
+    /// compared the value with the range. No range bar is drawn then.
+    let unitMismatch: Bool?
+    /// The server could not settle a grade for this value (a value it cannot
+    /// read as a number against numeric limits, for one). No range bar then.
+    let gradeUnknown: Bool?
 
     var statusEnum: LabResultStatus { LabResultStatus(wire: status) }
 

@@ -155,16 +155,7 @@ struct ProxyCard: View {
 
     /// Format ISO timestamp to readable date like "Mar 26, 2026"
     static func formatDate(_ isoString: String) -> String {
-        let prefix = String(isoString.prefix(10)) // "2026-03-26"
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        if let date = formatter.date(from: prefix) {
-            formatter.locale = Locale(identifier: LocalizationManager.shared.currentLanguage)
-            formatter.dateStyle = .medium
-            formatter.timeStyle = .none
-            return formatter.string(from: date)
-        }
-        return prefix
+        PatientDate.day(isoString)
     }
 }
 
@@ -231,20 +222,15 @@ struct GrantProxySheet: View {
                     }
                 }
             }
-            .navigationTitle("grant_access".localized)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("cancel".localized) { isPresented = false }
+            .sheetBar("grant_access".localized, leading: {
+                Button("cancel".localized) { isPresented = false }
+            }, trailing: {
+                Button("family_grant".localized) {
+                    Task { await grant() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("family_grant".localized) {
-                        Task { await grant() }
-                    }
-                    .disabled(username.isEmpty || relationship.isEmpty || isSubmitting)
-                    .bold()
-                }
-            }
+                .disabled(username.isEmpty || relationship.isEmpty || isSubmitting)
+                .bold()
+            })
             .interactiveDismissDisabled(isSubmitting)
         }
     }

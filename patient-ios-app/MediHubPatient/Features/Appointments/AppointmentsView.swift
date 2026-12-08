@@ -110,7 +110,7 @@ struct AppointmentsView: View {
             Button("screen_keep".localized, role: .cancel) { cancelTarget = nil; cancelReason = "" }
         } message: {
             if let appt = cancelTarget {
-                Text(String(format: "screen_cancel_the_appointment_with_on".localized, appt.staffName ?? "provider".localized, appt.appointmentDate.map(RecordDateTime.day) ?? ""))
+                Text(String(format: "screen_cancel_the_appointment_with_on".localized, appt.staffName ?? "provider".localized, appt.appointmentDate.map(PatientDate.day) ?? ""))
             } else {
                 Text("screen_are_you_sure_you_want_to_cancel_this_appointment".localized)
             }
@@ -145,7 +145,7 @@ struct RescheduleSheet: View {
             Form {
                 Section("screen_current_appointment".localized) {
                     HStack { Text("provider".localized).foregroundColor(.secondary); Spacer(); Text(appointment.staffName ?? "—") }
-                    HStack { Text("date".localized).foregroundColor(.secondary); Spacer(); Text(appointment.appointmentDate.map(RecordDateTime.day) ?? "—") }
+                    HStack { Text("date".localized).foregroundColor(.secondary); Spacer(); Text(appointment.appointmentDate.map(PatientDate.day) ?? "—") }
                     HStack { Text("time".localized).foregroundColor(.secondary); Spacer(); Text(appointment.timeRange ?? "—") }
                 }
 
@@ -164,18 +164,13 @@ struct RescheduleSheet: View {
                     Section { Text(err).foregroundColor(.red).font(.caption) }
                 }
             }
-            .navigationTitle("reschedule".localized)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("cancel".localized) { isPresented = nil }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("reschedule".localized) { Task { await submit() } }
-                        .disabled(isSubmitting || choice?.query != query)
-                        .bold()
-                }
-            }
+            .sheetBar("reschedule".localized, leading: {
+                Button("cancel".localized) { isPresented = nil }
+            }, trailing: {
+                Button("reschedule".localized) { Task { await submit() } }
+                    .disabled(isSubmitting || choice?.query != query)
+                    .bold()
+            })
             .interactiveDismissDisabled(isSubmitting)
         }
     }
@@ -543,23 +538,18 @@ struct BookAppointmentSheet: View {
                     }
                 }
             }
-            .navigationTitle("book_appointment".localized)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("cancel".localized) { isPresented = false }
-                        .disabled(options.isBooking)
+            .sheetBar("book_appointment".localized, leading: {
+                Button("cancel".localized) { isPresented = false }
+                    .disabled(options.isBooking)
+            }, trailing: {
+                if options.isBooking {
+                    ProgressView()
+                } else {
+                    Button("book".localized) { Task { await submit() } }
+                        .disabled(!canSubmit)
+                        .bold()
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    if options.isBooking {
-                        ProgressView()
-                    } else {
-                        Button("book".localized) { Task { await submit() } }
-                            .disabled(!canSubmit)
-                            .bold()
-                    }
-                }
-            }
+            })
             // While the request is out, the sheet stays: a swipe would otherwise
             // let the patient reopen and submit the same visit twice.
             .interactiveDismissDisabled(options.isBooking)

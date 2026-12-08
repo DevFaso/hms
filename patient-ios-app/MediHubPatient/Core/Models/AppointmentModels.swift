@@ -45,7 +45,7 @@ struct AppointmentDTO: Codable, Identifiable, Hashable {
     /// Formatted time range, e.g. "08:04 – 08:34"
     var timeRange: String? {
         guard let s = startTime, let e = endTime else { return startTime }
-        let fmt: (String) -> String = { t in String(t.prefix(5)) } // "08:04:00" → "08:04"
+        let fmt: (String) -> String = { t in PatientDate.time(t) } // "08:04:00" → "08:04"
         return "\(fmt(s)) – \(fmt(e))"
     }
 

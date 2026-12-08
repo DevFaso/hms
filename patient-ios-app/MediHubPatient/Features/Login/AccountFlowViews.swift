@@ -46,8 +46,9 @@ struct UsernameReminderView: View {
                 }.disabled(busy || contact.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 if let feedback { Text(feedback.localized) }
             }
-            .navigationTitle("username_reminder".localized)
-            .toolbar { Button("close".localized) { dismiss() } }
+            .sheetBar("username_reminder".localized) {
+                Button("close".localized) { dismiss() }
+            }
         }
     }
 }
@@ -133,12 +134,8 @@ struct ForgotPasswordView: View {
                     Section { Text(errorText).foregroundStyle(.red) }
                 }
             }
-            .navigationTitle("reset_password_title".localized)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("close".localized) { dismiss() }
-                }
+            .sheetBar("reset_password_title".localized) {
+                Button("close".localized) { dismiss() }
             }
         }
     }
@@ -278,12 +275,8 @@ struct AccountActivationView: View {
             .disabled(isActivating || isSending)
             .onChange(of: phone) { _, _ in clearDeliveryNotice() }
             .onChange(of: email) { _, _ in clearDeliveryNotice() }
-            .navigationTitle("activation_title".localized)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("close".localized) { dismiss() }
-                }
+            .sheetBar("activation_title".localized) {
+                Button("close".localized) { dismiss() }
             }
         }
     }
@@ -404,12 +397,8 @@ struct MfaChallengeView: View {
                     }
                 }
             }
-            .navigationTitle("mfa_title".localized)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("cancel".localized) { vm.cancelMfa() }
-                }
+            .sheetBar("mfa_title".localized) {
+                Button("cancel".localized) { vm.cancelMfa() }
             }
         }
         .interactiveDismissDisabled(vm.isVerifyingMfa)

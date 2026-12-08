@@ -7,8 +7,9 @@ import org.junit.Test
 import java.util.Locale
 
 /**
- * The vitals date is written by the locale's own formatter, not from an
- * English month array, and a source the app has no label for stays readable.
+ * The vitals date is the app's one patient format (r95-m item 2): dd/MM/yyyy
+ * and a 24-hour HH:mm in every language, never a device-locale style. A
+ * source the app has no label for stays readable.
  */
 class VitalDateLanguageTest {
     private lateinit var previous: Locale
@@ -32,17 +33,17 @@ class VitalDateLanguageTest {
     }
 
     @Test
-    fun `a timestamp is formatted in the selected language`() {
-        assertEquals("5/9/26, 2:05 PM", display("en", "2026-05-09T14:05:00"))
+    fun `a timestamp reads the same in every language`() {
+        assertEquals("09/05/2026 14:05", display("en", "2026-05-09T14:05:00"))
         assertEquals("09/05/2026 14:05", display("fr", "2026-05-09T14:05:00"))
-        assertEquals("9/5/26, 14:05", display("es", "2026-05-09T14:05:00"))
+        assertEquals("09/05/2026 14:05", display("es", "2026-05-09T14:05:00"))
     }
 
     @Test
-    fun `a date without a time is formatted in the selected language`() {
-        assertEquals("5/9/26", display("en", "2026-05-09"))
+    fun `a date without a time reads the same in every language`() {
+        assertEquals("09/05/2026", display("en", "2026-05-09"))
         assertEquals("09/05/2026", display("fr", "2026-05-09"))
-        assertEquals("9/5/26", display("es", "2026-05-09"))
+        assertEquals("09/05/2026", display("es", "2026-05-09"))
     }
 
     @Test

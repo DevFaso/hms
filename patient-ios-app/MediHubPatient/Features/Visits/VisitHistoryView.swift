@@ -1,73 +1,164 @@
 import SwiftUI
 
+// MARK: - Visit history (matches the web's my-visits)
+
+/// The patient's visits, as the web portal lists them and nothing else.
+///
+/// A row carries the visit type and department, the practitioner and the
+/// hospital, the date and the reason for the visit, and the status. Tapping
+/// it opens the same detail the web shows under the row: type, date,
+/// practitioner, hospital, department, reason, the doctor's assessment once
+/// its note is signed (or that it is not finalised yet) and the status.
+///
+/// The screen used to carry a second « Summaries » tab. The web keeps
+/// after-visit summaries on their own page, and so does the app
+/// (`VisitSummariesView`, in the side menu), so the tab is gone from here.
 struct VisitHistoryView: View {
     var embeddedInNav: Bool = true
     @StateObject private var vm = VisitHistoryViewModel()
-    @State private var selectedTab = 0
+    @State private var expandedId: String?
 
     var body: some View {
         if embeddedInNav {
             NavigationStack { content }
-                .task { await vm.loadAll() }
+                .task { await vm.load() }
         } else {
             content
-                .task { await vm.loadAll() }
+                .task { await vm.load() }
         }
     }
 
     private var content: some View {
-        VStack(spacing: 0) {
-            Picker("", selection: $selectedTab) {
-                Text("visits_title".localized).tag(0)
-                Text("summaries".localized).tag(1)
-            }
-            .pickerStyle(.segmented)
-            .padding()
-
-            if vm.isLoading {
-                ProgressView("loading".localized)
-            } else if selectedTab == 0 {
-                visitsList
-            } else {
-                summariesList
-            }
-        }
-        .navigationTitle("visit_history".localized)
-        .refreshable { await vm.loadAll() }
-    }
-
-    // MARK: - Visits Tab
-
-    private var visitsList: some View {
         Group {
-            if vm.encounters.isEmpty {
+            if vm.isLoading, vm.encounters.isEmpty {
+                ProgressView("loading".localized)
+            } else if vm.encounters.isEmpty {
                 ContentUnavailableView("screen_no_visits".localized, systemImage: "building.2.fill",
                                        description: Text("screen_no_visit_history_found".localized))
             } else {
                 List(vm.encounters) { encounter in
-                    EncounterRowView(encounter: encounter)
+                    VisitRow(encounter: encounter, expanded: expandedId == encounter.id) {
+                        withAnimation { expandedId = expandedId == encounter.id ? nil : encounter.id }
+                    }
                 }
                 .listStyle(.insetGrouped)
             }
         }
-    }
-
-    // MARK: - Summaries Tab
-
-    private var summariesList: some View {
-        Group {
-            if vm.summaries.isEmpty {
-                ContentUnavailableView("screen_no_summaries".localized, systemImage: "doc.text",
-                                       description: Text("screen_no_after_visit_summaries_available".localized))
-            } else {
-                List(vm.summaries) { summary in
-                    AfterVisitSummaryCard(summary: summary)
-                }
-                .listStyle(.insetGrouped)
-            }
-        }
+        .navigationTitle("visit_history".localized)
+        .refreshable { await vm.load() }
     }
 }
+
+// MARK: - One visit
+
+/// What a visit shows, kept out of the view so the field list is testable
+/// against the web's: `my-visits.component.html`.
+struct VisitPresentation: Equatable {
+    /// « Consultation · Cardiologie »; the department falls back to « Général ».
+    let title: String
+    /// « Dr Awa Traoré · Hôpital … »; the practitioner falls back to « Praticien ».
+    let subtitle: String
+    /// « 25/11/2026 · Douleur thoracique ».
+    let meta: String
+    let status: String
+    /// The rows of the detail, in the web's order.
+    let details: [Detail]
+
+    struct Detail: Equatable, Identifiable {
+        let labelKey: String
+        let value: String
+        var id: String { labelKey }
+    }
+
+    init(_ encounter: EncounterDTO) {
+        func text(_ raw: String?) -> String? {
+            guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+            return value
+        }
+        let type = EnumLabel.text(.encounterType, encounter.encounterType)
+        let department = text(encounter.departmentName) ?? "visit_general".localized
+        let provider = text(encounter.staffName)
+        let hospital = text(encounter.hospitalName)
+        let day = text(encounter.encounterDate).map(PatientDate.day)
+        let reason = text(encounter.reason)
+        let status = EnumLabel.text(.encounterStatus, encounter.status)
+
+        title = type + " · " + department
+        subtitle = [provider ?? "visit_provider".localized, hospital].compactMap { $0 }.joined(separator: " · ")
+        meta = [day, reason].compactMap { $0 }.joined(separator: " · ")
+        self.status = status
+
+        var rows = [Detail(labelKey: "visit_type_label", value: type)]
+        if let day { rows.append(Detail(labelKey: "date", value: day)) }
+        rows.append(Detail(labelKey: "visit_provider", value: provider ?? "visit_not_assigned".localized))
+        if let hospital { rows.append(Detail(labelKey: "visit_hospital", value: hospital)) }
+        rows.append(Detail(labelKey: "department", value: department))
+        if let reason { rows.append(Detail(labelKey: "visit_reason", value: reason)) }
+        // The assessment only once its note is signed; until then the
+        // patient reads that it is not finalised, never a draft.
+        if let assessment = text(encounter.signedAssessment) {
+            rows.append(Detail(labelKey: "patient_visit_assessment", value: assessment))
+        } else if encounter.notePendingSignature == true {
+            rows.append(Detail(labelKey: "patient_visit_assessment", value: "patient_note_pending".localized))
+        }
+        rows.append(Detail(labelKey: "status", value: status))
+        details = rows
+    }
+}
+
+struct VisitRow: View {
+    let encounter: EncounterDTO
+    let expanded: Bool
+    let toggle: () -> Void
+
+    private var statusColor: String {
+        switch encounter.status?.uppercased() {
+        case "COMPLETED": return "green"
+        case "CANCELLED", "LEFT_WITHOUT_BEING_SEEN": return "red"
+        case "IN_PROGRESS", "TRIAGE", "WAITING_FOR_PHYSICIAN": return "blue"
+        default: return "gray"
+        }
+    }
+
+    var body: some View {
+        let visit = VisitPresentation(encounter)
+        VStack(alignment: .leading, spacing: 8) {
+            Button(action: toggle) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(visit.title).font(.headline)
+                        Text(visit.subtitle).font(.subheadline).foregroundColor(.secondary)
+                        if !visit.meta.isEmpty {
+                            Text(visit.meta).font(.caption).foregroundColor(.secondary)
+                        }
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 6) {
+                        StatusBadge(text: visit.status, color: statusColor)
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                            .font(.caption).foregroundColor(.secondary)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(Text((expanded ? "visit_hide_details" : "visit_show_details").localized))
+
+            if expanded {
+                Divider()
+                ForEach(visit.details) { row in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(row.labelKey.localized).font(.caption).bold().foregroundColor(.secondary)
+                        Text(row.value).font(.subheadline)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+// MARK: - The row the health-records screen shares
 
 struct EncounterRowView: View {
     let encounter: EncounterDTO
@@ -111,172 +202,21 @@ struct EncounterRowView: View {
                 Text(complaint).font(.caption).foregroundColor(.secondary).lineLimit(2)
             }
             if let date = encounter.date {
-                Text(Self.formatDate(date)).font(.caption2).foregroundColor(.secondary)
+                Text(PatientDate.day(date)).font(.caption2).foregroundColor(.secondary)
             }
         }
         .padding(.vertical, 4)
-    }
-
-    /// Format ISO-8601 datetime to "Apr 8, 2026"
-    private static func formatDate(_ iso: String) -> String {
-        let isoFormatter = ISO8601DateFormatter()
-        isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = isoFormatter.date(from: iso) {
-            return date.formatted(date: .abbreviated, time: .omitted)
-        }
-        isoFormatter.formatOptions = [.withInternetDateTime]
-        if let date = isoFormatter.date(from: iso) {
-            return date.formatted(date: .abbreviated, time: .omitted)
-        }
-        // Try plain date "yyyy-MM-dd"
-        let df = DateFormatter()
-        df.dateFormat = "yyyy-MM-dd"
-        df.locale = Locale(identifier: "en_US_POSIX")
-        if let date = df.date(from: String(iso.prefix(10))) {
-            df.dateFormat = "MMM d, yyyy"
-            return df.string(from: date)
-        }
-        return String(iso.prefix(10))
-    }
-}
-
-// MARK: - After Visit Summary Card
-
-struct AfterVisitSummaryCard: View {
-    let summary: AfterVisitSummaryDTO
-    @State private var isExpanded = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // Header
-            Button(action: { withAnimation { isExpanded.toggle() } }) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(summary.dischargingProviderName ?? "provider".localized).font(.headline)
-                        if let hospital = summary.hospitalName {
-                            Text(hospital).font(.caption).foregroundColor(.secondary)
-                        }
-                        if let date = summary.dischargeDate ?? summary.dischargeTime {
-                            Text(Self.formatDate(date)).font(.caption2).foregroundColor(.secondary)
-                        }
-                    }
-                    Spacer()
-                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                        .foregroundColor(.secondary)
-                }
-            }
-            .buttonStyle(.plain)
-
-            if summary.pendingSignature == true { Text("patient_summary_pending".localized) }
-            if isExpanded {
-                Divider()
-
-                if let diag = summary.dischargeDiagnosis, !diag.isEmpty {
-                    DetailRow(label: "diagnosis".localized, value: diag)
-                }
-
-                if let condition = summary.dischargeCondition {
-                    DetailRow(label: "screen_condition_at_discharge".localized, value: condition)
-                }
-
-                if let course = summary.hospitalCourse {
-                    DetailRow(label: "screen_hospital_course".localized, value: course)
-                }
-
-                if let instructions = summary.followUpInstructions {
-                    DetailRow(label: "screen_follow_up_instructions".localized, value: instructions)
-                }
-
-                if let activity = summary.activityRestrictions {
-                    DetailRow(label: "screen_activity_restrictions".localized, value: activity)
-                }
-
-                if let diet = summary.dietInstructions {
-                    DetailRow(label: "screen_diet_instructions".localized, value: diet)
-                }
-
-                if let warnings = summary.warningSigns {
-                    DetailRow(label: "edu_cat_warning_signs".localized, value: warnings)
-                }
-
-                if let meds = summary.medicationReconciliation, !meds.isEmpty {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("medications".localized).font(.caption).bold().foregroundColor(.secondary)
-                        ForEach(meds.indices, id: \.self) { i in
-                            let med = meds[i]
-                            Text("• \([med.medicationName, med.dosage, med.frequency, med.action].compactMap { $0 }.joined(separator: " — "))")
-                                .font(.subheadline)
-                        }
-                    }
-                }
-
-                if let appts = summary.followUpAppointments, !appts.isEmpty {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("screen_follow_up_appointments".localized).font(.caption).bold().foregroundColor(.secondary)
-                        ForEach(appts.indices, id: \.self) { i in
-                            let appt = appts[i]
-                            Text("• \([appt.providerName, appt.specialty, appt.appointmentDate.map(RecordDateTime.day)].compactMap { $0 }.joined(separator: " — "))")
-                                .font(.subheadline)
-                        }
-                    }
-                }
-
-                if let notes = summary.additionalNotes, !notes.isEmpty {
-                    DetailRow(label: "additional_notes".localized, value: notes)
-                }
-            }
-        }
-        .padding(.vertical, 4)
-    }
-
-    private static func formatDate(_ iso: String) -> String {
-        let isoFormatter = ISO8601DateFormatter()
-        isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = isoFormatter.date(from: iso) {
-            return date.formatted(date: .abbreviated, time: .omitted)
-        }
-        isoFormatter.formatOptions = [.withInternetDateTime]
-        if let date = isoFormatter.date(from: iso) {
-            return date.formatted(date: .abbreviated, time: .omitted)
-        }
-        let df = DateFormatter()
-        df.dateFormat = "yyyy-MM-dd"
-        df.locale = Locale(identifier: "en_US_POSIX")
-        if let date = df.date(from: String(iso.prefix(10))) {
-            df.dateFormat = "MMM d, yyyy"
-            return df.string(from: date)
-        }
-        return String(iso.prefix(10))
-    }
-}
-
-private struct DetailRow: View {
-    let label: String
-    let value: String
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.caption).bold().foregroundColor(.secondary)
-            Text(value).font(.subheadline)
-        }
     }
 }
 
 @MainActor
 final class VisitHistoryViewModel: ObservableObject {
     @Published var encounters: [EncounterDTO] = []
-    @Published var summaries: [AfterVisitSummaryDTO] = []
     @Published var isLoading = false
 
-    func loadAll() async {
+    func load() async {
         isLoading = true
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { @MainActor in
-                self.encounters = await (try? APIClient.shared.get(APIEndpoints.encounters)) ?? []
-            }
-            group.addTask { @MainActor in
-                self.summaries = await (try? APIClient.shared.get(APIEndpoints.afterVisitSummaries)) ?? []
-            }
-        }
+        encounters = await (try? APIClient.shared.get(APIEndpoints.encounters)) ?? []
         isLoading = false
     }
 }

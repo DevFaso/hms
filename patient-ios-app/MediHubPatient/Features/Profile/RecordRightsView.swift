@@ -143,11 +143,11 @@ private struct RecordRequestRow: View {
             if let reason = row.purpose { Text(reason) }
             if row.requestKind == "CORRECTION", let description = row.scopeDescription { Text(description) }
             if let note = row.decisionNote { Text("rr_decision".localized + " " + note) }
-            if let date = row.decidedAt { Text(date) }
+            if let date = row.decidedAt { Text(PatientDate.dayTime(date)) }
             if let name = row.decidedByName { Text(name) }
             if row.copyDownloadable == true { ApprovedRecordCopyButton(id: row.id) }
             if row.copyDownloadable == true, let date = row.copyAvailableUntil {
-                Text("rr_download_until".localized + " " + date)
+                Text("rr_download_until".localized + " " + PatientDate.dayTime(date))
             } else if row.copyDownloadable == false { Text("rr_copy_expired".localized) }
         }
     }

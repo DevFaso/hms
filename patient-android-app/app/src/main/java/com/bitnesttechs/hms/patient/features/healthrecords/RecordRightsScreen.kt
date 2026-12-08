@@ -1,6 +1,7 @@
 package com.bitnesttechs.hms.patient.features.healthrecords
 
 import androidx.compose.foundation.layout.*
+import com.bitnesttechs.hms.patient.core.time.PatientDates
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -113,14 +114,14 @@ fun RecordRightsScreen(vm: RecordRightsModel = hiltViewModel(), back: () -> Unit
                         else -> null
                     }
                     Text(status?.let { stringResource(it) } ?: row.status)
-                    Text(row.requestedOn)
-                    row.dueOn?.let { Text(stringResource(R.string.rr_target) + " " + it) }
+                    Text(PatientDates.dateTime(row.requestedOn))
+                    row.dueOn?.let { Text(stringResource(R.string.rr_target) + " " + PatientDates.dateTime(it)) }
                     row.purpose?.let { Text(it) }
                     if (row.requestKind == "CORRECTION") row.scopeDescription?.let { Text(it) }
                     row.decisionNote?.let { Text(stringResource(R.string.rr_decision) + " " + it) }
-                    listOfNotNull(row.decidedAt, row.decidedByName).forEach { Text(it) }
+                    listOfNotNull(row.decidedAt?.let { PatientDates.dateTime(it) }, row.decidedByName).forEach { Text(it) }
                     if (row.copyDownloadable == true) ApprovedRecordCopyButton(row.id, vm::downloadCopy)
-                    if (row.copyDownloadable == true) row.copyAvailableUntil?.let { Text(stringResource(R.string.rr_download_until) + " " + it) }
+                    if (row.copyDownloadable == true) row.copyAvailableUntil?.let { Text(stringResource(R.string.rr_download_until) + " " + PatientDates.dateTime(it)) }
                     if (row.copyDownloadable == false) Text(stringResource(R.string.rr_copy_expired))
                 }
             }

@@ -50,4 +50,30 @@ class BrandContrastTest {
     fun `the light teal is a fill, never light-surface text`() {
         assertTrue(contrast(BrandPrimaryLight, Color.White) < 4.5)
     }
+
+    /**
+     * A highlighted row (an unread notification, the primary clinician's card)
+     * is a container role with ITS content role, in both themes. The unread
+     * notification row used to be the fixed light tint under the theme's text
+     * colour: white on pale teal in the dark theme.
+     */
+    @Test
+    fun `a highlighted row and a plain row are readable in the light and the dark theme`() {
+        for ((name, scheme) in listOf("light" to LightColorScheme, "dark" to DarkColorScheme)) {
+            assertAA("$name: text on a highlighted row", scheme.onPrimaryContainer, scheme.primaryContainer)
+            assertAA("$name: text on a plain row", scheme.onSurface, scheme.surface)
+            assertAA("$name: secondary text on a plain row", scheme.onSurfaceVariant, scheme.surface)
+            assertAA("$name: secondary text on a tile", scheme.onSurfaceVariant, scheme.surfaceVariant)
+            assertAA("$name: text on a tile", scheme.onSurface, scheme.surfaceVariant)
+            assertAA("$name: the icon on its chip", scheme.onPrimary, scheme.primary)
+        }
+        // What the dark theme used to draw: the light tint under white text.
+        assertTrue(contrast(DarkColorScheme.onSurface, BrandSoft) < 4.5)
+    }
+
+    @Test
+    fun `the blue of a low lab result is readable on both surfaces`() {
+        assertAA("low on the light surface", StatusLowOnLight, LightColorScheme.surface)
+        assertAA("low on the dark surface", StatusLowOnDark, DarkColorScheme.surface)
+    }
 }

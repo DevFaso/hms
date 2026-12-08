@@ -17,7 +17,7 @@ struct PublishedSlot: Decodable, Identifiable, Equatable {
             reason: why.isEmpty ? nil : why, notes: note.isEmpty ? nil : note)
     }
     var label: String {
-        [String(startTime.prefix(5)) + " - " + String(endTime.prefix(5)), staffName].compactMap { $0 }.joined(separator: " / ")
+        [PatientDate.time(startTime) + " - " + PatientDate.time(endTime), staffName].compactMap { $0 }.joined(separator: " / ")
     }
 }
 

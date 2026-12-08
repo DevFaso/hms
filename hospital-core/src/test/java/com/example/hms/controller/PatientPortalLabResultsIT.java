@@ -275,7 +275,9 @@ class PatientPortalLabResultsIT extends BaseIT {
             .andExpect(jsonPath("$.data[0].released").value(true))
             .andExpect(jsonPath("$.data[0].value").value(PRELIMINARY_VALUE))
             .andExpect(jsonPath("$.data[0].unit").value("g/dL"))
-            .andExpect(jsonPath("$.data[0].notes").value(PRELIMINARY_NOTES))
+            // The lab's internal note and the technologist stay with the staff (data minimisation).
+            .andExpect(jsonPath("$.data[0].notes").doesNotExist())
+            .andExpect(jsonPath("$.data[0].performedBy").doesNotExist())
             // B18 - no configured range to grade against, so the analyzer's H decides.
             .andExpect(jsonPath("$.data[0].status").value("ABNORMAL_HIGH"));
     }

@@ -24,9 +24,7 @@ import com.bitnesttechs.hms.patient.ui.theme.BrandPrimary
 import com.bitnesttechs.hms.patient.ui.theme.ErrorRed
 import com.bitnesttechs.hms.patient.ui.theme.WarningOrange
 import kotlinx.coroutines.launch
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
+import com.bitnesttechs.hms.patient.core.time.PatientDates
 import java.util.Locale
 
 /**
@@ -139,11 +137,32 @@ fun SharingPrivacyScreen(onBack: () -> Unit = {}, viewModel: SharingPrivacyViewM
     }
 }
 
+/**
+ * The web asks before re-opening the record to other hospitals (QA CX-010:
+ * one click used to do it). Same question, same two answers.
+ */
+@Composable
+private fun RevokeConfirmDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.sharing_revoke_confirm)) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.confirm)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
+    )
+}
+
 /* ── Opt-out ── */
 
 @Composable
 private fun OptOutCard(state: SharingPrivacyViewModel.UiState, viewModel: SharingPrivacyViewModel) {
     val optedOut = state.optedOut
+    var askRevoke by remember { mutableStateOf(false) }
+    if (askRevoke) {
+        RevokeConfirmDialog(
+            onConfirm = { askRevoke = false; viewModel.revokeOptOut() },
+            onDismiss = { askRevoke = false }
+        )
+    }
     Card(
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(
@@ -177,26 +196,39 @@ private fun OptOutCard(state: SharingPrivacyViewModel.UiState, viewModel: Sharin
                 }
                 else -> {
                     val mayChange = state.rights?.canChange(optedOut) == true
-                    if (!mayChange) Text(stringResource(if (state.rights == null) R.string.sharing_rights_unknown else R.string.sharing_requires_guardian))
                     val optedOutAt = state.optOut?.optedOutAt
                     Text(
-                        if (optedOut) stringResource(R.string.sharing_opt_out_status_on, formatDate(optedOutAt))
+                        if (optedOut) stringResource(R.string.sharing_opt_out_status_on, PatientDates.date(optedOutAt))
                         else stringResource(R.string.sharing_opt_out_status_off),
                         style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium
                     )
-                    if (optedOut) {
-                        OutlinedButton(onClick = { viewModel.revokeOptOut() }, enabled = mayChange && !state.optOutSaving) {
-                            if (state.optOutSaving) {
-                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                                Spacer(Modifier.width(8.dp))
+                    // As on the web, an action the account may not take is not
+                    // offered at all; the notice below says why and who does it.
+                    if (mayChange) {
+                        if (optedOut) {
+                            OutlinedButton(onClick = { askRevoke = true }, enabled = !state.optOutSaving) {
+                                if (state.optOutSaving) {
+                                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                                Text(stringResource(R.string.sharing_opt_out_disable))
                             }
-                            Text(stringResource(R.string.sharing_opt_out_disable))
+                        } else {
+                            Button(
+                                onClick = { viewModel.openOptOutForm() }, enabled = !state.optOutSaving,
+                                colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary)
+                            ) { Text(stringResource(R.string.sharing_opt_out_enable)) }
                         }
-                    } else {
-                        Button(
-                            onClick = { viewModel.openOptOutForm() }, enabled = mayChange && !state.optOutSaving,
-                            colors = ButtonDefaults.buttonColors(containerColor = BrandPrimary)
-                        ) { Text(stringResource(R.string.sharing_opt_out_enable)) }
+                    }
+                    val notice = SharingLabels.minorNotice(state.rights)
+                        ?: if (mayChange) null
+                        else if (state.rights == null) R.string.sharing_rights_unknown
+                        else R.string.sharing_requires_guardian
+                    notice?.let {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
+                            Icon(Icons.Default.Info, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(it), style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                     Text(stringResource(R.string.sharing_opt_out_own_hospital_note), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -294,15 +326,23 @@ private fun DisclosureRow(entry: DisclosureEntryDto) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(entry.actor ?: stringResource(R.string.sharing_actor_unknown), fontWeight = FontWeight.Medium,
                     style = MaterialTheme.typography.bodyMedium)
+                // Every access says under which role it was made, or that none
+                // was recorded; a relative is named by their relationship below.
+                val role = if (SharingLabels.showsRole(entry)) {
+                    roleLabel(entry.actorRole) ?: stringResource(R.string.sharing_role_not_recorded)
+                } else null
                 val parts = listOfNotNull(
-                    stringResource(categoryLabel(entry.category)),
-                    roleLabel(entry.actorRole),
+                    stringResource(SharingLabels.category(entry.category)),
+                    role,
                     entry.hospitalName?.takeIf { it.isNotBlank() }
                 )
                 Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                     color = if (emergency) ErrorRed else MaterialTheme.colorScheme.onSurfaceVariant)
+                familyLines(entry).forEach {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 entry.timestamp?.let {
-                    Text(formatDateTime(it), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(PatientDates.dateTime(it), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -321,30 +361,60 @@ private fun StateCard(icon: ImageVector, tint: Color, title: String, body: Strin
     }
 }
 
+/**
+ * What the web adds under a family row: to whom a result was released and its
+ * category (never its value), or how the relative who read is related, which
+ * part they opened and the access they read under.
+ */
+@Composable
+private fun familyLines(entry: DisclosureEntryDto): List<String> {
+    val relationship = entry.recipientRelationship?.takeIf { it.isNotBlank() }?.let { raw ->
+        SharingLabels.relationship(raw)?.let { stringResource(it) } ?: humanise(raw)
+    }
+    return when (entry.category) {
+        SharingLabels.CATEGORY_RELEASED_TO_FAMILY -> {
+            val recipient = entry.recipientName?.takeIf { it.isNotBlank() }
+            val to = if (recipient != null) {
+                stringResource(R.string.sharing_released_to, recipient) + (relationship?.let { " ($it)" } ?: "")
+            } else stringResource(R.string.sharing_released_to_unnamed)
+            val category = SharingLabels.resultCategory(entry.resultCategory)
+                ?.let { stringResource(R.string.sharing_result_category, stringResource(it)) }
+            listOf(listOfNotNull(to, category).joinToString(" · "))
+        }
+        SharingLabels.CATEGORY_FAMILY_ACCESS -> {
+            val section = SharingLabels.familySection(entry.accessedSection)
+                ?.let { stringResource(R.string.sharing_family_section_read, stringResource(it)) }
+            val read = listOfNotNull(relationship, section).joinToString(" · ").takeIf { it.isNotEmpty() }
+            val grant = SharingLabels.familyGrant(entry)?.let { res ->
+                listOfNotNull(
+                    stringResource(res, PatientDates.date(entry.grantGivenAt), PatientDates.date(entry.grantEndedAt)),
+                    if (entry.grantVerifiedParentOrGuardian == true) stringResource(R.string.sharing_grant_verified_parent) else null,
+                    stringResource(if (entry.grantGivenAtDesk == true) R.string.sharing_grant_origin_desk else R.string.sharing_grant_origin_portal)
+                ).joinToString(" · ")
+            }
+            listOfNotNull(read, grant)
+        }
+        else -> emptyList()
+    }
+}
+
+private fun humanise(code: String): String =
+    code.replace('_', ' ').lowercase(Locale.getDefault()).replaceFirstChar { it.titlecase(Locale.getDefault()) }
+
 private fun categoryIcon(category: String?): ImageVector = when (category) {
     "EMERGENCY_ACCESS" -> Icons.Default.Emergency
     "SHARED_WITH_PROVIDER" -> Icons.Default.Share
     "INSURANCE" -> Icons.Default.AccountBalance
     "COPY_RELEASED" -> Icons.Default.Download
     "IDENTITY_CHANGE" -> Icons.Default.CallMerge
+    "RELEASED_TO_FAMILY", "FAMILY_ACCESS" -> Icons.Default.FamilyRestroom
     else -> Icons.Default.Visibility
-}
-
-/** An unknown or absent category gets the neutral label, never the raw enum name. */
-private fun categoryLabel(category: String?): Int = when (category) {
-    "EMERGENCY_ACCESS" -> R.string.sharing_category_emergency_access
-    "TREATMENT_ACCESS" -> R.string.sharing_category_treatment_access
-    "SHARED_WITH_PROVIDER" -> R.string.sharing_category_shared_with_provider
-    "INSURANCE" -> R.string.sharing_category_insurance
-    "COPY_RELEASED" -> R.string.sharing_category_copy_released
-    "IDENTITY_CHANGE" -> R.string.sharing_category_identity_change
-    else -> R.string.sharing_category_unknown
 }
 
 /** The web's bareRole + enumLabel('role'): strip `ROLE_`, translate the known roles, humanise the rest. */
 @Composable
 private fun roleLabel(raw: String?): String? {
-    val bare = raw?.trim()?.removePrefix("ROLE_")?.takeIf { it.isNotBlank() && it != "UNKNOWN" } ?: return null
+    val bare = SharingLabels.bareRole(raw) ?: return null
     val resId = when (bare.uppercase(Locale.ROOT)) {
         "ACCOUNTANT" -> R.string.role_accountant
         "ADMIN" -> R.string.role_admin
@@ -375,17 +445,5 @@ private fun roleLabel(raw: String?): String? {
         "USER" -> R.string.role_user
         else -> null
     }
-    return if (resId != null) stringResource(resId)
-    else bare.replace('_', ' ').lowercase(Locale.getDefault()).replaceFirstChar { it.titlecase(Locale.getDefault()) }
+    return if (resId != null) stringResource(resId) else humanise(bare)
 }
-
-/** "2026-09-21T10:15:00" in the device's medium date + short time style; the raw text when it does not parse. */
-private fun formatDateTime(iso: String): String = runCatching {
-    LocalDateTime.parse(iso.take(19)).format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(Locale.getDefault()))
-}.getOrDefault(iso)
-
-private fun formatDate(iso: String?): String = iso?.let { text ->
-    runCatching {
-        LocalDateTime.parse(text.take(19)).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.getDefault()))
-    }.getOrDefault(text.take(10))
-} ?: ""

@@ -1,9 +1,7 @@
 package com.bitnesttechs.hms.patient.features.messages
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -11,7 +9,8 @@ import java.util.Locale
 
 /**
  * The inbox printed `lastMessageTimestamp` verbatim ("2026-09-19T10:30:00").
- * It is now a localized, relative label in each of the app's languages.
+ * It is now a relative label: the time as HH:mm and the date as dd/MM/yyyy in
+ * every language (r95-m item 2), the weekday as a word in the app language.
  */
 class ChatTimeTest {
 
@@ -26,12 +25,11 @@ class ChatTimeTest {
         ChatTime.inboxLabel(raw, now, locale, yesterday, utc)
 
     @Test
-    fun `today is the local short time, never the wire string`() {
+    fun `today is the 24-hour time in every language, never the wire string`() {
         assertEquals("10:30", inbox("2026-09-26T10:30:00", fr))
         assertEquals("10:30", inbox("2026-09-26T10:30:00", es))
-        val english = inbox("2026-09-26T10:30:00", en)!!
-        assertTrue(english, english.startsWith("10:30") && english.contains("AM"))
-        assertFalse(english.contains("T"))
+        assertEquals("10:30", inbox("2026-09-26T10:30:00", en))
+        assertEquals("08:05", inbox("2026-09-26T08:05:00", en))
     }
 
     @Test
@@ -49,12 +47,10 @@ class ChatTimeTest {
     }
 
     @Test
-    fun `older messages show a localized date`() {
-        assertEquals("19 sept. 2025", inbox("2025-09-19T10:30:00", fr))
-        val english = inbox("2025-09-19T10:30:00", en)!!
-        assertTrue(english, english.contains("2025") && english.contains("Sep"))
-        val spanish = inbox("2025-09-19T10:30:00", es)!!
-        assertTrue(spanish, spanish.startsWith("19") && spanish.contains("sept") && spanish.contains("2025"))
+    fun `older messages show the date as dd-MM-yyyy in every language`() {
+        assertEquals("19/09/2025", inbox("2025-09-19T10:30:00", fr))
+        assertEquals("19/09/2025", inbox("2025-09-19T10:30:00", en))
+        assertEquals("19/09/2025", inbox("2025-09-19T10:30:00", es))
     }
 
     @Test
@@ -74,7 +70,7 @@ class ChatTimeTest {
     @Test
     fun `a bubble shows the time today and the date with the time otherwise`() {
         assertEquals("10:30", ChatTime.bubbleLabel("2026-09-26T10:30:00", now, fr, utc))
-        val older = ChatTime.bubbleLabel("2026-09-20T10:30:00", now, fr, utc)!!
-        assertTrue(older, older.contains("20 sept. 2026") && older.contains("10:30"))
+        assertEquals("20/09/2026 10:30", ChatTime.bubbleLabel("2026-09-20T10:30:00", now, fr, utc))
+        assertEquals("20/09/2026 22:30", ChatTime.bubbleLabel("2026-09-20T22:30:00", now, en, utc))
     }
 }

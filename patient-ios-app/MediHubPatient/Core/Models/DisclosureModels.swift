@@ -16,10 +16,27 @@ struct DisclosureEntryDTO: Decodable, Identifiable {
     let timestamp: String?
     let actorRole: String?
     let hospitalName: String?
-    /// EMERGENCY_ACCESS, TREATMENT_ACCESS, SHARED_WITH_PROVIDER, INSURANCE, COPY_RELEASED, IDENTITY_CHANGE.
+    /// EMERGENCY_ACCESS, TREATMENT_ACCESS, SHARED_WITH_PROVIDER, INSURANCE, COPY_RELEASED, IDENTITY_CHANGE,
+    /// RELEASED_TO_FAMILY, FAMILY_ACCESS.
     let category: String?
     /// True when the record went to someone outside the treating team.
     let externalDisclosure: Bool?
+    /// On a result released to the family: who received it, and how they
+    /// are related to the patient (PARENT, LEGAL_GUARDIAN). Absent elsewhere.
+    let recipientName: String?
+    let recipientRelationship: String?
+    /// The category of the released result (HIV), never its value.
+    let resultCategory: String?
+    /// On a family-access read: the part of the record opened (MEDICATIONS, RECORDS, …).
+    let accessedSection: String?
+    /// On a family-access read: the patient's own grant it was made under,
+    /// as it stands today (ACTIVE, EXPIRED, REVOKED), when it was given and
+    /// when it was withdrawn or ended.
+    let grantStatus: String?
+    let grantGivenAt: String?
+    let grantEndedAt: String?
+    let grantVerifiedParentOrGuardian: Bool?
+    let grantGivenAtDesk: Bool?
 
     /// Audit ids are UUIDs; a row without one still needs a stable identity for the list.
     var id: String { rawId ?? "\(actor ?? "")|\(timestamp ?? "")|\(category ?? "")" }
@@ -28,6 +45,8 @@ struct DisclosureEntryDTO: Decodable, Identifiable {
         case rawId = "id"
         case actor, eventType, entityType, resourceId, description, status, timestamp
         case actorRole, hospitalName, category, externalDisclosure
+        case recipientName, recipientRelationship, resultCategory, accessedSection
+        case grantStatus, grantGivenAt, grantEndedAt, grantVerifiedParentOrGuardian, grantGivenAtDesk
     }
 }
 

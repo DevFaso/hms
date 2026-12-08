@@ -59,6 +59,7 @@ class PatientLabResultServiceImplTest {
     @Mock private com.example.hms.service.recordaccess.CrossHospitalReachRecorder reachRecorder;
     @Mock private com.example.hms.repository.LabSpecimenRepository labSpecimenRepository;
 
+    @Mock private com.example.hms.service.recordaccess.ProxyRecordFilter proxyRecordFilter;
     @InjectMocks private PatientLabResultServiceImpl service;
 
     private UUID patientId, hospitalId;
@@ -274,6 +275,56 @@ class PatientLabResultServiceImplTest {
         assertThat(row.getValue()).isEqualTo("5.0");
         assertThat(row.getUnit()).isEqualTo("mg/dL");
         assertThat(row.getReferenceRange()).isEqualTo("3.9 - 6.1 mg/dL");
+        // Data minimisation: the laboratory's internal comment and the technologist stay with the staff.
+        assertThat(row.getNotes()).isNull();
+        assertThat(row.getPerformedBy()).isNull();
+    }
+
+    /** A released row with the laboratory's comment and the technologist, as the patient-facing reads get it. */
+    private LabResult releasedGlucoseWithLabNote() {
+        LabResult lr = unreleasedGlucoseWithEverything();
+        lr.setReleased(true);
+        Staff orderer = new Staff();
+        User doctor = new User(); doctor.setFirstName("Awa"); doctor.setLastName("Ordering");
+        orderer.setUser(doctor);
+        lr.getLabOrder().setOrderingStaff(orderer);
+        Hospital resulting = new Hospital(); resulting.setId(hospitalId); resulting.setName("Clinique Test");
+        lr.getLabOrder().setHospital(resulting);
+        lenient().when(labResultMapper.toResponseDTO(lr)).thenReturn(new LabResultResponseDTO());
+        return lr;
+    }
+
+    private static void assertNoLabNoteNorTechnologist(PatientLabResultResponseDTO row) {
+        assertThat(row.isReleased()).isTrue();
+        assertThat(row.getValue()).isEqualTo("5.0");
+        assertThat(row.getNotes()).as("the laboratory's internal comment").isNull();
+        assertThat(row.getPerformedBy()).as("the technologist's name").isNull();
+        assertThat(row.getOrderedBy()).as("the ordering clinician stays").isNotBlank();
+        assertThat(row.getHospitalName()).as("the resulting hospital stays").isEqualTo("Clinique Test");
+    }
+
+    @Test void portal_releasedRow_carriesNeitherTheLabNoteNorTheTechnologist_onEveryPatientRead() {
+        LabResult lr = releasedGlucoseWithLabNote();
+        givenTheOnlyRowIs(lr);
+
+        assertNoLabNoteNorTechnologist(service.getLabResultsForPatientPortal(patientId, null, 10).get(0));
+        assertNoLabNoteNorTechnologist(service.getLabResultsForPatientPortal(patientId, 0, 10).get(0));
+    }
+
+    @Test void proxy_releasedRow_carriesNeitherTheLabNoteNorTheTechnologist_onEveryProxyRead() {
+        LabResult lr = releasedGlucoseWithLabNote();
+        givenTheOnlyRowIs(lr);
+        when(proxyRecordFilter.labResults()).thenReturn(r -> true);
+
+        assertNoLabNoteNorTechnologist(service.getLabResultsForProxy(patientId, 10).get(0));
+        assertNoLabNoteNorTechnologist(service.getLabResultsForProxy(patientId, 0, 10).get(0));
+    }
+
+    @Test void staff_releasedRow_keepsTheLabNoteAndTheTechnologist() {
+        LabResult lr = releasedGlucoseWithLabNote();
+        givenTheOnlyStaffRowIs(lr);
+
+        PatientLabResultResponseDTO row = service.getLabResultsForPatient(patientId, hospitalId, 10).get(0);
         assertThat(row.getNotes()).isEqualTo("preliminary — repeat requested");
         assertThat(row.getPerformedBy()).isEqualTo("Tech Nician");
     }

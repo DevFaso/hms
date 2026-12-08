@@ -700,6 +700,48 @@ describe('PatientPortalService lab result pages (QA D1213)', () => {
     expect(page?.hasMore).toBeFalse();
   });
 
+  it('r95-m: reads every page for the trend, 99 rows at a time, with the test code', () => {
+    let all: LabResultSummary[] | undefined;
+    let truncated: boolean | undefined;
+    service.getAllMyLabResults().subscribe((history) => {
+      all = history.items;
+      truncated = history.truncated;
+    });
+    const first = httpMock.expectOne((r) => r.url === '/me/patient/lab-results');
+    expect(first.request.params.get('offset')).toBe('0');
+    expect(first.request.params.get('limit')).toBe('100');
+    first.flush({ data: Array.from({ length: 100 }, (_, i) => row(i)) });
+    const second = httpMock.expectOne((r) => r.url === '/me/patient/lab-results');
+    expect(second.request.params.get('offset')).toBe('99');
+    second.flush({ data: [{ ...row(99), testCode: 'K', unitMismatch: true }, row(100)] });
+    expect(all?.length).toBe(101);
+    expect(all?.[99].testCode).toBe('K');
+    expect(all?.[99].rangeNotComparable).toBeTrue();
+    expect(all?.[100].rangeNotComparable).toBeFalse();
+    expect(truncated).toBeFalse();
+  });
+
+  it('r95-m: a history that stops at the cap says it was truncated', () => {
+    let history: { items: LabResultSummary[]; truncated: boolean } | undefined;
+    service.getAllMyLabResults(1).subscribe((h) => (history = h));
+    httpMock
+      .expectOne((r) => r.url === '/me/patient/lab-results')
+      .flush({ data: Array.from({ length: 100 }, (_, i) => row(i)) });
+    // One page was allowed: no second read, and the cut is reported.
+    httpMock.expectNone((r) => r.url === '/me/patient/lab-results');
+    expect(history?.items.length).toBe(99);
+    expect(history?.truncated).toBeTrue();
+  });
+
+  it('r95-m: a failed page fails the whole history read', () => {
+    let failed = false;
+    service.getAllMyLabResults().subscribe({ error: () => (failed = true) });
+    httpMock
+      .expectOne((r) => r.url === '/me/patient/lab-results')
+      .flush({ message: 'x' }, { status: 500, statusText: 'Server Error' });
+    expect(failed).toBeTrue();
+  });
+
   it('does not swallow a failure (the page shows it, never an empty list)', () => {
     let failed = false;
     service.getMyLabResultsPage(0).subscribe({ error: () => (failed = true) });
