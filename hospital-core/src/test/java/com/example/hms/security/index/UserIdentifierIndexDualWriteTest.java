@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -26,6 +27,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The write path, with real commits: an account saved through the repository carries its index entries
@@ -211,6 +213,39 @@ class UserIdentifierIndexDualWriteTest {
         assertThat(fixture.columns(sameMail)).containsEntry("search_index_key_id", "legacy")
             .containsEntry("email_bidx", BlindIndex.of(Label.USER_EMAIL, "awa.udw8@example.org"));
         assertThat(fixture.tokens(sameMail)).isEqualTo(UserIndexFixture.expectedTokens("legacy", "mariam", "zongo"));
+    }
+
+    @Test
+    @DisplayName("an indexed account that moves onto another account's number loses its entries and its tokens together")
+    void anAccountThatStopsBeingIndexedLosesItsTokens() {
+        fixture.user("Awa", "Kaboré", "+22670001021", "awa.udw10@example.org");
+        UUID mariam = fixture.user("Mariam", "Sawadogo", "+22670001022", "mariam.udw10@example.org");
+        assertThat(fixture.tokens(mariam)).isNotEmpty();
+
+        change(mariam, user -> user.setPhoneNumber("0022670001021"));
+
+        assertThat(fixture.columns(mariam).values()).containsOnlyNulls();
+        assertThat(fixture.tokens(mariam)).as("no token outlives the entries").isEmpty();
+    }
+
+    @Test
+    @DisplayName("with the switch on, a write that would leave an account unindexed is refused, and the row stays as it was")
+    void aConflictIsRefusedOnceIdentifiersAreEncrypted() {
+        fixture.user("Awa", "Kaboré", "+22670001023", "awa.udw11@example.org");
+        // Saved while identifiers are readable: unindexed, found on its columns.
+        UUID twin = fixture.user("Mariam", "Sawadogo", "+22670001024", "AWA.UDW11@example.org");
+        fixture.enter(State.ENCRYPTED);
+
+        assertThatThrownBy(() -> change(twin, user -> user.setPasswordHash("another-hash")))
+            .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> fixture.user("Issa", "Ouédraogo", "0022670001023", "issa.udw11@example.org"))
+            .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThat(fixture.stored(twin, "email")).as("not written encrypted and unfindable")
+            .isEqualTo("AWA.UDW11@example.org");
+        assertThat(fixture.stored(twin, "password_hash")).isEqualTo("hashed-password");
+        assertThat(fixture.stored(twin, "phone_number")).isEqualTo("+22670001024");
+        assertThat(users.existsByEmail("issa.udw11@example.org")).isFalse();
     }
 
     @Test

@@ -83,7 +83,8 @@ public class UserSearchTokenListener implements PostInsertEventListener, PostUpd
         return false;
     }
 
-    private static void queue(SharedSessionContractImplementor session, UUID userId) {
+    /** Has the account's tokens made again from its row just before the transaction commits. */
+    static void queue(SharedSessionContractImplementor session, UUID userId) {
         BeforeCompletionCallback rewrite = completing -> completing.doWork(connection -> rewrite(connection, userId));
         session.getTransactionCompletionCallbacks().registerCallback(rewrite);
     }

@@ -1,7 +1,9 @@
 package com.example.hms.security.index;
 
 import com.example.hms.model.User;
+import com.example.hms.security.IdentifierEncryptionSwitch;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.exception.ConstraintViolationException;
 import org.hibernate.event.spi.PreInsertEvent;
 import org.hibernate.event.spi.PreInsertEventListener;
 import org.hibernate.event.spi.PreUpdateEvent;
@@ -10,7 +12,9 @@ import org.hibernate.persister.entity.EntityPersister;
 
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.Objects;
+import java.util.UUID;
 
 /**
  * Keeps an account writable when another account already holds one of its unique index entries.
@@ -24,6 +28,11 @@ import java.util.Objects;
  * <b>unindexed</b>, exactly as a row was before the index, and is still found by the comparison of its
  * columns. Signing in, a password change or any other save of such an account goes through.
  *
+ * <p>That holds while identifiers are stored readable. With {@code app.encryption.identifiers.enabled}
+ * on, the columns of an unindexed row would be written encrypted and nothing could find the account
+ * again, so the write is refused instead: the identifier index run must report no conflict before the
+ * switch is turned on.
+ *
  * <p>The check runs on the transaction's own connection, so it also sees a row the same transaction has
  * written. An entry the row already held when it was loaded is not checked again.
  */
@@ -35,6 +44,9 @@ public class UserEntryConflictListener implements PreInsertEventListener, PreUpd
     private static final String PHONE = "phoneE164Bidx";
     private static final String NAME = "nameBidx";
     private static final String KEY_ID = "searchIndexKeyId";
+
+    /** The SQL state of a unique violation. */
+    private static final String UNIQUE_VIOLATION = "23505";
 
     private static final String EMAIL_HELD =
         "SELECT 1 FROM \"security\".users WHERE email_bidx = ? AND id <> ? FETCH FIRST 1 ROWS ONLY";
@@ -66,10 +78,20 @@ public class UserEntryConflictListener implements PreInsertEventListener, PreUpd
         if (state[keyId] == null) {
             return;
         }
-        boolean taken = heldByAnother(session, EMAIL_HELD, state, loaded, email, keyId, id)
-            || heldByAnother(session, PHONE_HELD, state, loaded, phone, keyId, id);
-        if (!taken) {
+        boolean emailTaken = heldByAnother(session, EMAIL_HELD, state, loaded, email, keyId, id);
+        if (!emailTaken && !heldByAnother(session, PHONE_HELD, state, loaded, phone, keyId, id)) {
             return;
+        }
+        if (IdentifierEncryptionSwitch.isOn()) {
+            // An unindexed row is found on its columns, and these would be written encrypted: nothing
+            // could find the account again. The write is refused, as the unique index would refuse it,
+            // and reaches the caller as that refusal does (a data integrity violation).
+            String index = emailTaken ? "uq_user_email_bidx" : "uq_user_phone_e164_bidx";
+            throw new ConstraintViolationException(index, new SQLException(index, UNIQUE_VIOLATION), index);
+        }
+        if (loaded != null && loaded[keyId] != null) {
+            // The row was indexed and stops being so: its tokens go with its entries, at commit.
+            UserSearchTokenListener.queue(session, (UUID) id);
         }
         // What is written is the state; the entity is kept in step with it.
         for (int index : new int[] {email, phone, persister.getPropertyIndex(NAME), keyId}) {
