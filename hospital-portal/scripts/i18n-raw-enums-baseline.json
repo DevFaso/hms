@@ -157,6 +157,8 @@
     "src/app/patient-portal/my-family-access/proxy-data-viewer/proxy-data-viewer.component.html::l.result",
     "src/app/patient-portal/my-family-access/proxy-data-viewer/proxy-data-viewer.component.html::m.frequency",
     "src/app/patient-portal/my-lab-results/my-lab-results.component.html::lab.result",
+    "src/app/patient-portal/my-lab-results/patient-lab-range-bar.component.ts::lab().result",
+    "src/app/patient-portal/my-lab-results/patient-lab-trend.component.ts::p.result",
     "src/app/patient-portal/my-medical-history/my-medical-history.component.html::item.outcome",
     "src/app/patient-portal/my-medical-history/my-medical-history.component.html::item.relationship",
     "src/app/patient-portal/my-medical-history/my-medical-history.component.html::item.severity",
