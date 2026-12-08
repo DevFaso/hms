@@ -200,4 +200,66 @@ class EncounterMapperCodeTest {
             kept, null, null, null, null, null);
         assertThat(kept.getChiefComplaint()).isEqualTo("Toux");
     }
+
+    @Test
+    void thePatientsVisitCarriesNoStaffOnlyField_andTheStaffReadKeepsThem() {
+        // Data minimisation: /me/patient/encounters and a patient's GET /encounters/{id}.
+        com.example.hms.model.User clinician = new com.example.hms.model.User();
+        clinician.setId(UUID.randomUUID());
+        clinician.setFirstName("Awa"); clinician.setLastName("Clinicienne");
+        clinician.setEmail("clinicienne@example.test"); clinician.setPhoneNumber("+22600000000");
+        com.example.hms.model.Staff staff = new com.example.hms.model.Staff();
+        staff.setId(UUID.randomUUID());
+        staff.setUser(clinician);
+        com.example.hms.model.Patient patient = new com.example.hms.model.Patient();
+        patient.setId(UUID.randomUUID());
+        patient.setEmail("patient@example.test"); patient.setPhoneNumberPrimary("+22611111111");
+        com.example.hms.model.Hospital hospital = new com.example.hms.model.Hospital();
+        hospital.setId(UUID.randomUUID()); hospital.setName("Clinique Test");
+        com.example.hms.model.Department department = new com.example.hms.model.Department();
+        department.setId(UUID.randomUUID()); department.setName("Médecine générale");
+        com.example.hms.model.Appointment appointment = new com.example.hms.model.Appointment();
+        appointment.setId(UUID.randomUUID());
+        appointment.setReason("Contrôle"); appointment.setNotes("NOTE-ACCUEIL");
+        Encounter visit = new Encounter();
+        visit.setId(UUID.randomUUID());
+        visit.setStaff(staff); visit.setPatient(patient); visit.setHospital(hospital);
+        visit.setDepartment(department); visit.setAppointment(appointment);
+        visit.setEncounterType(com.example.hms.enums.EncounterType.values()[0]);
+        visit.setStatus(com.example.hms.enums.EncounterStatus.values()[0]);
+        visit.setEncounterDate(java.time.LocalDateTime.now());
+        visit.setNotes("NOTE-INTERNE"); visit.setChiefComplaint("Toux");
+        visit.setDeskChiefComplaint("NOTE-ACCUEIL"); visit.setEsiScore(3); visit.setRoomAssignment("Box 4");
+        EncounterMapper mapper = new EncounterMapper();
+
+        EncounterResponseDTO staffRead = mapper.toEncounterResponseDTO(visit);
+        assertThat(staffRead.getNotes()).isEqualTo("NOTE-INTERNE");
+        assertThat(staffRead.getEsiScore()).isEqualTo(3);
+        assertThat(staffRead.getRoomAssignment()).isEqualTo("Box 4");
+        assertThat(staffRead.getStaffEmail()).isEqualTo("clinicienne@example.test");
+        assertThat(staffRead.getAppointmentNotes()).isEqualTo("NOTE-ACCUEIL");
+
+        EncounterResponseDTO portal = mapper.toPatientPortalEncounterResponseDTO(visit);
+        assertThat(portal.getNotes()).isNull();
+        assertThat(portal.getAppointmentNotes()).isNull();
+        assertThat(portal.getDeskChiefComplaint()).isNull();
+        assertThat(portal.getEsiScore()).isNull();
+        assertThat(portal.getRoomAssignment()).isNull();
+        assertThat(portal.getStaffId()).isNull();
+        assertThat(portal.getStaffUserId()).isNull();
+        assertThat(portal.getStaffEmail()).isNull();
+        assertThat(portal.getStaffPhoneNumber()).isNull();
+        assertThat(portal.getPatientEmail()).isNull();
+        assertThat(portal.getPatientPhoneNumber()).isNull();
+        assertThat(portal.toString()).doesNotContain("NOTE-INTERNE").doesNotContain("NOTE-ACCUEIL");
+        // What the web visits page shows.
+        assertThat(portal.getStaffName()).isEqualTo("Awa Clinicienne");
+        assertThat(portal.getHospitalName()).isEqualTo("Clinique Test");
+        assertThat(portal.getDepartmentName()).isEqualTo("Médecine générale");
+        assertThat(portal.getAppointmentReason()).isEqualTo("Contrôle");
+        assertThat(portal.getChiefComplaint()).isEqualTo("Toux");
+        assertThat(portal.getEncounterType()).isNotNull();
+        assertThat(portal.getEncounterDate()).isNotNull();
+        assertThat(portal.getStatus()).isNotNull();
+    }
 }
