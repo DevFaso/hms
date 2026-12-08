@@ -128,7 +128,8 @@ public class EncounterMapper {
         dto.setNote(com.example.hms.service.support.PatientSafeView.encounterNote(
             toEncounterNoteResponseDTO(e.getLatestSignedEncounterNote())));
         dto.setNotePendingSignature(e.hasNoteAwaitingSignature());
-        return dto;
+        // Data minimisation: the staff-only fields of the visit stay on the staff read.
+        return com.example.hms.service.support.PatientSafeView.encounter(dto);
     }
 
     private void populatePatient(EncounterResponseDTO dto, Patient p) {
