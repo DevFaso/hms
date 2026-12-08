@@ -187,11 +187,12 @@ Nothing reads these yet: searches are unchanged. With no index key configured no
 
 The coverage rows are the second indexed table (migration V533): every `clinical.patient_insurances` row
 that is created or updated gets an index entry of its policy number in `policy_number_bidx` (the entry
-names its key itself; there are no tokens). **These entries are read**: with an index key configured,
-the lookups of a patient's policy by its number take the rows that hold one of the number's entries, or
-no entry yet, and then compare the stored number itself, the whole number whatever its case, as before.
-So a lookup answers the same with and without an index key, and while the run below is still filling
-the entries. With no index key the lookups are the SQL comparisons they always were.
+names its key itself; there are no tokens). **Nothing reads these entries yet either.** With an index
+key configured, the lookups of a patient's policy by its number take the patient's coverage rows in
+their scope and compare the stored number itself, the whole number whatever its case, as before. So a
+lookup answers the same with and without an index key, and whatever the state of the entries: missing,
+out of date, or made under a key that has left the ring. With no index key the lookups are the SQL
+comparisons they always were.
 
 The same migration lets the insurance identifiers be stored encrypted behind
 `APP_ENCRYPTION_IDENTIFIERS_ENABLED`: the policy number, group number and subscriber name of a coverage,
@@ -252,7 +253,9 @@ back.
 
 - **A build from before the identifier indexes** (migration V530) can be redeployed: it ignores the
   index columns and the token table. It also does not keep them up to date, so patients it creates or
-  updates are left without entries, or with the entries of their former values. Nothing reads them
+  updates are left without entries, or with the entries of their former values. The same holds for the
+  coverage rows and `policy_number_bidx` (migration V533): the policy lookups compare the stored number
+  and never the entry, so they answer correctly in the meantime. Nothing reads the entries
   until the indexed search ships. After coming back to a build with the indexes, check `outOfDate` and
   `notIndexed` in the usage report and let the rebuild run (startup, or the endpoint) until both are 0
   **before** any search is switched to the indexes.

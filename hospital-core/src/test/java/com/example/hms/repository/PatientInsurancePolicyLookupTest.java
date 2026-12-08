@@ -47,20 +47,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The six lookups of a patient's policy by its number answer the same whether the number is compared in
- * SQL (no index key), read through its blind index (an index key), or stored encrypted as well (the
- * switch on): the whole number, whatever its case, within the lookup's own scope.
+ * SQL (no index key), compared as stored over the patient's rows (an index key), or stored encrypted as
+ * well (the switch on): the whole number, whatever its case, within the lookup's own scope. The row's
+ * index entry is written but never decides an answer.
  */
 @DataJpaTest
 @ActiveProfiles("test")
 @Import(EncryptionKeyHolder.class)
-@DisplayName("Policy lookups: the same answer with no index key, through the blind index, and encrypted")
+@DisplayName("Policy lookups: the same answer with no index key, with an index key, and encrypted")
 class PatientInsurancePolicyLookupTest {
 
     /** How the policy number is stored and looked up. */
     enum Mode {
         /** No index key, nothing encrypted: today's behaviour. */
         COMPARED_IN_SQL,
-        /** An index key: the lookups read the blind index. The number is stored readable. */
+        /** An index key: the lookups compare the stored number of the patient's rows. Stored readable. */
         INDEXED,
         /** An index key and the switch on: the number is stored encrypted. */
         ENCRYPTED
@@ -392,28 +393,104 @@ class PatientInsurancePolicyLookupTest {
                 awa.getId(), hospitalA.getId(), "Mutuelle Faso", "POL-123/A")).map(PatientInsurance::getId).contains(id);
     }
 
+    @ParameterizedTest
+    @EnumSource(Mode.class)
+    @DisplayName("a number changed without its entry being made again is found by the new number, not the old")
+    void aRowWhoseEntryIsOutOfDateIsFound(Mode mode) {
+        enter(mode);
+        UUID id = coverage(awa, deskA, "CNAM", "Mutuelle Faso", "CNAM-12").getId();
+        em.flush();
+        em.clear();
+        String entryBefore = stored("policy_number_bidx", id);
+        // What a build that does not index, or a statement run by hand, leaves behind.
+        jdbc.update("UPDATE clinical.patient_insurances SET policy_number = ? WHERE id = ?", "CNAM-012", id);
+        assertThat(stored("policy_number_bidx", id)).isEqualTo(entryBefore);
+        UUID patient = awa.getId();
+        UUID a = hospitalA.getId();
+
+        assertThat(insurances
+            .findFirstByPatient_IdAndAssignment_Hospital_IdAndPayerCodeIgnoreCaseAndPolicyNumberIgnoreCase(
+                patient, a, "CNAM", "cnam-012")).map(PatientInsurance::getId).contains(id);
+        assertThat(insurances
+            .findFirstByPatient_IdAndAssignment_Hospital_IdAndProviderNameIgnoreCaseAndPolicyNumberIgnoreCase(
+                patient, a, "Mutuelle Faso", "CNAM-012")).map(PatientInsurance::getId).contains(id);
+        assertThat(insurances.existsByPatient_IdAndPolicyNumberIgnoreCaseAndAssignment_Hospital_Id(
+            patient, "CNAM-012", a)).isTrue();
+        assertThat(insurances.existsByPatient_IdAndPayerCodeIgnoreCaseAndPolicyNumberIgnoreCase(
+            patient, "CNAM", "CNAM-012")).isTrue();
+        assertThat(insurances.existsByPatient_IdAndPayerCodeIgnoreCaseAndPolicyNumberIgnoreCase(
+            patient, "CNAM", "CNAM-12")).as("the former number").isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(Mode.class)
+    @DisplayName("an untagged row whose entry is out of date is found by its new number")
+    void anUntaggedRowWhoseEntryIsOutOfDateIsFound(Mode mode) {
+        enter(mode);
+        UUID id = coverage(awa, null, "SONAR", "Sonar Vie", "ZX 900").getId();
+        em.flush();
+        em.clear();
+        jdbc.update("UPDATE clinical.patient_insurances SET policy_number = ? WHERE id = ?", "ZX 901", id);
+
+        assertThat(insurances
+            .findFirstByPatient_IdAndAssignmentIsNullAndProviderNameIgnoreCaseAndPolicyNumberIgnoreCase(
+                awa.getId(), "Sonar Vie", "zx 901")).map(PatientInsurance::getId).contains(id);
+        assertThat(insurances
+            .findFirstByPatient_IdAndAssignmentIsNullAndPayerCodeIgnoreCaseAndPolicyNumberIgnoreCase(
+                awa.getId(), "SONAR", "zx 901")).map(PatientInsurance::getId).contains(id);
+        assertThat(insurances
+            .findFirstByPatient_IdAndAssignmentIsNullAndPayerCodeIgnoreCaseAndPolicyNumberIgnoreCase(
+                awa.getId(), "SONAR", "ZX 900")).isEmpty();
+    }
+
     @Test
-    @DisplayName("with an index key the lookup reads the entry: a row holding another number's entry is not a candidate")
-    void theLookupReadsTheIndex() {
+    @DisplayName("a row whose entry was made under an index key no longer in the ring is still found")
+    void aRowOnAKeyNoLongerInTheRingIsFound() {
         enter(Mode.INDEXED);
         UUID id = coverage(awa, deskA, "CNAM", "Mutuelle Faso", "Pol-123/A").getId();
         em.flush();
         em.clear();
         jdbc.update("UPDATE clinical.patient_insurances SET policy_number_bidx = ? WHERE id = ?",
-            InsurancePolicyIndex.entry("AUTRE-1"), id);
+            "retired.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", id);
 
         assertThat(insurances
             .findFirstByPatient_IdAndAssignment_Hospital_IdAndPayerCodeIgnoreCaseAndPolicyNumberIgnoreCase(
-                awa.getId(), hospitalA.getId(), "CNAM", "Pol-123/A")).isEmpty();
-        // And the entry alone never decides: the stored number does.
-        assertThat(insurances
-            .findFirstByPatient_IdAndAssignment_Hospital_IdAndPayerCodeIgnoreCaseAndPolicyNumberIgnoreCase(
-                awa.getId(), hospitalA.getId(), "CNAM", "AUTRE-1")).isEmpty();
+                awa.getId(), hospitalA.getId(), "CNAM", "pol-123/a")).map(PatientInsurance::getId).contains(id);
+        assertThat(insurances.existsByPatient_IdAndPolicyNumberIgnoreCaseAndAssignment_Hospital_Id(
+            awa.getId(), "Pol-123/A", hospitalA.getId())).isTrue();
+    }
 
-        enter(Mode.COMPARED_IN_SQL);
+    @ParameterizedTest
+    @EnumSource(Mode.class)
+    @DisplayName("a null payer code matches the rows that have none, and a null insurer name matches no row")
+    void aNullPayerCodeOrInsurerName(Mode mode) {
+        enter(mode);
+        UUID freeText = coverage(awa, deskA, null, "Mutuelle Faso", "AB-1").getId();
+        UUID untagged = coverage(awa, null, null, "Sonar Vie", "ZX 900").getId();
+        coverage(awa, deskA, "CNAM", "Mutuelle Faso", "CN-5");
+        em.flush();
+        em.clear();
+        UUID patient = awa.getId();
+        UUID a = hospitalA.getId();
+
+        assertThat(insurances.existsByPatient_IdAndPayerCodeIgnoreCaseAndPolicyNumberIgnoreCase(
+            patient, null, "ab-1")).isTrue();
+        assertThat(insurances.existsByPatient_IdAndPayerCodeIgnoreCaseAndPolicyNumberIgnoreCase(
+            patient, null, "CN-5")).as("that row has a payer code").isFalse();
         assertThat(insurances
             .findFirstByPatient_IdAndAssignment_Hospital_IdAndPayerCodeIgnoreCaseAndPolicyNumberIgnoreCase(
-                awa.getId(), hospitalA.getId(), "CNAM", "Pol-123/A")).map(PatientInsurance::getId).contains(id);
+                patient, a, null, "AB-1")).map(PatientInsurance::getId).contains(freeText);
+        assertThat(insurances
+            .findFirstByPatient_IdAndAssignmentIsNullAndPayerCodeIgnoreCaseAndPolicyNumberIgnoreCase(
+                patient, null, "zx 900")).map(PatientInsurance::getId).contains(untagged);
+        assertThat(insurances
+            .findFirstByPatient_IdAndAssignment_Hospital_IdAndProviderNameIgnoreCaseAndPolicyNumberIgnoreCase(
+                patient, a, null, "AB-1")).isEmpty();
+        assertThat(insurances
+            .findFirstByPatient_IdAndAssignmentIsNullAndProviderNameIgnoreCaseAndPolicyNumberIgnoreCase(
+                patient, null, "ZX 900")).isEmpty();
+        assertThat(insurances.existsByPatient_IdAndPolicyNumberIgnoreCaseAndAssignment_Hospital_Id(
+            patient, null, a)).isFalse();
     }
 
     @Test

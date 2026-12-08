@@ -10,7 +10,6 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -20,15 +19,18 @@ import java.util.UUID;
  * A policy number can be stored encrypted, and an encrypted value cannot be compared in SQL. So each of
  * the six lookups keyed on a policy number has two forms, and picks one:
  * <ul>
- *   <li><b>An index key is configured</b>: the lookup reads the blind index. It takes the patient's rows
- *       in its scope that hold one of the number's index entries, or no entry yet, and keeps the row
- *       whose stored number is the one looked up ({@link InsurancePolicyIndex}).</li>
+ *   <li><b>An index key is configured</b> (numbers may be stored encrypted): the lookup takes the
+ *       patient's rows in its scope and keeps the row whose stored number is the one looked up
+ *       ({@link InsurancePolicyIndex#same}). A patient holds a handful of coverage rows, so the stored
+ *       number itself is compared, never the row's index entry: an entry that is missing, out of date or
+ *       made under another key changes nothing to the answer.</li>
  *   <li><b>No index key</b> (nothing is indexed, nothing is encrypted): the lookup is the derived query
  *       it always was, named {@code ...ComparedInSql...}.</li>
  * </ul>
- * Both forms answer the same: the whole number, whatever its case. Callers use the six lookups; the
+ * Both forms answer the same: the whole number, whatever its case, and a {@code null} payer code or
+ * insurer name matches the rows that have none. Callers use the six lookups; the
  * {@code ...ComparedInSql...} and {@code policy...} methods are their two forms and are called from here
- * only.
+ * only. The {@code policy_number_bidx} entry is still written and rebuilt; nothing here reads it.
  */
 @Repository
 public interface PatientInsuranceRepository extends JpaRepository<PatientInsurance, UUID> {
@@ -61,8 +63,7 @@ public interface PatientInsuranceRepository extends JpaRepository<PatientInsuran
             return findFirstComparedInSqlByPatient_IdAndAssignment_Hospital_IdAndProviderNameIgnoreCaseAndPolicyNumberIgnoreCase(
                 patientId, hospitalId, providerName, policyNumber);
         }
-        return holding(policyCandidatesAtHospitalByProviderName(patientId, hospitalId, providerName,
-            InsurancePolicyIndex.candidates(policyNumber)), policyNumber);
+        return holding(policyCandidatesAtHospitalByProviderName(patientId, hospitalId, providerName), policyNumber);
     }
 
     Optional<PatientInsurance> findFirstComparedInSqlByPatient_IdAndAssignment_Hospital_IdAndProviderNameIgnoreCaseAndPolicyNumberIgnoreCase(
@@ -72,12 +73,12 @@ public interface PatientInsuranceRepository extends JpaRepository<PatientInsuran
         select i from PatientInsurance i
          where i.patient.id = :patientId
            and i.assignment.hospital.id = :hospitalId
-           and upper(i.providerName) = upper(cast(:providerName as string))
-           and (i.policyNumberBidx in :entries or i.policyNumberBidx is null)
+           and ((cast(:providerName as string) is null and i.providerName is null)
+                or upper(i.providerName) = upper(cast(:providerName as string)))
         """)
     List<PatientInsurance> policyCandidatesAtHospitalByProviderName(
         @Param("patientId") UUID patientId, @Param("hospitalId") UUID hospitalId,
-        @Param("providerName") String providerName, @Param("entries") Collection<String> entries);
+        @Param("providerName") String providerName);
 
     /** QA D1590: the same policy recorded for the patient but tagged to no hospital yet. */
     default Optional<PatientInsurance> findFirstByPatient_IdAndAssignmentIsNullAndProviderNameIgnoreCaseAndPolicyNumberIgnoreCase(
@@ -86,8 +87,7 @@ public interface PatientInsuranceRepository extends JpaRepository<PatientInsuran
             return findFirstComparedInSqlByPatient_IdAndAssignmentIsNullAndProviderNameIgnoreCaseAndPolicyNumberIgnoreCase(
                 patientId, providerName, policyNumber);
         }
-        return holding(policyCandidatesUntaggedByProviderName(patientId, providerName,
-            InsurancePolicyIndex.candidates(policyNumber)), policyNumber);
+        return holding(policyCandidatesUntaggedByProviderName(patientId, providerName), policyNumber);
     }
 
     Optional<PatientInsurance> findFirstComparedInSqlByPatient_IdAndAssignmentIsNullAndProviderNameIgnoreCaseAndPolicyNumberIgnoreCase(
@@ -97,12 +97,11 @@ public interface PatientInsuranceRepository extends JpaRepository<PatientInsuran
         select i from PatientInsurance i
          where i.patient.id = :patientId
            and i.assignment is null
-           and upper(i.providerName) = upper(cast(:providerName as string))
-           and (i.policyNumberBidx in :entries or i.policyNumberBidx is null)
+           and ((cast(:providerName as string) is null and i.providerName is null)
+                or upper(i.providerName) = upper(cast(:providerName as string)))
         """)
     List<PatientInsurance> policyCandidatesUntaggedByProviderName(
-        @Param("patientId") UUID patientId, @Param("providerName") String providerName,
-        @Param("entries") Collection<String> entries);
+        @Param("patientId") UUID patientId, @Param("providerName") String providerName);
 
     Optional<PatientInsurance> findByIdAndAssignment_Hospital_Id(UUID id, UUID hospitalId);
 
@@ -122,7 +121,7 @@ public interface PatientInsuranceRepository extends JpaRepository<PatientInsuran
             return existsComparedInSqlByPatient_IdAndAssignment_Hospital_IdAndPolicyNumberIgnoreCase(patientId,
                 hospitalId, policyNumber);
         }
-        return policyNumbersAtHospital(patientId, hospitalId, InsurancePolicyIndex.candidates(policyNumber)).stream()
+        return policyNumbersAtHospital(patientId, hospitalId).stream()
             .anyMatch(stored -> InsurancePolicyIndex.same(stored, policyNumber));
     }
 
@@ -135,10 +134,8 @@ public interface PatientInsuranceRepository extends JpaRepository<PatientInsuran
         select i.policyNumber from PatientInsurance i
          where i.patient.id = :patientId
            and i.assignment.hospital.id = :hospitalId
-           and (i.policyNumberBidx in :entries or i.policyNumberBidx is null)
         """)
-    List<String> policyNumbersAtHospital(@Param("patientId") UUID patientId, @Param("hospitalId") UUID hospitalId,
-                                         @Param("entries") Collection<String> entries);
+    List<String> policyNumbersAtHospital(@Param("patientId") UUID patientId, @Param("hospitalId") UUID hospitalId);
 
     Optional<PatientInsurance> findByPatient_IdAndPrimaryTrueAndAssignment_Hospital_Id(UUID patientId,
                                                                                        UUID hospitalId);
@@ -190,8 +187,7 @@ public interface PatientInsuranceRepository extends JpaRepository<PatientInsuran
             return findFirstComparedInSqlByPatient_IdAndAssignment_Hospital_IdAndPayerCodeIgnoreCaseAndPolicyNumberIgnoreCase(
                 patientId, hospitalId, payerCode, policyNumber);
         }
-        return holding(policyCandidatesAtHospitalByPayerCode(patientId, hospitalId, payerCode,
-            InsurancePolicyIndex.candidates(policyNumber)), policyNumber);
+        return holding(policyCandidatesAtHospitalByPayerCode(patientId, hospitalId, payerCode), policyNumber);
     }
 
     Optional<PatientInsurance> findFirstComparedInSqlByPatient_IdAndAssignment_Hospital_IdAndPayerCodeIgnoreCaseAndPolicyNumberIgnoreCase(
@@ -201,12 +197,12 @@ public interface PatientInsuranceRepository extends JpaRepository<PatientInsuran
         select i from PatientInsurance i
          where i.patient.id = :patientId
            and i.assignment.hospital.id = :hospitalId
-           and upper(i.payerCode) = upper(cast(:payerCode as string))
-           and (i.policyNumberBidx in :entries or i.policyNumberBidx is null)
+           and ((cast(:payerCode as string) is null and i.payerCode is null)
+                or upper(i.payerCode) = upper(cast(:payerCode as string)))
         """)
     List<PatientInsurance> policyCandidatesAtHospitalByPayerCode(
         @Param("patientId") UUID patientId, @Param("hospitalId") UUID hospitalId,
-        @Param("payerCode") String payerCode, @Param("entries") Collection<String> entries);
+        @Param("payerCode") String payerCode);
 
     /** The same policy recorded for the patient but tagged to no hospital yet. */
     default Optional<PatientInsurance> findFirstByPatient_IdAndAssignmentIsNullAndPayerCodeIgnoreCaseAndPolicyNumberIgnoreCase(
@@ -215,8 +211,7 @@ public interface PatientInsuranceRepository extends JpaRepository<PatientInsuran
             return findFirstComparedInSqlByPatient_IdAndAssignmentIsNullAndPayerCodeIgnoreCaseAndPolicyNumberIgnoreCase(
                 patientId, payerCode, policyNumber);
         }
-        return holding(policyCandidatesUntaggedByPayerCode(patientId, payerCode,
-            InsurancePolicyIndex.candidates(policyNumber)), policyNumber);
+        return holding(policyCandidatesUntaggedByPayerCode(patientId, payerCode), policyNumber);
     }
 
     Optional<PatientInsurance> findFirstComparedInSqlByPatient_IdAndAssignmentIsNullAndPayerCodeIgnoreCaseAndPolicyNumberIgnoreCase(
@@ -226,12 +221,11 @@ public interface PatientInsuranceRepository extends JpaRepository<PatientInsuran
         select i from PatientInsurance i
          where i.patient.id = :patientId
            and i.assignment is null
-           and upper(i.payerCode) = upper(cast(:payerCode as string))
-           and (i.policyNumberBidx in :entries or i.policyNumberBidx is null)
+           and ((cast(:payerCode as string) is null and i.payerCode is null)
+                or upper(i.payerCode) = upper(cast(:payerCode as string)))
         """)
     List<PatientInsurance> policyCandidatesUntaggedByPayerCode(
-        @Param("patientId") UUID patientId, @Param("payerCode") String payerCode,
-        @Param("entries") Collection<String> entries);
+        @Param("patientId") UUID patientId, @Param("payerCode") String payerCode);
 
     /** Whether the patient holds this policy of this payer, at any hospital: an answer, never a row. */
     default boolean existsByPatient_IdAndPayerCodeIgnoreCaseAndPolicyNumberIgnoreCase(
@@ -240,7 +234,7 @@ public interface PatientInsuranceRepository extends JpaRepository<PatientInsuran
             return existsComparedInSqlByPatient_IdAndPayerCodeIgnoreCaseAndPolicyNumberIgnoreCase(patientId, payerCode,
                 policyNumber);
         }
-        return policyNumbersByPayerCode(patientId, payerCode, InsurancePolicyIndex.candidates(policyNumber)).stream()
+        return policyNumbersByPayerCode(patientId, payerCode).stream()
             .anyMatch(stored -> InsurancePolicyIndex.same(stored, policyNumber));
     }
 
@@ -251,10 +245,9 @@ public interface PatientInsuranceRepository extends JpaRepository<PatientInsuran
     @Query("""
         select i.policyNumber from PatientInsurance i
          where i.patient.id = :patientId
-           and upper(i.payerCode) = upper(cast(:payerCode as string))
-           and (i.policyNumberBidx in :entries or i.policyNumberBidx is null)
+           and ((cast(:payerCode as string) is null and i.payerCode is null)
+                or upper(i.payerCode) = upper(cast(:payerCode as string)))
         """)
-    List<String> policyNumbersByPayerCode(@Param("patientId") UUID patientId, @Param("payerCode") String payerCode,
-                                          @Param("entries") Collection<String> entries);
+    List<String> policyNumbersByPayerCode(@Param("patientId") UUID patientId, @Param("payerCode") String payerCode);
 
 }
