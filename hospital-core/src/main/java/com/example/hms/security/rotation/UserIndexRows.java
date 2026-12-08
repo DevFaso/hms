@@ -9,7 +9,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -20,7 +19,7 @@ import java.util.UUID;
  *
  * <p>Constant statements, values bound. A row is never printed.
  */
-final class UserIndexRows implements IndexedTable {
+final class UserIndexRows {
 
     private static final String SELECT =
         "SELECT id, first_name, last_name, phone_number, email, email_bidx, phone_e164_bidx, name_bidx,"
@@ -62,38 +61,19 @@ final class UserIndexRows implements IndexedTable {
         this.fieldCipher = keyRings.cipher(EncryptedColumn.Family.FIELD);
     }
 
-    @Override
-    public String name() {
-        return IdentifierIndexUsageScanner.USERS;
-    }
-
-    @Override
-    public List<IndexedRow> rows(Object lastId, int limit) {
-        List<IndexedRow> rows = new ArrayList<>();
-        for (Row row : page(lastId, limit)) {
-            rows.add(new IndexedRow() {
-                @Override
-                public Object id() {
-                    return row.id();
-                }
-
-                @Override
-                public IndexWrite pending() {
-                    UserSearchIndex.Entries entries = entriesOf(row);
-                    return row.holds(entries) ? null : jdbc -> swap(jdbc, row, entries);
-                }
-            });
-        }
-        return rows;
-    }
-
-    private static boolean swap(JdbcTemplate jdbc, Row row, UserSearchIndex.Entries entries) {
-        int updated = jdbc.update(UPDATE, entries.emailBidx(), entries.phoneE164Bidx(), entries.nameBidx(),
+    /**
+     * Writes the entries where the row still holds the values that were read, then its tokens. To call
+     * in one transaction.
+     *
+     * @return {@code false} when the row was written meanwhile, and is left as it was written
+     */
+    boolean write(Row row, UserSearchIndex.Entries entries) {
+        int updated = jdbcTemplate.update(UPDATE, entries.emailBidx(), entries.phoneE164Bidx(), entries.nameBidx(),
             entries.keyId(), row.id(), row.firstName(), row.lastName(), row.phoneNumber(), row.email());
         if (updated == 0) {
             return false;
         }
-        jdbc.execute((ConnectionCallback<Void>) connection -> {
+        jdbcTemplate.execute((ConnectionCallback<Void>) connection -> {
             UserSearchTokenWriter.replace(connection, (UUID) row.id(), entries.keyId(), entries.tokens());
             return null;
         });

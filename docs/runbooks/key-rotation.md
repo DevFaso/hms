@@ -185,6 +185,24 @@ that is created or updated gets, in the same transaction:
 
 Nothing reads these yet: searches are unchanged. With no index key configured nothing is written.
 
+The coverage rows are the second indexed table (migration V533): every `clinical.patient_insurances` row
+that is created or updated gets an index entry of its policy number in `policy_number_bidx` (the entry
+names its key itself; there are no tokens). **Nothing reads these entries yet either.** With an index
+key configured, the lookups of a patient's policy by its number take the patient's coverage rows in
+their scope and compare the stored number itself, the whole number whatever its case, as before. So a
+lookup answers the same with and without an index key, and whatever the state of the entries: missing,
+out of date, or made under a key that has left the ring. With no index key the lookups are the SQL
+comparisons they always were.
+
+The same migration lets the insurance identifiers be stored encrypted behind
+`APP_ENCRYPTION_IDENTIFIERS_ENABLED`: the policy number, group number and subscriber name of a coverage,
+the guarantor's name, phone number, e-mail address and address, the record number and policy number
+kept on a bordereau line, and the member id and payer's answer of an eligibility check. With the switch
+on, a value is encrypted when its row is next written; a row already there stays as it is until then,
+and is read in either form. Turning the switch off again is safe for the same reason. The bordereau
+exports (CSV, PDF) and the invoice PDF read these values through the application and print them as
+before in both positions.
+
 Rows written before the key was set, rows on a key that is no longer the active one, and rows whose
 entries no longer match the values they hold, are indexed by one run:
 
@@ -205,6 +223,15 @@ with no cursor, and it also repairs a row whose name, phone number or e-mail add
 something that does not index: a build from before this feature (see Rolling back), or a statement
 run by hand. It writes a row only where it still holds the values that were read, and writes one
 audit event per run that found something. Running it twice in a row changes nothing the second time.
+
+The run goes through the patients, then the coverage rows, then the accounts (`security.users`,
+migration V532), within one row limit; its answer lists each table in which it found something.
+
+An account's e-mail address entry and phone number entry are unique. Where two accounts hold the same
+address once case is set aside, or one number written two ways, only one of them can be indexed: the run
+leaves the other as it is and counts it under `conflicts`, and the outcome is `INCOMPLETE`. Such
+accounts are resolved by hand (one of them changes its address or number), and the next run indexes
+them. `conflicts` must be 0 before `app.encryption.identifiers.enabled` is turned on.
 
 `GET /api/super-admin/encryption-keys/usage` reports, under `identifierIndexes`, per table: `rows`,
 `onActiveKey`, `onAnotherKey`, `notIndexed`, `outOfDate` (rows on the active key whose entries no
@@ -232,7 +259,9 @@ back.
 
 - **A build from before the identifier indexes** (migration V530) can be redeployed: it ignores the
   index columns and the token table. It also does not keep them up to date, so patients it creates or
-  updates are left without entries, or with the entries of their former values. Nothing reads them
+  updates are left without entries, or with the entries of their former values. The same holds for the
+  coverage rows and `policy_number_bidx` (migration V533): the policy lookups compare the stored number
+  and never the entry, so they answer correctly in the meantime. Nothing reads the entries
   until the indexed search ships. After coming back to a build with the indexes, check `outOfDate` and
   `notIndexed` in the usage report and let the rebuild run (startup, or the endpoint) until both are 0
   **before** any search is switched to the indexes.

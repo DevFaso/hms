@@ -3,15 +3,11 @@ package com.example.hms.security.rotation;
 import com.example.hms.security.crypto.EncryptionKeyRing;
 import com.example.hms.security.crypto.KeyRingCipher;
 import com.example.hms.security.index.PatientSearchIndex;
-import com.example.hms.security.index.PatientSearchTokenWriter;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 /**
  * Reads the patients page by page with what their index is made from and what index they hold, and
@@ -20,23 +16,13 @@ import java.util.UUID;
  *
  * <p>Constant statements, values bound. A row is never printed.
  */
-final class PatientIndexRows implements IndexedTable {
+final class PatientIndexRows {
 
     private static final String SELECT =
         "SELECT id, first_name, middle_name, last_name, phone_number_primary, phone_number_secondary, email,"
             + " email_bidx, phone_primary_e164_bidx, phone_primary_sub8_bidx, phone_secondary_e164_bidx,"
             + " phone_secondary_sub8_bidx, family_key_bidx, name_bidx, search_index_key_id"
             + " FROM clinical.patients";
-
-    /** Compare-and-swap: only where the row still holds the values that were read. */
-    private static final String UPDATE =
-        "UPDATE clinical.patients SET email_bidx = ?, phone_primary_e164_bidx = ?, phone_primary_sub8_bidx = ?,"
-            + " phone_secondary_e164_bidx = ?, phone_secondary_sub8_bidx = ?, family_key_bidx = ?, name_bidx = ?,"
-            + " search_index_key_id = ?"
-            + " WHERE id = ?"
-            + " AND first_name IS NOT DISTINCT FROM ? AND middle_name IS NOT DISTINCT FROM ?"
-            + " AND last_name IS NOT DISTINCT FROM ? AND phone_number_primary IS NOT DISTINCT FROM ?"
-            + " AND phone_number_secondary IS NOT DISTINCT FROM ? AND email IS NOT DISTINCT FROM ?";
 
     private static final String SELECT_FIRST = SELECT + " ORDER BY id LIMIT ?";
     private static final String SELECT_NEXT = SELECT + " WHERE id > ? ORDER BY id LIMIT ?";
@@ -68,47 +54,6 @@ final class PatientIndexRows implements IndexedTable {
         this.jdbcTemplate = jdbcTemplate;
         this.fieldRing = keyRings.ring(EncryptedColumn.Family.FIELD);
         this.fieldCipher = keyRings.cipher(EncryptedColumn.Family.FIELD);
-    }
-
-    @Override
-    public String name() {
-        return IdentifierIndexUsageScanner.PATIENTS;
-    }
-
-    @Override
-    public List<IndexedRow> rows(Object lastId, int limit) {
-        List<IndexedRow> rows = new ArrayList<>();
-        for (Row row : page(lastId, limit)) {
-            rows.add(new IndexedRow() {
-                @Override
-                public Object id() {
-                    return row.id();
-                }
-
-                @Override
-                public IndexWrite pending() {
-                    PatientSearchIndex.Entries entries = entriesOf(row);
-                    return row.holds(entries) ? null : jdbc -> swap(jdbc, row, entries);
-                }
-            });
-        }
-        return rows;
-    }
-
-    private static boolean swap(JdbcTemplate jdbc, Row row, PatientSearchIndex.Entries entries) {
-        int updated = jdbc.update(UPDATE, entries.emailBidx(), entries.phonePrimaryE164Bidx(),
-            entries.phonePrimarySub8Bidx(), entries.phoneSecondaryE164Bidx(),
-            entries.phoneSecondarySub8Bidx(), entries.familyKeyBidx(), entries.nameBidx(), entries.keyId(),
-            row.id(), row.firstName(), row.middleName(), row.lastName(), row.phonePrimary(),
-            row.phoneSecondary(), row.email());
-        if (updated == 0) {
-            return false;
-        }
-        jdbc.execute((ConnectionCallback<Void>) connection -> {
-            PatientSearchTokenWriter.replace(connection, (UUID) row.id(), entries.keyId(), entries.tokens());
-            return null;
-        });
-        return true;
     }
 
     /** The next page in id order, after {@code lastId} ({@code null} for the first page). */

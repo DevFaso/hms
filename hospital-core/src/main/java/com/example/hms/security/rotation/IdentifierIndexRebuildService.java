@@ -5,19 +5,20 @@ import com.example.hms.enums.AuditStatus;
 import com.example.hms.payload.dto.AuditEventRequestDTO;
 import com.example.hms.security.BlindIndex;
 import com.example.hms.security.crypto.EncryptionKeyRingException;
+import com.example.hms.security.index.PatientSearchIndex;
+import com.example.hms.security.index.PatientSearchTokenWriter;
 import com.example.hms.service.AuditEventLogService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,7 +27,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Builds the identifier indexes of the rows that do not carry them, up to date, under the active index
- * key. One run for three cases:
+ * key: the patients, then the coverage rows (the policy number), then the accounts ({@link UserIndexPass},
+ * which also counts the rows it must leave unindexed as conflicts). One run for three cases:
  * <ul>
  *   <li>rows written before an index key was configured (the backfill);</li>
  *   <li>rows indexed under a key that is no longer the active one (the rebuild of an index-key
@@ -35,7 +37,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *       address was changed by something that does not index: a build from before this code (after a
  *       revert), or a statement written by hand.</li>
  * </ul>
- * It goes over the patients, then over the accounts ({@code security.users}), within one row limit.
  * The run reads every row, makes its entries again from its values, and writes the rows that do not
  * hold exactly those entries.
  *
@@ -52,11 +53,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *       between is left as the application wrote it.</li>
  *   <li><b>Atomic per row</b>: a row's entries and its name search tokens are written in one
  *       transaction.</li>
- *   <li><b>Conflicts are left alone</b>: where an entry must be unique (an account's e-mail address,
- *       its phone number) and another row already holds it, the row stays unindexed and is counted
- *       under {@code conflicts}. Two accounts whose addresses differ only by case, or whose numbers are
- *       one number written two ways, are for a person to resolve; the run never chooses between
- *       them.</li>
  *   <li><b>Audited</b>: a run that found something writes one audit event with its counts.</li>
  * </ul>
  *
@@ -83,6 +79,18 @@ public class IdentifierIndexRebuildService {
 
     static final String AUDIT_ENTITY = "IDENTIFIER_INDEX";
 
+    private static final String PATIENTS = IdentifierIndexUsageScanner.PATIENTS;
+
+    /** Compare-and-swap: only where the row still holds the values that were read. */
+    private static final String UPDATE =
+        "UPDATE clinical.patients SET email_bidx = ?, phone_primary_e164_bidx = ?, phone_primary_sub8_bidx = ?,"
+            + " phone_secondary_e164_bidx = ?, phone_secondary_sub8_bidx = ?, family_key_bidx = ?, name_bidx = ?,"
+            + " search_index_key_id = ?"
+            + " WHERE id = ?"
+            + " AND first_name IS NOT DISTINCT FROM ? AND middle_name IS NOT DISTINCT FROM ?"
+            + " AND last_name IS NOT DISTINCT FROM ? AND phone_number_primary IS NOT DISTINCT FROM ?"
+            + " AND phone_number_secondary IS NOT DISTINCT FROM ? AND email IS NOT DISTINCT FROM ?";
+
     private final JdbcTemplate jdbcTemplate;
     private final PlatformTransactionManager transactionManager;
     private final KeyRings keyRings;
@@ -93,7 +101,7 @@ public class IdentifierIndexRebuildService {
 
     private final AtomicBoolean running = new AtomicBoolean();
 
-    /** The only table a run goes over, by name; every indexed table when {@code null}. Set by tests only. */
+    /** Set by a test only: the one table its runs go through. */
     private String onlyTable;
 
     @Autowired
@@ -123,6 +131,10 @@ public class IdentifierIndexRebuildService {
     IdentifierIndexRebuildService limitedTo(String tableName) {
         this.onlyTable = tableName;
         return this;
+    }
+
+    private boolean runs(String tableName) {
+        return onlyTable == null || onlyTable.equals(tableName);
     }
 
     /**
@@ -166,14 +178,40 @@ public class IdentifierIndexRebuildService {
             return IdentifierIndexReport.nothingDone(IdentifierIndexReport.Outcome.ALREADY_RUNNING);
         }
         try {
-            Pass pass = new Pass(BlindIndex.activeKeyId(), Math.clamp(maxRows, 1, HARD_MAX_ROWS));
-            pass.run();
-            IdentifierIndexReport report = pass.report();
+            PatientPass pass = new PatientPass(BlindIndex.activeKeyId(), Math.clamp(maxRows, 1, HARD_MAX_ROWS));
+            try {
+                if (runs(PATIENTS)) {
+                    pass.run();
+                }
+            } catch (RuntimeException ex) {
+                pass.stopped = true;
+                log.error("Identifier index rebuild of {} stopped ({})", PATIENTS, ex.getClass().getSimpleName());
+            }
+            // The coverage rows next, with what is left of the allowance. With none left the pass
+            // only finds out whether a row remains, so that a run never says COMPLETE over rows it
+            // did not look at.
+            InsurancePolicyIndexPass insurance = new InsurancePolicyIndexPass(
+                new InsurancePolicyIndexRows(jdbcTemplate, keyRings), pass.allowanceLeft(), scanCap, pass::pause);
+            if (runs(InsurancePolicyIndexRows.TABLE)) {
+                insurance.run();
+            }
+            // Then the accounts, the same way.
+            IdentifierIndexReport.TableResult coverage = insurance.result();
+            UserIndexPass users = new UserIndexPass(new UserIndexRows(jdbcTemplate, keyRings),
+                new TransactionTemplate(transactionManager),
+                (int) Math.max(0, pass.allowanceLeft() - coverage.indexed() - coverage.changedMeanwhile()), scanCap,
+                pass::pause);
+            if (runs(IdentifierIndexUsageScanner.USERS)) {
+                users.run();
+            }
+            IdentifierIndexReport report = IdentifierIndexReport.of(pass.activeKeyId,
+                pass.cutShort || insurance.cutShort() || users.cutShort(),
+                List.of(pass.result(), coverage, users.result()));
             log.info("Identifier index rebuild: outcome={}, keyId={}, examined={}, indexed={}, changedMeanwhile={},"
-                    + " unreadable={}, failed={}, conflicts={}", report.outcome(), report.activeKeyId(), report.examined(),
-                report.indexed(), report.changedMeanwhile(), report.unreadable(), report.failed(),
+                    + " unreadable={}, failed={}, conflicts={}", report.outcome(), report.activeKeyId(),
+                report.examined(), report.indexed(), report.changedMeanwhile(), report.unreadable(), report.failed(),
                 report.conflicts());
-            if (report.examined() > 0 || pass.stopped() || actorId != null) {
+            if (!report.tables().isEmpty() || actorId != null) {
                 audit(report, actorId);
             }
             return report;
@@ -182,72 +220,30 @@ public class IdentifierIndexRebuildService {
         }
     }
 
-    /** One table's counts within a run. */
-    private static final class Counts {
-        private final String table;
+    /** The pass over the patients, page by page, within a row budget. */
+    private final class PatientPass {
+        private final String activeKeyId;
+        private final int budget;
+        private final PatientIndexRows rows = new PatientIndexRows(jdbcTemplate, keyRings);
+        private final TransactionTemplate tx = new TransactionTemplate(transactionManager);
         private long examined;
         private long indexed;
         private long changed;
         private long unreadable;
         private long failed;
-        private long conflicts;
+        private boolean cutShort;
         private boolean stopped;
 
-        private Counts(String table) {
-            this.table = table;
-        }
-
-        private IdentifierIndexReport.TableResult result() {
-            return new IdentifierIndexReport.TableResult(table, examined, indexed, changed, unreadable, failed,
-                conflicts, stopped);
-        }
-    }
-
-    /** The pass over the indexed tables, one after the other, page by page, within one row budget. */
-    private final class Pass {
-        private final String activeKeyId;
-        private final int budget;
-        private final List<IndexedTable> tables;
-        private final TransactionTemplate tx = new TransactionTemplate(transactionManager);
-        private final List<Counts> done = new ArrayList<>();
-        private Counts counts;
-        private long examined;
-        private long written;
-        private boolean cutShort;
-
-        private Pass(String activeKeyId, int budget) {
+        private PatientPass(String activeKeyId, int budget) {
             this.activeKeyId = activeKeyId;
             this.budget = budget;
-            this.tables = List.of(new PatientIndexRows(jdbcTemplate, keyRings),
-                new UserIndexRows(jdbcTemplate, keyRings));
         }
 
-        /** A table whose pass stops on an error does not keep the next one from being indexed. */
         private void run() {
-            for (IndexedTable table : tables) {
-                if (onlyTable != null && !onlyTable.equals(table.name())) {
-                    continue;
-                }
-                counts = new Counts(table.name());
-                done.add(counts);
-                try {
-                    run(table);
-                } catch (RuntimeException ex) {
-                    counts.stopped = true;
-                    log.error("Identifier index rebuild of {} stopped ({})", table.name(),
-                        ex.getClass().getSimpleName());
-                }
-                if (cutShort) {
-                    return;
-                }
-            }
-        }
-
-        private void run(IndexedTable table) {
             Object lastId = null;
             while (true) {
-                List<IndexedTable.IndexedRow> page = table.rows(lastId, BATCH_SIZE);
-                for (IndexedTable.IndexedRow row : page) {
+                List<PatientIndexRows.Row> page = rows.page(lastId, BATCH_SIZE);
+                for (PatientIndexRows.Row row : page) {
                     if (!handle(row)) {
                         cutShort = true;
                         return;
@@ -266,54 +262,63 @@ public class IdentifierIndexRebuildService {
          *
          * @return {@code false} when the row is to index and the run has no allowance left for it
          */
-        private boolean handle(IndexedTable.IndexedRow row) {
-            IndexedTable.IndexWrite write;
+        private boolean handle(PatientIndexRows.Row row) {
+            PatientSearchIndex.Entries entries;
             try {
-                write = row.pending();
+                entries = rows.entriesOf(row);
             } catch (EncryptionKeyRingException ex) {
                 // Counted against the scan cap only: a row that cannot be read uses no allowance.
                 if (examined >= scanCap) {
                     return false;
                 }
                 examined++;
-                counts.examined++;
-                counts.unreadable++;
+                unreadable++;
                 return true;
             }
-            if (write == null) {
+            if (row.holds(entries)) {
                 return true;
             }
             // Only rows actually handled use the run's allowance; the scan cap bounds the rest.
-            if (written >= budget || examined >= scanCap) {
+            if (indexed + changed >= budget || examined >= scanCap) {
                 return false;
             }
             examined++;
-            counts.examined++;
-            index(write);
+            index(row, entries);
             return true;
         }
 
         /** One row, in one transaction: its entries where it is still as read, then its tokens. */
-        private void index(IndexedTable.IndexWrite write) {
+        private void index(PatientIndexRows.Row row, PatientSearchIndex.Entries entries) {
             try {
-                boolean swapped = Boolean.TRUE.equals(tx.execute(status -> write.apply(jdbcTemplate)));
-                written++;
-                if (swapped) {
-                    counts.indexed++;
+                boolean written = Boolean.TRUE.equals(tx.execute(status -> swap(row, entries)));
+                if (written) {
+                    indexed++;
                 } else {
-                    counts.changed++;
+                    changed++;
                 }
-            } catch (DataIntegrityViolationException ex) {
-                // Another row already holds an entry that is unique (the same e-mail address or phone
-                // number once normalised). The row stays as it was, not indexed: to resolve by hand.
-                counts.conflicts++;
             } catch (RuntimeException ex) {
                 // The first failure names its cause; the count is in the report.
-                if (counts.failed++ == 0) {
-                    log.warn("Identifier index rebuild: a row of {} was not written ({})", counts.table,
+                if (failed++ == 0) {
+                    log.warn("Identifier index rebuild: a row of {} was not written ({})", PATIENTS,
                         ex.getClass().getSimpleName());
                 }
             }
+        }
+
+        private boolean swap(PatientIndexRows.Row row, PatientSearchIndex.Entries entries) {
+            int updated = jdbcTemplate.update(UPDATE, entries.emailBidx(), entries.phonePrimaryE164Bidx(),
+                entries.phonePrimarySub8Bidx(), entries.phoneSecondaryE164Bidx(),
+                entries.phoneSecondarySub8Bidx(), entries.familyKeyBidx(), entries.nameBidx(), entries.keyId(),
+                row.id(), row.firstName(), row.middleName(), row.lastName(), row.phonePrimary(),
+                row.phoneSecondary(), row.email());
+            if (updated == 0) {
+                return false;
+            }
+            jdbcTemplate.execute((ConnectionCallback<Void>) connection -> {
+                PatientSearchTokenWriter.replace(connection, (UUID) row.id(), entries.keyId(), entries.tokens());
+                return null;
+            });
+            return true;
         }
 
         private void pause() {
@@ -328,43 +333,15 @@ public class IdentifierIndexRebuildService {
             }
         }
 
-        private boolean stopped() {
-            return done.stream().anyMatch(table -> table.stopped);
+        /** How many rows the run may still write after this pass. */
+        private int allowanceLeft() {
+            return (int) Math.max(0, budget - indexed - changed);
         }
 
-        private IdentifierIndexReport report() {
-            long indexed = 0;
-            long changed = 0;
-            long unreadable = 0;
-            long failed = 0;
-            long conflicts = 0;
-            List<IdentifierIndexReport.TableResult> results = new ArrayList<>();
-            for (Counts table : done) {
-                indexed += table.indexed;
-                changed += table.changed;
-                unreadable += table.unreadable;
-                failed += table.failed;
-                conflicts += table.conflicts;
-                if (table.examined > 0 || table.stopped) {
-                    results.add(table.result());
-                }
-            }
-            IdentifierIndexReport.Outcome outcome;
-            if (stopped()) {
-                outcome = IdentifierIndexReport.Outcome.INCOMPLETE;
-            } else if (cutShort && indexed + changed > 0) {
-                outcome = IdentifierIndexReport.Outcome.PARTIAL;
-            } else if (cutShort) {
-                // Stopped on rows that cannot be indexed, with nothing done: another run would stop on the
-                // same rows. Not PARTIAL, so nobody runs it again expecting progress.
-                outcome = IdentifierIndexReport.Outcome.INCOMPLETE;
-            } else if (unreadable > 0 || failed > 0 || conflicts > 0) {
-                outcome = IdentifierIndexReport.Outcome.INCOMPLETE;
-            } else {
-                outcome = IdentifierIndexReport.Outcome.COMPLETE;
-            }
-            return new IdentifierIndexReport(outcome, activeKeyId, examined, indexed, changed, unreadable, failed,
-                conflicts, cutShort, List.copyOf(results));
+        /** This table's share of the run. */
+        private IdentifierIndexReport.TableResult result() {
+            return new IdentifierIndexReport.TableResult(PATIENTS, examined, indexed, changed, unreadable, failed,
+                stopped);
         }
     }
 

@@ -4441,6 +4441,14 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V533: insurance identifiers. A blind-index entry column for the policy number on
+         clinical.patient_insurances, and the identifier columns of the coverage row, the guarantor, the
+         bordereau line snapshot and the eligibility check widened to TEXT. Additive; no data changed. -->
+    <changeSet id="V533-insurance-identifier-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V533__insurance_identifier_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
     <!-- V550 (QA D6501): result entry follows the lab roles rule by default; the bedside rapid tests (TDR, capillary
          glucose / haemoglobin, urine pregnancy test, urine dipstick) are marked point-of-care so the ward keeps
          charting them. Never a culture, a blood grouping or a compatibility test. Data only, one direction. -->

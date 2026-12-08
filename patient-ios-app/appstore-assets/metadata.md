@@ -1,4 +1,4 @@
-# App Store Connect — MediHub Patient Metadata
+# App Store Connect — e-Keneya Metadata
 
 > Copy-paste these values into App Store Connect.
 > Last updated: April 3, 2026
@@ -9,7 +9,7 @@
 
 | Field | Value |
 |-------|-------|
-| **App Name** | MediHub Patient |
+| **App Name** | e-Keneya |
 | **Subtitle** (30 chars) | Your Health, One Tap Away |
 | **Bundle ID** | `com.bitnesttechs.hms.patient.native` |
 | **SKU** | `medihub-patient-ios-001` |
@@ -26,7 +26,7 @@
 ### Promotional Text (170 chars)
 
 ```
-Manage appointments, view lab results, message your care team, and track vitals — all from your phone. MediHub Patient puts your entire health journey at your fingertips.
+Manage appointments, view lab results, message your care team, and track vitals — all from your phone. e-Keneya puts your entire health journey at your fingertips.
 ```
 
 *(170 / 170 characters)*
@@ -36,7 +36,7 @@ Manage appointments, view lab results, message your care team, and track vitals 
 ### Description (4,000 chars)
 
 ```
-MediHub Patient is the official mobile companion for patients of MediHub-connected hospitals and clinics. Access your complete health portfolio securely from your iPhone.
+e-Keneya is the official mobile companion for patients of e-Keneya-connected hospitals and clinics. Access your complete health portfolio securely from your iPhone.
 
 APPOINTMENTS
 • View upcoming and past appointments at a glance
@@ -100,7 +100,7 @@ PRIVACY & SHARING
 • Generate secure sharing links for external providers
 • Full HIPAA-compliant data handling
 
-Built with SwiftUI for a smooth, native iOS experience. Requires an active patient account at a MediHub-connected healthcare facility.
+Built with SwiftUI for a smooth, native iOS experience. Requires an active patient account at a e-Keneya-connected healthcare facility.
 ```
 
 *(1,914 / 4,000 characters)*
@@ -144,7 +144,7 @@ https://e-keneya.com
 ### Copyright (200 chars)
 
 ```
-© 2026 BitnestTechs. All rights reserved.
+© 2026 BITNEST TECH SARL. All rights reserved.
 ```
 
 *(43 / 200 characters)*
@@ -292,7 +292,7 @@ please contact contact@bitnesttechs.com.
 ## What's New in This Version
 
 ```text
-Initial release of MediHub Patient for iOS.
+Initial release of e-Keneya for iOS.
 
 • Secure login with Face ID / Touch ID
 • Dashboard with health summary and quick actions
