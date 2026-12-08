@@ -59,6 +59,9 @@ import static org.mockito.Mockito.verify;
 @DisplayName("Identifier index rebuild: complete, bounded, resumable, idempotent, audited, and silent about values")
 class IdentifierIndexRebuildServiceTest {
 
+    /** These tests are about the patients; the accounts behind them have a test of their own. */
+    private static final String PATIENTS = "clinical.patients";
+
     private static final String DAMAGED = "gcm1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
     @Autowired private PatientRepository patients;
@@ -100,7 +103,8 @@ class IdentifierIndexRebuildServiceTest {
     }
 
     private IdentifierIndexRebuildService service(JdbcTemplate template) {
-        return new IdentifierIndexRebuildService(template, transactionManager, new KeyRings(null), audit, 0, false);
+        return new IdentifierIndexRebuildService(template, transactionManager, new KeyRings(null), audit, 0, false)
+            .limitedTo(PATIENTS);
     }
 
     private IdentifierIndexUsage usage() {
@@ -255,6 +259,8 @@ class IdentifierIndexRebuildServiceTest {
             .isNotEqualTo(oldEntry);
         assertThat(fixture.tokens(id)).isEqualTo(PatientIndexFixture.expectedTokens("k2", "awa", null, "kabore"));
         assertThat(usage().isCurrent()).isTrue();
+        // The accounts behind these patients are indexed too: the old key goes once their table is done.
+        new IdentifierIndexRebuildService(jdbc, transactionManager, new KeyRings(null), audit, 0, false).run(1_000, null);
         assertThat(new IdentifierIndexUsageScanner(jdbc, new KeyRings(null)).scan("k2").keyIds()).as("the old key can be retired")
             .containsExactly("k2");
     }
@@ -360,7 +366,7 @@ class IdentifierIndexRebuildServiceTest {
         ids.forEach(id -> jdbc.update("UPDATE clinical.patients SET first_name = ? WHERE id = ?", DAMAGED, id));
         BlindIndexKeyHolder.setRingForTesting(IndexTestKeys.single());
         IdentifierIndexRebuildService capped = new IdentifierIndexRebuildService(jdbc, transactionManager,
-            new KeyRings(null), audit, 0, false, 2);
+            new KeyRings(null), audit, 0, false, 2).limitedTo(PATIENTS);
 
         IdentifierIndexReport report = capped.run(1_000, null);
 
@@ -380,7 +386,7 @@ class IdentifierIndexRebuildServiceTest {
         BlindIndexKeyHolder.setRingForTesting(IndexTestKeys.single());
 
         IdentifierIndexReport report = new IdentifierIndexRebuildService(jdbc, transactionManager,
-            new KeyRings(null), audit, 0, false, 2).run(1_000, null);
+            new KeyRings(null), audit, 0, false, 2).limitedTo(PATIENTS).run(1_000, null);
 
         assertThat(report.outcome()).isEqualTo(IdentifierIndexReport.Outcome.PARTIAL);
         assertThat(report.indexed()).isEqualTo(2);

@@ -138,11 +138,12 @@ public final class UserRoleHospitalAssignmentSpecification {
             // registrar (registeredBy) is not searched: typing a username
             // also listed every row that user had registered for others,
             // which read as that user holding them (QA D193).
+            // The holder's name and e-mail address through the account's index once it has one
+            // (UserIdentifierPredicates); the username is compared as it is.
             Predicate holder = cb.or(
                 cb.like(cb.lower(userJoin.get("username")), pattern),
-                cb.like(cb.lower(userJoin.get("email")), pattern),
-                cb.like(cb.lower(userJoin.get("firstName")), pattern),
-                cb.like(cb.lower(userJoin.get("lastName")), pattern));
+                UserIdentifierPredicates.emailMatches(cb, userJoin, rawTerm),
+                UserIdentifierPredicates.nameMatches(cb, query, userJoin, rawTerm));
             List<Predicate> predicates = new ArrayList<>();
             predicates.add(reachHospitals == null
                 ? holder

@@ -392,6 +392,9 @@ class SortedPagePostgresIT {
         if (type == Specification.class) {
             return Specification.unrestricted();
         }
+        if (type == com.example.hms.security.index.UserDirectoryTerms.class) {
+            return com.example.hms.security.index.UserDirectoryTerms.of("d1361", null);
+        }
         if (Collection.class.isAssignableFrom(type)) {
             Object element = generic instanceof ParameterizedType parameterized
                 && parameterized.getActualTypeArguments()[0] instanceof Class<?> elementType

@@ -1,8 +1,14 @@
 package com.example.hms.model;
 
 import jakarta.persistence.CascadeType;
+import com.example.hms.security.BlindIndex;
+import com.example.hms.security.EncryptedIdentifierConverter;
+import com.example.hms.security.index.UserIdentifierIndexListener;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
@@ -33,10 +39,13 @@ import java.util.UUID;
 @Table(name = "users", schema = "\"security\"", uniqueConstraints = {
         @UniqueConstraint(columnNames = { "username" }),
         @UniqueConstraint(columnNames = { "email" }),
-        @UniqueConstraint(columnNames = { "phone_number" })
+        @UniqueConstraint(columnNames = { "phone_number" }),
+        @UniqueConstraint(name = "uq_user_email_bidx", columnNames = { "email_bidx" }),
+        @UniqueConstraint(name = "uq_user_phone_e164_bidx", columnNames = { "phone_e164_bidx" })
 })
+@EntityListeners(UserIdentifierIndexListener.class)
 @ToString(exclude = { "userRoles", "createdAppointments", "auditEvents", "patientProfile", "staffProfile",
-        "mfaEnrollments", "recoveryContacts" })
+        "mfaEnrollments", "recoveryContacts", "emailBidx", "phoneE164Bidx", "nameBidx", "searchIndexKeyId" })
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
 public class User extends BaseEntity {
 
@@ -51,13 +60,17 @@ public class User extends BaseEntity {
 
     // Nullable since V107: phone-first patients have no email address. The
     // uq_user_email unique index stays valid — Postgres ignores NULLs there.
-    @Column(unique = true, length = 100)
+    // Looked up and held unique through emailBidx once an index key is configured (V532).
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(unique = true, columnDefinition = "TEXT")
     private String email;
 
-    @Column(length = 100)
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(columnDefinition = "TEXT")
     private String firstName;
 
-    @Column(length = 100)
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(columnDefinition = "TEXT")
     private String lastName;
 
     /**
@@ -65,8 +78,35 @@ public class User extends BaseEntity {
      * a guardian's number, which stays the contact on the patient record; the
      * unique index ignores NULLs.
      */
-    @Column(name = "phone_number", length = 20, unique = true)
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(name = "phone_number", columnDefinition = "TEXT", unique = true)
     private String phoneNumber;
+
+    /** Entry of {@link #email} ({@code BlindIndex.Label.USER_EMAIL}); unique where it is set. */
+    @JsonIgnore
+    @Column(name = "email_bidx", length = BlindIndex.MAX_STORED_LENGTH)
+    private String emailBidx;
+
+    /** Entry of {@link #phoneNumber}, the whole international number; unique where it is set. */
+    @JsonIgnore
+    @Column(name = "phone_e164_bidx", length = BlindIndex.MAX_STORED_LENGTH)
+    private String phoneE164Bidx;
+
+    /**
+     * Entry of the whole name (first, last). The name search tokens are made from the same words, so a
+     * row whose name no longer gives this entry has tokens to rewrite.
+     */
+    @JsonIgnore
+    @Column(name = "name_bidx", length = BlindIndex.MAX_STORED_LENGTH)
+    private String nameBidx;
+
+    /**
+     * The id of the index key this row's entries and name search tokens were made under; null while the
+     * row is not indexed. A row whose id is not the active key's is the next rebuild run's to redo.
+     */
+    @JsonIgnore
+    @Column(name = "search_index_key_id", length = 32)
+    private String searchIndexKeyId;
 
     @Column(name = "profile_image_url", length = 500)
     private String profileImageUrl;

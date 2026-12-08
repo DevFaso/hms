@@ -23,8 +23,29 @@ public class IdentifierIndexUsageScanner {
     static final String PATIENTS = "clinical.patients";
     static final String PATIENT_TOKENS = "clinical.patient_search_tokens";
 
+    static final String USERS = "security.users";
+    static final String USER_TOKENS = "security.user_search_tokens";
+
     /** What the usage scan reports as not read when a statement here fails. */
-    static final List<String> SCANNED = List.of(PATIENTS + ".search_index_key_id", PATIENT_TOKENS + ".key_id");
+    static final List<String> SCANNED = List.of(PATIENTS + ".search_index_key_id", PATIENT_TOKENS + ".key_id",
+        USERS + ".search_index_key_id", USER_TOKENS + ".key_id");
+
+    private static final String USER_COUNTS = """
+        SELECT COUNT(*) AS total,
+               SUM(CASE WHEN search_index_key_id IS NULL THEN 1 ELSE 0 END) AS not_indexed,
+               SUM(CASE WHEN search_index_key_id = ? THEN 1 ELSE 0 END) AS on_active,
+               SUM(CASE WHEN email IS NOT NULL AND email <> '' THEN 1 ELSE 0 END) AS email_values,
+               SUM(CASE WHEN email_bidx IS NOT NULL THEN 1 ELSE 0 END) AS email_indexed,
+               SUM(CASE WHEN phone_number IS NOT NULL AND phone_number <> '' THEN 1 ELSE 0 END) AS phone_values,
+               SUM(CASE WHEN phone_e164_bidx IS NOT NULL THEN 1 ELSE 0 END) AS phone_indexed
+          FROM \"security\".users
+        """;
+
+    private static final String USER_KEY_IDS =
+        "SELECT DISTINCT search_index_key_id FROM \"security\".users WHERE search_index_key_id IS NOT NULL";
+
+    private static final String USER_TOKEN_COUNTS =
+        "SELECT key_id, COUNT(*) AS total FROM \"security\".user_search_tokens GROUP BY key_id";
 
     private static final String PATIENT_COUNTS = """
         SELECT COUNT(*) AS total,
@@ -89,7 +110,58 @@ public class IdentifierIndexUsageScanner {
             return new IdentifierIndexUsage(PATIENTS, total, onActive, total - notIndexed - onActive, notIndexed,
                 outOfDate, List.copyOf(columns), PATIENT_TOKENS, tokens[0], tokens[1]);
         }, activeKeyId);
-        return new Result(List.of(patients), keyIds);
+        return new Result(List.of(patients, users(activeKeyId, keyIds)), keyIds);
+    }
+
+    /** The accounts' usage; the key ids their entries and tokens name are added to {@code keyIds}. */
+    private IdentifierIndexUsage users(String activeKeyId, Set<String> keyIds) {
+        keyIds.addAll(jdbcTemplate.queryForList(USER_KEY_IDS, String.class));
+        long[] tokens = new long[2];
+        jdbcTemplate.query(USER_TOKEN_COUNTS, row -> {
+            String keyId = row.getString("key_id");
+            long count = row.getLong("total");
+            keyIds.add(keyId);
+            tokens[0] += count;
+            tokens[1] += keyId.equals(activeKeyId) ? 0 : count;
+        });
+        long outOfDate = activeKeyId == null ? 0 : usersOutOfDate(activeKeyId);
+        return jdbcTemplate.queryForObject(USER_COUNTS, (row, rowNum) -> {
+            long total = row.getLong("total");
+            long notIndexed = row.getLong("not_indexed");
+            long onActive = row.getLong("on_active");
+            List<IdentifierIndexUsage.ColumnUsage> columns = List.of(
+                new IdentifierIndexUsage.ColumnUsage("email", row.getLong("email_values"),
+                    row.getLong("email_indexed")),
+                new IdentifierIndexUsage.ColumnUsage("phone_number", row.getLong("phone_values"),
+                    row.getLong("phone_indexed")));
+            return new IdentifierIndexUsage(USERS, total, onActive, total - notIndexed - onActive, notIndexed,
+                outOfDate, columns, USER_TOKENS, tokens[0], tokens[1]);
+        }, activeKeyId);
+    }
+
+    /** {@link #outOfDate} for the accounts. */
+    private long usersOutOfDate(String activeKeyId) {
+        UserIndexRows rows = new UserIndexRows(jdbcTemplate, keyRings);
+        long count = 0;
+        Object lastId = null;
+        while (true) {
+            List<UserIndexRows.Row> page = rows.page(lastId, PAGE);
+            for (UserIndexRows.Row row : page) {
+                count += activeKeyId.equals(row.keyId()) && !holdsItsEntries(rows, row) ? 1 : 0;
+            }
+            if (page.size() < PAGE) {
+                return count;
+            }
+            lastId = page.get(page.size() - 1).id();
+        }
+    }
+
+    private static boolean holdsItsEntries(UserIndexRows rows, UserIndexRows.Row row) {
+        try {
+            return row.holds(rows.entriesOf(row));
+        } catch (EncryptionKeyRingException ex) {
+            return true;
+        }
     }
 
     /**

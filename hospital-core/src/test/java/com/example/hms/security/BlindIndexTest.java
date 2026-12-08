@@ -207,6 +207,8 @@ class BlindIndexTest {
         pinned.put(Label.EMPI_ALIAS, "empi.alias");
         pinned.put(Label.USER_EMAIL, "user.email");
         pinned.put(Label.USER_PHONE_E164, "user.phone.e164");
+        pinned.put(Label.USER_NAME, "user.name");
+        pinned.put(Label.USER_NAME_PART, "user.name.part");
         pinned.put(Label.RECOVERY_CONTACT_EMAIL, "recovery-contact.email");
         pinned.put(Label.RECOVERY_CONTACT_PHONE, "recovery-contact.phone");
         pinned.put(Label.OTP_PHONE, "otp.phone");

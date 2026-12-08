@@ -28,4 +28,9 @@ public final class IndexTestKeys {
         return EncryptionKeyRing.parse("key", b64(1), "keys", "k2:" + b64(2), "active", "k2",
             EncryptionKeyRing.Encoding.BASE64);
     }
+
+    /** A field-encryption key ring, of a key that is no index key: for tests that switch encryption on. */
+    public static EncryptionKeyRing field() {
+        return EncryptionKeyRing.parse("key", b64(9), "keys", "", "active", "", EncryptionKeyRing.Encoding.BASE64);
+    }
 }

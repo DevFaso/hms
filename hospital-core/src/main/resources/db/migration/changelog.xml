@@ -4433,6 +4433,14 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V532: blind indexes for account identifiers (users and staff). Index-entry columns on security.users
+         with their unique partial indexes, the name search token table, and the identifier columns (and the
+         staff copy of the name) widened to TEXT. Additive; no data changed. -->
+    <changeSet id="V532-user-identifier-indexes" author="hms-team" runOnChange="false">
+        <sqlFile path="V532__user_identifier_indexes.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
     <!-- V550 (QA D6501): result entry follows the lab roles rule by default; the bedside rapid tests (TDR, capillary
          glucose / haemoglobin, urine pregnancy test, urine dipstick) are marked point-of-care so the ward keeps
          charting them. Never a culture, a blood grouping or a compatibility test. Data only, one direction. -->

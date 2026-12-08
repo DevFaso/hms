@@ -144,11 +144,12 @@ class KeyRingRotationPostgresIT {
             .extracting(EncryptedColumn::column).containsExactlyInAnyOrder("totp_secret", "pending_totp_secret");
 
         // Held to the source: one registry column per annotated field.
-        long annotated = annotatedFields("EncryptedStringConverter");
+        // An identifier column is encrypted with the same key ring, so the rotation covers it as well.
+        long annotated = annotatedFields("EncryptedStringConverter") + annotatedFields("EncryptedIdentifierConverter");
         assertThat(annotated).isGreaterThan(40);
         assertThat(columns).filteredOn(c -> c.family() == EncryptedColumn.Family.FIELD
                 && c.shape() == EncryptedColumn.Shape.TEXT && c.entity() != null)
-            .as("every @Convert(converter = EncryptedStringConverter.class) field is a registry column")
+            .as("every field converted by EncryptedStringConverter or EncryptedIdentifierConverter is a registry column")
             .hasSize((int) annotated);
         assertThat(columns).filteredOn(c -> c.shape() == EncryptedColumn.Shape.SEALED_JSON)
             .hasSize((int) annotatedFields("SealedJsonListConverter"));

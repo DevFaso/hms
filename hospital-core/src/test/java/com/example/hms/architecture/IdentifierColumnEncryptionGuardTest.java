@@ -78,8 +78,8 @@ class IdentifierColumnEncryptionGuardTest {
     private static final Set<String> PENDING = Set.of(
         "Patient.firstName", "Patient.lastName", "Patient.middleName", "Patient.phoneNumberPrimary",
         "Patient.phoneNumberSecondary", "Patient.email", "PatientHospitalRegistration.mrn",
-        "PatientHospitalRegistration.patientFullName", "PatientInsurance.policyNumber", "User.email",
-        "User.phoneNumber", "User.firstName", "User.lastName", "Staff.name", "EmpiIdentityAlias.aliasValue",
+        "PatientHospitalRegistration.patientFullName", "PatientInsurance.policyNumber",
+        "EmpiIdentityAlias.aliasValue",
         "UserRecoveryContact.contactValue", "PhoneOtpChallenge.phoneNumber",
         "Patient.city", "Patient.state", "Patient.zipCode", "PatientInsurance.groupNumber",
         "PatientInsurance.subscriberName", "PatientGuarantor.fullName", "PatientGuarantor.phone",
@@ -301,6 +301,9 @@ class IdentifierColumnEncryptionGuardTest {
         allowed.put("EmailChangeSend.addressHash", ONE_WAY);
         allowed.put("Patient.nationalUniqueIdHash", ONE_WAY);
         // The blind-index entries of the patient's e-mail address and phone numbers: keyed hashes.
+        allowed.put("User.emailBidx", ONE_WAY);
+        allowed.put("User.nameBidx", ONE_WAY);
+        allowed.put("User.phoneE164Bidx", ONE_WAY);
         allowed.put("Patient.emailBidx", ONE_WAY);
         allowed.put("Patient.nameBidx", ONE_WAY);
         allowed.put("Patient.phonePrimaryE164Bidx", ONE_WAY);

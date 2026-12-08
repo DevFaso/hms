@@ -14,11 +14,15 @@ import java.util.List;
  * @param changedMeanwhile rows the application wrote during the run (left as the application wrote them)
  * @param unreadable       rows with an identifier that could not be read (left as they were)
  * @param failed           rows whose write failed (left as they were)
+ * @param conflicts        rows left unindexed because another row already holds an entry that must be
+ *                         unique (the same e-mail address or phone number once normalised): to resolve by
+ *                         hand
  * @param moreRemaining    the row limit ended the run early: run it again
  * @param tables           the tables in which something was found
  */
 public record IdentifierIndexReport(Outcome outcome, String activeKeyId, long examined, long indexed,
-                                    long changedMeanwhile, long unreadable, long failed, boolean moreRemaining,
+                                    long changedMeanwhile, long unreadable, long failed, long conflicts,
+                                    boolean moreRemaining,
                                     List<TableResult> tables) {
 
     public enum Outcome {
@@ -27,8 +31,8 @@ public record IdentifierIndexReport(Outcome outcome, String activeKeyId, long ex
         /** The row limit was reached and more rows remain: run again to continue. */
         PARTIAL,
         /**
-         * Nothing more can be indexed, yet some rows could not be (see {@code unreadable} and
-         * {@code failed}), or a table's pass stopped on an error, or the run stopped on rows it could
+         * Nothing more can be indexed, yet some rows could not be (see {@code unreadable},
+         * {@code failed} and {@code conflicts}), or a table's pass stopped on an error, or the run stopped on rows it could
          * not index without indexing any ({@code moreRemaining} is then set, but running again would
          * stop on the same rows).
          */
@@ -41,10 +45,10 @@ public record IdentifierIndexReport(Outcome outcome, String activeKeyId, long ex
 
     /** One table's share of the run. {@code stopped} is set when the table's pass stopped on an error. */
     public record TableResult(String table, long examined, long indexed, long changedMeanwhile, long unreadable,
-                              long failed, boolean stopped) {
+                              long failed, long conflicts, boolean stopped) {
     }
 
     static IdentifierIndexReport nothingDone(Outcome outcome) {
-        return new IdentifierIndexReport(outcome, null, 0, 0, 0, 0, 0, false, List.of());
+        return new IdentifierIndexReport(outcome, null, 0, 0, 0, 0, 0, 0, false, List.of());
     }
 }
