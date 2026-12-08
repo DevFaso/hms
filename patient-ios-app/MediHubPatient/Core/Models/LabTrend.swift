@@ -58,7 +58,8 @@ extension LabResultDTO {
     /// status that is not a grade.
     var isUngraded: Bool {
         guard !isPending, !isAbnormal, !isCritical else { return false }
-        return unitMismatch == true || gradeUnknown == true || statusEnum == .unknown
+        let wire = (status ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        return unitMismatch == true || gradeUnknown == true || wire == "UNKNOWN"
     }
 }
 
@@ -259,6 +260,21 @@ enum LabTrend {
     /// range, or nil when it has none.
     static func band(for result: LabResultDTO) -> LabReferenceBounds? {
         LabReferenceBounds.comparable(for: result)
+    }
+
+    /// The vertical scale of the chart: every value and the band's limits,
+    /// with some air. When every value is equal and there is no band, the
+    /// axis is centred on the value (10 % of its size each way, or 1 each way
+    /// when it is 0), so the points stay on the chart.
+    static func axis(values: [Double], band: LabReferenceBounds?) -> ClosedRange<Double> {
+        let all = values + [band?.low, band?.high].compactMap { $0 }
+        guard let lowest = all.min(), let highest = all.max() else { return 0 ... 1 }
+        if highest > lowest {
+            let pad = (highest - lowest) * 0.15
+            return (lowest - pad) ... (highest + pad)
+        }
+        let half = lowest == 0 ? 1 : abs(lowest) * 0.1
+        return (lowest - half) ... (lowest + half)
     }
 
     /// The test code, or nil when the row has none: a name is never used to

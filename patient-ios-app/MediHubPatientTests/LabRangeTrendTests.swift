@@ -158,6 +158,38 @@ final class LabRangeTrendTests: XCTestCase {
         XCTAssertEqual(LabFlagTone(result: try row(id: "e", status: "ABNORMAL")), .abnormal)
     }
 
+    /// LOW and HIGH read as ABNORMAL_LOW and ABNORMAL_HIGH do.
+    func testLowIsBlueAndHighIsAmberUnderEitherName() throws {
+        XCTAssertEqual(LabFlagTone(status: "LOW"), .low)
+        XCTAssertEqual(LabFlagTone(status: "ABNORMAL_LOW"), .low)
+        XCTAssertEqual(LabFlagTone(status: " high "), .high)
+        XCTAssertEqual(LabFlagTone(status: "ABNORMAL_HIGH"), .high)
+        XCTAssertEqual(LabFlagTone(result: try row(id: "a", value: "3.0", status: "LOW")), .low)
+        XCTAssertEqual(LabFlagTone(result: try row(id: "b", value: "7.0", status: "HIGH")), .high)
+        XCTAssertEqual(LabFlagTone.low.color, LabFlagTone(status: "LOW").color)
+        XCTAssertNotEqual(LabFlagTone.low, LabFlagTone.high)
+    }
+
+    /// Equal values with no band would give the chart an axis of no height.
+    func testEqualValuesWithoutABandGetAnAxisCentredOnTheValue() {
+        let flat = LabTrend.axis(values: [5, 5, 5], band: nil)
+        XCTAssertEqual(flat.lowerBound, 4.5, accuracy: 1e-9)
+        XCTAssertEqual(flat.upperBound, 5.5, accuracy: 1e-9)
+        let negative = LabTrend.axis(values: [-20, -20], band: nil)
+        XCTAssertEqual(negative.lowerBound, -22, accuracy: 1e-9)
+        XCTAssertEqual(negative.upperBound, -18, accuracy: 1e-9)
+        let zero = LabTrend.axis(values: [0, 0], band: nil)
+        XCTAssertEqual(zero.lowerBound, -1, accuracy: 1e-9)
+        XCTAssertEqual(zero.upperBound, 1, accuracy: 1e-9)
+        // With a band, or with values that differ, the axis holds them all.
+        let banded = LabTrend.axis(values: [5, 5], band: LabReferenceBounds(low: 4, high: 6, unit: nil))
+        XCTAssertLessThan(banded.lowerBound, 4)
+        XCTAssertGreaterThan(banded.upperBound, 6)
+        let spread = LabTrend.axis(values: [4, 8], band: nil)
+        XCTAssertLessThan(spread.lowerBound, 4)
+        XCTAssertGreaterThan(spread.upperBound, 8)
+    }
+
     /// Anything that is not a grade, and a result nothing graded, is grey.
     func testAnUngradedResultIsNeutral() throws {
         XCTAssertEqual(LabFlagTone(result: try row(id: "a", status: "UNKNOWN")), LabFlagTone.none)

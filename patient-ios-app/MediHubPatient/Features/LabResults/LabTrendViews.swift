@@ -118,15 +118,9 @@ struct LabTrendSection: View {
     /// The opened result's own comparable range, in the unit every point shares.
     let bounds: LabReferenceBounds?
 
-    private var values: [Double] { points.map { $0.value } }
-
     /// The vertical scale: every value and both limits, with some air.
     private var domain: ClosedRange<Double> {
-        let all = values + [bounds?.low, bounds?.high].compactMap { $0 }
-        let lowest = all.min() ?? 0
-        let highest = all.max() ?? 1
-        let pad = highest > lowest ? (highest - lowest) * 0.15 : max(abs(highest) * 0.15, 1)
-        return (lowest - pad) ... (highest + pad)
+        LabTrend.axis(values: points.map { $0.value }, band: bounds)
     }
 
     /// The shaded band; a half-open range runs to the edge of the plot.

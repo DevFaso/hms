@@ -33,14 +33,15 @@ struct LabResultDTO: Codable, Identifiable {
     let collectedAt: String?
     let resultedAt: String?
     let orderedBy: String?
-    let performedBy: String?
     /// Decoded but not displayed: LabTestDefinition normalises this to
     /// trim().toUpperCase() and the set is hospital-configured, so there is no
     /// closed list to localize it against.
     let category: String?
-    /// `notes` is deliberately not mapped. It is the laboratory's own
-    /// free-text note on the result, the web portal does not show it to the
-    /// patient, and a field the model does not decode cannot reach a screen.
+    /// `notes` and `performedBy` are deliberately not mapped: the
+    /// laboratory's own free-text note and the technologist's name are not
+    /// shown to the patient, on the web portal or here, and a field the model
+    /// does not decode cannot reach a screen. The server may stop sending
+    /// both; nothing here depends on them.
     let hospitalName: String?
     /// QA D1016: this result corrects one the laboratory had already
     /// released; the portal marks it and so does the app.
