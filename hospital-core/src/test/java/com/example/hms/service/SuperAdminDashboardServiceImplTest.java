@@ -101,6 +101,13 @@ class SuperAdminDashboardServiceImplTest {
     @Mock private AdmissionMapper admissionMapper;
     @Mock private PrescriptionMapper prescriptionMapper;
 
+    /** Real, over empty repositories: the rows of these tests refer to nobody, and the text is read through it. */
+    @org.mockito.Spy
+    private com.example.hms.security.audit.AuditSubjectNames auditSubjectNames =
+        new com.example.hms.security.audit.AuditSubjectNames(
+            org.mockito.Mockito.mock(com.example.hms.repository.PatientRepository.class),
+            org.mockito.Mockito.mock(com.example.hms.repository.UserRepository.class));
+
     @InjectMocks private SuperAdminDashboardServiceImpl service;
 
     /**

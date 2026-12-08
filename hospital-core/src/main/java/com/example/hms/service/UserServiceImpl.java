@@ -2,6 +2,7 @@ package com.example.hms.service;
 
 import static com.example.hms.config.SecurityConstants.ROLE_PREFIX;
 
+import com.example.hms.security.audit.AuditSubjectRef;
 import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.AuditStatus;
 import com.example.hms.enums.EmploymentType;
@@ -302,7 +303,8 @@ public class UserServiceImpl implements UserService {
                 .assignmentId(null)
                 .eventType(AuditEventType.USER_BOOTSTRAP)
                 .eventDescription("First system user bootstrap (Super Admin)")
-                .details("Bootstrap user created: " + user.getUsername())
+                .subjectUserId(user.getId())
+                .details("Bootstrap user created: " + AuditSubjectRef.USERNAME)
                 .resourceId(user.getId().toString())
                 .entityType("USER")
                 .status(AuditStatus.SUCCESS)
@@ -1326,7 +1328,8 @@ public class UserServiceImpl implements UserService {
                 .eventType(AuditEventType.USER_CREATE)
                 .eventDescription("New user account created")
                 .resourceId(created.getId() != null ? created.getId().toString() : null)
-                .resourceName(resolveUserDisplayName(created))
+                .subjectUserId(created.getId())
+                .resourceName(AuditSubjectRef.USER)
                 .entityType("USER")
                 .status(AuditStatus.SUCCESS)
                 .details(details)
@@ -1363,7 +1366,8 @@ public class UserServiceImpl implements UserService {
                 .eventType(AuditEventType.USER_DELETE)
                 .eventDescription("User account soft-deleted")
                 .resourceId(deletedUser.getId().toString())
-                .resourceName(resolveUserDisplayName(deletedUser))
+                .subjectUserId(deletedUser.getId())
+                .resourceName(AuditSubjectRef.USER)
                 .entityType("USER")
                 .status(AuditStatus.SUCCESS)
                 .details(details)
@@ -1397,7 +1401,8 @@ public class UserServiceImpl implements UserService {
                 .eventType(AuditEventType.USER_RESTORE)
                 .eventDescription("User account restored")
                 .resourceId(restoredUser.getId().toString())
-                .resourceName(resolveUserDisplayName(restoredUser))
+                .subjectUserId(restoredUser.getId())
+                .resourceName(AuditSubjectRef.USER)
                 .entityType("USER")
                 .status(AuditStatus.SUCCESS)
                 .details(details)
@@ -2214,9 +2219,10 @@ public class UserServiceImpl implements UserService {
                 .userName(resolveUserDisplayName(actor))
                 .eventType(AuditEventType.USER_UPDATE)
                 .eventDescription("User profile updated")
-                .details("Profile updated for user: " + updated.getUsername())
+                .subjectUserId(updated.getId())
+                .details("Profile updated for user: " + AuditSubjectRef.USERNAME)
                 .resourceId(updated.getId().toString())
-                .resourceName(resolveUserDisplayName(updated))
+                .resourceName(AuditSubjectRef.USER)
                 .entityType("USER")
                 .status(AuditStatus.SUCCESS)
                 .ipAddress(null)

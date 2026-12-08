@@ -26,7 +26,8 @@ public class AuditEventRequestDTO {
     @Schema(description = "Human-readable name of the hospital.", example = "General Hospital")
     private String hospitalName;
 
-    @Schema(description = "Human-readable name of the target resource.", example = "John Doe")
+    @Schema(description = "Label of the target resource. Never a person's name, phone, e-mail or MRN: use "
+        + "patientId or subjectUserId with a placeholder.", example = "Cardiology")
     private String resourceName;
 
     @Schema(description = "ID of the user performing the action. Null for SYSTEM/bootstrap flows.", example = "3fa85f64-5717-4562-b3fc-2c963f66afa6")
@@ -79,6 +80,17 @@ public class AuditEventRequestDTO {
         + "(e.g. BREAK_GLASS_SESSION, EligibilityCheck) so the event still reaches the patient's "
         + "disclosure list.", example = "123e4567-e89b-12d3-a456-426614174000")
     private UUID patientId;
+
+    /**
+     * The account this event is about, when it is about one (the user created,
+     * the person a role was given to, the account a support session opened).
+     * Never the actor: that is {@code userId}. The free-text fields name this
+     * account with {@code AuditSubjectRef.USER} or {@code USERNAME}; the row
+     * stores the reference and the reader's screen shows the name.
+     */
+    @Schema(description = "Account this event is about (not the actor). The free-text fields refer to it by "
+        + "placeholder; the stored row keeps the id and the name is read when the row is shown.")
+    private UUID subjectUserId;
 
     @Schema(description = "Real super-admin user id when this event was performed under a support-impersonation token (MVP-4). Null for normal sessions.")
     private UUID impersonatorUserId;

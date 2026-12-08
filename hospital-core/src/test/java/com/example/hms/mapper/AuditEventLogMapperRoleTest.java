@@ -23,7 +23,8 @@ import static org.mockito.Mockito.mock;
 @DisplayName("AuditEventLogMapper role name")
 class AuditEventLogMapperRoleTest {
 
-    private final AuditEventLogMapper mapper = new AuditEventLogMapper(mock(PatientRepository.class));
+    private final AuditEventLogMapper mapper = new AuditEventLogMapper(
+        new com.example.hms.security.audit.AuditSubjectNames(mock(PatientRepository.class), mock(com.example.hms.repository.UserRepository.class)));
 
     @ParameterizedTest(name = "stored \"{0}\" -> {1}")
     @CsvSource({

@@ -62,6 +62,7 @@ public class HospitalAdminDashboardServiceImpl implements HospitalAdminDashboard
     private final StaffRepository staffRepository;
     private final StaffAvailabilityRepository staffAvailabilityRepository;
     private final AuditEventLogRepository auditEventLogRepository;
+    private final com.example.hms.security.audit.AuditSubjectNames auditSubjectNames;
     private final StaffShiftRepository staffShiftRepository;
     private final HospitalPlatformServiceLinkRepository hospitalPlatformServiceLinkRepository;
     /** Same SLA clock as ConsultationServiceImpl — the overdue count compares against slaDueBy. */
@@ -235,16 +236,20 @@ public class HospitalAdminDashboardServiceImpl implements HospitalAdminDashboard
     private List<HospitalAdminSummaryDTO.AuditSnippet> buildAuditSnippets(UUID hospitalId, int limit) {
         var page = auditEventLogRepository.findAnchoredAtHospital(
             hospitalId, PageRequest.of(0, Math.max(limit, 1)));
-        return page.getContent().stream().map(this::toSnippet).toList();
+        // A row refers to its patient or account; the name is read here, once for the feed.
+        var names = auditSubjectNames.referredIn(page.getContent());
+        return page.getContent().stream().map(evt -> toSnippet(evt, names)).toList();
     }
 
-    private HospitalAdminSummaryDTO.AuditSnippet toSnippet(AuditEventLog evt) {
+    private HospitalAdminSummaryDTO.AuditSnippet toSnippet(
+            AuditEventLog evt, com.example.hms.security.audit.AuditSubjectNames.Names names) {
         return HospitalAdminSummaryDTO.AuditSnippet.builder()
             .id(evt.getId().toString())
             .eventType(evt.getEventType() != null ? evt.getEventType().name() : null)
             .status(evt.getStatus() != null ? evt.getStatus().name() : null)
             .entityType(evt.getEntityType())
-            .resourceName(com.example.hms.mapper.AuditEventLogMapper.shownResourceName(evt.getResourceName()))
+            .resourceName(com.example.hms.mapper.AuditEventLogMapper.shownResourceName(
+                names.text(evt.getResourceName())))
             .userName(evt.getUserName())
             .eventTimestamp(evt.getEventTimestamp())
             .build();

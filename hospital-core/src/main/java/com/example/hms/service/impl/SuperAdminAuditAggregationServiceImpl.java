@@ -78,6 +78,7 @@ public class SuperAdminAuditAggregationServiceImpl implements SuperAdminAuditAgg
     );
 
     private final AuditEventLogRepository auditEventLogRepository;
+    private final com.example.hms.security.audit.AuditSubjectNames auditSubjectNames;
     private final FrontendAuditEventRepository frontendAuditEventRepository;
     private final PermissionMatrixAuditEventRepository permissionMatrixAuditEventRepository;
 
@@ -138,8 +139,10 @@ public class SuperAdminAuditAggregationServiceImpl implements SuperAdminAuditAgg
             Sort.by(Sort.Direction.DESC, "eventTimestamp"));
         Page<AuditEventLog> page = queryAuditEventLog(
             wantSupport, wantPlatformConfig, fromDate, toDate, supportPage);
+        // A row refers to its patient or account; the name is read here, once for the page.
+        var names = auditSubjectNames.referredIn(page.getContent());
         for (AuditEventLog row : page.getContent()) {
-            merged.add(toDto(row));
+            merged.add(toDto(row, names));
         }
         return Math.min(page.getTotalElements(), (long) PER_SOURCE_HARD_CAP);
     }
@@ -215,7 +218,8 @@ public class SuperAdminAuditAggregationServiceImpl implements SuperAdminAuditAgg
 
     // ── per-source mappers ──────────────────────────────────────────────
 
-    private AggregatedAuditEventDTO toDto(AuditEventLog row) {
+    private AggregatedAuditEventDTO toDto(AuditEventLog row,
+                                          com.example.hms.security.audit.AuditSubjectNames.Names names) {
         UUID hospitalId = row.getAssignment() != null && row.getAssignment().getHospital() != null
             ? row.getAssignment().getHospital().getId()
             : null;
@@ -240,7 +244,7 @@ public class SuperAdminAuditAggregationServiceImpl implements SuperAdminAuditAgg
             .organizationId(organizationId)
             .status(row.getStatus() == null ? null : row.getStatus().name())
             .timestamp(row.getEventTimestamp())
-            .summary(row.getEventDescription())
+            .summary(names.text(row.getEventDescription()))
             .build();
     }
 

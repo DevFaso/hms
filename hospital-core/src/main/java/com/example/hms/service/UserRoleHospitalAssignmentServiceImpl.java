@@ -1,5 +1,6 @@
 package com.example.hms.service;
 
+import com.example.hms.security.audit.AuditSubjectRef;
 import com.example.hms.service.integration.SmsRecipientAllowlist;
 import com.example.hms.service.integration.SmsFailureKeys;
 import com.example.hms.config.SecurityConstants;
@@ -1406,7 +1407,8 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
                 .userName(resolveDisplayName(actor, null))
                 .hospitalName(resolveHospitalName(assignment.getHospital()))
                 .hospitalId(assignment.getHospital() != null ? assignment.getHospital().getId() : null)
-                .resourceName(resolveDisplayName(assignment.getUser(), UNKNOWN_USER))
+                .subjectUserId(assignment.getUser() != null ? assignment.getUser().getId() : null)
+                .resourceName(assignment.getUser() != null ? AuditSubjectRef.USER : UNKNOWN_USER)
                 .resourceId(assignment.getId() != null ? assignment.getId().toString() : null)
                 .entityType(AUDIT_ENTITY_ASSIGNMENT)
                 .eventType(AuditEventType.DATA_ACCESS)
@@ -1431,7 +1433,8 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
                 .userName(resolveDisplayName(actor, null))
                 .hospitalName(resolveHospitalName(assignment.getHospital()))
                 .hospitalId(assignment.getHospital() != null ? assignment.getHospital().getId() : null)
-                .resourceName(resolveDisplayName(assignment.getUser(), UNKNOWN_USER))
+                .subjectUserId(assignment.getUser() != null ? assignment.getUser().getId() : null)
+                .resourceName(assignment.getUser() != null ? AuditSubjectRef.USER : UNKNOWN_USER)
                 .resourceId(assignment.getId() != null ? assignment.getId().toString() : null)
                 .entityType(AUDIT_ENTITY_ASSIGNMENT)
                 .eventType(AuditEventType.DATA_ACCESS)
@@ -2192,7 +2195,8 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     private AuditEventRequestDTO staffAccessRevokedEvent(UserRoleHospitalAssignment row, User actor) {
         User assignee = row.getUser();
         String roleCode = getRoleCode(row.getRole());
-        String assigneeDisplay = resolveDisplayName(assignee, UNKNOWN_USER);
+        // The row refers to the account; the reader's screen shows the name.
+        String assigneeRef = assignee != null ? AuditSubjectRef.USER : UNKNOWN_USER;
         Map<String, Object> details = new HashMap<>();
         details.put("revokedRole", roleCode);
         details.put("reason", "STAFF_DEACTIVATED");
@@ -2205,12 +2209,13 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             .assignmentId(row.getId())
             .hospitalName(resolveHospitalName(row.getHospital()))
             .hospitalId(row.getHospital() != null ? row.getHospital().getId() : null)
-            .resourceName(assigneeDisplay)
+            .subjectUserId(assignee != null ? assignee.getId() : null)
+            .resourceName(assigneeRef)
             .resourceId(row.getId() != null ? row.getId().toString() : null)
             .entityType(AUDIT_ENTITY_ASSIGNMENT)
             .eventType(AuditEventType.ROLE_REVOKED)
             .eventDescription(String.format("Revoked role '%s' from %s: staff record deactivated",
-                roleCode, assigneeDisplay))
+                roleCode, assigneeRef))
             .status(AuditStatus.SUCCESS)
             .details(details)
             .build();
@@ -3369,11 +3374,11 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             details.put("assignedRole", role != null ? getRoleCode(role) : UNKNOWN_ROLE);
             if (assignee != null) {
                 details.put("assigneeId", assignee.getId());
-                details.put("assigneeEmail", assignee.getEmail());
             }
 
             String roleDisplay = role != null ? getRoleCode(role) : UNKNOWN_ROLE;
-            String assigneeDisplay = resolveDisplayName(assignee, UNKNOWN_USER);
+            // The row refers to the account; the reader's screen shows the name.
+            String assigneeRef = assignee != null ? AuditSubjectRef.USER : UNKNOWN_USER;
 
             AuditEventRequestDTO auditEvent = AuditEventRequestDTO.builder()
                 .userId(registrar.getId())
@@ -3389,11 +3394,12 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
                 // service drops for the registrar; anchor on the registrar's
                 // own assignment at this hospital instead.
                 .hospitalId(hospital != null ? hospital.getId() : null)
-                .resourceName(assigneeDisplay)
+                .subjectUserId(assignee != null ? assignee.getId() : null)
+                .resourceName(assigneeRef)
                 .resourceId(assignment.getId() != null ? assignment.getId().toString() : null)
                 .entityType(AUDIT_ENTITY_ASSIGNMENT)
                 .eventType(AuditEventType.ROLE_ASSIGNED)
-                .eventDescription(String.format("Assigned role '%s' to %s", roleDisplay, assigneeDisplay))
+                .eventDescription(String.format("Assigned role '%s' to %s", roleDisplay, assigneeRef))
                 .status(AuditStatus.SUCCESS)
                 .details(details)
                 .build();
@@ -3419,7 +3425,8 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             User assignee = assignment.getUser();
             Role role = assignment.getRole();
 
-            String assigneeDisplay = resolveDisplayName(assignee, UNKNOWN_USER);
+            // The row refers to the account; the reader's screen shows the name.
+            String assigneeRef = assignee != null ? AuditSubjectRef.USER : UNKNOWN_USER;
             String roleDisplay = role != null ? getRoleCode(role) : UNKNOWN_ROLE;
 
             AuditEventRequestDTO auditEvent = AuditEventRequestDTO.builder()
@@ -3430,11 +3437,12 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
                 // never the confirmed role (which is in the details).
                 .hospitalName(resolveHospitalName(assignment.getHospital()))
                 .hospitalId(assignment.getHospital() != null ? assignment.getHospital().getId() : null)
-                .resourceName(assigneeDisplay)
+                .subjectUserId(assignee != null ? assignee.getId() : null)
+                .resourceName(assigneeRef)
                 .resourceId(assignment.getId() != null ? assignment.getId().toString() : null)
                 .entityType(AUDIT_ENTITY_ASSIGNMENT)
                 .eventType(AuditEventType.ASSIGNMENT_CONFIRMED)
-                .eventDescription(String.format("Confirmed assignment '%s' for %s", roleDisplay, assigneeDisplay))
+                .eventDescription(String.format("Confirmed assignment '%s' for %s", roleDisplay, assigneeRef))
                 .status(AuditStatus.SUCCESS)
                 .details(details)
                 .build();

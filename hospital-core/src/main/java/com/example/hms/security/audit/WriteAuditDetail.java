@@ -27,9 +27,14 @@ public final class WriteAuditDetail {
      * The specific event, the written resource and its patient (any may be null), and what else the row
      * should keep about the write: ids, counts, a masked contact, a stated reason. Never a name or a value.
      */
-    public record Detail(AuditEventType eventType, UUID resourceId, UUID patientId, Map<String, Object> details) {
+    public record Detail(AuditEventType eventType, UUID resourceId, UUID patientId, Map<String, Object> details,
+                         UUID subjectUserId) {
         public Detail(AuditEventType eventType, UUID resourceId, UUID patientId) {
-            this(eventType, resourceId, patientId, null);
+            this(eventType, resourceId, patientId, null, null);
+        }
+
+        public Detail(AuditEventType eventType, UUID resourceId, UUID patientId, Map<String, Object> details) {
+            this(eventType, resourceId, patientId, details, null);
         }
     }
 
@@ -47,9 +52,19 @@ public final class WriteAuditDetail {
     /** As above, with details for the row (see {@link Detail}). */
     public static void describe(AuditEventType eventType, UUID resourceId, UUID patientId,
                                 Map<String, Object> details) {
+        describe(eventType, resourceId, patientId, details, null);
+    }
+
+    /**
+     * As above, for a write about an account (the person given family access):
+     * {@code details} names it with {@link AuditSubjectRef#USER} or
+     * {@link AuditSubjectRef#USERNAME}, never by its name or sign-in name.
+     */
+    public static void describe(AuditEventType eventType, UUID resourceId, UUID patientId,
+                                Map<String, Object> details, UUID subjectUserId) {
         RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
         if (attributes != null) {
-            attributes.setAttribute(ATTRIBUTE, new Detail(eventType, resourceId, patientId, details),
+            attributes.setAttribute(ATTRIBUTE, new Detail(eventType, resourceId, patientId, details, subjectUserId),
                 RequestAttributes.SCOPE_REQUEST);
         }
     }

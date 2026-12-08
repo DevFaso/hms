@@ -49,7 +49,8 @@ class SuperAdminAuditSearchServiceImplTest {
         repository = mock(AuditEventLogRepository.class);
         // Real mapper (no Spring) — no PatientRepository lookup happens because
         // the service uses toDtoLite, but we still need a non-null PatientRepository.
-        AuditEventLogMapper mapper = new AuditEventLogMapper(mock(PatientRepository.class));
+        AuditEventLogMapper mapper = new AuditEventLogMapper(
+            new com.example.hms.security.audit.AuditSubjectNames(mock(PatientRepository.class), mock(com.example.hms.repository.UserRepository.class)));
         service = new SuperAdminAuditSearchServiceImpl(repository, mapper);
     }
 

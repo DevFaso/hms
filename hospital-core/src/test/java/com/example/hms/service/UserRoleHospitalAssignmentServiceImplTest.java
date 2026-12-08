@@ -1598,7 +1598,8 @@ class UserRoleHospitalAssignmentServiceImplTest {
             .extracting(com.example.hms.payload.dto.AuditEventRequestDTO::getEventType)
             .containsOnly(com.example.hms.enums.AuditEventType.ROLE_REVOKED);
         assertThat(rows.get(0).getEventDescription())
-            .isEqualTo("Revoked role 'ROLE_NURSE' from John Doe: staff record deactivated");
+            .isEqualTo("Revoked role 'ROLE_NURSE' from {subject-user}: staff record deactivated");
+        assertThat(rows.get(0).getSubjectUserId()).isEqualTo(assignee.getId());
         assertThat(rows.get(0).getUserId()).isEqualTo(admin.getId());
         assertThat(rows.get(0).getHospitalId()).isEqualTo(hospital.getId());
     }
