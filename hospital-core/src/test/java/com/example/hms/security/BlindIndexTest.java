@@ -329,4 +329,24 @@ class BlindIndexTest {
         assertThat(BlindIndex.keyIdOf("bad id.abc")).isNull();
         assertThat(BlindIndex.isCurrent("no-separator")).isFalse();
     }
+
+    @Test
+    @DisplayName("token candidates: one per key in the ring, the active key's first, none for a blank value")
+    void tokenCandidatesCoverEveryKey() {
+        EncryptionKeyRing before = BlindIndexKeyHolder.getRing();
+        try {
+            BlindIndexKeyHolder.setRingForTesting(com.example.hms.security.index.IndexTestKeys.single());
+            String underTheFirstKey = BlindIndex.token(Label.PATIENT_NAME_PART, "Kaboré");
+            assertThat(BlindIndex.tokenCandidates(Label.PATIENT_NAME_PART, "kabore")).containsExactly(underTheFirstKey);
+
+            BlindIndexKeyHolder.setRingForTesting(com.example.hms.security.index.IndexTestKeys.rotated());
+            String underTheActiveKey = BlindIndex.token(Label.PATIENT_NAME_PART, "Kaboré");
+            assertThat(underTheActiveKey).isNotEqualTo(underTheFirstKey);
+            assertThat(BlindIndex.tokenCandidates(Label.PATIENT_NAME_PART, "KABORE"))
+                .containsExactly(underTheActiveKey, underTheFirstKey);
+            assertThat(BlindIndex.tokenCandidates(Label.PATIENT_NAME_PART, "  ")).isEmpty();
+        } finally {
+            BlindIndexKeyHolder.setRingForTesting(before);
+        }
+    }
 }

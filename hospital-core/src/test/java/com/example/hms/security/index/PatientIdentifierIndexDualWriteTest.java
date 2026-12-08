@@ -18,6 +18,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -159,6 +160,32 @@ class PatientIdentifierIndexDualWriteTest {
 
         assertThat(fixture.columns(id).values()).containsOnlyNulls();
         assertThat(fixture.tokens(id)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("two transactions that change different parts of one name leave entries of the name the row holds")
+    void concurrentNameEditsLeaveTheIndexOfTheCommittedName() {
+        UUID id = fixture.patient("Awa", null, "Kaboré", "+22670001002", "awa.dw9@example.org");
+        TransactionTemplate outer = new TransactionTemplate(transactionManager);
+        TransactionTemplate inner = new TransactionTemplate(transactionManager);
+        inner.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        // The first desk reads the patient; while it works, a second desk changes the first name and
+        // commits; then the first desk changes the family name, knowing nothing of the other change.
+        outer.executeWithoutResult(status -> {
+            Patient stale = patients.findById(id).orElseThrow();
+            inner.executeWithoutResult(other -> patients.findById(id).orElseThrow().setFirstName("Aminata"));
+            stale.setLastName("Sawadogo");
+        });
+
+        assertThat(jdbc.queryForMap("SELECT first_name, last_name FROM clinical.patients WHERE id = ?", id))
+            .as("each update wrote only the column it changed").containsEntry("FIRST_NAME", "Aminata")
+            .containsEntry("LAST_NAME", "Sawadogo");
+        Map<String, Object> columns = fixture.columns(id);
+        assertThat(columns).containsEntry("name_bidx", PatientSearchIndex.nameEntry("Aminata", null, "Sawadogo"));
+        assertThat(columns).containsEntry("family_key_bidx", BlindIndex.of(Label.PATIENT_FAMILY_KEY, "sawadogo"));
+        assertThat(fixture.tokens(id))
+            .isEqualTo(PatientIndexFixture.expectedTokens("legacy", "aminata", null, "sawadogo"));
     }
 
     @Test

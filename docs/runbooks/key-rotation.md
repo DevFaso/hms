@@ -183,7 +183,34 @@ that is created or updated gets, in the same transaction:
 - its name search tokens in `clinical.patient_search_tokens`: one per word of the name and one per
   start of a word of 3 to 10 characters.
 
-Nothing reads these yet: searches are unchanged. With no index key configured nothing is written.
+With no index key configured nothing is written, and every search compares the columns as it always
+did.
+
+#### When the patient search reads the indexes
+
+Patient searches and lookups (the pickers, the reception duplicate check, the patient lookup, the EMPI
+matcher's name block, FHIR `Patient` search) read the indexes instead of the columns when **both** hold:
+
+1. an index key is configured, and
+2. a rebuild run **on that instance** has gone over every patient and ended `COMPLETE`. The run that
+   starts with the application does this; the log then says « Identifier indexes are complete: patient
+   lookups and searches now read them ».
+
+Until then the columns answer, so a patient written before the key was set is never missed. An instance
+started with `APP_IDENTIFIER_INDEX_REBUILD_ON_STARTUP=false` reads the columns until the endpoint below
+has returned `COMPLETE` on it. With `APP_ENCRYPTION_IDENTIFIERS_ENABLED=true` the indexes are read
+whatever the run has said: an encrypted column cannot be compared.
+
+What changes for the desk when the indexes are read (the search boxes say so under the field):
+
+| Before | Through the indexes |
+|---|---|
+| any part of a name finds it | the **start of a word** of the name, from 3 letters, words in any order; 1 or 2 letters find only a name that is exactly those letters |
+| part of a phone number | the whole number, or its 8 national digits |
+| part of an e-mail address | the whole address |
+| every match is listed, in name order | at most 200 matches are read, ranked and put in name order; beyond that the screen asks to refine the search. A list with no criterion is in order of registration, newest first |
+
+The record number is still found as before (it is indexed in a later change).
 
 Rows written before the key was set, rows on a key that is no longer the active one, and rows whose
 entries no longer match the values they hold, are indexed by one run:

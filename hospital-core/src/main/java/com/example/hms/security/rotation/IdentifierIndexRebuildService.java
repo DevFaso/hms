@@ -5,6 +5,7 @@ import com.example.hms.enums.AuditStatus;
 import com.example.hms.payload.dto.AuditEventRequestDTO;
 import com.example.hms.security.BlindIndex;
 import com.example.hms.security.crypto.EncryptionKeyRingException;
+import com.example.hms.security.index.PatientIndexReads;
 import com.example.hms.security.index.PatientSearchIndex;
 import com.example.hms.security.index.PatientSearchTokenWriter;
 import com.example.hms.service.AuditEventLogService;
@@ -178,6 +179,9 @@ public class IdentifierIndexRebuildService {
                 report.indexed(), report.changedMeanwhile(), report.unreadable(), report.failed());
             if (report.examined() > 0 || pass.stopped || actorId != null) {
                 audit(report, actorId);
+            }
+            if (report.outcome() == IdentifierIndexReport.Outcome.COMPLETE && PatientIndexReads.markComplete()) {
+                log.info("Identifier indexes are complete: patient lookups and searches now read them");
             }
             return report;
         } finally {

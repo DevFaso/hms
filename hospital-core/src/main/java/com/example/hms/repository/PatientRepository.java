@@ -1,6 +1,9 @@
 package com.example.hms.repository;
 
 import com.example.hms.model.Patient;
+import com.example.hms.security.BlindIndex;
+import com.example.hms.security.BlindIndex.Label;
+import com.example.hms.security.index.PatientIndexReads;
 import com.example.hms.utility.PatientMatchKeys;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -10,12 +13,31 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
+/**
+ * The patients.
+ *
+ * <h2>Looking a patient up by a name, a phone number or an e-mail address</h2>
+ * Each such lookup is a {@code default} method here, and answers in one of two ways
+ * ({@link PatientIndexReads#on()}):
+ * <ul>
+ *   <li><b>through the blind indexes</b> ({@link BlindIndex}) and the name search tokens, when an index
+ *       key is configured and the indexes are complete: the {@code …Bidx} columns are compared with
+ *       the entries of the typed value, never the identifier columns themselves;</li>
+ *   <li><b>by comparing the columns</b>, as before, otherwise: the queries named {@code plain…} /
+ *       {@code …Plaintext…}. Nothing outside this interface calls those
+ *       ({@code BlindIndexQueryGuardTest}).</li>
+ * </ul>
+ * A new lookup by one of these values is written the same way; a query that compares, folds, joins or
+ * orders by the column directly fails the guard.
+ */
 @Repository
-public interface PatientRepository extends JpaRepository<Patient, UUID> {
+public interface PatientRepository extends JpaRepository<Patient, UUID>, PatientIndexCandidates {
 
     @Query("""
         SELECT DISTINCT p FROM PatientHospitalRegistration r JOIN r.patient p
@@ -176,7 +198,7 @@ public interface PatientRepository extends JpaRepository<Patient, UUID> {
         """
     )
   @SuppressWarnings("java:S107")
-  Page<Patient> searchPatientsExtended(
+  Page<Patient> plainSearchPatientsExtended(
     @Param("mrn") String mrn,
     @Param("namePattern") String namePattern,
     @Param("dob") String dob,
@@ -186,6 +208,62 @@ public interface PatientRepository extends JpaRepository<Patient, UUID> {
         @Param("active") Boolean active,
         Pageable pageable
     );
+
+    /**
+     * Extended search for patients by MRN, name, DOB, phone, email, hospital, and active status.
+     *
+     * <p>Read through the indexes ({@link PatientIndexSearch}): a name is matched by the start of its
+     * words, a phone number and an e-mail address whole; at most
+     * {@value PatientIndexSearch#CANDIDATE_CAP} candidates are read, and the page says when there
+     * were more ({@link PatientSearchPage#refine()}).
+     *
+     * @param namePattern  built by {@link PatientMatchKeys#nameContainsPattern}
+     * @param phonePattern built by {@link PatientMatchKeys#phoneContainsPattern}
+     * @param emailPattern the lower-cased address inside {@code %…%}
+     */
+    @SuppressWarnings("java:S107")
+    default Page<Patient> searchPatientsExtended(String mrn, String namePattern, String dob, String phonePattern,
+                                                 String emailPattern, UUID hospitalId, Boolean active,
+                                                 Pageable pageable) {
+        if (PatientIndexReads.on()) {
+            return PatientIndexSearch.search(this, new PatientIndexSearch.Terms(mrn,
+                PatientMatchKeys.containsPatternTerm(namePattern), dob,
+                PatientMatchKeys.containsPatternTerm(phonePattern),
+                PatientMatchKeys.containsPatternTerm(emailPattern), hospitalId, active), pageable);
+        }
+        return plainSearchPatientsExtended(mrn, namePattern, dob, phonePattern, emailPattern, hospitalId, active,
+            pageable);
+    }
+
+    // -- The index side of the search: candidate ids (PatientIndexCandidates), then the rows --
+
+    /** The patients that hold one of these name search tokens. */
+    String HOLDS_TOKEN = "p.id IN (SELECT t.patientId FROM PatientSearchToken t WHERE t.token IN ";
+
+    /**
+     * The patients in scope with no criterion at all, newest first: an unbounded list is paged by the
+     * database and cannot be put in name order there.
+     */
+    @Query(value = "SELECT p FROM Patient p WHERE" + REGISTRATION_IN_SCOPE_OPEN + ")"
+            + " AND (:active IS NULL OR p.active = :active) ORDER BY p.createdAt DESC, p.id",
+        countQuery = "SELECT COUNT(p) FROM Patient p WHERE" + REGISTRATION_IN_SCOPE_OPEN + ")"
+            + " AND (:active IS NULL OR p.active = :active)")
+    Page<Patient> indexedListNewestFirst(@Param("hospitalId") UUID hospitalId, @Param("active") Boolean active,
+                                         Pageable pageable);
+
+    /** The candidates of an indexed search, read as rows. No scope of its own: the ids carry it. */
+    @Query("SELECT p FROM Patient p WHERE p.id IN :ids")
+    List<Patient> findCandidatesByIdIn(@Param("ids") Collection<UUID> ids);
+
+    /** The entries a lookup compares for each of the given values, under every index key. */
+    private static Set<String> entriesOf(Label label, Collection<String> values) {
+        Set<String> entries = new LinkedHashSet<>();
+        for (String value : values) {
+            entries.addAll(BlindIndex.candidates(label, value));
+        }
+        return entries;
+    }
+
   // Lookup by Medical Record Number (MRN)
   @Query("SELECT p FROM Patient p JOIN p.hospitalRegistrations r WHERE r.mrn = :mrn")
   List<Patient> findByMrn(@Param("mrn") String mrn);
@@ -193,25 +271,89 @@ public interface PatientRepository extends JpaRepository<Patient, UUID> {
     // QA D926/D942: a number may be shared (a child carries the mother's
     // phone, and the database has no unique constraint), so no lookup by
     // number is single-result: these return the first holder, never throw.
-    Optional<Patient> findFirstByPhoneNumberPrimary(String phoneNumberPrimary);
+    default Optional<Patient> findFirstByPhoneNumberPrimary(String phoneNumberPrimary) {
+        if (PatientIndexReads.on()) {
+            return findAllByPhoneNumberPrimary(phoneNumberPrimary).stream().findFirst();
+        }
+        return findFirstPlaintextByPhoneNumberPrimary(phoneNumberPrimary);
+    }
 
-    Optional<Patient> findFirstByPhoneNumberSecondary(String phoneNumberSecondary);
+    Optional<Patient> findFirstPlaintextByPhoneNumberPrimary(String phoneNumberPrimary);
 
     /** Every holder of a number stored exactly so (a short or legacy value; review round 10). */
-    List<Patient> findAllByPhoneNumberPrimary(String phoneNumberPrimary);
+    default List<Patient> findAllByPhoneNumberPrimary(String phoneNumberPrimary) {
+        if (PatientIndexReads.on()) {
+            // The entry finds every spelling of the number; "stored exactly so" is decided on the value.
+            Set<String> entries = entriesOf(Label.PATIENT_PHONE_E164, nonNull(phoneNumberPrimary));
+            return entries.isEmpty() ? List.of() : findAllByPhonePrimaryE164BidxInOrderByCreatedAtDescIdAsc(entries)
+                .stream().filter(p -> phoneNumberPrimary.equals(p.getPhoneNumberPrimary())).toList();
+        }
+        return findAllPlaintextByPhoneNumberPrimary(phoneNumberPrimary);
+    }
 
-    List<Patient> findAllByPhoneNumberSecondary(String phoneNumberSecondary);
+    List<Patient> findAllPlaintextByPhoneNumberPrimary(String phoneNumberPrimary);
+
+    List<Patient> findAllByPhonePrimaryE164BidxInOrderByCreatedAtDescIdAsc(Collection<String> entries);
+
+    default List<Patient> findAllByPhoneNumberSecondary(String phoneNumberSecondary) {
+        if (PatientIndexReads.on()) {
+            Set<String> entries = entriesOf(Label.PATIENT_PHONE_E164, nonNull(phoneNumberSecondary));
+            return entries.isEmpty() ? List.of() : findAllByPhoneSecondaryE164BidxInOrderByCreatedAtDescIdAsc(entries)
+                .stream().filter(p -> phoneNumberSecondary.equals(p.getPhoneNumberSecondary())).toList();
+        }
+        return findAllPlaintextByPhoneNumberSecondary(phoneNumberSecondary);
+    }
+
+    List<Patient> findAllPlaintextByPhoneNumberSecondary(String phoneNumberSecondary);
+
+    List<Patient> findAllByPhoneSecondaryE164BidxInOrderByCreatedAtDescIdAsc(Collection<String> entries);
+
+    /** The value alone, or nothing when there is none. */
+    private static List<String> nonNull(String value) {
+        return value == null ? List.of() : List.of(value);
+    }
 
     /** Whether a record outside the caller’s account already uses a form of the number. */
+    default boolean phoneOnOtherRecord(Collection<String> forms, UUID owner) {
+        if (PatientIndexReads.on()) {
+            Set<String> entries = entriesOf(Label.PATIENT_PHONE_E164, forms);
+            return !entries.isEmpty() && indexedPhoneOnOtherRecord(entries, owner);
+        }
+        return plainPhoneOnOtherRecord(forms, owner);
+    }
+
     @Query("select (count(p) > 0) from Patient p left join p.user u where p.phoneNumberPrimary in :forms and (u.id is null or u.id <> :owner)")
-    boolean phoneOnOtherRecord(@Param("forms") java.util.Collection<String> forms, @Param("owner") UUID owner);
+    boolean plainPhoneOnOtherRecord(@Param("forms") Collection<String> forms, @Param("owner") UUID owner);
+
+    @Query("select (count(p) > 0) from Patient p left join p.user u where p.phonePrimaryE164Bidx in :entries and (u.id is null or u.id <> :owner)")
+    boolean indexedPhoneOnOtherRecord(@Param("entries") Collection<String> entries, @Param("owner") UUID owner);
 
     /** Whether a patient other than {@code id} holds this primary number. */
-    boolean existsByPhoneNumberPrimaryAndIdNot(String phoneNumberPrimary, UUID id);
+    default boolean existsByPhoneNumberPrimaryAndIdNot(String phoneNumberPrimary, UUID id) {
+        if (PatientIndexReads.on()) {
+            Set<String> entries = entriesOf(Label.PATIENT_PHONE_E164, nonNull(phoneNumberPrimary));
+            return !entries.isEmpty() && existsByPhonePrimaryE164BidxInAndIdNot(entries, id);
+        }
+        return existsPlaintextByPhoneNumberPrimaryAndIdNot(phoneNumberPrimary, id);
+    }
+
+    boolean existsPlaintextByPhoneNumberPrimaryAndIdNot(String phoneNumberPrimary, UUID id);
+
+    boolean existsByPhonePrimaryE164BidxInAndIdNot(Collection<String> entries, UUID id);
 
     /** Another patient already holds this e-mail, in any letter case (QA D113). */
+    default boolean existsEmailOnOtherPatient(String email, UUID id) {
+        if (PatientIndexReads.on()) {
+            Set<String> entries = entriesOf(Label.PATIENT_EMAIL, nonNull(email));
+            return !entries.isEmpty() && existsByEmailBidxInAndIdNot(entries, id);
+        }
+        return plainExistsEmailOnOtherPatient(email, id);
+    }
+
     @Query("SELECT COUNT(p) > 0 FROM Patient p WHERE LOWER(p.email) = LOWER(CAST(:email AS string)) AND p.id <> :id")
-    boolean existsEmailOnOtherPatient(@Param("email") String email, @Param("id") UUID id);
+    boolean plainExistsEmailOnOtherPatient(@Param("email") String email, @Param("id") UUID id);
+
+    boolean existsByEmailBidxInAndIdNot(Collection<String> entries, UUID id);
 
     Optional<Patient> findByUserId(UUID userId);
 
@@ -379,17 +521,59 @@ public interface PatientRepository extends JpaRepository<Patient, UUID> {
         + " OR " + FOLD_OPEN + "p.lastName" + FOLD_CLOSE + " LIKE CONCAT('%', "
         + FOLD_OPEN + PatientMatchKeys.LIKE_ESCAPE_SQL_OPEN + "CAST(:lastName AS string)" + PatientMatchKeys.LIKE_ESCAPE_SQL_CLOSE
         + FOLD_CLOSE + ", '%')")
-    List<Patient> findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase(
+    List<Patient> plainFindByFirstNameContainingOrLastNameContaining(
         @Param("firstName") String firstName, @Param("lastName") String lastName);
 
-    List<Patient> findByEmailContainingIgnoreCase(String email);
+    /**
+     * The patients whose first or last name contains the typed text (the EMPI matcher's name block and
+     * the audit resource-name lookup).
+     *
+     * <p>Read through the name search tokens: the patients one of whose name words starts with a word
+     * of either text, or with its first {@value com.example.hms.security.index.PatientSearchIndex#MIN_PREFIX}
+     * letters (so a spelling that differs after them is still a candidate for the scorer), newest
+     * first, at most {@value PatientIndexSearch#CANDIDATE_CAP}. A blank text names nobody.
+     */
+    default List<Patient> findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase(String firstName,
+                                                                                            String lastName) {
+        if (PatientIndexReads.on()) {
+            Set<String> tokens = new LinkedHashSet<>(PatientIndexSearch.blockTokens(firstName));
+            tokens.addAll(PatientIndexSearch.blockTokens(lastName));
+            return tokens.isEmpty() ? List.of() : findAllHoldingToken(tokens,
+                org.springframework.data.domain.PageRequest.of(0, PatientIndexSearch.CANDIDATE_CAP));
+        }
+        return plainFindByFirstNameContainingOrLastNameContaining(firstName, lastName);
+    }
+
+    /** The patients that hold one of these name search tokens, newest first. */
+    @Query("SELECT p FROM Patient p WHERE " + HOLDS_TOKEN + ":tokens) ORDER BY p.createdAt DESC, p.id")
+    List<Patient> findAllHoldingToken(@Param("tokens") Collection<String> tokens, Pageable pageable);
+
+    /** The patients at this e-mail address; read through the index, the whole address only. */
+    default List<Patient> findByEmailContainingIgnoreCase(String email) {
+        if (PatientIndexReads.on()) {
+            return findAllByEmailIgnoreCase(email);
+        }
+        return findPlaintextByEmailContainingIgnoreCase(email);
+    }
+
+    List<Patient> findPlaintextByEmailContainingIgnoreCase(String email);
 
     // ── Registration-time exact matchers (cross-hospital by design) ──────────
     // Derived finders bypass tenant scoping: a receptionist at hospital B must be
     // able to discover that the person standing at the desk already exists at
     // hospital A, so the record can be LINKED instead of duplicated. Callers must
     // only expose minimal, masked fields (see RegistrationMatchDTO).
-    List<Patient> findAllByEmailIgnoreCase(String email);
+    default List<Patient> findAllByEmailIgnoreCase(String email) {
+        if (PatientIndexReads.on()) {
+            Set<String> entries = entriesOf(Label.PATIENT_EMAIL, nonNull(email));
+            return entries.isEmpty() ? List.of() : findAllByEmailBidxInOrderByCreatedAtDescIdAsc(entries);
+        }
+        return findAllPlaintextByEmailIgnoreCase(email);
+    }
+
+    List<Patient> findAllPlaintextByEmailIgnoreCase(String email);
+
+    List<Patient> findAllByEmailBidxInOrderByCreatedAtDescIdAsc(Collection<String> entries);
 
     /**
      * QA D942: every patient whose primary or secondary number ends with
@@ -399,8 +583,31 @@ public interface PatientRepository extends JpaRepository<Patient, UUID> {
      */
     @Query("SELECT p FROM Patient p WHERE " + PRIMARY_PHONE_DIGITS + " LIKE :subscriberPattern"
         + " OR " + SECONDARY_PHONE_DIGITS + " LIKE :subscriberPattern ORDER BY p.createdAt DESC, p.id")
-    List<Patient> findAllByPhoneSubscriber(@Param("subscriberPattern") String subscriberPattern,
-                                           Pageable pageable);
+    List<Patient> plainFindAllByPhoneSubscriber(@Param("subscriberPattern") String subscriberPattern,
+                                                Pageable pageable);
+
+    /**
+     * Every patient whose primary or secondary number has these eight national digits.
+     *
+     * @param subscriberPattern {@code "%" + the eight national digits}
+     */
+    default List<Patient> findAllByPhoneSubscriber(String subscriberPattern, Pageable pageable) {
+        if (PatientIndexReads.on()) {
+            Set<String> entries = subscriberEntries(subscriberPattern);
+            return entries.isEmpty() ? List.of() : indexedFindAllByPhoneSubscriber(entries, pageable);
+        }
+        return plainFindAllByPhoneSubscriber(subscriberPattern, pageable);
+    }
+
+    @Query("SELECT p FROM Patient p WHERE p.phonePrimarySub8Bidx IN :entries"
+        + " OR p.phoneSecondarySub8Bidx IN :entries ORDER BY p.createdAt DESC, p.id")
+    List<Patient> indexedFindAllByPhoneSubscriber(@Param("entries") Collection<String> entries, Pageable pageable);
+
+    /** The subscriber entries of {@code "%" + digits}. */
+    private static Set<String> subscriberEntries(String subscriberPattern) {
+        String digits = subscriberPattern == null ? null : subscriberPattern.replace("%", "");
+        return entriesOf(Label.PATIENT_PHONE_SUB8, nonNull(digits));
+    }
 
     /**
      * {@link #findAllByPhoneSubscriber} at one hospital (an active
@@ -412,9 +619,28 @@ public interface PatientRepository extends JpaRepository<Patient, UUID> {
         + " WHERE r.hospital.id = :hospitalId AND r.active = true"
         + " AND (" + PRIMARY_PHONE_DIGITS + " LIKE :subscriberPattern"
         + " OR " + SECONDARY_PHONE_DIGITS + " LIKE :subscriberPattern) ORDER BY p.createdAt DESC, p.id")
-    List<Patient> findAllByPhoneSubscriberAtHospital(@Param("subscriberPattern") String subscriberPattern,
-                                                     @Param("hospitalId") UUID hospitalId,
-                                                     Pageable pageable);
+    List<Patient> plainFindAllByPhoneSubscriberAtHospital(@Param("subscriberPattern") String subscriberPattern,
+                                                          @Param("hospitalId") UUID hospitalId,
+                                                          Pageable pageable);
+
+    /** {@link #findAllByPhoneSubscriber} at one hospital (an active registration there). */
+    default List<Patient> findAllByPhoneSubscriberAtHospital(String subscriberPattern, UUID hospitalId,
+                                                             Pageable pageable) {
+        if (PatientIndexReads.on()) {
+            Set<String> entries = subscriberEntries(subscriberPattern);
+            return entries.isEmpty() ? List.of()
+                : indexedFindAllByPhoneSubscriberAtHospital(entries, hospitalId, pageable);
+        }
+        return plainFindAllByPhoneSubscriberAtHospital(subscriberPattern, hospitalId, pageable);
+    }
+
+    @Query("SELECT DISTINCT p FROM Patient p JOIN p.hospitalRegistrations r"
+        + " WHERE r.hospital.id = :hospitalId AND r.active = true"
+        + " AND (p.phonePrimarySub8Bidx IN :entries OR p.phoneSecondarySub8Bidx IN :entries)"
+        + " ORDER BY p.createdAt DESC, p.id")
+    List<Patient> indexedFindAllByPhoneSubscriberAtHospital(@Param("entries") Collection<String> entries,
+                                                            @Param("hospitalId") UUID hospitalId,
+                                                            Pageable pageable);
 
     /** The candidate cap of {@link #findAllByPhoneSubscriber}: a shared number never loads a crowd. */
     int PHONE_SUBSCRIBER_CAP = 50;
@@ -440,7 +666,25 @@ public interface PatientRepository extends JpaRepository<Patient, UUID> {
         + " AND p.dateOfBirth = :bornOn AND " + PatientMatchKeys.COMPACT_FAMILY_SQL_OPEN
         + FOLD_OPEN + "p.lastName" + FOLD_CLOSE + PatientMatchKeys.COMPACT_FAMILY_SQL_CLOSE + " IN :familyKeys"
         + " ORDER BY p.createdAt DESC, p.id")
-    List<Patient> findActiveFamilyBornAtHospital(@Param("familyKeys") java.util.Set<String> familyKeys,
+    List<Patient> plainFindActiveFamilyBornAtHospital(@Param("familyKeys") java.util.Set<String> familyKeys,
+            @Param("bornOn") java.time.LocalDate bornOn, @Param("hospitalId") UUID hospitalId, Pageable pageable);
+
+    /** Same-family/same-DOB candidates are targeted before the general birth-date cap. */
+    default List<Patient> findActiveFamilyBornAtHospital(Set<String> familyKeys, java.time.LocalDate bornOn,
+                                                         UUID hospitalId, Pageable pageable) {
+        if (PatientIndexReads.on()) {
+            Set<String> entries = entriesOf(Label.PATIENT_FAMILY_KEY, familyKeys);
+            return entries.isEmpty() ? List.of()
+                : indexedFindActiveFamilyBornAtHospital(entries, bornOn, hospitalId, pageable);
+        }
+        return plainFindActiveFamilyBornAtHospital(familyKeys, bornOn, hospitalId, pageable);
+    }
+
+    @Query("SELECT DISTINCT p FROM Patient p JOIN p.hospitalRegistrations r"
+        + " WHERE r.hospital.id = :hospitalId AND r.active = true AND p.active = true"
+        + " AND p.dateOfBirth = :bornOn AND p.familyKeyBidx IN :entries"
+        + " ORDER BY p.createdAt DESC, p.id")
+    List<Patient> indexedFindActiveFamilyBornAtHospital(@Param("entries") Collection<String> entries,
             @Param("bornOn") java.time.LocalDate bornOn, @Param("hospitalId") UUID hospitalId, Pageable pageable);
 
     int FAMILY_DOB_CAP = 50;
@@ -490,27 +734,11 @@ public interface PatientRepository extends JpaRepository<Patient, UUID> {
   Optional<String> findMrnForHospital(@Param("patientId") UUID patientId, @Param("hospitalId") UUID hospitalId);
 
 
-    @Query(
-        value = """
-        SELECT p FROM Patient p
-        WHERE """ + REGISTRATION_IN_SCOPE_OPEN + " AND " + NAME_OR_MRN_MATCH + """
-          )
-          AND (:emailPattern IS NULL OR LOWER(p.email) LIKE :emailPattern)
-          AND (:active IS NULL OR p.active = :active)
-        """ + NAME_RANK_ORDER,
-        countQuery = """
-        SELECT COUNT(p) FROM Patient p
-        WHERE """ + REGISTRATION_IN_SCOPE_OPEN + " AND " + NAME_OR_MRN_MATCH + """
-          )
-          AND (:emailPattern IS NULL OR LOWER(p.email) LIKE :emailPattern)
-          AND (:active IS NULL OR p.active = :active)
-        """
-    )
-  Page<Patient> searchPatients(@Param("namePattern") String namePattern,
-                 @Param("emailPattern") String emailPattern,
-                                 @Param("hospitalId") UUID hospitalId,
-                                 @Param("active") Boolean active,
-                                 Pageable pageable);
+    /** {@link #searchPatientsExtended} by name (or record number) and e-mail address only. */
+    default Page<Patient> searchPatients(String namePattern, String emailPattern, UUID hospitalId, Boolean active,
+                                         Pageable pageable) {
+        return searchPatientsExtended(null, namePattern, null, null, emailPattern, hospitalId, active, pageable);
+    }
 
     Optional<Patient> findByUserUsername(String username);
 
@@ -531,7 +759,25 @@ public interface PatientRepository extends JpaRepository<Patient, UUID> {
         WHERE LOWER(p.user.username) = LOWER(CAST(:identifier AS string))
         OR LOWER(p.email) = LOWER(CAST(:identifier AS string))
     """)
-    Optional<Patient> findByUsernameOrEmail(@Param("identifier") String identifier);
+    Optional<Patient> plainFindByUsernameOrEmail(@Param("identifier") String identifier);
+
+    /** Find patient by username or email (case-insensitive search). */
+    default Optional<Patient> findByUsernameOrEmail(String identifier) {
+        if (PatientIndexReads.on()) {
+            Set<String> entries = entriesOf(Label.PATIENT_EMAIL, nonNull(identifier));
+            return entries.isEmpty() ? indexedFindByUsername(identifier)
+                : indexedFindByUsernameOrEmail(identifier, entries);
+        }
+        return plainFindByUsernameOrEmail(identifier);
+    }
+
+    @Query("SELECT p FROM Patient p WHERE LOWER(p.user.username) = LOWER(CAST(:identifier AS string))"
+        + " OR p.emailBidx IN :entries")
+    Optional<Patient> indexedFindByUsernameOrEmail(@Param("identifier") String identifier,
+                                                   @Param("entries") Collection<String> entries);
+
+    @Query("SELECT p FROM Patient p WHERE LOWER(p.user.username) = LOWER(CAST(:identifier AS string))")
+    Optional<Patient> indexedFindByUsername(@Param("identifier") String identifier);
 
     /** QA CX-002: patients per hospital, by the database (no record is read or decrypted to count it). */
     @org.springframework.data.jpa.repository.Query("SELECT p.hospitalId AS ownerId, COUNT(p) AS total FROM Patient p WHERE p.hospitalId IS NOT NULL GROUP BY p.hospitalId")

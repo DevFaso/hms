@@ -84,6 +84,14 @@ public class PatientController {
     private static final List<String> DOCTOR_EQUIVALENT_ROLES = List.of("ROLE_DOCTOR", "ROLE_PHYSICIAN", "ROLE_SURGEON");
     /** How many matches the ?search= form of GET /patients returns: a typeahead, not a list. */
     private static final int LIST_SEARCH_LIMIT = 20;
+
+    /**
+     * A search's answer, with what the search says about itself ({@code X-Patient-Search}): read
+     * through the name index, and whether it matched more patients than it read.
+     */
+    private static ResponseEntity<List<PatientResponseDTO>> searchAnswer(List<PatientResponseDTO> found) {
+        return ResponseEntity.ok().headers(com.example.hms.utility.PatientSearchNotice.headers()).body(found);
+    }
     /** QA D504 — tells the chart that a sharing opt-out narrowed the list. */
     static final String RECORDS_WITHHELD_HEADER = "X-Records-Withheld";
     static final String RECORDS_WITHHELD_OTHER_HOSPITALS = "OTHER_HOSPITALS";
@@ -245,7 +253,7 @@ public class PatientController {
             .hospitalId(resolvedHospitalId)
             .includeInactive(true)
             .build();
-        return ResponseEntity.ok(patientService.searchPatients(criteria, 0, LIST_SEARCH_LIMIT, locale));
+        return searchAnswer(patientService.searchPatients(criteria, 0, LIST_SEARCH_LIMIT, locale));
     }
 
     // ----------------------------------------------------------
@@ -449,7 +457,7 @@ public class PatientController {
             .active(active)
             .includeInactive(includeInactive)
             .build();
-        return ResponseEntity.ok(patientService.searchPatients(criteria, page, size, locale));
+        return searchAnswer(patientService.searchPatients(criteria, page, size, locale));
     }
 
     // ----------------------------------------------------------

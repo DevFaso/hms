@@ -14,6 +14,7 @@ import com.example.hms.security.BlindIndexKeyHolder;
 import com.example.hms.security.EncryptionKeyHolder;
 import com.example.hms.security.crypto.EncryptionKeyRing;
 import com.example.hms.security.index.IndexTestKeys;
+import com.example.hms.security.index.PatientIndexReads;
 import com.example.hms.security.index.PatientIndexFixture;
 import com.example.hms.service.AuditEventLogService;
 import com.example.hms.testsupport.RandomIds;
@@ -69,6 +70,7 @@ class IdentifierIndexRebuildServiceTest {
 
     private PatientIndexFixture fixture;
     private EncryptionKeyRing before;
+    private boolean completeBefore;
     private AuditEventLogService audit;
     private ListAppender<ILoggingEvent> logs;
     private Logger logger;
@@ -76,6 +78,8 @@ class IdentifierIndexRebuildServiceTest {
     @BeforeEach
     void setUp() {
         before = BlindIndexKeyHolder.getRing();
+        completeBefore = PatientIndexReads.complete();
+        PatientIndexReads.setCompleteForTesting(false);
         BlindIndexKeyHolder.setRingForTesting(null);
         fixture = new PatientIndexFixture(patients, users, jdbc);
         audit = mock(AuditEventLogService.class);
@@ -93,6 +97,7 @@ class IdentifierIndexRebuildServiceTest {
         logger.detachAppender(logs);
         fixture.cleanUp();
         BlindIndexKeyHolder.setRingForTesting(before);
+        PatientIndexReads.setCompleteForTesting(completeBefore);
     }
 
     private IdentifierIndexRebuildService service() {
@@ -397,9 +402,33 @@ class IdentifierIndexRebuildServiceTest {
         assertThat(report.examined()).isZero();
         assertThat(fixture.columns(ids.get(0)).values()).containsOnlyNulls();
         verify(audit, never()).logEvent(any());
-        service().startAfterReady();
-        service().runUntilDone();
+        // Built as the application builds it, with the startup pass on: only the missing key stops it.
+        IdentifierIndexRebuildService atStartup = new IdentifierIndexRebuildService(jdbc, transactionManager,
+            new KeyRings(null), audit, 0, true);
+        atStartup.startAfterReady();
+        atStartup.runUntilDone();
+        assertThat(Thread.getAllStackTraces().keySet()).extracting(Thread::getName)
+            .doesNotContain("identifier-index-rebuild");
         assertThat(fixture.columns(ids.get(0)).values()).containsOnlyNulls();
+        assertThat(PatientIndexReads.complete()).isFalse();
+        assertThat(PatientIndexReads.on()).isFalse();
+    }
+
+    @Test
+    @DisplayName("lookups read the indexes only once a run has found every patient indexed")
+    void readsSwitchOnWhenARunIsComplete() {
+        unindexedPatients(3);
+        BlindIndexKeyHolder.setRingForTesting(IndexTestKeys.single());
+        assertThat(PatientIndexReads.on()).as("a key, rows not indexed yet").isFalse();
+
+        assertThat(service().run(2, null).outcome()).isEqualTo(IdentifierIndexReport.Outcome.PARTIAL);
+        assertThat(PatientIndexReads.on()).as("a run that left rows to index").isFalse();
+
+        assertThat(service().run(1_000, null).outcome()).isEqualTo(IdentifierIndexReport.Outcome.COMPLETE);
+        assertThat(PatientIndexReads.on()).as("every row indexed").isTrue();
+
+        BlindIndexKeyHolder.setRingForTesting(null);
+        assertThat(PatientIndexReads.on()).as("no key: never").isFalse();
     }
 
     @Test
