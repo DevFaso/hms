@@ -279,6 +279,100 @@ public final class PatientSafeView {
             .build();
     }
 
+    /**
+     * A published visit or discharge summary as its patient reads it (data minimisation): the
+     * diagnoses, the course of the stay, the condition and disposition, every instruction written
+     * for the patient (activity, diet, wound care, follow-up, warning signs, education, additional
+     * notes), the medicines to take, the follow-up visits, the tests still awaited and the
+     * equipment to take home. Rebuilt from that list, so a field added to the staff DTO later stays
+     * off the patient's copy: the clinician's and the approval's ids, the signature values, the
+     * prescriber's notes and reason for a change, who orders and follows up a pending test and how
+     * the team is to be notified, the edit flag and the row version stay on the staff read.
+     */
+    public static com.example.hms.payload.dto.discharge.DischargeSummaryResponseDTO dischargeSummary(
+            com.example.hms.payload.dto.discharge.DischargeSummaryResponseDTO staff) {
+        if (staff == null) {
+            return null;
+        }
+        return com.example.hms.payload.dto.discharge.DischargeSummaryResponseDTO.builder()
+            .id(staff.getId())
+            .patientId(staff.getPatientId())
+            .patientName(staff.getPatientName())
+            .patientMrn(staff.getPatientMrn())
+            .encounterId(staff.getEncounterId())
+            .pendingSignature(staff.isPendingSignature())
+            .encounterType(staff.getEncounterType())
+            .hospitalId(staff.getHospitalId())
+            .hospitalName(staff.getHospitalName())
+            .dischargingProviderName(staff.getDischargingProviderName())
+            .dischargeDate(staff.getDischargeDate())
+            .dischargeTime(staff.getDischargeTime())
+            .disposition(staff.getDisposition())
+            .dischargeDiagnosis(staff.getDischargeDiagnosis())
+            .hospitalCourse(staff.getHospitalCourse())
+            .dischargeCondition(staff.getDischargeCondition())
+            .activityRestrictions(staff.getActivityRestrictions())
+            .dietInstructions(staff.getDietInstructions())
+            .woundCareInstructions(staff.getWoundCareInstructions())
+            .followUpInstructions(staff.getFollowUpInstructions())
+            .warningSigns(staff.getWarningSigns())
+            .patientEducationProvided(staff.getPatientEducationProvided())
+            .medicationReconciliation(staff.getMedicationReconciliation() == null ? null
+                : staff.getMedicationReconciliation().stream().map(PatientSafeView::dischargeMedication).toList())
+            .pendingTestResults(staff.getPendingTestResults() == null ? null
+                : staff.getPendingTestResults().stream().map(PatientSafeView::awaitedTest).toList())
+            .followUpAppointments(staff.getFollowUpAppointments() == null ? null
+                : staff.getFollowUpAppointments().stream().map(PatientSafeView::followUpVisit).toList())
+            .equipmentAndSupplies(staff.getEquipmentAndSupplies())
+            .isFinalized(staff.getIsFinalized())
+            .finalizedAt(staff.getFinalizedAt())
+            .providerSignatureDateTime(staff.getProviderSignatureDateTime())
+            .additionalNotes(staff.getAdditionalNotes())
+            .createdAt(staff.getCreatedAt())
+            .updatedAt(staff.getUpdatedAt())
+            .build();
+    }
+
+    private static com.example.hms.payload.dto.discharge.MedicationReconciliationDTO dischargeMedication(
+            com.example.hms.payload.dto.discharge.MedicationReconciliationDTO staff) {
+        return staff == null ? null : com.example.hms.payload.dto.discharge.MedicationReconciliationDTO.builder()
+            .medicationName(staff.getMedicationName())
+            .dosage(staff.getDosage())
+            .route(staff.getRoute())
+            .frequency(staff.getFrequency())
+            .reconciliationAction(staff.getReconciliationAction())
+            .continueAtDischarge(staff.getContinueAtDischarge())
+            .patientInstructions(staff.getPatientInstructions())
+            .build();
+    }
+
+    private static com.example.hms.payload.dto.discharge.PendingTestResultDTO awaitedTest(
+            com.example.hms.payload.dto.discharge.PendingTestResultDTO staff) {
+        return staff == null ? null : com.example.hms.payload.dto.discharge.PendingTestResultDTO.builder()
+            .testType(staff.getTestType())
+            .testName(staff.getTestName())
+            .orderDate(staff.getOrderDate())
+            .expectedResultDate(staff.getExpectedResultDate())
+            .build();
+    }
+
+    private static com.example.hms.payload.dto.discharge.FollowUpAppointmentDTO followUpVisit(
+            com.example.hms.payload.dto.discharge.FollowUpAppointmentDTO staff) {
+        return staff == null ? null : com.example.hms.payload.dto.discharge.FollowUpAppointmentDTO.builder()
+            .appointmentType(staff.getAppointmentType())
+            .providerName(staff.getProviderName())
+            .specialty(staff.getSpecialty())
+            .appointmentDate(staff.getAppointmentDate())
+            .appointmentTime(staff.getAppointmentTime())
+            .location(staff.getLocation())
+            .phoneNumber(staff.getPhoneNumber())
+            .purpose(staff.getPurpose())
+            .isConfirmed(staff.getIsConfirmed())
+            .confirmationNumber(staff.getConfirmationNumber())
+            .specialInstructions(staff.getSpecialInstructions())
+            .build();
+    }
+
     /** A consent as its patient reads it: the embedded chart loses the care team's notes and why it is restricted. */
     public static PatientConsentResponseDTO consent(PatientConsentResponseDTO staff) {
         if (staff != null && staff.getPatient() != null) {
