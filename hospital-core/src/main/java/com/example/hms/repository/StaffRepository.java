@@ -1,7 +1,12 @@
 package com.example.hms.repository;
 
 import com.example.hms.model.Staff;
+import com.example.hms.model.User;
+import com.example.hms.security.IdentifierEncryptionSwitch;
+import com.example.hms.security.index.UserSearchIndex;
+import com.example.hms.utility.PatientMatchKeys;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -10,7 +15,9 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -44,13 +51,25 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
 
     @Query("SELECT s FROM Staff s WHERE s.user.username = :identifier OR s.licenseNumber = :identifier OR s.assignment.role.code = :identifier")
     java.util.Optional<Staff> findByUsernameOrLicenseOrRoleCode(@Param("identifier") String identifier);
-    // Lookup staff by user email (excludes deleted users)
-    @Query("SELECT s FROM Staff s WHERE LOWER(s.user.email) = LOWER(CAST(:email AS string)) AND s.user.isDeleted = false")
-    List<Staff> findByUserEmail(@Param("email") String email);
+    @Query("SELECT s FROM Staff s JOIN s.user u WHERE " + UserRepository.EMAIL_IS + " AND u.isDeleted = false")
+    List<Staff> findByUserEmailEntry(@Param("email") String email,
+                                     @Param("emailEntries") Collection<String> emailEntries,
+                                     @Param("indexed") boolean indexed);
 
-    // Lookup staff by user phone number (excludes deleted users)
-    @Query("SELECT s FROM Staff s WHERE s.user.phoneNumber = :phone AND s.user.isDeleted = false")
-    List<Staff> findByUserPhoneNumber(@Param("phone") String phone);
+    /** Staff by the account's e-mail address (excludes deleted users); see {@link UserRepository#EMAIL_IS}. */
+    default List<Staff> findByUserEmail(String email) {
+        return findByUserEmailEntry(email, UserSearchIndex.emailEntries(email), UserSearchIndex.indexed());
+    }
+
+    @Query("SELECT s FROM Staff s JOIN s.user u WHERE " + UserRepository.PHONE_IS + " AND u.isDeleted = false")
+    List<Staff> findByUserPhoneEntry(@Param("phone") String phone,
+                                     @Param("phoneEntries") Collection<String> phoneEntries,
+                                     @Param("indexed") boolean indexed);
+
+    /** Staff by the account's phone number (excludes deleted users); see {@link UserRepository#PHONE_IS}. */
+    default List<Staff> findByUserPhoneNumber(String phone) {
+        return findByUserPhoneEntry(phone, UserSearchIndex.phoneEntries(phone), UserSearchIndex.indexed());
+    }
 
 
     List<Staff> findByUserId(UUID userId);
@@ -151,6 +170,13 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
                                                                 @Param("departmentId") UUID departmentId,
                                                                 @Param("roleCode") String roleCode);
 
+    /*
+     * A row that is not indexed (every row while no index key is configured) is matched in the query, on
+     * its name, its account's name, username and e-mail address. An indexed row's name and address may be
+     * encrypted, so the query returns every indexed row of the hospital and role and
+     * findActiveByHospitalAndRoleAndIdentifier matches them on the values it has read: the same
+     * comparison, on a set one hospital's staff bounds.
+     */
     @Query("""
         SELECT s FROM Staff s
         JOIN FETCH s.user u
@@ -161,15 +187,47 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
           AND u.isDeleted = false
           AND (:roleCode IS NULL OR UPPER(r.code) = UPPER(CAST(:roleCode AS string)))
           AND (
-                LOWER(COALESCE(s.name, '')) = LOWER(CAST(:identifier AS string))
+                (:indexed = true AND u.searchIndexKeyId IS NOT NULL)
+             OR LOWER(COALESCE(s.name, '')) = LOWER(CAST(:identifier AS string))
              OR LOWER(CONCAT(COALESCE(u.firstName, ''), ' ', COALESCE(u.lastName, ''))) = LOWER(CAST(:identifier AS string))
              OR LOWER(u.username) = LOWER(CAST(:identifier AS string))
              OR LOWER(COALESCE(u.email, '')) = LOWER(CAST(:identifier AS string))
           )
     """)
-    List<Staff> findActiveByHospitalAndRoleAndIdentifier(@Param("hospitalId") UUID hospitalId,
-                                                         @Param("roleCode") String roleCode,
-                                                         @Param("identifier") String identifier);
+    List<Staff> findActiveByHospitalAndRoleAndIdentifierCandidates(@Param("hospitalId") UUID hospitalId,
+                                                                   @Param("roleCode") String roleCode,
+                                                                   @Param("identifier") String identifier,
+                                                                   @Param("indexed") boolean indexed);
+
+    /**
+     * The active staff of a hospital (and role) whose name, account name, username or e-mail address is
+     * {@code identifier}, case aside.
+     */
+    default List<Staff> findActiveByHospitalAndRoleAndIdentifier(UUID hospitalId, String roleCode, String identifier) {
+        boolean indexed = UserSearchIndex.indexed();
+        List<Staff> candidates =
+            findActiveByHospitalAndRoleAndIdentifierCandidates(hospitalId, roleCode, identifier, indexed);
+        if (!indexed) {
+            return candidates;
+        }
+        List<Staff> matches = new ArrayList<>();
+        for (Staff staff : candidates) {
+            User user = staff.getUser();
+            if (user == null || user.getSearchIndexKeyId() == null || namedBy(staff, user, identifier)) {
+                matches.add(staff);
+            }
+        }
+        return matches;
+    }
+
+    private static boolean namedBy(Staff staff, User user, String identifier) {
+        String accountName = (user.getFirstName() == null ? "" : user.getFirstName()) + " "
+            + (user.getLastName() == null ? "" : user.getLastName());
+        return identifier != null && (identifier.equalsIgnoreCase(staff.getName() == null ? "" : staff.getName())
+            || identifier.equalsIgnoreCase(accountName)
+            || identifier.equalsIgnoreCase(user.getUsername())
+            || identifier.equalsIgnoreCase(user.getEmail() == null ? "" : user.getEmail()));
+    }
 
     // ----- Original derived queries retained for internal/backward compatibility -----
     @EntityGraph(attributePaths = {"user","department","assignment","assignment.role","hospital"})
@@ -236,9 +294,28 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
           AND UPPER(s.assignment.role.code) IN """ + BOOKABLE_PROVIDER_ROLES_JPQL + """
         ORDER BY s.name ASC
     """)
-    List<Staff> findActiveProvidersByHospitalAndDepartment(
+    List<Staff> findActiveProvidersByHospitalAndDepartmentInStoredOrder(
         @Param("hospitalId") UUID hospitalId,
         @Param("departmentId") UUID departmentId);
+
+    /**
+     * The bookable providers of a department, by name. While names are stored readable the query sorts
+     * them; once they are stored encrypted its order means nothing, and the list (one department's
+     * providers) is sorted here on the names as read.
+     */
+    default List<Staff> findActiveProvidersByHospitalAndDepartment(UUID hospitalId, UUID departmentId) {
+        List<Staff> providers = findActiveProvidersByHospitalAndDepartmentInStoredOrder(hospitalId, departmentId);
+        if (!IdentifierEncryptionSwitch.isOn()) {
+            return providers;
+        }
+        List<Staff> sorted = new ArrayList<>(providers);
+        sorted.sort(BY_NAME);
+        return sorted;
+    }
+
+    /** Staff by name as a reader sorts it: accents and case aside, a nameless row last. */
+    Comparator<Staff> BY_NAME = Comparator.comparing(
+        (Staff staff) -> PatientMatchKeys.foldName(staff.getName()), Comparator.nullsLast(Comparator.naturalOrder()));
 
     /**
      * Departments of a hospital that have at least one bookable provider, with
@@ -284,10 +361,27 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
           AND UPPER(s.assignment.role.code) IN :roleCodes
         ORDER BY s.name ASC
     """)
-    Page<Staff> findLabStaffByHospitalId(
+    Page<Staff> findLabStaffByHospitalIdInStoredOrder(
         @Param("hospitalId") UUID hospitalId,
         @Param("roleCodes") Collection<String> roleCodes,
         Pageable pageable);
+
+    /**
+     * A hospital's laboratory staff, by name, one page. While names are stored readable the query sorts
+     * and pages; once they are stored encrypted the whole list (one hospital's laboratory staff) is read,
+     * sorted here on the names as read, and the page cut from it.
+     */
+    default Page<Staff> findLabStaffByHospitalId(UUID hospitalId, Collection<String> roleCodes, Pageable pageable) {
+        if (!IdentifierEncryptionSwitch.isOn() || pageable.isUnpaged()) {
+            return findLabStaffByHospitalIdInStoredOrder(hospitalId, roleCodes, pageable);
+        }
+        List<Staff> all = new ArrayList<>(
+            findLabStaffByHospitalIdInStoredOrder(hospitalId, roleCodes, Pageable.unpaged()).getContent());
+        all.sort(BY_NAME);
+        int from = (int) Math.min(pageable.getOffset(), all.size());
+        int to = Math.min(from + pageable.getPageSize(), all.size());
+        return new PageImpl<>(all.subList(from, to), pageable, all.size());
+    }
 
 
     /**

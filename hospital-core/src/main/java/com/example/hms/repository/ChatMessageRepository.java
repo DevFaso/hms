@@ -2,6 +2,7 @@ package com.example.hms.repository;
 
 import com.example.hms.model.ChatMessage;
 import com.example.hms.model.User;
+import com.example.hms.security.index.UserSearchIndex;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -133,11 +134,33 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, UUID> 
             @Param("offset") int offset
     );
 
-    List<ChatMessage> findByRecipientEmail(String email);
+    /*
+     * By the e-mail address of the account at one end (V532): an indexed account through its blind-index
+     * entry, an account not indexed yet (every account while no index key is configured) on the address
+     * as stored, as before.
+     */
+    String EMAIL_IS = "(u.emailBidx IN :emailEntries OR ((:indexed = false OR u.searchIndexKeyId IS NULL)"
+        + " AND u.email = :email))";
+
+    @Query("SELECT m FROM ChatMessage m JOIN m.recipient u WHERE " + EMAIL_IS)
+    List<ChatMessage> findByRecipientEmailEntry(@Param("email") String email,
+                                                @Param("emailEntries") java.util.Collection<String> emailEntries,
+                                                @Param("indexed") boolean indexed);
+
+    default List<ChatMessage> findByRecipientEmail(String email) {
+        return findByRecipientEmailEntry(email, UserSearchIndex.emailEntries(email), UserSearchIndex.indexed());
+    }
 
     List<ChatMessage> findBySenderUsername(String username);
 
     List<ChatMessage> findByRecipientUsername(String username);
 
-    List<ChatMessage> findBySenderEmail(String email);
+    @Query("SELECT m FROM ChatMessage m JOIN m.sender u WHERE " + EMAIL_IS)
+    List<ChatMessage> findBySenderEmailEntry(@Param("email") String email,
+                                             @Param("emailEntries") java.util.Collection<String> emailEntries,
+                                             @Param("indexed") boolean indexed);
+
+    default List<ChatMessage> findBySenderEmail(String email) {
+        return findBySenderEmailEntry(email, UserSearchIndex.emailEntries(email), UserSearchIndex.indexed());
+    }
 }
