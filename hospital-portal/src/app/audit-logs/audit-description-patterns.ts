@@ -39,6 +39,16 @@ export interface AuditDescriptionPattern {
 
 export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
   {
+    key: 'AUDIT.DESC.OWN_EMAIL_VERIFIED',
+    re: /^Own email address verified$/,
+  },
+  {
+    key: 'AUDIT.DESC.OWN_LOGIN_CHOICES_UPDATED',
+    re: /^Own login choices updated: emailEnabled=(.+), phoneEnabled=(.+)$/,
+    params: ['email', 'phone'],
+    localise: { email: 'flagState', phone: 'flagState' },
+  },
+  {
     key: 'AUDIT.DESC.DUPLICATE_KEPT_SEPARATE',
     re: /^Possible duplicate kept as a separate patient$/,
   },

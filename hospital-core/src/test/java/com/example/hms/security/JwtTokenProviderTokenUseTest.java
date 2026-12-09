@@ -130,6 +130,7 @@ class JwtTokenProviderTokenUseTest {
     void challengeTokenCarriesOnlyTheMarker() {
         HospitalUserDetails principal = mock(HospitalUserDetails.class);
         when(principal.isEnabled()).thenReturn(true);
+        when(principal.getUsername()).thenReturn(USERNAME);
         when(userDetailsService.loadUserByUsername(USERNAME)).thenReturn(principal);
 
         Authentication authentication = provider.getAuthenticationFromJwt(provider.generateMfaToken(USERNAME));
@@ -144,6 +145,8 @@ class JwtTokenProviderTokenUseTest {
     void accessTokenIsNoChallengeSession() {
         HospitalUserDetails principal = mock(HospitalUserDetails.class);
         when(principal.isEnabled()).thenReturn(true);
+        when(principal.getUserId()).thenReturn(USER_ID);
+        when(principal.getUsername()).thenReturn(USERNAME);
         when(userDetailsService.loadUserByUsername(USERNAME)).thenReturn(principal);
 
         Authentication authentication = provider.getAuthenticationFromJwt(provider.generateAccessToken(descriptor()));

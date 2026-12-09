@@ -1,4 +1,18 @@
 {
+  "LOGIN_CHOICES": {
+    "STAFF": "Les comptes du personnel peuvent déjà se connecter avec un e-mail ou un téléphone.",
+    "TITLE": "Options de connexion",
+    "EMAIL": "Me connecter aussi avec mon e-mail",
+    "PHONE": "Me connecter aussi avec mon numéro de téléphone",
+    "HELP": "Désactivé par défaut. Seul un contact vérifié qu’aucun autre compte n’utilise peut être activé. Vérifiez-le, puis activez vous-même cette option.",
+    "MISSING": "Ajoutez d’abord un contact à votre compte.",
+    "SHARED": "Un autre compte utilise ce contact. Il ne peut pas servir à la connexion.",
+    "UNVERIFIED": "Vérifiez ce contact avant d’activer la connexion.",
+    "VERIFY_EMAIL": "Vérifier mon e-mail",
+    "VERIFY_PHONE": "Vérifier mon numéro de téléphone",
+    "CODE": "Code de vérification",
+    "FAILED": "La modification n’a pas pu être enregistrée. Actualisez et réessayez."
+  },
   "R82_PHARMACY_LANE": {
     "CLAIMS": {
       "EXPORT_UNAVAILABLE_EMPTY": "Aucune demande à exporter pour ce statut."
@@ -2141,6 +2155,8 @@
       "IMPERSONATION_ENDED": "Session de support en tant que {{user}} terminée",
       "USER_ACTION_REFUSED": "Refus de {{action}} de l’utilisateur : l’auteur ne peut pas administrer ce compte",
       "USER_REGISTRATION_REFUSED": "Création d’utilisateur refusée : l’auteur ne peut pas attribuer ces rôles",
+      "OWN_EMAIL_VERIFIED": "Adresse e-mail personnelle vérifiée",
+      "OWN_LOGIN_CHOICES_UPDATED": "Choix de connexion personnels modifiés : e-mail {{email}}, téléphone {{phone}}",
       "OWN_EMAIL_CHANGED": "Adresse e-mail personnelle modifiée",
       "OWN_EMAIL_REQUESTED": "Changement d’e-mail demandé : un code a été envoyé à la nouvelle adresse",
       "OWN_EMAIL_TAKEN_ANSWERED": "Changement d’e-mail demandé vers l’adresse d’un autre compte : traité comme une demande, et le titulaire de ce compte a été prévenu",
@@ -5608,6 +5624,7 @@
     "VERIFYING": "Vérification…"
   },
   "LOGIN": {
+    "IDENTIFIER": "Nom d’utilisateur, e-mail ou téléphone",
     "BOOTSTRAP_SUBTITLE": "Créez votre compte super-administrateur pour commencer",
     "BOOTSTRAP_TITLE": "Configuration initiale",
     "CONFIRM_PASSWORD": "Confirmer le mot de passe",

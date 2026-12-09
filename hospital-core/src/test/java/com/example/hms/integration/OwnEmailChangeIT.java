@@ -137,6 +137,14 @@ class OwnEmailChangeIT extends BaseIT {
     }
 
     @Test
+    void currentContactConfirmationWithNoPendingCodeIsGone() throws Exception {
+        MvcResult result = perform(post("/auth/me/change-email/verify-current/confirm"),
+            hms(patient, "ROLE_PATIENT"), Map.of("code", "424242"));
+        assertThat(result.getResponse().getStatus()).isEqualTo(410);
+        assertNoAddressIn(result, patient.getEmail());
+    }
+
+    @Test
     @DisplayName("the change needs the current password AND the code sent to the new address; no address is echoed")
     void theChangeWaitsForTheCode() throws Exception {
         String token = hms(patient, "ROLE_PATIENT");

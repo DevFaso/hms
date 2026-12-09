@@ -274,7 +274,7 @@ class DeceasedPatientCareGuardTest {
         Map.entry("Inventory", NOT_CARE), Map.entry("LabInstrument", NOT_CARE), Map.entry("LabInventory", NOT_CARE),
         Map.entry("LabQcEvent", NOT_CARE), Map.entry("LabQcTarget", NOT_CARE), Map.entry("LabReflexRule", NOT_CARE), Map.entry("LabTestDefinition", NOT_CARE),
         Map.entry("LabTestValidationStudy", NOT_CARE), Map.entry("Me", NOT_CARE), Map.entry("MedicationCatalog", NOT_CARE),
-        Map.entry("Mfa", NOT_CARE), Map.entry("MllpAllowedSender", NOT_CARE), Map.entry("Notification", NOT_CARE),
+        Map.entry("LoginPreference", NOT_CARE), Map.entry("Mfa", NOT_CARE), Map.entry("MllpAllowedSender", NOT_CARE), Map.entry("Notification", NOT_CARE),
         Map.entry("OnCallSchedule", NOT_CARE), Map.entry("Organization", NOT_CARE), Map.entry("OrganizationSecurity", NOT_CARE),
         Map.entry("OrganizationSecurityPolicy", NOT_CARE), Map.entry("OrganizationSecurityRule", NOT_CARE),
         Map.entry("OwnEmailChange", NOT_CARE), Map.entry("PasswordReset", NOT_CARE), Map.entry("Permission", NOT_CARE),

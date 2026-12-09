@@ -45,7 +45,7 @@ import java.util.UUID;
 })
 @EntityListeners(UserIdentifierIndexListener.class)
 @ToString(exclude = { "userRoles", "createdAppointments", "auditEvents", "patientProfile", "staffProfile",
-        "mfaEnrollments", "recoveryContacts", "emailBidx", "phoneE164Bidx", "nameBidx", "searchIndexKeyId" })
+        "loginVerifiedEmail", "loginVerifiedPhone", "mfaEnrollments", "recoveryContacts", "emailBidx", "phoneE164Bidx", "nameBidx", "searchIndexKeyId" })
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
 public class User extends BaseEntity {
 
@@ -81,6 +81,25 @@ public class User extends BaseEntity {
     @Convert(converter = EncryptedIdentifierConverter.class)
     @Column(name = "phone_number", columnDefinition = "TEXT", unique = true)
     private String phoneNumber;
+
+    @Builder.Default
+    @Column(name = "login_by_email", nullable = false)
+    private boolean loginByEmail = false;
+
+    @Builder.Default
+    @Column(name = "login_by_phone", nullable = false)
+    private boolean loginByPhone = false;
+
+    // Proof is bound to the exact contact, never inherited by a replacement contact.
+    @JsonIgnore
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(name = "login_verified_email", columnDefinition = "TEXT")
+    private String loginVerifiedEmail;
+
+    @JsonIgnore
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(name = "login_verified_phone", columnDefinition = "TEXT")
+    private String loginVerifiedPhone;
 
     /** Entry of {@link #email} ({@code BlindIndex.Label.USER_EMAIL}); unique where it is set. */
     @JsonIgnore
@@ -250,6 +269,22 @@ public class User extends BaseEntity {
     @Builder.Default
     @OneToMany(mappedBy = "user", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     private Set<UserRecoveryContact> recoveryContacts = new HashSet<>();
+
+    public void setEmail(String value) {
+        if (!java.util.Objects.equals(email, value)) {
+            loginByEmail = false;
+            loginVerifiedEmail = null;
+        }
+        email = value;
+    }
+
+    public void setPhoneNumber(String value) {
+        if (!java.util.Objects.equals(phoneNumber, value)) {
+            loginByPhone = false;
+            loginVerifiedPhone = null;
+        }
+        phoneNumber = value;
+    }
 
     // Convenience helpers
     public void addRole(Role role) {

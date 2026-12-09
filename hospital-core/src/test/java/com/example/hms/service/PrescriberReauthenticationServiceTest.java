@@ -44,7 +44,7 @@ class PrescriberReauthenticationServiceTest {
     private final AuditEventLogService audit = mock(AuditEventLogService.class);
 
     private final PrescriberReauthenticationService service = new PrescriberReauthenticationService(
-        mfaService, userRepository, passwordEncoder, new LoginAttemptService(attemptStore, userRepository), audit);
+        mfaService, userRepository, passwordEncoder, new LoginAttemptService(attemptStore, userRepository, org.mockito.Mockito.mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class)), audit);
 
     private final UUID userId = UUID.randomUUID();
     private final UUID rxId = UUID.randomUUID();

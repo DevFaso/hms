@@ -232,6 +232,11 @@ fun MainScreen(onLogout: () -> Unit) {
                     )
                 }
 
+                composable("verify_current_email") {
+                    com.bitnesttechs.hms.patient.features.account.AccountEmailChangeScreen(
+                        onBack = { navController.popBackStack() }, verifyCurrent = true
+                    )
+                }
                 composable("change_account_email") {
                     com.bitnesttechs.hms.patient.features.account.AccountEmailChangeScreen(
                         onBack = { navController.popBackStack() }

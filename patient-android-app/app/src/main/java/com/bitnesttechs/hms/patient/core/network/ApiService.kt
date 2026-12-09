@@ -8,6 +8,24 @@ import retrofit2.Response
 import retrofit2.http.*
 
 interface ApiService {
+    @GET("auth/me/login-preferences")
+    suspend fun loginPreferences(): LoginPreferences
+
+    @PUT("auth/me/login-preferences")
+    suspend fun saveLoginPreferences(@Body choice: LoginChoicesUpdate): LoginPreferences
+
+    @POST("auth/me/login-preferences/verify-phone")
+    suspend fun requestLoginPhoneVerification(@Body empty: Map<String, String>): AccountPhone
+
+    @POST("auth/me/login-preferences/verify-phone/confirm")
+    suspend fun confirmLoginPhoneVerification(@Body confirmation: Map<String, String>)
+
+    @POST("auth/me/change-email/verify-current/confirm")
+    suspend fun confirmCurrentEmail(@Body fields: Map<String, String>): Response<okhttp3.ResponseBody>
+
+    @POST("auth/me/change-email/verify-current")
+    suspend fun verifyCurrentEmail(@Body fields: Map<String, String>): Response<AccountEmailDispatch>
+
     @GET("auth/credentials/me")
     suspend fun credentialHealth(): CredentialHealth
 

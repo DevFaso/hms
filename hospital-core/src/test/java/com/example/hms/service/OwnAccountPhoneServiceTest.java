@@ -63,6 +63,19 @@ class OwnAccountPhoneServiceTest {
         service = (OwnAccountPhoneService) proxy.getProxy();
     }
 
+    @Test void currentVerificationProvesTheContactWithoutChangingEitherPhoneOrOptingIn() {
+        when(verification.requestAccountPhone(eq(BEFORE), eq(ownId), anyBoolean())).thenReturn(
+            new PhoneVerificationService.ChallengeView(challenge, "masked", null, false));
+        assertEquals(challenge, service.requestCurrentVerification(auth).challengeId());
+        assertNull(account.getLoginVerifiedPhone());
+        service.confirmCurrentVerification(auth, challenge, "012345");
+        verify(verification).confirmAccountPhone(challenge, "012345", ownId, BEFORE);
+        assertEquals(BEFORE, account.getLoginVerifiedPhone());
+        assertFalse(account.isLoginByPhone());
+        assertEquals(2, countPhones(BEFORE));
+        verifyNoInteractions(records);
+    }
+
     @Test void requestingANewNumberLeavesBothNumbersUnchanged() {
         assertEquals(new OwnAccountPhoneService.PhoneState(BEFORE, challenge), service.update(auth, AFTER));
         verify(verification).requestAccountPhone(AFTER, ownId, true);
