@@ -40,8 +40,13 @@ class PatientMatchKeysGuardTest {
             "findActiveFamilyBornAtHospital(familyKeys, bornOn, hospitalId,",
             "PatientRepository.FAMILY_DOB_CAP", "PatientMatchKeys.sharedFamilyName(name, p.getLastName())");
         Method query = java.util.Arrays.stream(PatientRepository.class.getDeclaredMethods())
-            .filter(method -> method.getName().equals("findActiveFamilyBornAtHospital")).findFirst().orElseThrow();
+            .filter(method -> method.getName().equals("plainFindActiveFamilyBornAtHospital")).findFirst().orElseThrow();
         assertThat(query.getAnnotation(Query.class).value()).contains("hospitalId", "dateOfBirth", "lastName", "active");
+        // The same block read through the family entry, when the blind indexes are read.
+        Method indexed = java.util.Arrays.stream(PatientRepository.class.getDeclaredMethods())
+            .filter(method -> method.getName().equals("indexedFindActiveFamilyBornAtHospital")).findFirst().orElseThrow();
+        assertThat(indexed.getAnnotation(Query.class).value())
+            .contains("hospitalId", "dateOfBirth", "familyKeyBidx", "active");
     }
 
     /** Callers allowed to look a number up exactly as stored, and why. */
@@ -73,7 +78,7 @@ class PatientMatchKeysGuardTest {
 
     /** Patient-name queries that are not a typed-name search, and why (QA D1103). */
     private static final Map<String, String> NAME_QUERIES_WITHOUT_MIDDLE_NAME = Map.of(
-        "PatientRepository#findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase",
+        "PatientRepository#plainFindByFirstNameContainingOrLastNameContaining",
         "the EMPI probabilistic matcher's candidate block (first OR last name, scored afterwards by Jaro-Winkler "
             + "on every name part) and the audit resource-name lookup: not a name a person types to find a patient");
 
@@ -125,7 +130,9 @@ class PatientMatchKeysGuardTest {
             String name = m.getName();
             boolean nameColumn = name.contains("FirstName") || name.contains("LastName");
             boolean partialMatch = name.contains("Containing") || name.contains("Like") || name.contains("StartingWith");
-            if (!nameColumn || !partialMatch) {
+            if (!nameColumn || !partialMatch || m.isDefault()) {
+                // A default method runs no query of its own: it chooses between the blind indexes and
+                // the folded query checked here (BlindIndexQueryGuardTest holds that choice).
                 continue;
             }
             Query q = m.getAnnotation(Query.class);

@@ -105,9 +105,19 @@ public final class PatientSearchIndex {
             BlindIndex.of(Label.PATIENT_PHONE_SUB8, phonePrimary),
             BlindIndex.of(Label.PATIENT_PHONE_E164, phoneSecondary),
             BlindIndex.of(Label.PATIENT_PHONE_SUB8, phoneSecondary),
-            BlindIndex.of(Label.PATIENT_FAMILY_KEY, lastName),
-            BlindIndex.of(Label.PATIENT_NAME, wholeName(firstName, middleName, lastName)),
+            familyEntry(lastName),
+            nameEntry(firstName, middleName, lastName),
             tokens(firstName, middleName, lastName));
+    }
+
+    /** The entry of the whole name: it stands for the name search tokens of the row. */
+    public static String nameEntry(String firstName, String middleName, String lastName) {
+        return BlindIndex.of(Label.PATIENT_NAME, wholeName(firstName, middleName, lastName));
+    }
+
+    /** The entry of the family name, as the duplicate check blocks on it. */
+    public static String familyEntry(String lastName) {
+        return BlindIndex.of(Label.PATIENT_FAMILY_KEY, lastName);
     }
 
     /** First, middle and last name in one text; the words are what counts, the blanks are folded away. */

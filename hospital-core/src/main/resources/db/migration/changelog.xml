@@ -4447,6 +4447,13 @@
                  splitStatements="false" stripComments="true"/>
     </changeSet>
 
+    <!-- V536: the index on the patient of a hospital registration, which the entity declares and no migration
+         created; every patient search looks a registration up by its patient. Additive; no data changed. -->
+    <changeSet id="V536-patient-registration-patient-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V536__patient_registration_patient_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
     <!-- V550 (QA D6501): result entry follows the lab roles rule by default; the bedside rapid tests (TDR, capillary
          glucose / haemoglobin, urine pregnancy test, urine dipstick) are marked point-of-care so the ward keeps
          charting them. Never a culture, a blood grouping or a compatibility test. Data only, one direction. -->

@@ -16,7 +16,10 @@ import java.util.UUID;
  */
 public final class PatientSearchTokenWriter {
 
-    private static final String EXISTS = "SELECT 1 FROM clinical.patients WHERE id = ?";
+    private static final String NAME_ROW =
+        "SELECT first_name, middle_name, last_name, name_bidx, family_key_bidx FROM clinical.patients WHERE id = ?";
+    private static final String WRITE_NAME_ENTRIES =
+        "UPDATE clinical.patients SET name_bidx = ?, family_key_bidx = ? WHERE id = ?";
     private static final String DELETE = "DELETE FROM clinical.patient_search_tokens WHERE patient_id = ?";
     private static final String INSERT =
         "INSERT INTO clinical.patient_search_tokens (patient_id, kind, token, key_id) VALUES (?, ?, ?, ?)";
@@ -50,13 +53,39 @@ public final class PatientSearchTokenWriter {
         }
     }
 
-    /** Whether the patient's row is there, as this connection's transaction sees it. */
-    public static boolean patientExists(Connection connection, UUID patientId) throws SQLException {
-        try (PreparedStatement select = connection.prepareStatement(EXISTS)) {
+    /** A patient's names exactly as stored, and the two entries made from them that the row holds. */
+    public record NameRow(String firstName, String middleName, String lastName, String nameBidx,
+                          String familyKeyBidx) {
+
+        /** A name and an entry are never printed. */
+        @Override
+        public String toString() {
+            return "NameRow[]";
+        }
+    }
+
+    /**
+     * The patient's names and name entries as this connection's transaction sees the row: its own
+     * writes, and what other transactions have committed. {@code null} when the row is not there.
+     */
+    public static NameRow nameRow(Connection connection, UUID patientId) throws SQLException {
+        try (PreparedStatement select = connection.prepareStatement(NAME_ROW)) {
             select.setObject(1, patientId);
             try (ResultSet found = select.executeQuery()) {
-                return found.next();
+                return found.next() ? new NameRow(found.getString(1), found.getString(2), found.getString(3),
+                    found.getString(4), found.getString(5)) : null;
             }
+        }
+    }
+
+    /** Writes the entry of the whole name and the family entry of a patient. */
+    public static void writeNameEntries(Connection connection, UUID patientId, String nameBidx,
+                                        String familyKeyBidx) throws SQLException {
+        try (PreparedStatement update = connection.prepareStatement(WRITE_NAME_ENTRIES)) {
+            update.setString(1, nameBidx);
+            update.setString(2, familyKeyBidx);
+            update.setObject(3, patientId);
+            update.executeUpdate();
         }
     }
 }

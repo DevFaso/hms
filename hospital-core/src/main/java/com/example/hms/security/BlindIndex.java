@@ -213,8 +213,33 @@ public final class BlindIndex {
         if (normalised == null) {
             return null;
         }
+        return shortToken(requireRing().activeKey(), label, normalised);
+    }
+
+    /**
+     * The search tokens a lookup compares against: {@link #token} under every key in the ring, the
+     * active key's first, so a name search keeps working while an index-key rotation is rebuilding the
+     * tokens. Empty when there is nothing to look up.
+     */
+    public static List<String> tokenCandidates(Label label, String value) {
+        requireScope(label, false);
+        String normalised = normalise(label, value);
+        if (normalised == null) {
+            return List.of();
+        }
         EncryptionKeyRing ring = requireRing();
-        byte[] head = Arrays.copyOf(hash(ring.activeKey(), label, null, normalised), TOKEN_BYTES);
+        List<String> tokens = new ArrayList<>();
+        tokens.add(shortToken(ring.activeKey(), label, normalised));
+        for (String id : ring.keyIds()) {
+            if (!id.equals(ring.activeKeyId())) {
+                tokens.add(shortToken(ring.key(id).orElseThrow(), label, normalised));
+            }
+        }
+        return List.copyOf(tokens);
+    }
+
+    private static String shortToken(SecretKey key, Label label, String normalised) {
+        byte[] head = Arrays.copyOf(hash(key, label, null, normalised), TOKEN_BYTES);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(head);
     }
 

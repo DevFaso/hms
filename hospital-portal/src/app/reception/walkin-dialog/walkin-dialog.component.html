@@ -69,6 +69,9 @@
           }
         </ul>
       }
+      @if (!selectedPatient()) {
+        <app-patient-search-notice [searching]="patientQuery().length >= 2" />
+      }
       @if (selectedPatient()) {
         <div class="selected-badge">
           <span class="material-symbols-outlined">check_circle</span>

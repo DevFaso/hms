@@ -3511,6 +3511,8 @@
     "MINUTES_SHORT": "{{count}} min",
     "COPYRIGHT_FOOTER": "© {{year}} e-Keneya — Sistema de gestión hospitalaria",
     "PATIENT_PICKER_NO_MATCH": "Ningún paciente coincide con esta búsqueda.",
+    "PATIENT_SEARCH_HELP": "Escriba el comienzo de un nombre (al menos 3 letras, o un nombre corto completo como «Ki»), en cualquier orden. Un número de teléfono o una dirección de correo electrónico se escribe completo.",
+    "PATIENT_SEARCH_REFINE": "Demasiados pacientes coinciden con esta búsqueda para mostrarlos todos. Escriba más letras del nombre, o busque por el número de teléfono, la fecha de nacimiento o el n.º de expediente.",
     "MISSING_REQUIRED_FIELDS": "Faltan campos obligatorios: {{fields}}",
     "REMOVE_FILTER": "Quitar el filtro",
     "SHOW_DETAILS": "Mostrar u ocultar los detalles",

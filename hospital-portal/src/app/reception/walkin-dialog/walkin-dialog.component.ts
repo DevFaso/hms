@@ -19,6 +19,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { HttpClient } from '@angular/common/http';
 import { debounceTime, Subject, switchMap, catchError, of } from 'rxjs';
 import { PatientService, PatientResponse } from '../../services/patient.service';
+import { PatientSearchNoticeComponent } from '../../shared/patient-search-notice/patient-search-notice.component';
 import { StaffService, StaffResponse, isClinicalProvider } from '../../services/staff.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
@@ -40,6 +41,7 @@ type EncounterType = 'CONSULTATION' | 'FOLLOW_UP' | 'EMERGENCY' | 'OUTPATIENT' |
     PatientSublinePipe,
     FormsModule,
     TranslateModule,
+    PatientSearchNoticeComponent,
   ],
   templateUrl: './walkin-dialog.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
