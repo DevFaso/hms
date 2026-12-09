@@ -17,7 +17,7 @@ class LoginIdentifierAuthenticationTest {
         var users = mock(UserRepository.class);
         var assignments = mock(UserRoleHospitalAssignmentRepository.class);
         var encoder = spy(new BCryptPasswordEncoder(4));
-        var provider = new DaoAuthenticationProvider(new CustomUserDetailsService(users, assignments));
+        var provider = new DaoAuthenticationProvider(new CustomUserDetailsService(users, assignments)::loadForPasswordLogin);
         provider.setPasswordEncoder(encoder);
         User patient = account("patient", "ROLE_PATIENT", encoder.encode("correct"));
         User staff = account("staff", "ROLE_DOCTOR", encoder.encode("correct"));

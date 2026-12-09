@@ -393,9 +393,9 @@ class UserIdentifierLookupTest {
         var tx = new TransactionTemplate(transactionManager);
         for (String typed : List.of("LOGIN." + tag, mail("LOGIN").toUpperCase(), "+22600001001",
                 "0022600001001", "00001001", "+226 00 00 10 01")) {
-            assertThat(tx.execute(status -> signIn.loadUserByUsername(typed)).getUserId()).isEqualTo(id);
+            assertThat(tx.execute(status -> signIn.loadForPasswordLogin(typed)).getUserId()).isEqualTo(id);
         }
-        assertThatThrownBy(() -> tx.execute(status -> signIn.loadUserByUsername("+22300001001")))
+        assertThatThrownBy(() -> tx.execute(status -> signIn.loadForPasswordLogin("+22300001001")))
             .isInstanceOf(UsernameNotFoundException.class);
     }
 
@@ -406,8 +406,8 @@ class UserIdentifierLookupTest {
         UUID id = fixture.user("patient." + tag, "Patient", "Test", "+22600001002", mail("patient"));
         var signIn = new CustomUserDetailsService(users, assignments);
         var tx = new TransactionTemplate(transactionManager);
-        assertThat(tx.execute(status -> signIn.loadUserByUsername("patient." + tag)).getUserId()).isEqualTo(id);
-        assertThatThrownBy(() -> tx.execute(status -> signIn.loadUserByUsername(mail("patient"))))
+        assertThat(tx.execute(status -> signIn.loadForPasswordLogin("patient." + tag)).getUserId()).isEqualTo(id);
+        assertThatThrownBy(() -> tx.execute(status -> signIn.loadForPasswordLogin(mail("patient"))))
             .isInstanceOf(UsernameNotFoundException.class);
         tx.executeWithoutResult(status -> {
             User user = users.findById(id).orElseThrow();
@@ -415,7 +415,7 @@ class UserIdentifierLookupTest {
             user.setLoginByPhone(true);
             users.saveAndFlush(user);
         });
-        assertThatThrownBy(() -> tx.execute(status -> signIn.loadUserByUsername("00001002")))
+        assertThatThrownBy(() -> tx.execute(status -> signIn.loadForPasswordLogin("00001002")))
             .isInstanceOf(UsernameNotFoundException.class);
         tx.executeWithoutResult(status -> {
             User user = users.findById(id).orElseThrow();
@@ -423,14 +423,14 @@ class UserIdentifierLookupTest {
             user.setLoginVerifiedPhone(user.getPhoneNumber());
             users.saveAndFlush(user);
         });
-        assertThat(tx.execute(status -> signIn.loadUserByUsername(mail("PATIENT"))).getUserId()).isEqualTo(id);
-        assertThat(tx.execute(status -> signIn.loadUserByUsername("00001002")).getUserId()).isEqualTo(id);
+        assertThat(tx.execute(status -> signIn.loadForPasswordLogin(mail("PATIENT"))).getUserId()).isEqualTo(id);
+        assertThat(tx.execute(status -> signIn.loadForPasswordLogin("00001002")).getUserId()).isEqualTo(id);
         tx.executeWithoutResult(status -> {
             User user = users.findById(id).orElseThrow();
             user.setEmail(mail("replacement"));
             users.saveAndFlush(user);
         });
-        assertThatThrownBy(() -> tx.execute(status -> signIn.loadUserByUsername(mail("replacement"))))
+        assertThatThrownBy(() -> tx.execute(status -> signIn.loadForPasswordLogin(mail("replacement"))))
             .isInstanceOf(UsernameNotFoundException.class);
         if (state == State.ENCRYPTED) {
             assertThat(fixture.stored(id, "login_verified_phone")).startsWith("gcm");
@@ -450,7 +450,7 @@ class UserIdentifierLookupTest {
         assertThat(com.example.hms.security.LoginIdentifiers.candidates(users, "00001003")).hasSize(2);
         var signIn = new CustomUserDetailsService(users, assignments);
         var tx = new TransactionTemplate(transactionManager);
-        assertThatThrownBy(() -> tx.execute(status -> signIn.loadUserByUsername("00001003")))
+        assertThatThrownBy(() -> tx.execute(status -> signIn.loadForPasswordLogin("00001003")))
             .isInstanceOf(UsernameNotFoundException.class);
     }
 

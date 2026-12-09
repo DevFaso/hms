@@ -21,53 +21,47 @@ public class CustomUserDetailsService implements HospitalUserDetailsService {
     private final UserRepository userRepository;
     private final UserRoleHospitalAssignmentRepository userRoleHospitalAssignmentRepository;
 
+    /** A token subject is a canonical username; contacts never resolve a token's principal. */
     @Override
     @Transactional
     public HospitalUserDetails loadUserByUsername(String username) {
-        // This method fires per-request on every authenticated call. INFO-level
-        // logging here was both noisy (one line per request times every user) and
-        // a steady drip of usernames + role sets into log aggregators. Demoted to
-        // DEBUG and stripped of identifying info on the hot path; the lookup
-        // failure is the only branch that retains operator-actionable detail
-        // (and it's still DEBUG-level without surfacing the username — the
-        // upstream JwtAuthenticationFilter already emits a redacted WARN line
-        // when authentication ultimately fails).
-        log.debug("🔍 loadUserByUsername invoked");
+        User user = userRepository.findByUsernameIgnoreCase(username)
+            .orElseThrow(() -> new UsernameNotFoundException("User not found."));
+        return detailsFor(user);
+    }
 
-        var named = userRepository.findByUsernameIgnoreCase(username);
+    @Override
+    @Transactional
+    public HospitalUserDetails loadForPasswordLogin(String identifier) {
+        var named = userRepository.findByUsernameIgnoreCase(identifier);
         boolean alias = named.isEmpty();
         User user = named.orElseGet(() -> {
-            var matches = LoginIdentifiers.candidates(userRepository, username);
+            var matches = LoginIdentifiers.candidates(userRepository, identifier);
             if (matches.size() != 1) {
                 log.debug("Sign-in refused: identifier has {} active matches", matches.size());
                 throw new UsernameNotFoundException("User not found.");
             }
             return matches.getFirst();
         });
-
-        var assignments = userRoleHospitalAssignmentRepository.findByUser(user);
-
-        // One rule for every caller that asks "which roles does this user
-        // hold" - see EffectiveRoles (active assignments, plus legacy
-        // user_roles with no assignment row, never a leftover ROLE_PATIENT on
-        // a staff account: QA D74/D132).
-        Set<SimpleGrantedAuthority> authorities = EffectiveRoles.codes(user, assignments).stream()
-            .map(SimpleGrantedAuthority::new)
-            .collect(Collectors.toSet());
-
-        log.debug("🔐 Granted {} authorities (active={})", authorities.size(), user.isActive());
-
-        boolean staff = authorities.stream().anyMatch(a -> a.getAuthority().startsWith("ROLE_")
+        HospitalUserDetails details = detailsFor(user);
+        boolean staff = details.getAuthorities().stream().anyMatch(a -> a.getAuthority().startsWith("ROLE_")
             && !EffectiveRoles.ROLE_PATIENT.equalsIgnoreCase(a.getAuthority()));
-        boolean patientAllowed = LoginIdentifiers.email(username) != null
+        boolean patientAllowed = LoginIdentifiers.email(identifier) != null
             ? user.isLoginByEmail() && LoginIdentifiers.emailVerified(user)
             : user.isLoginByPhone() && LoginIdentifiers.phoneVerified(user);
         if (alias && !staff && !patientAllowed) {
             // DaoAuthenticationProvider performs its dummy password comparison for this branch too.
             throw new UsernameNotFoundException("User not found.");
         }
+        return details;
+    }
 
+    private HospitalUserDetails detailsFor(User user) {
+        var assignments = userRoleHospitalAssignmentRepository.findByUser(user);
+        Set<SimpleGrantedAuthority> authorities = EffectiveRoles.codes(user, assignments).stream()
+            .map(SimpleGrantedAuthority::new)
+            .collect(Collectors.toSet());
+        log.debug("Granted {} authorities (active={})", authorities.size(), user.isActive());
         return new CustomUserDetails(user, authorities);
     }
 }
-
