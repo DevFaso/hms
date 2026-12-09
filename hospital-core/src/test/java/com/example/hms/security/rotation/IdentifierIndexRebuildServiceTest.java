@@ -14,6 +14,7 @@ import com.example.hms.security.BlindIndexKeyHolder;
 import com.example.hms.security.EncryptionKeyHolder;
 import com.example.hms.security.crypto.EncryptionKeyRing;
 import com.example.hms.security.index.IndexTestKeys;
+import com.example.hms.security.index.PatientIndexReads;
 import com.example.hms.security.index.PatientIndexFixture;
 import com.example.hms.service.AuditEventLogService;
 import com.example.hms.testsupport.RandomIds;
@@ -69,6 +70,7 @@ class IdentifierIndexRebuildServiceTest {
 
     private PatientIndexFixture fixture;
     private EncryptionKeyRing before;
+    private boolean completeBefore;
     private AuditEventLogService audit;
     private ListAppender<ILoggingEvent> logs;
     private Logger logger;
@@ -76,6 +78,8 @@ class IdentifierIndexRebuildServiceTest {
     @BeforeEach
     void setUp() {
         before = BlindIndexKeyHolder.getRing();
+        completeBefore = PatientIndexReads.complete();
+        PatientIndexReads.setCompleteForTesting(false);
         BlindIndexKeyHolder.setRingForTesting(null);
         fixture = new PatientIndexFixture(patients, users, jdbc);
         audit = mock(AuditEventLogService.class);
@@ -93,6 +97,7 @@ class IdentifierIndexRebuildServiceTest {
         logger.detachAppender(logs);
         fixture.cleanUp();
         BlindIndexKeyHolder.setRingForTesting(before);
+        PatientIndexReads.setCompleteForTesting(completeBefore);
     }
 
     private IdentifierIndexRebuildService service() {
@@ -276,25 +281,149 @@ class IdentifierIndexRebuildServiceTest {
         };
     }
 
+    /** A template behind which another writer, one that does not index, renames a row at every read. */
+    private JdbcTemplate withAWriterThatKeepsWriting(UUID victim) {
+        return new JdbcTemplate(dataSource) {
+            private int writes;
+
+            @Override
+            public <T> List<T> query(String sql, RowMapper<T> rowMapper, Object... args) {
+                List<T> rows = super.query(sql, rowMapper, args);
+                if (sql.contains("FROM clinical.patients")) {
+                    jdbc.update("UPDATE clinical.patients SET last_name = ? WHERE id = ?", "Sawadogo" + writes++,
+                        victim);
+                }
+                return rows;
+            }
+        };
+    }
+
     @Test
-    @DisplayName("a row written during the run is left as it was written, and indexed from its new values by the next run")
+    @DisplayName("a row written during the run is never given the entries of the name that was read: the same run reads it again and indexes what was written")
     void aConcurrentWriteWins() {
         List<UUID> ids = unindexedPatients(2);
         BlindIndexKeyHolder.setRingForTesting(IndexTestKeys.single());
 
         IdentifierIndexReport report = service(withAWriteInBetween(ids.get(0))).run(1_000, null);
 
-        assertThat(report.indexed()).isEqualTo(1);
-        assertThat(report.changedMeanwhile()).isEqualTo(1);
+        assertThat(report.changedMeanwhile()).as("the write that lost to the other writer").isEqualTo(1);
+        assertThat(report.indexed()).as("the other row, then the row as it was written").isEqualTo(2);
         assertThat(report.outcome()).isEqualTo(IdentifierIndexReport.Outcome.COMPLETE);
-        assertThat(fixture.columns(ids.get(0)).values()).as("no entry made from the name that was read").containsOnlyNulls();
-        assertThat(fixture.tokens(ids.get(0))).isEmpty();
-
-        service().run(1_000, null);
-
+        assertThat(report.moreRemaining()).isFalse();
         assertThat(fixture.columns(ids.get(0)).get("family_key_bidx"))
             .isEqualTo(BlindIndex.of(Label.PATIENT_FAMILY_KEY, "Sawadogo"));
         assertThat(fixture.tokens(ids.get(0))).isEqualTo(PatientIndexFixture.expectedTokens("legacy", "awa0", null, "sawadogo"));
+        assertThat(PatientIndexReads.complete()).as("nothing is left to index").isTrue();
+    }
+
+    @Test
+    @DisplayName("rows that are still being written when the run ends are not called complete: PARTIAL, and lookups keep comparing the columns")
+    void aWriterThatKeepsWritingLeavesTheRunUnsettled() {
+        List<UUID> ids = unindexedPatients(2);
+        BlindIndexKeyHolder.setRingForTesting(IndexTestKeys.single());
+
+        IdentifierIndexReport report = service(withAWriterThatKeepsWriting(ids.get(0))).run(1_000, null);
+
+        assertThat(report.changedMeanwhile()).as("once each time over the patients")
+            .isEqualTo(IdentifierIndexRebuildService.SETTLE_SWEEPS);
+        assertThat(report.indexed()).isEqualTo(1);
+        assertThat(report.outcome()).isEqualTo(IdentifierIndexReport.Outcome.PARTIAL);
+        assertThat(report.moreRemaining()).isTrue();
+        assertThat(fixture.columns(ids.get(0)).values()).as("no entry made from a name that was read").containsOnlyNulls();
+        assertThat(PatientIndexReads.complete()).isFalse();
+        assertThat(PatientIndexReads.on()).as("a row is not indexed: the columns answer").isFalse();
+
+        assertThat(service().run(1_000, null).outcome()).as("the writer has stopped")
+            .isEqualTo(IdentifierIndexReport.Outcome.COMPLETE);
+        assertThat(PatientIndexReads.on()).isTrue();
+    }
+
+    /** What a writer that does not index leaves: a patient with no entry and no token. */
+    private UUID writtenWithoutIndexing() {
+        UUID id = fixture.patient("Mariam", null, "Compaoré", "+22670009001", "mariam.rc@example.org");
+        jdbc.update("UPDATE clinical.patients SET email_bidx = NULL, phone_primary_e164_bidx = NULL,"
+            + " phone_primary_sub8_bidx = NULL, phone_secondary_e164_bidx = NULL, phone_secondary_sub8_bidx = NULL,"
+            + " family_key_bidx = NULL, name_bidx = NULL, search_index_key_id = NULL WHERE id = ?", id);
+        jdbc.update("DELETE FROM clinical.patient_search_tokens WHERE patient_id = ?", id);
+        return id;
+    }
+
+    @Test
+    @DisplayName("a patient written without indexes after the switch: the re-check hands the lookups back to the columns")
+    void theRecheckHandsLookupsBackToTheColumns() {
+        unindexedPatients(2);
+        BlindIndexKeyHolder.setRingForTesting(IndexTestKeys.single());
+        IdentifierIndexRebuildService leftToTheEndpoint = service();
+        assertThat(leftToTheEndpoint.run(1_000, null).outcome()).isEqualTo(IdentifierIndexReport.Outcome.COMPLETE);
+        assertThat(leftToTheEndpoint.verify()).as("every patient is indexed: nothing to do").isFalse();
+        assertThat(PatientIndexReads.on()).isTrue();
+
+        UUID missed = writtenWithoutIndexing();
+
+        assertThat(leftToTheEndpoint.verify()).as("the startup pass is off: no run is started").isFalse();
+        assertThat(PatientIndexReads.complete()).isFalse();
+        assertThat(PatientIndexReads.on()).as("the columns answer, and they find the patient").isFalse();
+        assertThat(fixture.columns(missed).values()).containsOnlyNulls();
+
+        assertThat(leftToTheEndpoint.run(1_000, null).outcome()).isEqualTo(IdentifierIndexReport.Outcome.COMPLETE);
+        assertThat(PatientIndexReads.on()).as("a complete run switches the lookups back").isTrue();
+        assertThat(fixture.tokens(missed)).isEqualTo(PatientIndexFixture.expectedTokens("legacy", "mariam", null, "compaore"));
+    }
+
+    @Test
+    @DisplayName("with the startup pass on, the re-check calls for the run that indexes the patient and switches the lookups back")
+    void theRecheckCallsForTheRunThatRepairs() {
+        unindexedPatients(2);
+        BlindIndexKeyHolder.setRingForTesting(IndexTestKeys.single());
+        IdentifierIndexRebuildService atStartup = new IdentifierIndexRebuildService(jdbc, transactionManager,
+            new KeyRings(null), audit, 0, true);
+        atStartup.runUntilDone();
+        assertThat(PatientIndexReads.on()).isTrue();
+        UUID missed = writtenWithoutIndexing();
+
+        assertThat(atStartup.verify()).as("a run is called for").isTrue();
+        assertThat(PatientIndexReads.on()).as("at once, before the run").isFalse();
+        atStartup.runUntilDone();
+
+        assertThat(fixture.columns(missed)).containsEntry("search_index_key_id", "legacy");
+        assertThat(PatientIndexReads.on()).isTrue();
+    }
+
+    @Test
+    @DisplayName("a patient renamed without indexes keeps its key id, so the count does not see it: the whole pass, made at a longer interval, does")
+    void theWholePassFindsWhatTheCountCannot() {
+        BlindIndexKeyHolder.setRingForTesting(IndexTestKeys.single());
+        UUID renamed = fixture.patient("Awa", null, "Kaboré", "+22670009002", "awa.rc@example.org");
+        IdentifierIndexRebuildService atStartup = new IdentifierIndexRebuildService(jdbc, transactionManager,
+            new KeyRings(null), audit, 0, true);
+        atStartup.runUntilDone();
+        assertThat(PatientIndexReads.on()).isTrue();
+        jdbc.update("UPDATE clinical.patients SET last_name = 'Zongo' WHERE id = ?", renamed);
+
+        int called = 0;
+        for (int i = 0; i < IdentifierIndexRebuildService.FULL_RECHECK_EVERY; i++) {
+            called += atStartup.verify() ? 1 : 0;
+        }
+        assertThat(called).as("once in " + IdentifierIndexRebuildService.FULL_RECHECK_EVERY + " re-checks").isEqualTo(1);
+        atStartup.runUntilDone();
+
+        assertThat(fixture.columns(renamed))
+            .containsEntry("family_key_bidx", BlindIndex.of(Label.PATIENT_FAMILY_KEY, "Zongo"));
+        assertThat(PatientIndexReads.on()).isTrue();
+    }
+
+    @Test
+    @DisplayName("a run that finds rows it cannot index withdraws « complete »")
+    void aRunThatIsNotCompleteWithdrawsTheSwitch() {
+        List<UUID> ids = unindexedPatients(2);
+        BlindIndexKeyHolder.setRingForTesting(IndexTestKeys.single());
+        assertThat(service().run(1_000, null).outcome()).isEqualTo(IdentifierIndexReport.Outcome.COMPLETE);
+        assertThat(PatientIndexReads.on()).isTrue();
+        jdbc.update("UPDATE clinical.patients SET first_name = ? WHERE id = ?", DAMAGED, ids.get(1));
+
+        assertThat(service().run(1_000, null).outcome()).isEqualTo(IdentifierIndexReport.Outcome.INCOMPLETE);
+
+        assertThat(PatientIndexReads.on()).isFalse();
     }
 
     @Test
@@ -397,9 +526,33 @@ class IdentifierIndexRebuildServiceTest {
         assertThat(report.examined()).isZero();
         assertThat(fixture.columns(ids.get(0)).values()).containsOnlyNulls();
         verify(audit, never()).logEvent(any());
-        service().startAfterReady();
-        service().runUntilDone();
+        // Built as the application builds it, with the startup pass on: only the missing key stops it.
+        IdentifierIndexRebuildService atStartup = new IdentifierIndexRebuildService(jdbc, transactionManager,
+            new KeyRings(null), audit, 0, true);
+        atStartup.startAfterReady();
+        atStartup.runUntilDone();
+        assertThat(Thread.getAllStackTraces().keySet()).extracting(Thread::getName)
+            .doesNotContain("identifier-index-rebuild");
         assertThat(fixture.columns(ids.get(0)).values()).containsOnlyNulls();
+        assertThat(PatientIndexReads.complete()).isFalse();
+        assertThat(PatientIndexReads.on()).isFalse();
+    }
+
+    @Test
+    @DisplayName("lookups read the indexes only once a run has found every patient indexed")
+    void readsSwitchOnWhenARunIsComplete() {
+        unindexedPatients(3);
+        BlindIndexKeyHolder.setRingForTesting(IndexTestKeys.single());
+        assertThat(PatientIndexReads.on()).as("a key, rows not indexed yet").isFalse();
+
+        assertThat(service().run(2, null).outcome()).isEqualTo(IdentifierIndexReport.Outcome.PARTIAL);
+        assertThat(PatientIndexReads.on()).as("a run that left rows to index").isFalse();
+
+        assertThat(service().run(1_000, null).outcome()).isEqualTo(IdentifierIndexReport.Outcome.COMPLETE);
+        assertThat(PatientIndexReads.on()).as("every row indexed").isTrue();
+
+        BlindIndexKeyHolder.setRingForTesting(null);
+        assertThat(PatientIndexReads.on()).as("no key: never").isFalse();
     }
 
     @Test

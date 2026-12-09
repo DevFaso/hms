@@ -883,7 +883,7 @@ public class PatientServiceImpl implements PatientService {
             activeFilter = criteria.getActive() == null ? Boolean.TRUE : criteria.getActive();
         }
 
-        List<Patient> found = new ArrayList<>(patientRepository.searchPatientsExtended(
+        Page<Patient> searched = patientRepository.searchPatientsExtended(
             mrn,
             namePattern,
             dob,
@@ -892,7 +892,10 @@ public class PatientServiceImpl implements PatientService {
             hospitalId,
             activeFilter,
             pageable
-        ).getContent());
+        );
+        // Read through the name index, the search says so, and says when it matched more than it read.
+        com.example.hms.utility.PatientSearchNotice.record(searched);
+        List<Patient> found = new ArrayList<>(searched.getContent());
         if (page == 0 && mrn == null && typedName == null && dob == null && emailPattern == null
                 && trimToNull(criteria.getPhone()) == null) {
             // QA D2521 (r65): twelve digits typed into the one search box may be the patient's IU

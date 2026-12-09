@@ -63,6 +63,7 @@ public class HmsCapabilityStatementProvider extends ServerCapabilityStatementPro
             applyPatientWriteCapabilities(cs);
             applyEncounterWriteCapabilities(cs);
             applyObservationWriteCapabilities(cs);
+            applyPatientSearchDocumentation(cs);
             applyOperationVisibility(cs);
         }
         return (org.hl7.fhir.instance.model.api.IBaseConformance) base;
@@ -129,6 +130,35 @@ public class HmsCapabilityStatementProvider extends ServerCapabilityStatementPro
                 // contract for consumers that probe metadata before invoking.
                 r.setConditionalCreate(false);
                 stripCreateAndUpdate(r);
+            });
+    }
+
+    static final String PATIENT_NAME_SEARCH = "Matches the start of any word of the given, middle or family"
+        + " name, accents and letter case ignored; several words are matched in any order. The :contains and"
+        + " :exact modifiers are not supported.";
+    static final String PATIENT_PHONE_SEARCH = "Matches the whole phone number, or its eight national digits."
+        + " A part of a number is not guaranteed to match.";
+    static final String PATIENT_EMAIL_SEARCH = "Matches the whole e-mail address, letter case ignored."
+        + " A part of an address is not guaranteed to match.";
+
+    /**
+     * Says what a Patient search by name, phone or e-mail is guaranteed to match: names, phone numbers
+     * and e-mail addresses are looked up through keyed indexes, which find the start of a word and a
+     * whole value, never a part taken from the middle.
+     */
+    private void applyPatientSearchDocumentation(CapabilityStatement cs) {
+        if (cs.getRest().isEmpty()) return;
+        cs.getRestFirstRep().getResource().stream()
+            .filter(r -> "Patient".equals(r.getType()))
+            .flatMap(r -> r.getSearchParam().stream())
+            .forEach(param -> {
+                if ("name".equals(param.getName())) {
+                    param.setDocumentation(PATIENT_NAME_SEARCH);
+                } else if ("phone".equals(param.getName())) {
+                    param.setDocumentation(PATIENT_PHONE_SEARCH);
+                } else if ("email".equals(param.getName())) {
+                    param.setDocumentation(PATIENT_EMAIL_SEARCH);
+                }
             });
     }
 

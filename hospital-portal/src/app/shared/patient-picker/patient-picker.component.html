@@ -90,5 +90,8 @@
         {{ 'COMMON.PATIENT_PICKER_NO_MATCH' | translate }}
       </p>
     }
+    @if (!nationalUniqueIdMode()) {
+      <app-patient-search-notice [searching]="query().length >= 2" />
+    }
   </div>
 }
