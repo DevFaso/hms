@@ -5,9 +5,7 @@ import com.example.hms.security.EncryptedIdentifierConverter;
 import com.example.hms.security.IdentifierEncryptionSwitch;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import com.example.hmsprobe.identifier.ProbePerson;
 import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.Test;
 
@@ -26,31 +24,22 @@ class BirthPlanIdentifierEncryptionGuardTest {
     @Test
     void legacyPlaintextSnapshotRemainsReadableWhenEncryptionIsEnabled() {
         boolean previous = IdentifierEncryptionSwitch.isOn();
-        try (var factory = new Configuration().addAnnotatedClass(SnapshotRow.class)
+        try (var factory = new Configuration().addAnnotatedClass(ProbePerson.class)
                 .setProperty("hibernate.connection.driver_class", "org.h2.Driver")
                 .setProperty("hibernate.connection.url", "jdbc:h2:mem:birth-legacy-" + UUID.randomUUID())
                 .setProperty("hibernate.hbm2ddl.auto", "create-drop").buildSessionFactory();
              var session = factory.openSession()) {
             IdentifierEncryptionSwitch.setForTesting(false);
             var tx = session.beginTransaction();
-            session.persist(new SnapshotRow(1L, "example-patient"));
+            UUID id = UUID.randomUUID();
+            session.persist(new ProbePerson(id, "example-patient", null, "BF"));
             tx.commit();
             session.clear();
             IdentifierEncryptionSwitch.setForTesting(true);
-            assertThat(session.find(SnapshotRow.class, 1L).value).isEqualTo("example-patient");
+            assertThat(session.find(ProbePerson.class, id).getFamilyName()).isEqualTo("example-patient");
         } finally {
             IdentifierEncryptionSwitch.setForTesting(previous);
         }
     }
 
-    @Entity(name = "LegacyBirthPlanSnapshotRow")
-    @Table(name = "legacy_birth_snapshot")
-    public static class SnapshotRow {
-        @Id private Long id;
-        @Convert(converter = EncryptedIdentifierConverter.class)
-        @Column(name = "patient_name", columnDefinition = "TEXT")
-        private String value;
-        protected SnapshotRow() { }
-        SnapshotRow(Long id, String value) { this.id = id; this.value = value; }
-    }
 }
