@@ -29,3 +29,8 @@ BEGIN
         ON empi.identity_aliases(alias_type, alias_value)
         WHERE national_unique_id_patient_id IS NULL AND alias_value_bidx IS NULL;
 END $$;
+
+-- Exact pre-index lookups use the public plaintext value without materialising unrelated aliases.
+CREATE INDEX IF NOT EXISTS idx_empi_public_alias_plain_lookup
+    ON empi.identity_aliases(alias_type, lower(alias_value))
+    WHERE national_unique_id_patient_id IS NULL;

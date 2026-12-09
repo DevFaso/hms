@@ -35,8 +35,7 @@ public final class EmpiIdentifierIndexWriter {
         + " AND national_unique_id_patient_id IS NOT DISTINCT FROM ?"
         + " AND (national_unique_id_patient_id IS NULL OR EXISTS (SELECT 1 FROM clinical.patients p"
         + " WHERE p.id = ? AND p.national_unique_id_hash IS NOT DISTINCT FROM ?))";
-    private static final String HELD = "SELECT 1 FROM empi.identity_aliases WHERE alias_type = ?"
-        + " AND alias_value_bidx = ? AND id <> ? AND national_unique_id_patient_id IS NULL FETCH FIRST 1 ROWS ONLY";
+
 
     private EmpiIdentifierIndexWriter() { }
 
@@ -97,25 +96,49 @@ public final class EmpiIdentifierIndexWriter {
         return Objects.equals(row.entry(), entry(row)) && Objects.equals(plain(row), expectedValue(row));
     }
 
-    public static boolean held(Connection connection, EmpiAliasType type, String entry, UUID id) throws SQLException {
-        if (entry == null) return false;
+    public static boolean held(Connection connection, EmpiAliasType type, String value, UUID id) throws SQLException {
+        if (!BlindIndex.isConfigured()) return false;
+        var entries = EmpiAliasIndex.candidates(type, value);
+        if (entries.isEmpty()) return false;
         if (connection.getMetaData().getDatabaseProductName().equals("PostgreSQL")) {
             try (PreparedStatement lock = connection.prepareStatement("SELECT pg_advisory_xact_lock(732104322)")) {
                 lock.execute();
             }
         }
-        try (PreparedStatement select = connection.prepareStatement(HELD)) {
-            select.setString(1, type.name()); select.setString(2, entry); select.setObject(3, id);
-            try (ResultSet rows = select.executeQuery()) { return rows.next(); }
+        String slots = String.join(",", java.util.Collections.nCopies(entries.size(), "?"));
+        String base = "SELECT id, alias_value FROM empi.identity_aliases WHERE alias_type = ? AND id <> ?"
+            + " AND national_unique_id_patient_id IS NULL AND (alias_value_bidx IN (" + slots + ") OR alias_value_bidx IS NULL OR LOWER(alias_value) = ?)";
+        UUID after = null;
+        while (true) {
+            try (PreparedStatement select = connection.prepareStatement(base + (after == null ? "" : " AND id > ?")
+                    + " ORDER BY id LIMIT 200")) {
+                int next = 1;
+                select.setString(next++, type.name()); select.setObject(next++, id);
+                for (String candidate : entries) select.setString(next++, candidate);
+                select.setString(next++, value.strip().toLowerCase(java.util.Locale.ROOT));
+                if (after != null) select.setObject(next, after);
+                int count = 0;
+                try (ResultSet rows = select.executeQuery()) {
+                    while (rows.next()) {
+                        count++; after = rows.getObject(1, UUID.class);
+                        if (EmpiAliasIndex.same(CONVERTER.convertToEntityAttribute(rows.getString(2)), value)) return true;
+                    }
+                }
+                if (count < 200) return false;
+            }
         }
     }
 
     /** A conflicting legacy alias stays unindexed with the switch off; encrypted writes refuse it. */
     public static Result write(Connection connection, Row row) throws SQLException {
+        return write(connection, row, false);
+    }
+    private static Result write(Connection connection, Row row, boolean existingIdentity) throws SQLException {
         String entry = entry(row);
         String value = expectedValue(row);
         if (Objects.equals(row.entry(), entry) && Objects.equals(plain(row), value)) return Result.CURRENT;
-        boolean conflict = row.kind() == Kind.ALIAS && held(connection, row.type(), entry, row.id());
+        boolean conflict = row.kind() == Kind.ALIAS && row.owner() == null && held(connection, row.type(), value, row.id());
+        if (conflict && existingIdentity) return Result.CONFLICT;
         if (conflict && IdentifierEncryptionSwitch.isOn()) throw new SQLException("Alias index conflict", "23505");
         if (conflict) entry = null;
         try (PreparedStatement update = connection.prepareStatement(row.kind() == Kind.NATIONAL_ID ? NATIONAL_WRITE : ALIAS_WRITE)) {
@@ -134,8 +157,11 @@ public final class EmpiIdentifierIndexWriter {
     }
 
     public static void reindex(Connection connection, Kind kind, UUID id) throws SQLException {
+        reindex(connection, kind, id, false);
+    }
+    public static void reindex(Connection connection, Kind kind, UUID id, boolean existingIdentity) throws SQLException {
         if (!BlindIndex.isConfigured()) return;
         Row row = read(connection, kind, id);
-        if (row != null) write(connection, row);
+        if (row != null) write(connection, row, existingIdentity);
     }
 }

@@ -59,6 +59,8 @@ class PatientNationalUniqueIdTest {
     @ValueSource(strings = {"  -\t\u202f"})
     void absentValuesNeedNeitherANumberNorAnEncryptionKey(String input) {
         EncryptionKeyHolder.setKeyForTesting(null);
+        BlindIndexKeyHolder.setRingForTesting(null);
+        assertThat(PatientNationalUniqueId.candidates(input)).isEmpty();
         assertThat(PatientNationalUniqueId.normalize(input)).isNull();
         assertThat(PatientNationalUniqueId.fingerprint(input)).isNull();
         assertThat(PatientNationalUniqueId.masked(input)).isNull();

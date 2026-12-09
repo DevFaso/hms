@@ -135,13 +135,89 @@ class EmpiIdentifierIndexTest {
         alias(EmpiAliasType.MRN, "QA-CONFLICT", null);
         enter(State.INDEXED);
         var result = service(Kind.ALIAS).run(1000, null);
-        assertThat(result.conflicts()).isEqualTo(1);
+        assertThat(result.conflicts()).isEqualTo(2);
         assertThat(result.outcome()).isEqualTo(IdentifierIndexReport.Outcome.INCOMPLETE);
         IdentifierEncryptionSwitch.setForTesting(true);
         assertThatThrownBy(() -> alias(EmpiAliasType.MRN, "Qa-Conflict", null)).isInstanceOf(RuntimeException.class);
         assertThat(aliases.existsByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.MRN, "QA-CONFLICT")).isTrue();
         assertThatThrownBy(() -> aliases.findByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.MRN, "qa-conflict"))
             .isInstanceOf(org.springframework.dao.IncorrectResultSizeDataAccessException.class);
+    }
+
+    @Test void retainedAndMissingEntriesBothParticipateInEncryptedWriteChecks() {
+        enter(State.INDEXED);
+        alias(EmpiAliasType.PASSPORT, "qa-retained", null);
+        enter(State.NO_KEY);
+        alias(EmpiAliasType.MRN, "qa-legacy-match", null);
+        enter(State.ENCRYPTED);
+        BlindIndexKeyHolder.setRingForTesting(IndexTestKeys.rotated());
+        assertThatThrownBy(() -> alias(EmpiAliasType.PASSPORT, "QA-RETAINED", null)).isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> alias(EmpiAliasType.MRN, "QA-LEGACY-MATCH", null)).isInstanceOf(RuntimeException.class);
+        assertThat(aliases.findByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.PASSPORT, "qa-retained")).isPresent();
+        assertThat(aliases.findByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.MRN, "qa-legacy-match")).isPresent();
+    }
+
+    @Test void legacyPagesKeepUnrelatedAliasesOutOfThePersistenceContext() {
+        enter(State.ENCRYPTED);
+        var target = alias(EmpiAliasType.MRN, "qa-encrypted-legacy", null);
+        jdbc.update("UPDATE empi.identity_aliases SET alias_value_bidx = NULL WHERE id = ?", target.getId());
+        enter(State.NO_KEY);
+        for (int n = 0; n < 205; n++) alias(EmpiAliasType.MRN, "qa-legacy-unrelated-" + n, null);
+        enter(State.ENCRYPTED);
+        var stats = entityManagers.unwrap(org.hibernate.engine.spi.SessionFactoryImplementor.class).getStatistics();
+        boolean before = stats.isStatisticsEnabled(); stats.setStatisticsEnabled(true); stats.clear();
+        try {
+            assertThat(aliases.findByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.MRN, "QA-ENCRYPTED-LEGACY"))
+                .map(EmpiIdentityAlias::getId).contains(target.getId());
+            assertThat(stats.getEntityLoadCount()).isLessThanOrEqualTo(2);
+            assertThat(stats.getCollectionFetchCount()).isZero();
+        } finally { stats.setStatisticsEnabled(before); }
+    }
+
+    @Test void aPlaintextLegacyEditDoesNotDisappearBehindItsPreviousEntry() {
+        enter(State.INDEXED);
+        var original = alias(EmpiAliasType.MRN, "qa-previous", null);
+        jdbc.update("UPDATE empi.identity_aliases SET alias_value = ? WHERE id = ?", "qa-current", original.getId());
+        enter(State.ENCRYPTED);
+        assertThat(aliases.findByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.MRN, "QA-CURRENT"))
+            .map(EmpiIdentityAlias::getId).contains(original.getId());
+        assertThat(aliases.findByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.MRN, "qa-previous")).isEmpty();
+        assertThatThrownBy(() -> alias(EmpiAliasType.MRN, "QA-CURRENT", null)).isInstanceOf(RuntimeException.class);
+    }
+
+    @Test void existingAliasMetadataAndDeactivationRemainWritableWithEncryptionEnabled() {
+        enter(State.INDEXED);
+        var first = alias(EmpiAliasType.MRN, "qa-metadata", null);
+        var second = alias(EmpiAliasType.MRN, "QA-METADATA", null);
+        String entry = column(first.getId(), "entry");
+        assertThat(column(second.getId(), "entry")).isNull();
+        enter(State.ENCRYPTED);
+        for (var row : List.of(first, second)) {
+            var current = aliases.findById(row.getId()).orElseThrow();
+            current.setActive(false); current.setSourceSystem("qa-source");
+            aliases.saveAndFlush(current);
+            assertThat(aliases.findById(row.getId()).orElseThrow().isActive()).isFalse();
+        }
+        assertThat(column(first.getId(), "entry")).isEqualTo(entry);
+        var current = aliases.findById(second.getId()).orElseThrow();
+        current.setAliasValue("qa-metadata");
+        assertThatThrownBy(() -> aliases.saveAndFlush(current)).isInstanceOf(RuntimeException.class);
+    }
+
+    @Test void noKeyLookupsLoadOnlyTheMatchingAliasAndMaster() {
+        var target = alias(EmpiAliasType.MRN, "qa-exact-target", null);
+        for (int n = 0; n < 205; n++) alias(EmpiAliasType.MRN, "qa-unrelated-" + n, null);
+        var stats = entityManagers.unwrap(org.hibernate.engine.spi.SessionFactoryImplementor.class).getStatistics();
+        boolean before = stats.isStatisticsEnabled(); stats.setStatisticsEnabled(true); stats.clear();
+        try {
+            assertThat(aliases.existsByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.MRN, "QA-EXACT-TARGET")).isTrue();
+            assertThat(aliases.findByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.MRN, "QA-EXACT-TARGET")).map(EmpiIdentityAlias::getId).contains(target.getId());
+            assertThat(masters.findByAliasesAliasTypeAndAliasesAliasValue(EmpiAliasType.MRN, "QA-EXACT-TARGET"))
+                .map(EmpiMasterIdentity::getId).contains(target.getMasterIdentity().getId());
+            assertThat(stats.getEntityLoadCount()).isLessThanOrEqualTo(6);
+            assertThat(stats.getPrepareStatementCount()).isEqualTo(3);
+            assertThat(stats.getCollectionFetchCount()).isZero();
+        } finally { stats.setStatisticsEnabled(before); }
     }
 
     @Test void rebuildIsBoundedAndResumesPastMoreThanOnePage() {
