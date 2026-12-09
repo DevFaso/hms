@@ -73,6 +73,34 @@ public class OwnEmailChangeController {
         }
     }
 
+    public record VerifyCurrentEmailRequest(@jakarta.validation.constraints.NotBlank String currentPassword) {
+        @Override public String toString() { return "VerifyCurrentEmailRequest"; }
+    }
+
+    @PostMapping("/verify-current")
+    @WriteAudited(skip = true, reason = "OwnEmailChangeService audits and rate limits the verification request")
+    public ResponseEntity<Object> requestCurrentVerification(@jakarta.validation.Valid @RequestBody VerifyCurrentEmailRequest request) {
+        Optional<UUID> userId = selfServiceUserId();
+        if (userId.isEmpty()) return notAuthenticated();
+        ActivationDeliveryTracker.open();
+        try {
+            ownEmailChangeService.requestVerification(userId.get(), request.currentPassword());
+            return ResponseEntity.ok(new ChangeEmailResponse(
+                MessageUtil.resolve("user.email.change.sent"), ActivationDeliveryTracker.close()));
+        } finally {
+            ActivationDeliveryTracker.close();
+        }
+    }
+
+    @PostMapping("/verify-current/confirm")
+    @WriteAudited(skip = true, reason = "OwnEmailChangeService audits current-contact confirmation and every refusal")
+    public ResponseEntity<Object> confirmCurrent(@jakarta.validation.Valid @RequestBody ConfirmEmailChangeRequest request) {
+        Optional<UUID> userId = selfServiceUserId();
+        if (userId.isEmpty()) return notAuthenticated();
+        ownEmailChangeService.confirmVerification(userId.get(), request.code());
+        return ResponseEntity.ok(new MessageResponse(MessageUtil.resolve("login.preferences.verified")));
+    }
+
     @PostMapping("/confirm")
     @WriteAudited(skip = true, reason = "OwnEmailChangeService audits the change and every refusal, ids only")
     @Operation(summary = "Confirm a change of your own email address",

@@ -1,4 +1,18 @@
 {
+  "LOGIN_CHOICES": {
+    "STAFF": "Las cuentas del personal ya pueden acceder con correo electrónico o teléfono.",
+    "TITLE": "Opciones de acceso",
+    "EMAIL": "Acceder también con mi correo electrónico",
+    "PHONE": "Acceder también con mi número de teléfono",
+    "HELP": "Desactivado por defecto. Solo puedes activar un contacto verificado que ninguna otra cuenta utilice. Verifícalo y activa la opción personalmente.",
+    "MISSING": "Añade primero un contacto a tu cuenta.",
+    "SHARED": "Otra cuenta utiliza este contacto. No puede usarse para acceder.",
+    "UNVERIFIED": "Verifica este contacto antes de activar el acceso.",
+    "VERIFY_EMAIL": "Verificar mi correo electrónico",
+    "VERIFY_PHONE": "Verificar mi número de teléfono",
+    "CODE": "Código de verificación",
+    "FAILED": "No se pudo guardar el cambio. Actualiza e inténtalo de nuevo."
+  },
   "R82_PHARMACY_LANE": {
     "CLAIMS": {
       "EXPORT_UNAVAILABLE_EMPTY": "Ninguna solicitud que exportar para este estado."
@@ -5608,6 +5622,7 @@
     "VERIFYING": "Verificando…"
   },
   "LOGIN": {
+    "IDENTIFIER": "Nombre de usuario, correo electrónico o teléfono",
     "BOOTSTRAP_SUBTITLE": "Cree su cuenta de superadministrador para comenzar",
     "BOOTSTRAP_TITLE": "Configuración inicial",
     "CONFIRM_PASSWORD": "Confirmar contraseña",

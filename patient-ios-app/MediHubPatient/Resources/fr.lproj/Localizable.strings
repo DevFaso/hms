@@ -1738,3 +1738,20 @@
 "notification_type_medication_refill" = "Renouvellement d’ordonnance";
 "notification_type_pharmacy_event" = "Information de la pharmacie";
 "notification_type_prenatal_reminder" = "Rappel de consultation prénatale";
+
+"login_choices_title" = "Options de connexion";
+"login_choices_email" = "Me connecter aussi avec mon e-mail";
+"login_choices_phone" = "Me connecter aussi avec mon numéro de téléphone";
+"login_choices_help" = "Désactivé par défaut. Seul un contact vérifié qu’aucun autre compte n’utilise peut être activé. Vérifiez-le, puis activez vous-même cette option.";
+"login_choices_missing" = "Ajoutez d’abord un contact à votre compte.";
+"login_choices_shared" = "Un autre compte utilise ce contact. Il ne peut pas servir à la connexion.";
+"login_choices_unverified" = "Vérifiez ce contact avant d’activer la connexion.";
+"login_choices_verify_email" = "Vérifier mon e-mail";
+"login_choices_verify_phone" = "Vérifier mon numéro de téléphone";
+"login_choices_code" = "Code de vérification";
+"login_choices_failed" = "La modification n’a pas pu être enregistrée. Actualisez et réessayez.";
+"login_identifier" = "Nom d'utilisateur, e-mail ou téléphone";
+
+"login_choices_verified" = "Contact vérifié. Vous pouvez maintenant activer la connexion dans vos paramètres.";
+
+"login_choices_staff" = "Les comptes du personnel peuvent déjà se connecter avec un e-mail ou un téléphone.";

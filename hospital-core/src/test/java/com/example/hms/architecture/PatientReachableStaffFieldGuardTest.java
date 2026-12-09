@@ -94,6 +94,7 @@ class PatientReachableStaffFieldGuardTest {
 
     /** Simple class name (nested with $) to how the patient's copy withholds staff-only text, or why it is theirs. */
     private static final Map<String, Rule> REGISTRY = Map.ofEntries(
+        Map.entry("LoginPreferencesDTO", Rule.patients("The caller's own login-choice availability codes, with no clinical text or contact values")),
         // ── Projected for the patient (D1960) ──
         Map.entry("ImagingOrderResponseDTO", Rule.projected("D1960: the patient's imaging order",
             site("service/impl/ImagingOrderServiceImpl.java#getOrdersByPatient", "PatientSafeView::imagingOrder"))),

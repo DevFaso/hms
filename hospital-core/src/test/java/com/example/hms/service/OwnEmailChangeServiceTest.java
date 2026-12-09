@@ -316,6 +316,22 @@ class OwnEmailChangeServiceTest {
         }
 
         @Test
+        void currentVerificationCannotConfirmAReplacementAddress() {
+            state.setPendingEmail("replacement@example.com");
+            assertThatThrownBy(() -> service.confirmVerification(userId, "123456"))
+                .isInstanceOf(OwnEmailChangeService.PendingChangeGoneException.class);
+            verify(writes, never()).applyEmail(any(), any());
+            verify(writes, never()).verifyCurrentEmail(any(), any());
+        }
+
+        @Test
+        void currentAddressCanBeExplicitlyVerifiedUsingTheSameCountedCodeFlow() {
+            service.requestVerification(userId, "Right-Pass-1");
+            verify(emailService).sendEmailChangeVerificationEmail(eq("old@example.com"), anyString(), any());
+            verify(writes, never()).applyEmail(any(), any());
+        }
+
+        @Test
         @DisplayName("the current address is refused as no change, audited")
         void sameAddressIsRefused() {
             assertThatThrownBy(() -> service.requestChange(userId, "Right-Pass-1", "OLD@example.com"))

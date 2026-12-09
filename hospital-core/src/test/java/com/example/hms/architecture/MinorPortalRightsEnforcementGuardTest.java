@@ -54,7 +54,10 @@ class MinorPortalRightsEnforcementGuardTest {
         new String[]{"controller/RecordAccessController.java", "MinorPortalRights.Action.REOPEN_SHARING);"});
 
     /** Endpoints of the same words that are not a patient acting on their own settings, with the reason. */
-    private static final Map<String, String> EXEMPT = Map.of();
+    private static final Map<String, String> EXEMPT = Map.of(
+        "PUT /auth/me/login-preferences", "Own credential choices only; no contact-consent or record sharing changes",
+        "POST /auth/me/login-preferences/verify-phone", "Proves the current account phone; no replacement contact or consent change",
+        "POST /auth/me/login-preferences/verify-phone/confirm", "Proves the current account phone; no replacement contact or consent change");
 
     @Test
     void everyPatientOwnAccessSharingOrConsentWriteIsWiredToTheRule() throws Exception {

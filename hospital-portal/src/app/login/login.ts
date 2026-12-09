@@ -368,7 +368,7 @@ export class Login implements OnInit, AfterViewInit {
       .subscribe({
         next: (res) => {
           // The credentials were accepted: keep (or forget) the username only.
-          rememberUsername(this.remember ? this.username : null);
+          rememberUsername(this.remember ? (res.username ?? this.username) : null);
 
           // ── Multi-role gate: ask user to pick a role ──
           if (res?.roleSelectionRequired && res.availableRoles?.length) {

@@ -383,6 +383,77 @@ class UserIdentifierLookupTest {
         assertThat(staff.findById(awaStaff.getId()).orElseThrow().getName()).isEqualTo("Awa Kaboré");
     }
 
+    @ParameterizedTest
+    @EnumSource(State.class)
+    void loginAliasesAndCountryBoundaries(State state) {
+        fixture.enter(state);
+        UUID id = fixture.user("login." + tag, "Awa", "Test", "+22600001001", mail("login"));
+        staffOf(id, hospital(), "Awa Test");
+        var signIn = new CustomUserDetailsService(users, assignments);
+        var tx = new TransactionTemplate(transactionManager);
+        for (String typed : List.of("LOGIN." + tag, mail("LOGIN").toUpperCase(), "+22600001001",
+                "0022600001001", "00001001", "+226 00 00 10 01")) {
+            assertThat(tx.execute(status -> signIn.loadUserByUsername(typed)).getUserId()).isEqualTo(id);
+        }
+        assertThatThrownBy(() -> tx.execute(status -> signIn.loadUserByUsername("+22300001001")))
+            .isInstanceOf(UsernameNotFoundException.class);
+    }
+
+    @ParameterizedTest
+    @EnumSource(State.class)
+    void patientAliasRequiresOwnOptInAndProofOfCurrentContact(State state) {
+        fixture.enter(state);
+        UUID id = fixture.user("patient." + tag, "Patient", "Test", "+22600001002", mail("patient"));
+        var signIn = new CustomUserDetailsService(users, assignments);
+        var tx = new TransactionTemplate(transactionManager);
+        assertThat(tx.execute(status -> signIn.loadUserByUsername("patient." + tag)).getUserId()).isEqualTo(id);
+        assertThatThrownBy(() -> tx.execute(status -> signIn.loadUserByUsername(mail("patient"))))
+            .isInstanceOf(UsernameNotFoundException.class);
+        tx.executeWithoutResult(status -> {
+            User user = users.findById(id).orElseThrow();
+            user.setLoginByEmail(true);
+            user.setLoginByPhone(true);
+            users.saveAndFlush(user);
+        });
+        assertThatThrownBy(() -> tx.execute(status -> signIn.loadUserByUsername("00001002")))
+            .isInstanceOf(UsernameNotFoundException.class);
+        tx.executeWithoutResult(status -> {
+            User user = users.findById(id).orElseThrow();
+            user.setLoginVerifiedEmail(user.getEmail());
+            user.setLoginVerifiedPhone(user.getPhoneNumber());
+            users.saveAndFlush(user);
+        });
+        assertThat(tx.execute(status -> signIn.loadUserByUsername(mail("PATIENT"))).getUserId()).isEqualTo(id);
+        assertThat(tx.execute(status -> signIn.loadUserByUsername("00001002")).getUserId()).isEqualTo(id);
+        tx.executeWithoutResult(status -> {
+            User user = users.findById(id).orElseThrow();
+            user.setEmail(mail("replacement"));
+            users.saveAndFlush(user);
+        });
+        assertThatThrownBy(() -> tx.execute(status -> signIn.loadUserByUsername(mail("replacement"))))
+            .isInstanceOf(UsernameNotFoundException.class);
+        if (state == State.ENCRYPTED) {
+            assertThat(fixture.stored(id, "login_verified_phone")).startsWith("gcm");
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(State.class)
+    void ambiguityRefusedBeforePassword(State state) {
+        fixture.enter(state);
+        UUID one = fixture.user("one." + tag, "One", "Test", "+22600001003", mail("one"));
+        // Legacy, unindexed forms can coexist; both must be counted before choosing an account.
+        fixture.enter(State.NO_KEY);
+        fixture.user("two." + tag, "Two", "Test", "0022600001003", mail("two"));
+        fixture.enter(state);
+        staffOf(one, hospital(), "One Test");
+        assertThat(com.example.hms.security.LoginIdentifiers.candidates(users, "00001003")).hasSize(2);
+        var signIn = new CustomUserDetailsService(users, assignments);
+        var tx = new TransactionTemplate(transactionManager);
+        assertThatThrownBy(() -> tx.execute(status -> signIn.loadUserByUsername("00001003")))
+            .isInstanceOf(UsernameNotFoundException.class);
+    }
+
     private Hospital hospital() {
         HospitalContextHolder.setContext(HospitalContext.builder().superAdmin(true).build());
         Hospital hospital = hospitals.saveAndFlush(Hospital.builder().name("Clinique " + tag).code("L" + tag).build());

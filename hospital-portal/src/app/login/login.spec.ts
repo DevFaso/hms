@@ -252,6 +252,24 @@ describe('Login — password flow leaves SUPER_ADMIN in global view', () => {
     roleContext.clearSession();
   });
 
+  it('remembers the canonical username after an e-mail sign-in', () => {
+    localStorage.removeItem('hms.login.rememberedUsername');
+    component.username = 'patient@example.test';
+    component.password = 'irrelevant';
+    component.remember = true;
+    component.submit();
+    httpMock
+      .expectOne((req) => req.url.endsWith('/auth/login'))
+      .flush({
+        username: 'patient.canonical',
+        roleSelectionRequired: true,
+        availableRoles: ['ROLE_NURSE', 'ROLE_DOCTOR'],
+      });
+    expect(localStorage.getItem('hms.login.rememberedUsername')).toBe('patient.canonical');
+    localStorage.removeItem('hms.login.rememberedUsername');
+    roleContext.clearSession();
+  });
+
   it('fills in a remembered username, and is unticked by default otherwise', () => {
     localStorage.removeItem('hms.login.rememberedUsername');
     component.ngOnInit();

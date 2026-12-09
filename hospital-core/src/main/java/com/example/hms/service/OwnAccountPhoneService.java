@@ -58,6 +58,7 @@ public class OwnAccountPhoneService {
         String previous = account.getPhoneNumber();
         try {
             accounts.updateUser(id, UpdateUserRequestDTO.builder().phoneNumber(target).build());
+            account.setLoginVerifiedPhone(target);
             users.flush();
         } catch (org.springframework.dao.DataIntegrityViolationException conflict) {
             throw unavailable();
@@ -68,6 +69,27 @@ public class OwnAccountPhoneService {
             verification.notifyPreviousNumber(previous);
         }
         return new PhoneState(target, null);
+    }
+
+    @Transactional
+    public PhoneState requestCurrentVerification(Authentication auth) {
+        UUID id = ownId(auth);
+        User account = entities.find(User.class, id, LockModeType.PESSIMISTIC_WRITE);
+        if (isClosed(account)) throw new ClientSafeAccessDeniedException(MessageUtil.resolve("access.denied"));
+        String target = normalize(account.getPhoneNumber());
+        var challenge = verification.requestAccountPhone(target, id, true);
+        return new PhoneState(null, challenge.challengeId(), challenge.deliveryMessage());
+    }
+
+    @Transactional
+    public void confirmCurrentVerification(Authentication auth, UUID challenge, String code) {
+        UUID id = ownId(auth);
+        User account = entities.find(User.class, id, LockModeType.PESSIMISTIC_WRITE);
+        if (isClosed(account)) throw new ClientSafeAccessDeniedException(MessageUtil.resolve("access.denied"));
+        String target = normalize(account.getPhoneNumber());
+        verification.confirmAccountPhone(challenge, code, id, target);
+        account.setLoginVerifiedPhone(target);
+        users.saveAndFlush(account);
     }
 
     private boolean taken(String phone, UUID owner) {

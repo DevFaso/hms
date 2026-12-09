@@ -1,4 +1,18 @@
 {
+  "LOGIN_CHOICES": {
+    "STAFF": "Staff accounts can already sign in with e-mail or phone.",
+    "TITLE": "Sign-in options",
+    "EMAIL": "Also sign in with my e-mail",
+    "PHONE": "Also sign in with my phone number",
+    "HELP": "Off by default. Only a verified contact that no other account uses can be enabled. Verify it first, then switch it on yourself.",
+    "MISSING": "Add a contact to your account first.",
+    "SHARED": "Another account uses this contact. It cannot be used to sign in.",
+    "UNVERIFIED": "Verify this contact before enabling sign-in.",
+    "VERIFY_EMAIL": "Verify my e-mail",
+    "VERIFY_PHONE": "Verify my phone number",
+    "CODE": "Verification code",
+    "FAILED": "The change could not be saved. Refresh and try again."
+  },
   "R82_PHARMACY_LANE": {
     "CLAIMS": {
       "EXPORT_UNAVAILABLE_EMPTY": "No claim to export for this status."
@@ -5608,6 +5622,7 @@
     "VERIFYING": "Verifying..."
   },
   "LOGIN": {
+    "IDENTIFIER": "Username, e-mail or phone",
     "BOOTSTRAP_SUBTITLE": "Create your Super Admin account to get started",
     "BOOTSTRAP_TITLE": "Initial Setup",
     "CONFIRM_PASSWORD": "Confirm Password",

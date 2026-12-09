@@ -41,7 +41,11 @@ class AccountFlowsTest {
 
     @Test
     fun accountEmailChangeWaitsForVerifiedCodeAndClearsExpiredRequests() = runTest {
-        val vm = AccountEmailChangeViewModel(api)
+        val tokens = mockk<com.bitnesttechs.hms.patient.core.auth.TokenStorage>()
+        every { tokens.userId } returns "patient-fixture"
+        val auth = mockk<AuthRepository>()
+        coEvery { auth.ensureUserId() } returns Unit
+        val vm = AccountEmailChangeViewModel(api, tokens, auth)
         val fields = mapOf("newEmail" to "camille@example.test", "currentPassword" to "fixture")
         coEvery { api.requestAccountEmail(fields) } returns Response.success(
             com.bitnesttechs.hms.patient.core.models.AccountEmailDispatch())

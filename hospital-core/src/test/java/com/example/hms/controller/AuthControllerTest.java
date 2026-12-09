@@ -389,15 +389,36 @@ class AuthControllerTest {
     }
 
     /** Authenticate as a user carrying exactly these authorities. */
+    @Test
+    void login_emailAliasKeepsCanonicalUsernameAndMfaChallenge() throws Exception {
+        UUID id = UUID.randomUUID();
+        var user = com.example.hms.model.User.builder().username("Admin1").email("admin@test.invalid").build();
+        user.setId(id);
+        var principal = org.springframework.security.core.userdetails.User.withUsername("Admin1")
+            .password("hash").roles("HOSPITAL_ADMIN").build();
+        when(authenticationManager.authenticate(any())).thenReturn(
+            new UsernamePasswordAuthenticationToken(principal, "", principal.getAuthorities()));
+        when(userRepository.findByUsername("Admin1")).thenReturn(java.util.Optional.of(user));
+        when(mfaService.isMfaEnabled(id)).thenReturn(true);
+        when(jwtTokenProvider.generateMfaToken(eq("Admin1"), any())).thenReturn("challenge");
+        mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+            .content(objectMapper.writeValueAsString(new LoginRequest("ADMIN@test.invalid", "password", null))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.username").value("Admin1"))
+            .andExpect(jsonPath("$.mfaRequired").value(true)).andExpect(jsonPath("$.mfaToken").value("challenge"))
+            .andExpect(jsonPath("$.accessToken").doesNotExist());
+        verify(jwtTokenProvider, never()).generateAccessToken(any(com.example.hms.security.TokenUserDescriptor.class), any(), any());
+    }
+
     private void givenAuthenticatedWith(String... authorities) {
         var granted = java.util.Arrays.stream(authorities)
                 .map(org.springframework.security.core.authority.SimpleGrantedAuthority::new)
                 .toList();
-        var authentication =
-                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
-                        "user", "password", granted);
         org.mockito.Mockito.when(authenticationManager.authenticate(org.mockito.ArgumentMatchers.any()))
-                .thenReturn(authentication);
+                .thenAnswer(invocation -> {
+                    var request = (org.springframework.security.core.Authentication) invocation.getArgument(0);
+                    return new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        request.getName(), "password", granted);
+                });
     }
 
     @Test
@@ -527,8 +548,8 @@ class AuthControllerTest {
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {
-        "fr|Saisissez votre nom d’utilisateur.|Saisissez votre mot de passe.",
-        "en|Enter your username.|Enter your password."})
+        "fr|Saisissez votre nom d’utilisateur, e-mail ou téléphone.|Saisissez votre mot de passe.",
+        "en|Enter your username, e-mail or phone.|Enter your password."})
     void login_empty_namesWhatToType_notTheValidatorsFieldList_D4274(String language, String username,
                                                                       String password) throws Exception {
         mockMvc.perform(post("/auth/login").header("Accept-Language", language)
@@ -2934,7 +2955,7 @@ class AuthControllerTest {
         var rows = org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
         verify(auditEventLogService).logEvent(rows.capture());
         assertThat(rows.getValue().getEventType()).isEqualTo(com.example.hms.enums.AuditEventType.ACCOUNT_LOCKED);
-        assertThat(rows.getValue().getUserName()).isEqualTo("nurse1");
+        assertThat(rows.getValue().getUserName()).isNull();
         assertThat(rows.getValue().getIpAddress()).isEqualTo("41.203.10.7");
         assertThat(String.valueOf(rows.getValue())).doesNotContain("S3cret-typed-here");
     }

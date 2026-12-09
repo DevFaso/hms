@@ -34,15 +34,16 @@ public class CustomUserDetailsService implements HospitalUserDetailsService {
         // when authentication ultimately fails).
         log.debug("🔍 loadUserByUsername invoked");
 
-        User user = userRepository.findByUsernameIgnoreCase(username)
-                .orElseThrow(() -> {
-                    // Subject not found is operator-actionable but not enumerable
-                    // (the caller already presented this username via JWT subject
-                    // or login form). Logged at DEBUG to avoid PII bleed; the
-                    // upstream filter already emits a redacted WARN line.
-                    log.debug("❌ User not found for supplied username");
-                    return new UsernameNotFoundException("User not found.");
-                });
+        var named = userRepository.findByUsernameIgnoreCase(username);
+        boolean alias = named.isEmpty();
+        User user = named.orElseGet(() -> {
+            var matches = LoginIdentifiers.candidates(userRepository, username);
+            if (matches.size() != 1) {
+                log.debug("Sign-in refused: identifier has {} active matches", matches.size());
+                throw new UsernameNotFoundException("User not found.");
+            }
+            return matches.getFirst();
+        });
 
         var assignments = userRoleHospitalAssignmentRepository.findByUser(user);
 
@@ -55,6 +56,16 @@ public class CustomUserDetailsService implements HospitalUserDetailsService {
             .collect(Collectors.toSet());
 
         log.debug("🔐 Granted {} authorities (active={})", authorities.size(), user.isActive());
+
+        boolean staff = authorities.stream().anyMatch(a -> a.getAuthority().startsWith("ROLE_")
+            && !EffectiveRoles.ROLE_PATIENT.equalsIgnoreCase(a.getAuthority()));
+        boolean patientAllowed = LoginIdentifiers.email(username) != null
+            ? user.isLoginByEmail() && LoginIdentifiers.emailVerified(user)
+            : user.isLoginByPhone() && LoginIdentifiers.phoneVerified(user);
+        if (alias && !staff && !patientAllowed) {
+            // DaoAuthenticationProvider performs its dummy password comparison for this branch too.
+            throw new UsernameNotFoundException("User not found.");
+        }
 
         return new CustomUserDetails(user, authorities);
     }
