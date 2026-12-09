@@ -40,6 +40,7 @@ describe('AuditDescriptionService (QA D894)', () => {
     for (const language of ['en', 'fr', 'es']) {
       const verified = describeIn(language, 'Own email address verified');
       expect(verified).not.toContain('AUDIT.');
+      expect(verified).not.toContain('?');
       const choices = describeIn(
         language,
         'Own login choices updated: emailEnabled=true, phoneEnabled=false',
@@ -48,6 +49,7 @@ describe('AuditDescriptionService (QA D894)', () => {
       expect(choices).not.toContain('true');
       expect(choices).not.toContain('false');
       expect(choices).not.toContain('AUDIT.');
+      expect(choices).not.toContain('?');
       if (language !== 'en') expect(verified).not.toBe('Own email address verified');
     }
   });
