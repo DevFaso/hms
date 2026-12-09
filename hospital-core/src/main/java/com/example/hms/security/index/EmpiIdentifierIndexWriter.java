@@ -35,6 +35,11 @@ public final class EmpiIdentifierIndexWriter {
         + " AND national_unique_id_patient_id IS NOT DISTINCT FROM ?"
         + " AND (national_unique_id_patient_id IS NULL OR EXISTS (SELECT 1 FROM clinical.patients p"
         + " WHERE p.id = ? AND p.national_unique_id_hash IS NOT DISTINCT FROM ?))";
+    private static final String HELD_SELECT = "SELECT id, alias_value FROM empi.identity_aliases WHERE alias_type = ? AND id <> ?"
+        + " AND national_unique_id_patient_id IS NULL"
+        + " AND (alias_value_bidx = ANY (?) OR alias_value_bidx IS NULL OR LOWER(alias_value) = ?)";
+    private static final String HELD_FIRST = HELD_SELECT + " ORDER BY id LIMIT 200";
+    private static final String HELD_NEXT = HELD_SELECT + " AND id > ? ORDER BY id LIMIT 200";
 
 
     private EmpiIdentifierIndexWriter() { }
@@ -105,18 +110,23 @@ public final class EmpiIdentifierIndexWriter {
                 lock.execute();
             }
         }
-        String slots = String.join(",", java.util.Collections.nCopies(entries.size(), "?"));
-        String base = "SELECT id, alias_value FROM empi.identity_aliases WHERE alias_type = ? AND id <> ?"
-            + " AND national_unique_id_patient_id IS NULL AND (alias_value_bidx IN (" + slots + ") OR alias_value_bidx IS NULL OR LOWER(alias_value) = ?)";
+        var candidates = connection.createArrayOf("varchar", entries.toArray(String[]::new));
+        try {
+            return held(connection, type, value, id, candidates);
+        } finally {
+            candidates.free();
+        }
+    }
+
+    private static boolean held(Connection connection, EmpiAliasType type, String value, UUID id,
+                                java.sql.Array candidates) throws SQLException {
         UUID after = null;
         while (true) {
-            try (PreparedStatement select = connection.prepareStatement(base + (after == null ? "" : " AND id > ?")
-                    + " ORDER BY id LIMIT 200")) {
-                int next = 1;
-                select.setString(next++, type.name()); select.setObject(next++, id);
-                for (String candidate : entries) select.setString(next++, candidate);
-                select.setString(next++, value.trim().toLowerCase(java.util.Locale.ROOT));
-                if (after != null) select.setObject(next, after);
+            try (PreparedStatement select = connection.prepareStatement(after == null ? HELD_FIRST : HELD_NEXT)) {
+                select.setString(1, type.name()); select.setObject(2, id);
+                select.setArray(3, candidates);
+                select.setString(4, value.trim().toLowerCase(java.util.Locale.ROOT));
+                if (after != null) select.setObject(5, after);
                 int count = 0;
                 try (ResultSet rows = select.executeQuery()) {
                     while (rows.next()) {

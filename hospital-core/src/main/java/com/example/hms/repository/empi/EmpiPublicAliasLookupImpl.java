@@ -23,7 +23,14 @@ public class EmpiPublicAliasLookupImpl implements EmpiPublicAliasLookup {
         + " WHERE a.aliasType = :type AND a.nationalUniqueIdPatientId IS NULL";
     private static final String PLAIN = " AND LOWER(a.aliasValue) = :value";
     private static final String INDEXED = " AND a.aliasValueBidx IN :entries";
-    private static final String LEGACY = " AND a.aliasValueBidx IS NULL";
+    private static final String PLAIN_FIRST = SELECT + PLAIN + " ORDER BY a.id";
+    private static final String PLAIN_NEXT = SELECT + PLAIN + " AND a.id > :after ORDER BY a.id";
+    private static final String INDEXED_FIRST = SELECT + INDEXED + " ORDER BY a.id";
+    private static final String INDEXED_NEXT = SELECT + INDEXED + " AND a.id > :after ORDER BY a.id";
+    private static final String LEGACY_SELECT = "SELECT a.id, a.masterIdentity.id, a.aliasValue FROM EmpiIdentityAlias a"
+        + " WHERE a.aliasType = :type AND a.nationalUniqueIdPatientId IS NULL AND a.aliasValueBidx IS NULL";
+    private static final String LEGACY_FIRST = LEGACY_SELECT + " ORDER BY a.id";
+    private static final String LEGACY_NEXT = LEGACY_SELECT + " AND a.id > :after ORDER BY a.id";
     private final EntityManager entities;
     public EmpiPublicAliasLookupImpl(EntityManager entities) { this.entities = entities; }
 
@@ -44,23 +51,24 @@ public class EmpiPublicAliasLookupImpl implements EmpiPublicAliasLookup {
         if (type == null || value == null) return List.of();
         Map<UUID, EmpiIdentityAlias> found = new LinkedHashMap<>();
         if (!BlindIndex.isConfigured()) {
-            read(PLAIN, type, value, found, identities, limit);
+            read(false, type, value, found, identities, limit);
         } else {
-            read(INDEXED, type, value, found, identities, limit);
-            if (found.size() < limit) read(PLAIN, type, value, found, identities, limit);
+            read(true, type, value, found, identities, limit);
+            if (found.size() < limit) read(false, type, value, found, identities, limit);
             if (found.size() < limit) readLegacy(type, value, found, identities, limit);
         }
         return List.copyOf(found.values());
     }
-    private void read(String predicate, EmpiAliasType type, String value, Map<UUID, EmpiIdentityAlias> found,
+    private void read(boolean indexed, EmpiAliasType type, String value, Map<UUID, EmpiIdentityAlias> found,
                       boolean identities, int limit) {
         UUID after = null;
         int batch = identities ? PAGE : limit;
         while (found.size() < limit) {
-            var query = entities.createQuery(SELECT + predicate + (after == null ? "" : " AND a.id > :after")
-                + " ORDER BY a.id", EmpiIdentityAlias.class).setParameter("type", type).setMaxResults(batch);
-            if (predicate.equals(PLAIN)) query.setParameter("value", value.trim().toLowerCase(Locale.ROOT));
-            if (predicate.equals(INDEXED)) query.setParameter("entries", EmpiAliasIndex.candidates(type, value));
+            String hql = indexed ? (after == null ? INDEXED_FIRST : INDEXED_NEXT)
+                : (after == null ? PLAIN_FIRST : PLAIN_NEXT);
+            var query = entities.createQuery(hql, EmpiIdentityAlias.class).setParameter("type", type).setMaxResults(batch);
+            if (indexed) query.setParameter("entries", EmpiAliasIndex.candidates(type, value));
+            else query.setParameter("value", value.trim().toLowerCase(Locale.ROOT));
             if (after != null) query.setParameter("after", after);
             var rows = query.getResultList();
             for (var row : rows) {
@@ -78,9 +86,7 @@ public class EmpiPublicAliasLookupImpl implements EmpiPublicAliasLookup {
         UUID after = null;
         while (found.size() < limit) {
             // Scalars keep a long legacy pass out of the caller's persistence context.
-            var query = entities.createQuery("SELECT a.id, a.masterIdentity.id, a.aliasValue FROM EmpiIdentityAlias a"
-                + " WHERE a.aliasType = :type AND a.nationalUniqueIdPatientId IS NULL" + LEGACY
-                + (after == null ? "" : " AND a.id > :after") + " ORDER BY a.id", Object[].class)
+            var query = entities.createQuery(after == null ? LEGACY_FIRST : LEGACY_NEXT, Object[].class)
                 .setParameter("type", type).setMaxResults(PAGE);
             if (after != null) query.setParameter("after", after);
             var rows = query.getResultList();
