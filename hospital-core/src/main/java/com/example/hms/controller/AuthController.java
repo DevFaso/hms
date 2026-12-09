@@ -581,7 +581,10 @@ public class AuthController {
         if (ids != null && ids.size() == 1) return ids.get(0);
         if (ids != null && !ids.isEmpty()) return null;
         var matches = com.example.hms.security.LoginIdentifiers.candidates(userRepository, typedName);
-        return matches.size() == 1 ? matches.getFirst().getId() : null;
+        if (matches.size() != 1) return null;
+        var user = matches.getFirst();
+        return com.example.hms.security.LoginIdentifiers.usableAlias(user, typedName,
+            com.example.hms.security.EffectiveRoles.codes(user, assignmentRepository.findByUser(user))) ? user.getId() : null;
     }
 
     private void auditLoginFailure(String typedName, String description) {

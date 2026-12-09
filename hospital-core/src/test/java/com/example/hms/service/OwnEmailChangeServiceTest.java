@@ -66,7 +66,8 @@ class OwnEmailChangeServiceTest {
     /** D2001: the real sign-in bucket, over a per-test in-memory store. */
     @org.mockito.Spy private com.example.hms.security.LoginAttemptService loginAttemptService =
         new com.example.hms.security.LoginAttemptService(
-            new com.example.hms.security.InMemoryLoginAttemptStore(), Mockito.mock(UserRepository.class));
+            new com.example.hms.security.InMemoryLoginAttemptStore(), Mockito.mock(UserRepository.class),
+            Mockito.mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class));
 
     @InjectMocks private OwnEmailChangeService service;
 

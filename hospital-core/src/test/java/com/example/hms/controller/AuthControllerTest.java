@@ -1,5 +1,10 @@
 package com.example.hms.controller;
 
+import com.example.hms.model.User;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+
 import com.example.hms.service.AuthBootstrapService;
 import com.example.hms.controller.support.AuthControllerProperties;
 import com.example.hms.controller.support.AuthNotificationFacade;
@@ -1680,6 +1685,26 @@ class AuthControllerTest {
                                 new LoginRequest("someone", "AnyPass1!", null))))
                 .andExpect(jsonPath("$.message").value(
                         "La cuenta está bloqueada temporalmente. Vuelva a intentarlo en 12 minutos."));
+    }
+
+    @Test
+    void login_unusableContactsHaveNoAccountAttribution() throws Exception {
+        User patient = new User(); patient.setId(java.util.UUID.randomUUID());
+        patient.setUsername("patient-name"); patient.setEmail("patient@example.test"); patient.setPhoneNumber("+22600001001");
+        when(userRepository.findLoginCandidates(anyString(), anyCollection(), anyCollection(), anyCollection(), anyBoolean(), any()))
+            .thenReturn(java.util.List.of(patient));
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
+            .thenThrow(new BadCredentialsException("Bad credentials"));
+        for (String identifier : java.util.List.of(patient.getEmail(), patient.getPhoneNumber())) {
+            org.mockito.Mockito.clearInvocations(auditEventLogService);
+            mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new LoginRequest(identifier, "WrongPass1!", null))))
+                .andExpect(status().isUnauthorized());
+            var audit = org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+            verify(auditEventLogService).logEvent(audit.capture());
+            org.assertj.core.api.Assertions.assertThat(audit.getValue().getUserId()).isNull();
+            org.assertj.core.api.Assertions.assertThat(audit.getValue().getResourceId()).isNull();
+        }
     }
 
     @Test

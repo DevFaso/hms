@@ -46,6 +46,15 @@ public final class LoginIdentifiers {
             forms.isEmpty() ? Set.of("-") : forms, UserSearchIndex.indexed(), Limit.of(2));
     }
 
+    /** The one alias policy for password authentication, throttling and audit attribution. */
+    public static boolean usableAlias(User user, String typed, java.util.Collection<String> roles) {
+        boolean staff = roles.stream().anyMatch(code -> code.startsWith("ROLE_")
+            && !EffectiveRoles.ROLE_PATIENT.equalsIgnoreCase(code));
+        if (staff) return true;
+        return email(typed) != null ? user.isLoginByEmail() && emailVerified(user)
+            : phone(typed) != null && user.isLoginByPhone() && phoneVerified(user);
+    }
+
     public static boolean emailVerified(User user) {
         return email(user.getEmail()) != null && email(user.getEmail()).equals(email(user.getLoginVerifiedEmail()));
     }

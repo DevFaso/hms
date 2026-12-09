@@ -14,11 +14,13 @@ class LoginIdentifierThrottleTest {
     void failuresThroughAliasesLockAccountAndIdentifierIndependently() {
         var users = mock(UserRepository.class);
         var store = new InMemoryLoginAttemptStore();
-        var service = new LoginAttemptService(store, users);
+        var service = new LoginAttemptService(store, users, mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class));
         UUID id = UUID.randomUUID();
         when(users.findIdsByUsernameIgnoreCase(anyString())).thenReturn(List.of());
         when(users.findIdsByUsernameIgnoreCase("awa")).thenReturn(List.of(id));
         User user = User.builder().username("awa").build(); user.setId(id);
+        var role = new com.example.hms.model.Role(); role.setCode("ROLE_DOCTOR");
+        user.getUserRoles().add(com.example.hms.model.UserRole.builder().role(role).build());
         when(users.findLoginCandidates(anyString(), anyCollection(), anyCollection(), anyCollection(), anyBoolean(), any()))
             .thenReturn(List.of(user));
         service.recordFailure("AWA@test.invalid");

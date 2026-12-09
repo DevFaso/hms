@@ -44,6 +44,7 @@ import java.util.function.BooleanSupplier;
  */
 @Slf4j
 @Service
+@org.springframework.transaction.annotation.Transactional(readOnly = true)
 public class LoginAttemptService {
 
     static final int MAX_ATTEMPTS = 5;
@@ -55,10 +56,13 @@ public class LoginAttemptService {
 
     private final LoginAttemptStore store;
     private final UserRepository userRepository;
+    private final com.example.hms.repository.UserRoleHospitalAssignmentRepository assignments;
 
-    public LoginAttemptService(LoginAttemptStore store, UserRepository userRepository) {
+    public LoginAttemptService(LoginAttemptStore store, UserRepository userRepository,
+            com.example.hms.repository.UserRoleHospitalAssignmentRepository assignments) {
         this.store = store;
         this.userRepository = userRepository;
+        this.assignments = assignments;
     }
 
     /** Record a failed login for the name as typed. */
@@ -197,7 +201,10 @@ public class LoginAttemptService {
         }
         if (ids.isEmpty()) {
             var matches = LoginIdentifiers.candidates(userRepository, username);
-            if (matches.size() == 1) return USER_KEY_PREFIX + matches.getFirst().getId();
+            if (matches.size() == 1 && LoginIdentifiers.usableAlias(matches.getFirst(), username,
+                    EffectiveRoles.codes(matches.getFirst(), assignments.findByUser(matches.getFirst())))) {
+                return USER_KEY_PREFIX + matches.getFirst().getId();
+            }
         }
         return identifierKey(username);
     }

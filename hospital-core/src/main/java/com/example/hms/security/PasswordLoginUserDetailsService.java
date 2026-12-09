@@ -31,12 +31,8 @@ final class PasswordLoginUserDetailsService implements UserDetailsService {
             return matches.getFirst();
         });
         HospitalUserDetails details = detailsFactory.apply(user);
-        boolean staff = details.getAuthorities().stream().anyMatch(a -> a.getAuthority().startsWith("ROLE_")
-            && !EffectiveRoles.ROLE_PATIENT.equalsIgnoreCase(a.getAuthority()));
-        boolean patientAllowed = LoginIdentifiers.email(identifier) != null
-            ? user.isLoginByEmail() && LoginIdentifiers.emailVerified(user)
-            : user.isLoginByPhone() && LoginIdentifiers.phoneVerified(user);
-        if (alias && !staff && !patientAllowed) {
+        if (alias && !LoginIdentifiers.usableAlias(user, identifier,
+                details.getAuthorities().stream().map(a -> a.getAuthority()).toList())) {
             // DaoAuthenticationProvider performs its dummy password comparison for this branch too.
             throw new UsernameNotFoundException("User not found.");
         }
