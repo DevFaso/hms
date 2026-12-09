@@ -89,7 +89,7 @@ class IdentifierColumnEncryptionGuardTest {
         "PatientTreatmentConsent.signedName", "AdvanceDirective.witnessName",
         "ObgynReferral.patientContactSnapshot", "ObgynReferral.midwifeContactSnapshot",
         "HighRiskCareTeamMember.name", "HighRiskCareTeamMember.contact", "HighRiskSupportResource.name",
-        "HighRiskSupportResource.contact", "EmpiMasterIdentity.mrnSnapshot", "EmailChangeRequest.pendingEmail",
+        "HighRiskSupportResource.contact", "EmailChangeRequest.pendingEmail",
         "PrescriptionTransmission.payload",
         // Found by this scan and ruled on: a patient's former city (as Patient.city), a readable copy of
         // staff e-mail addresses (as User.email), and a free-text number typed on a discharge summary,
