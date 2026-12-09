@@ -4477,4 +4477,9 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <changeSet id="V560-optional-patient-login-identifiers" author="hms-team" runOnChange="false">
+        <sqlFile path="V560__optional_patient_login_identifiers.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
 </databaseChangeLog>

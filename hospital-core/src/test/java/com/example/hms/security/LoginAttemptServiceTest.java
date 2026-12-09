@@ -30,7 +30,7 @@ class LoginAttemptServiceTest {
     void setUp() {
         users = mock(UserRepository.class);
         when(users.findIdsByUsernameIgnoreCase(anyString())).thenReturn(List.of());
-        service = new LoginAttemptService(new InMemoryLoginAttemptStore(), users);
+        service = new LoginAttemptService(new InMemoryLoginAttemptStore(), users, mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class));
     }
 
     private void account(String username, UUID id) {
@@ -212,7 +212,7 @@ class LoginAttemptServiceTest {
         when(store.recordFailure(anyString(), org.mockito.ArgumentMatchers.anyInt(),
             org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyLong()))
             .thenReturn(LoginAttemptService.MAX_ATTEMPTS + 1);
-        LoginAttemptService raced = new LoginAttemptService(store, users);
+        LoginAttemptService raced = new LoginAttemptService(store, users, mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class));
         boolean[] compared = {false};
         assertThat(raced.checkPassword(UUID.randomUUID(), () -> compared[0] = true))
             .isEqualTo(LoginAttemptService.PasswordCheck.LOCKED);

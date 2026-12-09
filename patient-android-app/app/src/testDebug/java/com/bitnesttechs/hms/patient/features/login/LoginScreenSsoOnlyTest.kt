@@ -119,7 +119,7 @@ class LoginScreenSsoOnlyTest {
             policy.dataString
         )
 
-        composeTestRule.onNodeWithText("Username or Email").performScrollTo().performTextInput("alice")
+        composeTestRule.onNodeWithText("Username, e-mail or phone").performScrollTo().performTextInput("alice")
         composeTestRule.onNodeWithText("Password").performTextInput("hunter2")
         composeTestRule.onAllNodesWithText("Sign In")
             .filterToOne(hasClickAction())

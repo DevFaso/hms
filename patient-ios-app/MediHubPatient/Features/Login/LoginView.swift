@@ -137,10 +137,10 @@ struct LoginView: View {
                             VStack(spacing: 16) {
                                 // Username field
                                 VStack(alignment: .leading, spacing: 6) {
-                                    Label("username_label".localized, systemImage: "person")
+                                    Label("login_identifier".localized, systemImage: "person")
                                         .font(.caption.weight(.medium))
                                         .foregroundStyle(.secondary)
-                                    TextField("username_placeholder".localized, text: $vm.username)
+                                    TextField("login_identifier".localized, text: $vm.username)
                                         .autocapitalization(.none)
                                         .textContentType(.username)
                                         .focused($focusedField, equals: .username)

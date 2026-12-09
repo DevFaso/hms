@@ -1,3 +1,4 @@
+import { LoginPreferencesComponent } from './login-preferences.component';
 import { PluralPipe } from '../shared/i18n/plural';
 import {
   isPatientImagingSelfRead,
@@ -61,6 +62,7 @@ const PASSWORD_FIELD_IDS = ['pwdNew', 'pwdConfirm'];
   selector: 'app-profile',
   standalone: true,
   imports: [
+    LoginPreferencesComponent,
     PluralPipe,
     PortalWriteDirective,
     FormControlStyleDirective,

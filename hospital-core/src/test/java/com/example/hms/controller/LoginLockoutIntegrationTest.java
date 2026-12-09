@@ -186,7 +186,8 @@ class LoginLockoutIntegrationTest {
             assertThat(unknownAudit.getStatus()).isEqualTo(com.example.hms.enums.AuditStatus.FAILURE);
         }
         var unknownLockAudit = audits.getAllValues().get((FAILURE_LIMIT + 1) * 2 - 1);
-        assertThat(unknownLockAudit.getUserName()).isEqualTo(unknown);
+        assertThat(unknownLockAudit.getUserName()).isNull();
+        assertThat(unknownLockAudit.getEventDescription()).doesNotContain(unknown);
         assertThat(unknownLockAudit.getUserId()).isNull();
         assertThat(unknownLockAudit.getEventType()).isEqualTo(com.example.hms.enums.AuditEventType.ACCOUNT_LOCKED);
     }

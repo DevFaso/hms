@@ -1369,4 +1369,19 @@
     <string name="notification_type_pharmacy_event">Pharmacy update</string>
     <string name="notification_type_prenatal_reminder">Antenatal visit reminder</string>
     <string name="notification_type_other">Notification</string>
+
+    <string name="login_choices_title">Sign-in options</string>
+    <string name="login_choices_email">Also sign in with my e-mail</string>
+    <string name="login_choices_phone">Also sign in with my phone number</string>
+    <string name="login_choices_help">Off by default. Only a verified contact that no other account uses can be enabled. Verify it first, then switch it on yourself.</string>
+    <string name="login_choices_missing">Add a contact to your account first.</string>
+    <string name="login_choices_shared">Another account uses this contact. It cannot be used to sign in.</string>
+    <string name="login_choices_unverified">Verify this contact before enabling sign-in.</string>
+    <string name="login_choices_verify_email">Verify my e-mail</string>
+    <string name="login_choices_verify_phone">Verify my phone number</string>
+    <string name="login_choices_code">Verification code</string>
+    <string name="login_choices_failed">The change could not be saved. Refresh and try again.</string>
+    <string name="login_identifier">Username, e-mail or phone</string>
+    <string name="login_choices_verified">Contact verified. You can now enable sign-in in your settings.</string>
+    <string name="login_choices_staff">Staff accounts can already sign in with e-mail or phone.</string>
 </resources>

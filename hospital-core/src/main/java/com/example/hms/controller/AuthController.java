@@ -286,7 +286,7 @@ public class AuthController {
             auditEventLogService.logEvent(AuditEventRequestDTO.builder()
                     .eventType(AuditEventType.ACCOUNT_LOCKED)
                     .eventDescription("Login rejected — account locked")
-                    .userName(loginRequest.getUsername())
+                    .userName(null)
                     .userId(lockedAccountId)
                     .resourceId(lockedAccountId == null ? null : lockedAccountId.toString())
                     .entityType("USER")
@@ -345,11 +345,11 @@ public class AuthController {
                 // QA D536: the picker answer carries the account's real
                 // credential flags; it used to default them to false, so a
                 // multi-role user with a temporary password was not told.
-                var pickerUser = userRepository.findByUsernameIgnoreCase(loginRequest.getUsername()).orElse(null);
+                var pickerUser = userRepository.findByUsernameIgnoreCase(authentication.getName()).orElse(null);
                 var body = JwtResponse.builder()
                         .roleSelectionRequired(true)
                         .availableRoles(allRoles)
-                        .username(loginRequest.getUsername())
+                        .username(authentication.getName())
                         .forcePasswordChange(pickerUser != null && pickerUser.isForcePasswordChange())
                         .forceUsernameChange(pickerUser != null && pickerUser.isForceUsernameChange())
                         .build();
@@ -377,7 +377,7 @@ public class AuthController {
             }
 
             // Generate tokens scoped to the effective roles
-            var user = userRepository.findByUsername(loginRequest.getUsername())
+            var user = userRepository.findByUsername(authentication.getName())
                     .orElseThrow(() -> new RuntimeException("Authenticated user not found"));
 
             // The session's role set, fixed here: every later token of the
@@ -435,6 +435,7 @@ public class AuthController {
 
             userCredentialLifecycleService.recordSuccessfulLogin(user.getId());
             loginAttemptService.resetAttempts(user.getId());
+            loginAttemptService.resetIdentifier(loginRequest.getUsername());
             // A super admin signing in again leaves any impersonation of the
             // previous session behind: end it (audited) so the new session works.
             endTrackedImpersonation(user.getId(), "the super admin signed in again");
@@ -551,7 +552,7 @@ public class AuthController {
         } catch (RuntimeException ex) {
             long elapsedMs = (System.nanoTime() - start) / 1_000_000;
             log.error("🔐 [LOGIN] Unexpected failure after {}ms : {} - {}",
-                    elapsedMs, ex.getClass().getSimpleName(), ex.getMessage());
+                    elapsedMs, ex.getClass().getSimpleName(), "authentication unavailable");
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(new MessageResponse(MessageUtil.resolve("auth.login.failed")));
         } finally {
@@ -573,11 +574,7 @@ public class AuthController {
 
     /** The one account a typed sign-in name names, or {@code null} (unknown, ambiguous or blank). */
     private UUID accountIdOf(String typedName) {
-        if (typedName == null || typedName.isBlank()) {
-            return null;
-        }
-        List<UUID> ids = userRepository.findIdsByUsernameIgnoreCase(typedName);
-        return ids != null && ids.size() == 1 ? ids.get(0) : null;
+        return loginAttemptService.accountIdFor(typedName);
     }
 
     private void auditLoginFailure(String typedName, String description) {
