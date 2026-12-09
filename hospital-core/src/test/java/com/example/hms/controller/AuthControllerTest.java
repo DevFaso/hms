@@ -85,6 +85,7 @@ class AuthControllerTest {
             org.springframework.test.util.ReflectionTestUtils.getField(com.example.hms.utility.MessageUtil.class, "messageSource");
         com.example.hms.utility.MessageUtil.setMessageSource(com.example.hms.i18n.TestMessageSources.bundles());
         checkPasswordRunsTheComparison();
+        auditAttributionUsesTheRealAccountPolicy();
         // Every token was issued a moment ago unless a test says otherwise:
         // its session is well within the absolute lifetime.
         when(jwtTokenProvider.getIssuedAt(org.mockito.ArgumentMatchers.anyString()))
@@ -121,8 +122,7 @@ class AuthControllerTest {
     @MockitoBean private com.example.hms.security.provider.ProviderMfaGate providerMfaGate;
     @MockitoBean private com.example.hms.service.SupportImpersonationService supportImpersonationService;
 
-    @org.junit.jupiter.api.BeforeEach
-    void auditAttributionUsesTheRealAccountPolicy() {
+    private void auditAttributionUsesTheRealAccountPolicy() {
         var attribution = new LoginAttemptService(new com.example.hms.security.InMemoryLoginAttemptStore(),
             userRepository, assignmentRepository);
         org.mockito.Mockito.lenient().when(loginAttemptService.accountIdFor(org.mockito.ArgumentMatchers.any()))
