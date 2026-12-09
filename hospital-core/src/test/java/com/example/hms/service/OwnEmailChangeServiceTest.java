@@ -316,6 +316,20 @@ class OwnEmailChangeServiceTest {
         }
 
         @Test
+        void currentVerificationCompletesWithoutChangingContactOrConsent() {
+            state.setPendingEmail("old@example.com");
+            state.setCodeHash(CODE_HASH);
+            state.setCodeExpiresAt(LocalDateTime.now().plusMinutes(10));
+            when(passwordEncoder.matches("123456", CODE_HASH)).thenReturn(true);
+            service.confirmVerification(userId, "123456");
+            verify(writes).verifyCurrentEmail(userId, "old@example.com");
+            verify(writes, never()).applyEmail(any(), any());
+            assertThat(user.getEmail()).isEqualTo("old@example.com");
+            assertThat(user.isLoginByEmail()).isFalse();
+            assertThat(state.getPendingEmail()).isNull();
+        }
+
+        @Test
         void currentVerificationCannotConfirmAReplacementAddress() {
             state.setPendingEmail("replacement@example.com");
             assertThatThrownBy(() -> service.confirmVerification(userId, "123456"))

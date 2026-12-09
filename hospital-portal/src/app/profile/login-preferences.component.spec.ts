@@ -1,3 +1,8 @@
+import {
+  expectEmptySubmitRefusal,
+  expectFieldsMarked,
+  fieldErrorsResponse,
+} from '../testing/form-refusal-behaviour';
 import { TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
@@ -70,5 +75,49 @@ describe('LoginPreferencesComponent', () => {
     expect(service.confirmEmail).toHaveBeenCalledWith('123456');
     expect(service.save).not.toHaveBeenCalled();
     expect(fixture.componentInstance.state()?.loginByEmail).toBeFalse();
+  });
+  it('names the blank email password and sends no verification request', async () => {
+    service.read.and.returnValue(of({ ...state, emailUnavailableReason: 'UNVERIFIED' }));
+    const fixture = TestBed.createComponent(LoginPreferencesComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expectEmptySubmitRefusal(fixture, {
+      button: '[data-testid="login-email-verify"]',
+      sent: service.requestEmail,
+    });
+    fixture.nativeElement.remove();
+  });
+  it('names the blank phone code and sends no confirmation', async () => {
+    service.read.and.returnValue(of({ ...state, phoneUnavailableReason: 'UNVERIFIED' }));
+    const fixture = TestBed.createComponent(LoginPreferencesComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.componentInstance.phoneChallenge = 'challenge';
+    fixture.detectChanges();
+    expectEmptySubmitRefusal(fixture, {
+      button: '[data-testid="login-phone-verify"]',
+      sent: service.confirmPhone,
+    });
+    fixture.nativeElement.remove();
+  });
+  it('marks the email code with the servers refusal', async () => {
+    service.read.and.returnValue(of({ ...state, emailUnavailableReason: 'UNVERIFIED' }));
+    service.confirmEmail.and.returnValue(
+      throwError(() => fieldErrorsResponse({ code: 'Invalid code' })),
+    );
+    const fixture = TestBed.createComponent(LoginPreferencesComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.componentInstance.emailPending = true;
+    fixture.componentInstance.emailCode = '123456';
+    fixture.detectChanges();
+    await fixture.componentInstance.verifyEmail();
+    fixture.detectChanges();
+    expectFieldsMarked(fixture, { 'login-choice-email-code': 'Invalid code' });
+    fixture.nativeElement.remove();
   });
 });

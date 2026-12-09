@@ -35,6 +35,9 @@ class LoginPreferenceServiceTest {
         user.setLoginVerifiedEmail(user.getEmail());
         assertThat(service.update(auth, true, false).loginByEmail()).isTrue();
         verify(audit).logEvent(argThat(event -> event.getUserId().equals(user.getId()) && event.getEventDescription().contains("emailEnabled=true")));
+        assertThatThrownBy(() -> service.update(auth, true, true)).isInstanceOf(BusinessException.class);
+        user.setLoginVerifiedPhone(user.getPhoneNumber());
+        assertThat(service.update(auth, true, true).loginByPhone()).isTrue();
         when(users.findLoginCandidates(anyString(), anyCollection(), anyCollection(), anyCollection(), anyBoolean(), any()))
             .thenReturn(List.of(user, User.builder().build()));
         assertThat(service.read(auth).emailUnavailableReason()).isEqualTo("SHARED");

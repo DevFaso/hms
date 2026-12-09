@@ -5622,7 +5622,7 @@
     "VERIFYING": "Vérification…"
   },
   "LOGIN": {
-    "IDENTIFIER": "Nom d'utilisateur, e-mail ou téléphone",
+    "IDENTIFIER": "Nom d’utilisateur, e-mail ou téléphone",
     "BOOTSTRAP_SUBTITLE": "Créez votre compte super-administrateur pour commencer",
     "BOOTSTRAP_TITLE": "Configuration initiale",
     "CONFIRM_PASSWORD": "Confirmer le mot de passe",

@@ -1,5 +1,16 @@
+import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
+import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
+import { refuseFields } from '../shared/forms/invalid-fields';
+import { refusedFieldReasons } from '../shared/refusal-reason';
 import { AuthService } from '../auth/auth.service';
-import { Component, inject, OnInit, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  inject,
+  OnInit,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
@@ -8,7 +19,8 @@ import { LoginPreferences, LoginPreferencesService } from './login-preferences.s
 @Component({
   selector: 'app-login-preferences',
   standalone: true,
-  imports: [FormsModule, TranslateModule],
+  imports: [FormsModule, TranslateModule, FormControlStyleDirective, SubmitGuardDirective],
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [
     `
       :host {
@@ -92,8 +104,10 @@ import { LoginPreferences, LoginPreferencesService } from './login-preferences.s
         @if (s.emailUnavailableReason === 'UNVERIFIED') {
           <form (ngSubmit)="verifyEmail()">
             @if (!emailPending) {
-              <label for="login-choice-password">{{ 'LOGIN.PASSWORD' | translate }}</label>
+              <label for="login-choice-password">{{ 'LOGIN.PASSWORD' | translate }} *</label>
               <input
+                appFormControl
+                data-server-field="currentPassword"
                 id="login-choice-password"
                 name="password"
                 type="password"
@@ -103,8 +117,10 @@ import { LoginPreferences, LoginPreferencesService } from './login-preferences.s
                 [disabled]="busy()"
               />
             } @else {
-              <label for="login-choice-email-code">{{ 'LOGIN_CHOICES.CODE' | translate }}</label>
+              <label for="login-choice-email-code">{{ 'LOGIN_CHOICES.CODE' | translate }} *</label>
               <input
+                appFormControl
+                data-server-field="code"
                 id="login-choice-email-code"
                 name="emailCode"
                 inputmode="numeric"
@@ -115,7 +131,13 @@ import { LoginPreferences, LoginPreferencesService } from './login-preferences.s
                 [disabled]="busy()"
               />
             }
-            <button type="submit" [disabled]="busy()">
+            <button
+              type="submit"
+              data-testid="login-email-verify"
+              appSubmitGuard
+              submitGuardRequired
+              [disabled]="busy()"
+            >
               {{ 'LOGIN_CHOICES.VERIFY_EMAIL' | translate }}
             </button>
           </form>
@@ -123,8 +145,10 @@ import { LoginPreferences, LoginPreferencesService } from './login-preferences.s
         @if (s.phoneUnavailableReason === 'UNVERIFIED') {
           <form (ngSubmit)="verifyPhone()">
             @if (phoneChallenge) {
-              <label for="login-choice-phone-code">{{ 'LOGIN_CHOICES.CODE' | translate }}</label>
+              <label for="login-choice-phone-code">{{ 'LOGIN_CHOICES.CODE' | translate }} *</label>
               <input
+                appFormControl
+                data-server-field="code"
                 id="login-choice-phone-code"
                 name="phoneCode"
                 inputmode="numeric"
@@ -135,7 +159,13 @@ import { LoginPreferences, LoginPreferencesService } from './login-preferences.s
                 [disabled]="busy()"
               />
             }
-            <button type="submit" [disabled]="busy()">
+            <button
+              type="submit"
+              data-testid="login-phone-verify"
+              appSubmitGuard
+              submitGuardRequired
+              [disabled]="busy()"
+            >
               {{ 'LOGIN_CHOICES.VERIFY_PHONE' | translate }}
             </button>
           </form>
@@ -157,6 +187,7 @@ import { LoginPreferences, LoginPreferencesService } from './login-preferences.s
 })
 export class LoginPreferencesComponent implements OnInit {
   private readonly service = inject(LoginPreferencesService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly auth = inject(AuthService);
   private owner: string | null = null;
   readonly state = signal<LoginPreferences | null>(null);
@@ -191,33 +222,42 @@ export class LoginPreferencesComponent implements OnInit {
     this.phoneCode = '';
   }
   async verifyEmail(): Promise<void> {
-    await this.run(async () => {
-      if (this.emailPending) {
-        await firstValueFrom(this.service.confirmEmail(this.emailCode));
-        this.emailCode = '';
-        this.emailPending = false;
-        this.state.set(await firstValueFrom(this.service.read()));
-      } else {
-        const password = this.password;
-        this.password = '';
-        await firstValueFrom(this.service.requestEmail(password));
-        this.emailPending = true;
-      }
-    });
+    await this.run(
+      async () => {
+        if (this.emailPending) {
+          await firstValueFrom(this.service.confirmEmail(this.emailCode));
+          this.emailCode = '';
+          this.emailPending = false;
+          this.state.set(await firstValueFrom(this.service.read()));
+        } else {
+          const password = this.password;
+          this.password = '';
+          await firstValueFrom(this.service.requestEmail(password));
+          this.emailPending = true;
+        }
+      },
+      { currentPassword: 'login-choice-password', code: 'login-choice-email-code' },
+    );
   }
   async verifyPhone(): Promise<void> {
-    await this.run(async () => {
-      if (this.phoneChallenge) {
-        await firstValueFrom(this.service.confirmPhone(this.phoneChallenge, this.phoneCode));
-        this.phoneCode = '';
-        this.phoneChallenge = null;
-        this.state.set(await firstValueFrom(this.service.read()));
-      } else {
-        this.phoneChallenge = (await firstValueFrom(this.service.requestPhone())).challengeId;
-      }
-    });
+    await this.run(
+      async () => {
+        if (this.phoneChallenge) {
+          await firstValueFrom(this.service.confirmPhone(this.phoneChallenge, this.phoneCode));
+          this.phoneCode = '';
+          this.phoneChallenge = null;
+          this.state.set(await firstValueFrom(this.service.read()));
+        } else {
+          this.phoneChallenge = (await firstValueFrom(this.service.requestPhone())).challengeId;
+        }
+      },
+      { code: 'login-choice-phone-code' },
+    );
   }
-  private async run(action: () => Promise<void>): Promise<void> {
+  private async run(
+    action: () => Promise<void>,
+    fieldMap: Readonly<Record<string, string>> = {},
+  ): Promise<void> {
     if (this.busy()) return;
     const id = this.auth.getUserId();
     if (this.owner !== null && this.owner !== id) {
@@ -234,7 +274,12 @@ export class LoginPreferencesComponent implements OnInit {
         this.state.set(null);
         throw new Error('session changed');
       }
-    } catch {
+    } catch (err) {
+      refuseFields(
+        this.host.nativeElement,
+        refusedFieldReasons(err, fieldMap).map(([id, message]) => ({ id, message })),
+        Object.values(fieldMap),
+      );
       this.error.set(true);
     } finally {
       this.busy.set(false);

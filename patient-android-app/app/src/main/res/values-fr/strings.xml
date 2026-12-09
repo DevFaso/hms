@@ -1381,7 +1381,7 @@
     <string name="login_choices_verify_phone">Vérifier mon numéro de téléphone</string>
     <string name="login_choices_code">Code de vérification</string>
     <string name="login_choices_failed">La modification n’a pas pu être enregistrée. Actualisez et réessayez.</string>
-    <string name="login_identifier">Nom d\'utilisateur, e-mail ou téléphone</string>
+    <string name="login_identifier">Nom d’utilisateur, e-mail ou téléphone</string>
     <string name="login_choices_verified">Contact vérifié. Vous pouvez maintenant activer la connexion dans vos paramètres.</string>
     <string name="login_choices_staff">Les comptes du personnel peuvent déjà se connecter avec un e-mail ou un téléphone.</string>
 </resources>

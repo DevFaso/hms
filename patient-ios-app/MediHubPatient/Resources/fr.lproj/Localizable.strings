@@ -1750,7 +1750,7 @@
 "login_choices_verify_phone" = "Vérifier mon numéro de téléphone";
 "login_choices_code" = "Code de vérification";
 "login_choices_failed" = "La modification n’a pas pu être enregistrée. Actualisez et réessayez.";
-"login_identifier" = "Nom d'utilisateur, e-mail ou téléphone";
+"login_identifier" = "Nom d’utilisateur, e-mail ou téléphone";
 
 "login_choices_verified" = "Contact vérifié. Vous pouvez maintenant activer la connexion dans vos paramètres.";
 
