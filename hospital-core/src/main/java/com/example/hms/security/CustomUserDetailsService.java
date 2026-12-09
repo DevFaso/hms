@@ -33,27 +33,8 @@ public class CustomUserDetailsService implements HospitalUserDetailsService {
     @Override
     @Transactional
     public HospitalUserDetails loadForPasswordLogin(String identifier) {
-        var named = userRepository.findByUsernameIgnoreCase(identifier);
-        boolean alias = named.isEmpty();
-        User user = named.orElseGet(() -> {
-            var matches = LoginIdentifiers.candidates(userRepository, identifier);
-            if (matches.size() != 1) {
-                log.debug("Sign-in refused: identifier has {} active matches", matches.size());
-                throw new UsernameNotFoundException("User not found.");
-            }
-            return matches.getFirst();
-        });
-        HospitalUserDetails details = detailsFor(user);
-        boolean staff = details.getAuthorities().stream().anyMatch(a -> a.getAuthority().startsWith("ROLE_")
-            && !EffectiveRoles.ROLE_PATIENT.equalsIgnoreCase(a.getAuthority()));
-        boolean patientAllowed = LoginIdentifiers.email(identifier) != null
-            ? user.isLoginByEmail() && LoginIdentifiers.emailVerified(user)
-            : user.isLoginByPhone() && LoginIdentifiers.phoneVerified(user);
-        if (alias && !staff && !patientAllowed) {
-            // DaoAuthenticationProvider performs its dummy password comparison for this branch too.
-            throw new UsernameNotFoundException("User not found.");
-        }
-        return details;
+        return new PasswordLoginUserDetailsService(userRepository, this::detailsFor)
+            .loadUserByUsername(identifier);
     }
 
     private HospitalUserDetails detailsFor(User user) {
