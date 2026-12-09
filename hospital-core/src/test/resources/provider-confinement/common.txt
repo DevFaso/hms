@@ -10,6 +10,7 @@ DELETE /auth/mfa
 GET /auth/bootstrap-status
 GET /auth/credentials/me
 GET /auth/csrf-token
+GET /auth/me/login-preferences
 GET /auth/mfa/status
 GET /auth/ping
 GET /auth/session/bootstrap
@@ -33,9 +34,13 @@ POST /auth/login
 POST /auth/logout
 POST /auth/me/change-email
 POST /auth/me/change-email/confirm
+POST /auth/me/change-email/verify-current
+POST /auth/me/change-email/verify-current/confirm
 POST /auth/me/change-password
 POST /auth/me/change-username
 POST /auth/me/complete-setup
+POST /auth/me/login-preferences/verify-phone
+POST /auth/me/login-preferences/verify-phone/confirm
 POST /auth/mfa/enroll
 POST /auth/mfa/verify
 POST /auth/mfa/verify-enrollment
@@ -60,6 +65,7 @@ POST /provider/staff/{userId}/deactivate
 POST /users/admin-register
 PUT /auth/credentials/mfa
 PUT /auth/credentials/recovery
+PUT /auth/me/login-preferences
 PUT /notifications/preferences
 PUT /notifications/{id}/read
 PUT /provider/profile

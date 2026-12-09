@@ -97,8 +97,12 @@ public class OwnEmailChangeController {
     public ResponseEntity<Object> confirmCurrent(@jakarta.validation.Valid @RequestBody ConfirmEmailChangeRequest request) {
         Optional<UUID> userId = selfServiceUserId();
         if (userId.isEmpty()) return notAuthenticated();
-        ownEmailChangeService.confirmVerification(userId.get(), request.code());
-        return ResponseEntity.ok(new MessageResponse(MessageUtil.resolve("login.preferences.verified")));
+        try {
+            ownEmailChangeService.confirmVerification(userId.get(), request.code());
+            return ResponseEntity.ok(new MessageResponse(MessageUtil.resolve("login.preferences.verified")));
+        } catch (OwnEmailChangeService.PendingChangeGoneException gone) {
+            return ResponseEntity.status(HttpStatus.GONE).body(new MessageResponse(gone.getMessage()));
+        }
     }
 
     @PostMapping("/confirm")

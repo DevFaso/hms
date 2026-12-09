@@ -6,7 +6,7 @@ import com.example.hms.exception.BusinessException;
 import com.example.hms.exception.ClientSafeAccessDeniedException;
 import com.example.hms.model.User;
 import com.example.hms.payload.dto.AuditEventRequestDTO;
-import com.example.hms.payload.dto.credential.LoginPreferencesDTO;
+import com.example.hms.payload.dto.credential.LoginPreferencesResponseDTO;
 import com.example.hms.repository.UserRepository;
 import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
 import com.example.hms.security.EffectiveRoles;
@@ -26,15 +26,15 @@ public class LoginPreferenceService {
     private final AuditEventLogService audit;
 
     @Transactional(readOnly = true)
-    public LoginPreferencesDTO read(Authentication auth) {
+    public LoginPreferencesResponseDTO read(Authentication auth) {
         return view(requireOpen(auth, false));
     }
 
     @Transactional
-    public LoginPreferencesDTO update(Authentication auth, boolean emailEnabled, boolean phoneEnabled) {
+    public LoginPreferencesResponseDTO update(Authentication auth, boolean emailEnabled, boolean phoneEnabled) {
         User user = requireOpen(auth, true);
         if (staff(user)) throw denied();
-        LoginPreferencesDTO current = view(user);
+        LoginPreferencesResponseDTO current = view(user);
         if ((emailEnabled && !user.isLoginByEmail() && current.emailUnavailableReason() != null)
                 || (phoneEnabled && !user.isLoginByPhone() && current.phoneUnavailableReason() != null)) {
             throw new BusinessException("login.preferences.unavailable");
@@ -67,11 +67,11 @@ public class LoginPreferenceService {
             .anyMatch(role -> !EffectiveRoles.ROLE_PATIENT.equalsIgnoreCase(role));
     }
 
-    private LoginPreferencesDTO view(User user) {
-        if (staff(user)) return new LoginPreferencesDTO(true, true, "STAFF", "STAFF");
+    private LoginPreferencesResponseDTO view(User user) {
+        if (staff(user)) return new LoginPreferencesResponseDTO(true, true, "STAFF", "STAFF");
         String emailReason = reason(user, true);
         String phoneReason = reason(user, false);
-        return new LoginPreferencesDTO(user.isLoginByEmail(), user.isLoginByPhone(), emailReason, phoneReason);
+        return new LoginPreferencesResponseDTO(user.isLoginByEmail(), user.isLoginByPhone(), emailReason, phoneReason);
     }
 
     private String reason(User user, boolean emailEnabled) {

@@ -1,6 +1,6 @@
 package com.example.hms.controller;
 
-import com.example.hms.payload.dto.credential.LoginPreferencesDTO;
+import com.example.hms.payload.dto.credential.LoginPreferencesResponseDTO;
 import com.example.hms.security.audit.WriteAudited;
 import com.example.hms.service.LoginPreferenceService;
 import jakarta.validation.Valid;
@@ -25,11 +25,11 @@ public class LoginPreferenceController {
     public record Update(@NotNull Boolean loginByEmail, @NotNull Boolean loginByPhone) { }
 
     @GetMapping
-    public LoginPreferencesDTO read(Authentication auth) { return service.read(auth); }
+    public LoginPreferencesResponseDTO read(Authentication auth) { return service.read(auth); }
 
     @PutMapping
     @WriteAudited(skip = true, reason = "LoginPreferenceService audits each change of the caller's own choices")
-    public LoginPreferencesDTO update(Authentication auth, @Valid @RequestBody Update request) {
+    public LoginPreferencesResponseDTO update(Authentication auth, @Valid @RequestBody Update request) {
         return service.update(auth, request.loginByEmail(), request.loginByPhone());
     }
     public record PhoneConfirmation(@NotNull java.util.UUID challengeId,
