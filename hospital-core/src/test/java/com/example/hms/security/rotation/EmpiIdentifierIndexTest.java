@@ -1,0 +1,234 @@
+package com.example.hms.security.rotation;
+
+import com.example.hms.enums.empi.EmpiAliasType;
+import com.example.hms.model.empi.EmpiIdentityAlias;
+import com.example.hms.model.empi.EmpiMasterIdentity;
+import com.example.hms.repository.PatientRepository;
+import com.example.hms.repository.UserRepository;
+import com.example.hms.repository.empi.EmpiIdentityAliasRepository;
+import com.example.hms.repository.empi.EmpiMasterIdentityRepository;
+import com.example.hms.security.*;
+import com.example.hms.security.crypto.EncryptionKeyRing;
+import com.example.hms.security.index.*;
+import com.example.hms.security.index.EmpiIdentifierIndexWriter.Kind;
+import com.example.hms.security.context.HospitalContext;
+import com.example.hms.security.context.HospitalContextHolder;
+import com.example.hms.service.AuditEventLogService;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.ConnectionCallback;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+
+@DataJpaTest
+@ActiveProfiles("test")
+@Import(EncryptionKeyHolder.class)
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+class EmpiIdentifierIndexTest {
+    enum State { NO_KEY, INDEXED, ENCRYPTED }
+    @Autowired EmpiIdentityAliasRepository aliases;
+    @Autowired EmpiMasterIdentityRepository masters;
+    @Autowired PatientRepository patients;
+    @Autowired UserRepository users;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired PlatformTransactionManager transactions;
+    @Autowired jakarta.persistence.EntityManagerFactory entityManagers;
+    private EncryptionKeyRing oldField;
+    private EncryptionKeyRing oldIndex;
+    private boolean oldSwitch;
+    private PatientIndexFixture fixture;
+    private final List<UUID> aliasIds = new ArrayList<>();
+    private final List<UUID> masterIds = new ArrayList<>();
+
+    @BeforeEach void before() {
+        oldField = EncryptionKeyHolder.getRing(); oldIndex = BlindIndexKeyHolder.getRing();
+        oldSwitch = IdentifierEncryptionSwitch.isOn();
+        fixture = new PatientIndexFixture(patients, users, jdbc);
+        HospitalContextHolder.setContext(HospitalContext.builder().superAdmin(true).build());
+        enter(State.NO_KEY);
+    }
+    @AfterEach void after() {
+        for (UUID id : aliasIds) jdbc.update("DELETE FROM empi.identity_aliases WHERE id = ?", id);
+        for (UUID id : masterIds) jdbc.update("DELETE FROM empi.master_identities WHERE id = ?", id);
+        fixture.cleanUp(); HospitalContextHolder.clear();
+        IdentifierEncryptionSwitch.setForTesting(oldSwitch);
+        EncryptionKeyHolder.setRingForTesting(oldField); BlindIndexKeyHolder.setRingForTesting(oldIndex);
+    }
+    private void enter(State state) {
+        EncryptionKeyHolder.setRingForTesting(IndexTestKeys.field());
+        BlindIndexKeyHolder.setRingForTesting(state == State.NO_KEY ? null : IndexTestKeys.single());
+        IdentifierEncryptionSwitch.setForTesting(state == State.ENCRYPTED);
+    }
+    private EmpiIdentityAlias alias(EmpiAliasType type, String value, UUID owner) {
+        var identity = masters.saveAndFlush(EmpiMasterIdentity.builder().empiNumber("QA-" + UUID.randomUUID()).build());
+        masterIds.add(identity.getId());
+        var alias = aliases.saveAndFlush(EmpiIdentityAlias.builder().masterIdentity(identity).aliasType(type)
+            .aliasValue(value).nationalUniqueIdPatientId(owner).build());
+        aliasIds.add(alias.getId());
+        return alias;
+    }
+    private String column(UUID id, String column) {
+        // Constant column choices; identifiers are never placed into SQL.
+        String sql = "entry".equals(column) ? "SELECT alias_value_bidx FROM empi.identity_aliases WHERE id = ?"
+            : "SELECT alias_value FROM empi.identity_aliases WHERE id = ?";
+        return jdbc.queryForObject(sql, String.class, id);
+    }
+    private IdentifierIndexRebuildService service(Kind kind) {
+        return new IdentifierIndexRebuildService(jdbc, transactions, new KeyRings(null), mock(AuditEventLogService.class), 0, false)
+            .limitedTo(kind.table());
+    }
+
+    @ParameterizedTest @EnumSource(State.class)
+    void aliasesKeepAllThreeLookupsAndOnlyCiphertextIsStoredWhenEnabled(State state) {
+        enter(state);
+        var alias = alias(EmpiAliasType.MRN, "qa-record-01", null);
+        assertThat(aliases.existsByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.MRN, "QA-RECORD-01")).isTrue();
+        assertThat(aliases.findByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.MRN, "QA-RECORD-01"))
+            .map(EmpiIdentityAlias::getId).contains(alias.getId());
+        assertThat(masters.findByAliasesAliasTypeAndAliasesAliasValue(EmpiAliasType.MRN, "QA-RECORD-01"))
+            .map(EmpiMasterIdentity::getId).contains(alias.getMasterIdentity().getId());
+        assertThat(aliases.existsByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.PASSPORT, "QA-RECORD-01")).isFalse();
+        assertThat(column(alias.getId(), "value").equals("qa-record-01")).isEqualTo(state != State.ENCRYPTED);
+        assertThat(column(alias.getId(), "entry") == null).isEqualTo(state == State.NO_KEY);
+        assertThat(alias.toString()).doesNotContain("qa-record-01");
+    }
+
+    @Test void legacyPlaintextAndRetainedKeyEntriesRemainReadableAfterTheSwitchAndRotation() {
+        var legacy = alias(EmpiAliasType.MRN, "qa-legacy", null);
+        enter(State.INDEXED);
+        var indexed = alias(EmpiAliasType.PASSPORT, "qa-indexed", null);
+        enter(State.ENCRYPTED);
+        BlindIndexKeyHolder.setRingForTesting(IndexTestKeys.rotated());
+        assertThat(aliases.findByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.MRN, "QA-LEGACY")).map(EmpiIdentityAlias::getId).contains(legacy.getId());
+        assertThat(aliases.findByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.PASSPORT, "QA-INDEXED")).map(EmpiIdentityAlias::getId).contains(indexed.getId());
+        assertThat(service(Kind.ALIAS).run(1000, null).outcome()).isEqualTo(IdentifierIndexReport.Outcome.COMPLETE);
+        assertThat(column(legacy.getId(), "entry")).startsWith("k2.");
+        assertThat(column(indexed.getId(), "entry")).startsWith("k2.");
+        assertThat(service(Kind.ALIAS).run(1000, null).indexed()).isZero();
+    }
+
+    @Test void privateAliasesStayOutsidePublicLookupAndUniqueNamespace() {
+        enter(State.ENCRYPTED);
+        var publicAlias = alias(EmpiAliasType.NATIONAL_ID, "qa-private", null);
+        var first = alias(EmpiAliasType.NATIONAL_ID, "qa-private", UUID.randomUUID());
+        alias(EmpiAliasType.NATIONAL_ID, "qa-private", UUID.randomUUID());
+        assertThat(column(first.getId(), "entry")).isNull();
+        assertThat(aliases.findByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.NATIONAL_ID, "qa-private"))
+            .map(EmpiIdentityAlias::getId).contains(publicAlias.getId());
+    }
+
+    @Test void conflictsAreReportedAndEncryptedWritesRefuseAnUnindexedDuplicate() {
+        alias(EmpiAliasType.MRN, "qa-conflict", null);
+        alias(EmpiAliasType.MRN, "QA-CONFLICT", null);
+        enter(State.INDEXED);
+        var result = service(Kind.ALIAS).run(1000, null);
+        assertThat(result.conflicts()).isEqualTo(1);
+        assertThat(result.outcome()).isEqualTo(IdentifierIndexReport.Outcome.INCOMPLETE);
+        IdentifierEncryptionSwitch.setForTesting(true);
+        assertThatThrownBy(() -> alias(EmpiAliasType.MRN, "Qa-Conflict", null)).isInstanceOf(RuntimeException.class);
+        assertThat(aliases.existsByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.MRN, "QA-CONFLICT")).isTrue();
+        assertThatThrownBy(() -> aliases.findByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.MRN, "qa-conflict"))
+            .isInstanceOf(org.springframework.dao.IncorrectResultSizeDataAccessException.class);
+    }
+
+    @Test void rebuildIsBoundedAndResumesPastMoreThanOnePage() {
+        for (int n = 0; n < 203; n++) alias(EmpiAliasType.MRN, "qa-page-" + n, null);
+        enter(State.INDEXED);
+        var rebuild = service(Kind.ALIAS);
+        assertThat(rebuild.run(2, null).outcome()).isEqualTo(IdentifierIndexReport.Outcome.PARTIAL);
+        assertThat(rebuild.run(1000, null).indexed()).isEqualTo(201);
+        assertThat(rebuild.run(1000, null).indexed()).isZero();
+    }
+
+    @Test void rebuildNeverStampsAnEntryFromAValueThatChangedAfterItWasRead() {
+        var alias = alias(EmpiAliasType.MRN, "qa-before", null);
+        enter(State.INDEXED);
+        var snapshot = jdbc.execute((ConnectionCallback<EmpiIdentifierIndexWriter.Row>) c -> EmpiIdentifierIndexWriter.read(c, Kind.ALIAS, alias.getId()));
+        jdbc.update("UPDATE empi.identity_aliases SET alias_value = ? WHERE id = ?", "qa-after", alias.getId());
+        var result = new TransactionTemplate(transactions).execute(status -> jdbc.execute(
+            (ConnectionCallback<EmpiIdentifierIndexWriter.Result>) c -> EmpiIdentifierIndexWriter.write(c, snapshot)));
+        assertThat(result).isEqualTo(EmpiIdentifierIndexWriter.Result.CHANGED);
+        assertThat(service(Kind.ALIAS).run(1000, null).outcome()).isEqualTo(IdentifierIndexReport.Outcome.COMPLETE);
+        assertThat(aliases.findByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.MRN, "qa-after")).isPresent();
+        assertThat(aliases.findByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.MRN, "qa-before")).isEmpty();
+    }
+
+    @Test void commitIndexUsesTheStoredAliasAfterAnotherTransactionChangesIt() {
+        enter(State.INDEXED);
+        var alias = alias(EmpiAliasType.MRN, "qa-old-name", null);
+        try (var earlier = entityManagers.createEntityManager(); var later = entityManagers.createEntityManager()) {
+            earlier.getTransaction().begin();
+            var stale = earlier.find(EmpiIdentityAlias.class, alias.getId());
+            later.getTransaction().begin();
+            later.find(EmpiIdentityAlias.class, alias.getId()).setAliasValue("qa-new-name");
+            later.getTransaction().commit();
+            BlindIndexKeyHolder.setRingForTesting(IndexTestKeys.rotated());
+            stale.setSourceSystem("qa-source");
+            earlier.getTransaction().commit();
+        }
+        assertThat(column(alias.getId(), "entry")).isEqualTo(EmpiAliasIndex.entry(EmpiAliasType.MRN, "qa-new-name"));
+        assertThat(aliases.findByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.MRN, "qa-new-name")).isPresent();
+        assertThat(aliases.findByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.MRN, "qa-old-name")).isEmpty();
+    }
+
+    @Test void usageIncludesAliasEntriesAndStopsCallingThemCurrentAfterRotation() {
+        alias(EmpiAliasType.MRN, "qa-usage", null);
+        enter(State.INDEXED);
+        var scanner = new IdentifierIndexUsageScanner(jdbc, new KeyRings(null));
+        var before = scanner.scan("legacy");
+        assertThat(before.tables().stream().filter(table -> table.table().equals(Kind.ALIAS.table())).findFirst().orElseThrow().outOfDate()).isEqualTo(1);
+        service(Kind.ALIAS).run(1000, null);
+        assertThat(scanner.scan("legacy").keyIds()).contains("legacy");
+        BlindIndexKeyHolder.setRingForTesting(IndexTestKeys.rotated());
+        assertThat(scanner.scan("k2").tables().stream().filter(table -> table.table().equals(Kind.ALIAS.table())).findFirst().orElseThrow().outOfDate()).isEqualTo(1);
+        service(Kind.ALIAS).run(1000, null);
+        assertThat(scanner.scan("k2").keyIds()).contains("k2").doesNotContain("legacy");
+    }
+
+    @Test void unreadableRowsKeepTheRebuildIncompleteAndTheReportContainsNoValues() {
+        var alias = alias(EmpiAliasType.MRN, "qa-unreadable", null);
+        enter(State.ENCRYPTED);
+        String damaged = "gcm1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        jdbc.update("UPDATE empi.identity_aliases SET alias_value = ? WHERE id = ?", damaged, alias.getId());
+        var report = service(Kind.ALIAS).run(1000, null);
+        assertThat(report.outcome()).isEqualTo(IdentifierIndexReport.Outcome.INCOMPLETE);
+        assertThat(report.unreadable()).isEqualTo(1);
+        assertThat(report.toString()).doesNotContain(damaged, alias.getId().toString(), "qa-unreadable");
+    }
+
+    @Test void nationalIdRebuildReadsLegacyCiphertextAndUpdatesItsPrivateAliasWithoutExposingIt() {
+        UUID patient = fixture.patient("Synthetic", null, "Person", "+22600001020", "qa-national@example.invalid");
+        String value = "000123456789";
+        String legacy = "0".repeat(64);
+        jdbc.update("UPDATE clinical.patients SET national_unique_id = ?, national_unique_id_hash = ? WHERE id = ?",
+            new EncryptedStringConverter().convertToDatabaseColumn(value), legacy, patient);
+        var alias = alias(EmpiAliasType.NATIONAL_ID, legacy, patient);
+        enter(State.ENCRYPTED);
+        assertThat(patients.existsOtherNationalUniqueIdValue(value, null)).isTrue();
+        assertThat(patients.existsOtherNationalUniqueIdValue(value, patient)).isFalse();
+        assertThat(service(Kind.NATIONAL_ID).run(1000, null).indexed()).isEqualTo(1);
+        assertThat(service(Kind.ALIAS).run(1000, null).outcome()).isEqualTo(IdentifierIndexReport.Outcome.COMPLETE);
+        assertThat(jdbc.queryForObject("SELECT national_unique_id_hash FROM clinical.patients WHERE id = ?", String.class, patient))
+            .isEqualTo(PatientNationalUniqueId.fingerprint(value));
+        assertThat(new EncryptedIdentifierConverter().convertToEntityAttribute(column(alias.getId(), "value")))
+            .isEqualTo(PatientNationalUniqueId.fingerprint(value));
+        assertThat(column(alias.getId(), "entry")).isNull();
+        assertThat(aliases.findByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.NATIONAL_ID, PatientNationalUniqueId.fingerprint(value))).isEmpty();
+        BlindIndexKeyHolder.setRingForTesting(IndexTestKeys.rotated());
+        assertThat(patients.existsOtherNationalUniqueIdValue(value, null)).isTrue();
+        assertThat(service(Kind.NATIONAL_ID).run(1000, null).indexed()).isEqualTo(1);
+    }
+}

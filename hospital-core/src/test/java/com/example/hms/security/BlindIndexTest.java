@@ -205,6 +205,7 @@ class BlindIndexTest {
         pinned.put(Label.REGISTRATION_MRN, "registration.mrn");
         pinned.put(Label.INSURANCE_POLICY_NUMBER, "insurance.policy-number");
         pinned.put(Label.EMPI_ALIAS, "empi.alias");
+        pinned.put(Label.PATIENT_NATIONAL_ID, "patient.national-id");
         pinned.put(Label.USER_EMAIL, "user.email");
         pinned.put(Label.USER_PHONE_E164, "user.phone.e164");
         pinned.put(Label.USER_NAME, "user.name");

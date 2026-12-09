@@ -297,9 +297,20 @@ public class IdentifierIndexRebuildService {
             if (runs(IdentifierIndexUsageScanner.USERS)) {
                 users.run();
             }
+            int empiAllowance = (int) Math.max(0, pass.allowanceLeft() - coverage.indexed()
+                - coverage.changedMeanwhile() - users.result().indexed() - users.result().changedMeanwhile());
+            var national = new EmpiIdentifierIndexPass(jdbcTemplate, new TransactionTemplate(transactionManager),
+                com.example.hms.security.index.EmpiIdentifierIndexWriter.Kind.NATIONAL_ID,
+                empiAllowance, scanCap, pass::pause);
+            if (runs(com.example.hms.security.index.EmpiIdentifierIndexWriter.Kind.NATIONAL_ID.table())) national.run();
+            var aliases = new EmpiIdentifierIndexPass(jdbcTemplate, new TransactionTemplate(transactionManager),
+                com.example.hms.security.index.EmpiIdentifierIndexWriter.Kind.ALIAS,
+                (int) Math.max(0, empiAllowance - national.used()), scanCap, pass::pause);
+            if (runs(com.example.hms.security.index.EmpiIdentifierIndexWriter.Kind.ALIAS.table())) aliases.run();
             IdentifierIndexReport report = IdentifierIndexReport.of(pass.activeKeyId,
-                pass.cutShort || insurance.cutShort() || users.cutShort(), pass.unsettled > 0,
-                List.of(pass.result(), coverage, users.result()));
+                pass.cutShort || insurance.cutShort() || users.cutShort() || national.cutShort() || aliases.cutShort(),
+                pass.unsettled > 0 || national.result().changedMeanwhile() > 0 || aliases.result().changedMeanwhile() > 0,
+                List.of(pass.result(), coverage, users.result(), national.result(), aliases.result()));
             log.info("Identifier index rebuild: outcome={}, keyId={}, examined={}, indexed={}, changedMeanwhile={},"
                     + " unreadable={}, failed={}, conflicts={}", report.outcome(), report.activeKeyId(),
                 report.examined(), report.indexed(), report.changedMeanwhile(), report.unreadable(), report.failed(),

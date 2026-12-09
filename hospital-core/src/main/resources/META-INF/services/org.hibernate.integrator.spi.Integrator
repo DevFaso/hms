@@ -1,2 +1,3 @@
 com.example.hms.security.index.PatientSearchIndexIntegrator
 com.example.hms.security.index.UserSearchIndexIntegrator
+com.example.hms.security.index.EmpiIdentifierIndexIntegrator

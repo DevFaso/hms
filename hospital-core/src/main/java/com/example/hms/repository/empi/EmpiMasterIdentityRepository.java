@@ -64,8 +64,25 @@ public interface EmpiMasterIdentityRepository extends JpaRepository<EmpiMasterId
     @Query("SELECT i.status FROM EmpiMasterIdentity i WHERE i.id = :id")
     com.example.hms.enums.empi.EmpiIdentityStatus findStatusById(@Param("id") UUID id);
 
-    Optional<EmpiMasterIdentity> findByAliasesAliasTypeAndAliasesAliasValue(
-        com.example.hms.enums.empi.EmpiAliasType aliasType,
-        String aliasValue
-    );
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    default Optional<EmpiMasterIdentity> findByAliasesAliasTypeAndAliasesAliasValue(
+            com.example.hms.enums.empi.EmpiAliasType aliasType, String aliasValue) {
+        if (aliasType == null || aliasValue == null) return Optional.empty();
+        var entries = com.example.hms.security.index.EmpiAliasIndex.candidates(aliasType, aliasValue);
+        var found = publicAliasIdentityCandidates(aliasType, entries.isEmpty() ? java.util.List.of("") : entries,
+            !com.example.hms.security.BlindIndex.isConfigured()).stream()
+            .filter(identity -> identity.getAliases().stream().anyMatch(alias -> !alias.isNationalUniqueIdAlias()
+                && alias.getAliasType() == aliasType
+                && com.example.hms.security.index.EmpiAliasIndex.same(alias.getAliasValue(), aliasValue)))
+            .limit(2).toList();
+        if (found.size() > 1) throw new org.springframework.dao.IncorrectResultSizeDataAccessException(1);
+        return found.stream().findFirst();
+    }
+
+    @Query("SELECT DISTINCT i FROM EmpiMasterIdentity i JOIN i.aliases a "
+        + "WHERE a.aliasType = :aliasType AND a.nationalUniqueIdPatientId IS NULL "
+        + "AND (:withoutKey = true OR a.aliasValueBidx IN :entries OR a.aliasValueBidx IS NULL)")
+    java.util.List<EmpiMasterIdentity> publicAliasIdentityCandidates(
+        @Param("aliasType") com.example.hms.enums.empi.EmpiAliasType aliasType,
+        @Param("entries") java.util.Collection<String> entries, @Param("withoutKey") boolean withoutKey);
 }

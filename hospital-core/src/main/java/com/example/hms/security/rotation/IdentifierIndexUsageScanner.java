@@ -30,7 +30,8 @@ public class IdentifierIndexUsageScanner {
     /** What the usage scan reports as not read when a statement here fails. */
     static final List<String> SCANNED = List.of(PATIENTS + ".search_index_key_id", PATIENT_TOKENS + ".key_id",
         USERS + ".search_index_key_id", USER_TOKENS + ".key_id",
-        InsurancePolicyIndexRows.TABLE + ".policy_number_bidx");
+        InsurancePolicyIndexRows.TABLE + ".policy_number_bidx",
+        "clinical.patients.national_unique_id_hash", "empi.identity_aliases.alias_value_bidx");
 
     private static final String USER_COUNTS = """
         SELECT COUNT(*) AS total,
@@ -130,7 +131,9 @@ public class IdentifierIndexUsageScanner {
                 outOfDate, List.copyOf(columns), PATIENT_TOKENS, tokens[0], tokens[1]);
         }, activeKeyId);
         IdentifierIndexUsage insurances = insuranceUsage(activeKeyId, keyIds);
-        return new Result(List.of(patients, insurances, users(activeKeyId, keyIds)), keyIds);
+        return new Result(List.of(patients, insurances, users(activeKeyId, keyIds),
+            EmpiIdentifierIndexPass.usage(jdbcTemplate, com.example.hms.security.index.EmpiIdentifierIndexWriter.Kind.NATIONAL_ID, activeKeyId, keyIds),
+            EmpiIdentifierIndexPass.usage(jdbcTemplate, com.example.hms.security.index.EmpiIdentifierIndexWriter.Kind.ALIAS, activeKeyId, keyIds)), keyIds);
     }
 
     /**

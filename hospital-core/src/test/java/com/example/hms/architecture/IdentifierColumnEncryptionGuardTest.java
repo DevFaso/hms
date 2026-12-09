@@ -81,7 +81,7 @@ class IdentifierColumnEncryptionGuardTest {
     private static final Set<String> PENDING = Set.of(
         "Patient.firstName", "Patient.lastName", "Patient.middleName", "Patient.phoneNumberPrimary",
         "Patient.phoneNumberSecondary", "Patient.email", "PatientHospitalRegistration.mrn",
-        "PatientHospitalRegistration.patientFullName", "EmpiIdentityAlias.aliasValue",
+        "PatientHospitalRegistration.patientFullName",
         "UserRecoveryContact.contactValue", "PhoneOtpChallenge.phoneNumber",
         "Patient.city", "Patient.state", "Patient.zipCode",
         "BirthPlan.patientName", "InBasketItem.patientName", "PatientFamilyHistory.relativeName",
@@ -310,6 +310,7 @@ class IdentifierColumnEncryptionGuardTest {
         allowed.put("Patient.phoneSecondaryE164Bidx", ONE_WAY);
         allowed.put("Patient.phoneSecondarySub8Bidx", ONE_WAY);
         allowed.put("PatientInsurance.policyNumberBidx", ONE_WAY);
+        allowed.put("EmpiIdentityAlias.aliasValueBidx", ONE_WAY);
         allowed.put("SmsDeliveryReceipt.recipientMasked", ONE_WAY);
         return allowed;
     }

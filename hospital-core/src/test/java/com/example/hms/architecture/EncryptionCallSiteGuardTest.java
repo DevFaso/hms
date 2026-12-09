@@ -38,7 +38,6 @@ class EncryptionCallSiteGuardTest {
     private static final String KEY_HOLDER = BASE + "security/EncryptionKeyHolder.java";
     private static final String TOTP = BASE + "security/crypto/TotpSecretEncryptor.java";
     private static final String KEY_RINGS = BASE + "security/rotation/KeyRings.java";
-    private static final String NATIONAL_ID = BASE + "security/PatientNationalUniqueId.java";
     private static final String BLIND_INDEX = BASE + "security/BlindIndex.java";
     private static final String INDEX_KEY_HOLDER = BASE + "security/BlindIndexKeyHolder.java";
     /** Signs outgoing webhook bodies with the subscriber's own secret: no key ring involved. */
@@ -94,13 +93,11 @@ class EncryptionCallSiteGuardTest {
     }
 
     @Test
-    @DisplayName("the bare legacy key is read only for the national-ID lookup index, never to encrypt")
+    @DisplayName("no production caller reads the bare legacy field key")
     void theBareKeyIsNotUsedToEncrypt() {
         assertThat(filesMatching("EncryptionKeyHolder\\s*\\.\\s*getKey\\s*\\("))
             .as("EncryptionKeyHolder.getKey() is not an encryption key accessor; use EncryptedStringConverter")
-            .containsExactly(NATIONAL_ID);
-        assertThat(SOURCES.get(NATIONAL_ID)).as("a keyed hash, not a cipher").contains("Mac.getInstance")
-            .doesNotContain("Cipher");
+            .isEmpty();
     }
 
     @Test
@@ -119,7 +116,7 @@ class EncryptionCallSiteGuardTest {
     void onlyKnownFilesComputeAnHmac() {
         assertThat(filesMatching("Mac\\s*\\.\\s*getInstance\\s*\\("))
             .as("An index of an identifier goes through BlindIndex and the index key ring")
-            .containsExactlyInAnyOrder(BLIND_INDEX, NATIONAL_ID, WEBHOOK_SIGNER);
+            .containsExactlyInAnyOrder(BLIND_INDEX, WEBHOOK_SIGNER);
     }
 
     @Test

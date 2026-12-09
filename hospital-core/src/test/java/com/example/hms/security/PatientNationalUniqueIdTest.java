@@ -16,13 +16,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class PatientNationalUniqueIdTest {
     private static final String VALUE = "000123456789";
-    private static final String VECTOR = "46feb9fd8c7322d33e7b2fc3c9cd330253e0707fd1bf9286bd4164094f85ed7a";
+    private static final String VECTOR = "legacy.DXlUZORra_HDZwmKxWlYwDLnmkaORr-tNG7xyOYeC-I";
+    private com.example.hms.security.crypto.EncryptionKeyRing previousIndex;
     private SecretKey previousKey;
     private byte[] syntheticKey;
 
     @BeforeEach
     void installSyntheticKey() {
         previousKey = EncryptionKeyHolder.getKeyForTesting();
+        previousIndex = BlindIndexKeyHolder.getRing();
+        BlindIndexKeyHolder.setRingForTesting(com.example.hms.security.index.IndexTestKeys.single());
         syntheticKey = new byte[32];
         for (int i = 0; i < syntheticKey.length; i++) syntheticKey[i] = (byte) i;
         EncryptionKeyHolder.setKeyForTesting(new SecretKeySpec(syntheticKey, "AES"));
@@ -31,6 +34,7 @@ class PatientNationalUniqueIdTest {
     @AfterEach
     void restoreKey() {
         EncryptionKeyHolder.setKeyForTesting(previousKey);
+        BlindIndexKeyHolder.setRingForTesting(previousIndex);
     }
 
     @ParameterizedTest
@@ -61,12 +65,15 @@ class PatientNationalUniqueIdTest {
     }
 
     @Test
-    void fingerprintUsesTheServerKeyRatherThanAPublicDigest() {
-        assertThat(PatientNationalUniqueId.fingerprint(VALUE)).hasSize(64).isEqualTo(VECTOR);
+    void fingerprintUsesTheIndependentIndexKeyAndKeepsStagedKeysSearchable() {
+        assertThat(PatientNationalUniqueId.fingerprint(VALUE)).hasSize(50).isEqualTo(VECTOR);
         syntheticKey[0] = 99;
         EncryptionKeyHolder.setKeyForTesting(new SecretKeySpec(syntheticKey, "AES"));
-        assertThat(PatientNationalUniqueId.fingerprint(VALUE)).isNotEqualTo(VECTOR);
-        EncryptionKeyHolder.setKeyForTesting(null);
+        assertThat(PatientNationalUniqueId.fingerprint(VALUE)).isEqualTo(VECTOR);
+        BlindIndexKeyHolder.setRingForTesting(com.example.hms.security.index.IndexTestKeys.rotated());
+        assertThat(PatientNationalUniqueId.fingerprint(VALUE)).startsWith("k2.").isNotEqualTo(VECTOR);
+        assertThat(PatientNationalUniqueId.candidates(VALUE)).contains(VECTOR);
+        BlindIndexKeyHolder.setRingForTesting(null);
         assertThatThrownBy(() -> PatientNationalUniqueId.fingerprint(VALUE))
             .isInstanceOf(FieldBusinessException.class).hasMessageNotContaining(VALUE);
     }

@@ -11,17 +11,32 @@ import java.util.UUID;
 @Repository
 public interface EmpiIdentityAliasRepository extends JpaRepository<EmpiIdentityAlias, UUID> {
 
-    @org.springframework.data.jpa.repository.Query("SELECT CASE WHEN COUNT(a) > 0 THEN true ELSE false END "
-        + "FROM EmpiIdentityAlias a WHERE a.aliasType = :aliasType AND LOWER(a.aliasValue) = LOWER(CAST(:aliasValue AS string)) "
-        + "AND a.nationalUniqueIdPatientId IS NULL")
-    boolean existsByAliasTypeAndAliasValueIgnoreCase(@org.springframework.data.repository.query.Param("aliasType") EmpiAliasType aliasType,
-        @org.springframework.data.repository.query.Param("aliasValue") String aliasValue);
+    default boolean existsByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType aliasType, String aliasValue) {
+        return matches(aliasType, aliasValue).findAny().isPresent();
+    }
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    default Optional<EmpiIdentityAlias> findByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType aliasType, String aliasValue) {
+        var found = matches(aliasType, aliasValue).limit(2).toList();
+        if (found.size() > 1) throw new org.springframework.dao.IncorrectResultSizeDataAccessException(1);
+        return found.stream().findFirst();
+    }
+
+    private java.util.stream.Stream<EmpiIdentityAlias> matches(EmpiAliasType aliasType, String aliasValue) {
+        if (aliasType == null || aliasValue == null) return java.util.stream.Stream.empty();
+        var entries = com.example.hms.security.index.EmpiAliasIndex.candidates(aliasType, aliasValue);
+        return publicAliasCandidates(aliasType, entries.isEmpty() ? java.util.List.of("") : entries,
+            !com.example.hms.security.BlindIndex.isConfigured()).stream()
+            .filter(alias -> com.example.hms.security.index.EmpiAliasIndex.same(alias.getAliasValue(), aliasValue));
+    }
 
     @org.springframework.data.jpa.repository.Query("SELECT a FROM EmpiIdentityAlias a "
-        + "WHERE a.aliasType = :aliasType AND LOWER(a.aliasValue) = LOWER(CAST(:aliasValue AS string)) "
-        + "AND a.nationalUniqueIdPatientId IS NULL")
-    Optional<EmpiIdentityAlias> findByAliasTypeAndAliasValueIgnoreCase(@org.springframework.data.repository.query.Param("aliasType") EmpiAliasType aliasType,
-        @org.springframework.data.repository.query.Param("aliasValue") String aliasValue);
+        + "WHERE a.aliasType = :aliasType AND a.nationalUniqueIdPatientId IS NULL "
+        + "AND (:withoutKey = true OR a.aliasValueBidx IN :entries OR a.aliasValueBidx IS NULL)")
+    java.util.List<EmpiIdentityAlias> publicAliasCandidates(
+        @org.springframework.data.repository.query.Param("aliasType") EmpiAliasType aliasType,
+        @org.springframework.data.repository.query.Param("entries") java.util.Collection<String> entries,
+        @org.springframework.data.repository.query.Param("withoutKey") boolean withoutKey);
 
     /** Internal Patient-authorized IU maintenance; never a public identifier lookup. */
     Optional<EmpiIdentityAlias> findByNationalUniqueIdPatientId(UUID patientId);
