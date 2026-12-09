@@ -4441,6 +4441,12 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V535: prepare copied identifiers for encrypted values. -->
+    <changeSet id="V535-denormalised-identifiers" author="hms-team" runOnChange="false">
+        <sqlFile path="V535__denormalised_identifiers.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
     <!-- V536: the index on the patient of a hospital registration, which the entity declares and no migration
          created; every patient search looks a registration up by its patient. Additive; no data changed. -->
     <changeSet id="V536-patient-registration-patient-index" author="hms-team" runOnChange="false">
