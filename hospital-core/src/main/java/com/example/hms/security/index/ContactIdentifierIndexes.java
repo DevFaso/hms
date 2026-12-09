@@ -20,12 +20,22 @@ public final class ContactIdentifierIndexes {
             ? null : BlindIndex.of(label, value);
     }
     public static String otpEntry(String value) {
-        return BlindIndex.isConfigured() && PatientMatchKeys.namesItsCountry(value)
-            ? BlindIndex.of(BlindIndex.Label.OTP_PHONE, value) : null;
+        var label = otpLabel(value);
+        return BlindIndex.isConfigured() && label != null ? BlindIndex.of(label, value) : null;
     }
     public static List<String> otpCandidates(String value) {
-        return BlindIndex.isConfigured() && PatientMatchKeys.namesItsCountry(value)
-            ? BlindIndex.candidates(BlindIndex.Label.OTP_PHONE, value) : List.of();
+        var label = otpLabel(value);
+        return BlindIndex.isConfigured() && label != null ? BlindIndex.candidates(label, value) : List.of();
+    }
+    private static BlindIndex.Label otpLabel(String value) {
+        if (!PatientMatchKeys.looksLikePhone(value)) return null;
+        return PatientMatchKeys.namesItsCountry(value) ? BlindIndex.Label.OTP_PHONE : BlindIndex.Label.OTP_PHONE_NATIONAL;
+    }
+    public static java.util.Set<String> otpPlaintextForms(String value) {
+        if (value == null) return java.util.Set.of();
+        if (!PatientMatchKeys.namesItsCountry(value)) return java.util.Set.of(value.strip());
+        String digits = BlindIndex.normalise(BlindIndex.Label.OTP_PHONE, value);
+        return digits == null ? java.util.Set.of(value.strip()) : java.util.Set.of("+" + digits, "00" + digits, digits);
     }
     private static BlindIndex.Label recoveryLabel(RecoveryContactType type) {
         if (type == RecoveryContactType.EMAIL) return BlindIndex.Label.RECOVERY_CONTACT_EMAIL;

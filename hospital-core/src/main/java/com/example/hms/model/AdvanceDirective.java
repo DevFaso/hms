@@ -72,6 +72,7 @@ public class AdvanceDirective extends BaseEntity {
 
     @jakarta.persistence.Convert(converter = com.example.hms.security.EncryptedIdentifierConverter.class)
     @Column(name = "witness_name", columnDefinition = "TEXT")
+    @jakarta.validation.constraints.Size(max = 255)
     private String witnessName;
 
     @Column(name = "physician_name", length = 255)

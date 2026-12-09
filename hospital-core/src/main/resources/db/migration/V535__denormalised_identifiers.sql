@@ -26,3 +26,8 @@ ALTER TABLE clinical.high_risk_plan_care_team_members ADD COLUMN IF NOT EXISTS e
 CREATE UNIQUE INDEX IF NOT EXISTS uq_high_risk_care_team_encryption_row ON clinical.high_risk_plan_care_team_members(encryption_row_id);
 ALTER TABLE clinical.high_risk_plan_support_resources ADD COLUMN IF NOT EXISTS encryption_row_id UUID NOT NULL DEFAULT gen_random_uuid();
 CREATE UNIQUE INDEX IF NOT EXISTS uq_high_risk_support_encryption_row ON clinical.high_risk_plan_support_resources(encryption_row_id);
+
+CREATE INDEX IF NOT EXISTS idx_potp_live_phone
+    ON security.phone_otp_challenges(phone_number, purpose, expires_at) WHERE consumed = false;
+CREATE INDEX IF NOT EXISTS idx_potp_live_phone_entry
+    ON security.phone_otp_challenges(phone_number_bidx, purpose, expires_at) WHERE consumed = false;

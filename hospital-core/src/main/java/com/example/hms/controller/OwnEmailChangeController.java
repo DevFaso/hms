@@ -137,7 +137,7 @@ public class OwnEmailChangeController {
      * QA round 29 sweep: both are required, named at once before the service is reached.
      */
     public record ChangeEmailRequest(@jakarta.validation.constraints.NotBlank String currentPassword,
-                                     @jakarta.validation.constraints.NotBlank String newEmail) {}
+                                     @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 100) String newEmail) {}
 
     /** Request body of step 2. */
     public record ConfirmEmailChangeRequest(@jakarta.validation.constraints.NotBlank String code) {}

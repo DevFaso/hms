@@ -43,6 +43,7 @@ public class UserRecoveryContact extends BaseEntity {
 
     @jakarta.persistence.Convert(converter = com.example.hms.security.EncryptedIdentifierConverter.class)
     @Column(name = "contact_value", columnDefinition = "TEXT", nullable = false)
+    @jakarta.validation.constraints.Size(max = 255)
     private String contactValue;
 
     @Builder.Default

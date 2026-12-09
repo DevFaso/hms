@@ -42,7 +42,7 @@ public class PhoneVerificationController {
     private final ControllerAuthUtils authUtils;
     private final RoleValidator roleValidator;
 
-    public record RequestVerificationBody(@NotBlank String phoneNumber) {}
+    public record RequestVerificationBody(@NotBlank @jakarta.validation.constraints.Size(max = 30) String phoneNumber) {}
 
     public record ConfirmBody(@NotNull UUID challengeId, @NotBlank String code) {}
 

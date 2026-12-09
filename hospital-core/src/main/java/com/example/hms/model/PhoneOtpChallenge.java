@@ -49,6 +49,7 @@ public class PhoneOtpChallenge extends BaseEntity {
 
     @jakarta.persistence.Convert(converter = com.example.hms.security.EncryptedIdentifierConverter.class)
     @Column(name = "phone_number", columnDefinition = "TEXT", nullable = false)
+    @jakarta.validation.constraints.Size(max = 30)
     private String phoneNumber;
 
     @Enumerated(EnumType.STRING)
