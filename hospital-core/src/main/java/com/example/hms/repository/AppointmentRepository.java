@@ -1,6 +1,7 @@
 package com.example.hms.repository;
 
 import com.example.hms.model.Appointment;
+import com.example.hms.security.index.UserSearchIndex;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -66,11 +67,27 @@ public interface AppointmentRepository extends JpaRepository<Appointment, UUID>,
     @Query("SELECT a FROM Appointment a WHERE a.staff.licenseNumber = :number AND a.hospital.id = :hospitalId")
     List<Appointment> findByStaffNumberAndHospitalId(@Param("number") String number, @Param("hospitalId") UUID hospitalId);
 
-    @Query("SELECT a FROM Appointment a WHERE LOWER(a.staff.user.email) = LOWER(CAST(:email AS string))")
-    List<Appointment> findByStaffEmail(@Param("email") String email);
+    @Query("SELECT a FROM Appointment a JOIN a.staff s JOIN s.user u WHERE " + UserRepository.EMAIL_IS)
+    List<Appointment> findByStaffEmailEntry(@Param("email") String email,
+                                            @Param("emailEntries") java.util.Collection<String> emailEntries,
+                                            @Param("indexed") boolean indexed);
 
-    @Query("SELECT a FROM Appointment a WHERE LOWER(a.staff.user.email) = LOWER(CAST(:email AS string)) AND a.hospital.id = :hospitalId")
-    List<Appointment> findByStaffEmailAndHospitalId(@Param("email") String email, @Param("hospitalId") UUID hospitalId);
+    /** The appointments of the staff member whose account has this e-mail address ({@link UserRepository#EMAIL_IS}). */
+    default List<Appointment> findByStaffEmail(String email) {
+        return findByStaffEmailEntry(email, UserSearchIndex.emailEntries(email), UserSearchIndex.indexed());
+    }
+
+    @Query("SELECT a FROM Appointment a JOIN a.staff s JOIN s.user u WHERE " + UserRepository.EMAIL_IS
+        + " AND a.hospital.id = :hospitalId")
+    List<Appointment> findByStaffEmailEntryAndHospitalId(@Param("email") String email,
+                                                         @Param("emailEntries") java.util.Collection<String> emailEntries,
+                                                         @Param("indexed") boolean indexed,
+                                                         @Param("hospitalId") UUID hospitalId);
+
+    default List<Appointment> findByStaffEmailAndHospitalId(String email, UUID hospitalId) {
+        return findByStaffEmailEntryAndHospitalId(email, UserSearchIndex.emailEntries(email),
+            UserSearchIndex.indexed(), hospitalId);
+    }
 
     @Query("SELECT a FROM Appointment a WHERE a.staff.id = :id")
     List<Appointment> findByStaffId(@Param("id") UUID id);

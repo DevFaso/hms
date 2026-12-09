@@ -4433,6 +4433,14 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V532: blind indexes for account identifiers (users and staff). Index-entry columns on security.users
+         with their unique partial indexes, the name search token table, and the identifier columns (and the
+         staff copy of the name) widened to TEXT. Additive; no data changed. -->
+    <changeSet id="V532-user-identifier-indexes" author="hms-team" runOnChange="false">
+        <sqlFile path="V532__user_identifier_indexes.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
     <!-- V533: insurance identifiers. A blind-index entry column for the policy number on
          clinical.patient_insurances, and the identifier columns of the coverage row, the guarantor, the
          bordereau line snapshot and the eligibility check widened to TEXT. Additive; no data changed. -->

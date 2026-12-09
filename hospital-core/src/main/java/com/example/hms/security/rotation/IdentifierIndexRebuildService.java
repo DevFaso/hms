@@ -31,7 +31,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Builds the identifier indexes of the rows that do not carry them, up to date, under the active index
- * key: the patients, then the coverage rows (the policy number). One run for three cases:
+ * key: the patients, then the coverage rows (the policy number), then the accounts ({@link UserIndexPass},
+ * which also counts the rows it must leave unindexed as conflicts). One run for three cases:
  * <ul>
  *   <li>rows written before an index key was configured (the backfill);</li>
  *   <li>rows indexed under a key that is no longer the active one (the rebuild of an index-key
@@ -121,6 +122,9 @@ public class IdentifierIndexRebuildService {
     /** How the last run on this instance ended, every table counted; {@code null} before the first. */
     private final AtomicReference<IdentifierIndexReport.Outcome> lastOutcome = new AtomicReference<>();
 
+    /** Set by a test only: the one table its runs go through. */
+    private String onlyTable;
+
     @Autowired
     public IdentifierIndexRebuildService(
             JdbcTemplate jdbcTemplate, PlatformTransactionManager transactionManager, KeyRings keyRings,
@@ -142,6 +146,16 @@ public class IdentifierIndexRebuildService {
         this.pagePauseMillis = Math.max(0, pagePauseMillis);
         this.onStartup = onStartup;
         this.scanCap = scanCap;
+    }
+
+    /** Test-only: restricts the runs of this instance to one of the indexed tables. */
+    IdentifierIndexRebuildService limitedTo(String tableName) {
+        this.onlyTable = tableName;
+        return this;
+    }
+
+    private boolean runs(String tableName) {
+        return onlyTable == null || onlyTable.equals(tableName);
     }
 
     /**
@@ -259,7 +273,9 @@ public class IdentifierIndexRebuildService {
         try {
             PatientPass pass = new PatientPass(BlindIndex.activeKeyId(), Math.clamp(maxRows, 1, HARD_MAX_ROWS));
             try {
-                pass.run();
+                if (runs(PATIENTS)) {
+                    pass.run();
+                }
             } catch (RuntimeException ex) {
                 pass.stopped = true;
                 log.error("Identifier index rebuild of {} stopped ({})", PATIENTS, ex.getClass().getSimpleName());
@@ -269,19 +285,33 @@ public class IdentifierIndexRebuildService {
             // did not look at.
             InsurancePolicyIndexPass insurance = new InsurancePolicyIndexPass(
                 new InsurancePolicyIndexRows(jdbcTemplate, keyRings), pass.allowanceLeft(), scanCap, pass::pause);
-            insurance.run();
+            if (runs(InsurancePolicyIndexRows.TABLE)) {
+                insurance.run();
+            }
+            // Then the accounts, the same way.
+            IdentifierIndexReport.TableResult coverage = insurance.result();
+            UserIndexPass users = new UserIndexPass(new UserIndexRows(jdbcTemplate, keyRings),
+                new TransactionTemplate(transactionManager),
+                (int) Math.max(0, pass.allowanceLeft() - coverage.indexed() - coverage.changedMeanwhile()), scanCap,
+                pass::pause);
+            if (runs(IdentifierIndexUsageScanner.USERS)) {
+                users.run();
+            }
             IdentifierIndexReport report = IdentifierIndexReport.of(pass.activeKeyId,
-                pass.cutShort || insurance.cutShort(), pass.unsettled > 0,
-                List.of(pass.result(), insurance.result()));
+                pass.cutShort || insurance.cutShort() || users.cutShort(), pass.unsettled > 0,
+                List.of(pass.result(), coverage, users.result()));
             log.info("Identifier index rebuild: outcome={}, keyId={}, examined={}, indexed={}, changedMeanwhile={},"
-                    + " unreadable={}, failed={}", report.outcome(), report.activeKeyId(), report.examined(),
-                report.indexed(), report.changedMeanwhile(), report.unreadable(), report.failed());
+                    + " unreadable={}, failed={}, conflicts={}", report.outcome(), report.activeKeyId(),
+                report.examined(), report.indexed(), report.changedMeanwhile(), report.unreadable(), report.failed(),
+                report.conflicts());
             boolean nothingNew = recheck && report.indexed() == 0 && report.outcome() == lastOutcome.get();
             lastOutcome.set(report.outcome());
             if ((!report.tables().isEmpty() && !nothingNew) || actorId != null) {
                 audit(report, actorId);
             }
-            switchPatientReads(pass.outcome());
+            if (runs(PATIENTS)) {
+                switchPatientReads(pass.outcome());
+            }
             return report;
         } finally {
             running.set(false);
@@ -466,6 +496,7 @@ public class IdentifierIndexRebuildService {
             details.put("changedMeanwhile", report.changedMeanwhile());
             details.put("unreadable", report.unreadable());
             details.put("failed", report.failed());
+            details.put("conflicts", report.conflicts());
             details.put("moreRemaining", report.moreRemaining());
             auditEventLogService.logEvent(AuditEventRequestDTO.builder()
                 .eventType(AuditEventType.CONFIGURATION_CHANGED)

@@ -32,7 +32,8 @@ class UserRepositorySearchQueryTest {
     @Test
     void searchUsersQueryExplicitlyCastsParametersToString() throws NoSuchMethodException {
         Method searchUsers = UserRepository.class.getDeclaredMethod(
-                "searchUsers", String.class, String.class, String.class, String.class,
+                "searchUsersIndexed", com.example.hms.security.index.UserDirectoryTerms.class,
+                String.class, String.class, String.class, String.class,
                 boolean.class, boolean.class, boolean.class, boolean.class, java.util.Collection.class, Pageable.class);
         Query query = searchUsers.getAnnotation(Query.class);
 
@@ -58,7 +59,8 @@ class UserRepositorySearchQueryTest {
     @Test
     void directoryValueAndCountQueriesShareOneScopedWhereClause() throws NoSuchMethodException {
         Method search = UserRepository.class.getDeclaredMethod(
-                "searchUsers", String.class, String.class, String.class, String.class,
+                "searchUsersIndexed", com.example.hms.security.index.UserDirectoryTerms.class,
+                String.class, String.class, String.class, String.class,
                 boolean.class, boolean.class, boolean.class, boolean.class, java.util.Collection.class, Pageable.class);
         Method list = UserRepository.class.getDeclaredMethod(
                 "findAllPaged", boolean.class, boolean.class, boolean.class,

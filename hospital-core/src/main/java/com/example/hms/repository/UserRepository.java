@@ -1,6 +1,9 @@
 package com.example.hms.repository;
 
 import com.example.hms.model.User;
+import com.example.hms.security.index.UserDirectoryTerms;
+import com.example.hms.security.index.UserSearchIndex;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -82,8 +85,35 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("select (count(u) > 0) from User u where lower(u.username) = lower(CAST(:username AS string))")
     Boolean existsByUsername(@Param("username") String username);
 
-    @Query("select (count(u) > 0) from User u where lower(u.email) = lower(CAST(:email AS string))")
-    Boolean existsByEmail(@Param("email") String email);
+    /*
+     * How an account is found by its e-mail address or its phone number (V532).
+     *
+     * An indexed row (searchIndexKeyId set) is found through its blind-index entry: the keyed hash of the
+     * normalised value (the address trimmed and lower-cased, the number as international digits however it
+     * is typed), one candidate per index key. A row that is not indexed yet is found by comparing its
+     * column, as every row was before: with no index key configured (:indexed = false) that is every row,
+     * and the lookup is exactly the comparison it replaces. UserSearchIndex makes the candidates; with
+     * nothing to look up it gives a text no entry can be, so the IN lists are never empty.
+     *
+     * Once the identifier columns are encrypted the comparison arm matches nothing (a row written
+     * encrypted is always indexed), and the entry is the only way a row is found.
+     */
+    String NOT_INDEXED = "(:indexed = false OR u.searchIndexKeyId IS NULL)";
+
+    /** The account's e-mail address is {@code :email} ({@code :emailEntries}, {@code :indexed}). */
+    String EMAIL_IS = "(u.emailBidx IN :emailEntries OR (" + NOT_INDEXED
+        + " AND lower(u.email) = lower(CAST(:email AS string))))";
+
+    /** The account's phone number is {@code :phone} ({@code :phoneEntries}, {@code :indexed}). */
+    String PHONE_IS = "(u.phoneE164Bidx IN :phoneEntries OR (" + NOT_INDEXED + " AND u.phoneNumber = :phone))";
+
+    @Query("select (count(u) > 0) from User u where " + EMAIL_IS)
+    boolean existsByEmailEntry(@Param("email") String email, @Param("emailEntries") Collection<String> emailEntries,
+                               @Param("indexed") boolean indexed);
+
+    default Boolean existsByEmail(String email) {
+        return existsByEmailEntry(email, UserSearchIndex.emailEntries(email), UserSearchIndex.indexed());
+    }
 
     /**
      * Does ANOTHER account (deleted ones included) hold this username, ignoring
@@ -93,26 +123,79 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("select (count(u) > 0) from User u where lower(u.username) = lower(CAST(:username AS string)) and u.id <> :id")
     boolean existsUsernameOnOtherAccount(@Param("username") String username, @Param("id") UUID id);
 
+    @Query("select (count(u) > 0) from User u where " + EMAIL_IS + " and u.id <> :id")
+    boolean existsEmailEntryOnOtherAccount(@Param("email") String email,
+                                           @Param("emailEntries") Collection<String> emailEntries,
+                                           @Param("indexed") boolean indexed, @Param("id") UUID id);
+
     /** The same question for an email. */
-    @Query("select (count(u) > 0) from User u where lower(u.email) = lower(CAST(:email AS string)) and u.id <> :id")
-    boolean existsEmailOnOtherAccount(@Param("email") String email, @Param("id") UUID id);
+    default boolean existsEmailOnOtherAccount(String email, UUID id) {
+        return existsEmailEntryOnOtherAccount(email, UserSearchIndex.emailEntries(email), UserSearchIndex.indexed(),
+            id);
+    }
 
     /* ---------- Simple finders ---------- */
-    @Query("select u from User u where lower(u.email) = lower(CAST(:email AS string))")
-    Optional<User> findByEmail(@Param("email") String email);
+    @Query("select u from User u where " + EMAIL_IS)
+    Optional<User> findByEmailEntry(@Param("email") String email,
+                                    @Param("emailEntries") Collection<String> emailEntries,
+                                    @Param("indexed") boolean indexed);
 
-    boolean existsByPhoneNumberInAndIdNot(java.util.Collection<String> forms, UUID id);
+    /** The account with this e-mail address, case and surrounding blanks aside. */
+    default Optional<User> findByEmail(String email) {
+        return findByEmailEntry(email, UserSearchIndex.emailEntries(email), UserSearchIndex.indexed());
+    }
 
-    Optional<User> findByPhoneNumber(String phoneNumber);
+    @Query("select (count(u) > 0) from User u where (u.phoneE164Bidx IN :phoneEntries OR (" + NOT_INDEXED
+        + " AND u.phoneNumber IN :forms)) and u.id <> :id")
+    boolean existsPhoneEntryOnOtherAccount(@Param("forms") Collection<String> forms,
+                                           @Param("phoneEntries") Collection<String> phoneEntries,
+                                           @Param("indexed") boolean indexed, @Param("id") UUID id);
 
-    @Query("select max(u.phoneNumber) from User u where u.phoneNumber like concat(CAST(:prefix AS string), '%')")
-    Optional<String> findMaxPhoneNumberWithPrefix(@Param("prefix") String prefix);
+    /** Does ANOTHER account hold this phone number, written in any of {@code forms}? */
+    default boolean existsByPhoneNumberInAndIdNot(Collection<String> forms, UUID id) {
+        if (forms == null || forms.isEmpty()) {
+            return false;
+        }
+        java.util.Set<String> entries = new java.util.LinkedHashSet<>();
+        for (String form : forms) {
+            entries.addAll(UserSearchIndex.phoneEntries(form));
+        }
+        return existsPhoneEntryOnOtherAccount(forms, entries, UserSearchIndex.indexed(), id);
+    }
+
+    @Query("select u from User u where " + PHONE_IS)
+    Optional<User> findByPhoneEntry(@Param("phone") String phone,
+                                    @Param("phoneEntries") Collection<String> phoneEntries,
+                                    @Param("indexed") boolean indexed);
+
+    /**
+     * The account with this phone number. A row not indexed yet is matched on the text exactly as stored;
+     * an indexed row on the number itself, however it is written.
+     */
+    default Optional<User> findByPhoneNumber(String phoneNumber) {
+        return findByPhoneEntry(phoneNumber, UserSearchIndex.phoneEntries(phoneNumber), UserSearchIndex.indexed());
+    }
 
     @Query("select u.username from User u where lower(u.username) like lower(concat(CAST(:prefix AS string), '%'))")
     List<String> findUsernamesByPrefix(@Param("prefix") String prefix);
 
-  @Query("select u from User u where lower(u.email) in :emails")
-  List<User> findByEmailInIgnoreCase(@Param("emails") List<String> emails);
+    @Query("select u from User u where u.emailBidx IN :emailEntries OR (" + NOT_INDEXED
+        + " AND lower(u.email) in :emails)")
+    List<User> findByEmailEntryIn(@Param("emails") Collection<String> emails,
+                                  @Param("emailEntries") Collection<String> emailEntries,
+                                  @Param("indexed") boolean indexed);
+
+    /** The accounts holding one of these e-mail addresses, given in lower case. */
+    default List<User> findByEmailInIgnoreCase(List<String> emails) {
+        if (emails == null || emails.isEmpty()) {
+            return List.of();
+        }
+        java.util.Set<String> entries = new java.util.LinkedHashSet<>();
+        for (String email : emails) {
+            entries.addAll(UserSearchIndex.emailEntries(email));
+        }
+        return findByEmailEntryIn(emails, entries, UserSearchIndex.indexed());
+    }
 
   @Query("select u from User u where lower(u.username) in :usernames")
   List<User> findByUsernameInIgnoreCase(@Param("usernames") List<String> usernames);
@@ -126,12 +209,17 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findByUsernameIgnoreCase(String username);
 
     /* Login identifier: email (ci) or phone (exact) */
-    @Query("""
-        select u from User u
-        where u.isDeleted = false
-          and (lower(u.email) = lower(CAST(:identifier AS string)) or u.phoneNumber = :identifier)
-    """)
-    Optional<User> findActiveByEmailOrPhone(@Param("identifier") String identifier);
+    @Query("select u from User u where u.isDeleted = false and (" + EMAIL_IS + " or " + PHONE_IS + ")")
+    Optional<User> findActiveByEmailOrPhoneEntry(@Param("email") String email,
+                                                 @Param("emailEntries") Collection<String> emailEntries,
+                                                 @Param("phone") String phone,
+                                                 @Param("phoneEntries") Collection<String> phoneEntries,
+                                                 @Param("indexed") boolean indexed);
+
+    default Optional<User> findActiveByEmailOrPhone(String identifier) {
+        return findActiveByEmailOrPhoneEntry(identifier, UserSearchIndex.emailEntries(identifier), identifier,
+            UserSearchIndex.phoneEntriesOfIdentifier(identifier), UserSearchIndex.indexed());
+    }
 
     /* ---------- Rich fetch for mapping a single user (roles + profiles) ---------- */
   
@@ -237,23 +325,60 @@ public interface UserRepository extends JpaRepository<User, UUID> {
      * profile. A masked e-mail cannot be confirmed by searching for it, and a
      * colleague's visible e-mail is still searchable.
      */
+    String DIRECTORY_CONTACT_VISIBLE = """
+        ( :contactSearch = true
+          OR ( EXISTS (SELECT 1 FROM Staff sv WHERE sv.user = u)
+               AND NOT EXISTS (SELECT 1 FROM Patient pv WHERE pv.user = u) ) )
+        """;
+
+    /** A row the directory search matches through its index (V532): see {@link UserDirectoryTerms}. */
+    String DIRECTORY_ROW_INDEXED = "(:#{#terms.indexed} = true AND u.searchIndexKeyId IS NOT NULL)";
+
+    /** A row the directory search matches on its columns: every row while no index key is configured. */
+    String DIRECTORY_ROW_PLAIN = "(:#{#terms.indexed} = false OR u.searchIndexKeyId IS NULL)";
+
+    /*
+     * QA D198 (above) decides WHOSE contacts are matched; this decides HOW a row is matched.
+     *
+     * A row that is not indexed (every row while no index key is configured) is matched as it always
+     * was: the typed text anywhere in the first or last name, the username, the e-mail address, and its
+     * digits anywhere in the phone number.
+     *
+     * An indexed row is matched through its index, because its columns may be encrypted: every word of
+     * the typed name must be a word of the account's name or the start of one (name search tokens, at
+     * most three words, any order), the username as before, and the e-mail address or the phone number
+     * only when it is typed whole (its blind-index entry). A fragment of an address or of a number no
+     * longer finds an indexed account.
+     */
     String DIRECTORY_SEARCH_FILTERS = """
           AND ( :name IS NULL
-                OR LOWER(COALESCE(u.firstName, '')) LIKE LOWER(CONCAT('%', cast(:name AS string), '%'))
-                OR LOWER(COALESCE(u.lastName,  '')) LIKE LOWER(CONCAT('%', cast(:name AS string), '%'))
-                OR ( ( :contactSearch = true
-                     OR ( EXISTS (SELECT 1 FROM Staff sv WHERE sv.user = u)
-                          AND NOT EXISTS (SELECT 1 FROM Patient pv WHERE pv.user = u) ) )
-                     AND ( LOWER(u.username)            LIKE LOWER(CONCAT('%', cast(:name AS string), '%'))
-                           OR LOWER(COALESCE(u.email, '')) LIKE LOWER(CONCAT('%', cast(:name AS string), '%'))
-                           OR ( :phoneDigits IS NOT NULL
-                                AND u.phoneNumber LIKE CONCAT('%', cast(:phoneDigits AS string), '%') ) ) )
+                OR ( """ + DIRECTORY_ROW_PLAIN + """
+                     AND ( LOWER(COALESCE(u.firstName, '')) LIKE LOWER(CONCAT('%', cast(:name AS string), '%'))
+                           OR LOWER(COALESCE(u.lastName,  '')) LIKE LOWER(CONCAT('%', cast(:name AS string), '%')) ) )
+                OR ( """ + DIRECTORY_ROW_INDEXED + """
+                     AND :#{#terms.words} > 0
+                     AND EXISTS (SELECT 1 FROM UserSearchToken t1
+                                 WHERE t1.userId = u.id AND t1.token IN :#{#terms.word1})
+                     AND ( :#{#terms.words} < 2
+                           OR EXISTS (SELECT 1 FROM UserSearchToken t2
+                                      WHERE t2.userId = u.id AND t2.token IN :#{#terms.word2}) )
+                     AND ( :#{#terms.words} < 3
+                           OR EXISTS (SELECT 1 FROM UserSearchToken t3
+                                      WHERE t3.userId = u.id AND t3.token IN :#{#terms.word3}) ) )
+                OR ( """ + DIRECTORY_CONTACT_VISIBLE + """
+                     AND ( LOWER(u.username) LIKE LOWER(CONCAT('%', cast(:name AS string), '%'))
+                           OR u.emailBidx IN :#{#terms.nameAsEmail}
+                           OR u.phoneE164Bidx IN :#{#terms.nameAsPhone}
+                           OR ( """ + DIRECTORY_ROW_PLAIN + """
+                                AND ( LOWER(COALESCE(u.email, '')) LIKE LOWER(CONCAT('%', cast(:name AS string), '%'))
+                                      OR ( :phoneDigits IS NOT NULL
+                                           AND u.phoneNumber LIKE CONCAT('%', cast(:phoneDigits AS string), '%') ) ) ) ) )
               )
           AND ( :email IS NULL
-                OR ( ( :contactSearch = true
-                     OR ( EXISTS (SELECT 1 FROM Staff sv WHERE sv.user = u)
-                          AND NOT EXISTS (SELECT 1 FROM Patient pv WHERE pv.user = u) ) )
-                     AND LOWER(u.email) LIKE LOWER(CONCAT('%', cast(:email AS string), '%')) )
+                OR ( """ + DIRECTORY_CONTACT_VISIBLE + """
+                     AND ( u.emailBidx IN :#{#terms.emailFilter}
+                           OR ( """ + DIRECTORY_ROW_PLAIN + """
+                                AND LOWER(u.email) LIKE LOWER(CONCAT('%', cast(:email AS string), '%')) ) ) )
               )
           AND ( :role IS NULL
                 OR EXISTS (
@@ -280,7 +405,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"staffProfile", "patientProfile"})
     @Query(value = "SELECT u FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_SEARCH_FILTERS,
         countQuery = "SELECT COUNT(u) FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_SEARCH_FILTERS)
-    Page<User> searchUsers(@Param("name") String name,
+    Page<User> searchUsersIndexed(@Param("terms") UserDirectoryTerms terms,
+                                  @Param("name") String name,
                            @Param("phoneDigits") String phoneDigits,
                            @Param("role") String role,
                            @Param("email") String email,
@@ -290,6 +416,15 @@ public interface UserRepository extends JpaRepository<User, UUID> {
                            @Param("scoped") boolean scoped,
                            @Param("hospitalIds") Collection<UUID> hospitalIds,
                            Pageable pageable);
+
+    /** {@link #searchUsersIndexed} with what the typed name and e-mail filter are looked up by. */
+    @SuppressWarnings("java:S107")
+    default Page<User> searchUsers(String name, String phoneDigits, String role, String email, boolean contactSearch,
+            boolean includeDeleted, boolean onlyDeleted, boolean scoped, Collection<UUID> hospitalIds,
+            Pageable pageable) {
+        return searchUsersIndexed(UserDirectoryTerms.of(name, email), name, phoneDigits, role, email, contactSearch,
+            includeDeleted, onlyDeleted, scoped, hospitalIds, pageable);
+    }
 
     /**
      * The admin list. {@code includeDeleted=true} surfaces soft-deleted rows
@@ -374,7 +509,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query(value = "SELECT u FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_SEARCH_FILTERS + DIRECTORY_STAFF_ONLY,
         countQuery = "SELECT COUNT(u) FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_SEARCH_FILTERS + DIRECTORY_STAFF_ONLY)
     @SuppressWarnings("java:S107") // JPQL search: one bind parameter per filter, mirrors searchUsers
-    Page<User> searchStaffDirectory(@Param("name") String name,
+    Page<User> searchStaffDirectoryIndexed(@Param("terms") UserDirectoryTerms terms,
+                                           @Param("name") String name,
                                     @Param("phoneDigits") String phoneDigits,
                                     @Param("role") String role,
                                     @Param("email") String email,
@@ -384,6 +520,15 @@ public interface UserRepository extends JpaRepository<User, UUID> {
                                     @Param("scoped") boolean scoped,
                                     @Param("hospitalIds") Collection<UUID> hospitalIds,
                                     Pageable pageable);
+
+    /** {@link #searchStaffDirectoryIndexed} with what the typed name and e-mail filter are looked up by. */
+    @SuppressWarnings("java:S107")
+    default Page<User> searchStaffDirectory(String name, String phoneDigits, String role, String email, boolean contactSearch,
+            boolean includeDeleted, boolean onlyDeleted, boolean scoped, Collection<UUID> hospitalIds,
+            Pageable pageable) {
+        return searchStaffDirectoryIndexed(UserDirectoryTerms.of(name, email), name, phoneDigits, role, email, contactSearch,
+            includeDeleted, onlyDeleted, scoped, hospitalIds, pageable);
+    }
 
     /*
      * QA D6302 (r94): the Actif / Inactif chips of the directory, as a filter of the query, so the page, its count
@@ -442,7 +587,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query(value = "SELECT u FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_SEARCH_FILTERS + DIRECTORY_STATUS,
         countQuery = "SELECT COUNT(u) FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_SEARCH_FILTERS + DIRECTORY_STATUS)
     @SuppressWarnings("java:S107") // JPQL search: one bind parameter per filter, mirrors searchUsers
-    Page<User> searchUsersByStatus(@Param("name") String name,
+    Page<User> searchUsersByStatusIndexed(@Param("terms") UserDirectoryTerms terms,
+                                          @Param("name") String name,
                                    @Param("phoneDigits") String phoneDigits,
                                    @Param("role") String role,
                                    @Param("email") String email,
@@ -454,6 +600,15 @@ public interface UserRepository extends JpaRepository<User, UUID> {
                                    @Param("directoryStatus") String directoryStatus,
                                    Pageable pageable);
 
+    /** {@link #searchUsersByStatusIndexed} with what the typed name and e-mail filter are looked up by. */
+    @SuppressWarnings("java:S107")
+    default Page<User> searchUsersByStatus(String name, String phoneDigits, String role, String email, boolean contactSearch,
+            boolean includeDeleted, boolean onlyDeleted, boolean scoped, Collection<UUID> hospitalIds,
+            String directoryStatus, Pageable pageable) {
+        return searchUsersByStatusIndexed(UserDirectoryTerms.of(name, email), name, phoneDigits, role, email, contactSearch,
+            includeDeleted, onlyDeleted, scoped, hospitalIds, directoryStatus, pageable);
+    }
+
     /** {@link #searchStaffDirectory} narrowed to one directory status (QA D6302). */
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"staffProfile", "patientProfile"})
     @Query(value = "SELECT u FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_SEARCH_FILTERS + DIRECTORY_STAFF_ONLY
@@ -461,7 +616,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
         countQuery = "SELECT COUNT(u) FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_SEARCH_FILTERS + DIRECTORY_STAFF_ONLY
         + DIRECTORY_STATUS)
     @SuppressWarnings("java:S107") // JPQL search: one bind parameter per filter, mirrors searchUsers
-    Page<User> searchStaffDirectoryByStatus(@Param("name") String name,
+    Page<User> searchStaffDirectoryByStatusIndexed(@Param("terms") UserDirectoryTerms terms,
+                                                   @Param("name") String name,
                                             @Param("phoneDigits") String phoneDigits,
                                             @Param("role") String role,
                                             @Param("email") String email,
@@ -472,6 +628,15 @@ public interface UserRepository extends JpaRepository<User, UUID> {
                                             @Param("hospitalIds") Collection<UUID> hospitalIds,
                                             @Param("directoryStatus") String directoryStatus,
                                             Pageable pageable);
+
+    /** {@link #searchStaffDirectoryByStatusIndexed} with what the typed name and e-mail filter are looked up by. */
+    @SuppressWarnings("java:S107")
+    default Page<User> searchStaffDirectoryByStatus(String name, String phoneDigits, String role, String email, boolean contactSearch,
+            boolean includeDeleted, boolean onlyDeleted, boolean scoped, Collection<UUID> hospitalIds,
+            String directoryStatus, Pageable pageable) {
+        return searchStaffDirectoryByStatusIndexed(UserDirectoryTerms.of(name, email), name, phoneDigits, role, email, contactSearch,
+            includeDeleted, onlyDeleted, scoped, hospitalIds, directoryStatus, pageable);
+    }
 
   List<User> findByIsDeletedFalse();
 
@@ -497,9 +662,28 @@ public interface UserRepository extends JpaRepository<User, UUID> {
         """)
     List<User> findUsersWithRolePatientButNoPatientEntry();
 
-    Optional<User> findFirstByUsernameIgnoreCaseOrEmailIgnoreCaseOrPhoneNumber(
+    /** The accounts a text names as a username, an e-mail address or a phone number; the username's first. */
+    @Query("select u from User u where lower(u.username) = lower(CAST(:username AS string)) or " + EMAIL_IS
+        + " or " + PHONE_IS
+        + " order by case when lower(u.username) = lower(CAST(:username AS string)) then 0 else 1 end, u.id")
+    @SuppressWarnings("java:S107") // one bind parameter per identifier and its index entries
+    List<User> findByUsernameOrEmailOrPhoneEntry(@Param("username") String username, @Param("email") String email,
+                                                 @Param("emailEntries") Collection<String> emailEntries,
+                                                 @Param("phone") String phone,
+                                                 @Param("phoneEntries") Collection<String> phoneEntries,
+                                                 @Param("indexed") boolean indexed, Limit limit);
+
+    /**
+     * The first account one of these names: its username (case aside), its e-mail address or its phone
+     * number. An account whose username it is comes before one it names otherwise. A {@code null} names
+     * nothing.
+     */
+    default Optional<User> findFirstByUsernameIgnoreCaseOrEmailIgnoreCaseOrPhoneNumber(
         String username, String email, String phoneNumber
-    );
+    ) {
+        return findByUsernameOrEmailOrPhoneEntry(username, email, UserSearchIndex.emailEntries(email), phoneNumber,
+            UserSearchIndex.phoneEntries(phoneNumber), UserSearchIndex.indexed(), Limit.of(1)).stream().findFirst();
+    }
 
     /**
      * Null-safe identity lookup for phone-first (email-less) registrations.
@@ -507,10 +691,17 @@ public interface UserRepository extends JpaRepository<User, UUID> {
      * a null argument into an {@code email IS NULL} predicate, which matches
      * EVERY email-less user in the system.
      */
-    Optional<User> findFirstByUsernameIgnoreCaseOrPhoneNumber(String username, String phoneNumber);
+    default Optional<User> findFirstByUsernameIgnoreCaseOrPhoneNumber(String username, String phoneNumber) {
+        return findFirstByUsernameIgnoreCaseOrEmailIgnoreCaseOrPhoneNumber(username, null, phoneNumber);
+    }
 
-    @Query("select (count(u) > 0) from User u where u.phoneNumber = :phone")
-    Boolean existsByPhoneNumber(@Param("phone") String phone);
+    @Query("select (count(u) > 0) from User u where " + PHONE_IS)
+    boolean existsByPhoneEntry(@Param("phone") String phone, @Param("phoneEntries") Collection<String> phoneEntries,
+                               @Param("indexed") boolean indexed);
+
+    default Boolean existsByPhoneNumber(String phone) {
+        return existsByPhoneEntry(phone, UserSearchIndex.phoneEntries(phone), UserSearchIndex.indexed());
+    }
 
 
     /** The account behind an activation link's token (the stored form: see {@code ActivationTokens}). */

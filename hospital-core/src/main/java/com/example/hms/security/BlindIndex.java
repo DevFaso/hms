@@ -109,6 +109,13 @@ public final class BlindIndex {
         EMPI_ALIAS("empi.alias", Form.CODE, true),
         USER_EMAIL("user.email", Form.EMAIL, false),
         USER_PHONE_E164("user.phone.e164", Form.PHONE_INTERNATIONAL, false),
+        /**
+         * An account holder's whole name (first and last, in that order) as the name search reads it.
+         * Kept on the row so that a name changed without its search tokens being rewritten can be told.
+         */
+        USER_NAME("user.name", Form.NAME_PART, false),
+        /** One word of an account holder's name, or the start of one: made with {@link #token}. */
+        USER_NAME_PART("user.name.part", Form.NAME_PART, false),
         RECOVERY_CONTACT_EMAIL("recovery-contact.email", Form.EMAIL, false),
         RECOVERY_CONTACT_PHONE("recovery-contact.phone", Form.PHONE_INTERNATIONAL, false),
         OTP_PHONE("otp.phone", Form.PHONE_INTERNATIONAL, false);

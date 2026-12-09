@@ -960,6 +960,25 @@ public class UserServiceImpl implements UserService {
         return base + "." + UUID.randomUUID().toString().substring(0, 8);
     }
 
+    /** What every generated patient username starts with. */
+    static final String OPAQUE_USERNAME_PREFIX = "pt";
+
+    /**
+     * A temporary username for a patient account, made of nothing the patient is known by:
+     * {@value #OPAQUE_USERNAME_PREFIX} and eight random digits, retried on a collision. The holder is
+     * made to choose their own at first login (forceUsernameChange).
+     */
+    private String generateOpaqueUsername() {
+        for (int attempt = 0; attempt < 20; attempt++) {
+            String candidate = OPAQUE_USERNAME_PREFIX
+                + String.format(Locale.ROOT, "%08d", SECURE_RANDOM.nextInt(100_000_000));
+            if (!Boolean.TRUE.equals(userRepository.existsByUsername(candidate))) {
+                return candidate;
+            }
+        }
+        return OPAQUE_USERNAME_PREFIX + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+    }
+
     /** Leading and trailing dots removed, without a regex (CodeQL java/polynomial-redos). */
     private static String trimDots(String value) {
         int start = 0;
@@ -985,9 +1004,13 @@ public class UserServiceImpl implements UserService {
     private User createNewUser(AdminSignupRequest request, String username, String email, String phone, Set<Role> roles) {
         User u = new User();
         boolean usernameGenerated = username == null || username.isBlank();
-        u.setUsername(usernameGenerated
-                ? generateTemporaryUsername(request.getFirstName(), request.getLastName())
-                : username);
+        boolean isPatient = roles.stream().anyMatch(r -> ROLE_PATIENT.equalsIgnoreCase(r.getCode()));
+        // A patient's generated username says nothing about the patient: the username column is stored
+        // readable, and the name it used to be made from is an identifier kept out of it.
+        String generated = !usernameGenerated ? null : isPatient
+                ? generateOpaqueUsername()
+                : generateTemporaryUsername(request.getFirstName(), request.getLastName());
+        u.setUsername(usernameGenerated ? generated : username);
         u.setEmail(email);
         LocalDateTime passwordSetAt = LocalDateTime.now();
 
@@ -1020,8 +1043,6 @@ public class UserServiceImpl implements UserService {
         // on the name's own key, which the name stops using the moment an
         // account holds it. The holder's first login with the credentials just
         // mailed to them is never refused for someone else's probing.
-
-        boolean isPatient = roles.stream().anyMatch(r -> ROLE_PATIENT.equalsIgnoreCase(r.getCode()));
 
         // EVERY admin-registered account starts inactive - staff exactly like
         // patients. Product decision 2026-09-02 (option A): the emailed
@@ -1614,6 +1635,13 @@ public class UserServiceImpl implements UserService {
     /** The directory's order: newest accounts first. */
     private static final String DIRECTORY_SORT = "createdAt";
 
+    /** Accounts by last name then first name as a reader sorts them: accents and case aside, nameless last. */
+    private static final java.util.Comparator<User> BY_LAST_THEN_FIRST_NAME = java.util.Comparator
+        .comparing((User u) -> com.example.hms.utility.PatientMatchKeys.foldName(u.getLastName()),
+            java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()))
+        .thenComparing(u -> com.example.hms.utility.PatientMatchKeys.foldName(u.getFirstName()),
+            java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()));
+
     @Override
     @Transactional(readOnly = true)
     public Page<UserSummaryDTO> getAllUsers(int page, int size, boolean includeDeleted,
@@ -1797,9 +1825,18 @@ public class UserServiceImpl implements UserService {
             return List.of();
         }
         int bounded = Math.clamp(size, 1, MAX_CHAT_RECIPIENTS);
-        Pageable pageable = PageRequest.of(0, bounded, Sort.by("lastName", "firstName"));
+        // By name. While names are stored readable the query sorts them and cuts the list. Once they are
+        // stored encrypted its order would mean nothing: every colleague in scope is read, sorted here on
+        // the names as read, and the list is cut after that, so it is still the first ones by name.
+        boolean namesEncrypted = com.example.hms.security.IdentifierEncryptionSwitch.isOn();
+        Pageable pageable = namesEncrypted
+            ? Pageable.unpaged(Sort.by(DIRECTORY_SORT, "id"))
+            : PageRequest.of(0, bounded, Sort.by("lastName", "firstName"));
         List<User> colleagues = userRepository.findLiveChatRecipients(
                 !scope.everyone(), directoryHospitals(scope), false, false, pageable).getContent();
+        if (namesEncrypted) {
+            colleagues = colleagues.stream().sorted(BY_LAST_THEN_FIRST_NAME).limit(bounded).toList();
+        }
         Map<UUID, List<UserRoleHospitalAssignment>> assignments = directoryAssignments(colleagues, scope);
         Map<UUID, String> profiles = directoryProfiles(colleagues);
         return colleagues.stream()
