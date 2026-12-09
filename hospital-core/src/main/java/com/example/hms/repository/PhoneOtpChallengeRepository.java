@@ -10,7 +10,22 @@ import java.util.UUID;
 
 public interface PhoneOtpChallengeRepository extends JpaRepository<PhoneOtpChallenge, UUID> {
 
-    List<PhoneOtpChallenge> findByPhoneNumberAndPurposeAndConsumedFalse(String phoneNumber, PhoneOtpPurpose purpose);
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    default List<PhoneOtpChallenge> findByPhoneNumberAndPurposeAndConsumedFalse(String phoneNumber, PhoneOtpPurpose purpose) {
+        if (phoneNumber == null || purpose == null) return List.of();
+        var entries = com.example.hms.security.index.ContactIdentifierIndexes.otpCandidates(phoneNumber);
+        return otpPhoneCandidates(purpose, entries.isEmpty() ? List.of("") : entries,
+            !com.example.hms.security.BlindIndex.isConfigured()).stream()
+            .filter(challenge -> com.example.hms.security.index.ContactIdentifierIndexes.samePhone(challenge.getPhoneNumber(), phoneNumber))
+            .toList();
+    }
+
+    @org.springframework.data.jpa.repository.Query("SELECT c FROM PhoneOtpChallenge c WHERE c.purpose = :purpose"
+        + " AND c.consumed = false AND (:withoutKey = true OR c.phoneNumberBidx IN :entries OR c.phoneNumberBidx IS NULL)")
+    List<PhoneOtpChallenge> otpPhoneCandidates(
+        @org.springframework.data.repository.query.Param("purpose") PhoneOtpPurpose purpose,
+        @org.springframework.data.repository.query.Param("entries") java.util.Collection<String> entries,
+        @org.springframework.data.repository.query.Param("withoutKey") boolean withoutKey);
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     Optional<PhoneOtpChallenge> findByIdAndRequestedByUserId(UUID id, UUID requestedByUserId);

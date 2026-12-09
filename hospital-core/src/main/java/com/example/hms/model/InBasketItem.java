@@ -36,7 +36,7 @@ import java.util.UUID;
     }
 )
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
-@ToString(exclude = {"recipientUser", "hospital", "encounter", "patient"})
+@ToString(exclude = {"recipientUser", "hospital", "encounter", "patient", "patientName", "title", "body", "titleArgs", "bodyArgs"})
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
 public class InBasketItem extends BaseEntity {
 
@@ -69,9 +69,11 @@ public class InBasketItem extends BaseEntity {
     @Builder.Default
     private InBasketItemStatus status = InBasketItemStatus.UNREAD;
 
-    @Column(name = "title", nullable = false, length = 500)
+    @jakarta.persistence.Convert(converter = com.example.hms.security.EncryptedIdentifierConverter.class)
+    @Column(name = "title", columnDefinition = "TEXT", nullable = false)
     private String title;
 
+    @jakarta.persistence.Convert(converter = com.example.hms.security.EncryptedIdentifierConverter.class)
     @Column(name = "body", columnDefinition = "TEXT")
     private String body;
 
@@ -85,6 +87,7 @@ public class InBasketItem extends BaseEntity {
 
     /** Arguments of {@link #titleKey}, stored as {@code NotificationLocalizer.storable}. */
     @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @jakarta.persistence.Convert(converter = com.example.hms.model.converter.SealedIdentifierJsonListConverter.class)
     @Column(name = "title_args", columnDefinition = "jsonb")
     private java.util.List<Object> titleArgs;
 
@@ -93,6 +96,7 @@ public class InBasketItem extends BaseEntity {
     private String bodyKey;
 
     @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @jakarta.persistence.Convert(converter = com.example.hms.model.converter.SealedIdentifierJsonListConverter.class)
     @Column(name = "body_args", columnDefinition = "jsonb")
     private java.util.List<Object> bodyArgs;
 
@@ -112,7 +116,8 @@ public class InBasketItem extends BaseEntity {
         foreignKey = @ForeignKey(name = "fk_inbasket_patient"))
     private Patient patient;
 
-    @Column(name = "patient_name", length = 255)
+    @jakarta.persistence.Convert(converter = com.example.hms.security.EncryptedIdentifierConverter.class)
+    @Column(name = "patient_name", columnDefinition = "TEXT")
     private String patientName;
 
     @Column(name = "ordering_provider_name", length = 255)

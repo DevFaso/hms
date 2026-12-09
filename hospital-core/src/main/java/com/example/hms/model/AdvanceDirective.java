@@ -70,7 +70,8 @@ public class AdvanceDirective extends BaseEntity {
     @Column(name = "expiration_date")
     private LocalDate expirationDate;
 
-    @Column(name = "witness_name", length = 255)
+    @jakarta.persistence.Convert(converter = com.example.hms.security.EncryptedIdentifierConverter.class)
+    @Column(name = "witness_name", columnDefinition = "TEXT")
     private String witnessName;
 
     @Column(name = "physician_name", length = 255)

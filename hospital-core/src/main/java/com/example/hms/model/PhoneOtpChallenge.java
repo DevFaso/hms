@@ -32,16 +32,23 @@ import java.util.UUID;
     schema = "security",
     indexes = {
         @Index(name = "idx_potp_phone_purpose", columnList = "phone_number, purpose"),
-        @Index(name = "idx_potp_requested_by", columnList = "requested_by_user_id")
+        @Index(name = "idx_potp_requested_by", columnList = "requested_by_user_id"),
+        @Index(name = "idx_potp_phone_bidx_purpose", columnList = "phone_number_bidx,purpose")
     }
 )
 @Getter @Setter
 @NoArgsConstructor @AllArgsConstructor
 @Builder
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
+@jakarta.persistence.EntityListeners(com.example.hms.security.index.ContactIdentifierIndexListener.class)
 public class PhoneOtpChallenge extends BaseEntity {
 
-    @Column(name = "phone_number", nullable = false, length = 30)
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "phone_number_bidx", length = 76)
+    private String phoneNumberBidx;
+
+    @jakarta.persistence.Convert(converter = com.example.hms.security.EncryptedIdentifierConverter.class)
+    @Column(name = "phone_number", columnDefinition = "TEXT", nullable = false)
     private String phoneNumber;
 
     @Enumerated(EnumType.STRING)

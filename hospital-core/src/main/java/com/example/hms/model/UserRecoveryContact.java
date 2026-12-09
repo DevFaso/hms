@@ -26,7 +26,12 @@ import java.time.LocalDateTime;
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
 @Entity
 @Table(name = "user_recovery_contacts", schema = "\"security\"")
+@jakarta.persistence.EntityListeners(com.example.hms.security.index.ContactIdentifierIndexListener.class)
 public class UserRecoveryContact extends BaseEntity {
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "contact_value_bidx", length = 76)
+    private String contactValueBidx;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id", nullable = false)
@@ -36,7 +41,8 @@ public class UserRecoveryContact extends BaseEntity {
     @Column(name = "contact_type", nullable = false, length = 50)
     private RecoveryContactType contactType;
 
-    @Column(name = "contact_value", nullable = false, length = 255)
+    @jakarta.persistence.Convert(converter = com.example.hms.security.EncryptedIdentifierConverter.class)
+    @Column(name = "contact_value", columnDefinition = "TEXT", nullable = false)
     private String contactValue;
 
     @Builder.Default

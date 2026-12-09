@@ -297,9 +297,18 @@ public class IdentifierIndexRebuildService {
             if (runs(IdentifierIndexUsageScanner.USERS)) {
                 users.run();
             }
+            int contactAllowance = (int) Math.max(0, pass.allowanceLeft() - coverage.indexed()
+                - coverage.changedMeanwhile() - users.result().indexed() - users.result().changedMeanwhile());
+            var recovery = new ContactIdentifierIndexPass(jdbcTemplate, new TransactionTemplate(transactionManager),
+                ContactIdentifierIndexPass.Kind.RECOVERY, contactAllowance, scanCap, pass::pause);
+            if (runs(ContactIdentifierIndexPass.Kind.RECOVERY.table())) recovery.run();
+            var otp = new ContactIdentifierIndexPass(jdbcTemplate, new TransactionTemplate(transactionManager),
+                ContactIdentifierIndexPass.Kind.OTP, (int) Math.max(0, contactAllowance - recovery.used()), scanCap, pass::pause);
+            if (runs(ContactIdentifierIndexPass.Kind.OTP.table())) otp.run();
             IdentifierIndexReport report = IdentifierIndexReport.of(pass.activeKeyId,
-                pass.cutShort || insurance.cutShort() || users.cutShort(), pass.unsettled > 0,
-                List.of(pass.result(), coverage, users.result()));
+                pass.cutShort || insurance.cutShort() || users.cutShort() || recovery.cutShort() || otp.cutShort(),
+                pass.unsettled > 0 || recovery.result().changedMeanwhile() > 0 || otp.result().changedMeanwhile() > 0,
+                List.of(pass.result(), coverage, users.result(), recovery.result(), otp.result()));
             log.info("Identifier index rebuild: outcome={}, keyId={}, examined={}, indexed={}, changedMeanwhile={},"
                     + " unreadable={}, failed={}, conflicts={}", report.outcome(), report.activeKeyId(),
                 report.examined(), report.indexed(), report.changedMeanwhile(), report.unreadable(), report.failed(),

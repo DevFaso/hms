@@ -44,7 +44,8 @@ public class EmailChangeRequest extends BaseEntity {
     private UUID userId;
 
     /** The address waiting for its code; null when no change is pending. */
-    @Column(name = "pending_email", length = 100)
+    @jakarta.persistence.Convert(converter = com.example.hms.security.EncryptedIdentifierConverter.class)
+    @Column(name = "pending_email", columnDefinition = "TEXT")
     private String pendingEmail;
 
     @Column(name = "code_hash", length = 255)
