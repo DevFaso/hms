@@ -117,6 +117,29 @@ class PatientNationalUniqueIdPostgresIT extends BaseIT {
     }
 
     @Test
+    void privateAliasRebuildChecksTheCurrentOwnerEntry() throws Exception {
+        save(patientA, VALUE, false, null).andExpect(status().isOk());
+        UUID aliasId = jdbc.queryForObject("SELECT id FROM empi.identity_aliases WHERE national_unique_id_patient_id = ?", UUID.class, patientA.getId());
+        String oldValue = "0".repeat(64);
+        jdbc.update("UPDATE empi.identity_aliases SET alias_value = ? WHERE id = ?", oldValue, aliasId);
+        var template = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        var first = template.execute(status -> jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<com.example.hms.security.index.EmpiIdentifierIndexWriter.Result>) connection ->
+            com.example.hms.security.index.EmpiIdentifierIndexWriter.write(connection,
+                com.example.hms.security.index.EmpiIdentifierIndexWriter.read(connection,
+                    com.example.hms.security.index.EmpiIdentifierIndexWriter.Kind.ALIAS, aliasId))));
+        assertThat(first).isEqualTo(com.example.hms.security.index.EmpiIdentifierIndexWriter.Result.UPDATED);
+        jdbc.update("UPDATE empi.identity_aliases SET alias_value = ? WHERE id = ?", oldValue, aliasId);
+        var snapshot = jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<com.example.hms.security.index.EmpiIdentifierIndexWriter.Row>) connection ->
+            com.example.hms.security.index.EmpiIdentifierIndexWriter.read(connection,
+                com.example.hms.security.index.EmpiIdentifierIndexWriter.Kind.ALIAS, aliasId));
+        jdbc.update("UPDATE clinical.patients SET national_unique_id_hash = ? WHERE id = ?", PatientNationalUniqueId.fingerprint("111122223333"), patientA.getId());
+        var changed = template.execute(status -> jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<com.example.hms.security.index.EmpiIdentifierIndexWriter.Result>) connection ->
+            com.example.hms.security.index.EmpiIdentifierIndexWriter.write(connection, snapshot)));
+        assertThat(changed).isEqualTo(com.example.hms.security.index.EmpiIdentifierIndexWriter.Result.CHANGED);
+        assertThat(jdbc.queryForObject("SELECT alias_value FROM empi.identity_aliases WHERE id = ?", String.class, aliasId)).isEqualTo(oldValue);
+    }
+
+    @Test
     void aliasInsertTakesTheParentLockBeforeTheSharedEntryLock() throws Exception {
         save(patientA, VALUE, false, null).andExpect(status().isOk());
         UUID masterId = jdbc.queryForObject("SELECT master_identity_id FROM empi.identity_aliases WHERE national_unique_id_patient_id = ?",

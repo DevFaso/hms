@@ -32,7 +32,9 @@ public final class EmpiIdentifierIndexWriter {
         + " WHERE id = ? AND national_unique_id IS NOT DISTINCT FROM ?";
     private static final String ALIAS_WRITE = "UPDATE empi.identity_aliases SET alias_value_bidx = ?, alias_value = ?"
         + " WHERE id = ? AND alias_value IS NOT DISTINCT FROM ? AND alias_type = ?"
-        + " AND national_unique_id_patient_id IS NOT DISTINCT FROM ?";
+        + " AND national_unique_id_patient_id IS NOT DISTINCT FROM ?"
+        + " AND (national_unique_id_patient_id IS NULL OR EXISTS (SELECT 1 FROM clinical.patients p"
+        + " WHERE p.id = ? AND p.national_unique_id_hash IS NOT DISTINCT FROM ?))";
     private static final String HELD = "SELECT 1 FROM empi.identity_aliases WHERE alias_type = ?"
         + " AND alias_value_bidx = ? AND id <> ? AND national_unique_id_patient_id IS NULL FETCH FIRST 1 ROWS ONLY";
 
@@ -124,6 +126,7 @@ public final class EmpiIdentifierIndexWriter {
                 update.setString(2, Objects.equals(plain(row), value) ? row.value() : CONVERTER.convertToDatabaseColumn(value));
                 update.setObject(3, row.id()); update.setString(4, row.value()); update.setString(5, row.type().name());
                 update.setObject(6, row.owner());
+                update.setObject(7, row.owner()); update.setString(8, row.ownerEntry());
             }
             if (update.executeUpdate() != 1) return Result.CHANGED;
             return conflict ? Result.CONFLICT : Result.UPDATED;

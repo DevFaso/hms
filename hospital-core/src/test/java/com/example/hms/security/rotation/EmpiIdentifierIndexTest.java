@@ -220,6 +220,15 @@ class EmpiIdentifierIndexTest {
         assertThat(patients.existsOtherNationalUniqueIdValue(value, null)).isTrue();
         assertThat(patients.existsOtherNationalUniqueIdValue(value, patient)).isFalse();
         assertThat(service(Kind.NATIONAL_ID).run(1000, null).indexed()).isEqualTo(1);
+        var snapshot = jdbc.execute((ConnectionCallback<EmpiIdentifierIndexWriter.Row>) connection ->
+            EmpiIdentifierIndexWriter.read(connection, Kind.ALIAS, alias.getId()));
+        String currentOwnerEntry = PatientNationalUniqueId.fingerprint(value);
+        BlindIndexKeyHolder.setRingForTesting(IndexTestKeys.rotated());
+        jdbc.update("UPDATE clinical.patients SET national_unique_id_hash = ? WHERE id = ?", PatientNationalUniqueId.fingerprint(value), patient);
+        assertThat(jdbc.execute((ConnectionCallback<EmpiIdentifierIndexWriter.Result>) connection ->
+            EmpiIdentifierIndexWriter.write(connection, snapshot))).isEqualTo(EmpiIdentifierIndexWriter.Result.CHANGED);
+        BlindIndexKeyHolder.setRingForTesting(IndexTestKeys.single());
+        jdbc.update("UPDATE clinical.patients SET national_unique_id_hash = ? WHERE id = ?", currentOwnerEntry, patient);
         assertThat(service(Kind.ALIAS).run(1000, null).outcome()).isEqualTo(IdentifierIndexReport.Outcome.COMPLETE);
         assertThat(jdbc.queryForObject("SELECT national_unique_id_hash FROM clinical.patients WHERE id = ?", String.class, patient))
             .isEqualTo(PatientNationalUniqueId.fingerprint(value));
