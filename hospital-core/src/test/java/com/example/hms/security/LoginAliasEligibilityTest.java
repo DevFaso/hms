@@ -37,6 +37,7 @@ class LoginAliasEligibilityTest {
         boolean allowed = state == State.PHONE_ENABLED || state == State.EMAIL_ENABLED || state == State.STAFF;
         if (allowed) assertThat(details.loadForPasswordLogin(identifier).getUserId()).isEqualTo(user.getId());
         else assertThatThrownBy(() -> details.loadForPasswordLogin(identifier)).isInstanceOf(org.springframework.security.core.userdetails.UsernameNotFoundException.class);
+        assertThat(throttle.accountIdFor(identifier)).isEqualTo(allowed ? user.getId() : null);
         for (int n = 0; n < 5; n++) throttle.recordFailure(identifier);
         assertThat(throttle.isLocked(identifier)).isTrue();
         assertThat(throttle.isLocked(user.getUsername())).isEqualTo(allowed);

@@ -192,21 +192,24 @@ public class LoginAttemptService {
      * the login lookup would find, otherwise {@code name:<sha-256>}.
      */
     String keyFor(String username) {
-        if (username == null || username.isBlank()) {
-            return null;
-        }
+        if (username == null || username.isBlank()) return null;
+        UUID accountId = accountIdFor(username);
+        return accountId == null ? identifierKey(username) : USER_KEY_PREFIX + accountId;
+    }
+
+    /** The usable sign-in account for audit attribution; never exposes its role set. */
+    public UUID accountIdFor(String username) {
+        if (username == null || username.isBlank()) return null;
         List<UUID> ids = userRepository.findIdsByUsernameIgnoreCase(username);
-        if (ids.size() == 1) {
-            return USER_KEY_PREFIX + ids.get(0);
-        }
+        if (ids.size() == 1) return ids.getFirst();
         if (ids.isEmpty()) {
             var matches = LoginIdentifiers.candidates(userRepository, username);
             if (matches.size() == 1 && LoginIdentifiers.usableAlias(matches.getFirst(), username,
                     EffectiveRoles.codes(matches.getFirst(), assignments.findByUser(matches.getFirst())))) {
-                return USER_KEY_PREFIX + matches.getFirst().getId();
+                return matches.getFirst().getId();
             }
         }
-        return identifierKey(username);
+        return null;
     }
 
     /** Clears only the successful spelling as well as its account bucket. */

@@ -121,6 +121,14 @@ class AuthControllerTest {
     @MockitoBean private com.example.hms.security.provider.ProviderMfaGate providerMfaGate;
     @MockitoBean private com.example.hms.service.SupportImpersonationService supportImpersonationService;
 
+    @org.junit.jupiter.api.BeforeEach
+    void auditAttributionUsesTheRealAccountPolicy() {
+        var attribution = new LoginAttemptService(new com.example.hms.security.InMemoryLoginAttemptStore(),
+            userRepository, assignmentRepository);
+        org.mockito.Mockito.lenient().when(loginAttemptService.accountIdFor(org.mockito.ArgumentMatchers.any()))
+            .thenAnswer(call -> attribution.accountIdFor(call.getArgument(0)));
+    }
+
     /**
      * Spring Security 7's DaoAuthenticationProvider adds a
      * FactorGrantedAuthority — FACTOR_PASSWORD — recording WHICH factor

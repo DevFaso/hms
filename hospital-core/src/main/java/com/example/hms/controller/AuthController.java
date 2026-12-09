@@ -574,17 +574,7 @@ public class AuthController {
 
     /** The one account a typed sign-in name names, or {@code null} (unknown, ambiguous or blank). */
     private UUID accountIdOf(String typedName) {
-        if (typedName == null || typedName.isBlank()) {
-            return null;
-        }
-        List<UUID> ids = userRepository.findIdsByUsernameIgnoreCase(typedName);
-        if (ids != null && ids.size() == 1) return ids.get(0);
-        if (ids != null && !ids.isEmpty()) return null;
-        var matches = com.example.hms.security.LoginIdentifiers.candidates(userRepository, typedName);
-        if (matches.size() != 1) return null;
-        var user = matches.getFirst();
-        return com.example.hms.security.LoginIdentifiers.usableAlias(user, typedName,
-            com.example.hms.security.EffectiveRoles.codes(user, assignmentRepository.findByUser(user))) ? user.getId() : null;
+        return loginAttemptService.accountIdFor(typedName);
     }
 
     private void auditLoginFailure(String typedName, String description) {
