@@ -12,13 +12,15 @@ import java.util.List;
  * @param examined         rows found not indexed, indexed under another key, or holding entries that no
  *                         longer match their values (indexed by the run or not)
  * @param indexed          rows whose entries and name search tokens the run wrote under the active key
- * @param changedMeanwhile rows the application wrote during the run (left as the application wrote them)
+ * @param changedMeanwhile rows the application wrote during the run (left as the application wrote them,
+ *                         then looked at again by the same run; a row counts each time)
  * @param unreadable       rows with an identifier that could not be read (left as they were)
  * @param failed           rows whose write failed (left as they were)
  * @param conflicts        rows left unindexed because another row already holds an entry that must be
  *                         unique (the same e-mail address or phone number once normalised): to resolve by
  *                         hand
- * @param moreRemaining    the row limit ended the run early: run it again
+ * @param moreRemaining    the row limit ended the run early, or rows changed under the run and are
+ *                         still to index: run it again
  * @param tables           the tables in which something was found
  */
 public record IdentifierIndexReport(Outcome outcome, String activeKeyId, long examined, long indexed,
@@ -29,7 +31,10 @@ public record IdentifierIndexReport(Outcome outcome, String activeKeyId, long ex
     public enum Outcome {
         /** Every row is indexed under the active key. */
         COMPLETE,
-        /** The row limit was reached and more rows remain: run again to continue. */
+        /**
+         * More rows remain: the row limit was reached, or rows kept changing under the run and were
+         * not indexed by it. Run again to continue.
+         */
         PARTIAL,
         /**
          * Nothing more can be indexed, yet some rows could not be (see {@code unreadable},
@@ -62,11 +67,14 @@ public record IdentifierIndexReport(Outcome outcome, String activeKeyId, long ex
     /**
      * The report of a run over several tables: their counts added up, and one outcome for the run.
      *
-     * @param cutShort whether any table's pass left rows to index because the row limit was reached
+     * @param cutShort  whether any table's pass left rows to index because the row limit was reached
+     * @param unsettled whether rows were still changing under the run the last time it went over them,
+     *                  and so are still to index
      * @param passes   every table's share, in the order the run went through them; a table in which
      *                 nothing was found is left out of {@link #tables}
      */
-    static IdentifierIndexReport of(String activeKeyId, boolean cutShort, List<TableResult> passes) {
+    static IdentifierIndexReport of(String activeKeyId, boolean cutShort, boolean unsettled,
+                                    List<TableResult> passes) {
         long examined = 0;
         long indexed = 0;
         long changed = 0;
@@ -96,10 +104,13 @@ public record IdentifierIndexReport(Outcome outcome, String activeKeyId, long ex
             // Cut short with nothing done: the run stopped on rows it cannot index, and another run
             // would stop on the same rows. Not PARTIAL, so nobody runs it again expecting progress.
             outcome = Outcome.INCOMPLETE;
+        } else if (unsettled) {
+            // Rows were still changing the last time over: they are the next run's.
+            outcome = Outcome.PARTIAL;
         } else {
             outcome = Outcome.COMPLETE;
         }
         return new IdentifierIndexReport(outcome, activeKeyId, examined, indexed, changed, unreadable, failed,
-            conflicts, cutShort, List.copyOf(found));
+            conflicts, cutShort || unsettled, List.copyOf(found));
     }
 }

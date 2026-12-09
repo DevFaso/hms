@@ -220,13 +220,13 @@ public final class BlindIndex {
         if (normalised == null) {
             return null;
         }
-        return tokenOf(requireRing().activeKey(), label, normalised);
+        return shortToken(requireRing().activeKey(), label, normalised);
     }
 
     /**
-     * The tokens a search looks a word up by: one per key in the ring, the active key's first, so a name
-     * search keeps working while an index-key rotation is rebuilding the tokens. Empty when there is
-     * nothing to look up.
+     * The search tokens a lookup compares against: {@link #token} under every key in the ring, the
+     * active key's first, so a name search keeps working while an index-key rotation is rebuilding the
+     * tokens. Empty when there is nothing to look up.
      */
     public static List<String> tokenCandidates(Label label, String value) {
         requireScope(label, false);
@@ -236,16 +236,16 @@ public final class BlindIndex {
         }
         EncryptionKeyRing ring = requireRing();
         List<String> tokens = new ArrayList<>();
-        tokens.add(tokenOf(ring.activeKey(), label, normalised));
+        tokens.add(shortToken(ring.activeKey(), label, normalised));
         for (String id : ring.keyIds()) {
             if (!id.equals(ring.activeKeyId())) {
-                tokens.add(tokenOf(ring.key(id).orElseThrow(), label, normalised));
+                tokens.add(shortToken(ring.key(id).orElseThrow(), label, normalised));
             }
         }
         return List.copyOf(tokens);
     }
 
-    private static String tokenOf(SecretKey key, Label label, String normalised) {
+    private static String shortToken(SecretKey key, Label label, String normalised) {
         byte[] head = Arrays.copyOf(hash(key, label, null, normalised), TOKEN_BYTES);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(head);
     }

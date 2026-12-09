@@ -32,6 +32,7 @@ import { connectivityInterceptor } from './interceptors/connectivity.interceptor
 import { offlineDispenseInterceptor } from './interceptors/offline-dispense.interceptor';
 import { languageInterceptor } from './interceptors/language.interceptor';
 import { patientChartChangeInterceptor } from './interceptors/patient-chart-change.interceptor';
+import { patientSearchNoticeInterceptor } from './interceptors/patient-search-notice.interceptor';
 import { DEFAULT_LANG, currentLocale } from './shared/i18n/app-locale';
 import { translationsReady } from './shared/i18n/translations-ready';
 import { restoreSessionOnStartup } from './auth/session-restore';
@@ -64,6 +65,8 @@ export const appConfig: ApplicationConfig = {
         hospitalCacheInterceptor,
         // QA D957: a write on a patient's chart refreshes every summary of it.
         patientChartChangeInterceptor,
+        // A patient search says how the server read it; the search boxes show the matching help.
+        patientSearchNoticeInterceptor,
         // Roadmap row 4 / T-68 — must run BEFORE errorInterceptor so a queued
         // (synthetic 202) response is not treated as a real error and routed
         // through the auth-refresh / toast path. Order is the chain order.
