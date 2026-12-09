@@ -2554,6 +2554,39 @@ class UserServiceImplTest {
         }
 
         @Test
+        @DisplayName("with names stored encrypted, the chat picker sorts every colleague in scope by name before it cuts the list")
+        void chatRecipientsAreCutAfterTheSortWhenNamesAreEncrypted() {
+            when(accountAccess.requireColleagueDirectoryAccess())
+                    .thenReturn(new UserAccountAccess.DirectoryScope(false, Set.of(UUID.randomUUID()), false));
+            java.util.List<User> byCreation = new java.util.ArrayList<>();
+            for (String lastName : new String[] {"Zongo", "Traore", "Kabore"}) {
+                User colleague = new User();
+                colleague.setId(UUID.randomUUID());
+                colleague.setFirstName("Awa");
+                colleague.setLastName(lastName);
+                colleague.setActive(true);
+                byCreation.add(colleague);
+            }
+            when(userRepository.findLiveChatRecipients(anyBoolean(), any(), anyBoolean(), anyBoolean(), any()))
+                    .thenReturn(new org.springframework.data.domain.PageImpl<>(byCreation));
+            boolean before = com.example.hms.security.IdentifierEncryptionSwitch.isOn();
+            com.example.hms.security.IdentifierEncryptionSwitch.setForTesting(true);
+            try {
+                java.util.List<com.example.hms.payload.dto.ChatRecipientDTO> rows = userService.listChatRecipients(2);
+
+                // The most recently created colleague is first by name, and is not lost to the cut.
+                assertThat(rows).extracting(com.example.hms.payload.dto.ChatRecipientDTO::getLastName)
+                        .containsExactly("Kabore", "Traore");
+            } finally {
+                com.example.hms.security.IdentifierEncryptionSwitch.setForTesting(before);
+            }
+            org.mockito.ArgumentCaptor<org.springframework.data.domain.Pageable> page =
+                    org.mockito.ArgumentCaptor.forClass(org.springframework.data.domain.Pageable.class);
+            verify(userRepository).findLiveChatRecipients(anyBoolean(), any(), anyBoolean(), anyBoolean(), page.capture());
+            assertThat(page.getValue().isUnpaged()).as("the cut is made after the sort").isTrue();
+        }
+
+        @Test
         @DisplayName("QA D790: a caller the colleague directory refuses gets nothing queried")
         void chatRecipientsRefusal() {
             doThrow(new org.springframework.security.access.AccessDeniedException("Access denied"))

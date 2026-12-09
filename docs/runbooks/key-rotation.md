@@ -285,8 +285,14 @@ something that does not index: a build from before this feature (see Rolling bac
 run by hand. It writes a row only where it still holds the values that were read, and writes one
 audit event per run that found something. Running it twice in a row changes nothing the second time.
 
-The run goes through the patients, then the coverage rows, within one row limit; its answer lists
-each table in which it found something.
+The run goes through the patients, then the coverage rows, then the accounts (`security.users`,
+migration V532), within one row limit; its answer lists each table in which it found something.
+
+An account's e-mail address entry and phone number entry are unique. Where two accounts hold the same
+address once case is set aside, or one number written two ways, only one of them can be indexed: the run
+leaves the other as it is and counts it under `conflicts`, and the outcome is `INCOMPLETE`. Such
+accounts are resolved by hand (one of them changes its address or number), and the next run indexes
+them. `conflicts` must be 0 before `app.encryption.identifiers.enabled` is turned on.
 
 `GET /api/super-admin/encryption-keys/usage` reports, under `identifierIndexes`, per table: `rows`,
 `onActiveKey`, `onAnotherKey`, `notIndexed`, `outOfDate` (rows on the active key whose entries no

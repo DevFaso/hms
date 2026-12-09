@@ -145,11 +145,14 @@ class BlindIndexQueryGuardTest {
 
     private static Map<String, Integer> pendingCriteria() {
         Map<String, Integer> pending = new TreeMap<>();
-        // Patient name, e-mail and both phone numbers, and the staff account's name and e-mail.
-        pending.put("specification/AppointmentSpecification.java", 15);
-        // The three below are the staff account only: they move with the account identifiers.
-        pending.put("specification/UserRoleHospitalAssignmentSpecification.java", 3);
-        pending.put("service/DepartmentServiceImpl.java", 5);
+        // Patient name, e-mail and both phone numbers: they move with the cross-entity patient search.
+        pending.put("specification/AppointmentSpecification.java", 7);
+        // The account's name and e-mail address, for the rows its index has not reached: every account
+        // search goes through this one class, which finds an indexed row through its entries and tokens.
+        pending.put("specification/UserIdentifierPredicates.java", 3);
+        // The department's own phone number (not an account's).
+        pending.put("service/DepartmentServiceImpl.java", 2);
+        // The chat picker's sort by name while names are stored readable; in Java once they are encrypted.
         pending.put("service/UserServiceImpl.java", 1);
         return pending;
     }

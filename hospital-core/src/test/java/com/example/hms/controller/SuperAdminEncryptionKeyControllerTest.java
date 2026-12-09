@@ -101,7 +101,7 @@ class SuperAdminEncryptionKeyControllerTest {
     }
 
     private static IdentifierIndexReport indexReport(IdentifierIndexReport.Outcome outcome) {
-        return new IdentifierIndexReport(outcome, "legacy", 3, 3, 0, 0, 0, false, List.of());
+        return new IdentifierIndexReport(outcome, "legacy", 3, 3, 0, 0, 0, 0, false, List.of());
     }
 
     @Test

@@ -151,7 +151,7 @@ public final class AppointmentSpecification {
         JoinBundle joins = prepareJoinBundle(filter, root);
 
         addPatientPredicates(filter, cb, predicates, joins);
-        addStaffPredicates(filter, cb, predicates, joins);
+        addStaffPredicates(filter, cb, predicates, joins, query);
         addHospitalPredicate(filter, cb, predicates, joins);
         addSearchPredicates(filter, cb, predicates, joins, root, query);
 
@@ -197,7 +197,7 @@ public final class AppointmentSpecification {
                                              List<Predicate> predicates,
                                              JoinBundle joins) {
         if (hasText(filter.getPatientEmail()) && joins.patientUserJoin() != null) {
-            predicates.add(cb.like(cb.lower(joins.patientUserJoin().get(EMAIL)), like(filter.getPatientEmail())));
+            predicates.add(UserIdentifierPredicates.emailMatches(cb, joins.patientUserJoin(), filter.getPatientEmail()));
         }
 
         if (hasText(filter.getPatientName()) && joins.patientJoin() != null) {
@@ -212,17 +212,16 @@ public final class AppointmentSpecification {
     private static void addStaffPredicates(AppointmentFilterDTO filter,
                                            jakarta.persistence.criteria.CriteriaBuilder cb,
                                            List<Predicate> predicates,
-                                           JoinBundle joins) {
+                                           JoinBundle joins,
+                                           jakarta.persistence.criteria.CriteriaQuery<?> query) {
+        // The staff member's account: matched as UserIdentifierPredicates says, through its index once it has one.
         if (hasText(filter.getStaffEmail()) && joins.staffUserJoin() != null) {
-            predicates.add(cb.like(cb.lower(joins.staffUserJoin().get(EMAIL)), like(filter.getStaffEmail())));
+            predicates.add(UserIdentifierPredicates.emailMatches(cb, joins.staffUserJoin(), filter.getStaffEmail()));
         }
 
         if (hasText(filter.getStaffName()) && joins.staffUserJoin() != null) {
-            String like = like(filter.getStaffName());
-            predicates.add(cb.or(
-                cb.like(cb.lower(joins.staffUserJoin().get(FIRST_NAME)), like),
-                cb.like(cb.lower(joins.staffUserJoin().get(LAST_NAME)), like)
-            ));
+            predicates.add(UserIdentifierPredicates.nameMatches(cb, query, joins.staffUserJoin(),
+                filter.getStaffName()));
         }
     }
 
@@ -259,12 +258,12 @@ public final class AppointmentSpecification {
             }
         }
         if (joins.patientUserJoin() != null) {
-            searchPredicates.add(cb.like(cb.lower(joins.patientUserJoin().get(EMAIL)), localLike));
+            searchPredicates.add(UserIdentifierPredicates.emailMatches(cb, joins.patientUserJoin(), filter.getSearch()));
         }
         if (joins.staffUserJoin() != null) {
-            searchPredicates.add(cb.like(cb.lower(joins.staffUserJoin().get(FIRST_NAME)), localLike));
-            searchPredicates.add(cb.like(cb.lower(joins.staffUserJoin().get(LAST_NAME)), localLike));
-            searchPredicates.add(cb.like(cb.lower(joins.staffUserJoin().get(EMAIL)), localLike));
+            searchPredicates.add(UserIdentifierPredicates.nameMatches(cb, query, joins.staffUserJoin(),
+                filter.getSearch()));
+            searchPredicates.add(UserIdentifierPredicates.emailMatches(cb, joins.staffUserJoin(), filter.getSearch()));
         }
         if (joins.hospitalJoin() != null) {
             searchPredicates.add(cb.like(cb.lower(joins.hospitalJoin().get(NAME)), localLike));

@@ -83,6 +83,7 @@ public final class PatientIndexFixture {
             jdbc.update("DELETE FROM clinical.patients WHERE id = ?", id);
         }
         for (UUID id : userIds) {
+            jdbc.update("DELETE FROM \"security\".user_search_tokens WHERE user_id = ?", id);
             jdbc.update("DELETE FROM \"security\".users WHERE id = ?", id);
         }
         patientIds.clear();
