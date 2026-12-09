@@ -85,7 +85,7 @@ class IdentifierColumnEncryptionGuardTest {
         "User.phoneNumber", "User.firstName", "User.lastName", "Staff.name", "EmpiIdentityAlias.aliasValue",
         "UserRecoveryContact.contactValue", "PhoneOtpChallenge.phoneNumber",
         "Patient.city", "Patient.state", "Patient.zipCode",
-        "BirthPlan.patientName", "InBasketItem.patientName", "PatientFamilyHistory.relativeName",
+        "InBasketItem.patientName", "PatientFamilyHistory.relativeName",
         "PatientTreatmentConsent.signedName", "AdvanceDirective.witnessName",
         "ObgynReferral.patientContactSnapshot", "ObgynReferral.midwifeContactSnapshot",
         "HighRiskCareTeamMember.name", "HighRiskCareTeamMember.contact", "HighRiskSupportResource.name",
