@@ -94,7 +94,7 @@ class PatientNationalUniqueIdGuardTest {
         String mapper = Files.readString(MAIN.resolve("mapper/EmpiMapper.java"));
         assertThat(mapper).contains(".filter(alias -> !alias.isNationalUniqueIdAlias())",
             "alias == null || alias.isNationalUniqueIdAlias()");
-        assertThat(Files.readString(MAIN.resolve("repository/empi/EmpiIdentityAliasRepository.java")))
+        assertThat(Files.readString(MAIN.resolve("repository/empi/EmpiPublicAliasLookupImpl.java")))
             .contains("a.nationalUniqueIdPatientId IS NULL");
         assertThat(Files.readString(MAIN.resolve("service/empi/EmpiServiceImpl.java")))
             .contains("!alias.isNationalUniqueIdAlias() && aliasId.equals(alias.getId())",

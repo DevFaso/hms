@@ -115,7 +115,7 @@ public final class EmpiIdentifierIndexWriter {
                 int next = 1;
                 select.setString(next++, type.name()); select.setObject(next++, id);
                 for (String candidate : entries) select.setString(next++, candidate);
-                select.setString(next++, value.strip().toLowerCase(java.util.Locale.ROOT));
+                select.setString(next++, value.trim().toLowerCase(java.util.Locale.ROOT));
                 if (after != null) select.setObject(next, after);
                 int count = 0;
                 try (ResultSet rows = select.executeQuery()) {

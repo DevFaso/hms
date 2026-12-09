@@ -6,7 +6,11 @@ import com.example.hms.model.empi.EmpiMasterIdentity;
 import com.example.hms.security.BlindIndex;
 import com.example.hms.security.index.EmpiAliasIndex;
 import jakarta.persistence.EntityManager;
-import java.util.*;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
 import org.springframework.dao.IncorrectResultSizeDataAccessException;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,7 +58,7 @@ public class EmpiPublicAliasLookupImpl implements EmpiPublicAliasLookup {
         while (found.size() < limit) {
             var query = entities.createQuery(SELECT + predicate + (after == null ? "" : " AND a.id > :after")
                 + " ORDER BY a.id", EmpiIdentityAlias.class).setParameter("type", type).setMaxResults(batch);
-            if (predicate.equals(PLAIN)) query.setParameter("value", value.strip().toLowerCase(Locale.ROOT));
+            if (predicate.equals(PLAIN)) query.setParameter("value", value.trim().toLowerCase(Locale.ROOT));
             if (predicate.equals(INDEXED)) query.setParameter("entries", EmpiAliasIndex.candidates(type, value));
             if (after != null) query.setParameter("after", after);
             var rows = query.getResultList();

@@ -13,6 +13,7 @@ class EmpiAliasQueryGuardTest {
         "(?i)(?:\\b[a-z]+\\.aliasValue(?!Bidx)\\s*(?:=|LIKE)|LOWER\\s*\\([^)]*aliasValue(?!Bidx)|ORDER BY[^,]*aliasValue(?!Bidx))");
     @Test void allAliasRepositoryQueriesUseTheEntryAndKeepThePrivateNamespaceExcluded() {
         for (Class<?> repository : new Class<?>[] {EmpiIdentityAliasRepository.class, EmpiMasterIdentityRepository.class}) {
+            assertThat(com.example.hms.repository.empi.EmpiPublicAliasLookup.class.isAssignableFrom(repository)).isTrue();
             for (var method : repository.getDeclaredMethods()) {
                 var query = method.getAnnotation(Query.class);
                 if (query != null) assertThat(VALUE_COMPARISON.matcher(query.value()).find()).as(method.toString()).isFalse();
