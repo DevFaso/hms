@@ -4,6 +4,7 @@ import com.example.hms.enums.empi.EmpiAliasType;
 import com.example.hms.model.empi.EmpiIdentityAlias;
 import com.example.hms.model.empi.EmpiMasterIdentity;
 import com.example.hms.security.BlindIndex;
+import com.example.hms.security.EncryptedIdentifierConverter;
 import com.example.hms.security.index.EmpiAliasIndex;
 import jakarta.persistence.EntityManager;
 import java.util.LinkedHashMap;
@@ -27,8 +28,10 @@ public class EmpiPublicAliasLookupImpl implements EmpiPublicAliasLookup {
     private static final String PLAIN_NEXT = SELECT + PLAIN + " AND a.id > :after ORDER BY a.id";
     private static final String INDEXED_FIRST = SELECT + INDEXED + " ORDER BY a.id";
     private static final String INDEXED_NEXT = SELECT + INDEXED + " AND a.id > :after ORDER BY a.id";
-    private static final String LEGACY_SELECT = "SELECT a.id, a.masterIdentity.id, a.aliasValue FROM EmpiIdentityAlias a"
-        + " WHERE a.aliasType = :type AND a.nationalUniqueIdPatientId IS NULL AND a.aliasValueBidx IS NULL";
+    private static final EncryptedIdentifierConverter CONVERTER = new EncryptedIdentifierConverter();
+    private static final String LEGACY_SELECT = "SELECT CAST(a.id AS varchar), CAST(a.master_identity_id AS varchar), a.alias_value FROM empi.identity_aliases a"
+        + " WHERE a.alias_type = :type AND a.national_unique_id_patient_id IS NULL AND a.alias_value_bidx IS NULL"
+        + " AND (UPPER(TRIM(a.alias_value)) = :canonical OR a.alias_value LIKE 'gcm1:%' OR a.alias_value LIKE 'gcm2:%')";
     private static final String LEGACY_FIRST = LEGACY_SELECT + " ORDER BY a.id";
     private static final String LEGACY_NEXT = LEGACY_SELECT + " AND a.id > :after ORDER BY a.id";
     private final EntityManager entities;
@@ -86,15 +89,17 @@ public class EmpiPublicAliasLookupImpl implements EmpiPublicAliasLookup {
         UUID after = null;
         while (found.size() < limit) {
             // Scalars keep a long legacy pass out of the caller's persistence context.
-            var query = entities.createQuery(after == null ? LEGACY_FIRST : LEGACY_NEXT, Object[].class)
-                .setParameter("type", type).setMaxResults(PAGE);
+            var query = entities.createNativeQuery(after == null ? LEGACY_FIRST : LEGACY_NEXT, Object[].class)
+                .setParameter("canonical", BlindIndex.normalise(BlindIndex.Label.EMPI_ALIAS, value))
+                .setParameter("type", type.name()).setMaxResults(PAGE);
             if (after != null) query.setParameter("after", after);
-            var rows = query.getResultList();
-            for (Object[] row : rows) {
-                UUID key = (UUID) row[identities ? 1 : 0];
-                if (found.containsKey(key) || !EmpiAliasIndex.same((String) row[2], value)) continue;
+            List<?> rows = query.getResultList();
+            for (Object record : rows) {
+                Object[] row = (Object[]) record;
+                UUID key = UUID.fromString((String) row[identities ? 1 : 0]);
+                if (found.containsKey(key) || !EmpiAliasIndex.same(CONVERTER.readSearchCandidate((String) row[2]), value)) continue;
                 var matches = entities.createQuery(SELECT + " AND a.id = :id", EmpiIdentityAlias.class)
-                    .setParameter("type", type).setParameter("id", row[0]).setMaxResults(1).getResultList();
+                    .setParameter("type", type).setParameter("id", UUID.fromString((String) row[0])).setMaxResults(1).getResultList();
                 for (var match : matches) {
                     if (EmpiAliasIndex.same(match.getAliasValue(), value)) {
                         found.putIfAbsent(identities ? match.getMasterIdentity().getId() : match.getId(), match);
@@ -103,7 +108,7 @@ public class EmpiPublicAliasLookupImpl implements EmpiPublicAliasLookup {
                 if (found.size() == limit) return;
             }
             if (rows.size() < PAGE) return;
-            after = (UUID) rows.getLast()[0];
+            after = UUID.fromString((String) ((Object[]) rows.getLast())[0]);
         }
     }
 

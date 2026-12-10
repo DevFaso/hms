@@ -49,21 +49,36 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
         """)
     List<Patient> findByNationalUniqueIdHashInScope(@Param("hash") String hash);
 
-    @Query("SELECT CASE WHEN COUNT(p) > 0 THEN true ELSE false END FROM Patient p "
-        + "WHERE p.nationalUniqueIdHash = :hash AND (:exclude IS NULL OR p.id <> :exclude)")
-    boolean existsOtherNationalUniqueIdHash(@Param("hash") String hash, @Param("exclude") UUID exclude);
-
-    /** Rows predating the independent index key are compared after conversion, within this scope. */
     @Query("""
         SELECT DISTINCT p FROM PatientHospitalRegistration r JOIN r.patient p
-        WHERE p.nationalUniqueId IS NOT NULL AND r.active = true
-          AND (p.nationalUniqueIdHash IS NULL OR LENGTH(p.nationalUniqueIdHash) = 64)
+        WHERE p.id = :id AND r.active = true
           AND (:#{@tenantContext.isGlobalView()} = true OR (
             :#{@tenantContext.hasHospitalScope()} = true AND (
               p.hospitalId IN :#{@tenantContext.effectiveHospitalIdsOrNone()}
               OR r.hospital.id IN :#{@tenantContext.effectiveHospitalIdsOrNone()})))
         """)
-    List<Patient> findLegacyNationalIdCandidatesInScope();
+    List<Patient> findNationalIdPatientInScope(@Param("id") UUID id);
+
+    @Query("SELECT CASE WHEN COUNT(p) > 0 THEN true ELSE false END FROM Patient p "
+        + "WHERE p.nationalUniqueIdHash = :hash AND (:exclude IS NULL OR p.id <> :exclude)")
+    boolean existsOtherNationalUniqueIdHash(@Param("hash") String hash, @Param("exclude") UUID exclude);
+
+    /** Raw scoped candidates: a damaged historical value cannot abort hydration of an entire page. */
+    @Query(value = """
+        SELECT CAST(p.id AS varchar), p.national_unique_id FROM clinical.patients p
+        WHERE p.national_unique_id IS NOT NULL
+          AND (p.national_unique_id_hash IS NULL OR
+               (LENGTH(p.national_unique_id_hash) = 64 AND p.national_unique_id_hash NOT LIKE '%.%'))
+          AND (:firstPage = true OR p.id > :after)
+          AND EXISTS (SELECT 1 FROM clinical.patient_hospital_registrations r
+              WHERE r.patient_id = p.id AND r.is_active = true
+                AND (:#{@tenantContext.isGlobalView()} = true OR
+                    (:#{@tenantContext.hasHospitalScope()} = true AND
+                    (p.hospital_id IN (:#{@tenantContext.effectiveHospitalIdsOrNone()})
+                    OR r.hospital_id IN (:#{@tenantContext.effectiveHospitalIdsOrNone()})))))
+        ORDER BY p.id LIMIT 200
+        """, nativeQuery = true)
+    List<Object[]> findLegacyNationalIdCandidatesInScope(@Param("after") UUID after, @Param("firstPage") boolean firstPage);
 
     // -- QA D924/D942/D943: the stored side of every name and phone comparison --
     // Folded exactly like PatientMatchKeys folds the typed side: names

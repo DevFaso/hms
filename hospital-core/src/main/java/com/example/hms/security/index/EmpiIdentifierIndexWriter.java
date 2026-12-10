@@ -37,7 +37,8 @@ public final class EmpiIdentifierIndexWriter {
         + " WHERE p.id = ? AND p.national_unique_id_hash IS NOT DISTINCT FROM ?))";
     private static final String HELD_SELECT = "SELECT id, alias_value FROM empi.identity_aliases WHERE alias_type = ? AND id <> ?"
         + " AND national_unique_id_patient_id IS NULL"
-        + " AND (alias_value_bidx = ANY (?) OR alias_value_bidx IS NULL OR LOWER(alias_value) = ?)";
+        + " AND (alias_value_bidx = ANY (?) OR (alias_value_bidx IS NULL AND (alias_value LIKE 'gcm1:%' OR alias_value LIKE 'gcm2:%'))"
+        + " OR UPPER(TRIM(alias_value)) = ?)";
     private static final String HELD_FIRST = HELD_SELECT + " ORDER BY id LIMIT 200";
     private static final String HELD_NEXT = HELD_SELECT + " AND id > ? ORDER BY id LIMIT 200";
 
@@ -106,7 +107,8 @@ public final class EmpiIdentifierIndexWriter {
         var entries = EmpiAliasIndex.candidates(type, value);
         if (entries.isEmpty()) return false;
         if (connection.getMetaData().getDatabaseProductName().equals("PostgreSQL")) {
-            try (PreparedStatement lock = connection.prepareStatement("SELECT pg_advisory_xact_lock(732104322)")) {
+            try (PreparedStatement lock = connection.prepareStatement("SELECT pg_advisory_xact_lock(732104322, ?)")) {
+                lock.setInt(1, (type.name() + ":" + BlindIndex.normalise(BlindIndex.Label.EMPI_ALIAS, value)).hashCode());
                 lock.execute();
             }
         }
@@ -125,13 +127,13 @@ public final class EmpiIdentifierIndexWriter {
             try (PreparedStatement select = connection.prepareStatement(after == null ? HELD_FIRST : HELD_NEXT)) {
                 select.setString(1, type.name()); select.setObject(2, id);
                 select.setArray(3, candidates);
-                select.setString(4, value.trim().toLowerCase(java.util.Locale.ROOT));
+                select.setString(4, BlindIndex.normalise(BlindIndex.Label.EMPI_ALIAS, value));
                 if (after != null) select.setObject(5, after);
                 int count = 0;
                 try (ResultSet rows = select.executeQuery()) {
                     while (rows.next()) {
                         count++; after = rows.getObject(1, UUID.class);
-                        if (EmpiAliasIndex.same(CONVERTER.convertToEntityAttribute(rows.getString(2)), value)) return true;
+                        if (EmpiAliasIndex.same(CONVERTER.readSearchCandidate(rows.getString(2)), value)) return true;
                     }
                 }
                 if (count < 200) return false;
