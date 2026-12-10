@@ -118,7 +118,8 @@ public final class BlindIndex {
         USER_NAME_PART("user.name.part", Form.NAME_PART, false),
         RECOVERY_CONTACT_EMAIL("recovery-contact.email", Form.EMAIL, false),
         RECOVERY_CONTACT_PHONE("recovery-contact.phone", Form.PHONE_INTERNATIONAL, false),
-        OTP_PHONE("otp.phone", Form.PHONE_INTERNATIONAL, false);
+        OTP_PHONE("otp.phone", Form.PHONE_INTERNATIONAL, false),
+        OTP_PHONE_NATIONAL("otp.phone-national", Form.CODE, false);
 
         private final String text;
         private final Form form;

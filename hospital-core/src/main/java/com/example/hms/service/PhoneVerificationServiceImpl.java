@@ -145,7 +145,7 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
             throw new BusinessException("phoneVerification.limitReached");
         }
         List<PhoneOtpChallenge> active = challengeRepository
-            .findByPhoneNumberAndPurposeAndConsumedFalse(phone, purpose);
+            .findByPhoneNumberAndPurposeAndConsumedFalse(phone, purpose, LocalDateTime.now(clock));
         boolean withinCooldown = active.stream()
             .anyMatch(c -> c.getCreatedAt() != null
                 && c.getCreatedAt().isAfter(LocalDateTime.now(clock).minusSeconds(RESEND_COOLDOWN_SECONDS)));

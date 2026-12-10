@@ -212,6 +212,7 @@ class BlindIndexTest {
         pinned.put(Label.RECOVERY_CONTACT_EMAIL, "recovery-contact.email");
         pinned.put(Label.RECOVERY_CONTACT_PHONE, "recovery-contact.phone");
         pinned.put(Label.OTP_PHONE, "otp.phone");
+        pinned.put(Label.OTP_PHONE_NATIONAL, "otp.phone-national");
         assertThat(pinned).as("a new label is pinned here too").containsOnlyKeys(Label.values());
         pinned.forEach((label, text) -> assertThat(label.text()).as(label.name()).isEqualTo(text));
         assertThat(new HashSet<>(pinned.values())).as("no two labels share a text").hasSize(pinned.size());

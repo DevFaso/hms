@@ -152,21 +152,22 @@ class KeyRingRotationPostgresIT {
             .as("every @Convert field of EncryptedStringConverter or EncryptedIdentifierConverter is a registry column")
             .hasSize((int) annotated);
         assertThat(columns).filteredOn(c -> c.shape() == EncryptedColumn.Shape.SEALED_JSON)
-            .hasSize((int) annotatedFields("SealedJsonListConverter"));
+            .hasSize((int) (annotatedFields("SealedJsonListConverter")
+                + annotatedFields("SealedIdentifierJsonListConverter")));
         assertThat(columns).filteredOn(c -> c.family() == EncryptedColumn.Family.TOTP)
             .hasSize((int) annotatedFields("TotpSecretEncryptor"));
     }
 
     private static long annotatedFields(String converter) throws IOException {
-        // Any spelling of the annotation (qualified or not), in entity classes only: a Javadoc mention
-        // elsewhere is not a field.
+        // Any spelling of the annotation (qualified or not), in mapped entities and embeddables:
+        // collection elements are encrypted fields too; a Javadoc mention elsewhere is not a field.
         Pattern annotation = Pattern.compile("@(?:jakarta\\.persistence\\.)?Convert\\([^)]*\\b" + converter
             + "\\.class[^)]*\\)");
         long count = 0;
         try (Stream<Path> files = Files.walk(Paths.get("src/main/java"))) {
             for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
                 String source = Files.readString(file, StandardCharsets.UTF_8);
-                if (!source.contains("@Entity")) {
+                if (!source.contains("@Entity") && !source.contains("@Embeddable")) {
                     continue;
                 }
                 Matcher matcher = annotation.matcher(source);

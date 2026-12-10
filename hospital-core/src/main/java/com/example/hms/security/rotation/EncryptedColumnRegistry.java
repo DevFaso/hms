@@ -109,6 +109,21 @@ public class EncryptedColumnRegistry {
 
     private static void collectAttribute(String entityName, String idColumn, String path, AttributeMapping attribute,
                                          Map<String, EncryptedColumn> found, Set<String> skipped) {
+        if (attribute instanceof org.hibernate.metamodel.mapping.PluralAttributeMapping plural
+                && plural.getElementDescriptor() instanceof EmbeddableValuedModelPart element) {
+            // Collection rows need their own stable key; the owning plan id is not unique per element.
+            String[] rowKey = new String[1];
+            element.getEmbeddableTypeDescriptor().forEachAttributeMapping(nested -> {
+                if (nested.getAttributeName().equals("encryptionRowId") && nested instanceof BasicValuedModelPart basic) {
+                    rowKey[0] = basic.getSelectionExpression();
+                }
+            });
+            if (rowKey[0] != null) {
+                element.getEmbeddableTypeDescriptor().forEachAttributeMapping(nested ->
+                    collectAttribute(entityName, rowKey[0], path + "." + nested.getAttributeName(), nested, found, skipped));
+            }
+            return;
+        }
         if (attribute instanceof EmbeddableValuedModelPart embedded) {
             embedded.getEmbeddableTypeDescriptor().forEachAttributeMapping(nested ->
                 collectAttribute(entityName, idColumn, path + "." + nested.getAttributeName(), nested, found,
@@ -127,7 +142,7 @@ public class EncryptedColumnRegistry {
         // A subclass counts: EncryptedIdentifierConverter writes the same ciphertext, behind its switch.
         if (EncryptedStringConverter.class.isAssignableFrom(converter)) {
             family = EncryptedColumn.Family.FIELD;
-        } else if (SealedJsonListConverter.class.equals(converter)) {
+        } else if (SealedJsonListConverter.class.isAssignableFrom(converter)) {
             family = EncryptedColumn.Family.FIELD;
             shape = EncryptedColumn.Shape.SEALED_JSON;
         } else if (TotpSecretEncryptor.class.equals(converter)) {
