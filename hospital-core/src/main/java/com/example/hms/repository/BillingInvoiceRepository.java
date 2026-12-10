@@ -2,6 +2,11 @@ package com.example.hms.repository;
 
 import com.example.hms.enums.InvoiceStatus;
 import com.example.hms.model.BillingInvoice;
+import com.example.hms.security.BlindIndex;
+import com.example.hms.security.BlindIndex.Label;
+import com.example.hms.security.index.PatientIndexReads;
+import com.example.hms.security.index.PatientSearchTerms;
+import com.example.hms.utility.PatientMatchKeys;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -11,6 +16,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -39,9 +45,24 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
     @EntityGraph(attributePaths = {"patient", "hospital"})
     Page<BillingInvoice> findByHospital_Id(UUID hospitalId, Pageable pageable);
     
-        // Find invoices by patient email
-        @Query("SELECT bi FROM BillingInvoice bi WHERE LOWER(bi.patient.email) = LOWER(CAST(:email AS string))")
-        List<BillingInvoice> findByPatientEmail(@Param("email") String email);
+    // -- Invoices by the patient's e-mail address --
+    // Read through the patient's blind-index entry when patients are read through their indexes
+    // (PatientIndexReads.on()), by comparing the column as before otherwise.
+
+    @Query("SELECT bi FROM BillingInvoice bi WHERE LOWER(bi.patient.email) = LOWER(CAST(:email AS string))")
+    List<BillingInvoice> plainFindByPatientEmail(@Param("email") String email);
+
+    @Query("SELECT bi FROM BillingInvoice bi WHERE bi.patient.emailBidx IN :entries")
+    List<BillingInvoice> indexedFindByPatientEmail(@Param("entries") Collection<String> entries);
+
+    /** The invoices of the patients at this e-mail address, in any letter case. */
+    default List<BillingInvoice> findByPatientEmail(String email) {
+        if (PatientIndexReads.on()) {
+            List<String> entries = BlindIndex.candidates(Label.PATIENT_EMAIL, email);
+            return entries.isEmpty() ? List.of() : indexedFindByPatientEmail(entries);
+        }
+        return plainFindByPatientEmail(email);
+    }
     
     
         // Find invoices by hospital name
@@ -134,7 +155,27 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
         + " OR " + PatientRepository.PRIMARY_PHONE_DIGITS + " LIKE :phonePattern"
         + " OR " + PatientRepository.SECONDARY_PHONE_DIGITS + " LIKE :phonePattern)\n";
 
-    @Query(value = """
+    /**
+     * {@link #TERM_MATCH} read through the patients' indexes ({@code :terms}, a
+     * {@link PatientSearchTerms}): the invoice number, the visit code, the record number and the birth
+     * date as before; the patient's name by the start of its words, the e-mail address typed whole, and
+     * a phone number by its national digits. No patient column is compared.
+     */
+    String INDEXED_TERM_MATCH = """
+           AND ((CAST(:query AS String) IS NULL AND CAST(:dob AS String) IS NULL
+                 AND CAST(:phonePattern AS String) IS NULL)
+                OR LOWER(bi.invoiceNumber) LIKE :query
+                OR """ + PatientSearchTerms.NAME_HELD_BY_P + """
+                OR p.emailBidx IN :#{#terms.emails}
+                OR LOWER(enc.code) LIKE :query
+                OR EXISTS (SELECT 1 FROM PatientHospitalRegistration r
+                           WHERE r.patient.id = bi.patient.id AND r.hospital.id = bi.hospital.id AND LOWER(r.mrn) LIKE :query)
+                OR CAST(p.dateOfBirth AS string) = :dob
+                OR p.phonePrimarySub8Bidx IN :#{#terms.phones}
+                OR p.phoneSecondarySub8Bidx IN :#{#terms.phones})
+           """;
+
+    String FILTERED_SELECT = """
            SELECT bi FROM BillingInvoice bi
            LEFT JOIN FETCH bi.patient p
            LEFT JOIN FETCH bi.hospital h
@@ -144,8 +185,9 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
            AND (:statuses IS NULL OR bi.status IN :statuses)
            AND (CAST(:fromDate AS LocalDate) IS NULL OR bi.invoiceDate >= :fromDate)
            AND (CAST(:toDate AS LocalDate) IS NULL OR bi.invoiceDate <= :toDate)
-           """ + TERM_MATCH,
-           countQuery = """
+           """;
+
+    String FILTERED_COUNT = """
            SELECT COUNT(bi) FROM BillingInvoice bi
            LEFT JOIN bi.patient p
            LEFT JOIN bi.encounter enc
@@ -154,9 +196,12 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
            AND (:statuses IS NULL OR bi.status IN :statuses)
            AND (CAST(:fromDate AS LocalDate) IS NULL OR bi.invoiceDate >= :fromDate)
            AND (CAST(:toDate AS LocalDate) IS NULL OR bi.invoiceDate <= :toDate)
-           """ + TERM_MATCH)
+           """;
+
+    /** The list search by comparing the patient's columns: the query it always was. */
+    @Query(value = FILTERED_SELECT + TERM_MATCH, countQuery = FILTERED_COUNT + TERM_MATCH)
     @SuppressWarnings("java:S107")
-    Page<BillingInvoice> findAllWithFilters(
+    Page<BillingInvoice> plainFindAllWithFilters(
         @Param("patientId") UUID patientId,
         @Param("hospitalId") UUID hospitalId,
         @Param("statuses") List<InvoiceStatus> statuses,
@@ -167,6 +212,49 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
         @Param("phonePattern") String phonePattern,
         Pageable pageable
     );
+
+    /** The list search through the patients' indexes ({@link #INDEXED_TERM_MATCH}). */
+    @Query(value = FILTERED_SELECT + INDEXED_TERM_MATCH, countQuery = FILTERED_COUNT + INDEXED_TERM_MATCH)
+    @SuppressWarnings("java:S107")
+    Page<BillingInvoice> indexedFindAllWithFilters(
+        @Param("patientId") UUID patientId,
+        @Param("hospitalId") UUID hospitalId,
+        @Param("statuses") List<InvoiceStatus> statuses,
+        @Param("fromDate") LocalDate fromDate,
+        @Param("toDate") LocalDate toDate,
+        @Param("query") String query,
+        @Param("dob") String dob,
+        @Param("phonePattern") String phonePattern,
+        @Param("terms") PatientSearchTerms terms,
+        Pageable pageable
+    );
+
+    /**
+     * The invoice list, filtered and searched (QA D1310).
+     *
+     * <p>When patients are read through their indexes ({@link PatientIndexReads#on()}) the term finds a
+     * patient by the start of the words of the name, by the whole e-mail address, and a number by its
+     * national digits ({@link #INDEXED_TERM_MATCH}); otherwise the columns are compared, as before.
+     * Either way the hospital and the other filters are conditions of the one statement that reads the
+     * invoices, and the database pages it.
+     *
+     * @param query        the lower-cased term inside {@code %…%}
+     * @param phonePattern built by {@code PatientMatchKeys.phoneContainsPattern}
+     */
+    @SuppressWarnings("java:S107")
+    default Page<BillingInvoice> findAllWithFilters(UUID patientId, UUID hospitalId, List<InvoiceStatus> statuses,
+                                                    LocalDate fromDate, LocalDate toDate, String query, String dob,
+                                                    String phonePattern, Pageable pageable) {
+        if (PatientIndexReads.on()) {
+            String term = PatientMatchKeys.containsPatternTerm(query);
+            PatientSearchTerms terms = PatientSearchTerms.of(term, term,
+                PatientMatchKeys.containsPatternTerm(phonePattern));
+            return indexedFindAllWithFilters(patientId, hospitalId, statuses, fromDate, toDate, query, dob,
+                phonePattern, terms, pageable);
+        }
+        return plainFindAllWithFilters(patientId, hospitalId, statuses, fromDate, toDate, query, dob, phonePattern,
+            pageable);
+    }
 
     /** The list search by a term only (no birth date or phone routing): the callers before QA D1310. */
     default Page<BillingInvoice> findAllWithFilters(UUID patientId, UUID hospitalId, List<InvoiceStatus> statuses,

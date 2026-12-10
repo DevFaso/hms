@@ -31,9 +31,6 @@ public final class AppointmentSpecification {
     private static final String APPOINTMENT_DATE = "appointmentDate";
     private static final String START_TIME = "startTime";
     private static final String END_TIME = "endTime";
-    private static final String FIRST_NAME = "firstName";
-    private static final String LAST_NAME = "lastName";
-    private static final String EMAIL = "email";
     private static final String NAME = "name";
     private static final String REASON = "reason";
     private static final String NOTES = "notes";
@@ -150,7 +147,7 @@ public final class AppointmentSpecification {
         List<Predicate> predicates = new ArrayList<>();
         JoinBundle joins = prepareJoinBundle(filter, root);
 
-        addPatientPredicates(filter, cb, predicates, joins);
+        addPatientPredicates(filter, cb, predicates, joins, query);
         addStaffPredicates(filter, cb, predicates, joins, query);
         addHospitalPredicate(filter, cb, predicates, joins);
         addSearchPredicates(filter, cb, predicates, joins, root, query);
@@ -195,17 +192,17 @@ public final class AppointmentSpecification {
     private static void addPatientPredicates(AppointmentFilterDTO filter,
                                              jakarta.persistence.criteria.CriteriaBuilder cb,
                                              List<Predicate> predicates,
-                                             JoinBundle joins) {
+                                             JoinBundle joins,
+                                             jakarta.persistence.criteria.CriteriaQuery<?> query) {
         if (hasText(filter.getPatientEmail()) && joins.patientUserJoin() != null) {
             predicates.add(UserIdentifierPredicates.emailMatches(cb, joins.patientUserJoin(), filter.getPatientEmail()));
         }
 
         if (hasText(filter.getPatientName()) && joins.patientJoin() != null) {
-            String like = like(filter.getPatientName());
-            predicates.add(cb.or(
-                cb.like(cb.lower(joins.patientJoin().get(FIRST_NAME)), like),
-                cb.like(cb.lower(joins.patientJoin().get(LAST_NAME)), like)
-            ));
+            // The patient's name, e-mail address and phone numbers: matched as PatientIdentifierPredicates
+            // says, through the blind indexes once patients are read through them.
+            predicates.add(PatientIdentifierPredicates.nameMatches(cb, query, joins.patientJoin(),
+                filter.getPatientName()));
         }
     }
 
@@ -250,9 +247,9 @@ public final class AppointmentSpecification {
         searchPredicates.add(cb.like(cb.lower(root.get(NOTES)), localLike));
 
         if (joins.patientJoin() != null) {
-            searchPredicates.add(cb.like(cb.lower(joins.patientJoin().get(FIRST_NAME)), localLike));
-            searchPredicates.add(cb.like(cb.lower(joins.patientJoin().get(LAST_NAME)), localLike));
-            addPatientIdentifierPredicates(filter.getSearch().trim(), cb, searchPredicates, joins.patientJoin(), localLike);
+            searchPredicates.add(PatientIdentifierPredicates.nameMatches(cb, query, joins.patientJoin(),
+                filter.getSearch()));
+            addPatientIdentifierPredicates(filter.getSearch().trim(), cb, searchPredicates, joins.patientJoin());
             if (query != null) {
                 searchPredicates.add(mrnAtTheAppointmentsHospital(cb, query, root, joins.patientJoin(), localLike));
             }
@@ -274,9 +271,6 @@ public final class AppointmentSpecification {
         }
     }
 
-    /** The characters a stored phone may carry that {@code PatientMatchKeys.DIGITS_SQL_OPEN} strips. */
-    private static final List<String> PHONE_SEPARATORS = List.of(" ", "+", "-", ".", "(", ")", "/");
-
     /**
      * QA D1310 class (round 28): a free-text search box that finds a patient
      * by name only. The appointment list's search now reads the term as the
@@ -286,18 +280,15 @@ public final class AppointmentSpecification {
     private static void addPatientIdentifierPredicates(String term,
                                                        jakarta.persistence.criteria.CriteriaBuilder cb,
                                                        List<Predicate> searchPredicates,
-                                                       Join<Appointment, Patient> patient,
-                                                       String localLike) {
-        searchPredicates.add(cb.like(cb.lower(patient.get(EMAIL)), localLike));
+                                                       Join<Appointment, Patient> patient) {
+        searchPredicates.add(PatientIdentifierPredicates.emailMatches(cb, patient, term));
         LocalDate birthDate = com.example.hms.utility.PatientMatchKeys.birthDate(term);
         if (birthDate != null) {
             searchPredicates.add(cb.equal(patient.get("dateOfBirth"), birthDate));
             return;
         }
         if (com.example.hms.utility.PatientMatchKeys.looksLikePhone(term)) {
-            String phone = com.example.hms.utility.PatientMatchKeys.phoneContainsPattern(term);
-            searchPredicates.add(cb.like(digitsOf(cb, patient.get("phoneNumberPrimary")), phone));
-            searchPredicates.add(cb.like(digitsOf(cb, patient.get("phoneNumberSecondary")), phone));
+            searchPredicates.add(PatientIdentifierPredicates.phoneMatches(cb, patient, term));
         }
     }
 
@@ -320,16 +311,6 @@ public final class AppointmentSpecification {
             cb.equal(r.get(HOSPITAL), root.get(HOSPITAL)),
             cb.like(cb.lower(r.get("mrn")), localLike));
         return cb.exists(registration);
-    }
-
-    /** A stored phone reduced to its digits, the same separators as the shared SQL. */
-    private static jakarta.persistence.criteria.Expression<String> digitsOf(
-            jakarta.persistence.criteria.CriteriaBuilder cb, jakarta.persistence.criteria.Expression<String> phone) {
-        jakarta.persistence.criteria.Expression<String> digits = phone;
-        for (String separator : PHONE_SEPARATORS) {
-            digits = cb.function("REPLACE", String.class, digits, cb.literal(separator), cb.literal(""));
-        }
-        return digits;
     }
 
     private record JoinBundle(Join<Appointment, Patient> patientJoin,

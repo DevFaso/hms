@@ -105,7 +105,12 @@ class PatientMatchKeysGuardTest {
                     String flat = q.value().replaceAll("\\s+", " ");
                     boolean aboutPatients = java.util.regex.Pattern
                         .compile("(FROM|JOIN) Patient p\\b|\\.patient p\\b|\\.patient\\.firstName").matcher(flat).find();
-                    boolean comparesAName = flat.contains("firstName")
+                    // A query that matches the patient through the name search tokens compares no name
+                    // column of the patient (BlindIndexQueryGuardTest); the tokens cover the middle name.
+                    boolean patientFirstName = java.util.regex.Pattern
+                        .compile("(?<![\\w.])(p|pt)\\.firstName|\\.patient\\.firstName").matcher(flat).find();
+                    boolean throughTokens = flat.contains("PatientSearchToken") && !patientFirstName;
+                    boolean comparesAName = flat.contains("firstName") && !throughTokens
                         && (flat.toUpperCase().contains(" LIKE ") || flat.toUpperCase().contains("= LOWER("));
                     if (!aboutPatients || !comparesAName) {
                         continue;

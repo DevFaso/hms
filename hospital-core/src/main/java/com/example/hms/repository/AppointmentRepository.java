@@ -1,6 +1,9 @@
 package com.example.hms.repository;
 
 import com.example.hms.model.Appointment;
+import com.example.hms.security.BlindIndex;
+import com.example.hms.security.BlindIndex.Label;
+import com.example.hms.security.index.PatientIndexReads;
 import com.example.hms.security.index.UserSearchIndex;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -11,6 +14,7 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -32,12 +36,42 @@ public interface AppointmentRepository extends JpaRepository<Appointment, UUID>,
     @Query("UPDATE Appointment a SET a.reminderSentAt = :now WHERE a.id = :id AND a.reminderSentAt IS NULL")
     int claimReminder(@Param("id") UUID id, @Param("now") LocalDateTime now);
 
-    // Custom queries for flexible appointment lookup
+    // -- Appointments by the patient's e-mail address or phone number --
+    // Read through the patient's blind-index entries when patients are read through their indexes
+    // (PatientIndexReads.on()), by comparing the columns as before otherwise: the queries named
+    // plain…, which nothing but the default method next to each one calls (BlindIndexQueryGuardTest).
+    // The hospital condition is part of each statement, and nothing is capped.
+
     @Query("SELECT a FROM Appointment a WHERE LOWER(a.patient.email) = LOWER(CAST(:email AS string))")
-    List<Appointment> findByPatientEmail(@Param("email") String email);
+    List<Appointment> plainFindByPatientEmail(@Param("email") String email);
+
+    @Query("SELECT a FROM Appointment a WHERE a.patient.emailBidx IN :entries")
+    List<Appointment> indexedFindByPatientEmail(@Param("entries") Collection<String> entries);
+
+    /** The appointments of the patients at this e-mail address, in any letter case. */
+    default List<Appointment> findByPatientEmail(String email) {
+        if (PatientIndexReads.on()) {
+            List<String> entries = BlindIndex.candidates(Label.PATIENT_EMAIL, email);
+            return entries.isEmpty() ? List.of() : indexedFindByPatientEmail(entries);
+        }
+        return plainFindByPatientEmail(email);
+    }
 
     @Query("SELECT a FROM Appointment a WHERE LOWER(a.patient.email) = LOWER(CAST(:email AS string)) AND a.hospital.id = :hospitalId")
-    List<Appointment> findByPatientEmailAndHospitalId(@Param("email") String email, @Param("hospitalId") UUID hospitalId);
+    List<Appointment> plainFindByPatientEmailAndHospitalId(@Param("email") String email, @Param("hospitalId") UUID hospitalId);
+
+    @Query("SELECT a FROM Appointment a WHERE a.patient.emailBidx IN :entries AND a.hospital.id = :hospitalId")
+    List<Appointment> indexedFindByPatientEmailAndHospitalId(@Param("entries") Collection<String> entries,
+                                                             @Param("hospitalId") UUID hospitalId);
+
+    /** {@link #findByPatientEmail} among the appointments of one hospital. */
+    default List<Appointment> findByPatientEmailAndHospitalId(String email, UUID hospitalId) {
+        if (PatientIndexReads.on()) {
+            List<String> entries = BlindIndex.candidates(Label.PATIENT_EMAIL, email);
+            return entries.isEmpty() ? List.of() : indexedFindByPatientEmailAndHospitalId(entries, hospitalId);
+        }
+        return plainFindByPatientEmailAndHospitalId(email, hospitalId);
+    }
 
     /**
      * QA D942: the patient's primary number reduced to its digits, so a number
@@ -48,12 +82,51 @@ public interface AppointmentRepository extends JpaRepository<Appointment, UUID>,
         + "a.patient.phoneNumberPrimary" + com.example.hms.utility.PatientMatchKeys.DIGITS_SQL_CLOSE;
 
     @Query("SELECT a FROM Appointment a WHERE " + PATIENT_PHONE_DIGITS + " LIKE :phonePattern")
-    List<Appointment> findByPatientPhoneNumber(@Param("phonePattern") String phonePattern);
+    List<Appointment> plainFindByPatientPhoneNumber(@Param("phonePattern") String phonePattern);
+
+    @Query("SELECT a FROM Appointment a WHERE a.patient.phonePrimarySub8Bidx IN :entries")
+    List<Appointment> indexedFindByPatientPhoneNumber(@Param("entries") Collection<String> entries);
+
+    /**
+     * The appointments of the patients whose primary number has these digits.
+     *
+     * <p>Read through the index, the digits narrow the rows by the entry of the number's national
+     * digits, whatever its country: the caller compares the full numbers, as it always did.
+     *
+     * @param phonePattern {@code "%" + the eight national digits}, or all the digits of a shorter number
+     */
+    default List<Appointment> findByPatientPhoneNumber(String phonePattern) {
+        if (PatientIndexReads.on()) {
+            List<String> entries = phoneEntries(phonePattern);
+            return entries.isEmpty() ? List.of() : indexedFindByPatientPhoneNumber(entries);
+        }
+        return plainFindByPatientPhoneNumber(phonePattern);
+    }
 
     @Query("SELECT a FROM Appointment a WHERE " + PATIENT_PHONE_DIGITS + " LIKE :phonePattern"
         + " AND a.hospital.id = :hospitalId")
-    List<Appointment> findByPatientPhoneNumberAndHospitalId(@Param("phonePattern") String phonePattern,
-                                                            @Param("hospitalId") UUID hospitalId);
+    List<Appointment> plainFindByPatientPhoneNumberAndHospitalId(@Param("phonePattern") String phonePattern,
+                                                                 @Param("hospitalId") UUID hospitalId);
+
+    @Query("SELECT a FROM Appointment a WHERE a.patient.phonePrimarySub8Bidx IN :entries"
+        + " AND a.hospital.id = :hospitalId")
+    List<Appointment> indexedFindByPatientPhoneNumberAndHospitalId(@Param("entries") Collection<String> entries,
+                                                                   @Param("hospitalId") UUID hospitalId);
+
+    /** {@link #findByPatientPhoneNumber} among the appointments of one hospital. */
+    default List<Appointment> findByPatientPhoneNumberAndHospitalId(String phonePattern, UUID hospitalId) {
+        if (PatientIndexReads.on()) {
+            List<String> entries = phoneEntries(phonePattern);
+            return entries.isEmpty() ? List.of() : indexedFindByPatientPhoneNumberAndHospitalId(entries, hospitalId);
+        }
+        return plainFindByPatientPhoneNumberAndHospitalId(phonePattern, hospitalId);
+    }
+
+    /** The entries of the digits of {@code "%" + digits}; none for no pattern. */
+    private static List<String> phoneEntries(String phonePattern) {
+        return phonePattern == null ? List.of()
+            : BlindIndex.candidates(Label.PATIENT_PHONE_SUB8, phonePattern.replace("%", ""));
+    }
 
     @Query("SELECT a FROM Appointment a JOIN a.patient.hospitalRegistrations r WHERE r.mrn = :mrn")
     List<Appointment> findByPatientMrn(@Param("mrn") String mrn);

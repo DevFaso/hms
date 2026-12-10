@@ -80,13 +80,17 @@ class PatientFreeTextSearchGuardTest {
         int specifications = 0;
         for (Path file : files(MAIN.resolve("specification"))) {
             String source = SourceScan.stripComments(Files.readString(file, StandardCharsets.UTF_8));
-            if (!Pattern.compile("patient\\w*+\\(\\)\\.get\\(FIRST_NAME\\)|patient\\w*+\\.get\\(\"firstName\"\\)")
-                    .matcher(source).find()) {
+            // PatientIdentifierPredicates holds the comparisons themselves (through the blind indexes or on
+            // the columns); the search box is the specification that calls it, and that is what is read.
+            if (file.getFileName().toString().equals("PatientIdentifierPredicates.java")
+                    || !Pattern.compile("patient\\w*+\\(\\)\\.get\\(FIRST_NAME\\)|patient\\w*+\\.get\\(\"firstName\"\\)"
+                        + "|PatientIdentifierPredicates\\.nameMatches\\(").matcher(source).find()) {
                 continue;
             }
             specifications++;
             if (!source.contains("PatientMatchKeys.birthDate(") || !source.contains("PatientMatchKeys.looksLikePhone(")
-                    || !source.contains("phoneNumberPrimary")) {
+                    || !(source.contains("phoneNumberPrimary")
+                        || source.contains("PatientIdentifierPredicates.phoneMatches("))) {
                 nameOnly.add(file.getFileName().toString());
             }
         }
