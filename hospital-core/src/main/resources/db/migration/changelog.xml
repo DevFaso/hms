@@ -4449,6 +4449,12 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V534: prepare the EMPI identifier columns for encrypted values. -->
+    <changeSet id="V534-empi-identifier-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V534__empi_identifier_index.sql" relativeToChangelogFile="true"
+                 splitStatements="false" stripComments="true"/>
+    </changeSet>
+
     <!-- V535: prepare copied identifiers for encrypted values. -->
     <changeSet id="V535-denormalised-identifiers" author="hms-team" runOnChange="false">
         <sqlFile path="V535__denormalised_identifiers.sql" relativeToChangelogFile="true"

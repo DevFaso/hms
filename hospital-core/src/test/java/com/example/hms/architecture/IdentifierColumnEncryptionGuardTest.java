@@ -81,9 +81,9 @@ class IdentifierColumnEncryptionGuardTest {
     private static final Set<String> PENDING = Set.of(
         "Patient.firstName", "Patient.lastName", "Patient.middleName", "Patient.phoneNumberPrimary",
         "Patient.phoneNumberSecondary", "Patient.email", "PatientHospitalRegistration.mrn",
-        "PatientHospitalRegistration.patientFullName", "EmpiIdentityAlias.aliasValue",
+        "PatientHospitalRegistration.patientFullName",
         "Patient.city", "Patient.state", "Patient.zipCode",
-        "EmpiMasterIdentity.mrnSnapshot", // Found by this scan and ruled on: a patient's former city (as Patient.city), a readable copy of
+        // Found by this scan and ruled on: a patient's former city (as Patient.city), a readable copy of
         // staff e-mail addresses (as User.email), and a free-text number typed on a discharge summary,
         // which nothing holds to the facility's own.
         "PatientAddressHistory.city", "ReportDefinition.recipients", "FollowUpAppointmentEntry.phoneNumber");
@@ -305,6 +305,7 @@ class IdentifierColumnEncryptionGuardTest {
         allowed.put("PatientInsurance.policyNumberBidx", ONE_WAY);
         allowed.put("UserRecoveryContact.contactValueBidx", ONE_WAY);
         allowed.put("PhoneOtpChallenge.phoneNumberBidx", ONE_WAY);
+        allowed.put("EmpiIdentityAlias.aliasValueBidx", ONE_WAY);
         allowed.put("SmsDeliveryReceipt.recipientMasked", ONE_WAY);
         return allowed;
     }

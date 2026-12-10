@@ -83,9 +83,8 @@ public class EncryptionKeyHolder {
      * The legacy key ({@code app.encryption.key}), or {@code null} when it is not configured.
      *
      * <p><b>Not for encryption.</b> Encrypting and decrypting go through {@link EncryptedStringConverter},
-     * which takes the right key from the ring. This accessor exists for the one keyed lookup index that is
-     * derived from this key ({@link PatientNationalUniqueId}); {@code EncryptionCallSiteGuardTest} holds
-     * the list of callers.
+     * which takes the right key from the ring. Identifier indexes use the independent index key ring;
+     * this compatibility accessor has no production callers.
      */
     public static SecretKey getKey() {
         return RING_REF.get().legacyKey();

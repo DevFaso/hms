@@ -305,10 +305,22 @@ public class IdentifierIndexRebuildService {
             var otp = new ContactIdentifierIndexPass(jdbcTemplate, new TransactionTemplate(transactionManager),
                 ContactIdentifierIndexPass.Kind.OTP, (int) Math.max(0, contactAllowance - recovery.used()), scanCap, pass::pause);
             if (runs(ContactIdentifierIndexPass.Kind.OTP.table())) otp.run();
+            int empiAllowance = (int) Math.max(0, contactAllowance - recovery.used() - otp.used());
+            var national = new EmpiIdentifierIndexPass(jdbcTemplate, new TransactionTemplate(transactionManager),
+                com.example.hms.security.index.EmpiIdentifierIndexWriter.Kind.NATIONAL_ID,
+                empiAllowance, scanCap, pass::pause);
+            if (runs(com.example.hms.security.index.EmpiIdentifierIndexWriter.Kind.NATIONAL_ID.table())) national.run();
+            var aliases = new EmpiIdentifierIndexPass(jdbcTemplate, new TransactionTemplate(transactionManager),
+                com.example.hms.security.index.EmpiIdentifierIndexWriter.Kind.ALIAS,
+                (int) Math.max(0, empiAllowance - national.used()), scanCap, pass::pause);
+            if (runs(com.example.hms.security.index.EmpiIdentifierIndexWriter.Kind.ALIAS.table())) aliases.run();
             IdentifierIndexReport report = IdentifierIndexReport.of(pass.activeKeyId,
-                pass.cutShort || insurance.cutShort() || users.cutShort() || recovery.cutShort() || otp.cutShort(),
-                pass.unsettled > 0 || recovery.result().changedMeanwhile() > 0 || otp.result().changedMeanwhile() > 0,
-                List.of(pass.result(), coverage, users.result(), recovery.result(), otp.result()));
+                pass.cutShort || insurance.cutShort() || users.cutShort() || recovery.cutShort() || otp.cutShort()
+                    || national.cutShort() || aliases.cutShort(),
+                pass.unsettled > 0 || recovery.result().changedMeanwhile() > 0 || otp.result().changedMeanwhile() > 0
+                    || national.result().changedMeanwhile() > 0 || aliases.result().changedMeanwhile() > 0,
+                List.of(pass.result(), coverage, users.result(), recovery.result(), otp.result(), national.result(),
+                    aliases.result()));
             log.info("Identifier index rebuild: outcome={}, keyId={}, examined={}, indexed={}, changedMeanwhile={},"
                     + " unreadable={}, failed={}, conflicts={}", report.outcome(), report.activeKeyId(),
                 report.examined(), report.indexed(), report.changedMeanwhile(), report.unreadable(), report.failed(),

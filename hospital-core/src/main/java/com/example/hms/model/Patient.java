@@ -79,7 +79,7 @@ public class Patient extends BaseEntity implements TenantScoped {
     private String nationalUniqueId;
 
     @com.fasterxml.jackson.annotation.JsonIgnore
-    @Column(name = "national_unique_id_hash", length = 64)
+    @Column(name = "national_unique_id_hash", length = 76)
     private String nationalUniqueIdHash;
 
     @NotBlank @Size(max = 100)

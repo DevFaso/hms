@@ -86,6 +86,7 @@ public final class BlindIndex {
      */
     public enum Label {
         PATIENT_EMAIL("patient.email", Form.EMAIL, false),
+        PATIENT_NATIONAL_ID("patient.national-id", Form.CODE, false),
         /** A patient's phone number, primary or secondary: the whole number. */
         PATIENT_PHONE_E164("patient.phone.e164", Form.PHONE_INTERNATIONAL, false),
         /** A patient's phone number, primary or secondary: its eight national digits. */

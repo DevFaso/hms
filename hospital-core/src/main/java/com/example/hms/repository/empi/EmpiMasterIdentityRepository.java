@@ -13,7 +13,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-public interface EmpiMasterIdentityRepository extends JpaRepository<EmpiMasterIdentity, UUID> {
+public interface EmpiMasterIdentityRepository extends JpaRepository<EmpiMasterIdentity, UUID>, EmpiPublicAliasLookup {
 
     Optional<EmpiMasterIdentity> findByEmpiNumberIgnoreCase(String empiNumber);
 
@@ -64,8 +64,4 @@ public interface EmpiMasterIdentityRepository extends JpaRepository<EmpiMasterId
     @Query("SELECT i.status FROM EmpiMasterIdentity i WHERE i.id = :id")
     com.example.hms.enums.empi.EmpiIdentityStatus findStatusById(@Param("id") UUID id);
 
-    Optional<EmpiMasterIdentity> findByAliasesAliasTypeAndAliasesAliasValue(
-        com.example.hms.enums.empi.EmpiAliasType aliasType,
-        String aliasValue
-    );
 }

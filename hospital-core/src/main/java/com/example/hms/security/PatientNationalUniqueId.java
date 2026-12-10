@@ -2,18 +2,11 @@ package com.example.hms.security;
 
 import com.example.hms.exception.FieldBusinessException;
 
-import javax.crypto.Mac;
-import javax.crypto.SecretKey;
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
-import java.util.HexFormat;
+import java.util.List;
 
 /** The IU is optional identity data, never a numeric value or a public lookup token. */
 public final class PatientNationalUniqueId {
-    private static final String HMAC = "HmacSHA256";
     private static final String FIELD = "nationalUniqueId";
-    private static final byte[] LOOKUP_DOMAIN = "hms.patient.national-iu.lookup.v1".getBytes(StandardCharsets.UTF_8);
     private static final String MASK = "•••• •••• ";
 
     private PatientNationalUniqueId() {
@@ -36,20 +29,19 @@ public final class PatientNationalUniqueId {
     public static String fingerprint(String input) {
         String value = normalize(input);
         if (value == null) return null;
-        SecretKey master = EncryptionKeyHolder.getKey();
-        if (master == null) {
-            throw new FieldBusinessException(FIELD, "patient.iu.unavailable");
-        }
-        try {
-            // Separate this lookup key from the AES-GCM encryption operation.
-            Mac mac = Mac.getInstance(HMAC);
-            mac.init(new SecretKeySpec(master.getEncoded(), HMAC));
-            byte[] lookupKey = mac.doFinal(LOOKUP_DOMAIN);
-            mac.init(new SecretKeySpec(lookupKey, HMAC));
-            return HexFormat.of().formatHex(mac.doFinal(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (GeneralSecurityException ex) {
-            throw new FieldBusinessException(FIELD, "patient.iu.unavailable");
-        }
+        requireIndexKey();
+        return BlindIndex.of(BlindIndex.Label.PATIENT_NATIONAL_ID, value);
+    }
+
+    public static List<String> candidates(String input) {
+        String value = normalize(input);
+        if (value == null) return List.of();
+        requireIndexKey();
+        return BlindIndex.candidates(BlindIndex.Label.PATIENT_NATIONAL_ID, value);
+    }
+
+    private static void requireIndexKey() {
+        if (!BlindIndex.isConfigured()) throw new FieldBusinessException(FIELD, "patient.iu.unavailable");
     }
 
     public static String masked(String input) {
@@ -65,7 +57,7 @@ public final class PatientNationalUniqueId {
     /** Reasons remain human-authored; identifier-like values never enter the audit payload. */
     public static String auditReason(String reason) {
         if (reason == null) return null;
-        return redactNumbers(redactHashes(reason)).trim();
+        return redactNumbers(redactHashes(reason.replaceAll("[A-Za-z0-9_-]{1,32}\\.[A-Za-z0-9_-]{43}", "[redacted]"))).trim();
     }
 
     private static String redactHashes(String reason) {

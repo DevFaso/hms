@@ -41,10 +41,13 @@ class PatientNationalUniqueIdServiceTest {
     private final RequiredAuditEventLogPort audit = mock(RequiredAuditEventLogPort.class);
     private final PatientNationalUniqueIdService service = new PatientNationalUniqueIdService(patients, roles, em, aliases, auditProvider);
     private SecretKey priorKey;
+    private com.example.hms.security.crypto.EncryptionKeyRing priorIndex;
 
     @BeforeEach
     void setup() {
         priorKey = EncryptionKeyHolder.getKeyForTesting();
+        priorIndex = BlindIndexKeyHolder.getRing();
+        BlindIndexKeyHolder.setRingForTesting(com.example.hms.security.index.IndexTestKeys.single());
         EncryptionKeyHolder.setKeyForTesting(new SecretKeySpec(new byte[32], "AES"));
         var authorities = List.of(new SimpleGrantedAuthority("ROLE_RECEPTIONIST"));
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
@@ -54,7 +57,7 @@ class PatientNationalUniqueIdServiceTest {
         when(auditProvider.getObject()).thenReturn(audit);
     }
     @AfterEach
-    void cleanup() { EncryptionKeyHolder.setKeyForTesting(priorKey); SecurityContextHolder.clearContext(); }
+    void cleanup() { BlindIndexKeyHolder.setRingForTesting(priorIndex); EncryptionKeyHolder.setKeyForTesting(priorKey); SecurityContextHolder.clearContext(); }
 
     @Test
     void omissionAndCanonicalUnchangedValuesNeedNoWriteOrNewAudit() {
@@ -91,14 +94,14 @@ class PatientNationalUniqueIdServiceTest {
 
     @Test
     void outsideDuplicateRequiresExplicitOverrideAndANonBlankBoundedReason() {
-        when(patients.existsOtherNationalUniqueIdHash(anyString(), isNull())).thenReturn(true);
+        when(patients.existsOtherNationalUniqueIdValue(anyString(), isNull())).thenReturn(true);
         assertThatThrownBy(() -> service.prepare(new Patient(), VALUE, false, null)).isInstanceOf(FieldBusinessException.class);
         assertThatThrownBy(() -> service.prepare(new Patient(), VALUE, true, " ")).isInstanceOf(FieldBusinessException.class);
         assertThatThrownBy(() -> service.prepare(new Patient(), VALUE, true, "a".repeat(1001))).isInstanceOf(FieldBusinessException.class);
         Patient patient = new Patient(); patient.setId(UUID.randomUUID());
         when(patients.isFindableByPatientSearch(patient.getId())).thenReturn(true);
         when(patients.findByIdUnscoped(patient.getId())).thenReturn(Optional.of(patient));
-        when(patients.existsOtherNationalUniqueIdHash(anyString(), eq(patient.getId()))).thenReturn(true);
+        when(patients.existsOtherNationalUniqueIdValue(anyString(), eq(patient.getId()))).thenReturn(true);
         var change = service.prepare(patient, VALUE, true, "Confirmed " + VALUE);
         assertThat(change.changed()).isTrue(); assertThat(change.operation()).isEqualTo("CREATE");
         service.complete(patient, change, null);
@@ -124,18 +127,18 @@ class PatientNationalUniqueIdServiceTest {
     void excludeCannotBeAnOracleForAnInaccessiblePatient() {
         UUID excluded = UUID.randomUUID();
         assertThatThrownBy(() -> service.check(VALUE, excluded)).isInstanceOf(ResourceNotFoundException.class);
-        verify(patients, never()).existsOtherNationalUniqueIdHash(anyString(), any());
+        verify(patients, never()).existsOtherNationalUniqueIdValue(anyString(), any());
         assertThat(service.check("", null).duplicate()).isFalse();
     }
 
     @Test
     void anAccessibleDuplicateDoesNotRevealWhetherOtherHospitalsAlsoHaveMatches() {
-        Patient patient = new Patient(); patient.setId(UUID.randomUUID());
+        Patient patient = new Patient(); patient.setId(UUID.randomUUID()); patient.setNationalUniqueId(VALUE);
         when(patients.findByNationalUniqueIdHashInScope(anyString())).thenReturn(List.of(patient));
         var warning = service.check(VALUE, null);
         assertThat(warning.accessiblePatientIds()).containsExactly(patient.getId());
         assertThat(warning.registeredElsewhere()).isFalse();
-        verify(patients, never()).existsOtherNationalUniqueIdHash(anyString(), any());
+        verify(patients, never()).existsOtherNationalUniqueIdValue(anyString(), any());
     }
 
     @Test
@@ -187,7 +190,7 @@ class PatientNationalUniqueIdServiceTest {
     @Test
     @DisplayName("QA D2521 (r65): twelve digits typed into the patient search find the patient by IU, in scope")
     void aFreeSearchFindsThePatientByItsIu() {
-        Patient patient = new Patient(); patient.setId(UUID.randomUUID());
+        Patient patient = new Patient(); patient.setId(UUID.randomUUID()); patient.setNationalUniqueId(VALUE);
         when(patients.findByNationalUniqueIdHashInScope(PatientNationalUniqueId.fingerprint(VALUE)))
             .thenReturn(List.of(patient));
         assertThat(service.matchesForSearch("0001 2345 6789")).containsExactly(patient);
@@ -213,7 +216,7 @@ class PatientNationalUniqueIdServiceTest {
         var desk = List.of(new SimpleGrantedAuthority("ROLE_RECEPTIONIST"));
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
             new CustomUserDetails(actorId, "staff", "synthetic", true, desk), null, desk));
-        EncryptionKeyHolder.setKeyForTesting(null);
+        BlindIndexKeyHolder.setRingForTesting(null);
         assertThat(service.matchesForSearch(VALUE)).isEmpty();
         verify(patients, never()).findByNationalUniqueIdHashInScope(anyString());
     }

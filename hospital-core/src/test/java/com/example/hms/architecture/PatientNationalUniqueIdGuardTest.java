@@ -35,8 +35,8 @@ class PatientNationalUniqueIdGuardTest {
         assertThat(field.getAnnotation(Column.class).columnDefinition()).isEqualTo("TEXT");
         assertThat(Patient.class.getDeclaredField("nationalUniqueIdHash").getAnnotation(Column.class).unique()).isFalse();
         String codec = Files.readString(MAIN.resolve("security/PatientNationalUniqueId.java"));
-        assertThat(codec).contains("HmacSHA256", "EncryptionKeyHolder.getKey()", "LOOKUP_DOMAIN")
-            .doesNotContain("MessageDigest");
+        assertThat(codec).contains("BlindIndex.of(BlindIndex.Label.PATIENT_NATIONAL_ID", "BlindIndex.candidates(")
+            .doesNotContain("EncryptionKeyHolder", "Mac.getInstance", "MessageDigest");
         Path migrations = Path.of("src/main/resources/db/migration");
         assertThat(Files.readString(migrations.resolve("changelog.xml"))).contains("V321__patient_national_unique_id.sql");
         assertThat(Files.readString(migrations.resolve("V321__patient_national_unique_id.sql")))
@@ -94,7 +94,7 @@ class PatientNationalUniqueIdGuardTest {
         String mapper = Files.readString(MAIN.resolve("mapper/EmpiMapper.java"));
         assertThat(mapper).contains(".filter(alias -> !alias.isNationalUniqueIdAlias())",
             "alias == null || alias.isNationalUniqueIdAlias()");
-        assertThat(Files.readString(MAIN.resolve("repository/empi/EmpiIdentityAliasRepository.java")))
+        assertThat(Files.readString(MAIN.resolve("repository/empi/EmpiPublicAliasLookupImpl.java")))
             .contains("a.nationalUniqueIdPatientId IS NULL");
         assertThat(Files.readString(MAIN.resolve("service/empi/EmpiServiceImpl.java")))
             .contains("!alias.isNationalUniqueIdAlias() && aliasId.equals(alias.getId())",

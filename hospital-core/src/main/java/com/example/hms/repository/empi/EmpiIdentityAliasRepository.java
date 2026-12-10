@@ -9,19 +9,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-public interface EmpiIdentityAliasRepository extends JpaRepository<EmpiIdentityAlias, UUID> {
-
-    @org.springframework.data.jpa.repository.Query("SELECT CASE WHEN COUNT(a) > 0 THEN true ELSE false END "
-        + "FROM EmpiIdentityAlias a WHERE a.aliasType = :aliasType AND LOWER(a.aliasValue) = LOWER(CAST(:aliasValue AS string)) "
-        + "AND a.nationalUniqueIdPatientId IS NULL")
-    boolean existsByAliasTypeAndAliasValueIgnoreCase(@org.springframework.data.repository.query.Param("aliasType") EmpiAliasType aliasType,
-        @org.springframework.data.repository.query.Param("aliasValue") String aliasValue);
-
-    @org.springframework.data.jpa.repository.Query("SELECT a FROM EmpiIdentityAlias a "
-        + "WHERE a.aliasType = :aliasType AND LOWER(a.aliasValue) = LOWER(CAST(:aliasValue AS string)) "
-        + "AND a.nationalUniqueIdPatientId IS NULL")
-    Optional<EmpiIdentityAlias> findByAliasTypeAndAliasValueIgnoreCase(@org.springframework.data.repository.query.Param("aliasType") EmpiAliasType aliasType,
-        @org.springframework.data.repository.query.Param("aliasValue") String aliasValue);
+public interface EmpiIdentityAliasRepository extends JpaRepository<EmpiIdentityAlias, UUID>, EmpiPublicAliasLookup {
 
     /** Internal Patient-authorized IU maintenance; never a public identifier lookup. */
     Optional<EmpiIdentityAlias> findByNationalUniqueIdPatientId(UUID patientId);
