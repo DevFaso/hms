@@ -1739,3 +1739,20 @@
 "notification_type_medication_refill" = "Medication Refill";
 "notification_type_pharmacy_event" = "Pharmacy update";
 "notification_type_prenatal_reminder" = "Antenatal visit reminder";
+
+"login_choices_title" = "Sign-in options";
+"login_choices_email" = "Also sign in with my e-mail";
+"login_choices_phone" = "Also sign in with my phone number";
+"login_choices_help" = "Off by default. Only a verified contact that no other account uses can be enabled. Verify it first, then switch it on yourself.";
+"login_choices_missing" = "Add a contact to your account first.";
+"login_choices_shared" = "Another account uses this contact. It cannot be used to sign in.";
+"login_choices_unverified" = "Verify this contact before enabling sign-in.";
+"login_choices_verify_email" = "Verify my e-mail";
+"login_choices_verify_phone" = "Verify my phone number";
+"login_choices_code" = "Verification code";
+"login_choices_failed" = "The change could not be saved. Refresh and try again.";
+"login_identifier" = "Username, e-mail or phone";
+
+"login_choices_verified" = "Contact verified. You can now enable sign-in in your settings.";
+
+"login_choices_staff" = "Staff accounts can already sign in with e-mail or phone.";

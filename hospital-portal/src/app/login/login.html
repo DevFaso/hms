@@ -327,7 +327,7 @@
       }
       <form (ngSubmit)="submit()" class="login-form">
         <div class="form-group">
-          <label for="username">{{ 'LOGIN.USERNAME' | translate }} *</label>
+          <label for="username">{{ 'LOGIN.IDENTIFIER' | translate }} *</label>
           <div class="input-wrapper">
             <svg class="input-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
               <path
@@ -349,7 +349,7 @@
               [(ngModel)]="username"
               name="username"
               autocomplete="username"
-              [placeholder]="'LOGIN.USERNAME_PLACEHOLDER' | translate"
+              [placeholder]="'LOGIN.IDENTIFIER' | translate"
               [disabled]="loading"
             />
           </div>

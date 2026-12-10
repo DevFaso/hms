@@ -49,6 +49,29 @@ class EmailChangeWritesTest {
     }
 
     @Test
+    void currentContactProofNeverEnablesLoginOrReplacesTheContact() {
+        User user = new User(); user.setId(userId); user.setEmail("current@example.com");
+        when(userRepository.lockForNotificationPreferences(userId)).thenReturn(Optional.of(user));
+        writes.verifyCurrentEmail(userId, "CURRENT@example.com");
+        assertThat(user.getEmail()).isEqualTo("current@example.com");
+        assertThat(user.getLoginVerifiedEmail()).isEqualTo("current@example.com");
+        assertThat(user.isLoginByEmail()).isFalse();
+        verify(userRepository).saveAndFlush(user);
+        verify(resetTokenRepository, never()).deleteByUser_IdAndConsumedAtIsNull(any());
+    }
+
+    @Test
+    void aContactChangedBeforeTheLockedWriteIsNeverOverwrittenByItsOldProof() {
+        User user = new User(); user.setId(userId); user.setEmail("replacement@example.com");
+        when(userRepository.lockForNotificationPreferences(userId)).thenReturn(Optional.of(user));
+        assertThatThrownBy(() -> writes.verifyCurrentEmail(userId, "old@example.com"))
+            .isInstanceOf(com.example.hms.exception.BusinessException.class);
+        assertThat(user.getEmail()).isEqualTo("replacement@example.com");
+        assertThat(user.getLoginVerifiedEmail()).isNull();
+        verify(userRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
     void aRefusedWriteTouchesNoResetLink() {
         User user = new User();
         user.setId(userId);

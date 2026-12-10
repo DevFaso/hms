@@ -424,6 +424,11 @@ fun ProfileScreen(
 
             // Password (an SSO account's password lives in Keycloak, not here)
             if (viewModel.canChangePassword) {
+                item {
+                    LoginPreferencesCard(
+                        verifyEmail = { navController?.navigate("verify_current_email") }
+                    )
+                }
                 item { ProfileSection(stringResource(R.string.password_label)) }
                 item {
                     TextButton(onClick = { navController?.navigate("change_account_email") }) {

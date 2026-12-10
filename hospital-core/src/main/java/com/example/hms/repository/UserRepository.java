@@ -221,6 +221,17 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             UserSearchIndex.phoneEntriesOfIdentifier(identifier), UserSearchIndex.indexed());
     }
 
+    /** Bounded, ambiguity-preserving sign-in lookup, also for rows not indexed yet. */
+    @EntityGraph(attributePaths = {"userRoles", "userRoles.role"})
+    @Query("select u from User u where u.isDeleted = false and u.isActive = true and "
+        + "(u.emailBidx in :emailEntries or (" + NOT_INDEXED
+        + " and lower(trim(u.email)) = :email) or u.phoneE164Bidx in :phoneEntries or (" + NOT_INDEXED
+        + " and replace(replace(replace(replace(replace(u.phoneNumber, ' ', ''), '.', ''), '-', ''), '(', ''), ')', '') in :forms))")
+    List<User> findLoginCandidates(@Param("email") String email,
+        @Param("emailEntries") Collection<String> emailEntries,
+        @Param("phoneEntries") Collection<String> phoneEntries,
+        @Param("forms") Collection<String> forms, @Param("indexed") boolean indexed, Limit limit);
+
     /* ---------- Rich fetch for mapping a single user (roles + profiles) ---------- */
   
     @EntityGraph(attributePaths = {

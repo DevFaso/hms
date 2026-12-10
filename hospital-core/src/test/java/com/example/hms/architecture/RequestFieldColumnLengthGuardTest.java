@@ -125,7 +125,6 @@ class RequestFieldColumnLengthGuardTest {
         "UltrasoundOrderRequestDTO#specialInstructions", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "UltrasoundReportRequestDTO#providerReviewNotes", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "UserMfaEnrollmentRequestDTO#channel", 1, "pre-existing (QA D1050 class): no @Size for its column length",
-        "UserRecoveryContactRequestDTO#contactValue", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "UserRecoveryContactRequestDTO#notes", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "UserRoleHospitalAssignmentRequestDTO#assignmentCode", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "VisitEducationDocumentationRequestDTO#topicDiscussed", 1, "pre-existing (QA D1050 class): no @Size for its column length",
@@ -215,7 +214,6 @@ class RequestFieldColumnLengthGuardTest {
         "UltrasoundOrderRequestDTO#specialInstructions", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "UltrasoundReportRequestDTO#providerReviewNotes", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "UserMfaEnrollmentRequestDTO#channel", 1, "pre-existing (QA D1050 class): no @Size for its column length",
-        "UserRecoveryContactRequestDTO#contactValue", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "UserRecoveryContactRequestDTO#notes", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "UserRoleHospitalAssignmentRequestDTO#assignmentCode", 1, "pre-existing (QA D1050 class): no @Size for its column length",
         "VisitEducationDocumentationRequestDTO#topicDiscussed", 1, "pre-existing (QA D1050 class): no @Size for its column length");

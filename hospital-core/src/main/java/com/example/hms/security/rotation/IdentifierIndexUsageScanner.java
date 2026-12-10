@@ -31,6 +31,7 @@ public class IdentifierIndexUsageScanner {
     static final List<String> SCANNED = List.of(PATIENTS + ".search_index_key_id", PATIENT_TOKENS + ".key_id",
         USERS + ".search_index_key_id", USER_TOKENS + ".key_id",
         InsurancePolicyIndexRows.TABLE + ".policy_number_bidx",
+        "security.user_recovery_contacts.contact_value_bidx", "security.phone_otp_challenges.phone_number_bidx",
         "clinical.patients.national_unique_id_hash", "empi.identity_aliases.alias_value_bidx");
 
     private static final String USER_COUNTS = """
@@ -132,6 +133,8 @@ public class IdentifierIndexUsageScanner {
         }, activeKeyId);
         IdentifierIndexUsage insurances = insuranceUsage(activeKeyId, keyIds);
         return new Result(List.of(patients, insurances, users(activeKeyId, keyIds),
+            ContactIdentifierIndexPass.usage(jdbcTemplate, ContactIdentifierIndexPass.Kind.RECOVERY, activeKeyId, keyIds),
+            ContactIdentifierIndexPass.usage(jdbcTemplate, ContactIdentifierIndexPass.Kind.OTP, activeKeyId, keyIds),
             EmpiIdentifierIndexPass.usage(jdbcTemplate, com.example.hms.security.index.EmpiIdentifierIndexWriter.Kind.NATIONAL_ID, activeKeyId, keyIds),
             EmpiIdentifierIndexPass.usage(jdbcTemplate, com.example.hms.security.index.EmpiIdentifierIndexWriter.Kind.ALIAS, activeKeyId, keyIds)), keyIds);
     }

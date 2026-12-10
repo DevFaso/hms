@@ -2542,6 +2542,7 @@ public class UserServiceImpl implements UserService {
         // switched on, so the account and its patient assignments stay off.
         requireOwnAccountAge(user.getId());
 
+        user.setLoginVerifiedEmail(user.getEmail());
         user.setActive(true);
         user.setActivationToken(null);
         user.setActivationTokenExpiresAt(null);

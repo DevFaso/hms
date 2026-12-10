@@ -102,7 +102,7 @@ class PhoneVerificationServiceImplTest {
     private void allowRequest() {
         when(challengeRepository.countByRequestedByUserIdAndCreatedAtAfter(eq(staffUserId), any()))
             .thenReturn(0L);
-        when(challengeRepository.findByPhoneNumberAndPurposeAndConsumedFalse(anyString(), any()))
+        when(challengeRepository.findByPhoneNumberAndPurposeAndConsumedFalse(anyString(), any(), eq(NOW)))
             .thenReturn(List.of());
     }
 
@@ -155,7 +155,7 @@ class PhoneVerificationServiceImplTest {
         var row = ArgumentCaptor.forClass(PhoneOtpChallenge.class);
         verify(challengeRepository).save(row.capture());
         assertThat(row.getValue().getRequestedByUserId()).isEqualTo(staffUserId);
-        when(challengeRepository.findByPhoneNumberAndPurposeAndConsumedFalse(anyString(), any()))
+        when(challengeRepository.findByPhoneNumberAndPurposeAndConsumedFalse(anyString(), any(), eq(NOW)))
             .thenReturn(List.of(row.getValue()));
         assertThatThrownBy(() -> service.requestRegistrationVerification("+22670707070", staffUserId, hospitalId))
             .isInstanceOf(BusinessException.class).extracting("messageKey").isEqualTo("phoneVerification.cooldown");
@@ -254,7 +254,7 @@ class PhoneVerificationServiceImplTest {
         when(challengeRepository.countByRequestedByUserIdAndCreatedAtAfter(eq(staffUserId), any()))
             .thenReturn(0L);
         when(challengeRepository.findByPhoneNumberAndPurposeAndConsumedFalse(
-            "+22670707070", PhoneOtpPurpose.REGISTRATION_PHONE_VERIFICATION))
+            "+22670707070", PhoneOtpPurpose.REGISTRATION_PHONE_VERIFICATION, NOW))
             .thenReturn(List.of(stale));
 
         Sent sent = requestAndCapture();
@@ -341,7 +341,7 @@ class PhoneVerificationServiceImplTest {
     void aNegativeReceiptCannotReplaceThePreviousChallengeOrStartACooldown() {
         var prior = challenge();
         prior.setCreatedAt(NOW.minusMinutes(5));
-        when(challengeRepository.findByPhoneNumberAndPurposeAndConsumedFalse(anyString(), any()))
+        when(challengeRepository.findByPhoneNumberAndPurposeAndConsumedFalse(anyString(), any(), eq(NOW)))
             .thenReturn(List.of(prior));
         when(ikoddiGateway.sendSms(anyList(), anyString(), anyString()))
             .thenReturn(new IkoddiGateway.SmsDispatch(false, null));
@@ -395,7 +395,7 @@ class PhoneVerificationServiceImplTest {
         when(challengeRepository.countByRequestedByUserIdAndCreatedAtAfter(eq(staffUserId), any()))
             .thenReturn(1L);
         when(challengeRepository.findByPhoneNumberAndPurposeAndConsumedFalse(
-            "+22670707070", PhoneOtpPurpose.REGISTRATION_PHONE_VERIFICATION))
+            "+22670707070", PhoneOtpPurpose.REGISTRATION_PHONE_VERIFICATION, NOW))
             .thenReturn(List.of(justSent));
 
         assertThatThrownBy(() -> service.requestRegistrationVerification("+22670707070", staffUserId, hospitalId))
@@ -649,7 +649,7 @@ class PhoneVerificationServiceImplTest {
         assertThat(saved.getValue().getRequestedByUserId()).isEqualTo(staffUserId);
         assertThat(saved.getValue().getHospitalId()).isEqualTo(hospitalId);
         verify(challengeRepository).findByPhoneNumberAndPurposeAndConsumedFalse("+22670707070",
-            PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT);
+            PhoneOtpPurpose.GUARDIAN_ACCESS_GRANT, NOW);
     }
 
     @Test
@@ -681,7 +681,7 @@ class PhoneVerificationServiceImplTest {
         when(challengeRepository.countByRequestedByUserIdAndCreatedAtAfter(staffUserId, NOW.minusHours(1)))
             .thenReturn(0L);
         when(challengeRepository.findByPhoneNumberAndPurposeAndConsumedFalse(
-            "+22670707070", PhoneOtpPurpose.REGISTRATION_PHONE_VERIFICATION))
+            "+22670707070", PhoneOtpPurpose.REGISTRATION_PHONE_VERIFICATION, NOW))
             .thenReturn(List.of(sentSixtySecondsAgo));
         when(challengeRepository.save(any(PhoneOtpChallenge.class))).thenAnswer(inv -> inv.getArgument(0));
 

@@ -27,7 +27,11 @@ public class SealedJsonListConverter implements AttributeConverter<List<Object>,
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    private final EncryptedStringConverter cipher = new EncryptedStringConverter();
+    private final EncryptedStringConverter cipher;
+
+    public SealedJsonListConverter() { this(new EncryptedStringConverter()); }
+
+    protected SealedJsonListConverter(EncryptedStringConverter cipher) { this.cipher = cipher; }
 
     @Override
     public String convertToDatabaseColumn(List<Object> attribute) {

@@ -368,7 +368,7 @@ public class SecurityConfig {
     @Bean
     public DaoAuthenticationProvider authenticationProvider() {
         // Spring Security 7: the UserDetailsService is a constructor argument.
-        var provider = new DaoAuthenticationProvider(userDetailsService);
+        var provider = new DaoAuthenticationProvider(userDetailsService::loadForPasswordLogin);
         provider.setPasswordEncoder(passwordEncoder());
         provider.setAuthoritiesMapper(authoritiesMapper());
         checkPasswordBeforeAccountStatus(provider);
