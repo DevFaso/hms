@@ -2369,6 +2369,7 @@
       "PRE_AUTHORISATION_ON_LINE": "Pre-authorisation number recorded on line {{line}} of invoice {{invoice}}",
       "PRE_AUTHORISATION_COPIED": "Pre-authorisation number copied from order {{order}} to {{count}} invoice line(s)",
       "PACS_SETTINGS_CHANGED": "PACS connection settings changed",
+      "IDENTIFIER_STORAGE_CONVERSION": "Identifier storage conversion",
       "ENCRYPTION_KEYS_RE_ENCRYPTED": "Stored values re-encrypted under the active encryption key: {{count}} moved",
       "IDENTIFIER_INDEXES_REBUILT": "Identifier indexes rebuilt under the active index key: {{count}} rows indexed",
       "IMAGING_STUDY_VIEWED": "Imaging study opened in the viewer ({{count}} images)",
@@ -3423,6 +3424,7 @@
     "DAYS": "{{days}} d {{hours}} h"
   },
   "COMMON": {
+    "NAME_WORD_PREFIX_HINT": "To search by name, enter the beginning of any word in the name.",
     "VALUE_WITHHELD": "Withheld",
     "ACTION": "Action",
     "ACTIONS": "Actions",

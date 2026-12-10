@@ -2367,6 +2367,7 @@
       "PRE_AUTHORISATION_ON_LINE": "Numéro de préautorisation enregistré sur la ligne {{line}} de la facture {{invoice}}",
       "PRE_AUTHORISATION_COPIED": "Numéro de préautorisation copié de la demande {{order}} sur {{count}} ligne(s) de facture",
       "PACS_SETTINGS_CHANGED": "Paramètres de connexion PACS modifiés",
+      "IDENTIFIER_STORAGE_CONVERSION": "Conversion du stockage des identifiants",
       "ENCRYPTION_KEYS_RE_ENCRYPTED": "Rechiffrement des valeurs stockées avec la clé de chiffrement active. Nombre déplacé : {{count}}",
       "IDENTIFIER_INDEXES_REBUILT": "Reconstruction des index d’identifiants avec la clé d’index active. Lignes indexées : {{count}}",
       "IMAGING_STUDY_VIEWED": "Examen d’imagerie ouvert dans la visionneuse ({{count}} images)",
@@ -3423,6 +3424,7 @@
     "DAYS": "{{days}} j {{hours}} h"
   },
   "COMMON": {
+    "NAME_WORD_PREFIX_HINT": "Pour rechercher un nom, saisissez le début d’un mot du nom.",
     "VALUE_WITHHELD": "Non affiché",
     "ACTION": "Action",
     "ACTIONS": "Actions",
