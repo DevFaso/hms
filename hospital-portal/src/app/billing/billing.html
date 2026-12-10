@@ -180,11 +180,16 @@
     ><input
       [attr.aria-label]="'BILLING.SEARCH' | translate"
       type="text"
+      aria-describedby="billing-name-search-help"
       [placeholder]="'BILLING.SEARCH' | translate"
       [(ngModel)]="searchTerm"
       (input)="onSearchInput()"
     />
   </div>
+
+  <small class="field-hint" id="billing-name-search-help">{{
+    'COMMON.NAME_WORD_PREFIX_HINT' | translate
+  }}</small>
 
   <!-- Server-side search filters (status + invoice-date range) -->
   @if (activeTab() === 'all') {

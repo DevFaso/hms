@@ -29,6 +29,7 @@
       <input
         [attr.aria-label]="'APPOINTMENTS.SEARCH' | translate"
         type="text"
+        aria-describedby="appointments-name-search-help"
         [placeholder]="'APPOINTMENTS.SEARCH' | translate"
         [value]="searchTerm"
         (input)="onSearchChange($any($event.target).value)"
@@ -45,6 +46,10 @@
         </button>
       }
     </div>
+
+    <small class="field-hint" id="appointments-name-search-help">{{
+      'COMMON.NAME_WORD_PREFIX_HINT' | translate
+    }}</small>
 
     <!-- Quick status filter pills -->
     <div class="status-pills">
