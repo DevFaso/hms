@@ -182,6 +182,31 @@ class PatientIdentifierIndexPostgresIT {
     }
 
     @Test
+    void reversalReportsUnreadableAndConflictingCellsAndCommitsOtherValues() {
+        boolean previous = IdentifierEncryptionSwitch.isOn();
+        jdbc.execute("CREATE TABLE storage_unique_fixture (id int PRIMARY KEY, payload text UNIQUE)");
+        try {
+            EncryptionKeyHolder.setRingForTesting(IndexTestKeys.field());
+            var cipher = new EncryptedStringConverter();
+            jdbc.update("INSERT INTO storage_unique_fixture VALUES (1, ?), (2, ?), (3, ?), (4, ?)",
+                "first", cipher.convertToDatabaseColumn("first"), "gcm1:invalid", cipher.convertToDatabaseColumn("second"));
+            var runner = runnerFor(List.of(new EncryptedColumn(EncryptedColumn.Family.FIELD,
+                "storage_unique_fixture", "id", "payload", EncryptedColumn.Shape.TEXT, null)));
+            IdentifierEncryptionSwitch.setForTesting(false);
+            var result = runner.run(true, 10, null);
+            assertThat(result.outcome()).isEqualTo(IdentifierEncryptionBackfill.Outcome.INCOMPLETE);
+            assertThat(result.conflicts()).isOne();
+            assertThat(result.unreadable()).isOne();
+            assertThat(result.converted()).isOne();
+            assertThat(jdbc.queryForObject("SELECT payload FROM storage_unique_fixture WHERE id = 4", String.class))
+                .isEqualTo("second");
+        } finally {
+            IdentifierEncryptionSwitch.setForTesting(previous);
+            jdbc.execute("DROP TABLE storage_unique_fixture");
+        }
+    }
+
+    @Test
     void forwardAndReverseConvertOnlyIdentifierColumnsAndResumeAtTheRowLimit() {
         boolean previous = IdentifierEncryptionSwitch.isOn();
         try {
