@@ -48,13 +48,15 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <ul>
  *   <li>a query that compares, folds, joins or orders by one of those columns, outside the two lists
  *       below;</li>
- *   <li>a column comparison kept in {@code PatientRepository} for a deployment with no index key
- *       ({@link #PLAIN_FALLBACKS}) that is reachable from anywhere but the {@code default} method that
- *       chooses between it and the index;</li>
+ *   <li>a column comparison kept for a deployment with no index key, in {@code PatientRepository}
+ *       ({@link #PLAIN_FALLBACKS}), in a repository that finds its rows by their patient
+ *       ({@link #CROSS_ENTITY_PLAIN_FALLBACKS}) or in a Criteria search ({@link #PLAIN_CRITERIA}), that is
+ *       reachable from anywhere but the {@code default} method (or the branch) that chooses between it
+ *       and the index;</li>
  *   <li>a bulk update of one of those columns, which would change the value without its index entry
  *       and its tokens (they are written by the entity listeners only).</li>
  * </ul>
- * Both lists are exact: a new comparison fails, and so does an entry that no longer matches anything,
+ * Every list is exact: a new comparison fails, and so does an entry that no longer matches anything,
  * so the lists can only shrink.
  */
 class BlindIndexQueryGuardTest {
@@ -100,6 +102,30 @@ class BlindIndexQueryGuardTest {
         "plainFindByUsernameOrEmail");
 
     /**
+     * The column comparisons the appointment, invoice and prescription repositories keep for a deployment
+     * with no index key, by repository. Each is the query its {@code default} twin (the same name
+     * without « plain ») ran before it read the patient through the indexes, and is called by that twin
+     * alone, when {@code PatientIndexReads.on()} says no. They go with {@link #PLAIN_FALLBACKS}.
+     */
+    private static final Map<String, Set<String>> CROSS_ENTITY_PLAIN_FALLBACKS = Map.of(
+        "AppointmentRepository", Set.of(
+            "plainFindByPatientEmail",
+            "plainFindByPatientEmailAndHospitalId",
+            "plainFindByPatientPhoneNumber",
+            "plainFindByPatientPhoneNumberAndHospitalId"),
+        "BillingInvoiceRepository", Set.of(
+            "plainFindAllWithFilters",
+            "plainFindByPatientEmail"),
+        "PrescriptionRepository", Set.of(
+            "plainSearchAtHospital",
+            "plainSearchAtHospitalInStatuses",
+            "plainSearchEveryHospital",
+            "plainSearchEveryHospitalInStatuses",
+            "plainSearchWorkQueue",
+            "plainSearchWorkQueueClaimedBy",
+            "plainSearchWorkQueueUnclaimed"));
+
+    /**
      * Queries of other repositories that still compare a patient's name, phone number or e-mail
      * address through an association, each with the change that moves it to the indexes. Exact: a
      * query fixed is removed from here, and a new one is not added.
@@ -109,10 +135,18 @@ class BlindIndexQueryGuardTest {
     /**
      * Criteria paths and sorts on one of those attribute names, by file and count. The names are shared
      * with the staff account ({@code User}), which the scan cannot tell apart, so the count covers
-     * both: the patient arms move with the cross-entity patient search, the account arms with the
-     * account identifiers.
+     * both: the account arms move with the account identifiers. The patient arms are in
+     * {@link #PLAIN_CRITERIA}.
      */
     private static final Map<String, Integer> PENDING_CRITERIA = pendingCriteria();
+
+    /**
+     * The Criteria paths on a patient's name, e-mail address and phone numbers kept for a deployment
+     * with no index key, by file and count: each in a branch taken only when
+     * {@code PatientIndexReads.on()} says no.
+     */
+    private static final Map<String, Integer> PLAIN_CRITERIA = Map.of(
+        "specification/PatientIdentifierPredicates.java", 5);
 
     /** The only classes that write a patient's index columns with SQL, and why. */
     private static final Map<String, String> INDEX_WRITERS = Map.of(
@@ -123,21 +157,7 @@ class BlindIndexQueryGuardTest {
 
     private static Map<String, String> pendingQueries() {
         Map<String, String> pending = new TreeMap<>();
-        String crossEntity = "the cross-entity patient search (appointments, invoices, prescriptions)";
         String recordNumber = "the record-number index (registrations)";
-        pending.put("AppointmentRepository#findByPatientEmail", crossEntity);
-        pending.put("AppointmentRepository#findByPatientEmailAndHospitalId", crossEntity);
-        pending.put("AppointmentRepository#findByPatientPhoneNumber", crossEntity);
-        pending.put("AppointmentRepository#findByPatientPhoneNumberAndHospitalId", crossEntity);
-        pending.put("BillingInvoiceRepository#findAllWithFilters", crossEntity);
-        pending.put("BillingInvoiceRepository#findByPatientEmail", crossEntity);
-        pending.put("PrescriptionRepository#searchAtHospital", crossEntity);
-        pending.put("PrescriptionRepository#searchAtHospitalInStatuses", crossEntity);
-        pending.put("PrescriptionRepository#searchEveryHospital", crossEntity);
-        pending.put("PrescriptionRepository#searchEveryHospitalInStatuses", crossEntity);
-        pending.put("PrescriptionRepository#searchWorkQueue", crossEntity);
-        pending.put("PrescriptionRepository#searchWorkQueueClaimedBy", crossEntity);
-        pending.put("PrescriptionRepository#searchWorkQueueUnclaimed", crossEntity);
         pending.put("PatientHospitalRegistrationRepository#findActiveByHospitalIdAndIdentifier", recordNumber);
         pending.put("PatientHospitalRegistrationRepository#findPatientsRegisteredInMultipleHospitals", recordNumber);
         return pending;
@@ -145,8 +165,6 @@ class BlindIndexQueryGuardTest {
 
     private static Map<String, Integer> pendingCriteria() {
         Map<String, Integer> pending = new TreeMap<>();
-        // Patient name, e-mail and both phone numbers: they move with the cross-entity patient search.
-        pending.put("specification/AppointmentSpecification.java", 7);
         // The account's name and e-mail address, for the rows its index has not reached: every account
         // search goes through this one class, which finds an indexed row through its entries and tokens.
         pending.put("specification/UserIdentifierPredicates.java", 3);
@@ -178,10 +196,23 @@ class BlindIndexQueryGuardTest {
     @Test
     @DisplayName("a plain fallback is reachable only through the default method that chooses the index first")
     void plainFallbacksAreCalledOnlyFromTheSwitchingDefaults() throws IOException {
+        // Each fallback, with the repository files that may name it: the one that declares it.
+        Map<String, Set<String>> declaredIn = new TreeMap<>();
+        for (String fallback : PLAIN_FALLBACKS) {
+            declaredIn.computeIfAbsent(fallback, name -> new TreeSet<>()).add("PatientRepository.java");
+        }
+        CROSS_ENTITY_PLAIN_FALLBACKS.forEach((repository, fallbacks) -> {
+            for (String fallback : fallbacks) {
+                declaredIn.computeIfAbsent(fallback, name -> new TreeSet<>()).add(repository + ".java");
+            }
+        });
+        int calls = 0;
         for (Path file : javaFiles(MAIN)) {
             String source = SourceScan.stripComments(read(file));
-            boolean repository = file.endsWith("PatientRepository.java");
-            for (String fallback : PLAIN_FALLBACKS) {
+            String fileName = file.getFileName().toString();
+            for (Map.Entry<String, Set<String>> entry : declaredIn.entrySet()) {
+                String fallback = entry.getKey();
+                boolean repository = entry.getValue().contains(fileName);
                 Matcher call = Pattern.compile("(?<![\\w.])" + fallback + "\\(|\\." + fallback + "\\(|::" + fallback
                     + "\\b").matcher(source);
                 while (call.find()) {
@@ -192,9 +223,10 @@ class BlindIndexQueryGuardTest {
                     if (isDeclaration(source, call.start(), fallback)) {
                         continue;
                     }
+                    calls++;
                     String body = AppointmentSlotRulesGuardTest.enclosingMethod(source, call.start());
                     assertThat(body)
-                        .as("PatientRepository calls " + fallback + " without asking PatientIndexReads.on() first")
+                        .as(fileName + " calls " + fallback + " without asking PatientIndexReads.on() first")
                         .contains("if (PatientIndexReads.on()) {");
                     assertThat(body.indexOf("PatientIndexReads.on()"))
                         .as(fallback + " is the answer only when the indexes are not read")
@@ -202,6 +234,8 @@ class BlindIndexQueryGuardTest {
                 }
             }
         }
+        assertThat(calls).as("calls of a plain fallback read: one per fallback at least")
+            .isGreaterThanOrEqualTo(declaredIn.size());
     }
 
     /** Whether the text at {@code at} is the method's own declaration rather than a call of it. */
@@ -242,13 +276,17 @@ class BlindIndexQueryGuardTest {
                 }
             }
         }
+        Set<String> listed = new TreeSet<>(PENDING_QUERIES.keySet());
+        CROSS_ENTITY_PLAIN_FALLBACKS.forEach((repository, fallbacks) ->
+            fallbacks.forEach(fallback -> listed.add(repository + "#" + fallback)));
         assertThat(repositories).as("repositories read").isGreaterThan(150);
         assertThat(found.keySet())
             .as("repository queries that compare, fold, join or order by a patient's name, phone number or"
-                + " e-mail address through an association. Look the patient up through PatientRepository"
-                + " (it reads the blind indexes) and filter by patient id; a query fixed is removed from"
-                + " PENDING_QUERIES")
-            .containsExactlyInAnyOrderElementsOf(PENDING_QUERIES.keySet());
+                + " e-mail address through an association. Match the patient through the …Bidx columns"
+                + " or the name search tokens (PatientSearchTerms), or look the patient up through"
+                + " PatientRepository and filter by patient id; a query fixed is removed from"
+                + " PENDING_QUERIES, a fallback that is gone from CROSS_ENTITY_PLAIN_FALLBACKS")
+            .containsExactlyInAnyOrderElementsOf(listed);
     }
 
     // ── Criteria and Sort ─────────────────────────────────────────────────
@@ -300,7 +338,39 @@ class BlindIndexQueryGuardTest {
                 + " attribute, per file. An encrypted column cannot be compared or ordered by the database:"
                 + " find the rows through the blind indexes and order them in Java. A file fixed is removed"
                 + " from PENDING_CRITERIA, or its count lowered")
-            .containsExactlyInAnyOrderEntriesOf(PENDING_CRITERIA);
+            .containsExactlyInAnyOrderEntriesOf(listedCriteria());
+    }
+
+    private static Map<String, Integer> listedCriteria() {
+        Map<String, Integer> listed = new TreeMap<>(PENDING_CRITERIA);
+        listed.putAll(PLAIN_CRITERIA);
+        return listed;
+    }
+
+    private static final Pattern PLAIN_PATH = Pattern.compile("\\.get\\(\\s*\"" + ATTRIBUTE + "\"\\s*\\)");
+
+    @Test
+    @DisplayName("a plain Criteria path is in a method that asks PatientIndexReads.on() first")
+    void plainCriteriaPathsAreReachedOnlyWhenTheIndexesAreNotRead() {
+        for (String file : PLAIN_CRITERIA.keySet()) {
+            String source = SourceScan.stripComments(read(MAIN.resolve(file)));
+            Matcher path = PLAIN_PATH.matcher(source);
+            int paths = 0;
+            while (path.find()) {
+                paths++;
+                String body = AppointmentSlotRulesGuardTest.enclosingMethod(source, path.start());
+                assertThat(body)
+                    .as(file + " compares " + path.group(1) + " without asking PatientIndexReads.on() first")
+                    .contains("if (PatientIndexReads.on()) {");
+                // The index branch returns: what follows it is reached only when the indexes are not read.
+                String indexBranch = body.substring(body.indexOf("if (PatientIndexReads.on()) {"),
+                    body.indexOf(path.group()));
+                assertThat(indexBranch)
+                    .as(file + ": the branch that reads the indexes names " + path.group(1) + " or does not return")
+                    .contains("return ");
+            }
+            assertThat(paths).as("plain Criteria paths read in " + file).isEqualTo(PLAIN_CRITERIA.get(file));
+        }
     }
 
     // ── Writes that would bypass the dual write ───────────────────────────
