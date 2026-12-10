@@ -372,12 +372,15 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
      * sorted here on the names as read, and the page cut from it.
      */
     default Page<Staff> findLabStaffByHospitalId(UUID hospitalId, Collection<String> roleCodes, Pageable pageable) {
-        if (!IdentifierEncryptionSwitch.isOn() || pageable.isUnpaged()) {
+        if (!IdentifierEncryptionSwitch.isOn()) {
             return findLabStaffByHospitalIdInStoredOrder(hospitalId, roleCodes, pageable);
         }
         List<Staff> all = new ArrayList<>(
             findLabStaffByHospitalIdInStoredOrder(hospitalId, roleCodes, Pageable.unpaged()).getContent());
         all.sort(BY_NAME);
+        if (pageable.isUnpaged()) {
+            return new PageImpl<>(all);
+        }
         int from = (int) Math.min(pageable.getOffset(), all.size());
         int to = Math.min(from + pageable.getPageSize(), all.size());
         return new PageImpl<>(all.subList(from, to), pageable, all.size());
