@@ -622,7 +622,11 @@
                   }
                   <!-- QA D2260: the corrections filed under this entry. -->
                   <app-note-addenda [addenda]="view.entry.addenda" />
-                  @if (!view.entry.signedAt && isNoteAuthor(view.entry)) {
+                  @if (
+                    capabilities.canWrite('clinicalWrite') &&
+                    !view.entry.signedAt &&
+                    isNoteAuthor(view.entry)
+                  ) {
                     <button
                       class="btn-secondary"
                       data-testid="sign-note-entry"
@@ -643,7 +647,9 @@
                     <span class="note-meta cosign-pending">
                       {{ 'ENCOUNTERS.NOTE_COSIGN_PENDING' | translate }}
                     </span>
-                    @if (isOtherClinicianNote(view.entry)) {
+                    @if (
+                      capabilities.canWrite('clinicalWrite') && isOtherClinicianNote(view.entry)
+                    ) {
                       <button
                         class="btn-secondary"
                         data-testid="cosign-note-entry"
@@ -661,11 +667,15 @@
                     }
                   }
                   <!-- #965 review: a signed earlier entry is corrected by an addendum filed under it. -->
-                  @if (addendumOnEarlierEntry() && addendumTargetId() === view.entry.id) {
+                  @if (
+                    capabilities.canWrite('clinicalWrite') &&
+                    addendumOnEarlierEntry() &&
+                    addendumTargetId() === view.entry.id
+                  ) {
                     <div data-testid="note-entry-addendum-form">
                       <ng-container *ngTemplateOutlet="addendumForm"></ng-container>
                     </div>
-                  } @else {
+                  } @else if (capabilities.canWrite('clinicalWrite')) {
                     <button
                       class="btn-secondary"
                       data-testid="addendum-note-entry"
@@ -707,7 +717,7 @@
                 </p>
               } @else {
                 <p class="note-meta">{{ 'ENCOUNTERS.NOTE_UNSIGNED' | translate }}</p>
-                @if (isNoteAuthor(note)) {
+                @if (capabilities.canWrite('clinicalWrite') && isNoteAuthor(note)) {
                   <button
                     class="btn-primary"
                     data-testid="sign-note"
@@ -720,7 +730,7 @@
                         | translate
                     }}
                   </button>
-                } @else {
+                } @else if (capabilities.canWrite('clinicalWrite')) {
                   <p class="note-meta" data-testid="sign-note-author-only">
                     {{ 'ENCOUNTERS.NOTE_SIGN_AUTHOR_ONLY' | translate: { name: note.authorName } }}
                   </p>
@@ -741,7 +751,11 @@
                   <p class="note-meta cosign-pending" data-testid="note-cosign-pending">
                     {{ 'ENCOUNTERS.NOTE_COSIGN_PENDING' | translate }}
                   </p>
-                  @if (note.signedAt && isOtherClinicianNote(note)) {
+                  @if (
+                    capabilities.canWrite('clinicalWrite') &&
+                    note.signedAt &&
+                    isOtherClinicianNote(note)
+                  ) {
                     <button
                       class="btn-secondary"
                       data-testid="cosign-note"
@@ -782,7 +796,11 @@
           <div class="detail-section detail-section--actions">
             <!-- A signed note is locked (P3 #20) — content changes go through addenda.
                  QA D831: on a stay each note is a new progress entry, offered after a signed one. -->
-            @if (!showNoteForm() && (!noteState()?.signedAt || enc.admissionId)) {
+            @if (
+              capabilities.canWrite('clinicalWrite') &&
+              !showNoteForm() &&
+              (!noteState()?.signedAt || enc.admissionId)
+            ) {
               <button
                 class="btn-secondary"
                 [title]="'ENCOUNTERS.ADD_NOTE' | translate"
@@ -813,7 +831,7 @@
             </button>
           </div>
 
-          @if (showNoteForm()) {
+          @if (capabilities.canWrite('clinicalWrite') && showNoteForm()) {
             <div class="detail-section">
               <app-encounter-note-form
                 [saving]="savingNote()"
@@ -824,23 +842,25 @@
             </div>
           }
 
-          <div class="detail-section">
-            @if (showAddendumForm() && !addendumOnEarlierEntry()) {
-              <ng-container *ngTemplateOutlet="addendumForm"></ng-container>
-            } @else {
-              <!-- QA D831: this button corrects the current entry, the one shown above. -->
-              <button
-                class="btn-secondary"
-                data-testid="addendum-current-entry"
-                data-addendum-for="current"
-                [title]="'ENCOUNTERS.ADD_ADDENDUM' | translate"
-                (click)="openAddendumForm(noteState()?.id)"
-              >
-                <span class="material-symbols-outlined" aria-hidden="true">post_add</span>
-                {{ 'ENCOUNTERS.ADD_ADDENDUM' | translate }}
-              </button>
-            }
-          </div>
+          @if (capabilities.canWrite('clinicalWrite')) {
+            <div class="detail-section">
+              @if (showAddendumForm() && !addendumOnEarlierEntry()) {
+                <ng-container *ngTemplateOutlet="addendumForm"></ng-container>
+              } @else {
+                <!-- QA D831: this button corrects the current entry, the one shown above. -->
+                <button
+                  class="btn-secondary"
+                  data-testid="addendum-current-entry"
+                  data-addendum-for="current"
+                  [title]="'ENCOUNTERS.ADD_ADDENDUM' | translate"
+                  (click)="openAddendumForm(noteState()?.id)"
+                >
+                  <span class="material-symbols-outlined" aria-hidden="true">post_add</span>
+                  {{ 'ENCOUNTERS.ADD_ADDENDUM' | translate }}
+                </button>
+              }
+            </div>
+          }
         </div>
       </div>
     </div>
