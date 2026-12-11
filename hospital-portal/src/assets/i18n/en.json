@@ -1330,6 +1330,7 @@
     }
   },
   "CHART_REVIEW": {
+    "WITHHELD_EXPLANATION": "Value available to authorized clinical staff.",
     "ARIA_LABEL": "Chart review tabbed viewer",
     "TABS_ARIA": "Chart review sections",
     "TAB_LABEL": "Chart Review",

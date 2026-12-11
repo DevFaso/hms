@@ -1330,6 +1330,7 @@
     }
   },
   "CHART_REVIEW": {
+    "WITHHELD_EXPLANATION": "Valor reservado al personal clínico autorizado.",
     "ARIA_LABEL": "Visor de revisión clínica con pestañas",
     "TABS_ARIA": "Secciones de la revisión clínica",
     "TAB_LABEL": "Revisión clínica",

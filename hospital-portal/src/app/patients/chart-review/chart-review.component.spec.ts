@@ -128,6 +128,26 @@ describe('ChartReviewComponent', () => {
     expect(chartSpy.getChartReview).toHaveBeenCalledOnceWith('p-2', 'h-77', undefined);
   });
 
+  it('explains an administratively withheld result without displaying its value', () => {
+    const chart = populatedChart();
+    chart.results[0].valueWithheld = true;
+    chart.results[0].resultValue = 'SHOULD_NOT_DISPLAY';
+    chartSpy.getChartReview.and.returnValue(of(chart));
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('fr', fr);
+    translate.use('fr');
+    setPatient('p-3');
+    (
+      fixture.nativeElement.querySelector(
+        '[data-testid="chart-review-tab-results"]',
+      ) as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+    const cell = fixture.nativeElement.querySelector('[data-testid="chart-result-withheld"]');
+    expect(cell.textContent).toContain('personnel clinique autorisé');
+    expect(fixture.nativeElement.textContent).not.toContain('SHOULD_NOT_DISPLAY');
+  });
+
   it('switches panels when a different tab is clicked', () => {
     chartSpy.getChartReview.and.returnValue(of(populatedChart()));
     setPatient('p-3');
