@@ -79,10 +79,8 @@ class IdentifierColumnEncryptionGuardTest {
      * bordereau line snapshot, eligibility check).
      */
     private static final Set<String> PENDING = Set.of(
-        "Patient.firstName", "Patient.lastName", "Patient.middleName", "Patient.phoneNumberPrimary",
-        "Patient.phoneNumberSecondary", "Patient.email", "PatientHospitalRegistration.mrn",
+        "PatientHospitalRegistration.mrn",
         "PatientHospitalRegistration.patientFullName",
-        "Patient.city", "Patient.state", "Patient.zipCode",
         // Found by this scan and ruled on: a patient's former city (as Patient.city), a readable copy of
         // staff e-mail addresses (as User.email), and a free-text number typed on a discharge summary,
         // which nothing holds to the facility's own.

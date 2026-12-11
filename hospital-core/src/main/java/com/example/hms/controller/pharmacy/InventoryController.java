@@ -41,7 +41,8 @@ public class InventoryController {
     // ── Inventory items ──────────────────────────────────────────────────
 
     @PostMapping("/items")
-    @PreAuthorize("hasAnyRole('PHARMACIST', 'INVENTORY_CLERK', 'STORE_MANAGER', 'HOSPITAL_ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'PHARMACIST','INVENTORY_CLERK','STORE_MANAGER',"
+        + "'HOSPITAL_ADMIN')")
     @Operation(summary = "Create inventory item", description = "Register a new medication inventory item at a pharmacy")
     @ApiResponse(responseCode = "201", description = "Inventory item created")
     @ApiResponse(responseCode = "400", description = "Invalid request or duplicate item")
@@ -81,7 +82,8 @@ public class InventoryController {
     }
 
     @PutMapping("/items/{id}")
-    @PreAuthorize("hasAnyRole('PHARMACIST', 'INVENTORY_CLERK', 'STORE_MANAGER', 'HOSPITAL_ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'PHARMACIST','INVENTORY_CLERK','STORE_MANAGER',"
+        + "'HOSPITAL_ADMIN')")
     @Operation(summary = "Update inventory item", description = "Update thresholds, unit, or active status")
     @ApiResponse(responseCode = "200", description = "Inventory item updated")
     @ApiResponse(responseCode = "404", description = "Inventory item not found")
@@ -104,7 +106,7 @@ public class InventoryController {
 
     @WriteAudited(skip = true, reason = "service emits STOCK_ADJUSTMENT and one ADJUSTMENT movement per lot")
     @PutMapping("/items/{id}/pack-size")
-    @PreAuthorize("hasAnyRole('PHARMACIST', 'STORE_MANAGER', 'HOSPITAL_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'PHARMACIST','STORE_MANAGER','HOSPITAL_ADMIN')")
     @Operation(summary = "Set the pack size of an item (QA D2674)",
             description = "Stock kept in packs is counted from now on in units, unitsPerPack to a pack. Once per item.")
     @ApiResponse(responseCode = "200", description = "Pack size set and stock converted")
@@ -115,7 +117,7 @@ public class InventoryController {
     }
 
     @DeleteMapping("/items/{id}")
-    @PreAuthorize("hasAnyRole('STORE_MANAGER', 'HOSPITAL_ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'STORE_MANAGER','HOSPITAL_ADMIN')")
     @Operation(summary = "Deactivate inventory item", description = "Soft-delete an inventory item")
     @ApiResponse(responseCode = "200", description = "Inventory item deactivated")
     @ApiResponse(responseCode = "404", description = "Inventory item not found")
@@ -130,7 +132,8 @@ public class InventoryController {
 
     @WriteAudited(skip = true, reason = "service emits STOCK_RECEIPT / STOCK_REORDER_ALERT")
     @PostMapping("/lots")
-    @PreAuthorize("hasAnyRole('PHARMACIST', 'INVENTORY_CLERK', 'STORE_MANAGER', 'HOSPITAL_ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'PHARMACIST','INVENTORY_CLERK','STORE_MANAGER',"
+        + "'HOSPITAL_ADMIN')")
     @Operation(summary = "Receive stock", description = "Record a new stock lot (goods receipt)")
     @ApiResponse(responseCode = "201", description = "Stock lot created and inventory updated")
     @ApiResponse(responseCode = "400", description = "Invalid request")
@@ -183,7 +186,8 @@ public class InventoryController {
     }
 
     @PutMapping("/lots/{id}")
-    @PreAuthorize("hasAnyRole('PHARMACIST', 'INVENTORY_CLERK', 'STORE_MANAGER', 'HOSPITAL_ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'PHARMACIST','INVENTORY_CLERK','STORE_MANAGER',"
+        + "'HOSPITAL_ADMIN')")
     @Operation(summary = "Update stock lot", description = "Update lot metadata (notes, supplier, etc.)")
     @ApiResponse(responseCode = "200", description = "Stock lot updated")
     @ApiResponse(responseCode = "404", description = "Stock lot not found")
@@ -216,7 +220,7 @@ public class InventoryController {
 
     @WriteAudited(skip = true, reason = "service emits STOCK_RECEIPT / STOCK_REORDER_ALERT")
     @PostMapping("/reorder-alerts/trigger")
-    @PreAuthorize("hasAnyRole('STORE_MANAGER', 'HOSPITAL_ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'STORE_MANAGER','HOSPITAL_ADMIN')")
     @Operation(summary = "Trigger reorder alerts", description = "Send notifications for all items below reorder threshold")
     @ApiResponse(responseCode = "200", description = "Reorder alerts triggered")
     public ResponseEntity<ApiResponseWrapper<String>> triggerReorderAlerts() {

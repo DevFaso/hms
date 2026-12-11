@@ -178,6 +178,20 @@ describe('LaborTabComponent', () => {
     expect(host.querySelector('[data-testid="labor-ward"]')).toBeNull();
   });
 
+  it('flags a ward episode whose latest partograph observation is overdue', () => {
+    const component = TestBed.createComponent(LaborTabComponent).componentInstance;
+    const old = {
+      ...episode('e1', 'ACTIVE'),
+      entryCount: 4,
+      latestObservationAt: '2020-01-01T00:00:00',
+    };
+    expect(component.wardLabourNeedsReview(old)).toBeTrue();
+    expect(component.wardLabourNeedsReview({ ...old, latestObservationAt: null })).toBeFalse();
+    expect(
+      component.wardLabourNeedsReview({ ...old, latestObservationAt: '2099-01-01T00:00:00' }),
+    ).toBeFalse();
+  });
+
   it('D3868: an empty labour ward says so; with no hospital in scope no list is asked for', () => {
     TestBed.inject(RoleContextService).activeHospitalId = 'h1';
     const fixture = TestBed.createComponent(LaborTabComponent);

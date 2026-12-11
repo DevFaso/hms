@@ -137,6 +137,7 @@ describe('AnalyticsComponent', () => {
       localStorage.setItem('lang', 'fr');
       resetStoredLangForTests();
       expect(component.shortDate('2026-11-25')).toBe('25/11');
+      expect(component.shortDate('2026-11-25T00:30:00Z')).toBe('25/11');
       localStorage.setItem('lang', 'en');
       resetStoredLangForTests();
       expect(component.shortDate('2026-11-25')).toBe('11/25');

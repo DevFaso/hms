@@ -1694,7 +1694,7 @@ test.describe('D3943 paired transfer return form', () => {
   for (const width of [390, 1440]) {
     test(`original transfer and explicit save at ${width}px`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 1000 });
-      await signInAs(page, 'ROLE_SUPER_ADMIN', testInfo.project.use.baseURL as string);
+      await signInAs(page, 'ROLE_HOSPITAL_ADMIN', testInfo.project.use.baseURL as string);
       await installLocalIconFonts(page);
       await page.route(/\/api\/pharmacy-registry(?:\?.*)?$/, (route) =>
         route.fulfill({

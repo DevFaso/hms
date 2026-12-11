@@ -10,6 +10,24 @@ export interface HospitalMinimal {
   currencyCode?: string | null;
   /** The zone the hospital's day is counted in: its own, else its organisation's. */
   timeZone?: string | null;
+  /** Lane K-W12: what the caller may write at this hospital (absent from an older server). */
+  capabilities?: ActingCapabilities | null;
+}
+
+/**
+ * Lane K-W12: the write groups open to the caller where they act, as the server decides them
+ * (ActingCapabilities, GET /me/hospital). A platform administrator holding no role at the hospital
+ * reads: every flag is false. A flag says "some write of the group is open", not which one, so a
+ * screen hides the group's actions when it is false and keeps its per-role rule otherwise.
+ */
+export interface ActingCapabilities {
+  clinicalWrite: boolean;
+  moneyWrite: boolean;
+  dispensingWrite: boolean;
+  stockWrite: boolean;
+  recordReleaseDecide: boolean;
+  appointmentWrite: boolean;
+  patientRecordWrite: boolean;
 }
 
 /** QA r65 D2501: the currencies a hospital may bill in today (the CFA francs; the server decides). */

@@ -100,6 +100,12 @@
             data-testid="instrument-dates"
           >
             <legend>{{ 'LAB_INSTRUMENTS.DATES' | translate }}</legend>
+            @if (editingCalibrationOverdue()) {
+              <p class="calibration-banner" role="status" data-testid="instrument-detail-overdue">
+                <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+                {{ ' ' }}<span>{{ 'LAB_INSTRUMENTS.CALIBRATION_OVERDUE_DETAIL' | translate }}</span>
+              </p>
+            }
             <label
               >{{ 'LAB_INSTRUMENTS.INSTALLATION_DATE' | translate }}
               <input
@@ -211,6 +217,12 @@
 
   <!-- Table -->
   @if (!loading() && !error() && instruments().length > 0) {
+    @if (anyCalibrationWarning()) {
+      <p class="calibration-banner" role="status" data-testid="calibration-overdue-banner">
+        <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+        {{ ' ' }}<span>{{ 'LAB_INSTRUMENTS.CALIBRATION_OVERDUE_BANNER' | translate }}</span>
+      </p>
+    }
     <div class="table-wrap">
       <table class="instruments-table">
         <thead>
@@ -243,6 +255,16 @@
                 <span class="status-badge" [attr.data-status]="instr.status">
                   {{ 'LAB_INSTRUMENTS.STATUS_' + instr.status | translate }}
                 </span>
+                @if (calibrationWarning(instr)) {
+                  <!-- An instrument still in service whose calibration is overdue says so beside its status. -->
+                  {{ ' '
+                  }}<span
+                    class="overdue-badge status-warning"
+                    data-testid="instrument-calibration-overdue"
+                  >
+                    {{ 'LAB_INSTRUMENTS.CALIBRATION_OVERDUE' | translate }}
+                  </span>
+                }
               </td>
               <td>
                 {{

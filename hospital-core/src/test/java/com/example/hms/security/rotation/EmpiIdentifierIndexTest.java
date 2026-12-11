@@ -67,7 +67,7 @@ class EmpiIdentifierIndexTest {
         IdentifierEncryptionSwitch.setForTesting(oldSwitch);
         EncryptionKeyHolder.setRingForTesting(oldField); BlindIndexKeyHolder.setRingForTesting(oldIndex);
     }
-    private void enter(State state) {
+    void enter(State state) {
         EncryptionKeyHolder.setRingForTesting(IndexTestKeys.field());
         BlindIndexKeyHolder.setRingForTesting(state == State.NO_KEY ? null : IndexTestKeys.single());
         IdentifierEncryptionSwitch.setForTesting(state == State.ENCRYPTED);
@@ -283,6 +283,21 @@ class EmpiIdentifierIndexTest {
         assertThat(report.outcome()).isEqualTo(IdentifierIndexReport.Outcome.INCOMPLETE);
         assertThat(report.unreadable()).isEqualTo(1);
         assertThat(report.toString()).doesNotContain(damaged, alias.getId().toString(), "qa-unreadable");
+    }
+
+    @Test void damagedLegacyCandidatesDoNotInterruptOtherIdentityReadsOrWrites() {
+        var damagedAlias = alias(EmpiAliasType.MRN, "unreadable", null);
+        UUID damagedPatient = fixture.patient("Synthetic", null, "Record", "+22600001021", "row@example.invalid");
+        String damaged = "gcm1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        jdbc.update("UPDATE empi.identity_aliases SET alias_value = ?, alias_value_bidx = NULL WHERE id = ?",
+            damaged, damagedAlias.getId());
+        jdbc.update("UPDATE clinical.patients SET national_unique_id = ?, national_unique_id_hash = NULL WHERE id = ?",
+            damaged, damagedPatient);
+        enter(State.ENCRYPTED);
+        var saved = alias(EmpiAliasType.MRN, "unrelated", null);
+        assertThat(aliases.findByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.MRN, "UNRELATED"))
+            .map(EmpiIdentityAlias::getId).contains(saved.getId());
+        assertThat(patients.existsOtherNationalUniqueIdValue("000123456789", null)).isFalse();
     }
 
     @Test void nationalIdRebuildReadsLegacyCiphertextAndUpdatesItsPrivateAliasWithoutExposingIt() {

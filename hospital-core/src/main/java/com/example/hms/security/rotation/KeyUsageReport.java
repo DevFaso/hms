@@ -16,7 +16,16 @@ import java.util.Map;
  *                           did not run
  */
 public record KeyUsageReport(Instant scannedAt, Map<EncryptedColumn.Family, FamilyUsage> families,
-                             List<String> unsupportedMappings, List<IdentifierIndexUsage> identifierIndexes) {
+                             List<String> unsupportedMappings, List<IdentifierIndexUsage> identifierIndexes,
+                             List<IdentifierStorage> identifierStorage) {
+
+    /** Populated values only. Indexed is absent for columns without a corresponding index measure. */
+    public record IdentifierStorage(String column, long rows, long encrypted, long plaintext, Long indexed) { }
+
+    public KeyUsageReport(Instant scannedAt, Map<EncryptedColumn.Family, FamilyUsage> families,
+                          List<String> unsupportedMappings, List<IdentifierIndexUsage> identifierIndexes) {
+        this(scannedAt, families, unsupportedMappings, identifierIndexes, List.of());
+    }
 
     /** A report with no identifier-index part. */
     public KeyUsageReport(Instant scannedAt, Map<EncryptedColumn.Family, FamilyUsage> families,

@@ -1,5 +1,6 @@
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { textMatches } from '../shared/person-search';
+import { appointmentNeedsReview } from '../shared/work-ageing';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import {
   Component,
@@ -55,6 +56,7 @@ type SortDir = 'asc' | 'desc';
   styleUrl: './appointment-list.scss',
 })
 export class AppointmentListComponent implements OnInit, OnDestroy {
+  readonly appointmentNeedsReview = appointmentNeedsReview;
   private readonly appointmentService = inject(AppointmentService);
   private readonly hospitalService = inject(HospitalService);
   private readonly permissions = inject(PermissionService);

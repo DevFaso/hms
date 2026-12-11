@@ -187,6 +187,10 @@
                   >
                     {{ formatWait(item.currentWaitMinutes) }}
                   </span>
+                  @if (visitNeedsReview(item.arrivalTimestamp)) {
+                    {{ ' '
+                    }}<span class="wait-badge">{{ 'TRACKER.VISIT_NEEDS_REVIEW' | translate }}</span>
+                  }
                   @if (!frontDeskOnly) {
                     {{ ' '
                     }}<span class="acuity-badge">{{

@@ -891,6 +891,10 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^PACS settings changed$/,
   },
   {
+    key: 'AUDIT.DESC.IDENTIFIER_STORAGE_CONVERSION',
+    re: /^Identifier storage conversion$/,
+  },
+  {
     key: 'AUDIT.DESC.ENCRYPTION_KEYS_RE_ENCRYPTED',
     re: /^Stored values re-encrypted under the active key: (\d+) moved$/,
     params: ['count'],

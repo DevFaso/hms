@@ -1,4 +1,5 @@
 import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
+import { stockCountNeedsReview } from '../shared/work-ageing';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -120,6 +121,7 @@ import { CatalogFormPipe } from './catalog-label';
   changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class StockCountComponent implements OnInit {
+  readonly stockCountNeedsReview = stockCountNeedsReview;
   private readonly api = inject(StockCountService);
   private readonly pharmacy = inject(PharmacyService);
   private readonly toast = inject(ToastService);

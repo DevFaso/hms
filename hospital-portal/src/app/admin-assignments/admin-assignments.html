@@ -168,25 +168,27 @@
                   @if (!isOwnRow(row)) {
                     <button
                       type="button"
-                      class="icon-btn"
+                      class="icon-btn credential-action"
                       data-test="assignment-regenerate"
                       (click)="openRegen(row)"
                       [title]="'ASSIGN_ADMIN.REGENERATE' | translate"
                       [attr.aria-label]="'ASSIGN_ADMIN.REGENERATE' | translate"
                     >
                       <span class="material-symbols-outlined">key</span>
+                      <span>{{ 'ASSIGN_ADMIN.REGENERATE' | translate }}</span>
                     </button>
                   }
                   <!-- QA r22: an activated account has no activation message to re-send. -->
                   @if (!row.confirmationVerified) {
                     <button
                       type="button"
-                      class="icon-btn"
+                      class="icon-btn credential-action"
                       (click)="resendNotification(row)"
                       [title]="'ASSIGN_ADMIN.RESEND' | translate"
                       [attr.aria-label]="'ASSIGN_ADMIN.RESEND' | translate"
                     >
                       <span class="material-symbols-outlined">forward_to_inbox</span>
+                      <span>{{ 'ASSIGN_ADMIN.RESEND' | translate }}</span>
                     </button>
                   }
                   @if (!isOwnRow(row)) {

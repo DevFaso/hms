@@ -385,6 +385,12 @@ export interface LabQcEvent {
   /** WITHIN_2SD, OUTSIDE_2SD or OUTSIDE_3SD; null when no target was set. */
   sdFlag?: 'WITHIN_2SD' | 'OUTSIDE_2SD' | 'OUTSIDE_3SD' | null;
   zScore?: number | null;
+  /**
+   * The Westgard rule the control broke: 1_3S, 2_2S, R_4S, 4_1S reject the run (rejectedByRule),
+   * 1_2S is the warning; null when it broke none.
+   */
+  westgardRule?: '1_3S' | '2_2S' | 'R_4S' | '4_1S' | '1_2S' | null;
+  rejectedByRule?: boolean;
 }
 
 /** r63 D2304: a QC run as the technician records it (POST /lab-qc-events). */

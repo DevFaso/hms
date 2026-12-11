@@ -131,6 +131,7 @@ describe('AdminAssignmentsComponent — the organisation admin (platform admin r
     expect(all(fixture, '[data-test="assignment-edit"]').length).toBe(0);
     expect(all(fixture, '[data-test="assignment-delete"]').length).toBe(0);
     expect(all(fixture, '[data-test="assignment-regenerate"]').length).toBe(1);
+    expect(all(fixture, '[data-test="assignment-regenerate"] span').length).toBeGreaterThan(1);
     expect(all(fixture, '.actions-cell .icon-btn.warn').length).toBe(1);
   });
 

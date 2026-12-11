@@ -194,6 +194,26 @@ describe('BedManagementComponent', () => {
     expect(bedServiceSpy.getWards).toHaveBeenCalledWith(false);
   });
 
+  it('brings the selected ward panel into view after it renders', async () => {
+    const selected = ward('w1', 'MAT01', 4);
+    bedServiceSpy.getWards.and.returnValue(of([selected]));
+    const fixture = TestBed.createComponent(BedManagementComponent);
+    document.body.appendChild(fixture.nativeElement);
+    try {
+      fixture.detectChanges();
+      const scroll = spyOn(HTMLElement.prototype, 'scrollIntoView');
+      fixture.componentInstance.selectWard(selected);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const panel = fixture.nativeElement.querySelector('[data-testid="selected-ward-panel"]');
+      expect(panel).not.toBeNull();
+      expect(scroll).toHaveBeenCalledWith({ block: 'start', behavior: 'auto' });
+      expect(document.activeElement).toBe(panel);
+    } finally {
+      fixture.nativeElement.remove();
+    }
+  });
+
   it('shows recoverable no-match states for ward and bed filters, preserving genuine empty states', () => {
     bedServiceSpy.getWards.and.returnValue(of([ward('w1', 'MED')]));
     bedServiceSpy.getBeds.and.returnValue(of([bed('b1', 'CDX-1')]));

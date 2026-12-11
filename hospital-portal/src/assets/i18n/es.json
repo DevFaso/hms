@@ -223,6 +223,7 @@
     "TITLE": "Acceso denegado"
   },
   "LABOR": {
+    "OBSERVATION_OVERDUE": "Sin observaciones en el partograma durante más de 4 horas (umbral provisional).",
     "PARTOGRAPH_SCROLL_HINT": "Desplácese horizontalmente para ver todas las observaciones, incluidas las notas.",
     "ACTION_LINE": "Línea de acción",
     "ACTIVE_EPISODE": "Trabajo de parto en curso",
@@ -269,7 +270,7 @@
     "INFANT_SEX": "Sexo",
     "LATENT_PHASE": "Fase latente",
     "MINOR_SAFEGUARDING": "Paciente menor (menos de {{years}} años al ingreso): situación de protección por revisar. Regla provisional.",
-    "WARD_MINOR": "Paciente menor (menos de {{years}} años): protección por revisar",
+    "WARD_MINOR": "Paciente menor (menos de {{years}} años al ingreso): protección por revisar",
     "LATE_ENTRY": "Registro tardío",
     "LIQUOR": "Líquido amniótico",
     "LIQUOR_ABSENT": "Ausente",
@@ -1329,6 +1330,7 @@
     }
   },
   "CHART_REVIEW": {
+    "WITHHELD_EXPLANATION": "Valor reservado al personal clínico autorizado.",
     "ARIA_LABEL": "Visor de revisión clínica con pestañas",
     "TABS_ARIA": "Secciones de la revisión clínica",
     "TAB_LABEL": "Revisión clínica",
@@ -1864,6 +1866,7 @@
     "RESCHEDULE_FAILED": "Error al reprogramar la cita",
     "RESCHEDULE_NOTES_PLACEHOLDER": "Motivo de reprogramación…",
     "RESTORE_TO_SCHEDULED": "Restaurar a programada",
+    "NEEDS_REVIEW": "Pendiente de revisión",
     "SCHEDULED": "Programada",
     "SCHEDULE_FIRST": "Programe su primera cita.",
     "SCHEDULE_NEW_SUBTITLE": "Programar una nueva cita",
@@ -2369,6 +2372,7 @@
       "PRE_AUTHORISATION_ON_LINE": "Número de autorización previa registrado en la línea {{line}} de la factura {{invoice}}",
       "PRE_AUTHORISATION_COPIED": "Número de autorización previa copiado de la solicitud {{order}} a {{count}} línea(s) de factura",
       "PACS_SETTINGS_CHANGED": "Configuración de conexión PACS modificada",
+      "IDENTIFIER_STORAGE_CONVERSION": "Conversión del almacenamiento de identificadores",
       "ENCRYPTION_KEYS_RE_ENCRYPTED": "Recifrado de los valores almacenados con la clave de cifrado activa. Total movido: {{count}}",
       "IDENTIFIER_INDEXES_REBUILT": "Reconstrucción de los índices de identificadores con la clave de índice activa. Filas indexadas: {{count}}",
       "IMAGING_STUDY_VIEWED": "Estudio de imagen abierto en el visor ({{count}} imágenes)",
@@ -5372,6 +5376,7 @@
     "TITLE": "Lista de validación",
     "SUBTITLE": "Resultados pendientes de validación por el laboratorio",
     "AWAITING_COUNT": "{{count}} pendientes de validación",
+    "STAT_WAITING": "Resultado STAT pendiente desde hace más de una hora (umbral provisional)",
     "TABLE_CAPTION": "Resultados pendientes de validación, por fecha de resultado ascendente",
     "COL_PATIENT": "Paciente",
     "COL_TEST": "Prueba",
@@ -5476,7 +5481,10 @@
     "SHOW_INACTIVE": "Mostrar los instrumentos desactivados",
     "REACTIVATE": "Reactivar",
     "REACTIVATED": "Instrumento reactivado.",
-    "REACTIVATE_ERROR": "La reactivación falló."
+    "REACTIVATE_ERROR": "La reactivación falló.",
+    "CALIBRATION_OVERDUE": "Calibración atrasada",
+    "CALIBRATION_OVERDUE_BANNER": "La calibración de al menos un instrumento en servicio está atrasada. Los resultados pueden seguir registrándose; planifique la calibración y regístrela aquí.",
+    "CALIBRATION_OVERDUE_DETAIL": "La calibración de este instrumento está atrasada. Registre la calibración realizada y planifique la siguiente."
   },
   "LAB_OUTBOX": {
     "ORDERING_HOSPITAL": "Hospital solicitante",
@@ -5526,6 +5534,9 @@
     "SUMMARY_QUEUED": "Queued",
     "SUMMARY_WAITING": "Why it is waiting",
     "WAITING_TRANSPORT_OFF": "Outbound transport is disabled on the server.",
+    "WAIT_AGE": "En espera desde hace {{age}}",
+    "WAIT_HOURS": "{{hours}} h {{minutes}} min",
+    "WAIT_DAYS": "{{days}} d {{hours}} h",
     "WAITING_LAST_ERROR": "Last error: {{error}}",
     "WAITING_NEXT_ATTEMPT": "Waiting for the next send attempt.",
     "UNPARSEABLE": "This message could not be read; the raw text is shown below.",
@@ -9298,6 +9309,8 @@
     }
   },
   "PRESCRIPTIONS": {
+    "QUEUE_DIFFERENCE": "Este total agrupa las recetas firmadas y derivadas. La cola de dispensación usa otros criterios: incluye algunas solicitudes que requieren atención y excluye algunas órdenes de estancias finalizadas.",
+    "WITHDRAWAL_REASON_NOT_RECORDED": "Motivo no registrado",
     "FREQUENCY_UNREADABLE": "Esta redacción no se puede programar: se pedirá a enfermería un motivo en cada dosis después de la primera. Mejor elija un horario de la lista o marque «Si es necesario (PRN)». Si no, confírmela.",
     "FREQUENCY_CONFIRM": "Confirmo esta redacción: enfermería dará un motivo en cada dosis después de la primera. Un horario de la lista, o «Si es necesario (PRN)», se lo evitaría",
     "FREQUENCY_UNREAD_NOTE": "No se lee como un horario: enfermería da un motivo en cada dosis después de la primera.",
@@ -9467,7 +9480,7 @@
     "TAB": {
       "ATTENTION": "Requiere atención",
       "DRAFT": "Borradores",
-      "IN_PHARMACY": "En farmacia",
+      "IN_PHARMACY": "Firmadas / en dispensación",
       "DISPENSED": "Dispensadas",
       "CLOSED": "Cerradas"
     },
@@ -10611,6 +10624,7 @@
     "RESIZE_SIDEBAR_HINT": "Arrastre o use las flechas para cambiar el ancho. Haga doble clic para restablecerlo."
   },
   "SIGNATURES": {
+    "SOURCE_EXPLANATION": "Este registro cuenta las firmas registradas en este módulo. Las firmas de recetas y resultados pueden constar en sus propios registros.",
     "ALGORITHM": "Algoritmo",
     "ALL_REPORT_TYPES": "Todos los tipos de informe",
     "ALL_STATUSES": "Todos los estados",
@@ -11150,6 +11164,8 @@
     "LOAD_FAILED": "El tablero de pacientes no está disponible. Reintente.",
     "STALE_BOARD": "No se pudo actualizar. Se muestra el último tablero cargado y puede estar desactualizado.",
     "DURATION_HM": "{{hours}} h {{minutes}} min",
+    "DURATION_DH": "{{days}} d {{hours}} h",
+    "VISIT_NEEDS_REVIEW": "Pendiente de revisión: consulta abierta desde hace más de 24 horas (umbral provisional)",
     "DURATION_M": "{{minutes}} min",
     "TITLE": "Tablero de seguimiento de pacientes",
     "PATIENTS_COUNT": "pacientes",
@@ -12507,7 +12523,11 @@
       "FLAG": "SD flag",
       "DECISION": "Decision",
       "ACCEPTED": "Accepted",
-      "REJECTED": "Rejected"
+      "REJECTED": "Rejected",
+      "RULE": "Regla de Westgard",
+      "RULE_REJECTS": "{{rule}} (serie rechazada)",
+      "RULE_WARNING": "{{rule}} (advertencia)",
+      "RULES_HINT": "Reglas de Westgard: 1-3s, un control más allá de 3 DE; 2-2s, dos controles consecutivos más allá de 2 DE del mismo lado; R-4s, los dos niveles de una misma serie separados por más de 4 DE; 4-1s, cuatro controles consecutivos más allá de 1 DE del mismo lado. Cada una rechaza la serie. 1-2s, un control más allá de 2 DE, es una advertencia."
     }
   },
   "LAB_APPROVAL": {
@@ -14361,7 +14381,11 @@
     "CANCEL": "Cancelar",
     "CLOSE": "Cerrar",
     "REMOVE": "Quitar",
-    "SUBTITLE": "Consulte los cultivos y sus resultados. Abra un informe para leerlo. La edición depende de sus permisos."
+    "SUBTITLE": "Consulte los cultivos y sus resultados. Abra un informe para leerlo. La edición depende de sus permisos.",
+    "FINALIZE_NEEDS_OUTCOME": "Este informe aún no puede finalizarse: el resultado de crecimiento sigue pendiente. Guarde «Sin crecimiento», o un crecimiento con al menos un organismo identificado.",
+    "FINALIZE_NEEDS_ORGANISM": "Este informe aún no puede finalizarse: un cultivo con crecimiento debe indicar al menos un organismo.",
+    "FINAL_WITHOUT_OUTCOME": "Este informe se finalizó sin un resultado de crecimiento completo. Corríjalo, con un motivo, para registrar su resultado.",
+    "FINAL_WITHOUT_OUTCOME_SHORT": "Sin resultado de crecimiento"
   },
   "PATIENT_PHOTO": {
     "EDIT": "Editar la foto del paciente",
@@ -16492,6 +16516,10 @@
     "SEARCH_EXACT_TOGGLE": "Buscar solo por identificador nacional único (UI)"
   },
   "PATIENT_NOTIFICATIONS": {
+    "UNSPECIFIED_REASON": "Motivo no registrado",
+    "SKIPPED_REASONS": "Motivos de las notificaciones no enviadas",
+    "SHOW_SKIPPED": "Mostrar notificaciones no enviadas",
+    "VERIFY_CONTACT": "Verificar los datos de contacto del paciente",
     "TITLE": "Notificaciones a pacientes",
     "SUBTITLE": "SMS y correos enviados a sus pacientes: citas, resultados, farmacia y facturas. Los envíos fallidos pueden reintentarse. «No enviado» porque el paciente desactivó el canal refleja su elección.",
     "FILTER_STATUS": "Estado",
@@ -17451,7 +17479,7 @@
       "CHOOSE_ORGANISATION": "Elegir una organización",
       "CURRENT": "Plan en curso:",
       "CURRENT_DETAIL": "{{seats}} licencias, facturación {{period}}, desde el {{since}}",
-      "NO_PLAN": "Esta organización no tiene ningún plan en curso.",
+      "NO_PLAN": "Sin plan activo — acceso completo a todos los módulos.",
       "PLAN": "Plan",
       "CHOOSE_PLAN": "Elegir un plan",
       "SEATS": "Licencias de usuario",
@@ -18226,6 +18254,7 @@
     "ACKNOWLEDGED": "confirmada"
   },
   "STOCK_COUNT": {
+    "NEEDS_REVIEW": "Pendiente de revisión: recuento pendiente desde hace más de 7 días (umbral provisional)",
     "TITLE": "Physical stock count",
     "SUBTITLE": "Count the stock of a store, have a second person confirm each variance, and reconcile the balances.",
     "STORE": "Store",
