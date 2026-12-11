@@ -240,6 +240,14 @@ class SelectedHospitalListScopeGuardTest {
     }
 
     @Test
+    void aCallerOfTwoHospitalsWhoNamedNoneReadsTheStaffOfBoth() {
+        // The session carries a default hospital, but the caller selected nothing.
+        HospitalContextHolder.setContext(staffOfBothHospitals().toBuilder().activeHospitalId(HOSPITAL_A).build());
+
+        assertThat(staffHospitals()).containsExactlyInAnyOrder(HOSPITAL_A.toString(), HOSPITAL_B.toString());
+    }
+
+    @Test
     void theAllHospitalsViewStaysTheSuperAdminsWhoNamedNone() {
         HospitalContextHolder.setContext(superAdmin());
 
