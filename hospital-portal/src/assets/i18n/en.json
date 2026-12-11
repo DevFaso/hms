@@ -8670,7 +8670,8 @@
         "EMERGENCY": "Emergency",
         "TRAINING": "Training",
         "UNPAID": "Unpaid Leave",
-        "OTHER": "Other"
+        "OTHER": "Other",
+        "ABSENCE": "Absence"
       },
       "EMPLOYMENT_TYPE": {
         "FULL_TIME": "Full-Time",
@@ -12000,7 +12001,7 @@
     "ADJUSTMENT_SIGN_HINT": "A negative quantity takes stock off (write-off); a positive one adds it.",
     "WITNESS": "Witness",
     "SELECT_WITNESS_OPTION": "Select the colleague witnessing this movement",
-    "NO_WITNESS_HINT": "No other pharmacist, store manager or administrator is assigned to this hospital.",
+    "NO_WITNESS_HINT": "No other pharmacist, pharmacy verifier, store manager, nurse, midwife or doctor is assigned to this hospital. An administrator cannot witness a controlled drug.",
     "WITNESS_REQUIRED": "A controlled substance moves only in front of a witness: choose one.",
     "WITNESSED_BY": "witness: {{name}}",
     "TYPE": "Type",
@@ -12024,7 +12025,7 @@
     "WITNESS_CONFIRM_CONFIRMED": "Witness confirmed: {{name}} (good until {{time}})",
     "WITNESS_CONFIRM_FAILED": "The witness’s confirmation could not be checked. Try again.",
     "WITNESS_CONFIRM_UNAVAILABLE": "This witness cannot confirm here: their account has neither a local password nor an authenticator app. Choose another witness.",
-    "WITNESS_CONFIRM_FALLBACK_HINT": "The hospital administrator is offered because no other pharmacist, pharmacy verifier or store manager can witness.",
+    "WITNESS_CONFIRM_FALLBACK_HINT": "A nurse, midwife or doctor is offered because no other pharmacist, pharmacy verifier or store manager can witness.",
     "MARK_READY": "Mark ready for collection",
     "READY_FOR_COLLECTION": "Ready for collection",
     "READY_SINCE": "Ready since {{date}}",
@@ -15159,8 +15160,8 @@
     "PERINATAL_TYPE": "Type",
     "PERINATAL_TYPE_HINT": "A stillborn infant was never born alive, so stillbirth and neonatal death are separate categories. Late neonatal deaths are outside the WHO perinatal count.",
     "AUTOPSY": "Autopsy requested",
-    "RECORD_HINT": "Recording a death marks the patient deceased, refuses new care and closes their open admissions, encounters, future appointments and recalls. Only a hospital administrator can correct a death recorded on the wrong patient, by marking it entered in error, and what it closed stays closed.",
-    "RECORD_CONFIRM": "Recording a death closes this patient's open admissions and encounters, cancels their future appointments and recalls, and refuses new care. Only a hospital administrator can correct it, and what it closed stays closed. Continue?",
+    "RECORD_HINT": "Recording a death marks the patient deceased, refuses new care and closes their open admissions, encounters, future appointments and recalls. Only a physician of the hospital, or the clinician who certified the death, can correct a death recorded on the wrong patient, by marking it entered in error, and what it closed stays closed.",
+    "RECORD_CONFIRM": "Recording a death closes this patient's open admissions and encounters, cancels their future appointments and recalls, and refuses new care. Only a physician of the hospital, or the clinician who certified it, can correct it, and what it closed stays closed. Continue?",
     "CLOSURE_TITLE": "Death recorded. The following were closed:",
     "CLOSURE_ADMISSIONS_ONE": "{{count}} admission closed",
     "CLOSURE_ADMISSIONS_OTHER": "{{count}} admissions closed",

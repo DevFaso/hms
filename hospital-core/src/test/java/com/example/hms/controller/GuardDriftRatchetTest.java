@@ -263,6 +263,8 @@ class GuardDriftRatchetTest {
         listed.put("OrderReviewHoldController.stopOrder", ORDER_REVIEW_REASON);
         listed.put("MortalityController.disputeDeath", "The user's ruling: only a doctor at that hospital disputes a recorded death");
         listed.put("MortalityController.recordDeath", MORTALITYCONTROLLER_REASON);
+        listed.put("MortalityController.markEnteredInError",
+            "Finding MO3: withdrawing a recorded death is the act of a physician of the hospital or of the clinician who certified it");
         listed.put("SafeguardingReviewController.record", SAFEGUARDINGREVIEWCONTROLLER_REASON);
         listed.put("ObgynReferralController.acknowledgeReferral", OBGYNREFERRALCONTROLLER_REASON);
         listed.put("ObgynReferralController.addMessage", OBGYNREFERRALCONTROLLER_REASON);

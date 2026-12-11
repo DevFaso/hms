@@ -5,6 +5,7 @@ import com.example.hms.model.medication.MedicationCatalogItem;
 import com.example.hms.model.pharmacy.InventoryItem;
 import com.example.hms.repository.UserRepository;
 import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
+import com.example.hms.security.ControlledDrugWitnessRoles;
 import com.example.hms.utility.MessageUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -23,9 +24,13 @@ import java.util.UUID;
  * <p>QA D2679 (r65 → r77): two things the rule lacked. <b>The witness confirms</b>: being named is not
  * witnessing, so a movement is recorded only while the witness's own confirmation, given with their password or
  * authenticator code, is still good ({@link ControlledWitnessConfirmation}). And <b>the witness is pharmacy staff</b>: a second pharmacist, a
- * pharmacy verifier or a store manager. The hospital administrator, who is not pharmacy staff, witnesses only
- * where there is no such colleague besides the person recording the movement (a hospital with one pharmacist),
- * so a small pharmacy is never left unable to move a controlled drug.
+ * pharmacy verifier or a store manager.
+ *
+ * <p>Finding CR5 (owner's policy of 2026-12-10): the hospital administrator is no longer a witness at
+ * all. Where the pharmacy has no such colleague besides the person recording the movement (a hospital with one
+ * pharmacist), the witness is a nurse, a midwife or a doctor of the hospital, so a small pharmacy is never left
+ * unable to move a controlled drug and no movement is witnessed by somebody who is not a health professional.
+ * The roles are {@link ControlledDrugWitnessRoles}'s, the one definition for every controlled-drug witness.
  */
 @Component
 @RequiredArgsConstructor
@@ -35,12 +40,10 @@ public class ControlledStockWitness {
 
 
     /** Roles whose holder may witness a controlled-substance movement (QA D157). */
-    public static final Set<String> WITNESS_ROLE_CODES =
-            Set.of("ROLE_PHARMACIST", "ROLE_PHARMACY_VERIFIER", "ROLE_STORE_MANAGER", "ROLE_HOSPITAL_ADMIN");
+    public static final Set<String> WITNESS_ROLE_CODES = ControlledDrugWitnessRoles.ALL_ROLE_CODES;
 
     /** QA D2679: the pharmacy staff among them; whoever holds one of these witnesses in their own right. */
-    public static final Set<String> PHARMACY_WITNESS_ROLE_CODES =
-            Set.of("ROLE_PHARMACIST", "ROLE_PHARMACY_VERIFIER", "ROLE_STORE_MANAGER");
+    public static final Set<String> PHARMACY_WITNESS_ROLE_CODES = ControlledDrugWitnessRoles.PHARMACY_ROLE_CODES;
 
     private final UserRoleHospitalAssignmentRepository assignmentRepository;
     private final UserRepository userRepository;
@@ -58,7 +61,7 @@ public class ControlledStockWitness {
 
     /**
      * QA D2679: may this holder of a witness role witness for {@code performerId} at this hospital? Pharmacy
-     * staff always; the hospital administrator only when no pharmacy colleague other than the performer exists.
+     * staff always; a nurse, midwife or doctor only when no pharmacy colleague other than the performer exists.
      */
     public boolean mayWitness(UUID witnessId, UUID hospitalId, UUID performerId) {
         java.util.List<User> pharmacyStaff = assignmentRepository.findLiveUsersAtHospitalWithRoleCodes(hospitalId,
@@ -107,7 +110,7 @@ public class ControlledStockWitness {
                 witnessId, hospitalId, WITNESS_ROLE_CODES)) {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_WITNESSED_BY, MessageUtil.resolve("stockTransaction.witness.invalid"));
         }
-        // QA D2679: the administrator is the fallback witness, not a colleague's alternative.
+        // QA D2679, CR5: a clinician is the fallback witness, not a pharmacy colleague's alternative.
         if (!mayWitness(witnessId, hospitalId, performer != null ? performer.getId() : null)) {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_WITNESSED_BY, "witnessConfirmation.pharmacyColleagueAvailable");
         }
@@ -125,7 +128,7 @@ public class ControlledStockWitness {
     /**
      * QA D2679: the witness's own confirmation for the movements {@code performer} is about to record at
      * {@code hospitalId}. The same eligibility as {@link #resolve} (not the performer, a live witness role at
-     * this hospital, the administrator only as the fallback), then the witness's password or authenticator
+     * this hospital, a clinician only as the fallback), then the witness's password or authenticator
      * code. Returns the confirmation that now stands.
      */
     public com.example.hms.model.pharmacy.StockWitnessConfirmation confirmWitness(UUID witnessId, String secret,
