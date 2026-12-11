@@ -2684,6 +2684,7 @@ test.describe('r94 low presentation classes', () => {
       });
       expect(brokenParts).toEqual([]);
       await viewportFits(page);
+      await shoot(page, 'staff-directory', [width]);
     });
     test(`nursing help stays secondary to section headings at ${width}`, async ({
       page,
@@ -3597,6 +3598,7 @@ test.describe('r94 desk financial explanations and navigation', () => {
       }
       const found = await auditLayout(page);
       expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+      await shoot(page, 'price-list', [width]);
     });
     test(`r94 reception legends, check-in metadata and waitlist spacing @${width}`, async ({
       page,
