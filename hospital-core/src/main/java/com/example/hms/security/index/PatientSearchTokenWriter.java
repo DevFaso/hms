@@ -1,5 +1,6 @@
 package com.example.hms.security.index;
 
+import com.example.hms.security.EncryptedIdentifierConverter;
 import com.example.hms.security.index.PatientSearchIndex.Token;
 
 import java.sql.Connection;
@@ -16,6 +17,7 @@ import java.util.UUID;
  */
 public final class PatientSearchTokenWriter {
 
+    private static final EncryptedIdentifierConverter IDENTIFIER = new EncryptedIdentifierConverter();
     private static final String NAME_ROW =
         "SELECT first_name, middle_name, last_name, name_bidx, family_key_bidx FROM clinical.patients WHERE id = ?";
     private static final String WRITE_NAME_ENTRIES =
@@ -72,7 +74,8 @@ public final class PatientSearchTokenWriter {
         try (PreparedStatement select = connection.prepareStatement(NAME_ROW)) {
             select.setObject(1, patientId);
             try (ResultSet found = select.executeQuery()) {
-                return found.next() ? new NameRow(found.getString(1), found.getString(2), found.getString(3),
+                return found.next() ? new NameRow(IDENTIFIER.convertToEntityAttribute(found.getString(1)),
+                    IDENTIFIER.convertToEntityAttribute(found.getString(2)), IDENTIFIER.convertToEntityAttribute(found.getString(3)),
                     found.getString(4), found.getString(5)) : null;
             }
         }

@@ -2,26 +2,14 @@ package com.example.hms.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.example.hms.security.EncryptedIdentifierConverter;
 import com.example.hms.security.EncryptedStringConverter;
 import jakarta.persistence.Convert;
 import java.lang.reflect.Field;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/**
- * Wiring contract test for S-05 Phase 2 (slice 3).
- *
- * <p>Confirms that the PHI free-text fields on {@link Patient} that are NOT used
- * in repository queries carry {@code @Convert(converter = EncryptedStringConverter.class)}
- * so the JPA provider applies AES-256-GCM at-rest encryption transparently.
- *
- * <p>Cryptographic correctness is covered by {@code EncryptedStringConverterTest};
- * this test guards against accidental removal of the annotation during refactors,
- * and documents the explicit decision to NOT encrypt {@code phoneNumberPrimary},
- * {@code phoneNumberSecondary}, and {@code email} (which are queried with
- * equality and {@code LIKE}, indexed, and unique-constrained).
- */
+/** Verifies always-encrypted clinical text and switch-controlled patient identifier mappings. */
 class PatientEncryptionWiringTest {
 
     @ParameterizedTest
@@ -50,17 +38,12 @@ class PatientEncryptionWiringTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"phoneNumberPrimary", "phoneNumberSecondary", "email"})
-    void queriedLookupFields_areDeliberatelyNotEncrypted(String fieldName) throws NoSuchFieldException {
-        // Encrypting these fields would break PatientRepository.findByPhoneNumberPrimary,
-        // findByEmailContainingIgnoreCase, the LIKE-based search, the unique constraints,
-        // and the idx_patient_email index. This test documents the deliberate exclusion.
-        Field field = Patient.class.getDeclaredField(fieldName);
-        Convert convert = field.getAnnotation(Convert.class);
-
-        assertThat(convert)
-            .as("Patient.%s must NOT be annotated with @Convert — encryption would break "
-                + "lookup queries (LIKE, equality, unique constraint, or index).", fieldName)
-            .isNull();
+    @ValueSource(strings = {"firstName", "middleName", "lastName", "phoneNumberPrimary", "phoneNumberSecondary",
+        "email", "city", "state", "zipCode"})
+    void patientIdentifiersUseTheSwitchControlledConverter(String fieldName) throws NoSuchFieldException {
+        Convert convert = Patient.class.getDeclaredField(fieldName).getAnnotation(Convert.class);
+        assertThat(convert).as("Patient.%s converter", fieldName).isNotNull();
+        assertThat(convert.converter()).isEqualTo(EncryptedIdentifierConverter.class);
+        assertThat(convert.disableConversion()).isFalse();
     }
 }

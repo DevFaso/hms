@@ -8,6 +8,7 @@ import com.example.hms.model.Patient;
 import com.example.hms.payload.dto.AuditEventRequestDTO;
 import com.example.hms.payload.dto.PatientResponseDTO;
 import com.example.hms.repository.PatientRepository;
+import com.example.hms.security.EncryptedIdentifierConverter;
 import com.example.hms.security.PatientNationalUniqueId;
 import com.example.hms.service.empi.PatientNationalUniqueIdAliases;
 import com.example.hms.utility.RoleValidator;
@@ -20,7 +21,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -167,15 +170,30 @@ public class PatientNationalUniqueIdService {
 
     private List<Patient> nationalMatches(String input) {
         String canonical = PatientNationalUniqueId.normalize(input);
-        java.util.Map<UUID, Patient> matches = new java.util.LinkedHashMap<>();
+        Map<UUID, Patient> matches = new LinkedHashMap<>();
         for (String entry : PatientNationalUniqueId.candidates(canonical)) {
             patients.findByNationalUniqueIdHashInScope(entry).stream()
                 .filter(patient -> canonical.equals(PatientNationalUniqueId.normalize(patient.getNationalUniqueId())))
                 .forEach(patient -> matches.put(patient.getId(), patient));
         }
-        patients.findLegacyNationalIdCandidatesInScope().stream()
-            .filter(patient -> canonical.equals(PatientNationalUniqueId.normalize(patient.getNationalUniqueId())))
-            .forEach(patient -> matches.put(patient.getId(), patient));
+        UUID after = new UUID(0, 0);
+        boolean firstPage = true;
+        var converter = new EncryptedIdentifierConverter();
+        while (true) {
+            var page = patients.findLegacyNationalIdCandidatesInScope(after, firstPage);
+            for (Object[] row : page) {
+                String stored = converter.readSearchCandidate((String) row[1]);
+                if (canonical.equals(PatientNationalUniqueId.normalize(stored))) {
+                    UUID id = UUID.fromString((String) row[0]);
+                    patients.findNationalIdPatientInScope(id).stream()
+                        .filter(patient -> canonical.equals(PatientNationalUniqueId.normalize(patient.getNationalUniqueId())))
+                        .forEach(patient -> matches.put(id, patient));
+                }
+            }
+            if (page.size() < 200) break;
+            after = UUID.fromString((String) page.getLast()[0]);
+            firstPage = false;
+        }
         return List.copyOf(matches.values());
     }
 

@@ -2,6 +2,7 @@ package com.example.hms.model;
 
 import com.example.hms.security.tenant.ActingScopeResolver;
 import com.example.hms.security.BlindIndex;
+import com.example.hms.security.EncryptedIdentifierConverter;
 import com.example.hms.security.EncryptedStringConverter;
 import com.example.hms.security.index.PatientIdentifierIndexListener;
 import com.example.hms.security.context.HospitalContext;
@@ -83,15 +84,18 @@ public class Patient extends BaseEntity implements TenantScoped {
     private String nationalUniqueIdHash;
 
     @NotBlank @Size(max = 100)
-    @Column(name = "first_name", nullable = false, length = 100)
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(name = "first_name", nullable = false, columnDefinition = "TEXT")
     private String firstName;
 
     @NotBlank @Size(max = 100)
-    @Column(name = "last_name", nullable = false, length = 100)
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(name = "last_name", nullable = false, columnDefinition = "TEXT")
     private String lastName;
 
     @Size(max = 100)
-    @Column(name = "middle_name", length = 100)
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(name = "middle_name", columnDefinition = "TEXT")
     private String middleName;
 
     /** QA D1592: today is a possible birth date - a baby a delivery registers is born today. */
@@ -117,13 +121,16 @@ public class Patient extends BaseEntity implements TenantScoped {
     @Convert(converter = EncryptedStringConverter.class)
     private String addressLine2;
 
-    @Size(max = 100) @Column(name = "city", length = 100)
+    @Size(max = 100) @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(name = "city", columnDefinition = "TEXT")
     private String city;
 
-    @Size(max = 100) @Column(name = "state", length = 100)
+    @Size(max = 100) @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(name = "state", columnDefinition = "TEXT")
     private String state;
 
-    @Size(max = 100) @Column(name = "zip_code", length = 100)
+    @Size(max = 100) @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(name = "zip_code", columnDefinition = "TEXT")
     private String zipCode;
 
     @Size(max = 100) @Column(name = "country", length = 100)
@@ -143,16 +150,19 @@ public class Patient extends BaseEntity implements TenantScoped {
     @NotBlank @Size(max = 100)
     // Not unique (QA D926): a child carries the mother's number. The database
     // never had the constraint (V1); only the H2 test schema did.
-    @Column(name = "phone_number_primary", length = 100, nullable = false)
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(name = "phone_number_primary", columnDefinition = "TEXT", nullable = false)
     private String phoneNumberPrimary;
 
     @Size(max = 100)
-    @Column(name = "phone_number_secondary", length = 100)
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(name = "phone_number_secondary", columnDefinition = "TEXT")
     private String phoneNumberSecondary;
 
     // Nullable since V107: phone-first patients have no email address.
     @Email(message = "{validation.email.invalid}") @Size(max = 150)
-    @Column(name = "email", length = 150, unique = true)
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(name = "email", columnDefinition = "TEXT", unique = true)
     private String email;
 
     /** Set when a registration SMS OTP was confirmed for the primary phone (V107). */

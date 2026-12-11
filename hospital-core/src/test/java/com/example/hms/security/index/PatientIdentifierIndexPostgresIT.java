@@ -1,6 +1,13 @@
 package com.example.hms.security.index;
 
+import com.example.hms.security.IdentifierEncryptionSwitch;
+import com.example.hms.security.EncryptedStringConverter;
+import com.example.hms.security.rotation.IdentifierEncryptionBackfill;
+import com.example.hms.fhir.mapper.PatientFhirMapper;
+import com.example.hms.model.LabOrder;
+import com.example.hms.model.LabSpecimen;
 import com.example.hms.model.Patient;
+import com.example.hms.utility.Hl7v2MessageBuilder;
 import com.example.hms.repository.PatientRepository;
 import com.example.hms.repository.UserRepository;
 import com.example.hms.security.BlindIndex;
@@ -49,6 +56,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * The patient identifier indexes on real PostgreSQL built by Liquibase (V530): the write path, the
@@ -137,6 +145,135 @@ class PatientIdentifierIndexPostgresIT {
         assertThat(jdbc.queryForObject("""
             SELECT confdeltype FROM pg_constraint WHERE conname = 'fk_patient_search_tokens_patient'
             """, String.class)).as("a patient's tokens go with the patient").isEqualTo("c");
+    }
+
+    private IdentifierEncryptionBackfill runnerFor(List<EncryptedColumn> targets) {
+        var testRegistry = mock(EncryptedColumnRegistry.class);
+        when(testRegistry.identifiers()).thenReturn(targets);
+        var indexes = mock(IdentifierIndexUsageScanner.class);
+        var ready = new IdentifierIndexUsage("clinical.patients", 1, 1, 0, 0, 0, List.of(), null, 0, 0);
+        when(indexes.scan(BlindIndex.activeKeyId()))
+            .thenReturn(new IdentifierIndexUsageScanner.Result(List.of(ready), Set.of()));
+        return new IdentifierEncryptionBackfill(testRegistry, jdbc, indexes, mock(AuditEventLogService.class), transactionManager);
+    }
+
+    @Test
+    void legacyJsonArraysAndWrappedListsSurviveBothDirections() {
+        boolean previous = IdentifierEncryptionSwitch.isOn();
+        jdbc.execute("CREATE TABLE storage_json_fixture (id int PRIMARY KEY, payload jsonb)");
+        try {
+            jdbc.update("INSERT INTO storage_json_fixture VALUES (1, CAST(? AS jsonb)), (2, jsonb_build_object('sealed', CAST(? AS text)))",
+                "[1]", "[2]");
+            var runner = runnerFor(List.of(new EncryptedColumn(EncryptedColumn.Family.FIELD,
+                "storage_json_fixture", "id", "payload", EncryptedColumn.Shape.SEALED_JSON, null)));
+            EncryptionKeyHolder.setRingForTesting(IndexTestKeys.field());
+            IdentifierEncryptionSwitch.setForTesting(true);
+            assertThat(runner.run(false, 2, null).converted()).isEqualTo(2);
+            assertThat(jdbc.queryForList("SELECT payload ->> 'sealed' FROM storage_json_fixture", String.class))
+                .allMatch(EncryptedStringConverter.CIPHER::isCiphertext);
+            IdentifierEncryptionSwitch.setForTesting(false);
+            assertThat(runner.run(true, 2, null).converted()).isEqualTo(2);
+            assertThat(jdbc.queryForList("SELECT payload::text FROM storage_json_fixture ORDER BY id", String.class))
+                .containsExactly("[1]", "[2]");
+        } finally {
+            IdentifierEncryptionSwitch.setForTesting(previous);
+            jdbc.execute("DROP TABLE storage_json_fixture");
+        }
+    }
+
+    @Test
+    void reversalReportsUnreadableAndConflictingCellsAndCommitsOtherValues() {
+        boolean previous = IdentifierEncryptionSwitch.isOn();
+        jdbc.execute("CREATE TABLE storage_unique_fixture (id int PRIMARY KEY, payload text UNIQUE)");
+        try {
+            EncryptionKeyHolder.setRingForTesting(IndexTestKeys.field());
+            var cipher = new EncryptedStringConverter();
+            jdbc.update("INSERT INTO storage_unique_fixture VALUES (1, ?), (2, ?), (3, ?), (4, ?)",
+                "first", cipher.convertToDatabaseColumn("first"), "gcm1:invalid", cipher.convertToDatabaseColumn("second"));
+            var runner = runnerFor(List.of(new EncryptedColumn(EncryptedColumn.Family.FIELD,
+                "storage_unique_fixture", "id", "payload", EncryptedColumn.Shape.TEXT, null)));
+            IdentifierEncryptionSwitch.setForTesting(false);
+            var result = runner.run(true, 10, null);
+            assertThat(result.outcome()).isEqualTo(IdentifierEncryptionBackfill.Outcome.INCOMPLETE);
+            assertThat(result.conflicts()).isOne();
+            assertThat(result.unreadable()).isOne();
+            assertThat(result.converted()).isOne();
+            assertThat(jdbc.queryForObject("SELECT payload FROM storage_unique_fixture WHERE id = 4", String.class))
+                .isEqualTo("second");
+        } finally {
+            IdentifierEncryptionSwitch.setForTesting(previous);
+            jdbc.execute("DROP TABLE storage_unique_fixture");
+        }
+    }
+
+    @Test
+    void forwardAndReverseConvertOnlyIdentifierColumnsAndResumeAtTheRowLimit() {
+        boolean previous = IdentifierEncryptionSwitch.isOn();
+        try {
+            EncryptionKeyHolder.setRingForTesting(IndexTestKeys.field());
+            IdentifierEncryptionSwitch.setForTesting(false);
+            UUID id = fixture.patient("Test", null, "Patient", "+22670001009", "storage@example.invalid");
+            var targets = registry.identifiers().stream().filter(c -> c.label().equals("clinical.patients.first_name")
+                || c.label().equals("clinical.patients.last_name")).toList();
+            assertThat(targets).hasSize(2);
+            var runner = runnerFor(targets);
+            IdentifierEncryptionSwitch.setForTesting(true);
+            assertThat(runner.run(false, 1, null).converted()).isEqualTo(1);
+            runner.run(false, 100000, null);
+            assertThat(runner.run(false, 1, null).converted()).isZero();
+            assertThat(jdbc.queryForObject("SELECT first_name FROM clinical.patients WHERE id = ?", String.class, id))
+                .isNotEqualTo("Test");
+            assertThat(patients.findById(id).orElseThrow().getFirstName()).isEqualTo("Test");
+            assertThat(runner.run(true, 1, null).outcome().name()).isEqualTo("NOT_READY");
+            IdentifierEncryptionSwitch.setForTesting(false);
+            assertThat(runner.run(true, 100000, null).outcome().name()).isEqualTo("COMPLETE");
+            assertThat(jdbc.queryForObject("SELECT first_name FROM clinical.patients WHERE id = ?", String.class, id))
+                .isEqualTo("Test");
+            assertThat(runner.run(true, 1, null).converted()).isZero();
+        } finally {
+            IdentifierEncryptionSwitch.setForTesting(previous);
+        }
+    }
+
+    @Test
+    void encryptedPatientRoundTripsAndIndexesThePlainName() {
+        boolean previous = IdentifierEncryptionSwitch.isOn();
+        try {
+            EncryptionKeyHolder.setRingForTesting(IndexTestKeys.field());
+            IdentifierEncryptionSwitch.setForTesting(true);
+            UUID id = fixture.patient("First", "Middle", "Family", "+22670001002", "fixture@example.invalid");
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                Patient patient = patients.findById(id).orElseThrow();
+                patient.setCity("City");
+                patient.setState("Region");
+                patient.setZipCode("0000");
+                patient.setPhoneNumberSecondary("+22670001003");
+            });
+            var values = jdbc.queryForMap("""
+                SELECT first_name, middle_name, last_name, phone_number_primary, phone_number_secondary,
+                       email, city, state, zip_code FROM clinical.patients WHERE id = ?
+                """, id);
+            assertThat(values).hasSize(9);
+            assertThat(values.values()).allSatisfy(value ->
+                assertThat(EncryptedStringConverter.CIPHER.isCiphertext((String) value)).isTrue());
+            assertThat(scanner.scan().identifierStorage()).filteredOn(column -> column.column().equals("clinical.patients.city"))
+                .singleElement().satisfies(column -> assertThat(column.encrypted()).isPositive());
+            assertThat(fixture.tokens(id)).isEqualTo(PatientIndexFixture.expectedTokens("legacy", "first", "middle", "family"));
+            Patient loaded = patients.findById(id).orElseThrow();
+            assertThat(loaded.getCity()).isEqualTo("City");
+            var resource = new PatientFhirMapper().toFhir(loaded, null);
+            assertThat(resource.getNameFirstRep().getFamily()).isEqualTo("Family");
+            assertThat(resource.getAddressFirstRep().getPostalCode()).isEqualTo("0000");
+            assertThat(resource.getTelecom()).extracting(org.hl7.fhir.r4.model.ContactPoint::getValue)
+                .contains("+22670001002", "fixture@example.invalid");
+            var order = new LabOrder();
+            order.setPatient(loaded);
+            var specimen = new LabSpecimen();
+            specimen.setLabOrder(order);
+            assertThat(new Hl7v2MessageBuilder().buildOml021(specimen)).contains("Family^First^Middle");
+        } finally {
+            IdentifierEncryptionSwitch.setForTesting(previous);
+        }
     }
 
     @Test

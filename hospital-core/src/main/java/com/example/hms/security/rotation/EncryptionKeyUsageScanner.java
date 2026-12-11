@@ -57,9 +57,31 @@ public class EncryptionKeyUsageScanner {
             }
         }
         List<IdentifierIndexUsage> indexes = indexUsage(usage.get(EncryptedColumn.Family.INDEX));
+        List<KeyUsageReport.IdentifierStorage> storage = identifierStorage(postgres, indexes, usage.get(EncryptedColumn.Family.FIELD));
         Map<EncryptedColumn.Family, KeyUsageReport.FamilyUsage> families = new EnumMap<>(EncryptedColumn.Family.class);
         usage.forEach((family, found) -> families.put(family, found.against(keyRings.ring(family))));
-        return new KeyUsageReport(Instant.now(), families, registry.unsupported(), indexes);
+        return new KeyUsageReport(Instant.now(), families, registry.unsupported(), indexes, storage);
+    }
+
+    private List<KeyUsageReport.IdentifierStorage> identifierStorage(boolean postgres,
+            List<IdentifierIndexUsage> indexes, FamilyUsage field) {
+        Map<String, Long> indexed = new java.util.HashMap<>();
+        for (var table : indexes) {
+            for (var column : table.columns()) indexed.put(table.table() + "." + column.column(), column.indexed());
+        }
+        List<KeyUsageReport.IdentifierStorage> result = new ArrayList<>();
+        for (EncryptedColumn column : registry.identifiers()) {
+            if (column.shape() == EncryptedColumn.Shape.SEALED_JSON && !postgres) continue;
+            var target = new IdentifierStorageColumn(column, true);
+            try {
+                result.add(jdbcTemplate.queryForObject(target.storageCounts(), (rs, n) -> new KeyUsageReport.IdentifierStorage(
+                    column.label(), rs.getLong("total"), rs.getLong("encrypted"), rs.getLong("plaintext"), indexed.get(column.label()))));
+            } catch (RuntimeException ex) {
+                field.notScanned.add(column.label());
+                log.warn("Identifier storage counts unavailable for {}", column.label());
+            }
+        }
+        return List.copyOf(result);
     }
 
     /**
