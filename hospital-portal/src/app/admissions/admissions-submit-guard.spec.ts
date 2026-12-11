@@ -13,6 +13,7 @@ import { PatientService } from '../services/patient.service';
 import { DepartmentLookupService } from '../services/department-lookup.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
 import { AuthService } from '../auth/auth.service';
 import { BedResponse, BedService } from '../services/bed.service';
@@ -65,6 +66,7 @@ describe('AdmissionsComponent submit buttons say why they refuse (QA D1124)', ()
     TestBed.configureTestingModule({
       imports: [AdmissionsComponent, TranslateModule.forRoot()],
       providers: [
+        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
         { provide: AdmissionService, useValue: admissions },
         { provide: DischargeService, useValue: { summaryForEncounter: () => of(null) } },
         { provide: PrescriptionService, useValue: { list: () => of([]) } },

@@ -30,6 +30,7 @@ import { PatientService, PatientResponse } from '../services/patient.service';
 import { DepartmentLookupService, DepartmentOption } from '../services/department-lookup.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { OrderSetPickerComponent } from './order-set-picker/order-set-picker.component';
@@ -122,6 +123,7 @@ export class AdmissionsComponent implements OnInit {
   private readonly patientService = inject(PatientService);
   private readonly toast = inject(ToastService);
   private readonly roleContext = inject(RoleContextService);
+  private readonly capabilities = inject(ActingCapabilitiesService);
   private readonly route = inject(ActivatedRoute);
   private readonly translate = inject(TranslateService);
   /** The page's document: the bed-release dialog's field is marked in it (QA D1100). */
@@ -187,7 +189,10 @@ export class AdmissionsComponent implements OnInit {
   }
 
   private can(action: ActionKey): boolean {
-    return this.roleContext.hasAnyActiveRole(actionRoles(action));
+    return (
+      this.capabilities.canWrite('clinicalWrite') &&
+      this.roleContext.hasAnyActiveRole(actionRoles(action))
+    );
   }
 
   admissions = signal<AdmissionResponse[]>([]);

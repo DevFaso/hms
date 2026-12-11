@@ -1,5 +1,6 @@
 import { formatLabNumber } from '../shared/lab-value.pipe';
 import { formatDate } from '@angular/common';
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -140,6 +141,22 @@ describe('LabReleaseWorklistComponent', () => {
     expect(host().querySelector('[data-testid="release-action-result-1"]')).toBeNull();
     component.askRelease(result());
     expect(component.releaseTarget()).toBeNull();
+  });
+
+  it('closes the release dialog and refuses submission when access changes', () => {
+    setup(['ROLE_LAB_SCIENTIST']);
+    const allowed = signal(true);
+    canWrite.and.callFake(() => allowed());
+    fixture.detectChanges();
+    flushWorklist([result()]);
+    component.askRelease(result());
+    fixture.detectChanges();
+    expect(host().querySelector('[data-testid="release-confirm-modal"]')).not.toBeNull();
+    allowed.set(false);
+    fixture.detectChanges();
+    expect(host().querySelector('[data-testid="release-confirm-modal"]')).toBeNull();
+    component.confirmRelease();
+    httpMock.expectNone('/lab-results/result-1/release');
   });
 
   /**

@@ -5,6 +5,7 @@ import { of, throwError, EMPTY } from 'rxjs';
 import { AdmissionsComponent } from './admissions';
 import { DepartmentLookupService } from '../services/department-lookup.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { roleContextStub } from '../testing/role-context.stub';
 import { AdmissionResponse, AdmissionService } from '../services/admission.service';
 import { DischargeService } from '../services/discharge.service';
@@ -45,6 +46,7 @@ describe('AdmissionsComponent (inpatient round 3: D153 departments and stay flow
     TestBed.configureTestingModule({
       imports: [AdmissionsComponent, TranslateModule.forRoot()],
       providers: [
+        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
         { provide: DepartmentLookupService, useValue: departments },
         { provide: AdmissionService, useValue: admissions },
         { provide: DischargeService, useValue: { summaryForEncounter: () => of(null) } },
