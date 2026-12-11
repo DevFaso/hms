@@ -929,6 +929,8 @@ export class BillingComponent implements OnInit {
   }
 
   loadInvoices(page = 0): void {
+    // Opening the page, Refresh and Retry also re-ask for the write capabilities after a failed load.
+    this.capabilities.refresh();
     const requestId = ++this.listGeneration;
     ++this.summaryGeneration;
     this.summaryLoading.set(true);

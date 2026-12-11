@@ -134,7 +134,10 @@ describe('BillingComponent', () => {
     await TestBed.configureTestingModule({
       imports: [BillingComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         provideRouter([]),
@@ -2208,7 +2211,10 @@ describe('BillingComponent', () => {
       await TestBed.configureTestingModule({
         imports: [BillingComponent, TranslateModule.forRoot()],
         providers: [
-          { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+          {
+            provide: ActingCapabilitiesService,
+            useValue: { canWrite: () => true, refresh: () => undefined },
+          },
           provideHttpClient(withXhr()),
           provideHttpClientTesting(),
           provideRouter([]),
@@ -2233,7 +2239,10 @@ describe('BillingComponent', () => {
       await TestBed.configureTestingModule({
         imports: [BillingComponent, TranslateModule.forRoot()],
         providers: [
-          { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+          {
+            provide: ActingCapabilitiesService,
+            useValue: { canWrite: () => true, refresh: () => undefined },
+          },
           provideHttpClient(withXhr()),
           provideHttpClientTesting(),
           provideRouter([]),
@@ -2269,7 +2278,10 @@ describe('BillingComponent', () => {
       await TestBed.configureTestingModule({
         imports: [BillingComponent, TranslateModule.forRoot()],
         providers: [
-          { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+          {
+            provide: ActingCapabilitiesService,
+            useValue: { canWrite: () => true, refresh: () => undefined },
+          },
           provideHttpClient(withXhr()),
           provideHttpClientTesting(),
           provideRouter([]),
@@ -2576,7 +2588,10 @@ describe('BillingComponent as a billing specialist (QA D181)', () => {
     await TestBed.configureTestingModule({
       imports: [BillingComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         provideRouter([]),

@@ -436,6 +436,8 @@ export class DispensingComponent implements OnInit, OnDestroy {
   pollQueue(): void {
     if (!this.queueClaimEnabled() || this.pollPaused() || !this.selectedPharmacyId) return;
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+    // The poll is also the dispenser's retry: actions return once the capabilities load.
+    this.capabilities.refresh();
     this.loadWorkQueue(true);
   }
 
@@ -503,6 +505,8 @@ export class DispensingComponent implements OnInit, OnDestroy {
   }
 
   private loadPharmacies(): void {
+    // Opening the page, Refresh and Retry also re-ask for the write capabilities after a failed load.
+    this.capabilities.refresh();
     // QA D1347: every pharmacy (all pages), not the first 100.
     allRows((page, size) => this.svc.listStores(page, size)).subscribe({
       next: (list) => {

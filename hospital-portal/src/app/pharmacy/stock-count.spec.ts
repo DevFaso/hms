@@ -147,7 +147,10 @@ describe('StockCountComponent (QA D4183)', () => {
     TestBed.configureTestingModule({
       imports: [StockCountComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => stockPermission() } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => stockPermission(), refresh: () => undefined },
+        },
         { provide: StockCountService, useValue: api },
         { provide: PharmacyService, useValue: pharmacy },
         { provide: ToastService, useValue: toast },

@@ -217,6 +217,8 @@ export class LabReleaseWorklistComponent implements OnInit {
   }
 
   load(): void {
+    // Opening the page, Refresh and Retry also re-ask for the write capabilities after a failed load.
+    this.capabilities.refresh();
     this.loading.set(true);
     this.error.set(null);
     this.reload.next();

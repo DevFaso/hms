@@ -108,7 +108,10 @@ describe('r81 dispensing lane', () => {
       TestBed.configureTestingModule({
         imports: [PharmacyCheckoutComponent, TranslateModule.forRoot()],
         providers: [
-          { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+          {
+            provide: ActingCapabilitiesService,
+            useValue: { canWrite: () => true, refresh: () => undefined },
+          },
           { provide: PharmacyService, useValue: svc },
           {
             provide: AuthService,

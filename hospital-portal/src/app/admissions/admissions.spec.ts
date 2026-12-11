@@ -131,7 +131,10 @@ describe('AdmissionsComponent', () => {
 
     TestBed.configureTestingModule({
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => clinicalWrite() } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => clinicalWrite(), refresh: () => undefined },
+        },
         { provide: AdmissionService, useValue: admissionService },
         { provide: DischargeService, useValue: dischargeService },
         { provide: PrescriptionService, useValue: prescriptionService },
@@ -943,7 +946,10 @@ describe('AdmissionsComponent row actions (rendered, D527)', () => {
     TestBed.configureTestingModule({
       imports: [AdmissionsComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         { provide: AdmissionService, useValue: admissions },
         { provide: DischargeService, useValue: { summaryForEncounter: () => of(null) } },
         { provide: HospitalService, useValue: hospitals },

@@ -120,7 +120,10 @@ describe('PrescriptionsComponent — SMS dispatch modal', () => {
     await TestBed.configureTestingModule({
       imports: [PrescriptionsComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         // The scope chip pulls in HospitalService, which needs HttpClient.
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -456,6 +459,12 @@ describe('PrescriptionsComponent — SMS dispatch modal', () => {
     ).toBeFalse();
   });
 
+  it('re-asks for the write capabilities when the list loads', () => {
+    const refresh = spyOn(TestBed.inject(ActingCapabilitiesService), 'refresh');
+    component.load();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
   it('does not dispatch when clinical capability is denied, even from an open dialog', () => {
     spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
     const target = { id: 'rx-1', status: 'SIGNED' } as PrescriptionResponse;
@@ -553,7 +562,10 @@ describe('PrescriptionsComponent — signing', () => {
     await TestBed.configureTestingModule({
       imports: [PrescriptionsComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PrescriptionService, useValue: prescriptionService },
@@ -2041,7 +2053,10 @@ describe('PrescriptionsComponent — pharmacist verification', () => {
     await TestBed.configureTestingModule({
       imports: [PrescriptionsComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PrescriptionService, useValue: prescriptionService },
@@ -2529,7 +2544,10 @@ describe('PrescriptionsComponent — prescriber pharmacy visibility (G7/G10/G11)
     await TestBed.configureTestingModule({
       imports: [PrescriptionsComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PrescriptionService, useValue: prescriptionService },
@@ -4244,7 +4262,10 @@ describe('PrescriptionsComponent — answering a pharmacist clarification', () =
     await TestBed.configureTestingModule({
       imports: [PrescriptionsComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PrescriptionService, useValue: prescriptionService },
@@ -4384,7 +4405,10 @@ describe('PrescriptionsComponent — row actions per role and status (QA D611/D6
     await TestBed.configureTestingModule({
       imports: [PrescriptionsComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PrescriptionService, useValue: prescriptionService },

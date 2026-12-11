@@ -158,7 +158,10 @@ describe('EncountersComponent', () => {
     await TestBed.configureTestingModule({
       imports: [EncountersComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: EncounterService, useValue: encounterSpy },
@@ -178,6 +181,12 @@ describe('EncountersComponent', () => {
   });
 
   // QA D912 (#967 review): the row carries no MRN, but its contact details do;
+  it('re-asks for the write capabilities when the list loads or is refreshed', () => {
+    const refresh = spyOn(TestBed.inject(ActingCapabilitiesService), 'refresh');
+    component.loadEncounters();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
   it('hides encounter note and sensitivity writes when the hospital capability is absent', () => {
     spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
     const fixture = TestBed.createComponent(EncountersComponent);

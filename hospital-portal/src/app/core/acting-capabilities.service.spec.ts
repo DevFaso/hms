@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
 import { HospitalService, HospitalMinimal } from '../services/hospital.service';
 import { RoleContextService } from './role-context.service';
@@ -25,6 +26,7 @@ describe('ActingCapabilitiesService', () => {
       providers: [
         RoleContextService,
         ActingCapabilitiesService,
+        provideRouter([{ path: '**', children: [] }]),
         { provide: HospitalService, useValue: hospitals },
       ],
     });
@@ -64,5 +66,46 @@ describe('ActingCapabilitiesService', () => {
     expect(service.canWrite('clinicalWrite')).toBeFalse();
     context.clearSession();
     expect(service.canWrite('clinicalWrite')).toBeFalse();
+  });
+
+  it('recovers after a failed first load without a scope change once refresh() is called', () => {
+    hospitals.getMyHospital.and.returnValue(throwError(() => new Error('offline')));
+    context.activeHospitalId = 'b';
+    TestBed.tick();
+    expect(service.canWrite('clinicalWrite')).toBeFalse();
+    hospitals.getMyHospital.and.returnValue(of({ id: 'b', name: 'B', capabilities: flags }));
+    service.refresh();
+    TestBed.tick();
+    expect(service.canWrite('clinicalWrite')).toBeTrue();
+  });
+
+  it('does not re-request a scope whose answer already arrived', () => {
+    const calls = hospitals.getMyHospital.calls.count();
+    service.refresh();
+    TestBed.tick();
+    expect(hospitals.getMyHospital.calls.count()).toBe(calls);
+    expect(service.canWrite('clinicalWrite')).toBeTrue();
+  });
+
+  it('asks again after a failed load when the user moves to another page', async () => {
+    hospitals.getMyHospital.and.returnValue(throwError(() => new Error('offline')));
+    context.activeHospitalId = 'b';
+    TestBed.tick();
+    expect(service.canWrite('clinicalWrite')).toBeFalse();
+    hospitals.getMyHospital.and.returnValue(of({ id: 'b', name: 'B', capabilities: flags }));
+    await TestBed.inject(Router).navigateByUrl('/elsewhere');
+    TestBed.tick();
+    expect(service.canWrite('clinicalWrite')).toBeTrue();
+  });
+
+  it('asks again after a failed load when the browser comes back online', () => {
+    hospitals.getMyHospital.and.returnValue(throwError(() => new Error('offline')));
+    context.activeHospitalId = 'b';
+    TestBed.tick();
+    expect(service.canWrite('clinicalWrite')).toBeFalse();
+    hospitals.getMyHospital.and.returnValue(of({ id: 'b', name: 'B', capabilities: flags }));
+    globalThis.dispatchEvent(new Event('online'));
+    TestBed.tick();
+    expect(service.canWrite('clinicalWrite')).toBeTrue();
   });
 });

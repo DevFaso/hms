@@ -55,7 +55,10 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
     TestBed.configureTestingModule({
       imports: [StockAdjustmentComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         { provide: PharmacyService, useValue: svc },
         { provide: ToastService, useValue: toast },
         { provide: AuthService, useValue: { hasAnyRole: () => pharmacist } },

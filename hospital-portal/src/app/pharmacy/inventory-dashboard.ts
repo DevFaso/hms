@@ -188,6 +188,8 @@ export class InventoryDashboardComponent implements OnInit {
   }
 
   loadPharmacies(): void {
+    // Opening the page, Refresh and Retry also re-ask for the write capabilities after a failed load.
+    this.capabilities.refresh();
     this.pharmacyFailed.set(false);
     // Keep the upstream complete pharmacy selector (QA D1347).
     allRows((page, size) => this.svc.listStores(page, size)).subscribe({
@@ -229,6 +231,8 @@ export class InventoryDashboardComponent implements OnInit {
   }
 
   loadStockLevels(): void {
+    // Opening the page, Refresh and Retry also re-ask for the write capabilities after a failed load.
+    this.capabilities.refresh();
     const scope = this.scopeVersion;
     const version = ++this.stockVersion;
     this.stockFailed.set(false);
@@ -252,6 +256,8 @@ export class InventoryDashboardComponent implements OnInit {
   }
 
   loadReorderAlerts(): void {
+    // Opening the page, Refresh and Retry also re-ask for the write capabilities after a failed load.
+    this.capabilities.refresh();
     const scope = this.scopeVersion;
     const version = ++this.alertsVersion;
     this.alertsFailed.set(false);
@@ -271,6 +277,8 @@ export class InventoryDashboardComponent implements OnInit {
   }
 
   loadExpiringLots(): void {
+    // Opening the page, Refresh and Retry also re-ask for the write capabilities after a failed load.
+    this.capabilities.refresh();
     const scope = this.scopeVersion;
     const version = ++this.expiryVersion;
     this.expiryFailed.set(false);
