@@ -235,7 +235,11 @@ const DELIVERY_IDS = [
 })
 export class LaborTabComponent {
   wardLabourNeedsReview(episode: LaborEpisodeResponse): boolean {
-    return episode.entryCount === 0 && labourNeedsReview(episode.admittedAt, []);
+    if (episode.entryCount === 0) return labourNeedsReview(episode.admittedAt, []);
+    return (
+      !!episode.latestObservationAt &&
+      labourNeedsReview(episode.admittedAt, [episode.latestObservationAt])
+    );
   }
 
   activeLabourNeedsReview(episode: LaborEpisodeResponse): boolean {
