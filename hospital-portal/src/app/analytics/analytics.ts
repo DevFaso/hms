@@ -17,7 +17,7 @@ import {
 } from '../services/dashboard.service';
 import { KpiCardsComponent } from './kpi-cards/kpi-cards.component';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
-import { serverDateOrInstant } from '../shared/date-utils';
+import { serverInstant } from '../shared/date-utils';
 import { MeasurePipe } from '../shared/pipes/measure.pipe';
 import { currentLocale } from '../shared/i18n/app-locale';
 
@@ -186,7 +186,11 @@ export class AnalyticsComponent implements OnInit {
   }
 
   shortDate(dateStr: string): string {
-    const d = serverDateOrInstant(dateStr); // #948 review: a LocalDate is that day, not UTC midnight
-    return new Intl.DateTimeFormat(currentLocale(), { day: 'numeric', month: 'numeric' }).format(d);
+    const d = serverInstant(/^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? `${dateStr}T00:00:00Z` : dateStr);
+    return new Intl.DateTimeFormat(currentLocale(), {
+      day: 'numeric',
+      month: 'numeric',
+      timeZone: 'Africa/Ouagadougou',
+    }).format(d);
   }
 }
