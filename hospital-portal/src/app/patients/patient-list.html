@@ -81,6 +81,7 @@
         <span class="material-symbols-outlined search-icon" aria-hidden="true">search</span>
         <input
           [attr.aria-label]="'PATIENTS.SEARCH' | translate"
+          aria-describedby="patient-name-search-help"
           type="text"
           [placeholder]="'PATIENTS.SEARCH' | translate"
           [value]="searchTerm"
@@ -113,6 +114,10 @@
         }
       </button>
     </div>
+
+    <small class="field-hint" id="patient-name-search-help">{{
+      'COMMON.NAME_WORD_PREFIX_HINT' | translate
+    }}</small>
 
     <!-- Expanded filter row -->
     @if (showFilters()) {

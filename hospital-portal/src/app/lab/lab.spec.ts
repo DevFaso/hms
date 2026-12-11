@@ -237,6 +237,19 @@ describe('LabComponent — performing laboratory', () => {
     expect(component.form.patientId).toBe('pat-awa');
   });
 
+  it('describes the lab patient picker with the word-prefix hint', async () => {
+    await setup(['ROLE_DOCTOR'], []);
+    component.showModal.set(true);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('#lab-patient-search-help')?.textContent).toContain(
+      'COMMON.NAME_WORD_PREFIX_HINT',
+    );
+    expect(root.querySelector('#lab-patientSearch')?.getAttribute('aria-describedby')).toBe(
+      'lab-patient-search-help',
+    );
+  });
+
   it('/lab?order=<id> opens the drawer of that order once the list has loaded', async () => {
     const linked = order({ id: 'o-linked', status: 'COMPLETED' });
     await setup(['ROLE_DOCTOR'], [order({ id: 'o-other' }), linked], HOSPITAL_A, {

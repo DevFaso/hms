@@ -159,6 +159,7 @@
             required
             data-escape-discards
             id="rc-patient"
+            aria-describedby="recall-patient-search-help"
             [attr.data-submit-blank]="selectedPatient() ? 'false' : 'true'"
             class="form-input"
             type="text"
@@ -169,6 +170,9 @@
             (listEscape)="patientResults.set([])"
             autocomplete="off"
           />
+          <small class="field-hint" id="recall-patient-search-help">{{
+            'COMMON.NAME_WORD_PREFIX_HINT' | translate
+          }}</small>
           @if (patientResults().length > 0) {
             <ul class="autocomplete-list">
               @for (p of patientResults(); track p.id) {
