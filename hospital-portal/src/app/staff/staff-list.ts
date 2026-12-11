@@ -32,6 +32,7 @@ import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
 import { localDateString } from '../shared/date-utils';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
+import { CardSortChange, CardSortComponent } from '../shared/card-sort/card-sort.component';
 
 /**
  * QA r41 (L2): the field reasons of one refusal as one sentence each. Some reasons end in a
@@ -71,6 +72,7 @@ function canonicalJobTitle(title: string | null | undefined): string {
     EnumLabelPipe,
     RoleLabelPipe,
     ModalDialogDirective,
+    CardSortComponent,
   ],
   templateUrl: './staff-list.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -108,6 +110,19 @@ export class StaffListComponent implements OnInit {
   roleFilter = '';
   readonly sortField = signal<'name' | 'role' | 'department' | 'hospital'>('name');
   readonly sortDirection = signal<'asc' | 'desc'>('asc');
+  readonly sortColumns = [
+    { field: 'name', label: 'STAFF.FULL_NAME' },
+    { field: 'role', label: 'STAFF.ROLE' },
+    { field: 'department', label: 'STAFF.DEPARTMENT' },
+    { field: 'hospital', label: 'ENCOUNTERS.HOSPITAL' },
+  ];
+  onCardSort(change: CardSortChange): void {
+    const field = this.sortColumns.find((column) => column.field === change.field)?.field;
+    if (field === 'name' || field === 'role' || field === 'department' || field === 'hospital') {
+      this.sortField.set(field);
+      this.sortDirection.set(change.direction);
+    }
+  }
   readonly sortedStaff = computed(() => {
     const field = this.sortField();
     const value = (s: StaffResponse) =>

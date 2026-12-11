@@ -45,6 +45,7 @@ import { InvoicePayerSharesComponent } from './payer-shares/invoice-payer-shares
 import { RefundQueueComponent } from './refunds/refund-queue.component';
 import { formatCfa } from '../shared/i18n/app-locale';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
+import { DashPipe } from '../shared/pipes/dash.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { DialogA11yDirective } from '../shared/a11y/dialog-a11y.directive';
@@ -137,6 +138,7 @@ export function lineQuantityMessageKey(qty: number | string | null | undefined):
     FormsModule,
     TranslateModule,
     EnumLabelPipe,
+    DashPipe,
     PatientPickerComponent,
     DialogA11yDirective,
     CashSessionComponent,

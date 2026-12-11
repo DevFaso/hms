@@ -143,6 +143,8 @@ describe('StaffListComponent — one hospital-admin job title (QA D541)', () => 
     component.sortBy('name');
     expect(component.sortedStaff().map((s) => s.id)).toEqual(['1', '2']);
     expect(component.sortAria('name')).toBe('descending');
+    component.onCardSort({ field: 'name', direction: 'asc' });
+    expect(component.sortedStaff().map((s) => s.id)).toEqual(['2', '1']);
   });
 });
 

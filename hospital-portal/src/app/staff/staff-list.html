@@ -222,6 +222,12 @@
   }
 
   @if (!loading() && filtered().length > 0) {
+    <app-card-sort
+      [columns]="sortColumns"
+      [field]="sortField()"
+      [direction]="sortDirection()"
+      (sortChange)="onCardSort($event)"
+    />
     <div class="staff-table-wrap">
       <table class="staff-table" data-testid="staff-table">
         <thead>

@@ -82,7 +82,7 @@
       <span class="material-symbols-outlined card-icon pending" aria-hidden="true">draft</span>
       <div class="card-info">
         <span class="card-value" data-testid="billing-draft-count">{{
-          statsUnknown() ? '—' : (draftCount() ?? '—')
+          (statsUnknown() ? null : draftCount()) | dash
         }}</span>
         <span class="card-label">{{ 'DRAFT' | enumLabel: 'invoiceStatus' }}</span>
       </div>
@@ -118,7 +118,7 @@
       <span class="material-symbols-outlined card-icon" aria-hidden="true">cancel</span>
       <div class="card-info">
         <span class="card-value" data-testid="billing-cancelled-count">{{
-          statsUnknown() ? '—' : (cancelledCount() ?? '—')
+          (statsUnknown() ? null : cancelledCount()) | dash
         }}</span>
         <span class="card-label">{{ 'CANCELLED' | enumLabel: 'invoiceStatus' }}</span>
       </div>
@@ -169,7 +169,7 @@
       data-testid="billing-draft-tab"
     >
       {{ 'DRAFT' | enumLabel: 'invoiceStatus' }} ({{
-        statsUnknown() ? '—' : (draftCount() ?? '—')
+        (statsUnknown() ? null : draftCount()) | dash
       }})
     </button>
     <button
@@ -179,7 +179,7 @@
       data-testid="billing-cancelled-tab"
     >
       {{ 'CANCELLED' | enumLabel: 'invoiceStatus' }} ({{
-        statsUnknown() ? '—' : (cancelledCount() ?? '—')
+        (statsUnknown() ? null : cancelledCount()) | dash
       }})
     </button>
     <button
@@ -326,7 +326,8 @@
               <td class="amount">
                 {{ formatCurrency(inv.totalAmount) }}
                 <div class="invoice-share" data-testid="invoice-payer-share">
-                  {{ 'BILLING.PAYER_SHARES.PAYER_SHARE' | translate }}:
+                  {{ 'BILLING.PAYER_SHARES.PAYER_SHARE' | translate
+                  }}{{ 'COMMON.COLON' | translate }}
                   {{
                     inv.insuranceCoverageAmount === null ||
                     inv.insuranceCoverageAmount === undefined
@@ -335,7 +336,8 @@
                   }}
                 </div>
                 <div class="invoice-share" data-testid="invoice-patient-share">
-                  {{ 'BILLING.PAYER_SHARES.PATIENT_SHARE' | translate }}:
+                  {{ 'BILLING.PAYER_SHARES.PATIENT_SHARE' | translate
+                  }}{{ 'COMMON.COLON' | translate }}
                   {{
                     inv.patientResponsibilityAmount === null ||
                     inv.patientResponsibilityAmount === undefined

@@ -640,14 +640,16 @@
                                           }
                                   }}
                                   <div class="claims-history-meta">
-                                    {{ 'INSURER_CLAIMS.BATCH.REFUSAL_CLASS' | translate }}:
+                                    {{ 'INSURER_CLAIMS.BATCH.REFUSAL_CLASS' | translate
+                                    }}{{ 'COMMON.COLON' | translate }}
                                     {{
                                       refusal.reasonClass
                                         | keyLabel: 'INSURER_CLAIMS.REFUSAL_CLASS.'
                                     }}
                                   </div>
                                   <div class="claims-history-meta">
-                                    {{ 'INSURER_CLAIMS.BATCH.RESOLUTION' | translate }}:
+                                    {{ 'INSURER_CLAIMS.BATCH.RESOLUTION' | translate
+                                    }}{{ 'COMMON.COLON' | translate }}
                                     {{
                                       refusal.resolution | keyLabel: 'INSURER_CLAIMS.RESOLUTION.'
                                     }}
