@@ -466,6 +466,10 @@ export const routes: Routes = [
         path: 'staff',
         canActivate: [RoleGuard],
         data: {
+          // The list follows the hospital the super-admin selected: the shell shows the scope chip
+          // and honours ?hospitalId=; the all-hospitals view stays available.
+          requiresHospitalScope: true,
+          supportsGlobalHospitalView: true,
           roles: [
             'ROLE_HOSPITAL_ADMIN',
             'ROLE_SUPER_ADMIN',
@@ -568,6 +572,10 @@ export const routes: Routes = [
         path: 'billing/tarifs',
         canActivate: [RoleGuard],
         data: {
+          // The list follows the hospital the super-admin selected: the shell shows the scope chip
+          // and honours ?hospitalId=; the all-hospitals view stays available.
+          requiresHospitalScope: true,
+          supportsGlobalHospitalView: true,
           roles: [
             'ROLE_SUPER_ADMIN',
             'ROLE_HOSPITAL_ADMIN',
@@ -589,6 +597,10 @@ export const routes: Routes = [
         path: 'billing/organismes',
         canActivate: [RoleGuard],
         data: {
+          // The list follows the hospital the super-admin selected: the shell shows the scope chip
+          // and honours ?hospitalId=; the all-hospitals view stays available.
+          requiresHospitalScope: true,
+          supportsGlobalHospitalView: true,
           roles: [
             'ROLE_SUPER_ADMIN',
             'ROLE_HOSPITAL_ADMIN',
@@ -738,6 +750,10 @@ export const routes: Routes = [
         path: 'billing',
         canActivate: [RoleGuard],
         data: {
+          // The list follows the hospital the super-admin selected: the shell shows the scope chip
+          // and honours ?hospitalId=; the all-hospitals view stays available.
+          requiresHospitalScope: true,
+          supportsGlobalHospitalView: true,
           roles: [
             'ROLE_SUPER_ADMIN',
             'ROLE_HOSPITAL_ADMIN',
@@ -1849,6 +1865,10 @@ export const routes: Routes = [
         path: 'pharmacy/claims',
         canActivate: [RoleGuard],
         data: {
+          // The list follows the hospital the super-admin selected: the shell shows the scope chip
+          // and honours ?hospitalId=; the all-hospitals view stays available.
+          requiresHospitalScope: true,
+          supportsGlobalHospitalView: true,
           roles: [
             'ROLE_PHARMACIST',
             'ROLE_BILLING_SPECIALIST',

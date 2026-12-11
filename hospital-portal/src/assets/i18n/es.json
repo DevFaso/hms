@@ -15818,6 +15818,8 @@
     }
   },
   "PHARMACY_CLAIMS": {
+    "REJECTION_REASON": "Motivo: {{reason}}",
+    "REJECTION_REASON_MISSING": "Motivo no registrado",
     "TITLE": "Solicitudes de reembolso (SMU / Seguro)",
     "STATUS_FILTER": "Estado:",
     "ALL": "Todos",
@@ -17762,6 +17764,7 @@
       "CORRECT_SEND_DATE": "Corregir la fecha de envío",
       "SEND_DATE_NEW": "Fecha de envío correcta",
       "SEND_DATE_REASON": "Motivo de la corrección",
+      "SEND_DATE_BEFORE_CARE": "Enviado el {{sent}}, antes de la última atención reclamada ({{care}}): la antigüedad de este crédito está sobrestimada. Corrija la fecha de envío.",
       "SEND_DATE_HELP": "Solo cambia la fecha: el número y los importes siguen siendo los enviados. La antigüedad de lo que debe el pagador se cuenta desde la nueva fecha, que no puede ser anterior al final del periodo ni a la atención, ni posterior a la primera respuesta del pagador.",
       "SEND_DATE_CONFIRM": "¿Corregir la fecha de envío del bordereau {{number}} al {{date}}?",
       "SEND_DATE_SAVED": "Fecha de envío corregida.",

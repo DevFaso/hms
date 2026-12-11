@@ -99,6 +99,18 @@
           }
         }
       </dl>
+      @if (sendDateBeforeCare(); as lastCare) {
+        <p class="claims-warning" role="note" data-testid="claim-batch-send-date-before-care">
+          {{
+            'INSURER_CLAIMS.BATCH.SEND_DATE_BEFORE_CARE'
+              | translate
+                : {
+                    sent: (b.submittedOn | dayMonth: undefined : true),
+                    care: (lastCare | dayMonth: undefined : true),
+                  }
+          }}
+        </p>
+      }
       @if (b.sendDateCorrectedAt) {
         <p class="claims-note" data-testid="claim-batch-send-date-corrected">
           {{

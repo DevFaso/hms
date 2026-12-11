@@ -175,7 +175,31 @@ export class ClaimBatchDetailComponent {
    * QA D6206, D6311 (r94): the first day a bordereau may be sent: the day after its period, since care is still
    * given on the period's last day. The server refuses an earlier send date (InsurerClaimDates).
    */
-  readonly earliestSendDate = computed(() => dayAfter(this.batch()?.periodTo));
+  readonly earliestSendDate = computed(() => {
+    const afterPeriod = dayAfter(this.batch()?.periodTo);
+    const lastCare = this.lastCareDate();
+    if (!afterPeriod) return lastCare;
+    return lastCare && lastCare > afterPeriod ? lastCare : afterPeriod;
+  });
+  /** The latest care the bordereau claims (the service date; the discharge day of a stay), or null. */
+  readonly lastCareDate = computed(() => {
+    let last: string | null = null;
+    for (const line of this.lines()) {
+      for (const day of [line.serviceDate, line.dischargeDate]) {
+        if (day && (!last || day > last)) last = day;
+      }
+    }
+    return last;
+  });
+  /**
+   * A bordereau sent before the rule on send dates may carry a send date earlier than the care it claims:
+   * the ageing then counts days the payer never had it. The page says so and points at the correction.
+   */
+  readonly sendDateBeforeCare = computed(() => {
+    const sent = this.batch()?.submittedOn;
+    const lastCare = this.lastCareDate();
+    return this.isSent() && !!sent && !!lastCare && sent < lastCare ? lastCare : null;
+  });
   /** The period is not over yet: the bordereau cannot be sent today. */
   readonly periodNotOver = computed(() => {
     const earliest = this.earliestSendDate();

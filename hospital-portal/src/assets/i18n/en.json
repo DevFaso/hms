@@ -15818,6 +15818,8 @@
     }
   },
   "PHARMACY_CLAIMS": {
+    "REJECTION_REASON": "Reason: {{reason}}",
+    "REJECTION_REASON_MISSING": "Reason not recorded",
     "TITLE": "Reimbursement claims (UHI / Insurance)",
     "STATUS_FILTER": "Status:",
     "ALL": "All",
@@ -17762,6 +17764,7 @@
       "CORRECT_SEND_DATE": "Correct the send date",
       "SEND_DATE_NEW": "Correct send date",
       "SEND_DATE_REASON": "Reason for the correction",
+      "SEND_DATE_BEFORE_CARE": "Sent on {{sent}}, before the last care it claims ({{care}}): the age of this receivable is overstated. Correct the send date.",
       "SEND_DATE_HELP": "Only the date changes: the number and the amounts stay as sent. The ageing of what the payer owes starts again from the new date, which cannot be before the end of the period or the care, nor after the payer's first answer.",
       "SEND_DATE_CONFIRM": "Correct the send date of claim sheet {{number}} to {{date}}?",
       "SEND_DATE_SAVED": "Send date corrected.",
