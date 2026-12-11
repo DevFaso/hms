@@ -5373,6 +5373,7 @@
     "TITLE": "File de validation",
     "SUBTITLE": "Résultats en attente de validation par le laboratoire",
     "AWAITING_COUNT": "{{count}} en attente de validation",
+    "STAT_WAITING": "STAT en attente depuis plus d'une heure (seuil provisoire)",
     "TABLE_CAPTION": "Résultats en attente de validation, par date de résultat croissante",
     "COL_PATIENT": "Patient",
     "COL_TEST": "Analyse",

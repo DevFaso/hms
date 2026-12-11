@@ -5373,6 +5373,7 @@
     "TITLE": "Lista de validación",
     "SUBTITLE": "Resultados pendientes de validación por el laboratorio",
     "AWAITING_COUNT": "{{count}} pendientes de validación",
+    "STAT_WAITING": "STAT waiting over one hour (provisional threshold)",
     "TABLE_CAPTION": "Resultados pendientes de validación, por fecha de resultado ascendente",
     "COL_PATIENT": "Paciente",
     "COL_TEST": "Prueba",

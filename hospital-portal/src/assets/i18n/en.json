@@ -5373,6 +5373,7 @@
     "TITLE": "Release Worklist",
     "SUBTITLE": "Results waiting for the laboratory to release them",
     "AWAITING_COUNT": "{{count}} awaiting release",
+    "STAT_WAITING": "STAT waiting over one hour (provisional threshold)",
     "TABLE_CAPTION": "Results awaiting release, oldest result date first",
     "COL_PATIENT": "Patient",
     "COL_TEST": "Test",

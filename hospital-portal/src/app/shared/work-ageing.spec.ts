@@ -1,4 +1,4 @@
-import { appointmentNeedsReview, visitNeedsReview } from './work-ageing';
+import { appointmentNeedsReview, statResultNeedsReview, visitNeedsReview } from './work-ageing';
 
 describe('appointment follow-up', () => {
   const now = new Date('2026-12-10T00:05:00Z');
@@ -25,5 +25,15 @@ describe('visit follow-up', () => {
     expect(visitNeedsReview('2026-12-10T14:00:00+02:00', now)).toBeFalse();
     expect(visitNeedsReview(null, now)).toBeFalse();
     expect(visitNeedsReview('invalid', now)).toBeFalse();
+  });
+});
+
+describe('STAT result follow-up', () => {
+  it('flags only STAT results older than one hour', () => {
+    const now = new Date('2026-12-10T12:00:00Z');
+    expect(statResultNeedsReview('STAT', '2026-12-10T10:59:59', now)).toBeTrue();
+    expect(statResultNeedsReview('STAT', '2026-12-10T11:00:00', now)).toBeFalse();
+    expect(statResultNeedsReview('URGENT', '2026-12-10T10:00:00Z', now)).toBeFalse();
+    expect(statResultNeedsReview('STAT', null, now)).toBeFalse();
   });
 });
