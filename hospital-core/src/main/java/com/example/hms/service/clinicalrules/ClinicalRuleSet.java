@@ -47,6 +47,14 @@ public record ClinicalRuleSet(ClinicalRuleSetKey key, String version, List<Strin
         return TEXT_PREFIX + key.name() + ".approver";
     }
 
+    /**
+     * Finding CRU1: the role codes one of which an approver named by their own account holds at the hospital.
+     * Never an administrative role ({@link ClinicalRuleApproverRoles}).
+     */
+    public java.util.Set<String> approverRoleCodes() {
+        return ClinicalRuleApproverRoles.of(key);
+    }
+
     /** The simple names of the enforcing classes, for the screen and the sign-off pack. */
     public List<String> enforcedInNames() {
         return enforcedIn.stream().map(name -> name.substring(name.lastIndexOf('.') + 1)).toList();

@@ -604,6 +604,8 @@ export class SchedulingComponent implements OnInit {
       TRAINING: 'school',
       UNPAID: 'money_off',
       OTHER: 'more_horiz',
+      // SCH1: an absence whose reason this reader may not know.
+      ABSENCE: 'event_busy',
     };
     return map[type] ?? 'event_busy';
   }

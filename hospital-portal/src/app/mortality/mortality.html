@@ -403,7 +403,7 @@
                         <span class="material-symbols-outlined">edit_note</span>
                       </button>
                     }
-                    @if (canCorrect) {
+                    @if (canRetract) {
                       <button
                         class="action-link"
                         (click)="openEnteredInError(d)"
@@ -456,7 +456,7 @@
                   >
                     {{ 'MORTALITY.UPHOLD' | translate }}
                   </button>
-                  @if (x.deathRecordId) {
+                  @if (x.deathRecordId && canRetract) {
                     <button
                       class="btn-secondary btn-sm"
                       data-testid="dispute-entered-in-error"

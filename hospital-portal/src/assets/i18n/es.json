@@ -8670,7 +8670,8 @@
         "EMERGENCY": "Emergencia",
         "TRAINING": "Formación",
         "UNPAID": "Permiso sin sueldo",
-        "OTHER": "Otro"
+        "OTHER": "Otro",
+        "ABSENCE": "Ausencia"
       },
       "EMPLOYMENT_TYPE": {
         "FULL_TIME": "Tiempo completo",
@@ -12001,7 +12002,7 @@
     "ADJUSTMENT_SIGN_HINT": "Una cantidad negativa retira existencias (baja); una positiva las añade.",
     "WITNESS": "Testigo",
     "SELECT_WITNESS_OPTION": "Seleccione al colega que presencia este movimiento",
-    "NO_WITNESS_HINT": "Ningún otro farmacéutico, responsable de almacén o administrador está asignado a este hospital.",
+    "NO_WITNESS_HINT": "Ningún otro farmacéutico, verificador de farmacia, responsable de almacén, enfermero, matrona o médico está asignado a este hospital. Un administrador no puede ser testigo de un medicamento controlado.",
     "WITNESS_REQUIRED": "Una sustancia controlada solo se mueve ante un testigo: elija uno.",
     "WITNESSED_BY": "testigo: {{name}}",
     "TYPE": "Tipo",
@@ -12025,7 +12026,7 @@
     "WITNESS_CONFIRM_CONFIRMED": "Testigo confirmado: {{name}} (válido hasta las {{time}})",
     "WITNESS_CONFIRM_FAILED": "No se pudo verificar la confirmación del testigo. Inténtelo de nuevo.",
     "WITNESS_CONFIRM_UNAVAILABLE": "Este testigo no puede confirmar aquí: su cuenta no tiene contraseña local ni aplicación de autenticación. Elija otro testigo.",
-    "WITNESS_CONFIRM_FALLBACK_HINT": "Se propone al administrador del hospital porque ningún otro farmacéutico, verificador o jefe de almacén puede ser testigo.",
+    "WITNESS_CONFIRM_FALLBACK_HINT": "Se propone a un enfermero, una matrona o un médico porque ningún otro farmacéutico, verificador o jefe de almacén puede ser testigo.",
     "MARK_READY": "Marcar lista para recoger",
     "READY_FOR_COLLECTION": "Lista para recoger",
     "READY_SINCE": "Lista desde el {{date}}",
@@ -15159,8 +15160,8 @@
     "PERINATAL_TYPE": "Tipo",
     "PERINATAL_TYPE_HINT": "Un mortinato nunca nació vivo, por lo que mortinato y muerte neonatal son categorías distintas. Las muertes neonatales tardías quedan fuera del total perinatal de la OMS.",
     "AUTOPSY": "Autopsia solicitada",
-    "RECORD_HINT": "Registrar un fallecimiento marca al paciente como fallecido, rechaza la atención nueva y cierra sus hospitalizaciones y consultas abiertas, sus citas futuras y sus recordatorios. Solo un administrador del hospital puede corregir un fallecimiento registrado en el paciente equivocado, marcándolo como introducido por error, y lo que cerró sigue cerrado.",
-    "RECORD_CONFIRM": "Registrar un fallecimiento cierra las hospitalizaciones y consultas abiertas de este paciente, cancela sus citas y recordatorios futuros y rechaza la atención nueva. Solo un administrador del hospital puede corregirlo, y lo que cerró sigue cerrado. ¿Continuar?",
+    "RECORD_HINT": "Registrar un fallecimiento marca al paciente como fallecido, rechaza la atención nueva y cierra sus hospitalizaciones y consultas abiertas, sus citas futuras y sus recordatorios. Solo un médico del hospital, o el clínico que certificó el fallecimiento, puede corregir un fallecimiento registrado en el paciente equivocado, marcándolo como introducido por error, y lo que cerró sigue cerrado.",
+    "RECORD_CONFIRM": "Registrar un fallecimiento cierra las hospitalizaciones y consultas abiertas de este paciente, cancela sus citas y recordatorios futuros y rechaza la atención nueva. Solo un médico del hospital, o el clínico que lo certificó, puede corregirlo, y lo que cerró sigue cerrado. ¿Continuar?",
     "CLOSURE_TITLE": "Defunción registrada. Se cerró lo siguiente:",
     "CLOSURE_ADMISSIONS_ONE": "{{count}} ingreso cerrado",
     "CLOSURE_ADMISSIONS_OTHER": "{{count}} ingresos cerrados",

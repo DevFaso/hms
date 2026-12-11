@@ -8636,7 +8636,8 @@
         "EMERGENCY": "Urgence",
         "TRAINING": "Formation",
         "UNPAID": "Congé sans solde",
-        "OTHER": "Autre"
+        "OTHER": "Autre",
+        "ABSENCE": "Absence"
       },
       "EMPLOYMENT_TYPE": {
         "FULL_TIME": "Temps plein",
@@ -12000,7 +12001,7 @@
     "ADJUSTMENT_SIGN_HINT": "Une quantité négative retire du stock (mise au rebut) ; une quantité positive en ajoute.",
     "WITNESS": "Témoin",
     "SELECT_WITNESS_OPTION": "Choisissez le collègue témoin de ce mouvement",
-    "NO_WITNESS_HINT": "Aucun autre pharmacien, gestionnaire de magasin ou administrateur n’est affecté à cet hôpital.",
+    "NO_WITNESS_HINT": "Aucun autre pharmacien, vérificateur de pharmacie, gestionnaire de magasin, infirmier, sage-femme ou médecin n’est affecté à cet hôpital. Un administrateur ne peut pas être témoin pour un médicament contrôlé.",
     "WITNESS_REQUIRED": "Un stupéfiant ne se déplace qu’en présence d’un témoin : choisissez-en un.",
     "WITNESSED_BY": "témoin : {{name}}",
     "TYPE": "Type",
@@ -12024,7 +12025,7 @@
     "WITNESS_CONFIRM_CONFIRMED": "Témoin confirmé : {{name}} (valable jusqu’à {{time}})",
     "WITNESS_CONFIRM_FAILED": "La confirmation du témoin n’a pas pu être vérifiée. Réessayez.",
     "WITNESS_CONFIRM_UNAVAILABLE": "Ce témoin ne peut pas confirmer ici : son compte n’a ni mot de passe local ni application d’authentification. Choisissez un autre témoin.",
-    "WITNESS_CONFIRM_FALLBACK_HINT": "L’administrateur de l’hôpital est proposé parce qu’aucun autre pharmacien, vérificateur ou gestionnaire de magasin ne peut être témoin.",
+    "WITNESS_CONFIRM_FALLBACK_HINT": "Un infirmier, une sage-femme ou un médecin est proposé parce qu’aucun autre pharmacien, vérificateur ou gestionnaire de magasin ne peut être témoin.",
     "MARK_READY": "Marquer prête à retirer",
     "READY_FOR_COLLECTION": "Prête à retirer",
     "READY_SINCE": "Prête depuis le {{date}}",
@@ -15159,8 +15160,8 @@
     "PERINATAL_TYPE": "Type",
     "PERINATAL_TYPE_HINT": "Un enfant mort-né n’est jamais né vivant : mortinaissance et décès néonatal sont deux catégories distinctes. Les décès néonatals tardifs sont hors du total périnatal de l’OMS.",
     "AUTOPSY": "Autopsie demandée",
-    "RECORD_HINT": "L’enregistrement d’un décès marque le patient comme décédé, refuse tout nouveau soin et clôt ses hospitalisations et consultations ouvertes, ses rendez-vous à venir et ses rappels. Seul un administrateur de l’établissement peut corriger un décès saisi sur le mauvais patient, en le marquant comme saisi par erreur, et ce qu’il a clôturé reste clôturé.",
-    "RECORD_CONFIRM": "L’enregistrement d’un décès clôture les hospitalisations et consultations ouvertes de ce patient, annule ses rendez-vous et rappels à venir et refuse tout nouveau soin. Seul un administrateur de l’établissement peut le corriger, et ce qu’il a clôturé reste clôturé. Continuer ?",
+    "RECORD_HINT": "L’enregistrement d’un décès marque le patient comme décédé, refuse tout nouveau soin et clôt ses hospitalisations et consultations ouvertes, ses rendez-vous à venir et ses rappels. Seul un médecin de l’établissement, ou le clinicien qui a certifié le décès, peut corriger un décès saisi sur le mauvais patient, en le marquant comme saisi par erreur, et ce qu’il a clôturé reste clôturé.",
+    "RECORD_CONFIRM": "L’enregistrement d’un décès clôture les hospitalisations et consultations ouvertes de ce patient, annule ses rendez-vous et rappels à venir et refuse tout nouveau soin. Seul un médecin de l’établissement, ou le clinicien qui l’a certifié, peut le corriger, et ce qu’il a clôturé reste clôturé. Continuer ?",
     "CLOSURE_TITLE": "Décès enregistré. Éléments clôturés :",
     "CLOSURE_ADMISSIONS_ONE": "{{count}} hospitalisation clôturée",
     "CLOSURE_ADMISSIONS_OTHER": "{{count}} hospitalisations clôturées",
