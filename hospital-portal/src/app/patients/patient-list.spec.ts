@@ -114,6 +114,11 @@ describe('PatientListComponent directory', () => {
     expect(fixture.componentInstance.recordQuery(row({ hospitalId: registered }))).toEqual({
       hospitalId: registered,
     });
+    expect(
+      fixture.componentInstance.recordQuery(
+        row({ hospitalId: '00000000-0000-0000-0000-000000000000' }),
+      ),
+    ).toBeNull();
     superAdmin.set(false);
     expect(fixture.componentInstance.recordQuery(row({ hospitalId: registered }))).toBeNull();
     fixture.destroy();

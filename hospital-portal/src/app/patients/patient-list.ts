@@ -70,7 +70,9 @@ export class PatientListComponent implements OnInit, OnDestroy {
   recordQuery(patient: PatientResponse): { hospitalId: string } | null {
     if (!this.roleContext.isSuperAdmin()) return null;
     const hospitalId = this.roleContext.effectiveHospitalIdForRequest() ?? patient.hospitalId;
-    return isHospitalIdShape(hospitalId) ? { hospitalId } : null;
+    return isHospitalIdShape(hospitalId) && hospitalId !== '00000000-0000-0000-0000-000000000000'
+      ? { hospitalId }
+      : null;
   }
 
   patients = signal<PatientResponse[]>([]);
