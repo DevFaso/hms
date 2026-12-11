@@ -10610,6 +10610,7 @@
     "RESIZE_SIDEBAR_HINT": "Drag or use arrow keys to resize. Double-click to reset."
   },
   "SIGNATURES": {
+    "SOURCE_EXPLANATION": "This register counts signatures recorded in this module. Prescription and result signatures may be recorded in their own records.",
     "ALGORITHM": "Algorithm",
     "ALL_REPORT_TYPES": "All Report Types",
     "ALL_STATUSES": "All Statuses",
