@@ -1864,6 +1864,7 @@
     "RESCHEDULE_FAILED": "Échec de la reprogrammation du rendez-vous",
     "RESCHEDULE_NOTES_PLACEHOLDER": "Motif de la reprogrammation…",
     "RESTORE_TO_SCHEDULED": "Rétablir au statut planifié",
+    "NEEDS_REVIEW": "À régulariser",
     "SCHEDULED": "Planifié",
     "SCHEDULE_FIRST": "Planifiez votre premier rendez-vous.",
     "SCHEDULE_NEW_SUBTITLE": "Planifier un nouveau rendez-vous patient",

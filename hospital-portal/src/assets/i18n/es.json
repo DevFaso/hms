@@ -1864,6 +1864,7 @@
     "RESCHEDULE_FAILED": "Error al reprogramar la cita",
     "RESCHEDULE_NOTES_PLACEHOLDER": "Motivo de reprogramación…",
     "RESTORE_TO_SCHEDULED": "Restaurar a programada",
+    "NEEDS_REVIEW": "Needs follow-up",
     "SCHEDULED": "Programada",
     "SCHEDULE_FIRST": "Programe su primera cita.",
     "SCHEDULE_NEW_SUBTITLE": "Programar una nueva cita",
