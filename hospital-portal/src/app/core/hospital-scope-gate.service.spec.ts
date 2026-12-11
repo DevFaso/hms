@@ -3,11 +3,12 @@ import { Location } from '@angular/common';
 import { NavigationStart, NavigationEnd, Event as RouterEvent } from '@angular/router';
 import { Component, ChangeDetectionStrategy } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRouteSnapshot, Router, provideRouter } from '@angular/router';
+import { ActivatedRouteSnapshot, Router, convertToParamMap, provideRouter } from '@angular/router';
 
 import {
   HospitalScopeGateService,
   GLOBAL_HOSPITAL_HISTORY_STATE,
+  hospitalScopeFromUrlGuard,
   routeRequiresHospitalScope,
 } from './hospital-scope-gate.service';
 import { RoleContextService } from './role-context.service';
@@ -68,6 +69,24 @@ describe('HospitalScopeGateService', () => {
     roleContext.setRoles(['ROLE_SUPER_ADMIN']);
     roleContext.markSuperAdminGlobalDefaults();
   }
+
+  it('applies the URL hospital before activating the page and leaves staff pinned', () => {
+    const route = {
+      queryParamMap: convertToParamMap({ hospitalId: HOSPITAL_B }),
+    } as ActivatedRouteSnapshot;
+    asSuperAdminInGlobalView();
+    expect(
+      TestBed.runInInjectionContext(() => hospitalScopeFromUrlGuard(route, {} as never)),
+    ).toBeTrue();
+    expect(roleContext.effectiveHospitalIdForRequest()).toBe(HOSPITAL_B);
+
+    roleContext.setRoles(['ROLE_NURSE']);
+    roleContext.activeHospitalId = HOSPITAL_A;
+    expect(
+      TestBed.runInInjectionContext(() => hospitalScopeFromUrlGuard(route, {} as never)),
+    ).toBeTrue();
+    expect(roleContext.effectiveHospitalIdForRequest()).toBe(HOSPITAL_A);
+  });
 
   it('is inert on a route without the flag', async () => {
     asSuperAdminInGlobalView();
