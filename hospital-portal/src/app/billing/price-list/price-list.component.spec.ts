@@ -161,10 +161,18 @@ describe('PriceListComponent (billing-money plan PR 2)', () => {
       linkLabel: 'XRAY:radiographie bassin',
     };
     const host = setup(['ROLE_BILLING_SPECIALIST'], false, [imaging]);
+    (host.querySelector('[data-testid="price-list-row-IMG"] button') as HTMLButtonElement).click();
+    http.expectOne(`${BASE}/${imaging.id}`).flush(imaging);
+    fixture.detectChanges();
     expect(host.textContent).toContain(fr.PORTAL.ENUM.IMAGING_MODALITY.XRAY);
     expect(host.textContent).toContain('radiographie bassin');
     expect(host.textContent).not.toContain('XRAY:');
     expect(imaging.linkKey).toBe('XRAY:radiographie bassin');
+  });
+
+  it('keeps the retired-link warning visible on the list without a link column', () => {
+    const host = setup(['ROLE_BILLING_SPECIALIST'], false, [{ ...CS_GEN, linkRetired: true }]);
+    expect(host.querySelector('[data-testid="price-link-retired"]')).not.toBeNull();
   });
 
   it('shows the list in French with the price in force, the planned one and the label as typed', () => {
@@ -172,6 +180,10 @@ describe('PriceListComponent (billing-money plan PR 2)', () => {
     expect(host.textContent).toContain('Grille tarifaire');
     expect(host.querySelector('thead')?.textContent).toContain('Prix unitaire');
     expect(host.querySelector('thead')?.textContent).not.toContain('Prix unitaire (F CFA)');
+    expect(host.querySelector('thead')?.textContent).not.toContain(fr.BILLING.PRICE_LIST.LINK);
+    expect(host.querySelector<HTMLInputElement>('#pl-filter-search')?.placeholder).toBe(
+      fr.BILLING.PRICE_LIST.SEARCH,
+    );
     expect(host.textContent).toContain('En vigueur depuis');
     const row = host.querySelector('[data-testid="price-list-row-CS-GEN"]')!;
     expect(row.textContent).toContain('Consultation générale (médecin généraliste)');

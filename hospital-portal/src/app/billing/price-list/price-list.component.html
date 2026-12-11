@@ -74,12 +74,16 @@
     </div>
     <div class="field">
       <label for="pl-filter-search">{{ 'BILLING.PRICE_LIST.SEARCH' | translate }}</label>
-      <input
-        id="pl-filter-search"
-        type="search"
-        [ngModel]="search()"
-        (ngModelChange)="search.set($event)"
-      />
+      <div class="price-search">
+        <span class="material-symbols-outlined" aria-hidden="true">search</span>
+        <input
+          id="pl-filter-search"
+          type="search"
+          [placeholder]="'BILLING.PRICE_LIST.SEARCH' | translate"
+          [ngModel]="search()"
+          (ngModelChange)="search.set($event)"
+        />
+      </div>
     </div>
     <label class="checkbox-inline" for="pl-filter-inactive">
       <input
@@ -116,7 +120,6 @@
           <th scope="col">{{ 'BILLING.PRICE_LIST.CODE' | translate }}</th>
           <th scope="col">{{ 'BILLING.PRICE_LIST.LABEL' | translate }}</th>
           <th scope="col">{{ 'BILLING.PRICE_LIST.CATEGORY' | translate }}</th>
-          <th scope="col">{{ 'BILLING.PRICE_LIST.LINK' | translate }}</th>
           <th scope="col" class="numeric">
             {{ 'BILLING.PRICE_LIST.UNIT_PRICE_COLUMN' | translate }}
           </th>
@@ -130,10 +133,15 @@
             @if (showHospital()) {
               <td data-testid="price-list-hospital">{{ item.hospitalName || '—' }}</td>
             }
-            <td>
+            <td class="price-code">
               <button type="button" class="link-button" (click)="open(item)">
                 {{ item.code }}
               </button>
+              @if (item.linkRetired && (!item.linkType || item.linkKey === item.code)) {
+                <span class="link-retired" role="note" data-testid="price-link-retired">{{
+                  'BILLING.PRICE_LIST.LINK_RETIRED' | translate
+                }}</span>
+              }
             </td>
             <td>
               {{ item.label }}
@@ -142,16 +150,13 @@
                   'BILLING.PRICE_LIST.INACTIVE' | translate
                 }}</span>
               }
-            </td>
-            <td>{{ item.category | enumLabel: 'priceListCategory' }}</td>
-            <td>
-              @if (item.linkType) {
-                {{ item.linkType | enumLabel: 'priceListLinkType' }}{{ 'COMMON.COLON' | translate }}
-                <ng-container *ngTemplateOutlet="linkTarget; context: { $implicit: item }" />
-              } @else {
-                <span class="muted">{{ 'BILLING.PRICE_LIST.NOT_LINKED' | translate }}</span>
+              @if (item.linkType && item.linkKey !== item.code) {
+                <small class="linked-target"
+                  ><ng-container *ngTemplateOutlet="linkTarget; context: { $implicit: item }"
+                /></small>
               }
             </td>
+            <td>{{ item.category | enumLabel: 'priceListCategory' }}</td>
             <td class="numeric">
               @if (item.currentPrice) {
                 {{ item.currentPrice.unitPrice | cfa }}
