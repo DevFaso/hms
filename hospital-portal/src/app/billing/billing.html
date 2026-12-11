@@ -300,8 +300,6 @@
             <th scope="col">{{ 'COMMON.DATE' | translate }}</th>
             <th scope="col">{{ 'BILLING.DUE_DATE' | translate }}</th>
             <th scope="col">{{ 'COMMON.TOTAL' | translate }}</th>
-            <th scope="col">{{ 'BILLING.PAYER_SHARES.PAYER_SHARE' | translate }}</th>
-            <th scope="col">{{ 'BILLING.PAYER_SHARES.PATIENT_SHARE' | translate }}</th>
             <th scope="col">{{ 'BILLING.PAID' | translate }}</th>
             <th scope="col">{{ 'BILLING.BALANCE' | translate }}</th>
             <th scope="col">{{ 'COMMON.STATUS' | translate }}</th>
@@ -325,20 +323,24 @@
               <td class="date-cell">
                 {{ inv.dueDate ? (inv.dueDate | serverTime | dateTime: 'date') : '—' }}
               </td>
-              <td class="amount">{{ formatCurrency(inv.totalAmount) }}</td>
-              <td class="amount" data-testid="invoice-payer-share">
-                {{
-                  inv.insuranceCoverageAmount == null
-                    ? '—'
-                    : formatCurrency(inv.insuranceCoverageAmount)
-                }}
-              </td>
-              <td class="amount" data-testid="invoice-patient-share">
-                {{
-                  inv.patientResponsibilityAmount == null
-                    ? '—'
-                    : formatCurrency(inv.patientResponsibilityAmount)
-                }}
+              <td class="amount">
+                {{ formatCurrency(inv.totalAmount) }}
+                <div class="invoice-share" data-testid="invoice-payer-share">
+                  {{ 'BILLING.PAYER_SHARES.PAYER_SHARE' | translate }}:
+                  {{
+                    inv.insuranceCoverageAmount == null
+                      ? '—'
+                      : formatCurrency(inv.insuranceCoverageAmount)
+                  }}
+                </div>
+                <div class="invoice-share" data-testid="invoice-patient-share">
+                  {{ 'BILLING.PAYER_SHARES.PATIENT_SHARE' | translate }}:
+                  {{
+                    inv.patientResponsibilityAmount == null
+                      ? '—'
+                      : formatCurrency(inv.patientResponsibilityAmount)
+                  }}
+                </div>
               </td>
               <td class="amount paid-amount">{{ formatCurrency(inv.amountPaid) }}</td>
               <td class="amount balance-amount">

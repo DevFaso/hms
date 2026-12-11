@@ -235,12 +235,16 @@ test.describe('layout overflow: drawers and modals', () => {
     await open(page, testInfo.project.use.baseURL as string, 'ROLE_HOSPITAL_ADMIN', '/billing');
     await expect(page.locator('.data-row').first()).toBeVisible();
     const found = await auditAtWidths(page, '/billing');
+    await page.setViewportSize({ width: 1440, height: heightFor(1440) });
+    for (const offender of await auditLayout(page)) {
+      found.push({ where: '/billing', width: 1440, offender });
+    }
     // D2231: at a laptop width the invoice list fits without its own sideways scrollbar.
     await page.setViewportSize({ width: 1366, height: 900 });
     const table = page.locator('.data-table');
     const fits = await table.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
     expect.soft(fits, 'the invoice table scrolls sideways at 1366px').toBe(true);
-    await shoot(page, 'billing', [1366, 1024, 390]);
+    await shoot(page, 'billing', [1440, 768, 390]);
 
     await page.setViewportSize({ width: 1366, height: 900 });
     await page.locator('.view-link').first().click();
@@ -248,8 +252,12 @@ test.describe('layout overflow: drawers and modals', () => {
     await expect(drawer.getByText('OM-R53RF-782086')).toBeVisible();
     await expect(drawer.getByText('Tarif essai demo-r61', { exact: false })).toBeVisible();
     found.push(...(await auditAtWidths(page, '/billing invoice drawer')));
+    await page.setViewportSize({ width: 1440, height: heightFor(1440) });
+    for (const offender of await auditLayout(page)) {
+      found.push({ where: '/billing invoice drawer', width: 1440, offender });
+    }
     await drawer.locator('.payments-section').scrollIntoViewIfNeeded();
-    await shoot(page, 'invoice-drawer', [1366, 1024, 390]);
+    await shoot(page, 'invoice-drawer', [1440, 768, 390]);
     expect(found, formatOffenders(found)).toEqual([]);
   });
 });
@@ -2264,6 +2272,7 @@ const CLAIM_SCREENS: {
     route: `/billing/bordereaux/${CLAIM_BATCH_ID}`,
     ready: '[data-testid="claim-batch-lines"]',
     then: async (page) => {
+      await page.locator('[data-testid="claim-batch-lines"] details summary').first().click();
       await page.locator('[data-testid^="claim-line-refuse-"]').first().click();
       await expect(page.locator('[data-testid="claim-action-form"]')).toBeVisible();
     },

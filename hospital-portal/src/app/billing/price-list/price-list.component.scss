@@ -61,9 +61,18 @@
 }
 
 .price-search {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
+  position: relative;
+  .material-symbols-outlined {
+    position: absolute;
+    left: 0.65rem;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+  }
+  input {
+    width: 100%;
+    padding-left: 2.4rem;
+  }
 }
 
 .linked-target {
