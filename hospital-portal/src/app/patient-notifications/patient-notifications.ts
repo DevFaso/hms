@@ -120,7 +120,7 @@ export class PatientNotificationsComponent implements OnInit {
   loading = signal(true);
   error = signal<string | null>(null);
   page = signal<PatientNotificationDeliveryPage | null>(null);
-  statusFilter = signal<DeliveryStatusFilter>('FAILED');
+  statusFilter = signal<DeliveryStatusFilter>('ALL');
   pageIndex = signal(0);
   /** Send being requeued, so the button cannot double-fire. */
   retryingId = signal<string | null>(null);
