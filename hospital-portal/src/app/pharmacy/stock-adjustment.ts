@@ -1,4 +1,4 @@
-import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { AuthService } from '../auth/auth.service';
 import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
@@ -182,19 +182,12 @@ export class StockAdjustmentComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
-  private readonly roleContext = inject(RoleContextService);
+  readonly capabilities = inject(ActingCapabilitiesService);
   /**
    * Lane K-W12: a platform administrator reads this page; its writes go through a role held at the
    * hospital (the server gates them with ClinicalActor.actsWithOwnRole), so they are not offered.
    */
-  readonly readsOnly =
-    this.roleContext.hasAnyActiveRoleExactly(['ROLE_SUPER_ADMIN']) &&
-    !this.roleContext.hasAnyActiveRoleExactly([
-      'ROLE_PHARMACIST',
-      'ROLE_INVENTORY_CLERK',
-      'ROLE_STORE_MANAGER',
-      'ROLE_HOSPITAL_ADMIN',
-    ]);
+  readonly readsOnly = () => !this.capabilities.canWrite('stockWrite');
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   pharmacies = signal<PharmacyResponse[]>([]);
@@ -338,6 +331,7 @@ export class StockAdjustmentComponent implements OnInit {
   }
 
   openDestroy(line: QuarantineLine): void {
+    if (this.readsOnly()) return;
     this.destroying.set(line);
     this.destroyQuantity = null;
     this.destroyReason = '';
@@ -346,6 +340,7 @@ export class StockAdjustmentComponent implements OnInit {
   }
 
   confirmDestroy(): void {
+    if (this.readsOnly()) return;
     const line = this.destroying();
     if (!line) return;
     const root = this.host.nativeElement;
@@ -485,6 +480,7 @@ export class StockAdjustmentComponent implements OnInit {
   }
 
   openForm(): void {
+    if (this.readsOnly()) return;
     this.resetTypedForm();
     this.form = this.emptyForm();
     this.itemLots.set([]);
@@ -755,6 +751,7 @@ export class StockAdjustmentComponent implements OnInit {
    * sending to the backend.
    */
   submitForm(): void {
+    if (this.readsOnly()) return;
     // QA D1306 (round 28): every refusal marks its field, not only a toast.
     const root = this.host.nativeElement;
     const blank = blankFields({ txType: this.txType(), txItem: this.form.inventoryItemId }, [
@@ -861,6 +858,7 @@ export class StockAdjustmentComponent implements OnInit {
 
   /** Asks for the refund: a listed reason, then a pharmacist or an administrator approves it. */
   requestRefund(): void {
+    if (!this.capabilities.canWrite('moneyWrite')) return;
     const prompt = this.refundPrompt();
     const reason = this.refundReason.trim();
     const reasonCode = this.refundReasonCode;

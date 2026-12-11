@@ -15,6 +15,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Observable, catchError, concatMap, forkJoin, from, map, of, toArray } from 'rxjs';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { actionRoles } from '../core/action-permissions';
 import {
   InventoryItemResponse,
@@ -127,6 +128,7 @@ export class StockCountComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly roleContext = inject(RoleContextService);
+  private readonly capabilities = inject(ActingCapabilitiesService);
   private readonly confirm = inject(ConfirmService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
@@ -139,11 +141,15 @@ export class StockCountComponent implements OnInit {
   readonly tab = signal<Tab>('counts');
 
   /** The roles each write endpoint admits; the page reads for the others (the accountant). */
-  readonly canCount = computed(() =>
-    this.roleContext.hasAnyActiveRoleExactly(actionRoles('stockCountRecord')),
+  readonly canCount = computed(
+    () =>
+      this.capabilities.canWrite('stockWrite') &&
+      this.roleContext.hasAnyActiveRoleExactly(actionRoles('stockCountRecord')),
   );
-  readonly canReconcile = computed(() =>
-    this.roleContext.hasAnyActiveRoleExactly(actionRoles('stockBalanceReconcile')),
+  readonly canReconcile = computed(
+    () =>
+      this.capabilities.canWrite('stockWrite') &&
+      this.roleContext.hasAnyActiveRoleExactly(actionRoles('stockBalanceReconcile')),
   );
 
   // ── The count sheet ──
@@ -251,6 +257,7 @@ export class StockCountComponent implements OnInit {
 
   /** Starts a count: its reason, then the store's lots with their book quantities as they are now. */
   startCount(): void {
+    if (!this.canCount()) return;
     const reason = this.countReason.trim();
     if (!reason || reason.length > 300) {
       const message = this.translate.instant('STOCK_COUNT.SHEET.REASON_REQUIRED');
@@ -410,6 +417,7 @@ export class StockCountComponent implements OnInit {
 
   /** Records every typed line, one request each, in order; a refused line says why and the others go on. */
   saveSheet(): void {
+    if (!this.canCount()) return;
     const lines = this.unsavedLines();
     if (lines.length === 0) {
       // The first line still to count is marked: a refusal is never a message alone.
@@ -586,6 +594,7 @@ export class StockCountComponent implements OnInit {
   }
 
   openConfirm(count: StockCountResponse): void {
+    if (!this.canCount()) return;
     this.closing.set(null);
     this.confirming.set(count);
     this.confirmChecked = false;
@@ -600,6 +609,7 @@ export class StockCountComponent implements OnInit {
 
   /** The adjustment is confirmed explicitly; the server refuses the recorder when a colleague exists. */
   confirmAdjustment(): void {
+    if (!this.canCount()) return;
     const count = this.confirming();
     if (!count) return;
     const missing = [
@@ -646,12 +656,14 @@ export class StockCountComponent implements OnInit {
   }
 
   startClose(count: StockCountResponse): void {
+    if (!this.canCount()) return;
     this.confirming.set(null);
     this.closing.set(count);
   }
 
   /** QA D4191: the count leaves the waiting list, with who closed it and why. */
   closeCount(count: StockCountResponse, reason: string): void {
+    if (!this.canCount()) return;
     this.closeSaving.set(true);
     this.api.close(count.id, reason).subscribe({
       next: (saved) => {
@@ -669,6 +681,7 @@ export class StockCountComponent implements OnInit {
 
   /** The stock moved since the count: a new sheet, on the medicine, with the same reason. */
   recount(count: StockCountResponse): void {
+    if (!this.canCount()) return;
     this.countReason = count.reason;
     this.sheetReason.set(count.reason);
     this.sheetSearch = count.medicationName ?? '';
@@ -723,6 +736,7 @@ export class StockCountComponent implements OnInit {
   }
 
   openReconcile(item: StockBalanceDrift): void {
+    if (!this.canReconcile()) return;
     this.reconciling.set(item);
     this.lotCounts = Object.fromEntries(item.lots.map((lot) => [lot.lotId, null]));
     this.balanceReason = '';
@@ -751,6 +765,7 @@ export class StockCountComponent implements OnInit {
    * must be the lot's balance, else the lot itself is counted first (the count tab).
    */
   reconcile(): void {
+    if (!this.canReconcile()) return;
     const item = this.reconciling();
     if (!item) return;
     const lotIds = item.lots.map((lot) => this.lotFieldId(lot.lotId));

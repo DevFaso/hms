@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Observable, of, NEVER, throwError } from 'rxjs';
 import { StockAdjustmentComponent } from './stock-adjustment';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { PharmacyService } from '../services/pharmacy.service';
 import { ToastService } from '../core/toast.service';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
@@ -54,6 +55,7 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
     TestBed.configureTestingModule({
       imports: [StockAdjustmentComponent, TranslateModule.forRoot()],
       providers: [
+        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
         { provide: PharmacyService, useValue: svc },
         { provide: ToastService, useValue: toast },
         { provide: AuthService, useValue: { hasAnyRole: () => pharmacist } },
@@ -87,6 +89,15 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
   it('does not offer DISPENSE as a manual stock movement', () => {
     const c = create();
     expect(c.formTransactionTypes).not.toContain('DISPENSE');
+  });
+
+  it('does not open stock changes when the hospital denies them', () => {
+    const c = create();
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    c.openForm();
+    expect(c.showForm()).toBeFalse();
+    c.confirmDestroy();
+    expect(svc.destroyQuarantined).not.toHaveBeenCalled();
   });
 
   it('QA D710: refuses to receive a lot that expires today', () => {

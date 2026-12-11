@@ -1,8 +1,10 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { StockCountComponent } from './stock-count';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { PharmacyService } from '../services/pharmacy.service';
 import {
   StockBalanceDrift,
@@ -51,6 +53,7 @@ const count = (over: Partial<StockCountResponse> = {}): StockCountResponse => ({
  * (QA D4191) and the balance reconciliation, for the roles their endpoints admit.
  */
 describe('StockCountComponent (QA D4183)', () => {
+  const stockPermission = signal(true);
   let api: jasmine.SpyObj<StockCountService>;
   let pharmacy: jasmine.SpyObj<PharmacyService>;
   let toast: jasmine.SpyObj<ToastService>;
@@ -59,6 +62,7 @@ describe('StockCountComponent (QA D4183)', () => {
   let el: HTMLElement;
 
   function render(roles: string[], counts: StockCountResponse[] = []): StockCountComponent {
+    stockPermission.set(true);
     api = jasmine.createSpyObj<StockCountService>('StockCountService', [
       'stores',
       'list',
@@ -143,6 +147,7 @@ describe('StockCountComponent (QA D4183)', () => {
     TestBed.configureTestingModule({
       imports: [StockCountComponent, TranslateModule.forRoot()],
       providers: [
+        { provide: ActingCapabilitiesService, useValue: { canWrite: () => stockPermission() } },
         { provide: StockCountService, useValue: api },
         { provide: PharmacyService, useValue: pharmacy },
         { provide: ToastService, useValue: toast },
@@ -167,6 +172,15 @@ describe('StockCountComponent (QA D4183)', () => {
     c.startCount();
     fixture.detectChanges();
   }
+
+  it('hides count and reconciliation actions when stock access is withdrawn', () => {
+    const c = render(['ROLE_STORE_MANAGER'], [count()]);
+    stockPermission.set(false);
+    fixture.detectChanges();
+    expect(c.canCount()).toBeFalse();
+    expect(c.canReconcile()).toBeFalse();
+    expect(el.querySelector('[data-testid="count-new"]')).toBeNull();
+  });
 
   it('lists the store’s counts with the medicine beside the lot, and offers the clerk a new count', () => {
     render(['ROLE_INVENTORY_CLERK'], [count()]);
