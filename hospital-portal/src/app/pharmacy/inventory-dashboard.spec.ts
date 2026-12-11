@@ -125,7 +125,9 @@ describe('InventoryDashboardComponent price column (QA D835)', () => {
     await router.navigateByUrl(`/pharmacy/inventory?hospitalId=${hospitalId}`);
     fixture.detectChanges();
     for (const id of ['link-stock-count', 'link-consumption']) {
-      const link = fixture.nativeElement.querySelector(`[data-testid="${id}"]`) as HTMLAnchorElement;
+      const link = fixture.nativeElement.querySelector(
+        `[data-testid="${id}"]`,
+      ) as HTMLAnchorElement;
       expect(link.getAttribute('href')).toContain(`hospitalId=${hospitalId}`);
     }
   });

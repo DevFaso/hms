@@ -117,8 +117,9 @@ describe('Sidebar entries (QA r65 D2760 / D2777 class guards)', () => {
       scopedLinks: (hospitalId) => {
         roleContext.scopeToHospital(hospitalId);
         fixture.detectChanges();
-        return Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('a.nav-item'))
-          .map((link) => link.getAttribute('href') ?? '');
+        return Array.from(
+          (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('a.nav-item'),
+        ).map((link) => link.getAttribute('href') ?? '');
       },
     };
   }
