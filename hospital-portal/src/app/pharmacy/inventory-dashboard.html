@@ -648,7 +648,7 @@
                   } @else {
                     <span
                       class="expiry-badge"
-                      [class.urgent]="getDaysUntilExpiry(lot.expiryDate) <= 30"
+                      [class.urgent]="getDaysUntilExpiry(lot.expiryDate) <= 90"
                     >
                       {{
                         expiryDaysLabelKey(getDaysUntilExpiry(lot.expiryDate))
