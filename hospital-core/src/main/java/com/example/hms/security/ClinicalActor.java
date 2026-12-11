@@ -135,7 +135,9 @@ public final class ClinicalActor {
         if (ImpersonationContextHolder.isImpersonating()) {
             return false;
         }
-        Set<String> own = ownRoles(authentication);
+        // #1604 review (Rex F1): the roles held WHERE the request acts. A super-admin's token keeps every
+        // role they hold anywhere; a pharmacist at A must not receive stock, take a payment or sign at B.
+        Set<String> own = ownRolesWhereTheRequestActs(authentication);
         for (String role : roles) {
             if (role != null && own.contains(role.startsWith("ROLE_") ? role : "ROLE_" + role)) {
                 return true;

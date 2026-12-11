@@ -227,6 +227,40 @@ class SuperAdminClinicalWriteGuardTest {
         }
     }
 
+    /**
+     * #1604 review (Rex F1): a role outside the super-admin inheritance (pharmacist) is in the token wherever it is
+     * held; it counts at the hospital where it is held only. A super-admin who is a pharmacist at A receives no
+     * stock, takes no payment and dispenses nothing at B.
+     */
+    @Test
+    void aSuperAdminWhoIsAPharmacistAtAActsAsOneAtAOnly() {
+        java.util.UUID hospitalA = java.util.UUID.randomUUID();
+        java.util.UUID hospitalB = java.util.UUID.randomUUID();
+        HospitalContext live = com.example.hms.security.tenant.ActingScopeResolver.liveContext(
+            java.util.UUID.randomUUID(), "sa", List.of(
+                new com.example.hms.security.auth.TenantRoleAssignment(null, null, "SUPER_ADMIN", "Super", true, null),
+                new com.example.hms.security.auth.TenantRoleAssignment(hospitalA, null, "PHARMACIST", "Pharmacist", true,
+                    com.example.hms.enums.FacilityType.HOSPITAL),
+                new com.example.hms.security.auth.TenantRoleAssignment(hospitalB, null, "HOSPITAL_ADMIN", "Admin", true,
+                    com.example.hms.enums.FacilityType.HOSPITAL)));
+        Set<String> authorities = superAdminToken();
+        authorities.add("ROLE_PHARMACIST");
+        authorities.add("ROLE_HOSPITAL_ADMIN");
+        Authentication token = new Root(authorities).getAuthentication();
+        try {
+            HospitalContextHolder.setContext(live.actingAt(hospitalA));
+            assertThat(com.example.hms.security.ClinicalActor.actsWithOwnRole(token, "PHARMACIST")).as("at A").isTrue();
+            HospitalContextHolder.setContext(live.actingAt(hospitalB));
+            assertThat(com.example.hms.security.ClinicalActor.actsWithOwnRole(token, "PHARMACIST")).as("at B").isFalse();
+            assertThat(com.example.hms.security.ClinicalActor.holdsOwnRoleQuietly(token, "PHARMACIST"))
+                .as("at B, quietly").isFalse();
+            assertThat(com.example.hms.security.ClinicalActor.actsWithOwnRole(token, "HOSPITAL_ADMIN"))
+                .as("the role actually held at B").isTrue();
+        } finally {
+            HospitalContextHolder.clear();
+        }
+    }
+
     /** QA D2120 review: a support session acting as a clinician makes no clinical act, and the refusal is audited. */
     @Test
     void noClinicalActDuringASupportSession() {
