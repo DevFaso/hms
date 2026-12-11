@@ -120,6 +120,16 @@
               <td>
                 @if (errorKey(row.errorCode); as reason) {
                   {{ reason | translate }}
+                  @if (row.errorCode === 'RECIPIENT_UNVERIFIED' && row.patientId) {
+                    <a
+                      [routerLink]="['/patients', row.patientId]"
+                      [queryParams]="{ tab: 'administration' }"
+                      queryParamsHandling="merge"
+                      data-testid="pn-verify-contact"
+                    >
+                      {{ 'PATIENT_NOTIFICATIONS.VERIFY_CONTACT' | translate }}
+                    </a>
+                  }
                   @if (maybeDelivered(row)) {
                     <span
                       class="maybe-delivered"
