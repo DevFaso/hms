@@ -1,4 +1,5 @@
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
+import { visitNeedsReview, WORK_AGEING } from '../shared/work-ageing';
 import { RoleContextService } from '../core/role-context.service';
 import {
   Component,
@@ -216,11 +217,18 @@ export class PatientTrackerComponent implements OnInit, OnDestroy {
   }
   formatWait(minutes: number): string {
     const value = Math.round(minutes);
+    if (value >= WORK_AGEING.daysDisplayHours * 60) {
+      return this.translate.instant('TRACKER.DURATION_DH', {
+        days: Math.floor(value / 1440),
+        hours: Math.floor((value % 1440) / 60),
+      });
+    }
     return this.translate.instant(value >= 60 ? 'TRACKER.DURATION_HM' : 'TRACKER.DURATION_M', {
       hours: Math.floor(value / 60),
       minutes: value >= 60 ? value % 60 : value,
     });
   }
+  readonly visitNeedsReview = visitNeedsReview;
   board = signal<PatientTrackerBoard | null>(null);
   loading = signal(false);
   lastRefreshed = signal<Date | null>(null);

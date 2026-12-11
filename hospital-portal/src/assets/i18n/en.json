@@ -11150,6 +11150,8 @@
     "LOAD_FAILED": "The patient board is unavailable. Please retry.",
     "STALE_BOARD": "Refresh failed. The last successful board remains visible; it may be out of date.",
     "DURATION_HM": "{{hours}}h {{minutes}}m",
+    "DURATION_DH": "{{days}}d {{hours}}h",
+    "VISIT_NEEDS_REVIEW": "Needs follow-up: visit open for over 24 hours",
     "DURATION_M": "{{minutes}}m",
     "TITLE": "Patient Tracker Board",
     "PATIENTS_COUNT": "patients",
