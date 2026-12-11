@@ -55,7 +55,10 @@ describe('PharmacyCheckoutComponent (QA D264)', () => {
     TestBed.configureTestingModule({
       imports: [PharmacyCheckoutComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         { provide: PharmacyService, useValue: svc },
         { provide: AuthService, useValue: { getHospitalId: () => 'h-1', getUserId: () => 'u-1' } },
         {

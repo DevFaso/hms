@@ -88,7 +88,10 @@ describe('RoiComponent', () => {
     await TestBed.configureTestingModule({
       imports: [RoiComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideRouter([]),
         { provide: RoiService, useValue: roiService },
         {

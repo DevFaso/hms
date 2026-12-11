@@ -43,7 +43,10 @@ describe('AppointmentListComponent — QA D1322 (round 29): the search asks the 
     await TestBed.configureTestingModule({
       imports: [AppointmentListComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideRouter([]),
         { provide: AppointmentService, useValue: { list } },
         {
@@ -118,7 +121,10 @@ describe('AppointmentListComponent — #1247: the card-mode sort', () => {
     await TestBed.configureTestingModule({
       imports: [AppointmentListComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideRouter([]),
         {
           provide: AppointmentService,

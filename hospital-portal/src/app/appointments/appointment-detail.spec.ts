@@ -77,7 +77,10 @@ describe('AppointmentDetailComponent', () => {
     await TestBed.configureTestingModule({
       imports: [AppointmentDetailComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         provideRouter([]),
