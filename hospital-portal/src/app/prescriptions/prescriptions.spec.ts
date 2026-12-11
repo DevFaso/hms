@@ -2675,6 +2675,14 @@ describe('PrescriptionsComponent — prescriber pharmacy visibility (G7/G10/G11)
     expect(el('[data-testid="rx-attention-a"]')).not.toBeNull();
   });
 
+  it('shows the recorded withdrawal reason for a cancelled prescription', async () => {
+    const rx = makeRx({ status: 'CANCELLED', withdrawalReason: 'Treatment changed' });
+    await setup({ list: [rx] });
+    component.viewDetail(rx);
+    fixture.detectChanges();
+    expect(el('[data-testid="rx-withdrawal-reason"]')?.textContent).toContain('Treatment changed');
+  });
+
   it('shows the recorded administration route in the prescription details', async () => {
     const rx = makeRx({ route: 'PO' });
     await setup({ list: [rx] });

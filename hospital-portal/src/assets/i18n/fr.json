@@ -9305,6 +9305,7 @@
   },
   "PRESCRIPTIONS": {
     "QUEUE_DIFFERENCE": "Ce total regroupe les ordonnances signées et routées. La file de dispensation utilise d’autres critères : elle inclut certaines demandes à traiter et exclut certaines ordonnances de séjour terminé.",
+    "WITHDRAWAL_REASON_NOT_RECORDED": "Motif non renseigné",
     "FREQUENCY_UNREADABLE": "Cette formulation ne peut pas être planifiée : les infirmiers devront donner un motif à chaque dose après la première. Mieux vaut choisir un horaire dans la liste ou cocher « Si besoin (PRN) ». Sinon, confirmez-la.",
     "FREQUENCY_CONFIRM": "Je confirme cette formulation : les infirmiers donneront un motif à chaque dose après la première. Un horaire de la liste, ou « Si besoin (PRN) », le leur éviterait",
     "FREQUENCY_UNREAD_NOTE": "Non lue comme un horaire : les infirmiers donnent un motif à chaque dose après la première.",
