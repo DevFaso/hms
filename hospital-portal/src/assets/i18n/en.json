@@ -11152,7 +11152,7 @@
     "STALE_BOARD": "Refresh failed. The last successful board remains visible; it may be out of date.",
     "DURATION_HM": "{{hours}}h {{minutes}}m",
     "DURATION_DH": "{{days}}d {{hours}}h",
-    "VISIT_NEEDS_REVIEW": "Needs follow-up: visit open for over 24 hours",
+    "VISIT_NEEDS_REVIEW": "Needs follow-up: visit open for over 24 hours (provisional threshold)",
     "DURATION_M": "{{minutes}}m",
     "TITLE": "Patient Tracker Board",
     "PATIENTS_COUNT": "patients",
@@ -18226,6 +18226,7 @@
     "ACKNOWLEDGED": "acknowledged"
   },
   "STOCK_COUNT": {
+    "NEEDS_REVIEW": "Needs follow-up: count pending for over 7 days (provisional threshold)",
     "TITLE": "Physical stock count",
     "SUBTITLE": "Count the stock of a store, have a second person confirm each variance, and reconcile the balances.",
     "STORE": "Store",

@@ -1,4 +1,9 @@
-import { appointmentNeedsReview, statResultNeedsReview, visitNeedsReview } from './work-ageing';
+import {
+  appointmentNeedsReview,
+  statResultNeedsReview,
+  stockCountNeedsReview,
+  visitNeedsReview,
+} from './work-ageing';
 
 describe('appointment follow-up', () => {
   const now = new Date('2026-12-10T00:05:00Z');
@@ -35,5 +40,15 @@ describe('STAT result follow-up', () => {
     expect(statResultNeedsReview('STAT', '2026-12-10T11:00:00', now)).toBeFalse();
     expect(statResultNeedsReview('URGENT', '2026-12-10T10:00:00Z', now)).toBeFalse();
     expect(statResultNeedsReview('STAT', null, now)).toBeFalse();
+  });
+});
+
+describe('stock count follow-up', () => {
+  it('flags pending counts older than seven days only', () => {
+    const now = new Date('2026-12-10T12:00:00Z');
+    expect(stockCountNeedsReview('PENDING', '2026-12-03T11:59:59', now)).toBeTrue();
+    expect(stockCountNeedsReview('PENDING', '2026-12-03T12:00:00', now)).toBeFalse();
+    expect(stockCountNeedsReview('APPLIED', '2026-12-01T12:00:00', now)).toBeFalse();
+    expect(stockCountNeedsReview('PENDING', null, now)).toBeFalse();
   });
 });
