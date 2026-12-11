@@ -32,6 +32,27 @@ export async function signInAs(page: Page, role: string, baseURL: string): Promi
       'layout-signature',
     ),
   );
+  // GET /me/hospital carries the write capabilities the portal gates actions on (lane K-W12).
+  // A member of the hospital may write; a platform administrator holding no role there reads only,
+  // as the server decides. Registered first, so a test routing /me/hospital itself still wins.
+  const canWrite = role !== 'ROLE_SUPER_ADMIN';
+  await page.route('**/api/me/hospital', (route) =>
+    route.fulfill({
+      json: {
+        id: TEST_ID,
+        name: profile.primaryHospitalName,
+        capabilities: {
+          clinicalWrite: canWrite,
+          moneyWrite: canWrite,
+          dispensingWrite: canWrite,
+          stockWrite: canWrite,
+          recordReleaseDecide: canWrite,
+          appointmentWrite: canWrite,
+          patientRecordWrite: canWrite,
+        },
+      },
+    }),
+  );
   await page.route('**/api/auth/session/bootstrap', (route) =>
     route.fulfill({
       json: {

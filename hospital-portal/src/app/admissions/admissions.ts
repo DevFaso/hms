@@ -1092,6 +1092,8 @@ export class AdmissionsComponent implements OnInit {
   }
 
   load(): void {
+    // Opening the page, Refresh and Retry also re-ask for the write capabilities after a failed load.
+    this.capabilities.refresh();
     const request = ++this.listRequest;
     this.loading.set(true);
     this.loadError.set(false);

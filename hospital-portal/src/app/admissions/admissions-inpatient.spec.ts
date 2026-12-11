@@ -46,7 +46,10 @@ describe('AdmissionsComponent (inpatient round 3: D153 departments and stay flow
     TestBed.configureTestingModule({
       imports: [AdmissionsComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         { provide: DepartmentLookupService, useValue: departments },
         { provide: AdmissionService, useValue: admissions },
         { provide: DischargeService, useValue: { summaryForEncounter: () => of(null) } },

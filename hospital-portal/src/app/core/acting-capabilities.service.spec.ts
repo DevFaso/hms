@@ -65,4 +65,23 @@ describe('ActingCapabilitiesService', () => {
     context.clearSession();
     expect(service.canWrite('clinicalWrite')).toBeFalse();
   });
+
+  it('recovers after a failed first load without a scope change once refresh() is called', () => {
+    hospitals.getMyHospital.and.returnValue(throwError(() => new Error('offline')));
+    context.activeHospitalId = 'b';
+    TestBed.tick();
+    expect(service.canWrite('clinicalWrite')).toBeFalse();
+    hospitals.getMyHospital.and.returnValue(of({ id: 'b', name: 'B', capabilities: flags }));
+    service.refresh();
+    TestBed.tick();
+    expect(service.canWrite('clinicalWrite')).toBeTrue();
+  });
+
+  it('does not re-request a scope whose answer already arrived', () => {
+    const calls = hospitals.getMyHospital.calls.count();
+    service.refresh();
+    TestBed.tick();
+    expect(hospitals.getMyHospital.calls.count()).toBe(calls);
+    expect(service.canWrite('clinicalWrite')).toBeTrue();
+  });
 });

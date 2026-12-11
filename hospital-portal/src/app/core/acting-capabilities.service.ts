@@ -1,4 +1,4 @@
-import { computed, inject, Injectable } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { catchError, distinctUntilChanged, map, of, startWith, switchMap } from 'rxjs';
 import { ActingCapabilities, HospitalService } from '../services/hospital.service';
@@ -17,31 +17,51 @@ export class ActingCapabilitiesService {
     roles: this.context.activeRoles.join('|'),
   }));
 
+  /** Bumped by {@link refresh} to request the same scope again after a failed load. */
+  private readonly retries = signal(0);
+  /** True while the last request for the current scope failed (no answer: writes stay denied). */
+  private lastLoadFailed = false;
+
   readonly capabilities = toSignal(
-    toObservable(this.requestScope).pipe(
+    toObservable(computed(() => ({ scope: this.requestScope(), retry: this.retries() }))).pipe(
       distinctUntilChanged(
         (a, b) =>
-          a.hospitalId === b.hospitalId &&
-          a.resolved === b.resolved &&
-          a.role === b.role &&
-          a.roles === b.roles,
+          a.retry === b.retry &&
+          a.scope.hospitalId === b.scope.hospitalId &&
+          a.scope.resolved === b.scope.resolved &&
+          a.scope.role === b.scope.role &&
+          a.scope.roles === b.scope.roles,
       ),
-      switchMap((scope) =>
-        scope.hospitalId && scope.resolved
+      switchMap(({ scope }) => {
+        this.lastLoadFailed = false;
+        return scope.hospitalId && scope.resolved
           ? this.hospitals.getMyHospital().pipe(
               map((hospital) =>
                 hospital.id === scope.hospitalId && hospital.capabilities
                   ? { scope, capabilities: hospital.capabilities }
                   : null,
               ),
-              catchError(() => of(null)),
+              catchError(() => {
+                this.lastLoadFailed = true;
+                return of(null);
+              }),
               startWith(null),
             )
-          : of(null),
-      ),
+          : of(null);
+      }),
     ),
     { initialValue: null },
   );
+
+  /**
+   * Ask the server again when the last answer for the current scope never came (offline, server
+   * error). A page calls it from its refresh/retry actions and when it opens, so a clinician gets
+   * the actions back once connectivity recovers. Writes stay denied until a successful answer;
+   * a loaded or pending answer is left alone.
+   */
+  refresh(): void {
+    if (this.lastLoadFailed) this.retries.update((n) => n + 1);
+  }
 
   canWrite(group: keyof ActingCapabilities): boolean {
     const current = this.requestScope();
