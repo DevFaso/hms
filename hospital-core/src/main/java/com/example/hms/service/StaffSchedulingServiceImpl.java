@@ -463,8 +463,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         UUID userId = roleValidator.getCurrentUserId();
         Staff actorStaff = userId == null ? null
             : staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId).orElse(null);
-        return new LeaveReader(userId, userId != null && roleValidator.isSuperAdminFromAuth(), actorStaff,
-            new java.util.HashMap<>());
+        return new LeaveReader(userId, actorStaff, new java.util.HashMap<>());
     }
 
     /**
@@ -476,13 +475,11 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
      */
     private final class LeaveReader {
         private final UUID userId;
-        private final boolean superAdmin;
         private final Staff staff;
         private final Map<UUID, Boolean> administers;
 
-        private LeaveReader(UUID userId, boolean superAdmin, Staff staff, Map<UUID, Boolean> administers) {
+        private LeaveReader(UUID userId, Staff staff, Map<UUID, Boolean> administers) {
             this.userId = userId;
-            this.superAdmin = superAdmin;
             this.staff = staff;
             this.administers = administers;
         }
@@ -498,12 +495,10 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
             if (leave.getRequestedBy() != null && userId.equals(leave.getRequestedBy().getId())) {
                 return true;
             }
-            if (superAdmin) {
-                return true;
-            }
+            // A verified super-admin, or an administrator of the leave's hospital: the scheduling
+            // administrators, asked once per hospital (a null hospital asks the super-admin question only).
             UUID hospitalId = leave.getHospital() != null ? leave.getHospital().getId() : null;
-            if (hospitalId != null && administers.computeIfAbsent(hospitalId,
-                    id -> roleValidator.isHospitalAdmin(userId, id))) {
+            if (administers.computeIfAbsent(hospitalId, id -> isSchedulingAdministrator(userId, id))) {
                 return true;
             }
             return staff != null
