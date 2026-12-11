@@ -1534,7 +1534,7 @@
 }
 
 <!-- ═══ DELETE CONFIRM ═══ -->
-@if (showDeleteConfirm() && capabilities.canWrite('clinicalWrite')) {
+@if (showDeleteConfirm() && isSuperAdmin()) {
   <div
     class="modal-backdrop"
     tabindex="-1"

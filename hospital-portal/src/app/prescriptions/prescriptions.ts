@@ -313,11 +313,14 @@ export class PrescriptionsComponent implements OnInit {
   );
   /** QA D677: a refused row action, shown translated inside the page. */
   readonly actionError = signal('');
+  /**
+   * The hard delete of a proposal nobody signed is the platform administrator's
+   * own action (DELETE /prescriptions/{id} admits only ROLE_SUPER_ADMIN), not a
+   * clinical write: it does not depend on clinicalWrite (#1613 review).
+   */
   protected canHardDelete(p: PrescriptionResponse): boolean {
     return (
-      this.capabilities.canWrite('clinicalWrite') &&
-      this.roleContext.isSuperAdmin() &&
-      (p.status === 'DRAFT' || p.status === 'PENDING_SIGNATURE')
+      this.roleContext.isSuperAdmin() && (p.status === 'DRAFT' || p.status === 'PENDING_SIGNATURE')
     );
   }
 

@@ -483,12 +483,16 @@ describe('PrescriptionsComponent — SMS dispatch modal', () => {
 
   it('offers deletion only for unsigned proposals to an authorised super-admin', () => {
     const scope = TestBed.inject(RoleContextService);
-    spyOn(scope, 'isSuperAdmin').and.returnValue(true);
+    const superAdmin = spyOn(scope, 'isSuperAdmin').and.returnValue(true);
     expect(component['canHardDelete']({ status: 'DRAFT' } as PrescriptionResponse)).toBeTrue();
     for (const status of ['SIGNED', 'DISPENSED', 'CANCELLED', 'TRANSMISSION_FAILED']) {
       expect(component['canHardDelete']({ status } as PrescriptionResponse)).toBeFalse();
     }
+    // #1613 review: the hard delete is the platform administrator's own action,
+    // so a super-admin with no clinical role at the hospital keeps it.
     spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    expect(component['canHardDelete']({ status: 'DRAFT' } as PrescriptionResponse)).toBeTrue();
+    superAdmin.and.returnValue(false);
     expect(component['canHardDelete']({ status: 'DRAFT' } as PrescriptionResponse)).toBeFalse();
   });
 
