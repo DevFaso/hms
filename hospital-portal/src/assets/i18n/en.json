@@ -223,6 +223,7 @@
     "TITLE": "Access denied"
   },
   "LABOR": {
+    "OBSERVATION_OVERDUE": "No partograph observation for over 4 hours (provisional threshold).",
     "PARTOGRAPH_SCROLL_HINT": "Scroll horizontally to see all observations, including notes.",
     "ACTION_LINE": "Action line",
     "ACTIVE_EPISODE": "Active labor",

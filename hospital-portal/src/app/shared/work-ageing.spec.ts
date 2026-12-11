@@ -1,6 +1,7 @@
 import {
   appointmentNeedsReview,
   elapsedWholeMinutes,
+  labourNeedsReview,
   statResultNeedsReview,
   stockCountNeedsReview,
   visitNeedsReview,
@@ -20,6 +21,16 @@ describe('appointment follow-up', () => {
     expect(appointmentNeedsReview('SCHEDULED', '2026-12-11', now)).toBeFalse();
     expect(appointmentNeedsReview('SCHEDULED', 'not-a-date', now)).toBeFalse();
     expect(appointmentNeedsReview('SCHEDULED', '2026-02-30', now)).toBeFalse();
+  });
+});
+
+describe('labour observation follow-up', () => {
+  it('uses the latest documented observation and a provisional four-hour threshold', () => {
+    const now = new Date('2026-12-10T12:00:00Z');
+    expect(labourNeedsReview('2026-12-10T07:59:59', [], now)).toBeTrue();
+    expect(labourNeedsReview('2026-12-10T08:00:00', [], now)).toBeFalse();
+    expect(labourNeedsReview('2026-12-10T06:00:00', ['2026-12-10T10:00:00'], now)).toBeFalse();
+    expect(labourNeedsReview('2026-12-10T06:00:00', ['invalid'], now)).toBeFalse();
   });
 });
 
