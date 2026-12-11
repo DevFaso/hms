@@ -499,6 +499,15 @@
                 }}</span></span
               >
             </div>
+            @if (rx.status === 'CANCELLED' || rx.status === 'DISCONTINUED') {
+              <div class="detail-field" data-testid="rx-withdrawal-reason">
+                <span class="field-label">{{ 'PRESCRIPTIONS.WITHDRAWAL_REASON' | translate }}</span>
+                <span class="field-value">{{
+                  rx.withdrawalReason ||
+                    ('PRESCRIPTIONS.WITHDRAWAL_REASON_NOT_RECORDED' | translate)
+                }}</span>
+              </div>
+            }
             <div class="detail-field">
               <span class="field-label">{{ 'PRESCRIPTIONS.PRESCRIBED_BY' | translate }}</span><span
                 class="field-value"
