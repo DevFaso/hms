@@ -630,6 +630,7 @@
                               <th>{{ 'LAB_QC.RECORD.LOT' | translate }}</th>
                               <th>{{ 'LAB_QC.RUNS.OPERATOR' | translate }}</th>
                               <th>{{ 'LAB_QC.RUNS.FLAG' | translate }}</th>
+                              <th>{{ 'LAB_QC.RUNS.RULE' | translate }}</th>
                               <th>{{ 'LAB_QC.RUNS.DECISION' | translate }}</th>
                             </tr>
                           </thead>
@@ -655,6 +656,24 @@
                                       : '—'
                                   }}
                                 </td>
+                                <td data-testid="qc-run-rule">
+                                  @if (run.westgardRule; as rule) {
+                                    <span
+                                      class="qc-rule"
+                                      [class.qc-rule-reject]="rule !== '1_2S'"
+                                      [class.qc-rule-warning]="rule === '1_2S'"
+                                    >
+                                      {{
+                                        (rule === '1_2S'
+                                          ? 'LAB_QC.RUNS.RULE_WARNING'
+                                          : 'LAB_QC.RUNS.RULE_REJECTS'
+                                        ) | translate: { rule: westgardName(rule) }
+                                      }}
+                                    </span>
+                                  } @else {
+                                    —
+                                  }
+                                </td>
                                 <td>
                                   <span
                                     class="badge"
@@ -671,6 +690,9 @@
                             }
                           </tbody>
                         </table>
+                        <p class="qc-rules-hint" data-testid="qc-rules-hint">
+                          {{ 'LAB_QC.RUNS.RULES_HINT' | translate }}
+                        </p>
                       </div>
                     }
                   </td>
