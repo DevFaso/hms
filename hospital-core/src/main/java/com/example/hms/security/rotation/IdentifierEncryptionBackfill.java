@@ -9,6 +9,7 @@ import com.example.hms.security.EncryptionKeyHolder;
 import com.example.hms.security.IdentifierEncryptionSwitch;
 import com.example.hms.security.crypto.EncryptionKeyRingException;
 import com.example.hms.service.AuditEventLogService;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -50,17 +51,93 @@ public class IdentifierEncryptionBackfill {
     public enum Outcome { COMPLETE, INCOMPLETE, ALREADY_RUNNING, NOT_READY, FAILED }
     public record Report(Outcome outcome, int examined, int converted, int changed, int unreadable, int conflicts) { }
 
+    /** How long the startup conversion waits before it checks again whether it can start. */
+    static final Duration RETRY_DELAY = Duration.ofSeconds(60);
+
+    /**
+     * How many times the startup conversion waits for its preconditions (the identifier indexes complete
+     * under the active index key, a run of the super-admin endpoint finished) before it gives up: about
+     * two hours. After that the endpoint converts the rest.
+     */
+    static final int MAX_WAITS = 120;
+
+    /** A pause between two checks; {@code false} when the thread was interrupted and should stop. */
+    @FunctionalInterface
+    interface Pause {
+        boolean await(Duration delay);
+    }
+
+    private static final Pause SLEEP = delay -> {
+        try {
+            Thread.sleep(delay);
+            return true;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    };
+
     @EventListener(ApplicationReadyEvent.class)
     public void start() {
         if (IdentifierEncryptionSwitch.isOn()) {
-            Thread.ofVirtual().name("identifier-encryption-backfill").start(() -> {
-                Report report;
-                do {
-                    report = run(false, KeyRingReEncryptionService.DEFAULT_MAX_ROWS, null);
-                } while (report.outcome() == Outcome.INCOMPLETE && report.converted() > 0);
-                log.info("Identifier backfill completed with status {}", report.outcome());
-            });
+            Thread.ofVirtual().name("identifier-encryption-backfill").start(() -> convertAtStartup(SLEEP));
         }
+    }
+
+    /**
+     * Converts every identifier at startup. The identifier indexes are usually still being rebuilt when
+     * the application becomes ready, and the conversion must not start before they are complete; so
+     * while it cannot start ({@link Outcome#NOT_READY}, or a conversion of the endpoint is running) it
+     * waits {@link #RETRY_DELAY} and checks again, at most {@link #MAX_WAITS} times. A waiting check is
+     * not a run: it writes no audit event.
+     *
+     * @return the outcome of the last run, or {@link Outcome#NOT_READY} when it never could start
+     */
+    Outcome convertAtStartup(Pause pause) {
+        int waits = 0;
+        Outcome last = Outcome.NOT_READY;
+        while (true) {
+            if (readyAtStartup()) {
+                Report report = run(false, KeyRingReEncryptionService.DEFAULT_MAX_ROWS, null);
+                last = report.outcome();
+                if (last == Outcome.INCOMPLETE && report.converted() > 0) {
+                    continue;
+                }
+                if (last != Outcome.NOT_READY && last != Outcome.ALREADY_RUNNING) {
+                    log.info("Identifier backfill completed with status {}", last);
+                    return last;
+                }
+            }
+            if (waits >= MAX_WAITS) {
+                log.warn("Identifier backfill did not start after {} checks; run it from the super-admin endpoint",
+                    waits);
+                return last;
+            }
+            if (waits == 0) {
+                log.info("Identifier backfill waits until the identifier indexes are complete; next check in {} s",
+                    RETRY_DELAY.toSeconds());
+            }
+            waits++;
+            if (!pause.await(RETRY_DELAY)) {
+                return last;
+            }
+        }
+    }
+
+    /** {@link #ready} for the startup conversion: a failed check (the database not reachable yet) is a no. */
+    private boolean readyAtStartup() {
+        try {
+            return ready(false);
+        } catch (DataAccessException failure) {
+            log.warn("Identifier backfill readiness check failed ({})", failure.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /** Whether a conversion in this direction can start now: what {@link #run} checks first. */
+    boolean ready(boolean reverse) {
+        return reverse != IdentifierEncryptionSwitch.isOn() && EncryptionKeyHolder.isConfigured()
+            && registry.unsupported().isEmpty() && (reverse || indexesReady());
     }
 
     public Report run(boolean reverse, int maxRows, UUID actor) {
@@ -82,8 +159,7 @@ public class IdentifierEncryptionBackfill {
     private Report convert(boolean reverse, int limit) {
         Progress progress = new Progress();
         try {
-            if (reverse == IdentifierEncryptionSwitch.isOn() || !EncryptionKeyHolder.isConfigured()
-                    || !registry.unsupported().isEmpty() || (!reverse && !indexesReady())) {
+            if (!ready(reverse)) {
                 return progress.report(Outcome.NOT_READY);
             }
             var columns = registry.identifiers().stream().map(c -> new IdentifierStorageColumn(c, reverse)).toList();
