@@ -51,10 +51,12 @@
           {{ 'FLUID_BALANCE.WINDOW_7D' | translate }}
         </button>
       </div>
+      @if (capabilities.canWrite('clinicalWrite')) {
       <button type="button" class="btn-primary" data-testid="record-entry" (click)="openModal()">
         <span class="material-symbols-outlined">add</span>
         {{ 'FLUID_BALANCE.RECORD_ENTRY' | translate }}
       </button>
+      }
     </div>
 
     <div class="totals-grid">
@@ -126,7 +128,7 @@
     }
   }
 
-  @if (showModal()) {
+  @if (showModal() && capabilities.canWrite('clinicalWrite')) {
     <!-- Modal nested INSIDE the backdrop (the #442 lesson). -->
     <div
       class="modal-backdrop"

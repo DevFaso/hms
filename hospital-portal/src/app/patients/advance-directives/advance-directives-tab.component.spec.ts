@@ -3,6 +3,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { AdvanceDirectivesTabComponent } from './advance-directives-tab.component';
+import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 import {
   AdvanceDirectiveResponse,
   AdvanceDirectiveService,
@@ -49,6 +50,7 @@ describe('AdvanceDirectivesTabComponent', () => {
     TestBed.configureTestingModule({
       imports: [AdvanceDirectivesTabComponent, TranslateModule.forRoot()],
       providers: [
+        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
         { provide: AdvanceDirectiveService, useValue: directiveService },
         { provide: ToastService, useValue: toast },
       ],
@@ -335,5 +337,14 @@ describe('AdvanceDirectivesTabComponent', () => {
   it('has no delete anywhere — a directive once in force is part of the record', () => {
     setup([]);
     expect((directiveService as unknown as Record<string, unknown>)['delete']).toBeUndefined();
+  });
+
+  it('refuses creation when clinical write capability is absent', () => {
+    setup([]);
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    component.openCreate();
+    component.submit();
+    expect(component.modalOpen()).toBeFalse();
+    expect(directiveService.create).not.toHaveBeenCalled();
   });
 });
