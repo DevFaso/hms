@@ -22,7 +22,19 @@ export function appointmentNeedsReview(
 export const WORK_AGEING = {
   visitHours: 24,
   daysDisplayHours: 48,
+  statResultMinutes: 60,
 } as const;
+
+/** Provisional display threshold; the result's release state is unchanged. */
+export function statResultNeedsReview(
+  priority: string | null | undefined,
+  createdAt: string | null | undefined,
+  now = new Date(),
+): boolean {
+  if (priority !== 'STAT' || !createdAt || Number.isNaN(now.getTime())) return false;
+  const elapsed = now.getTime() - serverInstant(createdAt).getTime();
+  return Number.isFinite(elapsed) && elapsed > WORK_AGEING.statResultMinutes * 60 * 1000;
+}
 
 /** Older open visits need review; the indicator does not close the encounter. */
 export function visitNeedsReview(arrival: string | null, now = new Date()): boolean {

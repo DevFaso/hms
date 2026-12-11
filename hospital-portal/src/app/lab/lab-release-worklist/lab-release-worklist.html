@@ -128,6 +128,11 @@
                     >{{ row.orderPriority | enumLabel: 'labOrderPriority' }}</span
                   >
                 }
+                @if (statResultNeedsReview(row.orderPriority, row.createdAt)) {
+                  <span class="priority-badge priority-stat">{{
+                    'LAB_RELEASE.STAT_WAITING' | translate
+                  }}</span>
+                }
                 @if (row.labOrderCode) {
                   <span class="order-code mono" [title]="row.labOrderCode">{{
                     shortOrderCode(row.labOrderCode)
