@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import { MobileMoneyOperator } from '../shared/mobile-money-operator';
 
 /*
@@ -541,6 +541,18 @@ export class BillingService {
     const query = filters.query?.trim();
     if (query) body['query'] = query;
     return this.http.post<InvoicePage>('/billing-invoices/search', body, { params });
+  }
+
+  /** The count spans all pages and uses the same invoice-date scope as the summary. */
+  countDraftInvoices(range?: { fromDate?: string; toDate?: string }): Observable<number> {
+    return this.searchInvoices({ statuses: ['DRAFT'], ...range }, 0, 1).pipe(
+      map((page) => {
+        if (!Number.isFinite(page?.totalElements) || page.totalElements < 0) {
+          throw new Error('Missing invoice count');
+        }
+        return page.totalElements;
+      }),
+    );
   }
 
   /** QA D1059: the KPIs over the invoices dated in the list's date filter (either bound optional). */

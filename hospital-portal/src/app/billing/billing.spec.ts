@@ -83,6 +83,7 @@ describe('BillingComponent', () => {
   beforeEach(async () => {
     billingSpy = jasmine.createSpyObj('BillingService', [
       'searchInvoices',
+      'countDraftInvoices',
       'getOverdue',
       'createInvoice',
       'updateInvoice',
@@ -122,6 +123,7 @@ describe('BillingComponent', () => {
       of({ total: 0, paid: 0, outstanding: 0, overdue: 0, totalRevenue: 0, balance: 0 }),
     );
     billingSpy.searchInvoices.and.returnValue(of(mockPage([mockInvoice()])));
+    billingSpy.countDraftInvoices.and.returnValue(of(4));
     billingSpy.getInvoiceItems.and.returnValue(of([]));
     toastSpy = jasmine.createSpyObj('ToastService', ['success', 'error', 'info', 'warning']);
     const permissionSpy = jasmine.createSpyObj('PermissionService', ['hasAnyPermission']);
@@ -149,6 +151,23 @@ describe('BillingComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('shows the server-wide draft count and filters the draft tab on the server', () => {
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-testid="billing-draft-count"]')?.textContent).toContain('4');
+    (root.querySelector('[data-testid="billing-draft-tab"]') as HTMLButtonElement).click();
+    expect(billingSpy.searchInvoices.calls.mostRecent().args[0].statuses).toEqual(['DRAFT']);
+  });
+
+  it('does not present a failed draft count as zero', () => {
+    billingSpy.countDraftInvoices.and.returnValue(throwError(() => new Error('offline')));
+    fixture.detectChanges();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="billing-draft-count"]')
+        ?.textContent,
+    ).toContain('—');
   });
 
   it('opens a linked invoice by its id rather than searching by name', () => {

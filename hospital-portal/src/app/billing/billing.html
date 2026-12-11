@@ -79,6 +79,15 @@
       </div>
     </div>
     <div class="summary-card">
+      <span class="material-symbols-outlined card-icon pending" aria-hidden="true">draft</span>
+      <div class="card-info">
+        <span class="card-value" data-testid="billing-draft-count">{{
+          statsUnknown() ? '—' : (draftCount() ?? '—')
+        }}</span>
+        <span class="card-label">{{ 'DRAFT' | enumLabel: 'invoiceStatus' }}</span>
+      </div>
+    </div>
+    <div class="summary-card">
       <span class="material-symbols-outlined card-icon paid">check_circle</span>
       <div class="card-info">
         <span class="card-value">{{ statsUnknown() ? '—' : stats().paid }}</span><span
@@ -143,6 +152,16 @@
       [title]="'BILLING.TAB_ALL_TITLE' | translate"
     >
       {{ 'COMMON.ALL' | translate }} ({{ statsUnknown() ? '—' : stats().total }})
+    </button>
+    <button
+      class="tab"
+      [class.active]="activeTab() === 'draft'"
+      (click)="setTab('draft')"
+      data-testid="billing-draft-tab"
+    >
+      {{ 'DRAFT' | enumLabel: 'invoiceStatus' }} ({{
+        statsUnknown() ? '—' : (draftCount() ?? '—')
+      }})
     </button>
     <button
       class="tab"
